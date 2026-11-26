@@ -249,11 +249,12 @@ def caFor (y : Nat) : Int × Int × Int :=
 /-- National Minimum Wage, age 18 and over, per week (cents), Cap. 452 art. 4 orders (improvement round 7; official
 PDFs in `improve-central/refs/mt/nmw/`): L.N. 462 of 2021 art. 2(a) "Age 18 years and over ...€182.83" (in
 force 1 January 2022); L.N. 334 of 2022 art. 2 "Age eighteen (18) years and over €192.73" (1 January 2023); L.N. 287 of
-2023 art. 3 "€213.54" (1 January 2024); L.N. 342 of 2024 art. 3 "€221.78" (1 January 2025). Other years: none (the
+2023 art. 3 "€213.54" (1 January 2024); L.N. 342 of 2024 art. 3 "€221.78" (1 January 2025); S.L.452.139 art.3,
+L.N.289 of 2025, “Age eighteen (18) years and over … €229.44” (1 January 2026). Other years: none (the
 Fourteenth Schedule Part VI note 2 floor is then not applied). -/
 def nmwWeekly18 (y : Nat) : Option Int :=
   if y = 2022 then some 18283 else if y = 2023 then some 19273 else if y = 2024 then some 21354
-  else if y = 2025 then some 22178 else none
+  else if y = 2025 then some 22178 else if y = 2026 then some 22944 else none
 
 /-! ## Eurostat convention `--eurostat` (round 10): a no-op for Malta
 Eurostat earn_net ESMS 3.4 ("parameters refer to the beginning of the fiscal year"; "the most generous" family allowance

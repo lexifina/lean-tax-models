@@ -134,10 +134,13 @@ def class2Weekly (age : Nat) (se c1w : Int) : Int :=
       else min mx (divR .halfUp (se * 100 * c2RateBp) (10000 * 52))
     max 0 (min raw (mx - c1w))
 
+def class1Params (year : Nat) : SSParams :=
+  if year = 2025 then ss2025Class1 else if year = 2026 then ss2026Class1 else ssFor year
+
 /-- Year-aware Class One (income year `y`): the Tenth Schedule of that year (`ssFor`); born on 31 December 1961 or
 before = aged `y - 1961` or more at the end of the year. -/
 def class1WeeklyY (y : Nat) (age : Nat) (wages : Int) : Int :=
-  let p := if y = 2025 then ss2025Class1 else if y = 2026 then ss2026Class1 else ssFor y
+  let p := class1Params y
   if wages ≤ 0 ∨ age ≥ 65 ∨ age < 16 then 0
   else
     let w := weeklyCents wages
@@ -191,14 +194,28 @@ theorem contribWeeks_values :
     contribWeeks 2022 = 52 ∧ contribWeeks 2023 = 52 ∧ contribWeeks 2024 = 53 ∧ contribWeeks 2025 = 52 ∧
     contribWeeks 2026 = 52 ∧ contribWeeks 2018 = 53 := by decide
 
-def socialY (y : Nat) (a : Adult) : Social :=
+def projectedSocialY (y : Nat) (a : Adult) : Social :=
   let w1 := class1WeeklyY y a.age a.wages
   let w2 := class2WeeklyY y a.age a.selfEmployment w1
   { c1 := toEuro (contribWeeks y * w1), c2 := toEuro (contribWeeks y * w2) }
 
+def socialY (year : Nat) (adult : Adult) : Social :=
+  let projected := projectedSocialY year adult
+  { projected with c2 := if (year == 2025 || year == 2026) && (adult.age < 16 || projected.c1 > 0)
+                         then 0 else projected.c2 }
+
+def class1ElectionReduction (year : Nat) (adult : Adult) (elected : Bool) : Int :=
+  let basic := weeklyCents adult.wages
+  let schedule := class1Params year
+  if elected && year ≥ 2022 && year ≤ 2026 && adult.age ≥ 18 && adult.age < 65 &&
+      (adult.selfEmployment == 0 || year == 2025 || year == 2026) && basic ≥ 10 && basic < schedule.lowWage then
+    let weeks : Int := contribWeeks year
+    toEuro (weeks * schedule.catB) - toEuro (weeks * divR .halfUp basic 10)
+  else 0
+
 theorem socialY_2025_c1 (a : Adult) :
     (socialY 2025 a).c1 = toEuro (52 * class1WeeklyY 2025 a.age a.wages) := by
-  simp [socialY, show contribWeeks 2025 = 52 by decide]
+  simp [socialY, projectedSocialY, show contribWeeks 2025 = 52 by decide]
 
 /-! ## Children's Allowance (cents a year) -/
 
@@ -213,11 +230,13 @@ def childrenAllowance (nUnder16 : Nat) (incomeEuro : Int) : Int :=
   toEuro (52 * caWeeklyPerChild incomeEuro * nUnder16)
 
 /-- Year-aware Children's Allowance (`caFor`). -/
-def caWeeklyPerChildY (y : Nat) (incomeEuro : Int) : Int :=
+def caWeeklyPerChildCentsY (y : Nat) (incomeCents : Int) : Int :=
   let (th, fl, fx) := caFor y
-  let inc := max (incomeEuro * 100) fl
+  let inc := max incomeCents fl
   if inc > th then fx
   else max fx (divR .halfUp ((th - inc) * caRateBp) (10000 * 52))
+
+def caWeeklyPerChildY (y : Nat) (incomeEuro : Int) : Int := caWeeklyPerChildCentsY y (incomeEuro * 100)
 
 /-- Weeks paid in a year (improvement round 6). Table A of the Fourteenth Schedule Part VI is an annual amount ("6.5%
 ... on difference obtaining between reckonable annual income and" the threshold), paid weekly as a 52nd of it: 52.
@@ -229,8 +248,14 @@ def caWeeksPaid (y : Nat) (incomeEuro : Int) : Int :=
   let (_, _, fx) := caFor y
   if caWeeklyPerChildY y incomeEuro = fx then contribWeeks y else 52
 
+def caOrdinaryAssessedCents (year children : Nat) (means : Int) : Int :=
+  let weekly := caWeeklyPerChildCentsY year means
+  let (_, _, fixed) := caFor year
+  let weeks : Int := if weekly = fixed then contribWeeks year else 52
+  toEuro (weeks * weekly * children)
+
 def childrenAllowanceY (y : Nat) (nUnder16 : Nat) (incomeEuro : Int) : Int :=
-  toEuro (caWeeksPaid y incomeEuro * caWeeklyPerChildY y incomeEuro * nUnder16)
+  caOrdinaryAssessedCents y nUnder16 (incomeEuro * 100)
 
 /-- Fourteenth Schedule Part VI note 2 (L.N. 232 of 2023, L.N. 257 of 2023, L.N. 10 of 2025: "An allowance payable to
 a household under Table A above, whose annual earnings [2024: income] from employment does not exceed the National
@@ -239,25 +264,33 @@ employment earnings against the weekly National Minimum Wage for 18 and over (`n
 a rate "per week related to a normal working week"; neither the SSA nor the Orders state an annual figure, so a
 calendar year's 52 weeks is used); "maximum rate" = the Table A rate at the floor income; Table A applies only when
 the reckonable income does not exceed the threshold. -/
-def caNmwFloorApplies (y : Nat) (incomeEuro empEarningsEuro : Int) : Bool :=
+def caNmwFloorCentsApplies (y : Nat) (incomeCents employmentCents : Int) : Bool :=
   let (th, _, _) := caFor y
   match nmwWeekly18 y with
-  | some w => decide (incomeEuro * 100 ≤ th) && decide (empEarningsEuro * 100 ≤ 52 * w)
+  | some w => decide (incomeCents ≤ th) && decide (employmentCents ≤ 52 * w)
   | none => false
 
+def caNmwFloorApplies (y : Nat) (incomeEuro empEarningsEuro : Int) : Bool :=
+  caNmwFloorCentsApplies y (incomeEuro * 100) (empEarningsEuro * 100)
+
+def childrenAllowanceAssessedCents (year children : Nat) (means employment : Int) : Int :=
+  let weekly := caWeeklyPerChildCentsY year means
+  if caNmwFloorCentsApplies year means employment then
+    toEuro (52 * max weekly (caWeeklyPerChildCentsY year 0) * children)
+  else caOrdinaryAssessedCents year children means
+
 def childrenAllowanceNmw (y : Nat) (nUnder16 : Nat) (incomeEuro empEarningsEuro : Int) : Int :=
-  if caNmwFloorApplies y incomeEuro empEarningsEuro then
-    toEuro (52 * max (caWeeklyPerChildY y incomeEuro) (caWeeklyPerChildY y 0) * nUnder16)
-  else childrenAllowanceY y nUnder16 incomeEuro
+  childrenAllowanceAssessedCents y nUnder16 (incomeEuro * 100) (empEarningsEuro * 100)
 
 /-- Above the minimum wage nothing changes. -/
 theorem caNmw_above (y : Nat) (n : Nat) (inc emp : Int) (h : caNmwFloorApplies y inc emp = false) :
     childrenAllowanceNmw y n inc emp = childrenAllowanceY y n inc := by
-  simp [childrenAllowanceNmw, h]
+  change caNmwFloorCentsApplies y (inc * 100) (emp * 100) = false at h
+  simp [childrenAllowanceNmw, childrenAllowanceAssessedCents, h, childrenAllowanceY]
 
 theorem nmw_annual_values :
     52 * 18283 = (950716 : Int) ∧ 52 * 19273 = (1002196 : Int) ∧ 52 * 21354 = (1110408 : Int) ∧
-    52 * 22178 = (1153256 : Int) := by decide
+    52 * 22178 = (1153256 : Int) ∧ 52 * 22944 = (1193088 : Int) := by decide
 
 theorem caWeeksPaid_2025 (inc : Int) : caWeeksPaid 2025 inc = 52 := by
   unfold caWeeksPaid; split <;> simp [show contribWeeks 2025 = 52 by decide]
@@ -522,16 +555,43 @@ def euromodOptions (c : Canon) : Options :=
     { o with separate := decide (incomeTax c { o with separate := true } < incomeTax c { o with separate := false }) }
   else o
 
+def soleJobBelowEight (year : Nat) (household : Canon) (index : Nat) : Bool :=
+  let person := ((arrField household.raw "adults")[index]?).getD .null
+  match (person.getObjVal? "mtSoleJobWeeklyMinutes").bind Lean.Json.getNat? with
+  | .ok minutes => (year == 2025 || year == 2026) && intField person "wages" > 0 && 0 < minutes && minutes < 480
+  | .error _ => false
+
+def allowanceAssessment? (household : Canon) : Option (Int × Int) := do
+  guard (household.year == 2025 || household.year == 2026)
+  let assessment ← (household.raw.getObjVal? "mtChildAllowanceAssessment").toOption
+  let amount := fun name => ((assessment.getObjVal? name).bind Lean.Json.getNat?).toOption
+  let year ← amount "awardYear"
+  guard (year == household.year)
+  let means ← amount "reckonableIncomeCents"
+  let employment ← amount "employmentIncomeCents"
+  return (Int.ofNat means, Int.ofNat employment)
+
 def outWith (args : List String) (c : Canon) : Out :=
   let o := if args.contains "--euromod" then euromodOptions c else options c
   let r := compute c o
   let oth := other c o
-  let ss := c.adults.map (socialY c.year)
-  let c1 := sumInts (ss.map (·.c1))
-  let c2 := sumInts (ss.map (·.c2))
+  let ss := c.adults.map (projectedSocialY c.year)
+  let ordinaryC1 := sumInts (ss.map (·.c1))
+  let elections := (arrField c.raw "adults").map (fun person => boolField person "mtInsurablePartTimeElection")
+  let current := c.adults.zipIdx.map fun (adult, index) =>
+    if soleJobBelowEight c.year c index then
+      socialY c.year { adult with wages := 0 }
+    else
+      let ordinary := socialY c.year adult
+      { ordinary with c1 := ordinary.c1 - class1ElectionReduction c.year adult ((elections[index]?).getD false) }
+  let c1 := sumInts (current.map (·.c1))
+  let c2 := sumInts (current.map (·.c2))
   let n16 := (c.children.filter (·.age < 16)).length
-  let caInc := c.gross - c.dividends + (if o.dividendsDeclared then oth.divGross else c.dividends) - c1 - c2
-  let ca := childrenAllowanceNmw c.year n16 caInc (sumInts (c.adults.map (·.wages)))
+  let caInc := c.gross - c.dividends + (if o.dividendsDeclared then oth.divGross else c.dividends) - ordinaryC1 - sumInts (ss.map (·.c2))
+  let basis := allowanceAssessment? c
+  let ca := match basis with
+    | some (means, employment) => childrenAllowanceAssessedCents c.year n16 means employment
+    | none => childrenAllowanceNmw c.year n16 caInc (sumInts (c.adults.map (·.wages)))
   let isMarriedCouple := c.married && c.isCouple
   let tJoint := incomeTax c { o with separate := false }
   let tSep := incomeTax c { o with separate := true }
@@ -553,12 +613,22 @@ def outWith (args : List String) (c : Canon) : Out :=
                (if r.employmentDeduction > 0 then [Out.d "employmentIncomeDeduction" r.employmentDeduction] else []))
     (unsupported := (if c.year < 2022 then ["years before 2022 are computed with the 2022 (YA 2023) parameters: not modelled"] else []) ++
       (if c.year < 2025 then ["income " ++ toString c.year ++ " = YA " ++ toString (c.year + 1) ++ ": art. 56(1) tables in force before Act IX of 2025; Tenth and Fourteenth Schedules of the year (L.N. 232 of 2023 for 2022, L.N. 257 of 2023 for 2023, L.N. 10 of 2025 for 2024); dividend thresholds, PRS and part-time rules as in the 2024-06-30 text"]
-       else (if c.year ≥ 2026 then ["income 2026 = YA 2027: art. 56(1) of Act III of 2026 (nationality conditions of the tables with children taken as met); dividend thresholds retained"] else []) ++ ["Class One assumes ordinary insurable work for the full year; no special student rate or part-time election. Class Two and Children's Allowance use earlier schedules."]) ++ [
+       else (if c.year ≥ 2026 then ["income 2026 = YA 2027: art. 56(1) of Act III of 2026 (nationality conditions of the tables with children taken as met); dividend thresholds retained"] else []) ++
+         (if c.adults.zipIdx.any (fun (_, index) => soleJobBelowEight c.year c index) then
+            ["Cap.318 art.5, First Schedule Part II item 3: mtSoleJobWeeklyMinutes is actual work for the sole employer in every calendar week. Under eight hours, no compulsory Class One applies, including when a reduced rate is elected. Class Two status on those wages, voluntary payments and prior means are not determined."]
+          else if elections.any id then ["Class One assumes ordinary insurable work for the full year; special student rates are not modelled. Class Two and Children's Allowance use earlier schedules."] else ["Class One assumes ordinary insurable work for the full year; no special student rate or part-time election. Class Two and Children's Allowance use earlier schedules."])) ++
+      (if (c.year == 2025 || c.year == 2026) && c.adults.any (fun adult => adult.wages > 0 && adult.selfEmployment > 0) then
+        ["Cap.318 arts.3,7,10,14: during a full year in ordinary insurable employment, trading profits do not create a concurrent Class Two contribution. An approved substitution, non-overlapping weeks and the claimant's prior-period contributions are not determined. A reduced employee rate requires the actual article 7 election."]
+       else if elections.any id then ["Cap.318 art.7(2)(a): the stated employee election covers one otherwise insurable, full-year part-time job with uniform basic pay. Multiple jobs, concurrent self-employment and elections in prior means years are not modelled."] else []) ++ [
       "Children's Allowance supplement, in-work benefit, COLA additional benefit not modelled",
       (if c.year == 2025 || c.year == 2026 then "Ordinary pension exemption is per recipient. Pensioner set-offs exclude separate computations, joint assessments with two eligible pension recipients, and sole-custody special rates. School and childcare fees, rent expenses and donations are not modelled."
        else "deductions (school/childcare fees, rent expenses), donations, pension exemptions not modelled"),
       "capital gains on listed shares not chargeable (art. 5(6)(b))",
       "company tax on dividends (35 %) is not in incomeTax; declared dividends show the refundable credit"] ++
+      (if (c.year == 2025 || c.year == 2026) && n16 > 0 then
+        [(if basis.isSome then "Basic children's allowance: using the stated household assessment for the whole award year. "
+          else "Basic children's allowance is an estimate: current totals stand in for assessed reference-period household means and employment income. ") ++
+         "Cap.318 art.76, Second Schedule VII and Fourteenth Schedule VI A note 2. The under-16 maximum is distinct from the supplement; other dated limits and changes of custody or basis during the year are unresolved."] else []) ++
       (if c.year ≥ 2022 && c.year ≤ 2026 && c.adults.any (fun adult => decide (0 < adult.wages)) &&
           (c.dividends != 0 || o.partTime1 > 0 || o.partTime2 > 0 || (c.year < 2025 && c.interest != 0) || (c.isCouple &&
             (c.interest != 0 || c.rentalIncome != 0))) then

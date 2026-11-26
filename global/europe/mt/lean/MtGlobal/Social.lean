@@ -18,10 +18,44 @@ Source: European Commission, Taxes in Europe Database (TEDB), Malta, Social secu
 Source: Social Security Act (Amendment of Schedules) Regulations, 2025 (L.N. 10 of 2025, legislation.mt/eli/ln/2025/10/eng/pdf, fetched 2026-11-22) reg. 1 (2) (a): the substituted Tenth Schedule is deemed in force from 1 January 2024; its Class One table: 10 % of a basic weekly wage above 532,29 EUR = 53,23 EUR (category D).
 * Social Security Act (Amendment of Schedules) Regulations, 2025 (L.N. 10 of 2025, legislation.mt/eli/ln/2025/10/eng/pdf, fetched 2026-11-22) reg. 1 (2) (a): the substituted Tenth Schedule is deemed in force from 1 January 2024; its Class One table: 10 % of a basic weekly wage above 532,29 EUR = 53,23 EUR (category D)
 * so the 53,23 EUR of the malta-law consolidation is the 2024 maximum, read correctly (not an OCR error); no Tenth Schedule for 2025 is in the repository (none after L.N. 10 of 2025); the TEDB figure for 2025 (54,43 EUR a week, i.e. 10 % of 544,28) is kept
+
+
+Cap.318 arts.2(2),3(1),7(1): compulsory insurance begins for a person “who has passed his sixteenth birthday”; no ordinary Class One employer contribution below age sixteen.
+
+Cap.318 art.7(2)(a), Tenth Schedule Part I; EC TEDB 429, 1 Jan 2025: employer A “0.10 221.78 6.62”, B “0.10 221.78 22.18”. Identified ordinary household employees only. Student rates, hours, individual payroll allocation and partial years are not supplied.
+
+EC TEDB 429, 1 Jan 2025, employer C “10%”, D “45.19” / “54.43”; “Persons born before January 1, 1962” / “on or as from 1st January 1962 onwards”. Calculated per ordinary insured worker and contribution week.
+
+Cap.318 art.5, First Schedule Part II item 3: “Employment by any one employer for less than eight hours in a calendar week.” mtSoleJobWeeklyMinutes gives the positive whole minutes actually worked for the sole employer in each calendar week, not an annual average.
 -/
 
 namespace MtGlobal.Social
 open TaxKernel TaxKernel.Global
+
+def employerLowBand (year : Nat) (adult : Adult) : Option Int :=
+  let params := MtTax.class1Params year
+  let basic := MtTax.weeklyCents adult.wages
+  if adult.age ≥ 16 && adult.age < 65 && 10 ≤ basic && basic ≤ params.lowWage then
+    some (MtTax.toEuro (MtTax.contribWeeks year * (if adult.age < 18 then params.catA else params.catB)))
+  else none
+
+def employerUpperBand (year : Nat) (adult : Adult) : Option Int :=
+  if adult.age ≥ 16 && adult.age < 65 && MtTax.weeklyCents adult.wages > (MtTax.class1Params year).lowWage then
+    some (MtTax.toEuro (MtTax.contribWeeks year * MtTax.class1WeeklyY year adult.age adult.wages))
+  else none
+
+def employerHouseholdCharge (year : Nat) (household : Canon) (adult : Adult) (index : Nat) (tariff : Contribution)
+    (basis : String) : Charge :=
+  let excepted := MtTax.soleJobBelowEight year household index
+  let low := employerLowBand year adult
+  let band := low.orElse (fun _ => employerUpperBand year adult)
+  let source := if adult.age < 16 then "Social Security Act (Cap.318) arts.2(2),3(1),7(1): below the age of entry to compulsory insurance."
+    else if excepted then "Social Security Act (Cap.318) art.5, First Schedule Part II item 3: employment for less than eight hours in each calendar week."
+    else if band.isSome then "Social Security Act (Cap.318) art.7(1),(2)(a), Tenth Schedule Part I " ++
+    (if low.isSome then "A/B" else "C/D") ++ ": ordinary full-year insurable employment; employer weekly rate, TEDB 429 " ++ toString year else basis
+  charge .sscEmployer tariff.name adult.wages id (fun wages => if adult.age < 16 || excepted then 0 else band.getD (tariff.amount wages))
+    (event := s!"adult {index + 1}") (level := .social) (bearer := .employer) (statute := source)
+
 
 def gxc0 : Contribution := { name := "Social security contribution, Class 1 (employer)", sched := Schedule.flat 1000, ceiling := 28303 }
 
@@ -32,9 +66,8 @@ def gxContribs : List (Contribution × Oecd × String) :=
 def gxHouseholdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    gxContribs.map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st)
+    gxContribs.map fun (tariff, _, basis) =>
+      employerHouseholdCharge 2025 g.household a i tariff basis
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
 def gxCompanyCharges (g : CanonGlobal) : List Charge :=
@@ -58,7 +91,7 @@ def notes : List String := ["MT 2200: Social security contribution, Class 1 (emp
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages && a.age ≥ 63) then ["2200 MT Class 1: an employee born before 1.1.1962 has a weekly maximum of 45.19 EUR (taken at 54.43)"] else [])
+  (if g.household.adults.any (fun adult => 0 < adult.wages && adult.age ≥ 65) then ["2200: employment after age 65 and birthday-year weeks are unresolved; the legacy annual employer estimate is not a statutory determination."] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["2200: company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 #guard gxc0.amount 20000 == 2000

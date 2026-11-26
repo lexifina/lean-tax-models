@@ -3,8 +3,7 @@ import MtGlobal.Social
 /-! # Malta 2026: 2200 Class 1 employer contribution (2026-11-23)
 
 Research mt 12 (/ RW1): employer 10 % of the basic weekly wage, a fixed EUR 55.93 a week from a basic weekly wage of EUR 559.31 (born from 1.1.1962), 2025: EUR 54.43 from 544.29.
-Same reading as the 2025 family (`MtGlobal.Social`): 10 % of the annual wages up to 52 x 559.30 = 29 084 EUR (at most 2 908 EUR a year; 2025: 28 303 / 2 830). The weekly minimum
-(EUR 22.94 per side from a basic weekly wage of 229.45, 2025: 22.18) and the lower ceiling of persons born before 1.1.1962 are not modelled in either year. -/
+Ordinary household employees: Cap.318 art.7(2)(a), Tenth Schedule Part I; EC TEDB 429, 1 Jan 2026, A “0.10 229.44 6.62”, B “0.10 229.44 22.94”, C “10%”, D “49.04” / “55.93” for the pre-1962 / later birth cohorts. Birthday-year weeks and individual payroll composition are unresolved. -/
 
 namespace MtGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global
@@ -16,8 +15,7 @@ def st26 : String := "Social Security Act (Cap. 318) Class 1: employer 10 % of t
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).map fun (a, i) =>
-    charge .sscEmployer c26.name a.wages id (fun x => c26.amount x) (event := s!"adult {i + 1}") (level := .social)
-      (bearer := .employer) (statute := st26)
+    MtGlobal.Social.employerHouseholdCharge 2026 g.household a i c26 st26
 
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
@@ -29,7 +27,14 @@ def family26 : Family :=
   { name := "2200 employer contributions (gap)", covers := [.sscEmployer], run := fun _ g _ => householdCharges g ++ companyCharges g }
 
 def notes26 (g : CanonGlobal) : List String :=
-  if (g.entity == .company && g.company.payroll > 0) || g.household.adults.any (fun a => 0 < a.wages) then
+  if g.entity != .company && g.household.adults.zipIdx.any (fun (_, index) => MtTax.soleJobBelowEight 2026 g.household index) then
+    ["MT 2200: mandatory Class One excludes each stated sole job of less than eight hours in every calendar week. Other jobs and varying schedules are not determined."]
+  else if g.entity != .company && g.household.adults.any (fun adult => adult.age ≥ 16 && adult.age < 65 && MtTax.weeklyCents adult.wages ≥ 10) then
+    ["MT 2200: ordinary household employees use the employer weekly rate by category and birth cohort. Partial years, post-65 status and special student rates are unresolved."]
+  else if g.entity != .company && g.household.adults.any (fun adult => 0 < adult.wages) &&
+      g.household.adults.all (fun adult => adult.wages ≤ 0 || adult.age < 16) then
+    ["MT 2200: no compulsory Class One contribution before age sixteen (Cap.318 art.3(1))."]
+  else if (g.entity == .company && g.company.payroll > 0) || g.household.adults.any (fun a => 0 < a.wages) then
     ["MT 2200 (2026): Class 1 employer 10 % to 559.30 EUR a week read as 52 weeks of the annual wages; the weekly minimum contribution and the lower ceiling of persons born before 1.1.1962 are not applied; company payroll spread over its employees"]
   else []
 
