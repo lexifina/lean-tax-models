@@ -729,6 +729,58 @@ def blEstateCharges (g : CanonGlobal) : List Charge :=
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
       (statute := "BL SGS334 §§1-3,8-9,12-15; version97 since2013 readfor2025/2026; ordinary statutory net-value assessment, special facts not priced")
 
+/- Ticino LT RL640.100, official held state1Jan2026 read26Nov2026;
+Arts154/155 and164(b) since1Jan2024, tariff164(a) since1Jan2001:
+same inheritance/gift rules for2025and2026.
+https://www3.ti.ch/CAN/RLeggi/public/index.php/raccolta-leggi/legge-piatta/num/580
+rawSHA6cdd8316ddc6ff8d82e76813dcd3e12ab4741c5d433068e027e1c772d9183256.
+Art154(1)(f): "il coniuge ... gli ascendenti e discendenti in linea diretta" exempt.
+Art155(2): "i primi 10'000 franchi netti all'anno ... da parte di un singolo
+disponente o donante" exempt. Art164(2): "Le frazioni di sostanza inferiori
+a 100 franchi non sono computate." Art164(a) marginal tariff, full original
+table quoted beside its figures Art164(b) siblings:
+"1.0 15.5%", nieces/nephews: "1.3 18.5%", non-relatives: "3.0 35.0%".
+Cap applies to the taxable net transfer, independently confirmed on2025/2026
+official TI public form:500000 ordinary non-relative ->490000 taxable,
+171500 due; ESTV development referee instead returns175000. Do not fit that
+disagreement. Official form100000 sibling ->7012.50; whole-CHF output half up.
+https://www4.ti.ch/index.php?id=151446&tag=1 (read26Nov2026).
+Ordinary recipient assessment; explicit canton, no prior transfers or special
+business/property facts. Supplied statutory net value; other stages excluded.
+Sources, response hashes and all conditions-/
+def tiEstateBase (t : Transfer) : Int :=
+  toMultiple .down 100 (pos (t.statutoryValue - 10000))
+
+def tiEstateSchedule : Schedule := Schedule.ofList
+  [(0,595),(10000,680),(30000,765),(50000,850),(75000,935),
+   (100000,1020),(150000,1105),(225000,1233),(300000,1403),
+   (425000,1573),(675000,1785)]
+
+def tiEstateTax (t : Transfer) : Int :=
+  if t.relation == .spouse || t.relation == .parent || t.relation == .child ||
+      t.relation == .grandchild then 0 else
+    let b := tiEstateBase t
+    let coefficient : Int := match t.relation with
+      | .sibling => 10
+      | .nieceNephew => 13
+      | _ => 30
+    let cap : Int := match t.relation with
+      | .sibling => 1550
+      | .nieceNephew => 1850
+      | _ => 3500
+    divR .halfUp (min (tiEstateSchedule.ticks b * coefficient) (b * cap * 10)) (BP * 10)
+
+def statedTiEstate (g : CanonGlobal) : Bool :=
+  statedEstateCanton25 g "TI" && g.transfers.all (fun t =>
+    t.relation != .charity && t.relation != .otherRelative)
+
+def tiEstateCharges (g : CanonGlobal) : List Charge :=
+  g.transfers.zipIdx.map fun (t, i) =>
+    charge .estate (if t.kind == .gift then "Imposta sulle donazioni Ticino" else "Imposta sulle successioni Ticino")
+      t.statutoryValue (fun _ => tiEstateBase t) (fun _ => tiEstateTax t)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
+      (statute := "TI LT RL640.100 Arts141-142,147-155,157-166; official state2026, inheritance tariff since2001/2024 valid2025/2026; ordinary statutory net-value assessment, prior/special facts excluded")
+
 def eschgCharges (g : CanonGlobal) : List Charge :=
   if statedNoEstateCanton25 g then [] else if statedLuInheritance25 g then luInheritanceCharges25 g else
   if statedBeEstate25 g then beEstateCharges25 g else if statedGrEstate25 g then grEstateCharges25 g else
@@ -747,6 +799,7 @@ def eschgCharges (g : CanonGlobal) : List Charge :=
   if statedShEstate g then shEstateCharges g else
   if statedFrEstate g then frEstateCharges g else
   if statedBlEstate g then blEstateCharges g else
+  if statedTiEstate g then tiEstateCharges g else
     g.transfers.zipIdx.map fun (t, i) =>
       charge .estate (if t.kind == .inheritance then "Erbschaftssteuer Zürich" else "Schenkungssteuer Zürich") t.statutoryValue
         (fun _ => eschgBase t) (fun _ => eschgTax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
