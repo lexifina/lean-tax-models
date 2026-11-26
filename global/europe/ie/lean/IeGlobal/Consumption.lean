@@ -53,28 +53,31 @@ https://revisedacts.lawreform.ie/eli/2010/act/31/revised/en/html
 EligibleGoods asserts the statutory90%goods test and excludes goods manufactured from
 zero-rated materials. Prior/current turnover includes the related-person aggregation.
 Waiver means a valid effective s6 election; ordinary domestic continuing business only.
-The calendar-year rule is scoped from6March2025; crossing dates remain unresolved. -/
+The calendar-year rule is scoped from6March2025 through2026; crossing dates remain unresolved. -/
 def thresholdClass (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatThresholdClass"
 def priorTurnover (g : CanonGlobal) : Int := intField (g.raw.getObjValD "company") "vatPreviousYearTurnover" (-1)
 def waived (g : CanonGlobal) : Bool := boolField (g.raw.getObjValD "company") "vatExemptionWaived" false
 def limit (g : CanonGlobal) : Int := if thresholdClass g == "eligibleGoods" then 85000 else 42500
 def explicitReady (g : CanonGlobal) : Bool :=
   let date := (g.str? "date").getD ""
-  g.year == 2025 && dateYear? date == some 2025 && (dayOfYear? 2025 date).isSome && dateKey date >= 20250306
+  (g.year == 2025 || g.year == 2026) && dateYear? date == some g.year
+  && (dayOfYear? g.year date).isSome && dateKey date >= 20250306
   && (thresholdClass g == "eligibleGoods" || thresholdClass g == "services")
   && priorTurnover g >= 0 && g.company.turnover >= 0
   && (waived g || priorTurnover g > limit g || g.company.turnover <= limit g)
   && (g.company.sales ++ g.company.inputs).all (fun s => s.good == .other && !s.exported && decide (s.net >= 0))
-def businessCharges (g : CanonGlobal) : List Charge :=
+def businessChargesWith (v : Vat) (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
-  if thresholdClass g == "" then [vat.businessCharge g.company vatStatute] else
+  if thresholdClass g == "" then [v.businessCharge g.company vatStatute] else
   if !explicitReady g then [] else
   let exempt := !waived g && priorTurnover g <= limit g && g.company.turnover <= limit g
-  let rule := { vat with threshold := 0 }
+  let rule := { v with threshold := 0 }
   let due := if exempt then 0 else rule.net { g.company with turnover := max 1 g.company.turnover }
-  [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
+  [charge .vat v.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
     (event := "supplies") (bearer := .consumer)
     (statute := "VATCA2010ss2/6, FinanceAct2024s78, SI69/2025reg5: eligible90%goods85000, services42500; previous/current calendar year; effective election; https://revisedacts.lawreform.ie/eli/2010/act/31/revised/en/html")]
+
+def businessCharges (g : CanonGlobal) : List Charge := businessChargesWith vat g
 
 def excise : Excise :=
   { rates := [

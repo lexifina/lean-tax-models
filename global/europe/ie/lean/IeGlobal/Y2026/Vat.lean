@@ -20,7 +20,22 @@ def st2 : String := "VATCA 2010 s. 46 (1) (cb) 9 % as substituted by Finance Act
 
 def vat26 : DatedVat := { periods := [{ vat := IeGlobal.Consumption.vat, statute := st1 }, { start := "2026-07-01", vat := vatFromJuly, statute := st2 }] }
 
-def families : List Family := [vat26.family "5111 VAT (two periods)"]
+/-- Existing declared ordinary domestic threshold facts also apply in2026.
+VATCA2/6: EUR85000 qualifying90%goods, EUR42500 services; both calendar years.
+Missing/unsupported facts preserve the existing coarse calculation; current-year
+crossings still require supply timing. A proven prior-year liability or effective
+waiver keeps ordinary VAT active even with current turnover below the threshold. -/
+def businessCharges (g : CanonGlobal) : List Charge :=
+  if IeGlobal.Consumption.thresholdClass g == "" || !IeGlobal.Consumption.explicitReady g then
+    vat26.businessCharges g
+  else
+    match vat26.vatOn g.year ((g.str? "date").getD "") with
+    | some v => IeGlobal.Consumption.businessChargesWith v g
+    | none => vat26.businessCharges g
+
+def families : List Family :=
+  [{ (vat26.family "5111 VAT (two periods)") with
+      run := fun _ g _ => vat26.basketCharges g ++ businessCharges g }]
 
 #guard (vat26.vatOn 2026 "2026-06-30").map (fun v => v.name) == some "Value-added tax"
 #guard (vat26.vatOn 2026 "2026-07-01").map (fun v => v.name) == some "Value-added tax (from 1 July 2026)"
