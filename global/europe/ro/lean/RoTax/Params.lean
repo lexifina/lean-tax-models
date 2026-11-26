@@ -166,10 +166,14 @@ def microHigh : Int := 300
 def microCeilingEur2025 : Int := 250000
 def microCeilingEur2026 : Int := 100000
 
-/-- Basis points of `x`, rounded half up to the leu (the rounding observed in every published 2025-2026 payroll figure;
-HG nr. 1/2016 norms to art. 64: bases rounded "la un leu, prin neglijarea fracțiunilor de până la 50 de bani
-inclusiv sau prin majorarea fracțiunilor ce depășesc 50 de bani"). -/
+/-- Existing shared/historical half-up percentage method. Income rounding for2025/2026 uses pctIncomeYear below; social methods are unchanged. -/
 def pctOf (p x : Int) : Int := divR .halfUp (p * x) BP
+
+/- Code66,bothofficialyearversions: "neglijarea fracțiunilor de până la 50 de bani inclusiv".
+Originalquotes,versions,URLs,hashes,conditions:global/owners/RO/NONWAGE_ROUNDING_REVIEW.md.
+Amounts/rates here are nonnegative; no intermediate social-base rounding is introduced. -/
+def pctIncomeYear (year : Nat) (p x : Int) : Int :=
+  if year == 2025 || year == 2026 then (p * x + BP / 2 - 1) / BP else pctOf p x
 
 /-! ## Earlier years 2022-2024 (round 2, 2026-11-19; texts)
 
