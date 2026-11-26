@@ -177,7 +177,7 @@ def taxOf (b : Base) (cl : Claims) (regel : Bool) (p : PersonIn) : PTax :=
   -- § 33 Abs. 8 Z 1-3, 5: refunds
   let svr :=
     if b.wageL > 0 then
-      min (r2 (y.svrRate * b.sv.total)) (y.svrMax + (if b.einkommen < y.zuschlagEnd then y.svBonus else 0))
+      min (r2 (y.svrRate * (b.sv.total + b.svSZ.total))) (y.svrMax + (if b.einkommen < y.zuschlagEnd then y.svBonus else 0))
     else if b.penL > 0 then min (r2 (y.svrPenRate * b.kvPenL)) y.svrPenMax else 0
   let refundCap := cl.avab + svr
   let afterCredits := if cl.wh then max t2 0 else max t2 (-refundCap)
