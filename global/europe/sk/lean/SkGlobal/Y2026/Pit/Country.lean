@@ -10,6 +10,9 @@ values in `detail`). Slovak-only optional input fields:
 * per adult: `skReceipts` (§ 6 ods. 1, 2 receipts, €), `skExpenses` (actual expenses, €; without it the § 6 ods. 10
   paušálne výdavky 60 % up to 20 000 € are used); without `skReceipts`, `selfEmployment` is the profit before
   contributions and also stands for the receipts; `skDds` (§ 11 ods. 8 contributions);
+* per adult health: `skHealthAllowanceExcludedDays` (§13a(3), actual non-eligible days) and
+  `skHealthMinimumExcludedDays` (§13b(2), actual exempt/non-employment days), both default 0
+  in the ordinary full-year employee profile, clamped to 0-365 for 2025/2026;
 * per child: `skBirthMonth` (1–12), `skFromMonth` (1–12, e.g. the month of birth), `skStudent` (bool, for the prídavok),
   `skSchoolEntry` (bool: the child first starts the first grade this year, ZPD § 8 ods. 1 písm. b): +110 €);
 * per household: `skSpouseEligible` (bool; default: married with a child under 18, § 11 ods. 4 písm. a)),
@@ -63,7 +66,9 @@ def toPerson (c : Canon) (i : Nat) (a : Adult) : Person :=
       (eur rc, eur rc - ex)
     | none => (pos (eur a.selfEmployment), eur a.selfEmployment)
   { wages := eur a.wages, receipts := rec, profit := prof, pension := eur a.pension,
-    dds := eur ((jInt? r "skDds").getD 0), year := yearOf c }
+    dds := eur ((jInt? r "skDds").getD 0), year := yearOf c,
+    healthAllowanceExcludedDays := (jInt? r "skHealthAllowanceExcludedDays").getD 0,
+    healthMinimumExcludedDays := (jInt? r "skHealthMinimumExcludedDays").getD 0 }
 
 def toKids (c : Canon) (schoolAt6 : Bool := false) : List Kid :=
   c.children.zipIdx.map fun (k, i) =>
@@ -112,11 +117,12 @@ def outWith (args : List String) (c : Canon) : Out :=
       Out.d "taxable_cents" h.taxable, Out.d "bonus_cents" h.bonus, Out.d "contributions_cents" h.contributions,
       Out.d "pridavok_cents" h.pridavok, ("persons", Json.arr (h.persons.map personJson).toArray)])
     (unsupported := ["SZČO contributions in steady state (this year's income stands for last year's)",
+      "health 2025/2026: ordinary full-year employment uses §§13a/13b; actual eligibility and minimum exemptions require skHealthAllowanceExcludedDays/skHealthMinimumExcludedDays; disability rates and pension-recipient health settlement not modelled; SZČO minimum-base year indexing remains incomplete",
       "tax losses and their carry-forward (§ 30) not modelled; a negative business base is set to 0",
       "prídavok: the príplatok k prídavku (§ 8 ods. 2) not modelled; the 110 € school-entry increase (§ 8 ods. 1 písm. b)) only with skSchoolEntry or --school-entry-at-6",
       "§ 33 ods. 9 (90 % domestic income) assumed met; § 11 ods. 4 eligibility via skSpouseEligible"] ++
       -- Y2026
-      (if yearOf c = 2026 then ["tax year 2026: § 15 písm. a) bands 19/25/30/35 % (ŽM 284,13) and employee health 5 % applied; § 11 NCZD (taxpayer and spouse: 21 / 91,8 / 51,6 x ŽM, ZD/3; 19,2 / 154,8 / 70,8 x ŽM) and the employee social ceiling 16 764 / month (B) applied; § 33 bonus and its taper (1,5 x 12 x 1 524, B, not applied: year-less in the copy), prídavok, the minimum bases (SZČO 914,40 not applied), SZČO social and health rates, the § 15 písm. a) bod 2 15 % band and the dividend rate at 2025 values (not read for 2026: incomplete, builder_query)"] else []) ++
+      (if yearOf c = 2026 then ["tax year 2026: § 15 písm. a) bands 19/25/30/35 % (ŽM 284,13) and employee health 5 % applied; § 11 NCZD (taxpayer and spouse: 21 / 91,8 / 51,6 x ŽM, ZD/3; 19,2 / 154,8 / 70,8 x ŽM) and the employee social ceiling 16 764 / month (B) applied; § 33 bonus and its taper (1,5 x 12 x 1 524, B, not applied: year-less in the copy), prídavok, the minimum bases (SZČO 914,40 not applied), SZČO social rates and health minimum bases, the § 15 písm. a) bod 2 15 % band and the dividend rate at 2025 values (not read for 2026: incomplete, builder_query)"] else []) ++
       (if yearOf c ≤ 2024 then ["tax year " ++ toString (yearOf c) ++ ": § 11, § 15, § 33/§ 52zzn/§ 52zzp, prídavok, employee contributions and the dividend rate are year-specific (dated texts in refs/slovlex); the social ceiling uses the ŠÚ average wage of t-2 (no dated legal text held); SZČO bases, the § 6 ods. 10 / § 15 písm. a) bod 2 business amounts and the bonus meal-subsidy exclusion use 2025 rules"] else []))
 
 def country : Country :=
