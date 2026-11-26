@@ -14,10 +14,21 @@ Sources (dominica.gov.dm "Laws of Dominica" search, the Inland Revenue Division'
   "thirty"; s. 1(4): "Section 11 is deemed to have come into force on the 1st day of January, 2018"); Acts 13/2015,
   3/2020 (rental rate, Fifth Schedule para. 3), 13/2021 (residential rent exempt), 18/2023 (returns): no change to
   para. 1 or s. 47. These are all the "Income Tax (Amendment)" instruments the search lists after 2006.
-* Social Security (Collection of Contributions) (Amendments) Regulations 2008 (S.R.O. 8 of 2008, in force 1 March
-  2008): insurable earnings "$1,386" weekly / "$6,000" (monthly); Schedule: "Employees ... 4%". The 2018 (S.R.O. 12)
-  and 2019 (S.R.O. 22) amending Regulations are listed on dominica.gov.dm but their links: the 2025 rate and ceiling may differ (official secondary not found: dss.dm gives ages "between the ages of
-  16 and the Pensionable Age of 65", no rates).
+* Social Security Act Chap.31:01 s.22(1),(3), s.26; Collection of Contributions Regulations,
+  reg.3 and the contribution Schedule. The current national DSS AppendixA table:
+  "TABLE OF CONTRIBUTION RATES PAYABLE BY EMPLOYERS & EMPLOYEES AS A PERCENTAGE OF INSURABLE EARNINGS";
+  "From January2025 ... Employee Contribution6.75%"; "From January2026 ...6.75%".
+  Official https://dss.dm/wp-content/uploads/2024/12/Table-of-EE-ER-Contribution-Rates-2012-2031.pdf
+  SHA2561a7639fdc0204deb3d1e62c0fec7e46a05ce6440b5704a15682a4a5533c6796e.
+  Fixed rates published December2024 for both2025/2026, not indexed annually.
+  S.R.O.22/2019 reg.3(b), gazetted20June2019, effective1March2019:
+  "by deleting the figure '$6000' and substituting the figure '$7000'".
+  Held official,
+  SHA256a438d1b8973d2130fb12a6bc5e5e51ae12f8919d3d60b4c6b15d451b3edc107c.
+  Rate and ceiling also published by DSS employee contribution page.
+  Scope: national ordinary insured employment below pensionable age; special regimes not modelled.
+  Existing monthly whole-dollar rounding and age condition retained.
+  Global household PIT already uses this contribution; legacy household route corrected here.
 -/
 
 namespace DmTax
@@ -28,8 +39,8 @@ def sched : Schedule := Schedule.ofList [(0, 1600), (20000, 2600), (50000, 3600)
 
 def allowance : Int := 30000
 
-/-- Social Security employee's share: 4 % of monthly insurable earnings up to 6,000 (S.R.O. 8 of 2008). -/
-def ssMonth (m : Int) : Int := divR .down (400 * min (pos m) 6000) 10000
+/-- DSS AppendixA2025/2026 employee6.75%; monthly ceiling7000 from SRO22/2019 reg.3(b). -/
+def ssMonth (m : Int) : Int := divR .down (675 * min (pos m) 7000) 10000
 
 structure Person where
   ss : Int
@@ -52,8 +63,8 @@ def out (c : Canon) : Out :=
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employed Social Security not modelled"] else [])
   Out.make c "DM" "XCD" (sumInts (ps.map (·.tax))) (employeeSocial := sumInts (ps.map (·.ss)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.chargeable))), Out.d "socialSecurity" (sumInts (ps.map (·.ss))),
-      Out.dStr "note" "individual taxation; s. 47 allowance 30,000 (Act 6/2018); 16/26/36 % at 20,000/50,000 (Act 9/2008); Social Security 4 % to 6,000/month (SRO 8/2008)"])
-    (unsupported := unsup ++ ["Social Security rate and ceiling as of S.R.O. 8 of 2008: S.R.O.s 12/2018 and 22/2019 not reachable (404)",
+      Out.dStr "note" "individual taxation; s. 47 allowance 30,000 (Act 6/2018); 16/26/36 % at 20,000/50,000 (Act 9/2008); Social Security6.75% to7000/month (DSS AppendixA2025/2026; SRO22/2019 reg3)"])
+    (unsupported := unsup ++ ["Social Security: ordinary employee rate6.75% and7000monthly ceiling for2025/2026; monthly whole-dollar rounding; special contribution regimes not modelled",
       "mortgage and other deductions (ss. 48-48C) need inputs"])
 
 def country : Country := { code := "DM", name := "Dominica (Income Tax Act Chap. 67:01)", currency := "XCD", year := "2025", compute := out }
@@ -62,6 +73,8 @@ theorem sched_progressive : sched.progressive = true := by decide
 
 #guard sched.tax Rule.unitDown 20000 = 3200
 #guard sched.tax Rule.unitDown 50000 = 11000
-#guard ssMonth 6000 = 240
+#guard ssMonth 6000 = 405
+#guard ssMonth 7000 = 472
+#guard ssMonth 9000 = 472
 
 end DmTax

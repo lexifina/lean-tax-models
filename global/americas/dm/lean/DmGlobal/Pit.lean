@@ -6,7 +6,7 @@ import AmerCommon
 chargeable income over the allowance of 30,000 (bands 20,000 and 50,000 over the allowance; IRD Dominica rates page,
 copy of 26.8.2025; Deloitte Highlights 2026: in force since 1.1.2018) and the employee's Social Security is 6.75 % of
 gross earnings up to 7,000 a month in 2025 (DSS official pages, captures 12.6.2025 and 16.10.2025; ceiling S.R.O. 22 of
-2019). The 1.x model (DmTax/Basic.lean, vendored, not edited) keeps 16 / 26 / 36 % (Act 9 of 2008) and 4 % to 6,000;
+2019). The1.x model keeps16/26/36% income-tax rates (Act9/2008); hw1 corrected its employee contribution to6.75%/7000 from DSS2025/2026 and SRO22/2019.
 `out25` is its `out` (copied) with `sched25` and `ssMonth25`. Legacy mode (no `--global`) is the 1.x program. -/
 namespace DmGlobal
 open TaxKernel DmTax
@@ -44,7 +44,7 @@ def country25 : Country := { DmTax.country with compute := out25, computeWith :=
 #guard sched.tax Rule.unitDown 50000 == 11000
 #guard ssMonth25 7000 == 472
 #guard ssMonth25 9000 == 472
-#guard DmTax.ssMonth 9000 == 240
+#guard DmTax.ssMonth 9000 == 472
 end DmGlobal
 
 namespace DmGlobal
