@@ -1,24 +1,75 @@
 import IsGlobal.Pit
 
 /-!
-# IS 2025: Social family not reached (incomplete)
+# IS 2025 and 2026: Tryggingagjald — employer social contributions (2200)
 
-* 2200 Employer social contributions and payroll taxes (Lög nr. 113/1990 um tryggingagjald): tried not read (no dated employer rates with quotes in the 1.x model or fetched texts); would unlock: the act's 2025 employer rates and ceilings (official consolidation or the 1.x model's parameters with quotes)
+Sources (official parliamentary XMLs and tax authority pages):
+* Lög nr. 113/1990 um tryggingagjald, Lagasafn 156b (2025-09-01) and 158a (2026-10-01):
+  - 2. gr. 1. mgr. (in force 2025 and 2026): "Atvinnutryggingagjald skal vera 1,35% af gjaldstofni skv. III. kafla."
+  - 2. gr. 3. mgr. (in force 2025 and 2026): "Almennt tryggingagjald skal vera 4,90% af gjaldstofni skv. III. kafla."
+  - 23. gr. b (inserted for 2026 by L. 99/2025, 26. gr., effective 2026-01-01 per 61. gr.): "Markaðsgjald, 0,05%, skal lagt á gjaldstofn til greiðslu tryggingagjalds eins og hann er skilgreindur í III. kafla."
+* Lög nr. 88/2003 um Ábyrgðasjóð launa, 23. gr. 1. mgr. (`156b_2003_88.xml`, `158a_2003_88.xml`, in force 2025 and 2026):
+  - "Ábyrgðargjaldið skal vera 0,05% af gjaldstofni."
+* Lög nr. 38/2010 um Íslandsstofu, sjálfseignarstofnun, 5. gr. 2. mgr. (`156b_2010_38.xml`, in force 2025; moved to Lög nr. 113/1990 23. gr. b for 2026 by L. 99/2025, 26. og 56. gr.):
+  - "Markaðsgjald, 0,05%, skal lagt á gjaldstofn til greiðslu tryggingagjalds eins og hann er skilgreindur í III. kafla laga nr. 113/1990, um tryggingagjald."
+* Skatturinn, Tryggingagjald (`https://www.skatturinn.is/atvinnurekstur/skattar-og-gjold/tryggingagjald/`):
+  - "Í framkvæmd er markaðsgjald og gjald í Ábyrgðasjóð launa gefið upp sem hluti af tryggingagjaldi. Á staðgreiðsluárinu 2026 er tryggingagjaldshlutfallið samtals 6,35 %. ... Rekstrarár 2025: 6,35%."
+
+Conditions (Lög nr. 113/1990):
+* 4. gr. liable payers: employers paying taxable wages (modelled: `adult.wages` with `bearer := .employer` and `company.payroll`); self-employed on `reiknað endurgjald` (6. gr. 2.-3. mgr., floor 748.224 kr.: not modelled because `adult.selfEmployment` combines deemed wage and business profit).
+* 5. gr. exempt foreign sovereign/diplomatic missions: not modelled.
+* 6.-8. gr. base: taxable wages and benefits in kind; 7. gr. 1. tölul. employer pension contributions (not separately stated on plain wage/payroll inputs).
+* 9. gr. exempt payments: pension payments from TR and approved pension funds (modelled: `adult.pension` excluded), social security/parental/unemployment benefits.
+* EEA posted workers with A1 certificate (0,293 %) and seamen's 0,65 % supplement: not modelled.
 -/
 
 namespace IsGlobal.Social
 open TaxKernel TaxKernel.Global
 
-def families : List Family := []
+def tryggingagjald : Contribution :=
+  { name := "Tryggingagjald", sched := Schedule.flat 635, ceiling := -1 }
 
-def absent : List Absent :=
-  []
+def statute25 : String :=
+  "Lög nr. 113/1990 um tryggingagjald 2. gr. (4,90 % + 1,35 %); Lög nr. 88/2003 23. gr. (0,05 %); Lög nr. 38/2010 5. gr. 2. mgr. (0,05 %): samtals 6,35 %"
 
-def notes : List String := []
+def statute26 : String :=
+  "Lög nr. 113/1990 um tryggingagjald 2. gr. (4,90 % + 1,35 %) og 23. gr. b (0,05 %, L. 99/2025 26. gr.); Lög nr. 88/2003 23. gr. (0,05 %): samtals 6,35 %"
+
+/-- On the household wages: each adult with wages > 0, borne by the employer. -/
+def householdCharges (st : String) (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).map fun (a, i) =>
+    charge .sscEmployer tryggingagjald.name a.wages id (fun x => tryggingagjald.amount x)
+      (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := st)
+
+/-- On company payroll (no per-employee ceiling applies). -/
+def companyCharges (st : String) (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.company.payroll ≤ 0 then [] else
+  [charge .sscEmployer tryggingagjald.name g.company.payroll id (fun x => tryggingagjald.amount x)
+    (event := "payroll") (level := .social) (statute := st)]
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  [{ name := "2200 Tryggingagjald", covers := [.sscEmployer],
+     run := fun args g prev => householdCharges statute25 g ++ companyCharges statute25 g }]
+
+set_option linter.unusedVariables false in
+def families26 : List Family :=
+  [{ name := "2200 Tryggingagjald", covers := [.sscEmployer],
+     run := fun args g prev => householdCharges statute26 g ++ companyCharges statute26 g }]
+
+def absent : List Absent := []
+
+def notes : List String :=
+  ["IS 2200 Tryggingagjald (6,35 %): Lög nr. 113/1990 2. gr., Lög nr. 88/2003 23. gr., Lög nr. 38/2010 5. gr. (Lagasafn 156b/158a; Skatturinn)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if (g.entity == .company && g.company.payroll > 0) || g.household.adults.any (fun a => 0 < a.wages) then ["2200 Employer social contributions and payroll taxes: not modelled (incomplete: not read (no dated employer rates with quotes in the 1.x model or fetched texts))"] else [])
+  (if g.entity != .company && g.household.adults.any (fun a => 0 < a.selfEmployment) then
+    ["2200 tryggingagjald on self-employed reiknað endurgjald (Lög nr. 113/1990 4. gr., 6. gr. 2.-3. mgr., min. 748.224 kr.) not separated from business profit"]
+   else [])
 
+#guard tryggingagjald.amount 10000000 == 635000
+#guard tryggingagjald.amount 12433527 == 789528
 
 end IsGlobal.Social

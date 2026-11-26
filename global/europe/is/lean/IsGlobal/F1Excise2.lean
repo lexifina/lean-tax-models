@@ -1,21 +1,23 @@
 import TaxKernel.Global2
 
 /-!
-# IS 2: Vörugjald og kolefnisgjald á eldsneyti (5121), generated (2026-11-23)
+# IS 2: Vörugjald, olíugjald og kolefnisgjald á eldsneyti (5121), 2025 and 2026
 
-Kind `per_unit`, input `basket`. PwC Iceland corporate other taxes, last reviewed 22.6.2026 (table of 2025 and 2026 ISK per litre).
-2025: PwC Iceland, corporate other taxes (22.6.2026), the 2025 column: general excise on petrol 34.55, special excise on petrol 55.65, oil tax on diesel 77.30, carbon tax on petrol 18.60 and on gas and diesel oil 21.40 ISK per litre
-2026: PwC Iceland (22.6.2026): from 1.1.2026 the general and special excise on petrol and the oil tax are abolished (replaced by a per-km road-use charge) and the carbon tax is 24.25 ISK per litre of petrol and 28.30 of gas and diesel oil
-Parameters:
-* general excise on petrol (ISK/l): 34.55 (2025) -> None (2026, from 2026-01-01); Lög nr. 29/1993 um vörugjald af ökutækjum, eldsneyti o.fl.
-* special excise on petrol (ISK/l): 55.65 (2025) -> None (2026, from 2026-01-01); Lög nr. 29/1993 um vörugjald af ökutækjum, eldsneyti o.fl.
-* oil tax on diesel (ISK/l): 77.30 (2025) -> None (2026, from 2026-01-01); Lög nr. 87/2004 um olíugjald
-* carbon tax on petrol (ISK/l): 18.60 (2025) -> 24.25 (2026, from 2026-01-01); Lög nr. 129/2009 um umhverfis- og auðlindaskatta (kolefnisgjald)
-* carbon tax on gas and diesel oil (ISK/l): 21.40 (2025) -> 28.30 (2026, from 2026-01-01); Lög nr. 129/2009 um umhverfis- og auðlindaskatta (kolefnisgjald)
-* carbon tax on gas and diesel oil (ISK/l): 21.40 (2025) -> 28.30 (2026, from 2026-01-01); Lög nr. 129/2009 um umhverfis- og auðlindaskatta (kolefnisgjald)
-
-An input a rule needs that the line does not give is never charged 0: the family lists it as not computed.
-The guards below were computed by famgen.py's own Python evaluation of the same rules (an independent check).
+Primary statutory sources (official Lagasafn XMLs):
+* Lög nr. 29/1993 um vörugjald af ökutækjum, eldsneyti o.fl.:
+  - 2025 (as amended by L. 127/2024, 51.-52. gr.):
+    14. gr.: "Greiða skal 34,55 kr. vörugjald af hverjum lítra af bensíni."
+    15. gr. 1. mgr.: "Af blýlausu bensíni skal greiða 55,65 kr. af hverjum lítra..."
+  - 2026: 14. og 15. gr. repealed from 2026-01-01 (replaced by universal kílómetragjald).
+* Lög nr. 87/2004 um olíugjald og kílómetragjald:
+  - 2025 (as amended by L. 127/2024, 53. gr.):
+    1. gr. 4. mgr.: "Fjárhæð olíugjalds skal vera 77,30 kr. á hvern lítra af olíu." (non-fossil biofuel share exempt: not modelled).
+  - 2026: "Felld úr gildi skv. l. 100/2025, 28. gr." (abolished from 2026-01-01).
+* Lög nr. 129/2009 um umhverfis- og auðlindaskatta (kolefnisgjald):
+  - 2025 (as amended by L. 127/2024, 49. gr.):
+    1. gr. 3. mgr.: "Fjárhæð kolefnisgjalds skal vera 21,40 kr. á hvern lítra af gas- og dísilolíu, 18,60 kr. á hvern lítra af bensíni..."
+  - 2026 (as amended by L. 100/2025, 29. gr., effective 2026-01-01):
+    1. gr. 3. mgr.: "Fjárhæð kolefnisgjalds skal vera 28,30 kr. á hvern lítra af gas- og dísilolíu, 24,25 kr. á hvern lítra af bensíni..."
 -/
 
 namespace IsGlobal.F1Excise2
@@ -30,17 +32,26 @@ def gl (s : String) : CanonGlobal :=
 def dues (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (·.due)
 
 def rules25 : List ExciseRule :=
-  [{ good := .petrol, name := "Almennt vörugjald af bensíni", perUnitNum := 691, perUnitDen := 20, statute := "Lög nr. 29/1993 um vörugjald af ökutækjum, eldsneyti o.fl.: almennt vörugjald 34.55 ISK per litre (PwC 22.6.2026, 2025 column)" },
-   { good := .petrol, name := "Sérstakt vörugjald af bensíni", perUnitNum := 1113, perUnitDen := 20, statute := "Lög nr. 29/1993 um vörugjald af ökutækjum, eldsneyti o.fl.: sérstakt vörugjald 55.65 ISK per litre (PwC 22.6.2026, 2025 column)" },
-   { good := .diesel, name := "Olíugjald", perUnitNum := 773, perUnitDen := 10, statute := "Lög nr. 87/2004 um olíugjald: 77.30 ISK per litre (PwC 22.6.2026, 2025 column)" },
-   { good := .petrol, name := "Kolefnisgjald", perUnitNum := 93, perUnitDen := 5, statute := "Lög nr. 129/2009 um umhverfis- og auðlindaskatta (kolefnisgjald): petrol 18.60 ISK per litre (PwC 22.6.2026, 2025 column)" },
-   { good := .diesel, name := "Kolefnisgjald", perUnitNum := 107, perUnitDen := 5, statute := "Lög nr. 129/2009 um umhverfis- og auðlindaskatta (kolefnisgjald): gas and diesel oil 21.40 ISK per litre (PwC 22.6.2026, 2025 column)" },
-   { good := .heatingOil, name := "Kolefnisgjald", perUnitNum := 107, perUnitDen := 5, statute := "Lög nr. 129/2009 um umhverfis- og auðlindaskatta (kolefnisgjald): gas oil 21.40 ISK per litre (PwC 22.6.2026, 2025 column)" }]
+  [{ good := .petrol, name := "Almennt vörugjald af bensíni", perUnitNum := 691, perUnitDen := 20,
+     statute := "Lög nr. 29/1993 um vörugjald af ökutækjum, eldsneyti o.fl. 14. gr. (L. 127/2024 51. gr., Lagasafn 156b): 34,55 kr./l" },
+   { good := .petrol, name := "Sérstakt vörugjald af bensíni", perUnitNum := 1113, perUnitDen := 20,
+     statute := "Lög nr. 29/1993 um vörugjald af ökutækjum, eldsneyti o.fl. 15. gr. 1. mgr. (L. 127/2024 52. gr., Lagasafn 156b): 55,65 kr./l (blýlaust bensín)" },
+   { good := .diesel, name := "Olíugjald", perUnitNum := 773, perUnitDen := 10,
+     statute := "Lög nr. 87/2004 um olíugjald og kílómetragjald 1. gr. 4. mgr. (L. 127/2024 53. gr., Lagasafn 156b): 77,30 kr./l" },
+   { good := .petrol, name := "Kolefnisgjald", perUnitNum := 93, perUnitDen := 5,
+     statute := "Lög nr. 129/2009 um umhverfis- og auðlindaskatta 1. gr. 3. mgr. (L. 127/2024 49. gr., Lagasafn 156b): bensín 18,60 kr./l" },
+   { good := .diesel, name := "Kolefnisgjald", perUnitNum := 107, perUnitDen := 5,
+     statute := "Lög nr. 129/2009 um umhverfis- og auðlindaskatta 1. gr. 3. mgr. (L. 127/2024 49. gr., Lagasafn 156b): gas- og dísilolía 21,40 kr./l" },
+   { good := .heatingOil, name := "Kolefnisgjald", perUnitNum := 107, perUnitDen := 5,
+     statute := "Lög nr. 129/2009 um umhverfis- og auðlindaskatta 1. gr. 3. mgr. (L. 127/2024 49. gr., Lagasafn 156b): gas- og dísilolía 21,40 kr./l" }]
 
 def rules26 : List ExciseRule :=
-  [{ good := .petrol, name := "Kolefnisgjald", perUnitNum := 97, perUnitDen := 4, statute := "Lög nr. 129/2009 um umhverfis- og auðlindaskatta (kolefnisgjald) as amended for 2026: petrol 24.25 ISK per litre (PwC 22.6.2026)" },
-   { good := .diesel, name := "Kolefnisgjald", perUnitNum := 283, perUnitDen := 10, statute := "Lög nr. 129/2009 um umhverfis- og auðlindaskatta (kolefnisgjald) as amended for 2026: gas and diesel oil 28.30 ISK per litre (PwC 22.6.2026)" },
-   { good := .heatingOil, name := "Kolefnisgjald", perUnitNum := 283, perUnitDen := 10, statute := "Lög nr. 129/2009 um umhverfis- og auðlindaskatta (kolefnisgjald) as amended for 2026: gas oil 28.30 ISK per litre (PwC 22.6.2026)" }]
+  [{ good := .petrol, name := "Kolefnisgjald", perUnitNum := 97, perUnitDen := 4,
+     statute := "Lög nr. 129/2009 um umhverfis- og auðlindaskatta 1. gr. 3. mgr. (L. 100/2025 29. gr., Lagasafn 158a): bensín 24,25 kr./l" },
+   { good := .diesel, name := "Kolefnisgjald", perUnitNum := 283, perUnitDen := 10,
+     statute := "Lög nr. 129/2009 um umhverfis- og auðlindaskatta 1. gr. 3. mgr. (L. 100/2025 29. gr., Lagasafn 158a): gas- og dísilolía 28,30 kr./l" },
+   { good := .heatingOil, name := "Kolefnisgjald", perUnitNum := 283, perUnitDen := 10,
+     statute := "Lög nr. 129/2009 um umhverfis- og auðlindaskatta 1. gr. 3. mgr. (L. 100/2025 29. gr., Lagasafn 158a): gas- og dísilolía 28,30 kr./l" }]
 
 /-- A line with neither an amount nor a quantity buys nothing. -/
 def empty (s : Spend) : Bool := decide (s.amount ≤ 0) && decide (s.quantity ≤ 0)
@@ -63,7 +74,9 @@ def lacking (rules : List ExciseRule) (g : CanonGlobal) : List String :=
 
 def notesOf (rules : List ExciseRule) (g : CanonGlobal) : List String :=
   lacking rules g
-  ++ (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits) then ["5121 Vörugjald og kolefnisgjald á eldsneyti: the alcohol and tobacco duties (lög nr. 96/1995 um gjald af áfengi og tóbaki) are not modelled (2025 and 2026 rates not read)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther) then
+    ["5121 tóbaksgjald (Lög nr. 96/1995 9.-10. gr.) not modelled"]
+   else [])
 
 def family25 : Family := { name := name, covers := [.excise], run := fun _ g _ => charges rules25 g }
 def family26 : Family := { name := name, covers := [.excise], run := fun _ g _ => charges rules26 g }

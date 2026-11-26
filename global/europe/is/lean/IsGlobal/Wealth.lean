@@ -1,48 +1,45 @@
 import IsGlobal.Pit
 
 /-!
-# IS 2025: Wealth family not reached (incomplete)
+# IS 2025: Erfðafjárskattur (4300) and Net Wealth Tax (4200, not levied)
 
-* 4300 Inheritance and gift tax (Lög nr. 14/2004 um erfðafjárskatt (10 %)): tried not read; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
-* 4200 Net wealth tax (none recorded): tried not read; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
-
-* **4200 not levied (cited)**: PwC Worldwide Tax Summaries, IS, Individual - Other taxes, accessed  (live page): net wealth tax: none at present (PwC WWTS Individual - Other taxes,  (live page))
-
-
-## 4300 Erfðafjárskattur
-Source: PwC Worldwide Tax Summaries, Iceland, Individual - Other taxes, accessed 2026-11-21 (live page).
-* erfðafjárskattur 10 % of net value; allowance ISK 6 498 129; surviving spouse / cohabitant exempt
-* advance inheritance: 10 %, no allowance (not modelled)
-
-
-## (year in force)
-The untaxed first part of an inheritance in 2025 is ISK 6 498 129 (PwC Iceland, Individual - Other taxes, copy of 2025-06-13); the live page's ISK 6 789 790 (read) is the 2026 amount. Rate 10 % unchanged.
+Sources:
+* Lög nr. 14/2004 um erfðafjárskatt, Lagasafn 156b (2025-09-01) and 158a (2026-10-01):
+  - 1. gr.: inheritance tax on net estate assets passing on death (4. mgr.: pension savings taxed under lög 90/2003 exempt; 5. mgr.: charities under lög 90/2003 4. gr. 9. tölul. exempt).
+  - 2. gr. 1.-3. mgr.: "Erfðafjárskattur er 10%. Þrátt fyrir ákvæði 1. mgr. skal engan erfðafjárskatt greiða af fyrstu 5.000.000 kr. í skattstofni dánarbús ... Skattfrelsismörk skv. 1. málsl. skulu taka breytingum í upphafi hvers árs í réttu hlutfalli við breytingu á vísitölu neysluverðs ... Ákvæði þetta gildir ekki um fyrirframgreiðslu arfs. Þrátt fyrir ákvæði 1. og 2. mgr. greiða engan erfðafjárskatt maki og sambúðarmaki..."
+* Stjórnarráðið, "Skattabreytingar á árinu 2025" (20.12.2024) and Ísland.is / Sýslumenn "Skattfrelsismörk erfðafjárskatts":
+  - 2025 indexed tax-free threshold: "6.498.129 kr." ("Skatthlutfall: 10%"). (2026 threshold 6.789.790 kr. is in `Y2026/Wealth.lean`).
+* 4200 Net wealth tax: no net wealth tax is levied in Iceland (auðlegðarskattur expired after 2014).
 -/
 
 namespace IsGlobal.Wealth
 open TaxKernel TaxKernel.Global
 
-/-- lög nr. 14/2004 um erfðafjárskatt (10 %; first ISK 6 498 129 untaxed; spouse exempt) -/
 def p6erfdClass : Relation → Nat
   | _ => 0
+
 def p6erfd : InheritanceTax :=
-  { name := "Erfðafjárskattur", classOf := p6erfdClass,   classes := [{ allowance := 6498129, sched := Schedule.flat 1000 }],   exemptRelations := [.spouse], lookbackYears := 0,   exemptValue := fun t => if t.kind == .gift then pos t.statutoryValue else 0 }
+  { name := "Erfðafjárskattur", classOf := p6erfdClass,
+    classes := [{ allowance := 6498129, sched := Schedule.flat 1000 }],
+    exemptRelations := [.spouse], lookbackYears := 0,
+    exemptValue := fun t => if t.kind == .gift then pos t.statutoryValue else 0 }
 
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4300 Erfðafjárskattur", covers := [.estate],
      run := fun args g prev =>
-       p6erfd.charges g.transfers "lög nr. 14/2004 um erfðafjárskatt (10 %; first ISK 6 498 129 untaxed; spouse exempt)" }]
+       p6erfd.charges g.transfers "Lög nr. 14/2004 um erfðafjárskatt 2. gr. (10 %; skattfrelsismörk 2025: 6.498.129 kr.; maki undanþeginn)" }]
 
 def absent : List Absent :=
-  [{ oecd := .wealth, why := "net wealth tax: none at present" }]
+  [{ oecd := .wealth, why := "no net wealth tax in force in Iceland (auðlegðarskattur expired after 2014)" }]
 
-def notes : List String := ["IS 4300 Erfðafjárskattur: PwC WWTS Individual - Other taxes, 2026-11-21 (live page)"]
+def notes : List String :=
+  ["IS 4300 Erfðafjárskattur: Lög nr. 14/2004 1.-4. gr. (Lagasafn 156b) + Stjórnarráðið 20.12.2024 / island.is (6.498.129 kr.)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !g.transfers.isEmpty then ["4300 the allowance belongs to the estate; applied per recipient here; advance inheritances (10 % without allowance) not separated from gifts"] else [])
-  ++ (if g.transfers.any (·.kind == .gift) then ["4300 gifts are income (1100) or advance inheritance: not modelled here"] else [])
+  (if !g.transfers.isEmpty then ["4300 the allowance belongs to the estate (2. gr. 2. mgr.); applied per recipient here; advance inheritances (10 % without allowance) not separated from gifts"] else [])
+  ++ (if g.transfers.any (·.kind == .gift) then ["4300 ordinary gifts are taxed as income (Lög nr. 90/2003 7. gr.) rather than erfðafjárskattur: not modelled here"] else [])
 
 #guard p6erfd.tax { kind := .inheritance, value := 100000, relation := .spouse } == 0
 #guard p6erfd.tax { kind := .inheritance, value := 1000000, relation := .spouse } == 0
