@@ -11,6 +11,11 @@ loi 1.548 art. 1: « dix » remplacé par « cinquante ». Loi 1.211 art. 4: « 
 « La fraction de franc ou d’euro égale à 0,50 est comptée pour un », aussi au résultat de la liquidation.
 Loi 842 art. 1 (loi 1.548 art. 18): « exonération de moitié des droits d’enregistrement applicables »
 sous réserve des arts. 2 et 3. Loi 1.560 art. 11: régime distinct des marchands de biens.
+Loi 1.381 art. 17, loi 580 art. 12(1): « société civile immatriculée à Monaco, autre que celles ayant
+la forme anonyme ou en commandite », associés « exclusivement des personnes physiques agissant pour
+leur propre compte lorsque leur identité est connue de la Direction des services fiscaux » et actif
+comprenant « des biens immeubles ou des droits réels » immobiliers situés en Principauté.
+Voir owners/MC/CORPORATE_DEEDS.md pour les conditions et les autres classes non liquidées.
 Sources officielles, versions, empreintes et contrat des entrées: global/owners/MC/PROPERTY_EVIDENCE.md.
 -/
 
@@ -35,6 +40,13 @@ def textIn (fact : PropRead) (values : List String) : Bool :=
 
 def flagOff (fact : PropRead) : Bool := fact == .absent || fact == .flag false
 
+def eligibleCivilBuyer (person : CanonGlobal) (society : Json) : Bool :=
+  textIn (readKey person.raw "entityKind" readStrVal) ["company", "ordinary", "ordinaryCivilSociety"] &&
+  readKey society "form" readStrVal == .text "ordinaryCivilSociety" &&
+  readKey society "registeredIn" readStrVal == .text "MC" &&
+  ["allMembersNaturalPersons", "allMembersActForOwnAccount", "allMemberIdentitiesKnownToDSF",
+   "holdsMonacoImmovableRights"].all (fun key => readKey society key readBoolVal == .flag true)
+
 def registrationAt (person : CanonGlobal) (deed : Json) (index : Nat) (single : Bool) : Except String (Option Charge) := do
   let note := fun (why : String) => s!"acte {index}: {why}"
   unless deed.getObj?.isOk do throw (note "objet de mutation illisible")
@@ -50,7 +62,10 @@ def registrationAt (person : CanonGlobal) (deed : Json) (index : Nat) (single : 
   let flag := fun key => readKey deed key readBoolVal
   unless textIn (text "country") ["MC"] && textIn (readProp person.raw "country" readStrVal) ["MC"] do
     throw (note "lieu hors de Monaco ou non classé")
-  unless person.entity == .household && textIn (text "buyerType") ["individual", "nonResident"] do
+  let society := propVal deed "buyerCivilSociety"
+  let individual := person.entity == .household && society.isNone && textIn (text "buyerType") ["individual", "nonResident"]
+  let civil := person.entity == .company && textIn (text "buyerType") ["company"] && society.any (eligibleCivilBuyer person)
+  unless individual || civil do
     throw (note "catégorie de l’acquéreur ou conditions propres aux personnes morales non liquidées")
   unless textIn (text "kind") ["sale"] && textIn (text "right") ["fullOwnership"] do
     throw (note "nature de la mutation ou du droit non liquidée")
@@ -79,7 +94,8 @@ def registrationAt (person : CanonGlobal) (deed : Json) (index : Nat) (single : 
       pure false
     | _ => throw (note "paiement de la TVA ou sûreté et conditions non liquidés")
   let due := if relief then fun amount => (amount * 19 + 400) / 800 else ordinaryDue
-  let authority := ordinaryStatute ++ (if relief then " Loi 842, art. 1 modifié: exonération de moitié." else "")
+  let buyerStatute := if civil then " Loi 1.381, art. 17: société civile visée à l’article 12(1)." else ""
+  let authority := ordinaryStatute ++ buyerStatute ++ (if relief then " Loi 842, art. 1 modifié: exonération de moitié." else "")
   return some (charge .transactions deedLevy.tax value id due (event := s!"property transfer {index}") (statute := authority))
 
 def outcomes (person : CanonGlobal) (deeds : List Json) : List (Except String (Option Charge)) :=
