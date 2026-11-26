@@ -414,4 +414,51 @@ def bsAssessedNotes (g : CanonGlobal) : List String :=
   else
     [s!"BS exact statutory amount before display: {bsAssessedTicks g}/1000000 CHF. Whole-CHF half-up is the interface display convention; final payment rounding is not verified. Valuation/deductions, residence/year allocation, special-status eligibility, church tax and the §52 reduction calculation are not derived from gross household receipts."]
 
+
+/- Basel city BFS2701, BS StG640.100 §§2(3),50-53, official editions
+1 January2025 and1 January2026, operative text identical:
+§2(3): "In der Stadt Basel werden keine kommunalen Steuern erhoben."
+§52: "deren Vermögenssteuer und deren Einkommenssteuer auf dem
+Vermögensertrag zusammen den Betrag von 50 Prozent des Vermögensertrags
+übersteigen ... höchstens jedoch auf 5 Promille des steuerbaren Vermögens."
+With explicitly stated zero income and zero wealth yield, the reduction stops
+at 5‰ when the ordinary tax exceeds it. This profile requires final assessed
+domestic listed-share wealth, no debt, complete zero household income fields,
+no additional receipts, and wealth above CHF400000. The latter excludes
+§51's wealth bands: "75% ... CHF100000, 50% ... CHF200000, 25% ... CHF400000".
+Both editions §50(3): "auf die nächsten 1000 Franken abgerundet" applies to
+the ordinary tariff. §52's floor uses the stated taxable wealth itself.
+§53 calendar-year assessment; supplied final annual net assessment is required.
+Whole-CHF half-up is the existing interface display convention, not a claim
+about final payment rounding. URLs, hashes and conditions: owners/CH/FIXES.md. -/
+def bsExplicitZeroIncome (g : CanonGlobal) : Bool :=
+  let h := g.raw.getObjValD "household"
+  let fields := ["interest", "dividends", "capitalGains", "rentalIncome"]
+  (h.getObjValAs? Bool "married").toOption.isSome &&
+  fields.all (fun key => (h.getObjValAs? Int key).toOption == some 0) &&
+  match (h.getObjValD "adults").getArr?.toOption with
+  | none => false
+  | some adults => !adults.isEmpty && adults.all (fun a =>
+      (["wages", "selfEmployment", "pension"] : List String).all
+        (fun key => (a.getObjValAs? Int key).toOption == some 0))
+
+def bsZeroYieldEnabled (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.entity == .household &&
+  strField g.raw "canton" == "BS" && strField g.raw "municipality" == "2701" &&
+  strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
+  intField g.raw "chTaxableFortune" > 400000 && !g.assets.isEmpty &&
+  g.assets.all (fun a => a.kind == .listedShares && a.debt == 0 && a.region == "BS" && a.statutoryValue >= 0) &&
+  g.assets.foldl (fun s a => s+a.statutoryValue) 0 == intField g.raw "chTaxableFortune" &&
+  g.incomes.isEmpty && bsExplicitZeroIncome g && zeroStatedIncome g &&
+  g.household.adults.length == (if g.household.married then 2 else 1) &&
+  g.household.adults.all (fun a => decide (a.age >= 18)) &&
+  nominalTicks "BS" (nominalBase g) g.household.married > 5000 * intField g.raw "chTaxableFortune"
+
+def bsZeroYieldCharges (g : CanonGlobal) : List Charge :=
+  let wealth := intField g.raw "chTaxableFortune"
+  [charge .wealth "Vermögenssteuer Basel-Stadt (Staat)" wealth id
+    (fun _ => divR .halfUp (5 * wealth) 1000)
+    (event := s!"31 December {g.year}") (level := .state)
+    (statute := s!"BS StG640.100 §§2(3),50-53; official 1 January{g.year} edition; explicitly stated zero wealth yield, §52 reduction stops at5‰ of supplied final taxable wealth; Basel city2701 has no municipal tax; whole-CHF display")]
+
 end ChGlobal.RegionalWealth

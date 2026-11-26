@@ -34,6 +34,7 @@ def wealthCharges26 (g : CanonGlobal) : List Charge :=
     [charge .wealth "Kapitalsteuer Zürich (Staat)" g.company.equity id (fun e => kapitalsteuer e 95) (level := .state) (statute := "StG ZH § 82 (1) (0,75 ‰); Steuerfuss Kanton 95 % (2026)"),
      charge .wealth "Kapitalsteuer Stadt Zürich (Gemeinde)" g.company.equity id (fun e => kapitalsteuer e 119) (level := .local) (statute := "StG ZH § 82 (1) (0,75 ‰); Steuerfuss Stadt Zürich 119 % (2026)")]
   else if ChGlobal.RegionalWealth.bsAssessedRequested g then ChGlobal.RegionalWealth.bsAssessedCharges g
+  else if ChGlobal.RegionalWealth.bsZeroYieldEnabled g then ChGlobal.RegionalWealth.bsZeroYieldCharges g
   else if ChGlobal.RegionalWealth.szEnabled g then ChGlobal.RegionalWealth.szCharges g
   else if ChGlobal.RegionalWealth.vdOrdinaryEnabled g then ChGlobal.RegionalWealth.vdOrdinaryCharges g
   else if ChGlobal.RegionalWealth.owEnabled26 g then ChGlobal.RegionalWealth.owCharges26 g
