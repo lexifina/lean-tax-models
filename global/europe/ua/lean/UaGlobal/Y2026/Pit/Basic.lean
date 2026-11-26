@@ -43,28 +43,32 @@ def pspBase : Int := divR .halfUp pmAble 2
 def pspLimit : Int := 10 * divR .halfUp (pmAble * 14) 100
 #guard pspBase = 1664 ∧ pspLimit = 4660
 
-/-- The monthly benefit of a parent with `kids` children under 18 on a monthly wage `m`, or of anyone with
-`kids = 0`/1 (art. 169.1.1, 169.1.2, 169.3.1, 169.4.1). -/
-def psp (m : Int) (kids : Nat) : Int :=
-  let general := if m ≤ pspLimit then pspBase else 0
-  let child := if kids ≥ 2 && m ≤ pspLimit * kids then pspBase * kids else 0
+/-- Annual PSP for wages paid evenly over twelve months. ПКУ 169.1.1-169.1.2:
+"50 відсоткам" of the January subsistence minimum, "у розрахунку на кожну таку дитину"
+for a taxpayer supporting at least two children under 18. Under 169.4.1 only the
+extended income limit is elected by "одному з батьків"; both eligible parents may
+receive the per-child amount, the other within the ordinary limit.
+Official editions 15.06.2025 / 17.09.2026 and yearly amount evidence:
+-/
+def psp (w : Int) (kids : Nat) (extended : Bool := true) : Int :=
+  let general := if w ≤ 12 * pspLimit then 12 * pspBase else 0
+  let limit := 12 * pspLimit * (if extended then (kids : Int) else 1)
+  let child := if kids ≥ 2 && w ≤ limit then 12 * pspBase * kids else 0
   max general child
 
-/-- Income tax on one person's wages for the year (wages paid evenly over 12 months). The benefit is granted "за
-його заявою" (art. 169.2.1: on the employee's application to the employer): claimed by default; the optional input
-`uaPsp` = false models an employee who has not applied (round W5 review). -/
-def wageTax (claim : Bool) (w : Int) (kids : Nat) : Int × Int :=
-  let m := divR .halfUp w 12
-  let b := if w > 0 && claim then 12 * min m (psp m kids) else 0
+/-- ПКУ 169.2.1-169.2.2: one workplace; application and supporting documents.
+The existing `uaPsp` input declares eligibility/claim (default true).
+Compare the exact evenly paid wage with the monthly limit before rounding tax. -/
+def wageTax (claim : Bool) (w : Int) (kids : Nat) (extended : Bool := true) : Int × Int :=
+  let b := if w > 0 && claim then min w (psp w kids extended) else 0
   (sched.tax Rule.unitHalfUp (pos (w - b)), b)
 
 def out (c : Canon) : Out :=
   let claim := (c.bool? "uaPsp").getD true
-  let wageTax := wageTax claim
   let kids := c.childrenUnder 18
   let ws := c.adults.map (fun a => pos a.wages)
-  -- art. 169.4.1: the child benefit goes to one of the parents: the one for whom it saves more (an election)
-  let opt (j : Nat) : List (Int × Int) := (ws.zip (List.range ws.length)).map fun (w, i) => wageTax w (if i = j then kids else 0)
+  -- art. 169.4.1: elect the extended income limit for one parent; each retains the per-child amount.
+  let opt (j : Nat) : List (Int × Int) := (ws.zip (List.range ws.length)).map fun (w, i) => wageTax claim w kids (i = j)
   let rowsA := opt 0
   let rowsB := opt 1
   let taxA := sumInts (rowsA.map (·.1))
@@ -83,9 +87,10 @@ def out (c : Canon) : Out :=
   Out.make c "UA" "UAH" (wTax + seTax + pTax + divTax) (surtaxes := [("militaryLevy", levy)]) (employeeSocial := esv)
     (detail := [Out.d "taxBenefitPSP" psps, Out.d "wageTax" wTax, Out.d "passiveTax" pTax, Out.d "dividendTax" divTax,
       Out.d "militaryLevyBase" levyBase,
-      Out.dStr "note" "PIT 18 % (art. 167.1), dividends 5 %; tax social benefit 1 514 a month if the month's wage <= 4 240 (art. 169); military levy 5 % (XX/10/16-1); no employee ESV on wages (Law 2464-VI art. 4, 8)"])
+      Out.dStr "note" s!"PIT 18 % (art. 167.1), dividends 5 %; tax social benefit {pspBase} a month if the month's wage <= {pspLimit} (art. 169); military levy 5 % (XX/10/16-1); no employee ESV on wages (Law 2464-VI art. 4, 8)"])
     (unsupported := (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled: art. 167.4 taxes the excess over an amount 'defined in 164.2.19', a subparagraph deleted by Law 466-IX (see FINDINGS)"] else []) ++
       ["wages assumed paid evenly over 12 months at the employer where the benefit is claimed",
+       "PSP: household children are declared supported eligible children of each adult; uaPsp declares the claim and documents; child status changes and exclusion for concurrent budget-funded allowances are not modelled",
        "self-employment taxed on the general system (18 % + 5 % levy, ESV 22 % of the given net income without the minimum); single-tax groups not modelled",
        "interest, rent and capital gains taxed as passive/other income at 18 % + 5 %; deposit-interest and once-a-year property-sale rules (art. 172, 173) not modelled",
        "special 150 %/200 % benefits (art. 169.1.3-169.1.4) not modelled"])
