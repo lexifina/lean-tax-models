@@ -29,7 +29,8 @@ Concurrent household aggregate gains and other owners need joint allocation. -/
 def p6cgSecAllowance (g : CanonGlobal) : Int :=
   if g.entity == .company || g.household.capitalGains != 0 ||
       g.disposals.any (fun d => d.person != 0) ||
-      (g.raw.getObjValAs? Bool "ieCgtRetirementReliefGranted").toOption.getD false then 0 else
+      (g.raw.getObjValAs? Bool "ieCgtRetirementReliefGranted").toOption.getD
+        ((g.household.bool? "ieCgtRetirementReliefGranted").getD false) then 0 else
   let land := pos (isum ((g.disposals.filter fun d =>
     d.kind.isRealEstate && !(d.kind == .home && d.mainHome)).map (·.gain)))
   pos (1270 - land)
