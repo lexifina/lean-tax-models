@@ -8,7 +8,8 @@ import TaxKernel.Global2.Dated
   §§27/29/31 and Annex7/7a read. Standard23%, point1 goods19%, point2/3 goods5%.
   Ordinary CN1806 chocolate is excluded from point1 in2026 and is23%; listed dietetic
   CN1806 remains19%. Qualified potatoes/books/press/pharmaceuticals/accommodation retain5%,
-  electricity and non-alcoholic restaurant beverages19%. Imported/unknown qualifications
+  Ordinary CN4902press5% has no frequency restriction; advertising above50% or erotic content above10% remains23%.
+  Electricity and non-alcoholic restaurant beverages19%. Imported/unknown qualifications
   remain outside the implemented product/provider interface.
 * **Cigarettes** (zákon 106/2004 § 7; research entry 4): from 1. 2. 2026 102,5 EUR per 1 000 + 25,0 % of the retail
   price, at least 166,2 EUR per 1 000 (TEDB SK record 4149, situation 1. 7. 2026, read in
@@ -40,9 +41,48 @@ def exciseFeb : Excise := { rates := excise.rates.filter isOil ++ [cig26] ++ car
 
 def vatStatute26 : String := "Act222/2004§27, Annex7/7a; MinistryofFinance consolidation effective1January2026, §§29/31 provider exemptions; https://www.mfsr.sk/files/archiv/21/222_2004from01012026-1.pdf"
 
+/-- Act222/2004§27(3)(a), Annex7point2, effective1January2026:
+"Znížená sadzba dane 5 %"; "ex 4902 Noviny, časopisy a periodiká".
+The ordinary domestic class excludes advertising/inserts above50% and erotic
+content above10%; these exceptions are supplied by sub. Unlike2025CN49021000,
+the2026CN4902class has no minimum publication frequency. Original Slov-Lex:
+https://static.slov-lex.sk/pdf/prilohy/SK/ZZ/2004/222/20260101_5815198-2.pdf -/
+def pressBp26 (sub : String) : Option Int :=
+  if sub == "" || sub == "ordinary" || sub == "qualifyingPress" || sub == "qualifyingFrequentPress" then some 500
+  else if sub == "advertisingOver50Percent" || sub == "eroticOver10Percent" then some 2300
+  else none
+
+def productRoute26 (g : CanonGlobal) : Bool :=
+  productRoute g || g.consumption.any (fun s => s.good == .newspapers)
+
+/-- Sales/input classifications preserve the existing VAT turnover and pro-rata rules. -/
+def supplyBp26 (s : Supply) (j : Lean.Json) : Option Int :=
+  if s.good == .newspapers then
+    if boolField j "imported" false then none else pressBp26 (strField j "sub")
+  else some (vat.rateOf s.good)
+
+def companyPressRoute26 (g : CanonGlobal) : Bool :=
+  (g.company.sales ++ g.company.inputs).any (fun s => s.good == .newspapers)
+
+def companyCharges26 (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.company.sales.isEmpty then [] else
+  if !companyPressRoute26 g then [vat.businessCharge g.company vatStatute26] else
+  let cj := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let sales := g.company.sales.zip (arrField cj "sales").toList
+  let inputs := g.company.inputs.zip (arrField cj "inputs").toList
+  if !(sales ++ inputs).all (fun (s,j) => (supplyBp26 s j).isSome) then [] else
+  let output := isum (sales.map fun (s,j) =>
+    if s.exported then 0 else divR .down ((supplyBp26 s j).getD 0 * s.net) BP)
+  let input := isum (inputs.map fun (s,j) => divR .down ((supplyBp26 s j).getD 0 * s.net) BP)
+  let due := if g.company.turnover <= vat.threshold then 0 else
+    output - divR .down (input * vat.proRataBp g.company.sales) BP
+  [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => due)
+    (event := "supplies") (bearer := .consumer) (statute := vatStatute26)]
+
 /-- Representative domestic products; CN1806 ordinary and listed dietetic goods differ. -/
 def productBp26 (s : Spend) (x : SpendX) : Option Int :=
   if x.imported || s.amount < 0 then none else
+  if s.good == .newspapers then pressBp26 x.sub else
   if s.good == .food && x.sub == "chocolate" then some 2300 else
   if s.good == .food && x.sub == "dieteticListedChocolate" then some 1900 else
   explicitBp s x
@@ -54,7 +94,7 @@ def productReady26 (g : CanonGlobal) : Bool :=
 
 def basketCharges26 (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty then [] else
-  if !productRoute g then [vat.basketCharge g.consumption vatStatute26] else
+  if !productRoute26 g then [vat.basketCharge g.consumption vatStatute26] else
   if !productReady26 g then [] else
   let due := isum ((consumptionX g).map fun (s,x) =>
     let r := (productBp26 s x).getD 0
@@ -67,7 +107,7 @@ def fam (e : Excise) : Family :=
   { name := "5111 DPH, 5121 SDMO", covers := [.vat, .excise],
     run := fun args g prev =>
       basketCharges26 g
-      ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute26] else [])
+      ++ companyCharges26 g
       ++ e.charges g.consumption }
 
 def families : List Family :=
@@ -76,9 +116,10 @@ def families : List Family :=
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !g.consumption.isEmpty then
-    (if productRoute g && !productReady26 g then
+    (if productRoute26 g && !productReady26 g then
       ["5111: imported supplies, customs origin, invalid2026 date or unknown product/provider qualification unpriced"] else []) ++
     ["5111: representative domestic2026 Annex7/7a products and §§29/31 providers; chocolate means ordinary CN1806, dieteticListedChocolate confirms statutory-list eligibility. Medicines mean chapter30 pharmaceutical goods, hotels CPA55 accommodation, electricity CN27160000. Other goods, import procedures, provider exemptions and classifications require separate facts."] else [])
+  ++ (if companyPressRoute26 g && (companyCharges26 g).isEmpty && !g.company.sales.isEmpty then ["5111: unknown/imported2026 publication sales or inputs unpriced"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits) then ["5121 SK beer, wine and spirits duties: carried forward, 2026 unverified"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes) then ["cigarettes: 2025 rule to 31. 1. 2026, 102,5 EUR / 1 000 + 25 % (minimum 166,2 EUR) from 1. 2. 2026, by the line's date (default 1 July)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .heatingOil) then ["heating oil read as gas oil (§ 6 (1) d), 368 eur / 1 000 l); a vykurovací olej of the e) codes bears 111,50 eur / 1 000 kg instead (per kg: not computed)"] else [])
