@@ -127,6 +127,9 @@ def socialNumerator26 (nm : String) (w : Int) : Option Int :=
   else if nm == "Contribution solidarité autonomie" then some (w * 30)
   else if nm == "Assurance vieillesse plafonnée (part patronale)" then some (min w pss26 * 855)
   else if nm == "Assurance vieillesse déplafonnée (part patronale)" then some (w * 211)
+  -- CLEISS 2026: "Chômage ... 4 %", "AGS ... 0,25%", "16 020 €" monthly.
+  else if nm == "Assurance chômage" then some (min w (4 * pss26) * 400)
+  else if nm == "AGS (garantie des salaires)" then some (min w (4 * pss26) * 25)
   else none
 
 def socialDeclaration26 (nm : String) (n w fallback : Int) : Int :=
@@ -141,6 +144,9 @@ def socialDeclaration26 (nm : String) (n w fallback : Int) : Int :=
   | _, _ => fallback
 
 def socialDeclarationStatute26 (nm st : String) : String :=
+  if nm == "Assurance chômage" || nm == "AGS (garantie des salaires)" then
+    st ++ "; CT L. 3253-18 / L. 5422-16, CSS L. 133-10: annual declared contribution rounded to nearest EUR, 0.50 up; equal-pay company base aggregated before rounding; monthly payments and special rates not represented"
+  else
   if nm == "Contribution au dialogue social" then
     "Code du travail D. 2135-34: 0,016 %; L. 2135-15-1 I-II (16 February 2025 onward), CSS L. 133-10: annual declared contribution rounded to nearest EUR, 0.50 up; whole payroll aggregated before rounding; monthly payments not represented"
   else
