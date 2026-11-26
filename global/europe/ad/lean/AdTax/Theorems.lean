@@ -17,7 +17,7 @@ def probes : List Int := [0, 1000, 23999, 24000, 24001, 30000, 39999, 40000, 400
 theorem literal_eq_effective :
     (probes.all fun g => divR .halfUp (person g personalMin 0).tax 100 == divR .halfUp (effective.ticks g) BP) = true := by decide
 
-/-- F1: with children the reductions lower the 10 % quota but the bonus keeps being computed on the base less 24 000 €
+/-- F1 (historical750-euro amount): with children the reductions lower the 10 % quota but the bonus keeps being computed on the base less 24 000 €
 only (art. 46), so above 40 000 € each 750 € child reduction is worth 75 €, and between 24 000 and 40 000 € it is
 worth 75 € minus nothing: the bonus does not shrink. -/
 theorem child_worth_75 : (person 50000 personalMin 0).tax - (person 50000 (personalMin + 750) 0).tax = 7500 := by decide
