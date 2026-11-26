@@ -189,9 +189,8 @@ def p2024 : Params where
   buy1517 := 12768
   buyTaperStart := reg 1261 700000         -- 882.700
   gcStart := reg 1261 362800               -- 457.500
-  -- Børnetilskudsloven § 2 (ordinært, per child) and § 3 (ekstra, per sole provider), 2024 regulated amounts:
-  -- "Ordinært, § 2 6.432" / "Ekstra, § 3 6.556" kr./år (SEGES/Landbrugsinfo, "Aktuelle satser familie- og
-  -- socialjura", januar 2024, table "Børnetilskud mv. kr./år"; round 1, 2026-11-19).
+  -- 2024 annual rates; official Table 18, VEJ 9883/2023:
+  -- "1. Ordinært børnetilskud (§ 2) 6.432"; "2. Ekstra børnetilskud (§ 3) 6.556".
   ordBT := 6432
   ekstraBT := 6556
   -- Round 15 (statute): BEK nr 1621 af 12/12/2023 (ATP), § 2, stk. 1: "Det almindelige årsbidrag udgør 3.564 kr.
@@ -234,7 +233,8 @@ def p2022 : Params where
   gcChild := 90                            -- LBK 1306/2022 § 1, stk. 2: "For indkomståret 2022 udgør beløbet 90 kr. pr. barn, dog maksimalt 180 kr."
   gcStart := reg 1183 362800
   gcAdult := 263                           -- LBK 1306/2022 § 1, stk. 1: "for indkomståret 2022 ... 263 kr."
-  ordBT := 0                               -- børnetilskud 2022: no dated table found (not modelled; SP67 2022 benefits low)
+  -- 2022 annual rates remain unverified from an official year table; not modelled.
+  ordBT := 0
   ekstraBT := 0
   -- BEK nr 1385 af 25/11/2015 (ATP; in force until 14/12/2023), § 3: "Det almindelige årsbidrag ... udgør 3.408 kr.";
   -- Bilag 1 "Mindst 117 (fuldtid) 94,65 189,35 284,00" kr. a month: 1.135,80 a year, rounded (refs/web/
@@ -270,8 +270,10 @@ def p2023 : Params where
   buy1517 := 12480
   buyTaperStart := reg 1218 700000         -- 852.600
   gcStart := reg 1218 362800               -- 441.900
-  ordBT := 0
-  ekstraBT := 0
+  -- 2023 annual rates; official Table 18, VEJ 9498/2023:
+  -- "1. Ordinært børnetilskud (§ 2) 6.232"; "2. Ekstra børnetilskud (§ 3) 6.352".
+  ordBT := 6232
+  ekstraBT := 6352
   atpOwn := 1136                           -- BEK 1385/2015 § 3 and Bilag 1, as 2022 (round 15)
   atpEmployer := 2272
   munRate7 := 2350000
@@ -310,8 +312,10 @@ def p2026 : Params where
   buy1517 := 13368
   buyTaperStart := reg 1373 700000         -- 961.100
   gcStart := reg 1373 362800               -- 498.200
-  ordBT := 6964                            -- borger.dk 2026: 1.741 kr. pr. kvartal
-  ekstraBT := 7096                         -- borger.dk 2026: 1.774 kr. pr. kvartal
+  -- 2026 annual rates from the Ministry's page, effective 1 January 2026:
+  -- "Ordinært børnetilskud § 2 6.964 kr. pr. år"; "Ekstra børnetilskud § 3 7.096 kr. pr. år".
+  ordBT := 6964
+  ekstraBT := 7096
   atpOwn := 1188
   atpEmployer := 2376
   munRate7 := 2339000                      -- København 2026: 23,39 % (PSKAT)
