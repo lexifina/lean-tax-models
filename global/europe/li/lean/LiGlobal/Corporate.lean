@@ -12,6 +12,8 @@ Source: Steuergesetz, gesetze.li (Lilex, Rechtsdienst der Regierung, official) c
 ## 1200 Withholding on payments abroad (none levied): dividend, interest, royalty, services
 Source: PwC Worldwide Tax Summaries, Liechtenstein, Corporate - Withholding taxes, accessed 2025-06-17 (archived copy).
 * no withholding taxes are levied
+
+SteG Art. 62 Abs. 3 (Lilex 2010340000, v33 in 2025; v37/v38 in 2026): "deren Zweck ausschliesslich auf den Betrieb eines nach kaufmännischer Art geführten Gewerbes gerichtet ist und deren Bilanzsumme im Durchschnitt der letzten drei Geschäftsjahre 500 000 Franken nicht überschritten hat, wird die Mindestertragssteuer nicht erhoben." The three amounts are the balance-sheet totals for the three fiscal years relevant to that assessment; turnover is not a substitute.
 -/
 
 namespace LiGlobal.Corporate
@@ -27,11 +29,26 @@ def p8wht : Wht :=
   { name := "Withholding on payments abroad (none levied)", rules := [
     { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 0, statute := "Liechtenstein levies no withholding tax on dividend paid abroad (Couponsteuer abolished from 2011)" },   { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 0, statute := "Liechtenstein levies no withholding tax on interest paid abroad (Couponsteuer abolished from 2011)" },   { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 0, statute := "Liechtenstein levies no withholding tax on royalty paid abroad (Couponsteuer abolished from 2011)" },   { kind := .services, toCompany := none, minStakeBp := 0, rateBp := 0, statute := "Liechtenstein levies no withholding tax on services paid abroad (Couponsteuer abolished from 2011)" }] }
 
+
+def commercialMinimumException (companyData : Lean.Json) : Bool :=
+  if !boolField companyData "exclusivelyCommercialTrade" then false else
+  match (companyData.getObjValD "balanceSheetTotalsLast3Years").getArr? with
+  | .ok totals =>
+    match totals.toList.mapM (fun total => total.getNat?.toOption) with
+    | some [first, second, third] => decide (first + second + third ≤ 3 * 500000)
+    | _ => false
+  | .error _ => false
+
+def assessedCharge (g : CanonGlobal) : Charge :=
+  if commercialMinimumException (g.raw.getObjValD "company") then
+    ({ cit with minFixed := 0 } : CorpRegime).citCharge g.company (citStatute ++ "; Art. 62 Abs. 3 (keine Mindestertragssteuer)")
+  else cit.citCharge g.company citStatute
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Ertragssteuer", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then [cit.citCharge g.company citStatute] else []) },
+       (if g.entity == .company then [assessedCharge g] else []) },
    { name := "1200 Withholding on payments abroad (none levied) (8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p8wht.charges g.company else []) }]
