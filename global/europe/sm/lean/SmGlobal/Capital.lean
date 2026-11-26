@@ -1,4 +1,5 @@
 import SmGlobal.Pit
+import TaxKernel.Global2.Vehicle
 
 /-!
 # SM 2025 and 2026: plusvalenze patrimoniali (IGR art. 41, separate taxation art. 13), (2026-11-23)
@@ -14,15 +15,16 @@ Source: Legge 166/2013 (IGR), san-marino-law (testo coordinato aggiornato al 202
 * c. 3: the gain is the consideration (or the normal value if higher) less the purchase price or construction cost plus
   every other cost of the asset; c. 6: gains on b), c), d ter) are netted with losses of the same year, a negative balance
   is not carried forward.
-Modelled: real estate (home, realEstate, land) held at most 60 months and not a main home; shares, bonds and businesses;
+Modelled: real estate (home, realEstate, land) sold no later than the fifth acquisition anniversary (or held at most
+60 stated months when no acquisition date is given) and not a main home; shares, bonds and businesses;
 `proceeds - cost - costs` as the gain; shares and bonds netted within the year (never below zero), each real-estate and
 business gain on its own. Listed, not applied: the normal value when above the price, inherited property (no input),
-precious metals, crypto-assets and rezoned land (kind `other`), a real-estate disposal without `heldMonths` (taken as held
-within five years: an upper bound).
+precious metals, crypto-assets and rezoned land (kind `other`). A real-estate disposal with a missing or invalid holding
+period is not computed, unless the main-home exemption is already indicated.
 -/
 
 namespace SmGlobal.Capital
-open TaxKernel TaxKernel.Global
+open Lean TaxKernel TaxKernel.Global
 
 def name : String := "Imposta sulle plusvalenze patrimoniali (IGR art. 41, art. 13)"
 def statute25 : String := "Legge 166/2013 (IGR) art. 41 c. 1 a), b), c), d), c. 3, c. 6; art. 13 c. 1 b) at 8 % (art. 148 c. 8, in force to 31.12.2025)"
@@ -34,15 +36,54 @@ def realEstateTaxed (d : Disposal) : Bool := d.kind.isRealEstate && decide (d.he
 def financial (d : Disposal) : Bool := d.kind.isShares || d.kind == .bonds
 def inScope (d : Disposal) : Bool := realEstateTaxed d || financial d || d.kind == .business
 
-def gains (ds : List Disposal) : Int :=
+def gainsInScope (ds : List Disposal) : Int :=
   pos (isum ((ds.filter financial).map (·.gain)))
-  + isum (((ds.filter fun d => realEstateTaxed d || d.kind == .business)).map fun d => pos d.gain)
+  + isum (((ds.filter fun sale => !financial sale)).map fun sale => pos sale.gain)
+
+def gains (ds : List Disposal) : Int := gainsInScope (ds.filter inScope)
 
 def tax (rateBp x : Int) : Int := divR .down (rateBp * pos x) BP
 
+def calendarDay? (text : String) : Option (Nat × Nat × Nat) := do
+  let _ ← dateKey? text
+  let (year, month, day) ← isoYmd? text
+  if year == 0 then none else some (year, month, day)
+
+def reportedSaleDate (record : Json) (g : CanonGlobal) : Option String :=
+  match record.getObjVal? "date" with
+  | .error _ | .ok .null =>
+    match g.raw.getObjVal? "date" with
+    | .error _ | .ok .null => none
+    | .ok (.str value) => some value
+    | _ => some ""
+  | .ok (.str value) => some value
+  | _ => some ""
+
+def taxableHolding? (sale : Disposal) (entry : Option Json) (g : CanonGlobal) : Option Bool :=
+  if sale.mainHome then some false else
+  match entry with
+  | none => some (decide (sale.heldMonths ≤ 60))
+  | some record =>
+    match record.getObjVal? "acquisitionDate" with
+    | .error _ | .ok .null => (record.getObjValAs? Nat "heldMonths").toOption.map (fun months => decide (months ≤ 60))
+    | .ok (.str acquired) => do
+      let (year, month, day) ← calendarDay? acquired
+      match reportedSaleDate record g with
+      | none => some (decide (sale.heldMonths ≤ 60))
+      | some date => do
+        let (soldYear, soldMonth, soldDay) ← calendarDay? date
+        let sold := dayOrd soldYear soldMonth soldDay
+        if sold < dayOrd year month day then none
+        else some (decide (sold ≤ dayOrd (year + 5) month day))
+    | _ => none
+
 def charges (rateBp : Int) (statute : String) (g : CanonGlobal) : List Charge :=
-  if g.entity == .company || (g.disposals.filter inScope).isEmpty then [] else
-  [charge .pit name (isum ((g.disposals.filter inScope).map (·.gain))) (fun _ => gains g.disposals) (tax rateBp)
+  let entries := arrField g.raw "disposals"
+  let taxableSales := (g.disposals.zipIdx.filter fun (sale, index) =>
+    if sale.kind.isRealEstate then (taxableHolding? sale entries[index]? g).getD false
+    else inScope sale).map Prod.fst
+  if g.entity == .company || taxableSales.isEmpty then [] else
+  [charge .pit name (isum (taxableSales.map (·.gain))) (fun _ => gainsInScope taxableSales) (tax rateBp)
      (event := "disposals") (statute := statute)]
 
 def familyName : String := "1100 Plusvalenze patrimoniali (IGR art. 41)"
@@ -60,8 +101,12 @@ def notes : List String := []
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  let entries := arrField g.raw "disposals"
   (if g.entity == .household && g.disposals.any (fun d => d.kind.isRealEstate) then
-    ["1100 " ++ name ++ ": real estate received by inheritance (exempt) and the normal value (if above the price) are not inputs; a disposal without heldMonths is taken as held within five years"] else [])
+    ["1100 " ++ name ++ ": real estate received by inheritance (exempt) and the normal value (if above the price) are not inputs"] else [])
+  ++ (if g.entity == .household && g.disposals.zipIdx.any (fun (sale, index) =>
+        sale.kind.isRealEstate && (taxableHolding? sale entries[index]? g).isNone) then
+    ["1100 " ++ name ++ ": real-estate disposal not computed: holding period absent or unreadable (heldMonths or acquisition and sale dates)"] else [])
   ++ (if g.entity == .household && g.disposals.any (fun d => d.kind == .other) then
     ["1100 " ++ name ++ ": precious metals, crypto-assets and rezoned land (kind other) not computed"] else [])
 
