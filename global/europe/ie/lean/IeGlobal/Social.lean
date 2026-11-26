@@ -27,6 +27,26 @@ def prsiEmployer (w : Int) : Int :=
   let w2 := w - w1
   (w1 * (if low then 790 else 1015) + w2 * (if low then 800 else 1025)) / 10000
 
+/-- SI312/1996 art.88(2)(a)(ii), amended by SI534/2024 art.4, Table19:
+"0.6 percent" from 1Oct2024, "0.7 percent" from 1Oct2025,
+"0.85 percent" from 1Oct2026. Existing 52-week equal-pay profile,
+39 weeks before October; whole-euro charge. Eligibility is a declared fact. -/
+def prsiEmployerJ (year w : Int) : Int :=
+  if w ≤ 0 || (year != 2025 && year != 2026) then 0 else
+  let w1 := w * 39 / 52
+  let w2 := w - w1
+  let first := if year == 2025 then 60 else 70
+  let second := if year == 2025 then 70 else 85
+  (w1 * first + w2 * second) / 10000
+
+def classJStatute : String :=
+  "SI312/1996 art.88(1)/(2)(a); SI534/2024 art.4(a)/(b)/(c), Table19: employer-only0.6% then0.7% in2025,0.7% then0.85% in2026; declared eligible whole-year employment,52equalweeklypayments39beforeOctober"
+
+/-- Company workers share the declared status; owner employment is separate. -/
+def companyClassJ (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) &&
+    ((g.raw.getObjValD "company").getObjValAs? Bool "iePrsiClassJ").toOption.getD false
+
 def contribs : List (String × (Int → Int) × Oecd × String) :=
   [("Employer PRSI (Class A)", prsiEmployer, .sscEmployer, "Social Welfare Consolidation Act 2005 s. 13 (2) (d) (i)-(ii), as amended by SW(MP)A 2024 s. 3 and Table cols. (4)-(5): 7.9 % / 10.15 % to 30.9.2025, 8 % / 10.25 % from 1.10.2025, the whole week's pay at one rate; weekly threshold €527 (Social Welfare Act 2024)")]
 
@@ -34,7 +54,11 @@ def contribs : List (String × (Int → Int) × Oecd × String) :=
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    contribs.map fun (nm, f, o, st) =>
+    if IeTax.prsiClassJEmployment g.household i then
+      [charge .sscEmployer "Employer PRSI (Class J)" a.wages id
+        (fun w => prsiEmployerJ g.year w) (event := s!"adult {i + 1}")
+        (level := .social) (bearer := .employer) (statute := classJStatute)]
+    else contribs.map fun (nm, f, o, st) =>
       charge o nm a.wages id (fun x => f x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
@@ -43,7 +67,11 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
-  contribs.map fun (nm, f, o, st) =>
+  if companyClassJ g then
+    [charge .sscEmployer "Employer PRSI (Class J)" g.company.payroll id
+      (fun _ => n * prsiEmployerJ g.year avg) (event := "payroll")
+      (level := .social) (statute := classJStatute)]
+  else contribs.map fun (nm, f, o, st) =>
     charge o nm g.company.payroll id (fun _ => n * f avg) (event := "payroll") (level := .social)
       (statute := st)
 
@@ -67,8 +95,11 @@ def ntf (g : CanonGlobal) : List Charge :=
   let liable := fact "ieNtfLiableEmployment"
   let exempt := fact "ieNtfPrsiExemption"
   if !liable || exempt then [] else
-  let wages := if g.entity == .company then pos g.company.payroll
-    else (g.household.adults.map (fun a => pos a.wages)).foldl (· + ·) 0
+  -- NTFAct2000s1 excludes employed contributors under SI312/1996art.88(1).
+  let wages := if g.entity == .company then
+      (if companyClassJ g then 0 else pos g.company.payroll)
+    else (g.household.adults.zipIdx.map (fun (a, i) =>
+      if IeTax.prsiClassJEmployment g.household i then 0 else pos a.wages)).foldl (· + ·) 0
   if wages <= 0 then [] else
   [charge .payroll "National Training Fund levy (1%)" wages id
     (fun b => divR .down (100 * b) BP) (event := "payroll")

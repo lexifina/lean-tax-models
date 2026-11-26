@@ -33,6 +33,8 @@ structure Person where
   credit but are earned income for the earned income credit (s. 472AB), and are reckonable emoluments for Class S
   PRSI (SWCA s. 21(1)(c)) instead of Class A (the 50 %+ shareholder case, the Department's scope rule) -/
   director : Bool := false
+  /-- Declared whole-year employment under SI312/1996 art.88; not inferred from wages. -/
+  prsiClassJ : Bool := false
   deriving Repr, Inhabited
 
 /-- PAYE emoluments (s. 472 "emoluments": income under the PAYE system): wages and occupational pension. -/
@@ -184,7 +186,8 @@ structure Reading where
 /-- Class A1 for the year: weekly pay `wages/52` (to the cent), 39 weeks at 4.1 %, 13 at 4.2 %; rounded to the cent
 at the end (half up; the Act states no rounding). -/
 def prsiA (p : Person) (rd : Reading := {}) (y : YP := yp2025) : Int :=
-  if p.age ≥ prsiAgeLimit || p.director then 0 else
+  -- SI312/1996 art.88(2)(a)(i): employed contributor contribution not payable.
+  if p.age ≥ prsiAgeLimit || p.director || p.prsiClassJ then 0 else
   let w := pos p.wages / y.payWeeks
   -- the convention is the OECD's for 2025 only (4.1 % all year); for 2024 the OECD uses the statute's blend
   let x := if (rd.prsiFlat41 && y.year == 2025) || rd.prsiFirstRate then y.payWeeks * prsiWeekX y.prsiRate1 w else

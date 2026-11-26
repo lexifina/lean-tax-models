@@ -31,7 +31,11 @@ def contribs : List (String × (Int → Int) × Oecd × String) :=
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    contribs.map fun (nm, f, o, st) =>
+    if IeTax.prsiClassJEmployment g.household i then
+      [charge .sscEmployer "Employer PRSI (Class J)" a.wages id
+        (fun w => IeGlobal.Social.prsiEmployerJ g.year w) (event := s!"adult {i + 1}")
+        (level := .social) (bearer := .employer) (statute := IeGlobal.Social.classJStatute)]
+    else contribs.map fun (nm, f, o, st) =>
       charge o nm a.wages id (fun x => f x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
@@ -39,7 +43,11 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
-  contribs.map fun (nm, f, o, st) =>
+  if IeGlobal.Social.companyClassJ g then
+    [charge .sscEmployer "Employer PRSI (Class J)" g.company.payroll id
+      (fun _ => n * IeGlobal.Social.prsiEmployerJ g.year avg) (event := "payroll")
+      (level := .social) (statute := IeGlobal.Social.classJStatute)]
+  else contribs.map fun (nm, f, o, st) =>
     charge o nm g.company.payroll id (fun _ => n * f avg) (event := "payroll") (level := .social)
       (statute := st)
 

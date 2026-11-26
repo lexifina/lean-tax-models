@@ -26,6 +26,14 @@ open TaxKernel Lean
 def toCents (x : Int) : Int := 100 * x
 def euros (c : Int) : Int := divR .halfUp c 100
 
+/-- Declared SI312/1996 art.88 employment, all represented wages for the year.
+Concurrent-job, short-time, birth/pension and subsidiary-employment conditions
+are caller facts; absent/false leaves ordinary employment contributions active. -/
+def prsiClassJEmployment (c : Canon) (i : Nat) : Bool :=
+  if c.year != 2025 && c.year != 2026 then false else
+  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  ((adults[i]?.getD Json.null).getObjValAs? Bool "iePrsiClassJ").toOption.getD false
+
 def mkHH (c : Canon) : HH :=
   let n := c.adults.length
   -- extra field "ieShare1": percent of interest, dividends, rent and gains held by adult 1 (default: equal halves)
@@ -40,7 +48,7 @@ def mkHH (c : Canon) : HH :=
     ({ age := a.age, wages := toCents a.wages, pension := toCents a.pension, se := toCents a.selfEmployment,
        dividends := toCents (sh c.dividends i), rent := toCents (sh c.rentalIncome i),
        interest := toCents (sh c.interest i), gains := toCents (sh c.capitalGains i),
-       director := dir && i == 0 } : Person)
+       director := dir && i == 0, prsiClassJ := prsiClassJEmployment c i } : Person)
   -- pension contributions: adult 1 up to the limit, the rest to adult 2
   let pc := toCents (pos c.pensionContributions)
   let limit (p : Person) : Int := pensionPct p.age * min (pos (p.wages + p.se)) pensionEarningsCap / BP
