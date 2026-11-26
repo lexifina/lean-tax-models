@@ -133,8 +133,12 @@ def statedNoEstateCanton25 (g : CanonGlobal) : Bool :=
 /- Luzern EStG Nr. 630 §§1,3,5,11, version effective 1 June 2025.
 Parent stem (including siblings' descendants): 6%; unrelated: 20%; the
 §5 amount band increases the tax by 10-100%. Spouses and direct descendants
-are outside these categories; §11(1)(a) exempts charity. A CHF 1,000 transfer
-is excluded here because §11(1)(d) depends on unstated recipient wealth/income.
+are outside these categories; §11(1)(a) exempts charity. §11(1)(e): "Erbteile, Vermächtnisse und Schenkungen an den Ehegatten"
+are exempt independently of §11(1)(d)'s small-receipt income/wealth condition.
+Accept a nonnegative entire ordinary spouse acquisition also at CHF1000 or
+below; other small receipts retain the missing recipient-facts guard.
+§11 compared unchanged in official versions4342 (Jan-May2025) and4406
+(June2025 through current2026); provenance
 Earlier gifts within five years (§6) are excluded unless that assessment fact
 is represented. This is the canton component; no new municipal charge.
 https://srl.lu.ch/api/de/versions/4406/pdf_file_with_annexes -/
@@ -155,7 +159,10 @@ def luInheritance25 (t : Transfer) : Int :=
 
 def statedLuInheritance25 (g : CanonGlobal) : Bool :=
   if (g.year != 2025 && g.year != 2026) || g.transfers.length != 1 then false else
-    if !(g.transfers.all (fun t => t.kind == .inheritance && t.statutoryValue > 1000 && t.prior.isEmpty)) then false else
+    if !(g.transfers.all (fun t => t.kind == .inheritance && t.prior.isEmpty &&
+      (t.statutoryValue > 1000 ||
+       (t.relation == .spouse && t.value >= 0 && t.value == t.statutoryValue &&
+        t.businessValue == 0 && t.homeValue == 0)))) then false else
       match (g.raw.getObjValAs? (Array Lean.Json) "transfers").toOption with
       | some rawTransfers =>
         match rawTransfers[0]? with
@@ -168,7 +175,9 @@ def luInheritanceCharges25 (g : CanonGlobal) : List Charge :=
     charge .estate "Erbschaftssteuer Luzern" t.statutoryValue
       (fun _ => pos t.statutoryValue) (fun _ => luInheritance25 t)
       (event := s!"inheritance {i + 1}") (level := .state)
-      (statute := "LU EStG Nr. 630 §§1,3,5,6,11 (2025-06-01)")
+      (statute := if t.relation == .spouse && t.statutoryValue <= 1000 then
+        "LU EStG Nr.630 §11(1)(e); spouse inheritance exemption, versions4342/4406 (2025/2026)"
+        else "LU EStG Nr. 630 §§1,3,5,6,11 (2025-06-01)")
 
 /- Bern ESchG BSG 662.1 Art.1,4,9,17-20 (current official text).
 Spouses and descendants are exempt; a single transfer without prior gifts
@@ -992,6 +1001,10 @@ def absent : List Absent :=
 
 def notes : List String := ["CH 4200/4300: Kanton and Stadt Zürich (no federal wealth or inheritance tax)"]
 
+/-- Existing Bern assessment limits shared by both actual year modules. -/
+def beEstateSourceNotes (g : CanonGlobal) : List String :=
+  (if statedBeEstate25 g then ["BE inheritance/gift: current arts.17/18 amounts read for2025/2026; one stated transfer only. Complete five-year donor history, cantonal jurisdiction/allocation, assessed net value, special relationship and charitable-exemption conditions must be established separately; whole-CHF floor is display precision, final payment rounding not verified."] else [])
+
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   wealthUncomputedNotes g (wealthCharges g) ++
@@ -1000,7 +1013,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   -- (2026-11-26): audit CODE3 rows 3 to 5: the cantonal rules of 2025 also on the 2026 key, flagged here
   (if g.year == 2026 && !(statedBeEstate25 g || statedTgEstate g || statedShEstate g || statedFrEstate g || statedBlEstate g || statedTiEstate g || statedGlEstate g || statedVdSmallEstate g) && ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[]).any (fun j => (j.getObjValAs? String "taxCanton").toOption.isSome) then ["4300 cantonal inheritance and gift tax (taxCanton): the 2025 cantonal rules are CARRIED FORWARD to the 2026 key; the 2026 texts and indexed allowances were not re-read"] else [])
   ++
-  (if statedBeEstate25 g then ["BE inheritance/gift: current arts.17/18 amounts read for2025/2026; one stated transfer only. Complete five-year donor history, cantonal jurisdiction/allocation, assessed net value, special relationship and charitable-exemption conditions must be established separately; whole-CHF floor is display precision, final payment rounding not verified."] else [])
+  beEstateSourceNotes g
   ++
   (if ChGlobal.RegionalWealth.enabled g then ["4200: stated taxable wealth; nominal regional tariff and annual multiplier only; valuation and personal deductions already reflected in input. Income-dependent caps, special share credits and municipal identity changes require additional assessment facts; church tax excluded."] else [])
   ++

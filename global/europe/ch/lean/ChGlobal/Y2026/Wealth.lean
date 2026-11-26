@@ -55,6 +55,12 @@ def families : List Family :=
 def unsupported (g : CanonGlobal) : List String :=
   ChGlobal.Wealth.wealthUncomputedNotes g (wealthCharges26 g) ++
   ChGlobal.Wealth.eschgUncomputedNotes g ++
+  ChGlobal.Wealth.beEstateSourceNotes g ++
+  -- The dated model drops shared unsupported notes; expose the unresolved GR source flag here.
+  -- GR indexed StG, Stand1January2025, art114(1)(c): "von jeder anderen Zuwendung: Fr. 7700.–"
+  -- Official annual PDF and hash: Y26D/sources/ch_gr_indexed_law2025.pdf.meta.json; no amount is changed.
+  (if g.year == 2026 && ChGlobal.Wealth.statedGrEstate25 g then
+    ["4300 Graubünden inheritance and gift tax: the existing CHF7500 allowance is CARRIED FORWARD to the 2026 key; the applicable 2026 indexed amount is unverified. Official indexed 2025 StG art.114(1)(c) states CHF7700; the amount discrepancy remains unresolved."] else []) ++
   (if ChGlobal.RegionalWealth.bsAssessedRequested g then ChGlobal.RegionalWealth.bsAssessedNotes g
   else if ChGlobal.RegionalWealth.owEnabled26 g then
     ["OW 2026 wealth: full-year ordinary resident assessment with final taxable wealth; Sarnen; art.56 non-replacement confirmed; property minimum calculation, church tax, partial-year and cross-cantonal allocation not computed"]
