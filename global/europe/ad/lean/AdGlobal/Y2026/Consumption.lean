@@ -4,6 +4,9 @@ import TaxKernel.Global2
 /-!
 # AD 2026: impostos especials (5121) in the IGI family
 
+Country template input:; rendered
+Beer/wine source correction: Other2026 rules retained.
+
 * andorra-law laws.csv (every Llei of 2025-26, to Llei 22/2026, BOPA 28.10.2026): no Llei amends Llei 27/2008, so the
   alcohol (art. 20) and hydrocarbon (art. 28, annex 1, as written by Llei 19/2021) rates of the 2025 model hold for 2026.
 * Llei 15/2026 (14.7.2026), arts. 1-4 and final provision, for sales from 15.7.2026: importers and distributors get a
@@ -35,7 +38,12 @@ def fuelRules (gd : Good) (nm st : String) (base : Int) (wins : List (String × 
 
 def rules26 : List ExciseRule :=
   ((AdGlobal.Consumption.excise.rates.filter fun r => r.good == .spirits || r.good == .beer || r.good == .wine || r.good == .heatingOil).map
-      fun r => { ExciseRule.ofRate r with statute := r.statute ++ ev27 })
+      fun r =>
+        -- Llei11/2010 arts4-5: HS2203 "0,0136 € per litre", HS2204 "0,0312 € per litre".
+        -- Product-volume base, unchanged in2025/2026; owner official-source audit: EXCISE_REVIEW.md.
+        let r := if r.good == .beer || r.good == .wine then
+          (AdGlobal.Consumption.excise25.rates.find? (fun q => q.good == r.good)).getD r else r
+        { ExciseRule.ofRate r with statute := r.statute ++ ev27 })
   ++ fuelRules .petrol "Impost sobre els carburants (gasolina 95-98)"
        "Llei 27/2008 art. 28 (redacció Llei 19/2021 art. 6): 0,407584 + element CO2 0,0648 euros per litre" 472384
        [("2026-07-15", "2026-08-01", 100000, "0,10"), ("2026-08-01", "2026-09-01", 80000, "0,08"), ("2026-09-01", "2026-10-01", 30000, "0,03")]
