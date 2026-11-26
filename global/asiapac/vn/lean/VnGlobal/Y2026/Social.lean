@@ -13,9 +13,67 @@ def siBase26 (w : Int) : Int :=
   perPeriod 6 (fun m => min (pos m) 46800000) (half1 w) + perPeriod 6 (fun m => min (pos m) 50600000) (half2 w)
 def uiBase26 (w : Int) : Int := perPeriod 12 (fun m => min (pos m) 106200000) w
 
+/-- The regional profile declares ordinary Vietnamese employees under employer-set
+salaries, insured for all twelve months, with assessable pay spread evenly. A company
+declares a uniform workforce (integer remainder salaries differ by at most one dong).
+The region is the final workplace classification under Decree 293/2025 art.3(2)-(3).
+Transitional wage protection under art.5(5) is part of supplied assessable pay. Partial months,
+salary floors, special personnel and newly hired disabled-worker relief under
+Decree 374/2025 art.5 are outside this ordinary profile. An injury-rate approval must
+remain valid for the full year. -/
+def ordinaryAssessment26 (g : CanonGlobal) : Bool :=
+  let region := (g.raw.getObjValAs? Nat "vnEmployerRegion").toOption.getD 0
+  g.year == 2026 && region >= 1 && region <= 4
+
+/-- Decree 293/2025 art.3(1): "Mức lương tối thiểu tháng ... Vùng I 5.310.000;
+Vùng II 4.730.000; Vùng III 4.140.000; Vùng IV 3.700.000" (dong/month).
+Art.5(1): "có hiệu lực thi hành từ ngày 01 tháng 01 năm 2026".
+https://congbao.chinhphu.vn/van-ban/nghi-dinh-so-293-2025-nd-cp-46568.htm -/
+def regionalMinimum26 (g : CanonGlobal) : Int :=
+  match (g.raw.getObjValAs? Nat "vnEmployerRegion").toOption.getD 0 with
+  | 1 => 5310000
+  | 2 => 4730000
+  | 3 => 4140000
+  | _ => 3700000
+
+/-- Law 74/2025 art.34(2): "cao nhất bằng 20 lần mức lương tối thiểu tháng
+theo vùng"; Decree 374/2025 art.4(2): employer "đóng bằng 1% quỹ tiền lương tháng".
+SI/HI uses the two reference levels already in siBase26, verified in Decree
+73/2024 art.3(2) and Decree 161/2026 arts.3(2),6(1)-(2). -/
+def ordinaryCharges26 (g : CanonGlobal) (w : Int) (n : Nat)
+    (event : String) (bearer : Bearer) : List Charge :=
+  if n == 0 || w <= 0 then [] else
+  let accident : Int := if (g.raw.getObjValAs? Bool "vnInjuryReducedApproved").toOption.getD false then 30 else 50
+  let q := pos w / (n : Int)
+  let r := pos w % (n : Int)
+  let assessed := fun (base : Int → Int) => ((n : Int) - r) * base q + r * base (q + 1)
+  let si := assessed siBase26
+  let ui := assessed (fun salary => min (pos salary) (240 * regionalMinimum26 g))
+  let parts : List (String × Int × Int × String) :=
+    [("BHXH sickness and maternity (employer)", 300, si,
+      "Law41/2024 arts31(1)(dd),34(1)(a),141(13); Decree73/2024 art3(2); Decree161/2026 arts3(2),6"),
+     ("BHXH retirement and survivorship (employer)", 1400, si,
+      "Law41/2024 arts31(1)(dd),34(1)(b),141(13); Decree73/2024 art3(2); Decree161/2026 arts3(2),6"),
+     ("BHXH occupational injury and disease (employer)", accident, si,
+      "Law84/2015 art44; Decree58/2020 arts4,5,8,9; 2026 reference levels under Decrees73/2024 and161/2026"),
+     ("BHYT health insurance (employer)", 300, si,
+      "Decree188/2025 art6(1)(a): 4.5percent, employer two-thirds, compulsory social-insurance salary"),
+     ("BHTN unemployment insurance (employer)", 100, ui,
+      "EmploymentLaw74/2025 arts31,33,34(2),54; Decree374/2025 art4(2); Decree293/2025 arts3,5; ordinary full-year profile")]
+  parts.map fun (nm, rate, base, citation) =>
+    charge .sscEmployer nm w (fun _ => base) (fun b => divR .down (rate * b) BP)
+      (event := event) (level := .social) (bearer := bearer) (statute := citation)
+
 def socialF26 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
-     run := fun _ g _ => if g.entity == .company then [] else
+     run := fun _ g _ =>
+       if ordinaryAssessment26 g then
+         if g.entity == .company then
+           ordinaryCharges26 g g.company.payroll g.company.employees "company workforce" .entity
+         else
+           (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, k) =>
+             ordinaryCharges26 g a.wages 1 s!"adult {k + 1}" .employer
+       else if g.entity == .company then [] else
        ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, k) =>
          [charge .sscEmployer "BHXH + BHYT (employer 20.5 %)" a.wages siBase26 (fun b => divR .down (2050 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Luật BHXH 41/2024 art. 33-34 (17.5 %), Luật BHYT (3 %): wages up to 20 x lương cơ sở, 2,340,000 to 30.6.2026 and 2,530,000 from 1.7.2026 (Nghị định 161/2026 art. 3 (2)); B"),
           charge .sscEmployer "BHTN (employer 1 %)" a.wages uiBase26 (fun b => divR .down (100 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Luật Việc làm: 1 % on wages up to 20 x the region I minimum wage, 5,310,000 from 1.1.2026; B")]) }

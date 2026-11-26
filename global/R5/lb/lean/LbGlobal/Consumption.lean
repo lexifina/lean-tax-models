@@ -43,7 +43,7 @@ legiliban law id 334856):
   the customs tariff tables (not read).
 * art. 48: "يفرض رسم استهلاك داخلي على مشروبات الطاقة قيمته 15.000 ل.ل. عن كل ليتر"; imported ones per the tariff tables.
 Rules from 13/03/2025 (an undated line bears the window's share of the year); before that date the earlier rates are
-not modelled. Lines: beer, wine, spirits (`"sub": "arak"` 60,000, `"whisky12"` 390,000, `"cognac"` 390,000, else
+not modelled. Lines: beer, wine (`"sub": "lbLocalChampagneStyle"` 90,000, ordinary wine 60,000), spirits (`"sub": "arak"` 60,000, `"whisky12"` 390,000, `"cognac"` 390,000, else
 300,000), `nonAlcoholic` with `"sub": "energyDrinks"`; quantity in litres. Domestic origin assumed unless the line is
 imported (then not computed). (statute text read).
 -/
@@ -52,12 +52,14 @@ def perLitre (good : Good) (sub : String) (lbp : Int) (st : String) : ExciseRule
   { good, sub, name := "رسم الاستهلاك الداخلي", perUnitNum := lbp, imported := some false, validFrom := "2025-03-13",
     statute := "Decree 56/2025 (2025 budget) " ++ st }
 
+/-- Lebanon Decree56/2025 art44 replaces LegislativeDecree133/1933art2; domesticchampagne-stylewine90000LBP/litre, ordinarywine60000. Effective13March2025 onpublication (issuanceart2,budgetart57). Explicitlocalchampagne-styleclassification selects90000 beforeordinarywinefallback. http://legiliban.ul.edu.lb/Law.aspx?lawId=334856 -/
 def lbExcise : List ExciseRule :=
   [perLitre .spirits "arak" 60000 "art. 44 (arak LBP 60,000 a litre)",
    perLitre .spirits "whisky12" 390000 "art. 44 (whisky 12 years and over LBP 390,000 a litre)",
    perLitre .spirits "cognac" 390000 "art. 44 (cognac-type LBP 390,000 a litre)",
    perLitre .spirits "" 300000 "art. 44 (other spirits and whisky under 12 years LBP 300,000 a litre)",
    perLitre .beer "" 45000 "art. 44 (beer LBP 45,000 a litre)",
+   perLitre .wine "lbLocalChampagneStyle" 90000 "art. 44 (locally produced champagne-style wine LBP 90,000 a litre)",
    perLitre .wine "" 60000 "art. 44 (wine LBP 60,000 a litre)",
    perLitre .nonAlcoholic "energyDrinks" 15000 "art. 48 (energy drinks LBP 15,000 a litre)"]
 

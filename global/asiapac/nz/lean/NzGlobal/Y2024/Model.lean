@@ -5,7 +5,8 @@ import NzGlobal.Model
 
 The 2025 key is the tax year from 1 April 2025; this key covers the tax year in force on 1 January 2025 (PLAN: every fiscal
 year overlapping 1 Jan 2025 to 22 Nov 2026). PIT: the vendored 1.x model reads the household's year and carries the
-2024-25 parameters (NzTax/Basic.lean y2024: the Taxation (Budget Measures) Act 2024 composite rates and IETC, ACC levy 2024-25; NzTax/Checks.lean #guards): `.same`. The stacked bright-line family is rebuilt for 2024-25 (`stacked24`, disposals from 1.7.2024). No other family was read for 2024-25: each is unknown (incomplete, listed
+2024-25 parameters (NzTax/Basic.lean y2024: the Taxation (Budget Measures) Act 2024 composite rates and IETC, ACC levy 2024-25; NzTax/Checks.lean #guards): `.same`. The stacked bright-line family is rebuilt for 2024-25 (`stacked24`, disposals from 1.7.2024). The ordinary company rate is now read in Schedule 1 Part A clause 2, with its
+2011-12 onward application notes. Other families are unknown (incomplete, listed
 "<tax>: 2024 not modelled (incomplete)"). A line reaches this key with `"year": 2024` or a date in 2024.
 -/
 
@@ -53,17 +54,32 @@ def pre0724 (g : CanonGlobal) : List String :=
     ["1100 Bright-line test: residential land: disposals dated before 1 July 2024 (10-year / 5-year tests of s. CB 6A before its replacement) not modelled (incomplete)"]
   else []
 
+/-- Ordinary company rate for 2024-25: Income Tax Act 2007 Schedule 1 Part A
+clause 2 is 28 %. The official held version of 10 July 2026 records the
+2010 s.97(1) and 2011 s.136(2) amendments as applying from 2011-12 onward.
+Source: https://www.legislation.govt.nz/act/public/2007/0097/latest/whole.html
+Held: Withholding and dividend
+imputation for this year have not been read and are not added here. -/
+def corporate24 : Family :=
+  { name := "1200 corporate income tax and withholding", covers := [.cit],
+    run := fun _ g _ => if g.entity != .company then [] else
+      [Corporate.cit.citCharge g.company
+        "Income Tax Act 2007 Sch.1 Part A cl.2: 28%; 2010 s.97(1), 2011 s.136(2), applying from2011-12 onward; 2024-25 ordinary company tax"] }
+
 def plan : YearPlan :=
   { year := 2024,
     pit := .same "NzTax (vendored 1.x) 2024-25 parameters (NzTax/Basic.lean y2024, Checks.lean: Taxation (Budget Measures) Act 2024), read by the 1.x model from the household year",
-    notes := ["New Zealand 2024 (= 2024-25): kernel 2.10.0 dated model (QA fix 2026-11-22); PIT from the 1.x 2024-25 parameters, every other family not read (incomplete)"],
-    families := fun n => if n == "1100 income stacked on the 1.x income tax" then .replace stacked24 else .unknown,
+    notes := ["New Zealand 2024 (= 2024-25): kernel 2.10.0 dated model (QA fix 2026-11-22); PIT from the 1.x 2024-25 parameters; ordinary company income tax28%read; other families not read (incomplete)"],
+    families := fun n => if n == "1100 income stacked on the 1.x income tax" then .replace stacked24
+      else if n == "1200 corporate income tax and withholding" then .replace [corporate24] else .unknown,
     keepUnsupported := false,
-    unsupported := fun _ g => pre0724 g }
+    unsupported := fun _ g => pre0724 g ++
+      (if g.entity == .company then
+        ["2024-25: non-resident withholding and dividend imputation/participation credits not modelled; ordinary company tax before those credits"] else []) }
 
 def model : GlobalModel := NzGlobal.model.forYear plan
 
 #guard model.year == "2024"
-#guard (NzGlobal.model.families.filter (!plan.isUnknown ·)).map (·.name) == ["1100 income stacked on the 1.x income tax"]
+#guard (NzGlobal.model.families.filter (!plan.isUnknown ·)).map (·.name) == ["1200 corporate income tax and withholding", "1100 income stacked on the 1.x income tax"]
 
 end NzGlobal.Y2024

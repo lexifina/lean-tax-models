@@ -83,7 +83,32 @@ def forTransfers (g : CanonGlobal) : CanonGlobal :=
 def wrapFam (f : Family) : Family :=
   if f.name.startsWith "4300" then { f with run := fun a g p => if keyed g then f.run a (forTransfers g) p else f.run a g p } else f
 
+
+/-- A 2025 acquirer share transfer with explicit issuer, market and transaction facts. -/
+def financialTransferCharges25 (g : CanonGlobal) : List Charge :=
+  let js := arr (g.raw.getObjValD "purchases")
+  if g.entity == .company || js.length != 1 then [] else
+  js.zipIdx.flatMap fun (j, i) =>
+    let kind := strField j "kind"
+    let tr := strField j "transactionType"
+    let market := boolField j "regulatedMarket"
+    if !(kind == "listedShares" || kind == "unlistedShares") ||
+       !has j "issuerCountry" || !(strField j "transactionDate").startsWith "2025-" ||
+       !["sale", "gift", "inheritance", "newIssue", "cancellation"].contains tr ||
+       (kind == "listedShares" && market && !has j "issuerNovemberCapitalizationEUR") then [] else
+    let price := pos (intField j "price")
+    let exempt := tr != "sale" || strField j "issuerCountry" != "IT" ||
+      (kind == "listedShares" && market && intField j "issuerNovemberCapitalizationEUR" < 500000000)
+    let due := if exempt then 0 else bp price (if market then 10 else 20)
+    [flatCharge .transactions "Imposta sulle transazioni finanziarie" due
+      (event := s!"purchase {i + 1}") (base := price)
+      (statute := "L. 228/2012 art. 1 cc. 491, 494, in force 2025-06-15: 0.2% on an Italian issuer's shares; half on qualifying markets; specified transfer and issuer exclusions; acquirer liable. https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2012-12-24;228!vig=2025-06-15")]
+
+def financialTransferFamily25 : Family :=
+  { name := "4400 Imposta sulle transazioni finanziarie (2025)", covers := [.transactions],
+    run := fun _ g _ => financialTransferCharges25 g }
+
 def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families.map wrapFam ++ [coverF m y] }
+  { m with families := m.families.map wrapFam ++ [coverF m y] ++ (if y == 2025 then [financialTransferFamily25] else []) }
 
 end ItGlobal.Cover

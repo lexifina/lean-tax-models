@@ -19,13 +19,149 @@ def vatX : Vat :=
     classOf := fun gd => match gd with
       | _ => .standard }
 
-def vat : Family := R4.vatFamily vatX "VAT Act 2013 (Act 870) s. 3 (15 %) [text version: Act 870 (2013) and Act 896 (2015) as enacted (gazetted copies), Act 896 para 3 (1) as restated by Act 1094 (2023); later amending Acts not consolidated (flag)]"
+def vatLegacy : Family := R4.vatFamily vatX "VAT Act 2013 (Act 870) s. 3 (15 %) [text version: Act 870 (2013) and Act 896 (2015) as enacted (gazetted copies), Act 896 para 3 (1) as restated by Act 1094 (2023); later amending Acts not consolidated (flag)]"
+
+/-- Ghana qualified 2025 VAT. Act870 ss3,4,35,36,43 and First Schedule;
+Act1087 s1 (15 percent and conditional retailer 3 percent), Act1107 ss1,4,5
+(property 5 percent, domestic passenger transport, financial services and textiles).
+Official texts: https://gra.gov.gh/wp-content/uploads/2020/09/vat_act_870.pdf
+https://gra.gov.gh/wp-content/uploads/2023/01/VAT-AMENDMENT-2022.pdf
+https://gra.gov.gh/wp-content/uploads/2025/07/Value-Added-Tax-Amendment-Act-2023-Act-1107.pdf
+Act1068 s1 and GRA2025 property guidance: flat rates share the pre-levy base
+with COVID levy1; standard VAT includes NHIL2.5/GETFund2.5/COVID1 in its base.
+https://gra.gov.gh/domestic-tax/tax-types/vat/ (explicit before-2026 illustration).
+Only VAT is booked here; separate levy liabilities and input credits remain unpriced. -/
+def ghDate (date : String) : Bool :=
+  match date.splitOn "-" with
+  | [ys, ms, ds] =>
+    let month := ms.toNat?.getD 0
+    let day := ds.toNat?.getD 0
+    let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
+    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    && day >= 1 && day <= (days[month-1]?).getD 0
+  | _ => false
+
+def ghLineDate (line : Lean.Json) (g : CanonGlobal) : String :=
+  let date := strField line "date"
+  if date == "" then strField g.raw "date" else date
+
+/-- 0 exempt/zero-rated, 1 standard, 2 property flat, 3 retailer facts required. -/
+def ghClass (good : Good) (sub : String) : Option Nat :=
+  match good, sub with
+  | .other, "ghOrdinaryDomestic" => some 1
+  | .food, "ghLocalRawListedFood" => some 0
+  | .food, "ghProcessedConfectionery" => some 1
+  | .food, "ghHumanConsumptionSalt" => some 0
+  | .water, "ghUnpackagedWater" => some 0
+  | .water, "ghConsumerBottledWater" => some 1
+  | .education, "ghLicensedEducation" => some 0
+  | .education, "ghNonqualifyingCommercialTraining" => some 1
+  | .health, "ghRegisteredMedicalServices" => some 0
+  | .health, "ghGymServices" => some 1
+  | .books, "ghLocalApprovedTextbook" => some 0
+  | .books, "ghImportedTextbookDomesticSale" => some 1
+  | .transport, "ghDomesticRoadRailWaterPassenger" => some 0
+  | .transport, "ghDomesticVehicleHire" => some 1
+  | .transport, "ghDomesticPassengerAir" => some 1
+  | .rent, "ghNoncommercialDwellingLease" => some 0
+  | .rent, "ghBareCommercialPremisesLease" => some 2
+  | .rent, "ghFurnishedOfficeServices" => some 1
+  | .other, "ghEstateDeveloperDwellingSupply" => some 2
+  | .financial, "ghFinancialServiceOtherThanInsurance" => some 0
+  | .insurance, "ghLifeInsurance" => some 0
+  | .clothing, "ghApprovedLocalManufacturerTextiles" => some 0
+  | .other, "ghLocallyManufacturedSanitaryTowels" => some 0
+  | .clothing, "ghImportedOrdinaryClothingDomesticSale" => some 1
+  | .other, "ghRetailOrdinaryGoods" => some 3
+  | _, _ => none
+
+def ghRetailClass (facts : Lean.Json) : Option Nat :=
+  let annual := intField facts "vatRelevant12MonthSupplies" (-1)
+  if !boolField facts "vatRetailerGoodsOnly" false || annual < 0 then none else
+  let noDirection := boolField facts "vatNoCommissionerDirection" false
+  let standardDirected := boolField facts "vatStandardRateDirected" false
+  if noDirection == standardDirected then none else
+  if standardDirected then some 1 else
+  if annual >= 200000 && annual <= 500000 then some 3 else some 1
+
+def ghDue (good : Good) (line facts : Lean.Json) (value : Int) (inclusive : Bool) : Option Int := do
+  let category ← ghClass good (strField line "sub")
+  if value < 0 || boolField line "imported" false then none else do
+    let selected ← if category == 3 then ghRetailClass facts else some category
+    let annual := intField facts "vatRelevant12MonthSupplies" (-1)
+    if category == 3 && inclusive &&
+      value * (if selected == 3 then 100 else 1000) > annual * (if selected == 3 then 104 else 1219) then none else
+    if selected == 0 then some 0 else
+    if selected == 2 then some (divR .down (value*5) (if inclusive then 106 else 100)) else
+    if selected == 3 then some (divR .down (value*3) (if inclusive then 104 else 100)) else
+    some (divR .down (value*(if inclusive then 15 else 159)) (if inclusive then 115 else 1000))
+
+def ghBasketActive (g : CanonGlobal) : Bool :=
+  (arrField g.raw "consumption").any (fun line => (strField line "sub").startsWith "gh")
+
+def ghBasketAmounts (g : CanonGlobal) : List (Option Int) :=
+  let raw := arrField g.raw "consumption"
+  g.consumption.zipIdx.map fun (s,i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    if !ghDate (ghLineDate line g) then none else ghDue s.good line line s.amount true
+
+def ghBasketReady (g : CanonGlobal) : Bool :=
+  g.year == 2025 && ghDate (strField g.raw "date") && (ghBasketAmounts g).all (·.isSome)
+
+def ghBusinessActive (g : CanonGlobal) : Bool :=
+  strField (g.raw.getObjValD "company") "vatRegime" == "ghRegistered2025"
+
+def ghBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
+  let co := g.raw.getObjValD "company"
+  let raw := arrField co "sales"
+  g.company.sales.zipIdx.map fun (s,i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    if s.exported || !ghDate (ghLineDate line g) then none else ghDue s.good line co s.net false
+
+def ghBusinessReady (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  let retail := g.company.sales.any (fun s => s.good == .other) &&
+    (arrField co "sales").any (fun l => strField l "sub" == "ghRetailOrdinaryGoods")
+  g.year == 2025 && ghDate (strField g.raw "date") && boolField co "vatDomesticResident" false
+  && boolField co "vatLiabilityEstablished" false && boolField co "vatPricesExcludeVatAndLevies" false
+  && boolField co "vatNoOtherDutiesOrLevies" false
+  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && (!retail || intField co "vatRelevant12MonthSupplies" (-1) >= isum (g.company.sales.map (·.net)))
+  && (ghBusinessAmounts g).all (·.isSome)
+
+def ghStatute : String := "Ghana VATAct870ss3/4/35/36/43,FirstSchedule;Act1087s1;Act1107ss1/4/5;Act1068s1;qualified2025VATonly;GRApre2026levybaseand2025propertyguidance https://gra.gov.gh/wp-content/uploads/2023/01/VAT-AMENDMENT-2022.pdf https://gra.gov.gh/wp-content/uploads/2025/07/Value-Added-Tax-Amendment-Act-2023-Act-1107.pdf"
+
+def vat : Family :=
+  { name := vatLegacy.name, covers := vatLegacy.covers, run := fun es g rs =>
+    let old := vatLegacy.run es g rs
+    (if ghBasketActive g then
+      if !ghBasketReady g || g.consumption.isEmpty then [] else
+      [charge .vat vatX.name (isum (g.consumption.map (·.amount))) id
+        (fun _ => isum ((ghBasketAmounts g).map (·.getD 0)))
+        (event := "basket") (bearer := .consumer) (statute := ghStatute)]
+    else old.filter (fun c => c.event != "supplies")) ++
+    (if ghBusinessActive g && g.entity == .company then
+      if !ghBusinessReady g || g.company.sales.isEmpty then [] else
+      [charge .vat vatX.name (isum (g.company.sales.map (·.net))) id
+        (fun _ => isum ((ghBusinessAmounts g).map (·.getD 0)))
+        (event := "supplies") (bearer := .consumer) (statute := ghStatute)]
+    else old.filter (fun c => c.event == "supplies")) }
 
 -- the standard rate as printed: 15 % inside a tax-inclusive 11500
 #guard vatX.embedded { good := .other, amount := 11500 } == 1500
 
-def consumptionNotes (g : CanonGlobal) : List String :=
+def consumptionNotesLegacy (g : CanonGlobal) : List String :=
   if g.consumption.isEmpty then [] else
   ["Ghana: NHIL, GETFund and COVID-19 levies (separate acts) and the VAT exempt schedule not modelled; every line at 15 %", "excises not modelled: only an abridged guide of Act 878 is held (a secondary text) and the 2023-2025 amendments are not"]
+
+def consumptionNotes (g : CanonGlobal) : List String :=
+  (if (ghBasketActive g && !ghBasketReady g) ||
+      (ghBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !ghBusinessReady g) then
+    ["5111 incomplete: qualified2025domestic supply/date and establishedregistration facts required; businessprice must explicitly excludeVATandlevies; retailer12monthband/directionfacts required; automaticregistration/inputcredits/imports unpriced"] else []) ++
+  (if (ghBasketActive g && ghBasketReady g && !g.consumption.isEmpty) ||
+      (ghBusinessActive g && g.entity == .company && ghBusinessReady g && !g.company.sales.isEmpty) then
+    ["Ghana qualified2025VAT: selected exemptions/zero and flat rates; NHIL/GETFund/COVID amounts affect the VAT base or inclusive fraction but separate levy liabilities are not booked; input credits and general registration thresholds remain unpriced"] else []) ++
+  (consumptionNotesLegacy g).filter (fun n => !(ghBasketActive g && ghBasketReady g &&
+    n.startsWith "Ghana: NHIL"))
 
 end GhGlobal

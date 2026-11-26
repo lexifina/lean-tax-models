@@ -62,12 +62,121 @@ def dmtg (death : Bool) : InheritanceTax :=
                 { allowance := otherAbatement death, sched := Schedule.flat 6000 },
                 { allowance := 80724, sched := entreEpoux }] }
 
+/- CGI 790 G I-IV: fully owned family cash gifts, EUR 31 865 per donor and
+recipient every fifteen years, donor under eighty, recipient adult or emancipated,
+declaration/registration within one month; cumulative with the ordinary allowance.
+The exempt sums are outside CGI 784 ordinary-gift aggregation. This branch needs
+the cash qualification and separate exemption-history facts, and covers a sole
+parent-to-child gift without other exemptions or ordinary prior acquisitions.
+2025 and2026 ordinary family cash-gift allowance: BOI-ENR-DMTG-20-20-20,
+I-A/I-B paragraphs90-280, published04Sep2025, explicitly current to today on26Nov2026.
+"31 865 €" applies from01Jan2012; "tous les quinze ans";
+"le donateur doit être âgé de moins de quatre-vingts ans"; recipient adult or
+emancipated and declaration/registration within one month.
+Source SHA256 fbddc40fd6c5ccf31366fb1f0d4cc02563002ff503725c8063ed21848185d4de.
+The distinct temporary CGI790A bis housing provision is not this branch.
+Held statutory article read 2026-11-26, corroborated by the current official bulletin:
+https://bofip.impots.gouv.fr/bofip/3362-PGP.html/identifiant=BOI-ENR-DMTG-20-20-20-20250904
+https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000048838931/2023-12-31 -/
+def childCashFacts25 (g : CanonGlobal) (t : Transfer) : Bool :=
+  let j := ((arrField g.raw "transfers").toList).getD 0 Lean.Json.null
+  (g.year == 2025 || g.year == 2026) && g.transfers.length == 1 && t.kind == .gift && t.relation == .child
+    && t.prior.isEmpty && t.homeValue == 0 && t.businessValue == 0
+    && boolField g.raw "frCashGiftFactsComplete"
+    && boolField g.raw "frGiftSingleParentDonorConfirmed"
+    && boolField g.raw "frGiftNoOtherExemptionsOrCreditsConfirmed"
+    && boolField g.raw "frGiftNoPriorOrdinaryAcquisitions15YearsConfirmed"
+    && boolField g.raw "frGiftTaxableDomesticCashConfirmed"
+    && boolField g.raw "frCashFamilyExemption790GClaimed"
+    && boolField g.raw "frRecipientAgeAtGiftConfirmed"
+    && boolField j "fullOwnership" && boolField j "declaredValueIsNet"
+    && strField j "assetCountry" == "FR" && strField j "assetKind" == "deposits"
+    && (strField j "date").startsWith (toString g.year ++ "-")
+    && decide (intField g.raw "frDonorAgeAtGift" (-1) >= 0)
+    && decide (intField g.raw "frPrior790GExemptCashSameDonor15Years" (-1) >= 0)
+
+def childCashExemption25 (g : CanonGlobal) (t : Transfer) : Int :=
+  if childCashFacts25 g t && decide (intField g.raw "frDonorAgeAtGift" (-1) < 80)
+      && (decide (t.recipientAge >= 18) || boolField g.raw "frGiftRecipientEmancipated")
+      && boolField g.raw "frGiftDeclarationWithinMonth" then
+    min (pos t.statutoryValue) (pos (31865 - intField g.raw "frPrior790GExemptCashSameDonor15Years"))
+  else 0
+
+/- CGI790A bis I-III (2025): full-owned family cash, EUR100000 per same
+donor/recipient and EUR300000 per recipient across the temporary period. Actual
+cash applied to a new/VEFA housing acquisition is capped; deed after gift and no
+later than the last day of the sixth following month. The recipient supplies
+direct/full acquisition, deed/payment proof, primary residence or residential
+rental without a same-tax-household tenant, and the five-year use undertaking.
+This initial principal assessment is conditional on future continued compliance;
+recapture and interest require a later dated event. No energy works, usufruct,
+indivision, ordinary prior gifts, other exemptions or multiple current donors.
+The exempt part is outside ordinary gift aggregation and cumulates with the
+normal child allowance (BOI980). Donor and recipient age restrictions of790G
+are not conditions of790A bis. Source read2026-11-26:
+https://bofip.impots.gouv.fr/bofip/3362-PGP.html/identifiant=BOI-ENR-DMTG-20-20-20-20250904
+Held exact CGI790-A-bis article, I-III; BOI730-1000. -/
+def housingCashFacts25 (g : CanonGlobal) (t : Transfer) : Bool :=
+  let j := (arrField g.raw "transfers").getD 0 Lean.Json.null
+  g.year == 2025 && g.transfers.length == 1 && t.kind == .gift && t.relation == .child
+    && t.prior.isEmpty && t.homeValue == 0 && t.businessValue == 0
+    && boolField g.raw "frHousingCashFactsComplete"
+    && boolField g.raw "frHousingSingleParentDonorConfirmed"
+    && boolField g.raw "frHousingNoOtherExemptionsOrCreditsConfirmed"
+    && boolField g.raw "frHousingNoPriorOrdinaryAcquisitions15YearsConfirmed"
+    && boolField g.raw "frHousingTaxableDomesticCashConfirmed"
+    && boolField g.raw "frHousing790AbisClaimed"
+    && boolField g.raw "frHousingNo790GCashExemptionClaimed"
+    && boolField g.raw "frHousingDatesAndPaymentsProven"
+    && boolField g.raw "frHousingDirectFullPropertyAcquisitionConfirmed"
+    && boolField g.raw "frHousingNoExcludedExpenseReliefConfirmed"
+    && boolField j "fullOwnership" && boolField j "declaredValueIsNet"
+    && strField j "assetCountry" == "FR" && strField j "assetKind" == "deposits"
+    && (strField j "date").startsWith "2025-"
+    && decide (intField g.raw "frHousingGiftDateYmd" (-1) >= 20250215)
+    && decide (intField g.raw "frHousingGiftDateYmd" (-1) <= 20251231)
+    && decide (intField g.raw "frHousingQualifyingAcquisitionCashApplied" (-1) >= 0)
+    && decide (intField g.raw "frHousingPriorExemptSameDonorPeriod" (-1) >= 0)
+    && decide (intField g.raw "frHousingPriorExemptAllDonorsPeriod" (-1) >= intField g.raw "frHousingPriorExemptSameDonorPeriod")
+
+def housingMonthDays (year month : Int) : Int :=
+  if month == 2 then
+    if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) then 29 else 28
+  else if month == 4 || month == 6 || month == 9 || month == 11 then 30 else 31
+
+def housingSixMonthEnd (date : Int) : Int :=
+  let year := date / 10000
+  let month := date / 100 % 100
+  let endYear := year + (month + 5) / 12
+  let endMonth := (month + 5) % 12 + 1
+  endYear * 10000 + endMonth * 100 + housingMonthDays endYear endMonth
+
+def housingCashExemption25 (g : CanonGlobal) (t : Transfer) : Int :=
+  let giftDate := intField g.raw "frHousingGiftDateYmd"
+  let deedDate := intField g.raw "frHousingAcquisitionDeedDateYmd" (-1)
+  let use := strField g.raw "frHousingUseKind"
+  let qualifiedUse := use == "primary" || (use == "rental" && !boolField g.raw "frHousingTenantSameTaxHousehold")
+  if housingCashFacts25 g t && boolField g.raw "frHousingNewOrVefaAcquisitionConfirmed"
+      && decide (deedDate > giftDate) && decide (deedDate <= housingSixMonthEnd giftDate)
+      && qualifiedUse && boolField g.raw "frHousingFiveYearUseUndertaking"
+      && !boolField g.raw "frHousingRetentionBreach" then
+    min (pos t.statutoryValue) (min (pos (intField g.raw "frHousingQualifyingAcquisitionCashApplied"))
+      (min (pos (100000 - intField g.raw "frHousingPriorExemptSameDonorPeriod"))
+        (pos (300000 - intField g.raw "frHousingPriorExemptAllDonorsPeriod"))))
+  else 0
+
 def charges (g : CanonGlobal) : List Charge :=
   (g.transfers.filter (fun t => t.relation != .charity)).zipIdx.map fun (t, i) =>
-    let it := dmtg (t.kind == .inheritance)
+    let ordinary := dmtg (t.kind == .inheritance)
+    let it := if housingCashFacts25 g t then
+      { ordinary with exemptValue := fun _ => housingCashExemption25 g t }
+      else if childCashFacts25 g t then
+      { ordinary with exemptValue := fun _ => childCashExemption25 g t } else ordinary
     charge .estate it.name t.statutoryValue (fun v => if it.exemptRelations.contains t.relation then 0 else it.taxableOf t (it.priorWithin t + v))
       (fun _ => it.tax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}")
-      (statute := "CGI art. 777 (Tableaux I-III), 779, 784, 788 IV, 790 B, 790 E, 796-0 bis")
+      (statute := if housingCashFacts25 g t then "CGI art.777 TableauI,779I,790A bis I-III (2025 qualified new-housing cashgift; conditional5yearuse)"
+        else if childCashFacts25 g t then "CGI art. 777 Tableau I, 779 I, 790 G I-IV (2025/2026 qualified child cashgift)"
+        else "CGI art. 777 (Tableaux I-III), 779, 784, 788 IV, 790 B, 790 E, 796-0 bis")
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -78,7 +187,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["FR 4300: CGI art. 777, 779, 784, 796-0 bis (local copies)"]
+def notes : List String := ["FR 4300: CGI art. 777, 779, 784, 796-0 bis (local copies); qualified familycashgift CGI790G applies2025/2026 (current BOI20-20-20). Ordinary fractional-euro rounding and instrument-specific minimum registration charge remain outside this correction."]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=

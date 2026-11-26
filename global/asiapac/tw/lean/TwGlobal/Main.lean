@@ -5,6 +5,7 @@ import TwGlobal.CxeConcepts
 import TwGlobal.MF
 import TwGlobal.HouseholdConcepts
 import TwGlobal.AssetTreatmentConcepts
+import TwGlobal.Property2025Run
 -- statutory corrections (cover/MF): TwGlobal.MF.dated wraps TwGlobal.dated; concept layers go above it
 -- concept layers (MF3, 2026-11-25): each applied once, above the MF layer: (TwGlobal.HouseholdConcepts.dated (TwGlobal.CxxConcepts.wrap (TwGlobal.CxeConcepts.wrapD TwGlobal.MF.dated))); the company concepts rebuild the company record before MF's corrections apply to it, and the household concept rules re-run the model with MF's corrections; build further layers on this expression
 
@@ -20,4 +21,4 @@ def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
 
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (TwGlobal.AssetTreatmentConcepts.dated (datedBusinessDisposalCoverage (TwGlobal.HouseholdConcepts.dated (TwGlobal.CxxConcepts.wrap (TwGlobal.CxeConcepts.wrapD TwGlobal.MF.dated))))) args
+  TwGlobal.Property2025Run.main legacyMain (TwGlobal.AssetTreatmentConcepts.dated (datedBusinessDisposalCoverage (TwGlobal.HouseholdConcepts.dated (TwGlobal.CxxConcepts.wrap (TwGlobal.CxeConcepts.wrapD TwGlobal.MF.dated))))) args

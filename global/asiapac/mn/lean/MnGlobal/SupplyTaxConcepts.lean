@@ -1,9 +1,13 @@
 import TaxKernel.Global2.MultiYear
 
 /-!
-# Per-sale consumption-tax treatment and statutory taxable base
+# Factual supply classification and per-sale consumption-tax adjustments
 
-Each `company.sales[]` record may state `consumptionTaxTreatment` as `standard`,
+Each sale or represented household purchase/import may state a neutral
+`supplyCategory`.  Mongolia-specific categories implement the classifications
+in VAT Law arts. 12.1.4, 12.2, 13.1 and 13.5.
+
+Each `company.sales[]` record may also state `consumptionTaxTreatment` as `standard`,
 `lower1`, `lower2`, `zero`, or `exempt`.  It may independently state a
 non-negative `consumptionTaxBase`, the amount on which this sale's consumption
 tax is computed (for example a statutory margin).  These are determinations
@@ -22,7 +26,21 @@ def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
 def saleJs (g : CanonGlobal) : List Json := (arrField (companyJ g) "sales").toList
 def consumptionJs (g : CanonGlobal) : List Json := (arrField g.raw "consumption").toList
 
+def factualSupply (s : Supply) (j : Json) : Supply :=
+  match strField j "supplyCategory" with
+  | "financialService" | "securityTransfer" => { s with good := .financial, exported := false }
+  | "publicPassengerTransport" => { s with good := .transport, exported := false }
+  | "passengerTransport" | "domesticPropertyService" | "processedFood" | "vehicle" =>
+      { s with good := .other, exported := false }
+  | "exportedService" | "exportedGoods" => { s with exported := true }
+  | "producerFarmProduce" | "disabilityEquipmentVehicle" => { s with good := .financial, exported := false }
+  | "residentialLease" => { s with good := .rent, exported := false }
+  | "healthService" => { s with good := .health, exported := false }
+  | "educationService" => { s with good := .education, exported := false }
+  | _ => s
+
 def classedSupply (s : Supply) (j : Json) : Supply :=
+  let s := factualSupply s j
   let taxable := intField j "consumptionTaxBase" (-1)
   let s := if taxable >= 0 then { s with net := taxable } else s
   match strField j "consumptionTaxTreatment" with
@@ -35,6 +53,15 @@ def classedSupply (s : Supply) (j : Json) : Supply :=
   | _ => s
 
 def classedSpend (s : Spend) (j : Json) : Spend :=
+  let s := match strField j "supplyCategory" with
+    | "financialService" | "securityTransfer" | "producerFarmProduce" | "disabilityEquipmentVehicle" =>
+        { s with amount := 0 }
+    | "publicPassengerTransport" => { s with good := .transport }
+    | "passengerTransport" | "domesticPropertyService" | "processedFood" | "vehicle" => { s with good := .other }
+    | "residentialLease" => { s with good := .rent }
+    | "healthService" => { s with good := .health }
+    | "educationService" => { s with good := .education }
+    | _ => s
   let taxable := intField j "consumptionTaxBase" (-1)
   let s := if taxable >= 0 then { s with amount := taxable } else s
   match strField j "consumptionTaxTreatment" with
@@ -55,7 +82,8 @@ def alignSpend : List Spend -> List Json -> List Spend
   | ss, _ => ss
 
 def lineActive (j : Json) : Bool :=
-  strField j "consumptionTaxTreatment" != "" || intField j "consumptionTaxBase" (-1) >= 0
+  strField j "supplyCategory" != "" || strField j "consumptionTaxTreatment" != "" ||
+    intField j "consumptionTaxBase" (-1) >= 0
 
 def active (g : CanonGlobal) : Bool :=
   (g.entity == .company && (saleJs g).any lineActive) || (consumptionJs g).any lineActive

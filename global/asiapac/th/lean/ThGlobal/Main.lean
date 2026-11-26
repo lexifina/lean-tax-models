@@ -5,6 +5,7 @@ import ThGlobal.Cover
 import ThGlobal.CxeConcepts
 import ThGlobal.HouseholdConcepts
 import ThGlobal.MF
+import ThGlobal.EntityPitConcepts
 -- statutory corrections (cover/MF): ThGlobal.MF.dated wraps ThGlobal.Cover.dated; concept layers go above it
 -- concept layers (MF3, 2026-11-25): each applied once, above the MF layer: (ThGlobal.HouseholdConcepts.dated (ThGlobal.CxxConcepts.wrap (ThGlobal.CxeConcepts.wrapD ThGlobal.MF.dated))); the company concepts rebuild the company record before MF's corrections apply to it, and the household concept rules re-run the model with MF's corrections; build further layers on this expression
 
@@ -21,4 +22,4 @@ def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
 
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (datedBusinessDisposalCoverage (ThGlobal.HouseholdConcepts.dated (ThGlobal.CxxConcepts.wrap (ThGlobal.CxeConcepts.wrapD ThGlobal.MF.dated)))) args
+  TaxKernel.Global.datedMain legacyMain (ThGlobal.EntityPitConcepts.wrapD (datedBusinessDisposalCoverage (ThGlobal.HouseholdConcepts.dated (ThGlobal.CxxConcepts.wrap (ThGlobal.CxeConcepts.wrapD ThGlobal.MF.dated))))) args

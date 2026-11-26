@@ -1,4 +1,5 @@
 import GyGlobal.Pit
+import TaxKernel.Global2
 
 /-!
 # Guyana 2025: Value-Added Tax (5111); excise incomplete
@@ -48,5 +49,38 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 #guard vat.embedded { good := .clothing, amount := 1140 } == 140
 #guard vat.embedded { good := .electricity, amount := 1140 } == 0
+
+/-- Guyana ExciseTaxAct82:03 ss3,4(2); ExciseTaxRegulations reg2 andSchedulepp3-4 (GRArevision10March2025): importedbeer135GYD/L,wine150GYD/L,beveragespirits220GYD/L,cigarettes2500GYD/1000sticks. Explicitordinarytaxableimports; certifiedquantity includesretailcontainerminimum. Fuelnotincludedpendingcurrentrelieforders. https://www.gra.gov.gy/wp-content/uploads/2025/03/Excise-Tax-Regulations-revised-March-10-2025.pdf -/
+def declaredExciseDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
+  if g.year != 2025 || !x.imported || x.sub != "gyDeclaredImportBase" ||
+     s.amount < 0 || s.quantity <= 0 then none else
+  let rate : Int := match s.good with
+    | .beer => 1350
+    | .wine => 1500
+    | .spirits => 2200
+    | .cigarettes => 25
+    | _ => 0
+  if rate == 0 then none else some (divR .down (s.quantity * rate) 10000)
+
+def declaredExcisePresent2025 (g : CanonGlobal) : Bool :=
+  (consumptionX g).any (fun (s,x) => (declaredExciseDuty2025 g s x).isSome)
+
+def declaredExciseFamily2025 : Family :=
+  { name := "5121 Excise tax on declared imports", covers := [.excise], run := fun _ g _ =>
+    (consumptionX g).filterMap fun (s,x) =>
+      (declaredExciseDuty2025 g s x).map fun due =>
+        charge .excise "Excise tax on declared imports" s.quantity id (fun _ => due)
+          (event := "taxable import") (bearer := .consumer)
+          (statute := "Guyana ExciseTaxAct82:03 ss3,4(2); ExciseTaxRegulations reg2 andSchedulepp3-4 (GRArevision10March2025): importedbeer135GYD/L,wine150GYD/L,beveragespirits220GYD/L,cigarettes2500GYD/1000sticks. Explicitordinarytaxableimports; certifiedquantity includesretailcontainerminimum. Fuelnotincludedpendingcurrentrelieforders. https://www.gra.gov.gy/wp-content/uploads/2025/03/Excise-Tax-Regulations-revised-March-10-2025.pdf") }
+
+/-- The qualified consumption interface retains the existing model for all other inputs. -/
+def withDeclaredExcise2025 (m : GlobalModel) : GlobalModel :=
+  { m with
+    families := m.families ++ [declaredExciseFamily2025]
+    unsupported := fun args g =>
+      let previous := m.unsupported args g
+      if (consumptionX g).all (fun (s,x) => (declaredExciseDuty2025 g s x).isSome) then
+        previous.filter (fun n => !n.startsWith "excise tax not modelled (")
+      else previous }
 
 end GyGlobal.Consumption

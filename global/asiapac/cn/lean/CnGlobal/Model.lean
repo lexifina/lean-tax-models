@@ -7,19 +7,20 @@ import CnGlobal.Transfers
 import CnGlobal.Consumption
 import CnGlobal.Customs
 import CnGlobal.Other
+import CnGlobal.Vehicle
 
 /-! # China: kernel-2.0 model (generated from the family files present:
-Corporate, Capital, Social, Property, Transfers, Consumption, Customs, Other) -/
+Corporate, Capital, Social, Property, Transfers, Consumption, Customs, Other, Vehicle) -/
 
 namespace CnGlobal
 open TaxKernel TaxKernel.Global
 
 def model : GlobalModel :=
   { base with
-    families := Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Transfers.families ++ Consumption.families ++ Customs.families ++ Other.families,
+    families := Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Transfers.families ++ Consumption.families ++ Customs.families ++ Other.families ++ Vehicle.families,
     absent := Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Transfers.absent ++ Consumption.absent ++ Customs.absent ++ Other.absent,
     notes := Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Transfers.notes ++ Consumption.notes ++ Customs.notes ++ Other.notes,
-    unsupported := fun args g => Corporate.unsupported args g ++ Capital.unsupported args g ++ Social.unsupported args g ++ Property.unsupported args g ++ Transfers.unsupported args g ++ Consumption.unsupported args g ++ Customs.unsupported args g ++ Other.unsupported args g }
+    unsupported := fun args g => Corporate.unsupported args g ++ Capital.unsupported args g ++ Social.unsupported args g ++ Property.unsupported args g ++ Transfers.unsupported args g ++ Consumption.unsupported args g ++ Customs.unsupported args g ++ Other.unsupported args g ++ Vehicle.unsupported args g }
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
 theorem model_pit (args : List String) (c : Canon) :

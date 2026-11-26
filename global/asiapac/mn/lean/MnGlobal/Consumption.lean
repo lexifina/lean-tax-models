@@ -64,12 +64,35 @@ def mnExcise : List ExciseRule :=
    { good := .cigarettes, name := "Excise tax (cigarettes)", perUnitNum := 4180, perUnitDen := 100,
      statute := "Law on Excise Tax 2006 art. 6.1 table item 6: 4 180 tugrik per 100 sticks" }]
 
+/-- MongoliaLawonExciseTax2006 arts6.1items3,7 and7.1.1,7.1.2,7.1.4: industrialdomesticmilkspirit350MNT/L; loosetobacco3130MNT/kg; domesticexports, personalhouseholdmilkdistillateandcustoms-authorizedpassengerquantities exempt. Explicitclassifiedfacts;2025only, no2026importadvalorem. https://legalinfo.mn/mn/detail/434 -/
+def mnClassifiedDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
+  if g.year != 2025 || s.amount < 0 || s.quantity <= 0 then none else
+  let alcoholOrTobacco := s.good == .beer || s.good == .wine || s.good == .spirits ||
+    s.good == .cigarettes || s.good == .tobaccoOther
+  if alcoholOrTobacco && x.sub == "mnDomesticExport" && !x.imported then some 0
+  else if alcoholOrTobacco && x.sub == "mnApprovedPassengerAllowance" && x.imported then some 0
+  else if s.good == .spirits && x.sub == "mnPersonalHomeMilkAlcohol" && !x.imported then some 0
+  else if s.good == .spirits && x.sub == "mnIndustrialMilkAlcohol" && !x.imported then
+    some (divR .down (s.quantity * 350) 1000)
+  else if s.good == .tobaccoOther && x.sub == "mnLooseTobacco" && x.massG > 0 then
+    some (divR .down (x.massG * 3130) 1000)
+  else none
+
+def mnClassifiedCharges2025 (g : CanonGlobal) : List Charge :=
+  (consumptionX g).flatMap fun (s,x) =>
+    match mnClassifiedDuty2025 g s x with
+    | some due => [charge .excise "Excise tax (classified products)" s.quantity id (fun _ => due)
+        (event := "classified taxable event") (bearer := .consumer)
+        (statute := "MongoliaLawonExciseTax2006 arts6.1items3,7 and7.1.1,7.1.2,7.1.4: industrialdomesticmilkspirit350MNT/L; loosetobacco3130MNT/kg; domesticexports, personalhouseholdmilkdistillateandcustoms-authorizedpassengerquantities exempt. Explicitclassifiedfacts;2025only, no2026importadvalorem. https://legalinfo.mn/mn/detail/434")]
+    | none => ((mnExcise.filter (fun r => r.appliesTo g.year s x)).take 1).map
+        (fun r => r.toCharge g.year s x)
+
 def families : List Family :=
   [{ name := "5111 Value added tax; 5121 excise tax", covers := [.vat, .excise],
      run := fun _ g _ =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
-       ++ exciseRuleCharges mnExcise g (firstOnly := true) }]
+       ++ mnClassifiedCharges2025 g }]
 
 def absent : List Absent :=
   []
@@ -81,7 +104,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .food) then ["domestic grain, potatoes, vegetables, flour, meat and milk are exempt when supplied by their producers (art. 13.1.15-13.1.17, 13.10); the basket's food is modelled at 10 %"] else [])
   ++ (if g.consumption.any (fun s => s.good == .transport) then ["only public transport under the Auto Transport Law art. 3.1.11 is exempt (art. 13.5.13); applied to the whole class"] else [])
   ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then ["excise tax on petrol and diesel: per tonne within ranges set by the Government (Law on Excise Tax 2006 art. 6.1 items 8-9, 6.2, 6.7); the 2025 rates were not read: not modelled"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .tobaccoOther) then ["excise tax on loose tobacco (art. 6.1 item 7: 3 130 per kg) not modelled (no mass on the line)"] else [])
+  ++ (if (consumptionX g).any (fun (s,x) => s.good == .tobaccoOther && (mnClassifiedDuty2025 g s x).isNone) then ["excise tax on loose tobacco (art. 6.1 item 7: 3 130 per kg) not modelled (no mass on the line)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .spirits) then ["spirits without a strength on the line fall in the lowest band; cognac, whisky, rum and gin need the line field \"sub\": \"whisky\""] else [])
 
 #guard vat.embedded { good := .clothing, amount := 1100 } == 100

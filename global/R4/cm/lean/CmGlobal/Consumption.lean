@@ -1,4 +1,5 @@
 import R4Common
+import TaxKernel.Global2
 
 /-!
 # Cameroon 2025: VAT (5111) and excises (5121) — partial
@@ -36,15 +37,49 @@ def accises : List R4.Exc :=
       minNum := 5, statute := "CGI art. 142 (1) b), e), (7) (30 %, at least 5 000 F per 1 000 imported cigarettes)" },
     { good := .tobaccoOther, name := "Droit d'accises (tabacs)", advBp := 3000, vatBp := 1925, statute := "CGI art. 142 (1) b), e)" } ]
 
-def excise : Family := R4.exciseFamily "droit d'accises (CGI art. 142)" accises
+/-- DGI CGI2024 arts135,139,141,142(8)-(9),229-232, with LF2025 circular3.3/6.1.
+https://www.impots.cm/ ; official held cgi2024.raw.txt and circ_lf2025.ocr.txt.
+Classified beverage/tobacco amounts are established statutory values before art141 rounding.
+Beer sub states 65cl containers and returnability; wine/whisky sub states domestic production and returnables.
+The diplomatic fuel sub states the formal agreement and full quantity within the authorized quota. -/
+def classifiedExcise (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
+  if g.year != 2025 || s.quantity < 0 || s.amount < 0 then none
+  else if s.good == .petrol || s.good == .diesel then
+    some (if x.sub == "diplomaticReciprocityQuota" then 0
+          else divR .down (s.quantity * (if s.good == .petrol then 110 else 65)) 1000)
+  else if x.imported then none
+  else
+    let b := (s.amount / 1000) * 1000
+    if s.good == .beer && s.quantity % 650 == 0 &&
+        ["domesticBeer65clReturnableValue", "domesticBeer65clNonReturnableValue"].contains x.sub then
+      some (b / 4 + (s.quantity / 650) *
+        (if x.sub == "domesticBeer65clNonReturnableValue" then 90 else 75))
+    else if s.good == .wine && x.sub == "domesticWineReturnableValue" then
+      some (b / 4 + divR .down (s.quantity * 2) 10)
+    else if s.good == .spirits && x.sub == "domesticWhiskyReturnableValue" then
+      some (b / 4 + divR .down (s.quantity * 8) 10)
+    else if s.good == .cigarettes && x.sub == "domesticTobaccoValue" then
+      some (divR .down (b * 30) 100)
+    else none
+
+def excise : Family :=
+  { R4.exciseFamily "droit d'accises (CGI art. 142)" accises with
+    run := fun y g k => (consumptionX g).flatMap fun (s, x) =>
+      match classifiedExcise g s x with
+      | some d =>
+        [charge .excise "Droit d'accises / taxe spéciale sur les produits pétroliers" s.quantity id
+          (fun _ => d) (bearer := .consumer)
+          (statute := "CGI arts135/139/141/142(8)-(9),229/230bis/231/232; LF2025 circular3.3/6.1; https://www.impots.cm/")]
+      | none => (R4.exciseFamily "droit d'accises (CGI art. 142)" accises).run y { g with consumption := [s] } k }
+
 
 def consumptionNotes (g : CanonGlobal) : List String :=
   (if g.consumption.isEmpty then [] else
     ["CGI art. 128 (VAT exemptions) not read: every basket line at 17,5 % + 10 % CAC"])
-  ++ (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .nonAlcoholic) then
-    ["CGI art. 142: excise on drinks (rate class and specific duties per centilitre) not read: not modelled"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then
-    ["taxe spéciale sur les produits pétroliers: not read, not modelled"] else [])
+  ++ (if (consumptionX g).any (fun (s, x) => (s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .nonAlcoholic) && (classifiedExcise g s x).isNone) then
+    ["CGI art. 142: unclassified drinks lack statutory value, manufacturing class or container facts; no excise computed"] else [])
+  ++ (if g.year != 2025 && g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then
+    ["taxe spéciale sur les produits pétroliers: rates outside2025 not established"] else [])
 
 -- 100 imported cigarettes at 1 000 F: net of VAT and CAC 838, base 645, 30 % = 193; minimum 500
 #guard (R4.exciseCharges accises [{ good := .cigarettes, amount := 1000, quantity := 100000 }] ["cigarettes"]).map (·.due) == [500]

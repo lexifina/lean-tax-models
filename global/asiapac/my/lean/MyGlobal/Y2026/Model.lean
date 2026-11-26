@@ -117,7 +117,12 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => salesTaxUnsupported26 g ++ (if (g.entity == .company && !g.company.sales.isEmpty) || !(salesTaxImports g).isEmpty then ["MY5112: represented2025 qualified sales-tax subset carried forward, 2026 unverified; other HS classifications and prior-year invoices unpriced"] else []) ++ MyGlobal.K4Attr13.notes26 g ++ MyGlobal.X2Excise5.notes26 g ++ [] ++ [] ++ (MyGlobal.Y2026.Vehicle.notes26 g) }
 
-def model : GlobalModel := MyGlobal.model.forYear plan
+/-- The new2025 own-account contribution does not extend the2026 coverage list. -/
+def model : GlobalModel :=
+  ({ MyGlobal.model with families := MyGlobal.model.families.map fun f =>
+      if f.name == MyGlobal.Social.fam0.name then
+        { f with covers := MyGlobal.Social.legacyFam0.covers }
+      else f } : GlobalModel).forYear plan
 
 -- Qualified Act806 subset retained with explicit2026unverified provenance.
 #guard (MyGlobal.model.families.filter plan.isUnknown).map (·.name) == []

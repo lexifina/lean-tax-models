@@ -22,9 +22,112 @@ open TaxKernel TaxKernel.Global
 
 def vatT : Vat := { name := "Value Added Tax", standard := 1800 }
 
-def vat : Family := R4.vatFamily vatT "VAT Act Cap. 148 s. 5 (1) (18 %); exempt schedule not read"
+def vatLegacy : Family := R4.vatFamily vatT "VAT Act Cap. 148 s. 5 (1) (18 %); exempt schedule not read"
 
-def consumptionNotes (g : CanonGlobal) : List String :=
+/-- TanzaniaVATCap148RE2023ss5-6/ScheduleI,FA2024s110,FA2025ss2/124/135;qualifiedMainland2025;cashhousehold/registeredbuyer;credits-registrationthreshold-16percentnoticeunpriced. Sources: https://www.tra.go.tz/images/uploads/acts/The_Value_Added_Tax_Act.pdf https://www.tra.go.tz/images/uploads/acts/THE_FINANCE_ACT%2C_2025.pdf https://www.tra.go.tz/images/uploads/acts/Finance_Act_2024_%281%29.pdf -/
+def tzDate (date : String) : Bool :=
+  match date.splitOn "-" with
+  | [ys, ms, ds] =>
+    let month := ms.toNat?.getD 0
+    let day := ds.toNat?.getD 0
+    let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
+    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    && day >= 1 && day <= (days[month-1]?).getD 0
+  | _ => false
+
+def tzLineDate (line : Lean.Json) (g : CanonGlobal) : String :=
+  let date := strField line "date"
+  if date == "" then strField g.raw "date" else date
+
+def tzRate (good : Good) (sub date : String) : Option Int :=
+  match good, sub with
+  | .other, "tzOrdinaryDomestic" => some 1800 -- 5
+  | .food, "tzUnprocessedListedVegetables" => some 0 -- ScheduleI3.11
+  | .food, "tzProcessedConfectionery" => some 1800 -- 5
+  | .food, "tzPasteurisedCowMilk" => some 0 -- ScheduleI3.8
+  | .food, "tzWheatMaizeFlour" => some 0 -- ScheduleI3.17-18
+  | .food, "tzLocalDoubleRefinedOilLocalSeeds" => some 0 -- ScheduleI27/FA2024s110/FA2025s135
+  | .medicines, "tzMinisterApprovedEssentialMedicine" => some 0 -- ScheduleI7.1
+  | .books, "tzPrintedBook" => some 0 -- ScheduleI9.2
+  | .newspapers, "tzLocalLicensedPrintedNewspaper" => some 0 -- ScheduleI9.3/FA2025s135
+  | .newspapers, "tzForeignPrintedNewspaperDomesticSale" => some (if date < "2025-07-01" then 0 else 1800) -- ScheduleI9.3/FA2025s135
+  | .health, "tzApprovedInstitutionRegisteredHealthcare" => some 0 -- ScheduleI10.1
+  | .health, "tzNonqualifyingWellnessService" => some 1800 -- 5
+  | .education, "tzMinisterApprovedEducation" => some 0 -- ScheduleI12
+  | .education, "tzNonapprovedCommercialTraining" => some 1800 -- 5
+  | .rent, "tzResidentialOccupancy" => some 0 -- ScheduleI11.2
+  | .rent, "tzCommercialOfficeRent" => some 1800 -- 5
+  | .insurance, "tzLifeHealthInsurance" => some 0 -- ScheduleI13.3
+  | .insurance, "tzNonlifePropertyInsurance" => some 1800 -- 5
+  | .insurance, "tzReinsurance" => some (if date < "2025-07-01" then 1800 else 0) -- FA2025s135/ScheduleI13.7
+  | .financial, "tzFeeBasedFinancialService" => some 1800 -- ScheduleI13.1exception/5
+  | .water, "tzUnpackagedWater" => some 0 -- ScheduleI16
+  | .water, "tzBottledWater" => some 1800 -- ScheduleI16exception/5
+  | .transport, "tzPublicBusPassengerFare" => some 0 -- ScheduleI17
+  | .transport, "tzTaxiFare" => some 1800 -- ScheduleI17exception/5
+  | .transport, "tzScheduledAirPassengerFare" => some 0 -- ScheduleI17
+  | .other, "tzFuneralServices" => some 0 -- ScheduleI19
+  | .other, "tzSolarPanel" => some 0 -- ScheduleI21
+  | .water, "tzWaterAuthoritySewerage" => some 0 -- FA2024s110ScheduleI34
+  | _, _ => none
+
+def tzBasketActive (g : CanonGlobal) : Bool :=
+  (arrField g.raw "consumption").any (fun line => (strField line "sub").startsWith "tz")
+
+def tzBasketAmounts (g : CanonGlobal) : List (Option Int) :=
+  let raw := arrField g.raw "consumption"
+  g.consumption.zipIdx.map fun (s,i) => do
+    let line := (raw[i]?).getD Lean.Json.null
+    let rate ← tzRate s.good (strField line "sub") (tzLineDate line g)
+    if !tzDate (tzLineDate line g) || s.amount < 0 || boolField line "imported" false
+      || !boolField line "vatPaidCash" false || !boolField line "vatMainlandDomestic" false then none
+    else some (divR .down (s.amount * rate) (10000 + rate))
+
+def tzBasketReady (g : CanonGlobal) : Bool :=
+  g.year == 2025 && tzDate (strField g.raw "date") && (tzBasketAmounts g).all (·.isSome)
+
+def tzBusinessActive (g : CanonGlobal) : Bool :=
+  strField (g.raw.getObjValD "company") "vatRegime" == "tzRegistered2025"
+
+def tzBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
+  let co := g.raw.getObjValD "company"
+  let raw := arrField co "sales"
+  g.company.sales.zipIdx.map fun (s,i) => do
+    let line := (raw[i]?).getD Lean.Json.null
+    let rate ← tzRate s.good (strField line "sub") (tzLineDate line g)
+    if s.exported || s.net < 0 || !tzDate (tzLineDate line g) then none
+    else some (divR .down (s.net * rate) 10000)
+
+def tzBusinessReady (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  g.year == 2025 && tzDate (strField g.raw "date")
+  && boolField co "vatDomesticResident" false && boolField co "vatLiabilityEstablished" false
+  && boolField co "vatMainlandDomestic" false && boolField co "vatBuyerRegistered" false
+  && boolField co "vatNoWithholding" false
+  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && (tzBusinessAmounts g).all (·.isSome)
+
+def tzStatute : String := "TanzaniaVATCap148RE2023ss5-6/ScheduleI,FA2024s110,FA2025ss2/124/135;qualifiedMainland2025;cashhousehold/registeredbuyer;credits-registrationthreshold-16percentnoticeunpriced https://www.tra.go.tz/images/uploads/acts/The_Value_Added_Tax_Act.pdf https://www.tra.go.tz/images/uploads/acts/THE_FINANCE_ACT%2C_2025.pdf https://www.tra.go.tz/images/uploads/acts/Finance_Act_2024_%281%29.pdf"
+
+def tzCharges (g : CanonGlobal) : List Charge :=
+  (if tzBasketReady g && !g.consumption.isEmpty then
+    [charge .vat vatT.name (isum (g.consumption.map (·.amount))) id
+      (fun _ => isum ((tzBasketAmounts g).map (·.getD 0)))
+      (event := "basket") (bearer := .consumer) (statute := tzStatute)] else []) ++
+  (if g.entity == .company && tzBusinessReady g && !g.company.sales.isEmpty then
+    [charge .vat vatT.name (isum (g.company.sales.map (·.net))) id
+      (fun _ => isum ((tzBusinessAmounts g).map (·.getD 0)))
+      (event := "supplies") (bearer := .consumer) (statute := tzStatute)] else [])
+
+def vat : Family :=
+  { name := vatLegacy.name, covers := vatLegacy.covers, run := fun es g rs =>
+      let old := vatLegacy.run es g rs
+      (old.filter (fun c => (c.event == "basket" && !tzBasketActive g) ||
+        (c.event == "supplies" && !tzBusinessActive g))) ++
+      ((tzCharges g).filter (fun c => (c.event == "basket" && tzBasketActive g) ||
+        (c.event == "supplies" && tzBusinessActive g))) }
+
+def consumptionNotesLegacy (g : CanonGlobal) : List String :=
   (if g.consumption.isEmpty then [] else
     ["VAT Act Cap. 148 Schedule (exemptions) not read: every basket line at 18 %",
      "fuel levies (Road and Fuel Tolls Act): not modelled",
@@ -99,5 +202,12 @@ def excT3 : CanonGlobal := { id := "x", household := { id := "x" }, consumption 
 #guard ((exciseRuleCharges beerRules excT3).map (·.due)) == [67100, 35310, 379000, 255000]
 def excT4 : CanonGlobal := { id := "x", household := { id := "x" }, consumption := [{ good := .wine, amount := 0, quantity := 1000000, abvBp := 1200 }] }
 #guard let t := ((exciseRuleCharges beerRules excT4).map (·.due)).foldl (· + ·) 0; 200000 ≤ t && t ≤ 215000
+
+def consumptionNotes (g : CanonGlobal) : List String :=
+  (if (tzBasketActive g && !tzBasketReady g) ||
+      (tzBusinessActive g && !g.company.sales.isEmpty && !tzBusinessReady g) then
+    ["5111 incomplete: qualified Mainland2025 category/date, cash household price or registered business buyer/no withholding, and established supplier liability required; credits/imports/registration threshold/16percent public notice unpriced"] else []) ++
+  (consumptionNotesLegacy g).filter (fun n => !(tzBasketActive g && tzBasketReady g &&
+    (n.startsWith "VAT Act Cap. 148 Schedule" || n.startsWith "VAT Act Cap. 148 s. 5 (6)")))
 
 end TzGlobal

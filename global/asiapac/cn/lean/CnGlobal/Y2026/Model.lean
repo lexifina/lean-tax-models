@@ -35,6 +35,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "Shanghai 2011 measure (沪府发〔2011〕3号, numbered clauses II and IV-VI), continued by 2024 notice (沪府〔2024〕72号); applies in 2025 and 2026; annual-price classification and taxpayer eligibility remain explicit inputs."
   | "4100 Chongqing personal housing property tax pilot" =>
     .same "Chongqing consolidated pilot measures (渝府令〔2024〕367号), arts. 1-8; current 0.5% / 70% / 180 m2 rules apply in 2025 and 2026; category and relief facts remain explicit inputs."
+  | "5200 Shanghai vehicle and vessel tax" => .same "Vehicle and Vessel Tax Law arts. 1-5, 8; Implementing Regulations arts. 3-6, 10, 19, 21, 23-26; Shanghai 2019 local schedule and clauses I-III. Amount schedule is unchanged in 2025-2026; municipal location, technical eligibility, and relief categories remain input facts."
   | "4400 securities transaction tax" =>
     .same "印花税法 2021 unchanged; the 50 % cut of 公告2023年第39号 (no end date) not re-read for 2026; flk.npc.gov.cn current versions searched 2026-11-22"
   | "4100 recurrent taxes on immovable property" =>
@@ -57,7 +58,7 @@ def plan : YearPlan :=
                { oecd := .payroll, why := "No payroll tax: flk lists no payroll-tax law or regulation (2026-11-22, B)" }],
     notes := ["China 2026: kernel 2.10.0 dated model; family statuses in CnGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] }
+    unsupported := fun args g => CnGlobal.Social.unsupported args g ++ CnGlobal.Vehicle.unsupported args g }
 
 def model : GlobalModel := CnGlobal.model.forYear plan
 

@@ -63,15 +63,17 @@ requiresbothcompleteactual/expected12monthaggregatesatmost38500OMR,
 nopriorliability/noelection. Arabicart55strictlyexceeds38500; equalityiswithinlimit.
 Voluntary19250doesnotitselfcreateregistration. Inputcredits,nonresident/group
 orzone rules,refunds,undatedcrossings andbaisaprecisionremainoutside this path. -/
-def omDate (date : String) : Bool :=
+def omDateInYear (year : Nat) (date : String) : Bool :=
   match date.splitOn "-" with
   | [ys, ms, ds] =>
     let month := ms.toNat?.getD 0
     let day := ds.toNat?.getD 0
     let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
-    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    ys == toString year && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
     && day >= 1 && day <= (days[month-1]?).getD 0
   | _ => false
+
+def omDate (date : String) : Bool := omDateInYear 2025 date
 
 def omLineDate (raw : Lean.Json) (g : CanonGlobal) : String :=
   let date := strField raw "date"
@@ -102,8 +104,8 @@ def omRate (good : Good) (sub : String) : Option Int :=
   | .hotels, "omOrdinaryHotel" => some 500
   | _, _ => none
 
-def omDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusive : Bool) : Option Int :=
-  if !omDate date || value < 0 then none else
+def omDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusive : Bool) (year : Nat := 2025) : Option Int :=
+  if !omDateInYear year date || value < 0 then none else
   do
     let bp ← omRate good (strField raw "sub")
     some (divR .down (value*bp) (if inclusive then BP+bp else BP))
@@ -133,14 +135,26 @@ def omBasket (g : CanonGlobal) : List Charge :=
       (fun _ => isum ((omBasketAmounts g).map (·.getD 0)))
       (event := "basket") (bearer := .consumer) (statute := omScopedStatute)]
 
-def omVatRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+/-- The2026 ordinary domestic profile accepts its own year labels and existing input labels.
+RD121/2020art36: «بواقع (٥٪) خمسة بالمائة»; art55: «يجاوز حد التسجيل الإلزامي».
+Decision1/2021art1: «(٣٨,٥٠٠) ثمانية وثلاثين ألفا وخمسمائة ريال عماني».
+Current official TaxAuthority law list read26November2026; no annual indexing.
+Only ordinary domestic business supplies are extended;2026zero-list categories are outside this profile. -/
+def omVatRegime (g : CanonGlobal) : String :=
+  let value := strField (g.raw.getObjValD "company") "vatRegime"
+  if g.year != 2026 then value else
+  match value with
+  | "omRegistered2026" => "omRegistered2025"
+  | "omUnregistered2026" => "omUnregistered2025"
+  | "omRequired2026" => "omRequired2025"
+  | _ => value
 def omBusinessActive (g : CanonGlobal) : Bool := (omVatRegime g).startsWith "om"
 
 def omBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := arrField (g.raw.getObjValD "company") "sales"
   g.company.sales.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
-    omDue s.good line (omLineDate line g) s.net false
+    omDue s.good line (omLineDate line g) s.net false g.year
 
 def omSmallReady (g : CanonGlobal) : Bool :=
   let co := g.raw.getObjValD "company"
@@ -165,7 +179,7 @@ def omAssessmentStartMonth (date : String) : Option Nat :=
     let month := ms.toNat?.getD 0
     let day := ds.toNat?.getD 0
     let days : List Nat := [31, if year == 2024 then 29 else 28,31,30,31,30,31,31,30,31,30,31]
-    if (ys == "2024" || ys == "2025") && ms.length == 2 && ds.length == 2
+    if (ys == "2024" || ys == "2025" || ys == "2026") && ms.length == 2 && ds.length == 2
       && month >= 1 && month <= 12 && day == (days[month-1]?).getD 0 then
       some (year*12+month+1)
     else none
@@ -184,19 +198,21 @@ def omRequiredReady (g : CanonGlobal) : Bool :=
   (omVatRegime g == "omUnregistered2025" || omVatRegime g == "omRequired2025")
   && boolField co "vatOrdinaryCorporation" false
   && (if effective != "" then
-    omDate effective && (arrField co "sales").all (fun line =>
-      omDate (omLineDate line g) && effective <= omLineDate line g)
+    (omDate effective || omDateInYear g.year effective) && (arrField co "sales").all (fun line =>
+      omDateInYear g.year (omLineDate line g) && effective <= omLineDate line g)
   else match omAssessmentStartMonth (strField co "vatRegistrationAssessmentDate") with
     | none => false
     | some firstMonth =>
       actual >= 0 && expected >= 0 && (actual > 38500 || expected > 38500)
       && boolField co "vatNoRegistrationDateOverride" false
       && (arrField co "sales").all (fun line =>
-        omDate (omLineDate line g) && omSupplyMonth (omLineDate line g) >= firstMonth))
+        omDateInYear g.year (omLineDate line g) && omSupplyMonth (omLineDate line g) >= firstMonth))
 
 def omBusinessReady (g : CanonGlobal) : Bool :=
   let co := g.raw.getObjValD "company"
-  g.year == 2025 && omDate (strField g.raw "date")
+  (g.year == 2025 || g.year == 2026) && omDateInYear g.year (strField g.raw "date")
+  && (g.year == 2025 || (arrField co "sales").all (fun line =>
+    strField line "good" == "other" && strField line "sub" == "omOrdinaryDomestic"))
   && (omVatRegime g == "omRegistered2025" || omRequiredReady g || omSmallReady g)
   && boolField co "vatDomesticResident" false
   && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
@@ -209,7 +225,9 @@ def omBusiness (g : CanonGlobal) : List Charge :=
   if !omBusinessReady g then [] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
     (fun _ => if omSmallReady g && !omRequiredReady g then 0 else isum ((omBusinessAmounts g).map (·.getD 0)))
-    (event := "supplies") (bearer := .consumer) (statute := omScopedStatute)]
+    (event := "supplies") (bearer := .consumer)
+    (statute := omScopedStatute ++ (if g.year == 2026 then
+      ";2026 ordinary domestic supplies:current official TaxAuthority law list read 26 November 2026; RD121/2020arts36/55/56,Decision1/2021arts1-3; registered or dated mandatory liability retains5percent; no annual indexing; other2026supply categories not covered" else ""))]
 
 def consumption : Family :=
   { name := "5111 ضريبة القيمة المضافة, 5121 الضريبة الانتقائية", covers := [.vat, .excise],

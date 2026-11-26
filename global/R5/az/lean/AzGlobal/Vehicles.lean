@@ -1,4 +1,5 @@
 import TaxKernel.Global2
+import TaxKernel.Global2.Vehicle
 import R5Common
 
 /-!

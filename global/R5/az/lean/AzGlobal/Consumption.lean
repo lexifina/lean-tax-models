@@ -38,7 +38,87 @@ def aksiz : Excise :=
       perUnit .beer "Aksiz" 4 10 "Tax Code art. 190.3.6 (0,4 manat per litre)",
       perUnit .cigarettes "Aksiz" 455 10000 "Tax Code art. 190.3.8 (45,5 manat per 1 000)"] }
 
-def consumption : Family :=
+/-- TaxCode173/164,heldofficial1July2025,qualifieddomesticcategories. Source: https://e-qanun.az/framework/46948
+Only explicitly qualified domestic categories; credits/imports unpriced. -/
+def azDate (date : String) : Bool :=
+  match date.splitOn "-" with
+  | [ys, ms, ds] =>
+    let month := ms.toNat?.getD 0
+    let day := ds.toNat?.getD 0
+    let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
+    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    && day >= 1 && day <= (days[month-1]?).getD 0 && date == "2025-07-01"
+  | _ => false
+
+def azLineDate (line : Lean.Json) (g : CanonGlobal) : String :=
+  let date := strField line "date"
+  if date == "" then strField g.raw "date" else date
+
+def azRate (good : Good) (sub : String) : Option Int :=
+  match good, sub with
+  | .other, "azOrdinaryDomestic" => some 1800 -- 173.1
+  | .financial, "azQualifiedFinancialService" => some 0 -- 164.1.2
+  | .books, "azApprovedListPrintedBook" => some 0 -- 164.1.7
+  | .other, "azBookEditorialPublishingService" => some 0 -- 164.1.8
+  | .other, "azAdvertisingService" => some 1800 -- 164.1.8exclusion/173.1
+  | .transport, "azMetroPassengerFare" => some 0 -- 164.1.12
+  | .transport, "azNonMetroOrdinaryFare" => some 1800 -- 173.1
+  | .education, "azPaidPreschoolEducation" => some 0 -- 164.1.13
+  | .education, "azOtherNonexemptEducation" => some 1800 -- 173.1
+  | .food, "azWheatFlourBread" => some 0 -- 164.1.27
+  | .food, "azProcessedConfectionery" => some 1800 -- 173.1
+  | .health, "azTeachingBaseMedicalInstitutionCare" => some 0 -- 164.1.51-1
+  | .health, "azOtherNonexemptHealthcare" => some 1800 -- 173.1
+  | .other, "azFuneralCemeteryCeremony" => some 0 -- 164.1.9
+  | .other, "azSeedsSeedlings" => some 0 -- 164.1.30
+  | _, _ => none
+
+def azBasketActive (g : CanonGlobal) : Bool :=
+  (arrField g.raw "consumption").any (fun line => (strField line "sub").startsWith "az")
+
+def azBasketAmounts (g : CanonGlobal) : List (Option Int) :=
+  let raw := arrField g.raw "consumption"
+  g.consumption.zipIdx.map fun (s,i) => do
+    let line := (raw[i]?).getD Lean.Json.null
+    let rate ← azRate s.good (strField line "sub")
+    if !azDate (azLineDate line g) || s.amount < 0 || boolField line "imported" false then none
+    else some (divR .down (s.amount * rate) (10000 + rate))
+
+def azBasketReady (g : CanonGlobal) : Bool :=
+  g.year == 2025 && azDate (strField g.raw "date") && (azBasketAmounts g).all (·.isSome)
+
+def azBusinessActive (g : CanonGlobal) : Bool :=
+  strField (g.raw.getObjValD "company") "vatRegime" == "azRegistered2025"
+
+def azBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
+  let co := g.raw.getObjValD "company"
+  let raw := arrField co "sales"
+  g.company.sales.zipIdx.map fun (s,i) => do
+    let line := (raw[i]?).getD Lean.Json.null
+    let rate ← azRate s.good (strField line "sub")
+    if s.exported || s.net < 0 || !azDate (azLineDate line g) then none
+    else some (divR .down (s.net * rate) 10000)
+
+def azBusinessReady (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  g.year == 2025 && azDate (strField g.raw "date")
+  && boolField co "vatDomesticResident" false && boolField co "vatLiabilityEstablished" false
+  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && (azBusinessAmounts g).all (·.isSome)
+
+def azStatute : String := "TaxCode173/164,heldofficial1July2025,qualifieddomesticcategories https://e-qanun.az/framework/46948"
+
+def azCharges (g : CanonGlobal) : List Charge :=
+  (if azBasketReady g && !g.consumption.isEmpty then
+    [charge .vat edv.name (isum (g.consumption.map (·.amount))) id
+      (fun _ => isum ((azBasketAmounts g).map (·.getD 0)))
+      (event := "basket") (bearer := .consumer) (statute := azStatute)] else []) ++
+  (if g.entity == .company && azBusinessReady g && !g.company.sales.isEmpty then
+    [charge .vat edv.name (isum (g.company.sales.map (·.net))) id
+      (fun _ => isum ((azBusinessAmounts g).map (·.getD 0)))
+      (event := "supplies") (bearer := .consumer) (statute := azStatute)] else [])
+
+def consumptionLegacy : Family :=
   { name := "5111 ƏDV, 5121 aksiz", covers := [.vat, .excise],
     run := fun _ g _ =>
       (if g.consumption.isEmpty then [] else
@@ -47,7 +127,16 @@ def consumption : Family :=
             [edv.businessCharge g.company "Tax Code art. 155.1 (200 000 manat), art. 173.1, art. 175.4 (pro rata)"] else [])
       ++ aksiz.charges g.consumption }
 
-def consumptionUnsupported (g : CanonGlobal) : List String :=
+def consumption : Family :=
+  { name := consumptionLegacy.name, covers := consumptionLegacy.covers, run := fun es g rs =>
+      let old := consumptionLegacy.run es g rs
+      (old.filter (fun c => c.oecd != .vat ||
+        (c.event == "basket" && !azBasketActive g) ||
+        (c.event == "supplies" && !azBusinessActive g))) ++
+      ((azCharges g).filter (fun c => (c.event == "basket" && azBasketActive g) ||
+        (c.event == "supplies" && azBusinessActive g))) }
+
+def consumptionUnsupportedLegacy (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil) then
     ["excise on petroleum products (art. 190.1.6): rates not printed in art. 190.3 (set by the executive); not computed"] else [])
   ++ (if g.consumption.any (·.good == .tobaccoOther) then ["excise on cigars, e-liquids, heated tobacco (art. 190.3.7, 190.3.11-190.3.16): units not in the basket"] else [])
@@ -61,5 +150,11 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
 #guard aksiz.duty { good := .spirits, amount := 0, quantity := 500 } == 2
 #guard aksiz.duty { good := .cigarettes, amount := 0, quantity := 20000 } == 0
 #guard aksiz.duty { good := .cigarettes, amount := 0, quantity := 2000000 } == 91
+
+def consumptionUnsupported (g : CanonGlobal) : List String :=
+  (if (azBasketActive g && !azBasketReady g) ||
+      (azBusinessActive g && !g.company.sales.isEmpty && !azBusinessReady g) then
+    ["5111 incomplete: explicit qualified domestic categories as of 1July2025 and registered liability required; credits/imports/registration timing unpriced"] else []) ++
+  (consumptionUnsupportedLegacy g).filter (fun n => !(azBasketActive g && azBasketReady g && n.startsWith "partial VAT exemptions"))
 
 end AzGlobal

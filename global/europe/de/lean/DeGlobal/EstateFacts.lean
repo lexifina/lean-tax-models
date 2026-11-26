@@ -26,7 +26,11 @@ def enabled (g : CanonGlobal) : Bool :=
     t.prior.isEmpty && (t.kind == .inheritance || (t.kind == .gift && t.relation == .child))) &&
   (arrField g.raw "transfers").all (fun r =>
     (if strField r "kind" == "gift" then intField r "deTariffClass" 3 == 1
-     else intField r "deTariffClass" 3 == 3) && intField r "estateDebts" 0 == 0 &&
+     else (intField r "deTariffClass" 3 == 3 || (intField r "deTariffClass" 3 == 1 && strField r "relation" == "child" && strField r "acquisitionScope" == "ordinary16"))) && intField r "estateDebts" 0 == 0 &&
+    intField r "specificBusinessDebt" 0 >= 0 &&
+    intField r "specificBusinessDebt" 0 <= isum (((arrField r "deEstateAssets").toList).map (fun a => pos (intField a "value"))) &&
+    (intField r "specificBusinessDebt" 0 == 0 ||
+      (arrField r "deEstateAssets").all (fun a => strField a "assetType" == "companySharePart" && intField a "disposalYear" 0 == 0 && intField a "excessWithdrawals" 0 == 0)) &&
     !(boolField r "businessOptionRelief" false) &&
     (arrField r "deEstateAssets").all (fun a =>
       intField a "excessWithdrawals" 0 >= 0 &&
@@ -65,13 +69,23 @@ def businessTaxable (r : Json) : Int :=
 def eligibleTaxable (r : Json) : Int :=
   pos (remainingEligible r - businessAllowance r)
 
+/-- An associated debt of one company-share valuation unit is apportioned
+between eligible and other value under ErbStG §10(6) (2020), then reduced by
+the eligible taxable/value ratio. Carry both proportions in one rational
+expression before conversion to the whole-unit deduction. -/
+def deductibleBusinessDebt (r : Json) : Int :=
+  let value := isum ((assets r).map assetValue)
+  let eligible := isum ((assets r).filter (fun a => boolField a "eligibleBusiness" false) |>.map assetValue)
+  if value == 0 then 0 else divR .down
+    (pos (intField r "specificBusinessDebt") * (value - eligible + eligibleTaxable r)) value
+
 def netAcquisition (r : Json) : Int :=
-  pos (businessTaxable r + pos (intField r "cash") - pos (intField r "estateDebts"))
+  pos (businessTaxable r + pos (intField r "cash") - pos (intField r "estateDebts") - deductibleBusinessDebt r)
 
 def taxable (g : CanonGlobal) (r : Json) : Int :=
   let gift := strField r "kind" == "gift"
   let costs := if gift then 0 else if intField g.raw "deEstateLawYear" 2025 == 2020 then 10300 else 15000
-  let allowance := if gift then 400000 else 20000
+  let allowance := if gift || intField r "deTariffClass" 3 == 1 then 400000 else 20000
   toMultiple .down 100 (pos (netAcquisition r - costs - allowance))
 
 /-- Keep the §19a(3) asset ratio exact. Whole-EUR output floors the final
@@ -93,5 +107,7 @@ def charges (g : CanonGlobal) : List Charge :=
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {k+1}")
       (statute := if t.kind == .gift then
         s!"ErbStG §§10(1),13a(1),(2),(6) Nr.3,16(1) Nr.2,19; legal year {intField g.raw "deEstateLawYear" 2025}; eligible-business value and qualified excess withdrawals stated"
+        else if intField r "deTariffClass" 3 == 1 then
+          s!"ErbStG §§10(1),(5) Nr.3,(6) (2020),13a(1),(2),16(1) Nr.2,19; legal year {intField g.raw "deEstateLawYear" 2025}; eligible/noneligible company values and associated business debt stated; ordinary §16 assessment before §17 support and foreign credits"
         else s!"ErbStG §§10(1),(5) Nr.3,13a(1),(2),(6),16(1) Nr.7,19,19a(1)-(5); legal year {intField g.raw "deEstateLawYear" 2025}; eligible-business values, disposal year and cash stated; exact asset ratio, final whole-EUR floor")
 end DeGlobal.EstateFacts

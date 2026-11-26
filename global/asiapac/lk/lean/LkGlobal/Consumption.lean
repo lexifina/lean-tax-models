@@ -73,25 +73,137 @@ def ssclCharges (g : CanonGlobal) : List Charge :=
       (fun t => divR .down (t * sh) BP) (fun b => divR .down (250 * b) BP) (bearer := .entity)
       (statute := s!"Social Security Contribution Levy Act, No. 25 of 2022 s. 3 (1), Second Schedule (liable turnover {sh / 100} %), s. 4 (1) (c) as amended by Act No. 15 of 2024")]
 
-def families : List Family :=
+def familiesLegacy : List Family :=
   [{ name := "5111 Value added tax", covers := [.vat, .salesTax],
      run := fun _ g _ =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
        ++ ssclCharges g }]
 
+def lkDate (date : String) : Bool :=
+  match date.splitOn "-" with
+  | [ys, ms, ds] =>
+    let month := ms.toNat?.getD 0
+    let day := ds.toNat?.getD 0
+    let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
+    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    && day >= 1 && day <= (days[month-1]?).getD 0
+  | _ => false
+
+def lkLineDate (line : Lean.Json) (g : CanonGlobal) : String :=
+  let date := strField line "date"
+  if date == "" then strField g.raw "date" else date
+
+def lkRate (good : Good) (sub date : String) : Option Int :=
+  match good, sub with
+  | .other, "lkOrdinaryDomestic" => some 1800
+  | .food, "lkProcessedConfectionery" => some 1800
+  | .food, "lkWheatFlour" => some 0
+  | .food, "lkInfantMilkPowder" => some 0
+  | .food, "lkLocalRiceBread" => some 0
+  | .food, "lkUnprocessedLocalProduce" => some 0
+  | .food, "lkLocalFreshMilkYoghurt" => some (if date >= "2025-04-11" then 0 else 1800)
+  | .medicines, "lkPrescribedTherapeuticDrug" => some 0
+  | .medicines, "lkNonPrescriptionNonExemptDrug" => some 1800
+  | .health, "lkQualifiedHealthcare" => some 0
+  | .health, "lkHospitalRoomCharge" => some 1800
+  | .education, "lkEducationalService" => some 0
+  | .transport, "lkPublicLandPassengerFare" => some 0
+  | .transport, "lkDomesticAirFare" => some 1800
+  | .transport, "lkDomesticWaterFare" => some 1800
+  | .transport, "lkTaxiFare" => some 1800
+  | .electricity, "lkElectricitySupply" => some 0
+  | .insurance, "lkLifeInsurance" => some 0
+  | .insurance, "lkCropLivestockInsurance" => some 0
+  | .insurance, "lkPropertyInsurance" => some 1800
+  | .clothing, "lkLocalHandloomTextile" => some 0
+  | .rent, "lkResidentialLease" => some 1800
+  | _, _ => none
+
+/-- Official IRD2025 consolidation (convenience text, amendments dated) VAT2/10,
+FirstSchedulePartIII; Act4/2025ss1/14 adds processed local-fresh-milk yoghurt
+exemption from11April2025. https://www.ird.gov.lk/en/publications/Value%20Added%20Tax_Acts/VAT_Act_No_14[E]_2002_(Consolidation_2025).pdf
+https://www.ird.gov.lk/en/publications/Value%20Added%20Tax_Acts/VAT_Act_No_04-2025_E.pdf
+No inputcredit, financial-service value-addition or SSCL determination added. -/
+def lkBasketActive (g : CanonGlobal) : Bool :=
+  (arrField g.raw "consumption").any (fun line => (strField line "sub").startsWith "lk")
+def lkBusinessActive (g : CanonGlobal) : Bool :=
+  (strField (g.raw.getObjValD "company") "vatRegime").startsWith "lk"
+def lkBasketAmounts (g : CanonGlobal) : List (Option Int) :=
+  let raw := arrField g.raw "consumption"
+  g.consumption.zipIdx.map fun (s,i) => do
+    let line := (raw[i]?).getD Lean.Json.null
+    let date := lkLineDate line g
+    if s.amount < 0 || boolField line "imported" false || !lkDate date then none else
+    let bp ← lkRate s.good (strField line "sub") date
+    some (divR .down (s.amount*bp) (BP+bp))
+def lkBasketReady (g : CanonGlobal) : Bool :=
+  g.year == 2025 && lkDate (strField g.raw "date") && (lkBasketAmounts g).all (·.isSome)
+def lkSmall (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  let period := intField co "vatTaxablePeriodSupplies" (-1)
+  let annual := intField co "vatPrevious12MonthTaxableSupplies" (-1)
+  let nextp := intField co "vatNextTaxablePeriodSupplies" (-1)
+  let nexta := intField co "vatNext12MonthTaxableSupplies" (-1)
+  strField co "vatRegime" == "lkSmall2025"
+  && period >= isum (g.company.sales.map (·.net)) && period >= 0 && period <= 15000000
+  && annual >= period && annual <= 60000000 && nextp >= 0 && nextp <= 15000000
+  && nexta >= nextp && nexta <= 60000000
+  && boolField co "vatNoPriorRegistrationLiability" false
+  && boolField co "vatNoVoluntaryRegistration" false
+  && boolField co "vatNoCommercialImportExport" false
+  && !boolField co "vatLiabilityEstablished" false
+def lkBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
+  let raw := arrField (g.raw.getObjValD "company") "sales"
+  g.company.sales.zipIdx.map fun (s,i) => do
+    let line := (raw[i]?).getD Lean.Json.null
+    let date := lkLineDate line g
+    if s.net < 0 || s.exported || !lkDate date then none else
+    let bp ← lkRate s.good (strField line "sub") date
+    some (if lkSmall g then 0 else divR .down (s.net*bp) BP)
+def lkBusinessReady (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  g.year == 2025 && lkDate (strField g.raw "date") && boolField co "vatDomesticResident" false
+  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && (lkSmall g || (strField co "vatRegime" == "lkRegistered2025" && boolField co "vatLiabilityEstablished" false))
+  && (lkBusinessAmounts g).all (·.isSome)
+def lkStatute : String := "VATAct14/2002ss2/10andFirstScheduleIII;Act4/2025ss1/14yoghurtexemptfrom11Apr2025;qualified2025registered/smallfacts https://www.ird.gov.lk/en/publications/Value%20Added%20Tax_Acts/VAT_Act_No_04-2025_E.pdf"
+def families : List Family :=
+  familiesLegacy.map fun family =>
+    { family with
+      run := fun es g rs =>
+        let old := family.run es g rs
+        old.filter (fun c => c.oecd != .vat ||
+          !((c.event == "basket" && lkBasketActive g) ||
+            (c.event == "supplies" && g.entity == .company && lkBusinessActive g))) ++
+        (if lkBasketActive g && lkBasketReady g && !g.consumption.isEmpty then
+          [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
+            (fun _ => isum ((lkBasketAmounts g).map (·.getD 0)))
+            (event := "basket") (bearer := .consumer) (statute := lkStatute)] else []) ++
+        (if g.entity == .company && lkBusinessActive g && lkBusinessReady g && !g.company.sales.isEmpty then
+          [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
+            (fun _ => isum ((lkBusinessAmounts g).map (·.getD 0)))
+            (event := "supplies") (bearer := .consumer) (statute := lkStatute)] else []) }
+
+
 def absent : List Absent :=
   []
 
 def notes : List String := ["LK 5111: VAT Act No. 14 of 2002, IRD consolidation to 2025 + Amendment Act No. 4 of 2025 (rate 18 % from 1 Jan 2024; First Schedule Part III)"]
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+def unsupportedLegacy (_ : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .food) then ["food is modelled as exempt: rice, bread, wheat flour, unprocessed local produce and fish, local liquid milk and Special Commodity Levy articles are exempt (First Schedule Part III (a) (i), (b) (x), (xii), (xiii), (xxv)); processed food is taxable at 18 %"] else [])
   ++ (if g.consumption.any (fun s => s.good == .medicines) then ["only pharmaceuticals bought on a physician's prescription (and ayurvedic preparations) are exempt (Part III (a) (iii)-(iv)); applied to the whole class"] else [])
   ++ (if g.consumption.any (fun s => s.good == .transport) then ["public passenger transport other than air, water, tourist and taxi services is exempt (Part III (b) (ii)); applied to the whole class"] else [])
   ++ (if g.consumption.any (fun s => s.good == .insurance) then ["only life, Agrahara and crop/livestock insurance are exempt (Part III (b) (viii) (I)); insurance is modelled as taxable"] else [])
   ++ (if g.entity == .company && g.company.turnover > 60000000 && (ssclShareBp g).isNone then ["5113 SSCL: the liable share of turnover (Second Schedule) depends on the activity: company.sector absent or not one of manufacturing, commercialTrading, telecom, tourism (financial services: value addition basis): not booked (incomplete)"] else [])
   ++ (if g.entity == .company && g.company.turnover > 60000000 then ["5113 SSCL: First Schedule exemptions (exports, fuel from 1 July 2025, electricity generation, healthcare, education and others) and the 25 % share for registered distributors not applied; imports (100 %) not in the company facts"] else [])
+
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if (lkBasketActive g && !lkBasketReady g) || (g.entity == .company && lkBusinessActive g && !g.company.sales.isEmpty && !lkBusinessReady g) then
+    ["5111 incomplete: qualified2025domestic categories/dates and establishedregistered or complete four-test small-status facts required; inputs/exports/crossingdates unpriced"] else []) ++
+  (unsupportedLegacy args g).filter (fun n => !(lkBasketActive g && lkBasketReady g &&
+    (["food is modelled", "only pharmaceuticals", "public passenger transport", "only life,"].any (fun p => n.startsWith p))))
 
 #guard vat.embedded { good := .clothing, amount := 1180 } == 180
 #guard vat.embedded { good := .rent, amount := 1180 } == 180

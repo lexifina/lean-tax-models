@@ -1,5 +1,6 @@
 import LtGlobal.Model
 import TaxKernel.Global2
+import TaxKernel.Global2.MultiYear
 import LtGlobal.Y2026.PitLine
 import LtGlobal.Y2026.Consumption
 import LtGlobal.Y2026.Corporate

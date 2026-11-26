@@ -1,5 +1,7 @@
 import UaGlobal.Model
 import TaxKernel.Global2
+import TaxKernel.Global2.ExciseRule
+import TaxKernel.Global2.MultiYear
 import UaGlobal.Y2026.PitLine
 import UaGlobal.Y2026.Other
 
@@ -19,12 +21,23 @@ namespace UaGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 
+/-- Read Rada TaxCode215.3.1 edition17September2026, held12October2026.
+Ordinary CN2208 spirits133.31 perlitre pure; qualified wholly fermented stillwine
+over1.2% through15% at0.01 perlitre. Othercategories/retaillevies andlateramendments qualified. -/
+def alcoholFamily26 : Family :=
+  { name := "5121 Акцизний податок (пиво, електроенергія)", covers := [.excise],
+    run := fun a g p =>
+      (UaGlobal.Consumption.excF [UaGlobal.Consumption.beer25, UaGlobal.Consumption.elec25]).run a g p
+      ++ ((exciseRuleCharges
+           UaGlobal.Consumption.alcoholHeadline2025 g).map fun ch =>
+           { ch with statute := ch.statute ++ "; Rada TaxCode215.3.1 edition17September2026, heldofficialsource12October2026, read26November2026: ordinaryCN2208 spirits133.31UAH/Lpure; whollyfermentedstillwine greater1.2% through15%0.01UAH/L. Declaredcategory/fermentation assumed; otheralcoholcategories, separate retaillevies, lateramendments, release/exemption and currencyrounding facts unverified." }) }
+
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "2200/3000 employer contributions" =>
     .same "DPS key indicators 2026 (official): ЄСВ 22 % unchanged; the minimum (8 647 x 22 %) and the cap (20 x МЗП = 172 940 a month) are not modelled, as in 2025"
-  | "5121 Акцизний податок (пиво, електроенергія)" => .same "ПКУ ст. 215.3.1 (пиво 59,82 грн) and ст. 215.3.9 (3,2 %) identical in the редакція від 17.09.2026 (IA 20261012050950 of zakon.rada.gov.ua/laws/show/2755-17/print)"
+  | "5121 Акцизний податок (пиво, електроенергія)" => .replace [alcoholFamily26]
   | "5111 Податок на додану вартість" =>
     .same "ПКУ редакція від 17.09.2026 (zakon.rada.gov.ua via IA 2026-10-12, europe/ua/law) vs 15.06.2025: п. 193.1 (20 / 7 / 14 / 0 %) identical"
   | "1200 Податок на прибуток підприємств" =>

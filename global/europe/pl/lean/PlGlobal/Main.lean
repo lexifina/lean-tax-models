@@ -1,4 +1,5 @@
 import PlGlobal.CompanyCarRun
+import PlGlobal.OtherTaxes2025Run
 import PlGlobal.Model
 import PlGlobal.CxxConcepts
 import PlGlobal.Y2026.Model
@@ -22,4 +23,4 @@ def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
 
 def main (args : List String) : IO UInt32 :=
-  PlGlobal.CompanyCarRun.main legacyMain (datedBusinessDisposalCoverage (PlGlobal.HouseholdConcepts.dated (PlGlobal.CxxConcepts.wrap (PlGlobal.CxeConcepts.wrapD PlGlobal.MF.dated)))) args
+  PlGlobal.OtherTaxes2025Run.main legacyMain (datedBusinessDisposalCoverage (PlGlobal.HouseholdConcepts.dated (PlGlobal.CxxConcepts.wrap (PlGlobal.CxeConcepts.wrapD PlGlobal.MF.dated)))) args

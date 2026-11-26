@@ -1,4 +1,5 @@
 import R4Common
+import TaxKernel.Global2
 
 /-!
 # Seychelles 2025: VAT (5111) and excises (5121) (generated from `R4/specs/sc.json`)
@@ -35,7 +36,25 @@ def accises : List R4.Exc :=
     { good := .nonAlcoholic, name := "Sugar tax on drinks", perUnitNum := 4000, perUnitDen := 1000, vatBp := 1500, statute := "S.I. 55 of 2023 reg. 3: SCR 4 per litre of a scheduled beverage with more than 5 g of sugar per 100 ml" },
     { good := .petrol, name := "Excise tax (motor gasoline, HS 2710.1220)", perUnitNum := 8500, perUnitDen := 1000, vatBp := 1500, statute := "S.I. 110 of 2023, HS 2710.1220: SCR 8.5 per litre" },
     { good := .diesel, name := "Excise tax (gasoil, HS 2710.1921)", perUnitNum := 8500, perUnitDen := 1000, vatBp := 1500, statute := "S.I. 110 of 2023, HS 2710.1921: SCR 8.5 per litre" } ]
-def excise : Family := R4.exciseFamily "Excise tax" accises
+/-- Seychelles SI110/2023 reg2 andSchedule HS2203.0043 and2208.3020, effective1January2024; SI31/2024 andSI56/2024 do notchange theseproducts. Certifiedglassbottlebeer above8through16percent SCR48.40/L; glassbottledwhisky SCR268.40/L. OrdinaryJuly2025taxableimports withoutremission/refundentitlement. https://src.gov.sc/wp-content/uploads/2025/10/SI-110-2023-Excise-Tax-Rates-Regulations-2023-1.pdf -/
+def classifiedDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
+  if g.year != 2025 || !x.imported || s.amount < 0 || s.quantity <= 0 then none else
+  let cents : Int :=
+    if s.good == .beer && x.sub == "scBeerGlassHigh" && s.abvBp > 800 && s.abvBp <= 1600 then 4840
+    else if s.good == .spirits && x.sub == "scWhiskyGlass" && s.abvBp > 0 && s.abvBp < 8000 then 26840
+    else 0
+  if cents == 0 then none else some (divR .down (s.quantity * cents) 100000)
+
+def excise : Family :=
+  let original := R4.exciseFamily "Excise tax" accises
+  { original with run := fun args g prev =>
+    (consumptionX g).flatMap fun (s,x) =>
+      match classifiedDuty2025 g s x with
+      | some due => [charge .excise "Excise tax (classified beverage)" s.quantity id (fun _ => due)
+          (event := "taxable import") (bearer := .consumer)
+          (statute := "Seychelles SI110/2023 reg2 andSchedule HS2203.0043 and2208.3020, effective1January2024; SI31/2024 andSI56/2024 do notchange theseproducts. Certifiedglassbottlebeer above8through16percent SCR48.40/L; glassbottledwhisky SCR268.40/L. OrdinaryJuly2025taxableimports withoutremission/refundentitlement. https://src.gov.sc/wp-content/uploads/2025/10/SI-110-2023-Excise-Tax-Rates-Regulations-2023-1.pdf")]
+      | none => original.run args { g with consumption := [s] } prev }
+
 -- S.I. 110 of 2023, HS 2203.0031-0039: SCR 23.08 per litre: 10000 paid for 1 unit(s) at 5 % vol → 23
 #guard (R4.exciseCharges [{ good := .beer, name := "Excise tax (beer not exceeding 8 % vol, HS 2203.0033)", perUnitNum := 23080, perUnitDen := 1000, vatBp := 1500, maxAbvBp := 800, statute := "S.I. 110 of 2023, HS 2203.0031-0039: SCR 23.08 per litre" }] [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 500 }] []).map (·.due) == [23]
 -- S.I. 110 of 2023, HS 2204.2111-2119: SCR 48.40 per litre: 10000 paid for 1 unit(s) at 12 % vol → 48

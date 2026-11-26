@@ -26,14 +26,46 @@ set_option linter.unusedVariables false in
 def perintFamily : Family :=
   { name := "4300 Perintövero (veroluokat I ja II)", covers := [.estate],
     run := fun args g prev => p6perint26.charges g.transfers "Perintö- ja lahjaverolaki 14 § (veroluokat I ja II), laki 1349/2025 (from 1.1.2026)" }
+/-- PerVL 31 § (4), held official current text read 26 November 2026:
+the taxable gift value is fixed in whole hundreds of euros. This branch has
+the same declared net domestic movable-acquisition scope as the 2025 branch;
+the 2026 tables and commencement were read in official Laki 1349/2025, all three pages. -/
+def netGiftFacts26 (g : CanonGlobal) (t : Transfer) (j : Lean.Json) : Bool :=
+  g.year == 2026 && g.transfers.length == 1 && t.kind == .gift
+    && decide (t.recipientAge >= 18) && t.prior.isEmpty
+    && t.homeValue == 0 && t.businessValue == 0
+    && boolField j "fullOwnership" && boolField j "declaredValueIsNet"
+    && strField j "assetCountry" == "FI"
+    && ((strField j "assetKind" == "movable") || (strField j "assetKind" == "deposits"))
+    && (strField j "date").startsWith "2026-"
+
+def netGiftTax26 : InheritanceTax :=
+  { p6lahja26 with classes := p6lahja26.classes.map fun c => { c with baseRound := Rule.downTo 100 } }
+
+def giftCharges26 (g : CanonGlobal) : List Charge :=
+  let js := (arrField g.raw "transfers").toList
+  g.transfers.zipIdx.map fun (t, i) =>
+    let netFacts := netGiftFacts26 g t (js.getD i Lean.Json.null)
+    let it := if netFacts then netGiftTax26 else p6lahja26
+    charge .estate it.name t.statutoryValue
+      (fun v => if it.exemptRelations.contains t.relation then 0 else it.taxableOf t (it.priorWithin t + v))
+      (fun _ => it.tax t)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}")
+      (statute := if netFacts then "Perintö- ja lahjaverolaki 19 §, 19 a §, 21 §, 31 § (4); Laki 1349/2025 (2026 declared net domestic movable acquisition)"
+        else "Perintö- ja lahjaverolaki 19 §, 19 a § (veroluokat I ja II), laki 1349/2025 (from 1.1.2026); valuation and net acquisition facts incomplete")
+
 set_option linter.unusedVariables false in
 def lahjaFamily : Family :=
   { name := "4300 Lahjavero (veroluokat I ja II)", covers := [.estate],
-    run := fun args g prev => p6lahja26.charges g.transfers "Perintö- ja lahjaverolaki 19 §, 19 a § (veroluokat I ja II), laki 1349/2025 (from 1.1.2026)" }
+    run := fun args g prev => giftCharges26 g }
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   FiGlobal.Wealth.unsupported args g
+  ++ (let js := (arrField g.raw "transfers").toList
+      if g.transfers.zipIdx.any (fun (t, i) => t.kind == .gift && !(netGiftFacts26 g t (js.getD i Lean.Json.null))) then
+        ["FI 2026 gift valuation, deductions, earlier gifts and acquisition scope: carried forward, 2026 unverified outside one dated fully owned net domestic movable acquisition; PerVL 31 § (4) rounding applied only in that declared scope"]
+      else [])
 
 -- inheritance 100 000: 2 800 + 13 % x 40 000 = 8 000 (2025: 8 700); 25 000: 0 (2025: 450); threshold 30 000: 100
 #guard p6perint26.tax { kind := .inheritance, value := 100000, relation := .child } == 8000

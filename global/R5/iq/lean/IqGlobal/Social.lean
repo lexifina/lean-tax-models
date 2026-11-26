@@ -13,7 +13,7 @@ in force 90 days after publication (final article):
   selling oil and other hydrocarbons produced in and exported from Iraq;
 * art. 14 Second (c): the State contributes 8 %, except under (b)(2) and for foreign workers, where "the employer shall
   bear the rate of the State's contribution" in addition.
-No wage ceiling is written in the Law. Inputs: `oilSector` (true: (b)(2) employer), `nationality` ("foreign": the
+Article15First supplies a minimum and five-times-minimum ceiling; the declared2025 profile below implements those bounds on a caller-supplied minimum. The legacy default remains unbounded. Inputs: `oilSector` (true: (b)(2) employer), `nationality` ("foreign": the
 employer also bears the State's 8 %). Employee 5 % (art. 14 Second (a)) is not an employer charge.
 -/
 
@@ -30,15 +30,50 @@ def foreignWorker (g : CanonGlobal) : Bool :=
 def employerBp (oil foreign : Bool) : Int :=
   (if oil then 2500 else 1200) + (if oil || foreign then 800 else 0)
 
-def social : Family :=
+def legacySocial : Family :=
   { name := "2200 social security (employer)", covers := [.sscEmployer],
     run := fun _ g _ =>
       employerOn "اشتراكات صاحب العمل في الضمان الاجتماعي"
         s!"Law 18/2023 art. 14 Second (b)(1) 12 % / (b)(2) 25 %, (c) State's 8 % borne by the employer for oil-sector and foreign workers: {employerBp (oilSector g) (foreignWorker g)} bp"
         (employerBp (oilSector g) (foreignWorker g)) (-1) g }
 
+/-- Law18/2023 art15First sets a floor and five-times-minimum ceiling.
+https://www.moj.gov.iq/view.8464/ (official MoJ English translation).
+The applicable minimum is supplied, not inferred; the profile excludes a higher
+professional minimum and art15Fourth special cases. Twelve constant full months. -/
+def article15Minimum (g : CanonGlobal) : Int :=
+  (g.raw.getObjValAs? Int "iqStatutoryMonthlyMinimum").toOption.getD 0
+
+def article15Profile (g : CanonGlobal) : Bool :=
+  g.year == 2025 && article15Minimum g > 0 &&
+    (g.raw.getObjValAs? Bool "iqArticle15UniformFullYear").toOption.getD false
+
+def article15AnnualBase (g : CanonGlobal) (w : Int) : Int :=
+  max (12*article15Minimum g) (min (pos w) (60*article15Minimum g))
+
+def social : Family :=
+  { legacySocial with run := fun args g ts =>
+      if !article15Profile g then legacySocial.run args g ts else
+      let rate := employerBp (oilSector g) (foreignWorker g)
+      if g.entity == .company then
+        if g.company.employees == 0 || g.company.payroll <= 0 then [] else
+        let n := Int.ofNat g.company.employees
+        let q := g.company.payroll/n
+        let r := g.company.payroll%n
+        [charge .sscEmployer "اشتراكات صاحب العمل في الضمان الاجتماعي" g.company.payroll id
+          (fun _ => divR .down (rate*((n-r)*article15AnnualBase g q+r*article15AnnualBase g (q+1))) BP)
+          (event := "company workforce") (level := .social) (bearer := .entity)
+          (statute := "Law18/2023arts14Second(b)/(c),15First: declareduniformordinaryfull-yearwage; suppliedminimumfloor/5xcap; nohigherprofessionalminimum")]
+      else
+        (g.household.adults.zipIdx.filter fun (a,_) => a.wages > 0).map (fun (a,k) =>
+          charge .sscEmployer "اشتراكات صاحب العمل في الضمان الاجتماعي" a.wages (article15AnnualBase g)
+            (fun b => divR .down (rate*b) BP) (event := s!"adult {k+1}") (level := .social) (bearer := .employer)
+            (statute := "Law18/2023arts14Second(b)/(c),15First: declaredordinaryfull-yearwage; suppliedminimumfloor/5xcap; nohigherprofessionalminimum")) }
+
 def socialUnsupported (g : CanonGlobal) : List String :=
-  if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
+  if article15Profile g then
+    ["Article15 profile: applicable statutory monthly minimum supplied by caller, nominal2025value unverified; no higher professional minimum, twelve months, ordinary qualified workers. Article15Fourth special cases, public permanent staff and Kurdistan schemes are separate; employee/PIT retains prior treatment."]
+  else if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
   ["employer social security: English MoJ edition of Law 18/2023; Kurdistan Region schemes and public-sector employers not distinguished"]
 
 #guard employerBp false false == 1200

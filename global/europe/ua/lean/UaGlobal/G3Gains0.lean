@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Global2.MultiYear
+import TaxKernel.Global2.Gains
 
 /-!
 # UA 0: Податок на доходи фізичних осіб і військовий збір від продажу нерухомості (1100), generated (2026-11-23)

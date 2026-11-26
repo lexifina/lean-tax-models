@@ -96,7 +96,8 @@ def dropDivs (g : CanonGlobal) (ex : Int) : CanonGlobal :=
 
 /-- The corporate income tax families see the company with the exempt dividends taken out of profit. -/
 def wrapCit (m : GlobalModel) (f : Family) : Family :=
-  if f.covers.any (· == .cit) then
+  -- The 2024 branch has only the ordinary rate read; its dividend credits remain unread.
+  if m.year == "2024" then f else if f.covers.any (· == .cit) then
     { f with run := fun a g p =>
         let ex := if g.entity == .company then exemptDivs m g else 0
         if ex ≤ 0 then f.run a g p else f.run a (dropDivs g ex) p }

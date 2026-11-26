@@ -1,6 +1,7 @@
 import UzGlobal.Model
 import UzGlobal.Y2026.Property
 import UzGlobal.Y2026.Consumption
+import TaxKernel.Global2.MultiYear
 
 /-!
 # Uzbekistan: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)

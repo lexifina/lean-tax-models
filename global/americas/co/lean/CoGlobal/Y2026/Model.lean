@@ -52,7 +52,7 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "ET art. 241 brackets, art. 206 num. 10 (790 UVT), art. 336 (1.340 / 72 UVT), art. 387 (32 UVT), art. 206 num. 5 and art. 254-1 converted at the UVT 2026 = $52.374 (Res. DIAN 000238 de 2025, ET art. 868; pit); rates not re-read for 2026; SMMLV 2026 not read (FSP thresholds and 25-SMMLV cap at 2025 values): B. 1.x copy CoGlobal/Y2026/Pit (year threaded through the UVT)",
+    pit := .line (fun args c => pitLine26 args c.raw) "ET art. 241 brackets, art. 206 num. 10 (790 UVT), art. 336 (1.340 / 72 UVT), art. 387 (32 UVT), art. 206 num. 5 and art. 254-1 converted at the UVT 2026 = $52.374 (Res. DIAN 000238 de 2025, ET art. 868; pit); ET art.241 tariff and exact upper endpoints read from current DIAN compilation and Ley2010/2019 art.34 original table; year2026 UVT read in Res.DIAN000238/2025 art.1; exact COP calculation retained before ET868 declaration/absolute-value approximations; SMMLV 2026 not read (FSP thresholds and 25-SMMLV cap at 2025 values): B. 1.x copy CoGlobal/Y2026/Pit (year threaded through the UVT)",
     families := familyYear,
     absent := [],
     notes := ["Colombia 2026: kernel 2.10.0 dated model; family statuses in CoGlobal/Y2026/Model.lean"],

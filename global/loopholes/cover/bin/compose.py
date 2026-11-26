@@ -290,6 +290,15 @@ def data():
                                 r.pop(k, None)
                             else:
                                 r[k] = v
+    if off("eng10t"):      #: treaty rows and kinds loaded from the collectors' xt6+ records (load_treaty10.py)
+        tw10 = d["twht"].get("rows") or {}
+        for k10, r10 in list(tw10.items()):
+            if isinstance(r10, dict):
+                if r10.get("addedBy") == "eng10t":
+                    tw10.pop(k10)
+                else:
+                    for q10 in r10.get("eng10tAdded") or []:
+                        r10.pop(q10, None)
     for r in _jsonl(f"{DATA}/requests.jsonl"):
         cc, kind, t = cc_norm(r.get("cc") or r.get("country")), r.get("kind"), r.get("treatment")
         if cc and kind and t in ("opaque", "transparent", "exempt", "model", "pe"):

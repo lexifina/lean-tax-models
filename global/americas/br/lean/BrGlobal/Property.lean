@@ -73,8 +73,69 @@ def itcmdDue25 (t : Transfer) (raw : Lean.Json) : Int :=
   let gross := itcmdPayment25 t raw base
   pos (gross - if t.kind == .gift then pos (intField raw "itcmdPriorTaxPaid") else 0)
 
+/- Minas Gerais domestic inheritance/gifts in 2025. Lei14941/2003 arts1-4,
+10 (5% from28March2008),11 (three calendar years of gifts to the same recipient),
+Decreto43981/2005 arts6,22,23 (15% discount with truthful declaration and payment
+within90days),23-A (50% discount for gifts at/below90000UFEMG paid before fiscal
+action),24 (aggregation and prior principal paid). Res5850/2024 art1 sets
+UFEMG2025R$5.5310. Values and payments must be wholly2025; prior gift bases must
+be supplied at2025UFEMG equivalence, with all relevant2023-2025 gifts included.
+The residential exemption tests the full property and full partitionable estate,
+excluding eligible household goods; manual household/agricultural items need
+their supplied qualification, excluding declarable or specifically insured art.
+No foreign nexus, usufruct, pension plan, penalties or incomplete valuation facts.
+https://www.fazenda.mg.gov.br/empresas/legislacao_tributaria/leis/l14941_2003.html
+https://www.fazenda.mg.gov.br/empresas/legislacao_tributaria/decretos/d43981_2005.html
+https://www.fazenda.mg.gov.br/empresas/legislacao_tributaria/resolucoes/2024/rr5850_2024.html -/
+def mgUfemg2025Ticks : Int := 55310
+
+def mgFacts25 (g : CanonGlobal) (t : Transfer) (j : Lean.Json) : Bool :=
+  g.year == 2025 && strField g.raw "region" == "MG"
+  && boolField g.raw "brMgDomesticTaxNexusConfirmed"
+  && boolField j "mgComplete2025TransferFacts"
+  && boolField j "mgHomologatedMarketValueConfirmed"
+  && boolField j "mgPaymentAndValuationIn2025"
+  && boolField j "mgNoOtherExemptionsOrCredits"
+  && boolField j "fullOwnership" && boolField j "declaredValueIsNet"
+  && strField j "assetCountry" == "BR" && (strField j "date").startsWith "2025-"
+  && (strField j "assetKind" == "deposits" || strField j "assetKind" == "home"
+      || strField j "assetKind" == "householdGoods")
+  && (strField j "donorState" == "" || strField j "donorState" == "MG")
+  && t.homeValue == 0 && t.businessValue == 0
+  && (if t.kind == .gift then boolField j "mgCompleteGiftHistory3CalendarYears"
+      && decide (intField j "mgPriorGiftValueAt2025Ufemg" (-1) >= 0)
+      && decide (intField j "mgPriorPrincipalTaxPaid" (-1) >= 0)
+    else t.prior.isEmpty)
+
+def mgDue25 (t : Transfer) (j : Lean.Json) : Int :=
+  let gift := t.kind == .gift
+  let base := pos t.statutoryValue + if gift then pos (intField j "mgPriorGiftValueAt2025Ufemg") else 0
+  let household := strField j "assetKind" == "householdGoods"
+    && boolField j "mgEligibleHouseholdGoodsNoDeclarableOrInsuredArt"
+  let home := !gift && strField j "assetKind" == "home"
+    && boolField j "mgSoleResidentialPropertyInEstate"
+    && decide (intField j "mgWholeResidentialPropertyValue" (-1) >= pos t.statutoryValue)
+    && decide (intField j "mgWholeEstateValueExcludingHouseholdGoods" (-1) >= intField j "mgWholeResidentialPropertyValue")
+    && decide (intField j "mgWholeResidentialPropertyValue" * 10000 <= 40000 * mgUfemg2025Ticks)
+    && decide (intField j "mgWholeEstateValueExcludingHouseholdGoods" * 10000 <= 48000 * mgUfemg2025Ticks)
+  let exempt := household || home || (gift && decide (base * 10000 <= 10000 * mgUfemg2025Ticks))
+  let factor := if gift && decide (base * 10000 <= 90000 * mgUfemg2025Ticks)
+      && boolField j "mgPaidBeforeFiscalAction" then 5000
+    else if !gift && boolField j "mgPaidWithin90Days" && boolField j "mgDeclarationWithin90Days"
+      && boolField j "mgDeclarationTruthful" then 8500 else 10000
+  let principal := if exempt then 0 else divR .down (base * 500 * factor) (BP * BP)
+  pos (principal - if gift then pos (intField j "mgPriorPrincipalTaxPaid") else 0)
+
+def mgCharges25 (g : CanonGlobal) : List Charge :=
+  (g.transfers.zipIdx.filter fun (t,i) => mgFacts25 g t ((arrField g.raw "transfers").getD i Lean.Json.null)).map fun (t,i) =>
+    let j := (arrField g.raw "transfers").getD i Lean.Json.null
+    charge .estate "ITCD (Minas Gerais2025)" (pos t.statutoryValue) id (fun _ => mgDue25 t j)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i+1}") (level := .state)
+      (statute := "Lei MG14941/2003 arts1-4,10,11; Decreto43981/2005 arts6,22-24; Res5850/2024 art1; qualified2025 market values/history/payment")
+
 def itcmdCharges25 (g : CanonGlobal) : List Charge :=
   if g.year != 2025 then [] else
+  if strField g.raw "region" == "MG" then mgCharges25 g else
   (g.transfers.zipIdx.filter fun (t, i) => itcmdEligible25 t ((arrField g.raw "transfers").getD i Lean.Json.null)).map fun (t, i) =>
     let raw := (arrField g.raw "transfers").getD i Lean.Json.null
     charge .estate "ITCMD (São Paulo)" (pos t.statutoryValue) id (fun _ => itcmdDue25 t raw)
@@ -94,7 +155,8 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   -- Preserve the existing income-only2025 global output when no property event is supplied.
   when g.transfers.isEmpty "Inheritance, gift and wealth taxes: statute not reached in a dated form (incomplete): not computed"
-  ++ when (!g.transfers.isEmpty) "ITCMD2025: São Paulo domestic complete-market-value transfers only; other states/foreign nexus, usufruct fractions, timing/interest/discount and specific exemption facts require further inputs; debts not deducted; charity requires itcmdQualifiedExempt or itcmdOrganizationTaxable; bank-deposit shares at/below R$37020 need complete itcmdEstateDepositsValue; higher shares disqualify the estate financial exemption by their lower bound; gifts with prior records need itcmdSameYearPriorValue and itcmdPriorTaxPaid"
+  ++ when (!g.transfers.isEmpty && strField g.raw "region" == "MG") "ITCD Minas Gerais2025: supplied domestic nexus, complete market valuation and2025payment/history facts required; residential exemption uses whole property/estate, eligible household goods exclude declarable or insured art; international, usufruct, pension, interest and penalties need further rules"
+  ++ when (!g.transfers.isEmpty && strField g.raw "region" != "MG") "ITCMD2025: São Paulo domestic complete-market-value transfers only; other states/foreign nexus, usufruct fractions, timing/interest/discount and specific exemption facts require further inputs; debts not deducted; charity requires itcmdQualifiedExempt or itcmdOrganizationTaxable; bank-deposit shares at/below R$37020 need complete itcmdEstateDepositsValue; higher shares disqualify the estate financial exemption by their lower bound; gifts with prior records need itcmdSameYearPriorValue and itcmdPriorTaxPaid"
 
 
 #guard itcmdDue25 { kind := .gift, value := 92550, relation := .child } Lean.Json.null == 0

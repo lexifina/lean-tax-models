@@ -9,6 +9,18 @@ and 12,55 % (PV) untouched 2025-01-01..2026-11-22 (A). The family's other parts 
 Kommunalsteuer): adds them for 2026 ((FLAF 3,7 % ab 2025) and at 20 (UV 1,1 %, A; IESG-Zuschlag 0,10 %); AV 2,95 % (AMPFG § 2 since 1.1.2024) and WBF 0,5 % (WBFBG § 3) as read): the
 2025 rates, with the 2026 Höchstbeitragsgrundlage 97 020 € as ceiling of AV, IESG and UV, and 12 x 6 930 = 83 160 € for the WBF (allgemeine Beitragsgrundlage, no Sonderzahlungen). -/
 
+/-! nc1: FLAG1967 §41(4)(f), official RIS Fassung vom26.11.2026,
+https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008220&FassungVom=2026-11-26
+source SHA2564a2078b77645a910dc1bbdad8e2a0268e7907e5b47be92ab3ed1c501b21dd45f.
+Operative words: "Arbeitslöhne von Personen, die ab dem Kalendermonat gewährt
+werden, der dem Monat folgt, in dem sie das60.Lebensjahr vollendet haben".
+§41(5): "Ab dem Kalenderjahr2025 beträgt der Beitrag3,7v.H.der Beitragsgrundlage".
+2026 rate unchanged. Household wages only; full-year age61+ qualifies,
+age60 needs atFlafAgeExemptFullYear=true to declare every paid month follows
+the birthdaymonth. Partial-year timing and mixed company workforce remain
+uncomputed. 2025 retains its existing constant-age profile and outputs.
+-/
+
 namespace AtGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global
 
@@ -77,12 +89,18 @@ def moreCharges (g : CanonGlobal) : List Charge :=
   else
     (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
       let ev_ := s!"adult {i + 1}"
+      -- FLAG 1967 §41(4)(f): every wage month follows the 60th birthday
+      -- when attained age is above 60. At age 60, the explicit fact declares
+      -- that all wage months are after that birthday month.
+      let fullYearAgeExempt := a.age > 60 ||
+        (a.age >= 60 && (g.household.bool? "atFlafAgeExemptFullYear").getD false)
+      let flaf := if fullYearAgeExempt then [] else
+        [charge .payroll c2.name a.wages id (fun x => c2.amount x) (event := ev_)
+          (level := .social) (bearer := .employer) (statute := st2)]
       if a.wages * 100 ≤ 14 * 55110 then
-        [charge .payroll c2.name a.wages id (fun x => c2.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st2),
-         charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stUVg)]
+        flaf ++ [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stUVg)]
       else
-        [charge .payroll c2.name a.wages id (fun x => c2.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st2),
-         charge .sscEmployer c3.name a.wages id (fun x => c3.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st3),
+        flaf ++ [charge .sscEmployer c3.name a.wages id (fun x => c3.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st3),
          charge .sscEmployer c4.name a.wages id (fun x => c4.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st4)]
         ++ (if a.age < 60 then [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stUV)] else [])
         ++ [charge .sscEmployer cWBF.name a.wages AtGlobal.Social.regularPay (fun x => cWBF.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stWBF)]

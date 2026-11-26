@@ -48,7 +48,7 @@ def charges (g : CanonGlobal) : List Charge :=
 
 def unsupported (g : CanonGlobal) : List String :=
   if g.entity == .company && g.company.payroll > 0 then
-    ["Company2026 employment insurance assumes regular insured payroll evenly paid across twelve months and the statutory business category. Missing sector uses general-business convention; special seafarer category requires explicit general_rate_seafarers. Company pension/health/childcare contributions remain uncomputed."]
+    ["Company2026 employment insurance assumes regular insured payroll evenly paid across twelve months and the statutory business category. Missing sector uses general-business convention; special seafarer category requires explicit general_rate_seafarers. Company pension requires jpCompanyPensionInsured: all employees ordinarily insured, under70, no EmployeesPensionFund membership or bonuses; equal annual pay across twelve constant months. Partial periods, reassessment, leave exemptions and eligibility decisions require further facts. Company health and childcare contributions remain uncomputed."]
   else if g.household.adults.any (fun a => a.wages > 0) then
     ["Pension/childcare2026 use32standard remuneration grades and constant regular monthly earnings, assuming full-year ordinary insured membership. Age70/short-time eligibility, changes in assessed remuneration, bonuses, multiple employers, pension-fund members and maternity/childcare-leave exemptions require further facts. Whole-yen annual components retain the existing rounding convention; monthly settlement is not represented."]
   else []

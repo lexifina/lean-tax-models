@@ -100,14 +100,21 @@ def maxBase2026 : List Int := [382337295, 393233908, 404559045, 416291257, 43036
   469174847, 476963149, 486168538, 486168538]
 -- monitor:end (MB5 ar.sipa_max_base_monthly)
 /-- Annual SIPA base (centavos): twelve equal monthly wages, each capped at that month's maximum. -/
-def sipaBase (w : Int) : Int := sumInts (maxBase2026.map fun mx => min (pos w / 12) mx)
+/- Annual capped monthly bases, scaled by twelve to preserve fractional centavos.
+The annual-wage input represents twelve equal monthly wages; round the total
+contribution once, rather than discarding a fraction in each month's base.
+Ley 24.241 art.11, Ley 19.032 art.8(d), Ley 23.660 art.16(b); rates unchanged.
+Published monthly ceilings are unchanged, including the explicit unread
+December2026 placeholder on the2026 key. Source/condition audit: AR_LAW_THIRD.json. -/
+def sipaBaseTwelfths (w : Int) : Int := sumInts (maxBase2026.map fun mx => min (pos w) (12 * mx))
+def sipaBase (w : Int) : Int := divR .down (sipaBaseTwelfths w) 12
 #guard maxBase2026.length = 12 ∧ sipaBase 1200000000 = 1200000000 ∧ sipaBase 12000000000 = sumInts maxBase2026
 #guard sipaBase 4800000000 = 4775571203 ∧ sumInts maxBase2026 = 5297160280
 
 /-- Mandatory employee contributions in centavos; LIG art. 85 (d), (f). -/
 def wageContrib (wages : Int) (w5 : Bool) : Int :=
   let w := wages * 100
-  if w5 then divR .halfUp (contribRate * sipaBase w) BP else divR .halfUp (contribRate * w) BP
+  if w5 then divR .halfUp (contribRate * sipaBaseTwelfths w) (12 * BP) else divR .halfUp (contribRate * w) BP
 
 def personTax (wages self rental : Int) (married : Bool) (kids : Nat) (w5 : Bool := false) : Int × Int × Int :=
   let w := wages * 100

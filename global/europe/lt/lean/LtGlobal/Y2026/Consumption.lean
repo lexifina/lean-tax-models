@@ -1,5 +1,6 @@
 import LtGlobal.Consumption
 import TaxKernel.Global2
+import TaxKernel.Global2.Basket
 
 /-!
 # LT 2026: PVM (5111) and excise (5121) (y2026 S3)
@@ -27,6 +28,25 @@ def vat : Vat :=
 
 def vatStatute : String := "PVM įstatymas (IX-751) 19 str. as from 1. 1. 2026: 21 %, 12 % (hotels, passenger transport), 5 % (books, medicines, newspapers); 71 str. 2 d. (45 000 eurų) (TEDB VAT LT 2026)"
 
+/-- Declared charging and on-demand ride-sharing are outside regular-route passenger transport. -/
+def transportStandard (gd : Good) (sub : String) : Good :=
+  if gd == .transport && ["evCharging", "rideSharing"].contains sub then .other else gd
+
+def vatBasket (g : CanonGlobal) : List Spend :=
+  (consumptionX g).map fun (sp, x) => { sp with good := transportStandard sp.good x.sub }
+
+def vatSupplies (g : CanonGlobal) (field : String) (xs : List Supply) : List Supply :=
+  let co := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let js := (arrField co field).toList
+  xs.zipIdx.map fun (sp, i) =>
+    { sp with good := transportStandard sp.good (strField (js.getD i Lean.Json.null) "sub") }
+
+def vatCompany (g : CanonGlobal) : Company :=
+  { g.company with sales := vatSupplies g "sales" g.company.sales,
+                   inputs := vatSupplies g "inputs" g.company.inputs }
+
+def transportNote : String := "; VMI Mokesčių įstatymo pakeitimai nuo 2026-01-01, held official PDF pages 78-80, read 2026-11-26: 12% only passenger/baggage regular routes; declared evCharging and on-demand rideSharing use standard 21%. Generic transport regular-route eligibility assumed: carried forward, 2026 unverified. The 2025 generic transport mapping remains a known comparison limitation; no saving is established by those outputs. Domestic taxable place and business credit/registration eligibility are assumed input facts."
+
 def tedb : String := "TEDB LT situation 1.7.2026 (secondary, B; the date inside 2026 not read: the 1.7.2026 value is used for the whole year, as the 2025 model used 1.7.2025)"
 
 def excise : Excise :=
@@ -43,8 +63,8 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Pridėtinės vertės mokestis", covers := [.vat, .excise],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
-       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
+       (if g.consumption.isEmpty then [] else [vat.basketCharge (vatBasket g) (vatStatute ++ transportNote)])
+       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge (vatCompany g) (vatStatute ++ transportNote)] else [])
        ++ excise.charges g.consumption }]
 
 -- every changed value, and the 2025 definitions on the same cases (year boundary)

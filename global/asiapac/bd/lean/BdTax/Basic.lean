@@ -11,7 +11,7 @@ Access tier A. Statutes (Bengali; Global law holds only the English-language law
   (tessdata_best ben) and every number used here checked on the page image (pp. 102, 105).
   s. 136 (1): for "২০২৬ সালের ১ জুলাই তারিখে আরব্ধ করবর্ষের" (the assessment year beginning 1 July 2026, i.e. income
   year July 2025 - June 2026) tax is charged at Schedule 2 Part 1 (তফসিল-২ প্রথম অংশ); s. 136 (5) surcharge Schedule 2
-  Parts 2-3. s. 130 (7): Income Tax Act 2023 Sixth Schedule Part 1 para (27) "৪ (চার) লক্ষ ৫০ (পঞ্চাশ) হাজার" ->
+  Parts 2-3. s. 134 (7): Income Tax Act 2023 Sixth Schedule Part 1 para (27) "৪ (চার) লক্ষ ৫০ (পঞ্চাশ) হাজার" ->
   "৫ (পাঁচ) লক্ষ".
 * Income Tax Act 2023 (আয়কর আইন, ২০২৩, Act No. 12 of 2023), bdlaws act-1429 as archived (archive): s. 78
   (2026-02-10 copy, with its Finance Ordinance 2025 s. 58 footnote "যাহা 2025 সনের 1 জুলাই হইতে কার্যকর"), s. 32
@@ -60,7 +60,7 @@ def exemptLimit (age : Nat) (female thirdGenderOrDisabled warrior : Bool) (disab
 করদাতাগণের ক্ষেত্রে এইরূপ ন্যূনতম করের পরিমাণ হইবে ১,০০০". -/
 def minTax (newTaxpayer : Bool) : Int := if newTaxpayer then 1000 else 5000
 
-/-- Income Tax Act 2023 Sixth Schedule Part 1 para (27) as amended by FO 2025 s. 130 (7): exempt "চাকরি হইতে আয়
+/-- Income Tax Act 2023 Sixth Schedule Part 1 para (27) as amended by FO 2025 s. 134 (7): exempt "চাকরি হইতে আয়
 হিসাবে পরিগণিত আয়ের এক-তৃতীয়াংশ বা ৫ (পাঁচ) লক্ষ টাকা যাহা কম". -/
 def salaryExempt (sal : Int) : Int := min (pos sal / 3) 500000
 

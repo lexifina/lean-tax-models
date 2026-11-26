@@ -45,7 +45,18 @@ def art241Pesos : List CumRow := art241.map fun r => { r with lo := u r.lo, base
 def tax241 (base : Int) : Int := divR .halfUp (cumTicks art241Pesos base) BP
 -- Y2026
 def art241PesosY (y : Nat) : List CumRow := art241.map fun r => { r with lo := uY y r.lo, base := uY y r.base }
-def tax241Y (y : Nat) (base : Int) : Int := divR .halfUp (cumTicks (art241PesosY y) base) BP
+/-- ET art.241, current DIAN compilation and Ley2010/2019 art.34 original table image read26November2026:
+"Rangos en UVT / Desde / hasta": 0 to1090; >1090 to1700; >1700 to4100; >4100 to8670;
+>8670 to18970; >18970 to31000; >31000 en adelante. An exact upper endpoint belongs to its preceding row.
+https://normograma.dian.gov.co/dian/compilacion/docs/graficas/ley_2010_2019_obj_1.gif
+ImageSHA256 dbd5a0e1f6fc32dfd26248b2c4a157b77cab915b8f16803e8cfae1b1df27c375.
+2026 UVT: Res.DIAN000238/2025 art.1: "cincuenta y dos mil trescientos setenta y cuatro pesos ($52.374)",
+"que regira durante el ano2026". Exact rational pre-declaration COP calculation retained; declaration
+and UVT absolute-value approximations under ET868 require separate integration. Older year behavior retained. -/
+def tax241Y (y : Nat) (base : Int) : Int :=
+  let rows := art241PesosY y
+  let applicable := if y = 2026 then rows.filter (fun r => r.lo == 0 || decide (r.lo < base)) else rows
+  divR .halfUp (cumTicks applicable base) BP
 
 /-- Employee contributions on a wage (pesos): pension 3,875 % (Ley 100 art. 20 as read), health 4 % (art. 204).
 No ceiling/floor applied: the 25-SMMLV cap and 1-SMMLV floor (art. 18) and the solidarity fund (art. 20, 27) need the
@@ -140,7 +151,7 @@ def out (args : List String) (c : Canon) : Out :=
     (if c.capitalGains != 0 then ["capitalGains: listed shares below 3 % of a company are not income (ET art. 36-1); taken as 0"] else []) ++
     (if c.charitable != 0 || c.pensionContributions != 0 then ["charitable/pensionContributions: ET art. 126-1, 257 not modelled"] else []) ++
     -- Y2026
-    (if c.year = 2026 then ["año gravable 2026: UVT 52.374 (Res. DIAN 000238 de 2025); ET art. 241 rates and the UVT limits taken as in 2025 (not re-read for 2026); SMMLV 2026 not read: FSP thresholds and the 25-SMMLV cap at the 2025 SMMLV"] else []) ++
+    (if c.year = 2026 then ["año gravable 2026: UVT 52.374 (Res. DIAN 000238 de 2025); ET art.241 tariff and 2026 UVT independently read from current DIAN compilation, Ley2010/2019 art.34 table and Res.DIAN000238/2025 art.1; exact upper endpoints assigned to preceding tariff row; remaining allowances/base qualifications require separate review; exact rational COP before declaration rounding under ET868; SMMLV 2026 not read: FSP thresholds and the 25-SMMLV cap at the 2025 SMMLV"] else []) ++
     ["ET art. 336 num. 5 (1 % of e-invoiced purchases, max 240 UVT) not modelled",
      "subsidio familiar (cajas de compensación; regional cuota monetaria) not modelled"] ++
     (if oecd then ["--oecd: OECD Taxing Wages conventions (contributions as NTCP: employeeSocial 0; employee pension 4 %)"] else [])

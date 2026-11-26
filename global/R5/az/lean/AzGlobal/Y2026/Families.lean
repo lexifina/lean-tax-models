@@ -127,6 +127,6 @@ open TaxKernel TaxKernel.Global R5Common
 
 def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax (AzGlobal.Y2026.Pit.k26.computeWith args c).toJson
 
-def capital26 : Family := stackedCapital pitOf26 "Income tax on capital income and gains (routed)" "Tax Code art. 101-102, 122-124 as applied by the 2026 PIT line (AzGlobal/Y2026/Pit.lean: rent 10 %, art. 124.1 as amended by Law 297-VIIQD)"
+def capital26 : Family := stackedCapital pitOf26 "Income tax on capital income and gains (routed)" "Tax Code art.101-102,122-124 as applied by2026 PIT: art.124.1 held official24Aug2026 edition read26Nov, rent10% only declared privateDwelling/natural-person tenant; other or missing facts retain14%, carried forward, 2026 unverified for scope/market valuation and primary commencement instrument"
 
 end AzGlobal.Y2026.Capital

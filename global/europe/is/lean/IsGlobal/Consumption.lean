@@ -5,7 +5,8 @@ import TaxKernel.Global2
 # IS 2025: Virðisaukaskattur (5111); excises not modelled
 
 Source: Lög nr. 50/1988 um virðisaukaskatt, althingi.is (official) as captured by copy of 2025-09-04.
-* 14. gr.: "Virðisaukaskattur skal vera [24%]"; "skal virðisaukaskattur af sölu á eftirtalinni vöru og þjónustu vera [11%]: 1. Fólksflutningar ... 2. Útleiga hótel- og gistiherbergja ... 5. Sala ... tímarita, dagblaða ... 6. Sala bóka ... 7. Sala á heitu vatni, rafmagni og olíu til hitunar húsa" (and food, item not quoted)
+* 14. gr.: "Virðisaukaskattur skal vera [24%]"; 11% applies to listed supplies including passenger transport,
+  accommodation, publications, food and "sala á áfengi" (sale of alcohol), and heating utilities.
 * 4. gr. 3. tölul.: "Þeir sem selja skattskylda vöru eða þjónustu fyrir [2.000.000 kr.]"
 -/
 
@@ -15,7 +16,7 @@ open TaxKernel TaxKernel.Global
 def vat : Vat :=
   { name := "Virðisaukaskattur", standard := 2400, reduced := 1100, threshold := 2000000,
     classOf := fun gd => match gd with
-      | .food | .nonAlcoholic | .transport | .hotels | .books | .newspapers | .electricity | .heatingOil => .reduced
+      | .food | .nonAlcoholic | .beer | .wine | .spirits | .transport | .hotels | .books | .newspapers | .electricity | .heatingOil => .reduced
       | .health | .education | .financial | .insurance | .rent => .exempt
       | _ => .standard }
 

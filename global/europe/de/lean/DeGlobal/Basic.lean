@@ -2,6 +2,8 @@ import TaxKernel.Global2
 import DeGlobal.AssessedEstate
 import DeGlobal.EstateFacts
 import DeGlobal.EstateAnnuity
+import DeGlobal.EstateLimited
+import DeGlobal.EstateExtended
 import DeGlobal.ForeignEstate
 import DeTax.Legacy
 import TaxKernel.Global
@@ -383,6 +385,8 @@ def ordinaryErbschaft : Family :=
 def erbschaft : Family :=
   { ordinaryErbschaft with run := fun args g prior =>
       if ForeignEstate.enabled g then ForeignEstate.charges g
+      else if EstateExtended.enabled g then EstateExtended.charges g
+      else if EstateLimited.enabled g then EstateLimited.charges g
       else if EstateAnnuity.enabled g then EstateAnnuity.charges g
       else if EstateFacts.enabled g then EstateFacts.charges g
       else if AssessedEstate.enabled g then AssessedEstate.charges g

@@ -51,6 +51,36 @@ def p6lahja : InheritanceTax :=
   { name := "Lahjavero (veroluokat I ja II)", classOf := p6lahjaClass,   classes := [{ allowance := 0, sched := Schedule.ofList [(0, 0), (4999, 1000000), (5000, 800), (25000, 1000), (55000, 1200), (200000, 1500), (1000000, 1700)] },
     { allowance := 0, sched := Schedule.ofList [(0, 0), (4999, 1000000), (5000, 1900), (25000, 2500), (55000, 2900), (200000, 3100), (1000000, 3300)] }],   exemptRelations := [], lookbackYears := 3,   exemptValue := fun t => if t.kind == .gift then 0 else pos t.statutoryValue }
 
+/- PerVL 31 § (4), 2025 dated text: the taxable gift value is fixed in whole
+hundreds of euros, discarding the excess. This branch requires an explicitly
+dated, fully owned net domestic movable acquisition with no earlier gifts or
+special asset portions. Inputs without these valuation facts retain the earlier
+incomplete-facts calculation. https://www.finlex.fi/fi/lainsaadanto/1940/378
+(2025-08-04 official capture, reread 2026-11-26). -/
+def netGiftFacts25 (g : CanonGlobal) (t : Transfer) (j : Lean.Json) : Bool :=
+  g.year == 2025 && g.transfers.length == 1 && t.kind == .gift
+    && decide (t.recipientAge >= 18) && t.prior.isEmpty
+    && t.homeValue == 0 && t.businessValue == 0
+    && boolField j "fullOwnership" && boolField j "declaredValueIsNet"
+    && strField j "assetCountry" == "FI"
+    && ((strField j "assetKind" == "movable") || (strField j "assetKind" == "deposits"))
+    && (strField j "date").startsWith "2025-"
+
+def netGiftTax25 : InheritanceTax :=
+  { p6lahja with classes := p6lahja.classes.map fun c => { c with baseRound := Rule.downTo 100 } }
+
+def giftCharges25 (g : CanonGlobal) : List Charge :=
+  let js := (arrField g.raw "transfers").toList
+  g.transfers.zipIdx.map fun (t, i) =>
+    let netFacts := netGiftFacts25 g t (js.getD i Lean.Json.null)
+    let it := if netFacts then netGiftTax25 else p6lahja
+    charge .estate it.name t.statutoryValue
+      (fun v => if it.exemptRelations.contains t.relation then 0 else it.taxableOf t (it.priorWithin t + v))
+      (fun _ => it.tax t)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}")
+      (statute := if netFacts then "Perintö- ja lahjaverolaki 19 a §, 21 §, 31 § (4) (2025 net acquisition)"
+        else "Perintö- ja lahjaverolaki 19 a §, 21 § (2025, veroluokat I ja II)")
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4300 Perintövero (veroluokat I ja II)", covers := [.estate],
@@ -58,7 +88,7 @@ def families : List Family :=
        p6perint.charges g.transfers "Perintö- ja lahjaverolaki 11–14 § (2025, veroluokat I ja II)" },
    { name := "4300 Lahjavero (veroluokat I ja II)", covers := [.estate],
      run := fun args g prev =>
-       p6lahja.charges g.transfers "Perintö- ja lahjaverolaki 19 a §, 21 § (2025, veroluokat I ja II)" }]
+       giftCharges25 g }]
 
 def absent : List Absent :=
   [{ oecd := .wealth, why := "net wealth tax: none" }]

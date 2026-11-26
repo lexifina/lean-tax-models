@@ -30,7 +30,7 @@ def carriedInput (g : CanonGlobal) : CanonGlobal :=
 def carriedExcise : Family :=
   { name := "5121 carried forward entries", covers := [.excise],
     run := fun a g p =>
-      ((MxGlobal.model.families.flatMap fun f => f.run a (carriedInput g) p).filter fun ch => ch.oecd == .excise && ["IEPS (bebidas alcohólicas)", "IEPS (cerveza)"].contains ch.tax).map fun ch =>
+      ((MxGlobal.model.families.flatMap fun f => f.run a (carriedInput g) p).filter fun ch => ch.oecd == .excise && ["IEPS (bebidas alcohólicas)", "IEPS (cerveza)", "IEPS (vino)"].contains ch.tax).map fun ch =>
         { ch with statute := ch.statute ++ "; carried forward, 2026 unverified" } }
 
 def familyYear (n : String) : FamilyYear :=

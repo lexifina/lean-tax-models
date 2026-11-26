@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import TaxKernel.Global
+import TaxKernel.Global2.MultiYear
 
 /-!
 # LT: cross-border and time concepts (CXX; optional inputs, absent by default)

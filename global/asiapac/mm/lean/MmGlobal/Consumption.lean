@@ -128,19 +128,131 @@ def statutoryCharges25 (g : CanonGlobal) : List Charge :=
     let rs := if adminBaseLine g s x then adminBaseRules else mmSgt24 ++ mmSgt25
     (rs.filter (fun r => r.appliesTo g.year s x)).map (fun r => r.toCharge g.year s x)
 
-def families : List Family :=
+/-- UnionTaxationLaw6/2025ss1/14/15,qualifieddomesticcommercialtax,from1April2025. Source: https://www.ird.gov.mm/storage/laws/6892fa8676198-6-2025The%20Union%20Taxation%20Law,.pdf
+Only explicitly qualified domestic categories; credits/imports unpriced. -/
+def mmDate (date : String) : Bool :=
+  match date.splitOn "-" with
+  | [ys, ms, ds] =>
+    let month := ms.toNat?.getD 0
+    let day := ds.toNat?.getD 0
+    let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
+    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    && day >= 1 && day <= (days[month-1]?).getD 0 && date >= "2025-04-01" && date <= "2025-12-31"
+  | _ => false
+
+def mmLineDate (line : Lean.Json) (g : CanonGlobal) : String :=
+  let date := strField line "date"
+  if date == "" then strField g.raw "date" else date
+
+def mmRate (good : Good) (sub : String) : Option Int :=
+  match good, sub with
+  | .other, "mmOrdinaryDomestic" => some 500 -- 14b-c-e
+  | .food, "mmRice" => some 0 -- 14a1
+  | .food, "mmDairyYoghurt" => some 0 -- 14a8
+  | .food, "mmProcessedNonlistedConfectionery" => some 500 -- 14b-c
+  | .books, "mmPrintedFictionBooks" => some 0 -- 14a21
+  | .medicines, "mmFDARegisteredMedicine" => some 0 -- 14a25
+  | .health, "mmHealthcareExceptFitness" => some 0 -- 14d14
+  | .health, "mmBodyFitness" => some 500 -- 14d14exclusion
+  | .education, "mmEducationService" => some 0 -- 14d12
+  | .insurance, "mmLifeInsurance" => some 0 -- 14d18
+  | .insurance, "mmNonlifePropertyInsurance" => some 500 -- 14e
+  | .financial, "mmLicensedBankMonetaryService" => some 0 -- 14d21
+  | .financial, "mmNonexemptCommercialAdvisory" => some 500 -- 14e
+  | .transport, "mmPublicPassengerTransport" => some 0 -- 14d10
+  | .transport, "mmAirPassengerTransport" => some 0 -- 14d9
+  | .transport, "mmPrivateVehicleHire" => some 500 -- 14e
+  | .transport, "mmGoodsTransportNonPipeline" => some 0 -- 14d6
+  | .transport, "mmPipelineTransport" => some 500 -- 14d6exclusion
+  | .communication, "mmInternetService" => some 1500 -- 14fii
+  | .hotels, "mmHotelTourismService" => some 300 -- 14h
+  | .other, "mmPureGold" => some 300 -- 14i
+  | .other, "mmQualifyingInfrastructureSale" => some 300 -- 14g
+  | .electricity, "mmOffgridPrivateSmallElectricity" => some 0 -- 14d29
+  | .electricity, "mmBatteryElectricVehicleCharging" => some 0 -- 14d30
+  | _, _ => none
+
+def mmBasketActive (g : CanonGlobal) : Bool :=
+  (arrField g.raw "consumption").any (fun line => (strField line "sub").startsWith "mm")
+
+def mmBasketAmounts (g : CanonGlobal) : List (Option Int) :=
+  let raw := arrField g.raw "consumption"
+  g.consumption.zipIdx.map fun (s,i) => do
+    let line := (raw[i]?).getD Lean.Json.null
+    let rate ← mmRate s.good (strField line "sub")
+    if !mmDate (mmLineDate line g) || s.amount < 0 || boolField line "imported" false || !boolField line "ctSupplierLiable" false then none
+    else some (divR .down (s.amount * rate) (10000 + rate))
+
+def mmBasketReady (g : CanonGlobal) : Bool :=
+  g.year == 2025 && mmDate (strField g.raw "date") && (mmBasketAmounts g).all (·.isSome)
+
+def mmBusinessActive (g : CanonGlobal) : Bool :=
+  strField (g.raw.getObjValD "company") "ctRegime" == "mmDomestic2025"
+
+def mmExemptStatus (g : CanonGlobal) : Option Bool :=
+  let co := g.raw.getObjValD "company"
+  let total := intField co "ctThresholdGrossReceipts" (-1)
+  let sector := strField co "ctSector"
+  if total < isum (g.company.sales.map (·.net)) || total < 0 then none else
+  if boolField co "ctThresholdStatusEstablished" false then
+    if !boolField co "ctNoCreditElection" false || !boolField co "ctNoOtherExemption" false then none else
+    if sector == "stateEnterprise" then some false else
+    if sector == "private" || sector == "cooperative" then some (total <= 50000000) else none
+  else if boolField co "ctLiabilityEstablished" false && boolField co "ctPrivateSector" false && total > 50000000
+    then some false else none
+
+def mmBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
+  let co := g.raw.getObjValD "company"
+  let raw := arrField co "sales"
+  g.company.sales.zipIdx.map fun (s,i) => do
+    let line := (raw[i]?).getD Lean.Json.null
+    let rate ← mmRate s.good (strField line "sub")
+    let exempt ← mmExemptStatus g
+    if s.exported || s.net < 0 || !mmDate (mmLineDate line g) then none
+    else some (divR .down (s.net * (if exempt then 0 else rate)) 10000)
+
+def mmBusinessReady (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  g.year == 2025 && mmDate (strField g.raw "date")
+  && (mmExemptStatus g).isSome
+  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && (mmBusinessAmounts g).all (·.isSome)
+
+def mmStatute : String := "UnionTaxationLaw6/2025ss1/14/15,qualifieddomesticcommercialtax,from1April2025 https://www.ird.gov.mm/storage/laws/6892fa8676198-6-2025The%20Union%20Taxation%20Law,.pdf"
+
+def mmCharges (g : CanonGlobal) : List Charge :=
+  (if mmBasketReady g && !g.consumption.isEmpty then
+    [charge .salesTax vat.name (isum (g.consumption.map (·.amount))) id
+      (fun _ => isum ((mmBasketAmounts g).map (·.getD 0)))
+      (event := "basket") (bearer := .consumer) (statute := mmStatute)] else []) ++
+  (if g.entity == .company && mmBusinessReady g && !g.company.sales.isEmpty then
+    [charge .salesTax vat.name (isum (g.company.sales.map (·.net))) id
+      (fun _ => isum ((mmBusinessAmounts g).map (·.getD 0)))
+      (event := "supplies") (bearer := .consumer) (statute := mmStatute)] else [])
+
+def familiesLegacy : List Family :=
   [{ name := "5112 Commercial tax; 5121 specific goods tax", covers := [.salesTax, .excise],
      run := fun _ g _ =>
        (if g.consumption.isEmpty then [] else [{ vat.basketCharge g.consumption vatStatute with oecd := .salesTax }])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [{ vat.businessCharge g.company vatStatute with oecd := .salesTax }] else [])
        ++ statutoryCharges25 g }]
 
+def families : List Family :=
+  familiesLegacy.map fun family =>
+    { family with run := fun es g rs =>
+      let old := family.run es g rs
+      (old.filter (fun c => c.oecd != .salesTax ||
+        (c.event == "basket" && !mmBasketActive g) ||
+        (c.event == "supplies" && !mmBusinessActive g))) ++
+      ((mmCharges g).filter (fun c => (c.event == "basket" && mmBasketActive g) ||
+        (c.event == "supplies" && mmBusinessActive g))) }
+
 def absent : List Absent :=
   []
 
 def notes : List String := ["MM 5112: Union Taxation Law 2025 (SAC Law No. 6/2025) s. 14-15, schedules of the Commercial Tax Law; in force 1 April 2025", "MM 5121: Union Taxation Law 2025 s. 11 specific goods tax by price tier (kernel 2.4.0 ExciseRule tiers)", "MM 5121 (session 10): Union Taxation Law 2024 s. 11 table to 31 March 2025, UTL 2025 from 1 April 2025 (ExciseRule date windows)"]
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+def unsupportedLegacy (_ : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .food) then ["basic foods listed in UTL 2025 s. 14 (a) 1-10 are not taxed; processed food not listed is taxed at 5 %: food modelled as not taxed"] else [])
   ++ (if g.consumption.any (fun s => s.good == .communication) then ["internet service is taxed at 15 % and SIM cards at 20,000 kyats each (UTL 2025 s. 14 (f)); communication is modelled at 5 %"] else [])
   ++ (if g.consumption.any (fun s => s.good == .insurance) then ["only life insurance is not taxed (UTL 2025 s. 14 (d) 18); insurance is modelled at 5 %"] else [])
@@ -159,5 +271,13 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard mmSgt24.length == 31
 #guard (mmSgt24.filter (fun e => e.appliesTo 2025 { good := .cigarettes, amount := 1000, quantity := 20000 } {})).map (·.perUnitNum) == [13]
 #guard (mmSgt24.filter (fun e => e.appliesTo 2025 { good := .cigarettes, amount := 2000, quantity := 20000 } {})).map (·.perUnitNum) == [29]
+
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if (mmBasketActive g && !mmBasketReady g) ||
+      (mmBusinessActive g && !g.company.sales.isEmpty && !mmBusinessReady g) then
+    ["5112 incomplete: explicit qualified domestic CommercialTax categories from 1April2025; supplier liability or established private/cooperative/State threshold status required; credits/imports unpriced"] else []) ++
+  (unsupportedLegacy args g).filter (fun n => !(mmBasketActive g && mmBasketReady g &&
+    (n.startsWith "basic foods listed" || n.startsWith "internet service is taxed" ||
+     n.startsWith "only life insurance" || n.startsWith "public transportation")))
 
 end MmGlobal.Consumption

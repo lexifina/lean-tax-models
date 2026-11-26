@@ -32,9 +32,16 @@ def monthTax (pub : Bool) (m : Int) : Int :=
 def medical26 : Schedule := Schedule.ofList [(0, 200), (2500, 50)]
 def monthSoc26 (pub : Bool) (m : Int) : Int :=
   (if pub then AzTax.r AzTax.socPublic m else AzTax.r AzTax.socPrivate m) + AzTax.r AzTax.unemp m + AzTax.r (if pub then AzTax.medical else medical26) m
-/-- Tax Code art. 124.1 second paragraph (Law 297-VIIQD): rent from letting dwellings of individuals to individuals is
-withheld at 10 %; input `rentTenant` = "business" keeps 14 % (124.1 first paragraph, 101.2). -/
-def rentRate26 (c : Canon) : Int := if (c.str? "rentTenant") == some "business" then AzTax.nonEntRate else 1000
+/-- Held official Tax Code art.124.1 (24 August 2026 edition, read 26 November):
+10% applies to an individual's private dwelling let to a natural person, excluding
+hotels and accommodation in hotel-type premises. The household declares
+rentTenant="individual" and rentPropertyKind="privateDwelling" for this scope.
+Other or missing facts retain the 2025 14% calculation with an explicit qualification. -/
+def privateDwellingRent26 (c : Canon) : Bool :=
+  (c.str? "rentTenant") == some "individual" && (c.str? "rentPropertyKind") == some "privateDwelling"
+
+def rentRate26 (c : Canon) : Int :=
+  if privateDwellingRent26 c then 1000 else AzTax.nonEntRate
 -- 3 000 a month, non-oil private: medical 2026 50 + 2.5 = 52.5 -> 53 (2025 60); public sector unchanged
 #guard monthSoc26 false 3000 + 7 = AzTax.monthSoc false 3000
 #guard monthSoc26 false 2500 = AzTax.monthSoc false 2500
@@ -62,7 +69,7 @@ def out26 (c : Canon) : Out :=
        "interest assumed manat deposits at one bank (102.1.22-3: 2 400 a year exempt); 18-month deposits (102.1.22-4) not modelled",
        "capital gains taxed as non-entrepreneurial income at 14 % (101.2); 102.1.27 (50 % of gains on shares held 3+ years) not modelled",
        "pensions assumed state pensions: exempt (102.1.4)",
-       "2026: employee social (250-IQ 14.4 employee column, unchanged) and unemployment premiums at the 2025 rates; medical 2 % to 2 500 a month in the non-oil private sector (725-IQ 15-10.1.2-1); rent taken as dwellings let to individuals, 10 % (art. 124.1), unless input rentTenant = business (14 %)"])
+       "2026: employee social (250-IQ 14.4 employee column, unchanged) and unemployment premiums at the 2025 rates; medical 2 % to 2 500 a month in the non-oil private sector (725-IQ 15-10.1.2-1); held official art.124.1 rent10% only with household rentTenant=individual and rentPropertyKind=privateDwelling (natural-person landlord and tenant, excluding hotel/hotel-type accommodation); other or missing facts use14% carried forward, 2026 unverified for scope/market valuation; 297-VIIQD commencement retained from existing2026 key, primary commencement instrument unread"])
 
 def k26 : Country :=
   { AzTax.country with
@@ -77,7 +84,11 @@ def h1 : Canon := { id := "z", adults := [{ wages := 12000 }] }
 /-: 36 000 a year (3 000 a month): premiums 12 x 7 lower in 2026; rent 10 000: 1 000 in 2026, 1 400 in 2025 -/
 def h2 : Canon := { id := "z", adults := [{ wages := 36000 }] }
 #guard (k26.computeWith [] h2).employeeSocial + 84 = (AzTax.country.computeWith [] h2).employeeSocial
-def h3 : Canon := { id := "z", adults := [{ wages := 0 }], rentalIncome := 10000 }
+def h3 : Canon :=
+  { id := "z"
+    adults := [{ wages := 0 }]
+    rentalIncome := 10000
+    raw := Lean.Json.mkObj [("rentTenant", Lean.Json.str "individual"), ("rentPropertyKind", Lean.Json.str "privateDwelling")] }
 #guard (k26.computeWith [] h3).incomeTax = 1000 ∧ (AzTax.country.computeWith [] h3).incomeTax = 1400
 #guard (k26.computeWith [] h1).incomeTax = 360 ∧ (AzTax.country.computeWith [] h1).incomeTax = 0
 #guard (k26.computeWith [] h1).employeeSocial = 12 * 111
