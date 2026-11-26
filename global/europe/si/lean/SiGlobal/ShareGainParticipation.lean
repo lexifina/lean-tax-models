@@ -25,14 +25,13 @@ Operative quotes (identical in NPB 22 and NPB 23):
   oblik organiziranja, ki omogočajo dohodke, ki se izvzemajo po 24. in 25. členu tega zakona, ne priznajo v znesku, ki je enak 5%
   zneska v davčnem obdobju prejetih dividend in dobičkov, ki so po 24. in 25. členu tega zakona izvzeti iz davčne osnove zavezanca."
 
-Conditions:
-* Company taxpayer (resident or Slovenian PE): modelled (`g.entity == .company`), override input flag `siShareGainResidentOrPE` (default true).
-* Ordinary share disposal included in fiscal profit: modelled (`shareGain`), override input flag `siShareGainOrdinaryDisposal` (default true).
-* Participation >= 8%: modelled (`participationBp >= 800`).
-* Holding period >= 6 months: modelled (`participationHeldDays >= 183` when present, or absent as long-held per concept convention; override `siShareGainSixCalendarMonths`).
-* At least 1 continuous full-time employee: modelled when `employees` is given (`employees >= 1`); override input flag `siShareGainContinuousFullTimeEmployee` (default true when `employees` is omitted).
-* Issuer outside art. 8.a(2) excluded jurisdiction lists (positive gains only, art. 25(3)): input flags `siShareGainIssuerOutsideExcludedLists` (default true) and `!payerPrivilegedRegime`; dynamic publication-date lists not modelled.
-* Seller liquidation within 10 years recapture (art. 25(4)-(5)), venture-capital companies (art. 25(6)), bank share exchanges (art. 25(7)-(8)): not modelled (override flag `siShareGainSellerRecaptureResolved` default true).
+Conditions (updated per Q6 audit 2026-11-26):
+* Company taxpayer (resident or Slovenian PE): modelled (`g.entity == .company`), exception flag `siShareGainResidentOrPE` (default true).
+* Ordinary share disposal included in fiscal profit: modelled (`shareGain`), exception flag `siShareGainOrdinaryDisposal` (default true).
+* Participation >= 8%: modelled (`participationBp >= 800`, required).
+* Holding period >= 6 months: modelled (`participationHeldDays >= 183` or `siShareGainSixCalendarMonths == true`; NOT met when absent).
+* At least 1 continuous full-time employee: modelled (`employees >= 1` or `siShareGainContinuousFullTimeEmployee == true`; NOT met when absent).
+* Exceptions (issuer in art. 8.a(2) listed jurisdiction under art. 25(3); seller liquidation within 10 years under art. 25(4)): exception flags `payerPrivilegedRegime`, `siShareGainIssuerOutsideExcludedLists`, `siShareGainSellerRecaptureResolved`; dynamic publication-date lists, 10-year recapture history, venture-capital (25(6)) and bank share exchanges (25(7)-(8)) not modelled (`unsupported`).
 -/
 namespace SiGlobal.ShareGainParticipation
 open TaxKernel TaxKernel.Global Lean
@@ -44,15 +43,13 @@ def heldOk (co : Json) : Bool :=
   if CxeConcepts.has co "siShareGainSixCalendarMonths" then
     boolField co "siShareGainSixCalendarMonths" false
   else
-    !CxeConcepts.has co "participationHeldDays" || intField co "participationHeldDays" 0 >= 183
+    CxeConcepts.has co "participationHeldDays" && intField co "participationHeldDays" 0 >= 183
 
 def empOk (co : Json) : Bool :=
   if CxeConcepts.has co "siShareGainContinuousFullTimeEmployee" then
     boolField co "siShareGainContinuousFullTimeEmployee" false
-  else if CxeConcepts.has co "employees" then
-    intField co "employees" 0 >= 1
   else
-    true
+    CxeConcepts.has co "employees" && intField co "employees" 0 >= 1
 
 def commonEligible (g : CanonGlobal) : Bool :=
   let co := companyJ g
@@ -70,10 +67,13 @@ def gainEligible (g : CanonGlobal) : Bool :=
   !(boolField co "payerPrivilegedRegime" false) &&
   boolField co "siShareGainSellerRecaptureResolved" true
 
-/-- Signed reduction of the supplied fiscal profit, at the model integer unit: 19/40 = 47.5% on qualifying gains, -50% on qualifying losses. -/
+/-- Signed reduction of the supplied fiscal profit, at the model integer unit: 50% exempt less 5% of exempt gain (net 19/40 = 47.5%) on qualifying gains, -50% on qualifying losses. -/
 def reduction (g : CanonGlobal) : Int :=
   let x := gain g
-  if x > 0 && gainEligible g then divR .down (x * 19) 40
+  if x > 0 && gainEligible g then
+    let ex50 := divR .down (x * 50) 100
+    let addBack5 := divR .down (ex50 * 5) 100
+    ex50 - addBack5
   else if x < 0 && commonEligible g then -(divR .down ((-x) * 50) 100)
   else 0
 
@@ -94,7 +94,10 @@ def wrapFamily (f : Family) : Family :=
 
 def diagnostics (g : CanonGlobal) : List String :=
   if g.entity != .company || gain g == 0 then [] else
-  ["SI share gain/loss (ZDDPO-2 25.-26. člen): continuous full-time employment (where employees count is omitted), art. 8.a(2) listed-jurisdiction dates, art. 25(4) 10-year seller-liquidation recapture, venture-capital (25(6)) and bank-exchange (25(7)-(8)) rules are not separately computed."]
+  (if !commonEligible g then
+    ["SI share gain/loss (ZDDPO-2 25. člen (1)): relief requires explicit stake >= 8 % (participationBp >= 800), holding >= 6 months (participationHeldDays >= 183), and >= 1 full-time employee (employees >= 1)."]
+   else []) ++
+  ["SI share gain/loss (ZDDPO-2 25.-26. člen): continuous full-time employment throughout the holding period, art. 8.a(2) listed-jurisdiction publication dates, art. 25(4) 10-year seller-liquidation recapture, venture-capital (25(6)) and bank-exchange (25(7)-(8)) rules are not separately computed."]
 
 def wrap (p : CxeConcepts.P) (m : GlobalModel) : GlobalModel :=
   let ordinary := CxeConcepts.wrap { p with gain := none, divAlways := true } m
