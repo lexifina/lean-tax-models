@@ -36,6 +36,9 @@ namespace PlTax
 structure PersonIn where
   age : Int := 40
   wages : Int := 0
+  /-- Employer pension payment: PIT employment revenue, excluded from the social base
+  (PIT art. 12 ust. 1, art. 26 ust. 1 pkt 2; PPK art. 26 ust. 5; PPE art. 24 ust. 5). -/
+  pitOnlyEmploymentBenefit : Int := 0
   se : Int := 0
   seRevenue : Int := 0
   pension : Int := 0
@@ -113,7 +116,7 @@ structure Stage1 where
 def ratio (x num den : Int) : Int := if den ≤ 0 then x else x * num / den
 
 def stage1 (p : PersonIn) (fourPlus : Bool) (gainsShare : Int) : Stage1 :=
-  let g := p.wages * 100
+  let g := (p.wages + p.pitOnlyEmploymentBenefit) * 100
   let emp := empSocial p.wages (ceilingY3 p.year)
   let hasSe := p.se ≠ 0 || p.seRevenue ≠ 0
   let (sSoc0, sFPz) := if hasSe then seZus p.zus p.year else (0, 0)
@@ -248,7 +251,7 @@ def compute (h : Household) : Result :=
   -- 2022 (Dz.U. 2022 poz. 1265 art. 26): each tax is the smaller of the 12 % tax and the hypothetical Polski Ład tax,
   -- for a taxpayer whose revenue A is within the art. 26 ust. 2 band
   let y22 := h.year = 2022
-  let aRev : List Int := s2.map (fun x => pos (x.s.p.wages * 100 - x.s.exemptW) / 100
+  let aRev : List Int := s2.map (fun x => pos ((x.s.p.wages + x.s.p.pitOnlyEmploymentBenefit) * 100 - x.s.exemptW) / 100
     + (if x.s.p.regime == .skala then pos x.s.p.se else 0))
   let perTax := (bases.zip aRev).map (fun (b, a) =>
     if y22 && h.fyStart then scaleTaxOld (100 * hypBase b a)

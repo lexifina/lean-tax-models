@@ -48,7 +48,8 @@ def parseZus (s : String) : ZusKind :=
 def parseHousehold (j : Json) : Household :=
   { id := jStr j "id", year := jInt j "year" 2025,
     adults := (jArr j "adults").toList.map fun a =>
-      { age := jInt a "age" 40, wages := jInt a "wages", se := jInt a "selfEmployment",
+      { age := jInt a "age" 40, wages := jInt a "wages",
+        pitOnlyEmploymentBenefit := jInt a "plPitOnlyEmploymentBenefit", se := jInt a "selfEmployment",
         seRevenue := (match a.getObjVal? "plSeRevenue" with
           | .ok _ => jInt a "plSeRevenue"
           | .error _ => jInt a "businessRevenue"), pension := jInt a "pension",
