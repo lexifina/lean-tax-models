@@ -73,11 +73,30 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+/-- Ordinary interest from a resident Belarusian company to an individual: TC SP arts. 197(1.1), 199(1),(3),
+208(36), 209, 214(1) for 2025 / 214(1.1) for 2026, and 216(1). The missing instrument fact is treated as
+an ordinary loan, as in a composed company-owner loan. Other named instruments are left outside this family.
+`eligibleDeductionApplied` is the amount of a lawful, otherwise unused art. 209-212 deduction actually claimed
+on this interest; zero means none claimed. -/
+def companyInterest (g : CanonGlobal) : List Charge :=
+  let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  let instrument := strField p "instrument"
+  let gross := pos g.household.interest
+  let ded := min gross (pos (intField p "eligibleDeductionApplied"))
+  let taxable := gross - ded
+  if g.entity == .company || gross == 0 || taxable == 0 ||
+      strField p "payer" != "company" || !boolField p "payerResident" false ||
+      !(instrument == "" || instrument == "loan") then [] else
+    [flatCharge .pit "Income tax on ordinary interest paid by a Belarusian company"
+      (divR .halfUp (1300 * taxable) BP) (base := taxable)
+      (statute := if g.year == 2026 then
+        "Belarus Tax Code, Special Part arts. 197(1.1), 199(1),(3), 208(36), 209-212, 214(1.1), 216(1): ordinary resident-company interest at 13% on taxable amount, 2026"
+       else
+        "Belarus Tax Code, Special Part arts. 197(1.1), 199(1),(3), 208(36), 209-212, 214(1), 216(1): ordinary resident-company interest at 13% on taxable amount, 2025")]
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
-  if g.companyOnly then [] else
-  let h := g.household
-  []
+  if g.companyOnly then [] else companyInterest g
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
