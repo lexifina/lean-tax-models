@@ -2,7 +2,7 @@ import GrGlobal.Pit
 import TaxKernel.Global2
 
 /-!
-# GR 2025: Φόρος προστιθέμενης αξίας (5111); excises not modelled
+# GR 2025: Φόρος προστιθέμενης αξίας (5111) and selected excise duties (5121)
 
 Source: ν. 5144/2024 Κύρωση Κώδικα ΦΠΑ, ΦΕΚ Α' 162/11.10.2024 (signed gazette PDF as posted by ΑΑΔΕ, copy of 2025-05-18).
 * άρθρο 26: "Ο συντελεστής του ΦΠΑ ορίζεται σε είκοσι τέσσερα τοις εκατό (24%) στη φορολογητέα αξία. Για τα αγαθά και τις υπηρεσίες που περιλαμβάνονται στο Παράρτημα III ... ορίζεται σε δεκατρία τοις εκατό (13%). Για τα αγαθά και τις υπηρεσίες για τα οποία υπάρχει ειδική πρόβλεψη στο Παράρτημα III ... σε έξι τοις εκατό (6%) και σε τέσσερα τοις εκατό (4%) κατά περίπτωση"
@@ -93,7 +93,6 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies taken from the act's structure (EU/EEA standard exemptions), not quoted item by item"] else [])
   ++ (if !g.consumption.isEmpty then ["island rates reduced by 30 % (άρθρο 26 παρ. 4) not modelled; restaurant alcohol and coffee drinks at 24 % not separated"] else [])
   ++ (if g.entity == .company then ["άρθρο 44 threshold as codified in 2024: a 2025 amendment by ν. 5162/2024 not checked"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Εθνικός Τελωνειακός Κώδικας (ν. 2960/2001) άρθρα 73-78, 87, 98 (not read)) not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer) then ["5121 Excise duty on beer: charged by the line's \"platoBp\" (degree Plato x 100); a beer line without it bears no beer duty"] else [])
   ++ (if g.consumption.any (fun s => s.good == .heatingOil) then ["5121 GR heating gas oil not charged: seasonal rate (280 EUR 15 October-30 April, 410 otherwise) and the purchase is undated (incomplete)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 GR: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
