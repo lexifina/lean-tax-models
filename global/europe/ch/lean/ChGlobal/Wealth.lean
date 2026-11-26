@@ -53,7 +53,9 @@ def vermSteuer25 (married : Bool) (pct : Int) (as : List Asset) : Int :=
 def wealthCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then
     [charge .wealth "Kapitalsteuer Zürich (Staat)" g.company.equity id (fun e => kapitalsteuer e 98) (level := .state) (statute := "StG ZH § 82 (1) (0,75 ‰); Steuerfuss Kanton 98 % (2025)"),    charge .wealth "Kapitalsteuer Stadt Zürich (Gemeinde)" g.company.equity id (fun e => kapitalsteuer e 119) (level := .local) (statute := "StG ZH § 82 (1) (0,75 ‰); Steuerfuss Stadt Zürich 119 % (2025)")]
+  else if ChGlobal.RegionalWealth.bsAssessedRequested g then ChGlobal.RegionalWealth.bsAssessedCharges g
   else if ChGlobal.RegionalWealth.szEnabled g then ChGlobal.RegionalWealth.szCharges g
+  else if ChGlobal.RegionalWealth.vdOrdinaryEnabled g then ChGlobal.RegionalWealth.vdOrdinaryCharges g
   else if ChGlobal.RegionalWealth.enabled g then ChGlobal.RegionalWealth.charges g
   else if g.assets.isEmpty then [] else
     let m := if g.year == 2025 then wealthMarried25 g else g.household.married
@@ -849,7 +851,33 @@ def glEstateCharges (g : CanonGlobal) : List Charge :=
       (event := event) (level := .state)
       (statute := "GL StG arts.130-131; annual5% estate supplement: adopted Landsgemeinde2024/3 for2025 and2025/3 for2026; wholeCHF remainder preserves the rounded joint total")]
 
+/- Vaud LMSD art.16(1)(c), current tenor1Jan2025, read26Nov2026:
+"donations égales ou inférieures à10'000francs par bénéficiaire, cumulées
+dans le courant de la même année civile"; above this amount the whole gift
+is taxable. Art.31(4): "Les parts revenant aux autres héritiers et aux
+légataires sont exonérées si elles sont inférieures àCHF10'000.-".
+Both2025/2026 use these fixed statutory amounts. Official current operative
+article pages, hashes, year proof and conditions:;
+https://www.vd.ch/etat-droit-finances/impots/impots-pour-les-individus/les-impots-les-differents-types-dimpots/autres-impots/successions-et-donations/la-loi/articles-de-la-loi-commentes/article-16-lmsd
+Only recipient sibling/niece-nephew/unrelated, one stated net acquisition,
+no prior transfers, business or home values. Larger acquisitions retain
+the existing ordinary assessment; their VD tariff and Art.36 reduction
+require additional assessment facts. No CHF10000 deduction above the limit. -/
+def statedVdSmallEstate (g : CanonGlobal) : Bool :=
+  statedEstateCanton25 g "VD" && g.transfers.all (fun t =>
+    (t.relation == .sibling || t.relation == .nieceNephew || t.relation == .unrelated) &&
+    t.statutoryValue >= 0 &&
+    (if t.kind == .gift then t.statutoryValue <= 10000 else t.statutoryValue < 10000))
+
+def vdSmallEstateCharges (g : CanonGlobal) : List Charge :=
+  g.transfers.zipIdx.map fun (t,i) =>
+    charge .estate (if t.kind == .gift then "Impôt sur les donations Vaud" else "Impôt sur les successions Vaud")
+      t.statutoryValue (fun _ => 0) (fun _ => 0)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i+1}") (level := .state)
+      (statute := s!"VD LMSD {if t.kind == .gift then "art.16(1)(c): annual recipient gift≤CHF10000" else "art.31(4): recipient inheritance<CHF10000"}; current tenor1Jan2025 for2025/2026; supplied statutory net amount, no prior transfers")
+
 def eschgCharges (g : CanonGlobal) : List Charge :=
+  if statedVdSmallEstate g then vdSmallEstateCharges g else
   if statedNoEstateCanton25 g then [] else if statedLuInheritance25 g then luInheritanceCharges25 g else
   if statedBeEstate25 g then beEstateCharges25 g else if statedGrEstate25 g then grEstateCharges25 g else
   if statedAiEstate25 g then aiEstateCharges25 g else if statedSgEstate25 g then sgEstateCharges25 g else
@@ -890,8 +918,9 @@ def notes : List String := ["CH 4200/4300: Kanton and Stadt Zürich (no federal 
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  ChGlobal.RegionalWealth.bsAssessedNotes g ++
   -- (2026-11-26): audit CODE3 rows 3 to 5: the cantonal rules of 2025 also on the 2026 key, flagged here
-  (if g.year == 2026 && !(statedBeEstate25 g || statedTgEstate g || statedShEstate g || statedFrEstate g || statedBlEstate g || statedTiEstate g || statedGlEstate g) && ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[]).any (fun j => (j.getObjValAs? String "taxCanton").toOption.isSome) then ["4300 cantonal inheritance and gift tax (taxCanton): the 2025 cantonal rules are CARRIED FORWARD to the 2026 key; the 2026 texts and indexed allowances were not re-read"] else [])
+  (if g.year == 2026 && !(statedBeEstate25 g || statedTgEstate g || statedShEstate g || statedFrEstate g || statedBlEstate g || statedTiEstate g || statedGlEstate g || statedVdSmallEstate g) && ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[]).any (fun j => (j.getObjValAs? String "taxCanton").toOption.isSome) then ["4300 cantonal inheritance and gift tax (taxCanton): the 2025 cantonal rules are CARRIED FORWARD to the 2026 key; the 2026 texts and indexed allowances were not re-read"] else [])
   ++
   (if statedBeEstate25 g then ["BE inheritance/gift: current arts.17/18 amounts read for2025/2026; one stated transfer only. Complete five-year donor history, cantonal jurisdiction/allocation, assessed net value, special relationship and charitable-exemption conditions must be established separately; whole-CHF floor is display precision, final payment rounding not verified."] else [])
   ++

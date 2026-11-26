@@ -33,7 +33,9 @@ def wealthCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then
     [charge .wealth "Kapitalsteuer Zürich (Staat)" g.company.equity id (fun e => kapitalsteuer e 95) (level := .state) (statute := "StG ZH § 82 (1) (0,75 ‰); Steuerfuss Kanton 95 % (2026)"),
      charge .wealth "Kapitalsteuer Stadt Zürich (Gemeinde)" g.company.equity id (fun e => kapitalsteuer e 119) (level := .local) (statute := "StG ZH § 82 (1) (0,75 ‰); Steuerfuss Stadt Zürich 119 % (2026)")]
+  else if ChGlobal.RegionalWealth.bsAssessedRequested g then ChGlobal.RegionalWealth.bsAssessedCharges g
   else if ChGlobal.RegionalWealth.szEnabled g then ChGlobal.RegionalWealth.szCharges g
+  else if ChGlobal.RegionalWealth.vdOrdinaryEnabled g then ChGlobal.RegionalWealth.vdOrdinaryCharges g
   else if ChGlobal.RegionalWealth.owEnabled26 g then ChGlobal.RegionalWealth.owCharges26 g
   else if ChGlobal.RegionalWealth.beEnabled26 g then ChGlobal.RegionalWealth.beCharges26 g
   else if ChGlobal.RegionalWealth.luEnabled26 g then ChGlobal.RegionalWealth.luCharges26 g
@@ -50,7 +52,8 @@ def families : List Family :=
      run := fun args g prev => wealthCharges26 g }]
 
 def unsupported (g : CanonGlobal) : List String :=
-  if ChGlobal.RegionalWealth.owEnabled26 g then
+  if ChGlobal.RegionalWealth.bsAssessedRequested g then ChGlobal.RegionalWealth.bsAssessedNotes g
+  else if ChGlobal.RegionalWealth.owEnabled26 g then
     ["OW 2026 wealth: full-year ordinary resident assessment with final taxable wealth; Sarnen; art.56 non-replacement confirmed; property minimum calculation, church tax, partial-year and cross-cantonal allocation not computed"]
   else if ChGlobal.RegionalWealth.beEnabled26 g then
     ["BE 2026 wealth: full-year resident, final taxable wealth and art.66 non-reduction certified; City of Bern; church tax, cap calculation, partial-year and cross-cantonal allocation not computed"]

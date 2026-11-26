@@ -305,4 +305,113 @@ def owCharges26 (g : CanonGlobal) : List Charge :=
     (event := "31 December 2026") (level := .local)
     (statute := "OW StG GDB641.4 arts.2,55,56,67; Sarnen BFS1407 municipal3.76+0.10 units, 2026 publication12January2026; church tax excluded")]
 
+
+/- Vaud LI art.59(1), published indexed wealth tariffs 2025/2026.
+Official 2025 instructions p.60 and 2026 deductions p.2:
+"Par CHF 1000 de fortune en plus"; 2025 CHF710000/1754.20/3.39,
+2026 CHF711000/1757.35/3.39. Earlier anchors in both years:
+CHF60000/32.65/0.97; CHF95000/66.60/1.69;
+CHF120000/108.85/1.69; CHF177000/205.20/2.42;
+CHF355000/635.95/3.15. Prefix tax cents and cents per CHF1000 below.
+Both complete published annual tables reproduce nearest CHF0.05 base tax.
+"Les fractions inférieures à 1'000 francs sont abandonnées";
+"La fortune nette ... n'atteint pas CHF60000 ... CHF120000 pour
+les couples / partenaires enregistrés vivant en ménage commun."
+LICom art.8(3ter): "L'impôt cantonal et communal sur la fortune ne doit pas
+être inférieur à 3‰ après l'application de l'alinéa3." Thus only ordinary
+assessments already at or below that floor are priced, without income-cap facts.
+Official tax-authority source URLs, year publications, hashes and full conditions
+are recorded in owners/CH/FIXES.md. Lausanne BFS5586, both years:
+"FortuneRateCanton":155,"FortuneRateCity":78.5, ESTV annual metadata.
+Final stated taxable wealth must equal the supplied domestic listed-share values,
+with no debt, business deduction, real-estate valuation or allocation.
+The profile starts at CHF120000; lower-wealth exemption routing is not priced. -/
+def vdTariffCents (year : Nat) (b : Int) : Int :=
+  let last : Int × Int × Int := if year == 2026 then (711000,175735,339) else (710000,175420,339)
+  let anchors := ([(60000,3265,97),(95000,6660,169),(120000,10885,169),
+    (177000,20520,242),(355000,63595,315)] : List (Int × Int × Int)) ++ [last]
+  let cents := anchors.foldl (fun t (start,baseTax,rate) =>
+    if b >= start then baseTax + ((b-start)/1000)*rate else t) 0
+  ((cents+2)/5)*5
+
+def vdBaseCents (g : CanonGlobal) : Int :=
+  let b := nominalBase g
+  vdTariffCents g.year b
+
+def vdOrdinaryEnabled (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.entity == .household &&
+  strField g.raw "canton" == "VD" && strField g.raw "municipality" == "5586" &&
+  strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
+  !g.assets.isEmpty &&
+  g.assets.all (fun a => a.kind == .listedShares && a.debt == 0 && a.region == "VD" && a.statutoryValue >= 0) &&
+  g.assets.foldl (fun s a => s+a.statutoryValue) 0 == intField g.raw "chTaxableFortune" &&
+  (if g.household.married then g.household.adults.length == 2 else g.household.adults.length == 1) &&
+  nominalBase g >= 120000 && vdBaseCents g * 23350 <= 3000 * nominalBase g
+
+def vdOrdinaryCharges (g : CanonGlobal) : List Charge :=
+  let b := nominalBase g
+  let due := fun pct => divR .halfUp (pct * vdBaseCents g) 1000000
+  [charge .wealth "Impôt sur la fortune Vaud (canton)" b id (fun _ => due 15500)
+    (event := s!"31 December {g.year}") (level := .state)
+    (statute := s!"VD LI art.59(1); indexed tariff {g.year}; cantonal coefficient155%; nominal combined tax below LICom art.8(3ter) 3‰ floor"),
+   charge .wealth "Impôt sur la fortune Lausanne (commune)" b id (fun _ => due 7850)
+    (event := s!"31 December {g.year}") (level := .local)
+    (statute := s!"VD LI art.59(1); Lausanne BFS5586; published {g.year} communal coefficient78.5%; supplied final net taxable wealth; church tax excluded")]
+
+#guard vdTariffCents 2025 60000 == 3265
+#guard vdTariffCents 2026 60000 == 3265
+#guard vdTariffCents 2025 711000 == 175760
+#guard vdTariffCents 2026 711000 == 175735
+
+
+/-- Basel city, assessed wealth, both tax years. Official StG640.100 versions
+6558 (2025) and6834 (2026), §§2(3),3,6,9,50-53: the tariffs and reductions
+are unchanged. §51 uses assessed taxable income, not missing gross receipts.
+The explicit assessment certification covers full-year resident Basel liability,
+final taxable wealth/income, joint status and §35(1)(a)/(b) eligibility.
+§52 non-reduction is separately certified; no wealth-yield cap is inferred.
+The existing whole-CHF half-up display convention is retained; the exact
+pre-display fraction is reported and statutory payment rounding remains open.
+Sources, German quotations and conditions: Y26D/FIXES.md.
+https://www.gesetzessammlung.bs.ch/api/de/texts_of_law/640.100/versions/6834 -/
+def bsAssessedRequested (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.entity == .household &&
+  strField g.raw "canton" == "BS" && boolField g.raw "chBsWealthAssessmentConfirmed"
+
+def bsAssessedEnabled (g : CanonGlobal) : Bool :=
+  bsAssessedRequested g && strField g.raw "municipality" == "2701" &&
+  strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
+  (g.raw.getObjValAs? Int "chTaxableFortune").toOption.isSome &&
+  intField g.raw "chTaxableFortune" >= 0 &&
+  (g.raw.getObjValAs? Int "chBsTaxableIncome").toOption.isSome &&
+  intField g.raw "chBsTaxableIncome" >= 0 &&
+  (g.raw.getObjValAs? Bool "chBsDependentDeductionEligible").toOption.isSome &&
+  boolField g.raw "chWealthNoCapReductionConfirmed" &&
+  g.household.adults.length == (if g.household.married then 2 else 1) &&
+  g.household.adults.all (fun a => decide (a.age >= 18))
+
+def bsAssessedTicks (g : CanonGlobal) : Int :=
+  let wealth := intField g.raw "chTaxableFortune"
+  let incomeLimit : Int := if g.household.married ||
+      boolField g.raw "chBsDependentDeductionEligible" then 20000 else 14000
+  let retained : Int := if intField g.raw "chBsTaxableIncome" > incomeLimit then 100
+    else if wealth <= 100000 then 25 else if wealth <= 200000 then 50
+    else if wealth <= 400000 then 75 else 100
+  nominalTicks "BS" (nominalBase g) g.household.married * retained / 100
+
+def bsAssessedCharges (g : CanonGlobal) : List Charge :=
+  if !bsAssessedEnabled g then [] else
+    let b := nominalBase g
+    let ref := if g.year == 2026 then "6834 (1 January 2026)" else "6558 (1 January 2025)"
+    [charge .wealth "Vermögenssteuer Basel-Stadt (Staat)" (intField g.raw "chTaxableFortune")
+      (fun _ => b) (fun _ => divR .halfUp (bsAssessedTicks g) 1000000)
+      (event := s!"31 December {g.year}") (level := .state)
+      (statute := s!"BS StG 640.100 §§2(3),3,6,9,50-53; official version {ref}; final assessed inputs; §52 non-reduction certified; whole-CHF display only")]
+
+def bsAssessedNotes (g : CanonGlobal) : List String :=
+  if !bsAssessedRequested g then [] else if !bsAssessedEnabled g then
+    ["BS assessed wealth: incomplete or unsupported assessment facts; no BS amount computed. Requires Basel city2701, final nonnegative taxable wealth/income, explicit §35 dependent-deduction status, full-year resident assessment and §52 non-reduction certification."]
+  else
+    [s!"BS exact statutory amount before display: {bsAssessedTicks g}/1000000 CHF. Whole-CHF half-up is the interface display convention; final payment rounding is not verified. Valuation/deductions, residence/year allocation, special-status eligibility, church tax and the §52 reduction calculation are not derived from gross household receipts."]
+
 end ChGlobal.RegionalWealth
