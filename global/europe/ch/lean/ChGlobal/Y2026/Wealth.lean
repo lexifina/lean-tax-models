@@ -40,7 +40,7 @@ def wealthCharges26 (g : CanonGlobal) : List Charge :=
   else if ChGlobal.RegionalWealth.owEnabled26 g then ChGlobal.RegionalWealth.owCharges26 g
   else if ChGlobal.RegionalWealth.beEnabled26 g then ChGlobal.RegionalWealth.beCharges26 g
   else if ChGlobal.RegionalWealth.luEnabled26 g then ChGlobal.RegionalWealth.luCharges26 g
-  else if g.assets.isEmpty then [] else
+  else if g.assets.isEmpty || !wealthZurichRequested g then [] else
     let m := wealthMarried25 g
     [charge .wealth "Vermögenssteuer Zürich (Staat)" ((vermTarif26 m).netWealth g.assets) (fun _ => vermBase26 m g.assets) (fun _ => vermSteuer26 m 95 g.assets)
        (event := "31 December 2026") (level := .state) (statute := st26 ++ "; Steuerfuss Kanton 95 % (2026)"),
@@ -53,6 +53,7 @@ def families : List Family :=
      run := fun args g prev => wealthCharges26 g }]
 
 def unsupported (g : CanonGlobal) : List String :=
+  ChGlobal.Wealth.wealthUncomputedNotes g (wealthCharges26 g) ++
   ChGlobal.Wealth.eschgUncomputedNotes g ++
   (if ChGlobal.RegionalWealth.bsAssessedRequested g then ChGlobal.RegionalWealth.bsAssessedNotes g
   else if ChGlobal.RegionalWealth.owEnabled26 g then

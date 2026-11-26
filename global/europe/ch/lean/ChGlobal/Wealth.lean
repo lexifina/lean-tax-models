@@ -50,6 +50,16 @@ def vermBase25 (married : Bool) (as : List Asset) : Int :=
 def vermSteuer25 (married : Bool) (pct : Int) (as : List Asset) : Int :=
   divR .halfUp (pct * (vermTarif married).sched.ticks (vermBase25 married as)) (100 * BP)
 
+/- ZH StG §§3-5: an expressly stated cantonal assessment does not
+establish a Zürich wealth assessment. After supported regional routes
+decline, retain Zürich only for canton absent or explicit ZH.
+Jurisdiction text compared in official 2025/2026 editions; no annual
+tariff figure changed. Provenance and conditions-/
+def wealthZurichRequested (g : CanonGlobal) : Bool :=
+  match g.raw.getObjVal? "canton" with
+  | .error _ => true
+  | .ok _ => (g.raw.getObjValAs? String "canton").toOption == some "ZH"
+
 def wealthCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then
     [charge .wealth "Kapitalsteuer Zürich (Staat)" g.company.equity id (fun e => kapitalsteuer e 98) (level := .state) (statute := "StG ZH § 82 (1) (0,75 ‰); Steuerfuss Kanton 98 % (2025)"),    charge .wealth "Kapitalsteuer Stadt Zürich (Gemeinde)" g.company.equity id (fun e => kapitalsteuer e 119) (level := .local) (statute := "StG ZH § 82 (1) (0,75 ‰); Steuerfuss Stadt Zürich 119 % (2025)")]
@@ -58,11 +68,18 @@ def wealthCharges (g : CanonGlobal) : List Charge :=
   else if ChGlobal.RegionalWealth.szEnabled g then ChGlobal.RegionalWealth.szCharges g
   else if ChGlobal.RegionalWealth.vdOrdinaryEnabled g then ChGlobal.RegionalWealth.vdOrdinaryCharges g
   else if ChGlobal.RegionalWealth.enabled g then ChGlobal.RegionalWealth.charges g
-  else if g.assets.isEmpty then [] else
+  else if g.assets.isEmpty || !wealthZurichRequested g then [] else
     let m := if g.year == 2025 then wealthMarried25 g else g.household.married
     [charge .wealth "Vermögenssteuer Zürich (Staat)" ((vermTarif m).netWealth g.assets) (fun _ => if g.year == 2025 then vermBase25 m g.assets else (vermTarif m).base g.assets) (fun _ => if g.year == 2025 then vermSteuer25 m 98 g.assets else vermSteuer m 98 g.assets)
        (event := "31 December 2025") (level := .state) (statute := "StG ZH § 47 (1)/(2); Steuerfuss Kanton 98 % (2025)"),    charge .wealth "Vermögenssteuer Stadt Zürich (Gemeinde)" ((vermTarif m).netWealth g.assets) (fun _ => if g.year == 2025 then vermBase25 m g.assets else (vermTarif m).base g.assets) (fun _ => if g.year == 2025 then vermSteuer25 m 119 g.assets else vermSteuer m 119 g.assets)
        (event := "31 December 2025") (level := .local) (statute := "StG ZH § 47 (1)/(2); Steuerfuss Stadt Zürich 119 % (2025)")]
+
+def wealthUncomputedNotes (g : CanonGlobal) (computed : List Charge) : List String :=
+  if (g.year != 2025 && g.year != 2026) || g.entity == .company ||
+      g.assets.isEmpty || wealthZurichRequested g || !computed.isEmpty then [] else
+    let stated := (g.raw.getObjValAs? String "canton").toOption.getD ""
+    let cc := if stated.isEmpty then "invalid canton" else stated
+    [s!"4200 {cc}: no supported household wealth assessment for municipality {strField g.raw "municipality"} and the supplied valuation, input-basis and cap facts in {g.year}; no wealth amount computed."]
 
 /-- ESchG § 11, § 21 (1), § 23 (1): (Freibetrag, Faktor); `none` = exempt. Other relatives are taken as "übrige". -/
 def eschgClass (r : Relation) : Option (Int × Int) :=
@@ -800,7 +817,11 @@ def tiEstateCharges (g : CanonGlobal) : List Charge :=
 /- Glarus StG VI C/1/1 arts.120,126,127,130-131, versions2516 (2025)
 and2668 (2026), plus adopted Landsgemeinde resolutions2024/3 and2025/3.
 Parent allowance50000, other ordinary recipients10000; rates2.5/4/5/7/10%.
-Sibling kind must be explicitly stated. Where gross/net threshold readings
+Art126(2)(3): "10 000 Franken für jeden übrigen Empfänger".
+Sibling kind is required for a positive base. An entire ordinary acquisition
+with value equal to statutoryValue and zero base is zero under both rates.
+No partial/special assessed slice of a larger acquisition is inferred.
+Where gross/net threshold readings
 differ the input stays outside this assessment. Annual estate supplement5%
 independently published for both years; restructuring/business relief excluded.
 https://gesetze.gl.ch/api/de/texts_of_law/VI%20C%2F1%2F1/versions/2668
@@ -842,7 +863,8 @@ def statedGlEstate (g : CanonGlobal) : Bool :=
   statedEstateCanton25 g "GL" && g.transfers.all (fun t =>
     glEstateExempt t ||
       ((t.relation == .parent || t.relation == .nieceNephew || t.relation == .unrelated ||
-         (t.relation == .sibling && (glSiblingKind g == "full" || glSiblingKind g == "half"))) &&
+         (t.relation == .sibling && (glSiblingKind g == "full" || glSiblingKind g == "half" ||
+           (t.value >= 0 && t.value == t.statutoryValue && glEstateBase t == 0)))) &&
        glEstateUplift t.statutoryValue == glEstateUplift (glEstateBase t)))
 
 def glEstateCharges (g : CanonGlobal) : List Charge :=
@@ -972,6 +994,7 @@ def notes : List String := ["CH 4200/4300: Kanton and Stadt Zürich (no federal 
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  wealthUncomputedNotes g (wealthCharges g) ++
   eschgUncomputedNotes g ++
   ChGlobal.RegionalWealth.bsAssessedNotes g ++
   -- (2026-11-26): audit CODE3 rows 3 to 5: the cantonal rules of 2025 also on the 2026 key, flagged here
