@@ -1,5 +1,6 @@
 import TaxKernel.Global2
 import MgGlobal.Model
+import MgGlobal.Y2026.Income
 
 /-!
 # MG: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
@@ -125,7 +126,7 @@ def plan : YearPlan :=
     absent := [],
     notes := ["MG 2026: kernel 2.10.0 dated model; family statuses in MgGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => shareGainsNotes26 g ++ MgGlobal.K4Records12.notes26 g ++ [] ++ droppedNotes args g ++ ([]) }
+    unsupported := fun args g => ordinaryComparisonNotes26 g ++ shareGainsNotes26 g ++ MgGlobal.K4Records12.notes26 g ++ [] ++ droppedNotes args g ++ ([]) }
 
 def model : GlobalModel := MgGlobal.model.forYear plan
 

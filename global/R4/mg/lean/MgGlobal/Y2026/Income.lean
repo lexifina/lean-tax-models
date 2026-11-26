@@ -96,4 +96,13 @@ def ordinaryCharges26 (args : List String) (g : CanonGlobal) : List Charge :=
       ordinaryCharge26 scopedArgs (selfFacts.getD i .null)
         (pos a.selfEmployment) false s!"adult {i + 1}")
 
+def ordinaryComparisonNotes26 (g : CanonGlobal) : List String :=
+  let facts := ordinaryObj g.raw "mgOrdinaryIncome"
+  let active := ordinaryString (ordinaryObj facts "rent") "regime" != ""
+    || g.household.adults.zipIdx.any (fun (_,i) =>
+      ordinaryString ((arrField facts "selfEmployment").getD i .null) "regime" != "")
+  if active then
+    ["Comparison qualification: read DGI CDI-LFI2025 also has general IR20% and IS5% with rounding/minima. The captured2025 adapter ignores declared ordinary regime/base facts and applies20% to gross amounts. Cross-key deltas require an independently corrected2025 legal reference. LFI2026 introduces selectedfirst-exercise3%, whose comparison also requires matching eligibility/base facts. RegionalISminimum instruments remain unread; declared certified minima are input facts."]
+  else []
+
 end MgGlobal.Y2026

@@ -31,10 +31,10 @@ structure Person where
   tax : Int
   deriving Repr
 
-def person (wage se rent : Int) (age : Nat) : Person :=
+def person (wage se rent : Int) (age : Nat) (pensionPaid : Int := 0) : Person :=
   let gross := pos wage + pos se + pos rent
   let ded := if age > 65 then art13DeductionOver65 else art13Deduction
-  let base := pos (gross - ded)
+  let base := pos (gross - ded - pos pensionPaid)
   { base, tax := divR .halfUp (tabla2025.ticks (base * 100)) (BP * 100) }
 
 
@@ -58,26 +58,45 @@ Wages mean ordinary salary paid evenly over twelve months; extra-month salary is
 represented. Pension income and self-employment are outside this employee base.
 2026: art. 2 requires a separately published board ceiling; that announcement is unread,
 so no 2025 ceiling or contribution amount is carried into the 2026 key here.
-Employee income-tax deductibility remains unread; this addition does not alter PIT.
+LISR art. 10(h), official SAR consolidated text through SAR-07-2025 (2025-02-05):
+"Las aportaciones hechas a las correspondientes instituciones para la obtención de
+estos tres (3) últimos beneficios, también serán deducibles de la renta bruta gravable
+del contribuyente" (jubilaciones, pensiones y montepíos).
+https://www.sar.gob.hn/download/texto-consolidado-decreto-ley-numero-25-ley-del-impuesto-sobre-la-renta/
+SHA256 168f06c14e9cbeb4c7c27149667b56f28a76cc1eb11cc65986e081478180db2d.
+The declared covered employee's IVM contribution is a pension payment and is deducted
+from gross income in 2025. EM is excluded; RAP savings deductibility is not established
+by the cited pension provision and is not deducted. In 2026 no amount is calculated
+without that year's published ceiling. Resident individual scope is unchanged.
 National Honduras; no sub-national contribution rate.
 -/
-def employeeContribution2025 (ihss rap : Bool) (annualWage : Int) : Int :=
+def employeeContributionAt2025 (ihssRate : Int) (ihss rap : Bool) (annualWage : Int) : Int :=
   let monthCents := pos annualWage * 100 / 12
   let ceilingCents := 1190313
-  let ihssCents := if ihss then divR .halfUp ((250 + 250) * min monthCents ceilingCents * 12) BP else 0
+  let ihssCents := if ihss then divR .halfUp (ihssRate * min monthCents ceilingCents * 12) BP else 0
   let rapCents := if rap then divR .halfUp (150 * pos (monthCents - ceilingCents) * 12) BP else 0
   divR .halfUp (ihssCents + rapCents) 100
+
+def employeeContribution2025 (ihss rap : Bool) (annualWage : Int) : Int :=
+  employeeContributionAt2025 (250 + 250) ihss rap annualWage
+
+def employeePension2025 (ihss : Bool) (annualWage : Int) : Int :=
+  employeeContributionAt2025 250 ihss false annualWage
 
 def out (c : Canon) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
-  let ps := (c.adults.zip (sh c.rentalIncome)).map fun (a, r) => person a.wages a.selfEmployment r a.age
+  let pensionPaid := (c.adults.zip (List.range n)).map fun (a, i) =>
+    if c.year = 2025 then employeePension2025
+      ((c.bool? (if i = 0 then "hnIHSSMember1" else "hnIHSSMember2")).getD false) a.wages else 0
+  let ps := ((c.adults.zip (sh c.rentalIncome)).zip pensionPaid).map fun ((a, r), p) =>
+    person a.wages a.selfEmployment r a.age p
   let contributions := if c.year = 2025 then sumInts ((c.adults.zip (List.range n)).map fun (a, i) =>
     employeeContribution2025
       ((c.bool? (if i = 0 then "hnIHSSMember1" else "hnIHSSMember2")).getD false)
       ((c.bool? (if i = 0 then "hnRAPMember1" else "hnRAPMember2")).getD false) a.wages) else 0
   let unsup :=
-    ["employee contributions: 2025 covered-worker amounts require hnIHSSMember1/2 and hnRAPMember1/2; 2026 board ceilings and current rates unread; employee PIT deductibility unread",
+    ["employee contributions: 2025 covered-worker amounts require hnIHSSMember1/2 and hnRAPMember1/2; 2026 board ceilings and current rates unread; IVM pension deduction included for covered workers in 2025; RAP savings PIT deductibility unread",
      "the 13th and 14th month salaries are taxed with the rest of the wage (their exemptions, Codigo del Trabajo / LISR art. 10, not modelled)"] ++
     (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then ["interest, dividends and capital gains: final withholding regimes (10 %) not read; ignored"] else []) ++
     (if c.rentalIncome != 0 then ["rent: taxed in the global base; the cedular tax on residential rent (Codigo 106) not modelled"] else []) ++
@@ -85,7 +104,7 @@ def out (c : Canon) : Out :=
     (if c.adults.any (·.pension != 0) then ["pensions: not modelled"] else [])
   Out.make c "HN" "HNL" (sumInts (ps.map (·.tax)))
     (employeeSocial := contributions)
-    (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base))), Out.d "ihssRapEmployee" contributions])
+    (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base))), Out.d "ihssRapEmployee" contributions, Out.d "ivmPensionDeduction" (sumInts pensionPaid)])
     (unsupported := unsup)
 
 def country : Country :=

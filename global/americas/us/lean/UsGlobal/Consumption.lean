@@ -16,9 +16,10 @@ Rates (effective July 1, 2025)" (archived 2025-07-03) and CDTFA "Tax Rates - Spe
   (LUST); § 5701 (b) (1) cigarettes "$50.33 per thousand"; § 5001 (a) (1) "$13.50 on each proof gallon" (a proof gallon
   is half a gallon of pure alcohol); § 5041 (b) (1) still wine up to 16 % "$1.07 per wine gallon"; § 5051 (a) (1) beer
   "$18 on any barrels … to which clause (i) does not apply" ($16 on a brewer's first 6 million barrels: flagged).
-* **California** (CDTFA): motor vehicle fuel $0.596 per gallon from July 1, 2024, diesel $0.454 (the July 1, 2025
-  adjustment is after the capture: the first half of 2025, flagged); cigarettes "$0.1435/cigarette ($2.87/pack of
-  20s)"; beer and wine $0.20, distilled spirits (100 proof or less) $3.30 per wine gallon.
+* **California** (CDTFA "Sales Tax Rates for Fuels"): gasoline $0.596/gallon for 07/2024-06/2025 and
+  $0.612/gallon for 07/2025-06/2026; diesel $0.454 and $0.466. The model selects the excise rate by the event date;
+  the rate-table periods implement R&TC §§ 7360(d), 60050(c). Cigarettes remain $0.1435/stick ($2.87/pack of 20s);
+  beer and wine $0.20, distilled spirits (100 proof or less) $3.30 per wine gallon.
 * One US gallon = 3.785411784 litres; a barrel = 31 gallons.
 
 **Customs (kernel 2.8.0 `TariffRule`)**: HTSUS column 1 General rates of the representative goods (USITC 2025 Basic Edition, the same in Revision 32), specific duties per litre / kg / barrel (158.987 l), the Special column's Free treatment for USMCA, CAFTA-DR and the bilateral FTAs. The 2025 Chapter 99 duties (IEEPA, reciprocal, s. 232) depend on the entry date: every foreign-origin line carries a incomplete line.
@@ -58,6 +59,18 @@ def california : List ExLine :=
    { good := .spirits, name := "California alcoholic beverage tax (spirits)", num := 3300000000, den := galL, statute := "CDTFA: $3.30 per wine gallon (100 proof or less)" },
    { good := .wine, name := "California alcoholic beverage tax (wine)", num := 200000000, den := galL, statute := "CDTFA: $0.20 per wine gallon" },
    { good := .beer, name := "California alcoholic beverage tax (beer)", num := 200000000, den := galL, statute := "CDTFA: $0.20 per wine gallon" }]
+
+def californiaOther : List ExLine := california.filter fun l => l.good != .petrol && l.good != .diesel
+
+/-- California per-gallon motor-fuel excises; CDTFA's dated table sets each window. -/
+def caFuel (petrol diesel : Int) (period : String) : List ExLine :=
+  [{ good := .petrol, name := "California motor vehicle fuel tax", num := petrol, den := galL,
+     statute := s!"Cal. R&TC § 7360(d); CDTFA Sales Tax Rates for Fuels: {period}" },
+   { good := .diesel, name := "California diesel fuel tax", num := diesel, den := galL,
+     statute := s!"Cal. R&TC § 60050(c); CDTFA Sales Tax Rates for Fuels: {period}" }]
+
+def caFuel2024_25 : List ExLine := caFuel 596000000 454000000 "07/2024-06/2025, gasoline $0.596 and diesel $0.454 per gallon"
+def caFuel2025_26 : List ExLine := caFuel 612000000 466000000 "07/2025-06/2026, gasoline $0.612 and diesel $0.466 per gallon"
 
 /-- Ordinary still wine: 26 U.S.C. 5041(a), (b)(1)-(3).
 The exact boundaries are not more than 16%, over 16% through 21%, over 21% through 24%.
@@ -99,13 +112,17 @@ def federalTobaccoClasses : List ExciseRule :=
      perUnitNum := 4026, perUnitDen := 10000, minUnitPrice := 4026, priceDen := 5275,
      statute := "26 U.S.C. § 5701(a)(2): cigars over 3 pounds per thousand, 52.75% of sale price, capped at $0.4026 per cigar" }]
 
-def exciseF : Family :=
+def exciseWith (ca : List ExLine) : Family :=
   { name := "5121 federal and California excises", covers := [.excise],
     run := fun _ g _ => exciseCharges (federal.filter (fun e => e.good != .wine)) g.consumption
       ++ exciseRuleCharges federalWine g
       ++ exciseRuleCharges federalTobaccoClasses g true
-      ++ (exciseCharges california g.consumption).map fun c => { c with level := .state } }
+      ++ (exciseCharges ca g.consumption).map fun c => { c with level := .state } }
 
+def exciseF : Family :=
+  Family.dated "5121 federal and California excises" [.excise]
+    (versions [("2025-01-01", exciseWith (caFuel2024_25 ++ californiaOther)),
+               ("2025-07-01", exciseWith (caFuel2025_26 ++ californiaOther))])
 
 /-! ## 5123 customs import duties (kernel 2.8.0 `TariffRule`;-11-21) -/
 
@@ -163,13 +180,16 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := (when (g.consumption.any fun s => s.good == .petrol || s.good == .diesel) "California fuel: the July 1, 2025 adjustment is not in the capture (2024-25 rate used); the sales tax on fuel (partial exemption R&TC 6357.7, diesel rate) is taken at the general rate" ++ when (g.consumption.any fun s => s.good == .tobaccoOther) "federal and California tax on other tobacco products not modelled" ++ when (g.consumption.any (·.good == .beer)) "federal beer: $18 per barrel taken; the first 6 million barrels of each brewer pay $16 (5051 (a) (1) (A) (i))" ++ when (!g.consumption.isEmpty) "sales tax categories (food, medicines, utilities, services exempt or outside) from the structure of the tax, not from R&TC 6353-6369 read; hotels' transient occupancy tax (city) not modelled" ++ when (g.entity == .company) "a company's sales and use tax on its retail sales is modelled as the basket rule on its supplies") ++ customsUnknown g
+def unsupported (_ : List String) (g : CanonGlobal) : List String := (when (g.consumption.any fun s => s.good == .petrol || s.good == .diesel) "California fuel excise uses CDTFA rates by event date; the sales tax on fuel (partial exemption R&TC 6357.7, diesel rate) is taken at the general rate" ++ when (g.consumption.any fun s => s.good == .tobaccoOther) "federal and California tax on other tobacco products not modelled" ++ when (g.consumption.any (·.good == .beer)) "federal beer: $18 per barrel taken; the first 6 million barrels of each brewer pay $16 (5051 (a) (1) (A) (i))" ++ when (!g.consumption.isEmpty) "sales tax categories (food, medicines, utilities, services exempt or outside) from the structure of the tax, not from R&TC 6353-6369 read; hotels' transient occupancy tax (city) not modelled" ++ when (g.entity == .company) "a company's sales and use tax on its retail sales is modelled as the basket rule on its supplies") ++ customsUnknown g
 
 #guard vat.embedded { good := .clothing, amount := 10975 } == 975
 #guard vat.embedded { good := .food, amount := 10975 } == 0
 -- 100 gallons of gasoline: federal 18.40 dollars, California 59.60
 #guard (federal.head!).duty { good := .petrol, amount := 500, quantity := 378541 } == 18
-#guard (california.head!).duty { good := .petrol, amount := 500, quantity := 378541 } == 59
+#guard (caFuel2024_25.head!).duty { good := .petrol, amount := 500, quantity := 378541 } == 59
+#guard (caFuel2025_26.head!).duty { good := .petrol, amount := 500, quantity := 378541 } == 61
+#guard (caFuel2024_25[1]!).duty { good := .diesel, amount := 500, quantity := 378541 } == 45
+#guard (caFuel2025_26[1]!).duty { good := .diesel, amount := 500, quantity := 378541 } == 46
 -- 1,000 cigarettes: federal 50.33, California 143.50
 #guard (federal.find? (·.good == .cigarettes)).get!.duty { good := .cigarettes, amount := 900, quantity := 1000000 } == 50
 #guard (california.find? (·.good == .cigarettes)).get!.duty { good := .cigarettes, amount := 900, quantity := 1000000 } == 143
