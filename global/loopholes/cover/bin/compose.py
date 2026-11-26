@@ -116,7 +116,8 @@ class Reg:
 
 
 REG = None          # the registry of the current compose_all call
-PASS_OFF = set()    # COVER_PASS_OFF: pass-through groups switched off (compat checks only; "all" = composer 2.1)
+PASS_OFF = {x13.strip() for x13 in os.environ.get("COVER_PASS_OFF", "").split(",") if x13.strip()}
+# ^: read at import too (was set() until main ran).  COVER_PASS_OFF: pass-through groups switched off (compat checks only; "all" = composer 2.1)
 
 
 def off(group):
@@ -290,6 +291,15 @@ def data():
                                 r.pop(k, None)
                             else:
                                 r[k] = v
+    if off("eng13e"):      #: exit rows tabled (xrules exitOnMove, company_exit.json)
+        xe13 = d["x"].get("exitOnMove") or {}
+        for k13 in [k for k, r in xe13.items() if isinstance(r, dict) and r.get("addedBy") == "eng13"]:
+            xe13.pop(k13)
+        cx13 = (d.get("cx") or {}).get("rules") or {}
+        for k13 in list(cx13):
+            cx13[k13] = [r for r in cx13[k13] if not (isinstance(r, dict) and r.get("addedBy") == "eng13")]
+            if not cx13[k13]:
+                cx13.pop(k13)
     if off("eng10t"):      #: treaty rows and kinds loaded from the collectors' xt6+ records (load_treaty10.py)
         tw10 = d["twht"].get("rows") or {}
         for k10, r10 in list(tw10.items()):
@@ -750,7 +760,7 @@ def directive_cap(src, res, kind, to_company, stake_bp, date):
     return None, None
 
 
-def twht_cap(D, src, res, kind, to_company, stake_bp, recip, in_wht):
+def twht_cap(D, src, res, kind, to_company, stake_bp, recip, in_wht, held=None):
     """patch 1/1b: the cap of data/treaty_wht.json for the ordered pair or the reverse pair (reciprocal
     reading), a row from an authority's consolidated table before one from an unconsolidated treaty text; or the
     business-profits default for services; (None, None) when the table says nothing"""
@@ -780,7 +790,18 @@ def twht_cap(D, src, res, kind, to_company, stake_bp, recip, in_wht):
     if isinstance(cap, dict):
         c = cap.get("portfolio")
         if to_company:
-            for st, bp in cap.get("tiers") or []:
+            for t13 in cap.get("tiers") or []:
+                st, bp = t13[0], t13[1]
+                cd13 = t13[2] if len(t13) > 2 and isinstance(t13[2], dict) else None
+                if cd13 and not off("eng13c"):
+                    # (eng13c): a tier with a holding period or a strictly-above test; a holding period
+                    # that the payment does not state is taken as met
+                    if cd13.get("strictlyAbove") and stake_bp <= int(st):
+                        continue
+                    if cd13.get("minHeldDays") and held is not None and int(held) < int(cd13["minHeldDays"]):
+                        continue
+                elif cd13 and cd13.get("eng13new"):
+                    continue
                 if stake_bp >= int(st) and (c is None or int(bp) < c):
                     c = int(bp)
             if (recip or {}).get("treatyConditionsMet") is True and not off("eng3t"):
@@ -828,7 +849,8 @@ def _eng5_fee_cap(D, src, res, kind, to_company, date, recip, facts):
     return int(r["rateBp"]), f"{r['provision']} ({r['source']['url']})"
 
 
-def treaty_cap(D, src, res, kind, to_company, stake_bp, date, recip=None, directives=True, fee_facts=None):
+def treaty_cap(D, src, res, kind, to_company, stake_bp, date, recip=None, directives=True, fee_facts=None,
+               held=None):
     """the treaty (or EU directive) cap in bp on source tax, None when none applies
     (patch 4: directives=False leaves the EU directives and the EU-CH agreement out)"""
     c, why = directive_cap(src, res, kind, to_company, stake_bp, date) if directives else (None, None)
@@ -843,7 +865,7 @@ def treaty_cap(D, src, res, kind, to_company, stake_bp, date, recip=None, direct
         tk = None if t is None else (t.get(kind) if t.get(kind) is not None else
                                      (t.get("other") if kind in ("services", "other") else None))
         if tk is None:
-            c2, w2 = twht_cap(D, src, res, kind, to_company, stake_bp, recip, t is not None)
+            c2, w2 = twht_cap(D, src, res, kind, to_company, stake_bp, recip, t is not None, held=held)
             if c2 is not None or w2:
                 return c2, w2
     if t is None:
@@ -2833,6 +2855,7 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
         amt = amt_p
         fr0 = {"i": i, "kind": kind, "amount": amt, "src": pcc, "res": rc, "pk": pk, "toCompany": to_company,
                "stakeBp": stake, "from": f.get("from"), "to": f.get("to"), "recip": recip,
+               **({"heldDays": held_days(f)} if held_days(f) is not None and not off("eng13c") else {}),
                **({"feeFacts": {k: f[k] for k in ("treatyServiceScopeConfirmed", "treatyServiceCategory",
                                                   "serviceArmLengthConfirmed", "serviceConnectedToSourcePE",
                                                   "treatyServiceVotingStakeBp", "sourceContractRegistrationConfirmed") if k in f}}
@@ -3847,8 +3870,12 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
         # patch 5: the company moves its tax residence: the state left taxes the latent gain (company_exit.json)
         rs = ((D.get("cx") or {}).get("rules") or {})
         xr = next((r for key in ([n.cc] + (["EU"] if n.cc in EU else [])) for r in (rs.get(key) or [])
-                   if in_window(r, f"{Y}-12-31")), None)
-        if xr:
+                   if in_window(r, f"{Y}-12-31") and not (r.get("charge") == "none" and off("eng13x"))), None)
+        if xr and xr.get("charge") == "none":
+            # (eng13x): the row says the state left has no charge on a company's change of residence
+            n.notes.append(f"change of residence to {mg.get('to', '?')}: no exit charge in {n.cc} "
+                           f"({xr['statute'][:100]})")
+        elif xr:
             co["profit"] = int(co.get("profit", 0)) + int(mg["latentGain"])
             n.notes.append(f"change of residence to {mg.get('to', '?')}: latent gain {int(mg['latentGain'])} taxed "
                            f"as a disposal at market value ({xr['statute'][:100]})")
@@ -4157,7 +4184,8 @@ class Plan:
                     w, why = 0, f"foreign-source payment ({sr['statute'][:80]})"
                 if self.treaties and w:
                     cap, cw = treaty_cap(D, p["src"], p["res"], p["pk"], p["toCompany"], p["stakeBp"], self.date,
-                                         p.get("recip"), directives=self.sc.get("directives") is not False, fee_facts=p.get("feeFacts"))
+                                         p.get("recip"), directives=self.sc.get("directives") is not False, fee_facts=p.get("feeFacts"),
+                                         held=p.get("heldDays"))
                     if cap is not None and w > p["amount"] * cap // 10000:
                         adj = p["amount"] * cap // 10000 - w
                         self.wcharges.setdefault(n.id, []).append(
@@ -4180,7 +4208,8 @@ class Plan:
             w = fr["amount"] * rate // 10000 if rate is not None else 0
             if self.treaties and w:
                 cap, cw = treaty_cap(D, fr["src"], fr["res"], fr["pk"], fr["toCompany"], fr["stakeBp"], self.date,
-                                     fr.get("recip"), directives=self.sc.get("directives") is not False, fee_facts=fr.get("feeFacts"))
+                                     fr.get("recip"), directives=self.sc.get("directives") is not False, fee_facts=fr.get("feeFacts"),
+                                     held=fr.get("heldDays"))
                 if cap is not None and w > fr["amount"] * cap // 10000:
                     w, why = fr["amount"] * cap // 10000, f"{why}; capped by {cw}"
             bypair[fr["i"]] = (w, why)
