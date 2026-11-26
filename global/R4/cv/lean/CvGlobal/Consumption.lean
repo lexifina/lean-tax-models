@@ -31,4 +31,36 @@ def consumptionNotes (g : CanonGlobal) : List String :=
   if g.consumption.isEmpty then [] else
   ["exempt supplies (the guide lists none) not applied: rent, health, education and financial services are charged at 15 % here (overstates where exempt in the Código)", "excises not modelled: the 2025 State Budget law and the 2020-2021 tax laws are held; IVA and IRPC rates were not located in the extraction"]
 
+/-- CaboVerdeLaw45/X/2024 arts81(1),(2),105, OfficialGazette125Supplement30December2024: certifiedlocalproduction beer20CVE/L,wine30CVE/L,spirits100CVE/L, exemptICEadvalorem, effective1January2025. Domesticoriginpositivefact, notresaleofimports. https://www.mf.gov.cv/web/dnre/legislacao -/
+def localAlcoholDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
+  if g.year != 2025 || x.imported || x.sub != "cvLocalProduction2025" ||
+     s.amount < 0 || s.quantity <= 0 then none else
+  let rate : Int := match s.good with
+    | .beer => 20
+    | .wine => 30
+    | .spirits => 100
+    | _ => 0
+  if rate == 0 then none else some (divR .down (s.quantity * rate) 1000)
+
+def localAlcoholPresent2025 (g : CanonGlobal) : Bool :=
+  (consumptionX g).any (fun (s,x) => (localAlcoholDuty2025 g s x).isSome)
+
+def localAlcoholFamily2025 : Family :=
+  { name := "5121 ICE local production", covers := [.excise], run := fun _ g _ =>
+    (consumptionX g).filterMap fun (s,x) =>
+      (localAlcoholDuty2025 g s x).map fun due =>
+        charge .excise "ICE local production" s.quantity id (fun _ => due)
+          (event := "taxable local production") (bearer := .consumer)
+          (statute := "CaboVerdeLaw45/X/2024 arts81(1),(2),105, OfficialGazette125Supplement30December2024: certifiedlocalproduction beer20CVE/L,wine30CVE/L,spirits100CVE/L, exemptICEadvalorem, effective1January2025. Domesticoriginpositivefact, notresaleofimports. https://www.mf.gov.cv/web/dnre/legislacao") }
+
+/-- The qualified consumption interface retains the existing model for all other inputs. -/
+def withLocalAlcohol2025 (m : GlobalModel) : GlobalModel :=
+  { m with
+    families := m.families ++ [localAlcoholFamily2025]
+    unsupported := fun args g =>
+      let previous := m.unsupported args g
+      if (consumptionX g).all (fun (s,x) => (localAlcoholDuty2025 g s x).isSome) then
+        previous.filter (fun n => !n.startsWith "excises not modelled:")
+      else previous }
+
 end CvGlobal
