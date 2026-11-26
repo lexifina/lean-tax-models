@@ -22,7 +22,9 @@ import MtTax.Params
   gross, final (art. 31D).
 * Part-time work (art. 90A, S.L. 123.39): field `mtPartTime1` / `mtPartTime2` = the part of that adult's wages
   that is registered part-time work; 10 % final up to €10,000, the rest at normal rates; only if the adult has
-  other employment or pension income (or, married, the spouse does: art. 90A(9)).
+  other registered full-time employment or taxable pension income, or (2025/26) qualifying instruction or
+  apprenticeship, personally or through a cohabiting spouse (art. 90A(9)). Declaring all own part-time
+  income on the ordinary return under art. 90A(2) restores the ordinary computation.
 * Credits: personal retirement scheme 25 % of contributions, max €750 per person (S.L. 123.163 r. 8),
   `pensionContributions` split equally between spouses.
 * Class One (employees) and Class Two (self-occupied) contributions: weekly, SSA Tenth Schedule; Children's
@@ -374,6 +376,18 @@ def partTime (pt wages pension : Int) (spouseQualifies : Bool) : Int × Int :=
     (q, q * partTimeBp / 100)
   else (0, 0)
 
+def partTimeFacts (c : Canon) (index : Nat) : Lean.Json :=
+  if c.year == 2025 || c.year == 2026 then ((arrField c.raw "adults")[index]?).getD .null else .null
+
+def partTimeEducation (facts : Lean.Json) : Bool :=
+  let status := ((facts.getObjVal? "mtPartTimeStudy").bind Lean.Json.getStr?).toOption
+  status == some "fullTimeInstruction" || status == some "qualifyingApprenticeship"
+
+def reportedPartTime (pt : Int) (adult : Adult) (facts : Lean.Json) (spouseQualifies : Bool) : Int × Int :=
+  if boolField facts "mtPartTimeOrdinaryReturn" then (0, 0)
+  else partTime pt adult.wages adult.pension (partTimeEducation facts ||
+    (spouseQualifies && !boolField facts "mtPartTimeFamilyPayer"))
+
 /-- Personal retirement scheme credit (euros) for one person's contributions. -/
 def prsCredit (contrib : Int) : Int := min prsCap (pos contrib * prsRateBp / 10000)
 
@@ -449,10 +463,12 @@ def beforePensionRebate (c : Canon) (o : Options) : Result :=
     else prsCredit amount * 100
   match c.adults with
   | [a, b] =>
-    let aq : Bool := decide (a.wages - clamp 0 a.wages o.partTime1 > 0) || decide (a.pension > 0)
-    let bq : Bool := decide (b.wages - clamp 0 b.wages o.partTime2 > 0) || decide (b.pension > 0)
-    let (q1, t1) := partTime o.partTime1 a.wages a.pension (c.married && bq)
-    let (q2, t2) := partTime o.partTime2 b.wages b.pension (c.married && aq)
+    let facts1 := partTimeFacts c 0
+    let facts2 := partTimeFacts c 1
+    let aq := a.wages - clamp 0 a.wages o.partTime1 > 0 || a.pension > 0 || partTimeEducation facts1
+    let bq := b.wages - clamp 0 b.wages o.partTime2 > 0 || b.pension > 0 || partTimeEducation facts2
+    let (q1, t1) := reportedPartTime o.partTime1 a facts1 (c.married && bq)
+    let (q2, t2) := reportedPartTime o.partTime2 b facts2 (c.married && aq)
     let e1 := earn c.year a q1
     let e2 := earn c.year b q2
     let pc1 := credit a (half1 c.pensionContributions)
@@ -488,7 +504,7 @@ def beforePensionRebate (c : Canon) (o : Options) : Result :=
         prsUsed := min (pos x1) pc1 + min (pos x2) pc2, divTaxable := dt, assessedDivCredit := some dc,
         employmentDeduction := relief1 + relief2 }
   | a :: _ =>
-    let (q1, t1) := partTime o.partTime1 a.wages a.pension false
+    let (q1, t1) := reportedPartTime o.partTime1 a (partTimeFacts c 0) false
     let tb : Table := if kids > 0 then (if o.loneParent then .married else .parent) else .single
     let relief := employmentDeduction c o 0 a tb q1
     let ciX := earn c.year a q1 + oth.declared - relief
@@ -571,6 +587,26 @@ def allowanceAssessment? (household : Canon) : Option (Int × Int) := do
   let employment ← amount "employmentIncomeCents"
   return (Int.ofNat means, Int.ofNat employment)
 
+def familyEventGrant? (household : Canon) (child : Lean.Json) : Option (Nat × Nat × Int) := do
+  let year := household.year
+  guard (year == 2025 || year == 2026)
+  let event ← (child.getObjVal? "mtPublicRegistryEvent").toOption
+  let number := fun (record : Lean.Json) name => ((record.getObjVal? name).bind Lean.Json.getNat?).toOption
+  let text := fun (record : Lean.Json) name => ((record.getObjVal? name).bind Lean.Json.getStr?).toOption
+  let kind ← text event "kind"
+  guard (kind == "adoption" || (kind == "birth" && number child "age" == some 0))
+  guard (number event "eventYear" == some year && number event "registrationYear" == some year &&
+    number event "claimYear" == some year)
+  let claimant ← number event "claimantParent"
+  let order ← number event "registeredOrderForParent"
+  guard (claimant > 0 && order > 0)
+  let parent ← (arrField household.raw "adults")[claimant - 1]?
+  let residence ← number parent "mtContinuousResidenceYearsBeforeClaim"
+  let status ← text parent "mtClaimantStatus"
+  guard (residence ≥ 10 && (status == "malteseCitizen" || status == "euCitizen" || status == "spouseOfMalteseCitizen"))
+  let amount : Int := (if year == 2025 then 500 else 1000) + (if order == 1 then 0 else if order == 2 then 500 else 1000)
+  return (claimant, order, amount)
+
 def outWith (args : List String) (c : Canon) : Out :=
   let o := if args.contains "--euromod" then euromodOptions c else options c
   let r := compute c o
@@ -595,10 +631,12 @@ def outWith (args : List String) (c : Canon) : Out :=
   let isMarriedCouple := c.married && c.isCouple
   let tJoint := incomeTax c { o with separate := false }
   let tSep := incomeTax c { o with separate := true }
+  let children := (arrField c.raw "children").toList
+  let eventGrant := sumInts ((children.filterMap (familyEventGrant? c)).eraseDups.map (·.2.2))
   let couple : List (String × Lean.Json) :=
     if isMarriedCouple then [Out.d "taxJointComputation" tJoint, Out.d "taxSeparateComputation" tSep,
       Out.d "separateSaves" (tJoint - tSep)] else []
-  Out.make c "MT" "EUR" (toEuro r.incomeTaxCents) (employeeSocial := c1 + c2) (benefits := ca)
+  Out.make c "MT" "EUR" (toEuro r.incomeTaxCents) (employeeSocial := c1 + c2) (benefits := ca + eventGrant)
     (detail := [Out.d "taxableIncome" (sumInts r.chargeable),
                 Out.d "taxBeforeCredits" (toEuro r.progressiveCents),
                 Out.dStr "tables" (String.intercalate "; " (r.tables.map Table.name)),
@@ -609,6 +647,7 @@ def outWith (args : List String) (c : Canon) : Out :=
                 Out.d "prsCreditUsed" (toEuro r.prsUsed),
                 Out.d "class1" c1, Out.d "class2" c2, Out.d "childrensAllowance" ca,
                 Out.dBool "separateComputation" (isMarriedCouple && o.separate)] ++ couple ++
+               (if eventGrant > 0 then [Out.d "birthAdoptionGrant" eventGrant] else []) ++
                (if r.pensionRebateUsed > 0 then [Out.d "pensionRebateUsed" (r.pensionRebateUsed / 100)] else []) ++
                (if r.employmentDeduction > 0 then [Out.d "employmentIncomeDeduction" r.employmentDeduction] else []))
     (unsupported := (if c.year < 2022 then ["years before 2022 are computed with the 2022 (YA 2023) parameters: not modelled"] else []) ++
@@ -625,6 +664,11 @@ def outWith (args : List String) (c : Canon) : Out :=
        else "deductions (school/childcare fees, rent expenses), donations, pension exemptions not modelled"),
       "capital gains on listed shares not chargeable (art. 5(6)(b))",
       "company tax on dividends (35 %) is not in incomeTax; declared dividends show the refundable credit"] ++
+      (if (c.year == 2025 || c.year == 2026) && children.any (fun child =>
+         ((child.getObjVal? "mtPublicRegistryEvent").bind Lean.Json.getObj?).toOption.any (fun record => !record.isEmpty)) then
+        ["Cap.318 art.85(9): one national grant per reported registered birth or adoption, separate from the recurring allowance. Only same-year event, registration and claim with the identified parent's registered order, qualifying status and continuous ordinary residence immediately before claim are computed. Unresolved claims, cross-year events and international coordination are not determined."] else []) ++
+      (if (c.year == 2025 || c.year == 2026) && (o.partTime1 > 0 || o.partTime2 > 0) then
+        ["Cap.123 art.90A and S.L.123.39: registered pay assumes qualifying work, hours and payer; other wages and pension stand for registered full-time work and taxable pension. mtPartTimeStudy states full-time instruction or a qualifying apprenticeship. mtPartTimeFamilyPayer identifies the r.3(2) exclusion when relying solely on a spouse. mtPartTimeOrdinaryReturn declares all own part-time income under art.90A(2); liability excludes settlement of earlier withholding. Separate returns, mixed payers and FS4 withholding notices are not determined."] else []) ++
       (if (c.year == 2025 || c.year == 2026) && n16 > 0 then
         [(if basis.isSome then "Basic children's allowance: using the stated household assessment for the whole award year. "
           else "Basic children's allowance is an estimate: current totals stand in for assessed reference-period household means and employment income. ") ++
