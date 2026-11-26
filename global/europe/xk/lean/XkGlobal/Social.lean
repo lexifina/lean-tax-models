@@ -9,7 +9,7 @@ import XkGlobal.Pit
 ## 2200 Kontributet pensionale të punëdhënësit (5 %)
 Source: Gazeta Zyrtare e Republikës së Kosovës; read from lexifina/kosovo-law `ligje/04-l-101/neni-006.md` (commit 4ec6ba550c, in force 30.3.2012).
 * neni 6.2: the employer pays 5 % of gross wages and the employee 5 %; no ceiling
-* health insurance (Ligji 04/L-249 neni 37: 3,5 % employer) applies only from a start act of the Ministry of Health that is not in the repository: not modelled (flagged)
+* health insurance is not modelled: implementation of 04/L-249 was not verified, and 10/L-028 replaces it in 2026 with a separate approval and introductory phase
 * Hand check: wages 12 000 EUR: 600
 -/
 
@@ -47,9 +47,17 @@ def absent : List Absent :=
 
 def notes : List String := ["XK 2200: Kontributet pensionale të punëdhënësit (5 %) (law as enacted, in force 30.3.2012, no amendment of neni 6 in the repository by 2025 (via lexifina/kosovo-law))"]
 
+def healthInsuranceNotes (g : CanonGlobal) : List String :=
+  let hasPayroll := if g.entity == .company then g.company.payroll > 0 else g.household.adults.any (·.wages > 0)
+  if !hasPayroll then []
+  else if g.year == 2026 then
+    ["2200 XK: payroll health insurance not computed; Law 10/L-028 replaced 04/L-249 on 30 May 2026. Collection and applicable rates before and after the transition were not verified (10/L-028 arts. 21–22, 35–37)"]
+  else
+    ["2200 XK: payroll health insurance not computed; AI 07/2016 scheduled collection under Law 04/L-249, but actual commencement and the applicable rate were not verified (art. 37)"]
+
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages) then ["2200 XK: health insurance contribution of 04/L-249 (3,5 % employer) not modelled (start of collection not read)"] else [])
+  healthInsuranceNotes g
   ++ (if g.entity == .company && g.company.payroll > 0 then ["2200: company payroll treated as gross wages subject to the employer pension contribution; retirement-age and full-time minimum-wage adjustments require employee payroll detail"] else [])
 
 #guard gxc0.amount 12000 == 600

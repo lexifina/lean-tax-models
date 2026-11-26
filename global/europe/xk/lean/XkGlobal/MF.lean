@@ -135,6 +135,8 @@ def withMF (m : GlobalModel) : GlobalModel :=
     route := fun g => foldRecords g (m.route g)
     pit := pitWithReceipts m
     unsupported := fun args g => m.unsupported args g ++
+      (if m.year == "2026" then XkGlobal.Social.healthInsuranceNotes g ++
+        XkGlobal.Consumption.companyCreditNotes g ++ XkGlobal.Consumption.exciseBasketNotes g else []) ++
       (if !g.companyOnly && g.incomes.any (fun r => r.kind == .rent && r.amount != 0 && r.person >= g.household.adults.length)
        then ["1100: rent receipt with recipient outside the household not computed"] else []) ++
       (if !g.companyOnly && g.incomes.any (fun r => r.kind == .interest && r.amount != 0 && r.person >= g.household.adults.length)
