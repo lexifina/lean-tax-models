@@ -73,7 +73,7 @@ def vatFamily (v : Vat) (st : String) : Family :=
       (if g.consumption.isEmpty then [] else [v.basketCharge g.consumption st])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then [v.businessCharge g.company st] else [])
       ++ excise26.charges g.consumption
-      ++ exciseRuleCharges fuelRules26 g
+      ++ SeGlobal.FuelClasses.charges fuelRules26 g
       ++ exciseRuleCharges heatingRules26 g }
 
 def families : List Family :=
@@ -83,6 +83,7 @@ def families : List Family :=
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  SeGlobal.FuelClasses.unsupported g ++
   (if g.consumption.any (fun s => s.good == .heatingOil) then
     ["5121 SE2026: heatingOil denotes KN2710markedheatingoil or unmarkedoil yielding less than85volpercent distillate at350C; ordinary fully taxed consumption at3960SEK/m3. Fuel dates select published2026periods; an undated basket uses calendar-day apportionment. Sulphur tax, tax suspension, industrial/agricultural/vessel relief and statutory settlement require further facts."] else [])
   ++ (if g.consumption.any (fun s => s.good == .tobaccoOther || s.good == .electricity || s.good == .gas) then

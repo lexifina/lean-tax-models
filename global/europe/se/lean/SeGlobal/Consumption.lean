@@ -1,5 +1,6 @@
 import SeGlobal.Pit
 import TaxKernel.Global2
+import SeGlobal.FuelClasses
 
 /-!
 # Sweden 2025: mervärdesskatt (5111); excises not read
@@ -90,7 +91,7 @@ def families : List Family :=
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
        ++ excise.charges (g.consumption.filter (fun s => s.good != .cigarettes))
        ++ cigaretteCharges g
-       ++ exciseRuleCharges gxDatedRules g }]
+       ++ SeGlobal.FuelClasses.charges gxDatedRules g }]
 
 def absent : List Absent :=
   []
@@ -99,6 +100,7 @@ def notes : List String := ["SE 5111: ML 2023:200, current text with amendment n
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  SeGlobal.FuelClasses.unsupported g ++
   (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["energy tax, tobacco and alcohol taxes (LSE 1994:1776, LTS 1994:1563, LAS 2022:155) not read"] else [])
   ++ (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent) then ["exemptions (10 kap.) taken from the act's structure, not quoted"] else [])
   ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 SE: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
