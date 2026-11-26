@@ -39,8 +39,8 @@ def begravningsavgift (p : Params) (b : Int) : Int :=
   | none => p.begravning * pos b / BP
 
 /-- Egenavgifter in the steady state, `r·P/(1+r)`, öretal dropped. -/
-def egenavgifter (age : Nat) (profit : Int) : Int :=
-  let r := egenavgiftRate age
+def egenavgifter (age : Nat) (profit : Int) (year : Nat := 2025) : Int :=
+  let r := egenavgiftRate age year
   r * pos profit / (BP + r)
 
 end SETax26

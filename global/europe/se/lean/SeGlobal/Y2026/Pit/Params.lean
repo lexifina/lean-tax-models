@@ -168,8 +168,13 @@ def barnbidragYear (n : Nat) : Int := 12 * (barnbidragMonth * n + flerbarnstilla
 
 /-! ## Egenavgifter (socialavgiftslagen 2000:980, 3 kap.) for self-employment -/
 
-/-- Egenavgifter 2025 "Född 1959 eller senare 28,97 procent", "Född 1938 till 1958 10,21 procent" (Skatteverket,
-*Belopp och procentsatser för inkomståret 2025*). -/
-def egenavgiftRate (age : Nat) : Int := if age ≥ 67 then 1021 else 2897
+/-- Socialavgiftslagen (2000:980) 3 kap. 15 §, Lag (2022:889), effective 2026-01-01:
+"vid ingången av beskattningsåret har fyllt 67 år". The contract records age attained
+in the year, so the 2026 threshold is 68; the 2025 threshold remains 67 (Lag 2022:888).
+Official text:, version SFS 2026:493; source and hashes
+Rates remain 28,97 % and 10,21 %.
+Generated correction: with self_employment_age_patch.json. -/
+def egenavgiftRate (age : Nat) (year : Nat := 2025) : Int :=
+  if age ≥ (if year == 2026 then 68 else 67) then 1021 else 2897
 
 end SETax26

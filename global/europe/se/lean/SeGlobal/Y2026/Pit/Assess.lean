@@ -57,7 +57,7 @@ structure PersonResult where
 /-- One adult. `kap` = this adult's capital surplus (negative: underskott); `gifts` = this adult's gifts. -/
 def person (p : Params) (stateFirst : Bool) (age : Nat) (wages selfEmp pension kap gifts : Int) : PersonResult :=
   let old := age ≥ p.oldAge
-  let eg := egenavgifter age selfEmp
+  let eg := egenavgifter age selfEmp p.year
   let naring := pos selfEmp - eg
   let tjanst := pos wages + pos pension
   let f := ffi (tjanst + naring)
