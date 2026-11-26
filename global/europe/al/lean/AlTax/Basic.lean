@@ -18,14 +18,18 @@ open TaxKernel
 def months : List Int := [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 def monthOf (annual : Int) (m : Int) : Int := annual * m / 12 - annual * (m - 1) / 12
 
-/-- Employee contributions on one month's wage (Ligj 7703 neni 10: "brenda kufijve të pagës minimale ... dhe pagës
-maksimale"; the minimum contribution is computed on the minimum wage). Rounded half-up to the lek (reading). -/
-def contribMonth (g : Int) : Int :=
+/-- Ordinary employee, equal monthly pay: social insurance is bounded (Ligj 7703 neni 10),
+health insurance has the minimum but no maximum (Udhëzimi 23/2014 pika 3.1.7:
+"nuk mund të jetë nën kufirin e pagës minimale në shkallë vendi dhe pa kufi maksimal").
+The existing combined monthly half-up rounding is retained. -/
+def contribMonth (g : Int) (year : Nat := 2025) : Int :=
   if g ≤ 0 then 0 else
-  let base := clamp minWage maxWage g
-  divR .halfUp (base * (ssEmployee + healthEmployee)) BP
+  let socialBase := clamp (minWageFor year) (maxWageFor year) g
+  let healthBase := max (minWageFor year) g
+  divR .halfUp (socialBase * ssEmployee + healthBase * healthEmployee) BP
 
-def contribYear (w : Int) : Int := sumInts (months.map fun m => contribMonth (monthOf w m))
+def contribYear (w : Int) (year : Nat := 2025) : Int :=
+  sumInts (months.map fun m => contribMonth (monthOf w m) year)
 
 /-- Employment income tax of one person with `kids` children allotted (neni 21, 22, 24). -/
 def empTax (wage kids : Int) : Int :=
@@ -50,12 +54,13 @@ def out (c : Canon) : Out :=
   let divT := divR .halfUp (pos c.dividends * dividendRate) BP
   let invBase := pos c.interest + pos c.rentalIncome + pos c.capitalGains
   let invT := divR .halfUp (invBase * investmentRate) BP
-  let soc := sumInts (ws.map contribYear)
+  let soc := sumInts (ws.map fun w => contribYear w c.year)
   let unsup :=
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as both gross and net business income; employment-like self-employment (neni 12 (1) (ç)) and the self-employed's contributions not modelled"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: social-insurance pensions are not subject to the tax (neni 11 (a)); private pensions (neni 20) not modelled"] else []) ++
     (if c.charitable != 0 || c.pensionContributions != 0 then ["charitable/pensionContributions: neni 20 (1) private pension deduction and education expenses (neni 22 (2)) not modelled"] else []) ++
-    (if c.adults.any (fun a => a.wages > 0 && a.wages < 12 * minWage) then ["contributions on pay below the minimum wage are computed on the minimum wage (Ligj 7703 neni 10, reading for part-year/part-time pay)"] else [])
+    (if c.adults.any (fun a => a.wages > 0 && a.wages < 12 * minWageFor c.year) then ["contributions on pay below the minimum wage use twelve months at the statutory minimum; employment duration is not supplied"] else []) ++
+    (if c.adults.any (fun a => a.wages > 0) then ["employee contributions: ordinary employment over 87 hours/month; short contracts, partial invalidity and technology-park consent conditions are not modelled (VKM 77/2015 I.1, II.3, III.3-5; Ligj 7703 neni 10; Ligj 10383 neni 7.5)"] else [])
   Out.make c "AL" "ALL" (empT + busT + divT + invT) (employeeSocial := soc)
     (detail := [Out.d "employmentIncomeTax" empT, Out.d "businessIncomeTax" busT, Out.d "dividendTax" divT,
                 Out.d "otherInvestmentTax" invT,

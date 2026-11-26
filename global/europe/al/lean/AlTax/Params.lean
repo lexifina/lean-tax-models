@@ -48,8 +48,8 @@ def investmentRate : Int := 1500
 
 /-- Ligj 7703 neni 10 (b): "për personin e punësuar 9.5 për qind e pagesës së tij totale (bruto)". -/
 def ssEmployee : Int := 950
-/-- Ligj 126/2013 (amending Ligj 10383/2011): "3,4 për qind e pagës bruto ... ndahet në mënyrë të barabartë ndërmjet
-punëdhënësit dhe të punësuarit" (employee half: 1,7 %), with the same minimum and maximum wage. -/
+/-- Ligj 10383/2011 neni 7 (1), 8 (1)-(2), consolidation 21.7.2023: "paga bruto e personit të siguruar",
+"3,4 për qind", "50 për qind ... nga i punësuari". Udhëzimi 23/2014 pika 3.1.7: health has no maximum. -/
 def healthEmployee : Int := 170
 /-- Minimum monthly wage 2025: "pagës minimale në shkallë vendi, prej 40 000 lekësh, e përcaktuar sipas vendimit nr.
 113, datë 1.3.2023" (VKM 434/2023 pika 4 (a)); VKM 776/2025 (50 000 lekë) takes effect only from 1 January 2026. -/
@@ -57,5 +57,17 @@ def minWage : Int := 40000
 /-- Maximum monthly wage for contributions: "paga maksimale në shkallë vendi, prej 176 416 lekësh" (VKM 434/2023
 pika 4 (b)); Ligj 7703 neni 10: it moves only when the minimum wage moves, which it did not in 2025. -/
 def maxWage : Int := 176416
+
+/-- VKM 776/2025 pika 1: "të jetë 50 000 (pesëdhjetë mijë) lekë";
+final clause: "i fillon efektet financiare nga data 1 janar 2026". -/
+def minWage2026 : Int := 50000
+/-- ISSH, https://www.issh.gov.al/sigurimi-vullnetar/, fetched 26.11.2026:
+"vetëm për vitin korent, në kufijtë e pagës minimale 50,000 lekë dhe pagës maksimale 186,416 lekë".
+Ligj 7703 neni 10 and 11: mandatory and voluntary contributions use the same statutory wage limits.
+Source hashes and dated copies-/
+def maxWage2026 : Int := 186416
+
+def minWageFor (year : Nat) : Int := if year == 2026 then minWage2026 else minWage
+def maxWageFor (year : Nat) : Int := if year == 2026 then maxWage2026 else maxWage
 
 end AlTax
