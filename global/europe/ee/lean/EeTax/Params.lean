@@ -89,6 +89,19 @@ in force on 1 July 2025). Used for the FIE ceiling, SMS § 2(1) p5: "mitte rohke
 töötasu alammäära 10-kordselt summalt aastas". -/
 def minWage2025 : Int := 88600
 
+/-- 2026. aasta riigieelarve seadus (RTakt 118122025022) § 2(6): "Sotsiaalmaksuseaduse § 2^1 alusel kehtestatav
+sotsiaalmaksu maksmise aluseks olev kuumäär on 886 eurot." (2025. aasta riigieelarve seadus 123122024014 § 2(7):
+"kuumäär on 820 eurot".) -/
+def kuumaar2026 : Int := 88600
+def kuumaarFor (y : Nat) : Int := if y ≥ 2026 then kuumaar2026 else kuumaar
+
+/-- Vabariigi Valitsuse 23.03.2026 määrus nr 36 (RTakt 124032026005, in force 1.4.2026) § 1: "kuutasu alammääraks
+täistööajaga töötamise korral 946 eurot" (Jan–Mar 2026: 886 eurot under VV 19.12.2024 määrus nr 87, RTakt
+121122024026). SMS § 2(1) p5 ceiling ("maksustamisperioodi kuude töötasu alammäära 10-kordselt summalt aastas"):
+2025: 10 × 12 × 886 = 106 320 eurot; 2026: 10 × (3 × 886 + 9 × 946) = 111 720 eurot. -/
+def minWage2026Apr : Int := 94600
+def fieCeilFor (y : Nat) : Int := if y ≥ 2026 then 10 * (3 * minWage2025 + 9 * minWage2026Apr) else 10 * 12 * minWage2025
+
 /-- TuMS § 14(5^3): FIE business income "jagatakse enne maksumääraga korrutamist 1,33-ga" (social tax 33 %
 deducted from its own base). -/
 def fieDivNum : Int := 100

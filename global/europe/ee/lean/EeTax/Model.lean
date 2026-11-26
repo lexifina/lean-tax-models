@@ -65,11 +65,11 @@ structure POut where
 /-- FIE (sole trader) social tax and the business income left for income tax: TuMS § 14(5^3)-(5^5), SMS § 2(1) p5
 (ceiling 10 × 12 minimum wages), § 2(5) (floor 12 × kuumäär, not for a state-pension recipient, p2). Returns
 (social tax, SMS base, business income for income tax). -/
-def fie (pensionAge : Bool) (profit : Int) : Int × Int × Int :=
+def fie (pensionAge : Bool) (profit : Int) (y : Nat := 2025) : Int × Int × Int :=
   if profit ≤ 0 then (0, 0, profit) else
   let base0 := profit * fieDivNum / fieDivDen
-  let floorB := if pensionAge then 0 else 12 * kuumaar
-  let ceilB := 10 * 12 * minWage2025
+  let floorB := if pensionAge then 0 else 12 * kuumaarFor y
+  let ceilB := fieCeilFor y
   let base := min ceilB (max floorB base0)
   let st := pct socialTax base
   -- § 14(5^4): social tax above the business income is carried forward (§ 35), not set against other income
@@ -77,15 +77,16 @@ def fie (pensionAge : Bool) (profit : Int) : Int × Int × Int :=
   (st, base, biz)
 
 /-- The FIE's II-pillar base: the SMS § 2(1) p5 income itself (KoPS § 11(2^1)), capped, not the § 2(5) minimum. -/
-def fieP2Base (profit : Int) : Int :=
-  if profit ≤ 0 then 0 else min (10 * 12 * minWage2025) (profit * fieDivNum / fieDivDen)
+def fieP2Base (profit : Int) (y : Nat := 2025) : Int :=
+  if profit ≤ 0 then 0 else min (fieCeilFor y) (profit * fieDivNum / fieDivDen)
 
 /-- The annual computation for one resident (TuMS §§ 12, 23, 23^5, 26-28^2, 4(1)). -/
 def person (p : PIn) : POut :=
+  let effYear := if p.year2026 then max 2026 p.year else p.year
   let ui := if p.pensionAge || p.boardMember then 0 else uiContribution.amount p.wages
-  let (fst, fbase, biz) := fie p.pensionAge p.business
+  let (fst, fbase, biz) := fie p.pensionAge p.business effYear
   let p2rate := if p.pensionAge then 0 else p.p2Rate
-  let p2 := pct p2rate p.wages + pct p2rate (fieP2Base p.business)
+  let p2 := pct p2rate p.wages + pct p2rate (fieP2Base p.business effYear)
   let rent80 := p.rent - pct rentDeductionPct p.rent
   let incT := p.wages + biz + p.pension + p.interest + p.gains + rent80
   let tulu := incT + p.dividendsEE

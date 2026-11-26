@@ -27,20 +27,31 @@ def familyBenefits (y : Nat) (n : Nat) (singleUnrecorded : Bool) : Int :=
   let sp := if singleUnrecorded then singleParentFor y * n else 0
   12 * (ca + lf + sp)
 
-def adultIns (c : Canon) (p2rate : Int) (paYears : Nat) (board : Bool) : List PIn :=
+/-- KoPS § 66(1) ("Kohustusliku kogumispensioni makset ei pea tasuma isikud, kes on sündinud enne 1983. aasta
+1. jaanuari") and § 7(3) ("Makse tasumise kohustus tekib kohustatud isiku 18-aastaseks saamisele järgneva aasta
+1. jaanuaril"): without an explicit `pillar2Rate` input, the 2 % statutory obligation (§ 9(1)) applies to adults
+aged at least 19 at year-end who were born in 1983 or later (`c.year ≥ a.age + 1983`). -/
+def defaultP2For (year age : Nat) : Int :=
+  if age ≥ 19 && year ≥ age + 1983 then pillar2Default else 0
+
+def adultIns (c : Canon) (p2Opt : Option Int) (paYears : Nat) (board : Bool) : List PIn :=
   let n := c.adults.length
   let sh (x : Int) (i : Nat) : Int := if n ≤ 1 then cents x else if i = 0 then cents (half1 x) else cents (half2 x)
   (c.adults.zipIdx).map fun (a, i) =>
+    let p2r := match p2Opt with | some r => r | none => defaultP2For c.year a.age
     { pensionAge := a.age ≥ paYears, boardMember := board, wages := cents a.wages, business := cents a.selfEmployment,
       pension := cents a.pension, interest := sh c.interest i, gains := sh c.capitalGains i,
       rent := sh c.rentalIncome i, dividendsEE := sh c.dividends i, gifts := sh c.charitable i,
-      pillar3 := sh c.pensionContributions i, p2Rate := p2rate, year2026 := c.year ≥ 2026, year := c.year }
+      pillar3 := sh c.pensionContributions i, p2Rate := p2r, year2026 := c.year ≥ 2026, year := c.year }
 
-/-- § 23^1 and § 23^4 (2022-2023 only): the extra exemptions, set on each adult. The child exemption (1848 euro for
-the second child aged up to 17, 3048 for each further one) goes to one parent: the adult with the larger § 23(3)
-income (the first on a tie). The spouse exemption (married couples): 2160 euro less the spouse's income, if the
-couple's income is at most 50 400 euro, and not more than 50 400 less the couple's taxable income (§ 23^4(3); the
-couple's taxable income before the extra exemptions is used). -/
+/-- § 23^1, § 23^4 and § 28^2(1^1) (2022-2023 only): the extra exemptions, set on each adult. The child exemption
+(1848 euro for the second child aged up to 17, 3048 for each further one) goes first to the parent with the larger
+§ 23(3) income (the first on a tie), and for a married couple any unused part above that parent's remaining taxable
+income transfers to the spouse under § 28^2(1^1) ("kui §-s 23^1 nimetatud mahaarvamine ületab maksumaksja
+maksustatavat tulu, võib mahaarvamiste kasutamata jääva osa ... oma maksustatavast tulust maha arvata maksumaksja
+abikaasa"). The spouse exemption (married couples): 2160 euro less the spouse's income, if the couple's income is at
+most 50 400 euro, and not more than 50 400 less the couple's § 12 gross taxable income (`incomeTaxable`, § 23^4(3)
+"50 400 euro ja abikaasade kogu maksustatava tulu vahe"). -/
 def withExtras (c : Canon) (ins : List PIn) : List PIn :=
   if !(hasFamilyExemptions c.year) then ins else
   let o := ins.map person
@@ -52,12 +63,14 @@ def withExtras (c : Canon) (ins : List PIn) : List PIn :=
   let holder : Nat := if ins.length = 2 && t1 > t0 then 1 else 0
   let married := c.married && ins.length = 2
   let tot := t0 + t1
-  let taxableTot := (o.map (·.taxable)).foldl (· + ·) 0
+  let grossTaxableTot := (o.map (·.incomeTaxable)).foldl (· + ·) 0
   let spouseEx (other : Int) : Int :=
-    if married && tot ≤ spouseCap then min (pos (spouseExtra - pos other)) (pos (spouseCap - taxableTot)) else 0
+    if married && tot ≤ spouseCap then min (pos (spouseExtra - pos other)) (pos (spouseCap - grossTaxableTot)) else 0
+  let kidUnused := if married then pos (kidEx - (o.map (·.taxable)).getD holder 0) else 0
   (ins.zipIdx).map fun (p, i) =>
     let sx := spouseEx (if i = 0 then t1 else t0)
-    { p with extraEx := (if i = holder then kidEx else 0) + sx }
+    let kx := if i == holder then kidEx else kidUnused
+    { p with extraEx := kx + sx }
 
 def pjson (o : POut) : Json :=
   Json.mkObj [("tulu_c", toJson o.tulu), ("exemption_c", toJson o.exemption), ("ui_c", toJson o.ui),
@@ -75,12 +88,13 @@ def monthlyList (c : Canon) : Option (List Int) :=
   | _ => none
 
 def out (c : Canon) : Out :=
-  let p2rate := (c.int? "pillar2Rate").getD pillar2Default
+  let p2Opt := c.int? "pillar2Rate"
   let paYears := ((c.int? "pensionAgeYears").getD (pensionAgeYears : Int)).toNat
   let board := (c.bool? "boardMember").getD false
-  let ins := withExtras c (adultIns c p2rate paYears board)
+  let ins := withExtras c (adultIns c p2Opt paYears board)
   let outs := ins.map person
-  let oecd := (withExtras c (adultIns c 0 paYears board)).map person      -- the OECD convention: no II-pillar member (F1)
+  let p2rate := match ins.head? with | some p => p.p2Rate | none => p2Opt.getD pillar2Default
+  let oecd := (withExtras c (adultIns c (some 0) paYears board)).map person      -- the OECD convention: no II-pillar member (F1)
   let tax := sumBy outs (·.tax)
   let soc := sumBy outs POut.social
   let nKids := c.childrenUnder childAgeLimit
