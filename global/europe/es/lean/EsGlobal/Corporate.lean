@@ -34,7 +34,7 @@ Source: TRLIRNR, BOE texto consolidado.
 -/
 
 namespace EsGlobal.Corporate
-open TaxKernel TaxKernel.Global
+open TaxKernel TaxKernel.Global Lean
 
 def cit : CorpRegime :=
   { name := "Impuesto sobre Sociedades",   sched := Schedule.flat 2500,   smallTurnover := 999999,   smallSched := Schedule.ofList [(0, 2100), (50000, 2200)],   lossFull := 1000000,   lossExcessBp := 7000,   participationBp := 9500,   participationMinBp := 500 }
@@ -80,9 +80,16 @@ def absent : List Absent :=
 
 def notes : List String := ["ES 1200: BOE consolidado (2025 rates by DT 44.ª)", "ES 1200 withholding (services): BOE texto consolidado", "ES 1200 withholding by recipient state (wht -> p10esSw): BOE texto consolidado", "ES 1200 withholding by recipient state (p8wht2 -> p10esSw2): BOE texto consolidado"]
 
+def hasJsonValue (j : Lean.Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
+
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
+  let co := g.raw.getObjValD "company"
+  (if g.entity == .company && intField co "foreignDividendsReceived" 0 > 0 &&
+      !hasJsonValue co "dividendSourceTaxRateBp" && strField co "foreignDividendExemptionEligibility" != "qualified"
+    then ["LIS art. 21.1(b): no foreign source-rate or treaty input was supplied; prior relief treatment is retained without testing this condition"] else [])
+  ++ (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taken as provided or used in Spain; the art. 24.2 net base is not applied"] else [])
   ++ (if !(p10esSw.notes g).isEmpty then ["1200 withholding: a conditional rate of TRLIRNR art. 14.1 c) / 25.1 a) (EU/EEA resident) was not tested because euEea is not given: the general rate is booked"] else [])
