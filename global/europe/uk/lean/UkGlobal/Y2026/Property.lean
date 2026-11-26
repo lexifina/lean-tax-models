@@ -16,7 +16,12 @@ open TaxKernel TaxKernel.Global UkGlobal.Property
 
 /-- Westminster area Band D 2026-27 in pence (MHCLG Table 9). -/
 def westminsterBandD26 : Int := 104955
+/-- (2026-11-26, audit CODE3 row 14): a Scottish authority mapped in `scotlandTaxByAuthority` (2025-26). -/
+def scotlandMapped26 (region : String) : Bool :=
+  region.startsWith "Scotland:" && UkGlobal.CouncilTaxRates.scotlandTaxByAuthority.any (fun row => row.1 == region)
 def councilTax26 (v : Int) (region : String := "") : Int :=
+  -- no 2026-27 Scottish table is held: the 2025-26 amount of the named authority is CARRIED FORWARD (flagged)
+  if scotlandMapped26 region then UkGlobal.CouncilTaxRates.scotlandTaxByBand region (scottishBand v) else
   divR .down (UkGlobal.CouncilTaxRates.bandD26 region westminsterBandD26 * ctRatios.getD (ctBand v) 18) 900
 /-- 2026-27 multipliers, tenths of a penny per pound: small business to £50,999, high-value from £500,000. -/
 def multiplierFor26 (rv : Int) : Int := if rv ≤ 50999 then 432 else if rv ≥ 500000 then 508 else 480
@@ -26,10 +31,11 @@ def councilTaxCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.assets.zipIdx.filter fun (a, _) => a.kind == .home).map fun (a, i) =>
     let byAuthority := UkGlobal.CouncilTaxRates.bandDByONS26.any (fun row => row.1 == a.region)
-    charge .propertyRecurrent (if byAuthority then "Council tax (England authority)" else "Council tax (Westminster)")
+    charge .propertyRecurrent (if scotlandMapped26 a.region then "Council tax (Scotland authority)" else if byAuthority then "Council tax (England authority)" else "Council tax (Westminster)")
       a.statutoryValue (fun v => v) (fun v => councilTax26 v a.region)
       (event := s!"asset {i + 1}") (level := .local)
-      (statute := if byAuthority then "LGFA1992 ss5(1)-(2),30,31A,36; MHCLG2026-27 Tables8a/8c authority own BandD excluding parish precepts, independently read26Nov2026; other authority precepts not added"
+      (statute := if scotlandMapped26 a.region then "LGFA 1992 s.74(1)-(2); Scottish Government, Council Tax by Band 2025-26, CTAS 2025; 2026 key: the 2025-26 amounts CARRIED FORWARD, the 2026-27 amounts by authority were not read"
+        else if byAuthority then "LGFA1992 ss5(1)-(2),30,31A,36; MHCLG2026-27 Tables8a/8c authority own BandD excluding parish precepts, independently read26Nov2026; other authority precepts not added"
         else "LGFA 1992 s. 5 (1), (2); Westminster Band D 2026-27 £1,049.55 (MHCLG Table 9 fallback)")
 def businessRateCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
