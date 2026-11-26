@@ -259,7 +259,15 @@ def person (h : Household) (i : Nat) : PersonOut :=
         12 * bpCeil (pausalHealthYear band / 12) healthRate)
     else
       let seSoc := if seProfit ≠ 0 || seRec > 0 then seSocial seProfit side eeBase else 0
-      let seHea := if seProfit ≠ 0 || seRec > 0 then seHealth seProfit side else 0
+      -- ZPVZP § 3a odst. 3 písm. c), 2025/2026: "za kterou je plátcem pojistného stát",
+      -- "pokud tyto skutečnosti trvají po celé rozhodné období" (§ 4 odst. 2: calendar year).
+      -- Explicit czStateInsured=true attests that full-period status; inferred care is separate.
+      -- §§ 3a(1), 2: "50 % daňového základu", "13,5 %", rounded up only on the premium.
+      -- Official versions, hashes and conditions: global/owners/CZ/HEALTH_LAW.md.
+      let seStateExempt := (h.year == 2025 || h.year == 2026) && a.stateInsured == some true
+      let seHea := if seProfit ≠ 0 || seRec > 0 then
+        (if seStateExempt then bpCeil (pos seProfit) (healthRate / 2)
+         else seHealth seProfit side) else 0
       (t.finalTax + dppFinal, eeSoc + seSoc, eeHea + seHea)
   -- ZPVZP § 3b: a person with no employment, no self-employment and not insured by the state pays 13,5 % of the
   -- minimum wage each month (osoba bez zdanitelných příjmů).
