@@ -74,13 +74,20 @@ def auuYear (ages : List Nat) (isee : Int) (bothWork : Bool) (y : Nat := 2025) (
 
 /-- ISEE (cents) from the household's incomes: `incomes` per adult is (reddito for ISEE, employment income,
 pension income); children have no income. -/
-def isee (adults : List (Int × Int × Int)) (nChildren : Nat) (magB : Int) : Int :=
+def isee (adults : List (Int × Int × Int)) (nChildren : Nat) (magB : Int) (year : Nat := 2025) : Int :=
   let red := adults.foldl (fun acc (r, dip, pen) =>
       let fr := if dip > 0 then min iseeDipCap (dip / 5) else if pen > 0 then min iseePenCap (pen / 5) else 0
       acc + pos (r - fr)) 0
   let members := adults.length + nChildren
-  -- Allegato 1 a): "0,2 in caso di nuclei familiari con tre figli, 0,35 ... quattro figli, 0,5 ... almeno cinque"
-  let magA : Int := if nChildren = 3 then 20 else if nChildren = 4 then 35 else if nChildren ≥ 5 then 50 else 0
+  -- AUU-specific ISEE from 1 January 2026: L.199/2025 art.1(208),
+  -- "0,1 ... due figli, 0,25 ... tre figli, 0,40 ... quattro figli e 0,55 ... almeno cinque figli".
+  -- https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2025-12-30;199~art1!vig=2026-11-26
+  -- Official January/November2026 texts agree; applies to the specified family benefits, including AUU.
+  -- Earlier years retain DPCM159/2013 Allegato1(a): "0,2 ... tre figli, 0,35 ... quattro figli,
+  -- 0,5 ... almeno cinque figli". This remains the current-income, zero-asset household profile.
+  let magA : Int := if year = 2026 then
+      (if nChildren = 2 then 10 else if nChildren = 3 then 25 else if nChildren = 4 then 40 else if nChildren ≥ 5 then 55 else 0)
+    else if nChildren = 3 then 20 else if nChildren = 4 then 35 else if nChildren ≥ 5 then 50 else 0
   let scala := scalaBase members + magA + magB
   divR .halfUp (red * 100) scala
 

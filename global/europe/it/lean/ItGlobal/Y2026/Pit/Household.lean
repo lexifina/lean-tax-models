@@ -90,7 +90,7 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
   let allWork := c.adults.all fun a => a.wages + a.selfEmployment > 0
   let magB : Int := if minors ∧ (allWork ∨ n = 1) then (if under3 then 30 else 20) else 0
   let iseeAdults := people.map fun (p, t, _, _, _) => (t.redditoRif, t.rld, p.pension)
-  let i := isee iseeAdults c.children.length magB
+  let i := isee iseeAdults c.children.length magB y
   let bothWork := n = 2 ∧ allWork
   let a := auuYear ages i bothWork y oecd
   { people, cedolareTax := if mode = .cedolare then ced else 0, capitalTax := cap, auu := a, isee := i,
