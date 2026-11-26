@@ -19,8 +19,88 @@ asset attribution. Printed tax amounts and percentages are never input facts.
 namespace DeGlobal.EstateFacts
 open TaxKernel TaxKernel.Global Lean
 
+/-- Restricted 2026 initial assessment: one unlimited-liability acquisition
+by a child aged at least 27, one assessed eligible business and ordinary cash.
+The certification supplies resolved §§2,10,13a,13b,15-17 conditions; no prior
+acquisitions, debts, charter discount, option, existing compliance breach,
+other relief, foreign/treaty credit or third-party tax assumption.
+Inheritance uses the sole acquirer's one §10(5) Nr.3 amount. Future compliance
+is separate. Official current ErbStG and §37 read 26 November 2026. -/
+def enabled2026 (g : CanonGlobal) : Bool :=
+  g.year == 2026 && g.entity == .household && (lineWhen none g).eventYear == 2026 &&
+  (g.raw.getObjValAs? Int "deEstateLawYear").toOption == some 2026 &&
+  boolField g.raw "deEstateFacts" false &&
+  boolField g.raw "deEstateAssessment2026Confirmed" false &&
+  g.transfers.length == 1 && (arrField g.raw "transfers").size == 1 &&
+  g.transfers.all (fun t => t.prior.isEmpty && t.relation == .child &&
+    t.businessValue == 0 && t.homeValue == 0 &&
+    (t.kind == .gift || t.kind == .inheritance)) &&
+  (arrField g.raw "transfers").all (fun r =>
+    (r.getObjValAs? Int "deTariffClass").toOption == some 1 &&
+    strField r "acquisitionScope" == "ordinary16" &&
+    (r.getObjValAs? Int "recipientAge").toOption.isSome &&
+    intField r "recipientAge" (-1) >= 27 &&
+    boolField r "noPriorAcquisitionsConfirmed" false &&
+    boolField r "soleAcquirerConfirmed" false &&
+    (r.getObjValAs? Int "estateDebts").toOption == some 0 &&
+    (r.getObjValAs? Int "specificBusinessDebt").toOption == some 0 &&
+    (r.getObjValAs? Bool "businessOptionRelief").toOption == some false &&
+    (r.getObjValAs? Bool "businessAllowancePreviouslyUsed").toOption == some false &&
+    (r.getObjValAs? Int "cash").toOption.isSome &&
+    intField r "cash" (-1) >= 0 && intField r "cash" 0 <= 1000000 &&
+    (r.getObjValAs? Int "value").toOption.isSome &&
+    (arrField r "deEstateAssets").size == 1 &&
+    (arrField r "deEstateAssets").all (fun a =>
+      boolField a "eligibleBusiness" false &&
+      (a.getObjValAs? Int "value").toOption.isSome &&
+      intField a "value" (-1) >= 0 && intField a "value" 0 <= 26000000 &&
+      intField a "value" 0 % 2000 == 0 &&
+      (a.getObjValAs? Int "disposalYear").toOption == some 0 &&
+      (a.getObjValAs? Int "excessWithdrawals").toOption == some 0 &&
+      (a.getObjValAs? Int "assessedPreDiscountPercent").toOption == some 0 &&
+      intField r "value" (-1) == intField a "value" 0 + intField r "cash" 0))
+
+/-- Restricted 2026 initial inheritance by an unrelated natural person.
+The separate certification supplies resolved unlimited-liability, class III
+and §§10,13a,13b,15,16 conditions. One eligible business up to EUR1 million
+has no taxable residual after §13a(1),(2), so the §19a(3),(4) credit is zero.
+No debts, prior acquisitions, other relief or existing compliance breach;
+future compliance is separate. Official statute read 26 November 2026. -/
+def enabledClassIII2026 (g : CanonGlobal) : Bool :=
+  g.year == 2026 && g.entity == .household && (lineWhen none g).eventYear == 2026 &&
+  (g.raw.getObjValAs? Int "deEstateLawYear").toOption == some 2026 &&
+  boolField g.raw "deEstateFacts" false &&
+  boolField g.raw "deEstateClassIII2026Confirmed" false &&
+  !(boolField g.raw "deEstateAssessment2026Confirmed" false) &&
+  g.transfers.length == 1 && (arrField g.raw "transfers").size == 1 &&
+  g.transfers.all (fun t => t.prior.isEmpty && t.relation == .unrelated &&
+    t.businessValue == 0 && t.homeValue == 0 && t.kind == .inheritance) &&
+  (arrField g.raw "transfers").all (fun r =>
+    strField r "kind" == "inheritance" && strField r "relation" == "unrelated" &&
+    (r.getObjValAs? Int "deTariffClass").toOption == some 3 &&
+    strField r "acquisitionScope" == "ordinary16" &&
+    boolField r "noPriorAcquisitionsConfirmed" false &&
+    boolField r "soleAcquirerConfirmed" false &&
+    (r.getObjValAs? Int "estateDebts").toOption == some 0 &&
+    (r.getObjValAs? Int "specificBusinessDebt").toOption == some 0 &&
+    (r.getObjValAs? Bool "businessOptionRelief").toOption == some false &&
+    (r.getObjValAs? Bool "businessAllowancePreviouslyUsed").toOption == some false &&
+    (r.getObjValAs? Int "cash").toOption.isSome &&
+    intField r "cash" (-1) >= 0 && intField r "cash" 0 <= 1000000 &&
+    (r.getObjValAs? Int "value").toOption.isSome &&
+    (arrField r "deEstateAssets").size == 1 &&
+    (arrField r "deEstateAssets").all (fun a =>
+      boolField a "eligibleBusiness" false &&
+      (a.getObjValAs? Int "value").toOption.isSome &&
+      intField a "value" (-1) >= 0 && intField a "value" 0 <= 1000000 &&
+      intField a "value" 0 % 2000 == 0 &&
+      (a.getObjValAs? Int "disposalYear").toOption == some 0 &&
+      (a.getObjValAs? Int "excessWithdrawals").toOption == some 0 &&
+      (a.getObjValAs? Int "assessedPreDiscountPercent").toOption == some 0 &&
+      intField r "value" (-1) == intField a "value" 0 + intField r "cash" 0))
+
 def enabled (g : CanonGlobal) : Bool :=
-  g.year == 2025 && boolField g.raw "deEstateFacts" false &&
+  enabledClassIII2026 g || enabled2026 g || (g.year == 2025 && boolField g.raw "deEstateFacts" false &&
   (intField g.raw "deEstateLawYear" 2025 == 2020 || intField g.raw "deEstateLawYear" 2025 == 2025) &&
   g.transfers.all (fun t =>
     t.prior.isEmpty && (t.kind == .inheritance || (t.kind == .gift && t.relation == .child))) &&
@@ -37,7 +117,7 @@ def enabled (g : CanonGlobal) : Bool :=
       intField a "excessWithdrawals" 0 <= pos (intField a "value") &&
       !(intField a "disposalYear" 0 != 0 && intField a "excessWithdrawals" 0 != 0)) &&
     isum ((((arrField r "deEstateAssets").toList).filter (fun a => boolField a "eligibleBusiness" false)).map
-      (fun a => pos (intField a "value"))) <= 26000000)
+      (fun a => pos (intField a "value"))) <= 26000000))
 
 def assets (r : Json) : List Json := (arrField r "deEstateAssets").toList
 
@@ -105,7 +185,11 @@ def charges (g : CanonGlobal) : List Charge :=
       fullValue (fun _ => taxable g r) (AssessedEstate.tax (intField r "deTariffClass" 3))
       (credit := credit g r)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {k+1}")
-      (statute := if t.kind == .gift then
+      (statute := if g.year == 2026 && intField r "deTariffClass" 3 == 3 then
+        "ErbStG §§2(1) Nr.1,10(1),(5) Nr.3,13a(1)-(9),13b,15(1),16(1) Nr.7,19(1),(3),19a(3),(4),37; legal year 2026; certified sole unrelated natural-person initial inheritance, one eligible business up to EUR1 million plus ordinary cash; no taxable business residual or preferential credit, debts, prior acquisitions, existing compliance breach or other relief; future compliance separate"
+        else if g.year == 2026 then
+        "ErbStG §§2(1) Nr.1,10(1),(5) Nr.3,13a(1)-(9),13b,15(1),16(1) Nr.2,17(2),19(1),(3),37; legal year 2026; certified sole adult-child initial assessment, one eligible business plus ordinary cash; no debts, prior acquisitions, existing compliance breach or other relief; future compliance separate"
+        else if t.kind == .gift then
         s!"ErbStG §§10(1),13a(1),(2),(6) Nr.3,16(1) Nr.2,19; legal year {intField g.raw "deEstateLawYear" 2025}; eligible-business value and qualified excess withdrawals stated"
         else if intField r "deTariffClass" 3 == 1 then
           s!"ErbStG §§10(1),(5) Nr.3,(6) (2020),13a(1),(2),16(1) Nr.2,19; legal year {intField g.raw "deEstateLawYear" 2025}; eligible/noneligible company values and associated business debt stated; ordinary §16 assessment before §17 support and foreign credits"
