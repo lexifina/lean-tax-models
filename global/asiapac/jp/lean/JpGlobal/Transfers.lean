@@ -124,9 +124,60 @@ def inheritanceCharges (g : CanonGlobal) : List Charge :=
       (fun _ => soleInheritanceTax25 t raw) (event := s!"inheritance {i + 1}")
       (statute := if statedHeirs then "相続税法 arts15-17, statedall-childstatutoryheirs/soleactualacquirer; 国税通則法118/119, 2025-07-01" else "相続税法 arts. 15-16, 18 (20 % addition), 19-2 (sole spouse heir credit; valid claim assumed), 2025-07-01")
 
+/-! ## One complete 2025 annual gift assessment with two statutory donor categories
+Read dated e-Gov2025-07-01: SpecialMeasures70-2-4 (annualJPY1100000),
+70-2-5(1)/(3)/(4) (adultlinealcategory, gross-valueproportionalannualtax, validclaim/documents),
+InheritanceAct21-7 (ordinarytable), GeneralTaxAct118/119 (base1000/tax100 truncation).
+https://laws.e-gov.go.jp/api/2/law_data/332AC0000000026?asof=2025-07-01&law_full_text_format=xml
+https://laws.e-gov.go.jp/api/2/law_data/325AC0000000073?asof=2025-07-01&law_full_text_format=xml
+https://laws.e-gov.go.jp/api/2/law_data/337AC0000000066?asof=2025-07-01&law_full_text_format=xml
+The NTA2025guide35/36 independently prints both quicktables and the same annualproportions:
+https://www.nta.go.jp/taxes/tetsuzuki/shinsei/shinkoku/zoyo/tebiki2025/pdf/020.pdf
+The one transfer is a complete annual assessment, not a claim that one donor supplied all value.
+jpAnnualGeneralGiftValue/jpAnnualSpecialGiftValue give statutory category values; age is January1.
+No other gifts, exclusions, spouse/home/business relief, foreign credits, settlement elections,
+valuation adjustments, or relationship change during the year. Eligibility and claim documents asserted.
+Existing individual-transfer behaviour is retained unless every complete-annual fact is given.
+-/
+def annualMixedGiftFacts25 (g : CanonGlobal) : Bool :=
+  g.year == 2025 && g.entity == .household && g.transfers.length == 1 &&
+  g.assets.isEmpty && g.purchases.isEmpty &&
+  strField g.raw "eventDate" == "2025-12-31" &&
+  boolField g.raw "jpAnnualCalendarGiftFactsComplete" &&
+  boolField g.raw "jpAllGiftsSameRecipientConfirmed" &&
+  boolField g.raw "jpRecipientAgeOnJanuary1Confirmed" &&
+  boolField g.raw "jpGiftLinealRelationshipAtAcquisitionConfirmed" &&
+  boolField g.raw "jpGiftCalendarYear2025Confirmed" &&
+  boolField g.raw "jpNoOtherGiftsReliefsOrCreditsConfirmed" &&
+  boolField g.raw "jpNoGiftSettlementElectionConfirmed" &&
+  boolField g.raw "jpGiftValuationsConfirmed" &&
+  boolField g.raw "jpSpecialGiftValidClaimAndDocumentsConfirmed" &&
+  ["spouse", "sibling", "unrelated"].contains (strField g.raw "jpAnnualGeneralDonorCategoryRelation") &&
+  intField g.raw "jpAnnualGeneralGiftValue" > 0 && intField g.raw "jpAnnualSpecialGiftValue" > 0 &&
+  g.transfers.all (fun t => t.kind == .gift && isSpecialGift t && t.person == 0 &&
+    t.prior.isEmpty && t.homeValue == 0 && t.businessValue == 0 &&
+    t.statutoryValue == intField g.raw "jpAnnualGeneralGiftValue" + intField g.raw "jpAnnualSpecialGiftValue")
+
+def annualMixedGiftBase25 (g : CanonGlobal) : Int :=
+  (pos (intField g.raw "jpAnnualGeneralGiftValue" + intField g.raw "jpAnnualSpecialGiftValue" - 1100000) / 1000) * 1000
+
+def annualMixedGiftDue25 (g : CanonGlobal) (t : Transfer) : Int :=
+  let generalValue := intField g.raw "jpAnnualGeneralGiftValue"
+  let specialValue := intField g.raw "jpAnnualSpecialGiftValue"
+  let base := annualMixedGiftBase25 g
+  let ticks := (gift.classFor t).ticks base * generalValue + (giftSp.classFor t).ticks base * specialValue
+  divR .down ticks ((generalValue + specialValue) * BP * 100) * 100
+
+def annualMixedGiftCharges25 (g : CanonGlobal) : List Charge :=
+  g.transfers.map fun t =>
+    charge .estate "贈与税 (暦年課税)" t.statutoryValue
+      (fun _ => annualMixedGiftBase25 g) (fun _ => annualMixedGiftDue25 g t)
+      (event := "gift annual2025")
+      (statute := "租税特別措置法70-2-4,70-2-5(3)/(4);相続税法21-7;国税通則法118/119;2025completeannualgeneral/specialgiftcategoryvalues,adultJan1recipient,validclaim/documents,nootherreliefs/elections")
+
 def inhF2 : Family :=
   { name := "4300 相続税・贈与税", covers := [.estate],
-    run := fun _ g _ => inheritanceCharges g
+    run := fun _ g _ => if annualMixedGiftFacts25 g then annualMixedGiftCharges25 g else inheritanceCharges g
       ++ gift.charges (g.transfers.filter (fun t => t.kind == .gift && !isSpecialGift t)) "相続税法 arts. 21-5, 21-7; 租特 70-2-4 (一般税率)"
       ++ giftSp.charges (g.transfers.filter isSpecialGift) "相続税法 art. 21-5; 租特 70-2-4, 70-2-5 (1) (特例税率: 直系尊属からの贈与, 18歳以上)" }
 
@@ -150,6 +201,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     g.transfers.zipIdx.any (fun (t, i) => t.kind == .inheritance &&
       statedChildHeirs25 t ((arrField g.raw "transfers").getD i Lean.Json.null)) then
     ["inheritance tax: statedtwo/three/fourlegalchildheirs, soleactualadultchildacquirer, completenetcashestate andnoadditionalcredits; wholeestateallowance andstatutoryshares applied; otherassets/actualacquisitions/heirs/priors/credits require furtherfacts"] ++ existing.filter (fun s => !(s.startsWith "inheritance tax"))
+  else if annualMixedGiftFacts25 g then ["JP2025gift: one complete annual assessment, explicit general/special category values, January1 age and valid claim/documents; annual exemption once, gross-value apportionment,1000base/100tax truncation; no other gifts/reliefs, relationship changes, foreign credits or settlement election"] ++ existing
   else existing
 
 #guard inh.tax { kind := .inheritance, value := 100000000, relation := .child } == 12200000
