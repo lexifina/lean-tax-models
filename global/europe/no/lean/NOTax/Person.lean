@@ -114,6 +114,15 @@ def trygdeavgift (p : PersonIn) : Int := Rule.unitDown.ofTicks (taTicks p)
 def ordinaryTax (p : PersonIn) : Int :=
   kommuneskatt p + fylkesskatt p + fellesskatt p + trinnskattOf p + trygdeavgift p
 
+/-- Central government income tax before credits and the low-income limitation: fellesskatt plus trinnskatt.
+The OECD convention combines the unrounded components and rounds once, half up; statute mode uses the existing
+whole-krone amounts. -/
+def centralTaxBeforeCredits (oecd : Bool) (p : PersonIn) : Int :=
+  if oecd then
+    let g := grunnlag p
+    Rule.unitHalfUp.ofTicks ((Schedule.flat fellesRate).ticks g + trinnskatt.ticks (personinntekt p))
+  else fellesskatt p + trinnskattOf p
+
 /-! ## Credits and the low-income limit -/
 
 /-- sktl. § 16-1: 36 000, tapered by 16.7 % of pension above 276 400 and 6 % above 422 950 (2025); limited to the

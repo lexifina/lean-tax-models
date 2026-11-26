@@ -162,6 +162,16 @@ def totalTaxY (q : YP) (p : PersonIn) : Int :=
   let t := if sbApplies p then min viaCredit (sbTaxY q p) else viaCredit
   t - usedCredit t (bsuCreditGross p)
 
+/-- Central government income tax before credits and the low-income limitation for year `q`.
+Statute mode uses the separate rounded central components; OECD mode rounds their combined ticks once, half up. -/
+def centralTaxBeforeCreditsY (oecd : Bool) (q : YP) (p : PersonIn) : Int :=
+  if oecd then
+    let (c0, _, _) := ticksY q p
+    Rule.unitHalfUp.ofTicks c0
+  else
+    let (c0, _, _) := ordinaryPartsY q p
+    c0
+
 /-- The lines of a person in year `q` (statute rounding, or unrounded half-up once with `oecd`). -/
 def linesY (oecd : Bool) (q : YP) (p : PersonIn) : Lines :=
   let (c0, l0, s0) := if oecd then

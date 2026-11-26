@@ -107,8 +107,13 @@ def out (oecd : Bool) (c : Canon) : Out :=
       | some q => fun p => grunnlagY q
           (if single then { p with foreldre := p.foreldre + saerfradragEnslig c.year } else p)
       | none => grunnlag))
+  let centralPrecredit := sumInts (ps.map (match yq with
+    | some q => fun p => centralTaxBeforeCreditsY oecd q
+        (if single then { p with foreldre := p.foreldre + saerfradragEnslig c.year } else p)
+    | none => fun p => centralTaxBeforeCredits oecd p))
   Out.make c "NO" "NOK" central (localIncomeTax := local_) (employeeSocial := social) (benefits := bt + ut)
     (detail := [Out.d "cgtc" taxableIncome, Out.d "taxableIncome" taxableIncome,
+      Out.d "taxBeforeCredits" centralPrecredit,
       Out.d "taxYear" (c.year : Int), Out.d "barnetrygd" bt, Out.d "utvidetBarnetrygd" ut,
       Out.dStr "region" "Oslo (municipal 12.75 % + county 2.65 % at the maxima)",
       Out.dStr "convention" (if oecd then "OECD Taxing Wages (--oecd): lines unrounded, rounded once half up"
