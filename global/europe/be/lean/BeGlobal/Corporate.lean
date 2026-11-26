@@ -1,4 +1,5 @@
 import BeGlobal.Pit
+import BeGlobal.CxeConcepts
 
 /-!
 # BE 2025: Impôt des sociétés (1200) and withholding on payments abroad
@@ -60,6 +61,57 @@ def citStatuteFor (co : Company) : String :=
       "; CIR92 art207 al6: confirmed small company, first four taxable periods, loss cap exception"
       else "; CIR92 art207 al3/5, official ministerial notice28December2023: prior-loss basket EUR1000000+70% excess, FY2025/2026; supplied allowable loss balance/post-priority profit")
 
+
+/- Federal Belgium, ordinary calendar FY2025/2026: CIR92 art192§1
+«réalisées, ou constatées à l'occasion du partage de l'avoir social d'une
+société dissoute ... intégralement exonérées ... articles202,§§1er et2,et203».
+Official SPF historical art192 document52249c23-a31b-40ae-be52-55086d5c8970,
+30October2025/modified25November2025, SHA256
+53493902ced1cfdb5f7ec50d8c2a2b3a4fa7eb7b27d3b5164fca34a500890bf1.
+Art202§2, AI2026 onwards: «participation de10%au moins ou ... valeur
+d'investissement ...2.500.000euros ... si ... n'est pas une petite société,
+a la nature d'immobilisations financières»; «pleine propriété ... période
+ininterrompue d'au moins un an». Document18July2025/modified4August2025,
+SHA481cee347b9e7fce0f1d1e6eff80e1f51b8b97e69566a45670f943b92f1b21c0.
+Art203§1 exclusions: ordinary taxed source and genuine commercial holding
+are default assumptions; the resolved exclusion input blocks this bucket.
+Document21December2022/modified20March2025, SHA
+357481e712fdd25119b1c4fac8fa80e6f495ef083a811c1911a39553148c27e8.
+This country-local fallback runs only while the generated liquidation option
+is absent. It adds only the net eligible liquidation gain to exemptIncome;
+existing dividend/share-sale concept relief is applied upstream exactly as before.
+The raw gain is supplied in profit, net of tax basis, and net of any art192
+exchange-value restriction. Prior deductible write-downs less previously taxed
+gains are supplied separately. Special investment/insurance/CFC branches are
+outside this ordinary-company calculation. No annual indexation of thresholds. -/
+def liquidationRelief (g : CanonGlobal) : Int :=
+  let j := g.raw.getObjValD "company"
+  let generated := if g.year == 2026 then BeGlobal.CxeConcepts.params26.liq
+    else BeGlobal.CxeConcepts.params.liq
+  let stake := intField j "participationBp"
+  let cost := intField j "participationCost"
+  let small := boolField j "participationSmallCompany"
+  let financial := boolField j "participationFinancialFixedAsset"
+  let eligibleStake := stake >= 1000 || (cost >= 2500000 && (small || financial))
+  let exclusions := ["participationIncomeExcluded203", "participationTradingPortfolio",
+    "participationSecuritiesLoan", "participationSpecialCompany"]
+  let fullOwnership := match j.getObjVal? "participationFullOwnership" with
+    | .error _ => true
+    | .ok x => x == Lean.Json.bool true
+  if g.entity != .company || !(g.year == 2025 || g.year == 2026) ||
+    generated.isSome || !eligibleStake || intField j "participationHeldDays" < 365 ||
+    !fullOwnership || exclusions.any (boolField j ·) then 0 else
+    pos (intField j "liquidationGain" - pos (intField j "participationNetPriorWriteDown"))
+
+def liquidationCompany (g : CanonGlobal) : Company :=
+  let relief := liquidationRelief g
+  if relief == 0 then g.company else
+    { g.company with exemptIncome := g.company.exemptIncome + relief }
+
+def countryCitStatute (g : CanonGlobal) : String :=
+  citStatuteFor g.company ++ (if intField (g.raw.getObjValD "company") "liquidationGain" <= 0 then "" else
+    "; CIR92 arts192§1,202§1/2,203: ordinary liquidation share gain, full relief on eligible net amount; 10% or EUR2500000 qualifying financial/small-company holding, full ownership one year; FY2025/2026")
+
 #guard (citFor { profit := 100000, flags := ["qualifiedSmallCompany"] }).citTax
   { profit := 100000, flags := ["qualifiedSmallCompany"] } == 20000
 #guard (citFor { profit := 150000, flags := ["qualifiedSmallCompany"] }).citTax
@@ -75,7 +127,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Impôt des sociétés", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then [(citFor g.company).citCharge g.company (citStatuteFor g.company)] else []) },
+       (if g.entity == .company then [(citFor g.company).citCharge (liquidationCompany g) (countryCitStatute g)] else []) },
    { name := "1200 Précompte mobilier (8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p8wht.charges g.company else []) }]
@@ -89,6 +141,8 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
+  ++ (if g.entity == .company && intField (g.raw.getObjValD "company") "liquidationGain" > 0 then
+    ["BE liquidation art192: supplied gain included in profit, net of tax basis and exchange-value restrictions; ordinary taxed source and full ownership assumed unless contradicted; participationIncomeExcluded203 blocks resolved source/hybrid/commercial exclusions; trading/securities-loan/special-company inputs exclude unsupported branches; supplied net prior write-down reduces relief; holding days required; cost route requires explicit small-company or financial-fixed-asset fact; insurance, investment-fund and CFC alternatives not computed"] else [])
 
 #guard (citFor { profit := 2000000, lossesForward := 2000000 }).citTax
   { profit := 2000000, lossesForward := 2000000 } == 75000
