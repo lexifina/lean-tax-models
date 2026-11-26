@@ -25,7 +25,7 @@ centavos (B/.0.04) por grado de contenido de alcohol por litro de bebida"; "Más
 litre of pure alcohol B/. 4.00 and B/. 6.20. Above B/. 18.00 wholesale a litre: B/. 0.105 per degree (B/. 10.50 per
 litre of pure alcohol) - the wholesale price is not an input, the lower table is charged (flagged). Kernel
 `ExciseRule` strength bands (`minAbvBp < abv <= maxAbvBp`); a line without `abvBp` is not charged. Amendments after
-2019 (the end of the repository's coverage) not checked. Tobacco ISC (Ley 69 de 2009) and the fuel consumption tax
+2019 (the end of the repository's coverage) not checked. The 2025 alcohol computation below supersedes this historical table using Law438/2024 art7. Tobacco ISC (Ley 69 de 2009) and the fuel consumption tax
 are not held: separate C row.
 -/
 
@@ -55,7 +55,17 @@ def iscBands (g : Good) : List ExciseRule :=
 
 def isc : List ExciseRule := iscBands .beer ++ iscBands .wine ++ iscBands .spirits
 
-def exciseF : Family := exciseRuleFamily "Impuesto Selectivo al Consumo (bebidas alcohólicas)" isc
+/-- Panama Law438/14June2024 arts7,10 replaces Law45/1995 art7-A: B/.0.065 per alcohol degree per litre, effective15June2024. For 2025 ordinary taxable beer,wine and spirits the rate is B/.6.50/litre of pure alcohol; former price/strength bands are removed. https://dgi.mef.gob.pa/LDRd/Leyes/LEY-438-14-JUNIO-2024.pdf -/
+def isc2025 : List ExciseRule :=
+  [Good.beer, Good.wine, Good.spirits].map fun good =>
+    { good := good, name := "Impuesto Selectivo al Consumo (bebidas alcohólicas)",
+      perUnitNum := 65, perUnitDen := 10, onPureAlcohol := true,
+      minAbvBp := 0, maxAbvBp := 10000, statute := "Panama Law438/14June2024 arts7,10 replaces Law45/1995 art7-A: B/.0.065 per alcohol degree per litre, effective15June2024. For 2025 ordinary taxable beer,wine and spirits the rate is B/.6.50/litre of pure alcohol; former price/strength bands are removed. https://dgi.mef.gob.pa/LDRd/Leyes/LEY-438-14-JUNIO-2024.pdf" }
+
+def exciseF : Family :=
+  let original := exciseRuleFamily "Impuesto Selectivo al Consumo (bebidas alcohólicas)" isc
+  { original with run := fun _ g _ => exciseRuleCharges (if g.year == 2025 then isc2025 else isc) g }
+
 
 def families : List Family := [vatF, exciseF]
 
@@ -67,7 +77,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.consumption.any fun s => s.good == .food || s.good == .health || s.good == .education || s.good == .financial || s.good == .rent || s.good == .electricity || s.good == .water || s.good == .insurance) "Parágrafo 8 exemptions outside Ley 8 de 2010 (food, health, education, financial services, rent, utilities) not held: charged at 7 % (upper bound)"
   ++ when (g.consumption.any fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .petrol || s.good == .diesel || s.good == .nonAlcoholic) "ISC on tobacco (Ley 69 de 2009), soft drinks and the fuel consumption tax not modelled"
-  ++ when (g.consumption.any fun s => s.good == .beer || s.good == .wine || s.good == .spirits) "alcohol ISC: the table for a wholesale price under B/. 18.00 a litre is charged (above it B/. 0.105 per degree); a line without abvBp is not charged; amendments after 2019 not checked"
+  ++ when (g.year != 2025 && (g.consumption.any fun s => s.good == .beer || s.good == .wine || s.good == .spirits)) "alcohol ISC: the table for a wholesale price under B/. 18.00 a litre is charged (above it B/. 0.105 per degree); a line without abvBp is not charged; amendments after 2019 not checked"
 
 #guard vat.embedded { good := .clothing, amount := 1070 } == 70
 #guard vat.embedded { good := .spirits, amount := 1100 } == 100
