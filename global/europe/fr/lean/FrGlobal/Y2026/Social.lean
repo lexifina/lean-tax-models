@@ -172,27 +172,33 @@ def householdCharges26 (g : CanonGlobal) : List Charge :=
 def companyCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
-  let avg := g.company.payroll / n
   (contribs26 ++ sized26 n).map fun (nm, f, o, st) =>
-    charge o nm g.company.payroll id (fun _ => trainingLevy26 g n nm g.company.payroll (socialDeclaration26 nm n g.company.payroll (n * f avg))) (event := "payroll") (level := .social)
+    charge o nm g.company.payroll id (fun _ => trainingLevy26 g n nm g.company.payroll (socialDeclaration26 nm n g.company.payroll (companyEmployeeTotal f n g.company.payroll))) (event := "payroll") (level := .social)
       (statute := socialDeclarationStatute26 nm (trainingStatute26 nm st))
 
 set_option linter.unusedVariables false in
 /-- DGFiP2502-NOT-SD2026 (wages2026, balance15Jan2027), CGI231/1679/1679A:
 "comprise entre9 229EUR et18 423EUR"; normal4.25%, majorations4.25/9.35%;
-"franchise(1 200EUR) ...abattement ...24 256EUR". Prior-yearVAT facts declared byexistingflags. -/
+"franchise(1 200EUR) ...abattement ...24 256EUR".
+https://www.impots.gouv.fr/sites/default/files/formulaires/2502-sd/2026/2502-sd_5582.pdf
+SHA2564bac46fc03c5979cedcc6d27e380db8d7eb580b6398d2a63ad997b4259237a5b.
+Prior-yearVAT facts declared byexistingflags. -/
 def salaryTax26 (payroll : Int) (employees : Nat) (region : String) (nonprofit : Bool) : Int :=
   if employees == 0 then 0 else
   let n : Int := Int.ofNat employees
   let w := pos payroll
-  let ticks :=
-    if ["guadeloupe", "martinique", "reunion"].contains region then 295 * w
-    else if ["guyane", "mayotte"].contains region then 255 * w
-    else 425 * min w (9229 * n) + 850 * pos (min w (18423 * n) - 9229 * n)
-      + 1360 * pos (w - 18423 * n)
-  let relieved := if ticks <= 1200 * BP then 0 else
-    if ticks <= 2040 * BP then ticks - 3 * (2040 * BP - ticks) / 4 else ticks
-  divR .halfUp (pos (relieved - (if nonprofit then 24256 * BP else 0))) BP
+  -- DGFiP2502-NOT-SD2026,II.B.2: "Tous les calculs intermediaires et de report"
+  -- use rounded amounts; formD0/D1/D2 are normal tax plus two majorations.
+  let gross :=
+    if ["guadeloupe", "martinique", "reunion"].contains region then divR .halfUp (295 * w) BP
+    else if ["guyane", "mayotte"].contains region then divR .halfUp (255 * w) BP
+    else divR .halfUp (425 * w) BP
+      + divR .halfUp (425 * pos (min w (18423 * n) - 9229 * n)) BP
+      + divR .halfUp (935 * pos (w - 18423 * n)) BP
+  let relieved := if gross <= 1200 then 0 else
+    if gross <= 2040 then gross - divR .halfUp (3 * (2040 - gross)) 4 else gross
+  pos (relieved - (if nonprofit then 24256 else 0))
+
 def salaryF26 : Family :=
   { name := "3000 taxe sur les salaires", covers := [.payroll],
     run := fun _ g _ =>
@@ -202,7 +208,7 @@ def salaryF26 : Family :=
         salaryTax26 g.company.payroll g.company.employees g.company.region
           (g.company.flags.contains "salaryTaxNonprofitAbatement")
       [flatCharge .payroll "Taxe sur les salaires" due (event := "payroll") (level := .central)
-        (statute := "CGI231,1679,1679A; DGFiP2502-NOT-SD2026 annualwages2026:4.25/8.5/13.6%, bands9229/18423; qualifyingDOM2.95/2.55%; franchise1200,decote to2040,qualifyingnonprofitabatement24256; independently read26Nov2026")] }
+        (statute := "CGI231,1679,1679A; DGFiP2502-SD/NOT-SD2026 II.B.2: annualwages2026, normal4.25% plus majorations4.25/9.35%, bands9229/18423; qualifyingDOM2.95/2.55%; declaration lines rounded nearestEUR,0.50up before addition and relief; franchise1200, roundeddecote to2040, qualifyingnonprofitabatement24256")] }
 
 /-- Metropolitan ordinary micro-social regime, CSSL613-7/D613-4.
 DILA LEGIARTI000052218738, effective2026-01-01, decret2025-943 art2:
@@ -213,8 +219,9 @@ The replaced prospective26.1% text never governed2026.
 CSSL133-10 (2015onward): "arrondi a l'euro le plus proche"; "0,50 ... pour1".
 The existing annual aggregate represents one declaration; actual monthly/quarterly
 payment totals require period receipts. Eligibility/activity are existing supplied
-facts; legacy net-profit PIT remains separate. ACRE needs dated period facts:
-D131-6-3 changes for creations/reprises from2026-07-01, so it is not inferred here. -/
+facts; legacy net-profit PIT remains separate. Dated ACRE uses microAcrePeriodFacts/microSocialPeriod from FrGlobal.Social:
+D131-6-3 changes for creations/reprises from2026-07-01; actual affiliation duration
+and qualifying-period receipts are required. Missing facts remain unassessed. -/
 def microSocialRate26 (activity : String) : Int :=
   if activity == "sales" then 1230 else
   if activity == "bic_services" then 2120 else
@@ -225,14 +232,17 @@ def microSocialF26 : Family :=
   { name := "2300 micro-social contributions", covers := [.sscSelf],
     run := fun _ g _ =>
       if g.year != 2026 || g.entity == .company ||
-        !boolField g.raw "frMicroEligible" || boolField g.raw "frMicroAcre" then [] else
+        !boolField g.raw "frMicroEligible" then [] else
       let activity := strField g.raw "frMicroActivity"
       if !(["sales", "bic_services", "bnc_general", "bnc_cipav"].contains activity) then [] else
       let ca := intField g.raw "frMicroTurnover"
+      let acre := boolField g.raw "frMicroAcre"
+      let facts := microAcrePeriodFacts g.year g.raw
+      if acre && facts.isNone then [] else
       [charge .sscSelf "Micro-social contributions (including CSG/CRDS)" ca pos
-        (fun b => divR .halfUp (pos b * microSocialRate26 activity) BP)
+        (fun b => if acre then microSocialPeriod g.year b activity (facts.getD (0, 0, 50)) else divR .halfUp (pos b * microSocialRate26 activity) BP)
         (level := .social) (bearer := .entity)
-        (statute := "CSSL613-7,D613-4version2026-01-01(decret2025-943):12.3/21.2/25.6/23.2%; ordinary metropolitan micro-social, noACRE; CSSL133-10 nearestEUR on supplied annual aggregate; monthly/quarterly timing and legacyPIT separate")] }
+        (statute := if acre then microAcrePeriodStatute g.year else "CSSL613-7,D613-4version2026-01-01(decret2025-943):12.3/21.2/25.6/23.2%; ordinary metropolitan micro-social, noACRE; CSSL133-10 nearestEUR on supplied annual aggregate; monthly/quarterly timing and legacyPIT separate")] }
 
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.payroll, .sscEmployer],
@@ -244,7 +254,7 @@ def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity != .company && boolField g.raw "frMicroEligible" then
     ["FR2300 micro-social: final eligibility and activity inputs describe one metropolitan enterprise without the minimum-contribution election; annual turnover is aggregated once, actual monthly/quarterly receipts and mixed/special activities are not represented; legacy PIT profit is a separate input"] ++
     (if boolField g.raw "frMicroAcre" then
-      ["FR2300 ACRE2026 unassessed: creation/reprise date and qualifying-period receipts are required; D131-6-3 changes the payable fraction for creations/reprises from1July2026"] else []) else [])
+      [microAcrePeriodNote g.year (microAcrePeriodFacts g.year g.raw).isSome] else []) else [])
 
 -- Guards (PATTERN.md § 7). RGDU at the SMIC: u = 1, C = 0,0200 + 0,3781 = 0,3981 (the 2026 maximum); 0,4021 from 50
 #guard rgduCoef 3781 21876 == 3981 && rgduCoef 3821 21876 == 4021
