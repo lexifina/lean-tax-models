@@ -57,7 +57,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .wealth, why := "\"The Swedish wealth tax was abolished as of 1 January 2007\" (PwC individual other taxes 11.8.2026)." }, { oecd := .estate, why := "\"There are no inheritance, estate, or gift taxes in Sweden\" (PwC 11.8.2026)." }],
     notes := ["Sweden 2026: kernel 2.10.0 dated model; family statuses in SeGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => SeGlobal.Y2026.Consumption.unsupported args g ++ SeGlobal.Y2026.Social.unsupported args g ++ SeGlobal.Corporate.unsupported args g ++ droppedNotes args g }
+    unsupported := fun args g => SeGlobal.Property.stampUnsupported g ++ SeGlobal.Y2026.Consumption.unsupported args g ++ SeGlobal.Y2026.Social.unsupported args g ++ SeGlobal.Corporate.unsupported args g ++ droppedNotes args g }
 
 def model : GlobalModel := SeGlobal.model.forYear plan
 
