@@ -198,6 +198,21 @@ def prsiS (p : Person) (y : YP := yp2025) : Int :=
   if p.age ≥ prsiAgeLimit || r < prsiClassSThreshold then 0
   else max prsiClassSMin (divR .halfUp (y.prsiClassSNum * r) prsiClassSDen)
 
+/-- Ordinary child benefit for a continuously eligible standard-rate child.
+SWCA2005 s.221(1): monthly EUR140 from1January2016 (SWPA2015 s.7).
+SI325/2023 art.2: June2023 payment "shall be increased by €100.00 per child";
+SI572/2023 art.2: December2023 payment "shall be increased by 100%".
+SI602/2024 art.2(2)/(3): payments for5November and3December2024
+"shall be increased by 100%"; art.2(4) excludes the separate s.221B entitlement.
+These temporary increases do not extend to2025/2026. The existing full-year
+monthly-entitlement convention is used; partial-year eligibility, multiple-birth
+rates and the separate s.221B payment require further inputs. The2022 extra
+payment has not been sourced and its existing ordinary amount is retained. -/
+def childBenefitPerYear (year : Nat) : Int :=
+  if year == 2024 then 14 * childBenefitMonthly
+  else if year == 2023 then 13 * childBenefitMonthly + eur 100
+  else 12 * childBenefitMonthly
+
 /-! ## The household -/
 
 structure HH where
@@ -263,7 +278,7 @@ def hhCalc (h : HH) (el : Election := .best) (rd : Reading := {}) (y : YP := yp2
   let cgtT := sumL (ps.map cgt)
   let pa := sumL (ps.map fun p => prsiA p rd y)
   let pss := sumL (ps.map fun p => prsiS p y)
-  let cb := 12 * childBenefitMonthly * h.kids
+  let cb := childBenefitPerYear y.year * h.kids
   let gross := sumL (ps.map fun p => p.wages + p.pension + p.se + p.dividends + p.rent + p.interest)
   let earns := sumL (ps.map fun p => p.wages + p.se) > 0
   let fiWeekly := (gross - it - dirtT - uscT - pa - pss) / y.payWeeks

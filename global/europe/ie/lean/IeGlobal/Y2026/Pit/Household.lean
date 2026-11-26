@@ -91,6 +91,8 @@ def outOf (args : List String) (c : Canon) : Out :=
         "PRSI on unearned income read as Class S with the EUR 650 minimum (SWCA s. 20-21)",
         (if c.year < 2025 then "WFP: 38 hours a fortnight assumed when there are earnings; assessed on this year's income (in law: at claim, fixed 52 weeks)" else "WFP: employmentMinutesPerFortnight (at least 2280 combined) and employmentExpectedMonths (at least 3) are required; listed employmentProgramme values excluded. Missing eligibility inputs give no WFP. Income is assessed for this year (in law: at claim, fixed 52 weeks)."),
         "DIRT refund to over-65s (s. 267) not modelled"]
+    ++ (if c.year == 2023 || c.year == 2024 then
+      ["Ordinary child benefit assumes continuous entitlement for each included child throughout the year. The 2023 June EUR100 and December double payment, and the 2024 November/December double payments, are included. Partial-year eligibility, multiple-birth rates and the separate s.221B payment are not represented; the 2022 extra payment remains unread."] else [])
     -- Y2026
     ++ (if c.year = 2026 then ["2026: PRSI Class S rate and child benefit are the 2025 values (2026 not read)"] else [])
     ++ (if c.year < 2022 || (c.year > 2025 && c.year != 2026) then [s!"tax year {c.year} not modelled: computed with the {y.year} parameters"] else [])
