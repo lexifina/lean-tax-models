@@ -43,8 +43,9 @@ def out (c : Canon) : Out :=
   let as := c.adults
   let incomes := as.map fun a => pos (a.wages - contrib a.wages) + a.selfEmployment
   let earners := (incomes.filter (· > 0)).length
-  -- child deductions: shared equally unless the parents agree otherwise (član 24 (4) "osim ako se ne dogovore
-  -- drugačije"): the parents' choice, made cheapest-first among equal sharing, all to the first, all to the second
+  -- Article 24 (4) allocates equally among supporters unless they agree otherwise.
+  -- No agreement or share input is available, so the statutory equal default is modelled.
+
   let dedFor := fun (share : Nat) (i : Nat) =>
     let own := incomes.getD i 0
     let other := incomes.getD (1 - i) 0
@@ -55,7 +56,7 @@ def out (c : Canon) : Out :=
         (if share == 0 then (if i == 0 then half1 cd else half2 cd) else if share == i + 1 then cd else 0)
       else cd
     basicDeduction + spouse + child
-  let options := [0, 1, 2].map fun s => (as.zipIdx).map fun (a, i) => person a.wages a.selfEmployment (dedFor s i)
+  let options := [0].map fun s => (as.zipIdx).map fun (a, i) => person a.wages a.selfEmployment (dedFor s i)
   let ps := options.foldl (fun best o => if sumInts (o.map (·.tax)) < sumInts (best.map (·.tax)) then o else best)
     (options.headD [])
   let rentT := divR .halfUp (pos c.rentalIncome * (BP - rentCostRate) * rate) (BP * BP)
