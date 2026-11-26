@@ -68,8 +68,7 @@ def notes : List String := ["EE 6000: not levied (cited)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  mvtNotes g ++
-  (if true then ["5200 Taxes on use of goods (motor vehicle taxes): not modelled (incomplete: not read)"] else [])
+  mvtNotes g
 
 
 -- 2025 fix guards: petrol car 160 g/km, 1 500 kg, 2 years: 50 + 33 x 3 + 10 x 3,5 = 184; 156 g/km, 2 300 kg,
