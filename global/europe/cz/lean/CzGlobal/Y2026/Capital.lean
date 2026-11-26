@@ -6,6 +6,7 @@ import CzGlobal.Y2026.PitLine
 The 2025 family stacks the gains on the 2025 PIT line (`CzGlobal.base`); PATTERN § 2: a `withStack`/stacked family is
 rebuilt on the 2026 PIT (`pitLine26`), never reused. Rules (czechia-law commit b8e88bd691c4, zákon 360/2025 Sb., in force
 1.1.2026, diff of sb/1992/586.md):
+* § 4 odst. 1 písm. t): annual securities proceeds up to CZK 100,000 remain exempt in 2026; the per-taxpayer aggregate and business-property exclusion use the same preprocessing as 2025.
 * securities (§ 10 odst. 1 písm. b) bod 2, § 4 odst. 1 písm. u), 3-year test): unchanged; § 4 odst. 3 now caps only
   crypto-asset income (písm. zk)), so exempt securities sales are uncapped from 2026 (the 2025 rule never applied the
   40 000 000 Kč cap: its 2026 reading is now the law's) (A);
@@ -31,7 +32,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1100 gains stacked on the 1.x income tax (10)", covers := [.pit],
      run := fun args g prev =>
-       stackCharges base26.pit base26.route stack26 args g }]
+       stackCharges base26.pit base26.route stack26 args (CzGlobal.Capital.applySecurityProceedsExemption g) }]
 
 def gLine (s : String) : CanonGlobal :=
   match Json.parse s with
@@ -40,7 +41,8 @@ def gLine (s : String) : CanonGlobal :=
     | .error _ => default
   | .error _ => default
 
-def due26 (g : CanonGlobal) : List Int := (stackCharges base26.pit base26.route stack26 [] g).map (·.due)
+def due26 (g : CanonGlobal) : List Int :=
+  (stackCharges base26.pit base26.route stack26 [] (CzGlobal.Capital.applySecurityProceedsExemption g)).map (·.due)
 def due25 (g : CanonGlobal) : List Int :=
   (stackCharges CzGlobal.base.pit CzGlobal.base.route CzGlobal.Capital.p10czStack [] g).map (·.due)
 

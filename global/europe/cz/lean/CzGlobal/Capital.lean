@@ -35,9 +35,19 @@ securities proceeds for the tax period, not a per-disposal gain test. -/
 def securityProceedsFor (ds : List Disposal) (person : Nat) : Int :=
   isum ((ds.filter fun d => isSecurity d && d.person == person).map (fun d => pos d.proceeds))
 
+/-- ZDP § 4 odst. 1 písm. t), u), 2025 and 2026: private securities disposals.
+`disposals[].czSecurityBusinessExclusion` states that the security is business property,
+or falls within the statutory period after cessation of the relevant independent activity.
+Such a security receives neither the proceeds exemption nor the holding-period exemption.
+For listed shares and bonds the period is three years; kmenové listy are outside these kinds.
+Source: e-Sbírka /sb/1992/586/2025-10-01 and /2026-01-01, § 4 odst. 1 písm. t), u);
+URL, hashes, operative words and conditions: global/owners/CZ/LAW.md. -/
 def applySecurityProceedsExemption (g : CanonGlobal) : CanonGlobal :=
-  { g with disposals := g.disposals.map fun d =>
-      if isSecurity d && securityProceedsFor g.disposals d.person ≤ 100000 then
+  { g with disposals := g.disposals.zipIdx.map fun (d, i) =>
+      let businessExclusion := boolField ((arrField g.raw "disposals").toList.getD i Lean.Json.null)
+        "czSecurityBusinessExclusion"
+      if isSecurity d && businessExclusion then { d with heldMonths := 0 }
+      else if isSecurity d && securityProceedsFor g.disposals d.person ≤ 100000 then
         { d with proceeds := d.cost + d.costs }
       else d }
 
