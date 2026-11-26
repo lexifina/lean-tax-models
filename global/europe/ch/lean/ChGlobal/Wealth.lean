@@ -243,9 +243,14 @@ def grEstate25 (t : Transfer) : Int :=
     | _ => 1500
   divR .down (pos (t.statutoryValue - 7500) * rate) BP
 
+/- GR StG art.114(3), both annual texts read: parental and other stems
+have distinct rates. Generic otherRelative supplies neither class.
+Retain existing zero amounts; positive ambiguous assessments are uncomputed.
+Source words, annual versions and limits: owners/CH/GR_CLASS_SOURCE.md. -/
 def statedGrEstate25 (g : CanonGlobal) : Bool :=
   if (g.year != 2025 && g.year != 2026) || g.transfers.length != 1 then false else
-    if !(g.transfers.all (fun t => t.prior.isEmpty && t.businessValue == 0 && t.homeValue == 0)) then false else
+    if !(g.transfers.all (fun t => t.prior.isEmpty && t.businessValue == 0 && t.homeValue == 0 &&
+        (t.relation != .otherRelative || grEstate25 t == 0))) then false else
       match (g.raw.getObjValAs? (Array Lean.Json) "transfers").toOption with
       | some rawTransfers =>
         match rawTransfers[0]? with
@@ -343,7 +348,9 @@ def arEstate25 (t : Transfer) : Int :=
 /- Nidwalden StG 521.1 Arts 153-164, official 2025 version.
 Art.157 exempts spouse, descendants, and parents. Art.164 deducts CHF20000
 per recipient and assessment period; 5% for siblings and their descendants,
-15% for remaining represented recipients.
+grandparents and great-grandparents; 10% for uncles, aunts and their
+descendants; 15% for remaining recipients. Both annual texts read;
+generic otherRelative does not supply the specific relationship class.
 https://gesetze.nw.ch/api/de/texts_of_law/521.1/versions/1337 -/
 def nwEstate25 (t : Transfer) : Int :=
   if t.relation == .spouse || t.relation == .child || t.relation == .grandchild ||
@@ -354,7 +361,7 @@ def nwEstate25 (t : Transfer) : Int :=
 /- Uri StG 3.2211 Arts 151-162, official 2025 version. Art.158 exempts
 spouse and direct ascending/descending relations. Art.161 deducts CHF15000,
 rounds the taxable transfer down to CHF100, and sets 8% for siblings, 12%
-for siblings' descendants and 24% for other represented recipients. An
+for uncles, aunts and siblings' descendants and 24% for other recipients. An
 amount below CHF100 is not collected.
 https://rechtsbuch.ur.ch/api/de/texts_of_law/3.2211/versions/1087 -/
 def urEstate25 (t : Transfer) : Int :=
@@ -376,6 +383,17 @@ def statedEstateCanton25 (g : CanonGlobal) (cc : String) : Bool :=
         | some j => (j.getObjValAs? String "taxCanton").toOption == some cc
         | none => false
       | none => false
+
+/- NW Art164 and UR Art161 distinguish relationship classes not supplied by
+generic otherRelative. Both annual provisions read; existing zero amounts
+are retained. Evidence and limits: owners/CH/ZG_NW_UR_CLASS_SOURCE.md. -/
+def statedNwEstate25 (g : CanonGlobal) : Bool :=
+  statedEstateCanton25 g "NW" &&
+    g.transfers.all (fun t => t.relation != .otherRelative || nwEstate25 t == 0)
+
+def statedUrEstate25 (g : CanonGlobal) : Bool :=
+  statedEstateCanton25 g "UR" &&
+    g.transfers.all (fun t => t.relation != .otherRelative || urEstate25 t == 0)
 
 def arEstateCharges25 (g : CanonGlobal) : List Charge :=
   g.transfers.zipIdx.map fun (t, i) =>
@@ -418,6 +436,7 @@ def zgEstate25 (t : Transfer) : Int :=
 
 def statedZgEstate25 (g : CanonGlobal) : Bool :=
   statedEstateCanton25 g "ZG" &&
+    g.transfers.all (fun t => t.relation != .otherRelative || zgEstate25 t == 0) &&
     g.transfers.all (fun t =>
       t.kind != .gift || t.statutoryValue > 5000 ||
         t.relation == .spouse || t.relation == .child ||
@@ -462,6 +481,13 @@ def bsEstate25 (t : Transfer) : Int :=
     if boundary == 0 then raw else
       min raw (divR .down (bsTaxBase25 t boundary * rate * oldFactor) (BP * 100) + (v - boundary))
 
+/- The specific relationship class is not supplied by otherRelative.
+Both applicable years read; existing zero amounts retained. Source and
+conditions: owners/CH/VS_BS_AG_CLASS_SOURCE.md. -/
+def statedBsEstate25 (g : CanonGlobal) : Bool :=
+  statedEstateCanton25 g "BS" &&
+    g.transfers.all (fun t => t.relation != .otherRelative || bsEstate25 t == 0)
+
 def bsEstateCharges25 (g : CanonGlobal) : List Charge :=
   g.transfers.zipIdx.map fun (t, i) =>
     charge .estate (if t.kind == .gift then "Schenkungssteuer Basel-Stadt" else "Erbschaftssteuer Basel-Stadt") t.statutoryValue
@@ -472,7 +498,8 @@ def bsEstateCharges25 (g : CanonGlobal) : List Charge :=
 /- Valais StG 642.1 Arts 111-116, official 2025 version. Art.112
 exempts spouse/direct-line relations and inheritance at most CHF20000 or
 annual gifts at most CHF10000. Art.116 sets 10% for the parent stem and
-25% for other represented recipients. One stated 2025 transfer without
+15% for the grandparental stem, 20% for the great-grandparental stem,
+and 25% for remaining recipients. One stated transfer without
 prior gifts is used as the annual gift total. The statutory threshold is
 inclusive.
 https://lex.vs.ch/api/de/texts_of_law/642.1/versions/3445 -/
@@ -483,6 +510,13 @@ def vsEstate25 (t : Transfer) : Int :=
       (t.kind == .inheritance && t.statutoryValue <= 20000) then 0 else
     let rate : Int := if t.relation == .sibling || t.relation == .nieceNephew then 1000 else 2500
     divR .down (pos t.statutoryValue * rate) BP
+
+/- The specific relationship class is not supplied by otherRelative.
+Both applicable years read; existing zero amounts retained. Source and
+conditions: owners/CH/VS_BS_AG_CLASS_SOURCE.md. -/
+def statedVsEstate25 (g : CanonGlobal) : Bool :=
+  statedEstateCanton25 g "VS" &&
+    g.transfers.all (fun t => t.relation != .otherRelative || vsEstate25 t == 0)
 
 def vsEstateCharges25 (g : CanonGlobal) : List Charge :=
   g.transfers.zipIdx.map fun (t, i) =>
@@ -521,7 +555,7 @@ def soGiftCharges25 (g : CanonGlobal) : List Charge :=
 
 /- Aargau StG 651.100 §§142-149, official 2025 text. §142(3)
 exempts spouses, descendants and parents; §147 class 2 contains siblings,
-and class 3 the remaining represented recipients. §149 gives progressive
+and grandparents; class 3 the other taxable recipients. §149 gives progressive
 tariff bands and joins transfers from the same donor within five years.
 This route requires one explicit 2025 AG transfer without prior gifts,
 business or special valuation facts.
@@ -535,6 +569,13 @@ def agEstate25 (t : Transfer) : Int :=
     else Schedule.ofList [(0,1200),(120000,2000),(180000,2200),(240000,2400),
         (300000,2600),(360000,2800),(480000,3000),(720000,3100),(960000,3200)]
     divR .down (sched.ticks (pos t.statutoryValue)) BP
+
+/- The specific relationship class is not supplied by otherRelative.
+Both applicable years read; existing zero amounts retained. Source and
+conditions: owners/CH/VS_BS_AG_CLASS_SOURCE.md. -/
+def statedAgEstate25 (g : CanonGlobal) : Bool :=
+  statedEstateCanton25 g "AG" &&
+    g.transfers.all (fun t => t.relation != .otherRelative || agEstate25 t == 0)
 
 def agEstateCharges25 (g : CanonGlobal) : List Charge :=
   g.transfers.zipIdx.map fun (t, i) =>
@@ -942,13 +983,13 @@ def eschgSupportedRoute (g : CanonGlobal) : Bool :=
   statedAiEstate25 g ||
   statedSgEstate25 g ||
   statedEstateCanton25 g "AR" ||
-  statedEstateCanton25 g "NW" ||
-  statedEstateCanton25 g "UR" ||
+  statedNwEstate25 g ||
+  statedUrEstate25 g ||
   statedZgEstate25 g ||
-  statedEstateCanton25 g "BS" ||
-  statedEstateCanton25 g "VS" ||
+  statedBsEstate25 g ||
+  statedVsEstate25 g ||
   statedSoGift25 g ||
-  statedEstateCanton25 g "AG" ||
+  statedAgEstate25 g ||
   statedNeEstate25 g ||
   statedJuEstate25 g ||
   statedTgEstate g ||
@@ -964,13 +1005,13 @@ def eschgCharges (g : CanonGlobal) : List Charge :=
   if statedBeEstate25 g then beEstateCharges25 g else if statedGrEstate25 g then grEstateCharges25 g else
   if statedAiEstate25 g then aiEstateCharges25 g else if statedSgEstate25 g then sgEstateCharges25 g else
   if statedEstateCanton25 g "AR" then arEstateCharges25 g else
-  if statedEstateCanton25 g "NW" then nwEstateCharges25 g else
-  if statedEstateCanton25 g "UR" then urEstateCharges25 g else
+  if statedNwEstate25 g then nwEstateCharges25 g else
+  if statedUrEstate25 g then urEstateCharges25 g else
   if statedZgEstate25 g then zgEstateCharges25 g else
-  if statedEstateCanton25 g "BS" then bsEstateCharges25 g else
-  if statedEstateCanton25 g "VS" then vsEstateCharges25 g else
+  if statedBsEstate25 g then bsEstateCharges25 g else
+  if statedVsEstate25 g then vsEstateCharges25 g else
   if statedSoGift25 g then soGiftCharges25 g else
-  if statedEstateCanton25 g "AG" then agEstateCharges25 g else
+  if statedAgEstate25 g then agEstateCharges25 g else
   if statedNeEstate25 g then neEstateCharges25 g else
   if statedJuEstate25 g then juEstateCharges25 g else
   if statedTgEstate g then tgEstateCharges g else
@@ -991,7 +1032,16 @@ def eschgUncomputedNotes (g : CanonGlobal) : List String :=
       if eschgZurichRequested g i then none else
         let stated := (j.getObjValAs? String "taxCanton").toOption.getD ""
         let cc := if stated.isEmpty then "invalid taxCanton" else stated
-        some s!"4300 {cc}: transfer {i+1} ({strField j "kind"}, {strField j "relation"}) has no supported cantonal assessment for the supplied valuation, history and relationship facts in {g.year}; no inheritance/gift amount computed."
+        let zgSmallGift := match g.transfers[i]? with
+          | some t => t.kind == .gift && t.statutoryValue <= 5000
+          | none => false
+        let detail := if strField j "relation" != "otherRelative" then "" else
+          if stated == "GR" then
+            " The recipient's parental or other tax stem is not specified." else
+          if (stated == "ZG" && !zgSmallGift) || stated == "NW" || stated == "UR" ||
+              stated == "VS" || stated == "BS" || stated == "AG" then
+            " The recipient's specific statutory relationship class is not specified." else ""
+        some s!"4300 {cc}: transfer {i+1} ({strField j "kind"}, {strField j "relation"}) has no supported cantonal assessment for the supplied valuation, history and relationship facts in {g.year}; no inheritance/gift amount computed.{detail}"
 
 set_option linter.unusedVariables false in
 def families : List Family :=
