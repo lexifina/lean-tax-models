@@ -30,6 +30,74 @@ the `kommstg_2025-07-01.*` saved earlier is another act):
   The Dienstgeberabgabe (where an employer's marginal wages exceed 1,5 times the limit) depends on the employer's payroll: listed.
 -/
 
+/-! 27November2026: IESG§12(2) employer surcharge.
+Original words in2025/2026: "Für Personen, die das 63. Lebensjahr vollendet
+haben, ist ab Beginn des folgenden Kalendermonates kein Zuschlag zu entrichten."
+2025 official RIS§12, version1January2025:
+https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008418&FassungVom=2025-01-01&Paragraf=12
+SHA256 fd26d5026c8babff9260c6ceb34e52e379ee1327fc2fc92bc5e1956072b59185.
+2026 official RIS§12, version1January2026:
+https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008418&FassungVom=2026-01-01&Paragraf=12
+SHA256 e2ea30a102518cba179e5a5c7f631eabd8617ff4d59bbebe5647178ba4089983.
+§29: "gilt für Personen, die nach dem 31. Dezember 1952 geboren sind";
+the older cohort retains§12(2) at31December2012, "das 60. Lebensjahr vollendet".
+https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008418&FassungVom=2026-01-01&Paragraf=29
+SHA256 3ef8ac1cd863a88f28184da21f41d8316d7975a2a01cd0b12037c741ad5a7c49.
+https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008418&FassungVom=2012-12-31&Paragraf=12
+SHA256 e77df983df6daef52a667eec27bbc911dc4204f27a3bce94d02b642f71c5c5cd.
+Both cohorts therefore qualify at full-year age64+. No new input flag;
+age63 alone does not establish the wage months after the birthday month.
+Household wages only; company age mix, apprentice/status exclusions and
+partial-year birthday proration remain outside this correction.
+2025/2026 rate unchanged: VO§1 "wird ab dem 1. Jänner 2022 mit 0,1 vH festgesetzt".
+https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=20011768&FassungVom=2026-11-26
+SHA256 49a886e26ec4449a2dd4caef2e0e0ceb77a9a80074f879e09ce7c3c83b3f2155.
+Held2025 VO and both2026 dated VO copies/quotes: household/nc1/AT_SCOPE.
+-/
+
+/-! 27November2026: employer AV full-year age64+ in2025/2026.
+AlVG Art I §1(2)(e); years [2025]
+https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008407&FassungVom=2025-01-01&Artikel=1&Paragraf=1
+Version: AlVG1977 Art1 section1 official1January2025,older-worker insurance exemption; SHA256 b6dacdb10c0e3785f33377404a00620ebf40919ce6eb2fe96c4ad2ff52cd76b4
+Original: Personen, denen eine im § 22 Abs. 1 genannte Leistung zuerkannt wurde oder welche die Anspruchsvoraussetzungen für eine im § 22 Abs. 1 genannte Leistung, ausgenommen die Korridorpension, erfüllen, oder die jenes Lebensalter, das ein Jahr nach dem gesetzlichen Mindestalter für eine Korridorpension liegt, vollendet haben, ab dem Beginn des folgenden Kalendermonats; 
+APG §4(2); years [2025]
+https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=20003831&FassungVom=2025-01-01&Paragraf=4
+Version: APG section4 official1January2025,corridor age and birth-cohort transition; SHA256 8214b651b348f3d3931ec1ef4df0c5e244f853bba9c6909023bd0ec45c773440
+Original: (2) Absatz 2, Abweichend von Abs. 1 kann die Alterspension bereits nach Vollendung des 62. Lebensjahres beansprucht werden (Korridorpension), wenn die versicherte Person Abweichend von Absatz eins, kann die Alterspension bereits nach Vollendung des 62. Lebensjahres beansprucht werden (Korridorpension), wenn die versicherte Person 1. Ziffer eins mindestens 480 für die Leistung zu berücksichtigende Versicherungsmonate nach diesem oder einem anderen Bundesgesetz erworben hat und 2. Ziffer 2 am Stichtag (§ 223 Abs. 2 ASVG) weder einer Pflichtversicherung in der Pensionsversicherung auf Grund einer Erwerbstätigkeit unterliegt noch ein Erwerbseinkommen bezieht, welches das nach § 5 Abs. 2 ASVG jeweils in Betracht kommende Monatseinkommen übersteigt. am Stichtag (Paragraph 223, Absatz 2, ASVG) weder einer Pflichtversicherung in der Pensionsversicherung auf Grund einer Erwerbstätigkeit unterliegt noch ein Erwerbseinkommen bezieht, welches das nach Paragraph 5, Absatz 2, ASVG jeweils in Betracht kommende Monatseinkommen übersteigt. 
+AlVG Art I §1(2)(e); years [2026]
+https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008407&FassungVom=2026-01-01&Artikel=1&Paragraf=1
+Version: AlVG1977 Art1 section1 official1January2026,older-worker insurance exemption; SHA256 a148aba9d4dbe387288764a19c64639776c82daa09722df43f0cd47510c25175
+Original: Personen, denen eine im § 22 Abs. 1 genannte Leistung zuerkannt wurde oder welche die Anspruchsvoraussetzungen für eine im § 22 Abs. 1 genannte Leistung, ausgenommen die Korridorpension, erfüllen, oder die jenes Lebensalter, das ein Jahr nach dem gesetzlichen Mindestalter für eine Korridorpension liegt, vollendet haben, ab dem Beginn des folgenden Kalendermonats; 
+APG §4(2); years [2026]
+https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=20003831&FassungVom=2026-01-01&Paragraf=4
+Version: APG section4 official1January2026,corridor age and birth-cohort transition; SHA256 546460a73efce7c336c0ee3252c64b93942e67904ab3b3b3f0e360e18db4397e
+Original: (2) Absatz 2, Abweichend von Abs. 1 kann die Alterspension bereits nach Vollendung des 63. Lebensjahres beansprucht werden (Korridorpension), wenn die versicherte Person Abweichend von Absatz eins, kann die Alterspension bereits nach Vollendung des 63. Lebensjahres beansprucht werden (Korridorpension), wenn die versicherte Person 1. Ziffer eins mindestens 504 für die Leistung zu berücksichtigende Versicherungsmonate nach diesem oder einem anderen Bundesgesetz erworben hat und 2. Ziffer 2 am Stichtag (§ 223 Abs. 2 ASVG) weder einer Pflichtversicherung in der Pensionsversicherung auf Grund einer Erwerbstätigkeit unterliegt noch ein Erwerbseinkommen bezieht, welches das nach § 5 Abs. 2 ASVG jeweils in Betracht kommende Monatseinkommen übersteigt. am Stichtag (Paragraph 223, Absatz 2, ASVG) weder einer Pflichtversicherung in der Pensionsversicherung auf Grund einer Erwerbstätigkeit unterliegt noch ein Erwerbseinkommen bezieht, welches das nach Paragraph 5, Absatz 2, ASVG jeweils in Betracht kommende Monatseinkommen übersteigt. 
+AMPFG §10(46); years [2026]
+https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008903&FassungVom=2026-01-01&Paragraf=10
+Version: AMPFG section10 official1January2026,fixed older-cohort transition; SHA256 85bdf94a7d66701b0125eb8169e5fdc1d7ffa484719b9c60739764e66441b976
+Original: (46) Absatz 46, § 2 in der Fassung des 2. Stabilitätsgesetzes 2012, BGBl. I Nr. 35/2012 , tritt mit 1. Jänner 2013 in Kraft und gilt für Personen, die nach dem 1. Juni 1953 geboren wurden. Für Personen, die vor dem 2. Juni 1953 geboren wurden, gilt § 2 weiterhin in der Fassung des Bundesgesetzes BGBl. I Nr. 39/2011 . Paragraph 2, in der Fassung des 2. Stabilitätsgesetzes 2012, Bundesgesetzblatt Teil eins, Nr. 35 aus 2012,, tritt mit 1. Jänner 2013 in Kraft und gilt für Personen, die nach dem 1. Juni 1953 geboren wurden. Für Personen, die vor dem 2. Juni 1953 geboren wurden, gilt Paragraph 2, weiterhin in der Fassung des Bundesgesetzes Bundesgesetzblatt Teil eins, Nr. 39 aus 2011,. 
+AMPFG §10(46); years [2025]
+https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008903&FassungVom=2025-07-01
+Version: AMPFG official held consolidation 1 July 2025; SHA256 93d14d7973edbe775203d160cd29004f844dfefca0d94af9693ec7858a385337
+Original: (46) Absatz 46, § 2 in der Fassung des 2. Stabilitätsgesetzes 2012, BGBl. I Nr. 35/2012 , tritt mit 1. Jänner 2013 in Kraft und gilt für Personen, die nach dem 1. Juni 1953 geboren wurden. Für Personen, die vor dem 2. Juni 1953 geboren wurden, gilt § 2 weiterhin in der Fassung des Bundesgesetzes BGBl. I Nr. 39/2011 . Paragraph 2, in der Fassung des 2. Stabilitätsgesetzes 2012, Bundesgesetzblatt Teil eins, Nr. 35 aus 2012,, tritt mit 1. Jänner 2013 in Kraft und gilt für Personen, die nach dem 1. Juni 1953 geboren wurden. Für Personen, die vor dem 2. Juni 1953 geboren wurden, gilt Paragraph 2, weiterhin in der Fassung des Bundesgesetzes Bundesgesetzblatt Teil eins, Nr. 39 aus 2011,. 
+AMPFG §2(8), fixed BGBl I39/2011 via §10(46); years [2025, 2026]
+https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008903&FassungVom=2011-07-01&Paragraf=2
+Version: AMPFG section2 at1July2011;verify BGBlI39/2011 fixed law for bornbefore2June1953; SHA256 2cb75edc3d1a52bfc4ea60439fc8e7ff15a8b110bf81c05596507577a617ec4e
+Original: (8) Absatz 8, Für Personen, die der Pflichtversicherung unterliegen und das 58. Lebensjahr vor dem 1. Juni 2011 vollendet haben, ist der Arbeitslosenversicherungsbeitrag ab dem Beginn des auf die Erreichung dieses Lebensalters folgenden Kalendermonates aus Mitteln der Arbeitslosenversicherung zu tragen. Ab 1. Jänner 2016 ist für Personen, die der Pflichtversicherung unterliegen und das 58. Lebensjahr vollendet haben, der Arbeitslosenversicherungsbeitrag ab dem Beginn des auf die Erreichung dieses Lebensalters folgenden Kalendermonates aus Mitteln der Arbeitslosenversicherung zu tragen. Ab 1. Jänner 2018 ist für Personen, die der Pflichtversicherung unterliegen und das 57. Lebensjahr vollendet haben, der Arbeitslosenversicherungsbeitrag ab dem Beginn des auf die Erreichung dieses Lebensalters folgenden Kalendermonates aus Mitteln der Arbeitslosenversicherung zu tragen. 
+APG §38(1), (2)(1); years [2026]
+https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=20003831&FassungVom=2026-01-01&Paragraf=38
+Version: Official section38 in force1January2026,AV scope cross-reference; SHA256 e82e43259dea1c653bba14d4003442b9de1a8b21b4b3f9928c3ad269d2c664a1
+Original: (1) Absatz eins, § 4 Abs. 2 in der Fassung des Budgetbegleitgesetzes 2025, BGBl. I Nr. 25/2025 , tritt mit 1. Jänner 2026 in Kraft. Paragraph 4, Absatz 2, in der Fassung des Budgetbegleitgesetzes 2025, Bundesgesetzblatt Teil eins, Nr. 25 aus 2025,, tritt mit 1. Jänner 2026 in Kraft. (2) Absatz 2, § 4 Abs. 2 in der Fassung des genannten Bundesgesetzes ist nur auf Versicherungsfälle anzuwenden, in denen der Stichtag nach dem 31. Dezember 2025 liegt, und zwar so, dass Paragraph 4, Absatz 2, in der Fassung des genannten Bundesgesetzes ist nur auf Versicherungsfälle anzuwenden, in denen der Stichtag nach dem 31. Dezember 2025 liegt, und zwar so, dass 1. Ziffer eins an die Stelle des vollendeten 63. Lebensjahres in § 4 Abs. 2 einleitender Satz das in der rechten Spalte genannte Alter (in vollendeten Jahren und Monaten) tritt, wenn die versicherte Person in dem in der linken Spalte genannten Zeitraum geboren ist: an die Stelle des vollendeten 63. Lebensjahres in Paragraph 4, Absatz 2, einleitender Satz das in der rechten Spalte genannte Alter (in vollendeten Jahren und Monaten) tritt, wenn die versicherte Person in dem in der linken Spalte genannten Zeitraum geboren ist: Vor dem 1. Jänner 1964 62 Jahre 1. Jänner 1964 bis 31. März 1964 62 Jahre und 2 Monate 1. April 1964 bis 30. Juni 1964 62 Jahre und 4 Monate 1. Juli 1964 bis 30. September 1964 62 Jahre und 6 Monate 1. Oktober 1964 bis 31. Dezember 1964 62 Jahre und 8 Monate 1. Jänner 1965 bis 31. März 1965 62 Jahre und 10 Monate 
+Existing annual adult.age64+ implies all wage months follow the63rd birthdaymonth.
+AlVG age branch is independent of pension entitlement;2026APG§38 preserves
+corridor minimum62 for birth before1964. The older pre2June1953 cohort's
+fixed2011AMPFG§2(8) is funded by insurance from age57 since2018.
+No new confirmation input; employer rate/base/caps unchanged. Age63monthly
+timing, earlier pension-entitlement relief, apprentices, mixed employment,
+company age distribution and employee AV/PIT counterpart remain uncomputed.
+Other year keys retain their prior behavior; this national rule has no province.
+-/
+
 namespace AtGlobal.Social
 open TaxKernel TaxKernel.Global
 
@@ -71,7 +139,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       ++ [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := "ASVG § 5 (2) (551,10 € a month in 2025), § 53a (1): Unfallversicherung 1,1% (geringfügig Beschäftigte)")]
     else
-    ((contribs.filter (fun (c, _, _) => g.year != 2025 || a.age < 60 || c.name != c2.name)).map fun (c, o, st) =>
+    ((contribs.filter (fun (c, _, _) => (g.year != 2025 || a.age < 60 || c.name != c2.name) && (g.year != 2025 || a.age <= 63 || c.name != c4.name) && (g.year != 2025 || a.age <= 63 || c.name != c3.name))).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st))
     ++ (if a.age < 60 then [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := s!"adult {i + 1}") (level := .social)
@@ -101,7 +169,7 @@ def notes : List String := ["AT 2200/3000: RIS Fassung vom 01.07.2025"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity == .household then ["Mitarbeitervorsorge (1,53 %), DZ (Kammerumlage 2) and U-Bahn-Steuer not modelled; apprentices' AV 2,3 % and the AV reductions for older workers not applied; the KommStG § 9 allowance (employer's monthly wages up to 1 460 €) not applied; annual ceiling assumes 14 equal salaries"] else [])
+  (if g.entity == .household then [(if g.year == 2025 then "Mitarbeitervorsorge (1,53 %), DZ (Kammerumlage 2) and U-Bahn-Steuer not modelled; apprentices' AV 2,3 % and pension-entitlement/within-year AV age exemptions not applied; household full-year age 64+ exempt from employer AV; the KommStG § 9 allowance (employer's monthly wages up to 1 460 €) not applied; annual ceiling assumes 14 equal salaries" else "Mitarbeitervorsorge (1,53 %), DZ (Kammerumlage 2) and U-Bahn-Steuer not modelled; apprentices' AV 2,3 % and the AV reductions for older workers not applied; the KommStG § 9 allowance (employer's monthly wages up to 1 460 €) not applied; annual ceiling assumes 14 equal salaries")] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
   ++ (if g.household.adults.any (fun a => 0 < a.wages && a.wages * 100 ≤ 14 * 55110) then ["pay up to 14 x 551,10 € read as one geringfügige Beschäftigung (ASVG § 5 (2)): employer UV 1,1 % only (§ 53a (1)); the Dienstgeberabgabe (employer's marginal payroll above 1,5 x the limit) not applied"] else [])
   ++ (if g.year == 2025 && g.entity == .household then
