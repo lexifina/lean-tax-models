@@ -6,6 +6,13 @@ taxable acquisition rounded down to100EUR; §19(1) whole-acquisition class rates
 §19(3) half/three-quarters threshold-excess restriction. This explicit stage is
 before foreign credits, preferential business tariffs, repeated-transfer credits
 and annual-rent elections. The source input already includes valuation/allowances.
+This separately stated tariff stage applies in both 2025 and 2026. Official
+ErbStG §§10(1),19(1),(3) fetched 2026-11-26, version amended 22 June 2026:
+"Der steuerpflichtige Erwerb wird auf volle 100 Euro nach unten abgerundet";
+"über 26 000 000" / class I "30". The 2025 computation remains unchanged.
+BMF ErbStH2020 H E28a.1 explicitly labels taxable
+acquisition116982200 and "Steuer nach Stkl. I (30%)"35094660; the separate
+87542500 "Saldo" is an asset ratio numerator, not this tariff tax.
 https://www.gesetze-im-internet.de/erbstg_1974/__10.html
 https://www.gesetze-im-internet.de/erbstg_1974/__19.html
 -/
@@ -31,8 +38,10 @@ def tax (cl value : Int) : Int :=
       min full (divR .down (limit * oldRate) BP +
         divR .down ((b-limit) * (if rate <= 3000 then 50 else 75)) 100)
 
+def supportedYear (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
+
 def enabled (g : CanonGlobal) : Bool :=
-  g.year == 2025 && strField g.raw "deAssessmentStage" "" == "tariff19"
+  supportedYear g && strField g.raw "deAssessmentStage" "" == "tariff19"
 
 def charges (g : CanonGlobal) : List Charge :=
   g.transfers.zipIdx.map fun (t,k) =>
