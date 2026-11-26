@@ -11,6 +11,8 @@ import TaxKernel.Global2
 
 * Company `addBacks` and `exemptIncome` (MF6): the profit tax base is the profit plus the expenses not justified by business (DBG Art. 58 (1) b) less the income the statute leaves out (Art. 60), as the kernel's standard base reads the two keys; the model's profit tax read  alone.
 
+* Company `lossesForward`: supplied eligible, unused losses of the seven preceding business years, deducted up to positive taxable profit (DBG Art. 67(1), StG ZH §70(1)). The aggregate is an input; loss-year and utilisation histories and the restructuring exception are not computed. Both 2025 and 2026.
+
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
 -/
@@ -95,9 +97,9 @@ def coGains (m : GlobalModel) (g : CanonGlobal) : Int :=
   0
 
 set_option linter.unusedVariables false in
-/-- Amounts the statute adds to or takes from the company's profit (DBG Art. 58 (1) b (geschaeftsmaessig nicht begruendete Aufwendungen are part of the net profit), Art. 60 (erfolgsneutrale Vorgaenge); StHG Art. 24 (1)). -/
+/-- Amounts the statute adds to or takes from the company's profit (DBG Art. 58 (1) b (geschaeftsmaessig nicht begruendete Aufwendungen are part of the net profit), Art. 60 (erfolgsneutrale Vorgaenge); StHG Art. 24 (1); DBG Art. 67(1); StG ZH §70(1): eligible unused losses from seven preceding business years, limited to positive taxable profit; input years 2025 and 2026). -/
 def coBase (m : GlobalModel) (g : CanonGlobal) : Int :=
-  (if true then (g.company.addBacks - g.company.exemptIncome) else 0)
+  (if true then (g.company.addBacks - g.company.exemptIncome) else 0) + (if true then (if g.year == 2025 || g.year == 2026 then -min (pos g.company.lossesForward) (pos (g.company.profit - exemptDivs m g + g.company.addBacks - g.company.exemptIncome)) else 0) else 0)
 
 def adjust (m : GlobalModel) (g : CanonGlobal) : CanonGlobal :=
   let ex := exemptDivs m g

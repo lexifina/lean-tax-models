@@ -99,7 +99,7 @@ def notes : List String := ["CH 1200: Gewinnsteuer of Kanton (98 %) and Stadt Zร
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company then ["Company profit taxes use ordinary legal-entity rates in the City of Zurich, including apportioned church tax; capital taxes and religious-purpose entities are outside this calculation"] else [])
-  ++ (if g.entity == .company && g.company.lossesForward > 0 then ["loss carry-forward (DBG Art. 67, seven years) not modelled"] else [])
+  ++ (if g.entity == .company && g.company.lossesForward > 0 then ["Supplied lossesForward is the eligible unused balance from the seven preceding business years (DBG Art. 67, StG ZH ยง70); loss-year histories and restructuring exceptions are not computed"] else [])
   ++ (if g.entity == .company && g.company.dividendsReceived > 0 then ["Beteiligungsabzug (DBG Art. 69-70) not modelled"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => (p.kind == .royalty || p.kind == .services) && !p.toCompany) then ["1200 withholding: cantonal source taxes on certain income of non-resident individuals (DBG Art. 91-97: performers, board fees) not read"] else [])
 
