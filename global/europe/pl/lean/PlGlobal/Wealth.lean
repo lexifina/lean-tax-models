@@ -54,7 +54,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4300 Podatek od spadków i darowizn", covers := [.estate],
      run := fun args g prev =>
-       (p6sd.charges g.transfers "ustawa o podatku od spadków i darowizn art. 4a ust. 1, art. 9 ust. 1-2, art. 14 ust. 3, art. 15 ust. 1").zip g.transfers |>.map (fun (c, t) => { c with due := sdTaxRounded t }) }]
+       (p6sd.charges g.transfers "ustawa o podatku od spadków i darowizn art. 4a ust. 1, art. 9 ust. 1-2, art. 14 ust. 3, art. 15 ust. 1").zip g.transfers |>.map (fun (c, t) => let amount := sdTaxRounded t; { c with gross := amount, due := amount }) }]
 
 def absent : List Absent :=
   [{ oecd := .wealth, why := "the TEDB lists Poland's taxes in force on 1.7.2025 (real estate tax, tax on civil law transactions, transport vehicles tax, stamp duty, agricultural tax, retail sales tax, tax on assets of financial institutions, excise duty, payments to the disabled persons fund, tax on games); none is levied on an individual's net wealth (OECD Interpretative Guide § 51: 4200 covers taxes levied regularly on net wealth, i.e. on a wide range of assets net of debt)" }]
