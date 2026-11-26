@@ -550,9 +550,13 @@ def neEstateCharges25 (g : CanonGlobal) : List Charge :=
 /- Jura LISD 642.1 Arts 10,20-22, current official text. Spouse and
 descendants are exempt in ordinary cases. Art.21 exempts an acquisition
 strictly below CHF10000, accounting for earlier same-person transfers.
-Art.22 sets 7/14/21/35% relationship rates. The exact CHF10000 case is
-outside this route until the recipient amount and assessment context are
-stated fully; this route otherwise requires one explicit 2025 transfer.
+Art.22 sets "7 %, pour les ascendants", "14 %, pour les frères et sœurs",
+"21 % ... les neveux et les nièces", "35 % ... les personnes sans parenté".
+Art.21: "moins de 10 000 francs"; reaching that amount taxes the whole
+acquisition. Both 2025/2026 share the current fixed tariff (since1Jan2020).
+One final stated cantonal recipient assessment; no prior transfers or
+special business/home values. Generic otherRelative at the boundary is
+uncomputed. Official version/hash/conditions: owners/CH/FIXES.md.
 https://rsju.jura.ch/fr/viewdocument.html?idn=20114&id=36919&download=1 -/
 def juEstate25 (t : Transfer) : Int :=
   if t.relation == .spouse || t.relation == .child ||
@@ -569,14 +573,16 @@ def statedJuEstate25 (g : CanonGlobal) : Bool :=
   statedEstateCanton25 g "JU" &&
     g.transfers.all (fun t => t.statutoryValue != 10000 ||
       t.relation == .spouse || t.relation == .child ||
-      t.relation == .grandchild || t.relation == .charity)
+      t.relation == .grandchild || t.relation == .charity ||
+      t.relation == .parent || t.relation == .sibling ||
+      t.relation == .nieceNephew || t.relation == .unrelated)
 
 def juEstateCharges25 (g : CanonGlobal) : List Charge :=
   g.transfers.zipIdx.map fun (t, i) =>
     charge .estate (if t.kind == .gift then "Schenkungssteuer Jura" else "Erbschaftssteuer Jura") t.statutoryValue
       (fun _ => pos t.statutoryValue) (fun _ => juEstate25 t)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
-      (statute := "JU LISD 642.1 Arts 10,20-22 (2025)")
+      (statute := if t.statutoryValue == 10000 && (t.relation == .parent || t.relation == .sibling || t.relation == .nieceNephew || t.relation == .unrelated) then "JU LISD642.1 arts.20-22 (2025/2026); strict CHF10000 threshold on final recipient assessment" else "JU LISD 642.1 Arts 10,20-22 (2025)")
 
 /- Thurgau ESchG RB641.8, current version2190 in force since1Jan2013,
 read26Nov2026 for both2025/2026. Official body SHA256
@@ -877,6 +883,44 @@ def vdSmallEstateCharges (g : CanonGlobal) : List Charge :=
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i+1}") (level := .state)
       (statute := s!"VD LMSD {if t.kind == .gift then "art.16(1)(c): annual recipient gift≤CHF10000" else "art.31(4): recipient inheritance<CHF10000"}; current tenor1Jan2025 for2025/2026; supplied statutory net amount, no prior transfers")
 
+/- ESchG ZH §2 jurisdiction: a final declared cantonal assessment is not
+a request to apply the Zürich tariff. Retain the Zürich default only when
+taxCanton is absent, or explicitly ZH; an uncomputed stated canton receives
+an assessment note instead. Both year modules use this succession dispatcher.
+Held official ESchG LS632.1 Nachtrag71, §2, unchanged annual fixed tariff;
+source hash, operative words and conditions -/
+def eschgZurichRequested (g : CanonGlobal) (i : Nat) : Bool :=
+  match ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[])[i]? with
+  | none => true
+  | some j => match j.getObjVal? "taxCanton" with
+    | .error _ => true
+    | .ok _ => (j.getObjValAs? String "taxCanton").toOption == some "ZH"
+
+def eschgSupportedRoute (g : CanonGlobal) : Bool :=
+  statedVdSmallEstate g ||
+  statedNoEstateCanton25 g ||
+  statedLuInheritance25 g ||
+  statedBeEstate25 g ||
+  statedGrEstate25 g ||
+  statedAiEstate25 g ||
+  statedSgEstate25 g ||
+  statedEstateCanton25 g "AR" ||
+  statedEstateCanton25 g "NW" ||
+  statedEstateCanton25 g "UR" ||
+  statedZgEstate25 g ||
+  statedEstateCanton25 g "BS" ||
+  statedEstateCanton25 g "VS" ||
+  statedSoGift25 g ||
+  statedEstateCanton25 g "AG" ||
+  statedNeEstate25 g ||
+  statedJuEstate25 g ||
+  statedTgEstate g ||
+  statedShEstate g ||
+  statedFrEstate g ||
+  statedBlEstate g ||
+  statedTiEstate g ||
+  statedGlEstate g
+
 def eschgCharges (g : CanonGlobal) : List Charge :=
   if statedVdSmallEstate g then vdSmallEstateCharges g else
   if statedNoEstateCanton25 g then [] else if statedLuInheritance25 g then luInheritanceCharges25 g else
@@ -898,10 +942,19 @@ def eschgCharges (g : CanonGlobal) : List Charge :=
   if statedBlEstate g then blEstateCharges g else
   if statedTiEstate g then tiEstateCharges g else
   if statedGlEstate g then glEstateCharges g else
-    g.transfers.zipIdx.map fun (t, i) =>
+    (g.transfers.zipIdx.filter (fun (_, i) => eschgZurichRequested g i)).map fun (t, i) =>
       charge .estate (if t.kind == .inheritance then "Erbschaftssteuer Zürich" else "Schenkungssteuer Zürich") t.statutoryValue
         (fun _ => eschgBase t) (fun _ => eschgTax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
         (statute := "ESchG ZH §§ 11, 21, 22, 23")
+
+
+def eschgUncomputedNotes (g : CanonGlobal) : List String :=
+  if (g.year != 2025 && g.year != 2026) || eschgSupportedRoute g then [] else
+    ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[]).toList.zipIdx.filterMap fun (j,i) =>
+      if eschgZurichRequested g i then none else
+        let stated := (j.getObjValAs? String "taxCanton").toOption.getD ""
+        let cc := if stated.isEmpty then "invalid taxCanton" else stated
+        some s!"4300 {cc}: transfer {i+1} ({strField j "kind"}, {strField j "relation"}) has no supported cantonal assessment for the supplied valuation, history and relationship facts in {g.year}; no inheritance/gift amount computed."
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -919,6 +972,7 @@ def notes : List String := ["CH 4200/4300: Kanton and Stadt Zürich (no federal 
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  eschgUncomputedNotes g ++
   ChGlobal.RegionalWealth.bsAssessedNotes g ++
   -- (2026-11-26): audit CODE3 rows 3 to 5: the cantonal rules of 2025 also on the 2026 key, flagged here
   (if g.year == 2026 && !(statedBeEstate25 g || statedTgEstate g || statedShEstate g || statedFrEstate g || statedBlEstate g || statedTiEstate g || statedGlEstate g || statedVdSmallEstate g) && ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[]).any (fun j => (j.getObjValAs? String "taxCanton").toOption.isSome) then ["4300 cantonal inheritance and gift tax (taxCanton): the 2025 cantonal rules are CARRIED FORWARD to the 2026 key; the 2026 texts and indexed allowances were not re-read"] else [])

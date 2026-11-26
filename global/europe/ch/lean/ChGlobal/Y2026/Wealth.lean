@@ -53,7 +53,8 @@ def families : List Family :=
      run := fun args g prev => wealthCharges26 g }]
 
 def unsupported (g : CanonGlobal) : List String :=
-  if ChGlobal.RegionalWealth.bsAssessedRequested g then ChGlobal.RegionalWealth.bsAssessedNotes g
+  ChGlobal.Wealth.eschgUncomputedNotes g ++
+  (if ChGlobal.RegionalWealth.bsAssessedRequested g then ChGlobal.RegionalWealth.bsAssessedNotes g
   else if ChGlobal.RegionalWealth.owEnabled26 g then
     ["OW 2026 wealth: full-year ordinary resident assessment with final taxable wealth; Sarnen; art.56 non-replacement confirmed; property minimum calculation, church tax, partial-year and cross-cantonal allocation not computed"]
   else if ChGlobal.RegionalWealth.beEnabled26 g then
@@ -61,7 +62,7 @@ def unsupported (g : CanonGlobal) : List String :=
   else if ChGlobal.RegionalWealth.luEnabled26 g then
     ["LU 2026 wealth: full-year ordinary resident assessment with supplied taxable wealth after statutory valuations and deductions; Luzern/Horw state and municipal units; church tax, partial-year and cross-cantonal allocation not computed"]
   else if !g.assets.isEmpty && g.entity != .company then
-    ["Vermögenssteuer2026: §47(2)/(2bis) qualifying sole-adult dependent minor-child household or wealthChildTariff=true uses married tariff; shared custody/main-provider facts must be resolved; supplied net statutory wealth, CHF1000 truncation and final wholeCHF rounding match fresh ESTV2026 responses; church tax excluded and real estate requires statutory valuation"] else []
+    ["Vermögenssteuer2026: §47(2)/(2bis) qualifying sole-adult dependent minor-child household or wealthChildTariff=true uses married tariff; shared custody/main-provider facts must be resolved; supplied net statutory wealth, CHF1000 truncation and final wholeCHF rounding match fresh ESTV2026 responses; church tax excluded and real estate requires statutory valuation"] else [])
 
 -- single, 1 000 000: 241 000 x 0,5 ‰ + 404 000 x 1 ‰ + 274 000 x 1,5 ‰ = 120,5 + 404 + 411 = 935,5 -> 935 (2025: 942)
 #guard vermGrund26.gross [{ kind := .listedShares, value := 1000000 }] == 935 && vermGrund.gross [{ kind := .listedShares, value := 1000000 }] == 942
