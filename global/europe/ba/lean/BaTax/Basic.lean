@@ -38,7 +38,8 @@ def person (w se ded : Int) : Person :=
   { wage := w, contrib := k, ded, taxable, tax := taxOf taxable }
 
 def out (c : Canon) : Out :=
-  let kids := c.childrenUnder 18
+  -- Article 24 (5) defines children by support, with no age cutoff; the household contract lists dependent children.
+  let kids := c.nChildren
   let cd := childDed kids
   let as := c.adults
   let incomes := as.map fun a => pos (a.wages - contrib a.wages) + a.selfEmployment
