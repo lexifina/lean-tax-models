@@ -15,10 +15,51 @@ def origLine (args : List String) (j : Json) : Json :=
   | .error e => Json.mkObj [("error", Json.str e)]
   | .ok c => (BETax.country.computeWith args c).toJson
 
+/-- Income year 2026 / assessment year 2027, CIR92 art289ter/1, L15July2026
+arts96(2),(4),97(1): «33,14 % du montant du volet A», «63 % du montant du volet B»;
+«ne peut excéder ... 970 euros (montant de base)».
+SPF published indexation AI2027, 3August2026, art289ter/1 al3:
+«Montant maximum du crédit d'impôt: 970 | 2.000».
+Official source URLs, versions, hashes and condition ledger
+Applies per eligible resident adult to the personal contribution reduction actually
+credited by the existing wage calculation. That calculation still carries unread
+2026 ONSS tables; this correction changes only the fiscal rate and annual cap. -/
+def fiscalCredit26 (a b : Int) : Int :=
+  min 200000 (BETax26.hu (33140 * a) 100000 + BETax26.hu (63000 * b) 100000)
+
+/-- Country-local post-processing; the generated 2026 PIT copy is retained. -/
+def fixFiscalWorkBonus26 (args : List String) (c : Canon) (o : Out) : Out :=
+  if c.year != 2026 then o else
+  let op := BETax26.parseOpts args
+  let P0 := BETax26.yearP c.year
+  let P0' := if op.euromod then P0.atJune else P0
+  let P1 := if op.eurostat then P0'.startOfYear else P0'
+  let P := if op.janTable then P1.janOnly else P1
+  let credit := sumInts (c.adults.map fun a =>
+    let (_, ba, bb) := BETax26.onssYear (BETax26.cents a.wages) P
+    fiscalCredit26 ba bb)
+  match o.detail.lookup "fiscalWorkBonusCents", o.detail.lookup "federalCents" with
+  | some (Json.num old), some (Json.num fed) =>
+    let federal := fed.mantissa + old.mantissa - credit
+    { o with
+      incomeTax := BETax26.euros federal,
+      detail := (o.detail.map fun (k, v) =>
+        if k == "fiscalWorkBonusCents" then Out.d k credit
+        else if k == "federalCents" then Out.d k federal else (k, v)),
+      unsupported := (o.unsupported.map fun s =>
+        s.replace ", fiscal work bonus (loi du 15.7.2026: rate 63 % and cap 970 not modelled)" "") ++
+        ["Income2026 fiscal work bonus: CIR92 art289ter/1,33.14% A/63% B,AI2027 indexed cap EUR2000 per taxpayer (official SPF3August2026,document042cb526,version2026-08-03,SHA68e221); social-work-bonus amounts still depend on carried2025 ONSS tables (2026 amounts unread)"] }
+  | _, _ => o
+
+#guard fiscalCredit26 0 0 == 0
+#guard fiscalCredit26 100000 100000 == 96140
+#guard fiscalCredit26 0 400000 == 200000
+#guard fiscalCredit26 700000 0 == 200000
+
 def copyLine (args : List String) (j : Json) : Json :=
   match parseCanon j with
   | .error e => Json.mkObj [("error", Json.str e)]
-  | .ok c => (BETax26.country.computeWith args c).toJson
+  | .ok c => (fixFiscalWorkBonus26 args c (BETax26.country.computeWith args c)).toJson
 
 /-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
 passed on unchanged (`setObjVal!` panicked on it; the panic's value was
@@ -47,8 +88,8 @@ def t25 (s : String) : Int := jsonIncomeTax (origLine [] (P s))
 -- one-earner couple, 80 000: quotient conjugal cap 13.800 (2025: 13.460)
 #guard (t26 "{\"id\":\"q\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":80000},{\"age\":40,\"wages\":0}],\"married\":true,\"children\":[]}",
         t25 "{\"id\":\"q\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":80000},{\"age\":40,\"wages\":0}],\"married\":true,\"children\":[]}") == (16747, 17334)
--- nothing changed: 15 000 (work bonus credit, no tax)
-#guard t26 "{\"id\":\"l\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":15000}],\"married\":false,\"children\":[]}" == -750
+-- Income2026 fiscal credit on carried ONSS A144471/B51585 cents: 47878+32499=80377 cents; no pre-credit tax
+#guard t26 "{\"id\":\"l\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":15000}],\"married\":false,\"children\":[]}" == -804
 
 -- Famiris, five children born before 01/12/2019 (16, 13, 17, 10, 14) and one born later (6 at the end of 2026;
 -- theory2026 finding): the five keep their transitional amounts ranked among themselves (footnote (3)), the sixth gets
