@@ -54,16 +54,63 @@ def ordinaryBusinessScope (g : CanonGlobal) : Bool :=
     g.company.sales.all (fun s => 0 < s.net && !s.exported && s.good == .other) &&
     g.company.inputs.all (fun s => 0 ≤ s.net && !s.exported && s.good == .other)
 
+/-- National Luxembourg TVA57/57bis(2)-(7), official2025/2026.
+Complete domestic standard-supply facts; no eligibility is inferred from current turnover.
+Sources, verbatim French and conditions: owners/LU/VAT_FRANCHISE_SOURCE_REVIEW.json. -/
+def domesticFranchiseFacts (g : CanonGlobal) : Bool :=
+  let j := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  let yes := fun k => (j.getObjValAs? Bool k).toOption == some true
+  let no := fun k => (j.getObjValAs? Bool k).toOption == some false
+  (g.year == 2025 || g.year == 2026) && g.entity == .company &&
+    yes "vatEstablishedInLuxembourg" && no "vatGroupRegime" && no "vatAgriculturalFlatRate" &&
+    no "vatArticle45Option" && no "vatOccasionalTaxpayer" && no "vatNewTransportDeliveries" &&
+    no "vatInvestmentDisposals" && yes "vatAllSuppliesDomestic" &&
+    yes "vatStandardRatedSupplies" && yes "vatAllInputsDomestic" &&
+    (j.getObjValAs? Int "vatAnnualAdjustmentsCents").toOption == some 0 &&
+    0 < g.company.turnover && isum (g.company.sales.map (·.net)) == g.company.turnover &&
+    g.company.sales.all (fun s => 0 < s.net && !s.exported && s.good == .other) &&
+    g.company.inputs.all (fun s => 0 ≤ s.net && !s.exported && s.good == .other)
+
+/-- TVA57bis(1),(5),(6): previous-year limit50000; current-year margin10percent.
+Full-year national franchise is supplied, with no ordinary option in force. -/
+def nationalFranchiseScope (g : CanonGlobal) : Bool :=
+  let j := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  let prior := (j.getObjValAs? Int "priorVatDomesticTurnover").toOption
+  domesticFranchiseFacts g &&
+    (j.getObjValAs? Bool "vatNationalFranchiseFullYear").toOption == some true &&
+    (j.getObjValAs? Bool "vatOrdinaryRegimeFullYear").toOption == some false &&
+    prior.any (fun p => 0 ≤ p && p ≤ 50000) &&
+    100 * g.company.turnover ≤ 110 * 50000
+
+/-- TVA57bis(6), first paragraph: a previous-year excess excludes the franchise
+throughout this year. Ordinary input deductions additionally require48-54 eligibility. -/
+def priorThresholdOrdinaryScope (g : CanonGlobal) : Bool :=
+  let j := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  domesticFranchiseFacts g &&
+    (j.getObjValAs? Int "priorVatDomesticTurnover").toOption.any (fun p => 50000 < p) &&
+    (j.getObjValAs? Bool "vatInputsFullyDeductible").toOption == some true
+
 def businessVatCharge (g : CanonGlobal) : Charge :=
   if ordinaryBusinessScope g then
     ({ vat with threshold := 0 }).businessCharge g.company
       (vatStatute ++ "; TVA57bis(8),48-54: supplied full-year ordinary domestic standard regime and eligible deductions; no annual adjustment. Official coordinated2025/2026, owners/LU/VAT_BUSINESS_SOURCE_REVIEW.json")
+  else if nationalFranchiseScope g then
+    charge .vat vat.name (isum (g.company.sales.map (·.net))) (fun _ => 0) (fun _ => 0)
+      (event := "supplies") (bearer := .consumer)
+      (statute := "TVA57bis(1),(5),(6): supplied full-year national franchise; prior-year domestic turnover <=50000,current <=110percent of50000; output exemption,no input deduction. Official2025/2026, owners/LU/VAT_FRANCHISE_SOURCE_REVIEW.json")
+  else if priorThresholdOrdinaryScope g then
+    ({ vat with threshold := 0 }).businessCharge g.company
+      (vatStatute ++ "; TVA57bis(6),48-54: prior-year domestic turnover exceeded50000; franchise excluded for the entire current year; supplied eligible input deductions. Official2025/2026, owners/LU/VAT_FRANCHISE_SOURCE_REVIEW.json")
   else vat.businessCharge g.company vatStatute
 
 def businessVatNotes (g : CanonGlobal) : List String :=
   if g.entity != .company || !(g.company.sales.any (fun s => 0 < s.net)) then [] else
   if ordinaryBusinessScope g then
     ["Business VAT uses supplied full-year ordinary domestic standard-rated status and fully deductible input facts; the small-enterprise turnover estimate does not apply. Existing line whole-currency reporting is retained; no immediate cash refund is inferred."]
+  else if nationalFranchiseScope g then
+    ["Business VAT uses supplied full-year national franchise facts, previous/current domestic turnover and excluded-regime declarations. Domestic output supplies are exempt and input VAT is not deducted; other VAT liabilities and midyear cessation are outside this branch."]
+  else if priorThresholdOrdinaryScope g then
+    ["Business VAT applies the ordinary domestic standard rate: prior-year domestic turnover exceeded the statutory franchise threshold, excluding the franchise for this entire year. Supplied eligible input deductions are included; a contradictory franchise-status declaration does not establish an exemption. Existing whole-currency reporting and net-credit timing remain approximations."]
   else
     ["Business VAT retains the annual turnover estimate: statutory franchise eligibility, prior-year domestic turnover, excluded regimes, ordinary option and midyear cessation are not established. A supplied ordinary-regime branch requires complete domestic standard-rated sales, eligible inputs and zero annual adjustment facts."]
 
