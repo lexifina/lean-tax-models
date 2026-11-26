@@ -57,7 +57,11 @@ structure PersonResult where
 /-- One adult. `kap` = this adult's capital surplus (negative: underskott); `gifts` = this adult's gifts. -/
 def person (p : Params) (stateFirst : Bool) (age : Nat) (wages selfEmp pension kap gifts : Int) : PersonResult :=
   let old := age ≥ p.oldAge
-  let eg := egenavgifter age selfEmp p.year
+  -- SAL (2000:980) transition 6; Lag (1994:1744), transition 1998:680 point 3.
+  -- SKV 433 2025/2026 section 7.4: "födda 1937 eller tidigare" pay no pension fee.
+  -- Age is attained during the year; source versions and hashes: owners/SE/sources/COHORT_1937.md.
+  let exemptCohort := (p.year == 2025 || p.year == 2026) && p.year ≤ age + 1937
+  let eg := if exemptCohort then 0 else egenavgifter age selfEmp p.year
   let naring := pos selfEmp - eg
   let tjanst := pos wages + pos pension
   let f := ffi (tjanst + naring)
@@ -66,7 +70,7 @@ def person (p : Params) (stateFirst : Bool) (age : Nat) (wages selfEmp pension k
   let kt := (municipalSchedule p).ticks b / BP
   let st := (stateSchedule p).ticks b / BP
   let ct := (dual p).capitalTicks kap / BP
-  let fee := pensionFeeOn p wages naring
+  let fee := if exemptCohort then 0 else pensionFeeOn p wages naring
   -- 67 kap. 6 §: arbetsinkomster are wages (SFB 59 kap. 8-12 §§) and self-employment income, not pensions
   let j := jsa p old (pos wages + naring) g
   let fi := fiCredit b
