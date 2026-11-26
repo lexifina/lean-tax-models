@@ -3,18 +3,19 @@ import UkGlobal.Pit
 /-!
 # UK 2025: employer social contributions (2200) and payroll taxes (3000)
 
-Source: legislation.gov.uk point in time 2025-07-01: SSCBA 1992 s. 9, Social Security (Contributions) Regulations 2001 reg. 10.
-* SSCBA s. 9 (2): "the secondary percentage is [15%]"
-* reg. 10 (d): "the secondary threshold (for secondary Class 1 contributions) shall be [£96]" a week: 52 × £96 = £4 992 a year for evenly paid weekly earnings
+Sources: SSCBA 1992 ss. 9, 9A and Social Security (Contributions) Regulations 2001 regs. 10-11, point in time 2025-07-01 and 2026-07-08; HMRC employer rates tables for 2025-26 and 2026-27 (owner-copies, URLs, effective periods and hashes).
+* SSCBA s. 9(1): "as exceeds the current secondary threshold (or the prescribed equivalent)"; s. 9(2): "the secondary percentage is 15%". Reg. 11(3A)(b) annual equivalent for both years: "where the earnings period is a year, £5,000". Reg. 11(3A)(c) derives multi-week equivalents from the annual figure divided by 52.
+* SSCBA s. 9A(3) table: "Under 21 0%". For an annual earnings period, reg. 11(3B)(b) states "where the earnings period is a year, £50,270"; reg. 11(3B)(c) derives multi-week equivalents from that annual figure divided by 52. SSCBA s. 9A(9) applies the secondary percentage to earnings above the threshold. HMRC tables publish these amounts for 6 April 2025-5 April 2026 and 6 April 2026-5 April 2027.
+* Modelled: annual wages as a yearly earnings period; employer secondary NIC at 15% above £5,000; under-21 age input at 0% up to £50,270 then 15%. Age is held constant for the year. Not modelled: payroll frequency, within-year age/category changes, Employment Allowance or the relevant-apprentice, veteran, Freeport and Investment Zone categories.
 -/
 
 namespace UkGlobal.Social
 open TaxKernel TaxKernel.Global
 
-def c0 : Contribution := { name := "Secondary Class 1 NICs", sched := Schedule.ofList [(0, 0), (4992, 1500)], ceiling := -1 }
+def c0 : Contribution := { name := "Secondary Class 1 NICs", sched := Schedule.ofList [(0, 0), (5000, 1500)], ceiling := -1 }
 
 def contribs : List (Contribution × Oecd × String) :=
-  [(c0, .sscEmployer, "SSCBA 1992 s. 9 (2): secondary percentage 15%; SI 2001/1004 reg. 10 (d): secondary threshold £96 a week")]
+  [(c0, .sscEmployer, "SSCBA 1992 s. 9(1)-(2): 'as exceeds the current secondary threshold (or the prescribed equivalent)'; 'the secondary percentage is 15%'. SI 2001/1004 reg. 11(3A)(b): 'where the earnings period is a year, £5,000' for 2025-26 and 2026-27. HMRC: https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2025-to-2026 ; https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027")]
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
@@ -22,13 +23,11 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     contribs.map fun (c, o, st) =>
       charge o c.name a.wages id
-        -- f29 correction (2026-11-26): the under-21 zero rate (SSCBA 1992 s. 9A) is standing law; 2026-27 figures from
-        -- https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027 (fetched 2026-11-26): "Upper secondary
-        -- threshold (under 21) £967 per week £4,189 per month £50,270 per year", secondary threshold £96 per week, 15 %.
-        -- The weekly figure x 52 is kept, as for 2025 and for the secondary threshold of `c0`.
-        (fun x => if (g.year == 2025 || g.year == 2026) && a.age < 21 then divR .down (1500 * pos (x - 52 * 967)) BP else c.amount x)
+        -- SSCBA 1992 s. 9A gives under-21 earners 0% through the upper secondary threshold. Both HMRC annual
+        -- tables publish £50,270 for 2025-26 and 2026-27; this annual-income model uses the published annual amount.
+        (fun x => if (g.year == 2025 || g.year == 2026) && a.age < 21 then divR .down (1500 * pos (x - 50270)) BP else c.amount x)
         (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
-        (statute := if g.year == 2026 && a.age < 21 then "SSCBA 1992 s. 9A (3), (7)-(9): under-21 zero rate to the upper secondary threshold; HMRC 2026-27: £967 a week (£50,270 a year), then 15 %; https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027" else if g.year == 2025 && a.age < 21 then "SSCBA1992 s.9A(3),(7)-(9): under21 zero rate to upper secondary threshold; HMRC2025-26 weekly967, then15%; https://www.legislation.gov.uk/ukpga/1992/4/section/9A ; https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2025-to-2026" else st)
+        (statute := if g.year == 2026 && a.age < 21 then "SSCBA 1992 s. 9A(3): 'Under 21 0%'; s. 9A(9): secondary percentage above threshold. SI 2001/1004 reg. 11(3B)(b): 'where the earnings period is a year, £50,270' for 2026-27. https://www.legislation.gov.uk/ukpga/1992/4/section/9A/2026-07-08 ; https://www.legislation.gov.uk/uksi/2001/1004/regulation/11/2026-07-08 ; https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027" else if g.year == 2025 && a.age < 21 then "SSCBA 1992 s. 9A(3): 'Under 21 0%'; s. 9A(9): secondary percentage above threshold. SI 2001/1004 reg. 11(3B)(b): 'where the earnings period is a year, £50,270' for 2025-26. https://www.legislation.gov.uk/ukpga/1992/4/section/9A/2025-07-01 ; https://www.legislation.gov.uk/uksi/2001/1004/regulation/11/2025-07-01 ; https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2025-to-2026" else st)
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
 def companyCharges (g : CanonGlobal) : List Charge :=
@@ -68,13 +67,13 @@ def notes : List String := ["UK 2200/3000: legislation.gov.uk 2025-07-01"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity == .household then [if g.year == 2025 then "employment allowance and apprentice zero rates not modelled; annual thresholds taken as52weeks; under21 age held constant for the whole tax year, changes of contribution category during the year not represented" else "employment allowance, under-21 and apprentice zero rates not modelled; annual threshold taken as 52 weeks"] else [])
+  (if g.entity == .household then ["Employment Allowance, relevant-apprentice, veteran, Freeport and Investment Zone rules are not modelled; under-21 status uses the supplied age held constant for the tax year; payroll period and within-year age/category changes are not represented"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
   ++ (if g.year == 2025 && g.entity == .company && g.company.payroll > 0 then ["Apprenticeship Levy: payroll is assumed to be the full annual Class1 earnings bill. Standalone employer with full15000 allowance unless apprenticeshipLevyNoAllowance declares zero allocation; intermediate connected-company allocations and statutory s.103 entitlement determinations not represented."] else [])
 
 #guard c0.amount 4000 == 0
-#guard c0.amount 50000 == 6751
+#guard c0.amount 50000 == 6750
 
 #guard apprenticeshipLevy 3000000 15000 == 0
 #guard apprenticeshipLevy 4000000 15000 == 5000
