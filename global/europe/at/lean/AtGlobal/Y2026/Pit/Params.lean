@@ -289,7 +289,7 @@ def yp2025 : YP :=
 
 /-- 2022. EStG (Fassung 01.09.2022) § 33 Abs. 1: "für die ersten 11 000 Euro 0% / … bis 18 000 Euro 20% / … bis
 31 000 Euro 30% / … bis 60 000 Euro 42% / … bis 90 000 Euro 48% / über 90 000 Euro 50%", with § 124b Z 390 lit. b
-(32,5 % for the whole of 2022 in the Veranlagung). Abs. 3a: 166,68 € / 54,18 €. Abs. 4: AVAB/AEAB 494 / 669 / +220 €,
+(32,5 % for the whole of 2022 in the Veranlagung). Abs. 3a: January–June “für jeden Kalendermonat 125 Euro” / “41,68 Euro”; July–December “166,68 Euro” / “54,18 Euro”. Abs. 4: AVAB/AEAB 494 / 669 / +220 €,
 partner "Einkünfte von höchstens 6 000 Euro". Abs. 5: VAB 400 €, Zuschlag 650 € to 16 000 €, nil at 24 500 €.
 Abs. 6: PAB 825 € (17 500-25 500 €), erhöht 1 214 € (19 930-25 500 €), partner 2 200 €. Abs. 7: 550 €. Abs. 8 as
 modified for 2022 by § 124b Z 407: "70% der Werbungskosten … höchstens aber 1 550 Euro" (employees), "100% … höchstens

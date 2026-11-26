@@ -76,7 +76,11 @@ def familyBenefits (ages : List Nat) (oecd : Bool) (familyEinkommen : Int) (y : 
   fb + gs + ss + mkz + kab + oneOff
 
 /-- Familienbonus Plus per child and year (§ 33 Abs. 3a Z 1). -/
-def fbpYear (age : Nat) (y : YP := yp2025) : Int := if age < 18 then 12 * y.fbpU18 else 12 * y.fbp18
+def fbpYear (age : Nat) (y : YP := yp2025) : Int :=
+  if y.year = 2022 then
+    -- § 33 Abs. 3a Z 1 changed on 1 July 2022; count six months at each rate.
+    if age < 18 then 6 * 12500 + 6 * y.fbpU18 else 6 * 4168 + 6 * y.fbp18
+  else if age < 18 then 12 * y.fbpU18 else 12 * y.fbp18
 
 /-- All allocations of the children's Familienbonus between two partners: each child to the first (0), the
 second (1) or half each (2) (§ 33 Abs. 3a Z 3 lit. a). Returns (amount on partner 1, amount on partner 2). -/
