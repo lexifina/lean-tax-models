@@ -449,6 +449,38 @@ def charityRw2 (noGain : Bool) (mode : Nat) (d : Json) : Option Json × Int :=
   let v := num d "proceeds"
   ((if noGain then none else some d), if mode == 2 then v else if mode == 1 then min v (num d "cost") else 0)
 
+/-! ## Optional transfer-record rewrites -/
+
+structure TransferRule where
+  key : String
+  name : String
+  statute : String
+  rw : CanonGlobal → List Json → List Json
+
+/-- Apply each qualifying transfer fact to the records of one estate or donor. -/
+def transferFamily (m : GlobalModel) (ts : List TransferRule) : Family :=
+  { name := "transfer concepts (optional inputs)", covers := [], run := fun args g _ =>
+    let xs := arr g.raw "transfers"
+    let used := ts.filter (fun r => xs.any (fun j => has j r.key))
+    -- f29 correction (2026-11-26): on a line whose transfers the base model does not read (a flat line without
+    -- `schema`: `g.transfers` is empty while the raw line has records) the rewritten list was taxed against nothing:
+    -- a charge of the whole inheritance tax under the allowance's name. No allowance without the charge it reduces.
+    if g.entity == .company || used.isEmpty || g.transfers.length != xs.length then [] else
+      let ys := ts.foldl (fun acc r => if acc.any (fun j => has j r.key) then r.rw g acc else acc) xs
+      if ys == xs then [] else
+        let g1 := { g with transfers := ys.map parseTransfer }
+        let g' := { g1 with raw := g.raw.setObjVal! "transfers" (Json.arr ys.toArray) }
+        delta m args g g' .every (String.intercalate ", " (used.map (·.name)))
+          (String.intercalate "; " (used.map (·.statute))) 0 }
+
+def wrapTransfer (ts : List TransferRule) (m : GlobalModel) : GlobalModel :=
+  if ts.isEmpty then m else { m with families := m.families ++ [transferFamily m ts] }
+
+def wrapTransferDated (t25 t26 : List TransferRule) (d : DatedModel) : DatedModel :=
+  let d' := { d with base := wrapTransfer t25 d.base }
+  { d' with years := d.years.map (fun m =>
+      if (m.year.toNat?.getD 2026) >= 2026 then wrapTransfer t26 m else wrapTransfer t25 m) }
+
 end BrGlobal.HouseholdConcepts
 
 namespace BrGlobal.HouseholdConcepts
@@ -508,12 +540,40 @@ def disp25 : List DispRule := [
 
 def disp26 : List DispRule := disp25
 
-end BrGlobal.HouseholdConcepts
+/-! A sole inherited home interest satisfying the Sao Paulo family residence conditions; the full property value is separately supplied. -/
+def transfer25 : List TransferRule := [
+  { key := "qualifyingHomeValue", name := "Inherited family residence value",
+    statute := "Sao Paulo Lei 10.705/2000 art. 6(I)(a), https://www.al.sp.gov.br/repositorio/legislacao/lei/2000/lei-10705-28.12.2000.html ; Comunicado DICAR 88/2024, https://legislacao.fazenda.sp.gov.br/Paginas/Comunicado-DICAR-88-de-2024.aspx (2025 UFESP R$37.02; whole property not above 5,000 UFESP)",
+    rw := fun _ xs => xs.map (fun j =>
+      let home := pos (num j "qualifyingHomeValue")
+      let full := pos (num j "qualifyingHomeFullValue")
+      let v := if has j "assessed" then pos (num j "assessed") else pos (num j "value")
+      let kind := str j "assetKind"
+      if str j "kind" == "inheritance" && home > 0 && home == v && full >= home &&
+         !has j "itcmdPropertyValue" && !has j "itcmdFamilyResidentNoOtherProperty" &&
+         (kind == "" || kind == "home" || kind == "realEstate") then
+        let j' := setI j "itcmdPropertyValue" full
+        let j' := j'.setObjVal! "itcmdFamilyResidentNoOtherProperty" (Json.bool true)
+        if kind == "" then j'.setObjVal! "assetKind" (Json.str "home") else j'
+      else j) } ]
+def transfer26 : List TransferRule := [
+  { key := "qualifyingHomeValue", name := "Inherited family residence value",
+    statute := "Sao Paulo Lei 10.705/2000 art. 6(I)(a), https://www.al.sp.gov.br/repositorio/legislacao/lei/2000/lei-10705-28.12.2000.html ; Comunicado SRE 15/2025, https://legislacao.fazenda.sp.gov.br/Paginas/Comunicado-SRE-15-de-2025.aspx (2026 UFESP R$38.42; whole property not above 5,000 UFESP)",
+    rw := fun _ xs => xs.map (fun j =>
+      let home := pos (num j "qualifyingHomeValue")
+      let full := pos (num j "qualifyingHomeFullValue")
+      let v := if has j "assessed" then pos (num j "assessed") else pos (num j "value")
+      let kind := str j "assetKind"
+      if str j "kind" == "inheritance" && home > 0 && home == v && full >= home &&
+         !has j "itcmdPropertyValue" && !has j "itcmdFamilyResidentNoOtherProperty" &&
+         (kind == "" || kind == "home" || kind == "realEstate") then
+        let j' := setI j "itcmdPropertyValue" full
+        let j' := j'.setObjVal! "itcmdFamilyResidentNoOtherProperty" (Json.bool true)
+        if kind == "" then j'.setObjVal! "assetKind" (Json.str "home") else j'
+      else j) } ]
 
-namespace BrGlobal.HouseholdConcepts
-open TaxKernel TaxKernel.Global Lean
-
-def dated (d : DatedModel) : DatedModel := wrapDated rules25 rules26 disp25 disp26 d
-def model (m : GlobalModel) : GlobalModel := wrap rules25 disp25 m
+def dated (d : DatedModel) : DatedModel :=
+  wrapTransferDated transfer25 transfer26 (wrapDated rules25 rules26 disp25 disp26 d)
+def model (m : GlobalModel) : GlobalModel := wrapTransfer transfer25 (wrap rules25 disp25 m)
 
 end BrGlobal.HouseholdConcepts
