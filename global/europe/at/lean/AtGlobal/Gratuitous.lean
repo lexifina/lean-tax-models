@@ -1,32 +1,46 @@
 import TaxKernel.Global2
 
-/- GrEStG 1987, RIS version 2025-07-01, sections 4(1), 6(1)Z2 and
-7(1)Z2(a): a gratuitous non-agricultural property acquisition uses the
-Grundstueckswert and the 0.5/2/3.5% tariff at EUR250000/EUR400000.
-https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004531&FassungVom=2025-07-01
-Actual official text read. One full-interest household acquisition
-with zero consideration and confirmed property value is represented
-through the existing property-transfer input. No relevant five-year
-prior acquisitions, other exemptions, agricultural/forestry property
-or foundation are supplied as confirmed facts. Property valuation,
-eligibility and later amendment history require separate review.
-This branch covers 2025 inputs from 1 July with the applicable law
-confirmed. Whole-EUR presentation retains the existing floor.
+/- GrEStG 1987, RIS versions 2025-01-01, 2025-07-01 and 2026-01-01:
+sections 4(1), 6(1) Z 2 and 7(1) Z 2(a). Operative words:
+"für die ersten 250 000 Euro 0,5%, für die nächsten 150 000 Euro 2%,
+darüber hinaus 3,5% des Grundstückswertes." The same tariff and the
+"innerhalb der letzten fünf Jahre" prior-acquisition aggregation apply
+in both 2025 and 2026; 2026-11-26 RIS text confirms no midyear change.
+Official pages and hashes are
+
+Conditions and scope:
+- Modelled: event year/date, one household transaction, one full real-estate
+  interest, no consideration, positive confirmed Grundstückswert.
+- Input flags: transaction class, complete facts, applicable year's rule,
+  no other exemption, not agricultural/forestry, not a foundation, no
+  qualifying acquisitions in the prior five years, and one full interest.
+  The confirmed value is used; the statutory valuation formula is not computed.
+- Not modelled here: partial consideration (the paid part follows Z 3),
+  qualifying first-home relief (excluded by firstHome=false), agricultural
+  property, foundations, partial interests, prior-acquisition aggregation
+  when there are prior transfers, and other exemption eligibility.
+2025 and 2026 are separate dated-model keys. The whole-EUR floor remains
+the existing display convention.
 -/
 namespace AtGlobal.Gratuitous
 open Lean TaxKernel TaxKernel.Global
 
-def enabled (g : CanonGlobal) : Bool :=
+def enabled (lawYear : Nat) (g : CanonGlobal) : Bool :=
   let d := strField g.raw "date"
   let v := intField g.raw "atTransferPropertyValueConfirmed" (-1)
-  g.year == 2025 && g.entity == .household && g.purchases.length == 1 &&
+  let firstDate := if lawYear == 2025 then "2025-01-01" else "2026-01-01"
+  let lastDate := if lawYear == 2025 then "2025-12-31" else "2026-12-31"
+  let ruleConfirmed := if lawYear == 2025 then
+    boolField g.raw "atOtherTaxRules2025Confirmed"
+    else boolField g.raw "atOtherTaxRules2026Confirmed"
+  (lawYear == 2025 || lawYear == 2026) &&
+    g.entity == .household && g.purchases.length == 1 &&
     g.assets.isEmpty && g.transfers.isEmpty && g.disposals.isEmpty &&
-    (dateKey? d).isSome && decide ("2025-07-01" <= d && d <= "2025-12-31") &&
-    1100 < v && g.purchases.all (fun p => p.kind.isRealEstate && p.price == 0 &&
+    (dateKey? d).isSome && decide (firstDate <= d && d <= lastDate) &&
+    0 < v && g.purchases.all (fun p => p.kind.isRealEstate && p.price == 0 &&
       p.assessed == v && !p.firstHome) &&
     strField g.raw "atTransferClass" == "gratuitous_property" &&
-    boolField g.raw "atOtherTaxCompleteFacts" &&
-    boolField g.raw "atOtherTaxRules2025Confirmed" &&
+    boolField g.raw "atOtherTaxCompleteFacts" && ruleConfirmed &&
     boolField g.raw "atTransferNoOtherExemptionsConfirmed" &&
     boolField g.raw "atTransferNotAgriculturalOrForestryConfirmed" &&
     boolField g.raw "atTransferNotFoundationConfirmed" &&
@@ -37,23 +51,52 @@ def amount (v : Int) : Int :=
   divR .down (min v 250000 * 50 + min (pos (v - 250000)) 150000 * 200 +
     pos (v - 400000) * 350) BP
 
-def family (f : Family) : Family :=
+def family (lawYear : Nat) (f : Family) : Family :=
   { f with run := fun args g prev => (f.run args g prev).map fun c =>
       if c.oecd == .transactions then
         let v := intField g.raw "atTransferPropertyValueConfirmed"
         let due := amount v
-        { c with base := v, relieved := v, gross := due, credit := 0, due := due, statute := "GrEStG1987sections4(1),6(1)Z2,7(1)Z2a; confirmed2025gratuitousproperty/no5yearprioracquisitions;0.5/2/3.5pct; https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004531&FassungVom=2025-07-01" }
+        let lawSource := if lawYear == 2025 then
+          "https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004531&FassungVom=2025-01-01"
+        else
+          "https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004531&FassungVom=2026-01-01"
+        let yearText := if lawYear == 2025 then "2025-01-01 through 2025-12-31"
+          else "2026-01-01 through 2026-12-31"
+        { c with
+          base := v,
+          relieved := v,
+          gross := due,
+          credit := 0,
+          due := due,
+          statute := "GrEStG 1987 §§ 4(1), 6(1) Z 2, 7(1) Z 2(a); " ++ yearText ++
+            "; no prior five-year acquisitions confirmed; " ++ lawSource }
       else c }
+
+def updateModel (lawYear : Nat) (m : GlobalModel) : GlobalModel :=
+  let selected : GlobalModel := { m with families := m.families.map (fun f =>
+    if f.name == "4400 transfer duties" then family lawYear f else f) }
+  { selected with unsupported := fun args g =>
+      let notes := selected.unsupported args g
+      let notes := notes.map (fun s =>
+        if lawYear == 2025 then
+          s.replace "family and gratuitous transfers (§ 7 (1) Z 2) are not purchases" "other family and gratuitous transfers (§ 7 (1) Z 2) require additional facts"
+        else
+          s.replace "Grunderwerbsteuer: 2026 not modelled (incomplete)" "")
+      notes.filter (fun s => s != "") }
 
 def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedModel :=
   match Json.parse line >>= parseGlobal with
   | .error _ => dm
   | .ok g =>
     let w := lineWhen lawDate g
-    if w.year == 2025 && w.eventYear == 2025 && enabled { g with year := 2025 } then
-      let selected : GlobalModel := { dm.base with families := dm.base.families.map fun f =>
-          if f.name == "4400 transfer duties" then family f else f }
-      { dm with base := { selected with unsupported := fun args g =>
-          (selected.unsupported args g).map fun s => s.replace "family and gratuitous transfers (§ 7 (1) Z 2) are not purchases" "other family and gratuitous transfers (§ 7 (1) Z 2) require additional facts" } }
+    let year := w.year
+    if (year == 2025 || year == 2026) && w.eventYear == year &&
+        g.year == year && enabled year g then
+      if year == 2025 then
+        { dm with base := updateModel year dm.base }
+      else
+        let updatedYears := dm.years.map (fun m =>
+          if m.year == "2026" then updateModel year m else m)
+        { dm with years := updatedYears }
     else dm
 end AtGlobal.Gratuitous
