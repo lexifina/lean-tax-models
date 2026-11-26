@@ -1,4 +1,5 @@
 import EsGlobal.Model
+import EsGlobal.HistoricalEmployer
 import EsGlobal.CxxConcepts
 import EsGlobal.Y2026.Model
 import EsGlobal.HouseholdConcepts
@@ -12,4 +13,4 @@ import EsGlobal.AssetTreatmentConcepts
 /-- `esglobal`: without `--global` exactly the 1.x exe; with `--global` kernel 2.0. -/
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain EsGlobal.model args
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (EsGlobal.AssetTreatmentConcepts.dated (EsGlobal.IncomeCharacterConcepts.dated (EsGlobal.HouseholdConcepts.dated (EsGlobal.CxxConcepts.wrap (EsGlobal.CxeConcepts.wrapD EsGlobal.MF.dated))))) args
+  TaxKernel.Global.datedMain legacyMain (EsGlobal.HistoricalEmployer.dated (EsGlobal.AssetTreatmentConcepts.dated (EsGlobal.IncomeCharacterConcepts.dated (EsGlobal.HouseholdConcepts.dated (EsGlobal.CxxConcepts.wrap (EsGlobal.CxeConcepts.wrapD EsGlobal.MF.dated)))))) args
