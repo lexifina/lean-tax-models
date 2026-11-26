@@ -53,6 +53,7 @@ def vermSteuer25 (married : Bool) (pct : Int) (as : List Asset) : Int :=
 def wealthCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then
     [charge .wealth "Kapitalsteuer Zürich (Staat)" g.company.equity id (fun e => kapitalsteuer e 98) (level := .state) (statute := "StG ZH § 82 (1) (0,75 ‰); Steuerfuss Kanton 98 % (2025)"),    charge .wealth "Kapitalsteuer Stadt Zürich (Gemeinde)" g.company.equity id (fun e => kapitalsteuer e 119) (level := .local) (statute := "StG ZH § 82 (1) (0,75 ‰); Steuerfuss Stadt Zürich 119 % (2025)")]
+  else if ChGlobal.RegionalWealth.szEnabled g then ChGlobal.RegionalWealth.szCharges g
   else if ChGlobal.RegionalWealth.enabled g then ChGlobal.RegionalWealth.charges g
   else if g.assets.isEmpty then [] else
     let m := if g.year == 2025 then wealthMarried25 g else g.household.married
@@ -567,6 +568,94 @@ def juEstateCharges25 (g : CanonGlobal) : List Charge :=
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
       (statute := "JU LISD 642.1 Arts 10,20-22 (2025)")
 
+/- Thurgau ESchG RB641.8, current version2190 in force since1Jan2013,
+read26Nov2026 for both2025/2026. Official body SHA256
+8d217fbc6f50a7f68e82b696cb2e8b0d29ed760f1193e9eadb543d8b516cf04d:
+https://www.rechtsbuch.tg.ch/api/de/texts_of_law/641.8
+§7(1): "Der überlebende Ehegatte ... sowie die Nachkommen ... sind nicht steuerpflichtig."
+§7(2)(4): "Vermögensübergänge aufgrund gesetzlichen Erbrechtes oder einer
+Verfügung von Todes wegen bis zum Betrag von Fr. 5'000."
+§15(1)(2): "für jeden Elternteil Fr. 20'000".
+§16(1): "für Eltern 2 %", "für ... Geschwister ... 4 %",
+"für Onkel, Tanten und Nachkommen von Geschwistern 6 %",
+"für übrige erbberechtigte Personen und Nichtverwandte 8 %".
+§17: "0,5 % je Fr. 1'000 ... Fr. 500'000", above it "einheitlich 250 %".
+This is the ordinary cantonal recipient assessment on supplied statutory value.
+No previous gifts, business/home relief, charity reciprocity, other-relative
+subclasses or small usual-occasion gifts are inferred. Special deductions,
+care-dependent allowance, partial-jurisdiction and donor-paid tax need more facts.
+The surcharge is proportional to taxable value; retain the fraction until the
+existing whole-CHF conversion. The fetched ESchV641.81, version2191 since2014,
+contains no separate surcharge rounding rule. -/
+def tgEstateBase (t : Transfer) : Int :=
+  pos (t.statutoryValue - if t.relation == .parent then 20000 else 0)
+
+def tgEstateTax (t : Transfer) : Int :=
+  if t.relation == .spouse || t.relation == .child || t.relation == .grandchild ||
+      (t.kind == .inheritance && t.statutoryValue <= 5000) then 0 else
+    let b := tgEstateBase t
+    let rate : Int := match t.relation with
+      | .parent => 200
+      | .sibling => 400
+      | .nieceNephew => 600
+      | _ => 800
+    divR .down (b * rate * (200000 + min b 500000)) (BP * 200000)
+
+def statedTgEstate (g : CanonGlobal) : Bool :=
+  statedEstateCanton25 g "TG" && g.transfers.all (fun t =>
+    t.relation != .charity && t.relation != .otherRelative &&
+    (t.kind != .gift || t.statutoryValue > 5000 || t.relation == .spouse ||
+      t.relation == .child || t.relation == .grandchild))
+
+def tgEstateCharges (g : CanonGlobal) : List Charge :=
+  g.transfers.zipIdx.map fun (t, i) =>
+    charge .estate (if t.kind == .gift then "Schenkungssteuer Thurgau" else "Erbschaftssteuer Thurgau")
+      t.statutoryValue (fun _ => tgEstateBase t) (fun _ => tgEstateTax t)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
+      (statute := "TG ESchG RB641.8 §§1-4,7,10,15-18; version2190 since2013-01-01, current text read for2025/2026; ordinary statutory-value assessment, special deductions/reliefs not priced")
+
+/- Schaffhausen ErbStG SHR643.100, current1450 since1Jan2008, read26Nov2026
+forboth2025/2026; https://rechtsbuch.sh.ch/api/de/texts_of_law/643.100
+rawSHAce717cf6bd88552a12af5187d8d57fa29fd2808cada8eef4534f29e4c254fe4e.
+Art.3(1)(f): "die Ehegatten ... sowie die Nachkommen" exempt.
+Art.11: "Fr. 30'000.00 bei Eltern", "Fr. 10'000.00 bei allen übrigen ...".
+Art.12(1): "2% für die ersten Fr. 10'000.00", then3%/10000,4%/20000,
+5%/40000,6%/60000,7%/90000,8%/130000,9%/160000,10%/180000;
+"Für Beträge über Fr. 700'000.00 beträgt die Steuer einheitlich 8%".
+Art.12(2): parents "den einfachen Betrag", siblings "den zweifachen Betrag",
+other parental-stem relatives "den dreifachen Betrag", other recipientsfive.
+Ordinary cantonal assessment on supplied statutory value only. Art.4jurisdiction
+explicit, no prioraggregation, donor-paidgrossup, business/home valuation,
+charity reciprocity, education/support/moralduty exemption or otherRelative
+subclass inferred. RegulationSHR643.111 current1694 since2010 read beside act;
+source dates/full original clauses/conditions -/
+def shEstateBase (t : Transfer) : Int :=
+  pos (t.statutoryValue - if t.relation == .parent then 30000 else 10000)
+
+def shEstateTax (t : Transfer) : Int :=
+  if t.relation == .spouse || t.relation == .child || t.relation == .grandchild then 0 else
+    let b := shEstateBase t
+    let factor : Int := match t.relation with
+      | .parent => 1
+      | .sibling => 2
+      | .nieceNephew => 3
+      | _ => 5
+    let ticks := if b > 700000 then 800 * b else
+      (Schedule.ofList [(0,200),(10000,300),(20000,400),(40000,500),
+        (80000,600),(140000,700),(230000,800),(360000,900),(520000,1000)]).ticks b
+    divR .down (ticks * factor) BP
+
+def statedShEstate (g : CanonGlobal) : Bool :=
+  statedEstateCanton25 g "SH" && g.transfers.all (fun t =>
+    t.relation != .charity && t.relation != .otherRelative)
+
+def shEstateCharges (g : CanonGlobal) : List Charge :=
+  g.transfers.zipIdx.map fun (t, i) =>
+    charge .estate (if t.kind == .gift then "Schenkungssteuer Schaffhausen" else "Erbschaftssteuer Schaffhausen")
+      t.statutoryValue (fun _ => shEstateBase t) (fun _ => shEstateTax t)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
+      (statute := "SH ErbStG SHR643.100 Arts1-12; version1450 since2008-01-01 readfor2025/2026; ordinary statutory-value assessment, special facts not priced")
+
 def eschgCharges (g : CanonGlobal) : List Charge :=
   if statedNoEstateCanton25 g then [] else if statedLuInheritance25 g then luInheritanceCharges25 g else
   if statedBeEstate25 g then beEstateCharges25 g else if statedGrEstate25 g then grEstateCharges25 g else
@@ -581,6 +670,8 @@ def eschgCharges (g : CanonGlobal) : List Charge :=
   if statedEstateCanton25 g "AG" then agEstateCharges25 g else
   if statedNeEstate25 g then neEstateCharges25 g else
   if statedJuEstate25 g then juEstateCharges25 g else
+  if statedTgEstate g then tgEstateCharges g else
+  if statedShEstate g then shEstateCharges g else
     g.transfers.zipIdx.map fun (t, i) =>
       charge .estate (if t.kind == .inheritance then "Erbschaftssteuer Zürich" else "Schenkungssteuer Zürich") t.statutoryValue
         (fun _ => eschgBase t) (fun _ => eschgTax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)

@@ -198,4 +198,88 @@ def charges (g : CanonGlobal) : List Charge :=
       (event := "31 December 2025") (level := .local)
       (statute := s!"{legalReference cc}; municipal multiplier, ESTV 2025")]
 
+/- Schwyz StG SRSZ172.200 §48(1): "Die Vermögenssteuer beträgt 0.6 Promille
+ des steuerbaren Vermögens." §48(2): "auf die nächsten tausend Franken abgerundet."
+Official PDF edition1Feb2026, §48 unchanged since21May2014, read for2025/2026:
+https://www.sz.ch/public/upload/assets/29694/172_200.pdf?fp=20
+SHA256b2835850ff9b92092e483bb34652ae7ce85a0bce7c884173600cc7c4ec56f401.
+§2(1)/§3 cantonal and district/municipality multipliers. Published ESTV
+API_exportManySimpleRates, CantonSZ/BfsID1372/BfsNameSchwyz:
+2025 "FortuneRateCanton":115,"FortuneRateCity":175;
+2026 "FortuneRateCanton":110,"FortuneRateCity":175.
+Sources/versions/hashes in owners/CH/FIXES.md and sources/sz_rates2026.meta.json.
+The explicit base is after valuation, debt and §47 personal deductions. No
+jurisdiction allocation or church tax. Only municipalitySchwyz is priced here;
+other municipalities need their own stated identity and published annual rates. -/
+def szEnabled (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) && g.entity != .company &&
+  strField g.raw "canton" == "SZ" && strField g.raw "municipality" == "1372" &&
+  strField g.raw "chInputBasis" == "taxable wealth after personal deductions"
+
+def szCharges (g : CanonGlobal) : List Charge :=
+  let b := nominalBase g
+  let statePct : Int := if g.year == 2026 then 110 else 115
+  let due := fun pct => divR .halfUp (pct * 600 * b) 100000000
+  [charge .wealth "Vermögenssteuer Schwyz (Staat)" b id (fun _ => due statePct)
+    (event := s!"31 December {g.year}") (level := .state)
+    (statute := s!"SZ StG SRSZ172.200 §48(1)-(2); taxable wealth after deductions; ESTV {g.year} multiplier {statePct}%"),
+   charge .wealth "Vermögenssteuer Schwyz (Bezirk/Gemeinde)" b id (fun _ => due 175)
+    (event := s!"31 December {g.year}") (level := .local)
+    (statute := s!"SZ StG SRSZ172.200 §§2,3,48; municipality Schwyz BFS1372; ESTV {g.year} combined district/municipality multiplier175%; church tax excluded")]
+
+
+/-- LU StG 620 §60(1)-(2): 0.75 per mille per unit, base in full CHF1000.
+Kantonsratsbeschluss 1 December 2025, paragraph 1: state 1.45 units for 2026.
+Official definitive 2026 municipality publication (no church): Luzern total 2.90,
+Horw total 2.85, hence municipal 1.45 and 1.40. Both totals remain below §62(2)'s
+3.0 per mille ceiling. Sources and original quotations: Y26D/FIXES.md.
+https://steuern.lu.ch/publikationen/nav_einheiten_tarife/stnap_steuereinheiten_2026 -/
+def luMultipliers26 (bfs : String) : Option (Int × Int) :=
+  match bfs with
+  | "1061" => some (14500, 14500)
+  | "1058" => some (14500, 14000)
+  | _ => none
+
+def luEnabled26 (g : CanonGlobal) : Bool :=
+  g.year == 2026 && g.entity != .company &&
+  strField g.raw "canton" == "LU" &&
+  strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
+  (luMultipliers26 (strField g.raw "municipality")).isSome
+
+def luCharges26 (g : CanonGlobal) : List Charge :=
+  match luMultipliers26 (strField g.raw "municipality") with
+  | none => []
+  | some (statePct, cityPct) =>
+    let b := nominalBase g
+    let due := fun pct => divR .halfUp (pct * 750 * b) 10000000000
+    [charge .wealth "Vermögenssteuer LU (Staat)" b id (fun _ => due statePct)
+      (event := "31 December 2026") (level := .state)
+      (statute := "LU StG 620 §§60,62(2); Kantonsratsbeschluss 1 December 2025 para.1: 2026 Staatssteuer 1.45 Einheiten"),
+     charge .wealth "Vermögenssteuer LU (Gemeinde)" b id (fun _ => due cityPct)
+      (event := "31 December 2026") (level := .local)
+      (statute := "LU StG 620 §§60,62(2); definitive 2026 units, Luzern 1.45 / Horw 1.40; https://steuern.lu.ch/publikationen/nav_einheiten_tarife/stnap_steuereinheiten_2026")]
+
+
+/-- BE StG 661.11 art.65, version in force 1 January–31 December 2026:
+the indexed bands remain unchanged. Official 2026 Steueranlagen: state 2.975,
+City of Bern (BFS351) 1.54. Article66 can reduce the nominal charge according to
+net wealth income; this assessed-base profile requires confirmation that it does
+not reduce the charge. It does not infer that fact from household gross income.
+https://www.sv.fin.be.ch/de/start/themen/steuern-berechnen/steueranlagen.html -/
+def beEnabled26 (g : CanonGlobal) : Bool :=
+  g.year == 2026 && g.entity != .company &&
+  strField g.raw "canton" == "BE" && strField g.raw "municipality" == "351" &&
+  strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
+  boolField g.raw "chWealthNoCapReductionConfirmed"
+
+def beCharges26 (g : CanonGlobal) : List Charge :=
+  let b := nominalBase g
+  let due := fun pct => divR .halfUp (pct * nominalTicks "BE" b) 10000000000
+  [charge .wealth "Vermögenssteuer BE (Staat)" b id (fun _ => due 29750)
+    (event := "31 December 2026") (level := .state)
+    (statute := "BE StG 661.11 arts.65-67, version2026; art.66 non-reduction confirmed; published cantonal Steueranlage 2026: 2.975"),
+   charge .wealth "Vermögenssteuer BE (Gemeinde)" b id (fun _ => due 15400)
+    (event := "31 December 2026") (level := .local)
+    (statute := "BE StG 661.11 arts.65-67; City of Bern BFS351 definitive municipal Steueranlage 2026: 1.54; official Gemeindeanlagen table dated11June2026")]
+
 end ChGlobal.RegionalWealth

@@ -33,6 +33,9 @@ def wealthCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then
     [charge .wealth "Kapitalsteuer Zürich (Staat)" g.company.equity id (fun e => kapitalsteuer e 95) (level := .state) (statute := "StG ZH § 82 (1) (0,75 ‰); Steuerfuss Kanton 95 % (2026)"),
      charge .wealth "Kapitalsteuer Stadt Zürich (Gemeinde)" g.company.equity id (fun e => kapitalsteuer e 119) (level := .local) (statute := "StG ZH § 82 (1) (0,75 ‰); Steuerfuss Stadt Zürich 119 % (2026)")]
+  else if ChGlobal.RegionalWealth.szEnabled g then ChGlobal.RegionalWealth.szCharges g
+  else if ChGlobal.RegionalWealth.beEnabled26 g then ChGlobal.RegionalWealth.beCharges26 g
+  else if ChGlobal.RegionalWealth.luEnabled26 g then ChGlobal.RegionalWealth.luCharges26 g
   else if g.assets.isEmpty then [] else
     let m := wealthMarried25 g
     [charge .wealth "Vermögenssteuer Zürich (Staat)" ((vermTarif26 m).netWealth g.assets) (fun _ => vermBase26 m g.assets) (fun _ => vermSteuer26 m 95 g.assets)
@@ -46,7 +49,11 @@ def families : List Family :=
      run := fun args g prev => wealthCharges26 g }]
 
 def unsupported (g : CanonGlobal) : List String :=
-  if !g.assets.isEmpty && g.entity != .company then
+  if ChGlobal.RegionalWealth.beEnabled26 g then
+    ["BE 2026 wealth: full-year resident, final taxable wealth and art.66 non-reduction certified; City of Bern; church tax, cap calculation, partial-year and cross-cantonal allocation not computed"]
+  else if ChGlobal.RegionalWealth.luEnabled26 g then
+    ["LU 2026 wealth: full-year ordinary resident assessment with supplied taxable wealth after statutory valuations and deductions; Luzern/Horw state and municipal units; church tax, partial-year and cross-cantonal allocation not computed"]
+  else if !g.assets.isEmpty && g.entity != .company then
     ["Vermögenssteuer2026: §47(2)/(2bis) qualifying sole-adult dependent minor-child household or wealthChildTariff=true uses married tariff; shared custody/main-provider facts must be resolved; supplied net statutory wealth, CHF1000 truncation and final wholeCHF rounding match fresh ESTV2026 responses; church tax excluded and real estate requires statutory valuation"] else []
 
 -- single, 1 000 000: 241 000 x 0,5 ‰ + 404 000 x 1 ‰ + 274 000 x 1,5 ‰ = 120,5 + 404 + 411 = 935,5 -> 935 (2025: 942)
