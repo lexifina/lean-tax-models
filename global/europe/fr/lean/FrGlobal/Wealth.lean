@@ -1,11 +1,11 @@
 import FrGlobal.Pit
 
 /-!
-# France 2025: impôt sur la fortune immobilière (4200)
+# France 2025 and 2026: impôt sur la fortune immobilière (4200)
 
 Sources: CGI copies of the 1.x French model: art. 964 (version 2018-01-01), 973 (2023-12-31),
 977 (2018-01-01).
-* **art. 964**: the IFI is due by persons whose net real-estate wealth reaches "1 300 000 €" (entry threshold).
+* **art. 964**: the IFI is due by persons whose net real-estate wealth is "supérieure à 1 300 000 €" (strict entry threshold).
 * **art. 973**: "un abattement de 30 % est effectué sur la valeur vénale réelle de l'immeuble lorsque celui-ci est
   occupé à titre de résidence principale par son propriétaire".
 * **art. 977 1**: "N'excédant pas 800 000 € 0"; "Supérieure à 800 000 € et inférieure ou égale à 1 300 000 € 0,50";
@@ -36,18 +36,28 @@ def ifi : WealthTax :=
   { name := "Impôt sur la fortune immobilière",
     valuation := fun k => if k == .home then 7000 else 10000, useAssessed := false,
     exemptKinds := [.listedShares, .unlistedShares, .bonds, .deposits, .business, .pensionFund, .vehicle, .other],
-    entryThreshold := 1300000,
+    -- CGI964 (2018-01-01 onward): "supérieure à 1 300 000 €".
+    -- The kernel uses an inclusive entry with integer EUR; equality is untaxed.
+    entryThreshold := 1300001,
     sched := Schedule.ofList [(0, 0), (800000, 50), (1300000, 70), (2570000, 100), (5000000, 125), (10000000, 150)] }
 
-/-- art. 977 2: décote between 1 300 000 and 1 400 000 €. -/
-def decote (p : Int) : Int := if 1300000 ≤ p ∧ p < 1400000 then pos (17500 - divR .down (125 * p) BP) else 0
+/-- CGI977 (2018-01-01 onward): "17 500 €-1,25 % P".
+Keep the tariff and décote in basis-point units until final liquidation. -/
+def decoteTicks (p : Int) : Int :=
+  if 1300000 ≤ p ∧ p < 1400000 then pos (17500 * BP - 125 * p) else 0
 
-def ifiTax (as : List Asset) : Int := pos (ifi.gross as - decote (ifi.base as))
+def ifiTicks (as : List Asset) : Int :=
+  let p := ifi.base as
+  pos (ifi.sched.ticks p - decoteTicks p)
+
+/-- CGI1724 (2002-03-31 onward, both years): "arrondie à l'euro le plus proche";
+"La fraction d'euro égale à 0,50 est comptée pour 1". -/
+def ifiTax (as : List Asset) : Int := divR .halfUp (ifiTicks as) BP
 
 def charges (g : CanonGlobal) : List Charge :=
   if g.entity == .company || !(g.assets.any (·.kind.isRealEstate)) then [] else
   [charge .wealth ifi.name (ifi.netWealth g.assets) (fun _ => ifi.base g.assets) (fun _ => ifiTax g.assets)
-     (event := "1 January 2025") (statute := "CGI art. 964, 973 (30 % résidence principale), 977 (tarif, décote)")]
+     (event := s!"1 January {g.year}") (statute := "CGI art. 964, 973 (30 % résidence principale), 977 (tarif, décote); CGI964: net taxable wealth strictly above EUR1300000; conditions at 1 January of the supplied year; CGI1724: final IFI rounded to nearest EUR, 0.50 up after tariff, decote and cap")]
 
 /-- art. 973: the abatement for the résidence principale applies to one home, the entity's first `home`; any further
 home counts as other real estate (in full). -/
@@ -68,12 +78,15 @@ def capInputs (args : List String) (g : CanonGlobal) : Int × Int :=
 
 def ifiCapped (args : List String) (g : CanonGlobal) : Int :=
   let (t, inc) := capInputs args g
-  ifiCap.capped (ifiTax (rpAssets g.assets)) t inc
+  -- CGI979 (2018-12-31 onward): "75 % du total des revenus mondiaux".
+  -- Preserve the existing cap-input convention, but do not truncate its percentage
+  -- or the uncapped amount before the single CGI1724 final rounding.
+  divR .halfUp (min (ifiTicks (rpAssets g.assets)) (pos (ifiCap.capBp * pos inc - BP * t))) BP
 
 def chargesCapped (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company || !(g.assets.any (·.kind.isRealEstate)) then [] else
   [charge .wealth ifi.name (ifi.netWealth (rpAssets g.assets)) (fun _ => ifi.base (rpAssets g.assets)) (fun _ => ifiCapped args g)
-     (event := "1 January 2025") (statute := "CGI art. 964, 973 (30 % résidence principale, one home), 977 (tarif, décote), 979 (plafonnement 75 %)")]
+     (event := s!"1 January {g.year}") (statute := "CGI art. 964, 973 (30 % résidence principale, one home), 977 (tarif, décote), 979 (plafonnement 75 %); CGI964: net taxable wealth strictly above EUR1300000; conditions at 1 January of the supplied year; CGI1724: final IFI rounded to nearest EUR, 0.50 up after tariff, decote and cap")]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -91,8 +104,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.assets.any (·.kind.isRealEstate) then ["IFI: the household is one foyer; shares of real-estate companies (art. 965 2°) and exempt business property (art. 975) not modelled; the first home is the résidence principale; the art. 979 cap reads the entity's own year (not the previous year), income tax + CSG/CRDS on wages"] else [])
 
 #guard ifiTax [{ kind := .realEstate, value := 1299999 }] == 0
+#guard ifiTax [{ kind := .realEstate, value := 1300000 }] == 0
+#guard ifiTax [{ kind := .realEstate, value := 1300001 }] == 1250
 -- 1 350 000 €: 2 500 + 350 = 2 850 less the décote 17 500 - 16 875 = 625
 #guard ifiTax [{ kind := .realEstate, value := 1350000 }] == 2225
+#guard ifiTax [{ kind := .realEstate, value := 1300026 }] == 1251
+#guard ifiTax [{ kind := .realEstate, value := 1399999 }] == 3200
 #guard ifiTax [{ kind := .realEstate, value := 3000000 }] == 2500 + 8890 + 4300
 #guard ifiTax [{ kind := .home, value := 1800000 }] == 0
 #guard ifiTax [{ kind := .listedShares, value := 9000000 }] == 0
