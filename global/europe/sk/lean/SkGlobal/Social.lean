@@ -6,7 +6,10 @@ import SkGlobal.Pit
 Source: Slov-Lex (official), versions effective 2025-01-01: zákon 461/2003 Z. z. o sociálnom poistení, zákon 580/2004 Z. z. o zdravotnom poistení.
 * § 130: "Sadzba poistného na nemocenské poistenie je pre ... b) zamestnávateľa 1,4 % z vymeriavacieho základu"; § 131 (1): "b) zamestnávateľa za zamestnanca 14 %"; § 132: "b) zamestnávateľa 3 %"
 * § 133: "Sadzba poistného na úrazové poistenie pre zamestnávateľa je 0,8 %"; § 135: garančné "0,25 %"; § 136 b) 1.: zamestnávateľ, ktorý platí poistné na financovanie podpory, "0,5 %"; § 136a: "0,5 %"; § 137 a): "zamestnávateľa 4,75 %"
-* zákon 580/2004 § 12 (1): "d) zamestnávateľa 10 % z vymeriavacieho základu"
+* zákon 580/2004 § 38ezg ods. 4 písm. c) overrides § 12 ods. 1 písm. d) in 2025:
+  "pre zamestnávateľa 11 % z vymeriavacieho základu"; disability rate "5,5 %" (not modelled).
+  Official https://static.slov-lex.sk/static/SK/ZZ/2004/580/20250101.html; held HTML SHA256
+  773ac81d2c59a7ec2e8596141e437945b244edecd7a67b0d5b8e3b17551f6821.
 -/
 
 namespace SkGlobal.Social
@@ -20,7 +23,7 @@ def c4 : Contribution := { name := "Garančné poistenie", sched := Schedule.fla
 def c5 : Contribution := { name := "Poistenie v nezamestnanosti (zamestnávateľ)", sched := Schedule.flat 50, ceiling := -1 }
 def c6 : Contribution := { name := "Poistné na financovanie podpory", sched := Schedule.flat 50, ceiling := -1 }
 def c7 : Contribution := { name := "Rezervný fond solidarity (zamestnávateľ)", sched := Schedule.flat 475, ceiling := -1 }
-def c8 : Contribution := { name := "Zdravotné poistenie (zamestnávateľ)", sched := Schedule.flat 1000, ceiling := -1 }
+def c8 : Contribution := { name := "Zdravotné poistenie (zamestnávateľ)", sched := Schedule.flat 1100, ceiling := -1 }
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "zákon 461/2003 Z. z. § 130 písm. b): 1,4 %"),
@@ -31,7 +34,7 @@ def contribs : List (Contribution × Oecd × String) :=
    (c5, .sscEmployer, "zákon 461/2003 Z. z. § 136 písm. b) bod 1: 0,5 %"),
    (c6, .sscEmployer, "zákon 461/2003 Z. z. § 136a: 0,5 %"),
    (c7, .sscEmployer, "zákon 461/2003 Z. z. § 137 písm. a): 4,75 %"),
-   (c8, .sscEmployer, "zákon 580/2004 Z. z. § 12 ods. 1 písm. d): 10 %")]
+   (c8, .sscEmployer, "zákon 580/2004 Z. z. § 38ezg ods. 4 písm. c), § 12 ods. 1 písm. d): 11 % (2025)")]
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
@@ -64,7 +67,7 @@ def notes : List String := ["SK 2200/3000: Slov-Lex znenie účinné od 1.1.2025
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => 150000 < a.wages) then ["maximum assessment base for social insurance (§ 138: a multiple of the všeobecný vymeriavací základ, the 2023 figure not read) not applied; úrazové and health have none"] else [])
-  ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["reduced health rate for employees with disabilities (5 %) not modelled"] else [])
+  ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["employer health contribution uses the ordinary insured-employee rate; disability rate 5.5 % (§ 38ezg ods. 4 písm. c)) and cross-border insurance status not modelled"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 #guard c0.amount 50000 == 700
@@ -83,7 +86,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard c6.amount 200000 == 1000
 #guard c7.amount 50000 == 2375
 #guard c7.amount 200000 == 9500
-#guard c8.amount 50000 == 5000
-#guard c8.amount 200000 == 20000
+#guard c8.amount 50000 == 5500
+#guard c8.amount 200000 == 22000
 
 end SkGlobal.Social

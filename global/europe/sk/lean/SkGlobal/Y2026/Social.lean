@@ -3,8 +3,11 @@ import SkGlobal.Social
 /-!
 # SK 2026: employer contributions (2200) (y2026 S3)
 
-1 písm. d) at slovakia-law HEAD: zamestnávateľ
-10 % as in the 2025-01-01 version. The social-insurance items of zákon 461/2003 (§§ 130-137: nemocenské, starobné,
+Employer health: zákon 580/2004 § 38ezk písm. c), effective 2026-2027:
+"pre zamestnávateľa 11 % z vymeriavacieho základu"; disability rate "5,5 %" (not modelled).
+This overrides § 12 ods. 1 písm. d). Official Slov-Lex versions 2026-01-01 and 2026-07-01 read:
+https://static.slov-lex.sk/static/SK/ZZ/2004/580/20260101.html (SHA256 eab1c41eac892a6cf1d0d838afdee01d3d625145558ef874d18f13fdc99ce9d0);
+https://static.slov-lex.sk/static/SK/ZZ/2004/580/20260701.html (SHA256 d06c38b39598a19a6ce47127be600dada4e5401996ed5c969ebda1fdf332af51). The social-insurance items of zákon 461/2003 (§§ 130-137: nemocenské, starobné,
 invalidné, úrazové, garančné, v nezamestnanosti, podpora, rezervný fond) were not read for 2026: not charged, incomplete.
 
 (sk 13-20): zákon 461/2003 §§ 130-137 in the slovakia-law versions of 1.7.2025 and 1.9.2026
@@ -24,7 +27,7 @@ def contribs26 : List (Contribution × Oecd × String) :=
    (c5, .sscEmployer, "zákon 461/2003 Z. z. § 136 písm. b) bod 1: 0,5 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
    (c6, .sscEmployer, "zákon 461/2003 Z. z. § 136a: 0,5 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
    (c7, .sscEmployer, "zákon 461/2003 Z. z. § 137 písm. a): 4,75 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
-   (c8, .sscEmployer, "zákon 580/2004 Z. z. § 12 ods. 1 písm. d): 10 %; 2026: slovakia-law HEAD (version 1. 1. 2026) unchanged")]
+   (c8, .sscEmployer, "zákon 580/2004 Z. z. § 38ezk písm. c), § 12 ods. 1 písm. d): 11 % (2026); official Slov-Lex versions 1.1.2026 and 1.7.2026")]
 
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
@@ -50,9 +53,9 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => 0 < a.wages) || (g.entity == .company && g.company.payroll > 0) then
     ["maximum assessment base for social insurance (zákon 461/2003 § 138) not applied; úrazové and health have none"] else [])
-  ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["reduced health rate for employees with disabilities (5 %) not modelled"] else [])
+  ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["employer health contribution uses the ordinary insured-employee rate; disability rate 5.5 % (§ 38ezk písm. c)) and cross-border insurance status not modelled"] else [])
 
-#guard c8.amount 50000 == 5000
+#guard c8.amount 50000 == 5500
 
 -- 2026 = 2025 for every employer item: 50 000 of wages, 9 items, 1 400 starobné, 2 375 rezervný fond
 #guard contribs26.length == 9
