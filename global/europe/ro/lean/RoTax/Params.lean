@@ -114,6 +114,15 @@ def cassBands : List Int := [6, 12, 24]
 /-- art. 170 alin. (1): independent activities: base = net income, "nu poate fi mai mare decât ... 60 de salarii
 minime brute pe țară"; art. 174 alin. (6): topped up to 6 minimum wages unless alin. (7) applies. -/
 def cassPfaCap : Int := 60
+
+/-- Fiscal Code art. 170(1), Law 239/2025 XII(19), XIII(2)(b):
+"72 de salarii minime brute pe țară", "începând cu veniturile aferente anului 2026".
+2025 remains 60 (held official cf_wb20251125). Official 2026 text:
+https://legislatie.just.ro/Public/DetaliiDocument/171282, held
+SHA256
+94caae61ffb20d9f037aefe57df7dabe769da19fa9bf2b2113a6bea988be6b80.
+Art. 135^1(3) uses the January minimum wage, unchanged here. -/
+def cassPfaCapForYear (year : Nat) : Int := if year == 2026 then 72 else cassPfaCap
 def cassPfaFloor : Int := 6
 
 /-- art. 148 alin. (1)-(2): CAS for independent activities: due when net income reaches 12 minimum wages, base at least

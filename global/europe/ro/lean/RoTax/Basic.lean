@@ -101,10 +101,10 @@ def investment (o : Opts) (p : Person) : Int × Int × Int × Int :=
   (tI + tD + tG, tR, inc, pctOf cassRate (invCassBase o.mw inc))
 
 /-- Independent activities in sistem real, net income `se`: (CAS, CASS, tax). `exemptTopUp`: art. 174 alin. (7). -/
-def pfa (mw se : Int) (exemptTopUp : Bool) : Int × Int × Int :=
+def pfa (mw se : Int) (exemptTopUp : Bool) (cap : Int := cassPfaCap) : Int × Int × Int :=
   if se ≤ 0 then (0, 0, 0) else
   let cas := pctOf casRate (pfaCasBase mw se)
-  let cassOwn := pctOf cassRate (min se (cassPfaCap * mw))
+  let cassOwn := pctOf cassRate (min se (cap * mw))
   let topUp := if exemptTopUp then 0 else pos (pctOf cassRate (cassPfaFloor * mw) - cassOwn)
   -- art. 118 alin. (2) lit. b) and (2^4): CAS and CASS (not the top-up) deducted, at most the net income
   let taxable := pos (se - min se (cas + cassOwn))
@@ -117,11 +117,15 @@ def personCalc (o : Opts) (p : Person) (deps school : Nat) : PersonOut :=
   let w := wageYear (if o.es then (fun _ => law 1) else if o.em then (fun _ => law 6) else law) p.wages baseOf deps
     (decide (p.age < youngAge))
     (if o.year ≤ 2022 then 0 else school)
-  let (pc, pt) := pensionYear p.pension (if o.es || o.em then 13 else pensionCassFirstMonth)
+  -- Law 141/2025 VII(3): pension CASS applies "între 1 august 2025 și 31 decembrie 2027".
+  -- Fiscal Code 157^6: "3.000 lei, pentru fiecare drept de pensie"; 100(1) deducts CASS.
+  -- Official held 2026 text and SHA256: Params.cassPfaCapForYear; ordinary monthly pension.
+  let (pc, pt) := pensionYear p.pension
+    (if o.year == 2026 then 1 else if o.es || o.em then 13 else pensionCassFirstMonth)
   let (it, rt, ci, cc) := investment o p
   let exempt := decide (cassPfaFloor * o.mw ≤ p.wages) || decide (cassPfaFloor * o.mw ≤ invCassBase o.mw ci)
     || decide (0 < p.pension)
-  let (fc, fs, ft) := pfa o.mw p.se exempt
+  let (fc, fs, ft) := pfa o.mw p.se exempt (cassPfaCapForYear o.year)
   { wage := w, pensionCass := pc, pensionTax := pt, invTax := it, rentTax := rt, invCassIncome := ci,
     invCass := cc, pfaCas := fc, pfaCass := fs, pfaTax := ft }
 
