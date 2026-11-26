@@ -55,7 +55,7 @@ def plan : YearPlan :=
     absent := [],
     notes := ["Spain 2026: kernel 2.10.0 dated model; family statuses in EsGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => EsGlobal.Consumption.unsupported args g ++ EsGlobal.Other.unsupported args g ++ EsGlobal.Property.unsupported args g ++ EsGlobal.Wealth.unsupported args g ++ EsGlobal.Corporate.unsupported args g }
+    unsupported := fun args g => EsGlobal.Consumption.unsupported args g ++ EsGlobal.Other.unsupported args g ++ EsGlobal.Property.unsupported args g ++ EsGlobal.Wealth.unsupported args g ++ EsGlobal.Corporate.unsupported args g ++ EsGlobal.Cover.unsupported 2026 args g }
 
 def model : GlobalModel := EsGlobal.model.forYear plan
 

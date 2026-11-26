@@ -6,12 +6,14 @@ import EsGlobal.Corporate
 
 | Key | Provision |
 |---|---|
-| adult `impatriateRegime`, `yearsSinceArrival` | LIRPF art. 93 (Ley 28/2022): 24 % on employment income up to EUR 600,000 and 47 % above, for the year of arrival and the five following |
-| disposals[] `fundTransfer`, `fundParticipants` | LIRPF art. 94.1 a) (transfer between collective investment institutions with at least 500 participants: no gain) |
+| adult election flag plus art93EligibilityConfirmed | LIRPF art. 93 eligibility assertion; special computation limited to one adult whose only taxable income is wages |
+| disposals[] fundTransfer plus qualifies_under_art94_1a | LIRPF art. 94.1(a): explicit assertion that all applicable transfer conditions are met |
 | company line `entityKind` "fund" (`shareholders`) / "reit" (`undistributedProfit`) | LIS art. 29.4 a) (1 % for SICAVs and funds with at least 100 shareholders); Ley 11/2009 arts. 8-9 (SOCIMI: 0 %, 15 % on undistributed profits, Ley 11/2021) |
 
-A line without these keys gives the same output as before (compat evidence: cover/WA/compat/ES.txt). "As if" amounts
-are the released model's own total on the line with the stated change, less its total on the line as given.
+A special-rule line is used only when its election and eligibility inputs are explicit. Art. 93 is computed only for one
+adult whose only taxable income in the global line is wages; its adjustment changes PIT only, leaving social contributions
+as separately computed charges. For art. 94, a transfer alone is insufficient: without a per-disposal qualification
+assertion the disposal remains in the ordinary capital-gain computation and is listed as unsupported.
 -/
 
 namespace EsGlobal.Cover
@@ -42,9 +44,9 @@ def setAdult (g : CanonGlobal) (i : Nat) (k : String) (f : Int → Int) : CanonG
     | .error _ => g.raw
   { g with household := c, raw := r }
 
-/-- The released model's total on `g'` less its total on `g`. -/
-def asIf (m : GlobalModel) (args : List String) (g g' : CanonGlobal) : Int :=
-  (m.computeGlobal args g').total - (m.computeGlobal args g).total
+/-- Change in income tax only; social contributions remain in their own charges. -/
+def pitDelta (m : GlobalModel) (args : List String) (g g' : CanonGlobal) : Int :=
+  jsonIncomeTax (m.pit args (m.route g')) - jsonIncomeTax (m.pit args (m.route g))
 
 def withProfit (g : CanonGlobal) (p : Int) : CanonGlobal :=
   { g with company := { g.company with profit := p }, raw := match g.raw.getObjVal? "company" with
@@ -52,20 +54,31 @@ def withProfit (g : CanonGlobal) (p : Int) : CanonGlobal :=
 
 
 def ek (g : CanonGlobal) : String := strField g.raw "entityKind"
+def regimeElected (a : Json) : Bool := boolField a "impatriateRegime" || boolField a "inboundRegimeElected"
+
+def art93Signal (a : Json) : Bool := regimeElected a || boolField a "art93EligibilityConfirmed"
+
 def keyed (g : CanonGlobal) : Bool :=
-  (adultsOf g).any (fun a => boolField a "impatriateRegime" || boolField a "inboundRegimeElected") || (arr (g.raw.getObjValD "disposals")).any (fun d => boolField d "fundTransfer")
+  (adultsOf g).any art93Signal ||
+  (arr (g.raw.getObjValD "disposals")).any (fun d => boolField d "fundTransfer" || boolField d "qualifies_under_art94_1a")
   || (g.entity == .company && (ek g == "fund" || ek g == "reit"))
 
-/-- concepts `inboundRegimeElected`, `yearsResident` (aliases `impatriateRegime`, `yearsSinceArrival`) and
-`yearsNonResidentBefore` (art. 93.1 a: not resident in Spain in the five previous tax periods; absent: taken as met) -/
-def impatriate (y : Nat) (a : Json) : Bool := (boolField a "impatriateRegime" || boolField a "inboundRegimeElected")
-  && intField a "yearsResident" (intField a "yearsSinceArrival" 0) ≤ 5 && intField a "yearsNonResidentBefore" 5 ≥ 5
+/-- art93EligibilityConfirmed is a per-adult, per-tax-year assertion of the substantive art. 93 conditions;
+election remains a separate input. The family computes only a single-adult wage-only line. -/
+def impatriate (a : Json) : Bool := regimeElected a && boolField a "art93EligibilityConfirmed"
+
+def art93WageOnly (g : CanonGlobal) : Bool :=
+  g.year == 2025 && g.entity != .company && g.household.adults.length == 1 &&
+  g.incomes.isEmpty && g.disposals.isEmpty &&
+  (g.household.adults.getD 0 default).selfEmployment == 0 &&
+  (g.household.adults.getD 0 default).pension == 0
+
 def flat (w : Int) : Int := bp (min (pos w) 600000) 2400 + bp (pos (w - 600000)) 4700
 
 def coverF (m : GlobalModel) (y : Nat) : Family :=
   { name := "1100/1200 optional inputs (impatriates, collective investment)", covers := [],
     run := fun args g _ =>
-      if !keyed g then [] else
+      if y != 2025 || g.year != y || !keyed g then [] else
       if g.entity == .company then
         let p := pos g.company.profit
         if ek g == "fund" && intField (co g) "shareholders" 0 ≥ 100 then
@@ -75,26 +88,50 @@ def coverF (m : GlobalModel) (y : Nat) : Family :=
           [charge .cit "Impuesto sobre Sociedades (SOCIMI)" p (fun _ => pos (intField (co g) "undistributedProfit")) (fun b => bp b 1500)
             (statute := "Ley 11/2009 art. 9.1 (0 %), 9.4 (15 % on profits not distributed, Ley 11/2021)")]
         else []
-      else
+      else if !art93WageOnly g then [] else
         (adultsOf g).zipIdx.filterMap fun (a, i) =>
-          if !impatriate y a then none else
+          if !impatriate a then none else
           let w := (g.household.adults.getD i default).wages
-          let without := asIf m args g (setAdult g i "wages" (fun _ => 0))
-          some (flatCharge .pit "IRPF régimen especial (trabajadores desplazados)" (flat w + without) (event := s!"adult {i + 1}")
-            (statute := "LIRPF art. 93 (Ley 28/2022): employment income taxed as a non-resident, 24 % up to EUR 600,000 and 47 % above, in place of the IRPF on it")) }
+          let noWage := setAdult g i "wages" (fun _ => 0)
+          some (flatCharge .pit "IRPF régimen especial (trabajadores desplazados)"
+            (flat w + pitDelta m args g noWage) (event := s!"adult {i + 1}")
+            (statute := "LIRPF art. 93.2.e).1.º: ‘Hasta 600.000 euros: 24’; ‘Desde 600.000,01 euros en adelante: 47’; single-adult wage-only scope; art. 93 eligibility confirmed by input")) }
 
 def forDisposals (g : CanonGlobal) : CanonGlobal :=
   let js := arr (g.raw.getObjValD "disposals")
   if js.length != g.disposals.length then g else
-  { g with disposals := ((g.disposals.zip js).filter fun (_, j) => !(boolField j "fundTransfer" && intField j "fundParticipants" 0 ≥ 500)).map (·.1) }
+  { g with disposals := ((g.disposals.zip js).filter fun (_, j) =>
+      !(boolField j "fundTransfer" && boolField j "qualifies_under_art94_1a")).map (·.1) }
 
-def wrapFam (f : Family) : Family :=
+def art94Signal (d : Json) : Bool := boolField d "fundTransfer" || boolField d "qualifies_under_art94_1a"
+
+def art94Qualified (d : Json) : Bool := boolField d "fundTransfer" && boolField d "qualifies_under_art94_1a"
+
+def unsupported (y : Nat) (_args : List String) (g : CanonGlobal) : List String :=
+  let adults := adultsOf g
+  if g.year == 2026 && adults.any art93Signal then
+      ["1100 IRPF régimen especial (trabajadores desplazados): 2026 not modelled (incomplete)"]
+  else if y != 2025 || g.year != y then [] else
+  let art93Requested := adults.any art93Signal
+  let art93Applied := art93WageOnly g && adults.length == 1 && adults.all impatriate
+  let art94Unconfirmed := (arr (g.raw.getObjValD "disposals")).any
+    (fun d => art94Signal d && !art94Qualified d)
+  (if art93Requested && !art93Applied then
+      ["LIRPF art. 93 special-regime eligibility or wage-only income scope is incomplete; the ordinary PIT output remains in use"] else []) ++
+  (if art94Unconfirmed then
+      ["LIRPF art. 94 reinvestment eligibility is not confirmed; the disposal remains in ordinary capital-gain computation"] else [])
+
+def wrapFam (y : Nat) (f : Family) : Family :=
   if f.covers.contains .cit then
-    { f with run := fun a g p => if g.entity == .company && (ek g == "fund" && intField (co g) "shareholders" 0 ≥ 100 || ek g == "reit")
+    { f with run := fun a g p => if g.year == y && y == 2025 && g.entity == .company &&
+        (ek g == "fund" && intField (co g) "shareholders" 0 ≥ 100 || ek g == "reit")
         then (f.run a g p).filter (fun ch => ch.oecd != .cit) else f.run a g p }
-  else { f with run := fun a g p => if keyed g then f.run a (forDisposals g) p else f.run a g p }
+  else { f with run := fun a g p =>
+    if (g.year == 2025 || g.year == 2026) && keyed g then f.run a (forDisposals g) p else f.run a g p }
 
 def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families.map wrapFam ++ [coverF m y] }
+  { m with
+    families := m.families.map (wrapFam y) ++ [coverF m y],
+    unsupported := fun args g => m.unsupported args g ++ unsupported y args g }
 
 end EsGlobal.Cover
