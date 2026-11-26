@@ -56,6 +56,9 @@ structure WhIn where
   nd : Nat
   /-- mínimo personal y familiar for withholding (art. 84: descendants by half unless exclusive) -/
   minPF : Int
+  year : Nat := 2025
+  hoursPerWeek : Option Int := none
+  contributionGroup : Option Nat := none
   deriving Repr, Inhabited
 
 structure WhOut where
@@ -68,7 +71,7 @@ structure WhOut where
 
 def withholding (w : WhIn) (truncate : Bool := true) : WhOut :=
   let r := w.wages
-  let cot := ssEmployee r
+  let cot := ssEmployeeProfileY (ypFor w.year) r w.hoursPerWeek w.contributionGroup
   let rnt := pos (r - cot)
   let otros := min otrosGastos rnt
   let red := red83d rnt
@@ -96,7 +99,9 @@ def HH.whIn (h : HH) (i : Nat) : WhIn :=
   let sit := if !couple && h.kids.length > 0 && h.minors > 0 then 1
     else if couple && h.married && spouseInc ≤ eur 1500 then 2 else 3
   let desc := if couple then half1 h.descEst else h.descEst
-  { wages := h.wages.getD i 0, sit, nd := h.kids.length, minPF := minPersonal (h.ages.getD i 40) + desc }
+  { wages := h.wages.getD i 0, sit, nd := h.kids.length, minPF := minPersonal (h.ages.getD i 40) + desc,
+    year := h.year, hoursPerWeek := h.hoursPerWeek.getD i none,
+    contributionGroup := h.contributionGroup.getD i none }
 
 /-- Adult 0's inputs (for theorems). -/
 def HH.whIn0 (h : HH) : WhIn := h.whIn 0

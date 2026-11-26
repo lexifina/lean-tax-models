@@ -200,6 +200,10 @@ structure YP where
   baseMaxima : Int
   ssMEI : Int
   ssEmployer : Int
+  /-- Annual full-year SMI in cents; yearly BOE decrees, Art. 3 -/
+  annualSmi : Int
+  /-- Hourly minimum bases by Social Security contribution group, cents/hour; yearly Orders -/
+  ssMinimumHourlyByGroup : List Int
   /-- LGSS art. 19 bis cotización de solidaridad (from 2025) -/
   solidaridad : Bool
   /-- LIRPF DA 61.ª (Ley 5/2025, from 2025) -/
@@ -216,7 +220,10 @@ structure YP where
 def yp2025 : YP :=
   { year := 2025, escalaMadrid, escalaAhorro := escalaAhorroEstatal, minContribuyenteMad, minMas65Mad, minMas75Mad,
     minDescMad, minDescMenor3Mad, r20Limite, r20T1, r20Max, r20T2, r20Mid, r20K1, r20K2, baseMaxima, ssMEI,
-    ssEmployer, solidaridad := true, da61 := true, madNacimiento, madLimInd, madLimConj, madLimUnidad, madFam2Lim }
+    ssEmployer, solidaridad := true, da61 := true,
+    annualSmi := eur 16576, -- RD 87/2025 art. 3: “cuantía anual inferior a 16 576 euros.”
+    ssMinimumHourlyByGroup := [1162, 964, 838, 832, 832, 832, 832, 832, 832, 832, 832], -- Orden PJC/178/2025 art. 39.1: “Grupo de cotización” 1–11 bases “11,62; 9,64; 8,38; 8,32” euros/hour; 4–11 each “8,32”.
+    madNacimiento, madLimInd, madLimConj, madLimUnidad, madFam2Lim }
 
 /-- LIRPF art. 66.1 1.º / 76 1.º, version in force 1-1-2023 (Ley 31/2022 art. 59): "... 200.000,00 | 22.440 | 100.000 |
 13,5 / 300.000,00 | 35.940 | En adelante | 14" (2023 and 2024; the 15 % top rate is Ley 7/2024, from 2025). -/
@@ -242,7 +249,9 @@ trabajador"; no cotización de solidaridad (LGSS art. 19 bis applies from 2025);
 def yp2024 : YP :=
   { yp2025 with
     year := 2024, escalaAhorro := escalaAhorro2023, baseMaxima := 12 * 472050, ssMEI := 12,
-    ssEmployer := 2360 + 550 + 60 + 58, solidaridad := false, da61 := false }
+    ssEmployer := 2360 + 550 + 60 + 58, solidaridad := false, da61 := false,
+    annualSmi := eur 15876, -- RD 145/2024 art. 3: “cuantía anual inferior a 15.876 euros.”
+    ssMinimumHourlyByGroup := [1060, 879, 765, 759, 759, 759, 759, 759, 759, 759, 759] } -- Orden PJC/51/2024 art. 37.1: “bases mínimas por horas aplicables a los contratos de trabajo a tiempo parcial”; groups 1–11 table rates “10,60; 8,79; 7,65; 7,59” euros/hour, groups 4–11 “7,59”.
 
 /-- 2023. LIRPF art. 20 as set by Ley 31/2022 art. 59.1 (version in force 1-1-2023): "inferiores a 19.747,5 euros ...
 a) iguales o inferiores a 14.047,5 euros: 6.498 euros anuales. b) ... entre 14.047,5 y 19.747,5 euros: 6.498 euros
@@ -252,7 +261,9 @@ from 1-1-2023): the 2025 scale, mínimos, art. 4 721,70 €, art. 14 24.744 €,
 def yp2023 : YP :=
   { yp2024 with
     year := 2023, r20Limite := 1974750, r20T1 := 1404750, r20Max := eur 6498, r20T2 := 1974750,
-    r20Mid := 0, r20K1 := 114, r20K2 := 0, baseMaxima := 12 * 449550, ssMEI := 10, ssEmployer := 2360 + 550 + 60 + 50 }
+    r20Mid := 0, r20K1 := 114, r20K2 := 0, baseMaxima := 12 * 449550, ssMEI := 10, ssEmployer := 2360 + 550 + 60 + 50,
+    annualSmi := eur 15120, -- RD 99/2023 art. 3: “cuantía anual inferior a 15.120 euros.”
+    ssMinimumHourlyByGroup := [982, 814, 708, 703, 703, 703, 703, 703, 703, 703, 703] } -- Orden PCM/74/2023 art. 37.1: “bases mínimas por horas aplicables a los contratos de trabajo a tiempo parcial”; groups 1–11 table rates “9,82; 8,14; 7,08; 7,03” euros/hour, groups 4–11 “7,03”.
 
 /-- 2022. LIRPF art. 20 version of 5-7-2018 (Ley 6/2018): "inferiores a 16.825 euros ... a) iguales o inferiores a
 13.115 euros: 5.565 euros anuales. b) ... entre 13.115 y 16.825 euros: 5.565 euros menos el resultado de multiplicar por
@@ -270,7 +281,9 @@ def yp2022 : YP :=
     r20Limite := eur 16825, r20T1 := eur 13115, r20Max := eur 5565, r20T2 := eur 16825, r20Mid := 0, r20K1 := 150,
     r20K2 := 0, baseMaxima := 12 * 413940, ssMEI := 0, ssEmployer := 2360 + 550 + 60,
     madNacimiento := eur 600, madLimInd := eur 30000, madLimConj := eur 36200, madLimUnidad := eur 60000,
-    madFam2Lim := eur 24000 }
+    madFam2Lim := eur 24000,
+    annualSmi := eur 14000, -- RD 152/2022 art. 3: “cuantía anual inferior a 14.000 euros.”
+    ssMinimumHourlyByGroup := [982, 814, 708, 703, 703, 703, 703, 703, 703, 703, 703] } -- Orden PCM/244/2022 art. 36.1: “bases mínimas por horas aplicables a los contratos de trabajo a tiempo parcial”; groups 1–11 table rates “9,82; 8,14; 7,08; 7,03” euros/hour, groups 4–11 “7,03”.
 
 /-- The record for an ejercicio: 2022-2024 their own; 2025 and anything else the 2025 record (`years.json` declares
 2022-2025 only). -/

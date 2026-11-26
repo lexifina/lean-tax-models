@@ -36,6 +36,18 @@ def centsField (j : Json) (k : String) : Int :=
   | .ok (.num n) => numCents n
   | _ => 0
 
+def optionalCentsField (j : Json) (k : String) : Option Int :=
+  match j.getObjVal? k with
+  | .ok (.num n) => some (numCents n)
+  | _ => none
+
+def optionalGroupField (j : Json) (k : String) : Option Nat :=
+  match j.getObjVal? k with
+  | .ok (.num n) =>
+      let c := numCents n
+      if c >= 100 && c <= 1100 && c % 100 == 0 then some (c / 100).toNat else none
+  | _ => none
+
 def rawAdults (c : Canon) : List Json :=
   match c.raw.getObjVal? "adults" with
   | .ok (.arr a) => a.toList
@@ -47,6 +59,10 @@ structure HH where
   wages : List Int
   pensions : List Int
   selfEmp : List Int
+  /-- optional weekly hours per adult, hundredths -/
+  hoursPerWeek : List (Option Int) := []
+  /-- optional Social Security contribution group (1–11) per adult -/
+  contributionGroup : List (Option Nat) := []
   savings : Int
   rental : Int
   pensionContrib : Int
@@ -69,6 +85,8 @@ def toHH (c : Canon) : HH :=
   let n := c.adults.length
   let ages := c.adults.map (·.age)
   let fld (k : String) : List Int := (List.range n).map fun i => centsField (ra.getD i Json.null) k
+  let hours := (List.range n).map fun i => optionalCentsField (ra.getD i Json.null) "hoursPerWeek"
+  let groups := (List.range n).map fun i => optionalGroupField (ra.getD i Json.null) "contributionGroup"
   let pct := (c.int? "rentalReductionPct").getD 0
   let rental := centsField c.raw "rentalIncome"
   let rentalNet := if rental > 0 then rental - mulDiv rental pct 100 else rental
@@ -77,6 +95,7 @@ def toHH (c : Canon) : HH :=
     | some 2 => (if n == 2 then 1 else 0)
     | _ => (if n == 2 then 1 else 0)
   { ages, wages := fld "wages", pensions := fld "pension", selfEmp := fld "selfEmployment",
+    hoursPerWeek := hours, contributionGroup := groups,
     savings := centsField c.raw "interest" + centsField c.raw "dividends" + centsField c.raw "capitalGains",
     rental := rentalNet, pensionContrib := centsField c.raw "pensionContributions",
     charitable := centsField c.raw "charitable", married := c.married,
@@ -91,7 +110,9 @@ def share (n i : Nat) (x : Int) : Int := if n ≤ 1 then x else if i == 0 then h
 def HH.member (h : HH) (i : Nat) : Member :=
   { age := h.ages.getD i 40, wages := h.wages.getD i 0, pension := h.pensions.getD i 0,
     selfEmp := h.selfEmp.getD i 0, rental := share h.n i h.rental, savings := share h.n i h.savings,
-    pensionContrib := share h.n i h.pensionContrib, charitable := share h.n i h.charitable, year := h.year }
+    pensionContrib := share h.n i h.pensionContrib, charitable := share h.n i h.charitable,
+    hoursPerWeek := h.hoursPerWeek.getD i none, contributionGroup := h.contributionGroup.getD i none,
+    year := h.year }
 
 /-! ## Mínimos -/
 
@@ -133,7 +154,9 @@ def HH.famNumOf (h : HH) (i : Nat) : Int :=
   let (lim, extra) := h.famNumParts
   let limShare := lim / k
   let w := h.wages.getD i 0
-  let cap := if w > 0 then ssEmployeeY h.yp w + ssEmployerLBY h.yp w else limShare
+  let hours := h.hoursPerWeek.getD i none
+  let group := h.contributionGroup.getD i none
+  let cap := if w > 0 then ssEmployeeProfileY h.yp w hours group + ssEmployerLBProfileY h.yp w hours group else limShare
   min limShare cap + extra / k
 
 def HH.maternidadOf (h : HH) (i : Nat) : Int :=
@@ -205,7 +228,8 @@ def totalOf (ls : List Liq) : Int := sumL (ls.map Liq.total)
 def assess (h : HH) (force : Option Filing := none) : Result :=
   let sep := h.separateRets.map liquidate
   let st := totalOf sep
-  let ss := sumL (h.wages.map (ssEmployeeY h.yp))
+  let ss := sumL ((List.range h.n).map fun i =>
+    ssEmployeeProfileY h.yp (h.wages.getD i 0) (h.hoursPerWeek.getD i none) (h.contributionGroup.getD i none))
   match h.jointRet? with
   | none => { filing := .separate, liqs := sep, sepTotal := st, jointTotal := none, ss }
   | some jr =>

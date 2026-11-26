@@ -9,25 +9,68 @@ open TaxKernel
 
 /-! ## Seguridad Social, employee share -/
 
-/-- Base de cotización: the annual wage capped at the base máxima (Orden PJC/178/2025 art. 1 norma tercera: "se
-cotizará por la base ... máxima"). Annualised: the Orden works month by month; for a regular monthly wage the annual
-sum is the same. The base mínima is not applied (full-time wages at or above the SMI exceed it). -/
-def ssBase (w : Int) : Int := min (pos w) baseMaxima
+/-- The yearly Orders set “bases mínimas por horas aplicables a los contratos de trabajo a tiempo parcial”; Art. 39.2
+of Orden PJC/178/2025 says “La base mínima mensual de cotización será el resultado de multiplicar el número de horas
+realmente trabajadas por la base mínima horaria”. The ordinary model maps annual wage to regular weekly hours only
+where hours are absent; that adapter assumption is min(40, max(1, round(40 × wage / annual SMI, 2))). The 40-hour
+ceiling quotes ET art. 34.1: “La duración máxima de la jornada ordinaria de trabajo será de cuarenta horas semanales
+de trabajo efectivo de promedio en cómputo anual.” The 52-week annualisation is a model assumption; the Order itself
+sets monthly bases. -/
+def ssEstimatedHoursWeeklyY (yp : YP) (w : Int) : Int :=
+  if w <= 0 || yp.annualSmi <= 0 then 0
+  else min 4000 (max 100 (divR .halfUp (4000 * w) yp.annualSmi))
+
+/-- The group-specific rate is used when supplied; without a group, use the lowest listed rate (groups 4–11 in the
+2022–2026 tables) and expose the unrepresented group as incomplete. -/
+def ssMinimumHourlyY (yp : YP) (group : Option Nat) : Int :=
+  match group with
+  | some g => if 1 <= g && g <= 11 then (yp.ssMinimumHourlyByGroup[g - 1]?).getD (yp.ssMinimumHourlyByGroup.getLastD 0)
+    else yp.ssMinimumHourlyByGroup.getLastD 0
+  | none => yp.ssMinimumHourlyByGroup.getLastD 0
+
+/-- Hourly minimums apply to a part-time schedule. `hoursPerWeek` is hundredths of an hour. -/
+def ssHourlyMinimumBaseY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat) : Int :=
+  let hours := hoursPerWeek.getD (ssEstimatedHoursWeeklyY yp w)
+  if hours <= 0 || 4000 <= hours then 0
+  else divR .halfUp (ssMinimumHourlyY yp group * 52 * hours) 100
+
+def ssBaseProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat) : Int :=
+  min yp.baseMaxima (max (pos w) (ssHourlyMinimumBaseY yp w hoursPerWeek group))
+
+def ssBaseY (yp : YP) (w : Int) : Int := ssBaseProfileY yp w none none
 
 /-- Each employee contribution, rounded to the cent separately: contingencias comunes, desempleo, formación
 profesional, MEI. -/
-def ssOrdinary (w : Int) : Int :=
-  bpOf ssCC (ssBase w) + bpOf ssDesempleo (ssBase w) + bpOf ssFP (ssBase w) + bpOf ssMEI (ssBase w)
+def ssOrdinaryProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat) : Int :=
+  let base := ssBaseProfileY yp w hoursPerWeek group
+  bpOf ssCC base + bpOf ssDesempleo base + bpOf ssFP base + bpOf yp.ssMEI base
+
+def ssOrdinaryY (yp : YP) (w : Int) : Int := ssOrdinaryProfileY yp w none none
 
 /-- Cotización adicional de solidaridad (LGSS art. 19 bis; Orden art. 17), worker share, on pay above the base
 máxima. -/
 def ssSolidaridad (w : Int) : Int :=
   bpOf solR1 (overlap 0 w baseMaxima solT1) + bpOf solR2 (overlap 0 w solT1 solT2) + bpOf solR3 (above 0 w solT2)
 
-def ssEmployee (w : Int) : Int := ssOrdinary w + ssSolidaridad w
+/-- The cotización de solidaridad exists from 2025 only (its bands are the 2025 ones). -/
+def ssSolidaridadY (yp : YP) (w : Int) : Int := if yp.solidaridad then ssSolidaridad w else 0
+
+def ssEmployeeProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat) : Int :=
+  ssOrdinaryProfileY yp w hoursPerWeek group + ssSolidaridadY yp w
+
+def ssEmployeeY (yp : YP) (w : Int) : Int := ssEmployeeProfileY yp w none none
 
 /-- Employer contributions used for the art. 81 bis.2 limit (lower bound: no AT/EP, no FOGASA). -/
-def ssEmployerLB (w : Int) : Int := bpOf ssEmployer (ssBase w)
+def ssEmployerLBProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat) : Int :=
+  bpOf yp.ssEmployer (ssBaseProfileY yp w hoursPerWeek group)
+
+def ssEmployerLBY (yp : YP) (w : Int) : Int := ssEmployerLBProfileY yp w none none
+
+/-- The 2025 public functions remain the fixed-key wrappers over `yp2025`. -/
+def ssBase (w : Int) : Int := ssBaseY yp2025 w
+def ssOrdinary (w : Int) : Int := ssOrdinaryY yp2025 w
+def ssEmployee (w : Int) : Int := ssEmployeeY yp2025 w
+def ssEmployerLB (w : Int) : Int := ssEmployerLBY yp2025 w
 
 /-! ## Rendimiento neto del trabajo -/
 
@@ -63,19 +106,7 @@ def smiAmount (w otras : Int) : Int :=
   else pos (smiMax - mulDiv (w - smiT1) 2 10)
 
 
-/-! ## The same, for any ejercicio (`YP`, round 5). The 2025 functions above are these at `yp2025` (`*_2025` theorems). -/
-
-def ssBaseY (yp : YP) (w : Int) : Int := min (pos w) yp.baseMaxima
-
-def ssOrdinaryY (yp : YP) (w : Int) : Int :=
-  bpOf ssCC (ssBaseY yp w) + bpOf ssDesempleo (ssBaseY yp w) + bpOf ssFP (ssBaseY yp w) + bpOf yp.ssMEI (ssBaseY yp w)
-
-/-- The cotización de solidaridad exists from 2025 only (its bands are the 2025 ones). -/
-def ssSolidaridadY (yp : YP) (w : Int) : Int := if yp.solidaridad then ssSolidaridad w else 0
-
-def ssEmployeeY (yp : YP) (w : Int) : Int := ssOrdinaryY yp w + ssSolidaridadY yp w
-
-def ssEmployerLBY (yp : YP) (w : Int) : Int := bpOf yp.ssEmployer (ssBaseY yp w)
+/-! ## The same, for any ejercicio (`YP`, round 5). The 2025 public functions above are these at `yp2025`. -/
 
 def red20Y (yp : YP) (rnt otras : Int) : Int :=
   if yp.r20Limite ≤ rnt then 0

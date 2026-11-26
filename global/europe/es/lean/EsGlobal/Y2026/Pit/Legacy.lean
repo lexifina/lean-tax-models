@@ -31,7 +31,8 @@ def unsupportedNotes : List String :=
    "rentalIncome taken as net rendimiento del capital inmobiliario; art. 23.2 reducción only if rentalReductionPct given",
    "base del ahorro: interest, dividends and gains summed (art. 49 netting of losses not modelled)",
    "no universal cash child benefit in Spain (benefits = 0; IMV complemento de ayuda para la infancia is means-tested, not modelled)",
-   "art. 81.2 guardería increment, art. 81 bis disability items, Madrid deductions other than arts. 4 and 14 not modelled"]
+   "art. 81.2 guardería increment, art. 81 bis disability items, Madrid deductions other than arts. 4 and 14 not modelled",
+   "employee SSC hourly minimum: if hoursPerWeek is absent, the model assumes min(40, max(1, round(40 × annual wages / annual SMI, 2))) and annualizes 52 weeks; if contributionGroup is absent, it uses the lowest listed hourly base (groups 4–11). Actual months, regime, salary components and groups 1–3 need inputs (incomplete)"]
 
 /-- Round 5: what is not year-specific for 2022-2024 (`Params.YP`). -/
 def yearNotes (y : Nat) : List String :=
@@ -85,7 +86,6 @@ partial def loop (force : Option Filing) (h o : IO.FS.Stream) : IO Unit := do
 
 end ESTax26
 
--- Y2026 copy: the 1.x root-level declarations, namespaced (pit_copy.py did not wrap them)
 namespace ESTax26R
 
 def legacyMain (args : List String) : IO UInt32 := do
