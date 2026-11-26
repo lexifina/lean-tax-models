@@ -202,8 +202,7 @@ def out (c : Canon) : Out :=
       ("persons", Json.arr (rs.map personJson).toArray)] ++ oecdLines c)
     -- Y2026
     (unsupported := (if c.year = 2026 then ["2026: TyEL 53-62 at the single 7,30 % (B), the elaketulovahennys reduction (22 500 / 19,6 %), lisavero rate 5,85 %, capital income tax and Yle at 2025 values (not re-read); union fees not deductible from 2026 (not an input)"] else [])
-      ++ (if (ypFor c.year).isSome && c.year != 2026 then ["tax years 2022-2024: the separate "
-        ++ "2022 state and municipal pension deductions (TVL 100-101 §) and the deficit credit's first-home increase (131 §, until 2024) "
+      ++ (if (ypFor c.year).isSome && c.year != 2026 then ["tax years 2022-2024: the deficit credit's first-home increase (131 §, until 2024) "
         ++ "follow the 2025 rules; capital income tax (124 § 2 mom, 785/2012) and eläketulon lisävero (124 § 4 mom, "
         ++ "1510/2016) are the same wording in all four years"] else []) ++ (if c.adults.any (fun a => a.selfEmployment ≠ 0) then
         ["selfEmployment: taxed as earned income from work; YEL contributions and the business-income split are not modelled"]
