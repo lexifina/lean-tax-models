@@ -1,12 +1,10 @@
 import MkGlobal.Pit
 
 /-!
-# MK 2025: Wealth family not reached (incomplete)
+# MK 2025 and 2026: unpriced inheritance and gift tax
 
-* 4300 Inheritance and gift tax (Закон за даноците на имот (данок на наследство и подарок)): tried not read; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
-* 4200 Net wealth tax (none recorded): tried not read; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
-
-* **4300 Данок на наследство и подарок (incomplete)**: Закон за даноците на имот (municipal rates): first order of succession exempt; second order 2-3 %, third order and unrelated 4-5 %, the rate set by each municipality within the range: the model's municipality and its decision not read (2025-05-27 (PwC Worldwide Tax Summaries, North Macedonia, Individual - Other taxes, accessed 2025-05-27 (archived copy)))
+Property Taxes Act arts. 10–18 and City of Skopje Act art. 29. Constitutional Court U.75/2022
+(Gazette 226/2024) repealed art. 16(1), not the rate ranges in art. 16(2) or the exemptions in art. 17.
 -/
 
 namespace MkGlobal.Wealth
@@ -19,9 +17,9 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-set_option linter.unusedVariables false in
-def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !g.transfers.isEmpty || !g.assets.isEmpty then ["4300 Inheritance and gift tax: not modelled (incomplete: not read)"] else [])
+def unsupported (_args : List String) (g : CanonGlobal) : List String :=
+  if !g.transfers.isEmpty then
+    ["4300 Inheritance and gift tax: not computed (Property Taxes Act arts. 10–18; legal relationship, residence, taxable basis and applicable local rate not established)"] else []
 
 
 end MkGlobal.Wealth

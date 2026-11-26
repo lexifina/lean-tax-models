@@ -1,14 +1,11 @@
-import MkGlobal.Pit
+import MkGlobal.Wealth
+import TaxKernel.Global2
 
 /-!
-# MK 2025: Property family not reached (incomplete)
+# MK 2025 and 2026: unpriced recurrent property and real-estate transfer taxes
 
-* 4400 Real-estate transfer and stamp duties (Закон за даноците на имот (данок на промет 2-4 %)): tried not read; would unlock: the act's 2025 rate articles (and the reference region's rate where regional)
-* 4100 Recurrent property tax (данок на имот (Скопје)): tried not read; would unlock: the act and the reference municipality's 2025 rate (registry choice)
-
-* **4100 Recurrent property tax (incomplete)**: данок на имот (Скопје): данок на имот: 0,10-0,20 % of market value as each municipality sets; Skopje decision not read ((PwC WWTS 2025 captures on disk))
-
-* **4400 Real-estate transfer and stamp duties (incomplete)**: Закон за даноците на имот (данок на промет 2-4 %): данок на промет на недвижности: 2-4 % set by each municipal council, paid by the seller; Skopje decision not read ((PwC WWTS 2025 captures on disk))
+Property Taxes Act arts. 3–9 and 19–25; City of Skopje Act arts. 24, 26–28. Neither a national range nor an
+undifferentiated Skopje label supplies the required City/municipality rate or establishes liability.
 -/
 
 namespace MkGlobal.Property
@@ -21,10 +18,25 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-set_option linter.unusedVariables false in
-def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !g.purchases.isEmpty || g.assets.any (·.kind.isRealEstate) then ["4400 Real-estate transfer and stamp duties: not modelled (incomplete: not read)"] else [])
-  ++ (if !g.purchases.isEmpty || g.assets.any (·.kind.isRealEstate) then ["4100 Recurrent property tax: not modelled (incomplete: not read)"] else [])
+private def hasTypedTransfer (g : CanonGlobal) : Bool :=
+  match readTransfers g.raw with
+  | .list records => !records.isEmpty
+  | .bad _ => true
+  | .absent => false
 
+private def hasTypedHolding (g : CanonGlobal) : Bool :=
+  readPropOwner g.raw != .absent || (!hasTypedTransfer g &&
+    (readPropUse g.raw != .absent || PropNum.all.any (fun field => readPropNum g.raw field != .absent)))
+
+def unsupported (_args : List String) (g : CanonGlobal) : List String :=
+  (if hasTypedTransfer g || g.purchases.any (·.kind.isRealEstate) || g.disposals.any (·.kind.isRealEstate) then
+    ["4400 Real-estate transfer tax: not computed (Property Taxes Act arts. 19–25; applicable local rate, liability and exemptions not established)"] else [])
+  ++ (if hasTypedHolding g || g.assets.any (·.kind.isRealEstate) then
+    ["4100 Recurrent property tax: not computed (Property Taxes Act arts. 3–9; applicable local rate and assessed ownership/use not established)"] else [])
+
+def dated (model : DatedModel) : DatedModel :=
+  { model with years := model.years.map fun yearModel =>
+    { yearModel with unsupported := fun args g =>
+      yearModel.unsupported args g ++ unsupported args g ++ Wealth.unsupported args g } }
 
 end MkGlobal.Property

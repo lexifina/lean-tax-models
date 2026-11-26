@@ -9,4 +9,8 @@ import MkGlobal.MF
 /-- `mkglobal`: without `--global` exactly the 1.x exe; with `--global` kernel 2.0. -/
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain MkGlobal.model args
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (MkGlobal.HouseholdConcepts.dated (MkGlobal.CxxConcepts.wrap MkGlobal.MF.dated)) args
+  TaxKernel.Global.datedMain legacyMain
+    (MkGlobal.Corporate.withServiceNotes
+      (MkGlobal.Other.withVehicleNotes
+        (MkGlobal.Consumption.withFuelVatNotes
+          (MkGlobal.Property.dated (MkGlobal.HouseholdConcepts.dated (MkGlobal.CxxConcepts.wrap MkGlobal.MF.dated)))))) args

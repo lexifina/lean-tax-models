@@ -1,4 +1,5 @@
 import MkGlobal.Pit
+import TaxKernel.Global2
 
 /-!
 # MK 2025: Other family not reached (incomplete)
@@ -21,9 +22,19 @@ def absent : List Absent :=
 
 def notes : List String := []
 
+def vehicleNotes (g : CanonGlobal) : List String :=
+  if g.vehicles.isEmpty then [] else
+    ["5200 national motor vehicle tax (чл. 6–11): no calculation for reported vehicles; the first taxable event in North Macedonia, prior payment and applicable vehicle evidence are not modelled"]
+
+def withVehicleNotes (model : DatedModel) : DatedModel :=
+  { model with years := model.years.map fun yearModel =>
+    { yearModel with unsupported := fun args g => yearModel.unsupported args g ++ vehicleNotes g } }
+
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if true then ["5200 Taxes on use of goods (motor vehicle taxes): not modelled (incomplete: not read)"] else [])
+  (match vehicleNotes g with
+   | [] => ["5200 Taxes on use of goods (motor vehicle taxes): not modelled (incomplete: not read)"]
+   | notices => notices)
   ++ (if true then ["6000 Other taxes: not modelled (incomplete: registry row: no other notable tax; no provision read)"] else [])
 
 

@@ -1,4 +1,5 @@
 import MkGlobal.Pit
+import TaxKernel.Global2
 
 /-!
 # MK 2025: Данок на добивка (1200) and withholding on payments abroad
@@ -51,11 +52,22 @@ def absent : List Absent :=
 
 def notes : List String := ["MK 1200: PwC, last reviewed 18 February 2025", "MK 1200 withholding (services): 2025-05-14", "MK: 1200 данок на добивка и данок по одбивка: 2025 text read (чл. 2, 21-22), A"]
 
+def serviceNotes (g : CanonGlobal) : List String :=
+  if g.entity != .company then [] else
+    (if g.company.paymentsAbroad.any (fun payment => payment.kind == .services && payment.amount > 0 && payment.toCompany) then
+      ["1200 national withholding on company service payments (чл. 21–23): indicative amount; service class, payment by an MK resident or borne by an MK permanent establishment, recipient and treaty relief conditions are not established"] else [])
+    ++ (if g.company.paymentsAbroad.any (fun payment => payment.kind == .services && payment.amount > 0 && !payment.toCompany) then
+      ["1100 withholding on individual service payments: indicative amount; the recipient's personal income tax classification and treaty conditions are not established"] else [])
+
+def withServiceNotes (model : DatedModel) : DatedModel :=
+  { model with years := model.years.map fun yearModel =>
+    { yearModel with unsupported := fun args g => yearModel.unsupported args g ++ serviceNotes g } }
+
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
-  ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taken as managerial, technical or consulting services"] else [])
+  ++ serviceNotes g
 
 #guard cit.citTax { profit := 100000, turnover := 10000000 } == 10000
 #guard cit.citTax { profit := 1000000, turnover := 10000000 } == 100000
