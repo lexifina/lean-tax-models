@@ -11,7 +11,7 @@ Euro 6, hibride > 50 g CO2/km:
   inclusiv 19,5 18,8 17,6 16,5 16,2");
 * 1.601-2.000 cmc 29,7 / 28,5 / 26,7 / 25,1 / 24,6; 2.001-2.600 cmc 92,2 / 88,6 / 82,8 / 77,8 / 76,3;
   2.601-3.000 cmc 182,9 / 172,8 / 154,1 / 151,2 / 149,8; above 3.000 cmc 319,0 / 297,3 / 294,4 / 290,0 / 275,5.
-Readofficialconsolidated470(2)firsttworows: motorcycles/tricycles/quadricycles up to1600at19.5/18.8/17.6/16.5/16.2, above1600at22.1/21.3/19.9/18.7/18.4lei per200cmc. Read470(3^1):electric40lei/year from1Jan2026. Missingpollutionnormandunsupportedclassificationsuseexisting2025ruleswithunverifiedcarry. Hybridsup to50g/kmrequirecouncilreduction(max30%,470(3));notrepresented. Council indexation (art. 491) and quotas (art. 489) are not applied, as in 2025.
+Readofficialconsolidated470(2)firsttworows: motorcycles/tricycles/quadricycles up to1600at19.5/18.8/17.6/16.5/16.2, above1600at22.1/21.3/19.9/18.7/18.4lei per200cmc. Read470(3^1):electric40lei/year from1Jan2026. Missingpollutionnormandunsupportedclassificationsuseexisting2025ruleswithunverifiedcarry. Hybridsup to50g/kmrequirecouncilreduction(max30%,470(3));notrepresented. Art.491(1) excludes the 2026 amounts in art.470(2)/(3^1) from annual indexation. Municipal art.489 quotas remain unmodelled. Art.471(1): ordinary prior-31-December ownership entails the full annual amount; no months-held proration. Sources, year versions, hashes and conditions
 -/
 
 namespace RoGlobal.Y2026.Other
@@ -21,7 +21,7 @@ def st26 : String := "Codul fiscal art. 470 alin. (2) tabel from 1.1.2026 (OUG 7
 
 /-- one cell: cars with `lo < cmc ≤ hi` and the column's condition; `r10` tenths of a leu per 200 cmc or fraction -/
 def cell (fs : List VehicleFuel) (w : List (VehicleAttr × Int × Int)) (lo hi r10 : Int) (col : String) : VehicleTax :=
-  { name := "Impozitul pe mijloacele de transport", kinds := ["car"], fuels := fs, «when» := [(.engineCcm, lo, hi)] ++ w, parts := [(.engineCcm, QtyTable.perUnit r10 2000 (step := 200))], level := .local, statute := st26 ++ s!": {col}, {r10 / 10},{r10 % 10} lei/200 cmc" }
+  { name := "Impozitul pe mijloacele de transport", kinds := ["car"], fuels := fs, «when» := [(.engineCcm, lo, hi)] ++ w, parts := [(.engineCcm, QtyTable.perUnit r10 2000 (step := 200))], proRata := false, level := .local, statute := st26 ++ s!": {col}, {r10 / 10},{r10 % 10} lei/200 cmc" }
 
 /-- the five columns: Euro 0-3 (and non-euro), 4, 5, 6 for combustion cars; hybrids above 50 g CO2/km -/
 def cols : List (List VehicleFuel × List (VehicleAttr × Int × Int) × String) :=
@@ -65,8 +65,8 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !(vehicleTaxUnknown "Impozitul pe mijloacele de transport" veh26 g).isEmpty then ["5200 Impozitul pe mijloacele de transport 2026: a vehicle lacks an attribute the rate needs (engine cmc, Euro class, CO2 for a hybrid) (incomplete)"] else [])
   ++ (if !(vehicleTaxUnmatched "Impozitul pe mijloacele de transport" veh26 g).isEmpty then ["5200 Impozitul pe mijloacele de transport 2026: a vehicle no rule reaches: missingpollutionnorm, buses, lorries, trailers, hybrids up to 50 g CO2/km, Euro 7, other kinds (incomplete)"] else [])
-  ++ (if !g.vehicles.isEmpty then ["5200 impozitul pe mijloacele de transport: the statute's amounts of art. 470 (2) are booked without the council's indexation (art. 491) and additional quotas (art. 489) (incomplete for the local part)"] else [])
-  ++ (if g.vehicles.any (fun v => v.months < 12) then ["5200 impozitul pe mijloacele de transport: the tax is owed for the whole year by the owner at 31 December of the previous year (a vehicle acquired in the year from the next 1 January); the model prorates by months held"] else [])
+  ++ (if !g.vehicles.isEmpty then ["5200 2026: art. 491 (1) excludes art. 470 (2) and (3^1) amounts from annual indexation. Municipal additional quotas under art. 489 and council-specific reliefs are not represented; no municipality rate is certified."] else [])
+  ++ (if !g.vehicles.isEmpty then ["5200 2026 ordinary annual liability: art. 471 (1) requires the full year for the owner at the previous 31 December; months held do not reduce it. Ownership and Romanian registration at that date are assumed. Current-year acquisition/registration, financial leasing, the art. 471 (1^1)/(4^1) exceptions and art. 469 personal/use exemptions or reductions are not represented."] else [])
 
 /-- guards: the amount of the first tax of `ts` that computes vehicle `v` in 2026 (-1: none computes it) -/
 def amt26 (ts : List VehicleTax) (v : Vehicle) : Int :=

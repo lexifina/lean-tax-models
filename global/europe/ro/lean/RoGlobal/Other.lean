@@ -31,10 +31,11 @@ def p11amt (ts : List VehicleTax) (v : Vehicle) : Int :=
   | some t => t.amount 2025 v
   | none => -1
 
+/- Art.471(1), both year versions: "datorat pentru întregul an fiscal" for the owner at the previous31December. No months-held proration on the ordinary annual route. Source URLs, hashes and conditions-/
 /-- Codul fiscal art. 470 alin. (2): lei for each group of 200 cmc or fraction of it, at the rate of the vehicle's row -/
 def p11roCcm (r : Int) : QtyTable := QtyTable.perUnit r 200 (step := 200)
 def p11roRow (k : String) (fs : List VehicleFuel) (lo hi r bp : Int) (st : String) : VehicleTax :=
-  { name := "Impozitul pe mijloacele de transport", kinds := [k], fuels := fs, «when» := [(.engineCcm, lo, hi)],   parts := [(.engineCcm, p11roCcm r)], multiplierBp := bp, level := .local, statute := st }
+  { name := "Impozitul pe mijloacele de transport", kinds := [k], fuels := fs, «when» := [(.engineCcm, lo, hi)],   parts := [(.engineCcm, p11roCcm r)], multiplierBp := bp, proRata := false, level := .local, statute := st }
 def p11roIce : List VehicleFuel := [.petrol, .diesel, .lpg, .cng, .other]
 def p11roHyb : List VehicleFuel := [.hybrid, .pluginHybrid]
 def p11roCars (fs : List VehicleFuel) (bp : Int) (sfx : String) : List VehicleTax :=
@@ -61,7 +62,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !(vehicleTaxUnknown "Impozitul pe mijloacele de transport" p11roVeh g).isEmpty then ["5200 Impozitul pe mijloacele de transport: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
   ++ (if !(vehicleTaxUnmatched "Impozitul pe mijloacele de transport" p11roVeh g).isEmpty then ["5200 Impozitul pe mijloacele de transport: a vehicle no rule reaches: buses, lorries (art. 470 (2) I.7-I.9, (5)-(7) by axles and mass), trailers, other kinds (incomplete)"] else [])
   ++ (if !g.vehicles.isEmpty then ["5200 impozitul pe mijloacele de transport: the statute's amounts of art. 470 (2) are booked without the Bucharest council's 2025 indexation (art. 491) and additional quotas (art. 489) (incomplete for the local part)"] else [])
-  ++ (if g.vehicles.any (fun v => v.months < 12) then ["5200 impozitul pe mijloacele de transport: the tax is owed for the whole year by the owner at 31 December of the previous year (a vehicle acquired in the year from the next 1 January); the model prorates by months held"] else [])
+  ++ (if !g.vehicles.isEmpty then ["5200 2025 ordinary annual liability: art. 471 (1) requires the full year for the owner at the previous 31 December; months held do not reduce it. Ownership and Romanian registration at that date are assumed. Current-year acquisition/registration, financial leasing and art. 469 personal/use exemptions or reductions are not represented."] else [])
 
 #guard p11amt p11roVeh { kind := "car", fuel := .petrol, engineCcm := 1598, firstRegYear := 2019 } == 64
 #guard p11amt p11roVeh { kind := "car", fuel := .diesel, engineCcm := 1968, firstRegYear := 2019 } == 180
