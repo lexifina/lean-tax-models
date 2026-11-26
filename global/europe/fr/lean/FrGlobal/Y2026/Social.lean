@@ -107,20 +107,48 @@ def trainingStatute26 (nm st : String) : String :=
     st ++ "; 2026: CT L. 6331-1 / L. 6331-3, L. 6241-1-1, CSS L. 133-10 (standing texts); applicable headcount, declared apprentice pay / Alsace-Moselle / final TA exemption; annual declaration rounded to the nearest euro, 0.50 up"
   else st
 
+/-- CSS L. 133-10 (standing text from 2015-01-01): "arrondi à l'euro le plus
+proche", with "0,50 ... comptée pour 1". CLEISS, au 1er janvier 2026, reads
+CSA "0,3% ... totalité du salaire", old age "8,55% ... 4 005 €" monthly and
+"2,11% ... totalité du salaire" (CSS D. 242-4; CASF L. 14-10-4).
+CNAV circular 2026-01 confirms the annual ceiling 48 060 EUR. Source hashes,
+URLs and conditions are in global/owners/FR/SOURCES.md. Keep fractions through
+the existing annual declaration; for a company preserve total payroll when
+spreading it evenly over employees. Other schemes retain their own arithmetic. -/
+def socialNumerator26 (nm : String) (w : Int) : Option Int :=
+  let w := pos w
+  if nm == "Contribution solidarité autonomie" then some (w * 30)
+  else if nm == "Assurance vieillesse plafonnée (part patronale)" then some (min w pss26 * 855)
+  else if nm == "Assurance vieillesse déplafonnée (part patronale)" then some (w * 211)
+  else none
+
+def socialDeclaration26 (nm : String) (n w fallback : Int) : Int :=
+  if n <= 0 then fallback else
+  let q := pos w / n
+  let r := pos w % n
+  match socialNumerator26 nm q, socialNumerator26 nm (q + 1) with
+  | some lo, some hi => divR .halfUp ((n - r) * lo + r * hi) BP
+  | _, _ => fallback
+
+def socialDeclarationStatute26 (nm st : String) : String :=
+  if (socialNumerator26 nm 0).isSome then
+    st ++ "; CSS L. 133-10: annual declared contribution rounded to nearest EUR, 0.50 up; company payroll aggregated before rounding; monthly payments not represented"
+  else st
+
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     (contribs26 ++ sized26 1).map fun (nm, f, o, st) =>
-      charge o nm a.wages id (fun x => trainingLevy26 g (max 1 (employerOf g i).employees) nm x (f x)) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := trainingStatute26 nm st)
+      charge o nm a.wages id (fun x => trainingLevy26 g (max 1 (employerOf g i).employees) nm x (socialDeclaration26 nm 1 x (f x))) (event := s!"adult {i + 1}") (level := .social)
+        (bearer := .employer) (statute := socialDeclarationStatute26 nm (trainingStatute26 nm st))
 
 def companyCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
   (contribs26 ++ sized26 n).map fun (nm, f, o, st) =>
-    charge o nm g.company.payroll id (fun _ => trainingLevy26 g n nm g.company.payroll (n * f avg)) (event := "payroll") (level := .social)
-      (statute := trainingStatute26 nm st)
+    charge o nm g.company.payroll id (fun _ => trainingLevy26 g n nm g.company.payroll (socialDeclaration26 nm n g.company.payroll (n * f avg))) (event := "payroll") (level := .social)
+      (statute := socialDeclarationStatute26 nm (trainingStatute26 nm st))
 
 set_option linter.unusedVariables false in
 /-- DGFiP2502-NOT-SD2026 (wages2026, balance15Jan2027), CGI231/1679/1679A:
