@@ -13,7 +13,7 @@ Mapping of the canonical household (`cmp/shared/CONTRACT.md`) to Dutch law, stat
   wages. Under `--oecd` an adult's contribution is the OECD's own convention (`Params.oecdPensionRate`).
 * **selfEmployment** is winst uit onderneming; the urencriterium is taken as met (extension `nlUrencriterium`);
   zelfstandigenaftrek (art. 3.76, no starters' increase), MKB-winstvrijstelling (art. 3.79a), Zvw 5,26 %.
-  Arbeidsinkomen (art. 8.1 e) is taken as the winst after ondernemersaftrek and MKB-winstvrijstelling (reading).
+  A business-loss component of arbeidsinkomen precedes MKB. Positive-profit credits retain the existing after-deduction base; the country owner records that separate limitation.
 * **pension** (AOW and other pensions) is box-1 income that is not arbeidsinkomen; Zvw 5,26 % is withheld from it.
 * **interest, dividends, capitalGains, rentalIncome** are *not* the Dutch tax base: box 3 taxes a deemed return on
   wealth at 1 January (art. 5.2). Wealth is given by the extension fields `nlBank`, `nlOtherAssets`, `nlDebts`
@@ -87,15 +87,19 @@ def eval (o : Opts) (p : PIn) (b2 b3 pga : Int) (iackOk single : Bool) : PRes :=
   -- art. 3.76 lid 2, 4, 5
   let za := if p.winst > 0 && p.uren then min (if aowAged then zelfstandigenaftrek / 2 else zelfstandigenaftrek) p.winst
             else 0
-  -- art. 3.79a: 12,7 % of the winst after ondernemersaftrek (only when positive, art. 2.10 lid 3 b)
-  let mkb := mkbRate * p0 (p.winst - za) / 100000
+  -- Wet IB art.3.79a, 2025/2026: "12,7% van het gezamenlijke bedrag van de winst"
+  -- after ondernemersaftrek; the signed exemption also reduces a business loss.
+  -- Art.2.10(3)(b) restricts the rate adjustment to a positive exemption below.
+  let mkbBase := if o.year = 2025 || o.year = 2026 then p.winst - za else p0 (p.winst - za)
+  let mkb := mkbRate * mkbBase / 100000
   let bw := p.winst - za - mkb
   let box1 := p.loon + p.pension + bw - pga
   -- art. 2.18: verzamelinkomen (a box-1 loss is carried, not set off against boxes 2 and 3: not modelled)
   let vi := p0 box1 + b2 + b3
-  let ai := p0 (p.loon + bw)
+  -- Art.8.1(1)(e): the business-loss component of earned income precedes MKB.
+  let ai := p0 (p.loon + (if p.winst < 0 then p.winst else bw))
   let tbl := if pre1946 then y.t210a else y.t210
-  let t1 := box1Tax tbl o.bandSum box1 + grondslagExtra box1 (za + mkb + pga) y
+  let t1 := box1Tax tbl o.bandSum box1 + grondslagExtra box1 (za + p0 mkb + pga) y
   let t2 := (if o.bandSum then box2BandTicks b2 y else box2Ticks b2 y) / 10000
   let t3 := y.box3Rate * b3 / 10000
   let prem := premie aowAged pre1946 box1 y
