@@ -23,7 +23,7 @@ def notes : List String := []
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if true then ["5200 Taxes on use of goods (motor vehicle taxes): not modelled (incomplete: not read)"] else [])
+  []
   ++ (if true then ["6000 Other taxes: not modelled (incomplete: registry row: no other notable tax; no provision read)"] else [])
 
 
