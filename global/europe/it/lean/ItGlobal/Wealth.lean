@@ -106,7 +106,13 @@ https://www.gazzettaufficiale.it/eli/gu/2011/12/27/300/so/276/sg/pdf
 https://www.gazzettaufficiale.it/eli/gu/2012/12/29/302/so/212/sg/pdf
 https://www.gazzettaufficiale.it/eli/gu/2023/12/30/303/so/40/sg/pdf -/
 def ivieForeign (a : Asset) : Bool := a.region.startsWith "FOREIGN:"
-def ivieAsset (a : Asset) : Bool := ivieForeign a && a.kind.isRealEstate
+-- (2026-11-26): c. 15-bis (normattiva, testo in vigore dal 1-1-2024 al 31-12-2026, read 26.11.2026): "L'imposta
+-- di cui al comma 13 non si applica al possesso dell'abitazione principale e delle pertinenze della stessa ..., ad
+-- eccezione delle unità immobiliari che in Italia risultano classificate nelle categorie catastali A/1, A/8 e A/9,
+-- per le quali si applica l'aliquota nella misura ridotta dello 0,4 per cento e la detrazione ... di euro 200".
+-- The Asset carries no cadastral category, so a main home abroad (kind home) is not charged; the luxury exception
+-- is reported as not modelled (unsupported). The 0.4 % branch below stays for a caller that passes such a unit.
+def ivieAsset (a : Asset) : Bool := ivieForeign a && a.kind.isRealEstate && a.kind != .home
 def ivieOwnerAssets (as : List Asset) (owner : Nat) : List Asset :=
   as.filter fun a => ivieAsset a && a.person == owner
 def ivieOwners (as : List Asset) : List Nat :=
@@ -155,6 +161,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.transfers.any (·.kind == .gift) && !severeCashEnabled g && !businessTransferExempt25 g then ["4300 gifts: art. 56 (same letters a)-d), cited through art. 56-bis c. 2) not read; the art. 7 rates and franchigie are applied; the coacervo of earlier gifts (art. 57) is not applied"] else [])
   ++ (if !g.transfers.isEmpty && !severeCashEnabled g && !businessTransferExempt25 g then ["4300 imposte ipotecaria e catastale (2 % + 1 %) on inherited real estate, the disabled-beneficiary franchigia (art. 7 c. 2), exempt beneficiaries (art. 3: public bodies, ONLUS) and reductions (arts. 25-26) not modelled"] else [])
   ++ (if g.assets.any ivieAsset then ["4200 IVIE: ownership share and months of possession are assumed full-year/full-share; the L. 228/2012 art. 1 c. 518 foreign-property-tax credit under c. 16 is not represented by Asset; where no statutory assessed value is supplied, market value stands in for acquisition cost or local cadastral value"] else [])
+  ++ (if g.assets.any (fun a => ivieForeign a && a.kind == .home) then ["4200 IVIE: a main home abroad is not charged (DL 201/2011 art. 19 c. 15-bis); the exception for a unit that would be cadastral category A/1, A/8 or A/9 in Italy (0.4 % less EUR 200) needs a fact the Asset does not carry and is not modelled"] else [])
   ++ (if g.assets.any (fun a => ivieForeign a && (a.kind == .listedShares || a.kind == .unlistedShares || a.kind == .bonds || a.kind == .deposits || a.kind == .business || a.kind == .pensionFund)) then ["4200 IVAFE on foreign financial assets: DL 201/2011 art. 19 cc. 18 onward not read or modelled"] else [])
 
 #guard p6succ.tax { kind := .inheritance, value := 100000, relation := .spouse } == 0
@@ -168,8 +175,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 
 #guard ivieDue [{ kind := .realEstate, value := 10000, region := "FOREIGN:FR" }] 0 == 0
 #guard ivieDue [{ kind := .realEstate, value := 10000, region := "FOREIGN:FR" }, { kind := .realEstate, value := 10000, region := "FOREIGN:FR" }] 0 == 212
-#guard ivieGross [{ kind := .home, value := 100000, region := "FOREIGN:FR" }] 0 == 400
-#guard ivieDue [{ kind := .home, value := 100000, region := "FOREIGN:FR" }] 0 == 200
+#guard ivieGross [{ kind := .home, value := 100000, region := "FOREIGN:FR" }] 0 == 0
+#guard ivieDue [{ kind := .home, value := 100000, region := "FOREIGN:FR" }] 0 == 0
+#guard (ivieCharges [{ kind := .home, value := 1000000, region := "FOREIGN:FR" }]).length == 0
 #guard ivieAsset { kind := .realEstate, value := 10000, region := "FR" } == false
 
 end ItGlobal.Wealth

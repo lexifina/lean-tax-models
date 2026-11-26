@@ -83,12 +83,12 @@ def notes : List String := []
 
 def nycRegion (region : String) : Bool :=
   match region.splitOn ":" with
-  | ["NYC", _, _] => true
+  | ["NYC", cls, _] => ["1", "2", "3", "4"].contains cls   -- (2026-11-26): as States.nycRegion
   | _ => false
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String := when (g.assets.any fun a => a.kind.isRealEstate && !nycRegion a.region) "property tax: only the 1 % general levy; voter-approved debt service of the tax-rate area (LAUSD, LACCD, MWD, City bonds) and direct assessments not modelled; assessed value = the asset's assessed (Prop 13 base-year) value when given"
-  ++ when (g.assets.any fun a => a.kind.isRealEstate && nycRegion a.region && g.year == 2025) "NYC recurrent property tax applies the published 2025-26 class rate to the supplied billable assessed value; assessment and parcel-level relief calculations are outside this model"
-  ++ when (g.assets.any fun a => a.kind.isRealEstate && nycRegion a.region && g.year != 2025) "NYC recurrent property tax rates for fiscal years other than 2025-26 are not modelled"
+  ++ when (g.assets.any fun a => a.kind.isRealEstate && nycRegion a.region && (g.year == 2025 || g.year == 2026)) "NYC recurrent property tax applies the published class rate of the fiscal year (2025-26 on the 2025 key, 2026-27 on the 2026 key) to the supplied billable assessed value; assessment and parcel-level relief calculations are outside this model"
+  ++ when (g.assets.any fun a => a.kind.isRealEstate && nycRegion a.region && g.year != 2025 && g.year != 2026) "NYC recurrent property tax rates for fiscal years other than 2025-26 and 2026-27 are not modelled"
   ++ when (g.purchases.any fun p => p.kind.isRealEstate && p.region != "WA") "transfer taxes: undated purchases use the ULA thresholds from 1 July 2025 ($5,150,000 / $10,300,000 before); ULA exemptions (affordable-housing and nonprofit buyers) not modelled" ++ waUnsupported g
 
 #guard prop13.amount { kind := .home, value := 900000, assessed := 600000 } == 6000

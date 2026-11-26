@@ -1,5 +1,6 @@
 import ChGlobal.Pit
 import ChGlobal.Corporate
+import TaxKernel.Global2
 
 /-!
 # Switzerland (Zurich): optional inputs read by the 2025 model and the 2026 key (absent by default)
@@ -83,7 +84,64 @@ def subsidy (c : Canon) : Int :=
   let s := c.raw.getObjValD "premiumSubsidy"
   if !has c.raw "premiumSubsidy" || c.gross > intField s "incomeLimit" 0 then 0 else pos (intField s "amount")
 
-def wrapModel (_y : Nat) (m : GlobalModel) : GlobalModel :=
+
+/-- Federal premium stamp duty on a domestic policyholder's policy with a foreign
+insurer outside federal supervision. The input states the policy class and insurer status. -/
+def insuranceLevies25 : List RecordLevy :=
+  [{ list := .documents, oecd := .transactions, tax := "Versicherungsprämienabgabe",
+     kinds := ["insurancePolicy"],
+     conds := [.text "role" ["holder"], .text "counterparty" ["nonResident"],
+               .flag "foreignInsurerUnsupervised" true, .text "class" ["general"]],
+     base := .field "amount", rate := { bands := [{ rateNum := 5 }], rateDen := 100 },
+     entity := some .household,
+     statute := "Stempelabgabengesetz (SR 641.10) arts. 21(b), 23, 24(1), 25: 5% cash premium; art. 22 health, accident, periodic life, cargo and reinsurance exemptions" },
+   { list := .documents, oecd := .transactions, tax := "Versicherungsprämienabgabe",
+     kinds := ["insurancePolicy"],
+     conds := [.text "role" ["holder"], .text "counterparty" ["nonResident"],
+               .flag "foreignInsurerUnsupervised" true, .text "class" ["life_single_redeemable"]],
+     base := .field "amount", rate := { bands := [{ rateNum := 25 }], rateDen := 1000 },
+     entity := some .household,
+     statute := "Stempelabgabengesetz (SR 641.10) arts. 21(b), 23, 24(1), 25: 2.5% life cash premium; art. 22 periodic and nonredeemable life exemptions" },
+   { list := .documents, oecd := .transactions, tax := "Versicherungsprämienabgabe (exempt)",
+     kinds := ["insurancePolicy"],
+     conds := [.text "role" ["holder"], .text "counterparty" ["nonResident"],
+               .flag "foreignInsurerUnsupervised" true,
+               .text "class" ["health", "accident", "life_periodic", "life_nonredeemable", "reinsurance", "cargo", "hail", "unemployment", "livestock"]],
+     base := .field "amount", rate := { bands := [{ rateNum := 0 }], rateDen := 100 },
+     entity := some .household,
+     statute := "Stempelabgabengesetz (SR 641.10) art. 22: named exempt premium categories" }]
+
+
+/-- Premiums in the domestic portfolio of a Swiss supervised or public-law insurer;
+`insurerTaxable` explicitly attests the Article 21(a) insurer status. -/
+def insuranceIssuerLevies25 : List RecordLevy :=
+  [{ list := .documents, oecd := .transactions, tax := "Versicherungsprämienabgabe",
+     kinds := ["insurancePolicy"],
+     conds := [.text "role" ["issuer"], .flag "domesticInsurancePortfolio" true,
+               .flag "insurerTaxable" true, .text "class" ["general"]],
+     base := .field "amount", rate := { bands := [{ rateNum := 5 }], rateDen := 100 },
+     entity := some .company,
+     statute := "Stempelabgabengesetz (SR 641.10) arts. 21(a), 23, 24(1), 25: taxable insurer, 5% cash premium; art. 22 exemptions" },
+   { list := .documents, oecd := .transactions, tax := "Versicherungsprämienabgabe",
+     kinds := ["insurancePolicy"],
+     conds := [.text "role" ["issuer"], .flag "domesticInsurancePortfolio" true,
+               .flag "insurerTaxable" true, .text "class" ["life_single_redeemable"]],
+     base := .field "amount", rate := { bands := [{ rateNum := 25 }], rateDen := 1000 },
+     entity := some .company,
+     statute := "Stempelabgabengesetz (SR 641.10) arts. 21(a), 23, 24(1), 25: taxable insurer, 2.5% qualifying life cash premium; art. 22 exemptions" },
+   { list := .documents, oecd := .transactions, tax := "Versicherungsprämienabgabe (exempt)",
+     kinds := ["insurancePolicy"],
+     conds := [.text "role" ["issuer"], .flag "domesticInsurancePortfolio" true,
+               .flag "insurerTaxable" true,
+               .text "class" ["health", "accident", "life_periodic", "life_nonredeemable", "reinsurance", "cargo", "hail", "unemployment", "livestock"]],
+     base := .field "amount", rate := { bands := [{ rateNum := 0 }], rateDen := 100 },
+     entity := some .company,
+     statute := "Stempelabgabengesetz (SR 641.10) art. 22: named exempt premium categories" }]
+
+def insuranceFamily25 : Family :=
+  recordLevyFamily "4400 Versicherungsprämienabgabe" (insuranceLevies25 ++ insuranceIssuerLevies25)
+
+def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
   { m with
     pit := fun args c =>
       let j := m.pit args c
@@ -91,7 +149,7 @@ def wrapModel (_y : Nat) (m : GlobalModel) : GlobalModel :=
       match j with
       | .obj _ => j.setObjVal! "benefits" (toJson (intField j "benefits" + subsidy c))
       | _ => j,
-    families := m.families.map wrapFam,
-    unsupported := fun a g => m.unsupported a g ++ (if keyed g then ["optional inputs: patent box and R&D relief on the cantonal and municipal profit tax only (Zurich), within the 70 % limit; premium subsidy paid as given when the household's gross income is within the limit"] else []) }
+    families := m.families.map wrapFam ++ (if y == 2025 then [insuranceFamily25] else []),
+    unsupported := fun a g => m.unsupported a g ++ (if y == 2025 && has g.raw "documents" then recordLevyNotes (insuranceLevies25 ++ insuranceIssuerLevies25) g else []) ++ (if keyed g then ["optional inputs: patent box and R&D relief on the cantonal and municipal profit tax only (Zurich), within the 70 % limit; premium subsidy paid as given when the household's gross income is within the limit"] else []) }
 
 end ChGlobal.Cover

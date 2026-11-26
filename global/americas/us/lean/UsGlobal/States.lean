@@ -186,7 +186,7 @@ def caKeys : List String := ["baseYearValue", "transferredBase", "changeInOwners
 /-- Explicit NYC tax-class and borough tag, paired with a supplied billable assessed value. -/
 def nycRegion (j : Json) : Bool :=
   match (strField j "region").splitOn ":" with
-  | ["NYC", _, _] => true
+  | ["NYC", cls, _] => ["1", "2", "3", "4"].contains cls   -- (2026-11-26): an unknown class keeps the general levy
   | _ => false
 
 def forCaProperty (g : CanonGlobal) : CanonGlobal :=
@@ -206,12 +206,21 @@ def propertyCharges (g : CanonGlobal) : List Charge :=
       let taxClass := match (strField j "region").splitOn ":" with
         | ["NYC", cls, _] => cls
         | _ => ""
-      let rate : Int := if taxClass == "1" then 19843 else if taxClass == "2" then 12439 else if taxClass == "3" then 11108 else if taxClass == "4" then 10848 else 0
+      -- (2026-11-26): the 2026 key takes fiscal year 2026/27 (same convention as 2025 = FY 2025/26). Rates read
+      -- on https://www.nyc.gov/site/finance/property/property-tax-rates.page on 26.11.2026: "Property tax
+      -- rates for tax year 2026-27: Class 1 - 19.972%, Class 2 - 12.423%, Class 3 - 11.119%, Class 4 - 10.859%";
+      -- 25/26: 19.843%, 12.439%, 11.108%, 10.848%.
+      let fy := if g.year == 2026 then "2026/27" else "2025/26"
+      let rate : Int :=
+        if g.year == 2026 then
+          (if taxClass == "1" then 19972 else if taxClass == "2" then 12423 else if taxClass == "3" then 11119 else if taxClass == "4" then 10859 else 0)
+        else
+          (if taxClass == "1" then 19843 else if taxClass == "2" then 12439 else if taxClass == "3" then 11108 else if taxClass == "4" then 10848 else 0)
       let assessed := pos (intField j "assessed" v)
-      if g.year != 2025 || rate == 0 then none else
+      if (g.year != 2025 && g.year != 2026) || rate == 0 then none else
         some (charge .propertyRecurrent s!"Real property tax (New York City, class {taxClass})" v (fun _ => assessed) (fun b => divR .down (b * rate) 100000)
           (event := ev) (level := .local)
-          (statute := s!"N.Y. RPTL §§ 1801-1803 (special assessing units and class base proportions); New York City DOF, FY2025/26 Property Tax Rates by Class, class {taxClass}: https://data.cityofnewyork.us/resource/7zb8-7bpk.csv. The supplied assessed value is the tax base; assessment, exemption and abatement eligibility are not recomputed."))
+          (statute := s!"N.Y. RPTL §§ 1801-1803 (special assessing units and class base proportions); New York City DOF, Property Tax Rates by Class, fiscal year {fy}, class {taxClass}: https://www.nyc.gov/site/finance/property/property-tax-rates.page (2025/26 also https://data.cityofnewyork.us/resource/7zb8-7bpk.csv). The supplied assessed value is the tax base; assessment, exemption and abatement eligibility are not recomputed."))
     else if st == "FL" then
       let cap := min 300 (intField j "cpiBp" 290)
       let b0 := pos (intField j "baseYearValue" v)
@@ -318,8 +327,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if !keyed g then [] else
   (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
   ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California brackets of 2025 used in 2026; Georgia, Illinois, New York and Texas parameters as cited"] ++
-  when ((arr (g.raw.getObjValD "assets")).any nycRegion && g.year != 2025) "NYC class rates are modelled only for fiscal year 2025-26" ++
-  when ((arr (g.raw.getObjValD "assets")).any nycRegion && g.year == 2025) "NYC charge uses the supplied billable assessed value; assessment calculations, exemptions, abatements and local adjustments are outside this rate calculation" 
+  when ((arr (g.raw.getObjValD "assets")).any nycRegion && g.year != 2025 && g.year != 2026) "NYC class rates are modelled only for fiscal years 2025-26 (2025 key) and 2026-27 (2026 key)" ++
+  when ((arr (g.raw.getObjValD "assets")).any nycRegion && (g.year == 2025 || g.year == 2026)) "NYC charge uses the supplied billable assessed value; assessment calculations, exemptions, abatements and local adjustments are outside this rate calculation" 
 
 #guard caTax false 100000 > 5700 && caTax false 100000 < 5800
 #guard nyEstateTax 2025 7000000 == 0 && nyEstateTax 2025 8000000 == nyRates.tax {} 8000000
