@@ -46,8 +46,23 @@ def baseImu (a : Asset) : Int :=
   if a.kind == .land then pos a.value
   else if 0 ≤ a.annualValue then valoreImu a.annualValue else a.statutoryValue
 def imuRoma (base : Int) : Int := divR .down (pos base * aliquotaAltriRoma) 10000
+/-- L.160/2019 art.1(742), official2025/2026 texts:
+"Il soggetto attivo dell'imposta è il comune ... sul territorio del comune stesso."
+Asset.region supplies the property's municipality, including the predominant
+surface and January boundary-change rule. Only Roma's existing schedule is
+represented. No location retains the existing Roma profile; another stated
+place receives no substituted municipal tariff.
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2019-12-27;160~art1!vig=2026-11-26 -/
+def representedImuRegion (r : String) : Bool :=
+  ["", "roma", "rome", "roma capitale", "lazio / roma capitale"].contains
+    r.trimAscii.toString.toLower
+
+def missingImuRegion (a : Asset) : Bool :=
+  (a.kind == .realEstate || a.kind == .land) &&
+    !(a.region.startsWith "FOREIGN:") && !representedImuRegion a.region
+
 def imuCharges (as : List Asset) : List Charge :=
-  (as.zipIdx.filter fun (a, _) => (a.kind == .realEstate || a.kind == .land) && !(a.region.startsWith "FOREIGN:")).map fun (a, i) =>
+  (as.zipIdx.filter fun (a, _) => (a.kind == .realEstate || a.kind == .land) && !(a.region.startsWith "FOREIGN:") && representedImuRegion a.region).map fun (a, i) =>
     charge .propertyRecurrent "IMU (Roma)" (baseImu a) (fun v => v) (fun v => imuRoma v)
       (event := s!"asset {i + 1}") (level := .local)
       (statute := "L. 160/2019 art. 1 c. 740, 745, 746, 754, 755; Delibera Assemblea Capitolina n. 182/2024 (1,14 %)")
@@ -71,6 +86,7 @@ def notes : List String := ["IT 4100: IMU L. 160/2019 vigente 2025-07-01; Roma p
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if g.assets.any missingImuRegion then ["4100 IMU calculation is incomplete: only the Roma Capitale municipal schedule is represented. An asset with another stated region/municipality receives no substituted Roma tariff. Uncomputed amounts are not statutory exemptions; other national and local charges retain their own scope. Asset.region identifies the municipality of the property, not the owner residence. L.160/2019 art.1(742), both2025/2026."] else []) ++
   (if g.assets.any (fun a => a.kind == .home) then ["4100 IMU: the abitazione principale is taken as not A/1, A/8, A/9 (c. 740, no tax); luxury categories (0,6 %, EUR 200 detrazione c. 749) need the category"] else [])
   ++ (if g.assets.any (fun a => a.kind == .realEstate && a.annualValue < 0) then ["4100 IMU: no rendita catastale (annualValue) given: the assessed or market value stands in for the c. 745 value"] else [])
   ++ (if g.assets.any (fun a => a.kind == .realEstate) then ["4100 IMU: realEstate taken as gruppo A (160, 1,14 %); gruppo D (65, 1,06 %), A/10, C/1 and the reduced Roma rates (canone concordato, comodato) not applied"] else [])

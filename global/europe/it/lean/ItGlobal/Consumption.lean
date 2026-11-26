@@ -29,7 +29,7 @@ and the Decreto MEF 14 maggio 2025 (G.U. 14/5/2025 n. 110, 25A02968,
 ## FT review (2026-11-26): heating oil
 The held Normattiva TUA All. I text as of 2025-07-01 still prints the original lire 747.470 for gasolio used for heating.
 ADM's official national excise tables for 1 January and 15 May 2025 both state EUR 403.21391 per 1,000 litres and cite
-L. 27 December 2019 no. 160, art. 1, comma 631(b)(1), plus DPCM 15 January 1999. The 2025 heating-oil event is now
+DPCM 15 January 1999 in the heating-use column. L. 160/2019 art. 1(631)(b)(1) is printed in the separate electricity-production column and is not the heating-rate citation. The 2025 heating-oil event is now
 modelled at that national headline rate. Regional/special uses and reliefs are not inferred from the generic event.
 
 
@@ -91,7 +91,26 @@ def cigaretteCharges (g : CanonGlobal) : List Charge :=
       (statute := "TUA39-octies3,6-10; overallminimum204.63EUR/1000Jan2025,209.30fromFeb2025 lessretailVAT; absolute90EUR/1000; https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1995-10-26;504")
 
 def beer : ExciseRule := { good := .beer, name := "Accisa sulla birra", perPlatoNum := 299, perPlatoDen := 10000, statute := "D.Lgs. 504/1995 All. I; L. 234/2021 art. 1 c. 986 (2,99 EUR per hl and degree Plato from 2024)" }
-def heatingOil : ExciseRule := { good := .heatingOil, name := "Accisa sul gasolio usato come combustibile per riscaldamento", perUnitNum := 40321391, perUnitDen := 100000000, statute := "D.Lgs. 504/1995 All. I, gasolio per riscaldamento; ADM national rate EUR 403.21391 / 1 000 l in 2025 (table cites L. 160/2019 art. 1 c. 631(b)(1) and DPCM 15.1.1999): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1995-10-26;504!vig=2025-07-01; https://www.adm.gov.it/portale/documents/20182/43975520/Aliquote+nazionali++aggiornamento+al+15+maggio+2025.pdf/f992e040-435e-2937-bb88-a5b675f6ae4f" }
+def heatingOil : ExciseRule := { good := .heatingOil, name := "Accisa sul gasolio usato come combustibile per riscaldamento", perUnitNum := 40321391, perUnitDen := 100000000, statute := "D.Lgs. 504/1995 All. I, gasolio per riscaldamento; ADM national rate EUR 403.21391 / 1 000 l in 2025 (heating-use column cites DPCM 15.1.1999): https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1995-10-26;504!vig=2025-07-01; https://www.adm.gov.it/portale/documents/20182/43975520/Aliquote+nazionali++aggiornamento+al+15+maggio+2025.pdf/f992e040-435e-2937-bb88-a5b675f6ae4f" }
+
+/-- ADM national tables,15May2025 and24November2026, page2:
+"Oli da gas o gasolio" / "Uso riscaldamento" / "EUR403,21391 per mille litri".
+The existing volume-based amount needs the physical quantity. A positive price
+with no positive volume is incomplete input, not a statutory zero. No volume
+is inferred from expenditure. Both years share this condition. -/
+def heatingOilQuantityMissing (s : Spend) : Bool :=
+  s.good == .heatingOil && decide (0 < s.amount) && decide (s.quantity ≤ 0)
+
+/-- Preserve the existing dated rule evaluation for every complete basket line. -/
+def completeExciseCharges (rs : List ExciseRule) (g : CanonGlobal) : List Charge :=
+  (consumptionX g).flatMap fun (s, x) =>
+    if heatingOilQuantityMissing s then [] else
+      (rs.filter (·.appliesTo g.year s x)).map (·.toCharge g.year s x)
+
+def heatingOilQuantityNotes (g : CanonGlobal) : List String :=
+  if g.consumption.any heatingOilQuantityMissing then
+    ["5121 heating oil excise calculation is incomplete (incomplete): a positive purchase value has no positive volume. The national charge is per litre; expenditure does not establish volume. No excise amount is computed for that line, not a statutory exemption. Other known-volume lines retain their separate charges."]
+  else []
 
 def rules : List ExciseRule := [petrolTo, petrolFrom, dieselTo, dieselFrom, heatingOil, cigarettes, beer]
 
@@ -102,7 +121,7 @@ def families : List Family :=
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
        ++ excise.charges g.consumption
-       ++ exciseRuleCharges (rules.filter (fun r => r.good != .cigarettes)) g
+       ++ completeExciseCharges (rules.filter (fun r => r.good != .cigarettes)) g
        ++ cigaretteCharges g }]
 
 def absent : List Absent :=
@@ -112,6 +131,7 @@ def notes : List String := ["IT 5111: Normattiva vigente al 2025-07-01", "IT 512
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  heatingOilQuantityNotes g ++
   (if g.consumption.any (fun s => s.good == .food) then ["food at 10 % (tabella A parte III); bread, milk, fresh produce and other parte II items are 4 %: tabella A not read item by item"] else [])
   ++ (if g.entity == .company then ["no VAT registration threshold (the regime forfettario is an income-tax regime, not modelled)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .spirits) then ["accisa sull'alcole etilico not modelled: the rate applied in 2025 is set by an ADM determinazione not in normattiva (All. I prints 765,44; D.L. 104/2013 art. 25 c. 3 b) 1019,21 from 2015)"] else [])

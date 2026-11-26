@@ -92,8 +92,13 @@ def baseFamilies : List Family :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  baseFamilies ++ [exciseRuleFamily "Carried heatingoil" [{ ItGlobal.Consumption.heatingOil with
-    statute := ItGlobal.Consumption.heatingOil.statute ++ "; 2026 rate confirmed: ADM Aliquote di imposta vigenti,1January/19March/24November2026 page2, Oli da gas o gasolio / Uso riscaldamento: €403,21391 per mille litri, DPCM15/01/1999. Ordinary nationally taxed heating gasoil; regional and special-use reliefs require separate facts. https://www.adm.gov.it/portale/aliquote-accisa-nazionali" }]]
+  baseFamilies ++
+    [{ name := "5121 Carried heatingoil"
+       covers := [.excise]
+       run := fun _ g _ =>
+         ItGlobal.Consumption.completeExciseCharges
+           [{ ItGlobal.Consumption.heatingOil with
+              statute := ItGlobal.Consumption.heatingOil.statute ++ "; 2026 rate confirmed: ADM Aliquote di imposta vigenti,1January/19March/24November2026 page2, Oli da gas o gasolio / Uso riscaldamento: €403,21391 per mille litri, DPCM15/01/1999. Ordinary nationally taxed heating gasoil; regional and special-use reliefs require separate facts. https://www.adm.gov.it/portale/aliquote-accisa-nazionali" }] g }]
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (ItGlobal.Consumption.unsupported args g).filter (fun n => !(n.startsWith "fuel:"))
