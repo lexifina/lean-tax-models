@@ -951,6 +951,44 @@ def tie_breaker(D, a, b, date):
     return t.get("tieBreaker", "management")
 
 
+def _eng11_tie(D, a, r, date, p, notes):
+    """(eng11tb): an adult resident in two states under their own tests. Where a treaty between the two is
+    tabled (wht.json treaties or a treaty_wht.json row), the order of art. 4 (2) of the OECD Model is applied with
+    the facts the scenario has: permanent home (`home`), habitual abode (more `days`), nationality. The centre of
+    vital interests cannot be stated in a scenario. Undecided, more than two states, or no treaty tabled: the adult
+    stays resident in each and the result is FLAGGED."""
+    who = f"adult{p + 1}"
+    if len(r) != 2:
+        notes.append(f"FLAG dualResidenceUndecided: {who} is resident in {', '.join(r)} under their own tests: "
+                     f"taxed as a resident in each")
+        return r
+    x, y = r
+    rows = (D.get("twht") or {}).get("rows") or {}
+    if not (treaty(D, x, y, date) or treaty(D, y, x, date) or rows.get(f"{x}>{y}") or rows.get(f"{y}>{x}")):
+        notes.append(f"FLAG dualResidenceNoTreaty: {who} is resident in {x} and {y} under their own tests and no "
+                     f"treaty between them is tabled: taxed as a resident in both")
+        return r
+    days = {cc_norm(k): int(v) for k, v in (a.get("days") or {}).items()}
+    home = cc_norm(a["home"]) if a.get("home") else None
+    nat = cc_norm(a["nationality"]) if a.get("nationality") else None
+    win = how = None
+    if home in r:
+        win, how = home, "permanent home"
+    elif days.get(x, 0) != days.get(y, 0):
+        win = x if days.get(x, 0) > days.get(y, 0) else y
+        how = "habitual abode (more days of presence; no permanent home stated)"
+    elif nat in r:
+        win, how = nat, "nationality"
+    if win is None:
+        notes.append(f"FLAG dualResidenceUndecided: {who} is resident in {x} and {y} under their own tests; the "
+                     f"treaty tie-breaker is not decided by home, days or nationality (mutual agreement): taxed as "
+                     f"a resident in both")
+        return r
+    notes.append(f"{who}: resident in {x} and {y} under their own tests; treaty {x}-{y} tie-breaker (OECD Model "
+                 f"art. 4 (2) order): {how}: resident in {win} only")
+    return [win]
+
+
 def individual_residence(D, adult, Y):
     """an adult's residence: 'residence' if given, else the countries whose test the adult meets from 'days'
     ({cc: days present}), 'home' (permanent home) and 'nationality' (citizenship-based countries)"""
@@ -1121,6 +1159,8 @@ def build_nodes(D, sc, Y, notes):
                 if dn and inc > int(dn.get("incomeMin", 0)):
                     r = [c]
                     notes.append(f"adult{p + 1}: resident nowhere else; deemed resident in {c} ({ru.get('statute')})")
+            if len(r) > 1 and not off("eng11tb"):
+                r = _eng11_tie(D, a, r, date, p, notes)
             res.append(r)
         if all(r == res[0] for r in res) and len(res[0]) == 1:
             n = Node("household", "household", res[0][0], "household", hh)
@@ -1178,6 +1218,17 @@ def build_nodes(D, sc, Y, notes):
                     n2.notes.append(f"also resident in {extra} under its residence test (dual residence)")
                     n2.twin = nid
                     nodes[nid2] = n2
+        if not off("eng11fx"):
+            #: a household's stated amounts are in the currency of the scenario's country (as an entity's are
+            # in its declared country's); a line in another state gets them converted, as flows already are
+            home_ = cc_norm(sc.get("country"))
+            a_ = cur_of(home_) if home_ else None
+            for n_ in nodes.values():
+                b_ = cur_of(n_.cc)
+                if n_.kind == "household" and n_.cc != home_ and a_ and b_ and a_ != b_ and FX.get(a_) and FX.get(b_):
+                    n_.spec = _scale_in(n_.spec, FX[a_] / FX[b_])
+                    n_.notes.append(f"household amounts converted {a_} -> {b_} at the 2025 average rates "
+                                    f"(stated in the currency of {home_})")
         alias["household"] = alias.get("adult1", ("household", 0))
     for e in sc.get("entities") or []:
         kind = e.get("kind", "company")
@@ -1418,7 +1469,14 @@ def land_household(D, n, p, char, amount, f, Y, notes):
             notes.append(f"{n.id}: royalty {amount} taken as {rr_['character']} ({rr_.get('statute')})")
             return land_household(D, n, p, rr_["character"], amount, f, Y, notes)
         if char == "royalty" and amount and not (exe_of(cc) and probe(cc, Y, "inc:royalty")):
-            raise ValueError(f"{cc}: royalty income needs supported property-rights treatment or an explicit business-income character")
+            if off("eng11roy"):
+                raise ValueError(f"{cc}: royalty income needs supported property-rights treatment or an explicit business-income character")
+            #: no exception (it lost the whole batch): booked as the other untabled characters are, and FLAGGED
+            n.se[p] = n.se.get(p, 0) + amount
+            notes.append(f"FLAG royaltyCharacterNotTabled: {n.id}: royalty {amount}: the {cc} model reads no royalty "
+                         f"record and no character is tabled (xrules royaltyIndividual): taken as self-employment "
+                         f"income")
+            return
         if exe_of(cc) and probe(cc, Y, f"inc:{char}"):
             n.lists["incomes"].append(dict(ra, kind=char, amount=amount, person=p))
         else:
@@ -1948,7 +2006,8 @@ def _f4_prepass(D, sc, nodes, alias, notes, Y, date):
                     f["amount"], f["_f4"] = cap, "relatedPartyCap"
                     extra.append(dict({k: v for k, v in f.items() if k not in ("asset", "principal", "rateBp")},
                                       kind="distribution", amount=amt - cap, _f4="relatedPartyExcess", _was=kind))
-                notes.append(f"flow {i}: {kind} paid to an owner needs {what} behind it: {amt - cap} above the market "
+                notes.append(("FLAG ownerInterestNoLoan: " if (kind == "interest" and not off("eng11flag")) else "") +
+                             f"flow {i}: {kind} paid to an owner needs {what} behind it: {amt - cap} above the market "
                              f"amount is booked as a distribution")
     if extra:
         flows.extend(extra)
@@ -3320,6 +3379,12 @@ def household_line(sc, n, Y, lid, foreign_mode=None, drop_foreign=()):
             a = inner["adults"][min(p, len(inner["adults"]) - 1)]
             a["foreignDividends"] = int(a.get("foreignDividends", 0)) + fr["amount"]
         else:
+            if fr["char"] == "royalty" and fr.get("amount") and not off("eng11roy") and \
+                    not (exe_of(n.cc) and probe(n.cc, Y, "inc:royalty")):
+                m11 = (f"FLAG royaltyCharacterNotTabled: royalty {fr['amount']} from abroad: the {n.cc} model reads no "
+                       f"royalty record: taken as self-employment income")
+                if m11 not in n.notes:
+                    n.notes.append(m11)
             _add_char_to_inner(inner, line, p, fr["char"], fr["amount"], n.cc, Y, pf)
     if not off("payer"):
         # who pays the interest and dividends aggregates (kernel `incomePayers`), when every amount the composer
@@ -3715,8 +3780,15 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
     for k, v in (getattr(n, "strs", None) or {}).items():     #: stated classes (not amounts)
         co.setdefault(k, v)
     eng2 = None
-    if D is not None and not off("f4") and not off("eng2i") and int(co.get("interestExpense", 0)) > 0:
+    if D is not None and not off("f4") and not off("eng2i") and (int(co.get("interestExpense", 0)) > 0 or (
+            not off("eng11icf") and int(co.get("interestCarriedForward", 0) or 0) > 0)):
+        # (eng11icf): also in a year with no interest expense of its own when interest is brought forward
+        co.setdefault("interestExpense", 0)
         eng2 = interest_limit(D, n.cc, Y, co)     # patch 2: (denied, statute) or None when not tabled
+        if eng2 and eng2[2] and not off("eng11icf"):
+            #: the amounts carried on as fields of the entity (a chain over years reads them, not the notes)
+            n.ilr_out = {k_: int(eng2[2].get(k_, 0)) for k_ in ("interestDisallowed", "interestReactivated",
+                                                                "interestCarriedForward", "capacityCarriedForward")}
         if eng2 and eng2[0] > 0:
             ie = int(co["interestExpense"])
             co["profit"] = int(co.get("profit", 0)) + eng2[0]
@@ -4017,6 +4089,7 @@ class Plan:
         for n in self.nodes.values():
             for p in n.pay:
                 w, why, oe = None, None, "1100" if not p["toCompany"] else "1200"
+                w_model_ = ev_model_ = None
                 if p.get("payIndex") and n.id in self.keys:
                     o = res.get(self.lid(n, "p1"), {})
                     ev = f"payment {p['payIndex']} ("
@@ -4028,6 +4101,7 @@ class Plan:
                         w = sum(int(t.get("due", 0)) for t in evs)
                         oe = evs[0].get("oecd", oe)
                         why = "source model"
+                        w_model_, ev_model_ = w, ev
                 if p.get("whtExempt"):
                     if w:
                         self.wcharges.setdefault(n.id, []).append(
@@ -4064,6 +4138,11 @@ class Plan:
                     elif cap is None and cw:
                         why += f"; {cw}"
                 bypair[p["i"]] = (w, why)
+                if w_model_ and w != w_model_ and not off("eng11wl"):
+                    #: what is left of the model's withheld lines of this payment after the composer's relief
+                    if not hasattr(self, "wl11"):
+                        self.wl11 = {}
+                    self.wl11.setdefault(n.id, []).append((ev_model_, w_model_, w))
         for fr in self.sc.get("_outside_pay", []):
             if fr.get("stated") and not off("eng3c"):
                 continue
@@ -4662,6 +4741,11 @@ class Plan:
                     if explain:
                         e["taxes"] = [{k: t.get(k) for k in ("oecd", "tax", "event", "bearer", "base", "due",
                                                                "statute")} for t in ts if t.get("due")]
+                        for ev11, wm11, wf11 in (getattr(self, "wl11", None) or {}).get(n.id, []):
+                            for t11 in e["taxes"]:
+                                if t11.get("bearer") == "withheld" and str(t11.get("event", "")).startswith(ev11):
+                                    t11["dueAfterRelief"] = int(round(int(t11.get("due", 0)) * wf11 / wm11))
+                                    t11["relief"] = "see the entity's composer lines for this payment"
                         e["unsupported"] = (o.get("unsupported") or [])[:20]
                 rl = self.relief.get(n.id)
                 ss = self.sc.get("socialSecurity", "stateOfWork")
@@ -4675,8 +4759,18 @@ class Plan:
                         soc = ("2100", "2200", "2300", "3000")
                         ts = [t for t in ts if t.get("oecd") not in soc] + \
                              [t for t in o2.get("taxes", []) or [] if t.get("oecd") in soc]
-                        notes.append(f"{n.id}: social contributions on foreign wages left to the state of work "
-                                     f"(Reg. (EC) 883/2004 art. 11 (3) (a))")
+                        ws_ = sorted({str(n.foreign[j].get("src")) for j in rl["credit"] + rl["exempt"]
+                                      if n.foreign[j]["char"] == "wages" and n.foreign[j].get("src")})
+                        in_ = EU | {"IS", "LI", "NO", "CH"}
+                        if off("eng11ssc") or (n.cc in in_ and all(w_ in in_ for w_ in ws_)):
+                            notes.append(f"{n.id}: social contributions on foreign wages left to the state of work "
+                                         f"(Reg. (EC) 883/2004 art. 11 (3) (a))")
+                        else:
+                            #: outside the EU/EEA/CH the regulation does not apply; no agreement is tabled
+                            notes.append(f"FLAG socialSecurityAgreementNotTabled: {n.id}: social contributions on "
+                                         f"foreign wages left to the state of work ({', '.join(ws_) or '?'}) as under "
+                                         f"a social security agreement; none is tabled for {n.cc}: {n.cc} may charge "
+                                         f"its own contributions as well")
                 if rl and rl["credit"] and "error" not in o:
                     o2 = res.get(self.lid(n, "nocredit"), {})
                     if "error" not in o2:
@@ -4778,6 +4872,8 @@ class Plan:
                 e["treatment"] = f"{n.treat} (no_cit.json)"
             else:
                 e["benefits"] = 0
+            if getattr(n, "ilr_out", None):
+                e["interestLimit"] = n.ilr_out
             if n.foreign:
                 e["foreign"] = [{k: fr.get(k) for k in ("kind", "char", "amount", "src", "withheld", "reliefMethod",
                                                         "reliefStatute", "creditBy", "via", "pe", "whtWhy")
