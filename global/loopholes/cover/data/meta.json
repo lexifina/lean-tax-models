@@ -1115,7 +1115,7 @@
 "currency": "MAD",
 "exe": "global/R5/ma/lean/.lake/build/bin/maglobal",
 "fx": 9.3,
-"mtime": 1795655099,
+"mtime": 1795689293,
 "years": [
 2025,
 2026
@@ -1888,7 +1888,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1795688392,
+"mtime": 1795689508,
 "years": [
 2025,
 2026

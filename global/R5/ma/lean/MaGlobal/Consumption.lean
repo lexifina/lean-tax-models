@@ -66,18 +66,126 @@ def ticSucreSubs : List String := ["juiceDrinks", "milkDrinks", "flavouredMilk",
 /-- The statute's form, for the guard. -/
 def ticStatute (netPrice q : Int) : Int := max (divR .down (400 * q) 1000 + divR .down (6100 * (netPrice - divR .down (400 * q) 1000)) BP) (divR .down (9009 * q) 10000)
 
+/-- DGI CGI2025 articles91/92/99/247. Explicit eligibility and 2025 dates; inputs and registration crossings remain unpriced. -/
+def maDate (date : String) : Bool :=
+  match date.splitOn "-" with
+  | [ys, ms, ds] =>
+    let month := ms.toNat?.getD 0
+    let day := ds.toNat?.getD 0
+    let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
+    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    && day >= 1 && day <= (days[month-1]?).getD 0
+  | _ => false
+
+def maLineDate (raw : Lean.Json) (g : CanonGlobal) : String :=
+  let date := strField raw "date"
+  if date == "" then strField g.raw "date" else date
+
+def maRate (good : Good) (sub : String) : Option Int :=
+  match good, sub with
+  | .other, "maOrdinaryDomestic" => some 2000
+  | .food, "maBreadArticle91" => some 0
+  | .food, "maBiscuitOutsideExemptions" => some 2000
+  | .food, "maMilkArticle91" => some 0
+  | .food, "maRawSugar" => some 0
+  | .food, "maRefinedSugarArticle247" => some 900
+  | .food, "maMilledRice" => some 1000
+  | .food, "maPasta" => some 1000
+  | .food, "maEdibleFluidOilNotPalmNotArtisan" => some 1000
+  | .food, "maPalmOilOutsideExemptions" => some 2000
+  | .food, "maArtisanOliveOil" => some 0
+  | .food, "maCookingSalt" => some 1000
+  | .food, "maCannedSardines" => some 0
+  | .food, "maFreshFrozenMeat" => some 0
+  | .medicines, "maPharmaceuticalProduct" => some 0
+  | .health, "maPhysicianService" => some 0
+  | .health, "maDentalService" => some 0
+  | .health, "maMedicalLaboratory" => some 0
+  | .water, "maPublicDistributionDomesticUse" => some 0
+  | .water, "maPublicDistributionOtherUse" => some 1000
+  | .electricity, "maOrdinaryElectricity" => some 1800
+  | .electricity, "maElectricityMeterRental" => some 1500
+  | .electricity, "maRenewableProducerSale" => some 1000
+  | .transport, "maDomesticUrbanRoadTransport" => some 1200
+  | .transport, "maDomesticRailTransport" => some 1800
+  | .recreation, "maMuseumCinemaTheatreTicket" => some 1000
+  | .recreation, "maOrdinaryCommercialService" => some 2000
+  | .insurance, "maInsurerArticle91ID3" => some 0
+  | .financial, "maInsuranceBrokerCommission" => some 1000
+  | .financial, "maOrdinaryBankCredit" => some 1000
+  | .financial, "maStudentEducationLoanInterest" => some 0
+  | .restaurants, "maSchoolCateringEnrolledStudents" => some 0
+  | .restaurants, "maOrdinaryRestaurant" => some 1000
+  | .hotels, "maOrdinaryHotel" => some 1000
+  | .books, "maPrintedBook" => some 0
+  | .newspapers, "maPrintedPeriodical" => some 0
+  | _, _ => none
+
+def maDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusive : Bool) : Option Int :=
+  if !maDate date || value < 0 then none else
+  do
+    let bp ← maRate good (strField raw "sub")
+    some (divR .down (value*bp) (if inclusive then BP+bp else BP))
+
+def maScopedStatute : String := "Morocco CGI2025 arts91/92/99/247 XXXXI; qualified domestic categories, 2025 transitional rates; https://www.tax.gov.ma/wps/portal/DGI/Documentation-fiscale/Code-general-des-impots"
+
+def maBasketActive (g : CanonGlobal) : Bool :=
+  (consumptionX g).any fun (_,x) => x.sub.startsWith "ma"
+
+def maBasketAmounts (g : CanonGlobal) : List (Option Int) :=
+  let raw := arrField g.raw "consumption"
+  g.consumption.zipIdx.map fun (s,i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    maDue s.good line (maLineDate line g) s.amount true
+
+def maBasketReady (g : CanonGlobal) : Bool :=
+  g.year == 2025 && maDate (strField g.raw "date")
+  && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported)
+  && (maBasketAmounts g).all (·.isSome)
+
+def maBasket (g : CanonGlobal) : List Charge :=
+  if g.consumption.isEmpty then [] else
+  if !maBasketActive g then
+    [tva.basketCharge g.consumption "CGI art. 99 A (20 %), B (10 %); art. 247-XXXXI B (18 %), G (12 %) for 2025; art. 91"]
+  else if !maBasketReady g then [] else
+    [charge .vat tva.name (isum (g.consumption.map (·.amount))) id
+      (fun _ => isum ((maBasketAmounts g).map (·.getD 0)))
+      (event := "basket") (bearer := .consumer) (statute := maScopedStatute)]
+
+def maVatRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+def maBusinessActive (g : CanonGlobal) : Bool := (maVatRegime g).startsWith "ma"
+def maBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
+  let raw := arrField (g.raw.getObjValD "company") "sales"
+  g.company.sales.zipIdx.map fun (s,i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    maDue s.good line (maLineDate line g) s.net false
+def maBusinessReady (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  g.year == 2025 && maDate (strField g.raw "date")
+  && maVatRegime g == "maRegistered2025" && boolField co "vatDomesticResident" false
+  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
+  && (maBusinessAmounts g).all (·.isSome)
+def maBusiness (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.company.sales.isEmpty then [] else
+  if !maBusinessActive g then [tva.businessCharge g.company "CGI art. 99, 101-104 (deduction, prorata)"] else
+  if !maBusinessReady g then [] else
+  [charge .vat tva.name (isum (g.company.sales.map (·.net))) id
+    (fun _ => isum ((maBusinessAmounts g).map (·.getD 0)))
+    (event := "supplies") (bearer := .consumer) (statute := maScopedStatute)]
+
 def consumption : Family :=
   { name := "5111 TVA, 5121 TIC", covers := [.vat, .excise],
     run := fun _ g _ =>
-      (if g.consumption.isEmpty then [] else
-        [tva.basketCharge g.consumption "CGI art. 99 A (20 %), B (10 %); art. 247-XXXXI B (18 %), G (12 %) for 2025; art. 91"])
-      ++ (if g.entity == .company && !g.company.sales.isEmpty then [tva.businessCharge g.company "CGI art. 99, 101-104 (deduction, prorata)"] else [])
+      maBasket g ++ maBusiness g
       ++ exciseRuleCharges [ticCigarettes] g
       ++ exciseRuleCharges ticSucre g }
 
 def consumptionUnsupported (g : CanonGlobal) : List String :=
-  (if g.consumption.any (·.good == .food) then ["TVA: food taken as exempt (bread, flour, milk, meat: art. 91); oils, rice, pasta are 10 %, processed foods 20 %"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .medicines || s.good == .health) then ["TVA on medicines and health services (art. 91, 99) not read: taxed at 20 %"] else [])
+  (if (maBasketActive g && !maBasketReady g) || (maBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !maBusinessReady g) then
+    ["5111 incomplete: qualified2025 domestic registered status required; input credits, unknown classifications, exports and other dates unpriced"] else []) ++
+  (if !maBasketActive g && g.consumption.any (·.good == .food) then ["TVA: food taken as exempt (bread, flour, milk, meat: art. 91); oils, rice, pasta are 10 %, processed foods 20 %"] else [])
+  ++ (if !maBasketActive g && g.consumption.any (fun s => s.good == .medicines || s.good == .health) then ["TVA on medicines and health services (art. 91, 99) not read: taxed at 20 %"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits || s.good == .petrol || s.good == .diesel || s.good == .tobaccoOther) then
     ["taxes intérieures de consommation other than on cigarettes and tableau L drinks (Dahir 1-77-340 art. 9 tables for alcohol, fuels, other tobacco): 2025 quotités not read; not computed"] else [])
   ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && !(ticSucreSubs.contains x.sub)) then

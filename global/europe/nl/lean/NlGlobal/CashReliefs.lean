@@ -64,7 +64,11 @@ def amount (g : CanonGlobal) : Int :=
 def family (f : Family) : Family :=
   { f with run := fun args g prev => (f.run args g prev).map fun c =>
       if c.oecd == .estate then
-        { c with relieved := taxableTwice g / 2, gross := amount g, credit := 0, due := amount g,
+        { c with
+          relieved := taxableTwice g / 2
+          gross := amount g
+          credit := 0
+          due := amount g
           statute := "Successiewet1956articles1/1a/24/26/32(1)4b/(2)/33(5)a/b;confirmed2025cash/eligibility/pensionvalue; https://wetten.overheid.nl/jci1.3:c:BWBR0002226&g=2025-07-01" }
       else c }
 
@@ -78,7 +82,7 @@ def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedMo
           if f.name == "4300 erfbelasting" then family f else f }
       { dm with base := { selected with unsupported := fun args g =>
           (selected.unsupported args g).map fun s =>
-            if g.transfers.any (raisedGift g) then
+            if (g.transfers.any (fun t => raisedGift g t)) then
               s.replace "schenkbelasting: the raised one-off exemption for a child aged 18-40 (art. 33 5° a, b) and art. 12 (gifts within 180 days before death) not applied" "schenkbelasting: art. 12 (gifts within 180 days before death) not applied"
             else s } }
     else dm
