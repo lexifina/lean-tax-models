@@ -27,7 +27,9 @@ def family26 : Family :=
   { name := "2200 employer contributions (gap)", covers := [.sscEmployer], run := fun _ g _ => householdCharges g ++ companyCharges g }
 
 def notes26 (g : CanonGlobal) : List String :=
-  if g.entity != .company && g.household.adults.zipIdx.any (fun (_, index) => MtTax.soleJobBelowEight 2026 g.household index) then
+  if g.entity != .company && g.household.adults.zipIdx.any (fun (adult, index) => (MtTax.soleJobPayroll? 2026 g.household adult index).isSome) then
+    ["MT 2200: supplied complete sole-job payrolls use actual insurable weeks and weekly basic pay; other workers retain the annual estimates and student categories are not determined."]
+  else if g.entity != .company && g.household.adults.zipIdx.any (fun (_, index) => MtTax.soleJobBelowEight 2026 g.household index) then
     ["MT 2200: mandatory Class One excludes each stated sole job of less than eight hours in every calendar week. Other jobs and varying schedules are not determined."]
   else if g.entity != .company && g.household.adults.any (fun adult => adult.age ≥ 16 && adult.age < 65 && MtTax.weeklyCents adult.wages ≥ 10) then
     ["MT 2200: ordinary household employees use the employer weekly rate by category and birth cohort. Partial years, post-65 status and special student rates are unresolved."]

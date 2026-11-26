@@ -47,13 +47,16 @@ def employerUpperBand (year : Nat) (adult : Adult) : Option Int :=
 def employerHouseholdCharge (year : Nat) (household : Canon) (adult : Adult) (index : Nat) (tariff : Contribution)
     (basis : String) : Charge :=
   let excepted := MtTax.soleJobBelowEight year household index
+  let payroll := MtTax.soleJobPayroll? year household adult index
   let low := employerLowBand year adult
   let band := low.orElse (fun _ => employerUpperBand year adult)
-  let source := if adult.age < 16 then "Social Security Act (Cap.318) arts.2(2),3(1),7(1): below the age of entry to compulsory insurance."
+  let source := if payroll.isSome then "Social Security Act (Cap.318) arts.2,3,5,7,8, Tenth Schedule Part I: actual weeks and weekly basic pay of the sole job, employer share."
+    else if adult.age < 16 then "Social Security Act (Cap.318) arts.2(2),3(1),7(1): below the age of entry to compulsory insurance."
     else if excepted then "Social Security Act (Cap.318) art.5, First Schedule Part II item 3: employment for less than eight hours in each calendar week."
     else if band.isSome then "Social Security Act (Cap.318) art.7(1),(2)(a), Tenth Schedule Part I " ++
     (if low.isSome then "A/B" else "C/D") ++ ": ordinary full-year insurable employment; employer weekly rate, TEDB 429 " ++ toString year else basis
-  charge .sscEmployer tariff.name adult.wages id (fun wages => if adult.age < 16 || excepted then 0 else band.getD (tariff.amount wages))
+  charge .sscEmployer tariff.name adult.wages id (fun wages => if let some (_, amount) := payroll then amount
+    else if adult.age < 16 || excepted then 0 else band.getD (tariff.amount wages))
     (event := s!"adult {index + 1}") (level := .social) (bearer := .employer) (statute := source)
 
 
@@ -91,7 +94,7 @@ def notes : List String := ["MT 2200: Social security contribution, Class 1 (emp
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun adult => 0 < adult.wages && adult.age ≥ 65) then ["2200: employment after age 65 and birthday-year weeks are unresolved; the legacy annual employer estimate is not a statutory determination."] else [])
+  (if g.household.adults.zipIdx.any (fun (adult, index) => 0 < adult.wages && adult.age ≥ 65 && (MtTax.soleJobPayroll? 2025 g.household adult index).isNone) then ["2200: employment after age 65 and birthday-year weeks are unresolved; the legacy annual employer estimate is not a statutory determination."] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["2200: company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 #guard gxc0.amount 20000 == 2000
