@@ -26,6 +26,7 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "2200 employer contributions (gap)" => .replace [RsGlobal.Social.family26]
+  | "2300 Доприноси предузетника (self-employed SSC)" => .replace [RsGlobal.Social.selfFamily26]
   | "5111 Porez na dodatu vrednost" =>
     .same "serbia-law per-article change tables (official consolidated register texts): ZPDV latest version in force 2026-01-01 changes čl. 10, 14, 21, 28, 31 (tax debtor, supply rules, base, period); čl. 23 (rates) unchanged since 2018-07-01; čl. 25 (exemptions) and čl. 33 (threshold) next change 2027-01-01."
   | "1200 Porez na dobit pravnih lica" =>
@@ -34,11 +35,15 @@ def familyYear (n : String) : FamilyYear :=
     .same "serbia-law per-article change tables (official consolidated register texts): ZPDPL has no version in force between 2025-01-01 and 2027-01-01 (the withholding articles čl. 40 and 40a change on 2027-01-01, future), so its 2025 text applies in all of 2026."
   | "1200 withholding on payments abroad (6)" =>
     .same "serbia-law per-article change tables (official consolidated register texts): ZPDPL has no version in force between 2025-01-01 and 2027-01-01; čl. 40 and 40a change on 2027-01-01 (future)."
+  | "4100 Porez na imovinu (Grad Beograd)" =>
+    .same "Zakon o porezima na imovinu (SG RS 26/2001–94/2024, mfin.gov.rs DOCX unchanged in 2025–2026) arts. 11–13; City of Belgrade Odluka o visini stope poreza na imovinu (Sl. list grada Beograda 56/2013–96/2022, verified on sllistbeograd.rs through issue 96/2026 of 2026-11-23: Član 1 unchanged in 2026). (ownrs)"
   | "4400 Porez na prenos apsolutnih prava (seller)" =>
     .same "Zakon o porezima na imovinu, Paragraf consolidated text fetched 21.11.2026: amendment list ends at 94/2024 (applied from 2025), no 2025 or 2026 amendment. Čl. 30: 2.5 %, seller pays (čl. 25), contract price not below market value (čl. 27); PwC 7.8.2026: 2.5 %."
   | "4300 Porez na nasleđe i poklon" =>
     .same "Zakon o porezima na imovinu, Paragraf consolidated text fetched 21.11.2026: amendment list ends at 94/2024 (applied from 2025), no 2025 or 2026 amendment. Čl. 19 (1.5 % second order, 2.5 % third order and others) and čl. 21 exemptions as in 2025."
   | "1100 Porez na kapitalni dobitak (15 %) (F1)" => .replace [RsGlobal.F1Gains0.family26]
+  | "5200 Porez na upotrebu motornih vozila" => .replace [RsGlobal.Other.family26]
+  | "5121 Akcize (Zakon o akcizama)" => .replace [RsGlobal.Consumption.exciseFamily26]
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -49,7 +54,7 @@ def plan : YearPlan :=
     absent := [] ++ [{ oecd := .wealth, why := "4200: not levied in 2025 and 2026: Not levied in 2025 and 2026: Deloitte Serbia Highlights 2025 and 2026 (both updated January), Other taxes, same wording; consistent with R19 (Zakon o porezima na imovinu, Paragraf text to 94/2024: property, inheritance/gift and transfer taxes only)." }],
     notes := ["Serbia 2026: kernel 2.10.0 dated model; family statuses in RsGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => RsGlobal.F1Gains0.notes26 g ++ socialNotes26 args g }
+    unsupported := fun args g => RsGlobal.F1Gains0.notes26 g ++ socialNotes26 args g ++ RsGlobal.Other.unsupported26 args g ++ RsGlobal.Consumption.unsupported args g ++ RsGlobal.Property.unsupported args g }
 
 def model : GlobalModel := RsGlobal.model.forYear plan
 

@@ -1,28 +1,26 @@
 import RsGlobal.Pit
 
 /-!
-# RS 2025 & 2026: 2200 Доприноси за обавезно социјално осигурање на терет послодавца (ПИО 10 %, здравство 5,15 %)
+# RS 2025 & 2026: 2200 Employer SSC (ПИО 10 %, здравство 5,15 %) & 2300 Self-Employed SSC (ПИО 24 %, здравство 10,3 %, незапосленост 0,75 %)
 
-Source: Закон о доприносима за обавезно социјално осигурање ("Службени гласник РС" 84/2004 ... 109/2025),
-official PIO Fund PDF (pio_zakon_o_doprinosima_2023.pdf) and official published bases (pio.rs/sr/osnovice-za-uplatu-doprinosa):
-* чл. 13 ст. 1: "Основица доприноса за запослене и за послодавце је зарада"
-* чл. 36 ст. 1-2, чл. 37: minimum monthly base (35 % of average monthly wage):
-  - 2025 ("Сл. гласник РС" 99/2024, 01.01.2025-31.12.2025): 45 950 RSD
-  - 2026 ("Сл. гласник РС" 112/2025, 01.01.2026-31.12.2026): 51 297 RSD
-* чл. 39 ст. 1-3: proportional minimum base for periods shorter than a month or disability reduced hours:
-  "Када је период за који се обрачунава допринос краћи од месец дана, а испуњени су услови за примену најниже месечне
-  основице доприноса, обрачун доприноса се врши на сразмерни износ најниже месечне основице доприноса... Сразмерни
-  износ најниже месечне основице доприноса утврђује се од најниже месечне основице доприноса сразмерно броју дана,
-  односно броју часова рада у месецу за који постоји обавеза обрачуна доприноса."
-* чл. 40 ст. 1-3: part-time work with one employer uses full minimum base; with two or more employers each applies the
-  proportional minimum base ("сразмерно радном времену запосленог код тог послодавца у односу на пуно радно време").
-  Floor is therefore applied only when `"rs_fullTime": true` or `"rs_workingTimeBp"` (0..10000) is stated; otherwise
-  actual wage is charged (up to the maximum base) with an `unsupported` line when below the monthly floor.
-* чл. 41-42: maximum monthly base (5 × average monthly wage), applies unconditionally even for part-month or part-time
-  work (чл. 41 ст. 3: "обрачун доприноса се врши на износ највише месечне основице доприноса"):
-  - 2025 ("Сл. гласник РС" 99/2024, 01.01.2025-31.12.2025): 656 425 RSD (annual 7 877 100 RSD)
-  - 2026 ("Сл. гласник РС" 112/2025, 01.01.2026-31.12.2026): 732 820 RSD (annual 8 793 840 RSD)
-* чл. 44 ст. 2: employer pension and disability 10 % ("10% за послодавца"), employer health 5,15 %.
+Source: Закон о доприносима за обавезно социјално осигурање ("Службени гласник РС" 84/2004 ... 94/2024, 109/2025),
+official PIO Fund PDF (SHA-256 `c6600853...`), 2024/2025 parliamentary
+amendments (`parlament_zdoso_2578_24.pdf`, `parlament_zdoso_2165_25.pdf`), and official PIO Fund published bases
+(``, `pio_osnovice_2026.html`, `pio_najvise_godisnje_2003_2026.pdf`):
+* чл. 7(1)(6), 8(1)(6), 9(1)(6): entrepreneurs (preduzetnici) are insured persons for PIO, health, and unemployment.
+* чл. 12(1): concurrent employment + self-employment pays PIO across all bases up to the highest annual base (чл. 43, 66);
+  health and unemployment are not duplicated when already mandatorily insured through employment (`wages > 0`).
+* чл. 13(1): employee/employer base is gross wage ("Основица доприноса за запослене и за послодавце је зарада").
+* чл. 22(1)(2), чл. 52а(3): book-keeping entrepreneur not electing personal salary pays on taxable net profit
+  ("опорезива добит ако предузетник не исплаћује личну зараду").
+* чл. 36–37, 39–40: minimum monthly base (35 % avg monthly wage):
+  - 2025 (SG RS 99/2024): 45 950 RSD/mo (551 400 RSD/yr); 2026 (SG RS 112/2025): 51 297 RSD/mo (615 564 RSD/yr).
+  - Applied only when `"rs_fullTime": true` or `"rs_workingTimeBp"` (0..10000) is stated; otherwise actual income is
+    charged (up to the maximum base) with an `unsupported` line when below the floor.
+* чл. 41–43, 66: maximum monthly base (5 × avg monthly wage) / highest annual base (12 × max monthly base), general:
+  - 2025 (SG RS 99/2024): 656 425 RSD/mo (7 877 100 RSD/yr); 2026 (SG RS 112/2025): 732 820 RSD/mo (8 793 840 RSD/yr).
+* чл. 44(1): self-employed rates: PIO 24 %, health 10,3 %, unemployment 0,75 %.
+* чл. 44(2): employer rates: PIO 10 %, health 5,15 %.
 -/
 
 namespace RsGlobal.Social
@@ -63,11 +61,38 @@ def empContribYear (minB maxB rateBp : Int) (floorBp? : Option Int) (annual : In
 def belowFloor (minB annual : Int) : Bool :=
   0 < annual && months.any (fun m => monthOf annual m < minB)
 
+/-- Annual self-employment contribution base (Zakon o doprinosima arts. 12, 22(1)(2), 36–43, 66).
+When concurrently employed (`wages > 0`), remaining PIO cap is `maxAnnual - clampedWageBase` and no extra floor applies. -/
+def selfAnnualBase (minB maxB : Int) (floorBp? : Option Int) (wages selfInc : Int) : Int :=
+  if selfInc ≤ 0 then 0
+  else
+    let maxAnn := 12 * maxB
+    if 0 < wages then
+      let wageUsed := clampedAnnualBase minB maxB floorBp? wages
+      min (pos (maxAnn - wageUsed)) selfInc
+    else
+      let floored := match floorBp? with
+        | some bp => max (divR .halfUp (12 * minB * bp) BP) selfInc
+        | none => selfInc
+      min maxAnn floored
+
 def gxSpecs : List (String × Int × Oecd × String) :=
   [("Допринос за ПИО на терет послодавца", 1000, .sscEmployer,
     "Закон о доприносима чл. 13, 36-42, 44 ст. 2 т. 1: 10 % за послодавца (основица до највише месечне основице; најнижа месечна основица кад је радно време наведено)"),
    ("Допринос за здравствено осигурање на терет послодавца", 515, .sscEmployer,
     "Закон о доприносима чл. 13, 36-42, 44 ст. 2 т. 2: 5,15 % за послодавца (основица до највише месечне основице; најнижа месечна основица кад је радно време наведено)")]
+
+def selfAllSpecs : List (String × Int × String) :=
+  [("Допринос за ПИО предузетника", 2400,
+    "Закон о доприносима чл. 7(1)(6), 12(1), 22(1)(2), 36-43, 44(1)(1), 52а(3), 66: 24 % на опорезиву добит (до највише годишње основице)"),
+   ("Допринос за здравствено осигурање предузетника", 1030,
+    "Закон о доприносима чл. 8(1)(6), 22(1)(2), 36-43, 44(1)(2), 52а(3): 10,3 % за предузетнике који нису осигурани по основу радног односа"),
+   ("Допринос за осигурање за случај незапослености предузетника", 75,
+    "Закон о доприносима чл. 9(1)(6), 22(1)(2), 36-43, 44(1)(3), 52а(3): 0,75 % за предузетнике који нису осигурани по основу радног односа")]
+
+def selfPioOnlySpecs : List (String × Int × String) :=
+  [("Допринос за ПИО предузетника (уз радни однос)", 2400,
+    "Закон о доприносима чл. 7(1)(6), 12(1), 22(1)(2), 43, 44(1)(1), 66: 24 % ПИО на опорезиву добит до преосталог износа највише годишње основице (здравство и незапосленост се не дуплирају уз радни однос)")]
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def gxHouseholdCharges (minB maxB : Int) (g : CanonGlobal) : List Charge :=
@@ -88,6 +113,17 @@ def gxCompanyCharges (minB maxB : Int) (g : CanonGlobal) : List Charge :=
     charge o nm g.company.payroll (fun _ => n * clampedAnnualBase minB maxB floorBp? avg)
       (fun _ => n * empContribYear minB maxB rateBp floorBp? avg) (event := "payroll") (level := .social) (statute := st)
 
+/-- 2300 Self-employed social contributions (preduzetnici paying on actual taxable profit, art. 22(1)(2) & 44(1)). -/
+def selfCharges (minB maxB : Int) (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  let floorBp? := workingTimeBpOf g
+  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.selfEmployment)).flatMap fun (a, i) =>
+    let b := selfAnnualBase minB maxB floorBp? a.wages a.selfEmployment
+    let specs := if 0 < a.wages then selfPioOnlySpecs else selfAllSpecs
+    specs.map fun (nm, rateBp, st) =>
+      charge .sscSelf nm a.selfEmployment (fun _ => b) (fun v => divR .halfUp (v * rateBp) BP)
+        (event := s!"adult {i + 1}") (level := .social) (bearer := .entity) (statute := st)
+
 set_option linter.unusedVariables false in
 def family25 : Family :=
   { name := "2200 employer contributions (gap)", covers := [.sscEmployer],
@@ -100,12 +136,23 @@ def family26 : Family :=
     run := fun args g prev =>
       gxHouseholdCharges minMonthlyBase26 maxMonthlyBase26 g ++ gxCompanyCharges minMonthlyBase26 maxMonthlyBase26 g }
 
-def families : List Family := [family25]
+set_option linter.unusedVariables false in
+def selfFamily25 : Family :=
+  { name := "2300 Доприноси предузетника (self-employed SSC)", covers := [.sscSelf],
+    run := fun args g prev => selfCharges minMonthlyBase25 maxMonthlyBase25 g }
+
+set_option linter.unusedVariables false in
+def selfFamily26 : Family :=
+  { name := "2300 Доприноси предузетника (self-employed SSC)", covers := [.sscSelf],
+    run := fun args g prev => selfCharges minMonthlyBase26 maxMonthlyBase26 g }
+
+def families : List Family := [family25, selfFamily25]
 
 def absent : List Absent := []
 
 def notes : List String :=
-  ["RS 2200: Доприноси за обавезно социјално осигурање на терет послодавца (ПИО 10 %, здравство 5,15 %; чл. 13, 36-42, 44; 2025 основице 45 950–656 425 СГ РС 99/2024, 2026 основице 51 297–732 820 СГ РС 112/2025, PIO Фонд)"]
+  ["RS 2200: Доприноси за обавезно социјално осигурање на терет послодавца (ПИО 10 %, здравство 5,15 %; чл. 13, 36-42, 44; 2025 основице 45 950–656 425 СГ РС 99/2024, 2026 основице 51 297–732 820 СГ РС 112/2025, PIO Фонд)",
+   "RS 2300: Доприноси предузетника (ПИО 24 %, здравство 10,3 %, незапосленост 0,75 %; чл. 7-9, 12, 22(1)(2), 36-44, 52а, 66; 2025 макс. год. основица 7 877 100 СГ РС 99/2024, 2026 8 793 840 СГ РС 112/2025)"]
 
 set_option linter.unusedVariables false in
 def unsupportedFor (minB : Int) (args : List String) (g : CanonGlobal) : List String :=
@@ -113,7 +160,11 @@ def unsupportedFor (minB : Int) (args : List String) (g : CanonGlobal) : List St
   let hhBelow := g.entity != .company && g.household.adults.any (fun a => belowFloor minB a.wages)
   let coBelow := g.entity == .company && g.company.payroll > 0 &&
     belowFloor minB (g.company.payroll / max 1 (g.company.employees : Int))
-  (if floorBp?.isNone && (hhBelow || coBelow) then ["lowest monthly base not applied: working time not stated"] else []) ++
+  let selfBelow := g.entity != .company && g.household.adults.any (fun a => a.wages ≤ 0 && 0 < a.selfEmployment && a.selfEmployment < 12 * minB)
+  let hasSelf := g.entity != .company && g.household.adults.any (fun a => 0 < a.selfEmployment)
+  (if floorBp?.isNone && (hhBelow || coBelow) then ["lowest monthly base not applied (default charges actual wage): household states neither months/hours worked nor number of employers (Zakon o doprinosima arts. 36, 39-40: full floor for 12-month single-employer work incl. part-time art. 40(1), pro-rated for part-month/disability art. 39 or multi-employer part-time art. 40(2)-(3))"] else []) ++
+  (if floorBp?.isNone && selfBelow then ["2300 self-employed lowest annual base not applied (default charges actual taxable profit): operating period in year not stated (Zakon o doprinosima arts. 36, 39; supply rs_fullTime or rs_workingTimeBp to apply/pro-rate)"] else []) ++
+  (if hasSelf then ["2300 self-employed SSC assumes book-keeping entrepreneur taxed on actual profit without personal salary (art. 22(1)(2)); lump-sum (paušalno) regime (art. 22(3)) and personal-salary election (lična zarada, art. 22(1)(1)) not modelled"] else []) ++
   (if g.entity == .company && g.company.payroll > 0 then ["2200: company payroll spread evenly over its employees (per-employee monthly ceiling applied to the average wage)"] else [])
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -122,7 +173,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
   unsupportedFor minMonthlyBase26 args g
 
--- 2025 guards: mid-range (100k/mo), low wages unstated (actual wage), low wage full-time / 50 % pro-rated, above cap (general), zero
+-- 2025 employer SSC guards
 #guard empContribYear minMonthlyBase25 maxMonthlyBase25 1000 none 1200000 == 120000
 #guard empContribYear minMonthlyBase25 maxMonthlyBase25 515 none 1200000 == 61800
 #guard empContribYear minMonthlyBase25 maxMonthlyBase25 1000 none 10000 == 996
@@ -133,11 +184,20 @@ def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
 #guard empContribYear minMonthlyBase25 maxMonthlyBase25 1000 none 10000000 == 787716
 #guard empContribYear minMonthlyBase25 maxMonthlyBase25 515 none 10000000 == 405672
 #guard empContribYear minMonthlyBase25 maxMonthlyBase25 1000 none 0 == 0
--- 2026 guards: low wage unstated (actual), full-time floor (51 297), 50 % pro-rated, above cap (732 820)
+-- 2026 employer SSC guards
 #guard empContribYear minMonthlyBase26 maxMonthlyBase26 1000 none 360000 == 36000
 #guard empContribYear minMonthlyBase26 maxMonthlyBase26 1000 (some BP) 360000 == 61560
 #guard empContribYear minMonthlyBase26 maxMonthlyBase26 1000 (some 5000) 120000 == 30780
 #guard empContribYear minMonthlyBase26 maxMonthlyBase26 1000 none 10000000 == 879384
 #guard empContribYear minMonthlyBase26 maxMonthlyBase26 515 none 10000000 == 452880
+-- 2025 & 2026 self-employed SSC (2300) guards
+#guard (selfCharges minMonthlyBase25 maxMonthlyBase25 { id := "s1", household := { id := "s1", adults := [{ selfEmployment := 2000000 }] } }).map (·.due) == [480000, 206000, 15000]
+#guard (selfCharges minMonthlyBase25 maxMonthlyBase25 { id := "s2", household := { id := "s2", adults := [{ selfEmployment := 10000000 }] } }).map (·.due) == [1890504, 811341, 59078]
+#guard (selfCharges minMonthlyBase26 maxMonthlyBase26 { id := "s3", year := 2026, household := { id := "s3", adults := [{ selfEmployment := 10000000 }] } }).map (·.due) == [2110522, 905766, 65954]
+#guard (selfCharges minMonthlyBase25 maxMonthlyBase25 { id := "s4", household := { id := "s4", adults := [{ wages := 6000000, selfEmployment := 3000000 }] } }).map (·.due) == [450504]
+#guard (selfCharges minMonthlyBase26 maxMonthlyBase26 { id := "s5", year := 2026, household := { id := "s5", adults := [{ wages := 6000000, selfEmployment := 3000000 }] } }).map (·.due) == [670522]
+#guard (selfCharges minMonthlyBase25 maxMonthlyBase25 { id := "s6", household := { id := "s6", adults := [{ selfEmployment := 360000 }] } }).map (·.due) == [86400, 37080, 2700]
+#guard (selfCharges minMonthlyBase25 maxMonthlyBase25 { id := "s7", household := { id := "s7", adults := [{ selfEmployment := 360000 }], raw := Lean.Json.mkObj [("rs_fullTime", Lean.Json.bool true)] } }).map (·.due) == [132336, 56794, 4136]
+#guard (selfCharges minMonthlyBase26 maxMonthlyBase26 { id := "s8", year := 2026, household := { id := "s8", adults := [{ selfEmployment := 360000 }], raw := Lean.Json.mkObj [("rs_fullTime", Lean.Json.bool true)] } }).map (·.due) == [147735, 63403, 4617]
 
 end RsGlobal.Social
