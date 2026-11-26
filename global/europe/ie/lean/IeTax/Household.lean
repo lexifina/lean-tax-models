@@ -32,6 +32,15 @@ def prsiClassJEmployment (c : Canon) (i : Nat) : Bool :=
   let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
   ((adults[i]?.getD Json.null).getObjValAs? Bool "iePrsiClassJ").toOption.getD false
 
+/-- Actual annual taxable OPF received; no award or amount is inferred.
+TCA19/983/984/472: Schedule E and eligible employee-credit emoluments.
+USC531AM(1)(a)(I), SI312/1996 art.50A(b): excluded from USC/PRSI.
+Receipt asserts SWCA173 entitlement; only this benefit type, years2025/2026. -/
+def oneParentFamilyPayment (c : Canon) (i : Nat) : Int :=
+  if c.year != 2025 && c.year != 2026 then 0 else
+  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  pos (((adults[i]?.getD Json.null).getObjValD "ieOneParentFamilyPayment").getInt?.toOption.getD 0)
+
 def mkHH (c : Canon) : HH :=
   let n := c.adults.length
   -- extra field "ieShare1": percent of interest, dividends, rent and gains held by adult 1 (default: equal halves)
@@ -46,7 +55,8 @@ def mkHH (c : Canon) : HH :=
     ({ age := a.age, wages := toCents a.wages, pension := toCents a.pension, se := toCents a.selfEmployment,
        dividends := toCents (sh c.dividends i), rent := toCents (sh c.rentalIncome i),
        interest := toCents (sh c.interest i), gains := toCents (sh c.capitalGains i),
-       director := dir && i == 0, prsiClassJ := prsiClassJEmployment c i } : Person)
+       director := dir && i == 0, prsiClassJ := prsiClassJEmployment c i,
+       oneParentPayment := toCents (oneParentFamilyPayment c i) } : Person)
   -- pension contributions: adult 1 up to the limit, the rest to adult 2
   let pc := toCents (pos c.pensionContributions)
   let limit (p : Person) : Int := pensionPct p.age * min (pos (p.wages + p.se)) pensionEarningsCap / BP
@@ -101,7 +111,7 @@ def outOf (args : List String) (c : Canon) : Out :=
       ["Ordinary child benefit assumes continuous entitlement for each included child throughout the year. The 2023 June EUR100 and December double payment, and the 2024 November/December double payments, are included. Partial-year eligibility, multiple-birth rates and the separate s.221B payment are not represented; the 2022 extra payment remains unread."] else [])
     ++ (if c.year < 2022 || c.year > 2025 then [s!"tax year {c.year} not modelled: computed with the {y.year} parameters"] else [])
   Out.make c "IE" "EUR" (euros r.it) (surtaxes := [("USC", euros r.usc), ("capitalGainsTax", euros r.cgt)])
-    (employeeSocial := euros (r.prsiA + r.prsiS)) (benefits := euros (r.cb + r.wfp))
+    (employeeSocial := euros (r.prsiA + r.prsiS)) (benefits := euros (r.cb + r.wfp + r.oneParentPayment))
     (detail := [Out.dStr "taxYear" (toString y.year), Out.dStr "assessment" r.assessment,
       Out.d "taxableIncome" (euros (sumL (r.itParts.map (·.taxable)))),
       Out.d "taxBeforeCredits" (euros (sumL (r.itParts.map (·.grossTax)))),
@@ -111,8 +121,10 @@ def outOf (args : List String) (c : Canon) : Out :=
       Out.d "childBenefitCents" r.cb, Out.d "wfpWeeklyCents" r.wfpWeekly, Out.d "wfpCents" r.wfp,
       Out.d "familyIncomeWeeklyCents" r.familyIncomeWeekly,
       Out.d "jointAssessmentTaxCents" r.jointTax, Out.d "singleAssessmentTaxCents" r.singleTax,
-      ("returns", Json.arr (r.itParts.map itJson).toArray)])
-    (unsupported := uns)
+      ("returns", Json.arr (r.itParts.map itJson).toArray)] ++
+      (if r.oneParentPayment > 0 then [Out.d "oneParentFamilyPaymentCents" r.oneParentPayment] else []))
+    (unsupported := uns ++ (if r.oneParentPayment > 0 then
+      ["One-Parent Family Payment is the declared actual annual taxable payment, included in benefits and income tax, excluded from USC/PRSI. Award eligibility and rate are not computed. WFP retains its annual-income convention; claim-date and fixed-award changes require further inputs."] else []))
 
 def country : Country :=
   { code := "IE", name := "Ireland", currency := "EUR", year := "2022-2025", compute := outOf [],

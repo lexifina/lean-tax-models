@@ -23,6 +23,7 @@ structure Person where
   age : Nat := 40
   wages : Int := 0          -- PAYE employment income (Schedule E), cents
   pension : Int := 0        -- occupational pension (PAYE emoluments; no PRSI), cents
+  oneParentPayment : Int := 0 -- actual taxable One-Parent Family Payment received, cents
   se : Int := 0             -- trading / professional profits (Schedule D Case I/II), cents
   dividends : Int := 0      -- Schedule F (Irish dividends; DWT credited, final tax at marginal rates), cents
   rent : Int := 0           -- Case V rental income, cents
@@ -46,11 +47,11 @@ def Person.pensionRelief (p : Person) : Int :=
   min (pos p.contrib) (pensionPct p.age * min (pos (p.wages + p.se)) pensionEarningsCap / BP)
 
 /-- Total income for income tax (s. 3, before DIRT interest, which is taxed at source as a final liability). -/
-def Person.totalIncome (p : Person) : Int := pos (p.emol + p.se + p.dividends + p.rent - p.pensionRelief)
+def Person.totalIncome (p : Person) : Int := pos (p.emol + p.oneParentPayment + p.se + p.dividends + p.rent - p.pensionRelief)
 
 /-- s. 472(4): the lesser of €2,000 and the standard rate on the emoluments. -/
 def Person.employeeCr (p : Person) (y : YP := yp2025) : Int :=
-  min y.employeeCredit (standardRate * pos (if p.director then p.pension else p.emol) / BP)
+  min y.employeeCredit (standardRate * pos ((if p.director then p.pension else p.emol) + p.oneParentPayment) / BP)
 
 /-- s. 472AB(2),(3): the lesser of €2,000 and 20 % of earned income other than PAYE emoluments, with the employee
 credit no more than €2,000 for the individual's income. -/
@@ -252,6 +253,7 @@ structure HHResult where
   prsiA : Int
   prsiS : Int
   cb : Int
+  oneParentPayment : Int := 0
   wfpWeekly : Int
   wfp : Int
   familyIncomeWeekly : Int
@@ -291,7 +293,9 @@ def hhCalc (h : HH) (el : Election := .best) (rd : Reading := {}) (y : YP := yp2
   let pa := sumL (ps.map fun p => prsiA p rd y)
   let pss := sumL (ps.map fun p => prsiS p y)
   let cb := childBenefitPerYear y.year * h.kids
-  let gross := sumL (ps.map fun p => p.wages + p.pension + p.se + p.dividends + p.rent + p.interest)
+  -- SWCA227, SI142/2007 arts.173-174: OPF is income, not a listed disregard.
+  let opf := sumL (ps.map (·.oneParentPayment))
+  let gross := sumL (ps.map fun p => p.wages + p.pension + p.se + p.dividends + p.rent + p.interest) + opf
   let earns := sumL (ps.map fun p => p.wages + p.se) > 0
   let fiWeekly := (gross - it - dirtT - uscT - pa - pss) / y.payWeeks
   let thr := y.wfpThreshold h.kids
@@ -302,7 +306,7 @@ def hhCalc (h : HH) (el : Election := .best) (rd : Reading := {}) (y : YP := yp2
       if rd.wfpNoMinimum then r else max wfpMinimum r
       else 0
   { it := it + dirtT, itParts := parts, assessment := how, jointTax := jt, singleTax := st, dirt := dirtT,
-    usc := uscT, uscEach := uscs, cgt := cgtT, prsiA := pa, prsiS := pss, cb, wfpWeekly := wfpW,
+    usc := uscT, uscEach := uscs, cgt := cgtT, prsiA := pa, prsiS := pss, cb, oneParentPayment := opf, wfpWeekly := wfpW,
     wfp := y.payWeeks * wfpW, familyIncomeWeekly := fiWeekly }
 
 end IeTax
