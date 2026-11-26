@@ -510,8 +510,11 @@ def eur (c : Int) : Int := (c + 50) / 100
 
 /-! ## The household -/
 
+/-- L.I.R. art. 119(2)c: «personnes ayant terminé leur 64e année au début de l’année d’imposition».
+Canonical age is at year end (registry/inputs.jsonl), so age 65 establishes age 64 at year start.
+Age 64 with a birthday on 1 January needs an exact start-age input, absent from the canonical facts. -/
 def classOf (p : Person) (hasChild : Bool) : TaxClass :=
-  if hasChild || p.age ≥ 64 then .c1a else .c1
+  if hasChild || p.age ≥ 65 then .c1a else .c1
 
 def units (c : Canon) (individual : Bool) : List Unit' :=
   let kids := c.nChildren > 0
