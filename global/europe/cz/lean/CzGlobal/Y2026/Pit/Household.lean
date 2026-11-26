@@ -12,10 +12,11 @@ which tests the whole family's income (ZSSP § 17).
 Contract mapping (state the conventions):
 * `selfEmployment` is the § 7 dílčí základ (receipts − actual expenses) unless the Czech field `czSelfReceipts` is
   given, in which case expenses are the § 7 odst. 7 percentage `czExpenseRate` (80/60/40/30, default 60).
-* `interest`, `dividends`: 15 % withheld at source, final (§ 36 odst. 2, § 8 odst. 1); `capitalGains` on long-held
-  listed shares: exempt (§ 4 odst. 1 písm. u)) up to the 40 M Kč cap (§ 4 odst. 3), applied per person to the gain
-  as given (the statute caps proceeds; with cost unknown the model treats proceeds = gain, an upper bound on the taxed
-  part). Investment income is split equally between married adults (contract convention).
+* `interest`, `dividends`: 15 % withheld at source, final (§ 36 odst. 2, § 8 odst. 1); `capitalGains` represents
+  private listed-share sales satisfying the holding-period exemption (§ 4 odst. 1 písm. u)), including its exclusions.
+  In 2026 these are exempt without a monetary cap (§ 4 odst. 3 then concerns cryptoassets only).
+  Other year keys retain the existing 40 M Kč proceeds-as-gain convention. Investment income is split equally
+  between married adults (contract convention). Use `czShortGains` for non-exempt short-held securities gains.
 * `rentalIncome`: § 9, 30 % flat expenses; split equally between married adults.
 * `pension`: statutory pension, exempt up to 36 × minimum wage (§ 4 odst. 1 písm. g)).
 * `charitable`, `pensionContributions` (retirement products, paid evenly by month), `czMortgageInterest`: § 15,
@@ -232,7 +233,12 @@ def person (h : Household) (i : Nat) : PersonOut :=
   let seRec := if isSro then 0 else seR
   let pensionTaxable := pos (a.pension - p.pensionExempt)
   let gains := shareOf h h.capitalGains i
-  let gainsTaxable := pos (gains - shareExemptCap)
+  -- Y2026: ZDP § 4 odst. 1 písm. u), odst. 3, version 2026-01-01:
+  -- "příjmů z úplatného převodu kryptoaktiva osvobozených podle odstavce 1 písm. zk)".
+  -- The aggregate cap in 2026 applies to cryptoassets. `capitalGains` represents
+  -- qualifying private long-held listed shares; it remains in ownIncome for spouse relief.
+  -- Official URL, SHA-256 and scope: global/owners/CZ/LAW.md, cycle 2.
+  let gainsTaxable := if h.year = 2026 then 0 else pos (gains - shareExemptCap)
   let rent := shareOf h h.rentalIncome i
   let rentBase := rent - rentExpenses rent
   let mine := h.deductionsBy = i
