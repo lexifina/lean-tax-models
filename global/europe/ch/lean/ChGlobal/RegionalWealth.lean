@@ -282,4 +282,27 @@ def beCharges26 (g : CanonGlobal) : List Charge :=
     (event := "31 December 2026") (level := .local)
     (statute := "BE StG 661.11 arts.65-67; City of Bern BFS351 definitive municipal Steueranlage 2026: 1.54; official Gemeindeanlagen table dated11June2026")]
 
+
+/-- OW StG GDB641.4 arts.2,55,56,67, version1January2026: simple wealth
+tax 0.2 per mille, full CHF1000 base. Official tax-office publication12January2026
+gives state3.15 plus0.10 earmarked units and Sarnen3.76 plus0.10 earmarked units.
+GDB740.2 art.8 governs the flood-protection supplement. Art.56 can replace the
+ordinary income/wealth taxes with a property minimum; require an explicit fact
+that this replacement does not apply. https://www.ow.ch/publikationen/8258 -/
+def owEnabled26 (g : CanonGlobal) : Bool :=
+  g.year == 2026 && g.entity != .company &&
+  strField g.raw "canton" == "OW" && strField g.raw "municipality" == "1407" &&
+  strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
+  boolField g.raw "chOrdinaryTaxNotReplacedConfirmed"
+
+def owCharges26 (g : CanonGlobal) : List Charge :=
+  let b := nominalBase g
+  let due := fun pct => divR .halfUp (pct * 200 * b) 10000000000
+  [charge .wealth "Vermögenssteuer OW (Staat)" b id (fun _ => due 32500)
+    (event := "31 December 2026") (level := .state)
+    (statute := "OW StG GDB641.4 arts.2,55,56,67 version2026; GDB740.2 art.8; state3.15+0.10 units, 2026 publication12January2026; ordinary-tax non-replacement confirmed"),
+   charge .wealth "Vermögenssteuer OW (Gemeinde)" b id (fun _ => due 38600)
+    (event := "31 December 2026") (level := .local)
+    (statute := "OW StG GDB641.4 arts.2,55,56,67; Sarnen BFS1407 municipal3.76+0.10 units, 2026 publication12January2026; church tax excluded")]
+
 end ChGlobal.RegionalWealth
