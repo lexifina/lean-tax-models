@@ -21,7 +21,109 @@ def vatX : Vat :=
     classOf := fun gd => match gd with
       | _ => .standard }
 
-def vat : Family := R4.vatFamily vatX "Value-Added Tax Act 89 of 1991 s. 7 (1) as amended by the Rates and Monetary Amounts and Amendment of Revenue Laws Act 21 of 2018 s. 9 (15 % from 1 April 2018); the 2025 budget increase did not take effect (Act 3 of 2026 s. 13, deemed from 1 May 2025)"
+def vatLegacy : Family := R4.vatFamily vatX "Value-Added Tax Act 89 of 1991 s. 7 (1) as amended by the Rates and Monetary Amounts and Amendment of Revenue Laws Act 21 of 2018 s. 9 (15 % from 1 April 2018); the 2025 budget increase did not take effect (Act 3 of 2026 s. 13, deemed from 1 May 2025)"
+
+/-- VATAct89/1991 ss2(f),7,12(a,b,c,g),13(2)(a),14(3),(5)(b), official
+https://www.gov.za/sites/default/files/gcis_document/201505/act-89-1991s.pdf
+Act21/2018s9 supplies15percent; Act3/2026s13 retrospectively cancels proposed
+2025increase. SARS VAT404Issue15 corroborates continuing qualified exemptions
+and private imports. No consolidated2025 text claim. Registration thresholds,
+credits, childcare, food schedules and small service imports require further law.
+Imported amount is the foreign consideration, not a VAT-inclusive domestic price. -/
+def zaDate (date : String) : Bool :=
+  match date.splitOn "-" with
+  | [ys, ms, ds] =>
+    let month := ms.toNat?.getD 0
+    let day := ds.toNat?.getD 0
+    let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
+    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    && day >= 1 && day <= (days[month-1]?).getD 0
+  | _ => false
+
+def zaLineDate (line : Lean.Json) (g : CanonGlobal) : String :=
+  let date := strField line "date"
+  if date == "" then strField g.raw "date" else date
+
+def zaRate (good : Good) (sub : String) : Option Int :=
+  match good, sub with
+  | .other, "zaOrdinaryDomestic" => some 1500
+  | .rent, "zaResidentialDwellingLease" => some 0
+  | .transport, "zaDomesticRoadRailFare" => some 0
+  | .financial, "zaCreditInterestOnly" => some 0
+  | .other, "zaDonatedGoodsAssociation" => some 0
+  | .other, "zaManufacturedDonatedMaterialsAtLeast80" => some 0
+  | .other, "zaManufacturedDonatedMaterialsUnder80" => some 1500
+  | _, _ => none
+
+def zaDomesticDue (good : Good) (line : Lean.Json) (value : Int) (inclusive : Bool) : Option Int := do
+  let bp ← zaRate good (strField line "sub")
+  some (divR .down (value*bp) (if inclusive then BP+bp else BP))
+
+def zaBasketLine (good : Good) (line : Lean.Json) (value : Int) (date : String) : Option Int :=
+  if !zaDate date || value < 0 then none else
+  let sub := strField line "sub"
+  if !boolField line "imported" false then zaDomesticDue good line value true else
+  if sub == "zaImportedPrivateServices" && (good == .other || good == .books)
+    && boolField line "foreignSupplierNotRegistered" false then
+    let market := intField line "openMarketValue" (-1)
+    if market < 0 || max value market <= 100 then none else
+    some (divR .down ((max value market)*1500) BP)
+  else if sub == "zaRegulatedForeignUniversity" && good == .education
+    && boolField line "foreignSupplierNotRegistered" false then some 0
+  else if sub == "zaGoodsImportOutsideSACU" && good == .other
+    && boolField line "vatImportNoExemption" false then
+    let customs := intField line "customsValue" (-1)
+    let duty := intField line "customsDuty" (-1)
+    if customs < 0 || duty < 0 then none else
+    some (divR .down ((customs*110+duty*100)*15) 10000)
+  else none
+
+def zaBasketActive (g : CanonGlobal) : Bool :=
+  (arrField g.raw "consumption").any (fun line => (strField line "sub").startsWith "za")
+
+def zaBasketAmounts (g : CanonGlobal) : List (Option Int) :=
+  let raw := arrField g.raw "consumption"
+  g.consumption.zipIdx.map fun (s,i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    zaBasketLine s.good line s.amount (zaLineDate line g)
+
+def zaBasketReady (g : CanonGlobal) : Bool :=
+  g.year == 2025 && zaDate (strField g.raw "date") && (zaBasketAmounts g).all (·.isSome)
+
+def zaBusinessActive (g : CanonGlobal) : Bool :=
+  strField (g.raw.getObjValD "company") "vatRegime" == "zaRegistered2025"
+
+def zaBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
+  let raw := arrField (g.raw.getObjValD "company") "sales"
+  g.company.sales.zipIdx.map fun (s,i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    if s.net < 0 || s.exported || !zaDate (zaLineDate line g) then none else
+    zaDomesticDue s.good line s.net false
+
+def zaBusinessReady (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  g.year == 2025 && zaDate (strField g.raw "date") && boolField co "vatDomesticResident" false
+  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && (zaBusinessAmounts g).all (·.isSome)
+
+def zaStatute : String := "VATAct89/1991ss2f/7/12a-b-c-g/13(2a)/14(3,5b);Act21/2018s9;Act3/2026s13retroactive2025;qualifiedSARS404Issue15corroboration https://www.gov.za/sites/default/files/gcis_document/201505/act-89-1991s.pdf"
+
+def vat : Family :=
+  { name := vatLegacy.name, covers := [.vat], run := fun es g rs =>
+    let old := vatLegacy.run es g rs
+    (if zaBasketActive g then
+      if !zaBasketReady g || g.consumption.isEmpty then [] else
+      [charge .vat vatX.name (isum (g.consumption.map (·.amount))) id
+        (fun _ => isum ((zaBasketAmounts g).map (·.getD 0)))
+        (event := "basket") (bearer := .consumer) (statute := zaStatute)]
+    else old.filter (fun c => c.event != "supplies")) ++
+    (if zaBusinessActive g && g.entity == .company then
+      if !zaBusinessReady g || g.company.sales.isEmpty then [] else
+      [charge .vat vatX.name (isum (g.company.sales.map (·.net))) id
+        (fun _ => isum ((zaBusinessAmounts g).map (·.getD 0)))
+        (event := "supplies") (bearer := .consumer) (statute := zaStatute)]
+    else old.filter (fun c => c.event == "supplies")) }
+
 
 -- the standard rate as printed: 15 % inside a tax-inclusive 11500
 #guard vatX.embedded { good := .other, amount := 11500 } == 1500
@@ -100,7 +202,9 @@ def excT (s : String) : CanonGlobal :=
 #guard (R4.exciseCharges [{ good := .cigarettes, name := "Excise duty cigarettes", perUnitNum := 1140, perUnitDen := 1000, vatBp := 1500, statute := "Sch. 1 Part 2A 104.30.07 (2402.20.90) (Act 3 of 2026 Sch. II (deemed in operation from 12 March 2025)): R11.40 per 10 cigarettes" }] [{ good := .cigarettes, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [1]
 
 def consumptionNotes (g : CanonGlobal) : List String :=
+  (if (zaBasketActive g && !zaBasketReady g) || (zaBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !zaBusinessReady g) then
+    ["5111 incomplete: qualified2025VATfacts/dates required; ordinaryprivateimports need foreignnonregisteredsupplier and marketvalue; smallserviceimports<=100/currentamendment,inputcredits,registrationstatus,childcare and foodlists unresolved"] else []) ++
   if g.consumption.isEmpty then [] else
-  ["VAT Act s. 11 zero-rating (basic foodstuffs, Schedule 2 Part B) and s. 12 exemptions (financial services, residential rent, passenger transport, education) are not applied: the consolidated VAT Act was not read", "fuel levy (Part 5A), ad valorem duties (Part 2B) and the health promotion levy on sugary beverages are not modelled", "2024/2025 rates (Act 45 of 2024) to 11 March 2025 and 2025/2026 rates (Act 3 of 2026) from 12 March 2025, by the line's date"]
+  (if zaBasketActive g && zaBasketReady g then [] else ["VAT Act s. 11 zero-rating (basic foodstuffs, Schedule 2 Part B) and s. 12 exemptions (financial services, residential rent, passenger transport, education) are not applied: the consolidated VAT Act was not read"]) ++ ["fuel levy (Part 5A), ad valorem duties (Part 2B) and the health promotion levy on sugary beverages are not modelled", "2024/2025 rates (Act 45 of 2024) to 11 March 2025 and 2025/2026 rates (Act 3 of 2026) from 12 March 2025, by the line's date"]
 
 end ZaGlobal
