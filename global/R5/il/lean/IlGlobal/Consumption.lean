@@ -28,13 +28,63 @@ def vat : Vat :=
       | .rent | .financial => .exempt
       | _ => .standard }
 
-def consumption : Family :=
+def consumptionLegacy : Family :=
   { name := "5111 מס ערך מוסף", covers := [.vat],
     run := fun _ g _ =>
       (if g.consumption.isEmpty then [] else
         [vat.basketCharge g.consumption "VAT Law s. 2 and the 2005 rate order (18 %); s. 31(1); s. 4"])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then
             [vat.businessCharge g.company "VAT Law s. 1 (exempt dealer, 120,000 ₪ for 2025), s. 2"] else []) }
+
+def ilDate (date : String) : Bool :=
+  match date.splitOn "-" with
+  | [ys, ms, ds] =>
+    let month := ms.toNat?.getD 0
+    let day := ds.toNat?.getD 0
+    let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
+    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    && day >= 1 && day <= (days[month-1]?).getD 0
+  | _ => false
+
+def ilLineDate (line : Lean.Json) (g : CanonGlobal) : String :=
+  let date := strField line "date"
+  if date == "" then strField g.raw "date" else date
+
+/-- VATLaw5736-1975s2 and adopted2024rateorder ss1-2:18percent from1Jan2025.
+Official original law https://fs.knesset.gov.il/8/law/8_lsr_208901.pdf ;
+exact order text in https://fs.knesset.gov.il/25/Committees/25_ptv_4206757.doc ;
+full Knesset approval11March2024 vote3 in
+https://fs.knesset.gov.il/25/Plenum/25_tor_4211059.doc .
+Registered non-exempt dealer liability is established at the eventdate;
+turnover alone cannot cancel that status. Threshold eligibility, exemptions,
+inputcredits, exports and nonresident rules are not inferred here. -/
+def ilDealerActive (g : CanonGlobal) : Bool :=
+  (strField (g.raw.getObjValD "company") "vatRegime").startsWith "il"
+
+def ilDealerReady (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  let raw := arrField co "sales"
+  g.year == 2025 && ilDate (strField g.raw "date")
+  && strField co "vatRegime" == "ilRegistered2025"
+  && boolField co "vatDomesticResident" false && boolField co "vatLiabilityEstablished" false
+  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && g.company.sales.zipIdx.all (fun (s,i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    s.net >= 0 && !s.exported && ilDate (ilLineDate line g)
+    && strField line "sub" == "ilOrdinaryDomestic"
+    && [Good.other, .clothing, .books].contains s.good)
+
+def consumption : Family :=
+  { name := consumptionLegacy.name, covers := [.vat], run := fun es g rs =>
+    let old := consumptionLegacy.run es g rs
+    if g.entity != .company || !ilDealerActive g then old else
+    old.filter (fun c => c.event != "supplies") ++
+    (if !ilDealerReady g || g.company.sales.isEmpty then [] else
+      [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
+        (fun _ => isum (g.company.sales.map (fun s => divR .down (s.net*1800) BP)))
+        (event := "supplies") (bearer := .consumer)
+        (statute := "VATLaw5736-1975s2;rateorder2005s1as2024amendments1-2,18percentfrom1Jan2025;explicitregisterednonexemptdealer https://fs.knesset.gov.il/25/Committees/25_ptv_4206757.doc ;fullKnessetapproval https://fs.knesset.gov.il/25/Plenum/25_tor_4211059.doc")]) }
+
 
 /-! ## 5121 purchase tax / בלו on petrol and diesel (2025 fix, il 6)
 
@@ -66,6 +116,8 @@ def fuelUnsupported (g : CanonGlobal) : List String :=
 #guard (fuelRules25.filter (·.appliesTo 2025 { good := .diesel, amount := 0, quantity := 1000000 } { date := "2025-09-01" })).map (·.dutyOn { good := .diesel, amount := 0, quantity := 1000000 } { date := "2025-09-01" }) == [3450]
 
 def consumptionUnsupported (g : CanonGlobal) : List String :=
+  (if g.entity == .company && ilDealerActive g && !g.company.sales.isEmpty && !ilDealerReady g then
+    ["5111 incomplete: explicit resident registered non-exempt2025dealer liability and dated ordinary domestic goods required; inputcredits/exports/exemptions/threshold eligibility unresolved"] else []) ++
   (if g.consumption.any (·.good == .food) then ["VAT: zero rate on unprocessed fruit and vegetables (s. 30(a)(13)) not applied to food"] else [])
   ++ (if g.consumption.any (fun s => s.good == .education || s.good == .health) then ["education and health from non-profit bodies bear no VAT (s. 4); taxed at 18 % here"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther || s.good == .beer || s.good == .wine || s.good == .spirits) then
