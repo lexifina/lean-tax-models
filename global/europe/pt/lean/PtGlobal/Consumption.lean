@@ -34,6 +34,8 @@ def vatStatute : String := "CIVA art. 18.º n.º 1 a) 6 % (lista I), b) 13 % (li
 
 /-- CIVA53(1),(3),54,58(2),(4); DL35/2025art10:valid domestic exemption,prior15000/current18750 inclusive,no input deduction;fromJuly2025.
 https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/civa_rep/Pages/artigo-53-o-do-civa.aspx
+2026 continuation: AT consolidated CIVA arts. 53, 54, 58, read 2026-11-26,
+latest wording DL35/2025; source URLs, dates, quotes and hashes in owners/PT/FIXES.md.
 Caller supplies already established effective status throughout represented ordinary domestic
 supplies, including registration/election and exclusion conditions. Prior/current turnover
 are statutory aggregates. Crossings, new businesses, special supplies and adjustments unpriced. -/
@@ -41,8 +43,8 @@ def smallActive (g : CanonGlobal) : Bool :=
   g.entity == .company && boolField (g.raw.getObjValD "company") "vatSmallEnterprise" false
 def smallPrior (g : CanonGlobal) : Int := intField (g.raw.getObjValD "company") "vatPreviousYearTurnover" (-1)
 def smallReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && dateYear? ((g.str? "date").getD "") == some 2025
-  && (dayOfYear? 2025 ((g.str? "date").getD "")).isSome
+  (g.year == 2025 || g.year == 2026) && dateYear? ((g.str? "date").getD "") == some g.year
+  && (dayOfYear? g.year ((g.str? "date").getD "")).isSome
   && dateKey ((g.str? "date").getD "") >= 20250701
   && smallPrior g >= 0 && smallPrior g <= 15000
   && g.company.turnover >= 0 && g.company.turnover <= 18750
@@ -80,7 +82,7 @@ def notes : List String := ["PT 5111: Portal das Finanças current text (contine
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if smallActive g && !smallReady g then
-    ["5111 incomplete: valid domestic2025 exemption needs prior turnover<=15000, current<=18750, consistent effective status and ordinary supplies; crossings, new businesses, adjustments and missing required date unpriced"] else []) ++
+    ["5111 incomplete: valid domestic 2025/2026 exemption needs prior turnover<=15000, current<=18750, consistent effective status and ordinary supplies; crossings, new businesses, adjustments and missing required date unpriced"] else []) ++
   (if g.entity == .company && !smallActive g then ["small-business exemption (art. 53.º) not read: no threshold applied"] else [])
   ++ (if !g.consumption.isEmpty then ["continental rates (Açores and Madeira lower) ; lists I and II by category"] else [])
   ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Código dos Impostos Especiais de Consumo (DL 73/2010)) not modelled"] else [])
