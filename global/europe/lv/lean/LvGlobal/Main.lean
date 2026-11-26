@@ -1,3 +1,4 @@
+import LvGlobal.HistoricalEmployer
 import LvGlobal.Model
 import LvGlobal.CxxConcepts
 import LvGlobal.Y2026.Model
@@ -8,4 +9,4 @@ import LvGlobal.MF
 /-- `lvglobal`: without `--global` exactly the 1.x exe; with `--global` kernel 2.0. -/
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain LvGlobal.model args
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (LvGlobal.HouseholdConcepts.dated (LvGlobal.CxxConcepts.wrap LvGlobal.MF.dated)) args
+  TaxKernel.Global.datedMain legacyMain (LvGlobal.HistoricalEmployer.dated (LvGlobal.HouseholdConcepts.dated (LvGlobal.CxxConcepts.wrap LvGlobal.MF.dated))) args
