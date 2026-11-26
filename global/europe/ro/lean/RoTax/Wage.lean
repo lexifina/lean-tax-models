@@ -22,18 +22,20 @@ structure MonthLaw where
   untaxedCeiling : Int
   /-- art. 77 before OG nr. 16/2022 (2022): fixed-lei deduction table, no young or school deduction -/
   pre2023 : Bool := false
+  /-- Code66exact-half income rounding, verified for2025and2026. -/
+  incomeHalfDown : Bool := false
   deriving Repr
 
 /-- 2025, every month (HG nr. 1.506/2024; OUG nr. 156/2024 art. LXVI alin. (6) "ianuarie-decembrie 2025"). -/
 def law2025 (_month : Nat) : MonthLaw :=
-  { mw := minWage2025, untaxed := untaxed2025, untaxedCeiling := untaxedCeiling2025 }
+  { mw := minWage2025, untaxed := untaxed2025, untaxedCeiling := untaxedCeiling2025, incomeHalfDown := true }
 
 /-- HG146/2026 art.1: "Începând cu data de 1 iulie 2026 ... 4.325 lei lunar".
 OUG89/2025 art.III(1),(1)(b): "200 lei/lună", "4.600 lei inclusiv", July-December2026.
 Official ANAF HG_146_2026.pdf SHA2563dce4be85c2330ff6c79049014c538081c2e55de647125072e8b6937cc8f2488;
 OUG_89_2025.pdf SHA256135051fde8008bcddc8982586827fbfaddc49a57c1fa50b25d8dc4521e7ba728.
 Full source URLs, versions and employment conditions-/
-def lawJul2026 : MonthLaw := { mw := 4325, untaxed := 200, untaxedCeiling := 4600 }
+def lawJul2026 : MonthLaw := { mw := 4325, untaxed := 200, untaxedCeiling := 4600, incomeHalfDown := true }
 
 /-- HG1506/2024 art.1: "4.050 lei lunar" until June2026; OUG89/2025 III(1),(1)(b):
 "300 lei/lună", "4.300 lei inclusiv" for "1 ianuarie - 30 iunie 2026".
@@ -74,6 +76,13 @@ structure WageOut where
 def untaxedSum (L : MonthLaw) (w : WageIn) : Int :=
   if 0 < w.gross ∧ w.baseWage = L.mw ∧ w.gross ≤ L.untaxedCeiling then min L.untaxed w.gross else 0
 
+/- Code66, official2025-11-25and2026-11-22versions:
+"neglijarea fracțiunilor de până la 50 de bani inclusiv".
+URL,hashes,conditionsandnormativepoint4:global/owners/RO/PAYROLL_ROUNDING_REVIEW.md.
+This income-amount method does not change social-contribution rounding. -/
+def wageIncomePct (L : MonthLaw) (p x : Int) : Int :=
+  if L.incomeHalfDown then (p * x + BP / 2 - 1) / BP else pctOf p x
+
 /-- One month of wages at the main job. -/
 def wageMonth (L : MonthLaw) (w : WageIn) : WageOut :=
   let s := untaxedSum L w
@@ -82,13 +91,13 @@ def wageMonth (L : MonthLaw) (w : WageIn) : WageOut :=
   let cass := pctOf cassRate b               -- art. 156, art. 168 alin. (5)
   let net := b - cas - cass
   let inBand := decide (w.gross ≤ L.mw + dedBand)   -- art. 77 alin. (3)
-  let dB := if inBand then pctOf (basePct L w.gross w.deps) L.mw else 0
-  let dY := if inBand && w.young then pctOf youngPct L.mw else 0
+  let dB := if inBand then wageIncomePct L (basePct L w.gross w.deps) L.mw else 0
+  let dY := if inBand && w.young then wageIncomePct L youngPct L.mw else 0
   let dS := schoolChildDed * w.schoolKids
   let ded := min (pos net) (dB + dY + dS)    -- art. 77 alin. (2): "în limita venitului impozabil lunar"
   let base := pos (net - ded)
   { untaxed := s, cas, cass, dedBase := dB, dedYoung := dY, dedSchool := dS, ded, base,
-    tax := pctOf taxRate base }
+    tax := wageIncomePct L taxRate base }
 
 /-- One month of wages under the 2022 law (art. 77 alin. (2) in the OUG nr. 79/2017 wording; no non-taxable sum). -/
 def wageMonth2022 (L : MonthLaw) (w : WageIn) : WageOut :=
@@ -149,15 +158,15 @@ def wageYear (lawOf : Nat → MonthLaw) (annual : Int) (baseOf : Int → Int) (d
 /-! ## Pensions, month by month (art. 100, 101; art. 157^6 from August 2025) -/
 
 /-- One month of a pension `p` in month `m` (1..12) of 2025: (CASS, tax). -/
-def pensionMonth (m : Nat) (p : Int) (first : Nat := pensionCassFirstMonth) : Int × Int :=
+def pensionMonth (m : Nat) (p : Int) (first : Nat := pensionCassFirstMonth) (year : Nat := 2025) : Int × Int :=
   let over := pos (p - pensionAllow)
   let cass := if first ≤ m then pctOf cassRate over else 0
-  (cass, pctOf taxRate (pos (over - cass)))
+  (cass, pctIncomeYear year taxRate (pos (over - cass)))
 
-def pensionYear (annual : Int) (first : Nat := pensionCassFirstMonth) : Int × Int :=
+def pensionYear (annual : Int) (first : Nat := pensionCassFirstMonth) (year : Nat := 2025) : Int × Int :=
   if annual ≤ 0 then (0, 0) else
   ((months annual).zip (List.range 12)).foldl (fun (c, t) (p, i) =>
-    let (c', t') := pensionMonth (i + 1) p first
+    let (c', t') := pensionMonth (i + 1) p first year
     (c + c', t + t')) (0, 0)
 
 end RoTax

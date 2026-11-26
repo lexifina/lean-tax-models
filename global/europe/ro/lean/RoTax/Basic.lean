@@ -91,24 +91,24 @@ def pfaCasBase (mw se : Int) : Int :=
 
 /-- Investment income and rents of one person: (tax, rent tax, CASS income, CASS). -/
 def investment (o : Opts) (p : Person) : Int × Int × Int × Int :=
-  let tI := pctOf interestRate (pos p.interest)
-  let tD := pctOf o.divRate (pos p.dividends)
-  let tG := pctOf o.gainRate (pos p.gains)
+  let tI := pctIncomeYear o.year interestRate (pos p.interest)
+  let tD := pctIncomeYear o.year o.divRate (pos p.dividends)
+  let tG := pctIncomeYear o.year o.gainRate (pos p.gains)
   let rentNet := pos p.rent - pctOf rentForfeit (pos p.rent)
-  let tR := pctOf taxRate rentNet
+  let tR := pctIncomeYear o.year taxRate rentNet
   -- art. 170 alin. (4) lit. c), d): interest and dividends "diminuate cu impozitul reținut"
   let inc := (pos p.interest - tI) + (pos p.dividends - tD) + pos p.gains + rentNet
   (tI + tD + tG, tR, inc, pctOf cassRate (invCassBase o.mw inc))
 
 /-- Independent activities in sistem real, net income `se`: (CAS, CASS, tax). `exemptTopUp`: art. 174 alin. (7). -/
-def pfa (mw se : Int) (exemptTopUp : Bool) (cap : Int := cassPfaCap) : Int × Int × Int :=
+def pfa (mw se : Int) (exemptTopUp : Bool) (cap : Int := cassPfaCap) (year : Nat := 2025) : Int × Int × Int :=
   if se ≤ 0 then (0, 0, 0) else
   let cas := pctOf casRate (pfaCasBase mw se)
   let cassOwn := pctOf cassRate (min se (cap * mw))
   let topUp := if exemptTopUp then 0 else pos (pctOf cassRate (cassPfaFloor * mw) - cassOwn)
   -- art. 118 alin. (2) lit. b) and (2^4): CAS and CASS (not the top-up) deducted, at most the net income
   let taxable := pos (se - min se (cas + cassOwn))
-  (cas, cassOwn + topUp, pctOf taxRate taxable)
+  (cas, cassOwn + topUp, pctIncomeYear year taxRate taxable)
 
 /-- Everything for one person; `deps`, `young`, `school` feed the wage deduction. -/
 def personCalc (o : Opts) (p : Person) (deps school : Nat)
@@ -122,11 +122,11 @@ def personCalc (o : Opts) (p : Person) (deps school : Nat)
   -- Fiscal Code 157^6: "3.000 lei, pentru fiecare drept de pensie"; 100(1) deducts CASS.
   -- Official held 2026 text and SHA256: Params.cassPfaCapForYear; ordinary monthly pension.
   let (pc, pt) := pensionYear p.pension
-    (if o.year == 2026 then 1 else if o.es || o.em then 13 else pensionCassFirstMonth)
+    (if o.year == 2026 then 1 else if o.es || o.em then 13 else pensionCassFirstMonth) o.year
   let (it, rt, ci, cc) := investment o p
   let exempt := decide (cassPfaFloor * o.mw ≤ p.wages) || decide (cassPfaFloor * o.mw ≤ invCassBase o.mw ci)
     || decide (0 < p.pension)
-  let (fc, fs, ft) := pfa o.mw p.se exempt (cassPfaCapForYear o.year)
+  let (fc, fs, ft) := pfa o.mw p.se exempt (cassPfaCapForYear o.year) o.year
   { wage := w, pensionCass := pc, pensionTax := pt, invTax := it, rentTax := rt, invCassIncome := ci,
     invCass := cc, pfaCas := fc, pfaCass := fs, pfaTax := ft }
 

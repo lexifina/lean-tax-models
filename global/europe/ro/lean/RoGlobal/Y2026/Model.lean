@@ -14,6 +14,7 @@ from the recovered single-file template.
 Monthly wage correction: (same recovered generator).
 Personal immovable sales: via generate_immovable_year.py.
 Immovable succession: (same recovered generator).
+Both-year succession:; normative edition throughHG602/2025 verified.
 
 | 2025 family | 2026 |
 |---|---|
@@ -22,7 +23,7 @@ Immovable succession: (same recovered generator).
 | CIT | unchanged | |
 | 1100 securities gains | annual assessment 16 %, Code art. 123 (1^2), Law 239/2025 XII(16), XIII(2)(b); intermediary regime not selected by disposal inputs | .replace |
 | 1100 personal immovable sales | same ordinary-sale rates/base, both official year versions read | .same |
-| 1100 immovable succession | limited2026liability;Code111(3),Law170/2026III temporaryextension;2025basecontextunread | .replace |
+| 1100 immovable succession | ordinary liability both years;Code111(3),norm33(3),Code66;Law170/2026III temporaryextension only2026 | .replace |
 | 4100 residential buildings | rate range unchanged; taxable value (input) table replaced | .same |
 | high-value residential buildings/cars | read: 0.9% above statutory thresholds from1Jan2026 | Y2026/Property.lean |
 | others | status by family | |
@@ -57,15 +58,15 @@ def familyYear (n : String) : FamilyYear :=
   | _ => .unknown
 
 set_option linter.unusedVariables false in
-/-- 2026 annual securities assumptions and unchanged building-input limitations. -/
+/-- 2026 annual securities and ordinary residential-property input limitations. -/
+
 def capProp26 (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity != .company && g.disposals.any (fun d => d.kind.isShares || d.kind == .bonds) then ["1100 2026: the ordinary annual-assessment regime applies at 16% to the supplied positive net securities gain (Codul fiscal art. 96, 119, 123 (1^2); Law 239/2025 XII(16), XIII(2)(b)). Assumptions: ordinary taxable disposals outside art. 96^1 intermediaries, no art. 93 exemption, no prior losses or foreign-country adjustments. These facts are not represented by disposal inputs. The separate art. 97 (8^1) intermediary regime is not computed by this family."] else [])
   ++ RoGlobal.Capital.immovableNotes g
   ++ RoGlobal.Capital.successionNotes g
   ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate)) then ["1100 gains on other assets (business, vehicles, other) not modelled"] else [])
   ++ RoGlobal.Property.hvNotes g
-  ++ RoGlobal.Property.lfw4100P0.unknown g
-  ++ (if g.assets.any (fun a => (a.kind == .home || a.kind == .realEstate) && a.assessed < 0) then ["4100 2026: the market value stands for the art. 457 taxable value (no `assessed` value given; the art. 457 (2) table of Legea 239/2025 is not applied)"] else [])
+  ++ RoGlobal.Property.residentialNotes g
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=

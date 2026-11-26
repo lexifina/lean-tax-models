@@ -23,7 +23,8 @@ Law 239/2025 XII(16), XIII(2)(b): "începând cu veniturile aferente anului 2026
 Official held versions 2025-11-25 / 2026-11-22: legislatie.just.ro/Public/DetaliiDocument/171282.
 Hashes, operative text and annual-regime conditions-/
 def p6cgSecTax (b : Int) (year : Nat := 2025) : Int :=
-  (Schedule.flat (if year == 2026 then 1600 else 1000)).tax {} b
+  if year == 2025 || year == 2026 then RoTax.pctIncomeYear year (if year == 2026 then 1600 else 1000) b
+  else (Schedule.flat 1000).tax {} b
 /-- Fiscal Code art. 58, both 2025 and 2026: "persoanele fizice rezidente"
 (and the listed nonresident natural persons) are the taxpayers under Title IV.
 Companies are outside this personal-income family; their supplied profit is handled
@@ -41,7 +42,7 @@ def p6cgCharges (g : CanonGlobal) (year : Nat := 2025) : List Charge :=
 (4^1)(a) "valoarea minimă stabilită prin studiul de piață".
 Full operative quotes, URL, SHA256, years and conditions
 This ordinary personal ownership-sale route requires the notarial minimum as a case fact;
-it introduces no annual valuation figure, inferred minimum or rounding rule. -/
+it introduces no annual valuation figure or inferred minimum. Rounding: art.66 below. -/
 def immovableNat? (j : Lean.Json) (k : String) : Option Int :=
   match j.getObjVal? k with
   | .ok (.num n) => if n.exponent == 0 && decide (numToInt n ≥ 0) then some (numToInt n) else none
@@ -52,6 +53,12 @@ def immovableInput (g : CanonGlobal) (i : Nat) : Lean.Json :=
 
 /-- A stated exact duration of36months is the three-year boundary; calendar-day derivation is outside this route. -/
 def immovableRate (months : Int) : Int := if months ≤ 36 then 3 else 1
+
+/- Code66, both2025/2026: "neglijarea fracțiunilor de până la 50 de bani inclusiv";
+"majorarea la leu a fracțiunilor ce depășesc 50 de bani".
+Official version dates, URL, hashes and scope: global/owners/RO/ROUNDING_REVIEW.md.
+The numerator is nonnegative tax in bani, and rounding occurs once per stated transfer. -/
+def immovableRoundedTax (numerator : Int) : Int := (numerator + 49) / 100
 
 def immovableAmount (j : Lean.Json) : Except String (Int × Int) :=
   let country := (strField j "country").toUpper
@@ -66,8 +73,7 @@ def immovableAmount (j : Lean.Json) : Except String (Int × Int) :=
     | some proceeds, some months, some minimum =>
       let base := max proceeds minimum
       let numerator := base * immovableRate months
-      if numerator % 100 != 0 then .error "whole-RON rounding rule unread: fractional result not priced"
-      else .ok (base, numerator / 100)
+      .ok (base, immovableRoundedTax numerator)
     | _, _, _ => .error "proceeds, exact heldMonths and applicable roMinimumValue must be stated nonnegative integers"
 
 def immovableCharges (g : CanonGlobal) : List Charge :=
@@ -78,11 +84,11 @@ def immovableCharges (g : CanonGlobal) : List Charge :=
     | .error _ => none
     | .ok (base, due) => some (charge .pit "Impozit pe transferul proprietăților imobiliare" base id (fun _ => due)
         (event := s!"disposal {i + 1}, {g.year}")
-        (statute := "Codul fiscal art.111(1)(a)/(b),(4),(4^1)(a): personal ownership sale;3%through three years,1%over;higher of declared value and supplied notarial minimum;both2025/2026"))
+        (statute := "Codul fiscal art.111(1)(a)/(b),(4),(4^1)(a): personal ownership sale;3%through three years,1%over;higher of declared value and supplied notarial minimum;both2025/2026;art.66 rounds fractions through50bani down and larger fractions up"))
 
 def immovableNotes (g : CanonGlobal) : List String :=
   if g.entity == .company || !g.disposals.any (·.kind.isRealEstate) then [] else
-  ["1100 immovable sales: ordinary personal ownership in Romania assumed unless foreign/business/special facts are stated. heldMonths supplies the exact legal duration in months; acquisition-date/day-boundary determination is not modelled. roMinimumValue must be the applicable official-study value for the same transferred ownership/share and year. Exemptions, partial rights, court/enforcement bases, gifts/inheritances, suspensive conditions, collection, apportionment and rounding are not inferred; split distinct interests/durations into separate records."]
+  ["1100 immovable sales: ordinary personal ownership in Romania assumed unless foreign/business/special facts are stated. heldMonths supplies the exact legal duration in months; acquisition-date/day-boundary determination is not modelled. roMinimumValue must be the applicable official-study value for the same transferred ownership/share and year. Exemptions, partial rights, court/enforcement bases, gifts/inheritances, suspensive conditions, collection and apportionment are not inferred; tax is rounded under art.66; split distinct interests/durations into separate records."]
   ++ g.disposals.zipIdx.filterMap (fun (d, i) =>
     if !d.kind.isRealEstate then none else
     match immovableAmount (immovableInput g i) with
@@ -93,9 +99,9 @@ def immovableNotes (g : CanonGlobal) : List String :=
 /- Codul fiscal111(3): "finalizată în termen de 2 ani"; otherwise "un impozit de 1%".
 Law170/2026III: "până la data de 30 septembrie 2026 inclusiv" when the two-year deadline
 "se împlinește în perioada 14 iulie-30 septembrie 2026".
-Current2026norm33(3)(g): "numai activul net imobiliar declarat de succesibili".
-Sources, exact quotations, hashes,2025unreadbasecontext and allconditions:
-global/owners/RO/SUCCESSION_REVIEW.md. No taxable base is derived from gross transfer.value. -/
+Norm33(3)(g), ANAFedition throughHG602/2025: "numai activul net imobiliar declarat de succesibili".
+Sources, exact quotations, hashes and conditions, both years:
+global/owners/RO/SUCCESSION_2025_REVIEW.md andSUCCESSION_REVIEW.md. No taxable base is derived from gross transfer.value. -/
 def successionCandidate (j : Lean.Json) : Bool :=
   strField j "kind" == "inheritance" && (AssetKind.ofString (strField j "assetKind")).isRealEstate
 
@@ -107,7 +113,7 @@ def successionDate? (j : Lean.Json) (k : String) : Option Nat :=
 def successionAmount (g : CanonGlobal) (j : Lean.Json) : Except String (Int × Int) :=
   let country := (strField j "country").toUpper
   let right := strField j "roRight"
-  if g.year != 2026 then .error "2025 valuation/procedure version not read; inheritance liability not computed"
+  if g.year != 2025 && g.year != 2026 then .error "inheritance rule year not supported"
   else if (country != "" && country != "RO") || boolField j "foreign" then .error "foreign immovable estate: domestic rule not applied"
   else if boolField j "roBusinessProperty" then .error "business property: ordinary personal estate rule not applied"
   else if boolField j "roSpecialTransfer" then .error "special succession, partition or supplemental certificate not modelled"
@@ -116,12 +122,11 @@ def successionAmount (g : CanonGlobal) (j : Lean.Json) : Except String (Int × I
     match successionDate? j "roSuccessionFinalised", successionDate? j "roSuccessionDeadline" with
     | some finalised, some deadline =>
       if finalised / 10000 != g.year then .error "finalisation date outside the model year"
-      else if finalised ≤ deadline || (deadline ≥ 20260714 && deadline ≤ 20260930 && finalised ≤ 20260930) then .ok (0, 0)
+      else if finalised ≤ deadline || (g.year == 2026 && deadline ≥ 20260714 && deadline ≤ 20260930 && finalised ≤ 20260930) then .ok (0, 0)
       else
         match immovableNat? j "roTaxableImmovableEstate" with
         | none => .error "statutory net immovable-estate base must be supplied as roTaxableImmovableEstate"
-        | some base => if base % 100 != 0 then .error "whole-RON rounding rule unread: fractional inheritance result not priced"
-          else .ok (base, base / 100)
+        | some base => .ok (base, immovableRoundedTax base)
     | _, _ => .error "valid roSuccessionFinalised and independently established roSuccessionDeadline dates required"
 
 def successionCharges (g : CanonGlobal) : List Charge :=
@@ -132,11 +137,11 @@ def successionCharges (g : CanonGlobal) : List Charge :=
     | .error _ => none
     | .ok (base, due) => some (charge .pit "Impozit pe transferul proprietăților imobiliare prin moștenire" base id (fun _ => due)
         (event := s!"inheritance {i + 1}, {g.year}")
-        (statute := "Codul fiscal111(3),(4),(4^1);norm33(3):2026ordinary immovable succession, supplied statutory net base,1%after two-year deadline;Law170/2026III temporary extension through30September for deadlines14July-30September"))
+        (statute := if g.year == 2025 then "Codul fiscal111(3),(4),(4^1);norm33(3),edition throughHG602/2025:2025ordinary immovable succession,supplied statutory net base,1%after two-year deadline;art.66 rounds fractions through50bani down and larger fractions up" else "Codul fiscal111(3),(4),(4^1);norm33(3):2026ordinary immovable succession, supplied statutory net base,1%after two-year deadline;Law170/2026III temporary extension through30September for deadlines14July-30September;art.66 rounds fractions through50bani down and larger fractions up"))
 
 def successionNotes (g : CanonGlobal) : List String :=
   if g.entity == .company || !(arrField g.raw "transfers").toList.any successionCandidate then [] else
-  ["1100 immovable succession: ordinary individual inheritance of Romanian ownership assumed unless foreign/special/right facts are stated. roSuccessionDeadline is the independently established legal two-year deadline; roSuccessionFinalised is legal completion. roTaxableImmovableEstate supplies the correctly valued net immovable base for the relevant interest, including statutory valuations and estate-debt allocation. Calendar derivation, estate valuation, mixed-estate allocation, multiple heirs, vacant succession/partition, supplements, partial rights, court-specific bases, collection and rounding are not inferred.2025 valuation/procedure context remains unread."]
+  ["1100 immovable succession: ordinary individual inheritance of Romanian ownership assumed unless foreign/special/right facts are stated. roSuccessionDeadline is the independently established legal two-year deadline; roSuccessionFinalised is legal completion. roTaxableImmovableEstate supplies the correctly valued net immovable base for the relevant interest, including statutory valuations and estate-debt allocation. Calendar derivation, estate valuation, mixed-estate allocation, multiple heirs, vacant succession/partition, supplements, partial rights, court-specific bases, collection are not inferred. Tax is rounded under art.66. The two-year rule applies in2025and2026;Law170/2026III temporary deadline extension applies onlyin2026."]
   ++ (arrField g.raw "transfers").toList.zipIdx.filterMap (fun (j, i) =>
     if !successionCandidate j then none else
     match successionAmount g j with

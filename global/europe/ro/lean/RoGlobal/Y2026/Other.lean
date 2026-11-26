@@ -11,7 +11,7 @@ Euro 6, hibride > 50 g CO2/km:
   inclusiv 19,5 18,8 17,6 16,5 16,2");
 * 1.601-2.000 cmc 29,7 / 28,5 / 26,7 / 25,1 / 24,6; 2.001-2.600 cmc 92,2 / 88,6 / 82,8 / 77,8 / 76,3;
   2.601-3.000 cmc 182,9 / 172,8 / 154,1 / 151,2 / 149,8; above 3.000 cmc 319,0 / 297,3 / 294,4 / 290,0 / 275,5.
-Readofficialconsolidated470(2)firsttworows: motorcycles/tricycles/quadricycles up to1600at19.5/18.8/17.6/16.5/16.2, above1600at22.1/21.3/19.9/18.7/18.4lei per200cmc. Read470(3^1):electric40lei/year from1Jan2026. Missingpollutionnormandunsupportedclassificationsuseexisting2025ruleswithunverifiedcarry. Hybridsup to50g/kmrequirecouncilreduction(max30%,470(3));notrepresented. Art.491(1) excludes the 2026 amounts in art.470(2)/(3^1) from annual indexation. Municipal art.489 quotas remain unmodelled. Art.471(1): ordinary prior-31-December ownership entails the full annual amount; no months-held proration. Sources, year versions, hashes and conditions
+Readofficialconsolidated470(2)firsttworows: motorcycles/tricycles/quadricycles up to1600at19.5/18.8/17.6/16.5/16.2, above1600at22.1/21.3/19.9/18.7/18.4lei per200cmc. Read470(3^1):electric40lei/year from1Jan2026. Missing pollution data and unsupported classifications are not computed; no previous-year tariff is substituted. Hydrogen fuel alone does not establish electric propulsion. Hybrids at or below50g/km use HCGMB514/2025 art.4 only with an explicit Bucharest tax-municipality fact; elsewhere the council decision is required. See Art.491(1) excludes the 2026 amounts in art.470(2)/(3^1) from annual indexation. Municipal art.489 quotas remain unmodelled. Art.471(1): ordinary prior-31-December ownership entails the full annual amount; no months-held proration. Sources, year versions, hashes and conditions
 -/
 
 namespace RoGlobal.Y2026.Other
@@ -44,29 +44,48 @@ def motorcycles26 : List VehicleTax :=
   motorcycleRows26.flatMap fun (lo, hi, rs) => (cols.zip rs).map fun ((fs, w, col), r) =>
     { cell fs w lo hi r col with kinds := ["motorcycle", "tricycle", "quadricycle"], proRata := false }
 
+/- Code470(2) row7,2026: "Autobuze, autocare, microbuze", amounts
+"31,2 30,0 28,1 26,4 25,9" lei per started200cc in the five columns.
+Article491(1) excludes these2026amounts from indexation. Municipal quotas and
+special uses remain unpriced/qualified; sources: owners/RO/VEHICLE_BUS_REVIEW.md. -/
+def buses26 : List VehicleTax :=
+  (cols.zip [312, 300, 281, 264, 259]).map fun ((fs, w, col), r) =>
+    { cell fs w 0 VehicleTax.noBound r col with kinds := ["bus", "coach", "minibus"] }
+
 def veh26 : List VehicleTax :=
-  [{ name := "Impozitul pe mijloacele de transport", kinds := ["car", "motorcycle", "tricycle", "quadricycle"], fuels := [.electric], fixed := 40, proRata := false, level := .local, statute := "Codul fiscal470(3^1), Legea239/2025artXII46:40lei/year from1January2026" },
-   { name := "Impozitul pe mijloacele de transport", kinds := ["car", "motorcycle"], fuels := [.hydrogen], level := .local, statute := "existing2025hydrogentreatment carried forward,2026unverified" }]
+  [{ name := "Impozitul pe mijloacele de transport", kinds := ["car", "motorcycle", "tricycle", "quadricycle", "bus", "coach", "minibus"], fuels := [.electric], fixed := 40, proRata := false, level := .local, statute := "Codul fiscal470(3^1), Legea239/2025artXII46:40lei/year from1January2026" }]
+  ++ buses26
   ++ cars26 ++ motorcycles26
 
-def carriedVehicles26 : List VehicleTax :=
-  p11roVeh.map fun t => { t with statute := t.statute ++ "; carried forward, 2026 unverified: missing2026pollutionnorm orunsupportedvehicleclassification" }
+/- Code470(2)/(3)/(3^1), in force2026: use the current table only.
+Source quotes/year hashes and unpriced classifications: owners/RO/VEHICLE_COVERAGE_REVIEW.md. -/
+def coverageNotes26 (g : CanonGlobal) : List String :=
+  g.vehicles.zipIdx.filterMap fun (v, i) =>
+    if !vehicleAnnualEligible g i || (vehicleCouncilTaxes veh26 g i).any (·.computesIn g v) then none else
+    some s!"5200 vehicle {i + 1}: no supported 2026 tariff with the supplied type, propulsion, capacity and pollution/CO2 facts; low-emission hybrid council relief and hydrogen propulsion classification are not established. No previous-year tariff is substituted (not computed; incomplete)"
 
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5200 Impozitul pe mijloacele de transport (11)", covers := [.useOfGoods],
      run := fun args g prev =>
-       vehicleTaxCharges veh26 g (firstOnly := true)
-       ++ (g.vehicles.zipIdx.flatMap fun (v, k) =>
-           if veh26.any (·.computesIn g v) then [] else
-           ((carriedVehicles26.filter (·.computesIn g v)).take 1).map (·.toChargeIn g v k)) }]
+       annualVehicleCharges veh26 g
+ }]
 
 set_option linter.unusedVariables false in
-def unsupported (args : List String) (g : CanonGlobal) : List String :=
+def baseUnsupported (args : List String) (g : CanonGlobal) : List String :=
+  vehicleOrdinaryScopeNotes g ++
+  vehicleRoundingNotes veh26 g ++
+  coverageNotes26 g ++
+  vehicleAnnualScopeNotes g ++
   (if !(vehicleTaxUnknown "Impozitul pe mijloacele de transport" veh26 g).isEmpty then ["5200 Impozitul pe mijloacele de transport 2026: a vehicle lacks an attribute the rate needs (engine cmc, Euro class, CO2 for a hybrid) (incomplete)"] else [])
-  ++ (if !(vehicleTaxUnmatched "Impozitul pe mijloacele de transport" veh26 g).isEmpty then ["5200 Impozitul pe mijloacele de transport 2026: a vehicle no rule reaches: missingpollutionnorm, buses, lorries, trailers, hybrids up to 50 g CO2/km, Euro 7, other kinds (incomplete)"] else [])
+  ++ (if !(vehicleTaxUnmatched "Impozitul pe mijloacele de transport" veh26 g).isEmpty then ["5200 Impozitul pe mijloacele de transport 2026: a vehicle no rule reaches: missingpollutionnorm, lorries, trailers, hybrids up to 50 g CO2/km, Euro 7, other kinds (incomplete)"] else [])
   ++ (if !g.vehicles.isEmpty then ["5200 2026: art. 491 (1) excludes art. 470 (2) and (3^1) amounts from annual indexation. Municipal additional quotas under art. 489 and council-specific reliefs are not represented; no municipality rate is certified."] else [])
-  ++ (if !g.vehicles.isEmpty then ["5200 2026 ordinary annual liability: art. 471 (1) requires the full year for the owner at the previous 31 December; months held do not reduce it. Ownership and Romanian registration at that date are assumed. Current-year acquisition/registration, financial leasing, the art. 471 (1^1)/(4^1) exceptions and art. 469 personal/use exemptions or reductions are not represented."] else [])
+  ++ (if !g.vehicles.isEmpty then ["5200 ordinary annual vehicle tax: roOwnedPreviousDec31 and roRegisteredPreviousDec31 state ownership and Romanian registration on the previous 31 December. Both are assumed true when absent. Current registrationCountry, physical country, firstRegYear and monthsHeld do not replace those dated facts. A false dated fact removes only the ordinary prior-year charge. Financial leasing and explicitly flagged 2026 art.471(1^1)/(4^1) exceptions are not computed; other relief and municipal-rate limitations remain."] else [])
+
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  if !vehicleHasCouncilInput g then baseUnsupported args g else
+  vehicleOrdinaryScopeNotes g ++ vehicleRoundingNotes veh26 g ++ coverageNotes26 g ++
+  vehicleAnnualScopeNotes g ++ vehicleCouncilNotes veh26 g
 
 /-- guards: the amount of the first tax of `ts` that computes vehicle `v` in 2026 (-1: none computes it) -/
 def amt26 (ts : List VehicleTax) (v : Vehicle) : Int :=

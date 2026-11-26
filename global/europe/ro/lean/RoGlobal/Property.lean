@@ -44,32 +44,248 @@ persons owning on 31 December of the previous year a residential building whose 
 Romania whose acquisition value exceeds 375 000 lei: 0,3 % of the excess, for 5 years from the fiscal year of handover.
 State budget (art. 500^3 (4)). OECD: 4100 for the buildings (gross recurrent tax on immovable property, not a net
 wealth tax: the 4200 'not levied' entry stands) and 5200 for the cars. The asset's `assessed` value stands for the
-art. 457 value (else its value); the year of first registration stands for the handover year. -/
-def hvBase (a : Asset) : Int := if a.assessed ≥ 0 then a.assessed else a.value
+art. 457 value. Explicit acquisition value and handover year replace the earlier proxies; see the current owner review below. -/
+def hvBase (a : Asset) : Int := a.assessed
 def hvBuilding (b : Int) : Int := divR .down (3 * pos (b - 2500000)) 1000
 def hvCar (v : Int) : Int := divR .down (3 * pos (v - 375000)) 1000
 
-def hvF : Family :=
+/- Fiscal Code500^1(1)(a), both2025/2026: "situate în România" and
+"la data de 31 decembrie a anului fiscal anterior"; (b):
+"autoturisme înmatriculate/înregistrate în România".
+Official year versions, hashes and remaining scope limitations:
+-/
+def hvHomeInScope (g : CanonGlobal) (i : Nat) : Bool :=
+  let j := assetJson g i
+  let country := (strField j "country").toUpper
+  let prior := match j.getObjVal? "roOwnedPreviousDec31" with
+    | .ok (.bool b) => b
+    | .ok _ => false
+    | .error _ => true
+  (country == "" || country == "RO") && prior
+
+/-- The same order as CanonGlobal.vehicles: asset vehicles, then company vehicles. -/
+def hvVehicleInputs (g : CanonGlobal) : List Lean.Json :=
+  (g.assets.zipIdx.filterMap fun (a, i) =>
+    if a.kind == .vehicle then some (assetJson g i) else none)
+  ++ (if g.entity == .company then (arrField (g.raw.getObjValD "company") "vehicles").toList else [])
+
+def hvCarInScope (g : CanonGlobal) (i : Nat) : Bool :=
+  let j := ((hvVehicleInputs g)[i]?).getD Lean.Json.null
+  let country := (strField j "registrationCountry").toUpper
+  country == "" || country == "RO"
+
+/- Code 500^1–500^3, official 2025/2026 editions: the building base is the
+assessment communicated by the local authority; the car base is acquisition value,
+and its five fiscal years start with handover. Quotes, dates, hashes and scope:
+global/owners/RO/HIGH_VALUE_BASIS_REVIEW.md. Current-year per-property rounding
+follows the official Form216 instructions/assistance, HIGH_VALUE_ROUNDING_REVIEW.md. -/
+def hvNat? (j : Lean.Json) (k : String) : Option Int :=
+  match j.getObjVal? k with
+  | .ok (.num n) => if n.exponent == 0 && decide (numToInt n ≥ 0) then some (numToInt n) else none
+  | _ => none
+
+def hvVehicleInput (g : CanonGlobal) (i : Nat) : Lean.Json :=
+  ((hvVehicleInputs g)[i]?).getD Lean.Json.null
+
+/-- Ordinary full ownership unless a different ownership share is stated. -/
+def hvWholeOwnership (j : Lean.Json) : Bool :=
+  match j.getObjVal? "roOwnershipSharePct" with
+  | .error _ => true
+  | .ok _ => hvNat? j "roOwnershipSharePct" == some 100
+
+/- OPANAF3738/2024 as amended by917/2026, official D216 validation and
+assistance fields: ROUND per property, Math.round for nonnegative amounts.
+Year branches and original scripts-/
+def hvExactAmount (year : Nat) (rate threshold value : Int) : Except String (Int × Int) :=
+  let numerator := rate * pos (value - threshold)
+  if year == 2025 || year == 2026 then .ok (value, (numerator + 500) / 1000)
+  else if numerator % 1000 != 0 then
+    .error "fractional-RON special tax: applicable rounding provision not read"
+  else .ok (value, numerator / 1000)
+
+/- OPANAF3738/2024 instructions10.1.3/10.1.4, retained by917/2026:
+apply the supplied building ownership share to the positive whole-building excess.
+Source/year/precision limits: owners/RO/HIGH_VALUE_SHARE_REVIEW.md. -/
+def hvBuildingAllocated (g : CanonGlobal) (j : Lean.Json) (value : Int) : Except String Int := do
+  let excess := pos (value - 2500000)
+  if g.year != 2025 && g.year != 2026 then
+    if hvWholeOwnership j then return excess
+    else throw "joint or partial ownership: allocation is not computed"
+  let (num, den) ← match j.getObjVal? "roOwnershipSharePct" with
+    | .error _ => .ok (100, 1)
+    | .ok (.num n) =>
+      let den := (10 : Int) ^ n.exponent
+      if n.exponent > 2 ∨ n.mantissa ≤ 0 ∨ n.mantissa > 100 * den then
+        .error "building ownership percentage must be greater than0 and at most100, with at most2decimal places"
+      else .ok (n.mantissa, den)
+    | .ok _ => .error "building ownership percentage must be numeric"
+  let numerator := excess * num
+  let denominator := 100 * den
+  if numerator % denominator != 0 then
+    throw "fractional allocated building base is not computed"
+  return numerator / denominator
+
+/- Code500^1(1)(a) refers to residential buildings as defined by453(f),
+not an asset-label-only classification. Both-year source/conditions:
+-/
+def hvBuildingRecord (g : CanonGlobal) (a : Asset) : Bool :=
+  a.kind == .home || ((g.year == 2025 || g.year == 2026) && a.kind == .realEstate)
+
+def hvResidential (g : CanonGlobal) (j : Lean.Json) : Except String Bool := do
+  if g.year != 2025 && g.year != 2026 then return true
+  match j.getObjVal? "roMixedUse" with
+  | .error _ => pure ()
+  | .ok (.bool false) => pure ()
+  | .ok (.bool true) => throw "mixed-use building classification/apportionment is not computed"
+  | .ok _ => throw "roMixedUse must be a boolean classification fact"
+  match j.getObjVal? "roResidential" with
+  | .error _ =>
+    if strField j "kind" == "home" then return true
+    else throw "realEstate requires an explicit roResidential classification fact"
+  | .ok (.bool b) => return b
+  | .ok _ => throw "roResidential must be a boolean classification fact"
+
+def hvHomeAmount (rate : Int) (g : CanonGlobal) (i : Nat) : Except String (Int × Int × Int) := do
+  if g.entity == .company || !hvHomeInScope g i then return (0, 0, 0)
+  let j := assetJson g i
+  let residential ← hvResidential g j
+  if !residential then return (0, 0, 0)
+  let value ← match hvNat? j "assessed" with
+    | none => .error "assessed must supply the local authority's art.457 taxable value as a nonnegative integer in RON; market value is not a substitute"
+    | some v => .ok v
+  if value ≤ 2500000 then return (value, 0, 0)
+  let allocated ← hvBuildingAllocated g j value
+  let (_, due) ← hvExactAmount g.year rate 0 allocated
+  return (value, allocated, due)
+
+def hvCarAmount (rate : Int) (g : CanonGlobal) (i : Nat) : Except String (Int × Int) :=
+  if !hvCarInScope g i then .ok (0, 0) else
+  let j := hvVehicleInput g i
+  match hvNat? j "roAcquisitionValue" with
+  | none => .error "roAcquisitionValue must supply the car's acquisition cost/price as a nonnegative integer in RON; market value is not a substitute"
+  | some value =>
+    if value ≤ 375000 then .ok (value, 0)
+    else if !hvWholeOwnership j then .error "joint or partial ownership: allocation is not computed"
+    else match hvNat? j "roHandoverYear" with
+      | none => .error "roHandoverYear must supply the fiscal year of handover into the taxpayer's ownership; first registration is not a substitute"
+      | some year =>
+        if year == 0 then .error "roHandoverYear must be positive"
+        else if g.year < year || year + 4 < g.year then .ok (value, 0)
+        else hvExactAmount g.year rate 375000 value
+
+def hvFamily (rate : Int) (citation : String) : Family :=
   { name := "4100 Impozitul special pe bunurile de valoare mare", covers := [.propertyRecurrent, .useOfGoods],
     run := fun _ g _ =>
-      (if g.entity == .company then [] else
-        (g.assets.zipIdx.filter (fun (a, _) => a.kind == .home && 2500000 < hvBase a)).map fun (a, i) =>
-          charge .propertyRecurrent "Impozitul special pe bunurile de valoare mare (clădiri rezidențiale)" (hvBase a) id hvBuilding
-            (event := s!"asset {i + 1}") (statute := "Codul fiscal art. 500^1 (1) a), art. 500^2 a): 0,3 % of the art. 457 taxable value above 2 500 000 lei"))
-      ++ ((g.vehicles.zipIdx.filter (fun (v, _) => v.kind == "car" && 375000 < v.value && 0 < v.firstRegYear
-            && v.firstRegYear ≤ g.year && g.year ≤ v.firstRegYear + 4)).map fun (v, i) =>
-          charge .useOfGoods "Impozitul special pe bunurile de valoare mare (autoturisme)" v.value id hvCar
-            (event := s!"vehicle {i + 1}") (statute := "Codul fiscal art. 500^1 (1) b), art. 500^2 b): 0,3 % of the acquisition value above 375 000 lei, 5 years from handover")) }
+      (g.assets.zipIdx.filterMap fun (a, i) =>
+        if !hvBuildingRecord g a then none else
+        match hvHomeAmount rate g i with
+        | .error _ => none
+        | .ok (base, allocated, due) => if due == 0 then none else
+          some (charge .propertyRecurrent "Impozitul special pe bunurile de valoare mare (clădiri rezidențiale)" base
+            (fun b => if g.year == 2025 || g.year == 2026 then allocated else b) (fun _ => due)
+            (event := s!"asset {i + 1}") (statute := citation ++
+              (if g.year == 2025 || g.year == 2026 then "; building: art.457 whole assessment, supplied ownership share of excess; OPANAF3738/2024,917/2026"
+               else "; building: local authority's art.457 taxable value, ordinary full ownership"))))
+      ++ (g.vehicles.zipIdx.filterMap fun (v, i) =>
+        if v.kind != "car" then none else
+        match hvCarAmount rate g i with
+        | .error _ => none
+        | .ok (base, due) => if due == 0 then none else
+          some (charge .useOfGoods "Impozitul special pe bunurile de valoare mare (autoturisme)" base id (fun _ => due)
+            (event := s!"vehicle {i + 1}") (statute := citation ++ "; car: acquisition value, five fiscal years from handover"))) }
+
+def hvF : Family := hvFamily 3
+  "Codul fiscal art.500^1, 500^2, 500^3: 2025, 0.3% above 2500000 lei for buildings and 375000 lei for cars; full fiscal year"
 
 def hvNotes (g : CanonGlobal) : List String :=
-  (if g.assets.any (fun a => a.kind == .home && 2500000 < hvBase a && a.assessed < 0) then ["impozitul special (Titlul X^1): the market value stands for the art. 457 taxable value (no `assessed` value given)"] else [])
-  ++ (if g.vehicles.any (fun v => v.kind == "car" && 375000 < v.value) then ["impozitul special (Titlul X^1) on cars: the year of first registration stands for the handover year (5 fiscal years)"] else [])
+  let rate := if g.year == 2026 then 9 else 3
+  let calculationNote := if g.year == 2025 || g.year == 2026 then
+    "Valuation, car ownership allocation, fractional allocated building bases, filing and collection are not derived. Building roOwnershipSharePct is applied to the positive whole-building excess before tax; integral allocated RON bases are supported. home supplies the ordinary residential default unless an explicit roResidential fact says otherwise; realEstate requires roResidential. Mixed-use or malformed classification facts are unpriced. Per-property principal rounds to whole RON with exact halves up, under official Form216 validation/assistance (OPANAF3738/2024,917/2026); independently rounded amounts are summed."
+    else "Valuation, joint ownership allocation, fractional-RON tax rounding, filing and collection are not derived."
+  (if (g.entity != .company && g.assets.any (hvBuildingRecord g)) || g.vehicles.any (fun v => v.kind == "car") then
+    ["High-value special tax: Romanian building situs, previous-31-December ownership, Romanian car registration and ordinary full ownership are assumed unless contrary facts are stated. Building assessed is the authority's art.457 value; cars require roAcquisitionValue and, above the threshold, roHandoverYear. Market value and first registration are not substitutes. " ++ calculationNote ++ " Missing or unsupported facts are listed per record as not computed."] else [])
+  ++ (g.assets.zipIdx.filterMap fun (a, i) =>
+    if !hvBuildingRecord g a then none else
+    match hvHomeAmount rate g i with
+    | .ok _ => none
+    | .error why => some s!"High-value building {i + 1}: {why} (not computed)")
+  ++ (g.vehicles.zipIdx.filterMap fun (v, i) =>
+    if v.kind != "car" then none else
+    match hvCarAmount rate g i with
+    | .ok _ => none
+    | .error why => some s!"High-value car {i + 1}: {why} (not computed)")
+
+/- Code455(1),457(1)/(2),461(1), both official editions; 2026 also457(1^1).
+Original words, dates, hashes and conditions
+The municipal assessment and local rates are case facts, never market-value proxies. -/
+/- HG1/2016, TitleIX point11(n), both2025/2026: "prin majorare când fracțiunile în bani sunt de 50 de bani sau mai mari".
+Local budget principal only; full source/version/conditions: owners/RO/LOCAL_ROUNDING_REVIEW.md. -/
+def residentialRoundedTax (numerator denominator : Int) : Int :=
+  (2 * numerator + denominator) / (2 * denominator)
+
+def residentialCalculation (g : CanonGlobal) (it : LocalItem) : Except String (Option Charge) := do
+  let j := it.record
+  let country := (strField j "country").toUpper
+  if country != "" && country != "RO" then return none
+  if boolField j "roFinancialLeasing" || boolField j "roPublicPropertyUse" ||
+      boolField j "roPropertySpecialRelief" || boolField j "roUnfinishedConstruction" then
+    throw "special tenure, relief or construction-status case: ordinary residential ownership is not computed"
+  let owned ← match j.getObjVal? "roOwnedPreviousDec31" with
+    | .error _ => .ok true
+    | .ok (.bool b) => .ok b
+    | .ok _ => .error "roOwnedPreviousDec31 must be a boolean dated ownership fact"
+  if !owned then return none
+  if g.entity == .company then throw "art.457 is the natural-person residential route; company buildings need a separate rule"
+  let residential ← match j.getObjVal? "roResidential" with
+    | .error _ => .ok (strField j "kind" == "home")
+    | .ok (.bool b) => .ok b
+    | .ok _ => .error "roResidential must be a boolean classification fact"
+  if !residential || boolField j "roMixedUse" then
+    throw "residential classification not established; mixed/nonresidential property is not computed by art.457"
+  if !hvWholeOwnership j then throw "joint or partial ownership: statutory allocation is not computed"
+  let value ← match hvNat? j "assessed" with
+    | some v => .ok v
+    | none => .error "assessed must supply the current-year art.457 taxable value as a nonnegative integer in RON; market value is not a substitute"
+  let item : LocalItem := { it with base := value, relieved := value, missing := "" }
+  let (r, how) ← match lfw4100P0.resolve g item with
+    | .rate r how => .ok (r, how)
+    | .outOfRange _ _ => .error "localRates.propertyTax is outside the art.457 statutory rate range"
+    | .unknown why => .error why
+  if g.year == 2026 then
+    let priorTax : LocalTax := { lfw4100P0 with key := "propertyTax2025" }
+    let prior ← match priorTax.resolve g item with
+      | .rate r _ => .ok r
+      | _ => .error "2026 requires localRates.propertyTax2025 for the same property/municipality to check art.457(1^1)"
+    if r.municipality != "" && prior.municipality != "" && r.municipality != prior.municipality then
+      throw "current and 2025 local-rate municipalities differ"
+    if r.num * prior.den < prior.num * r.den then
+      throw "2026 local rate is below the supplied 2025 rate; art.457(1^1) prohibits this rate"
+  if (value * r.num) % (r.den * 100) != 0 && (lfw4100P0.items g).length != 1 then
+    throw "fractional multi-property claim aggregation is not computed"
+  return some (charge lfw4100P0.oecd lfw4100P0.name value id (fun _ => residentialRoundedTax (value * r.num) (r.den * 100))
+    (event := it.event) (level := lfw4100P0.level)
+    (statute := lfw4100P0.statute ++ "; HG1/2016 TitleIX point11(n): single-property principal rounds fractions below50bani down and50bani or more up; art.455(1),461(1): Romanian situs and previous31December ownership; supplied statutory assessment" ++
+      (if g.year == 2026 then "; art.457(1^1): current rate not below supplied2025rate" else "") ++ "; " ++ r.note lfw4100P0.unit how))
+
+def residentialCharges (g : CanonGlobal) : List Charge :=
+  (lfw4100P0.items g).filterMap fun it =>
+    match residentialCalculation g it with
+    | .ok result => result
+    | .error _ => none
+
+def residentialNotes (g : CanonGlobal) : List String :=
+  (if (lfw4100P0.items g).isEmpty then [] else
+    ["4100 residential local tax: ordinary full personal ownership, Romanian situs and previous31December ownership are assumed unless contrary facts are stated. home supplies residential classification; realEstate requires roResidential. assessed must be the applicable statutory value for the case year; localRates.propertyTax must be the applicable municipality rate. In2026 localRates.propertyTax2025 supplies the comparable prior rate. Municipal valuation, construction status, reliefs, joint ownership, special tenure, quotas, bonuses and multi-property fractional claim aggregation are not derived. Single-property ordinary principal tax is rounded under HG1/2016 TitleIX point11(n), with50bani rounded up. No municipality rate is certified by the model."])
+  ++ (lfw4100P0.items g).filterMap (fun it =>
+    match residentialCalculation g it with
+    | .ok _ => none
+    | .error why => some s!"4100 residential {it.event}: {why} (not computed; incomplete)")
 
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4100 Impozit pe clădiri rezidențiale (local rate input, framework pass)", covers := [.propertyRecurrent],
      run := fun args g prev =>
-       lfw4100P0.charges g },
+       residentialCharges g },
    hvF]
 
 def absent : List Absent :=
@@ -80,7 +296,7 @@ def notes : List String := ["RO 4100 local-tax framework pass: Impozit pe clădi
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   hvNotes g ++
-  lfw4100P0.unknown g
+  residentialNotes g
 
 #guard ((lfw4100P0.charges (lfwG "{\"id\":\"h\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"home\",\"value\":300000,\"assessed\":250000}],\"localRates\":{\"propertyTax\":{\"rate\":0.1,\"source\":\"worked case (example rate, not a decision)\",\"date\":\"2025-01-01\",\"municipality\":\"(case input)\"}}}")).map (·.due)) == [250]
 #guard (lfw4100P0.charges (lfwG "{\"id\":\"h\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"home\",\"value\":300000,\"assessed\":250000}],\"localRates\":{\"propertyTax\":{\"rate\":0.5,\"source\":\"worked case (example rate, not a decision)\",\"date\":\"2025-01-01\",\"municipality\":\"(case input)\"}}}")).isEmpty && (lfw4100P0.unknown (lfwG "{\"id\":\"h\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"home\",\"value\":300000,\"assessed\":250000}],\"localRates\":{\"propertyTax\":{\"rate\":0.5,\"source\":\"worked case (example rate, not a decision)\",\"date\":\"2025-01-01\",\"municipality\":\"(case input)\"}}}")).length == 1
@@ -91,6 +307,6 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard hvBuilding 2500000 == 0
 #guard hvCar 500000 == 375
 #guard hvCar 375000 == 0
-#guard ((hvF.run [] (lfwG "{\"id\":\"h\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"home\",\"value\":3000000}]}") []).map (·.due)) == [1500]
+#guard ((hvF.run [] (lfwG "{\"id\":\"h\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"h\",\"adults\":[{\"age\":40}]},\"assets\":[{\"kind\":\"home\",\"value\":3000000,\"assessed\":3000000}]}") []).map (·.due)) == [1500]
 
 end RoGlobal.Property

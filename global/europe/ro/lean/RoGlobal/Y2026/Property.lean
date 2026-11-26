@@ -6,26 +6,19 @@ Read held official Portal Legislativ consolidated FiscalCode art.500^1,500^2 and
 art.500^2 a/b amended by Legea239/15Dec2025 art.XII pct.51, effective1Jan2026:
 0.9% of residential taxable value above2500000lei, and acquisition value above375000lei
 for cars for5 fiscal years from handover. Full-year tax under500^3(1).
-Existing assessed/value and first-registration/handover proxies are retained and flagged.
+Statutory values and handover year are explicit inputs; unpriced facts appear in shared hvNotes.
 -/
+/- Generated from owner high_value_basis_year26.current.json via generate_high_value_basis_year.py.
+Both-year source conditions and limitations: HIGH_VALUE_BASIS_REVIEW.md. -/
 namespace RoGlobal.Y2026.Property
 open TaxKernel TaxKernel.Global
 
-def hvBase (a : Asset) : Int := if a.assessed ≥ 0 then a.assessed else a.value
+def hvBase (a : Asset) : Int := a.assessed
 def hvBuilding (b : Int) : Int := divR .down (9 * pos (b - 2500000)) 1000
 def hvCar (v : Int) : Int := divR .down (9 * pos (v - 375000)) 1000
 
-def hvF : Family :=
-  { name := "4100 Impozitul special pe bunurile de valoare mare", covers := [.propertyRecurrent, .useOfGoods],
-    run := fun _ g _ =>
-      (if g.entity == .company then [] else
-        (g.assets.zipIdx.filter (fun (a, _) => a.kind == .home && 2500000 < hvBase a)).map fun (a, i) =>
-          charge .propertyRecurrent "Impozitul special pe bunurile de valoare mare (clădiri rezidențiale)" (hvBase a) id hvBuilding
-            (event := s!"asset {i + 1}") (statute := "Legea239/2025 art.XII pct.51, effective1Jan2026; Codul fiscal art. 500^1 (1) a), art. 500^2 a): 0,9 % of the art. 457 taxable value above 2 500 000 lei"))
-      ++ ((g.vehicles.zipIdx.filter (fun (v, _) => v.kind == "car" && 375000 < v.value && 0 < v.firstRegYear
-            && v.firstRegYear ≤ g.year && g.year ≤ v.firstRegYear + 4)).map fun (v, i) =>
-          charge .useOfGoods "Impozitul special pe bunurile de valoare mare (autoturisme)" v.value id hvCar
-            (event := s!"vehicle {i + 1}") (statute := "Legea239/2025 art.XII pct.51, effective1Jan2026; Codul fiscal art. 500^1 (1) b), art. 500^2 b): 0,9 % of the acquisition value above 375 000 lei, 5 years from handover")) }
+def hvF : Family := RoGlobal.Property.hvFamily 9
+  "Legea239/2025 art.XII pct.51, effective1Jan2026; Codul fiscal art.500^1, 500^2, 500^3: 2026, 0.9% above 2500000 lei for buildings and 375000 lei for cars; full fiscal year"
 
 #guard hvBuilding 3000000 == 4500
 #guard hvBuilding 2500000 == 0
