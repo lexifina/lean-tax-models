@@ -10,7 +10,7 @@ Sources: gesetze-im-internet.de as archived in 2025 (capture
   je Stück und 19,84 Prozent des Kleinverkaufspreises, mindestens jedoch 24,163 Cent je Stück abzüglich der
   Umsatzsteuer des Kleinverkaufspreises der zu versteuernden Zigarette".
 * **AlkStG § 2 (1)**: "Sie beträgt für einen Hektoliter reinen Alkohols (hl A) ... als Regelsatz 1 303 Euro."
-* **BierStG § 2 (1)**: 2025 standard-tariff beer uses canonical platoBp, whole-degree classes, and explicit sub standardRate.
+* **BierStG § 2 (1)**: ordinary beer duty in 2025 and 2026 uses canonical platoBp and whole-degree classes; producer reductions require separate facts.
 The pilot's VAT (`DeGlobal.ust`, UStG § 12) is the VAT deducted inside the cigarette minimum.
 -/
 
@@ -41,19 +41,23 @@ def charges (xs : List Spend) : List Charge :=
   ++ (xs.filter (·.good == .spirits)).map (fun s => charge .excise spirits.name s.quantity id (fun _ => spirits.duty s)
       (event := "spirits") (bearer := .consumer) (statute := spirits.statute))
 
-/-- BierStG2(1), official2025archive and current https://www.gesetze-im-internet.de/bierstg_2009/__2.html .
-0.787EUR perhl perwholedegreePlato; fractional degrees are discarded.
-The standardRate sub states that the standard tariff applies; small-producer relief needs further facts.
-Canonical quantity is mL and platoBp is degreePlato times100. -/
+/-- BierStG §2(1), national rule in force in 2025 and 2026; consolidated text last amended
+2 December 2024, fetched 26 November 2026 from
+https://www.gesetze-im-internet.de/bierstg_2009/__2.html (source hash).
+"Die Biersteuer beträgt für einen Hektoliter (hl) Bier 0,787 Euro je Grad Plato";
+"Bruchteile eines Grades (Nachkommastellen) bleiben außer Betracht."
+The ordinary tariff applies without an election. A stated other tariff requires its own producer facts.
+Canonical quantity is mL and platoBp is degree Plato times 100. -/
 def standardBeerReady (g : CanonGlobal) (s : Spend) (x : SpendX) : Bool :=
-  g.year == 2025 && s.good == .beer && x.sub == "standardRate" && x.platoBp > 0
+  (g.year == 2025 || g.year == 2026) && s.good == .beer &&
+    (x.sub.isEmpty || x.sub == "standardRate") && x.platoBp > 0
 
 def standardBeerCharges (g : CanonGlobal) : List Charge :=
   (consumptionX g).filterMap fun (s, x) =>
     if standardBeerReady g s x then
       some (charge .excise "Biersteuer (Regelsatz)" s.quantity id
         (fun q => divR .down (pos q * (x.platoBp / 100) * 787) 100000000)
-        (event := "beer; declared standard tariff") (bearer := .consumer)
+        (event := if x.sub.isEmpty then "beer; ordinary tariff" else "beer; declared standard tariff") (bearer := .consumer)
         (statute := "BierStG2(1):0.787EUR/hl/wholedegreePlato; https://www.gesetze-im-internet.de/bierstg_2009/__2.html"))
     else none
 
@@ -71,7 +75,10 @@ def notes : List String := ["DE 5121: TabStG § 2 and AlkStG § 2 as archived 20
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if DeGlobal.ustNeedsDatedSales g then ["5111: UStG § 19 (1) current-year turnover exceeds 100000 EUR with prior-year eligibility: ordinary VAT charged on the turnover above 100000 EUR (supplies from the crossing on); the crossing supply is taxable in full, so dated supplies would give a charge higher by at most that supply's part below the limit"] else []) ++
-  (if (consumptionX g).any (fun (s, x) => s.good == .beer && !standardBeerReady g s x) then ["Biersteuer:2025 standard tariff requires platoBp and sub standardRate; producer relief and other years not computed here"] else [])
+  (if (consumptionX g).any (fun (s, x) => s.good == .beer && !standardBeerReady g s x) then
+    ["Biersteuer: ordinary 2025/2026 tariff requires platoBp; a stated other tariff is not computed"] else [])
+  ++ (if (consumptionX g).any (fun (s, x) => standardBeerReady g s x && x.sub.isEmpty) then
+    ["Biersteuer: ordinary taxable consumption in the national tax territory is assumed; producer relief (BierStG §2(2)-(6)), exemptions and suspension require facts not represented"] else [])
   ++ (if g.consumption.any (fun s => s.good == .wine) then ["still wine bears no excise; Schaumweinsteuer and Zwischenerzeugnisse not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .tobaccoOther) then ["cigars, fine-cut and other tobacco not modelled"] else [])
 

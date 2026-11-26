@@ -77,7 +77,8 @@ def tobaccoAlcohol : Family :=
     run := fun args g prev =>
       (g.consumption.filter (·.good == .cigarettes)).map (fun s => charge .excise cigarettes26.name s.quantity id (fun _ => cigaretteDuty26 s)
           (event := "cigarettes") (bearer := .consumer) (statute := cigarettes26.statute))
-      ++ alcohol.run args g prev }
+      ++ alcohol.run args g prev
+      ++ DeGlobal.Consumption.standardBeerCharges g }
 
 -- 1 000 cigarettes: retail 400 €: 122 + 79 = 201 (2025: 117 + 79); retail 300 €: minimum 251 - 47 = 204 (2025: 241 - 47 = 194)
 #guard cigaretteDuty26 { good := .cigarettes, amount := 400, quantity := 1000000 } == 202
