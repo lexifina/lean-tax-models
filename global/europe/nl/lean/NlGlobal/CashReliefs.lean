@@ -1,18 +1,20 @@
 import TaxKernel.Global2
 
-/- Successiewet1956 actual official version2025-07-01, articles1/1a,
-24,26,32(1)4b/(2),33(5)a/b. Read held official Overheid text.
-https://wetten.overheid.nl/jci1.3:c:BWBR0002226&g=2025-07-01
-Article32: qualified impaired/dependent child EUR76453; partner's
-EUR804698 allowance less half the supplied qualifying pension value,
-minimumEUR207886. Article33: qualified elected one-time parental
-gift EUR32195, orEUR67064 for qualifying study costs/conditions.
-Existing standard allowances/tariffs and other families are retained.
-Only one stated2025cash recipient, resident donor/decedent, no other
-reliefs or related earlier gifts, supplied eligibility and pension
-valuation is handled. Half-EUR taxable fractions are retained until
-final whole-EUR floor; statutory final-payment rounding remains unread.
-Later amendment history and eligibility/valuation need separate review.
+/- Successiewet 1956, official 2025 and 2026 texts, arts.1/1a,24,26,32(1)4b/(2),33(5)a.
+https://wetten.overheid.nl/BWBR0002226/2025-07-01 (valid throughout 2025)
+https://wetten.overheid.nl/BWBR0002226/2026-01-01 (valid from 1 January 2026)
+Original quotations, conditions and hashes:, LAW_SOURCES.json.
+2025/2026 art.32(1)4b: qualifying child "€ 76.453" / "€ 78.671";
+art.32(1)4a: partner "€ 804.698" / "€ 828.035";
+art.32(2): pension value "voor de helft in mindering", minimum "€ 207.886" / "€ 213.915";
+art.33(5)a: elected one-time parental gift "€ 32.195" / "€ 33.129";
+art.24: first band "€ 154.197" / "€ 158.669", "10%" then "20%".
+One ordinary cash recipient; declared residence, relationship, relevant qualification,
+prior-gift history and qualifying pension valuation. Valuation itself is not computed.
+General assertions about reading the law are not eligibility conditions. The existing
+2025 study profile is preserved; its delegated conditions have not been read for 2026,
+so the 2026 study election retains ordinary taxation and its limitation. Other reliefs,
+multi-recipient aggregation and final statutory payment rounding are not computed here.
 -/
 namespace NlGlobal.CashReliefs
 open Lean TaxKernel TaxKernel.Global
@@ -26,10 +28,9 @@ def raisedGift (g : CanonGlobal) (t : Transfer) : Bool :=
 
 def enabled (g : CanonGlobal) : Bool :=
   let d := strField g.raw "date"
-  g.year == 2025 && g.entity == .household && g.transfers.length == 1 &&
+  (g.year == 2025 || g.year == 2026) && g.entity == .household && g.transfers.length == 1 &&
     g.assets.isEmpty && g.purchases.isEmpty && g.disposals.isEmpty &&
-    (dateKey? d).isSome && decide ("2025-07-01" <= d && d <= "2025-12-31") &&
-    boolField g.raw "nlOtherTaxCompleteFacts" && boolField g.raw "nlOtherTaxRules2025Confirmed" &&
+    (d == "" || ((dateKey? d).isSome && decide (s!"{g.year}-01-01" <= d && d <= s!"{g.year}-12-31"))) &&
     boolField g.raw "nlTransferCashOnlyConfirmed" && boolField g.raw "nlDonorOrDecedentResidentConfirmed" &&
     boolField g.raw "nlTransferNoOtherReliefsConfirmed" &&
     boolField g.raw "nlTransferNoSameYearOrEarlierRelatedGiftsConfirmed" &&
@@ -40,36 +41,44 @@ def enabled (g : CanonGlobal) : Bool :=
         ((t.relation == .spouse && boolField g.raw "nlPartnerStatusUnderArticle1aConfirmed" &&
           0 < intField g.raw "nlPartnerPensionValueForAllowanceConfirmed") ||
          (t.relation == .child && boolField g.raw "nlDependentImpairedChildUnderArticle32Confirmed"))) ||
-       raisedGift g t))
+       (raisedGift g t && (strField g.raw "nlGiftAllowanceClassConfirmed" != "one_time_study" ||
+         (g.year == 2025 && decide ("2025-07-01" <= d && d <= "2025-12-31"))))))
 
-def allowanceTwice (g : CanonGlobal) : Int :=
+def allowanceTwice (year : Nat) (g : CanonGlobal) : Int :=
   match g.transfers.head? with
   | none => 0
   | some t =>
     if t.kind == .gift then
-      if strField g.raw "nlGiftAllowanceClassConfirmed" == "one_time_study" then 134128 else 64390
+      if strField g.raw "nlGiftAllowanceClassConfirmed" == "one_time_study" then 134128
+      else 2 * (if year == 2026 then 33129 else 32195)
     else if t.relation == .spouse then
-      max 415772 (1609396 - pos (intField g.raw "nlPartnerPensionValueForAllowanceConfirmed"))
-    else 152906
+      max (2 * (if year == 2026 then 213915 else 207886))
+        (2 * (if year == 2026 then 828035 else 804698) -
+          pos (intField g.raw "nlPartnerPensionValueForAllowanceConfirmed"))
+    else 2 * (if year == 2026 then 78671 else 76453)
 
-def taxableTwice (g : CanonGlobal) : Int :=
+def taxableTwice (year : Nat) (g : CanonGlobal) : Int :=
   match g.transfers.head? with
   | none => 0
-  | some t => pos (2 * t.statutoryValue - allowanceTwice g)
+  | some t => pos (2 * t.statutoryValue - allowanceTwice year g)
 
-def amount (g : CanonGlobal) : Int :=
-  let x := taxableTwice g
-  divR .down (min x 308394 * 1000 + pos (x - 308394) * 2000) 20000
+def amount (year : Nat) (g : CanonGlobal) : Int :=
+  let x := taxableTwice year g
+  let band := 2 * (if year == 2026 then 158669 else 154197)
+  divR .down (min x band * 1000 + pos (x - band) * 2000) 20000
 
-def family (f : Family) : Family :=
+def family (year : Nat) (f : Family) : Family :=
   { f with run := fun args g prev => (f.run args g prev).map fun c =>
       if c.oecd == .estate then
         { c with
-          relieved := taxableTwice g / 2
-          gross := amount g
+          relieved := taxableTwice year g / 2
+          gross := amount year g
           credit := 0
-          due := amount g
-          statute := "Successiewet1956articles1/1a/24/26/32(1)4b/(2)/33(5)a/b;confirmed2025cash/eligibility/pensionvalue; https://wetten.overheid.nl/jci1.3:c:BWBR0002226&g=2025-07-01" }
+          due := amount year g
+          statute := if year == 2025 then
+          "Successiewet1956articles1/1a/24/26/32(1)4b/(2)/33(5)a/b;confirmed2025cash/eligibility/pensionvalue; https://wetten.overheid.nl/jci1.3:c:BWBR0002226&g=2025-07-01"
+        else
+          "Successiewet1956 arts.1/1a/24/26/32(1)4b/(2)/33(5)a;2026 cash, declared qualification and qualifying pension value; valuation and other reliefs not computed; https://wetten.overheid.nl/BWBR0002226/2026-01-01" }
       else c }
 
 def revisedUnsupported (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String :=
@@ -82,9 +91,12 @@ def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedMo
   | .error _ => dm
   | .ok g =>
     let w := lineWhen lawDate g
-    if w.year == 2025 && w.eventYear == 2025 && enabled { g with year := 2025 } then
-      let selected : GlobalModel := { dm.base with families := dm.base.families.map fun f =>
-          if f.name == "4300 erfbelasting" then family f else f }
-      { dm with base := { selected with unsupported := revisedUnsupported selected } }
+    if (w.year == 2025 || w.year == 2026) && w.eventYear == w.year && enabled { g with year := w.year } then
+      let apply := fun (m : GlobalModel) =>
+        let selected : GlobalModel := { m with families := m.families.map fun f =>
+            if f.name == "4300 erfbelasting" then family w.year f else f }
+        { selected with unsupported := revisedUnsupported selected }
+      if w.year == 2025 then { dm with base := apply dm.base }
+      else { dm with years := dm.years.map fun m => if m.year == "2026" then apply m else m }
     else dm
 end NlGlobal.CashReliefs
