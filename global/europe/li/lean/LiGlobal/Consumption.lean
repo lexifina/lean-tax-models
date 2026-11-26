@@ -6,6 +6,8 @@ import LiGlobal.Pit
 Source: MWSTG, gesetze.li (Lilex, Rechtsdienst der Regierung, official) consolidated PDF "Fassung: 01.01.2025" (`gesetze.li/konso/pdf/2009330000?version=22`, valid 01.01.2025-31.12.2025).
 * Art. 25: "1) Die Steuer beträgt 8,1 % (Normalsatz) ... 2) Der reduzierte Steuersatz von 2,6 % findet Anwendung: a) auf der Lieferung folgender Gegenstände: 1. Wasser in Leitungen, 2. Lebensmittel ... mit Ausnahme alkoholischer Getränke, ... 8. Medikamente, 9. Zeitungen, Zeitschriften, Bücher ... 3) Für Lebensmittel, die im Rahmen von gastgewerblichen Leistungen abgegeben werden, gilt der Normalsatz. ... 4) Die Steuer auf Beherbergungsleistungen beträgt 3,8 % (Sondersatz)."
 * Art. 10 Abs. 2: "Von der Steuerpflicht ist befreit, wer: a) innerhalb eines Jahres im In- und Ausland weniger als 100 000 Franken Umsatz aus Leistungen erzielt, die nicht nach Art. 21 Abs. 2 von der Steuer ausgenommen sind"
+
+MWSTG Arts. 11(1), 14(4)-(5), 18(1), 36(1)-(2), versions 22 (2025) and 24 (2026): "hat das Recht, auf die Befreiung von der Steuerpflicht zu verzichten". An active VAT registration at the supply date includes an effective waiver. Ordinary effective accounting on domestic supplies; not an application for registration.
 -/
 
 namespace LiGlobal.Consumption
@@ -21,12 +23,20 @@ def vat : Vat :=
 
 def vatStatute : String := "Mehrwertsteuergesetz (MWSTG, LGBl. 2009 Nr. 330) Art. 25 Abs. 1 (8,1 %), Abs. 2 (2,6 %), Abs. 3 (gastgewerbliche Leistungen Normalsatz), Abs. 4 (3,8 %); Art. 10 Abs. 2 Bst. a (100 000 Franken); Art. 21 (ausgenommene Leistungen)"
 
+def businessVat (company : Company) (registeredAtSupply : Bool) : Charge :=
+  if registeredAtSupply && decide (company.turnover ≤ vat.threshold) then
+    let inputCredit := divR .down (vat.inputTax company.inputs * vat.proRataBp company.sales) BP
+    charge .vat vat.name (isum (company.sales.map (·.net))) id (fun _ => vat.outputTax company.sales - inputCredit)
+      (event := "supplies") (bearer := .consumer)
+      (statute := vatStatute ++ "; MWSTG Art. 11, 14, 18 und 36 (bestehende Registrierung; effektive Abrechnung)")
+  else vat.businessCharge company vatStatute
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Mehrwertsteuer", covers := [.vat],
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
-       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else []) }]
+       ++ (if g.entity == .company && !g.company.sales.isEmpty then [businessVat g.company (boolField (g.raw.getObjValD "company") "vatRegistered")] else []) }]
 
 def absent : List Absent :=
   []
