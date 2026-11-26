@@ -1,5 +1,6 @@
 import ITTax.Local
 import ITTax.EmployeeScheme
+import ITTax.PensionCoord
 import ITTax.Auu
 
 /-!
@@ -55,7 +56,8 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
     { wages := w, inps := ITTax.EmployeeScheme.adjustCigs y c.raw w (inpsMaxY y) (inpsY y oecd w em), pension := eur a.pension, selfEmp := eur a.selfEmployment,
       rentIrpef := if mode = .irpef then divR .halfUp (rentI * rentIrpefShare) BP else 0,
       rentCed := if mode = .cedolare then rentI else 0,
-      pensionContrib := share n i (eur c.pensionContributions), charity := share n i (eur c.charitable),
+      pensionContrib := ITTax.PensionCoord.employeeCapacity y c.raw i
+        (share n i (eur c.pensionContributions)) pensionCap, charity := share n i (eur c.charitable),
       kidsDependent := c.children.length,
       -- art. 12 c. 1 c): 21-29 from 2025 (L. 207/2024 c. 2); 21 and over in 2022-2024 (text in force 2022-06-30)
       kids2129 := (c.children.filter fun k => 21 ≤ k.age ∧ (k.age < 30 ∨ y < 2025)).length,
@@ -126,7 +128,7 @@ def out (args : List String) (c : Canon) : Out :=
       ("isee", Json.num ⟨r.isee, 2⟩),
       ("rent", Json.str (if r.rent = .cedolare then "cedolare secca" else "IRPEF")),
       ("region", Json.str "Lazio / Roma Capitale"), ("units", Json.str "money lines in euros with cents")] ++ per)
-    (unsupported := ITTax.EmployeeScheme.notes c.year c.raw ++ ["INPS contributions on self-employment (gestione separata/artigiani) not modelled",
+    (unsupported := ITTax.PensionCoord.notes c.year c.raw ++ ITTax.EmployeeScheme.notes c.year c.raw ++ ["INPS contributions on self-employment (gestione separata/artigiani) not modelled",
       "regime forfettario not applied by default (see ITTax.Forfettario)",
       "ISEE without assets and on current-year income (OECD convention)",
       "government-bond interest at 12.5% not distinguished",
