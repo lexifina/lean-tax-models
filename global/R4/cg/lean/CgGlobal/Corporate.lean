@@ -14,7 +14,8 @@ under the1996/2000 article; that article was replaced and does not establish2025
 Act preserves the ordinary A(a-h) scope and Cgeneral rate;2024/25 changes do not reinstate the old
 loan exemption. Negotiable bonds are excluded from185terA and use their separate IRVM provisions.
 Source: https://sgg.cg/JO/2020/congo-jo-2020-03-sp.pdf (actual full primary provisions read).
-Dividends retain CGI TomeII LivreIII arts1/3 ordinary20% for2025; the separate2026 IRCM provisions
+Dividends use CGI TomeII LivreIII art.3(1) ordinary15% as replaced by Law48/2014 art.7 and repeated
+ by Law10/2015 art.7; the separate2026 IRCM provisions
 apply15% to dividends and ordinary loan interest for that year.
 -/
 
@@ -79,11 +80,11 @@ def whtR : Wht :=
   { name := "Retenue à la source sur les non-résidents",
     rules := [{ kind := .services, rateBp := 2000, statute := "CGI art. 185 ter (20 %)" },
               { kind := .royalty, rateBp := 2000, statute := "CGI art. 185 ter (20 %, revenus réalisés au Congo)" },
-              { kind := .dividend, rateBp := 2000, statute := "CGI tome 2 (MinFin edition posted 2021) livre III (impôt sur le revenu des valeurs mobilières) art. 1er 1°, art. 3 1° (20 %); LF 2022-2025 held: no change to art. 3 found" },
+              { kind := .dividend, rateBp := 1500, statute := "CGI tome 2 livre III arts.1(1),3(1),7-9; Law48/2014 art.7 Section2 II.2 and Law10/2015 art.7: ordinary dividend IRVM15%; official SGG JO2015-01-sp p.13 and2015-05-sp p.15; later2022-25 fiscal changes preserve this rate" },
               { kind := .interest, rateBp := 2000, statute := "CGI185terA(2)(c),B,C(1)-(2),E-F as replaced by Law 23/2020 art. 36 item 3: ordinary fixed-income loan interest to nonresidents20%gross excludingVAT; negotiable bonds are outside185terA and have separate IRVM rules. LF2023 preserves A(a-h) and Cgeneral20%." }] }
 #guard whtR.amount { kind := .services, amount := 1000000 } == 200000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 200000
-#guard whtR.amount { kind := .dividend, amount := 1000000 } == 200000
+#guard whtR.amount { kind := .dividend, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .interest, amount := 1000000, toCompany := true } == 200000
 def corporate : Family :=
   { name := "1200 Impôt sur les sociétés", covers := [.cit],
@@ -91,6 +92,6 @@ def corporate : Family :=
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["art. 122 A by company.sector: 'microfinance', 'privateEducation' 25 %; 'mining' (also 'quarrying'), 'realEstate' 28 %; another sector or none given: 30 % (declared); the 33 % rate for foreign legal persons under art. 126 ter is not modelled (not a sector)", "the IS has no minimum here: the taxe spéciale sur les sociétés (tome 1 arts. 168-171, a turnover-based minimum in force in 2025 and abolished by LF 2026, Loi 42-2025, from 2026) is not modelled, its 2025 rate not read (2025 fix CG 2025-FIX-1)", "CGI tome 1 edition date not established (flagged); LF 2025 point 7 amends the retenue article only for wholesalers' 10 % retenue on rebates", "IRVM dividends: ordinary 20 % under tome 2 livre III art. 3 1° for 2025. Ordinary foreign loan interest: 20 % under art. 185 ter A(2)(c), B, C(1)-(2), E-F, replaced by Law 23/2020 art. 36 item 3, for both company and individual lenders. Negotiable bonds have separate provisions. The 2026 IRCM rules use 15 %."] ++ citSec.notes "Impôt sur les sociétés" g ++ citSec.unknown "Impôt sur les sociétés" g
+  ["art. 122 A by company.sector: 'microfinance', 'privateEducation' 25 %; 'mining' (also 'quarrying'), 'realEstate' 28 %; another sector or none given: 30 % (declared); the 33 % rate for foreign legal persons under art. 126 ter is not modelled (not a sector)", "the IS has no minimum here: the taxe spéciale sur les sociétés (tome 1 arts. 168-171, a turnover-based minimum in force in 2025 and abolished by LF 2026, Loi 42-2025, from 2026) is not modelled, its 2025 rate not read (2025 fix CG 2025-FIX-1)", "CGI tome 1 edition date not established (flagged); LF 2025 point 7 amends the retenue article only for wholesalers' 10 % retenue on rebates", "IRVM dividends: ordinary 15 % under tome 2 livre III art.3(1), replaced by Law48/2014 art.7 and repeated by Law10/2015 art.7. The posted2021 consolidation20% is obsolete. Ordinary foreign loan interest: 20 % under art. 185 ter A(2)(c), B, C(1)-(2), E-F, replaced by Law 23/2020 art. 36 item 3, for both company and individual lenders. Negotiable bonds have separate provisions. The 2026 IRCM rules use 15 %."] ++ citSec.notes "Impôt sur les sociétés" g ++ citSec.unknown "Impôt sur les sociétés" g
 
 end CgGlobal

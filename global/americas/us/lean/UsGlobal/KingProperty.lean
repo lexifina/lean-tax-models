@@ -2102,3 +2102,5 @@ def wrapLa (fs : List Family) : List Family := fs.map fun f =>
         f.run args g' pit }
 
 end UsGlobal.KingProperty
+
+-- Annual gross levy; current Treasury receivables can include later account adjustments.

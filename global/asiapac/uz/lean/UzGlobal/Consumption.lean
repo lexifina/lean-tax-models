@@ -42,11 +42,92 @@ def imported (g : CanonGlobal) : Bool := match g.raw.getObjVal? "uzImported" wit
 
 def vatStatute : String := "Налоговый кодекс ст. 258 (12 %), ст. 461 (1 млрд сумов), ст. 243-245"
 
+/-- Official LexUZ version1January2025. Explicit registration and licensed qualified categories; later dates, inputs and turnover-tax/CIT coupling unpriced. -/
+def uzDate (date : String) : Bool := date == "2025-01-01"
+
+def uzLineDate (raw : Lean.Json) (g : CanonGlobal) : String :=
+  let date := strField raw "date"
+  if date == "" then strField g.raw "date" else date
+
+def uzRate (good : Good) (sub : String) : Option Int :=
+  match good, sub with
+  | .other, "uzOrdinaryDomestic" => some 1200
+  | .health, "uzCareSickElderly" => some 0
+  | .health, "uzOrdinaryMedicalOutsideExemptions" => some 1200
+  | .other, "uzQualifiedOrthopaedicDevice" => some 0
+  | .health, "uzQualifiedOrthopaedicRepair" => some 0
+  | .education, "uzLicensedSchoolEducation" => some 0
+  | .education, "uzLicensedAdditionalEducation" => some 0
+  | .education, "uzBusinessConsultancyOutsideEducation" => some 1200
+  | .health, "uzPreschoolChildCare" => some 0
+  | .other, "uzFuneralService" => some 0
+  | .other, "uzReligiousCeremony" => some 0
+  | .financial, "uzBankCreditInterest" => some 0
+  | .financial, "uzBankFixedFeeService" => some 1200
+  | .financial, "uzSecuritiesCustody" => some 0
+  | .financial, "uzSecuritiesManufacturingService" => some 1200
+  | .insurance, "uzLicensedInsurancePremium" => some 0
+  | .insurance, "uzProfessionalInsuranceAgent" => some 0
+  | .insurance, "uzProfessionalActuarialService" => some 0
+  | _, _ => none
+
+def uzDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusive : Bool) : Option Int :=
+  if !uzDate date || value < 0 then none else
+  do
+    let bp ← uzRate good (strField raw "sub")
+    some (divR .down (value*bp) (if inclusive then BP+bp else BP))
+
+def uzScopedStatute : String := "Uzbekistan TaxCode237/243-245/258/461/462; effective1January2025, explicit registration and licensed qualified categories; https://lex.uz/docs/4674893?ONDATE=01.01.2025"
+
+def uzBasketActive (g : CanonGlobal) : Bool :=
+  (consumptionX g).any fun (_,x) => x.sub.startsWith "uz"
+
+def uzBasketAmounts (g : CanonGlobal) : List (Option Int) :=
+  let raw := arrField g.raw "consumption"
+  g.consumption.zipIdx.map fun (s,i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    uzDue s.good line (uzLineDate line g) s.amount true
+
+def uzBasketReady (g : CanonGlobal) : Bool :=
+  g.year == 2025 && uzDate (strField g.raw "date")
+  && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported)
+  && (uzBasketAmounts g).all (·.isSome)
+
+def uzBasket (g : CanonGlobal) : List Charge :=
+  if g.consumption.isEmpty then [] else
+  if !uzBasketActive g then
+    [vat.basketCharge g.consumption vatStatute]
+  else if !uzBasketReady g then [] else
+    [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
+      (fun _ => isum ((uzBasketAmounts g).map (·.getD 0)))
+      (event := "basket") (bearer := .consumer) (statute := uzScopedStatute)]
+
+def uzVatRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+def uzBusinessActive (g : CanonGlobal) : Bool := (uzVatRegime g).startsWith "uz"
+def uzBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
+  let raw := arrField (g.raw.getObjValD "company") "sales"
+  g.company.sales.zipIdx.map fun (s,i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    uzDue s.good line (uzLineDate line g) s.net false
+def uzBusinessReady (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  g.year == 2025 && uzDate (strField g.raw "date")
+  && uzVatRegime g == "uzRegistered2025" && boolField co "vatDomesticResident" false
+  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
+  && (uzBusinessAmounts g).all (·.isSome)
+def uzBusiness (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.company.sales.isEmpty then [] else
+  if !uzBusinessActive g then [vat.businessCharge g.company vatStatute] else
+  if !uzBusinessReady g then [] else
+  [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
+    (fun _ => isum ((uzBusinessAmounts g).map (·.getD 0)))
+    (event := "supplies") (bearer := .consumer) (statute := uzScopedStatute)]
+
 def families : List Family :=
   [{ name := "5111 НДС, 5121 акцизный налог", covers := [.vat, .excise],
      run := fun _ g _ =>
-       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
-       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
+       uzBasket g ++ uzBusiness g
        ++ (if g.year == 2025 then
              (consumptionX g).flatMap fun (s, x) =>
                (excise (x.imported || imported g)).charges [s]
@@ -56,11 +137,13 @@ def absent : List Absent := []
 def notes : List String := ["UZ 5111/5121: Tax Code as in force 2025-01-01 (lex.uz), ЗРУ-1014 rates"]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  (if (uzBasketActive g && !uzBasketReady g) || (uzBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !uzBusinessReady g) then
+    ["5111 incomplete: qualified licensed domestic supply and establishedVATregistration on1January2025 required; later dates, inputs and unknown categories unpriced"] else []) ++
   (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then
     ["petroleum excise (art. 289-3) is per tonne: not modelled"] else [])
   ++ (if (consumptionX g).any (fun (s, x) => s.good == .cigarettes && (x.imported || imported g)) then
     ["imported cigarettes: 330 000 sum/1 000 used; the 340 000 rate from 1 July 2025 is not applied"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .rent || s.good == .health || s.good == .medicines) then
+  ++ (if !uzBasketActive g && g.consumption.any (fun s => s.good == .rent || s.good == .health || s.good == .medicines) then
     ["VAT on rent, health and medicines taken at the standard rate: their exemptions were not read"] else [])
 
 #guard vat.embedded { good := .food, amount := 11200 } == 1200

@@ -72,6 +72,11 @@ def family (f : Family) : Family :=
           statute := "Successiewet1956articles1/1a/24/26/32(1)4b/(2)/33(5)a/b;confirmed2025cash/eligibility/pensionvalue; https://wetten.overheid.nl/jci1.3:c:BWBR0002226&g=2025-07-01" }
       else c }
 
+def revisedUnsupported (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String :=
+  let oneTime := g.transfers.any (fun t => raisedGift g t)
+  let old := "schenkbelasting: the raised one-off exemption for a child aged 18-40 (art. 33 5° a, b) and art. 12 (gifts within 180 days before death) not applied"
+  (m.unsupported args g).map (fun s => if oneTime then s.replace old "schenkbelasting: art. 12 (gifts within 180 days before death) not applied" else s)
+
 def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedModel :=
   match Json.parse line >>= parseGlobal with
   | .error _ => dm
@@ -80,10 +85,6 @@ def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedMo
     if w.year == 2025 && w.eventYear == 2025 && enabled { g with year := 2025 } then
       let selected : GlobalModel := { dm.base with families := dm.base.families.map fun f =>
           if f.name == "4300 erfbelasting" then family f else f }
-      { dm with base := { selected with unsupported := fun args g =>
-          (selected.unsupported args g).map fun s =>
-            if (g.transfers.any (fun t => raisedGift g t)) then
-              s.replace "schenkbelasting: the raised one-off exemption for a child aged 18-40 (art. 33 5° a, b) and art. 12 (gifts within 180 days before death) not applied" "schenkbelasting: art. 12 (gifts within 180 days before death) not applied"
-            else s } }
+      { dm with base := { selected with unsupported := revisedUnsupported selected } }
     else dm
 end NlGlobal.CashReliefs

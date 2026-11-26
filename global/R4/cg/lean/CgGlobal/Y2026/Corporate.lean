@@ -13,7 +13,7 @@ Loi n° 42-2025 (LF 2026, JO édition spéciale n° 3-2026, art. 47 point 1; res
 * art. 86 D: services rendered by and royalties paid to non-residents, 20 % (as in 2025);
 * arts. 105 B, 107 a), 110, 110 A a): IRCM 15 % ("Le taux de l'impôt sur le revenu des capitaux mobiliers est fixé à
   15%") withheld finally on dividends and on interest of loans, deposits and current accounts paid by an enterprise
-  operating in Congo to non-residents (2025: dividends 20 %, loan interest to a foreign company 20 %).
+  operating in Congo to non-residents (2025: dividends 15 %, ordinary foreign-loan interest 20 %).
 Applies to the 2026 financial year. -/
 
 namespace CgGlobal.Y2026
@@ -61,9 +61,9 @@ def coT (t p : Int) : CanonGlobal := { id := "c", entity := .company, household 
 #guard (CgGlobal.citSecCharges (coT 10000000 1000999)).map (·.due) == [300000]
 #guard (citSecCharges26 (coT 100000000 1000999)).map (·.due) == [1000000]
 #guard (CgGlobal.citSecCharges (coT 100000000 1000999)).map (·.due) == [300000]
--- withholding: dividends 15 % (2025: 20 %), loan interest to a foreign company 15 % (2025: 20 %), services 20 % both
+-- withholding: dividends 15 % both years; ordinary foreign-loan interest 15 % (2025: 20 %), services 20 % both
 #guard whtR26.amount { kind := .dividend, amount := 1000000 } == 150000
-#guard CgGlobal.whtR.amount { kind := .dividend, amount := 1000000 } == 200000
+#guard CgGlobal.whtR.amount { kind := .dividend, amount := 1000000 } == 150000
 #guard whtR26.amount { kind := .interest, amount := 1000000, toCompany := true } == 150000
 #guard CgGlobal.whtR.amount { kind := .interest, amount := 1000000, toCompany := true } == 200000
 #guard whtR26.amount { kind := .services, amount := 1000000 } == CgGlobal.whtR.amount { kind := .services, amount := 1000000 }

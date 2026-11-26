@@ -93,12 +93,17 @@ def out (c : Canon) : Out :=
   let kids := c.childrenUnder 20
   let a1 := c.adult1
   let rent := c.rentalIncome
+  -- Code IRPP arts. 5, 40 (official DGI July2025): a divorced parent with custody
+  -- is a family head. This declared fact retains the deduction on the first adult,
+  -- including when another unmarried adult has income and the parent has none.
+  let declaredCustody := c.year == 2025 && !c.married && kids > 0 &&
+    (c.bool? "tnFirstAdultDivorcedWithCustody").getD false
   -- art. 5: the husband (first adult) is chef de famille unless he has no income
-  let a1Chef := match c.adult2? with
+  let a1Chef := if declaredCustody then true else match c.adult2? with
     | some a2 => !(a1.wages + a1.pension + a1.selfEmployment == 0 && a2.wages + a2.pension + a2.selfEmployment > 0)
     | none => true
   -- a single parent (divorced with custody, widowed) is chef de famille too (art. 5); a single without children not
-  let chefDed := familyDeduction (c.married || (c.adult2?.isNone && kids > 0)) kids
+  let chefDed := familyDeduction (declaredCustody || c.married || (c.adult2?.isNone && kids > 0)) kids
   let w5 := (c.bool? "w5Contrib").getD true
   let cnOf (a : Adult) : Int := if w5 then cnssEmp a.wages else 0
   let r1 := person a1 (half1 rent) (if a1Chef then chefDed else 0) (cnOf a1)

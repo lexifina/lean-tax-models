@@ -1,3 +1,4 @@
+import TaxKernel.Global2
 import R4Common
 
 /-!
@@ -30,7 +31,21 @@ def accises : List R4.Exc :=
     { good := .cigarettes, name := "Taxe de consommation tabac", advBp := 2900, vatBp := 1600, statute := "CGI art. 263 3) (29 %)" },
     { good := .petrol, name := "Taxe de consommation super carburant", perUnitNum := 5800, perUnitDen := 1000, vatBp := 1600, statute := "CGI art. 263 1) (5,8 MRU per litre)" },
     { good := .diesel, name := "Taxe de consommation gazole", perUnitNum := 3670, perUnitDen := 1000, vatBp := 1600, statute := "CGI art. 263 1) (3,67 MRU per litre)" } ]
-def excise : Family := R4.exciseFamily "Taxe de consommation" accises
+/-- OfficialJO1574Bis30January2025 Law2025-001art3.2.4: contribution-climat400MRU/tonneCO2 on importedcombustiblehydrocarbons; incorporatedADEMEfactorstable gasoline2.79kgCO2/L,diesel3.17kgCO2/L. Explicitimportedfuel origin, no inferredretailorigin. RouteFebruary-December2025only, othergoods/yearsunchanged. https://www.msgg.gov.mr/ -/
+def climateCharges2025 (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 then [] else
+  (consumptionX g).filterMap fun (s,x) =>
+    if !x.imported || s.quantity <= 0 || x.date < "2025-02-01" || x.date > "2025-12-31" then none else
+    let factor := if s.good == .petrol then 279 else if s.good == .diesel then 317 else 0
+    if factor == 0 then none else
+    some (charge .excise "Contribution-climat" s.quantity id
+      (fun q => divR .down (q * factor * 400) 100000000)
+      (event := "imported fuel release") (bearer := .consumer)
+      (statute := "OfficialJO1574Bis30January2025 Law2025-001art3.2.4: contribution-climat400MRU/tonneCO2 on importedcombustiblehydrocarbons; incorporatedADEMEfactorstable gasoline2.79kgCO2/L,diesel3.17kgCO2/L. Explicitimportedfuel origin, no inferredretailorigin. RouteFebruary-December2025only, othergoods/yearsunchanged. https://www.msgg.gov.mr/"))
+
+def excise : Family :=
+  { (R4.exciseFamily "Taxe de consommation" accises) with run := fun a g p =>
+      (R4.exciseFamily "Taxe de consommation" accises).run a g p ++ climateCharges2025 g }
 -- CGI art. 263 2) a (195 %): 10000 paid for 1 unit(s) at 5 % vol → 5697
 #guard (R4.exciseCharges [{ good := .beer, name := "Taxe de consommation bière", advBp := 19500, vatBp := 1600, statute := "CGI art. 263 2) a (195 %)" }] [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 500 }] []).map (·.due) == [5697]
 -- CGI art. 263 2) b (209 %): 10000 paid for 1 unit(s) at 12 % vol → 5829

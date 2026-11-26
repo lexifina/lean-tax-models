@@ -995,6 +995,43 @@
     "enginePass": "eng7p",
     "addedBy": "eng8p"
    }
+  ],
+  "SN": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "payBp": 1000,
+    "excessTreatment": "notDeductible",
+    "excessRead": true,
+    "statute": "Code général des impôts (Sénégal) art. 9, 6, b) (Loi n° 2018-10 du 30 mars 2018): primes ou cotisations de retraite complémentaire versées à des assureurs agréés au Sénégal ou à la CRRAEUMOA, déductibles dans la limite de 10 % du salaire brut imposable du bénéficiaire",
+    "url": "https://www.dgid.sn/storage/docs/CGI-2025.pdf",
+    "quote": "b) relatives aux pensions de retraite complémentaire supportées au cours de l'exercice sous forme de rente ou de capital, dans la mesure où elles n'excèdent pas 10 % du salaire brut imposable du bénéficiaire. ... Le montant des primes relatives aux pensions de retraite complémentaire ou l'assurance-décès mentionnées aux b) et c), ne peut excéder, en cas de cumul pour un même employé, 10 % du salaire brut imposable du bénéficiaire",
+    "covered": "the company's deduction of supplementary pension premiums: 10 % of the beneficiary's gross taxable salary; above it not deductible (the deduction reaches only so far)",
+    "notCovered": "the 10 % is shared with death-insurance premiums for the same employee; the contract must benefit all staff or one or more categories; premiums for legal end-of-career indemnities (a), deductible without this limit; the employee's side (retenue of 7.5 % on a capital payment); 2026: the text read is the DGID's annotated code of January 2025, no later finance law was looked for",
+    "readBy": "/PENSION/records_l_z.jsonl (status read); re-read in the official PDF, 26 November 2026",
+    "quoteChecked": "text extracted from the official PDF, word for word",
+    "enginePass": "eng7p",
+    "addedBy": "eng8p"
+   }
+  ],
+  "PA": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "payBp": 1000,
+    "capAmount": 15000,
+    "excessTreatment": "notDeductible",
+    "excessRead": true,
+    "statute": "Ley 10 de 16 de abril de 1993 (Panamá) arts. 6, 7 (art. 6 modificado por el art. 139 de la Ley 8 de 2010): el empleador deduce los aportes a fondos en beneficio de sus trabajadores hasta la suma que el trabajador podría deducir: 10 % del ingreso anual bruto o B/. 15,000, lo que resulte menor",
+    "url": "https://supervalores.gob.pa/wp-content/uploads/2021/03/L-1993-10-TEXTO_UNICO.pdf",
+    "quote": "Artículo 6. ... la porción deducible de los aportes anuales, no podrá ser superior al diez por ciento (10%) del ingreso anual bruto del contribuyente o a la suma anual de quince mil balboas (B/.15,000.00), lo que resulte menor ... Artículo 7. Los empleadores podrán deducir los aportes que hagan a los fondos en beneficio de sus trabajadores, hasta el equivalente a la suma que de conformidad con el artículo anterior, pueden deducir de sus aportes personales los trabajadores beneficiados.",
+    "covered": "the employer's deduction: the lower of 10 % of annual gross income (taken on the pay in the scenario) and B/. 15,000; above it not deductible",
+    "notCovered": "own contributions (whether they share the same amount is not stated in art. 7); taxable pay; social security; the text is the regulator's 'texto único no oficial' (last amendment shown: Ley 8 de 2010): no later amendment was looked for",
+    "readBy": "/PENSION/records_l_z.jsonl (status read); re-read in the PDF published by the Superintendencia del Mercado de Valores, 26 November 2026",
+    "quoteChecked": "text extracted from the PDF, word for word",
+    "enginePass": "eng7p",
+    "addedBy": "eng8p"
+   }
   ]
  },
  "generalLimitsAbout": "about:, 26 Nov 2026 (switch eng7p). The country's general statutory limit on employer pension contributions, applied to a pensionContribution flow WITHOUT `pensionPlan`. Each row: the limit as quoted from the statute (`quote`, `statute`, `url`), `covered` and `notCovered` (which parts of the rule the row holds), `excessTreatment` and `excessRead` (false: the default named is applied and the result FLAGGED), `readBy` (pension worker record or itself) and `quoteChecked`. A country without a row keeps's flag-only default."
