@@ -17,7 +17,7 @@ def alcohol26 : List ExciseRule :=
     "; 2026 standard releases: Customs-hosted consolidation through209/2023 arts57-59 read, full265/2024 amendment read (no alcohol-rate substitution); current Ministry of Justice principal49251 and amending68706 records read26Nov2026 list265/2024 as latest amendment and active law. Beer4MKD/litre/ABVpercent, still/sparkling wine0, ethyl/spirits340MKD/purelitre20C. GradeB: official register and official-hosted consolidation, full Gazette coverage unproven. Intermediate/fermented categories, producer refunds and release facts require separate classification." }
 
 def families : List Family :=
-  [{ excF [cig26] with run := fun _ g _ => exciseRuleCharges ([cig26] ++ alcohol26) g }]
+  [excF ([cig26] ++ alcohol26)]
 
 
 -- 2026: 200 for 1 500 MKD: 788 + 135 = 923 (2025: 877); 200 for 300 MKD: 788 + 27 = 815 < 828 -> 828 (2025: 782)
