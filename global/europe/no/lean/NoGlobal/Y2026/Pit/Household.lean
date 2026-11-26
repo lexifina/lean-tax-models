@@ -97,11 +97,27 @@ def personDetail (k : String) (p : PersonIn) (deduction : Int) (taxYear : Option
   let total := match taxYear with
     | some q => totalTaxY q p
     | none => totalTax p
+  let yearIncomeDetail := match taxYear with
+    | some q => alminneligBeforeOppY q p + oppTillegg p
+    | none => alminnelig p
+  let yearBaseDetail := match taxYear with
+    | some q => grunnlagY q p
+    | none => grunnlag p
+  let (yearMunicipalDetail, yearCountyDetail, yearCommonDetail, yearTrinnDetail, yearSocialDetail) :=
+    match taxYear with
+    | some q =>
+      let g := grunnlagY q p
+      ( (Schedule.flat q.kommune).tax Rule.unitDown g,
+        (Schedule.flat q.fylke).tax Rule.unitDown g,
+        (Schedule.flat q.felles).tax Rule.unitDown g,
+        q.trinn.tax Rule.unitDown (personinntekt p),
+        Rule.unitDown.ofTicks (taTicksY q p) )
+    | none => (kommuneskatt p, fylkesskatt p, fellesskatt p, trinnskattOf p, trygdeavgift p)
   [Out.d (k ++ "personinntekt") (personinntekt p), Out.d (k ++ "minstefradrag") deduction,
-   Out.d (k ++ "alminneligInntekt") (alminnelig p), Out.d (k ++ "grunnlag") (grunnlag p),
-   Out.d (k ++ "kommuneskatt") (kommuneskatt p), Out.d (k ++ "fylkesskatt") (fylkesskatt p),
-   Out.d (k ++ "fellesskatt") (fellesskatt p), Out.d (k ++ "trinnskatt") (trinnskattOf p),
-   Out.d (k ++ "trygdeavgift") (trygdeavgift p), Out.d (k ++ "pensionCredit") pc,
+   Out.d (k ++ "alminneligInntekt") yearIncomeDetail, Out.d (k ++ "grunnlag") yearBaseDetail,
+   Out.d (k ++ "kommuneskatt") yearMunicipalDetail, Out.d (k ++ "fylkesskatt") yearCountyDetail,
+   Out.d (k ++ "fellesskatt") yearCommonDetail, Out.d (k ++ "trinnskatt") yearTrinnDetail,
+   Out.d (k ++ "trygdeavgift") yearSocialDetail, Out.d (k ++ "pensionCredit") pc,
    Out.d (k ++ "skattebegrensning") limit,
    Out.d (k ++ "bsuCredit") bsu, Out.d (k ++ "totalTax") total]
 
@@ -138,11 +154,11 @@ def out (oecd : Bool) (c : Canon) : Out :=
     (detail := [Out.d "cgtc" taxableIncome, Out.d "taxableIncome" taxableIncome,
       Out.d "taxBeforeCredits" centralPrecredit, Out.d "standardDeduction" standardDeduction,
       Out.d "taxYear" (c.year : Int), Out.d "barnetrygd" bt, Out.d "utvidetBarnetrygd" ut,
-      Out.dStr "region" "Oslo (municipal 12.75 % + county 2.65 % at the maxima)",
+      Out.dStr "region" (if c.year = 2026 then "Oslo (municipal/county § 3-8 maximum rates)" else "Oslo (municipal 12.75 % + county 2.65 % at the maxima)"),
       Out.dStr "convention" (if oecd then "OECD Taxing Wages (--oecd): lines unrounded, rounded once half up"
         else "statute")] ++ det)
     -- Y2026
-    (unsupported := (if c.year = 2026 then ["2026: pension-credit parameters use income-year 2026 figures; § 16-1 credit eligibility assumes a full-year qualifying alderspensjon represented by one pension input (pension degree, receipt months, residence months, AFP work reduction, foreign-pension adjustments and limited-EEA tests not modelled); § 17-1 uses pension as the eligibility proxy and supplied net wealth without computing the primary-home exclusion or part-year/EEA tests; joint § 17-2 assessment not modelled; § 16-10 BSU inputs cover age and deposit only, not account, institution, use of funds, home ownership or recapture. NAV child-benefit amounts use 2026 rates, but residence/legal-stay, full-year entitlement, shared-custody awards, EEA coordination and § 9 extended-benefit status and small-child supplement eligibility are not derived from inputs; local share 13,75 % split as fylke 2,65 % / kommune 11,10 % (the region detail still names the 2025 rates)"] else [])
+    (unsupported := (if c.year = 2026 then ["2026: pension-credit parameters use income-year 2026 figures; § 16-1 credit eligibility assumes a full-year qualifying alderspensjon represented by one pension input (pension degree, receipt months, residence months, AFP work reduction, foreign-pension adjustments and limited-EEA tests not modelled); § 17-1 uses pension as the eligibility proxy and supplied net wealth without computing the primary-home exclusion or part-year/EEA tests; joint § 17-2 assessment not modelled; § 16-10 BSU inputs cover age and deposit only, not account, institution, use of funds, home ownership or recapture. NAV child-benefit amounts use 2026 rates, but residence/legal-stay, full-year entitlement, shared-custody awards, EEA coordination and § 9 extended-benefit status and small-child supplement eligibility are not derived from inputs; 2026 Oslo municipal and county components use the § 3-8 maximum-rate default; lower council-set rates are not a model input"] else [])
       ++ (if yq.isSome && c.year != 2026 then ["2022-2024: småbarnstillegg not modelled; "
         ++ "pension-credit taper rates, skjermingsrente, IPS cap and non-minstefradrag per-person details use 2025 values"] else [])
       ++ ["formuesskatt (wealth tax) not modelled",

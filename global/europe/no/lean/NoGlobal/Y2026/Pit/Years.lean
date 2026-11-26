@@ -51,6 +51,8 @@ structure YP where
   no lower limit in SV 2023 and 2024. -/
   minstMin : Int := 0
   minstPensionMin : Int := 0
+  /-- Individual pension-savings deduction cap. For 2025 Skatteetaten says: «Samlet årlig innbetaling av innskudd, vederlag for eventuell forsikring knyttet til avtalen, vederlag for administrasjon av pensjonsavtalen og vederlag for forvaltning av årets innskudd kan ikke overstige 15 000 kroner for hver person for 2025.» For 2026: «For inntektsåret 2026 kan samlet innbetaling maksimalt være på 25 000 kroner.» The 2026 § 6-47 amendment took effect 1 January 2026 with effect for income year 2026. Eligible inputs are deposits/premiums and stated insurance, administration and investment-management costs under agreements in § 6-47 (1)(c) or (d); payment must be made by the end of the income year. Household `ips` is a single aggregate and does not distinguish agreement eligibility, the included cost components, or payment date; these conditions remain assumptions. Official Skatteetaten page https://www.skatteetaten.no/person/skatt/hjelp-til-riktig-skatt/arbeid-trygd-og-pensjon/pensjon-og-uforetrygd/ny-ordning-for-skattefavorisert-individuell-sparing-til-pensjon/, fetched 2026-11-26, SHA-256 e9865b09f79baa2aad23b938d4a678414f8264565d4f4515ce66be1b9c422765; current consolidated skatteloven § 6-47, official Lovdata page fetched at https://lovdata.no/lov/1999-03-26-14/%C2%A76-46, fetched 2026-11-26, SHA-256 aa95c0023b055fc00d8d0b611360d57f9045e1f63856760bc11e2594a3b13f51. -/
+  ipsCap : Int := ipsMax
 
 /-- 2022 (round 4): Stortingets skattevedtak for inntektsåret 2022 (Lovdata STV/forskrift/2021-12-14-3571,
 ): § 3-1 "1,7 pst. ... 190 350 kroner, 4,0 pst. ... 267 900 kroner, 13,4 pst. ... 643 800
@@ -106,7 +108,7 @@ def saerfradragEnslig (y : Nat) : Int := if y = 2022 then 12 * 4373 else if y = 
 -- Y2026
 /-- 2026 (y2026 S3; pit and RESEARCH_ERRATA 2026-11-22 no pit): Skattevedtak 2026
 (FOR-2025-12-18-2747) § 3-1 trinnskatt 1,7 / 4,0 / 13,7 / 16,8 / 17,8 % from 226 100 / 318 300 / 725 050 / 980 100 /
-1 467 200; § 3-2 fellesskatt 8,25 % (alminnelig inntekt 22 % in all); § 6-1 minstefradrag caps: lønn "Minstefradrag i lønnsinntekt mv. etter skatteloven § 6-32 første ledd bokstav a
+1 467 200; § 3-2 fellesskatt 8,25 %: “For personlig skattepliktig og dødsbo ellers: 8,25 pst.” (alminnelig inntekt 22 % in all); § 6-1 minstefradrag caps: lønn "Minstefradrag i lønnsinntekt mv. etter skatteloven § 6-32 første ledd bokstav a
 skal ikke settes høyere enn 95 700 kroner"; pensjon "Minstefradrag i pensjonsinntekt etter skatteloven § 6-32 første
 ledd bokstav b skal ikke settes høyere enn 75 400 kroner" (Stortingets skattevedtak 2026, FOR-2025-12-18-2747,
 § 6-1, official Lovdata https://lovdata.no/dokument/STV/forskrift/2025-12-18-2747, fetched 2026-11-26,
@@ -115,8 +117,7 @@ summen av slik inntekt" (wage) and "gis med 40 prosent av summen av slik inntekt
 skatteloven §§ 6-30–6-32, https://lovdata.no/dokument/NL/lov/1999-03-26-14/KAPITTEL_6-3#%C2%A76-32, fetched
 2026-11-26, SHA-256 d5c9b6513aa0373bf5ebc4d834521edee0889cc65ec60ffc0d323fe8c82f1c73); § 6-3 personfradrag 114 540. Trygdeavgift (vedtak
 FOR-2025-12-18-2748 §§ 6-8): 5,1 / 7,6 / 10,8 %, ftrl § 23-3 nedre grense 99 650, 25 % unchanged. Interpretation: the
-22 % total leaves 13,75 % to kommune + fylke; the split is taken as fylke 2,65 % (2025) and kommune 11,10 % (the
-2026 § 3-8 maxima not read; only the split of the local share depends on it). For inntektsåret 2026, § 6-4 says “Beløpsgrensene som nevnt i skatteloven § 17-1 første ledd skal være
+22 % total leaves 13,75 % to kommune + fylke; Y2026 § 3-8 (income year 2026) states: “Den fylkeskommunale inntektsskattøren for personlige skattytere og dødsbo skal være maksimum 2,40 pst. Den kommunale inntektsskattøren for personlige skattytere og dødsbo skal være maksimum 11,35 pst. Maksimumssatsene skal gjelde med mindre fylkestinget eller kommunestyret vedtar lavere satser.” The model uses these maxima for personal income in Oslo; council reductions are not a separate input (official consolidated Stortingets skattevedtak 2026, FOR-2025-12-18-2747, as amended by FOR-2026-06-19-1243 from 1 January 2026, https://lovdata.no/dokument/STV/forskrift/2025-12-18-2747, fetched 2026-11-26, SHA-256 5b5084644b4b16911665bc900df8f6fef42fc016681d47e2a85fd2288549bca4). For inntektsåret 2026, § 6-4 says “Beløpsgrensene som nevnt i skatteloven § 17-1 første ledd skal være
 163 750 kroner for enslige og 151 350 kroner for hver ektefelle”; its joint-assessment sentence sets “302 700 kroner
 for ektepar og samboere som ved skattebegrensningen får inntekten fastsatt under ett etter skatteloven § 17-2 annet
 ledd”. Section 6-5 says “Fradraget som nevnt i skatteloven § 16-1 første ledd skal være 39 100 kroner” and
@@ -134,13 +135,15 @@ innbetalt sparebeløp” and “kan ikke overstige 27 500 kroner per inntektsår
 Lovdata https://lovdata.no/lov/1999-03-26-14/%C2%A716-10, fetched 2026-11-26, SHA-256
 7d8d1a93c64a4f8e5a0183dfd7b2512c2335f9bb1bfa84b108bd53a4ab29af73). -/
 def yp2026 : YP :=
-  { year := 2026, kommune := 1110, fylke := 265, felles := 825,
+  { year := 2026, kommune := 1135, fylke := 240, felles := 825,
     trinn := Schedule.ofList [(0, 0), (226100, 170), (318300, 400), (725050, 1370), (980100, 1680), (1467200, 1780)],
     trinnLow2 := Schedule.ofList [(0, 0), (226100, 170), (318300, 400), (725050, 0)],
     minstMax := 95700, minstPensionMax := 75400, pf := 114540,
     taLow := 510, taMid := 760, taHigh := 1080, taFloor := 99650,
     pcFull := 39100, pcTaper := Schedule.ofList [(0, 0), (294200, 1910), (437100, 600)],
-    sbSingle := 163750, sbSpouse := 151350 }
+    sbSingle := 163750, sbSpouse := 151350,
+    -- Y2026 IPS: “For inntektsåret 2026 kan samlet innbetaling maksimalt være på 25 000 kroner.” Official Skatteetaten, fetched 2026-11-26, SHA-256 e9865b09f79baa2aad23b938d4a678414f8264565d4f4515ce66be1b9c422765.
+    ipsCap := 25000 }
 
 def ypFor (y : Nat) : Option YP := if y = 2022 then some yp2022 else if y = 2023 then some yp2023 else if y = 2024 then some yp2024
   -- Y2026
@@ -153,6 +156,7 @@ def minstY (q : YP) (wages pension : Int) : Int :=
 
 def alminneligBeforeOppY (q : YP) (p : PersonIn) : Int :=
   alminneligBeforeOpp p + minstefradrag p.wages p.pension - minstY q p.wages p.pension
+    + ipsDeduction p - min (pos p.ips) q.ipsCap
 
 def grunnlagY (q : YP) (p : PersonIn) : Int := taxableAfter q.pf (alminneligBeforeOppY q p + oppTillegg p)
 
