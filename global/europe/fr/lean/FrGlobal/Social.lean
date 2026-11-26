@@ -1,5 +1,6 @@
 import FrGlobal.Pit
 import TaxKernel.Global2.Employer
+import TaxKernel.Global2.Vehicle
 
 /-!
 # FR 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -187,18 +188,31 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       charge o nm a.wages id (fun x => trainingLevy2025 g (max 1 (employerOf g i).employees) nm x (socialDeclaration2025 g nm 1 x (f x))) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := socialDeclarationStatute2025 g nm (trainingStatute2025 g nm st))
 
+/-- Allocate whole-EUR payroll as evenly as possible without discarding its remainder.
+CSS L. 241-13 III requires calculation "pour chaque salarié et pour chaque contrat
+ de travail". This keeps the existing per-employee formula and rounding; it does
+not infer actual employee pay, work duration or contribution eligibility. -/
+def companyEmployeeTotal (f : Int → Int) (employees payroll : Int) : Int :=
+  let n := max 1 employees
+  let w := pos payroll
+  let q := w / n
+  let r := w % n
+  (n - r) * f q + r * f (q + 1)
+
 /-- On a company's payroll, spread evenly over its employees. -/
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
   (contribs ++ sized n).map fun (nm, f, o, st) =>
-    charge o nm g.company.payroll id (fun _ => trainingLevy2025 g n nm g.company.payroll (socialDeclaration2025 g nm n g.company.payroll (n * f avg))) (event := "payroll") (level := .social)
+    charge o nm g.company.payroll id (fun _ => trainingLevy2025 g n nm g.company.payroll (socialDeclaration2025 g nm n g.company.payroll (if g.year == 2025 then companyEmployeeTotal f n g.company.payroll else n * f avg))) (event := "payroll") (level := .social)
       (statute := socialDeclarationStatute2025 g nm (trainingStatute2025 g nm st))
 
 /-- CGI arts. 231 (1), (2 bis), (5), 1679 and 1679 A, headline 2025 salary tax.
-Held official CGI text read alongside the dated 2025 table at
-https://entreprendre.service-public.gouv.fr/vosdroits/F22576 . Statutory articles:
+DGFiP2502-NOT-SD2025 II.B: "comprise entre9 147EUR et18 259EUR";
+https://www.impots.gouv.fr/sites/default/files/formulaires/2502-sd/2025/2502-sd_5241.pdf
+SHA2565594dd62ec563ef38062d4c733d2560fe4df440b686c3c160a7234b776d4cdbd.
+Statutory articles:
 https://www.legifrance.gouv.fr/codes/id/LEGISCTA000006162539
 https://www.legifrance.gouv.fr/codes/section_lc/LEGITEXT000006069577/LEGISCTA000006162906/2023-01-01/
 BOI-TPS-TS-30 paragraphs 320, 360 and 560 establish the franchise, decote and
@@ -209,14 +223,17 @@ def salaryTax2025 (payroll : Int) (employees : Nat) (region : String) (nonprofit
   if employees == 0 then 0 else
   let n : Int := Int.ofNat employees
   let w := pos payroll
-  let ticks :=
-    if ["guadeloupe", "martinique", "reunion"].contains region then 295 * w
-    else if ["guyane", "mayotte"].contains region then 255 * w
-    else 425 * min w (9147 * n) + 850 * pos (min w (18258 * n) - 9147 * n)
-      + 1360 * pos (w - 18258 * n)
-  let relieved := if ticks ≤ 1200 * BP then 0 else
-    if ticks ≤ 2040 * BP then ticks - 3 * (2040 * BP - ticks) / 4 else ticks
-  divR .halfUp (pos (relieved - (if nonprofit then 24041 * BP else 0))) BP
+  -- DGFiP2502-NOT-SD2025,II.B.2: "Tous les calculs intermediaires et de report"
+  -- use rounded amounts; formD0/D1/D2 are normal tax plus two majorations.
+  let gross :=
+    if ["guadeloupe", "martinique", "reunion"].contains region then divR .halfUp (295 * w) BP
+    else if ["guyane", "mayotte"].contains region then divR .halfUp (255 * w) BP
+    else divR .halfUp (425 * w) BP
+      + divR .halfUp (425 * pos (min w (18259 * n) - 9147 * n)) BP
+      + divR .halfUp (935 * pos (w - 18259 * n)) BP
+  let relieved := if gross <= 1200 then 0 else
+    if gross <= 2040 then gross - divR .halfUp (3 * (2040 - gross)) 4 else gross
+  pos (relieved - (if nonprofit then 24041 else 0))
 
 def salaryF : Family :=
   { name := "3000 taxe sur les salaires", covers := [.payroll],
@@ -227,7 +244,57 @@ def salaryF : Family :=
         salaryTax2025 g.company.payroll g.company.employees g.company.region
           (g.company.flags.contains "salaryTaxNonprofitAbatement")
       [flatCharge .payroll "Taxe sur les salaires" due (event := "payroll") (level := .central)
-        (statute := "CGI arts. 231, 1679, 1679 A; 2025 wages: 4.25/8.5/13.6%, bands 9147/18258; eligible DOM 2.95/2.55%; franchise 1200, decote to 2040, eligible nonprofit abatement 24041")] }
+        (statute := "CGI231,1679,1679A; DGFiP2502-SD/NOT-SD2025 II.B.2: annualwages2025, normal4.25% plus majorations4.25/9.35%, bands9147/18259; qualifyingDOM2.95/2.55%; declaration lines rounded nearestEUR,0.50up before addition and relief; franchise1200, roundeddecote to2040, qualifyingnonprofitabatement24041")] }
+
+/-- Dated ACRE inputs for one metropolitan micro-enterprise created in the rule year.
+CSSL131-6-4: granted eligibility, non-cumulation and three-year history are supplied
+by the existing frMicroAcre fact. D131-6-1III: "reduite au prorata de la duree
+ d'affiliation"; actual days in the365-day2025/2026 year are supplied separately
+from the creation date. D131-6-1IV application and R131-3 qualifying-start conditions belong
+to that granted eligibility. Missing or inconsistent facts do not select this path. -/
+def hasMicroAcrePeriodFacts (j : Lean.Json) : Bool :=
+  ["frMicroCreationDate", "frMicroAcreTurnover", "frMicroAffiliationDays"].any
+    (fun key => (j.getObjVal? key).toOption.isSome)
+
+def microAcrePeriodFacts (year : Nat) (j : Lean.Json) : Option (Int × Int × Int) :=
+  if !(year == 2025 || year == 2026) ||
+    !(["sales", "bic_services", "bnc_general", "bnc_cipav"].contains (strField j "frMicroActivity")) then none else
+  match isoYmd? (strField j "frMicroCreationDate"),
+    (j.getObjValAs? Int "frMicroTurnover").toOption,
+    (j.getObjValAs? Int "frMicroAcreTurnover").toOption,
+    (j.getObjValAs? Int "frMicroAffiliationDays").toOption with
+  | some (y, month, day), some ca, some eligibleCa, some days =>
+    let remainingDays : Int := Int.ofNat (daysInYear y - (daysBeforeMonth (isLeapYear y) month + day - 1))
+    if y != year || ca < 0 || eligibleCa < 0 || ca < eligibleCa || days < 1 || remainingDays < days then none else
+    some (eligibleCa, days, if year == 2026 && month >= 7 then 75 else 50)
+  | _, _, _, _ => none
+
+/-- CSSD131-6-3I/II:50% before the1July2026 creation cohort,75% thereafter;
+"arrondi au dixieme de pourcent superieur", retained L613-7 components and
+PASS-equivalent turnover cap. D131-6-1III prorates the annual PASS. D613-4/6
+are read separately for2025/2026; source XML and original words/hashes are in
+CSSL133-10 rounds the declared aggregate
+once to nearest EUR; actual monthly/quarterly payment totals remain separate. -/
+def microSocialPeriod (year : Nat) (ca : Int) (activity : String) (facts : Int × Int × Int) : Int :=
+  let rate : Int := if activity == "sales" then 1230 else
+    if activity == "bic_services" then 2120 else
+    if activity == "bnc_general" then (if year == 2025 then 2460 else 2560) else 2320
+  let incomePercent : Int := if activity == "sales" then 29 else if activity == "bic_services" then 50 else 66
+  let retainedBp : Int := if year == 2025 then
+    (if activity == "bnc_cipav" then 5960 else if activity == "bnc_general" then 4550 else 4620)
+    else (if activity == "bnc_cipav" then 5770 else if activity == "bnc_general" then 4620 else 4335)
+  let retainedRate := ((rate * retainedBp + 99999) / 100000) * 10
+  let reduced := max (((rate * facts.2.2 + 999) / 1000) * 10) retainedRate
+  let annualPass : Int := if year == 2025 then 47100 else 48060
+  let eligibleIncome := min (facts.1 * incomePercent * 365) (annualPass * 100 * facts.2.1)
+  divR .halfUp (pos ca * rate * incomePercent * 365 - (rate - reduced) * eligibleIncome) (BP * incomePercent * 365)
+
+def microAcrePeriodStatute (year : Nat) : String :=
+  s!"CSSL131-6-4,L613-7,D131-6-3,D131-6-1III/IV,R131-3; D613-4/6version{year}; dated granted ACRE:50%/75% payable fractions for creations before/from1July2026, retained components and upward0.1point rate rounding; PASS-equivalent cap prorated by actual affiliation days/365; eligible-period receipts supplied; CSSL133-10 annual-aggregate nearestEUR,0.50up"
+
+def microAcrePeriodNote (year : Nat) (assessed : Bool) : String :=
+  if assessed then s!"FR2300 ACRE{year}: granted eligibility, creation/reprise date, qualifying-period turnover and actual affiliation days are supplied facts; the annual ceiling is prorated by affiliation days/365. One annual aggregate is rounded; monthly/quarterly payments, prior-year creations and other years of the grant remain outside this path"
+  else s!"FR2300 ACRE{year} unassessed: dated mode requires a supported activity, valid creation/reprise in the rule year, nonnegative qualifying-period turnover no greater than annual turnover, and actual affiliation days within the remaining calendar year; missing or inconsistent facts remain unassessed"
 
 /-- Metropolitan micro-social assessment from CSSL613-7,D613-4 (2025 version),
 L131-6-4 and D131-6-3. Primary DILA LEGI XML read at
@@ -267,9 +334,12 @@ def microSocialF : Family :=
       if !(["sales", "bic_services", "bnc_general", "bnc_cipav"].contains activity) then [] else
       let ca := (g.raw.getObjValAs? Int "frMicroTurnover").toOption.getD 0
       let acre := (g.raw.getObjValAs? Bool "frMicroAcre").toOption.getD false
+      let dated := acre && hasMicroAcrePeriodFacts g.raw
+      let facts := microAcrePeriodFacts g.year g.raw
+      if dated && facts.isNone then [] else
       [charge .sscSelf "Micro-social contributions (including CSG/CRDS)" ca pos
-        (fun b => microSocial2025 b activity acre) (level := .social) (bearer := .entity)
-        (statute := if !acre then "CSSL613-7,D613-4version2025:12.3/21.2/24.6/23.2%; ordinary metropolitan micro-social; CSSL133-10 nearestEUR on supplied annual aggregate; monthly/quarterly timing and legacyPIT separate" else "CSSL613-7,D613-4version2025;L131-6-4,D131-6-3:12.3/21.2/24.6/23.2%; grantedfull-yearACRE50% withL613-7/D613-6retainedcomponents,roundedup0.1point withinPASS-equivalentturnover; CSSL133-10 nearestEUR on supplied annual aggregate; legacyPITseparate")] }
+        (fun b => if dated then microSocialPeriod g.year b activity (facts.getD (0, 0, 50)) else microSocial2025 b activity acre) (level := .social) (bearer := .entity)
+        (statute := if dated then microAcrePeriodStatute g.year else if !acre then "CSSL613-7,D613-4version2025:12.3/21.2/24.6/23.2%; ordinary metropolitan micro-social; CSSL133-10 nearestEUR on supplied annual aggregate; monthly/quarterly timing and legacyPIT separate" else "CSSL613-7,D613-4version2025;L131-6-4,D131-6-3:12.3/21.2/24.6/23.2%; grantedfull-yearACRE50% withL613-7/D613-6retainedcomponents,roundedup0.1point withinPASS-equivalentturnover; CSSL133-10 nearestEUR on supplied annual aggregate; legacyPITseparate")] }
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -285,9 +355,13 @@ def notes : List String := ["FR 2200/3000: CLEISS table au 1er janvier 2025 (wit
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => 0 < a.wages) then ["household wages read as paid by a private employer of fewer than eleven employees, liable to the taxe d'apprentissage and to VAT (no taxe sur les salaires), outside Alsace-Moselle (declared convention); AT/MP at the taux net moyen national 2,12 % (declared convention); versement mobilité (11 or more, by locality), PEEC (50 or more), contribution supplémentaire à l'apprentissage (250 or more), APEC and prévoyance cadres not modelled; pay read as full-time pay (the réduction générale's SMIC is not prorated); the thresholds are read on the year's pay, evenly paid"] else [])
-  ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees"] else [])
+  ++ (if g.entity == .company && g.company.payroll > 0 then [if g.year == 2025 || g.year == 2026 then "company payroll allocated in whole EUR as evenly as possible, preserving the stated total; actual employee pay is not supplied" else "company payroll spread evenly over its employees"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 && !((g.year == 2025 || g.year == 2026) && g.company.flags.contains "salaryTaxFullyLiable") && g.company.sales.any (fun s => s.good == .financial || s.good == .insurance || s.good == .health || s.good == .education || s.good == .medicines) then ["taxe sur les salaires (CGI art. 231: employers not liable to VAT on at least 90 % of their turnover) not computed for a company with VAT-exempt sales; versement mobilité, PEEC and the contribution supplémentaire à l'apprentissage not modelled"] else [])
   ++ (if (g.year == 2025 || g.year == 2026) && g.entity == .company && g.company.flags.contains "salaryTaxFullyLiable" then ["taxe sur les salaires: salaryTaxFullyLiable declares full liability under CGI art.231 using prior-year VAT facts; equal full-year employee earnings. salaryTaxExemptEmployer declares a statutory employer exemption, including qualifying public bodies or prior-year turnover below CGI art.293 B limits. salaryTaxNonprofitAbatement declares art.1679 A eligibility. DOM region requires art.231(7) eligibility. Partial VAT liability, specific exempt remuneration and unequal employee pay are not represented; zero headcount cannot be computed."] else [])
+
+  ++ (if g.year == 2025 && g.entity != .company && boolField g.raw "frMicroEligible" &&
+      boolField g.raw "frMicroAcre" && hasMicroAcrePeriodFacts g.raw then
+    [microAcrePeriodNote g.year (microAcrePeriodFacts g.year g.raw).isSome] else [])
 
 #guard frMaladie 30000 == 2100
 #guard frMaladie 47174 == 3302
