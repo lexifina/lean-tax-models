@@ -22,10 +22,38 @@ def contribs : List (Contribution × Oecd × String) :=
    (c2, .sscEmployer, "Wfsv art. 36 (1); 2026: 7,63 % (Belastingdienst tabellen 2026)"),
    (c3, .sscEmployer, "Wet kinderopvang art. 1.10 (1); 2026: 0,50 % (Belastingdienst tabellen 2026)")]
 
+/-- National ordinary-employment profile, 2026. Wfsv arts. 27(1)-(3), 36(1)-(4);
+Besluit Wfsv arts. 2.2-2.4a, 2.19d, January and later-2026 consolidations.
+Stcrt. 2025, 42324 art. IV: "Het hoge premiepercentage ... voor het jaar 2026 7,74%";
+art. VI: "Het lage premiepercentage ... voor het jaar 2026 6,27%";
+art. III: "voor een loontijdvak van een jaar € 79.409".
+https://zoek.officielebekendmakingen.nl/stcrt-2025-42324.html
+https://wetten.overheid.nl/BWBR0017745/2026-01-01
+https://wetten.overheid.nl/BWBR0019070/2026-01-01
+Source versions, hashes, original quotations and conditions:, FIXES.md.
+The flags declare final AWf qualification (including documentation, period and
+retrospective revision rules) and statutory Aof employer class (including prior
+payroll, sector, transfer and start-up rules). All workers share these facts for
+the full year. Benefits and social-work wages are outside this profile. Mixed or
+changing classifications, Whk and Ufo are not computed. Missing flags preserve
+the existing low-AWf/high-Aof profile; no class is inferred from current payroll. -/
+def classifiedContribs (g : CanonGlobal) : List (Contribution × Oecd × String) :=
+  if g.year != 2026 then contribs else
+  let awfLow := (g.raw.getObjValAs? Bool "nlAwfLowEligible").toOption.getD true
+  let aofSmall := (g.raw.getObjValAs? Bool "nlAofSmallEmployer").toOption.getD false
+  contribs.map fun (c, o, st) =>
+    if c.name == c1.name && !awfLow then
+      ({ c1 with name := "Premie Algemeen Werkloosheidsfonds (hoog)", sched := Schedule.flat 774 }, o,
+       "Wfsv art.27; Besluit Wfsv arts.2.2-2.4a; Stcrt.2025,42324 arts.III/IV:2026 AWf high7.74%, annual ceiling79409; final qualification declared for all workers and the full year; mixed/partial-year profiles, Whk and Ufo not computed")
+    else if c.name == c2.name && aofSmall then
+      ({ c2 with name := "Premie Arbeidsongeschiktheidsfonds (laag)", sched := Schedule.flat 627 }, o,
+       "Wfsv art.36; Besluit Wfsv art.2.19d; Stcrt.2025,42324 arts.III/VI:2026 Aof low6.27%, annual ceiling79409; statutory small-employer class declared for all ordinary employees and the full year; benefit/social-work wages, mixed/partial-year profiles, Whk and Ufo not computed")
+    else (c, o, st)
+
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    contribs.map fun (c, o, st) =>
+    (classifiedContribs g).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
@@ -33,7 +61,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
-  contribs.map fun (c, o, st) =>
+  (classifiedContribs g).map fun (c, o, st) =>
     charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
       (statute := st)
 
