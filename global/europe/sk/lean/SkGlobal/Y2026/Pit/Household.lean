@@ -117,7 +117,7 @@ def bonusFor (kids : List Kid) (ps : List (Person × PersonOut)) (i : Nat) (pool
       if x.year ≤ 2022 then
         claimBonus2022 kids p.zd (6 * minWage2022 ≤ x.wages || 6 * minWage2022 ≤ x.receipts)
       else if x.year ≤ 2024 then claimBonus2324 kids p.zd other
-      else claimBonus kids p.zd other pooled
+      else claimBonusY x.year kids p.zd other pooled
 
 /-- Prídavok of tax year `y` (`Params.pridavokAt`, `schoolEntryFor`); 2025 = `pridavokFor`. -/
 def pridavokForY (y : Nat) (kids : List Kid) : Int :=

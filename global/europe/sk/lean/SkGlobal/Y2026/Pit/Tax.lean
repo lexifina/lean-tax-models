@@ -212,4 +212,34 @@ def premia (mw w : Int) : Int :=
     let base := zd5Of (max w (12 * mw))
     if base < ncz21 then pctH (ncz21 - base) rate19 else 0
 
+/-! Owner year-specific child bonus input. Generated into SkTax26 by ownsk/apply_bonus.py.
+National Slovakia, ZDP595/2003§33(11), version2026-01-01, held official-copy commit6c3a231eda,
+SHA256f6b7ce5e690eff30c53a52cf78020bda4654dc564535c79c2a1a52ed9cce734c.
+Official indexed amount: FS549090, taxyear2026; URL/version/hash
+2025 remains unchanged, FS790897 and held2025statute: EUR25740 using2023average1430.
+-/
+
+/-- §33(11): "1,5-násobok 12-násobku" and "za kalendárny rok, ktorý dva roky predchádza".
+FS2026question5: "ročne sumu 27 432 (1 524*1,5 eur*12)". Values in cents; 2026 only. -/
+def bonusTaperStartY (y : Nat) : Int := if y = 2026 then 2743200 else bonusTaperStart
+
+/-- §33(11) "nárok na daňový bonus na každé jedno vyživované dieťa sa znižuje o 1/10 rozdielu";
+§33(5),(10) and FS2026question6: part-year child receives the corresponding monthly fraction. -/
+def Kid.reductionY (k : Kid) (y : Nat) (base : Int) : Int :=
+  rh (pos (base - bonusTaperStartY y) * k.nMonths) 120
+
+def taperedBonusY (y : Nat) (kids : List Kid) (base : Int) : Int :=
+  sumInts (kids.map fun k => pos (k.entitlement - k.reductionY y base))
+
+def bonusY (y : Nat) (kids : List Kid) (capBase taperBase : Int) : Int :=
+  min (cappedBonus kids capBase) (taperedBonusY y kids taperBase)
+
+/-- §33(8),(11), version2026-01-01: "alebo navýšený základ dane (čiastkový základ dane) podľa odseku 8".
+Preserves optional pooling and existing partial-year/age/cap facts; changes the year-specific taper only. -/
+def claimBonusY (y : Nat) (kids : List Kid) (own other : Int) (pooledTaper : Bool := true) : Int :=
+  let plain := bonusY y kids own own
+  if cappedBonus kids own < fullEntitlement kids then
+    max plain (bonusY y kids (own + pos other) (if pooledTaper then own + pos other else own))
+  else plain
+
 end SkTax26
