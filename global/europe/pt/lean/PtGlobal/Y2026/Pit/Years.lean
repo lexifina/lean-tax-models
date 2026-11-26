@@ -13,9 +13,8 @@ Tributária's "Redações anteriores" pages (info.portaldasfinancas.gov.pt/.../c
   income 2024; it replaced the Lei 82/2023 table of `irs68ra_202408` for the whole of 2024);
 * art. 70: `irs70ra_202212` (Lei n.º 114/2017 wording: n.º 1 "rendimento líquido de imposto inferior a 1,5 x 14 x
   (valor do IAS)", n.º 2 the family exemptions, n.º 4 "não pode, por titular, ser inferior ao valor anual da
-  retribuição mínima mensal"); `irs70ra_202312`: the Lei 24-D/2022 abatimento model, marked by the AT "produz efeitos
-  a partir de 1 de janeiro de 2024", so income 2023 is still under the Lei 114/2017 wording (reading stated in
-  IMPROVE.md); `irs70ra_202412`: income 2024, VR "maior valor entre 11 480 e 1,5 x 14 x IAS" (Lei 82/2023),
+  retribuição mínima mensal"); `irs70ra_202312`: the Lei 24-D/2022 abatimento model, generally effective from 2024, but Lei 24-D/2022 art. 225 applies its
+  abatimento in 2023 with factors 2.3 / 1.3 and divisor 3.3 (official AT act); `irs70ra_202412`: income 2024, VR "maior valor entre 11 480 e 1,5 x 14 x IAS" (Lei 82/2023),
   b) factor 2,60 and L with 3,60 (Lei 82/2023), c) factor 1,35 (Lei 34/2024);
 * art. 25: `irs25ra_202312` (income 2022 and 2023: n.º 1 a) "(euro) 4 104"), `irs25ra_202412` (income 2024:
   4 104 and n.º 7 "O valor referido na alínea a) do n.º 1 é atualizado anualmente à taxa de atualização do IAS"
@@ -91,7 +90,9 @@ def y2023 : YP :=
     bands := Schedule.ofList [(0, 1450), (747900, 2100), (1128400, 2650), (1599200, 2850), (2070000, 3500),
       (2635500, 3700), (3863200, 4350), (5048300, 4500), (7883400, 4800)],
     ias := 48043, dedEsp := eur 4104,
-    meNew := false, meRef := max (15 * 14 * 48043 / 10) (14 * eur 760), meBnum := 0, meLdiv := 100, meCnum := 0,
+    -- Lei 24-D/2022 art. 225: "2,3", "1,3", divisor "3,3" for income obtained in 2023.
+    -- Art. 70(1): "maior valor entre 10 640 e 1,5 x 14 x IAS"; IAS 2023: Portaria 298/2022 art. 2.
+    meNew := true, meRef := max (15 * 14 * 48043 / 10) (eur 10640), meBnum := 230, meLdiv := 330, meCnum := 130,
     famEx34 := eur 11320, famEx5 := eur 15560, depSecUnder3 := eur 300, depSec4to6 := eur 300, abono := false,
     jovem := false }
 
