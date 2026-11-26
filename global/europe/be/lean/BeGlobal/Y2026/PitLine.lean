@@ -56,10 +56,39 @@ def fixFiscalWorkBonus26 (args : List String) (c : Canon) (o : Out) : Out :=
 #guard fiscalCredit26 0 400000 == 200000
 #guard fiscalCredit26 700000 0 == 200000
 
+/-- Income2026 uses its separate generated parameter record. The same
+CIR92art133 household-person restriction applies; the generated source is retained. -/
+def fixParentAdditional26 (args : List String) (c : Canon) (o : Out) : Out :=
+  if c.year != 2026 || !BeGlobal.parentAdditionalExcluded c ||
+      (c.bool? "nonResident").getD false then o else
+  let op := BETax26.parseOpts args
+  let P0 := BETax26.yearP c.year
+  let P0' := if op.euromod then P0.atJune else P0
+  let P1 := if op.eurostat then P0'.startOfYear else P0'
+  let P := if op.janTable then P1.janOnly else P1
+  let restricted := { P with spExtraFull := 0 }
+  let profs := c.adults.map fun a =>
+    let w := BETax26.cents a.wages
+    let (onss, ba, bb) := BETax26.onssYear w P
+    BETax26.afterForfait (w - onss + ba + bb) P +
+      BETax26.afterForfait (BETax26.cents a.selfEmployment) P + BETax26.cents a.pension
+  let position := match profs with
+    | [p] => BETax26.single p p c.nChildren (c.childrenUnder 3) true restricted
+    | [p1, p2] =>
+      let first := BETax26.combine
+        (BETax26.single p1 p1 c.nChildren (c.childrenUnder 3) true restricted)
+        (BETax26.single p2 p2 c.nChildren (c.childrenUnder 3) false restricted) [p1, p2] 0
+      let second := BETax26.combine
+        (BETax26.single p1 p1 c.nChildren (c.childrenUnder 3) false restricted)
+        (BETax26.single p2 p2 c.nChildren (c.childrenUnder 3) true restricted) [p1, p2] 1
+      if second.impotEtat - second.childCredit < first.impotEtat - first.childCredit then second else first
+    | _ => BETax26.single 0 0 0 0 false restricted
+  BeGlobal.updateParentTax o position.basic position.exemptTax position.impotEtat position.childCredit position.childrenTo
+
 def copyLine (args : List String) (j : Json) : Json :=
   match parseCanon j with
   | .error e => Json.mkObj [("error", Json.str e)]
-  | .ok c => (fixFiscalWorkBonus26 args c (BETax26.country.computeWith args c)).toJson
+  | .ok c => (fixParentAdditional26 args c (fixFiscalWorkBonus26 args c (BETax26.country.computeWith args c))).toJson
 
 /-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
 passed on unchanged (`setObjVal!` panicked on it; the panic's value was
