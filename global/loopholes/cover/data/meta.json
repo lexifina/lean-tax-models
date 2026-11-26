@@ -324,7 +324,7 @@
 "currency": "CHF",
 "exe": "global/europe/ch/lean/.lake/build/bin/chglobal",
 "fx": 0.83,
-"mtime": 1795690057,
+"mtime": 1795690810,
 "years": [
 2025,
 2026
@@ -1386,7 +1386,7 @@
 "currency": "OMR",
 "exe": "global/R5/om/lean/.lake/build/bin/omglobal",
 "fx": 0.3845,
-"mtime": 1795687834,
+"mtime": 1795690917,
 "years": [
 2025,
 2026

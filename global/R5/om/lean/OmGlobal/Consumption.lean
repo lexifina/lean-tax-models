@@ -59,10 +59,10 @@ def exciseCharges2025 (g : CanonGlobal) : List Charge :=
 
 /-- OfficialOmanTaxAuthoritylaw36/47/55/56/61/66,Reg79-85and456/2022.
 Explicitregisteredresidentdomesticsupplies,5%orqualifiedexempt. Unregistered
-requiresbothcompleteactual/expected12monthaggregatesstrictlybelow38500OMR,
-nopriorliability/noelection;mandatoryequalityrequiresfurtherArabicreview.
+requiresbothcompleteactual/expected12monthaggregatesatmost38500OMR,
+nopriorliability/noelection. Arabicart55strictlyexceeds38500; equalityiswithinlimit.
 Voluntary19250doesnotitselfcreateregistration. Inputcredits,nonresident/group
-orzone rules,refunds,crossingdates andbaisaprecisionremainoutside this path. -/
+orzone rules,refunds,undatedcrossings andbaisaprecisionremainoutside this path. -/
 def omDate (date : String) : Bool :=
   match date.splitOn "-" with
   | [ys, ms, ds] =>
@@ -108,7 +108,7 @@ def omDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusi
     let bp ← omRate good (strField raw "sub")
     some (divR .down (value*bp) (if inclusive then BP+bp else BP))
 
-def omScopedStatute : String := "OmanRD121/2020arts36/47/55/56/61/66;Reg53/2021arts79-85as456/2022;Decision1/2021threshold38500/19250;officialTaxAuthority2025lawlist https://tms.taxoman.gov.om/portal/web/taxportal/vat-law-regulations"
+def omScopedStatute : String := "OmanRD121/2020arts1/36/47/55/56/61/66Arabic55read;Reg53/2021arts79-85as456/2022and110;Decision1/2021threshold38500/19250;officialTaxAuthority2025lawlist https://tms.taxoman.gov.om/portal/web/taxportal/vat-law-regulations"
 
 def omBasketActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (_,x) => x.sub.startsWith "om"
@@ -147,17 +147,57 @@ def omSmallReady (g : CanonGlobal) : Bool :=
   let net := isum (g.company.sales.map (·.net))
   let total := intField co "vatPrevious12MonthTaxableSupplies" (-1)
   let expected := intField co "vatNext12MonthTaxableSupplies" (-1)
-  omVatRegime g == "omUnregistered2025" && total >= net && total >= 0 && total < 38500
-  && expected >= net && expected >= 0 && expected < 38500
+  omVatRegime g == "omUnregistered2025" && strField co "vatMandatoryRegistrationEffectiveDate" == "" && total >= net && total >= 0 && total <= 38500
+  && expected >= net && expected >= 0 && expected <= 38500
   && boolField co "vatOrdinaryCorporation" false
   && boolField co "vatNoPriorRegistrationLiability" false
   && boolField co "vatNoVoluntaryRegistration" false
   && (arrField co "sales").all (fun line => strField line "good" == "other" && strField line "sub" == "omOrdinaryDomestic")
 
+/-- RD121/2020 arts1/55 and Reg53/2021 art110: the compulsory date is
+the first day following the assessment month, unless the authority specifies
+another date. Assessment totals alone do not date earlier individual supplies.
+An explicitly established mandatory date also covers continuing liability. -/
+def omAssessmentStartMonth (date : String) : Option Nat :=
+  match date.splitOn "-" with
+  | [ys, ms, ds] =>
+    let year := ys.toNat?.getD 0
+    let month := ms.toNat?.getD 0
+    let day := ds.toNat?.getD 0
+    let days : List Nat := [31, if year == 2024 then 29 else 28,31,30,31,30,31,31,30,31,30,31]
+    if (ys == "2024" || ys == "2025") && ms.length == 2 && ds.length == 2
+      && month >= 1 && month <= 12 && day == (days[month-1]?).getD 0 then
+      some (year*12+month+1)
+    else none
+  | _ => none
+
+def omSupplyMonth (date : String) : Nat :=
+  match date.splitOn "-" with
+  | [ys, ms, _] => (ys.toNat?.getD 0)*12 + ms.toNat?.getD 0
+  | _ => 0
+
+def omRequiredReady (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  let effective := strField co "vatMandatoryRegistrationEffectiveDate"
+  let actual := intField co "vatPrevious12MonthTaxableSupplies" (-1)
+  let expected := intField co "vatNext12MonthTaxableSupplies" (-1)
+  (omVatRegime g == "omUnregistered2025" || omVatRegime g == "omRequired2025")
+  && boolField co "vatOrdinaryCorporation" false
+  && (if effective != "" then
+    omDate effective && (arrField co "sales").all (fun line =>
+      omDate (omLineDate line g) && effective <= omLineDate line g)
+  else match omAssessmentStartMonth (strField co "vatRegistrationAssessmentDate") with
+    | none => false
+    | some firstMonth =>
+      actual >= 0 && expected >= 0 && (actual > 38500 || expected > 38500)
+      && boolField co "vatNoRegistrationDateOverride" false
+      && (arrField co "sales").all (fun line =>
+        omDate (omLineDate line g) && omSupplyMonth (omLineDate line g) >= firstMonth))
+
 def omBusinessReady (g : CanonGlobal) : Bool :=
   let co := g.raw.getObjValD "company"
   g.year == 2025 && omDate (strField g.raw "date")
-  && (omVatRegime g == "omRegistered2025" || omSmallReady g)
+  && (omVatRegime g == "omRegistered2025" || omRequiredReady g || omSmallReady g)
   && boolField co "vatDomesticResident" false
   && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
@@ -168,7 +208,7 @@ def omBusiness (g : CanonGlobal) : List Charge :=
   if !omBusinessActive g then [vat.businessCharge g.company "RD 121/2020 art. 36, 47, 51"] else
   if !omBusinessReady g then [] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
-    (fun _ => if omSmallReady g then 0 else isum ((omBusinessAmounts g).map (·.getD 0)))
+    (fun _ => if omSmallReady g && !omRequiredReady g then 0 else isum ((omBusinessAmounts g).map (·.getD 0)))
     (event := "supplies") (bearer := .consumer) (statute := omScopedStatute)]
 
 def consumption : Family :=
@@ -180,7 +220,7 @@ def consumption : Family :=
 
 def consumptionUnsupported (g : CanonGlobal) : List String :=
   (if (omBasketActive g && !omBasketReady g) || (omBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !omBusinessReady g) then
-    ["5111 incomplete: qualified2025residentdomesticsupplies andestablishedregistrationstatus required; inputcredits,nonresidents,groups,zones,crossings,equality38500andbaisaprecisionrequireadditionalfacts"] else []) ++
+    ["5111 incomplete: qualified2025residentdomesticsupplies andestablishedregistrationstatus required; inputcredits,nonresidents,groups,zones,undatedmandatoryliabilityandbaisaprecisionrequireadditionalfacts; missingVATchargeisnotanexemptiondetermination"] else []) ++
   (if !omBasketActive g && g.consumption.any (·.good == .food) then ["VAT: zero rate only for the foods named by decision (art. 51(1)), not read: all food zero-rated"] else [])
   ++ (if !omBusinessActive g && g.entity == .company then ["VAT registration threshold (Executive Regulation) not applied"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther) then

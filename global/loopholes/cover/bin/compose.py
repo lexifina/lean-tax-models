@@ -2060,6 +2060,18 @@ def _eng8_personal_tax(items, tt):
     return tax
 
 
+def _eng9_rec(n, alias, d, mode, inc, credit, st, char=None, name=None):
+    """what a part of `detail` hands to the engine's own routes (Plan._eng9_join)"""
+    if off("eng9j") or d.get("memoOnly"):
+        return
+    a = alias.get(d.get("holder") or d.get("person") or "adult1")
+    if not hasattr(n, "d9join"):
+        n.d9join = []
+    n.d9join.append({"mode": mode, "amount": float(inc), "credit": float(credit), "statute": st,
+                     "person": a[1] if a else 0, "src": str(d.get("country") or "XX"), "char": char,
+                     "name": name if name is not None else d.get("name"), "entity": d.get("entity")})
+
+
 def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
     """the scenario section `detail` (workings an official example states item by item). Each part is computed
     by the tabled rule of the holder's country and written as memo lines on the holder's entity; the amounts do NOT
@@ -2141,6 +2153,7 @@ def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
             put(n, "cfcNetIncome", net, st, ev)
             put(n, "cfcIncluded", inc, st, ev)
             put(n, "cfcForeignTaxAttributable", attr, st, ev)
+            _eng9_rec(n, alias, d, "cfc", inc, attr, st)
             tin = tainted * share
             if inc > 0 and tainted > 0:
                 tt_ = attr * tin / inc
@@ -2163,6 +2176,7 @@ def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
             put(n, "cfcInclusionPercentageBp", round(pct * 10000), st, ev)
             put(n, "cfcTestedForeignTaxes", tx, st, ev)
             put(n, "cfcDeemedPaidTax", tx * pct * int(r.get("deemedPaidBp", 10000)) / 10000, st, ev)
+            _eng9_rec(n, alias, d, "tested", num(d, "testedIncome") * share * pct, tx * pct, st)
         elif r.get("mode") == "apportion":
             if isinstance(d.get("chainBp"), list) and d["chainBp"]:      # relevant interest through a chain: P x S
                 ri = 10000.0
@@ -2185,6 +2199,7 @@ def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
                 if c_.get("relevant"):
                     incd += v
             put(n, "cfcIncluded", incd, st, ev)
+            _eng9_rec(n, alias, d, "cfc", incd, num(d, "creditableTax") * incd / cp if cp > 0 else 0.0, st)
             if cp > 0:
                 put(n, "cfcIncludedShareBp", round(incd / cp * 10000), st, ev)
                 if "creditableTax" in d:
@@ -2246,6 +2261,8 @@ def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
         put(n, "foreignTaxCredit", cr_tot, st, ev)
         put(n, "unrelievedForeignTax", ft_tot - cr_tot, st, ev)
         put(n, "netTax", total - cr_tot, st, ev)
+        for x in fo:
+            _eng9_rec(n, alias, d, "item", x[1], x[2], st, char=x[0], name=x[3])
     # ---- base cost rules
     for j, d in enumerate(det.get("baseCost") or [] if not off("eng8b") else []):
         n = holder(d)
@@ -2343,7 +2360,7 @@ def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
             pas = 0.0 if high0 else min(wh, max(0.0, thr - tax0))
             put(n, "withholdingPassive", pas, st, ev)
             put(n, "withholdingGeneral", wh - pas, st, ev)
-    if used:
+    if used and (det.get("memoOnly") or not any(getattr(n_, "d9join", None) for n_ in nodes.values())):
         notes.append("detail: memo lines only; the amounts do not enter the models' lines: FLAG detailMemoOnly")
 
 
@@ -4003,6 +4020,7 @@ class Plan:
                     fr["whtWhy"] = "foreign tax stated by the scenario"
         self.source_gains()
         self.cfc(res)
+        self._eng9_join()
         self.digital()
         self.credits()
 
@@ -4200,6 +4218,80 @@ class Plan:
                                   "withheld": cv(wtax, s.cc, O.cc), "relief": "credit", "cfc": s.id,
                                   "whtWhy": f"tax of {s.id} on the income attributed ({r['statute'][:90]})"})
                 s.notes.append(f"controlled foreign company of {O.id}: {inc} attributed (ETR {etr / 100:.1f} %)")
+
+    def _eng9_join(self):
+        """(switch eng9j; parts eng9jc, eng9jf; a scenario's `detail.memoOnly` or a part's `memoOnly`): the
+        figures of the scenario section `detail` enter the holder's line through the engine's own routes.
+        * A CFC inclusion becomes the foreign item Plan.cfc itself makes (kind cfc, relief credit; the foreign tax
+          attributable to the holder is the tax to credit, and phase 2 limits the credit to the tax the item bears).
+          Where the holder's CFC rule passes owner keys (US corporate holder) the tested income and its taxes go to
+          the owner's line as those keys and the model computes the inclusion, deduction and deemed-paid credit.
+          An attribution Plan.cfc made for the same company (the part's `entity`) is replaced, not added to.
+        * An individual's foreign items that bear foreign tax become foreign income items with that tax to credit."""
+        if off("eng9j") or (self.sc.get("detail") or {}).get("memoOnly"):
+            return
+        X = dict(self.D["x"].get("cfc") or {})
+        if not off("eng2c"):
+            for k2, v2 in ((self.D.get("cfc2") or {}).get("rules") or {}).items():
+                X.setdefault(k2, v2)
+        for O in list(self.nodes.values()):
+            for jn in getattr(O, "d9join", None) or []:
+                amt, cr = int(round(jn["amount"])), int(round(jn["credit"]))
+                if O.id not in self.keys:
+                    O.notes.append(f"detail {jn['mode']} {jn.get('name') or ''}: the holder has no model line: "
+                                   f"memo lines only: FLAG detailMemoOnly")
+                    continue
+                if jn["mode"] in ("cfc", "tested"):
+                    if off("eng9jc"):
+                        continue
+                    if jn.get("entity"):
+                        O.foreign[:] = [fr for fr in O.foreign
+                                        if not (fr.get("kind") == "cfc" and fr.get("cfc") == jn["entity"])]
+                    key = O.cc if O.kind != "household" else f"{O.cc}-IIT"
+                    r = next((x for x in (X.get(key) or []) if in_window(x, self.date)), None) or {}
+                    ok = r.get("ownerKeys")
+                    tag = jn.get("entity") or f"detail:{jn.get('name') or 'cfc'}"
+                    if ok and O.kind != "household" and O.treat in ("opaque", "model"):
+                        ki, kt = (ok.get("testedIncome"), ok.get("testedTaxes")) if jn["mode"] == "tested" else \
+                            (ok.get("income"), ok.get("taxes"))
+                        net = amt if jn["mode"] == "tested" else amt - cr
+                        got = []
+                        for k, v in ((ki, net), (kt, cr)):
+                            if k and v > 0:
+                                O.cattrs[k] = O.cattrs.get(k, 0) + v
+                                got.append(k)
+                        if got:
+                            O.foreign.append({"i": None, "kind": "cfc", "char": "business", "amount": 0,
+                                              "src": jn["src"], "res": O.cc, "pk": None, "person": jn["person"],
+                                              "stakeBp": 10000, "withheld": 0, "relief": "credit", "cfc": tag,
+                                              "whtWhy": "detail.cfc: income and taxes passed as keys"})
+                        O.notes.append(f"detail.cfc {jn.get('name') or ''}: passed to the holder's line as keys "
+                                       f"({', '.join(got) or 'nothing'})")
+                        continue
+                    if amt <= 0:
+                        continue
+                    O.foreign.append({"i": None, "kind": "cfc",
+                                      "char": r.get("char") or ("dividend" if O.kind == "household" else "business"),
+                                      "amount": amt, "src": jn["src"], "res": O.cc, "pk": None,
+                                      "person": jn["person"], "stakeBp": 10000, "withheld": cr, "relief": "credit",
+                                      "cfc": tag, "whtWhy": f"detail.cfc: foreign tax attributable to the holder "
+                                                            f"({jn['statute'][:80]})"})
+                    O.notes.append(f"detail.cfc {jn.get('name') or ''}: {amt} included in the holder's line, "
+                                   f"foreign tax {cr} to credit")
+                elif jn["mode"] == "item":
+                    ch = {"dividends": "dividend", "royalties": "royalty", "rents": "rent"}.get(jn["char"], jn["char"])
+                    if off("eng9jf") or O.kind != "household" or amt <= 0:
+                        continue
+                    if ch not in ("dividend", "interest"):      # a household line lands no royalty or rent item
+                        O.notes.append(f"detail.foreignTaxCredit {jn.get('name') or ch}: a {ch} item is not "
+                                       f"landed on a household line: memo lines only: FLAG detailMemoOnly")
+                        continue
+                    O.foreign.append({"i": None, "kind": ch, "char": ch, "amount": amt, "src": jn["src"],
+                                      "res": O.cc, "pk": None, "person": jn["person"], "stakeBp": 0, "withheld": cr,
+                                      "relief": "credit", "detail": True,
+                                      "whtWhy": "detail.foreignTaxCredit: foreign tax stated by the scenario"})
+                    O.notes.append(f"detail.foreignTaxCredit {jn.get('name') or ch}: {amt} in the holder's line, "
+                                   f"foreign tax {cr} to credit")
 
     def digital(self):
         """taxes on digital revenue earned in a country without a permanent establishment there"""

@@ -286,10 +286,82 @@ def sgEstateCharges25 (g : CanonGlobal) : List Charge :=
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
       (statute := "SG StG 811.1 Arts 142-154 (2025)")
 
+/- Appenzell Ausserrhoden StG 621.11 Arts 135-147, official 2025 text.
+Art.139 exempts spouse, descendants, and parents. Art.146 deducts CHF5000
+for other represented recipients; Art.147 sets 22% for siblings and 32%
+for remaining represented relationships.
+https://ar.clex.ch/api/de/texts_of_law/621.11 -/
+def arEstate25 (t : Transfer) : Int :=
+  if t.relation == .spouse || t.relation == .child || t.relation == .grandchild ||
+      t.relation == .parent || t.relation == .charity then 0 else
+    let rate : Int := if t.relation == .sibling then 2200 else 3200
+    divR .down (pos (t.statutoryValue - 5000) * rate) BP
+
+/- Nidwalden StG 521.1 Arts 153-164, official 2025 version.
+Art.157 exempts spouse, descendants, and parents. Art.164 deducts CHF20000
+per recipient and assessment period; 5% for siblings and their descendants,
+15% for remaining represented recipients.
+https://gesetze.nw.ch/api/de/texts_of_law/521.1/versions/1337 -/
+def nwEstate25 (t : Transfer) : Int :=
+  if t.relation == .spouse || t.relation == .child || t.relation == .grandchild ||
+      t.relation == .parent || t.relation == .charity then 0 else
+    let rate : Int := if t.relation == .sibling || t.relation == .nieceNephew then 500 else 1500
+    divR .down (pos (t.statutoryValue - 20000) * rate) BP
+
+/- Uri StG 3.2211 Arts 151-162, official 2025 version. Art.158 exempts
+spouse and direct ascending/descending relations. Art.161 deducts CHF15000,
+rounds the taxable transfer down to CHF100, and sets 8% for siblings, 12%
+for siblings' descendants and 24% for other represented recipients. An
+amount below CHF100 is not collected.
+https://rechtsbuch.ur.ch/api/de/texts_of_law/3.2211/versions/1087 -/
+def urEstate25 (t : Transfer) : Int :=
+  if t.relation == .spouse || t.relation == .child || t.relation == .grandchild ||
+      t.relation == .parent || t.relation == .charity then 0 else
+    let base := toMultiple .down 100 (pos (t.statutoryValue - 15000))
+    let rate : Int := if t.relation == .sibling then 800 else if t.relation == .nieceNephew then 1200 else 2400
+    let due := divR .down (base * rate) BP
+    if due < 100 then 0 else due
+
+/- Each route requires one stated 2025 canton transfer without prior gifts,
+business succession, or special valuation/relief facts. -/
+def statedEstateCanton25 (g : CanonGlobal) (cc : String) : Bool :=
+  if g.year != 2025 || g.transfers.length != 1 then false else
+    if !(g.transfers.all (fun t => t.prior.isEmpty && t.businessValue == 0 && t.homeValue == 0)) then false else
+      match (g.raw.getObjValAs? (Array Lean.Json) "transfers").toOption with
+      | some rawTransfers =>
+        match rawTransfers[0]? with
+        | some j => (j.getObjValAs? String "taxCanton").toOption == some cc
+        | none => false
+      | none => false
+
+def arEstateCharges25 (g : CanonGlobal) : List Charge :=
+  g.transfers.zipIdx.map fun (t, i) =>
+    charge .estate (if t.kind == .gift then "Schenkungssteuer Appenzell Ausserrhoden" else "Erbschaftssteuer Appenzell Ausserrhoden") t.statutoryValue
+      (fun _ => pos (t.statutoryValue - 5000)) (fun _ => arEstate25 t)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
+      (statute := "AR StG 621.11 Arts 135-147 (2025)")
+
+def nwEstateCharges25 (g : CanonGlobal) : List Charge :=
+  g.transfers.zipIdx.map fun (t, i) =>
+    charge .estate (if t.kind == .gift then "Schenkungssteuer Nidwalden" else "Erbschaftssteuer Nidwalden") t.statutoryValue
+      (fun _ => pos (t.statutoryValue - 20000)) (fun _ => nwEstate25 t)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
+      (statute := "NW StG 521.1 Arts 153-164 (2025)")
+
+def urEstateCharges25 (g : CanonGlobal) : List Charge :=
+  g.transfers.zipIdx.map fun (t, i) =>
+    charge .estate (if t.kind == .gift then "Schenkungssteuer Uri" else "Erbschaftssteuer Uri") t.statutoryValue
+      (fun _ => toMultiple .down 100 (pos (t.statutoryValue - 15000))) (fun _ => urEstate25 t)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
+      (statute := "UR StG 3.2211 Arts 151-162 (2025)")
+
 def eschgCharges (g : CanonGlobal) : List Charge :=
   if statedNoEstateCanton25 g then [] else if statedLuInheritance25 g then luInheritanceCharges25 g else
   if statedBeEstate25 g then beEstateCharges25 g else if statedGrEstate25 g then grEstateCharges25 g else
   if statedAiEstate25 g then aiEstateCharges25 g else if statedSgEstate25 g then sgEstateCharges25 g else
+  if statedEstateCanton25 g "AR" then arEstateCharges25 g else
+  if statedEstateCanton25 g "NW" then nwEstateCharges25 g else
+  if statedEstateCanton25 g "UR" then urEstateCharges25 g else
     g.transfers.zipIdx.map fun (t, i) =>
       charge .estate (if t.kind == .inheritance then "Erbschaftssteuer Zürich" else "Schenkungssteuer Zürich") t.statutoryValue
         (fun _ => eschgBase t) (fun _ => eschgTax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
