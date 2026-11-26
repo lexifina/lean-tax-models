@@ -13,7 +13,7 @@ Mapping of the canonical household (`cmp/shared/CONTRACT.md`) to Dutch law, stat
   wages. Under `--oecd` an adult's contribution is the OECD's own convention (`Params.oecdPensionRate`).
 * **selfEmployment** is winst uit onderneming; the urencriterium is taken as met (extension `nlUrencriterium`);
   zelfstandigenaftrek (art. 3.76, no starters' increase), MKB-winstvrijstelling (art. 3.79a), Zvw 5,26 %.
-  A business-loss component of arbeidsinkomen precedes MKB. Positive-profit credits retain the existing after-deduction base; the country owner records that separate limitation.
+  For 2025/2026, arbeidsinkomen uses active business profit before entrepreneur deductions and MKB; earlier-year treatment is retained.
 * **pension** (AOW and other pensions) is box-1 income that is not arbeidsinkomen; Zvw 5,26 % is withheld from it.
 * **interest, dividends, capitalGains, rentalIncome** are *not* the Dutch tax base: box 3 taxes a deemed return on
   wealth at 1 January (art. 5.2). Wealth is given by the extension fields `nlBank`, `nlOtherAssets`, `nlDebts`
@@ -96,8 +96,10 @@ def eval (o : Opts) (p : PIn) (b2 b3 pga : Int) (iackOk single : Bool) : PRes :=
   let box1 := p.loon + p.pension + bw - pga
   -- art. 2.18: verzamelinkomen (a box-1 loss is carried, not set off against boxes 2 and 3: not modelled)
   let vi := p0 box1 + b2 + b3
-  -- Art.8.1(1)(e): the business-loss component of earned income precedes MKB.
-  let ai := p0 (p.loon + (if p.winst < 0 then p.winst else bw))
+  -- Wet IB art.8.1(1)(e), 2025/2026: "winst uit een of meer ondernemingen".
+  -- Active business profit precedes ondernemersaftrek and MKB-winstvrijstelling
+  -- in earned income; taxable Box 1 profit above keeps those deductions.
+  let ai := p0 (p.loon + (if o.year = 2025 || o.year = 2026 || p.winst < 0 then p.winst else bw))
   let tbl := if pre1946 then y.t210a else y.t210
   let t1 := box1Tax tbl o.bandSum box1 + grondslagExtra box1 (za + p0 mkb + pga) y
   let t2 := (if o.bandSum then box2BandTicks b2 y else box2Ticks b2 y) / 10000

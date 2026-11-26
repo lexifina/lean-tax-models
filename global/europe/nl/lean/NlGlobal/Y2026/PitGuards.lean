@@ -33,7 +33,11 @@ def g := "{\"id\":\"g\",\"year\":2025,\"adults\":[{\"age\":40,\"selfEmployment\"
 #guard (it25 d, it26 d) == (604, 545)
 #guard (it25 e, it26 e) == (0, 0)
 #guard (it25 f, it26 f) == (2661, 2470)
-#guard (it25 g, it26 g) == (6001, 6229)
+-- Wet IB art.8.1(1)(e): "winst uit een of meer ondernemingen" before entrepreneur/MKB deductions.
+-- Independently read 2025/2026 arts.2.7,2.10,3.76,3.79a,8.3,8.10,8.11 give EUR6146.06/EUR6356.73
+-- under the component-cent convention; jsonIncomeTax uses half-up whole euros.
+-- Original quotations, dated URLs/hashes and rational calculation: owners/NL/GUARD_DECISION.md.
+#guard (it25 g, it26 g) == (6146, 6357)
 #guard has26 c "\"kinderbijslag\":2882.58" && has25 c "\"kinderbijslag\":2807.12"
 #guard has26 c "\"benefits\":12162.47" && has25 c "\"benefits\":11807.92"
 #guard has26 a "\"employeeSocial\":5169.68"
