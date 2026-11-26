@@ -154,9 +154,16 @@ def luInheritanceCharges25 (g : CanonGlobal) : List Charge :=
 Spouses and descendants are exempt; a single transfer without prior gifts
 has a CHF12,000 personal deduction. Art.18 gives six CHF110,600 bands at
 1.00-2.25%, then 2.50%; Art.19 multiplies by 6/11/16 by relationship.
-The route requires a stated 2025 BE canton and one transfer without other
-relief facts. Art.23 governs later indexation; this is the published tariff.
-https://www.belex.sites.be.ch/api/de/versions/195/pdf_file_with_annexes -/
+The route accepts the 2025 and 2026 keys. Official current version195, in force
+since1January2014, was read26November2026; arts.17/18 remain CHF12000 and
+CHF110600 steps. Art.23 requires a10% index trigger, not annual adjustment.
+The authority's art.18/19 guidance, edition11September2026, confirms the current
+tariff structure. Source hashes and original quotations: Y26D/FIXES.md.
+One transfer with no stated prior gifts or business/home relief is priced.
+This numerical confirmation does not establish missing jurisdiction, five-year
+history, special relationship, charitable exemption or valuation facts.
+https://www.belex.sites.be.ch/api/de/versions/195/pdf_file_with_annexes
+https://www.taxinfo.sv.fin.be.ch/taxinfo/67f3dbe1-b55d-46e1-ad88-9ae02f069d0d?lang=de -/
 def beEstate25 (t : Transfer) : Int :=
   let factor : Int := match t.relation with
     | .spouse | .child | .grandchild | .charity => 0
@@ -183,7 +190,7 @@ def beEstateCharges25 (g : CanonGlobal) : List Charge :=
     charge .estate (if t.kind == .gift then "Schenkungssteuer Bern" else "Erbschaftssteuer Bern") t.statutoryValue
       (fun _ => pos (t.statutoryValue - 12000)) (fun _ => beEstate25 t)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
-      (statute := "BE ESchG BSG 662.1 Art.1,4,9,17-20")
+      (statute := "BE ESchG BSG 662.1 arts. 1,4,9,17-20,23; current version 195 read 26 November 2026, unchanged CHF 12000 deduction / CHF 110600 tariff steps in 2025/2026; TaxInfo arts. 18/19 edition 11 September 2026")
 
 /- Graubünden StG BR 720.000 Art.4,106,106a,107b,114, 2025 version.
 Art.107b exempts spouse, descendants and parents. Art.114(3) sets 5% for
@@ -884,7 +891,9 @@ def notes : List String := ["CH 4200/4300: Kanton and Stadt Zürich (no federal 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   -- (2026-11-26): audit CODE3 rows 3 to 5: the cantonal rules of 2025 also on the 2026 key, flagged here
-  (if g.year == 2026 && !(statedTgEstate g || statedShEstate g || statedFrEstate g || statedBlEstate g || statedTiEstate g || statedGlEstate g) && ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[]).any (fun j => (j.getObjValAs? String "taxCanton").toOption.isSome) then ["4300 cantonal inheritance and gift tax (taxCanton): the 2025 cantonal rules are CARRIED FORWARD to the 2026 key; the 2026 texts and indexed allowances were not re-read"] else [])
+  (if g.year == 2026 && !(statedBeEstate25 g || statedTgEstate g || statedShEstate g || statedFrEstate g || statedBlEstate g || statedTiEstate g || statedGlEstate g) && ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[]).any (fun j => (j.getObjValAs? String "taxCanton").toOption.isSome) then ["4300 cantonal inheritance and gift tax (taxCanton): the 2025 cantonal rules are CARRIED FORWARD to the 2026 key; the 2026 texts and indexed allowances were not re-read"] else [])
+  ++
+  (if statedBeEstate25 g then ["BE inheritance/gift: current arts.17/18 amounts read for2025/2026; one stated transfer only. Complete five-year donor history, cantonal jurisdiction/allocation, assessed net value, special relationship and charitable-exemption conditions must be established separately; whole-CHF floor is display precision, final payment rounding not verified."] else [])
   ++
   (if ChGlobal.RegionalWealth.enabled g then ["4200: stated taxable wealth; nominal regional tariff and annual multiplier only; valuation and personal deductions already reflected in input. Income-dependent caps, special share credits and municipal identity changes require additional assessment facts; church tax excluded."] else [])
   ++
