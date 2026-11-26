@@ -56,6 +56,15 @@ def unsupported (g : CanonGlobal) : List String :=
   ChGlobal.Wealth.wealthUncomputedNotes g (wealthCharges26 g) ++
   ChGlobal.Wealth.eschgUncomputedNotes g ++
   ChGlobal.Wealth.beEstateSourceNotes g ++
+  -- These retained cantonal routes still cite their 2025 sources. The dated model
+  -- drops the shared carry note, so expose its remaining scope here without changing tax.
+  (if g.year == 2026 && (lineWhen none g).eventYear == 2026 &&
+      (statedAiEstate25 g || statedSgEstate25 g ||
+      statedEstateCanton25 g "AR" || statedEstateCanton25 g "NW" ||
+      statedEstateCanton25 g "UR" || statedZgEstate25 g ||
+      statedEstateCanton25 g "BS" || statedSoGift25 g ||
+      statedEstateCanton25 g "AG" || statedNeEstate25 g) then
+    ["4300 cantonal inheritance and gift tax: this route carries its cited 2025 parameters forward to the 2026 key. A complete 2026 source and eligibility review is not established by this output; the tax amounts are unchanged."] else []) ++
   -- The dated model drops shared unsupported notes; expose the unresolved GR source flag here.
   -- GR indexed StG, Stand1January2025, art114(1)(c): "von jeder anderen Zuwendung: Fr. 7700.–"
   -- Official annual PDF and hash: Y26D/sources/ch_gr_indexed_law2025.pdf.meta.json; no amount is changed.
