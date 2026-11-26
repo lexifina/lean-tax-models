@@ -73,8 +73,7 @@ def notes : List String := ["DE 6000 Kirchensteuer: KiStB Erzbistum Berlin 2025 
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if true then ["6000 Other taxes recorded by the registry: not modelled (incomplete: the registry's row (background, not a read text); not modelled)"] else [])
-  ++ (if g.entity != .company && !(args.any (·.startsWith "--kist=")) then ["6000 Kirchensteuer: computed by the 1.x model as a surtax only with --kist=900 (Berlin, KiStB § 2 (1)); without it the household is taken as not a member of a church levying it"] else [])
+  (if g.entity != .company && !(args.any (·.startsWith "--kist=")) then ["6000 Kirchensteuer: computed by the 1.x model as a surtax only with --kist=900 (Berlin, KiStB § 2 (1)); without it the household is taken as not a member of a church levying it"] else [])
   ++ (if !(vehicleTaxUnknown "Kraftfahrzeugsteuer" p9deVeh g).isEmpty then ["5200 Kraftfahrzeugsteuer: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
   ++ (if !(vehicleTaxUnmatched "Kraftfahrzeugsteuer" p9deVeh g).isEmpty then ["5200 Kraftfahrzeugsteuer: a vehicle no rule reaches: cars first registered before 2009 outside modelled Euro classes 1-6 (other or unknown classes; § 9 (1) Nr. 2 a), hybrids (engine type not given), electric cars of 2011-2015 (weight rates, § 9 (2)), motorcycles, motor caravans, vans and lorries (incomplete)"] else [])
   ++ (if g.vehicles.any (fun v => v.firstRegYear == 2009) then ["5200 Kraftfahrzeugsteuer: a car first registered in 2009 is taken under § 9 (1) Nr. 2 b (only from 1 July 2009; earlier: Nr. 2 a)"] else [])
