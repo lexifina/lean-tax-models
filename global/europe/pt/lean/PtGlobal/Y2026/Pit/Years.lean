@@ -28,8 +28,9 @@ Tributária's "Redações anteriores" pages (info.portaldasfinancas.gov.pt/.../c
   Decreto-Lei n.º 85-A/2022, de 22 de dezembro).
 * Unchanged 2022-2025: art. 68-A (2,5 % / 5 %), art. 69, art. 78-B n.º 1 (250 € per taxpayer), the 11 % employee
   contribution (Código Contributivo art. 53).
-* Abono de família 2024: Portaria n.º 422/2023 (below). Not modelled for 2022-2023: the abono amounts (Portaria
-  n.º 34/2023 and the 2022 Portarias, with the 2022-2023 garantia para a infância complements), IRS Jovem (art. 12-B had other percentages and caps before Lei 45-A/2024).
+* Abono de família 2023: Portaria 34/2023 arts. 2-4, effective 1 January 2023 (art. 7); 2024: Portaria 422/2023.
+  The 2022 amounts, garantia para a infância, and separate extraordinary supports are not modelled.
+  IRS Jovem before 2025 is not modelled (art. 12-B had other percentages and caps before Lei 45-A/2024).
 -/
 
 namespace PTTax26
@@ -58,6 +59,8 @@ structure YP where
   abonoM : List (Int × Int × Int) := abonoMonthly   -- monthly amounts by escalão (≤ 36, 36-72, > 72 months)
   abonoMaj2 : List Int := abonoMajTwo
   abonoMajN : List Int := abonoMajMore
+  abonoMonoFirstBps : Int := 100 * abonoMonoPct
+  abonoMonoOtherBps : Int := 100 * abonoMonoPct
 
 def y2025 : YP :=
   { year := 2025, rows := art68Rows, firstRate := art68FirstRate, lim1 := lim1, bands := art68Bands, ias := ias,
@@ -93,8 +96,19 @@ def y2023 : YP :=
     -- Lei 24-D/2022 art. 225: "2,3", "1,3", divisor "3,3" for income obtained in 2023.
     -- Art. 70(1): "maior valor entre 10 640 e 1,5 x 14 x IAS"; IAS 2023: Portaria 298/2022 art. 2.
     meNew := true, meRef := max (15 * 14 * 48043 / 10) (eur 10640), meBnum := 230, meLdiv := 330, meCnum := 130,
-    famEx34 := eur 11320, famEx5 := eur 15560, depSecUnder3 := eur 300, depSec4to6 := eur 300, abono := false,
-    jovem := false }
+    famEx34 := eur 11320, famEx5 := eur 15560, depSecUnder3 := eur 300, depSec4to6 := eur 300, abono := true,
+    jovem := false,
+    -- Portaria 34/2023 art. 2(1), "montantes mensais", effective 1 January 2023 (art. 7):
+    -- a) "€ 161,03" up to 36 months, "€ 50,00" above; b) "€ 132,92" / "€ 50,00";
+    -- c) "€ 104,57" / "€ 34,86" / "€ 30,09" (up to 36, up to 72, above 72 months);
+    -- d) "€ 62,75" / "€ 20,91" (up to 36 / 72 months; no older-child payment).
+    abonoM := [(16103, 5000, 5000), (13292, 5000, 5000), (10457, 3486, 3009), (6275, 2091, 0)],
+    -- Art. 3(a), "dois titulares": "€ 40,25" / "€ 33,24" / "€ 30,09" / "€ 15,69";
+    -- art. 3(b), "mais de dois titulares": "€ 80,51" / "€ 66,47" / "€ 60,18" / "€ 31,38".
+    abonoMaj2 := [4025, 3324, 3009, 1569], abonoMajN := [8051, 6647, 6018, 3138],
+    -- Art. 4(1)-(2): "50 %" (first class), "42,5 %" (second to fourth classes);
+    -- Lei 24-D/2022 art. 86(2): "retroativos a 1 de janeiro de 2023".
+    abonoMonoFirstBps := 5000, abonoMonoOtherBps := 4250 }
 
 def y2022 : YP :=
   { year := 2022,

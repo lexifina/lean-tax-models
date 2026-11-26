@@ -216,15 +216,18 @@ def abono (income : Int) (ages : List Nat) (mono : Bool) (annualRound : Bool := 
   if esc ≥ 5 then (0, esc) else
   let i := esc - 1
   let row := y.abonoM.getD i (0, 0, 0)
-  let monthly := tit.zipIdx.map fun (a, k) =>
+  let monoRate := if esc = 1 then y.abonoMonoFirstBps else y.abonoMonoOtherBps
+  let monthly := tit.map fun a =>
     let base := if a ≤ 2 then row.1 else if a ≤ 5 then row.2.1 else row.2.2
-    let maj := if k ≥ 1 ∧ a ≤ 2 then (if nT = 2 then nthD y.abonoMaj2 i else nthD y.abonoMajN i) else 0
+    -- DL 176/2003 art. 14-A; Portarias 34/2023 and 112/2025 art. 3: "Para criança ... inserida em
+    -- agregados familiares com dois titulares" / "mais de dois titulares"; each eligible young child.
+    let maj := if nT ≥ 2 ∧ a ≤ 2 then (if nT = 2 then nthD y.abonoMaj2 i else nthD y.abonoMajN i) else 0
     let m := base + maj
-    let m := if mono && !annualRound then m + pctOf abonoMonoPct m else m
+    let m := if mono && !annualRound then m + bpOf monoRate m else m
     -- art. 15: 1.º escalão, aged 6-16, an extra month in September
     let extra := if esc = 1 ∧ 6 ≤ a ∧ a ≤ 16 then m else 0
     let y := 12 * m + extra
-    if mono && annualRound then y + pctOf abonoMonoPct y else y
+    if mono && annualRound then y + bpOf monoRate y else y
   (monthly.foldl (· + ·) 0, esc)
 
 end PTTax

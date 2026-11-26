@@ -80,6 +80,7 @@ def out (args : List String) (c : Canon) : Out :=
       "abono: garantia para a infância complement, bonificação por deficiência"]
       ++ (if yearSupported c.year then [] else [s!"tax year {c.year} not implemented: 2025 rules applied"])
       ++ (if y.abono then [] else ["abono de família amounts for this year not modelled (benefits 0)"])
+      ++ (if c.year = 2023 then ["2023 extraordinary family and child support (DL 21-A/2023 arts. 2-3) not modelled"] else [])
       ++ (if y.jovem || persons.all (·.jovemYear == 0) then [] else ["IRS Jovem before 2025 not modelled"]))
 
 def country : Country :=

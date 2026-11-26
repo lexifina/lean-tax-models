@@ -84,6 +84,7 @@ def out (args : List String) (c : Canon) : Out :=
       -- Y2026
       ++ (if c.year = 2026 then ["rendimentos 2026: art. 68.º rates and limits of DL 212/2026 / OE 2026; IAS, dedução específica, mínimo de existência, dependants, abono and IRS Jovem amounts are the 2025 values (2026 not read)"] else [])
       ++ (if y.abono then [] else ["abono de família amounts for this year not modelled (benefits 0)"])
+      ++ (if c.year = 2023 then ["2023 extraordinary family and child support (DL 21-A/2023 arts. 2-3) not modelled"] else [])
       ++ (if y.jovem || persons.all (·.jovemYear == 0) then [] else ["IRS Jovem before 2025 not modelled"]))
 
 def country : Country :=
