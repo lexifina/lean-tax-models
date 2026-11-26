@@ -31,14 +31,12 @@ def familyYear (n : String) : FamilyYear :=
     .same "UIN likums 5. pants last amended by the law of 07.12.2023 (in force 1. 1. 2024); the law of 03.12.2025 (in force 1. 1. 2026) does not touch it (likumi.lv)"
   | "4100 Nekustamā īpašuma nodoklis (local rate input, framework pass)" =>
     .same "NĪN likums 3. pants frame (0,2-3 % set by the municipality) unchanged, latest version 10.04.2024 (likumi.lv); 3. panta (12) special value for rural land over 3 ha applies to tax years up to 2025 only (not modelled)"
-  | "1100 Iedzīvotāju ienākuma nodoklis no kapitāla pieauguma" =>
-    .same "likumi.lv IIN law in the version of 2026-11-22 vs 2025-07-01: art. 15 (5) still \"25,5 procentu apmera ... ienakumam no kapitala, tai skaita no kapitala pieauguma\"; the law of 03.12.2025 (in force 1.1.2026) only adds that the rate does not apply to the new art. 15 (5.1) dividends (6 %): capital g ..."
+  | "1100 Iedzīvotāju ienākuma nodoklis no kapitāla pieauguma" => .same LvGlobal.Capital.securitiesStatute
   | "1200 Iedzīvotāju ienākuma nodoklis, ko ietur no nerezidentiem (9)" =>
     .same "IIN likums 3. panta 3. daļa, 9. panta 1. daļa, 15. panta 2., 5., 8. daļa read in the likumi.lv versions of 2025-07-01 and 2026-11-22: the rules applied here unchanged; new 15. panta 5.1 daļa (law of 03.12.2025, from 1. 1. 2026): 6 % on dividends of a company that chose UIN 4.2, not applied (no input)"
   | "2200/3000 employer contributions" =>
     .same "TEDB SSC employers 2026: rate section identical to 2025."
-  | "4400 Valsts nodeva (zemesgrāmata)" =>
-    .same "PwC 30.6.2026: Land Register state fee on a sale 1.5-2 % of the deal value or the cadastral value, at most EUR 50,000 per property (2 % the general rate; the 1.5 % rate for related-party transfers was not modelled in 2025 either)."
+  | "4400 Valsts nodeva (zemesgrāmata)" => .same LvGlobal.Property.registrationStatute
   | "5200 Transportlīdzekļa ekspluatācijas nodoklis (F2)" => .same "TEDB 1102 version of 1.1.2026: the same EUR amounts (text reworded only)"
   | _ => .unknown
 
@@ -57,7 +55,7 @@ def plan : YearPlan :=
                { oecd := .estate, why := "likums 'Par nodokļiem un nodevām' 8. pants (closed list of 16 state taxes) with 2. panta (4) and 3. panta (1) (system = state taxes, state and municipal fees, EU taxes): \"obligātus maksājumus, kuri atbilst šā likuma 1.pantā minētajiem terminiem \"nodoklis\" vai \"pašvaldības nodeva\", bet kuri nav paredzēti šajā likumā, ... piemērošana nav pieļaujama\" (likumi.lv 'Par nodokļiem un nodevām' versions 2025-07-01 and in force 2026-11-22 (lv_nn.html): art. 8 list identical; A, 2026)" }],
     notes := ["Latvia 2026: kernel 2.10.0 dated model; family statuses in LvGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => LvGlobal.F2Vehicles9.notes26 g ++ LvGlobal.Y2026.Consumption.unsupported args g ++ LvGlobal.Property.lfw4100P0.unknown g ++ LvGlobal.Corporate.unsupported args g ++ opt42 g }
+    unsupported := fun args g => LvGlobal.VehicleOperation.notes g ++ LvGlobal.Y2026.Consumption.unsupported args g ++ LvGlobal.Property.unsupported args g ++ LvGlobal.Capital.unsupported args g ++ LvGlobal.Corporate.unsupported args g ++ opt42 g }
 
 def model : GlobalModel := LvGlobal.model.forYear plan
 

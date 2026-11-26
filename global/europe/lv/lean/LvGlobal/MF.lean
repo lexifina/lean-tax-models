@@ -74,9 +74,7 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
-  if g.companyOnly then [] else
-  let h := g.household
-  []
+  Capital.p6cgSurtax g (m.route g)
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -100,7 +98,8 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family m], route := fun g => foldRecords [.interest, .rent] g (m.route g) }
+  let routed := { m with route := fun g => foldRecords [.interest, .rent] g (m.route g) }
+  { routed with families := routed.families ++ [family routed] }
 
 -- base: LvGlobal.dated
 def before : DatedModel := LvGlobal.dated

@@ -96,6 +96,7 @@ def minWage : Int := eur 740
 of at least the minimum wage plus 10 % "no brīvi izraudzītā obligāto iemaksu objekta un faktisko ienākumu
 starpības" (the rate 31,07 %: VID 37449 "jāmaksā 31,07% no vismaz 740 eiro"). -/
 def seFullRate : Int := 3107
+def seFullRatePensionAge : Int := 2936
 def sePensionRate : Int := 1000
 
 /-- IIN 10. panta 1.3 daļa: donations and medical/education costs together "nedrīkst pārsniegt 50 procentus no

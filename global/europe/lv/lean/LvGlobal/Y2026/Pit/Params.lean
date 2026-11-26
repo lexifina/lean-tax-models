@@ -93,11 +93,16 @@ def solidIinShare : Int := 1000
 ienākumi mēnesī ≥ 740 eiro (minimālā alga 2025. gadā)"). -/
 def minWage : Int := eur 740
 
+/-- Cabinet Regulation 656, point 2, in force 2026-01-01:
+"Minimālā mēneša darba alga normālā darba laika ietvaros ir 780 euro". -/
+def minWageFor (y : Nat) : Int := if y == 2026 then eur 780 else minWage
+
 /-- Self-employed (VSAOI 14.1 pants, as quoted in LV portāls 37184): income below the minimum wage in a month:
 "obligātās iemaksas pensiju apdrošināšanai 10 procentu apmērā no ienākuma"; at or above it: 31,07 % on an object
 of at least the minimum wage plus 10 % "no brīvi izraudzītā obligāto iemaksu objekta un faktisko ienākumu
 starpības" (the rate 31,07 %: VID 37449 "jāmaksā 31,07% no vismaz 740 eiro"). -/
 def seFullRate : Int := 3107
+def seFullRatePensionAge : Int := 2936
 def sePensionRate : Int := 1000
 
 /-- IIN 10. panta 1.3 daļa: donations and medical/education costs together "nedrīkst pārsniegt 50 procentus no

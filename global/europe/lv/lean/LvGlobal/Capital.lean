@@ -14,13 +14,38 @@ Source: PwC Worldwide Tax Summaries, Latvia, Individual - Income determination, 
 namespace LvGlobal.Capital
 open TaxKernel TaxKernel.Global
 
-/-- likums Par iedzīvotāju ienākuma nodokli 15. pants (25,5 % from 2025) -/
 def p6cgSecSel (d : Disposal) : Bool := (d.kind.isShares || d.kind == .bonds)
-def p6cgSecBase (ds : List Disposal) : Int := divR .down (10000 * pos (isum ((ds.filter p6cgSecSel).map (·.gain)))) BP
 def p6cgSecTax (b : Int) : Int := (Schedule.flat 2550).tax {} b
+
+def securitiesStatute : String := "IIN likums 2. pants, 11.⁹ panta 1., 2., 8.–10. daļa, 15. panta 5. daļa"
+
+def securitiesNetByOwner (g : CanonGlobal) : List Int :=
+  let securities := g.disposals.filter p6cgSecSel
+  (List.range g.household.adults.length).map fun owner =>
+    pos (isum ((securities.filter (fun disposal => disposal.person == owner)).map (·.gain)))
+
+def p6cgSurtax (g : CanonGlobal) (household : Canon) : List Charge :=
+  if !(g.year == 2025 || g.year == 2026) || g.entity != .household || household.capitalGains != 0 then [] else
+  let bases := securitiesNetByOwner g
+  if bases.all (· == 0) then [] else
+  let incomes := (LvTax.persons household).map LvTax.Person.surtaxIncome
+  let pairs := incomes.zip bases
+  let excess (income : Int) := pos (income - LvTax.surtaxThreshold)
+  let tax (income : Int) := LvTax.cents (LvTax.surtax.ticks income)
+  let before := LvTax.toEur (isum (incomes.map tax))
+  let after := LvTax.toEur (isum (pairs.map fun (income, gain) => tax (income + LvTax.eur gain)))
+  if after ≤ before then [] else
+    let base := isum (pairs.map fun (income, gain) => excess (income + LvTax.eur gain) - excess income)
+    [flatCharge .pit "Iedzīvotāju ienākuma nodokļa papildu likme (securities)" (after - before)
+      (base := LvTax.toEur base) (event := s!"disposals {g.year}") (statute := "IIN likums 15.¹ panta 1., 2. daļa")]
+
 def p6cgCharges (g : CanonGlobal) : List Charge :=
-  if g.disposals.isEmpty then [] else
-  [charge .pit "Iedzīvotāju ienākuma nodoklis no kapitāla pieauguma (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (statute := "likums Par iedzīvotāju ienākuma nodokli 15. pants (25,5 % from 2025)")]
+  if g.entity != .household then [] else
+  if !(g.disposals.any (fun disposal => p6cgSecSel disposal && decide (disposal.person < g.household.adults.length))) then [] else
+    let bases := securitiesNetByOwner g
+    [charge .pit "Iedzīvotāju ienākuma nodoklis no kapitāla pieauguma (securities)"
+      (isum bases) id (fun _ => isum (bases.map p6cgSecTax))
+      (event := s!"disposals {g.year}") (statute := securitiesStatute)]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -37,8 +62,13 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.disposals.any (·.kind.isRealEstate) then ["1100 real estate gains (25,5 %; the declared-residence home exemption) not modelled: the exemption's conditions are not in the B source"] else [])
   ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate)) then ["1100 gains on other assets (business, vehicles, other) not modelled"] else [])
+  ++ (if g.entity == .company && g.disposals.any p6cgSecSel then
+    ["1100 personal securities tax does not apply to companies; corporate treatment of the disposal is not modelled here"] else [])
+  ++ (if g.entity == .household && g.disposals.any (fun disposal => p6cgSecSel disposal && decide (g.household.adults.length ≤ disposal.person)) then
+    ["1100 securities disposal with no matching adult not computed"] else [])
+  ++ (if (g.year == 2025 || g.year == 2026) && g.entity == .household && g.household.capitalGains != 0 && g.disposals.any p6cgSecSel then
+    ["1100 additional rate: combined aggregate and itemized capital gains not computed"] else [])
 
-#guard p6cgSecTax (p6cgSecBase [{ kind := .listedShares, proceeds := 150000, cost := 50000, heldMonths := 12 }]) == 25500
-#guard p6cgSecBase [{ kind := .listedShares, proceeds := 50000, cost := 150000 }] == 0
+#guard p6cgSecTax 100000 == 25500
 
 end LvGlobal.Capital

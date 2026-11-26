@@ -46,13 +46,26 @@ def exciseMar : Excise :=
 
 def vatStatute26 : String := vatStatute ++ "; 2026: 41., 42., 59. pants unchanged in the current text (in force 1. 1. 2026); 42. pants (16) 2) from 1. 7. 2026 not separated"
 
+/-- Transitional provision 159(3), 2026: "summējot lielumus" before whole-euro reporting.
+The dated rate record supplies "151,3 euro par 1000 cigaretēm" and "197,7 euro par 1000 cigaretēm". -/
+def exciseCharges (e : Excise) (s : Spend) : List Charge :=
+  if s.good != .cigarettes then e.charges [s] else
+  match e.rateFor s.good with
+  | none => []
+  | some rate =>
+    [charge .excise rate.name s.quantity id (fun _ => cigaretteDue rate.perUnitNum rate.minNum s)
+      (event := s.good.name) (bearer := .consumer) (statute := rate.statute)]
+
 set_option linter.unusedVariables false in
 def fam (e : Excise) : Family :=
   { name := "5111 PVN, 5121 akcīzes nodoklis", covers := [.vat, .excise],
     run := fun args g prev =>
       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute26])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute26] else [])
-      ++ e.charges g.consumption }
+      ++ (exciseBasket g).flatMap (fun (s, x) =>
+        let rate := if g.year == 2026 then alcoholLineExcise 2026 exciseJan exciseMar e s x else e
+        exciseCharges rate s)
+      ++ coffeeCharges g }
 
 def families : List Family :=
   [Family.dated "5111 PVN, 5121 akcīzes nodoklis" [.vat, .excise] (versions [("2026-01-01", fam exciseJan), ("2026-03-01", fam exciseMar)])]

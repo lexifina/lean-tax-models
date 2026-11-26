@@ -69,17 +69,63 @@ def exciseJanFeb : Excise :=
 /-- Par akcizes nodokli transitionalprovision159(2),2025 wording: sum131.6EUR/1000 and15%maximumretail,minimum171.9EUR/1000; read officialLikumi text as at1July2025
 https://likumi.lv/ta/id/81066-par-akcizes-nodokli
 The specific and retail components are combined before final whole-currency reporting. -/
-def cigaretteDue2025 (s : Spend) : Int :=
-  let ordinary := divR .down (pos s.quantity * 1316 * 10000 + pos s.amount * 1500 * 10000 * 1000) (10000 * 1000 * 10000)
-  let minimum := divR .down (pos s.quantity * 1719) (10000 * 1000)
-  max ordinary minimum
+def cigaretteDue (specific minimum : Int) (s : Spend) : Int :=
+  let ordinary := divR .down (pos s.quantity * specific + pos s.amount * 1500 * 1000) (10000 * 1000)
+  max ordinary (divR .down (pos s.quantity * minimum) (10000 * 1000))
 
 def cigaretteCharges (g : CanonGlobal) : List Charge :=
   let lines := g.consumption.filter (fun s => s.good == .cigarettes)
   if g.year != 2025 then excise.charges lines else
   lines.map fun s => charge .excise "Akcīzes nodoklis (cigaretes)" s.quantity id
-    (fun _ => cigaretteDue2025 s) (event := "cigarettes") (bearer := .consumer)
+    (fun _ => cigaretteDue 1316 1719 s) (event := "cigarettes") (bearer := .consumer)
     (statute := "Par akcizes nodokli transitionalprovision159(2),2025 wording: sum131.6EUR/1000 and15%maximumretail,minimum171.9EUR/1000; read officialLikumi text as at1July2025; https://likumi.lv/ta/id/81066-par-akcizes-nodokli")
+
+private def outsideAlcoholicBeer (g : CanonGlobal) (s : Spend) (index : Nat) : Bool :=
+  if (g.year != 2025 && g.year != 2026) || s.good != .beer then false else
+  match ((arrField g.raw "consumption")[index]?.getD Lean.Json.null).getObjVal? "abvBp" with
+  | .ok (.num strength) =>
+    decide (0 ≤ strength.mantissa ∧ strength.mantissa ≤ 50 * (10 : Int) ^ strength.exponent)
+  | _ => false
+
+def exciseBasket (g : CanonGlobal) : List (Spend × SpendX) :=
+  (consumptionX g).zipIdx.filterMap fun (line, index) =>
+    if outsideAlcoholicBeer g line.1 index then none else some line
+
+private def plainCoffee (s : Spend) (x : SpendX) : Bool :=
+  s.good == .food && (x.sub == "coffeeGreen" || x.sub == "coffeeRoasted")
+
+private def coffeeYear (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
+
+def coffeeCharges (g : CanonGlobal) : List Charge :=
+  if !coffeeYear g then [] else
+  (consumptionX g).filterMap fun (s, x) =>
+    if plainCoffee s x && decide (0 < x.massG) then
+      some (charge .excise "Akcīzes nodoklis (kafija)" x.massG id
+        (fun mass => divR .down (mass * 14229) 10000000) (event := x.sub) (bearer := .consumer)
+        (statute := "Par akcīzes nodokli 6. pants (2), 15. pants (2): kafijai (par 100 kilogramiem) 142,29 euro"))
+    else none
+
+private def coffeeNotes (g : CanonGlobal) : List String :=
+  if !coffeeYear g then [] else
+  let items := consumptionX g
+  (if items.any (fun (s, x) => plainCoffee s x && decide (x.massG < 0)) then
+    ["kafija: net mass (massG) missing or invalid"] else [])
+  ++ (if items.any (fun (s, x) => s.good == .food &&
+    ["coffeeHusks", "coffeeExtract", "coffeeProducts"].contains x.sub) then
+    ["kafija: scope or taxable mass of this subtype not determined"] else [])
+
+def alcoholLineExcise (year : Nat) (early late fallback : Excise) (s : Spend) (x : SpendX) : Excise :=
+  if s.good != .beer && s.good != .wine && s.good != .spirits then fallback else
+  match dateKey? x.date with
+  | none => fallback
+  | some key =>
+    let month := key / 100 % 100
+    let day := key % 100
+    let leap := isLeapYear year
+    let endDay := if month == 12 then daysInYear year else daysBeforeMonth leap (month + 1)
+    if key / 10000 == year && day ≤ endDay - daysBeforeMonth leap month then
+      if month < 3 then early else late
+    else fallback
 
 set_option linter.unusedVariables false in
 def fam (e : Excise) : Family :=
@@ -87,12 +133,13 @@ def fam (e : Excise) : Family :=
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
-       ++ e.charges (g.consumption.filter (fun s => s.good != .cigarettes))
-       ++ cigaretteCharges g }
+       ++ ((exciseBasket g).filter (fun (s, _) => s.good != .cigarettes)).flatMap (fun (s, x) =>
+         let rate := if g.year == 2025 then alcoholLineExcise 2025 exciseJanFeb excise e s x else e
+         rate.charges [s])
+       ++ cigaretteCharges g
+       ++ coffeeCharges g }
 
-/-- 2025 fix (2026-11-22): the pārejas noteikumi rates by the line's event date ("date", else 1 July): a well-formed
-date before 1. 3. 2025 takes `exciseJanFeb` (the 1. 3. 2024 - 28. 2. 2025 alcohol period), any other `excise`
-(a malformed date keeps the 1 July rates, as before the fix). -/
+/-- 2025 fallback when a basket item has no usable date: use the case event date (default 1 July). -/
 def exciseOn (d : String) : Excise :=
   if (dateKey? d).isSome && decide (d < "2025-03-01") then exciseJanFeb else excise
 
@@ -114,8 +161,13 @@ def notes : List String := ["LV 5111/5121: likumi.lv versions at 2025-07-01"]
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .food) then ["food at 21 %; fresh fruit, berries and vegetables are 5 % (42. pants) and infant food 12 %: not separated"] else [])
+  ++ (if g.consumption.zipIdx.any (fun (s, index) => outsideAlcoholicBeer g s index) then
+    ["beer at or below 0.5 % vol (Par akcīzes nodokli 3. pants (2)): nonalcoholic beverage excise not determined"] else [])
   ++ (if g.consumption.any (fun s => s.good == .wine) then ["wine taken as a fermented beverage over 6 % vol (≤ 6 % vol: the lower rate of 12. pants (1) 3) a), pārejas noteikumi 151 a))"] else [])
   ++ (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies (52. pants) taken from the act's structure, not quoted item by item"] else [])
+  ++ coffeeNotes g
+  ++ (if g.consumption.any (fun s => s.good == .tobaccoOther) then
+    ["other tobacco products: excise not calculated; product class and taxable unit are not determined"] else [])
 
 #guard vat.embedded { good := .clothing, amount := 121 } == 21
 #guard vat.embedded { good := .hotels, amount := 112 } == 12

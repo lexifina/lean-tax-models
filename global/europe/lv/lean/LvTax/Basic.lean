@@ -53,6 +53,7 @@ structure Person where
   pensionContrib : Int := 0
   regime : Nat := 0
   seMonths : Nat := 12
+  sePensionAge : Bool := false
   year : Nat := 2025
   deriving Repr, Inhabited
 
@@ -86,9 +87,9 @@ def solidIinPart (w : Int) : Int := cents (solidIinShare * pos (w - maxObject))
 /-- Self-employed VSAOI (VSAOI 14.1 pants, a monthly test), the year's profit `se` received evenly in `n` months
 (1-12): in a month with income below the minimum wage 10 % of the income; in a month at or above it 31,07 % of the
 minimum wage (the lowest object the person may choose) and 10 % of the rest. -/
-def seVsaoiMonths (n : Nat) (se : Int) : Int :=
+def seVsaoiMonths (n : Nat) (se : Int) (fullRate : Int := seFullRate) : Int :=
   let k : Int := max 1 (min 12 (n : Int))
-  if k * minWage ≤ se then cents (seFullRate * (k * minWage) + sePensionRate * (se - k * minWage))
+  if k * minWage ≤ se then cents (fullRate * (k * minWage) + sePensionRate * (se - k * minWage))
   else cents (sePensionRate * pos se)
 
 /-- The default: profit received evenly over the 12 months. -/
@@ -109,28 +110,37 @@ def eeVsaoiY (y : Nat) (rate w : Int) : Int := cents ((Contribution.flatCapped "
 def eeSolidY (y : Nat) (rate w : Int) : Int := cents (rate * pos (w - maxObjectFor y))
 def solidIinPartY (y : Nat) (w : Int) : Int := cents (solidIinShare * pos (w - maxObjectFor y))
 
+def Person.generalProfit (p : Person) : Int := if p.regime = 0 then pos p.se else 0
+
+def Person.progressiveIncome (p : Person) : Int := pos p.wages + p.generalProfit + pos p.pension
+
+def Person.surtaxIncome (p : Person) : Int :=
+  p.progressiveIncome + pos p.interest + pos p.gains + pos p.rent + pos p.divs
+
 /-- The person's tax with `reliefs` (cents a year: dependants and non-working spouse, 13. pants). -/
 def personRes (p : Person) (reliefs : Int) : Res :=
-  let seGen := if p.regime = 0 then pos p.se else 0
-  let g := pos p.wages + seGen + pos p.pension
+  let seGen := p.generalProfit
+  let g := p.progressiveIncome
   let pens := p.pension > 0 || p.pensioner
   let rate := if pens then eeRatePensioner else eeRate
   let vs := eeVsaoiY p.year rate p.wages
   let so := eeSolidY p.year rate p.wages
-  let ss := if p.regime = 0 then seVsaoiMonths p.seMonths seGen else 0
+  let seRate := if p.sePensionAge then seFullRatePensionAge else seFullRate
+  let ss := if p.regime = 0 then seVsaoiMonths p.seMonths seGen seRate else 0
   let contribs := vs + so - solidIinPartY p.year p.wages + ss
   let ntm := if pens then ntmPensionerFor p.year else ntmFor p.year (g + pos p.interest + pos p.gains + pos p.rent)
-  let don := min (pos p.donations) (min donationCap (cents (donationPct * pos (g - contribs))))
+  let donationBase := if p.year == 2025 || p.year == 2026 then g else pos (g - contribs)
+  let don := min (pos p.donations) (min donationCap (cents (donationPct * donationBase)))
   let pc := min (pos p.pensionContrib) (min pensionCap (cents (pensionPct * g)))
   let d := contribs + don + pc + ntm + pos reliefs
   let iin := cents (iinTicksY p.year d g)
-  let capTax := cents (capitalRateFor p.year * pos (p.interest + p.gains))
+  let capBase := if p.year == 2025 || p.year == 2026 then pos p.interest + pos p.gains else pos (p.interest + p.gains)
+  let capTax := cents (capitalRateFor p.year * capBase)
   let rentTax := cents (rentRate * pos p.rent)
   let micro := if p.regime = 1 then cents (microRate * pos p.se) else 0
   let roy := if p.regime = 2 then cents (royaltyRate * pos p.se) else 0
   let roySoc := cents (royaltySocialShare * roy)
-  let base := g + pos p.interest + pos p.gains + pos p.rent + pos p.divs
-  let sur := if hasSurtax p.year then cents (surtax.ticks base) else 0
+  let sur := if hasSurtax p.year then cents (surtax.ticks p.surtaxIncome) else 0
   { gross15 := g, deductions := d, taxable := pos (g - d), iin, capTax, rentTax, surtax := sur, micro,
     royaltyIin := roy - roySoc, vsaoi := vs, solid := so, seSoc := ss, royaltySoc := roySoc }
 
@@ -183,7 +193,8 @@ def mkPerson (c : Canon) (a : Adult) (share : Int → Int) : Person :=
     interest := eur (share c.interest), gains := eur (share c.capitalGains), rent := eur (share c.rentalIncome),
     divs := eur (share c.dividends), donations := eur (share c.charitable),
     pensionContrib := eur (share c.pensionContributions), regime := regimeOf c,
-    seMonths := ((c.int? "lvSeMonths").getD 12).toNat, year := c.year }
+    seMonths := ((c.int? "lvSeMonths").getD 12).toNat,
+    sePensionAge := (c.year == 2025 || c.year == 2026) && decide (65 < a.age), year := c.year }
 
 /-- The persons of the household (investment income and deductible payments split half/half in a couple,
 the first adult taking the odd euro: contract). -/
