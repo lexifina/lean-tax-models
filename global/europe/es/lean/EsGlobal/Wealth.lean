@@ -191,11 +191,122 @@ def p16esDated (g : CanonGlobal) : List (Transfer × String) :=
 /-- p17: a group III transfer without an ISO "date": the art. 25 bonificación turns on it (25 % to 30.6.2025, 50 % from 1.7.2025), so it is not charged (incomplete) -/
 def p17esUndated (t : Transfer) (d : String) : Bool := grupo t == 3 && (isoYmd? d).isNone
 
-def isdCharges (g : CanonGlobal) : List Charge :=
+def isdMadridCharges (g : CanonGlobal) : List Charge :=
   (((p16esDated g).filter (fun (t, _) => t.relation != .charity)).zipIdx.filter (fun ((t, d), _) => !p17esUndated t d)).map fun ((t, d), i) =>
     charge .estate (if t.kind == .inheritance then "Impuesto sobre Sucesiones" else "Impuesto sobre Donaciones") t.statutoryValue
       (fun _ => isdBase t) (fun _ => isdDueOn t d) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
       (statute := "Ley 29/1987 arts. 20-22; DLeg Madrid 1/2010 arts. 21, 23, 24, 25")
+
+/-! ## Qualified 2025 Catalonia gifts
+DLeg1/2024 arts631-2,633-1/2/3 (classes, ordinary/reduced scales, wealth coefficients),
+632-5/6/7 (95% qualifying business shares, conditional five-year maintenance),
+632-20/21 (95% first home, EUR60000 cap, age36, adjusted IRPF EUR36000,
+public deed within one month, three/six-calendar-month acquisition deadline).
+Read original DOGC and all five official Catalan 2025 consolidated versions:
+https://portaljuridic.gencat.cat/ca/document-del-pjur/?documentId=980772&validity=2079814&traceability=02&language=ca
+https://portaljuridic.gencat.cat/ca/document-del-pjur/?documentId=980772&validity=2102794&traceability=02&language=ca
+https://portaljuridic.gencat.cat/ca/document-del-pjur/?documentId=980772&validity=2114475&traceability=02&language=ca
+RDISD49(b,c),51(2): original life-usufruct/bare-title gift; full-value theoretical
+liquid base gives the effective percentage expressed to two decimals, using ordinary
+half-up rounding, then applied to the actual reduced bare-title value.
+https://www.boe.es/buscar/act.php?id=BOE-A-1991-27678#a5-3
+Only one fully valued gift, no prior acquisitions/debt/foreign credit, known wealth.
+Home eligibility asserts all remaining residence/deed and provisional conditions;
+business eligibility asserts all632-5/6/7 conditions and the qualifying asset proportion.
+The stored informational source-example number is never consulted.
+-/
+def cataloniaDonorAge25 (g : CanonGlobal) (d : String) : Int :=
+  match isoYmd? d with
+  | none => -1
+  | some (y, m, day) =>
+    let birthYear := intField g.raw "esGiftDonorBirthYear"
+    let bm := intField g.raw "esGiftDonorBirthMonth"
+    let bd := intField g.raw "esGiftDonorBirthDay"
+    if birthYear <= 0 || birthYear > (y : Int) || bm < 1 || bm > 12 || bd < 1 || bd > 31 then -1 else
+      (y : Int) - birthYear - (if (m : Int) < bm || ((m : Int) == bm && (day : Int) < bd) then 1 else 0)
+
+def cataloniaHomeDeadlineDays25 (d : String) : Int :=
+  match isoYmd? d with
+  | none => -1
+  | some (y, m, day) =>
+    let n := if decide (d < "2025-06-27") then 3 else 6
+    let elapsed := (List.range n).foldl (fun sum i =>
+      sum + daysInMonth (y + (m - 1 + i) / 12) ((m - 1 + i) % 12 + 1)) 0
+    let lastDays := daysInMonth (y + (m - 1 + n) / 12) ((m - 1 + n) % 12 + 1)
+    (elapsed + min day lastDays : Nat) - (day : Int)
+
+def cataloniaGiftFacts25 (g : CanonGlobal) : Bool :=
+  g.year == 2025 && strField g.raw "region" == "Catalonia" &&
+  g.entity == .household && g.transfers.length == 1 &&
+  g.assets.isEmpty && g.purchases.isEmpty &&
+  boolField g.raw "esCataloniaGiftFactsComplete" &&
+  boolField g.raw "esGiftNoPriorAcquisitionsInThreeYears" &&
+  boolField g.raw "esGiftTaxBaseValuationComplete" &&
+  boolField g.raw "esGiftNoDeductibleChargesOrDebts" &&
+  boolField g.raw "esGiftNoForeignTaxCredit" &&
+  (boolField g.raw "esGiftRecipientWealthAtMost500000" ||
+    intField g.raw "esGiftRecipientWealth" (-1) >= 0) &&
+  (p16esDated g).all (fun (t, d) => t.kind == .gift && t.relation != .charity &&
+    t.prior.isEmpty && t.statutoryValue >= 0 && (isoYmd? d).isSome &&
+    d.startsWith "2025-" && d == strField g.raw "eventDate" &&
+    (boolField g.raw "esGiftFullOwnership" != boolField g.raw "esGiftBareOwnership") &&
+    (!boolField g.raw "esGiftBareOwnership" || cataloniaDonorAge25 g d >= 0) &&
+    ((boolField g.raw "esGiftOrdinaryUnreduced" &&
+       !boolField g.raw "esGiftHomeReliefEligible" && !boolField g.raw "esGiftBusinessSharesReliefEligible") ||
+     (boolField g.raw "esGiftHomeReliefEligible" && !boolField g.raw "esGiftBusinessSharesReliefEligible" &&
+       boolField g.raw "esGiftFullOwnership" && [Relation.child, .grandchild].contains t.relation &&
+       t.recipientAge <= 36 && !boolField g.raw "esGiftRecipientDisabled" &&
+       boolField g.raw "esGiftPublicDeedWithinMonth" && boolField g.raw "esGiftFirstHomeDeedPurposeConfirmed" &&
+       intField g.raw "esGiftRecipientIncomeTaxBase" (-1) >= 0 &&
+       intField g.raw "esGiftRecipientPersonalFamilyMinimum" (-1) >= 0 &&
+       intField g.raw "esGiftRecipientIncomeTaxBase" - intField g.raw "esGiftRecipientPersonalFamilyMinimum" <= 36000 &&
+       intField g.raw "esGiftHomeFullOwnershipAcquisitionDays" (-1) >= 0 &&
+       intField g.raw "esGiftHomeFullOwnershipAcquisitionDays" <= cataloniaHomeDeadlineDays25 d) ||
+     (boolField g.raw "esGiftBusinessSharesReliefEligible" && !boolField g.raw "esGiftHomeReliefEligible" &&
+       [Relation.spouse, .child, .grandchild, .parent, .sibling, .nieceNephew].contains t.relation &&
+       cataloniaDonorAge25 g d >= 65)))
+
+def cataloniaGiftCoef25 (g : CanonGlobal) (t : Transfer) : Int :=
+  if grupo t == 3 then 15882 else if grupo t == 4 then 20000 else
+    let w := intField g.raw "esGiftRecipientWealth"
+    if w <= 500000 then BP else if w <= 2000000 then 11000 else if w <= 4000000 then 11500 else 12000
+
+def cataloniaGiftBase25 (g : CanonGlobal) (value : Int) : Int :=
+  if boolField g.raw "esGiftBusinessSharesReliefEligible" then
+    pos (value - divR .down (95 * value) 100)
+  else if boolField g.raw "esGiftHomeReliefEligible" then
+    pos (value - min 60000 (divR .down (95 * value) 100))
+  else pos value
+
+def cataloniaGiftQuotaTicks25 (g : CanonGlobal) (t : Transfer) (base : Int) : Int :=
+  let reduced := grupo t <= 2 && boolField g.raw "esGiftPublicDeedWithinMonth"
+  let rows : List (Int × Int × Int) := if reduced then
+      [(0,0,500),(200000,10000,700),(600000,38000,900)]
+    else [(0,0,700),(50000,3500,1100),(150000,14500,1700),(400000,57000,2400),(800000,153000,3200)]
+  let row := rows.foldl (fun chosen r => if r.1 <= base then r else chosen) (0,0,0)
+  row.2.1 * BP + (pos base - row.1) * row.2.2
+
+def cataloniaGiftActualValue25 (g : CanonGlobal) (t : Transfer) (d : String) : Int :=
+  if !boolField g.raw "esGiftBareOwnership" then t.statutoryValue else
+    let usufructPercent := max 10 (min 70 (89 - cataloniaDonorAge25 g d))
+    divR .down (t.statutoryValue * (100 - usufructPercent)) 100
+
+def cataloniaGiftDue25 (g : CanonGlobal) (t : Transfer) (d : String) : Int :=
+  let theoretical := cataloniaGiftBase25 g t.statutoryValue
+  let quota := cataloniaGiftQuotaTicks25 g t theoretical * cataloniaGiftCoef25 g t
+  if !boolField g.raw "esGiftBareOwnership" then divR .down quota (BP * BP) else
+    let rate := if theoretical == 0 then 0 else divR .halfUp quota (theoretical * BP)
+    divR .down (cataloniaGiftBase25 g (cataloniaGiftActualValue25 g t d) * rate) BP
+
+def cataloniaGiftCharges25 (g : CanonGlobal) : List Charge :=
+  (p16esDated g).map fun (t, d) =>
+    charge .estate "Impuesto sobre Donaciones" (cataloniaGiftActualValue25 g t d)
+      (fun _ => cataloniaGiftBase25 g (cataloniaGiftActualValue25 g t d))
+      (fun _ => cataloniaGiftDue25 g t d) (event := "gift 1") (level := .state)
+      (statute := "Catalonia DLeg1/2024 arts631-2,632-5/6/7,632-20/21,633-1/2/3; RDISD49/51;2025qualifiedsinglegift,knownwealth,nohistory/debt/foreigncredit;firsthome/businesseligibilityandmaintenanceasserted")
+
+def isdCharges (g : CanonGlobal) : List Charge :=
+  if cataloniaGiftFacts25 g then cataloniaGiftCharges25 g else isdMadridCharges g
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -214,7 +325,7 @@ def notes : List String := ["ES 4200/4300: household resident in the Comunidad d
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !g.assets.isEmpty then ["IP/ITSGF2025/2026: the income limit requires wealthIncomeTaxBase/wealthIncomeTaxQuota and all income-producing assets (listedShares or wealthCapAllIncomeProducing=true); missing facts yield uncapped amounts; joint-filing proration, non-income-producing asset exclusions, foreign credits and exempt business holdings not modelled; pensionFund represents qualifying exempt plan rights; assets must supply statutory valuations and attributable debts; other years retain prior wealth computation"] else [])
-  ++ (if !g.transfers.isEmpty then ["ISD: patrimonio preexistente taken in the lowest band (coefficient 1,00 / 1,5882 / 2,00); accumulation of gifts (LISD art. 30) and the business and home reductions (Madrid art. 21-22) not applied; other relatives taken in Grupo IV"] else [])
+  ++ (if cataloniaGiftFacts25 g then ["4300 applies the explicitly selected Catalonia2025 gift rules; static Madrid notes describe the default branch. esGiftHomeReliefEligible/esGiftBusinessSharesReliefEligible assert statutory eligibility and future maintenance; no lifetime accumulation, foreign credits, other reliefs, multiple acquisitions or later ownership consolidation. Nondisabled first-home cap EUR60000; qualifying ordinary business shares only, not97%labor-company treatment."] else if !g.transfers.isEmpty then ["ISD: patrimonio preexistente taken in the lowest band (coefficient 1,00 / 1,5882 / 2,00); accumulation of gifts (LISD art. 30) and the business and home reductions (Madrid art. 21-22) not applied; other relatives taken in Grupo IV"] else [])
   ++ (if (p16esDated g).any (fun (t, d) => t.relation != .charity && p17esUndated t d) then ["4300 ISD Madrid art. 25: a group III transfer (sibling, niece or nephew) has no \"date\"; the bonificación was 25 % to 30.6.2025 and 50 % from 1.7.2025 (Ley 2/2025): not charged (incomplete)"] else [])
 
 -- IP: base 1 000 000 (shares 1 700 000 less the mínimo): 2 506,86 + 331 500,25 x 0,9 % = 5 490,36

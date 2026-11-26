@@ -2129,6 +2129,8 @@ def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
                     itax += num(t, "amount") - num(t, "credit")
                 if ex and not it.get("excluded"):
                     put(n, f"cfcExemptPortion {it.get('name', it.get('kind', ''))}".strip(), ex, st, ev)
+                if it.get("name"):
+                    put(n, f"cfcItemIncluded {it['name']}", amt - ex, st, ev)
             for lt in d.get("lowerTier") or []:      # a lower-tier company's net income and taxes on the same income
                 net += num(lt, "netIncome")
                 itax += num(lt, "foreignTax")
@@ -2162,6 +2164,11 @@ def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
             put(n, "cfcTestedForeignTaxes", tx, st, ev)
             put(n, "cfcDeemedPaidTax", tx * pct * int(r.get("deemedPaidBp", 10000)) / 10000, st, ev)
         elif r.get("mode") == "apportion":
+            if isinstance(d.get("chainBp"), list) and d["chainBp"]:      # relevant interest through a chain: P x S
+                ri = 10000.0
+                for b_ in d["chainBp"]:
+                    ri = ri * float(b_) / 10000
+                put(n, "cfcRelevantInterestBp", ri, st, ev)
             cp = num(d, "chargeableProfits")
             left, incd, cls = cp, 0.0, d.get("classes") or []
             for c_ in cls:
@@ -2182,6 +2189,25 @@ def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
                 put(n, "cfcIncludedShareBp", round(incd / cp * 10000), st, ev)
                 if "creditableTax" in d:
                     put(n, "cfcCreditableTax", num(d, "creditableTax") * incd / cp, st, ev)
+    for j, d in enumerate(det.get("foreignDividend") or [] if not off("eng8c") else []):
+        n = holder(d)
+        if n is None:
+            continue
+        r = xrule(D, "cfcDetail", n.cc, date)
+        er = ((r or {}).get("foreignDividendRatio") or {}).get("individual" if n.kind == "household" else "company")
+        if not er:
+            notes.append(f"detail foreignDividend {j}: no exempt ratio tabled for {n.cc}: FLAG foreignDividendRatioNotTabled")
+            continue
+        st, ev, amt = r.get("statute", ""), f"foreignDividend {d.get('name', j)}", num(d, "amount")
+        used = True
+        ex = amt * er[0] / er[1]
+        put(n, "foreignDividendExemptPortion", ex, st, ev)
+        put(n, "foreignDividendTaxablePortion", amt - ex, st, ev)
+        if "marginalRateBp" in d:
+            tx = (amt - ex) * num(d, "marginalRateBp") / 10000
+            put(n, "foreignDividendNormalTax", tx, st, ev)
+            if amt > 0:
+                put(n, "foreignDividendEffectiveRateBp", round(tx / amt * 10000), st, ev)
     # ---- an individual's foreign tax credit, item by item
     for j, d in enumerate(det.get("foreignTaxCredit") or [] if not off("eng8f") else []):
         n = holder(d)
@@ -2249,10 +2275,22 @@ def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
                 g = 0.0 if a_.get("kind") in (rr.get("excludedKinds") or []) else num(a_, "marketValue") - num(a_, "baseCost")
                 tg, tmv = tg + g, tmv + num(a_, "marketValue")
                 put(n, f"exitGain {a_.get('name', a_.get('kind', ''))}".strip(), g, st, ev)
+                put(n, f"exitBaseCostAfter {a_.get('name', a_.get('kind', ''))}".strip(),
+                    num(a_, "baseCost") if a_.get("kind") in (rr.get("excludedKinds") or []) else num(a_, "marketValue"), st, ev)
             put(n, "exitGainTotal", tg, st, ev)
             if n.kind != "household" and rr.get("companyDeemedDividend") and "liabilities" in d:
                 dv = max(0.0, tmv - num(d, "liabilities") - num(d, "contributedCapital"))
                 put(n, "exitDeemedDividendInSpecie", dv, rr.get("companyDeemedDividend"), ev)
+        elif what == "postponedGain":      # a postponed net gain brought back as the assets are disposed of
+            gains = [float(x) for x in d.get("gains") or []]
+            tot_, post = sum(g_ for g_ in gains if g_ > 0), num(d, "postponed")
+            left_ = post
+            for i_ in d.get("disposed") or []:
+                i_ = int(i_)
+                part = post * gains[i_] / tot_ if tot_ > 0 and 0 <= i_ < len(gains) and gains[i_] > 0 else 0.0
+                left_ -= part
+                put(n, f"postponedGainAccruing {i_ + 1}", part, st, ev)
+            put(n, "postponedGainRemaining", left_, st, ev)
     # ---- foreign levies and the categories of the US credit
     kr = None if off("eng8k") else X.get("creditCategory")
     for j, d in enumerate(det.get("foreignLevy") or [] if kr else []):
@@ -2268,7 +2306,16 @@ def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
         rf = num(d, "refundReasonablyCertain")
         put(n, "foreignLevyCreditsTotal", cr, st, ev)
         put(n, "foreignLevyRefundValue", rf, st, ev)
-        put(n, "foreignIncomeTaxPaid", max(0.0, num(d, "liability") - cr - rf), st, ev)
+        paid_ = max(0.0, num(d, "liability") - cr - rf)
+        alts = [a_ for a_ in (d.get("alternatives") or []) if isinstance(a_, dict)]
+        if alts:      # an amount above the income tax of the least costly alternative is not compulsory
+            best = min(alts, key=lambda a_: num(a_, "incomeTax") + num(a_, "otherCost"))
+            comp_ = min(paid_, num(best, "incomeTax"))
+            put(n, "foreignLevyNoncompulsory", paid_ - comp_, st, ev)
+            paid_ = comp_
+        if "paidByOverpayment" in d:
+            put(n, "foreignLevyPaidByOverpayment", num(d, "paidByOverpayment"), st, ev)
+        put(n, "foreignIncomeTaxPaid", paid_, st, ev)
     for j, d in enumerate(det.get("creditCategory") or [] if kr else []):
         n = holder(d)
         r = xrule(D, "creditCategory", n.cc, date) if n is not None else None
@@ -2287,6 +2334,7 @@ def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
         put(n, "categoryNetIncome", netinc, st, ev)
         put(n, "highTaxThreshold", thr, st, ev)
         put(n, "categoryForeignTax", tot, st, ev)
+        put(n, "categoryIncomeNetOfForeignTax", netinc - tot, st, ev)
         high0 = tax0 > thr
         put(n, "highTaxAtInclusion", 1 if high0 else 0, st, ev)
         put(n, "highTaxKickOut", 1 if tot > thr else 0, st, ev)

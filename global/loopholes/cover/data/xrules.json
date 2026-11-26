@@ -3771,6 +3771,14 @@
     },
     "read": "2026-11-26: read in the official SARS Comprehensive Guide to Capital Gains Tax (PDF text): 'within the 45-day period before or after the sale date', 'Since the shares were repurchased within 45 days of loss-sale date, para 42 applies'; s. 9H examples 1 and 2 as quoted in the development cases. The Schedule and s. 9H themselves were NOT fetched. The company's deemed dividend is taken as asset value less liabilities less contributed tax capital, as the guide's example 2 computes it."
    }
+  ],
+  "UK": [
+   {
+    "postponedGain": {
+     "statute": "UK TCGA 1992 s. 187 (4) (a postponed net gain on a company ceasing to be resident accrues to the principal company as the assets are disposed of within six years, in the proportion the asset's gain bears to the gains postponed); HMRC CG42410, CG42420"
+    },
+    "read": "2026-11-26: from HMRC Capital Gains Manual CG42420 as quoted in the development case (38,000 x 8,000 / 50,000 = 6,080). TCGA 1992 s. 187 was NOT fetched; the six-year limit is not checked by the rule."
+   }
   ]
  },
  "creditCategory": {

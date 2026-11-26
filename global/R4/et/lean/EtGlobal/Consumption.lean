@@ -95,7 +95,28 @@ def accises : List R4.Exc :=
     { good := .cigarettes, name := "Excise tax (cigarettes, 2402.2000)", perUnitNum := 400, perUnitDen := 1000, advBp := 3000, vatBp := 1500, statute := "Proc. 1287/2023 First Schedule 2402.2000: 30 % + 8 Birr per pack of 20 (0.40 Birr per cigarette)" },
     { good := .petrol, name := "Excise tax (benzene)", advBp := 1500, vatBp := 1500, statute := "Proc. 1287/2023 First Schedule chapter 27: kerosene, benzene and diesel oils 15 %" },
     { good := .diesel, name := "Excise tax (diesel oils)", advBp := 1500, vatBp := 1500, statute := "Proc. 1287/2023 First Schedule chapter 27: kerosene, benzene and diesel oils 15 %" } ]
-def excise : Family := R4.exciseFamily "Excise tax" accises
+/-- OfficialMinistryofRevenues circulatedProclamation1287/2023FirstSchedule and1186/2020art9(2),10(3): importedwinewithlessthan75percentlocalrawmaterialexcludingwater40percent; HS2208.20-2208.70spirits80percent; Chapter27benzene/petrolanddiesel15percent. Caller suppliescustomsvaluepluscustomsduty, certifiedlegalclassification andnoexemption. Specificindexedbeer/cigarettesunchangedandnotvalidated. https://www.mor.gov.et/ -/
+def importValueDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
+  if g.year != 2025 || !x.imported || s.amount < 0 || s.quantity < 0 then none else
+  if s.good == .wine && x.sub == "lowLocalContentStatutoryValue" then
+    some (divR .down (s.amount * 40) 100)
+  else if s.good == .spirits && x.sub == "bottledSpiritsStatutoryValue" then
+    some (divR .down (s.amount * 80) 100)
+  else if (s.good == .petrol && x.sub == "benzeneStatutoryValue") ||
+          (s.good == .diesel && x.sub == "dieselStatutoryValue") then
+    some (divR .down (s.amount * 15) 100)
+  else none
+
+def importValueCharges2025 (g : CanonGlobal) : List Charge :=
+  (consumptionX g).flatMap fun (s,x) =>
+    match importValueDuty2025 g s x with
+    | some due => [charge .excise "Excise: declared import value" s.amount id (fun _ => due)
+        (event := "taxable import") (bearer := .consumer)
+        (statute := "OfficialMinistryofRevenues circulatedProclamation1287/2023FirstSchedule and1186/2020art9(2),10(3): importedwinewithlessthan75percentlocalrawmaterialexcludingwater40percent; HS2208.20-2208.70spirits80percent; Chapter27benzene/petrolanddiesel15percent. Caller suppliescustomsvaluepluscustomsduty, certifiedlegalclassification andnoexemption. Specificindexedbeer/cigarettesunchangedandnotvalidated. https://www.mor.gov.et/")]
+    | none => R4.exciseCharges accises [s] (strList g.raw "importedGoods")
+
+def excise : Family :=
+  { (R4.exciseFamily "Excise tax" accises) with run := fun _ g _ => importValueCharges2025 g }
 -- Proc. 1287/2023 First Schedule 2203.0000: 40 % or 11 Birr per litre, whichever is higher: 10000 paid for 1 unit(s) at 5 % vol → 2484
 #guard (R4.exciseCharges [{ good := .beer, name := "Excise tax (beer made from malt, 2203.0000)", advBp := 4000, vatBp := 1500, minNum := 11000, minDen := 1000, statute := "Proc. 1287/2023 First Schedule 2203.0000: 40 % or 11 Birr per litre, whichever is higher" }] [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 500 }] []).map (·.due) == [2484]
 -- Proc. 1287/2023 First Schedule 2204.10-2205.90: 40 %: 10000 paid for 1 unit(s) at 12 % vol → 2484
