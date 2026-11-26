@@ -273,8 +273,8 @@ def yp2022 : YP :=
 every credit unchanged (Revenue relief chart 2026); PRSI Class A1 employee 4,2 % to 30.9.2026 and 4,35 % from
 1.10.2026 (DSP advance notices): 39 of the 52 Friday pay days of 2026 (2 Jan - 25 Dec) fall before 1 October.
 WFP thresholds: SWCA 2005 s. 228 as substituted by Act 19/2025 s. 9(1), in operation 1 January 2026
-(s. 9(2)). Kept at 2025 values (not in the research): Class S rate (2025 blended 4,125 %),
-child benefit. -/
+(s. 9(2)). Ordinary self-assessment Class S uses s.38BA annual month weighting in Model.
+The inherited Class S numerator remains only for unresolved PAYE-director cases. Ordinary child benefit remains EUR140 per month. -/
 def yp2026 : YP :=
   { yp2025 with
     year := 2026

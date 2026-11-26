@@ -191,12 +191,21 @@ def prsiA (p : Person) (rd : Reading := {}) (y : YP := yp2025) : Int :=
     y.payWeeksAtRate1 * prsiWeekX y.prsiRate1 w + (y.payWeeks - y.payWeeksAtRate1) * prsiWeekX y.prsiRate2 w
   divR .halfUp x 60000
 
-/-- Class S on reckonable income (trading, rental, dividends, interest) of €5,000 or more: the greater of 4.125 %
-and €650 (SWCA s. 21(1)(a), F3). -/
+/-- Ordinary Class S on represented reckonable income: SWCA 2005 s.21(1)(a),
+subject to s.38BA (SWMPA 2024 ss.5 and 9, effective 1 October 2024).
+Section 38BA(3): "((A x C) + (B x D))/12", months at each enacted rate.
+2025: 4.1% for nine months, 4.2% for three; 2026: 4.2%, then 4.35%
+(SWMPA 2024 s.3(2)/(3), table row 9). Annual minimum EUR650: s.5(b).
+Section 38BA(2) excludes PAYE emoluments. Declared directors with wages
+retain the existing calculation pending PAYE-period and mixed-base inputs. -/
 def prsiS (p : Person) (y : YP := yp2025) : Int :=
   let r := pos (p.se + p.dividends + p.rent + p.interest + (if p.director then p.wages else 0))
   if p.age ≥ prsiAgeLimit || r < prsiClassSThreshold then 0
-  else max prsiClassSMin (divR .halfUp (y.prsiClassSNum * r) prsiClassSDen)
+  else
+    let amount := if (y.year == 2025 || y.year == 2026) && !(p.director && p.wages > 0) then
+      divR .halfUp ((9 * y.prsiRate1 + 3 * y.prsiRate2) * r) (12 * BP)
+    else divR .halfUp (y.prsiClassSNum * r) prsiClassSDen
+    max prsiClassSMin amount
 
 /-- Ordinary child benefit for a continuously eligible standard-rate child.
 SWCA2005 s.221(1): monthly EUR140 from1January2016 (SWPA2015 s.7).

@@ -94,7 +94,7 @@ def outOf (args : List String) (c : Canon) : Out :=
     ++ (if c.year == 2023 || c.year == 2024 then
       ["Ordinary child benefit assumes continuous entitlement for each included child throughout the year. The 2023 June EUR100 and December double payment, and the 2024 November/December double payments, are included. Partial-year eligibility, multiple-birth rates and the separate s.221B payment are not represented; the 2022 extra payment remains unread."] else [])
     -- Y2026
-    ++ (if c.year = 2026 then ["2026: PRSI Class S rate and child benefit are the 2025 values (2026 not read)"] else [])
+    ++ (if c.year = 2026 then ["2026: ordinary self-assessment Class S uses SWCA s.38BA annual month weighting. PAYE-director and mixed-base contributions retain the 2025 calculation pending timing inputs; age, birth-date and State-pension exceptions require further facts."] else [])
     ++ (if c.year < 2022 || (c.year > 2025 && c.year != 2026) then [s!"tax year {c.year} not modelled: computed with the {y.year} parameters"] else [])
   Out.make c "IE" "EUR" (euros r.it) (surtaxes := [("USC", euros r.usc), ("capitalGainsTax", euros r.cgt)])
     (employeeSocial := euros (r.prsiA + r.prsiS)) (benefits := euros (r.cb + r.wfp))
