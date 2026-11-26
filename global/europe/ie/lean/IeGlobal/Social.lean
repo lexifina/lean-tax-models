@@ -58,8 +58,14 @@ calculation does not determine NTF eligibility. Company workers share status.
 This levy finances training and is a3000payroll charge, separate from PRSI. -/
 def ntf (g : CanonGlobal) : List Charge :=
   if g.year != 2025 && g.year != 2026 then [] else
-  let liable := (g.raw.getObjValAs? Bool "ieNtfLiableEmployment").toOption.getD false
-  let exempt := (g.raw.getObjValAs? Bool "ieNtfPrsiExemption").toOption.getD false
+  -- The registered household record carries these facts in wrapped payloads.
+  -- Legacy root facts take precedence; owner employment facts do not establish
+  -- the status of a company's payroll.
+  let fact (key : String) : Bool :=
+    (g.raw.getObjValAs? Bool key).toOption.getD
+      (if g.entity == .company then false else (g.household.bool? key).getD false)
+  let liable := fact "ieNtfLiableEmployment"
+  let exempt := fact "ieNtfPrsiExemption"
   if !liable || exempt then [] else
   let wages := if g.entity == .company then pos g.company.payroll
     else (g.household.adults.map (fun a => pos a.wages)).foldl (· + ·) 0
