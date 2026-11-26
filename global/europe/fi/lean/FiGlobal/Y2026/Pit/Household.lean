@@ -146,7 +146,10 @@ def childBenefit (c : Canon) : Int :=
     let rec go : List Nat → Nat → Int
       | [], _ => 0
       | a :: rest, i =>
-        q.cbMonths * childBenefitBase i + (if a < 3 then (q.under3Months : Int) * childBenefitUnder3 else 0)
+        -- 1218/2019 section 7(2): "neljännestä lapsesta 163,24 euroa" and "192,69" is
+        -- the 1299/2023 amount from 2024; "182,69" applies to each later child in 2022-2023.
+        q.cbMonths * (childBenefitBase i - (if (q.year == 2022 || q.year == 2023) && i >= 3 then 1000 else 0))
+          + (if a < 3 then (q.under3Months : Int) * childBenefitUnder3 else 0)
           + (if single then q.cbMonths * q.cbSingle else 0) + go rest (i + 1)
     go elig 0
   | none => 12 * childBenefitMonth (c.children.map (·.age)) (c.adults.length == 1)

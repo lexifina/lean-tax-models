@@ -9,7 +9,7 @@ import FiGlobal.Social
   (derived from an estimated total; the 2025 model used ETK's stated 17,38 %).
 * Sairausvakuutusmaksu: VNa 1026/2025 3 §: 1,91 % of wages paid in 2026 (2025: 1,87 %) (A).
 * Työttömyysvakuutusmaksu: laki 1111/2025 (555/1998 18 §, from 1.1.2026): 0,31 % to a payroll of 2 509 500 EUR,
-  1,23 % above (2025: 0,20 % / 2 455 500 / 0,80 %) (A); applied as 0,31 % on the whole payroll, as the 2025 model.
+  1,23 % above (2025: 0,20 % / 2 455 500 / 0,80 %) (A); company payroll uses the section 18(1)-(4) bands.
 -/
 
 namespace FiGlobal.Y2026.Social
@@ -31,13 +31,28 @@ def householdCharges26 (g : CanonGlobal) : List Charge :=
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
+/-- Law 555/1998 section 18(1)-(4), amended by 1111/2025 from 1 January 2026.
+Official XML and complete Finnish operative quotes: owners/FI/law and FIXES.md.
+Payroll is the employer's entire insurable wage bill. The existing employer-kind
+input distinguishes ordinary, stateEnterprise, university and partOwners (all
+wages qualifying); mixed ownership and statutory insurance exclusions need facts. -/
+def unemploymentCompany2026 (g : CanonGlobal) : Int :=
+  let wages := pos g.company.payroll
+  let kind := (g.raw.getObjValAs? String "fiUnemploymentEmployerKind").toOption.getD "ordinary"
+  let upperRate := if kind == "stateEnterprise" then 72
+    else if kind == "university" then 79 else if kind == "partOwners" then 31 else 123
+  divR .down (31 * min wages 2509500 + upperRate * pos (wages - 2509500)) BP
+
 def companyCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
   contribs26.map fun (c, o, st) =>
-    charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
-      (statute := st)
+    charge o c.name g.company.payroll id
+      (fun _ => if c.name == c2_26.name then unemploymentCompany2026 g else n * c.amount avg)
+      (event := "payroll") (level := .social)
+      (statute := if c.name == c2_26.name then
+        "Law 555/1998 section 18(1)-(4), amended 1111/2025: 2026 employer 0.31% to 2509500 EUR, then 1.23%; state enterprise 0.72%, university 0.79%, qualifying part owners 0.31% flat" else st)
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -47,7 +62,7 @@ def families : List Family :=
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => 0 < a.wages) then ["TyEL employer share 2026 taken as ETK's total 24,4 % less the employee's 7,3 % (it varies by employer size and insurer); accident and group life insurance (insurer tariffs) not modelled"] else [])
-  ++ (if g.entity == .company && g.company.payroll > 2509500 then ["unemployment insurance 1,23 % on the payroll above 2 509 500 EUR (laki 1111/2025) not applied: 0,31 % on the whole payroll"] else [])
+  ++ (if g.entity == .company && g.company.payroll > 0 then ["2026 unemployment contribution uses total employer insurable payroll and the 2509500 EUR threshold. fiUnemploymentEmployerKind: ordinary (default), stateEnterprise, university, partOwners (all wages qualifying). Mixed ownership, small-employer exemption, age and foreign-insurance exclusions require further facts; company.payroll must already be insurable wages."] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 -- 50 000 of wages: TyEL 8 550 (2025: 8 690), health 955 (935), unemployment 155 (100)
