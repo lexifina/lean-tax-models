@@ -53,13 +53,34 @@ def p10atEvKg : QtyTable := { bands := [(0, 3600)], steps := [(1100, 18), (1400,
 def p10atOld : QtyTable := { steps := [(24, 744), (90, 792), (110, 900)] }
 def p10atVeh : List VehicleTax :=
   [{ name := "Motorbezogene Versicherungssteuer", kinds := ["car"], fuels := [.electric], parts := [(.engineKw, p10atEvKw), (.massKg, p10atEvKg)],    multiplierBp := 75, statute := "VersStG 1953 § 6 (1) Z 2 lit. a: rein elektrischer Antrieb, kW and own weight; due from 1 April 2025 only (§ 12 (1) Z 35, BGBl. I Nr. 7/2025; before, § 4 (3) Z 6 exempt): 9/12 of the year" },  p10atC [.petrol, .diesel, .hybrid, .lpg, .cng, .other] 2021 (p10atMin5 64) (p10atMin5 112) "VersStG 1953 § 6 (1) Z 2 lit. c sublit. bb, cc: first registration 2021: 0,72 EUR per kW above 64 kW and per g CO2/km above 112 g (at least 5 each), a month",  p10atC [.pluginHybrid] 2021 (p10atMin5 64) (p10atMin5 16) "VersStG 1953 § 6 (1) Z 2 lit. c sublit. aa, cc: first registration 2021: 0,72 EUR per kW above 64 kW and per g weighted CO2/km above 16 g (at least 5 each), a month",  p10atC [.petrol, .diesel, .hybrid, .lpg, .cng, .other] 2022 (p10atMin5 63) (p10atMin5 109) "VersStG 1953 § 6 (1) Z 2 lit. c sublit. bb, cc: first registration 2022: 0,72 EUR per kW above 63 kW and per g CO2/km above 109 g (at least 5 each), a month",  p10atC [.pluginHybrid] 2022 (p10atMin5 63) (p10atMin5 15) "VersStG 1953 § 6 (1) Z 2 lit. c sublit. aa, cc: first registration 2022: 0,72 EUR per kW above 63 kW and per g weighted CO2/km above 15 g (at least 5 each), a month",  p10atC [.petrol, .diesel, .hybrid, .lpg, .cng, .other] 2023 (p10atMin5 62) (p10atMin5 106) "VersStG 1953 § 6 (1) Z 2 lit. c sublit. bb, cc: first registration 2023: 0,72 EUR per kW above 62 kW and per g CO2/km above 106 g (at least 5 each), a month",  p10atC [.pluginHybrid] 2023 (p10atMin5 62) (p10atMin5 14) "VersStG 1953 § 6 (1) Z 2 lit. c sublit. aa, cc: first registration 2023: 0,72 EUR per kW above 62 kW and per g weighted CO2/km above 14 g (at least 5 each), a month",  p10atC [.petrol, .diesel, .hybrid, .lpg, .cng, .other] 2024 (p10atMin5 61) (p10atMin5 103) "VersStG 1953 § 6 (1) Z 2 lit. c sublit. bb, cc: first registration 2024: 0,72 EUR per kW above 61 kW and per g CO2/km above 103 g (at least 5 each), a month",  p10atC [.pluginHybrid] 2024 (p10atMin5 61) (p10atMin5 13) "VersStG 1953 § 6 (1) Z 2 lit. c sublit. aa, cc: first registration 2024: 0,72 EUR per kW above 61 kW and per g weighted CO2/km above 13 g (at least 5 each), a month",  p10atC [.petrol, .diesel, .hybrid, .lpg, .cng, .other] 2025 (p10atMin5 60) (p10atMin5 100) "VersStG 1953 § 6 (1) Z 2 lit. c sublit. bb, cc: first registration 2025: 0,72 EUR per kW above 60 kW and per g CO2/km above 100 g (at least 5 each), a month",  p10atC [.pluginHybrid] 2025 (p10atMin5 60) (p10atMin5 12) "VersStG 1953 § 6 (1) Z 2 lit. c sublit. aa, cc: first registration 2025: 0,72 EUR per kW above 60 kW and per g weighted CO2/km above 12 g (at least 5 each), a month",  { name := "Motorbezogene Versicherungssteuer", kinds := ["car"], fuels := [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng, .other],    regTo := 2020, parts := [(.engineKw, p10atOld)], multiplierBp := 100, minAmount := 74,    statute := "VersStG 1953 § 6 (1) Z 2 lit. b: first registered before 1 October 2020, kW less 24, at least 6,20 EUR a month" }]
-/-- NoVAG 1991 § 6 (2), (7) for 2025: rate (CO2 − 94) / 5 per cent, rounded to whole per cent (r % for CO2 from 92 + 5r
-to 96 + 5r g/km; § 6 (7): the CO2 deduction falls by 3 from 1 January 2025, 97 − 3 = 94), at most 80 %; plus 80 EUR per g/km above 155; less 350 EUR; never below 0 -/
-def p10atNovaR (r : Int) : VehicleTax :=
-  { name := "Normverbrauchsabgabe", kinds := ["car"], occasion := .registration,   when := [(.co2GKm, 91 + 5 * r, if r == 80 then 1000000 else 96 + 5 * r)],   fixed := -350, parts := [(.value, QtyTable.perUnit r 100), (.co2GKm, { steps := [(155, 80)] })],   statute := s!"NoVAG 1991 § 6 (2), (7): {r} % of the net price, malus 80 EUR per g/km above 155, less 350 EUR" }
-def p10atNova : List VehicleTax :=
-  { name := "Normverbrauchsabgabe", kinds := ["car"], occasion := .registration, when := [(.co2GKm, -1, 96)],    fixed := -350, parts := [(.co2GKm, { steps := [(155, 80)] })],    statute := "NoVAG 1991 § 6 (2), (7): CO2 up to 96 g/km, 0 %; less 350 EUR; never below 0" }
-  :: (List.range 80).map (fun (i : Nat) => p10atNovaR ((i : Int) + 1))
+/-- NoVAG § 6 (2) says “Für Kraftfahrzeuge gemäß § 2 Abs. 1 Z 3 bestimmt sich der Steuersatz in Prozent nach der folgenden Formel: (CO2-Emissionswert in g/km minus 112 (CO2-Abzugsbetrag) g/km) dividiert durch fünf”; it also says “Der Höchststeuersatz beträgt 50%”, the malus begins above 200 g/km at 50 EUR/g, and “Die so errechnete Steuer ist um einen Abzugsposten in Höhe von 350 Euro zu vermindern.” Section 6(7) says the CO2 deduction falls by 5 g each 1 January from 2022 through 2024, then “Die jährliche Absenkung des CO2-Abzugsbetrages gemäß Abs. 2 wird ab 1. Jänner 2025 mit dem Wert 3 fortgesetzt.” It also says for 2022–2024 the “Malusgrenzwert um den Wert 15” falls, the “Malusbetrag um den Wert 10” rises, and the “Höchststeuersatz um 10 Prozentpunkte” rises. Thus the CO2 deductions are 94 g/km (2025) and 91 g/km (2026); the rate cap, malus threshold, and malus rate are 80%, 155 g/km, and 80 EUR/g in both years. -/
+def p10atNovaCitation (regYear : Nat) : String :=
+  if regYear == 2025 then
+    "NoVAG 1991 § 6 (2),(7), year 2025; RIS Fassung vom 01.07.2025, https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004698&FassungVom=2025-07-01, SHA-256 6fd67b0729fce2c54e1a1aa65692398938ca22c9d482dc75b81fc9cff944af52; § 6 (2) formula minus 112 g/km divided by 5; § 6 (7) reduction by 3 g yearly from 2025; derived 2025 deduction 94 g/km; 80% cap, 155 g/km malus threshold, 80 EUR/g malus, 350 EUR deduction, no negative charge"
+  else
+    "NoVAG 1991 § 6 (2),(7), year 2026; RIS Fassung vom 30.07.2026, https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004698&FassungVom=2026-07-30, SHA-256 7ff480c33f5751eb8acae4bc8d0a20af6fe2e127a6c2e567ce7cde5327c80ab0; § 6 (2) formula minus 112 g/km divided by 5; § 6 (7) reduction by 3 g yearly from 2025; derived 2026 deduction 91 g/km; 80% cap, 155 g/km malus threshold, 80 EUR/g malus, 350 EUR deduction, no negative charge"
+
+def p10atNovaZero (regYear : Nat) (deduction : Int) : VehicleTax :=
+  { name := "Normverbrauchsabgabe", kinds := ["car"], occasion := .registration,
+    regFrom := regYear, regTo := regYear, when := [(.co2GKm, -1, deduction + 2)],
+    parts := [(.co2GKm, QtyTable.perUnit 0 100)], fixed := -350,
+    statute := p10atNovaCitation regYear }
+
+def p10atNovaRFor (regYear : Nat) (deduction r : Int) : VehicleTax :=
+  { name := "Normverbrauchsabgabe", kinds := ["car"], occasion := .registration,
+    regFrom := regYear, regTo := regYear,
+    when := [(.co2GKm, deduction + 5*r - 3,
+              if r == 80 then VehicleTax.noBound else deduction + 5*r + 2)],
+    fixed := -350, parts := [(.value, QtyTable.perUnit r 100), (.co2GKm, { steps := [(155, 80)] })],
+    statute := p10atNovaCitation regYear }
+
+def p10atNovaYear (regYear : Nat) (deduction : Int) : List VehicleTax :=
+  p10atNovaZero regYear deduction :: (List.range 80).map (fun i => p10atNovaRFor regYear deduction (Int.ofNat i + 1))
+
+/-- 2025 schedule retained for existing 2025 guards. -/
+def p10atNovaR (r : Int) : VehicleTax := p10atNovaRFor 2025 94 r
+
+def p10atNova : List VehicleTax := p10atNovaYear 2025 94 ++ p10atNovaYear 2026 91
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -106,5 +127,21 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard ((p10atNova.filter (·.computes 2025 { kind := "car", co2GKm := 117, value := 30000, firstRegYear := 2025, newReg := true })).head!).amount 2025 { kind := "car", co2GKm := 117, value := 30000, firstRegYear := 2025, newReg := true } == 1150
 #guard ((p10atNova.filter (·.computes 2025 { kind := "car", co2GKm := 173, value := 30000, firstRegYear := 2025, newReg := true })).head!).amount 2025 { kind := "car", co2GKm := 173, value := 30000, firstRegYear := 2025, newReg := true } == 5890
 #guard ((p10atVeh.filter (·.computes 2025 { kind := "car", engineKw := 80, massKg := 2100, fuel := .electric, firstRegYear := 2023 })).head!).amount 2025 { kind := "car", engineKw := 80, massKg := 2100, fuel := .electric, firstRegYear := 2023 } == 335
+
+
+/-- These amounts follow the quoted NoVAG § 6 (2),(7) formula above, on a EUR 100,000 net price. -/
+def p10atNovaAmount (year : Nat) (co2 : Int) : Int :=
+  let v : Vehicle := { kind := "car", co2GKm := co2, value := 100000, firstRegYear := year, newReg := true }
+  ((p10atNova.filter (·.computes year v)).head!).amount year v
+
+#guard p10atNovaAmount 2025 96 == 0
+#guard p10atNovaAmount 2025 97 == 650
+#guard p10atNovaAmount 2025 250 == 38250
+#guard p10atNovaAmount 2026 93 == 0
+#guard p10atNovaAmount 2026 94 == 650
+#guard p10atNovaAmount 2026 98 == 650
+#guard p10atNovaAmount 2026 99 == 1650
+#guard p10atNovaAmount 2026 250 == 39250
+#guard p10atNovaAmount 2026 500 == 107250
 
 end AtGlobal.Other
