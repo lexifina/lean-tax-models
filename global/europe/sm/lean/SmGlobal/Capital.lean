@@ -16,9 +16,10 @@ Source: Legge 166/2013 (IGR), san-marino-law (testo coordinato aggiornato al 202
   every other cost of the asset; c. 6: gains on b), c), d ter) are netted with losses of the same year, a negative balance
   is not carried forward.
 Modelled: real estate (home, realEstate, land) sold no later than the fifth acquisition anniversary (or held at most
-60 stated months when no acquisition date is given) and not a main home; shares, bonds and businesses;
-`proceeds - cost - costs` as the gain; shares and bonds netted within the year (never below zero), each real-estate and
-business gain on its own. Listed, not applied: the normal value when above the price, inherited property (no input),
+60 stated months when no acquisition date is given), not a main home and not received by inheritance;
+shares, bonds and businesses;
+`proceeds - cost - costs` as the gain; shares and bonds netted by taxpayer within the year (never below zero), each real-estate and
+business gain on its own. Listed, not applied: the normal value when above the price, donor holding and lease history,
 precious metals, crypto-assets and rezoned land (kind `other`). A real-estate disposal with a missing or invalid holding
 period is not computed, unless the main-home exemption is already indicated.
 -/
@@ -37,7 +38,10 @@ def financial (d : Disposal) : Bool := d.kind.isShares || d.kind == .bonds
 def inScope (d : Disposal) : Bool := realEstateTaxed d || financial d || d.kind == .business
 
 def gainsInScope (ds : List Disposal) : Int :=
-  pos (isum ((ds.filter financial).map (·.gain)))
+  let securities := ds.filter financial
+  let sellers := (securities.map (·.person)).eraseDups
+  isum (sellers.map fun seller =>
+    pos (isum ((securities.filter fun sale => sale.person == seller).map (·.gain))))
   + isum (((ds.filter fun sale => !financial sale)).map fun sale => pos sale.gain)
 
 def gains (ds : List Disposal) : Int := gainsInScope (ds.filter inScope)
@@ -60,11 +64,14 @@ def reportedSaleDate (record : Json) (g : CanonGlobal) : Option String :=
   | _ => some ""
 
 def taxableHolding? (sale : Disposal) (entry : Option Json) (g : CanonGlobal) : Option Bool :=
-  if sale.mainHome then some false else
+  if sale.mainHome || entry.any (fun record => strField record "acquiredBy" == "inheritance") then some false else
   match entry with
   | none => some (decide (sale.heldMonths ≤ 60))
   | some record =>
-    match record.getObjVal? "acquisitionDate" with
+    let acquiredField := match record.getObjVal? "acquisitionDate" with
+      | .error _ | .ok .null => record.getObjVal? "acquired"
+      | field => field
+    match acquiredField with
     | .error _ | .ok .null => (record.getObjValAs? Nat "heldMonths").toOption.map (fun months => decide (months ≤ 60))
     | .ok (.str acquired) => do
       let (year, month, day) ← calendarDay? acquired
@@ -103,7 +110,7 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   let entries := arrField g.raw "disposals"
   (if g.entity == .household && g.disposals.any (fun d => d.kind.isRealEstate) then
-    ["1100 " ++ name ++ ": real estate received by inheritance (exempt) and the normal value (if above the price) are not inputs"] else [])
+    ["1100 " ++ name ++ ": normal value (if above the price) is not an input"] else [])
   ++ (if g.entity == .household && g.disposals.zipIdx.any (fun (sale, index) =>
         sale.kind.isRealEstate && (taxableHolding? sale entries[index]? g).isNone) then
     ["1100 " ++ name ++ ": real-estate disposal not computed: holding period absent or unreadable (heldMonths or acquisition and sale dates)"] else [])
