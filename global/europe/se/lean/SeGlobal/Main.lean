@@ -11,4 +11,4 @@ import SeGlobal.MF
 /-- `seglobal`: without `--global` exactly the 1.x exe; with `--global` kernel 2.0. -/
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain SeGlobal.model args
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (SeGlobal.HouseholdConcepts.dated (SeGlobal.CxxConcepts.wrap (SeGlobal.ShareLoss.dated (SeGlobal.CxeConcepts.wrapD SeGlobal.MF.dated)))) args
+  TaxKernel.Global.datedMain legacyMain (SeGlobal.Other.datedVehicleStatus (SeGlobal.HouseholdConcepts.dated (SeGlobal.CxxConcepts.wrap (SeGlobal.ShareLoss.dated (SeGlobal.CxeConcepts.wrapD SeGlobal.MF.dated))))) args

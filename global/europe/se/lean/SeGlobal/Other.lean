@@ -64,11 +64,70 @@ def p17seVeh : List VehicleTax :=
 
 def pOt9seVeh : List VehicleTax := SeGlobal.WeightTax.rules ++ p17seVeh
 
+-- National Sweden, both 2025 and 2026. VTSL 1 kap. 5 § defines fordonsår;
+-- VTSL 2 kap. 2 §: "trettio år eller äldre", "som inte används i yrkesmässig trafik"
+-- including taxi traffic. Lag (2006:228) 4 § carries this exemption into the weight tax.
+-- Official 2012 wording and current 2026 wording: owners/SE/sources/VEHICLE_STATUS.md.
+def statutoryVehicleYear (v : Vehicle) (j : Lean.Json) : Nat :=
+  let modelYear := (j.getObjValAs? Nat "modelYear").toOption.getD 0
+  let manufactureYear := (j.getObjValAs? Nat "manufactureYear").toOption.getD 0
+  let firstUseYear := (j.getObjValAs? Nat "firstUseYear").toOption.getD 0
+  if 0 < modelYear then modelYear else if 0 < manufactureYear then manufactureYear
+  else if 0 < firstUseYear then firstUseYear else v.firstRegYear
+
+def veteranAge (g : CanonGlobal) (v : Vehicle) (j : Lean.Json) : Bool :=
+  let y := statutoryVehicleYear v j
+  (g.year == 2025 || g.year == 2026) && v.kind == "car" && 0 < y && y + 30 ≤ g.year
+
+def professionalTraffic (j : Lean.Json) : Option Bool :=
+  (j.getObjValAs? Bool "seProfessionalTraffic").toOption
+
+-- No exemption is inferred from an omitted use fact. Unknown qualification is listed.
+def ordinaryVehicleTax (g : CanonGlobal) (v : Vehicle) (j : Lean.Json) : Bool :=
+  !veteranAge g v j || professionalTraffic j == some true
+
+def vehicleCharges (g : CanonGlobal) : List Charge :=
+  (vehicleRecords g).zipIdx.flatMap fun ((v, j, _), k) =>
+    if ordinaryVehicleTax g v j then
+      ((pOt9seVeh.filter (·.computesIn g v)).take 1).map (·.toChargeIn g v k)
+    else if professionalTraffic j == some false then
+      [charge .useOfGoods "Fordonsskatt" 0 (fun _ => 0) (fun _ => 0)
+        (event := s!"vehicle {k + 1} ({v.source})")
+        (statute := "Vägtrafikskattelag (2006:227) 1 kap. 5 §, 2 kap. 2 § första stycket 2; lag (2006:228) 4 §: vehicle age at least 30, declared outside professional and taxi traffic")]
+    else []
+
+def vehicleStatusNotes (g : CanonGlobal) : List String :=
+  (vehicleRecords g).flatMap fun (v, j, label) =>
+    if veteranAge g v j then
+      (if (professionalTraffic j).isNone then
+        [s!"5200 Fordonsskatt: {label} has veteran age; seProfessionalTraffic (including taxi traffic) is missing, so liability is not computed (incomplete)"] else [])
+      ++ (if (j.getObjValAs? Nat "modelYear").toOption.isNone && (j.getObjValAs? Nat "manufactureYear").toOption.isNone
+          && (j.getObjValAs? Nat "firstUseYear").toOption.isNone then
+        [s!"5200 Fordonsskatt: {label} firstRegYear is used as a proxy for first use because modelYear, manufactureYear and firstUseYear are absent; VTSL 1 kap. 5 § requires the register's vehicle year"] else [])
+    else []
+
+-- The generated 2026 plan reuses this family but has separate diagnostics.
+-- Wrap its diagnostics at the hand-authored entry point; generated sources stay intact.
+def withVehicleStatus (m : GlobalModel) : GlobalModel :=
+  { m with unsupported := fun a g => m.unsupported a g ++
+      (if g.year == 2026 then vehicleStatusNotes g else []) }
+
+def datedVehicleStatus (d : DatedModel) : DatedModel :=
+  { d with base := withVehicleStatus d.base, years := d.years.map withVehicleStatus }
+
+def vehicleHasUnknown (g : CanonGlobal) : Bool :=
+  (vehicleRecords g).any fun (v, j, _) => ordinaryVehicleTax g v j &&
+    !(pOt9seVeh.any (·.computesIn g v)) && pOt9seVeh.any (·.selects g.year v)
+
+def vehicleHasUnmatched (g : CanonGlobal) : Bool :=
+  (vehicleRecords g).any fun (v, j, _) => ordinaryVehicleTax g v j &&
+    !(pOt9seVeh.any (·.selects g.year v))
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5200 Fordonsskatt (10; 9 a § window, 17)", covers := [.useOfGoods],
      run := fun args g prev =>
-       vehicleTaxCharges pOt9seVeh g (firstOnly := true) }]
+       vehicleCharges g }]
 
 def absent : List Absent :=
   []
@@ -77,8 +136,9 @@ def notes : List String := ["SE 5200 Fordonsskatt data.riksdagen.se, ändrad t.o
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !(vehicleTaxUnknown "Fordonsskatt" pOt9seVeh g).isEmpty then ["5200 Fordonsskatt: a vehicle lacks an attribute the rate needs, or (first registered in 2022) the month that places it in or out of 9 a § and ends its window (incomplete)"] else [])
-  ++ (if !(vehicleTaxUnmatched "Fordonsskatt" pOt9seVeh g).isEmpty then ["5200 Fordonsskatt: a vehicle no rule reaches: older cars outside the defined weight table, light buses and lorries, motorcycles (180 kr), heavy vehicles (bilaga 2) (incomplete)"] else [])
+  vehicleStatusNotes g ++
+  (if vehicleHasUnknown g then ["5200 Fordonsskatt: a vehicle lacks an attribute the rate needs, or (first registered in 2022) the month that places it in or out of 9 a § and ends its window (incomplete)"] else [])
+  ++ (if vehicleHasUnmatched g then ["5200 Fordonsskatt: a vehicle no rule reaches: older cars outside the defined weight table, light buses and lorries, motorcycles (180 kr), heavy vehicles (bilaga 2) (incomplete)"] else [])
   ++ (if g.vehicles.any (fun v => v.fuel == .hybrid || v.fuel == .pluginHybrid) then ["5200 fordonsskatt: a hybrid is taken as not driven by diesel"] else [])
   ++ (if !g.vehicles.isEmpty then ["5200 fordonsskatt: the reduction of 2 kap. 11 § (cars at home in a municipality of bilaga 1) is not applied"] else [])
   ++ (if g.vehicles.any (fun v => 2022 ≤ v.firstRegYear) then ["5200 fordonsskatt 9 a §: the three years are counted as 36 whole months from the month of first registration (the last part-month is not counted); January 2025 is taken under the wording of Lag 2024:1134 (in force 1.2.2025)"] else [])
