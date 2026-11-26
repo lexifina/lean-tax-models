@@ -54,13 +54,18 @@ structure PersonResult where
 
 /-- One adult. `kap` = this adult's capital surplus (negative: underskott); `gifts` = this adult's gifts. -/
 def person (p : Params) (stateFirst : Bool) (age : Nat) (wages selfEmp pension kap gifts : Int)
-    (fullYearGeneralPension : Bool := false) : PersonResult :=
+    (pensionOnlyContribution : Bool := false) : PersonResult :=
   let old := age ≥ p.oldAge
   -- SAL (2000:980) transition 6; Lag (1994:1744), transition 1998:680 point 3.
   -- SKV 433 2025/2026 section 7.4: "födda 1937 eller tidigare" pay no pension fee.
   -- Age is attained during the year; source versions and hashes: owners/SE/sources/COHORT_1937.md.
   let exemptCohort := (p.year == 2025 || p.year == 2026) && p.year ≤ age + 1937
-  let eg := if exemptCohort then 0 else egenavgifter age selfEmp fullYearGeneralPension
+  -- SAL 3:14: "avgiftsunderlaget understiger 1 000 kronor". In the existing
+  -- business-only input profile, profit before the current deduction below 1000
+  -- also bounds the final base below 1000. Larger-profit base timing stays open.
+  -- Both-year sources and scope: owners/SE/sources/SMALL_BUSINESS_THRESHOLD.md.
+  let smallBusinessBase := (p.year == 2025 || p.year == 2026) && 0 < selfEmp && selfEmp < 1000
+  let eg := if exemptCohort || smallBusinessBase then 0 else egenavgifter age selfEmp pensionOnlyContribution
   let naring := pos selfEmp - eg
   let tjanst := pos wages + pos pension
   let f := ffi (tjanst + naring)
@@ -69,7 +74,9 @@ def person (p : Params) (stateFirst : Bool) (age : Nat) (wages selfEmp pension k
   let kt := (municipalSchedule p).ticks b / BP
   let st := (stateSchedule p).ticks b / BP
   let ct := (dual p).capitalTicks kap / BP
-  let fee := if exemptCohort then 0 else pensionFeeOn p wages naring
+  -- SFB 59:22 point 2 and Lag (1994:1744) 3 § exclude that business component;
+  -- pension fees on wages and ordinary income taxes are retained.
+  let fee := if exemptCohort then 0 else pensionFeeOn p wages (if smallBusinessBase then 0 else naring)
   -- 67 kap. 6 §: arbetsinkomster are wages (SFB 59 kap. 8-12 §§) and self-employment income, not pensions
   let j := jsa p old (pos wages + naring) g
   let fi := fiCredit b
@@ -126,6 +133,16 @@ def fullYearGeneralPensionAt (c : Canon) (i : Nat) : Bool :=
     | _ => false
   | _ => false
 
+/-- SAL 3:16 second sentence: full sickness or activity compensation under SFB
+during any part of the current income year. Partial awards do not establish it.
+This status does not classify the benefit amount as pension income. -/
+def fullSicknessOrActivityCompensationAt (c : Canon) (i : Nat) : Bool :=
+  match c.raw.getObjVal? "seFullSicknessOrActivityCompensation" with
+  | .ok (.arr a) => match a[i]? with
+    | some (.bool b) => b
+    | _ => false
+  | _ => false
+
 def household (p : Params) (stateFirst : Bool) (c : Canon) : HouseResult :=
   let kap := capitalSurplus c
   let gifts := pos c.charitable
@@ -137,7 +154,9 @@ def household (p : Params) (stateFirst : Bool) (c : Canon) : HouseResult :=
     let g := (perAdult c "seGifts" i).getD g0
     let fullPension := (p.year == 2025 || p.year == 2026) && a.pension > 0
       && fullYearGeneralPensionAt c i
-    person p stateFirst a.age a.wages a.selfEmployment a.pension k g fullPension
+    let fullCompensation := (p.year == 2025 || p.year == 2026)
+      && fullSicknessOrActivityCompensationAt c i
+    person p stateFirst a.age a.wages a.selfEmployment a.pension k g (fullPension || fullCompensation)
   { persons := (c.adults.zipIdx).map fun (a, i) => one i a,
     barnbidrag := barnbidragYear (c.childrenUnder 16) }
 
