@@ -781,6 +781,67 @@ def tiEstateCharges (g : CanonGlobal) : List Charge :=
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
       (statute := "TI LT RL640.100 Arts141-142,147-155,157-166; official state2026, inheritance tariff since2001/2024 valid2025/2026; ordinary statutory net-value assessment, prior/special facts excluded")
 
+/- Glarus StG VI C/1/1 arts.120,126,127,130-131, versions2516 (2025)
+and2668 (2026), plus adopted Landsgemeinde resolutions2024/3 and2025/3.
+Parent allowance50000, other ordinary recipients10000; rates2.5/4/5/7/10%.
+Sibling kind must be explicitly stated. Where gross/net threshold readings
+differ the input stays outside this assessment. Annual estate supplement5%
+independently published for both years; restructuring/business relief excluded.
+https://gesetze.gl.ch/api/de/texts_of_law/VI%20C%2F1%2F1/versions/2668
+https://www.landsgemeinde.gl.ch/traktandum/2024-05-05/3
+https://www.landsgemeinde.gl.ch/traktandum/2025-05-04/3 -/
+def glSiblingKind (g : CanonGlobal) : String :=
+  match (g.raw.getObjValD "transfers").getArr?.toOption with
+  | some a => strField (a[0]?.getD Lean.Json.null) "glSiblingKind"
+  | none => ""
+
+def glEstateExempt (t : Transfer) : Bool :=
+  t.relation == .spouse || t.relation == .child || t.relation == .grandchild
+
+def glEstateBase (t : Transfer) : Int :=
+  if glEstateExempt t then 0 else pos (t.statutoryValue - if t.relation == .parent then 50000 else 10000)
+
+def glEstateUplift (b : Int) : Int :=
+  if b > 2000000 then 5 else if b > 400000 then 4 else if b > 200000 then 3 else 2
+
+def glEstateOrdinaryTax (t : Transfer) (siblingKind : String) : Int :=
+  let b := glEstateBase t
+  let rate : Int := match t.relation with
+    | .parent => 250
+    | .sibling => if siblingKind == "full" then 400 else 500
+    | .nieceNephew => 700
+    | _ => 1000
+  divR .halfUp (b * rate * glEstateUplift b) (BP * 2)
+
+def glEstateTotalTax (t : Transfer) (siblingKind : String) : Int :=
+  let b := glEstateBase t
+  let rate : Int := match t.relation with
+    | .parent => 250
+    | .sibling => if siblingKind == "full" then 400 else 500
+    | .nieceNephew => 700
+    | _ => 1000
+  divR .halfUp (b * rate * glEstateUplift b * 105) (BP * 200)
+
+def statedGlEstate (g : CanonGlobal) : Bool :=
+  statedEstateCanton25 g "GL" && g.transfers.all (fun t =>
+    glEstateExempt t ||
+      ((t.relation == .parent || t.relation == .nieceNephew || t.relation == .unrelated ||
+         (t.relation == .sibling && (glSiblingKind g == "full" || glSiblingKind g == "half"))) &&
+       glEstateUplift t.statutoryValue == glEstateUplift (glEstateBase t)))
+
+def glEstateCharges (g : CanonGlobal) : List Charge :=
+  g.transfers.zipIdx.flatMap fun (t, i) =>
+    let ordinary := glEstateOrdinaryTax t (glSiblingKind g)
+    let event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}"
+    [charge .estate (if t.kind == .gift then "Schenkungssteuer Glarus" else "Erbschaftssteuer Glarus") t.statutoryValue
+      (fun _ => glEstateBase t) (fun _ => ordinary)
+      (event := event) (level := .state)
+      (statute := "GL StG VI C/1/1 arts.120,126,127 (2025 and2026)"),
+     charge .estate "Bausteuer Glarus auf Erbschaften und Schenkungen" ordinary id
+      (fun _ => glEstateTotalTax t (glSiblingKind g) - ordinary)
+      (event := event) (level := .state)
+      (statute := "GL StG arts.130-131; annual5% estate supplement: adopted Landsgemeinde2024/3 for2025 and2025/3 for2026; wholeCHF remainder preserves the rounded joint total")]
+
 def eschgCharges (g : CanonGlobal) : List Charge :=
   if statedNoEstateCanton25 g then [] else if statedLuInheritance25 g then luInheritanceCharges25 g else
   if statedBeEstate25 g then beEstateCharges25 g else if statedGrEstate25 g then grEstateCharges25 g else
@@ -800,6 +861,7 @@ def eschgCharges (g : CanonGlobal) : List Charge :=
   if statedFrEstate g then frEstateCharges g else
   if statedBlEstate g then blEstateCharges g else
   if statedTiEstate g then tiEstateCharges g else
+  if statedGlEstate g then glEstateCharges g else
     g.transfers.zipIdx.map fun (t, i) =>
       charge .estate (if t.kind == .inheritance then "Erbschaftssteuer Zürich" else "Schenkungssteuer Zürich") t.statutoryValue
         (fun _ => eschgBase t) (fun _ => eschgTax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
@@ -822,7 +884,7 @@ def notes : List String := ["CH 4200/4300: Kanton and Stadt Zürich (no federal 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   -- (2026-11-26): audit CODE3 rows 3 to 5: the cantonal rules of 2025 also on the 2026 key, flagged here
-  (if g.year == 2026 && ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[]).any (fun j => (j.getObjValAs? String "taxCanton").toOption.isSome) then ["4300 cantonal inheritance and gift tax (taxCanton): the 2025 cantonal rules are CARRIED FORWARD to the 2026 key; the 2026 texts and indexed allowances were not re-read"] else [])
+  (if g.year == 2026 && !(statedTgEstate g || statedShEstate g || statedFrEstate g || statedBlEstate g || statedTiEstate g || statedGlEstate g) && ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[]).any (fun j => (j.getObjValAs? String "taxCanton").toOption.isSome) then ["4300 cantonal inheritance and gift tax (taxCanton): the 2025 cantonal rules are CARRIED FORWARD to the 2026 key; the 2026 texts and indexed allowances were not re-read"] else [])
   ++
   (if ChGlobal.RegionalWealth.enabled g then ["4200: stated taxable wealth; nominal regional tariff and annual multiplier only; valuation and personal deductions already reflected in input. Income-dependent caps, special share credits and municipal identity changes require additional assessment facts; church tax excluded."] else [])
   ++
