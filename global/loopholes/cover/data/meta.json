@@ -654,7 +654,7 @@
 "currency": "GHS",
 "exe": "global/R4/gh/lean/.lake/build/bin/ghglobal",
 "fx": 12.5,
-"mtime": 1795697463,
+"mtime": 1795699478,
 "years": [
 2025,
 2026
@@ -1225,7 +1225,7 @@
 "currency": "EUR",
 "exe": "global/europe/mt/lean/.lake/build/bin/mtglobal",
 "fx": 0.885,
-"mtime": 1795668977,
+"mtime": 1795701056,
 "years": [
 2025,
 2026

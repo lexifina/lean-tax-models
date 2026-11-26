@@ -211,6 +211,23 @@ def ss2024 : SSParams :=
   { lowWage := c1LowWage, catA := c1CatA, catB := c1CatB, maxOld := c1MaxOld, maxNew := c1MaxNew,
     c2Min := c2Min, c2Low := c2LowIncomeCents, c2MaxOld := c2MaxOld, c2MaxNew := c2MaxNew }
 
+/-- National Malta, income year2025, adult Class One only (age18+).
+SSA Cap318 Tenth Schedule Part I: basic weekly pay; published annual2025 amounts:
+EuropeanCommission/JRC Y16_CR_MT (Feb2026, policy2022-2025), Table2.20, p59:
+"Minimum"2025 EUR22.18; "Maximum: for persons born up to31/12/1961" EUR45.19;
+"Maximum: for persons born from1/01/1962" EUR54.43.
+https://euromod-web.jrc.ec.europa.eu/sites/default/files/2026-02/Y16_CR_MT.pdf
+SHA256 f809e388907434a7fceb0c506612be7723d0cd7a7cdae33b8627573b11724735.
+Adult ordinary weekly wage floor: LN342/2024 art3 "Age eighteen (18) years and over ...EUR221.78";
+art1(2) "come into force on the1st January,2025". Official held PDF SHA256
+ ee030ce263218f583eb074638d63d744a5933c6d9682344bea2ecc49089fb127.
+https://legislation.mt/eli/ln/2024/342/eng/pdf
+Existing standard insurable/full-year wage profile and eligibility approximations retained.
+Under18 and ClassTwo2025 amounts are carried unread;2026 annualamounts unread (official publishers403).
+The2025 adult override is selected only in class1WeeklyY; ssFor remains the baseline for other rules. -/
+def ss2025AdultClass1 : SSParams :=
+  { ss2024 with lowWage := 22178, catB := 2218, maxOld := 4519, maxNew := 5443 }
+
 def ssFor (y : Nat) : SSParams := if y ≤ 2022 then ss2022 else if y = 2023 then ss2023 else ss2024
 
 /-- Fourteenth Schedule Part VI of one year: (threshold, floor, fixed weekly), cents. 2022 (L.N. 232 of 2023):

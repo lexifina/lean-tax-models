@@ -136,7 +136,7 @@ def class2Weekly (age : Nat) (se c1w : Int) : Int :=
 /-- Year-aware Class One (income year `y`): the Tenth Schedule of that year (`ssFor`); born on 31 December 1961 or
 before = aged `y - 1961` or more at the end of the year. -/
 def class1WeeklyY (y : Nat) (age : Nat) (wages : Int) : Int :=
-  let p := ssFor y
+  let p := if y = 2025 && age ≥ 18 then ss2025AdultClass1 else ssFor y
   if wages ≤ 0 ∨ age ≥ 65 ∨ age < 16 then 0
   else
     let w := weeklyCents wages
@@ -154,8 +154,8 @@ def class2WeeklyY (y : Nat) (age : Nat) (se c1w : Int) : Int :=
     max 0 (min raw (mx - c1w))
 
 theorem class1WeeklyY_examples :
-    class1WeeklyY 2025 40 1 = class1Weekly 40 1 ∧ class1WeeklyY 2025 40 27679 = class1Weekly 40 27679 ∧
-    class1WeeklyY 2025 64 30000 = class1Weekly 64 30000 ∧ class1WeeklyY 2025 63 30000 = class1Weekly 63 30000 ∧
+    class1WeeklyY 2025 40 1 = 2218 ∧ class1WeeklyY 2025 40 27679 = 5323 ∧
+    class1WeeklyY 2025 64 30000 = 4519 ∧ class1WeeklyY 2025 63 30000 = 5443 ∧
     class1WeeklyY 2022 40 1 = 1828 ∧ class1WeeklyY 2022 40 40000 = 4997 ∧ class1WeeklyY 2023 62 40000 = 3928 ∧ class1WeeklyY 2023 61 40000 = 5160 := by
   decide
 
@@ -450,7 +450,7 @@ def outWith (args : List String) (c : Canon) : Out :=
                 Out.dBool "separateComputation" (isMarriedCouple && o.separate)] ++ couple)
     (unsupported := (if c.year < 2022 then ["years before 2022 are computed with the 2022 (YA 2023) parameters: not modelled"] else []) ++
       (if c.year < 2025 then ["income " ++ toString c.year ++ " = YA " ++ toString (c.year + 1) ++ ": art. 56(1) tables in force before Act IX of 2025; Tenth and Fourteenth Schedules of the year (L.N. 232 of 2023 for 2022, L.N. 257 of 2023 for 2023, L.N. 10 of 2025 for 2024); dividend thresholds, PRS and part-time rules as in the 2024-06-30 text"]
-       else (if c.year ≥ 2026 then ["income 2026 = YA 2027: art. 56(1) tables of Act III of 2026 (nationality conditions of the tables with children taken as met); Class One and Class Two employee contributions, Children's Allowance and the dividend thresholds kept at the 2025 values (the 2026 Tenth and Fourteenth Schedules not transcribed)"] else []) ++ ["basis year 2025 = YA 2026; SSC and Children's Allowance at the Tenth/Fourteenth Schedule in force (L.N. 10 of 2025, 2024 amounts; no 2025 schedule published by 2026-10-06)"]) ++ [
+       else (if c.year ≥ 2026 then ["income 2026 = YA 2027: art. 56(1) tables of Act III of 2026 (nationality conditions of the tables with children taken as met); Class One/Class Two2026 annual contribution amounts unread: prior2024 fallback retained; no2025 adult override in2026; Children's Allowance and dividend thresholds retained (2026 schedules not transcribed)"] else []) ++ ["basis year2025 = YA2026; adult Class One uses official2025 JRC table2.20 and LN342/2024; under18, ClassTwo and Children's Allowance retain2024 amounts unread for2025"]) ++ [
       "Children's Allowance supplement, in-work benefit, COLA additional benefit not modelled",
       "deductions (school/childcare fees, rent expenses), donations, pension exemptions not modelled",
       "capital gains on listed shares not chargeable (art. 5(6)(b))",
