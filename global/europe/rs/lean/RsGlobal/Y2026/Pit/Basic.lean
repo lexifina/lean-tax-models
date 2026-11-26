@@ -26,8 +26,10 @@ def monthOf (annual : Int) (m : Int) : Int := annual * m / 12 - annual * (m - 1)
 def salaryTaxMonth (g : Int) : Int := divR .halfUp (pos (g - monthlyNonTaxable) * wageRate) BP
 def salaryTax (w : Int) : Int := if w ≤ 0 then 0 else sumInts (months.map fun m => salaryTaxMonth (monthOf w m))
 
+def contribBaseMonth (g : Int) : Int := min maxMonthlyBase (max minMonthlyBase g)
 def contribMonth (g : Int) : Int :=
-  divR .halfUp (g * pioEmployee) BP + divR .halfUp (g * healthEmployee) BP + divR .halfUp (g * unemploymentEmployee) BP
+  let b := contribBaseMonth g
+  divR .halfUp (b * pioEmployee) BP + divR .halfUp (b * healthEmployee) BP + divR .halfUp (b * unemploymentEmployee) BP
 def contrib (w : Int) : Int := if w ≤ 0 then 0 else sumInts (months.map fun m => contribMonth (monthOf w m))
 
 /-- The annual tax (чл. 87-89) for one person given the average annual salary `A`, the person's yearly net salary
@@ -55,8 +57,7 @@ def out (c : Canon) : Out :=
           (a.age < 40) (if i == 0 then deps else 0))
     | none => 0
   let unsup :=
-    (if (c.int? "rs_avgAnnualSalary").isNone then ["annual citizens' income tax (ZPDG art. 87-89): the 2025 average annual salary is not cited; not computed (supply rs_avgAnnualSalary to compute it)"] else []) ++
-    ["contributions: the 2025 minimum and maximum monthly bases (Zakon o doprinosima art. 37-42) were not reached; not applied"] ++
+    (if (c.int? "rs_avgAnnualSalary").isNone then ["annual citizens' income tax (ZPDG art. 87-89): the 2026 average annual salary is not cited; not computed (supply rs_avgAnnualSalary to compute it)"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taxed at 10 % on the amount given as taxable income (art. 33, 38); lump-sum regime and contributions not modelled"] else []) ++
     (if c.interest != 0 then ["interest: taxed at 15 %; interest on dinar deposits and state bonds is exempt (art. 65): not distinguished"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: compulsory-insurance pensions are exempt (art. 9 (1) 17); others not modelled"] else [])
@@ -64,7 +65,7 @@ def out (c : Canon) : Out :=
     (employeeSocial := soc)
     (detail := [Out.d "salaryTax" sal, Out.d "selfEmploymentTax" selfT, Out.d "capitalIncomeTax" capT, Out.d "rentTax" rentT,
                 Out.d "taxableIncome" (sumInts (ws.map fun w => pos (w - 12 * monthlyNonTaxable))),
-                Out.dStr "note" "schedular: 10 % salary tax on pay less 28 423 a month; capital income 15 %; rent 20 % of 75 %; the annual tax is an overlay without credit"])
+                Out.dStr "note" "schedular: 10 % salary tax on pay less 34 221 a month; capital income 15 %; rent 20 % of 75 %; the annual tax is an overlay without credit"])
     (unsupported := unsup)
 
 def country : Country :=

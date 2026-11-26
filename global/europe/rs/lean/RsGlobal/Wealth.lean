@@ -43,7 +43,7 @@ def acquisitionShares25 (g : CanonGlobal) : Bool :=
 
 def acquisitionScope25 (g : CanonGlobal) : Bool :=
   let order := acquisitionOrder25 g
-  g.year == 2025 && g.transfers.length == 1 && boolField g.raw "resident" &&
+  (g.year == 2025 || g.year == 2026) && g.transfers.length == 1 && boolField g.raw "resident" &&
   boolField g.raw "singleTransferFromSamePersonInCalendarYear" && boolField g.raw "netAcquisitionEqualsDeclaredValue" &&
   (order == 1 || order == 2 || order == 3) &&
   (transfersX g).all (fun tx => tx.1.prior.isEmpty &&
@@ -66,7 +66,7 @@ def acquisitionCharges25 (g : CanonGlobal) : List Charge :=
     let event := if t.kind == .gift then "gift 1" else "inheritance 1"
     charge .estate "Porez na nasleđe i poklon" value id (fun _ => due)
       (event := event)
-      (statute := "PropertyTaxActArts14(6)-(7),15-19,21(1)-(3),94/2024effective2025:100000RSDmonetarydeduction,sharesexcluded,explicitorder1.5%/2.5%,parentinheritance/qualifiedfarm/one-flat exemptions")
+      (statute := "PropertyTaxActArts14(6)-(7),15-19,21(1)-(3),94/2024effective2025-2026(unchanged):100000RSDmonetarydeduction,sharesexcluded,explicitorder1.5%/2.5%,parentinheritance/qualifiedfarm/one-flat exemptions")
 
 set_option linter.unusedVariables false in
 def families : List Family :=

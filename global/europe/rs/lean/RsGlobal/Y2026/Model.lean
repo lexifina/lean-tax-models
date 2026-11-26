@@ -17,15 +17,15 @@ import RsGlobal.Y2026.PitLine
 namespace RsGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
-/-- The 2025 employer-contribution notes for 2026 (the maximum base of 2026 not read either). -/
+/-- The 2026 employer-contribution notes (2026 monthly bases 51 297–732 820 applied in Social.family26). -/
 def socialNotes26 (args : List String) (g : CanonGlobal) : List String :=
-  (RsGlobal.Social.unsupported args g).map fun s => s.replace "the 2025 amount was not read" "the 2026 amount was not read"
+  RsGlobal.Social.unsupported args g
 
 
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
-  | "2200 employer contributions (gap)" => .same "Закон о доприносима за обавезно социјално осигурање чл. 44 ст. 2 (employer ПИО 10 %, здравство 5,15 %) last changed 1.1.2023: serbia-law zakon-2004-84-37, 20 versions, the latest in force 1.2.2026; чл. 13 bases change each 1 February: the maximum base is not applied, as in 2025"
+  | "2200 employer contributions (gap)" => .replace [RsGlobal.Social.family26]
   | "5111 Porez na dodatu vrednost" =>
     .same "serbia-law per-article change tables (official consolidated register texts): ZPDV latest version in force 2026-01-01 changes čl. 10, 14, 21, 28, 31 (tax debtor, supply rules, base, period); čl. 23 (rates) unchanged since 2018-07-01; čl. 25 (exemptions) and čl. 33 (threshold) next change 2027-01-01."
   | "1200 Porez na dobit pravnih lica" =>
@@ -44,7 +44,7 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "ZPDG čl. 15a neoporezivi iznos zarade 34 221 dinara a month from 1.1.2026 (Sl. glasnik RS 109/25; secondary Biznis.rs/Kurir, B; errata C2); 2026-only copy RsGlobal/Y2026/Pit, copy check diff=0 before patching, 3 guards; annual tax (čl. 87-89, 2026 average salary not published), contribution rates and bases kept at 2025 (flagged)",
+    pit := .line (fun args c => pitLine26 args c.raw) "ZPDG čl. 15a neoporezivi iznos zarade 34 221 dinara a month from 1.1.2026 (Sl. glasnik RS 109/2025, parlament.gov.rs 2172-25-LAT..pdf); Zakon o doprinosima čl. 36-37, 41-42, 44 2026 monthly bases 51 297–732 820 RSD (Sl. glasnik RS 112/2025, PIO Fund); annual tax (čl. 87-89, 2026 average salary not yet published)",
     families := familyYear,
     absent := [] ++ [{ oecd := .wealth, why := "4200: not levied in 2025 and 2026: Not levied in 2025 and 2026: Deloitte Serbia Highlights 2025 and 2026 (both updated January), Other taxes, same wording; consistent with R19 (Zakon o porezima na imovinu, Paragraf text to 94/2024: property, inheritance/gift and transfer taxes only)." }],
     notes := ["Serbia 2026: kernel 2.10.0 dated model; family statuses in RsGlobal/Y2026/Model.lean"],
@@ -55,7 +55,7 @@ def model : GlobalModel := RsGlobal.model.forYear plan
 
 #guard (RsGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
-#guard (socialNotes26 [] { id := "g", household := { id := "g", adults := [{ wages := 100000 }] } }).any (fun s => (s.splitOn "the 2026 amount was not read").length == 2)
+#guard (RsGlobal.Social.family26.run [] { id := "g", year := 2026, household := { id := "g", adults := [{ wages := 360000 }] } } []).map (·.due) == [61560, 31704]
 
 end RsGlobal.Y2026
 

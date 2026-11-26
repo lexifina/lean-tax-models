@@ -34,6 +34,13 @@ def pioEmployee : Int := 1400
 def healthEmployee : Int := 515
 def unemploymentEmployee : Int := 75
 
+/-- Закон о доприносима за обавезно социјално осигурање чл. 36-37, 41-42; објављено у "Сл. гласнику РС", бр. 99/2024
+(PIO Фонд https://www.pio.rs/sr/osnovice-za-uplatu-doprinosa, copy of 2025-02-04):
+"Најнижа месечна основица доприноса, која је у примени од 01.01.2025. до 31.12.2025. године, износи 45.950 динара."
+"Највиша месечна основица доприноса, која је у примени од 01.01.2025. до 31.12.2025. године, износи 656.425 динара." -/
+def minMonthlyBase : Int := 45950
+def maxMonthlyBase : Int := 656425
+
 /-- ЗПДГ чл. 89: the annual citizens' income tax: 10 % up to six average annual salaries, 15 % above (bands as
 multiples of the average annual salary `A`); чл. 87 ст. 1: only income above 3 × `A` is taxed; чл. 88: personal
 deductions 40 % of `A` (taxpayer) and 15 % of `A` per dependant, together at most 50 % of the income. `A` is the 2025

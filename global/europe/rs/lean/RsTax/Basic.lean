@@ -11,8 +11,8 @@ the model could not cite; it is computed only when the household line gives `"rs
 default absent) and is otherwise listed in `unsupported`.
 
 Salary tax: 12 equal monthly wages; each month 10 % of (wage − 28 423) (чл. 15а, 16), not below 0. Contributions:
-19,9 % of the wage (чл. 44); the minimum and maximum monthly bases (чл. 37-42: 35 % and 5 × the average monthly wage,
-published by the minister) were not reached and are not applied (unsupported).
+19,9 % of the monthly wage clamped to [45 950, 656 425] RSD (чл. 36-37, 41-42, 44; Сл. гласник РС 99/2024);
+part-month / multi-employer proportionality (чл. 39-40) is not modelled.
 -/
 
 namespace RsTax
@@ -24,8 +24,10 @@ def monthOf (annual : Int) (m : Int) : Int := annual * m / 12 - annual * (m - 1)
 def salaryTaxMonth (g : Int) : Int := divR .halfUp (pos (g - monthlyNonTaxable) * wageRate) BP
 def salaryTax (w : Int) : Int := if w ≤ 0 then 0 else sumInts (months.map fun m => salaryTaxMonth (monthOf w m))
 
+def contribBaseMonth (g : Int) : Int := min maxMonthlyBase (max minMonthlyBase g)
 def contribMonth (g : Int) : Int :=
-  divR .halfUp (g * pioEmployee) BP + divR .halfUp (g * healthEmployee) BP + divR .halfUp (g * unemploymentEmployee) BP
+  let b := contribBaseMonth g
+  divR .halfUp (b * pioEmployee) BP + divR .halfUp (b * healthEmployee) BP + divR .halfUp (b * unemploymentEmployee) BP
 def contrib (w : Int) : Int := if w ≤ 0 then 0 else sumInts (months.map fun m => contribMonth (monthOf w m))
 
 /-- The annual tax (чл. 87-89) for one person given the average annual salary `A`, the person's yearly net salary
@@ -54,7 +56,6 @@ def out (c : Canon) : Out :=
     | none => 0
   let unsup :=
     (if (c.int? "rs_avgAnnualSalary").isNone then ["annual citizens' income tax (ZPDG art. 87-89): the 2025 average annual salary is not cited; not computed (supply rs_avgAnnualSalary to compute it)"] else []) ++
-    ["contributions: the 2025 minimum and maximum monthly bases (Zakon o doprinosima art. 37-42) were not reached; not applied"] ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taxed at 10 % on the amount given as taxable income (art. 33, 38); lump-sum regime and contributions not modelled"] else []) ++
     (if c.interest != 0 then ["interest: taxed at 15 %; interest on dinar deposits and state bonds is exempt (art. 65): not distinguished"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: compulsory-insurance pensions are exempt (art. 9 (1) 17); others not modelled"] else [])
