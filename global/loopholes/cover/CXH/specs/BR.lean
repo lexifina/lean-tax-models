@@ -55,4 +55,40 @@ def disp25 : List DispRule := [
 
 def disp26 : List DispRule := disp25
 
+/-! A sole inherited home interest satisfying the Sao Paulo family residence conditions; the full property value is separately supplied. -/
+def transfer25 : List TransferRule := [
+  { key := "qualifyingHomeValue", name := "Inherited family residence value",
+    statute := "Sao Paulo Lei 10.705/2000 art. 6(I)(a), https://www.al.sp.gov.br/repositorio/legislacao/lei/2000/lei-10705-28.12.2000.html ; Comunicado DICAR 88/2024, https://legislacao.fazenda.sp.gov.br/Paginas/Comunicado-DICAR-88-de-2024.aspx (2025 UFESP R$37.02; whole property not above 5,000 UFESP)",
+    rw := fun _ xs => xs.map (fun j =>
+      let home := pos (num j "qualifyingHomeValue")
+      let full := pos (num j "qualifyingHomeFullValue")
+      let v := if has j "assessed" then pos (num j "assessed") else pos (num j "value")
+      let kind := str j "assetKind"
+      if str j "kind" == "inheritance" && home > 0 && home == v && full >= home &&
+         !has j "itcmdPropertyValue" && !has j "itcmdFamilyResidentNoOtherProperty" &&
+         (kind == "" || kind == "home" || kind == "realEstate") then
+        let j' := setI j "itcmdPropertyValue" full
+        let j' := j'.setObjVal! "itcmdFamilyResidentNoOtherProperty" (Json.bool true)
+        if kind == "" then j'.setObjVal! "assetKind" (Json.str "home") else j'
+      else j) } ]
+def transfer26 : List TransferRule := [
+  { key := "qualifyingHomeValue", name := "Inherited family residence value",
+    statute := "Sao Paulo Lei 10.705/2000 art. 6(I)(a), https://www.al.sp.gov.br/repositorio/legislacao/lei/2000/lei-10705-28.12.2000.html ; Comunicado SRE 15/2025, https://legislacao.fazenda.sp.gov.br/Paginas/Comunicado-SRE-15-de-2025.aspx (2026 UFESP R$38.42; whole property not above 5,000 UFESP)",
+    rw := fun _ xs => xs.map (fun j =>
+      let home := pos (num j "qualifyingHomeValue")
+      let full := pos (num j "qualifyingHomeFullValue")
+      let v := if has j "assessed" then pos (num j "assessed") else pos (num j "value")
+      let kind := str j "assetKind"
+      if str j "kind" == "inheritance" && home > 0 && home == v && full >= home &&
+         !has j "itcmdPropertyValue" && !has j "itcmdFamilyResidentNoOtherProperty" &&
+         (kind == "" || kind == "home" || kind == "realEstate") then
+        let j' := setI j "itcmdPropertyValue" full
+        let j' := j'.setObjVal! "itcmdFamilyResidentNoOtherProperty" (Json.bool true)
+        if kind == "" then j'.setObjVal! "assetKind" (Json.str "home") else j'
+      else j) } ]
+
+def dated (d : DatedModel) : DatedModel :=
+  wrapTransferDated transfer25 transfer26 (wrapDated rules25 rules26 disp25 disp26 d)
+def model (m : GlobalModel) : GlobalModel := wrapTransfer transfer25 (wrap rules25 disp25 m)
+
 end __NS__
