@@ -19,7 +19,7 @@ Sources (provenance):
   "FB - TASA" 0.189; "FB - GEMAPI" 0.143; "FB - TAUX GLOBAL (commune, syndicat de commune, intercommunalité, taxes
   spéciales, GEMAPI)" 21.21; TEOM taux plein 6.21. The Conseil de Paris rate deliberation was not read.
 Base: the valeur locative cadastrale is an annual value (`annualValue`, or `assessed` where only that is given);
-without either no charge is made (flagged). Applied to `home` and `realEstate` (bâti); 2025 net cadastral base and cotisation round nearest EUR under CGI1657; other years retain previous truncation.
+without either no charge is made (flagged). Applied to `home` and `realEstate` (bâti); 2025 and2026 net cadastral base and cotisation round nearest EUR under CGI1657; other years retain previous truncation. The2026 total Paris rate is retained from2025 and unverified.
 
 
 ## 4400 Droits de mutation à titre onéreux (immeubles)
@@ -39,14 +39,22 @@ with a half EUR counted as one. BOI-IF-TFB-30§1,10 confirms this base and the50
 https://bofip.impots.gouv.fr/bofip/4286-PGP.html/identifiant=BOI-IF-TFB-30-20121210
 The held official CGI1657 text also states the general cotisation rule. Each supplied asset
 represents a separate assessed property article; the published global Paris rate is a partial
-TFPB approximation, excluding management fees and TEOM. Other years retain prior arithmetic. -/
+TFPB approximation, excluding management fees and TEOM.
+2026 rounding correction, read from BOI-IF-TFB-30 section1/10 on26Nov2026;
+publication10Dec2012, official page explicitly current "du10/12/2012 a aujourd'hui".
+"revenu net cadastral, arrondi a l'euro le plus proche (la fraction d'euro
+egale a0,50 est comptee pour1)". CGI1657(1), tax rounding also documented by
+BOI-IR-LIQ-20-20-40 section50. The2026 aggregate Paris rate remains unverified;
+the retained2025 rate is an approximation, with an explicit2026 diagnostic.
+https://bofip.impots.gouv.fr/bofip/4286-PGP.html/identifiant=BOI-IF-TFB-30-20121210
+Source sha25688f85224d5e80f1835f4283ca455f018e0386056d58d5c58d46a10aa82a35839. -/
 def baseTfb25 (vlc : Int) : Int := divR .halfUp (pos vlc) 2
 def tfbParis (vlc : Int) : Int := divR .halfUp (baseTfb25 vlc * tauxGlobalTfbParis2025) 10000
 def vlcOf (a : Asset) : Int := if 0 ≤ a.annualValue then a.annualValue else a.assessed
 def tfbCharges (as : List Asset) (year : Nat := 2025) : List Charge :=
   (as.zipIdx.filter fun (a, _) => (a.kind == .home || a.kind == .realEstate) && 0 ≤ vlcOf a).map fun (a, i) =>
-    charge .propertyRecurrent "Taxe foncière sur les propriétés bâties (Paris)" (vlcOf a) (fun v => if year == 2025 then baseTfb25 v else baseTfb v)
-      (fun b => divR (if year == 2025 then .halfUp else .down) (b * tauxGlobalTfbParis2025) 10000)
+    charge .propertyRecurrent "Taxe foncière sur les propriétés bâties (Paris)" (vlcOf a) (fun v => if year == 2025 || year == 2026 then baseTfb25 v else baseTfb v)
+      (fun b => divR (if year == 2025 || year == 2026 then .halfUp else .down) (b * tauxGlobalTfbParis2025) 10000)
       (event := s!"asset {i + 1}") (level := .local)
       (statute := "CGI art. 1380, 1388, 1657(1); Paris 2025 taux global TFPB 21,21 % (DGFiP)")
 
@@ -150,6 +158,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.assets.any (fun a => (a.kind == .home || a.kind == .realEstate) && a.annualValue < 0 && a.assessed < 0) then ["4100 taxe foncière: no valeur locative cadastrale (annualValue) given: no charge made"] else [])
   ++ (if g.assets.any (fun a => a.kind == .land) then ["4100 taxe foncière sur les propriétés non bâties not modelled"] else [])
   ++ (if g.assets.any (·.kind.isRealEstate) then ["4100 taxe foncière: TEOM (6,21 %), frais de gestion (CGI art. 1641), exonérations and dégrèvements not applied"] else [])
+  ++ (if g.year == 2026 && g.assets.any (fun a => a.kind == .home || a.kind == .realEstate) then
+    ["4100 Paris2026: statutory EUR rounding applied; aggregate rate retained from2025 and unverified for2026. Commune2026 published separately; TSE/TASA/GEMAPI components require the2026 individual rates"] else [])
   ++ (if !g.purchases.isEmpty then
     if statedParisRegistration25 g then
       ["4400 Paris2025: complete existing-dwelling price and personal qualification; departmental5% (4.5% for explicitly qualified first-property mainhome), commune1.2%, State2.37% of departmental duty, per-tax EUR rounding; CSI/notaryfees/VAT excluded. Other region/date/VATproperty/exemptions need further facts; general country note describes the fallback route"]
