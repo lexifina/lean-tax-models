@@ -36,6 +36,11 @@ structure Person where
   director : Bool := false
   /-- Declared whole-year employment under SI312/1996 art.88; not inferred from wages. -/
   prsiClassJ : Bool := false
+  /-- Actual rule year; zero uses the supplied parameter year for direct library calls. -/
+  prsiRuleYear : Nat := 0
+  /-- Actual Case I/II capital allowances already deducted from se, cents.
+  SWCA Sch.1 Part3 para3 adds them back only for the qualification threshold. -/
+  prsiBusinessCapitalAllowances : Option Int := none
   deriving Repr, Inhabited
 
 /-- PAYE emoluments (s. 472 "emoluments": income under the PAYE system): wages and occupational pension. -/
@@ -221,7 +226,15 @@ Section 38BA(2) excludes PAYE emoluments. Declared directors with wages
 retain the existing calculation pending PAYE-period and mixed-base inputs. -/
 def prsiS (p : Person) (y : YP := yp2025) : Int :=
   let r := pos (p.se + p.dividends + p.rent + p.interest + (if p.director then p.wages else 0))
-  if p.age ≥ prsiAgeLimit || r < prsiClassSThreshold then 0
+  let year := if p.prsiRuleYear == 0 then y.year else p.prsiRuleYear
+  let researched := year == 2025 || year == 2026
+  -- SWCA Sch.1 Part3 paras3/4: earnings and capital allowances count for
+  -- qualification, not the contribution base. Positive Case I/II income
+  -- distinguishes this business case from employed persons with only unearned income.
+  let aggregate := if researched && p.age > 16 && p.se > 0 && r > 0 then
+    r + (if p.director then 0 else pos p.wages) + (p.prsiBusinessCapitalAllowances.getD 0)
+    else r
+  if p.age ≥ prsiAgeLimit || aggregate < prsiClassSThreshold then 0
   else
     let amount := if (y.year == 2025 || y.year == 2026) && !(p.director && p.wages > 0) then
       divR .halfUp ((9 * y.prsiRate1 + 3 * y.prsiRate2) * r) (12 * BP)
@@ -318,7 +331,13 @@ def hhCalc (h : HH) (el : Election := .best) (rd : Reading := {}) (y : YP := yp2
   let opf := sumL (ps.map (·.oneParentPayment))
   let gross := sumL (ps.map fun p => p.wages + p.pension + p.se + p.dividends + p.rent + p.interest) + opf
   let earns := sumL (ps.map fun p => p.wages + p.se) > 0
-  let fiWeekly := (gross - it - dirtT - uscT - pa - pss) / y.payWeeks
+  -- SWCA227 weekly family income deducts contributions under13(2)(b)/14,
+  -- not self-employment contributions under21. Preserve earlier rule years.
+  let ruleYear := match ps with
+    | p :: _ => if p.prsiRuleYear == 0 then y.year else p.prsiRuleYear
+    | [] => y.year
+  let wfpClassS := if ruleYear == 2025 || ruleYear == 2026 then 0 else pss
+  let fiWeekly := (gross - it - dirtT - uscT - pa - wfpClassS) / y.payWeeks
   let thr := y.wfpThreshold h.kids
   let wfpW := if h.kids > 0 && earns && fiWeekly < thr then
       -- s. 229(1)-(2): 60 % of the shortfall, a fraction of €1 counted as €1

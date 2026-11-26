@@ -85,6 +85,26 @@ def homeCarerUnsupported (c : Canon) (r : HHResult) : List String :=
     ["Home-carer statutory qualification is not represented (TCA466A(1)-(5)): this conditional estimate assumes a qualifying child and the lower-income partner as carer. Actual care, residence/proximity and sole claim are not established by wages or child count. Supply ieHomeCarerStatus and ieHomeCarerSpouse; ordinary tax remains computed."]
   else []
 
+/-- Actual business capital allowances already deducted from represented Case I/II
+profits, whole EUR. Missing/negative is unknown; zero asserts none. -/
+def businessCapitalAllowances (c : Canon) (i : Nat) : Option Int :=
+  if c.year != 2025 && c.year != 2026 then none else
+  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  match ((adults[i]?.getD Json.null).getObjValD "iePrsiBusinessCapitalAllowances").getInt?.toOption with
+  | some amount => if amount ≥ 0 then some (toCents amount) else none
+  | none => none
+
+/-- Ordinary business qualification is conditional on unrepresented exceptions.
+The threshold includes earnings and adds back actual business capital allowances. -/
+def classSBusinessUnsupported (c : Canon) : List String :=
+  if c.year != 2025 && c.year != 2026 then [] else
+  if c.adults.any (fun a => a.selfEmployment > 0) then
+    ["Class S business qualification (SWCA20/21, Schedule1 Part3 paras3/4; SI312/1996 art.92): ordinary wages count toward the EUR5,000 threshold, but only represented reckonable income is charged. Actual business capital allowances already deducted from profits can be supplied per adult; absent/invalid amounts are unknown, so a below-threshold result may change. Ordinary insurance, residence and absence of prescribed-relative, pre-retirement or special-employment exceptions are conditional. Post-pensionable-age birth and pension-award facts are not represented; the existing age66 stop is retained. WFP excludes Class S contributions from its statutory deductions; allocation of income tax to Schedule E and claim-period income remain conditional. Zero/loss business with deductions and PAYE-director timing require further facts."] else []
+
+def aggregateCapitalGainsUnsupported (c : Canon) : List String :=
+  if c.year == 2026 && c.capitalGains > 0 then
+    ["2026 aggregate capital-gains rate: Revenue's current guidance differs from the inherited rate for some disposal types; the later amending statutory provision is not verified. The inherited calculation is retained conditionally. Actual disposal date, type and relief facts are needed."] else []
+
 def mkHH (c : Canon) : HH :=
   let n := c.adults.length
   -- extra field "ieShare1": percent of interest, dividends, rent and gains held by adult 1 (default: equal halves)
@@ -100,7 +120,8 @@ def mkHH (c : Canon) : HH :=
        dividends := toCents (sh c.dividends i), rent := toCents (sh c.rentalIncome i),
        interest := toCents (sh c.interest i), gains := toCents (sh c.capitalGains i),
        director := dir && i == 0, prsiClassJ := prsiClassJEmployment c i,
-       oneParentPayment := toCents (oneParentFamilyPayment c i) } : Person)
+       oneParentPayment := toCents (oneParentFamilyPayment c i),
+       prsiRuleYear := c.year, prsiBusinessCapitalAllowances := businessCapitalAllowances c i } : Person)
   -- pension contributions: adult 1 up to the limit, the rest to adult 2
   let pc := toCents (pos c.pensionContributions)
   let limit (p : Person) : Int := pensionPct p.age * min (pos (p.wages + p.se)) pensionEarningsCap / BP
@@ -171,7 +192,7 @@ def outOf (args : List String) (c : Canon) : Out :=
       Out.d "jointAssessmentTaxCents" r.jointTax, Out.d "singleAssessmentTaxCents" r.singleTax,
       ("returns", Json.arr (r.itParts.map itJson).toArray)] ++
       (if r.oneParentPayment > 0 then [Out.d "oneParentFamilyPaymentCents" r.oneParentPayment] else []))
-    (unsupported := uns ++ classJUnsupported c ++ homeCarerUnsupported c r ++ (if r.oneParentPayment > 0 then
+    (unsupported := uns ++ classJUnsupported c ++ classSBusinessUnsupported c ++ aggregateCapitalGainsUnsupported c ++ homeCarerUnsupported c r ++ (if r.oneParentPayment > 0 then
       ["One-Parent Family Payment is the declared actual annual taxable payment, included in benefits and income tax, excluded from USC/PRSI. Award eligibility and rate are not computed. WFP retains its annual-income convention; claim-date and fixed-award changes require further inputs."] else []))
 
 def country : Country :=
