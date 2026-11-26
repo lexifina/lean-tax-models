@@ -12,7 +12,7 @@ values in `detail`). Slovak-only optional input fields:
   contributions and also stands for the receipts; `skDds` (§ 11 ods. 8 contributions);
 * per adult health: `skHealthAllowanceExcludedDays` (§13a(3), actual non-eligible days) and
   `skHealthMinimumExcludedDays` (§13b(2), actual exempt/non-employment days), both default 0
-  in the ordinary full-year employee profile, clamped to 0-365 for 2025/2026;
+  in the ordinary full-year employee profile, clamped to 0-365 (366 in2024) for2022-2026;
 * per child: `skBirthMonth` (1–12), `skFromMonth` (1–12, e.g. the month of birth), `skStudent` (bool, for the prídavok),
   `skSchoolEntry` (bool: the child first starts the first grade this year, ZPD § 8 ods. 1 písm. b): +110 €);
 * per household: `skSpouseEligible` (bool; default: married with a child under 18, § 11 ods. 4 písm. a)),
@@ -117,7 +117,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       Out.d "taxable_cents" h.taxable, Out.d "bonus_cents" h.bonus, Out.d "contributions_cents" h.contributions,
       Out.d "pridavok_cents" h.pridavok, ("persons", Json.arr (h.persons.map personJson).toArray)])
     (unsupported := ["SZČO contributions in steady state (this year's income stands for last year's)",
-      "health 2025/2026: ordinary full-year employment uses §§13a/13b; actual eligibility and minimum exemptions require skHealthAllowanceExcludedDays/skHealthMinimumExcludedDays; disability rates and pension-recipient health settlement not modelled; SZČO minimum-base year indexing remains incomplete",
+      "health 2022-2026: ordinary full-year employment uses §§13a/13b; actual eligibility and minimum exemptions require skHealthAllowanceExcludedDays/skHealthMinimumExcludedDays; disability rates and pension-recipient health settlement not modelled; SZČO minimum-base year indexing remains incomplete",
       "tax losses and their carry-forward (§ 30) not modelled; a negative business base is set to 0",
       "prídavok: the príplatok k prídavku (§ 8 ods. 2) not modelled; the 110 € school-entry increase (§ 8 ods. 1 písm. b)) only with skSchoolEntry or --school-entry-at-6",
       "§ 33 ods. 9 (90 % domestic income) assumed met; § 11 ods. 4 eligibility via skSpouseEligible"] ++

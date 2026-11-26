@@ -85,14 +85,14 @@ def seHealthYear (receipts profit : Int) (employee : Bool) : Int :=
 def otherHealthYear (base8 : Int) : Int := pctD (pos base8) healthSE
 
 /-! Owner health assessment input. Generated into both PIT Social modules by ownsk/apply_health.py.
-National Slovakia, ordinary insured adult, rule years 2025 and 2026. Official URLs, dated versions and SHA256:
-No historical 2022-2024 health assessment change.
+National Slovakia, ordinary insured adult, supported years2022-2026. Official URLs, dated versions and SHA256:
+and historical_health_sources.json. The minimum starts in2023.
 -/
 
-/-- ZZP 580/2004: 2025 §38ezg(4)(a),(b) "15 % z vymeriavacieho základu";
+/-- ZZP 580/2004: 2024/2025 §38ezg(4)(a),(b) "15 % z vymeriavacieho základu";
 2026 §38ezk(a),(b) "16 % z vymeriavacieho základu". Ordinary SZČO and taxable §8 income. -/
 def healthOtherRateY (y : Nat) : Int :=
-  if y = 2026 then 1600 else if y = 2025 then 1500 else healthSE
+  if y = 2026 then 1600 else if y = 2024 ∨ y = 2025 then 1500 else healthSE
 
 /-- §13(2): tax base before compulsory contributions divided by "koeficientu 1,486";
 §13(10),(11): existing annual minimum, relieved during concurrent employment. -/
@@ -108,17 +108,30 @@ def otherHealthYearY (y : Nat) (base8 : Int) : Int := pctD (pos base8) (healthOt
 /-- §12(1)(a): 2025 "zamestnanca 4 %", 2026 "zamestnanca 5 %". -/
 def healthEmployeeRateY (y : Nat) : Int := if y = 2026 then 500 else 400
 
+/-- §12(1)(d), versions2022/2023: "zamestnávateľa 10 %". §38ezg(4)(c)2024/2025
+and §38ezk(c)2026: "pre zamestnávateľa 11 %". Used only in annual health settlement. -/
+def healthEmployerRateY (y : Nat) : Int := if y < 2024 then 1000 else 1100
+
+/-- Actual calendar-year day count; the supported leap year is2024. -/
+def healthDaysY (y : Nat) : Int := if y = 2024 then 366 else 365
+
 /-- MPSVR official yearly publication: from 1 July 2024 "273,99 € mesačne ... jednu plnoletú
 fyzickú osobu" (149/2024); from 1 July 2025 "284,13 €" (168/2025). §13b uses the amount
-"platného k prvému dňu kalendárneho roka": therefore 273.99 for 2025, 284.13 for 2026. -/
-def healthLivingMinimumY (y : Nat) : Int := if y = 2026 then 28413 else 27399
+"platného k prvému dňu kalendárneho roka": therefore 273.99 for 2025, 284.13 for 2026.
+Earlier amounts:227/2022§1(a): "suma podľa § 2 písm. a) zákona je 234,42 eura", effective1July2022,
+used at1January2023. 220/2023§1(a): "suma podľa § 2 písm. a) zákona je 268,88 eura",
+effective1July2023, used at1January2024. §13b is absent in every held/fetched2022version. -/
+def healthLivingMinimumY (y : Nat) : Int :=
+  if y = 2026 then 28413 else if y = 2025 then 27399 else if y = 2024 then 26888
+  else if y = 2023 then 23442 else 0
 
-/-- §13a(2), both years: "Odpočítateľná položka je 4 560 eur v rozhodujúcom období".
-`excluded` counts days excluded under §13a(3); both supported years have 365 days.
+/-- §13a(2), versions2022-2026: "Odpočítateľná položka je 4 560 eur v rozhodujúcom období".
+`excluded` counts days excluded under §13a(3), including special§11(7)(v) status before1March2022.
 §13a(4)-(6): two reductions by "dvojnásobok", use the lower nonnegative amount.
 `totalBase` includes the employee, business and other taxable health assessment bases (§13(8)). -/
-def healthAllowance (w totalBase excluded : Int) : Int :=
-  let cap := (456000 * (365 - min 365 (pos excluded))) / 365
+def healthAllowanceY (y : Nat) (w totalBase excluded : Int) : Int :=
+  let days := healthDaysY y
+  let cap := (456000 * (days - min days (pos excluded))) / days
   let starting := min (pos w) cap
   pos (min (starting - 2 * pos (totalBase - 456000)) (starting - 2 * pos (w - cap)))
 
@@ -126,19 +139,21 @@ def healthAllowance (w totalBase excluded : Int) : Int :=
 throughout the year. Excluded-day inputs express the actual statutory eligibility and minimum exemptions;
 state-insured status is not inferred from the age of a child. Disability rates and pension status require
 separate facts and are outside this ordinary-rate function. Employer base is not reduced (§13(4)).
-§38ezg(4)(c)/§38ezk(c), both years: "pre zamestnávateľa 11 %". §13b(3),(4) compares the
+§38ezg(4)(c)/§38ezk(c),2024-2026: "pre zamestnávateľa 11 %". §13b(3),(4) compares the
 minimum with all prescribed employee, employer and other insured-person health contributions.
 §19: "Jednotlivé sumy poistného sa zaokrúhľujú na najbližší eurocent nadol". -/
 def eeHealthAssessedY (y : Nat) (w otherBase otherDue allowanceExcluded minimumExcluded : Int) : Int :=
-  if y ≠ 2025 ∧ y ≠ 2026 then eeHealthYear w else
+  if y < 2022 ∨ 2026 < y then eeHealthYear w else
   if w ≤ 0 then 0 else
     let rate := healthEmployeeRateY y
-    let allowance := healthAllowance w (pos w + pos otherBase) allowanceExcluded
+    let allowance := healthAllowanceY y w (pos w + pos otherBase) allowanceExcluded
     let employee := pctD (pos w - allowance) rate
-    let employer := pctD (pos w) 1100
+    let employerRate := healthEmployerRateY y
+    let employer := pctD (pos w) employerRate
     let minimumBase := 12 * healthLivingMinimumY y
-    let fullMinimum := pctD minimumBase rate + pctD minimumBase 1100
-    let minimum := (fullMinimum * (365 - min 365 (pos minimumExcluded))) / 365
+    let fullMinimum := if y = 2022 then 0 else pctD minimumBase rate + pctD minimumBase employerRate
+    let days := healthDaysY y
+    let minimum := (fullMinimum * (days - min days (pos minimumExcluded))) / days
     employee + pos (minimum - employee - employer - pos otherDue)
 
 end SkTax26
