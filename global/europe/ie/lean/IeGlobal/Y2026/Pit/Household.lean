@@ -99,13 +99,41 @@ The threshold includes earnings and adds back actual business capital allowances
 def classSBusinessUnsupported (c : Canon) : List String :=
   if c.year != 2025 && c.year != 2026 then [] else
   if c.adults.any (fun a => a.selfEmployment > 0) then
-    ["Class S business qualification (SWCA20/21, Schedule1 Part3 paras3/4; SI312/1996 art.92): ordinary wages count toward the EUR5,000 threshold, but only represented reckonable income is charged. Actual business capital allowances already deducted from profits can be supplied per adult; absent/invalid amounts are unknown, so a below-threshold result may change. Ordinary insurance, residence and absence of prescribed-relative, pre-retirement or special-employment exceptions are conditional. Post-pensionable-age birth and pension-award facts are not represented; the existing age66 stop is retained. WFP excludes Class S contributions from its statutory deductions; allocation of income tax to Schedule E and claim-period income remain conditional. Zero/loss business with deductions and PAYE-director timing require further facts."] else []
+    ["Class S business qualification (SWCA20/21, Schedule1 Part3 paras3/4; SI312/1996 art.92): ordinary wages count toward the EUR5,000 threshold, but only represented reckonable income is charged. Actual business capital allowances already deducted from profits can be supplied per adult; absent/invalid amounts are unknown, so a below-threshold result may change. Ordinary insurance, residence and absence of prescribed-relative, pre-retirement or special-employment exceptions are conditional. Post-pensionable-age Class S requires separate actual birth-year and State-pension-award facts; without valid facts the age66 stop remains conditional. WFP excludes Class S contributions from its statutory deductions; allocation of income tax to Schedule E and claim-period income remain conditional. Zero/loss business with deductions and PAYE-director timing require further facts."] else []
 
 def aggregateCapitalGainsUnsupported (c : Canon) : List String :=
   if c.year == 2026 && c.capitalGains > 0 then
     ["2026 aggregate capital-gains rate: Revenue's current guidance differs from the inherited rate for some disposal types; the later amending statutory provision is not verified. The inherited calculation is retained conditionally. Actual disposal date, type and relief facts are needed."] else []
 
-def mkHH (c : Canon) : HH :=
+/-- Actual birth year, only for the researched rule years. -/
+def prsiBirthYear (c : Canon) (i : Nat) : Option Nat :=
+  if c.year != 2025 && c.year != 2026 then none else
+  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  match ((adults[i]?.getD Json.null).getObjValD "iePrsiBirthYear").getInt?.toOption with
+  | some birth => if birth > 0 && birth ≤ (c.year : Int) then some birth.toNat else none
+  | none => none
+
+/-- Explicit false asserts no contributory State-pension award before or during
+the full represented year. Unknown and mid-year transitions are not reconstructed. -/
+def statePensionContributoryAwarded (c : Canon) (i : Nat) : Option Bool :=
+  if c.year != 2025 && c.year != 2026 then none else
+  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  ((adults[i]?.getD Json.null).getObjValAs? Bool "ieStatePensionContributoryAwarded").toOption
+
+def continuingPrsiUnsupported (c : Canon) : List String :=
+  if c.year != 2025 && c.year != 2026 then [] else
+  if c.adults.any (fun a => a.age ≥ 66 && (a.wages > 0 || a.selfEmployment > 0 ||
+      c.interest > 0 || c.dividends > 0 || c.rentalIncome > 0)) then
+    ["Post-pensionable-age PRSI (SWCA12/20, SWMPA2023 ss.30/32): actual iePrsiBirthYear and explicit ieStatePensionContributoryAwarded=false establish birth on/after1January1958 and no award before or during the represented year; integer age must agree with birth year. Ordinary Class A and positive Case I/II Class S continue under70. Insurance/employment exceptions and full-year status are declared, not independently established. Missing, inconsistent or awarded facts retain a conditional age66 stop. Pure unearned-income classification, PAYE-director timing and mid-year awards require further inputs."] else []
+
+/-- A declared non-Class-A employment is outside this selected component
+comparison. Historical statutory Class J eligibility is not established. -/
+def euromodPrsiClassJ (c : Canon) (i : Nat) (args : List String) : Bool :=
+  if !(args.contains "--euromod-prsi") || c.year < 2022 || c.year > 2025 then false else
+  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  ((adults[i]?.getD Json.null).getObjValAs? Bool "iePrsiClassJ").toOption.getD false
+
+def mkHH (c : Canon) (args : List String := []) : HH :=
   let n := c.adults.length
   -- extra field "ieShare1": percent of interest, dividends, rent and gains held by adult 1 (default: equal halves)
   let sh (x : Int) (i : Nat) : Int :=
@@ -119,9 +147,11 @@ def mkHH (c : Canon) : HH :=
     ({ age := a.age, wages := toCents a.wages, pension := toCents a.pension, se := toCents a.selfEmployment,
        dividends := toCents (sh c.dividends i), rent := toCents (sh c.rentalIncome i),
        interest := toCents (sh c.interest i), gains := toCents (sh c.capitalGains i),
-       director := dir && i == 0, prsiClassJ := prsiClassJEmployment c i,
+       director := dir && i == 0, prsiClassJ := prsiClassJEmployment c i || euromodPrsiClassJ c i args,
        oneParentPayment := toCents (oneParentFamilyPayment c i),
-       prsiRuleYear := c.year, prsiBusinessCapitalAllowances := businessCapitalAllowances c i } : Person)
+       prsiRuleYear := c.year, prsiBusinessCapitalAllowances := businessCapitalAllowances c i,
+       prsiBirthYear := prsiBirthYear c i,
+       statePensionContributoryAwarded := statePensionContributoryAwarded c i } : Person)
   -- pension contributions: adult 1 up to the limit, the rest to adult 2
   let pc := toCents (pos c.pensionContributions)
   let limit (p : Person) : Int := pensionPct p.age * min (pos (p.wages + p.se)) pensionEarningsCap / BP
@@ -157,14 +187,69 @@ def wfpEmploymentEligible (c : Canon) : Bool :=
     else n) 0
   minutes >= 2280
 
+def euromodPrsiUnsupported (args : List String) (c : Canon) : List String :=
+  if !(args.contains "--euromod-prsi") then [] else
+  if c.year < 2022 || c.year > 2025 then
+    [s!"EUROMOD PRSI comparison: published system for {c.year} unread; ordinary PRSI and other selected readings retained."]
+  else
+    ["EUROMOD PRSI comparison: published JRC J2.0+ employee Class A component for twelve ordinary employment months, fixed365/7 weeks, flat published rate and age16 through66 inclusive. This age rule does not establish statutory post66 insurance. Declared Class J/director exclusions remain conditional; the Class J statutory basis is not represented. Partial employment years, wage subsidies and public-sector insurance classes are outside this comparison. Other taxes, Class S and benefits retain their existing calculations; WFP net income uses the selected employee contribution."]
+
+/-- Actual declaration of the published `IsInEducation` predicate. The optional
+comparison scenario flag supplies missing older-child declarations only;
+explicit false/invalid values are never overridden. No education is inferred. -/
+def euromodChildEducation (c : Canon) (i : Nat) (args : List String) : Option Bool :=
+  let children := (c.raw.getObjValD "children").getArr?.toOption.getD #[]
+  let child := children[i]?.getD Json.null
+  match child.getObjVal? "ieEuromodIsInEducation" with
+  | .ok _ => (child.getObjValAs? Bool "ieEuromodIsInEducation").toOption
+  | .error _ => if args.contains "--euromod-children-in-education" then some true else none
+
+/-- Published JRC J2.0+ `bch_s` core component, separately from actual benefits.
+IE_2022/2023: `140#m * (13/12)`; IE_2024: `140#m * (14/12)`;
+IE_2025: `140#m * (54/52)`. `#m` is monthly, annualized by12.
+Source dependent-child condition: under16, or IsInEducation and under18
+in2022/23, under19 in2024/25. Separate2023 `bch_lump_s` is excluded.
+Source family/award scope and immutable source hash: owner LAW_NOTES. -/
+def euromodChildCore (c : Canon) (args : List String) : Option Int :=
+  if c.year < 2022 || c.year > 2025 || c.adults.isEmpty || c.adults.length > 2 then none else
+  let ageLimit : Nat := if c.year ≤ 2023 then 18 else 19
+  let count : Option Nat := c.children.zipIdx.foldl (fun total (child, i) =>
+    match total with
+    | none => none
+    | some n =>
+      if child.age < 16 then some (n + 1)
+      else if child.age ≥ ageLimit then some n
+      else match euromodChildEducation c i args with
+      | some true => some (n + 1)
+      | some false => some n
+      | none => none) (some 0)
+  match count with
+  | none => none
+  | some n =>
+    if n > 99 then none else
+    let amount := if c.year == 2025 then divR .halfUp (12 * 14000 * 54 * (n : Int)) 52
+      else (if c.year == 2024 then 14 else 13) * 14000 * (n : Int)
+    some amount
+
+def euromodChildCoreUnsupported (args : List String) (c : Canon) : List String :=
+  if !(args.contains "--euromod-child-core") then [] else
+  if c.year < 2022 || c.year > 2025 then
+    [s!"EUROMOD child core comparison: published system for {c.year} unread; no comparison component emitted; actual benefits unchanged."]
+  else
+    ["EUROMOD child core comparison: euromodChildCoreCents is the published JRC J2.0+ bch_s component only, excluding separate bch_lump_s. It does not replace statutory childBenefitCents or benefits. The child list declares dependants in the represented one/two-adult family; parent links, residence, multiple births and partial-year awards are outside this comparison. Children16 or older require actual ieEuromodIsInEducation or the explicit --euromod-children-in-education scenario declaration; explicit false/invalid declarations are never overridden. Published age limits are under18 in2022/23, under19 in2024/25. The comparison covers at most99 qualifying children. The scenario flag applies only where the older-child predicate is needed; no education is inferred from age."] ++
+    (if (euromodChildCore c args).isNone then
+      ["EUROMOD child core comparison: older-child education unknown/invalid or family outside represented scope; no comparison component emitted."] else [])
+
 def outOf (args : List String) (c : Canon) : Out :=
-  let h := mkHH c
+  let h := mkHH c args
+  let childCore := if args.contains "--euromod-child-core" then euromodChildCore c args else none
   let el : Election := if args.contains "--joint" then .jointOnly else if args.contains "--single" then .singleOnly
     else .best
   let rd : Reading := { prsiFlat41 := args.contains "--oecd" || args.contains "--prsi41",
                         wfpExact := args.contains "--oecd" || args.contains "--wfp-exact",
                         wfpNoMinimum := args.contains "--wfp-nomin",
-                        prsiFirstRate := args.contains "--prsi-first-rate" }
+                        prsiFirstRate := args.contains "--prsi-first-rate",
+                        euromodPrsi := args.contains "--euromod-prsi" }
   let y := ypFor c.year
   let r0 := hhCalc h el rd y
   let r := if c.year < 2025 || wfpEmploymentEligible c then r0 else
@@ -191,8 +276,9 @@ def outOf (args : List String) (c : Canon) : Out :=
       Out.d "familyIncomeWeeklyCents" r.familyIncomeWeekly,
       Out.d "jointAssessmentTaxCents" r.jointTax, Out.d "singleAssessmentTaxCents" r.singleTax,
       ("returns", Json.arr (r.itParts.map itJson).toArray)] ++
-      (if r.oneParentPayment > 0 then [Out.d "oneParentFamilyPaymentCents" r.oneParentPayment] else []))
-    (unsupported := uns ++ classJUnsupported c ++ classSBusinessUnsupported c ++ aggregateCapitalGainsUnsupported c ++ homeCarerUnsupported c r ++ (if r.oneParentPayment > 0 then
+      (if r.oneParentPayment > 0 then [Out.d "oneParentFamilyPaymentCents" r.oneParentPayment] else []) ++
+       (match childCore with | some amount => [Out.d "euromodChildCoreCents" amount] | none => []))
+    (unsupported := uns ++ euromodChildCoreUnsupported args c ++ euromodPrsiUnsupported args c ++ classJUnsupported c ++ continuingPrsiUnsupported c ++ classSBusinessUnsupported c ++ aggregateCapitalGainsUnsupported c ++ homeCarerUnsupported c r ++ (if r.oneParentPayment > 0 then
       ["One-Parent Family Payment is the declared actual annual taxable payment, included in benefits and income tax, excluded from USC/PRSI. Award eligibility and rate are not computed. WFP retains its annual-income convention; claim-date and fixed-award changes require further inputs."] else []))
 
 def country : Country :=

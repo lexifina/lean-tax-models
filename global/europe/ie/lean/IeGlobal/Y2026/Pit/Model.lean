@@ -43,6 +43,11 @@ structure Person where
   /-- Actual Case I/II capital allowances already deducted from se, cents.
   SWCA Sch.1 Part3 para3 adds them back only for the qualification threshold. -/
   prsiBusinessCapitalAllowances : Option Int := none
+  /-- Actual birth year; not inferred from the contract's integer age. -/
+  prsiBirthYear : Option Nat := none
+  /-- Actual State pension (contributory) award before/during the represented year.
+  Explicit false asserts no award before or through year end; absent is unknown. -/
+  statePensionContributoryAwarded : Option Bool := none
   deriving Repr, Inhabited
 
 /-- PAYE emoluments (s. 472 "emoluments": income under the PAYE system): wages and occupational pension. -/
@@ -202,17 +207,50 @@ structure Reading where
   /-- PRSI Class A1 at the year's first rate for every week (`--prsi-first-rate`): OECD TaxBEN's reading for 2024
   (4 % all year; the statute: 4.1 % from 1 October 2024). -/
   prsiFirstRate : Bool := false
+  /-- Published JRC J2.0+ employee Class A component, 2022-2025,
+  full-year ordinary employment; selected only with `--euromod-prsi`. -/
+  euromodPrsi : Bool := false
   /-- working family payment without the s. 229(2) rounding of the weekly rate up to the euro (the OECD's, F4) -/
   wfpExact : Bool := false
   /-- no €20 minimum WFP payment (s. 229(2) prescribed amount), to show its effect -/
   wfpNoMinimum : Bool := false
   deriving Repr, Inhabited
 
+/-- SWCA12(1)(a)(ii)/20(1)(a)(ii), replaced by SWMPA2023 ss.30/32,
+effective1January2024: born on/after1January1958, under70, no State pension
+(contributory) awarded. Facts describe the full represented contribution year;
+birth year must agree with the given integer age at some point in that year. -/
+def Person.prsiContinuing (p : Person) (y : YP := yp2025) : Bool :=
+  let year := if p.prsiRuleYear == 0 then y.year else p.prsiRuleYear
+  if (year != 2025 && year != 2026) || p.age < prsiAgeLimit || p.age ≥ 70 then false else
+  match p.prsiBirthYear, p.statePensionContributoryAwarded with
+  | some birth, some false => birth ≥ 1958 &&
+      (birth + p.age == year || birth + p.age + 1 == year)
+  | _, _ => false
+
+/-- Published JRC J2.0+ `tscee_ie` comparison, not the annual statutory rule.
+IE.xml: `dag >= 16 & dag <= 66`, `352#w`, `12#w`, `352.02#w`,
+withdrawal `1/6`; rate `4%` in IE_2022/2023, `4.1%` in IE_2024/2025.
+DefPeriod.GetPeriods: `#w = 365.0/12.0/7.0` monthly (also in leap years).
+For twelve ordinary employment months, annual credit is the nonnegative
+weekly credit times365/7. Preserve exact fractions until final cent rounding.
+Sources/immutable version/hash and unrepresented conditions: owner LAW_NOTES.
+Declared Class J/director employment retains its separate calculation. -/
+def prsiAEuromod (p : Person) (year : Nat) : Int :=
+  if p.age < 16 || p.age > 66 || p.director || p.prsiClassJ then 0 else
+  let wages := pos p.wages
+  if 7 * wages ≤ 365 * 35200 then 0 else
+  let rate : Int := if year ≤ 2023 then 400 else 410
+  let creditNumerator := pos (6 * 1200 * 365 - pos (7 * wages - 35202 * 365))
+  divR .halfUp (pos (42 * rate * wages - 10000 * creditNumerator)) 420000
+
 /-- Class A1 for the year: weekly pay `wages/52` (to the cent), 39 weeks at 4.1 %, 13 at 4.2 %; rounded to the cent
 at the end (half up; the Act states no rounding). -/
 def prsiA (p : Person) (rd : Reading := {}) (y : YP := yp2025) : Int :=
+  let year := if p.prsiRuleYear == 0 then y.year else p.prsiRuleYear
+  if rd.euromodPrsi && year ≥ 2022 && year ≤ 2025 then prsiAEuromod p year else
   -- SI312/1996 art.88(2)(a)(i): employed contributor contribution not payable.
-  if p.age ≥ prsiAgeLimit || p.director || p.prsiClassJ then 0 else
+  if (p.age ≥ prsiAgeLimit && !(p.prsiContinuing y)) || p.director || p.prsiClassJ then 0 else
   let w := pos p.wages / y.payWeeks
   -- the convention is the OECD's for 2025 only (4.1 % all year); for 2024 the OECD uses the statute's blend
   let x := if (rd.prsiFlat41 && y.year == 2025) || rd.prsiFirstRate then y.payWeeks * prsiWeekX y.prsiRate1 w else
@@ -236,7 +274,8 @@ def prsiS (p : Person) (y : YP := yp2025) : Int :=
   let aggregate := if researched && p.age > 16 && p.se > 0 && r > 0 then
     r + (if p.director then 0 else pos p.wages) + (p.prsiBusinessCapitalAllowances.getD 0)
     else r
-  if p.age ≥ prsiAgeLimit || aggregate < prsiClassSThreshold then 0
+  if (p.age ≥ prsiAgeLimit && !(p.prsiContinuing y && p.se > 0 &&
+      !(p.director && p.wages > 0))) || aggregate < prsiClassSThreshold then 0
   else
     let amount := if (y.year == 2025 || y.year == 2026) && !(p.director && p.wages > 0) then
       divR .halfUp ((9 * y.prsiRate1 + 3 * y.prsiRate2) * r) (12 * BP)
