@@ -16,7 +16,9 @@ def toPersons (c : Canon) : List Person :=
 
 /-- The cheapest of the household's legal choices (units × englobamento options), first one on ties. -/
 def bestOf (l : List HouseCalc) : HouseCalc :=
-  l.foldl (fun b h => if h.irs < b.irs then h else b) (l.headD default)
+  let known := l.filter (·.complete)
+  let choices := if known.isEmpty then l else known
+  choices.foldl (fun b h => if h.irs < b.irs then h else b) (choices.headD default)
 
 def units (c : Canon) (args : List String) : List String :=
   let forced := (c.str? "pt_unit").orElse fun _ =>
@@ -78,9 +80,12 @@ def out (args : List String) (c : Canon) : Out :=
       "municipal IRS participation (RFALEI art. 26: 0-5 % returned by the município)",
       "Azores/Madeira regional rates", "categoria B other than art. 151 professional services; organised accounts",
       "abono: garantia para a infância complement, bonificação por deficiência"]
+      ++ (if !h.complete then ["2022 regular IRS uncomputed: partial joint general-expense credit does not identify each holder; autonomous taxes and social contributions remain computed"] else [])
+      ++ (if cands.any (fun v => !v.complete) && h.complete then ["2022 separate-assessment comparison uncomputed for partial household invoice totals; the reported joint assessment is computed"] else [])
       ++ (if yearSupported c.year then [] else [s!"tax year {c.year} not implemented: 2025 rules applied"])
       ++ (if y.abono then [] else ["abono de família amounts for this year not modelled (benefits 0)"])
       ++ (if c.year = 2023 then ["2023 extraordinary family and child support (DL 21-A/2023 arts. 2-3) not modelled"] else [])
+      ++ (if c.year = 2022 then ["2022 abono: within-year changes of household entitlement or age band and separate extraordinary supports not modelled"] else [])
       ++ (if y.jovem || persons.all (·.jovemYear == 0) then [] else ["IRS Jovem before 2025 not modelled"]))
 
 def country : Country :=

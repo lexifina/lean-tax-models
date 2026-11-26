@@ -125,10 +125,61 @@ structure DeclCalc where
   deductions : Int
   autonomous : Int
   irs : Int            -- art. 68 + 68-A − deductions (≥ 0) + autonomous taxes
+  complete : Bool := true
   deriving Repr, Inhabited
+
+/-- Lei 24-D/2022 art. 224 (income 2022): "9870", "3", "11 620", actual general-expense
+credit per holder, with the lower-tax safeguard for the former CIRS art. 70. The old floor applies after
+credits and protects min(gross income, annual floor) per holder (AT liquidation guide, note 39).
+All sources, original quotations, conditions and amount years: owners/PT/MIN2022_REVIEW.md. -/
+def declCalc2022 (ps : List PersonCalc) (n : Int) (depDed despGer : Int) (bands : Bool)
+    (y : YP) (famLimit : Int) : DeclCalc :=
+  let nSP : Int := ps.length
+  let rb := (ps.map (·.rb)).foldl (· + ·) 0
+  let base := pos ((ps.map fun p => p.netWork + p.englobed).foldl (· + ·) 0)
+  let auto := (ps.map (·.autonomous)).foldl (· + ·) 0
+  let ex := (ps.map (·.exempt)).foldl (· + ·) 0
+  let tax (rc : Int) := if ex = 0 then divR .halfUp (art68ScaledByY y bands n rc) 100000
+    else divR .halfUp (art68ScaledByY y bands n (rc + ex) * rc) ((rc + ex) * 100000)
+  -- Former art. 70 and AT note 39 count income included in the assessment.
+  let workGross : Int := (ps.map fun p => pos (p.netWork + p.dedEsp + p.exempt)).foldl (· + ·) 0
+  let oldGross : List Int := ps.map fun p => pos (p.netWork + p.dedEsp + p.exempt + p.englobed)
+  let oldEligible := decide (workGross > 0 ∧ 2 * workGross >= oldGross.foldl (· + ·) (0 : Int))
+  let oldCap := (oldGross.map fun b => pos (b - y.meRef)).foldl (· + ·) 0
+  let oldColeta := if famLimit > 0 && base <= famLimit then 0 else tax base
+  let oldSol := solidarityCents n base
+  let oldDed := min (oldColeta + oldSol) (depDed + despGer)
+  let oldNet := oldColeta + oldSol - oldDed
+  let oldFinal := if oldEligible then min oldNet oldCap else oldNet
+  let old : DeclCalc :=
+    { coletavel := base, meAbate := 0,
+      coleta68 := oldColeta - (oldNet - oldFinal), solidarity := oldSol, deductions := oldDed,
+      autonomous := auto, irs := oldFinal + auto }
+  let excluded := decide (rb > eur 11620 * nSP)
+  -- A partial joint credit does not identify each holder's credit. Zero and full caps are unambiguous.
+  let creditsKnown := decide (nSP <= 1 ∨ despGer = 0 ∨ despGer = limDespesasGerais * nSP)
+  if !creditsKnown && !excluded then
+    if oldFinal = 0 then old else
+      { old with coleta68 := 0, solidarity := 0, deductions := 0, irs := auto, complete := false }
+  else
+    let credit := if nSP = 0 then 0 else despGer / nSP
+    let g := divR .halfUp (credit * 100000) y.firstRate
+    let amounts := ps.map fun p => if p.meEligible && !excluded then
+        min (pos (p.rb - p.dedEsp)) (pos (eur 9870 - 3 * pos (p.rb - eur 9870) - p.dedEsp - g))
+      else 0
+    let abate := amounts.foldl (· + ·) 0
+    let rc := pos (base - abate)
+    let coleta := tax rc
+    let sol := solidarityCents n rc
+    let ded := min (coleta + sol) (depDed + despGer)
+    let current : DeclCalc :=
+      { coletavel := rc, meAbate := abate, coleta68 := coleta, solidarity := sol,
+        deductions := ded, autonomous := auto, irs := coleta + sol - ded + auto }
+    if old.irs < current.irs then old else current
 
 def declCalc (ps : List PersonCalc) (n : Int) (depDed despGer : Int) (bands : Bool := false)
     (y : YP := y2025) (famLimit : Int := 0) : DeclCalc :=
+  if y.year = 2022 then declCalc2022 ps n depDed despGer bands y famLimit else
   let nSP : Int := ps.length
   let sumRB := (ps.map (·.rb)).foldl (· + ·) 0
   let sumLib := (ps.map (·.liberatoria)).foldl (· + ·) 0
@@ -168,6 +219,7 @@ structure HouseCalc where
   solidarity : Int
   ss : Int
   ps : List PersonCalc
+  complete : Bool := true
   deriving Inhabited
 
 /-- Assess the household under one unit ("joint", "separate", "single") and one englobamento choice. -/
@@ -193,8 +245,14 @@ def houseCalc (persons : List Person) (ages : List Nat) (despGer : Int) (unit : 
       ps.zipIdx.map fun (p, i) =>
         declCalc [p] 1 (if i = 0 then dep else 0) (despesasGeraisDed (if i = 0 then despGer else despGer2) 1 (i = 0 && !ages.isEmpty)) bands y
           (if i = 0 then fam nk false else 0)
-  { unit, englob := e, decls, irs := (decls.map (·.irs)).foldl (· + ·) 0,
-    solidarity := (decls.map (·.solidarity)).foldl (· + ·) 0, ss, ps }
+  -- In separate assessment a partial aggregate invoice amount does not establish either spouse's credit.
+  let jointCredit := despesasGeraisDed despGer 2 false
+  let partialSeparate := y.year == 2022 && unit == "separate" &&
+    decide (jointCredit > 0 ∧ jointCredit < 2 * limDespesasGerais)
+  let complete := decls.all (·.complete) && !partialSeparate
+  { unit, englob := e, decls, complete,
+    irs := if complete then (decls.map (·.irs)).foldl (· + ·) 0 else (ps.map (·.autonomous)).foldl (· + ·) 0,
+    solidarity := if complete then (decls.map (·.solidarity)).foldl (· + ·) 0 else 0, ss, ps }
 
 /-! ## Abono de família para crianças e jovens (DL 176/2003; Portaria 112/2025/1) -/
 
@@ -202,32 +260,42 @@ def nthD (l : List Int) (i : Nat) : Int := l.getD i 0
 
 /-- The escalão (1-5) of reference income `income / div` (cents/year; compared exactly, no rounding): DL 176/2003 art. 14 n.º 2-3, limits × 14 × IAS. -/
 def abonoEscalao (income div : Int) (y : YP := y2025) : Nat :=
-  let lims := abonoLimitsTenths.map fun t => t * 14 * y.ias
+  let lims := y.abonoIncomeLimitsTenths.map fun t => t * 14 * y.ias
   1 + (lims.filter fun l => decide (l * div < 10 * income)).length
 
 /-- Annual abono for the household: `income` = the agregado's total income (cents), children's ages, monoparental.
 Ages: ≤ 2 = "≤ 36 meses", 3-5 = "36-72 meses", ≥ 6 = "> 72 meses" (age in whole years during most of the year).
-Titulares: children under 24 (art. 11 n.º 2; those over 16 assumed in education). -/
+Titulares: children under 24 (art. 11 n.º 2; those over 16 assumed in education).
+In 2022 each half-year has its own table and income classes; the supplied age bands and household facts are
+held constant, and the art. 15 school payment belongs only to the half containing September. -/
 def abono (income : Int) (ages : List Nat) (mono : Bool) (annualRound : Bool := false) (y : YP := y2025) : Int × Nat :=
   let tit := sortDesc (ages.filter (· < 24))
   let nT := tit.length
   if nT = 0 then (0, 0) else
   let esc := abonoEscalao income (nT + 1) y         -- art. 9 n.º 1 a): divided by titulares + 1
   if esc ≥ 5 then (0, esc) else
-  let i := esc - 1
-  let row := y.abonoM.getD i (0, 0, 0)
-  let monoRate := if esc = 1 then y.abonoMonoFirstBps else y.abonoMonoOtherBps
-  let monthly := tit.map fun a =>
-    let base := if a ≤ 2 then row.1 else if a ≤ 5 then row.2.1 else row.2.2
-    -- DL 176/2003 art. 14-A; Portarias 34/2023 and 112/2025 art. 3: "Para criança ... inserida em
-    -- agregados familiares com dois titulares" / "mais de dois titulares"; each eligible young child.
-    let maj := if nT ≥ 2 ∧ a ≤ 2 then (if nT = 2 then nthD y.abonoMaj2 i else nthD y.abonoMajN i) else 0
-    let m := base + maj
-    let m := if mono && !annualRound then m + bpOf monoRate m else m
-    -- art. 15: 1.º escalão, aged 6-16, an extra month in September
-    let extra := if esc = 1 ∧ 6 ≤ a ∧ a ≤ 16 then m else 0
-    let y := 12 * m + extra
-    if mono && annualRound then y + bpOf monoRate y else y
-  (monthly.foldl (· + ·) 0, esc)
+  -- Portaria 224/2022 art. 3 and DL 56/2022 art. 4: July effective date, not a whole-year replacement.
+  let periods : List (YP × Int × Bool) :=
+    if y.year = 2022 then [(y2022FirstHalf, 6, false), (y, 6, true)] else [(y, 12, true)]
+  let annual := tit.map fun a =>
+    let portions := periods.map fun (p, months, september) =>
+      let e := abonoEscalao income (nT + 1) p
+      if e ≥ 5 then (0, 0, 0) else
+      let i := e - 1
+      let row := p.abonoM.getD i (0, 0, 0)
+      let rate := if e = 1 then p.abonoMonoFirstBps else p.abonoMonoOtherBps
+      let base := if a ≤ 2 then row.1 else if a ≤ 5 then row.2.1 else row.2.2
+      -- DL 176/2003 art. 14-A / annual orders art. 3: each eligible young child in the household.
+      let maj := if nT ≥ 2 ∧ a ≤ 2 then (if nT = 2 then nthD p.abonoMaj2 i else nthD p.abonoMajN i) else 0
+      let m := base + maj
+      -- Art. 15: one extra monthly amount in September for enrolled first-class children aged 6-16.
+      let count := months + (if september && e = 1 && 6 ≤ a && a ≤ 16 then 1 else 0)
+      (m * count, bpOf rate m * count, rate * m * count)
+    let amount := (portions.map (·.1)).foldl (· + ·) 0
+    let monoExtra := if annualRound then
+        divR .halfUp ((portions.map (·.2.2)).foldl (· + ·) 0) 10000
+      else (portions.map (·.2.1)).foldl (· + ·) 0
+    amount + (if mono then monoExtra else 0)
+  (annual.foldl (· + ·) 0, esc)
 
 end PTTax
