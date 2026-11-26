@@ -78,7 +78,7 @@ def notes : List String := ["LU 6000: cited absence withdrawn (OECD Revenue Stat
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  vrNotes ["5200 Taxes on use of goods (motor vehicle taxes): not modelled (incomplete: not read)"] g
+  vrNotes [] g
   ++ (if true then ["6000 Other taxes (6000): not modelled (incomplete:, OECD Revenue Statistics book revenue under 6000)"] else [])
 
 
