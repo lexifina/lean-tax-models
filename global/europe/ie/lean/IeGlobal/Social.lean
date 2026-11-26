@@ -56,8 +56,8 @@ s.4(4) exempts the qualifying employer PRSI exemption period.
 Liable employment and exemption are explicit facts: existing ClassA PRSI
 calculation does not determine NTF eligibility. Company workers share status.
 This levy finances training and is a3000payroll charge, separate from PRSI. -/
-def ntf2025 (g : CanonGlobal) : List Charge :=
-  if g.year != 2025 then [] else
+def ntf (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 && g.year != 2026 then [] else
   let liable := (g.raw.getObjValAs? Bool "ieNtfLiableEmployment").toOption.getD false
   let exempt := (g.raw.getObjValAs? Bool "ieNtfPrsiExemption").toOption.getD false
   if !liable || exempt then [] else
@@ -73,7 +73,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.sscEmployer, .payroll],
      run := fun args g prev =>
-       householdCharges g ++ companyCharges g ++ ntf2025 g }]
+       householdCharges g ++ companyCharges g ++ ntf g }]
 
 def absent : List Absent :=
   []

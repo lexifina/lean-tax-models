@@ -23,7 +23,7 @@ def prsiEmployer (w : Int) : Int :=
   (w1 * (if low then 800 else 1025) + w2 * (if low then 815 else 1040)) / 10000
 
 def statute : String :=
-  "Social Welfare Consolidation Act 2005 s. 13 (2) (d) (i)-(ii) as amended for 2026 (DSP PRSI advance notice Oct 2025: threshold EUR 552 a week from 1.1.2026; rates +0,15 points from 1.10.2026): 8 % / 10.25 % to 30.9.2026, 8.15 % / 10.40 % from 1.10.2026 (DSP totals 9.00 / 11.25 and 9.15 / 11.40 % include the 1 % NTF levy, not charged here), the whole week's pay at one rate"
+  "Social Welfare Consolidation Act 2005 s. 13 (2) (d) (i)-(ii) as amended for 2026 (DSP PRSI advance notice Oct 2025: threshold EUR 552 a week from 1.1.2026; rates +0,15 points from 1.10.2026): 8 % / 10.25 % to 30.9.2026, 8.15 % / 10.40 % from 1.10.2026 (DSP totals 9.00 / 11.25 and 9.15 / 11.40 % include the 1 % NTF levy, charged separately on explicitly declared liable employment), the whole week's pay at one rate"
 
 def contribs : List (String × (Int → Int) × Oecd × String) :=
   [("Employer PRSI (Class A)", prsiEmployer, .sscEmployer, statute)]
@@ -45,13 +45,14 @@ def companyCharges (g : CanonGlobal) : List Charge :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
-     run := fun args g prev => householdCharges g ++ companyCharges g }]
+  [{ name := "2200/3000 employer contributions", covers := [.sscEmployer, .payroll],
+     run := fun args g prev => householdCharges g ++ companyCharges g ++ IeGlobal.Social.ntf g }]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages) then ["National Training Fund levy (1 %, collected with employer PRSI) not charged; 2026 pay taken as 52 equal weekly payments, 39 before 1 October"] else [])
+  (if g.household.adults.any (fun a => 0 < a.wages) then ["2026 pay taken as 52 equal weekly payments, 39 before 1 October"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees"] else [])
+  ++ ["2026 National Training Fund levy is available with explicit ieNtfLiableEmployment=true; ieNtfPrsiExemption supplies the statutory exemption. Eligibility is not inferred from the PRSI headline, age or pay. Household wage aggregation assumes all included employment has the declared status; company workers share it. Weekly rounding and special employer income-tax agreements under s.4(14) are not represented."]
 
 -- 20 000 (low rate both parts): 15 000 x 8 % + 5 000 x 8,15 % = 1 200 + 407,50 -> 1 607 (2025: 1 585)
 #guard prsiEmployer 20000 == 1607 && IeGlobal.Social.prsiEmployer 20000 == 1585
