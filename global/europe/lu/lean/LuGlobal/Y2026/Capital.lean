@@ -48,7 +48,7 @@ def due26 (g : CanonGlobal) : List Int := (stackCharges base26.pit base26.route 
 def due25 (g : CanonGlobal) : List Int := (stackCharges LuGlobal.base.pit LuGlobal.base.route (p10luStackFor g.household.married) [] g).map (·.due)
 
 -- wages 60 000, real estate gain 200 000 (500 000 - 300 000). Held 72 months: art. 99ter at half the global rate after
--- the 50 000 abattement: 26 885 on the 2026 line (sale 1.3.2026), 26 895 on the 2025 line (sale 1.11.2025: the
+-- the 50 000 abattement: 26 881 on the 2026 line (sale 1.3.2026), 26 895 on the 2025 line (sale 1.11.2025: the
 -- 1.x pension rate 8 %); held 36 months: speculative at the tariff, 86 709 vs 86 725
 #guard (due26 (gl 60000 [re 72 "2026-03-01"]), due25 (gl 60000 [re 72 "2025-11-01"])) == ([0, 26881], [0, 26895])
 #guard (due26 (gl 60000 [re 36 "2026-03-01"]), due25 (gl 60000 [re 36 "2025-11-01"])) == ([86709, 0], [86725, 0])
