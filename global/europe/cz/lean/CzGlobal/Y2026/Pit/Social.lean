@@ -103,7 +103,10 @@ def seHealth (profit : Int) (side : Bool) : Int :=
 /-- Y2026 (monitor M1): the OSVČ contributions with the tax year's minimum bases, rozhodná částka and ceiling
 (`Params` monitor block; for every year but 2026 they are the 1.x constants, so `seSocialY y = seSocial` there). -/
 def seSocialY (y : Int) (profit : Int) (side : Bool) (eeBase : Int) : Int :=
-  let share := bpFloor (pos profit) seSocialShare
+  -- 589/1992 §5d: "zaokrouhlují na celé koruny směrem nahoru", 2025 and 2026.
+  -- Separate base and premium rounding; owners/CZ/SE_SOCIAL_ROUNDING_LAW.md.
+  let share := if y == 2025 || y == 2026 then bpCeil (pos profit) seSocialShare
+    else bpFloor (pos profit) seSocialShare
   let base :=
     if side then (if pos profit ≥ seSideThresholdY y then max share (12 * seMinBaseSideY y) else 0)
     else max share (12 * seMinBaseMainY y)

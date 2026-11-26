@@ -82,8 +82,11 @@ def erHealth (w : Int) : Int :=
 
 /-- OSVČ pension insurance for a year with § 7 base `profit`; `side` = vedlejší činnost; `eeBase` = the employee
 base already used against the 48 × average-wage ceiling. -/
-def seSocial (profit : Int) (side : Bool) (eeBase : Int) : Int :=
-  let share := bpFloor (pos profit) seSocialShare
+def seSocial (profit : Int) (side : Bool) (eeBase : Int) (year : Int := 2025) : Int :=
+  -- 589/1992 §5d, both owned years: "zaokrouhlují na celé koruny směrem nahoru".
+  -- Round the assessment base before the premium (§7(3)); SE_SOCIAL_ROUNDING_LAW.md.
+  let share := if year == 2025 || year == 2026 then bpCeil (pos profit) seSocialShare
+    else bpFloor (pos profit) seSocialShare
   let base :=
     if side then (if pos profit ≥ seSideThreshold then max share (12 * seMinBaseSide) else 0)
     else max share (12 * seMinBaseMain)

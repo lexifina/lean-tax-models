@@ -50,7 +50,7 @@ structure Adult where
   sroSalary : Int := 0         -- czSroSalary
   stateInsured : Option Bool := none -- czStateInsured (none = decide from the household)
   dppMonthly : Int := 0        -- czDppMonthly (a dohoda o provedení práce at another employer, every month)
-  dppInReturn : Bool := false  -- czDppInReturn (§ 36 odst. 7: include the DPP income in the return)
+  dppInReturn : Bool := false  -- czDppInReturn (§ 36 odst. 6: include the DPP income in the return)
   deriving Repr, Inhabited
 
 structure Child where
@@ -222,7 +222,7 @@ def person (h : Household) (i : Nat) : PersonOut :=
   let sroDiv := if isSro then pos (sroP - sroS - sroER - sroCitV) else 0
   let sroDivTax := withheld sroDiv
   -- DPP (ZDP § 6 odst. 4 písm. a)): up to the participation limit no contributions and a final 15 % withholding,
-  -- unless the poplatník includes it in the return (§ 36 odst. 7); above it, ordinary wages.
+  -- unless the poplatník includes it in the return (§ 36 odst. 6); above it, ordinary wages.
   let dppSmall := decide (a.dppMonthly > 0) && decide (a.dppMonthly < dppLimitY h.year)
   let dppYear := 12 * pos a.dppMonthly
   let dppFinal := if dppSmall && !a.dppInReturn then withheld dppYear else 0
@@ -255,7 +255,10 @@ def person (h : Household) (i : Nat) : PersonOut :=
         p.minWage * ((List.range h.children.length).filter (fun k => claimant h k = i ∧
           3 ≤ (h.children.getD k default).age ∧ (h.children.getD k default).age ≤ 6)).length else 0 }
   let t := computeTax tin
-  let side := wagesAll > 0
+  -- 155/1995 §9(6)(a),(8): "činnost zakládající účast na nemocenském pojištění".
+  -- 48/1997 §5(a)(3), 592/1992 §3a(3)(b): an uninsured DPP is not the employee exception.
+  -- Both 2025/2026: PIT return election does not establish insurance; DPP_SIDE_LAW.md.
+  let side := if h.year == 2025 || h.year == 2026 then wagesContrib > 0 else wagesAll > 0
   let insured := stateInsured h i
   let eeSoc := if h.oecd then eeSocialOecdAt p.eeSocialRate p.socialCeiling wagesContrib
     else eeSocialAt p.eeSocialRate p.socialCeiling wagesContrib
