@@ -1,9 +1,9 @@
 import TaxKernel.World
 
 /-!
-# Moldova: impozitul pe venit of resident individuals (Codul fiscal, Title II), 2025
+# Moldova: impozitul pe venit of resident individuals (Codul fiscal, Title II), 2025–2026
 
-Access tier A for the tax (Codul fiscal as dated law); compulsory contributions not reached (unsupported).
+Scope: standard resident household income and ordinary employee wages.
 Source: Codul fiscal nr. 1163/1997, consolidated text "Act la zi" (last change in force 01.11.2026) served by weblex.md
 through the Ministry of Finance's own link (mf.gov.md/ro, menu "Codul fiscal al Republicii Moldova" ->
 demo.weblex.md/item/view/iddbtype/1/id/LPLP199704241163/specialview/1/ref/mf), fetched 2026-11-20
@@ -19,14 +19,18 @@ demo.weblex.md/item/view/iddbtype/1/id/LPLP199704241163/specialview/1/ref/mf), f
   (Law 214/2024, from 01.01.2025).
 * art. 35^2(1),(2): compulsory health-insurance premiums and state social-insurance contributions paid by the
   individual are deductible "în cuantumurile stabilite de legislaţie" (their rates are set outside the Codul fiscal).
+* Ordinary payroll health premium: 2025 Law 304/2024 art. 4(1), 2026 Law 321/2025 art. 4(1), both
+  "contribuție procentuală la salariu și la alte recompense ... în mărime de 9,0%"; annex 1.1 lists it as
+  "achitate de către angajați". Gazette: monitorul.gov.md/ro/monitorul/view/pdf/3009/part/1 and
+  monitorul.gov.md/ro/monitorul/view/pdf/3204/part/1. `wages` supplies the eligible remuneration only.
 * art. 90^1(37): banks withhold a final 6 % of interest paid to residents (Law 214/2024, from 15.08.2024);
   art. 90^1(31): 6 % final on dividends (last changed by Law 257/2020; completed from 01.01.2026).
 Household mapping: each adult files alone (no joint filing in Title II); wages + self-employment (art. 15 a: individual
 entrepreneurs at 12 %) form the annual gross income; each child is a dependant of one parent (the statute names no
 rule for two claimants: the model gives the children to the higher earner); interest and dividends taxed by the final
 withholding. Rounding: whole lei, down.
-Reading taken (FINDINGS F2): the 360,000 lei test of art. 33(1) is applied to taxable income before the personal
-exemption (the definition in art. 12 pct. 4 would include the exemption itself, which is circular).
+The art. 33(1) test uses income after the paid wage premium, before personal and dependant exemptions.
+Keep the fractional premium in the calculation until converting the results to whole lei.
 -/
 
 namespace MdTax
@@ -38,15 +42,19 @@ def sched : Schedule := Schedule.ofList [(0, 1200)]
 def personalExemption : Int := 29700
 def personalLimit : Int := 360000
 def dependantExemption : Int := 9900
+def employeeHealthRate : Int := 900
+
+def employeeHealthTicks (adult : Adult) : Int := employeeHealthRate * pos adult.wages
 
 /-- art. 33(1): the exemption is lost once the annual taxable income reaches 360,000 lei. -/
 def pe (ti : Int) : Int := if ti < personalLimit then personalExemption else 0
 
 /-- Tax of one adult with `kids` dependants claimed. -/
-def tax1 (gross : Int) (kids : Int) : Int × Int :=
-  let base := pos gross
-  let ti := pos (base - pe base - dependantExemption * kids)
-  (sched.tax Rule.unitDown ti, ti)
+def tax1 (gross : Int) (kids : Int) (premiumTicks : Int := 0) : Int × Int :=
+  let baseTicks := pos (gross * BP - premiumTicks)
+  let exemptions := pe (ticksToUnits .down baseTicks) + dependantExemption * kids
+  let taxableTicks := pos (baseTicks - exemptions * BP)
+  (divR .down (sched.ticks taxableTicks) (BP * BP), ticksToUnits .down taxableTicks)
 
 /- The notch of art. 33(1): one more leu of income at 360,000 costs 12 % of the 29,700 exemption (3,564 lei) plus
    the leu's own tax and the rounding: 43,200 - 39,635 = 3,565 lei. -/
@@ -56,20 +64,25 @@ def tax1 (gross : Int) (kids : Int) : Int × Int :=
 
 def out (c : Canon) : Out :=
   let kids : Int := c.nChildren
-  let gross (a : Adult) : Int := a.wages + a.selfEmployment
+  let gross (adult : Adult) : Int := adult.wages + adult.selfEmployment
+  let assess (adult : Adult) (dependants : Int) :=
+    tax1 (gross adult) dependants (employeeHealthTicks adult)
   let res : List (Int × Int) :=
     match c.adults with
-    | [a] => [tax1 (gross a) kids]
-    | [a, b] => if gross a ≥ gross b then [tax1 (gross a) kids, tax1 (gross b) 0] else [tax1 (gross a) 0, tax1 (gross b) kids]
-    | l => l.map fun a => tax1 (gross a) 0
+    | [adult] => [assess adult kids]
+    | [first, second] =>
+      if gross first ≥ gross second then [assess first kids, assess second 0] else [assess first 0, assess second kids]
+    | adults => adults.map fun adult => assess adult 0
   let it := sumInts (res.map (·.1))
+  let employeeHealth := sumInts (c.adults.map fun adult => ticksToUnits .down (employeeHealthTicks adult))
   let intTax := divR .down (600 * pos c.interest) BP
   let divTax := divR .down (600 * pos c.dividends) BP
   Out.make c "MD" "MDL" it (surtaxes := [("interestFinalWithholding", intTax), ("dividendFinalWithholding", divTax)])
-    (employeeSocial := 0)
+    (employeeSocial := employeeHealth)
     (detail := [Out.d "taxableIncome" (sumInts (res.map (·.2))),
-      Out.dStr "note" "Codul fiscal art. 15 a) 12 %, art. 33(1) 29,700 lei below 360,000 lei, art. 35 9,900 lei per dependant (texts in force 01.01.2025); interest/dividends 6 % final (art. 90^1)"])
-    (unsupported := (if c.adults.any (fun a => a.wages > 0) then ["compulsory health-insurance premium and state social-insurance contribution of the employee (rates outside the Codul fiscal, not reached): employeeSocial = 0 and their art. 35^2 deduction is not applied"] else []) ++
+      Out.dStr "note" "Codul fiscal arts. 15(a), 33(1), 35, 35^2(1), 90^1; ordinary employee health premium: Laws 304/2024 and 321/2025, art. 4(1)"])
+    (unsupported := (if c.adults.any (fun adult => adult.wages > 0) then ["wages represent eligible ordinary payroll remuneration; special payroll regimes and excluded remuneration are not distinguished"] else []) ++
+      (if c.adults.any (fun adult => adult.selfEmployment > 0) then ["separate fixed-sum health premiums and state social-insurance contributions for self-employment are not computed"] else []) ++
       (if c.rentalIncome ≠ 0 then ["rent: 12 % withheld by a business tenant (art. 90^1(3)) or 7 % of the monthly contract value paid by the owner (art. 90^1(34)): tenant unknown"] else []) ++
       (if c.capitalGains ≠ 0 then ["capital gains (cap. 5, art. 37-42) not modelled"] else []) ++
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pensions: treatment not read"] else []))
