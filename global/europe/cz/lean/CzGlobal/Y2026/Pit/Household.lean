@@ -150,6 +150,21 @@ def seLinesOwn (a : Adult) : Int × Int :=
   if a.selfReceipts > 0 then (a.selfReceipts - flatExpenses a.selfReceipts a.expenseRate, a.selfReceipts)
   else (a.selfEmployment, pos a.selfEmployment)
 
+/-- Existing band conditions evaluated at explicit receipts, also used before a §13 allocation. -/
+def pausalBandAtReceipts (h : Household) (i : Nat) (a : Adult) (receipts : Int) : Nat :=
+  -- ZDP §§4(1)(g),7a(1)(b)(4),10(1)(e): only the nonexempt regular pension counts.
+  -- Both-year indexed sources and scope: owners/CZ/PENSION_LIMIT_LAW.md.
+  let pensionOther := if h.year == 2025 || h.year == 2026 then
+    pos (a.pension - (yearP h.year).pensionExempt) else 0
+  let other := shareOf h h.rentalIncome i + pensionOther
+  -- ZDP §§6(4)(a),7a(1)(b): only separately withheld employment is compatible.
+  -- Full-year DPP input; owned-year sources and conditions: owners/CZ/DPP_TAX_LAW.md.
+  let dppOrdinary := (h.year == 2025 || h.year == 2026) && a.dppMonthly ≥ dppLimitY h.year
+  if a.wages > 0 || dppOrdinary || other > 50000 then 0
+  else
+    let b := if a.pausalBand = 0 then pausalBandFor receipts a.expenseRate else a.pausalBand
+    if b ≥ 1 && b ≤ 3 && receipts ≤ pausalLimit b a.expenseRate then b else 0
+
 /-- § 13 odst. 3: a spolupracující manžel may receive at most 50 % of the income and expenses, and at most 540 000 Kč
 of profit (45 000 Kč a month). The share actually given (profit, receipts). -/
 def coopShare (h : Household) : Int × Int :=
@@ -159,7 +174,13 @@ def coopShare (h : Household) : Int × Int :=
     let pct := min h.coopPct 50
     let sp := min (p * pct / 100) 540000
     let sr := if p > 0 then r * sp / p else r * pct / 100
-    (sp, sr)
+    let recipient := h.adults.getD 1 default
+    -- ZDP §13(4)(e), both owned years: "na a od poplatníka, jehož daň je rovna paušální dani".
+    -- Test the provisional recipient receipts; a requested but ineligible regime stays ordinary.
+    -- Official versions and full-year scope: owners/CZ/COOP_LAW.md.
+    if (h.year == 2025 || h.year == 2026) && recipient.regime == .pausal &&
+        pausalBandAtReceipts h 1 recipient ((seLinesOwn recipient).2 + sr) > 0 then (0, 0)
+    else (sp, sr)
   else (0, 0)
 
 /-- § 7 dílčí základ and receipts of adult `i` after the § 13 split. -/
@@ -181,12 +202,7 @@ def ownIncome (h : Household) (i : Nat) : Int :=
 /-- Paušální režim eligibility (§ 2a odst. 1 písm. b)–c), § 7a odst. 1 písm. b)): no employment, receipts within a
 band, other (capital, rent) income at most 50 000 Kč besides withheld income. -/
 def pausalBand (h : Household) (i : Nat) (a : Adult) : Nat :=
-  let receipts := (seLinesH h i).2
-  let other := shareOf h h.rentalIncome i
-  if a.wages > 0 || other > 50000 then 0
-  else
-    let b := if a.pausalBand = 0 then pausalBandFor receipts a.expenseRate else a.pausalBand
-    if b ≥ 1 && b ≤ 3 && receipts ≤ pausalLimit b a.expenseRate then b else 0
+  pausalBandAtReceipts h i a (seLinesH h i).2
 
 /-- ZVZP § 7 odst. 1: the state pays the health premium for (among others) pensioners and a parent caring for a child
 under 7. Default: an adult with a pension or aged 65+, and the lower earner of a household with a child under 7;
@@ -225,7 +241,10 @@ def person (h : Household) (i : Nat) : PersonOut :=
   -- unless the poplatník includes it in the return (§ 36 odst. 6); above it, ordinary wages.
   let dppSmall := decide (a.dppMonthly > 0) && decide (a.dppMonthly < dppLimitY h.year)
   let dppYear := 12 * pos a.dppMonthly
-  let dppFinal := if dppSmall && !a.dppInReturn then withheld dppYear else 0
+  -- ZDP §§36(2)(m),(3),38d(1): each monthly payment is separately rounded down.
+  let dppFinal := if dppSmall && !a.dppInReturn then
+    (if h.year == 2025 || h.year == 2026 then 12 * withheld (pos a.dppMonthly)
+     else withheld dppYear) else 0
   let dppTaxed := if dppSmall then (if a.dppInReturn then dppYear else 0) else dppYear
   let wagesAll := a.wages + sroS + dppTaxed
   let wagesContrib := a.wages + sroS + (if dppSmall then 0 else dppYear)
@@ -266,8 +285,19 @@ def person (h : Household) (i : Nat) : PersonOut :=
   let eeBase := min (pos wagesContrib) p.socialCeiling
   let (pit, soc, hea) :=
     if band > 0 then
-      (pausalYearTax band, 12 * bpCeil (pausalSocialBase band) seSocialRate,
-        12 * bpCeil (pausalHealthYear band / 12) healthRate)
+      if h.year == 2025 || h.year == 2026 then
+        -- 589/1992 §§5b(3),7,14(3),(13): annual base, then premium rounded upward.
+        -- First band: "35 % průměrné mzdy", "zvýšeného o 15 %"; 90/2026 II(5).
+        -- 592/1992 §§3a(2),(5),2: "dvanáctinásobek 50 % průměrné mzdy".
+        -- Both-year sources, fixed bands and conditions: owners/CZ/PAUSAL_LAW.md.
+        let socMonthly := if band = 1 then bpCeil (bpCeil p.avgWage 3500) 11500
+          else pausalSocialBase band
+        let healthAnnual := if band = 1 then 6 * p.avgWage else pausalHealthYear band
+        (pausalYearTax band + dppFinal, bpCeil (12 * socMonthly) seSocialRate,
+          bpCeil healthAnnual healthRate)
+      else
+        (pausalYearTax band, 12 * bpCeil (pausalSocialBase band) seSocialRate,
+          12 * bpCeil (pausalHealthYear band / 12) healthRate)
     else
       let seSoc := if seProfit ≠ 0 || seRec > 0 then seSocialY h.year seProfit side eeBase else 0
       -- ZPVZP § 3a odst. 3 písm. c), 2025/2026: "za kterou je plátcem pojistného stát",
@@ -339,7 +369,7 @@ def compute (h : Household) : Result :=
   let notes :=
     (if h.adults.any (fun a => a.regime = .pausal) && ps.any (fun p => p.regime = .pausal && p.pausalBand = 0)
       then ["czRegime pausal requested but not eligible (§ 2a): taxed in the standard regime"] else [])
-    ++ (if y ≠ 2025 then [if y = 2026 then "tax year 2026: ZDP, ZPSZ and ZSSP of 2026 (Params.yearP); the minimum wage, DPP limit, OSVČ minimum bases, rozhodná částka and maximum base of 2026 (Params monitor block); the paušální režim and the životní minimum amounts are the 2025 values" else s!"tax year {y}: ZDP, ZPSZ, ZSSP and the životní minimum of {y} (Params.yearP, zmP); OSVČ minimum bases, the paušální režim and the DPP limit are the 2025 values"] else [])
+    ++ (if y ≠ 2025 then [if y = 2026 then "tax year 2026: ZDP, ZPSZ and ZSSP of 2026 (Params.yearP); the minimum wage, DPP limit, OSVČ minimum bases, rozhodná částka and maximum base of 2026 (Params monitor block); the paušální režim uses the annual 2026 bases; the životní minimum amounts are the 2025 values" else s!"tax year {y}: ZDP, ZPSZ, ZSSP and the životní minimum of {y} (Params.yearP, zmP); OSVČ minimum bases, the paušální režim and the DPP limit are the 2025 values"] else [])
     ++ ["ZSSP 117/1995 přídavek na dítě applied for czPridavekMonths months (default 12, the OECD convention); from 2025-10-01 the zákon č. 152/2025 Sb. reform moved it toward the dávka státní sociální pomoci"]
   { persons := ps, incomeTax := pit + wht, employeeSocial := soc, benefits := ben, withheld := wht,
     pridavekEligible := eligible, familyNetMonthly := netM, zmFamily := zm, notes := notes }

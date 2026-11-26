@@ -101,7 +101,7 @@ def seHealth (profit : Int) (side : Bool) : Int :=
 
 -- monitor:begin (y2026 monitor M1)
 /-- Y2026 (monitor M1): the OSVČ contributions with the tax year's minimum bases, rozhodná částka and ceiling
-(`Params` monitor block; for every year but 2026 they are the 1.x constants, so `seSocialY y = seSocial` there). -/
+(`Params` monitor block), with upward assessment-base rounding on the owned 2025 and 2026 years. -/
 def seSocialY (y : Int) (profit : Int) (side : Bool) (eeBase : Int) : Int :=
   -- 589/1992 §5d: "zaokrouhlují na celé koruny směrem nahoru", 2025 and 2026.
   -- Separate base and premium rounding; owners/CZ/SE_SOCIAL_ROUNDING_LAW.md.
