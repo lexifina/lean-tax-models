@@ -44,9 +44,23 @@ def rates : List Int :=
     810 /- XXXI класс профессионального риска: 8,1 (%); 179-ФЗ ст.1 -/,
     850 /- XXXII класс профессионального риска: 8,5 (%); 179-ФЗ ст.1 -/]
 
+def classRecord (g : CanonGlobal) : Lean.Json :=
+  let nested := g.raw.getObjValD (if g.entity == .company then "company" else "household")
+  if intField g.raw "ruInjuryRiskClass" 0 != 0 then g.raw
+  else if intField nested "ruInjuryRiskClass" 0 != 0 then nested else g.raw
+
+def mentioned (g : CanonGlobal) : Bool :=
+  let nested := g.raw.getObjValD (if g.entity == .company then "company" else "household")
+  (g.raw.getObjVal? "ruInjuryRiskClass").toOption.isSome ||
+  ((nested.getObjVal? "ruInjuryRiskClass").toOption.isSome &&
+    nested.getObjValD "ruInjuryRiskClass" != Lean.toJson (0 : Int))
+
 def rate (g : CanonGlobal) : Option Int :=
-  let cls := intField g.raw "ruInjuryRiskClass" 0
-  if 1 ≤ cls && cls ≤ 32 then rates[(cls - 1).toNat]? else none
+  let root := intField g.raw "ruInjuryRiskClass" 0
+  let nested := intField (g.raw.getObjValD (if g.entity == .company then "company" else "household")) "ruInjuryRiskClass" 0
+  let cls := intField (classRecord g) "ruInjuryRiskClass" 0
+  if root != 0 && nested != 0 && root != nested then none
+  else if 1 ≤ cls && cls ≤ 32 then rates[(cls - 1).toNat]? else none
 
 def inYear (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
 
@@ -76,9 +90,9 @@ def model (m : GlobalModel) : GlobalModel :=
     families := m.families ++ [family]
     unsupported := fun args g =>
       let notes := m.unsupported args g
-      if (g.raw.getObjVal? "ruInjuryRiskClass").toOption.isNone then notes else
+      if !mentioned g then notes else
       if !inYear g || (rate g).isNone then
-        notes ++ ["2200 injury contribution: a supported year and established ruInjuryRiskClass in 1..32 are required (incomplete)"]
+        notes ++ ["2200 injury contribution: a supported year and consistent established ruInjuryRiskClass in 1..32 are required (incomplete)"]
       else
         (notes.map (fun (s : String) => s.replace "and the accident insurance contribution (125-ФЗ) not modelled" "not modelled")) ++
         ["2200 injury contribution: wages/payroll treated as ordinary employment remuneration under 125-ФЗ art.20.1; art.20.2 excluded payments, disability/entity relief, insurer discounts/surcharges and automated simplified-regime fixed assessment are not modelled"] }
