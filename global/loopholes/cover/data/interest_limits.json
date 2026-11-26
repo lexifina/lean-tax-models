@@ -1268,14 +1268,14 @@
     "ratioX100": 200,
     "statute": "Executive Regulations of the Income Tax Law (MD 30/2012) art. 57 ff. (loans from related parties above twice the shareholders' equity: interest not deductible)",
     "read": "verdict 'partly' of the statute verifier (اللائحة التنفيذية لقانون ضريبة الدخل (المرسوم الوزاري 30/2012) المواد 37–43؛ المرسوم الوزاري 14/2019 نافذ من 2018-01-01 (Executive Regulations of the Income Tax Law, Ministerial Decision 30/2012, Arts.37–43; amended by MD 14/2019 effective 2018-01-01); https://taxoman.gov.om/documents/english-consolidated-income-tax-law-and-executive-regulations.pdf; read 2026-11-28). Source: official Oman Tax Authority (Taxoman) consolidated English PDF of Income Tax Law and Executive Regulations, accessed by OM:resume-official37-43 (verdict=partly). Table original row: mechanism=debtEquity/ratioX100=200/relatedOnly=true. mechanism=debtEquity and 200 (2:1 ratio) are confirmed right. relatedOnly=true is WRONG: Arts.40–41 apply to total interest-bearing debt, not related-party debt only; Art.43 restores unrelated-party interest within the ratio. No monetary threshold, no carry-forward confirmed. The table's statute citation is wrong (Art.57 ff. should be Arts.37–43).",
-    "relatedOnly": false,
+    "relatedOnly": true,
     "readBefore": "not re-read against the official text",
     "verify": "partly",
     "eng8vBefore": {
-     "relatedOnly": true,
      "statute_citation_note": null
     },
-    "statute_citation_note": "Arts.37–43 of Ministerial Decision 30/2012, not Art.57 ff."
+    "statute_citation_note": "Arts.37–43 of Ministerial Decision 30/2012, not Art.57 ff.",
+    "eng8": "2026-11-26: the verifiers disagree (reread.jsonl: relatedOnly false; OM:resume-official37-43: true). MD 30/2012 arts. 40-43 as glossed: the 2:1 ratio counts ALL interest-bearing debt, but interest to unrelated lenders within the ratio is restored, so only related-party interest is denied. Neither value expresses that"
    }
   ],
   "QA": [
