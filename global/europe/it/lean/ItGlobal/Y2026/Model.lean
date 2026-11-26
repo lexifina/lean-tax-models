@@ -73,8 +73,15 @@ def hh (w : Int) : Lean.Json := (Lean.Json.parse s!"\{\"id\":\"x\",\"adults\":[\
 #guard jsonIncomeTax (pitLine26 [] (hh 40000)) == 8766
 #guard jsonIncomeTax (ItGlobal.pitLine [] (hh 40000)) == 8930
 #guard jsonIncomeTax (pitLine26 [] (hh 60000)) == 17591
-#guard jsonIncomeTax (pitLine26 [] (hh 130000)) == 47565
-#guard jsonIncomeTax (ItGlobal.pitLine [] (hh 130000)) == 48085
+-- CIGS 0.30% is uncapped: D.Lgs.148/2015 art.23(1)-(1-bis),
+-- "0,30 per cento a carico del lavoratore"; INPS26/2025 and6/2026 §6,
+-- "La quota di retribuzione eccedente il predetto massimale e le relative
+-- contribuzioni minori ... <EccedenzaMassimale>". At EUR130000 the employee
+-- sums are EUR12125.37 (2025), EUR12289.62 (2026); unchanged IRPEF/Lazio/Roma
+-- calculations give the integer income-tax totals below. Official source hashes
+-- and URLs: owners/IT/inputs/employee_cigs_default.json (both years).
+#guard jsonIncomeTax (pitLine26 [] (hh 130000)) == 47554
+#guard jsonIncomeTax (ItGlobal.pitLine [] (hh 130000)) == 48072
 
 end ItGlobal.Y2026
 

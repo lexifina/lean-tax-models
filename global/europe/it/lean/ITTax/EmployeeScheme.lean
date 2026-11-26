@@ -1,6 +1,6 @@
 import TaxKernel
 
-/-! Declared employee CIGS coverage, 2025 and 2026.
+/-! Ordinary employee CIGS coverage and base, 2025 and 2026.
 D.Lgs. 148/2015 art. 23(1)-(1-bis), effective 1 January 2022:
 "0,30 per cento a carico del lavoratore" (30 basis points).
 Art. 20(3-bis)-(3-ter), effective 1 January 2025:
@@ -32,16 +32,19 @@ def cigsCovered (y : Nat) (j : Json) : Option Bool :=
 
 /-- Replace only the CIGS component of the existing capped schedule, in cents. -/
 def adjustCigs (y : Nat) (j : Json) (wages ceiling gross : Int) : Int :=
-  match cigsCovered y j with
-  | none => gross
-  | some covered =>
-    let capped := divR .halfUp (min (pos wages) ceiling * 30) BP
-    let declared := if covered then divR .halfUp (pos wages * 30) BP else 0
-    gross - capped + declared
+  if y != 2025 && y != 2026 then gross else
+  -- The existing ordinary employee profile is CIGS-covered; final scope facts
+  -- override coverage. The pension ceiling never limits this minor contribution.
+  let covered := (cigsCovered y j).getD true
+  let capped := divR .halfUp (min (pos wages) ceiling * 30) BP
+  let ordinary := if covered then divR .halfUp (pos wages * 30) BP else 0
+  gross - capped + ordinary
 
 def notes (y : Nat) (j : Json) : List String :=
   if (cigsCovered y j).isSome then
     ["Employee CIGS: declared final scope applies uniformly to the represented workers throughout the year; prior-six-month mean in thousandths. The 0.30% employee share is uncapped when covered. Existing IVS profile and annual rounding remain. Alternative solidarity-fund charges, sector-specific IVS, monthly scope transitions and contribution exemptions are not inferred."]
+  else if (y == 2025 || y == 2026) && (arrField j "adults").any (fun a => intField a "wages" > 0) then
+    ["Employee INPS default profile: CIGS-covered ordinary worker with capped IVS (first insured after 1995 or contributory pension option). CIGS is uncapped. Declared final scheme facts override CIGS coverage; other sector-specific IVS, fund charges and monthly status changes are not modelled."]
   else []
 
 end ITTax.EmployeeScheme

@@ -6,7 +6,9 @@ import ITTax.Params
 **INPS** (ordinary employee): 9,49 % of pay up to the massimale, plus 1 % on the part above the first pensionable
 band (`Params`). Simplifications: the band is applied to the annual total (INPS applies it month by month, 1/12 of
 the band, with a year-end equalisation, so the annual result is the same for steady pay); the massimale applies to
-workers first insured after 1995 only.
+workers first insured after 1995 only. In 2025/2026 the household calculation
+uses `ITTax.EmployeeScheme.adjustCigs` to keep employee CIGS outside the pension
+ceiling; this base schedule remains the starting point for its IVS calculation.
 
 **AUU** (D.Lgs. 230/2021 art. 4): a monthly amount per child set by the family's ISEE. ISEE = ISR / scala
 (DPCM 159/2013 art. 2, art. 4, Allegato 1). The contract household has no assets, so the patrimonial part (ISP) is
