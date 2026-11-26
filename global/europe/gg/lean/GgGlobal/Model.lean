@@ -60,8 +60,28 @@ def citF (y : Nat) : Family :=
 
 def base : GlobalModel := GlobalModel.ofCountry country
 
+/-- Route person-specific investment income to the adult identified by the income record. The MF layer adds
+these records to household aggregates; subtract them here so its later fold preserves only the original aggregates.
+Income Tax (Guernsey) Law 1975 s. 42A, inserted by the Income Tax (Independent Taxation) (Guernsey) (Amendment)
+Ordinance 2020 s. 5, commenced 1 January 2023; grandfathered cap and allowance transfers remain unmodelled. -/
+def routeRecordOwners (g : CanonGlobal) : Canon :=
+  let c := base.route g
+  if g.entity == .company || c.adults.length != 2 then c else
+  let rs := g.incomes.filter fun x =>
+    (x.kind == .interest || x.kind == .dividend || x.kind == .rent) && decide (x.person < 2)
+  let sum (k : IncomeKind) := isum ((rs.filter (·.kind == k)).map (·.amount))
+  let c := { c with interest := c.interest - sum .interest, dividends := c.dividends - sum .dividend,
+                     rentalIncome := c.rentalIncome - sum .rent }
+  rs.foldl (fun c r =>
+    { c with adults := c.adults.zipIdx.map (fun (a, i) => if i == r.person then { a with wages := a.wages + r.amount } else a),
+             raw := let as := arrField c.raw "adults"
+                    if r.person < as.size then c.raw.setObjVal! "adults"
+                      (Json.arr (as.modify r.person fun a => a.setObjVal! "wages" (toJson (intField a "wages" + r.amount))))
+                    else c.raw }) c
+
 def model : GlobalModel :=
   { base with
+    route := routeRecordOwners,
     families := [citF 2025],
     notes := ["Guernsey: no capital gains tax; company rate 0 % unless the company's flags or propertyIncome bring it in the 10 % or 20 % bands"],
     unsupported := fun _ g => if g.entity == .company && (g.company.flags.isEmpty) then [] else [] }
