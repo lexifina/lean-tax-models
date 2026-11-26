@@ -6,6 +6,7 @@ import DeGlobal.Cover
 import DeGlobal.HouseholdConcepts
 import DeGlobal.CxeConcepts
 import DeGlobal.MF
+import DeGlobal.MinijobLevies
 import DeGlobal.IncomeCharacterConcepts
 import DeGlobal.AssetTreatmentConcepts
 -- statutory corrections (cover/MF6): DeGlobal.MF.dated wraps DeGlobal.Cover.dated; concept layers build on it (MF3 order)
@@ -23,4 +24,4 @@ def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
 
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain (fun a => do legacyMain a; pure 0) (DeGlobal.EstateComponents.dated (DeGlobal.AssetTreatmentConcepts.dated (DeGlobal.IncomeCharacterConcepts.dated (datedBusinessDisposalCoverage (DeGlobal.HouseholdConcepts.dated (DeGlobal.CxxConcepts.wrap (DeGlobal.CxeConcepts.wrapD DeGlobal.MF.dated))))))) args
+  TaxKernel.Global.datedMain (fun a => do legacyMain a; pure 0) (DeGlobal.EstateComponents.dated (DeGlobal.AssetTreatmentConcepts.dated (DeGlobal.IncomeCharacterConcepts.dated (DeGlobal.MinijobLevies.dated (datedBusinessDisposalCoverage (DeGlobal.HouseholdConcepts.dated (DeGlobal.CxxConcepts.wrap (DeGlobal.CxeConcepts.wrapD DeGlobal.MF.dated)))))))) args
