@@ -71,18 +71,19 @@ def giftEnabled (g : CanonGlobal) : Bool :=
       0 <= t.statutoryValue && t.businessValue == 0 &&
       [Relation.spouse, .child, .grandchild, .parent, .sibling, .nieceNephew, .unrelated].contains t.relation &&
       boolField (js.getD i Json.null) "registered" &&
-      [some AssetKind.cash, some .home, some .realEstate, some .land].contains ((TransferX.ofJson (js.getD i Json.null)).assetKind))
+      (strField (js.getD i Json.null) "assetKind" == "cash" ||
+        [some AssetKind.home, some .realEstate, some .land].contains ((TransferX.ofJson (js.getD i Json.null)).assetKind)))
 
 def giftSchedule (g : CanonGlobal) (t : Transfer) : Schedule :=
   let lineal := [Relation.spouse, .child, .grandchild, .parent].contains t.relation
   let j := (arrField g.raw "transfers").getD 0 Json.null
-  if (TransferX.ofJson j).assetKind == some .cash then Schedule.flat (if lineal then 300 else 700)
+  if strField j "assetKind" == "cash" then Schedule.flat (if lineal then 300 else 700)
   else if lineal then Schedule.ofList [(0,300),(150000,900),(250000,1800),(450000,2700)]
   else Schedule.ofList [(0,1000),(150000,2000),(250000,3000),(450000,4000)]
 
 def giftCharges (g : CanonGlobal) : List Charge :=
   g.transfers.map fun t => charge .estate "Schenkbelasting (Vlaanderen)" t.statutoryValue id
-    (fun v => (giftSchedule g t).apply .down v) (event := "gift 1") (level := .state)
+    (fun v => divR .down ((giftSchedule g t).ticks v) BP) (event := "gift 1") (level := .state)
     (statute := "VCF2.8.1.0.1/2.8.3.0.1/2.8.3.0.3/2.8.4.1.1;2025July1registeredcash3/7percent/immovableprogressive; https://codex.vlaanderen.be/PrintDocument.ashx?id=1023499&datum=2025-07-01")
 
 def propertyEnabled (g : CanonGlobal) : Bool :=

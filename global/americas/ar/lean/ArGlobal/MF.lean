@@ -86,7 +86,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   if g.companyOnly then [] else
   let h := g.household
   (if true then (let x := h.dividends + isum ((g.incomes.filter (·.kind == .dividend)).map (·.amount)); if 0 < x then [charge .pit "Impuesto cedular sobre dividendos (7 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 700 y) (event := "household dividends") (statute := "LIG art. 97 (7 %)")] else []) else [])
-  ++ (if true then ((let x := h.interest; if 0 < x && otherPayer g "interest" then [charge .pit "Impuesto cedular sobre intereses (5 %)" x id (fun y => pct 500 y) (event := "household interest") (statute := "LIG art. 95 a) (5 %, pesos without adjustment); deposits in Argentine financial institutions exempt (art. 26 h)")] else [])) else [])
+  ++ (if true then ((let x := h.interest; if 0 < x && otherPayer g "interest" then (let t := stackedFrom m args g "wages" [] (split g x); if 0 < t then [flatCharge .pit "Impuesto a las ganancias sobre intereses (escala art. 94)" t (event := "household interest") (statute := "LIG art. 48 a), art. 94 (scale; second-category income stacked on the income already there); arts. 95 and 96 (impuesto cedular) repealed from fiscal period 2020 by Ley 27.541 art. 32; deposits in Argentine financial institutions exempt (art. 26 h)")] else []) else [])) else [])
   ++ (if (m.year == "2025") then (let c := m.route g;
   let n := c.adults.length;
   if c.adults.all (fun a => a.pension ≤ 0) then [] else
