@@ -32,7 +32,8 @@ def companyEmployment (g : CanonGlobal) : List Charge :=
     (statute := "LabourInsuranceCollectionAct12; MHLW FY2025 LL070207保01 and FY2026 LL080312保01: Jan-Mar2026 employer9/10/11 and Apr-Dec2026 employer8.5/9.5/10.5 per1000 by statutory business category; regular insured payroll evenly paid")]
 
 def charges (g : CanonGlobal) : List Charge :=
-  if g.entity == .company then companyEmployment g else
+  -- (2026-11-26, audit CODE3 row 22): the company pension of an ordinary insured workforce also on the 2026 key
+  if g.entity == .company then companyEmployment g ++ JpGlobal.Social.companyPension2025 g else
   let adults := g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0
   (adults.map fun (a,k) =>
     charge .sscEmployer "厚生年金保険料 (employer, 9.15 %)" a.wages

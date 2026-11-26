@@ -73,7 +73,8 @@ The explicit fact supplies ordinary insured status for all employees under70,
 without EmployeesPensionFund membership or bonuses. Regular pay is constant for
 twelve months. Equal annual wages use q/q+1 to preserve the supplied payroll. -/
 def companyPensionEnabled2025 (g : CanonGlobal) : Bool :=
-  g.year == 2025 && g.entity == .company && g.company.employees > 0 &&
+  -- (2026-11-26): also the 2026 key (audit CODE3 row 22); grades carried forward, flagged in the statute text
+  (g.year == 2025 || g.year == 2026) && g.entity == .company && g.company.employees > 0 &&
     g.company.payroll > 0 &&
     (g.raw.getObjValAs? Bool "jpCompanyPensionInsured").toOption.getD false
 
@@ -87,7 +88,7 @@ def companyPension2025 (g : CanonGlobal) : List Charge :=
   [charge .sscEmployer "厚生年金保険料 (company ordinary insured workforce)"
     g.company.payroll (fun _ => base) (fun b => divR .down (915 * b) BP)
     (event := "payroll") (level := .social) (bearer := .employer)
-    (statute := "厚生年金保険法 arts.20-22,81,82;令和2年政令246号 art.1; ordinary insured company workforce,32 remuneration grades,12constantmonths,no bonuses;employer half of18.3percent")]
+    (statute := "厚生年金保険法 arts.20-22,81,82;令和2年政令246号 art.1; ordinary insured company workforce,32 remuneration grades,12constantmonths,no bonuses;employer half of18.3percent" ++ (if g.year == 2026 then "; 2026 key: same rate (art.81) and the 32 grades 88000..650000 of the Japan Pension Service FY2026 table cited by Y2026.RetainedSocial (not re-read)" else ""))]
 
 def legacyFam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
