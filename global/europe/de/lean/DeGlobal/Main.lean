@@ -1,3 +1,6 @@
+import DeGlobal.CapitalElection
+import DeGlobal.IncomeRecords
+import DeGlobal.StandaloneEstate
 import DeGlobal.Model
 import DeGlobal.EstateComponents
 import DeGlobal.CxxConcepts
@@ -25,4 +28,4 @@ def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
 
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain (fun a => do legacyMain a; pure 0) (DeGlobal.EstateComponents.dated (DeGlobal.TradeLosses.dated (DeGlobal.AssetTreatmentConcepts.dated (DeGlobal.IncomeCharacterConcepts.dated (DeGlobal.MinijobLevies.dated (datedBusinessDisposalCoverage (DeGlobal.HouseholdConcepts.dated (DeGlobal.CxxConcepts.wrap (DeGlobal.CxeConcepts.wrapD DeGlobal.MF.dated))))))))) args
+  DeGlobal.StandaloneEstate.main (fun a => do legacyMain a; pure 0) (DeGlobal.CapitalElection.dated (DeGlobal.IncomeRecords.dated (DeGlobal.EstateComponents.dated (DeGlobal.TradeLosses.dated (DeGlobal.AssetTreatmentConcepts.dated (DeGlobal.IncomeCharacterConcepts.dated (DeGlobal.MinijobLevies.dated (datedBusinessDisposalCoverage (DeGlobal.HouseholdConcepts.dated (DeGlobal.CxxConcepts.wrap (DeGlobal.CxeConcepts.wrapD DeGlobal.MF.dated))))))))))) args
