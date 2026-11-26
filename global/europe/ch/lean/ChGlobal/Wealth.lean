@@ -224,8 +224,14 @@ def beEstateCharges25 (g : CanonGlobal) : List Charge :=
 /- Graubünden StG BR 720.000 Art.4,106,106a,107b,114, 2025 version.
 Art.107b exempts spouse, descendants and parents. Art.114(3) sets 5% for
 the parent stem (including siblings' descendants), 15% for other recipients.
-Art.114(1)(c) says CHF7000 before Art.4 indexation; ESTV/SSK tax-information
-digest, law status 1 January 2025, section 6.2 reports CHF7500 for GR.
+Official indexed StG, Stand1January2025, Art114(1)(c):
+"von jeder anderen Zuwendung: Fr. 7700.–." The existing CHF7500 computation
+does not match that publication; its correction needs recipient/partial-
+liability facts and the applicable 2026 indexed publication, still unread.
+Primary PDF SHA256476d812a6642822c22f13e104ba41575565ce985765911a8925dbcabc223070b:
+https://www.gr.ch/DE/institutionen/verwaltung/dfg/stv/dokumentation/gesetzgebung/Documents/Steuergesetz_d_2025.pdf
+The 2025 diagnostic and existing 2026 warning expose this source gap;
+no ordinary amount, conditional exemption or annual index is inferred.
 The route is one explicitly stated 2025 GR transfer without earlier gifts
 or business/home relief facts; municipal tax is outside the TaxCanton charge.
 https://www.gr-lex.gr.ch/api/de/texts_of_law/720.000/versions/3555
@@ -252,7 +258,7 @@ def grEstateCharges25 (g : CanonGlobal) : List Charge :=
     charge .estate (if t.kind == .gift then "Schenkungssteuer Graubünden" else "Erbschaftssteuer Graubünden") t.statutoryValue
       (fun _ => pos (t.statutoryValue - 7500)) (fun _ => grEstate25 t)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
-      (statute := "GR StG BR 720.000 Art.4,106,106a,107b,114; ESTV/SSK 2025 indexed allowance")
+      (statute := "GR StG BR720.000 arts.4,106,106a,107b,114; indexed allowance unresolved, see source diagnostic")
 
 /- Appenzell Innerrhoden StG 640.000 Arts 95-101, official text status
 1 January 2024 and ESTV/SSK 2025 tax-information digest. Art.97 exempts
@@ -1009,6 +1015,8 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   wealthUncomputedNotes g (wealthCharges g) ++
   eschgUncomputedNotes g ++
+  (if g.year == 2025 && statedGrEstate25 g then
+    ["4300 Graubünden: the ordinary allowance in the current calculation is CHF7500, but official indexed2025 StG art.114(1)(c) states CHF7700. Recipient eligibility, partial liability and statutory valuation need assessment facts; the indexed amount discrepancy is unresolved."] else []) ++
   ChGlobal.RegionalWealth.bsAssessedNotes g ++
   -- (2026-11-26): audit CODE3 rows 3 to 5: the cantonal rules of 2025 also on the 2026 key, flagged here
   (if g.year == 2026 && !(statedBeEstate25 g || statedTgEstate g || statedShEstate g || statedFrEstate g || statedBlEstate g || statedTiEstate g || statedGlEstate g || statedVdSmallEstate g) && ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[]).any (fun j => (j.getObjValAs? String "taxCanton").toOption.isSome) then ["4300 cantonal inheritance and gift tax (taxCanton): the 2025 cantonal rules are CARRIED FORWARD to the 2026 key; the 2026 texts and indexed allowances were not re-read"] else [])
