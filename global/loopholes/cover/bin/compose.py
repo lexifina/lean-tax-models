@@ -263,6 +263,33 @@ def data():
                                 r.pop(k, None)
                             else:
                                 r[k] = v
+    for sw9, tabs9 in (("eng9p", [d["epc"].get("generalLimits") or {}]), ("eng9t", [d["twht"].get("rows") or {}]),
+                       ("eng9o", [d["ilr"].get("rules") or {}])):      #: rows added or changed
+        if not off(sw9):
+            continue
+        for tab in tabs9:
+            for cc9, rs in list(tab.items()):
+                if isinstance(rs, dict):
+                    if rs.get("addedBy") == sw9:
+                        tab.pop(cc9)
+                        continue
+                    rl9 = [rs]
+                elif isinstance(rs, list):
+                    n9 = len(rs)
+                    rs[:] = [r for r in rs if not (isinstance(r, dict) and r.get("addedBy") == sw9)]
+                    if n9 and not rs:
+                        tab.pop(cc9)
+                        continue
+                    rl9 = rs
+                else:
+                    rl9 = []
+                for r in rl9:
+                    if isinstance(r, dict) and isinstance(r.get(sw9 + "Before"), dict):
+                        for k, v in r[sw9 + "Before"].items():
+                            if v is None:
+                                r.pop(k, None)
+                            else:
+                                r[k] = v
     for r in _jsonl(f"{DATA}/requests.jsonl"):
         cc, kind, t = cc_norm(r.get("cc") or r.get("country")), r.get("kind"), r.get("treatment")
         if cc and kind and t in ("opaque", "transparent", "exempt", "model", "pe"):
@@ -2170,6 +2197,29 @@ def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
                 put(n, "foreignTaxCreditLimit", cap, st, ev)
                 put(n, "foreignTaxCreditAllowed", min(tot, cap), st, ev)
         elif r.get("mode") == "testedIncome":
+            ig = r.get("incomeGroups") if not off("eng9k") else None      #: s. 960 (a), 26 CFR 1.960-2 (b)
+            if isinstance(ig, dict) and d.get("incomeGroups"):
+                tot_dp = 0.0
+                for g_ in d["incomeGroups"]:
+                    ni_, in_, tx_ = num(g_, "netIncome"), num(g_, "inclusion"), num(g_, "taxes")
+                    fr_ = min(1.0, in_ / ni_) if (ni_ > 0 and in_ > 0) else 0.0
+                    nm_ = str(g_.get("name", ""))
+                    put(n, f"cfcSubpartFInclusionFractionBp {nm_}".strip(), round(fr_ * 10000), ig.get("statute", st), ev)
+                    put(n, f"cfcSubpartFDeemedPaidTax {nm_}".strip(), tx_ * fr_, ig.get("statute", st), ev)
+                    tot_dp += tx_ * fr_
+                    _eng9_rec(n, alias, d, "subpartF", in_, tx_ * fr_, st, name=nm_ or d.get("name"))
+                put(n, "cfcSubpartFDeemedPaidTaxTotal", tot_dp, ig.get("statute", st), ev)
+            pt_ = d.get("previouslyTaxedDistribution")
+            if isinstance(pt_, dict) and not off("eng9d") and r.get("ptepDisallowBp") is not None and \
+                    str(date) >= str(r.get("ptepFrom", "")):
+                tx_ = num(pt_, "foreignTaxes")
+                dis_ = tx_ * int(r["ptepDisallowBp"]) / 10000
+                put(n, "ptepForeignTaxDisallowed", dis_, r.get("ptepStatute", st), ev)
+                put(n, "ptepForeignTaxCreditable", tx_ - dis_, r.get("ptepStatute", st), ev)
+            if not any(k_ in d for k_ in ("testedIncome", "testedTaxes", "holderInclusion",
+                                          "holderAggregateTestedIncome")) and \
+                    (d.get("incomeGroups") or isinstance(pt_, dict)) and not off("eng9k"):
+                continue
             agg, incl = num(d, "holderAggregateTestedIncome"), num(d, "holderInclusion")
             pct = min(1.0, incl / agg) if agg > 0 else 0.0
             tx = num(d, "testedTaxes") * share
@@ -2308,6 +2358,37 @@ def _eng8_detail(D, sc, nodes, alias, notes, Y, date):
                 left_ -= part
                 put(n, f"postponedGainAccruing {i_ + 1}", part, st, ev)
             put(n, "postponedGainRemaining", left_, st, ev)
+        elif what == "participationExclusion" and not off("eng9k"):
+            #: the interest held directly by the person and its group companies immediately before the disposal,
+            # the part of it held for the minimum period, the buyer (not a resident, not a CFC, not connected) and
+            # the consideration against market value; a company ceasing to be a CFC through such a disposal
+            hs = d.get("holdings") if isinstance(d.get("holdings"), list) else \
+                [{"interestBp": d.get("interestBp", 0), "heldMonths": d.get("heldMonths", 0)}]
+            mn_bp, mn_m = int(rr.get("minInterestBp", 0)), int(rr.get("minMonths", 0))
+            tot_bp = sum(num(h_, "interestBp") for h_ in hs)
+            long_bp = sum(num(h_, "interestBp") for h_ in hs if num(h_, "heldMonths") >= mn_m)
+            by_ = d.get("buyer") if isinstance(d.get("buyer"), dict) else {}
+            buyer_ok = by_.get("resident") is False and not by_.get("cfc") and not by_.get("connected")
+            cons = d.get("consideration")
+            cons_t = sum(float(x_) for x_ in cons) if isinstance(cons, list) else num(d, "consideration")
+            price_ok = not ("marketValue" in d and cons is not None and cons_t < num(d, "marketValue"))
+            if "marketValue" not in d or cons is None:
+                notes.append(f"detail baseCost {j}: consideration against market value not given: taken as met")
+            ok_ = tot_bp >= mn_bp and long_bp >= mn_bp and buyer_ok and price_ok and not d.get("headquarterCompany")
+            put(n, "participationInterestPercent", tot_bp / 100, st, ev)
+            put(n, "participationMinInterestMet", 1 if tot_bp >= mn_bp else 0, st, ev)
+            put(n, "participationExclusionApplies", 1 if ok_ else 0, st, ev)
+            if cons is not None:
+                put(n, "considerationTotal", cons_t, st, ev)
+            res_ = [float(x_) for x_ in d.get("results") or []]
+            gain_, loss_ = sum(x_ for x_ in res_ if x_ > 0), -sum(x_ for x_ in res_ if x_ < 0)
+            if res_:
+                put(n, "capitalGainDisregarded", gain_ if ok_ else 0, st, ev)
+                put(n, "capitalLossDisregarded", loss_ if ok_ else 0, st, ev)
+                put(n, "capitalGainAfterRule", 0 if ok_ else gain_, st, ev)
+                put(n, "capitalLossAfterRule", 0 if ok_ else loss_, st, ev)
+            if "ceasesCfc" in d and rr.get("exitWaiver"):
+                put(n, "cfcExitChargeWaived", 1 if (ok_ and d.get("ceasesCfc")) else 0, rr["exitWaiver"], ev)
     # ---- foreign levies and the categories of the US credit
     kr = None if off("eng8k") else X.get("creditCategory")
     for j, d in enumerate(det.get("foreignLevy") or [] if kr else []):
@@ -3287,6 +3368,8 @@ def _interest_limit_pre_eng5(D, cc, Y, co):
             else:
                 continue                    # the lenders are not known to be related: the rule is not applied
             d = rdebt if rdebt is not None else debt
+            if r.get("ratioOnAllDebt") and not off("eng9o"):
+                d = debt        #: the ratio counts all interest-bearing debt; only related-party interest is denied
         if r.get("needsRelatedParty") and not (int(co.get("relatedPartyInterest") or 0) > 0 or
                                                int(co.get("relatedPartyDebt") or 0) > 0 or
                                                co.get("relatedPartyTransactions")):
@@ -4021,6 +4104,7 @@ class Plan:
         self.source_gains()
         self.cfc(res)
         self._eng9_join()
+        self._eng9_ptep()
         self.digital()
         self.credits()
 
@@ -4219,6 +4303,29 @@ class Plan:
                                   "whtWhy": f"tax of {s.id} on the income attributed ({r['statute'][:90]})"})
                 s.notes.append(f"controlled foreign company of {O.id}: {inc} attributed (ETR {etr / 100:.1f} %)")
 
+    def _eng9_ptep(self):
+        """(switch eng9d): IRC s. 960 (d) (4) (P.L. 119-21 s. 70312 (b)): no credit for 10 % of the foreign income
+        taxes on an amount excluded under s. 959 (a) by reason of a s. 951A inclusion. A flow to a US company with
+        `previouslyTaxedTestedIncome: true`: the tax withheld on it that the credit route would credit is cut."""
+        if off("eng9d"):
+            return
+        r9 = xrule(self.D, "cfcDetail", "US", self.date) or {}
+        if r9.get("ptepDisallowBp") is None or str(self.date) < str(r9.get("ptepFrom", "")):
+            return
+        fl = self.sc.get("flows") or []
+        for O in self.nodes.values():
+            if O.cc != "US" or O.kind == "household":
+                continue
+            for fr in O.foreign:
+                i9 = fr.get("i")
+                f9 = fl[i9] if isinstance(i9, int) and 0 <= i9 < len(fl) else {}
+                w9 = int(fr.get("withheld") or 0)
+                if f9.get("previouslyTaxedTestedIncome") and w9 > 0 and "_ptep9" not in fr:
+                    cut = w9 * int(r9["ptepDisallowBp"]) // 10000
+                    fr["withheld"], fr["_ptep9"] = w9 - cut, cut
+                    O.notes.append(f"flow {i9}: {cut} of the {w9} foreign tax on a distribution of previously taxed "
+                                   f"tested income is not creditable ({str(r9.get('ptepStatute', ''))[:90]})")
+
     def _eng9_join(self):
         """(switch eng9j; parts eng9jc, eng9jf; a scenario's `detail.memoOnly` or a part's `memoOnly`): the
         figures of the scenario section `detail` enter the holder's line through the engine's own routes.
@@ -4241,7 +4348,7 @@ class Plan:
                     O.notes.append(f"detail {jn['mode']} {jn.get('name') or ''}: the holder has no model line: "
                                    f"memo lines only: FLAG detailMemoOnly")
                     continue
-                if jn["mode"] in ("cfc", "tested"):
+                if jn["mode"] in ("cfc", "tested", "subpartF"):
                     if off("eng9jc"):
                         continue
                     if jn.get("entity"):
@@ -4254,7 +4361,7 @@ class Plan:
                     if ok and O.kind != "household" and O.treat in ("opaque", "model"):
                         ki, kt = (ok.get("testedIncome"), ok.get("testedTaxes")) if jn["mode"] == "tested" else \
                             (ok.get("income"), ok.get("taxes"))
-                        net = amt if jn["mode"] == "tested" else amt - cr
+                        net = amt if jn["mode"] in ("tested", "subpartF") else amt - cr
                         got = []
                         for k, v in ((ki, net), (kt, cr)):
                             if k and v > 0:

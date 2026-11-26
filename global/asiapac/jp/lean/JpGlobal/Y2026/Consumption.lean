@@ -56,8 +56,8 @@ def beerRules26 : List ExciseRule :=
       { r with
           validFrom := "2026-10-01", validTo := "",
           perUnitNum := if r.sub == "other_sparkling" then 100000 else 155000,
-          maxAbvBp := if r.sub == "other_sparkling" then 999 else 100000,
-          statute := "Read enacted平成29年法律第4号 art7 amendingLiquorTaxAct23(1)(1)/23(2); Supplement36(4),(5) transitionalrates end2026-09-30; foamy155000yen/kl, other_sparklingunder10%100000yen/kl" })
+          maxAbvBp := if r.sub == "other_sparkling" then 1099 else 100000,
+          statute := "Read enacted平成29年法律第4号 art7 amendingLiquorTaxAct23(1)(1)/23(2); Supplement36(4),(5) transitionalrates end2026-09-30; foamy155000yen/kl; NTAJuly2026 table5 effective1October2026, 酒税法3(3)(ハ)/23(2): その他の発泡性酒類: ビール、発泡酒以外でアルコール分11度未満であって発泡性を有するもの,100000yen/kl; https://www.nta.go.jp/taxes/sake/shiori-gaikyo/shiori/2026/pdf/05-1.pdf; ordinaryfullytaxedrelease,producerreliefs separate" })
 
 def olderVehicleTaxes26 : List VehicleTax :=
   (JpGlobal.Consumption.jpVehicleTaxes.take 6).map fun r =>

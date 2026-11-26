@@ -3650,14 +3650,29 @@
     "from": "2018-01-01",
     "until": "2025-12-31",
     "statute": "IRC s. 960 (d) (1) (80 % of the inclusion percentage times the tested foreign income taxes); 26 CFR 1.960-2 (c)",
-    "read": "2026-11-26: 26 CFR 1.960-2 (c) (7) example 1 as quoted in the development case (80 % x 60 % x 400 = 192). eCFR not."
+    "read": "2026-11-26: 26 CFR 1.960-2 (c) (7) example 1 as quoted in the development case (80 % x 60 % x 400 = 192). eCFR not.",
+    "incomeGroups": {
+     "statute": "IRC s. 960 (a); 26 CFR 1.960-2 (b) (2), (3) (i) (the domestic corporation's proportionate share of the eligible current year taxes of a subpart F income group: the taxes multiplied by the subpart F inclusion attributable to the group over the total net income in the group, not above one)",
+     "read": "2026-11-26: 26 CFR 1.960-2 (b) read on ecfr.gov (current): 'multiplied by a fraction (not to exceed one) the numerator of which is the portion of the domestic corporation's subpart F inclusion that is attributable to the subpart F income group and the denominator of which is the total net income in the subpart F income group, both determined in the functional currency'; 'If the numerator or denominator of the fraction is zero or less than zero' the share is zero. Translation of currencies is NOT done: give the amounts in one currency."
+    },
+    "ptepDisallowBp": 1000,
+    "ptepStatute": "IRC s. 960 (d) (4) (P.L. 119-21 s. 70312 (b)): no credit under s. 901 for 10 percent of the foreign income taxes paid or accrued (or deemed paid under s. 960 (b) (1)) with respect to an amount excluded under s. 959 (a) by reason of an inclusion under s. 951A (a)",
+    "ptepFrom": "2025-06-29",
+    "eng9": "2026-11-26: incomeGroups (switch eng9k) and ptepDisallowBp (switch eng9d) added. s. 70312 (b), (c) (2) read in the public law text the disallowance applies to taxes with respect to amounts excluded by reason of a s. 951A inclusion after June 28, 2025; the row takes the law date of the scenario as that date (ptepFrom on the row to 2025)."
    },
    {
     "mode": "testedIncome",
     "deemedPaidBp": 9000,
     "from": "2026-01-01",
     "statute": "IRC s. 960 (d) (1) as amended by P.L. 119-21 (90 % for taxable years beginning after 31 December 2025)",
-    "read": "2026-11-26: read on govinfo.gov (PLAW-119publ21, sec. 70312 (a) (1): 'Section 960(d)(1) is amended by striking 80 percent and inserting 90 percent'; (c) (1): taxable years beginning after December 31, 2025). The new s. 960 (d) (4) (10 % of the taxes on distributions of previously taxed tested income disallowed) is NOT modelled."
+    "read": "2026-11-26: read on govinfo.gov (PLAW-119publ21, sec. 70312 (a) (1): 'Section 960(d)(1) is amended by striking 80 percent and inserting 90 percent'; (c) (1): taxable years beginning after December 31, 2025). The new s. 960 (d) (4) (10 % of the taxes on distributions of previously taxed tested income disallowed) is NOT modelled.",
+    "incomeGroups": {
+     "statute": "IRC s. 960 (a); 26 CFR 1.960-2 (b) (2), (3) (i) (the domestic corporation's proportionate share of the eligible current year taxes of a subpart F income group: the taxes multiplied by the subpart F inclusion attributable to the group over the total net income in the group, not above one)",
+     "read": "2026-11-26: 26 CFR 1.960-2 (b) read on ecfr.gov (current): 'multiplied by a fraction (not to exceed one) the numerator of which is the portion of the domestic corporation's subpart F inclusion that is attributable to the subpart F income group and the denominator of which is the total net income in the subpart F income group, both determined in the functional currency'; 'If the numerator or denominator of the fraction is zero or less than zero' the share is zero. Translation of currencies is NOT done: give the amounts in one currency."
+    },
+    "ptepDisallowBp": 1000,
+    "ptepStatute": "IRC s. 960 (d) (4) (P.L. 119-21 s. 70312 (b)): no credit under s. 901 for 10 percent of the foreign income taxes paid or accrued (or deemed paid under s. 960 (b) (1)) with respect to an amount excluded under s. 959 (a) by reason of an inclusion under s. 951A (a)",
+    "eng9": "2026-11-26: incomeGroups (switch eng9k) and ptepDisallowBp (switch eng9d) added. s. 70312 (b), (c) (2) read in the public law text the disallowance applies to taxes with respect to amounts excluded by reason of a s. 951A inclusion after June 28, 2025; the row takes the law date of the scenario as that date (ptepFrom on the row to 2025)."
    }
   ],
   "UK": [
@@ -3769,7 +3784,15 @@
      "companyDeemedDividend": "ZA Income Tax Act 58 of 1962 s. 9H (3) (c) (iii) (dividend in specie of the market value of the shares less contributed tax capital)",
      "statute": "ZA Income Tax Act 58 of 1962 s. 9H (2), (3), (4) (a) (deemed disposal at market value on the day before ceasing to be resident; immovable property in the Republic excluded)"
     },
-    "read": "2026-11-26: read in the official SARS Comprehensive Guide to Capital Gains Tax (PDF text): 'within the 45-day period before or after the sale date', 'Since the shares were repurchased within 45 days of loss-sale date, para 42 applies'; s. 9H examples 1 and 2 as quoted in the development cases. The Schedule and s. 9H themselves were NOT fetched. The company's deemed dividend is taken as asset value less liabilities less contributed tax capital, as the guide's example 2 computes it."
+    "read": "2026-11-26: read in the official SARS Comprehensive Guide to Capital Gains Tax (PDF text): 'within the 45-day period before or after the sale date', 'Since the shares were repurchased within 45 days of loss-sale date, para 42 applies'; s. 9H examples 1 and 2 as quoted in the development cases. The Schedule and s. 9H themselves were NOT fetched. The company's deemed dividend is taken as asset value less liabilities less contributed tax capital, as the guide's example 2 computes it.",
+    "participationExclusion": {
+     "minInterestBp": 1000,
+     "minMonths": 18,
+     "exitWaiver": "ZA Income Tax Act 58 of 1962 s. 9H (5) (a company that ceases to be a CFC as a direct or indirect result of the disposal of an equity share whose gain or loss is disregarded under para. 64B is not subject to s. 9H (3))",
+     "statute": "ZA Income Tax Act 58 of 1962 Eighth Schedule para. 64B (1) (gain or loss on the disposal of equity shares in a foreign company disregarded: at least 10 % of the equity shares and voting rights held, alone or with group companies, for at least 18 months, disposed of to a non-resident that is not a CFC or a connected person, for at least market value)",
+     "read": "2026-11-26: read in the official SARS Comprehensive Guide to Capital Gains Tax (Issue 9; text) 12.19.3: 'held an interest of at least 10% of the equity shares and voting rights in that foreign company; and held that interest for a period of at least 18 months prior to that disposal ...; and that interest is disposed of to any person that is not a resident (other than a CFC or any person that is a connected person in relation to the person disposing of that interest) for an amount that is equal to or exceeds the market value of the interest'; 'no regard must be had to indirect holdings'; s. 9H (5) as the guide states it. The Schedule itself was NOT fetched. NOT modelled: the relaxation of the 18 months inside a group, headquarter companies (para. 64B (2): excluded here), para. 64B (3) and (4), the para. 2 (2) land-rich interest.",
+     "addedBy": "eng9k"
+    }
    }
   ],
   "UK": [

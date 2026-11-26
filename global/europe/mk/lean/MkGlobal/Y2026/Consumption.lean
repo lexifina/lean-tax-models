@@ -11,10 +11,10 @@ open TaxKernel TaxKernel.Global MkGlobal.Consumption
 
 def cig26 : ExciseRule :=
   { cig25 with perUnitNum := 3943, minNum := 4143, statute := "Закон за акцизите чл. 84-а и чл. 124-а (2026: 3,943 MKD a piece + 9 % of the retail price, at least 4,143 MKD a piece)" }
-/-- Priced2025 standardalcohol releases retained pendingread2026rate law. -/
+/-- Standard alcohol releases: read Customs arts. 57-59 and the current Ministry act record. -/
 def alcohol26 : List ExciseRule :=
   alcohol25.map fun r => { r with statute := r.statute ++
-    "; carried forward, 2026 unverified; 2025standardalcoholrate retainedon2026key, current2026amendments/producer-specific relief notread" }
+    "; 2026 standard releases: Customs-hosted consolidation through209/2023 arts57-59 read, full265/2024 amendment read (no alcohol-rate substitution); current Ministry of Justice principal49251 and amending68706 records read26Nov2026 list265/2024 as latest amendment and active law. Beer4MKD/litre/ABVpercent, still/sparkling wine0, ethyl/spirits340MKD/purelitre20C. GradeB: official register and official-hosted consolidation, full Gazette coverage unproven. Intermediate/fermented categories, producer refunds and release facts require separate classification." }
 
 def families : List Family :=
   [{ excF [cig26] with run := fun _ g _ => exciseRuleCharges ([cig26] ++ alcohol26) g }]

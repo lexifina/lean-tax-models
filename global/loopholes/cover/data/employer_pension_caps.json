@@ -1032,6 +1032,24 @@
     "enginePass": "eng7p",
     "addedBy": "eng8p"
    }
+  ],
+  "MK": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "capAmount": 0,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": false,
+    "statute": "Закон за данокот на личен доход (North Macedonia, Personal Income Tax Law) arts. 11 (1), 15 (1) (15), 16 (1) (12): contributions to a voluntary pension fund paid by a legal person count as income from work of the member",
+    "url": "['https://www.ujp.gov.mk/files/attachment/0000/1466/ZAKON_ZA_DANOKOT_NA_LICEN_DOHOD_-_Azuriran_so_Sl.vesnik____274___od_20.12.2022.pdf']",
+    "quote": "За доход од работа се смета: ... придонесите во доброволен пензиски фонд уплатени од правно лице или обврзник кој остварува доход од самостојна дејност",
+    "covered": "the whole employer contribution to a voluntary pension fund is the person's income from work (a limit of zero, the part above it taxed as pay); the payer's deduction is not changed",
+    "notCovered": "the text quoted is the 2022 consolidation: the 2025 and 2026 texts of arts. 11, 15, 16 were NOT read, so the result is FLAGGED (excessRead false is used for that); any exempt amount per member in a later amendment; the mandatory pillars",
+    "readBy": "/PENSION/records_l_z.jsonl (status read, 2022 consolidation; target year unread); NOT re-read (no copy of the law under europe/mk/law)",
+    "quoteChecked": "not checked against the official text",
+    "enginePass": "eng7p",
+    "addedBy": "eng9p"
+   }
   ]
  },
  "generalLimitsAbout": "about:, 26 Nov 2026 (switch eng7p). The country's general statutory limit on employer pension contributions, applied to a pensionContribution flow WITHOUT `pensionPlan`. Each row: the limit as quoted from the statute (`quote`, `statute`, `url`), `covered` and `notCovered` (which parts of the rule the row holds), `excessTreatment` and `excessRead` (false: the default named is applied and the result FLAGGED), `readBy` (pension worker record or itself) and `quoteChecked`. A country without a row keeps's flag-only default."

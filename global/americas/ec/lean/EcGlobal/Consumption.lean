@@ -156,10 +156,32 @@ def iceRules (cig alc beer craft : Int) (src : String) : List ExciseRule :=
    { good := .beer, sub := "craft", name := "ICE (cerveza artesanal)", onPureAlcohol := true, perUnitNum := craft, perUnitDen := 100, statute := "LRTI art. 82; " ++ src ++ ": craft beer per litre of pure alcohol" },
    { good := .beer, name := "ICE (cerveza industrial)", onPureAlcohol := true, perUnitNum := beer, perUnitDen := 100, statute := "LRTI art. 82; " ++ src ++ ": industrial beer per litre of pure alcohol (specific part; ad valorem part not modelled)" }]
 def ice25 : List ExciseRule := iceRules 16 1030 1348 154 "SRI Res. NAC-DGERCGC24-00000043 (2025; values from a secondary source)"
+/-- Ecuador LRTI arts76(12)(a),(b),82; SRI Res.NAC-DGERCGC24-00000043/44 solearticles, effective1January2025: ordinaryimportedindustrialbeer USD13.48/litrepurealcohol, wine/spiritsUSD10.30/litrepurealcohol, plus75percentofcertifiedex-customsvalueoverUSD4.67/litrebeverage. Explicitqualifiedimports, no localingredient relief or exemptimportentitlement. https://www.sri.gob.ec/impuesto-consumos-especiales -/
+def ecImportDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
+  if g.year != 2025 || !x.imported || s.amount < 0 || s.quantity <= 0 ||
+     s.abvBp <= 0 || s.abvBp > 10000 then none else
+  let specific : Int :=
+    if s.good == .beer && x.sub == "ecIndustrialBeerExCustoms" then 1348
+    else if (s.good == .wine || s.good == .spirits) &&
+      x.sub == "ecAlcoholicBeverageExCustoms" then 1030
+    else 0
+  if specific == 0 then none else
+  let excess := pos (s.amount * 100000 - s.quantity * 467)
+  some (divR .down (s.quantity * s.abvBp * specific + excess * 7500) 1000000000)
+
+def ecImportCharges2025 (rules : List ExciseRule) (g : CanonGlobal) : List Charge :=
+  (consumptionX g).flatMap fun (s,x) =>
+    match ecImportDuty2025 g s x with
+    | some due => [charge .excise "ICE (imported alcoholic beverages)" s.amount id (fun _ => due)
+        (event := "taxable import") (bearer := .consumer)
+        (statute := "Ecuador LRTI arts76(12)(a),(b),82; SRI Res.NAC-DGERCGC24-00000043/44 solearticles, effective1January2025: ordinaryimportedindustrialbeer USD13.48/litrepurealcohol, wine/spiritsUSD10.30/litrepurealcohol, plus75percentofcertifiedex-customsvalueoverUSD4.67/litrebeverage. Explicitqualifiedimports, no localingredient relief or exemptimportentitlement. https://www.sri.gob.ec/impuesto-consumos-especiales")]
+    | none => ((rules.filter (fun r => r.appliesTo g.year s x)).take 1).map
+        (fun r => r.toCharge g.year s x)
+
 def iceF (rules : List ExciseRule) : Family :=
-  { name := "5121 ICE (tarifas especificas: cigarrillos, alcohol, cerveza)", covers := [.excise], run := fun _ g _ => exciseRuleCharges rules g (firstOnly := true) }
+  { name := "5121 ICE (tarifas especificas: cigarrillos, alcohol, cerveza)", covers := [.excise], run := fun _ g _ => ecImportCharges2025 rules g }
 def iceNotes (g : CanonGlobal) : List String :=
-  (if g.consumption.any (fun s => s.good == .spirits || s.good == .wine || s.good == .beer) then ["ICE on alcohol and beer: specific part only (the ad valorem part above the reference price is not read: lower bound); a line without its strength pays nothing"] else [])
+  (if (consumptionX g).any (fun (s,x) => (s.good == .spirits || s.good == .wine || s.good == .beer) && (ecImportDuty2025 g s x).isNone) then ["ICE on alcohol and beer: specific part only (the ad valorem part above the reference price is not read: lower bound); a line without its strength pays nothing"] else [])
   ++ (if g.consumption.any (fun s => s.good == .nonAlcoholic || s.good == .tobaccoOther) then ["ICE on sugared drinks (USD 0,18 per 100 g of added sugar over 25 g/l) and other tobacco: not charged (incomplete)"] else [])
 
 def families : List Family := [vatF, iceF ice25]

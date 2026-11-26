@@ -414,7 +414,7 @@
 "currency": "CUP",
 "exe": "global/americas/cu/lean/.lake/build/bin/cuglobal",
 "fx": 24.0,
-"mtime": 1795452987,
+"mtime": 1795691577,
 "years": [
 2025,
 2026
@@ -454,7 +454,7 @@
 "currency": "EUR",
 "exe": "global/europe/de/lean/.lake/build/bin/deglobal",
 "fx": 0.885,
-"mtime": 1795691214,
+"mtime": 1795691667,
 "years": [
 2025,
 2026
@@ -895,7 +895,7 @@
 "currency": "JPY",
 "exe": "global/asiapac/jp/lean/.lake/build/bin/jpglobal",
 "fx": 150.0,
-"mtime": 1795688456,
+"mtime": 1795691647,
 "years": [
 2025,
 2026
@@ -1175,7 +1175,7 @@
 "currency": "MKD",
 "exe": "global/europe/mk/lean/.lake/build/bin/mkglobal",
 "fx": 54.5,
-"mtime": 1795686945,
+"mtime": 1795691413,
 "years": [
 2025,
 2026

@@ -1275,7 +1275,12 @@
      "statute_citation_note": null
     },
     "statute_citation_note": "Arts.37–43 of Ministerial Decision 30/2012, not Art.57 ff.",
-    "eng8": "2026-11-26: the verifiers disagree (reread.jsonl: relatedOnly false; OM:resume-official37-43: true). MD 30/2012 arts. 40-43 as glossed: the 2:1 ratio counts ALL interest-bearing debt, but interest to unrelated lenders within the ratio is restored, so only related-party interest is denied. Neither value expresses that"
+    "eng8": "2026-11-26: the verifiers disagree (reread.jsonl: relatedOnly false; OM:resume-official37-43: true). MD 30/2012 arts. 40-43 as glossed: the 2:1 ratio counts ALL interest-bearing debt, but interest to unrelated lenders within the ratio is restored, so only related-party interest is denied. Neither value expresses that",
+    "ratioOnAllDebt": true,
+    "eng9oBefore": {
+     "ratioOnAllDebt": null
+    },
+    "eng9": "2026-11-26 (switch eng9o): `ratioOnAllDebt`: the 2:1 ratio is counted on ALL interest-bearing debt (company.debt) and the denied share (debt above twice the equity, over the debt) falls on the related-party interest only (company.relatedPartyInterest, or the related share of net interest). Basis: the two verifier records of the official Taxoman consolidated text (MD 30/2012 arts. 40 to 43) reconciled them; could NOT read the text itself (no copy of the Executive Regulations under R5/om/law). The proportional reading (denied = related-party interest x excess debt / all debt) is's and is not confirmed."
    }
   ],
   "QA": [
