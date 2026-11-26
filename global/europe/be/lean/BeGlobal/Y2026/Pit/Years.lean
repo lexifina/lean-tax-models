@@ -1,4 +1,5 @@
 import BeGlobal.Y2026.Pit.Params
+import TaxKernel.Global2.Dated
 
 -- Copied from the vendored 1.x `BETax/Years.lean` (namespace BETax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -269,8 +270,46 @@ def YearP.atJune (P : YearP) : YearP :=
 
 /-- The record for income year `y`: 2022-2025; other years are computed with the nearest one (the output says so). -/
 -- Y2026: income year 2026 (AI 2027): SPF Finances art. 130 16.720 / 29.510 / 51.070 and quotité 11.550 (A);
--- other amounts derived from the AI 2027 coefficients (B); child supplements frozen (loi du 15.7.2026); work bonus,
+-- other amounts derived from the AI 2027 coefficients (B); child supplements frozen (loi du 15.7.2026); social work bonus dated from published2026 ONSS tables;
 -- family allowances, commune rate and dividend exemption kept at 2025 (flagged in `unsupported`)
+-- Y2026 (ownbe): federal ordinary nonmanual employee, twelve equal months/full service.
+-- Inputs and condition ledger
+-- Standing September table is open-ended; a later publication requires another version.
+def wb26Dated : TaxKernel.Global.Dated WorkBonus := TaxKernel.Global.versionsCited [
+  -- 2026-01-01; ONSS 2026/1; https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-1/instructions/deductions/workers_reductions/workbonus.html; SHA256 b7f18fa494011253e6edee17c2e0dd564c19f42c6150e191b3285683df88f5c5
+  -- «≤ 2.833,36 | 123,00 | ≤ 2.218,73 | 165,87»
+  -- «> 2.833,36 et ≤ 3.271,48 | 123,00 - ( 0,2807 x (S - 2.833,36 )) | > 2.218,73 et ≤ 2.833,36 | 165,87 - ( 0,2699 x (S - 2.218,73 ))»
+  -- «> 3.271,48 | 0,00 | > 2.833,36 | 0,00»
+  ("2026-01-01", { thrA := 283336, maxA := 12300, coefA := 2807, endA := 327148, thrB := 221873, maxB := 16587, coefB := 2699 }, "L20December1999 art2; RD17January2000 art1 §§1,2,4; ONSS 2026/1; https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-1/instructions/deductions/workers_reductions/workbonus.html; SHA256 b7f18fa494011253e6edee17c2e0dd564c19f42c6150e191b3285683df88f5c5"),
+  -- 2026-03-01; ONSS 2026/1; https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-1/instructions/deductions/workers_reductions/workbonus.html; SHA256 b7f18fa494011253e6edee17c2e0dd564c19f42c6150e191b3285683df88f5c5
+  -- «≤ 2.833,36 | 123,00 | ≤ 2.218,73 | 165,87»
+  -- «> 2.833,36 et ≤ 3.336,98 | 123,00 - ( 0,2442 x (S - 2.833,36)) | > 2.218,73 et ≤ 2.833,36 | 165,87 - ( 0,2699 x (S - 2.218,73))»
+  -- «> 3.336,98 | 0,00 | > 2.833,36 | 0,00»
+  ("2026-03-01", { thrA := 283336, maxA := 12300, coefA := 2442, endA := 333698, thrB := 221873, maxB := 16587, coefB := 2699 }, "L20December1999 art2; RD17January2000 art1 §§1,2,4; ONSS 2026/1; https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-1/instructions/deductions/workers_reductions/workbonus.html; SHA256 b7f18fa494011253e6edee17c2e0dd564c19f42c6150e191b3285683df88f5c5"),
+  -- 2026-04-01; ONSS 2026/2; https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-2/instructions/deductions/workers_reductions/workbonus.html; SHA256 183b503547a73dce4dea8d06fdfd9f3a4bfb1854165bd26a6b3733b7bb9bc374
+  -- «≤ 2.880,32 | 125,04 | ≤ 2.255,50 | 168,62»
+  -- «> 2.880,32 et ≤ 3.336,98 | 125,04 - ( 0,2738 x (S - 2.880,32 )) | > 2.255,50 et ≤ 2.880,32 | 168,62 - ( 0,2699 x (S - 2.255,50 ))»
+  -- «> 3.336,98 | 0,00 | > 2.880,32 | 0,00»
+  ("2026-04-01", { thrA := 288032, maxA := 12504, coefA := 2738, endA := 333698, thrB := 225550, maxB := 16862, coefB := 2699 }, "L20December1999 art2; RD17January2000 art1 §§1,2,4; ONSS 2026/2; https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-2/instructions/deductions/workers_reductions/workbonus.html; SHA256 183b503547a73dce4dea8d06fdfd9f3a4bfb1854165bd26a6b3733b7bb9bc374"),
+  -- 2026-07-01; ONSS 2026/3 latest; https://www.socialsecurity.be/employer/instructions/dmfa/fr/latest/instructions/deductions/workers_reductions/workbonus.html; SHA256 5f3aa60fc467e241240eacc49ccc6c76bbb4bddef2f70c1fc9b688ee518b8ab5
+  -- «≤ 2.937,93 | 127,54 | ≤ 2.300,62 | 171,99»
+  -- «> 2.937,93 et ≤ 3.336,98 | 127,54 - ( 0,3196 x (S - 2.937,93)) | > 2.300,62 et ≤ 2.937,93 | 171,99 - ( 0,2699 x (S - 2.300,62))»
+  -- «> 3.336,98 | 0,00 | > 2.937,93 | 0,00»
+  ("2026-07-01", { thrA := 293793, maxA := 12754, coefA := 3196, endA := 333698, thrB := 230062, maxB := 17199, coefB := 2699 }, "L20December1999 art2; RD17January2000 art1 §§1,2,4; ONSS 2026/3 latest; https://www.socialsecurity.be/employer/instructions/dmfa/fr/latest/instructions/deductions/workers_reductions/workbonus.html; SHA256 5f3aa60fc467e241240eacc49ccc6c76bbb4bddef2f70c1fc9b688ee518b8ab5"),
+  -- 2026-09-01; ONSS 2026/3 latest; https://www.socialsecurity.be/employer/instructions/dmfa/fr/latest/instructions/deductions/workers_reductions/workbonus.html; SHA256 5f3aa60fc467e241240eacc49ccc6c76bbb4bddef2f70c1fc9b688ee518b8ab5
+  -- «≤ 2.937,93 | 127,54 | ≤ 2.300,62 | 171,99»
+  -- «> 2.937,93 et ≤ 3.403,62 | 127,54 - ( 0,2739 x (S - 2.937,93)) | > 2.300,62 et ≤ 2.937,93 | 171,99 - ( 0,2699 x (S - 2.300,62))»
+  -- «> 3.403,62 | 0,00 | > 2.937,93 | 0,00»
+  ("2026-09-01", { thrA := 293793, maxA := 12754, coefA := 2739, endA := 340362, thrB := 230062, maxB := 17199, coefB := 2699 }, "L20December1999 art2; RD17January2000 art1 §§1,2,4; ONSS 2026/3 latest; https://www.socialsecurity.be/employer/instructions/dmfa/fr/latest/instructions/deductions/workers_reductions/workbonus.html; SHA256 5f3aa60fc467e241240eacc49ccc6c76bbb4bddef2f70c1fc9b688ee518b8ab5")
+]
+
+def wb26MonthDates : List String := ["2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01", "2026-05-01", "2026-06-01", "2026-07-01", "2026-08-01", "2026-09-01", "2026-10-01", "2026-11-01", "2026-12-01"]
+def wb26Months : List WbSpec := wb26MonthDates.filterMap fun d => (wb26Dated.at d).map WbSpec.ab
+#guard wb26Dated.wellFormed
+#guard wb26MonthDates.all fun d => (wb26Dated.at d).isSome
+#guard wb26Months.length == 12
+#guard (wb26Dated.at "2025-12-31").isNone
+
 def p2026 : YearP :=
   { p2025 with
     year := 2026,
@@ -282,7 +321,8 @@ def p2026 : YearP :=
     spExtraTo := 2499000,
     spExtraMinProf := 420000,
     forfaitCap := 607000,
-    quotientCap := 1380000 }
+    quotientCap := 1380000,
+    wbMonths := wb26Months }
 
 def yearP (y : Nat) : YearP :=
   if y ≤ 2022 then p2022 else if y = 2023 then p2023 else if y = 2024 then p2024

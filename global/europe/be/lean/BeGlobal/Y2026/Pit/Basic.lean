@@ -26,11 +26,12 @@ def schedTax (s : Schedule) (x : Int) : Int := hu (s.ticks (pos x)) 10000
 /-! ## Social -/
 
 /-- Volet A of the work bonus for monthly reference wage `s` (cents). -/
+/- RD17January2000 art1 §2 c): «R(pA) et R(pB) sont arrondis à la deuxième décimale après la virgule, 0,005 étant arrondi vers le haut». Final amount, both income2025/2026 (also the existing post-April2024 A/B path). Official Justel updated27October2025, https://www.ejustice.just.fgov.be/eli/arrete/2000/01/17/2000022082/justel SHA256 74f61bf09c7a74ea1fb99e8cf6738178e410f66b1459d4b3d5dadbbd69f22307. Actual service fractions remain outside the equal-month profile. -/
 def WorkBonus.ra (w : WorkBonus) (s : Int) : Int :=
-  if s ≤ w.thrA then w.maxA else if s ≤ w.endA then pos (w.maxA - hu (w.coefA * (s - w.thrA)) 10000) else 0
+  if s ≤ w.thrA then w.maxA else if s ≤ w.endA then pos (hu (10000 * w.maxA - w.coefA * (s - w.thrA)) 10000) else 0
 /-- Volet B. -/
 def WorkBonus.rb (w : WorkBonus) (s : Int) : Int :=
-  if s ≤ w.thrB then w.maxB else if s ≤ w.thrA then pos (w.maxB - hu (w.coefB * (s - w.thrB)) 10000) else 0
+  if s ≤ w.thrB then w.maxB else if s ≤ w.thrA then pos (hu (10000 * w.maxB - w.coefB * (s - w.thrB)) 10000) else 0
 /-- One month: (P_A, P_B) after "écrêtement ... sur le calcul basé sur le volet B et ensuite ... volet A" so that the
 bonus never exceeds the personal contributions due. -/
 def WorkBonus.month (w : WorkBonus) (s : Int) : Int × Int :=
@@ -390,7 +391,7 @@ def compute (o : Opts) (c : Canon) : Out :=
     (if c.charitable ≠ 0 || c.pensionContributions ≠ 0 then ["federal tax reductions (gifts art. 145/33, pension savings art. 145/16) not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["capitalGains: shares held privately, normal management (art. 90, 1°): 0 in 2025"] else []) ++
     -- Y2026: what income year 2026 keeps at 2025
-    (if c.year = 2026 then ["income year 2026 (AI 2027): ONSS work-bonus tables, fiscal work bonus (loi du 15.7.2026: rate 63 % and cap 970 not modelled), Brussels family allowances, City of Brussels rate and dividend exemption kept at income year 2025 (incomplete); child supplements frozen at AI 2026 (loi du 15.7.2026); indexed amounts other than art. 130 and the quotité derived (B)"] else []) ++
+    (if c.year = 2026 then ["income year 2026 (AI 2027): fiscal work bonus (loi du 15.7.2026: rate 63 % and cap 970 not modelled), Brussels family allowances, City of Brussels rate and dividend exemption kept at income year 2025 (incomplete); child supplements frozen at AI 2026 (loi du 15.7.2026); indexed amounts other than art. 130 and the quotité derived (B)"] else []) ++
     (if supportedYear c.year then [] else
       ["income year " ++ toString c.year ++ " not implemented: computed with the parameters of income year " ++ toString P.year]) ++
     (if o.euromod then ["--euromod (EUROMOD J2.0+ convention, not statute): municipal surcharge at EUROMOD's average for Brussels (EUROMOD Country Report Belgium 2022-2025, 2.7.5.1.1 Table 2.68: 6.3 % 2022, 6.2 % 2023-2025) instead of the City of Brussels' rate; ONSS work-bonus table and Famiris barème of 30 June for all twelve months (EUROMOD reference date, Nowcasting prices note Feb 2025, 1.3-1.4)"] else []) ++

@@ -54,12 +54,50 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) : List (String × Int ×
     "Loi29June1981art38(3)(9),(3bis):1.60%additionalemployment plus5.67%moderationonthaticontribution;finalstatutoryeligibilitydeclared;notreducedbystructuralcredit")]
   else core
 
+/-- Federal Belgium, declared category1 ordinary nonmanual full-quarter Q3 profile.
+L2002arts326/329-332;RD2003arts2/3: «La multiplication alpha x (S0 - S) est arrondie au cent, 0,005 EUR étant arrondi à 0,01 EUR», likewise gamma.
+Source originals/conditions: owners/BE/EMPLOYER_2026_SOURCE_PARAMETERS.json.
+https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/deductions/structuralreduction_targetgroupreductions/structuralreduction.html;ONSS2026/3;SHA256 052965a4ad0baad48d63280d5c0273d2d60d678ce09f55e68ea6c4b7efe33a60
+«R catégorie 1 = 0,1400 x ( 11.687,74 – S ) + 0,1600 x ( 9.738,14 - S )»
+RD16May2003art2(3)(ebis): «A partir du deuxième trimestre 2026 [gamma] s'élève à 0,16». Current7July2026copySHA2560e38294c70466a4d35311064a0365e76d0f0c61f85830ddf70fbe4f9daa1d3e5.
+Calendar quarters and partial service are not inferred. -/
+def structuralReductionCents2026Q3 (w : Int) : Int :=
+  let qCents := pos w * 25
+  4 * (divR .halfUp (1400 * pos (1168774 - qCents)) 10000 +
+       divR .halfUp (1600 * pos (973814 - qCents)) 10000)
+
+/-- Explicit qualification only; the existing2025default is retained separately. -/
+def declaredEmployerProfile26 (g : CanonGlobal) : Bool :=
+  (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD false ||
+  (g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false
+
+def contributionAmounts2026 (g : CanonGlobal) (w : Int) : List (String × Int × String) :=
+  let gross := onssBase w + onssModeration w
+  let structural := (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD false
+  let reduction := if structural then structuralReductionCents2026Q3 w else 0
+  let core := [("Cotisation patronale de base et moderation apres reduction structurelle",
+    divR .down (pos (100 * gross - reduction)) 100,
+    "L2002arts326/329-332;RD2003arts2/3;ONSS2026/3 datedQ3 ordinarycategory1 full-quarter profile,expliciteligibility;separatecomplementcentrounding;corecap;source/conditions owners/BE/EMPLOYER_2026_SOURCE_PARAMETERS.json")]
+  let additional := (g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false
+  -- L1981art38§3(9): «1,60 p.c. du montant de la rémunération du travailleur».
+  -- §3bis: «5,67 %»; «La diminution du taux ... n'est pas d'application à ces cotisations».
+  -- Current1June2026copySHA2565267a2cdf8e69b42c4db76207ca75aaa0ef972ba42698c5184e6c7a0e1a5eabb;
+  -- https://www.ejustice.just.fgov.be/eli/loi/1981/06/29/1981001048/justel
+  if additional then core ++ [("Cotisation supplementaire emploi et moderation",
+    divR .down (pos w * 160 * 10567) 100000000,
+    "L1981art38§3(9),§3bis:1.60%plus5.67%onthaticontribution;statutoryhistoricaverage/workerexemptionsdeclared;structuralcreditnotappliedtothisaddition")]
+  else core
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     if g.year == 2025 then
       (contributionAmounts2025 g a.wages).map fun (nm, due, st) =>
+        charge .sscEmployer nm a.wages id (fun _ => due) (event := s!"adult {i + 1}")
+          (level := .social) (bearer := .employer) (statute := st)
+    else if g.year == 2026 && declaredEmployerProfile26 g then
+      (contributionAmounts2026 g a.wages).map fun (nm, due, st) =>
         charge .sscEmployer nm a.wages id (fun _ => due) (event := s!"adult {i + 1}")
           (level := .social) (bearer := .employer) (statute := st)
     else
@@ -74,6 +112,10 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   let avg := g.company.payroll / n
   if g.year == 2025 then
     (contributionAmounts2025 g avg).map fun (nm, due, st) =>
+      charge .sscEmployer nm g.company.payroll id (fun _ => n * due) (event := "payroll")
+        (level := .social) (statute := st)
+  else if g.year == 2026 && declaredEmployerProfile26 g then
+    (contributionAmounts2026 g avg).map fun (nm, due, st) =>
       charge .sscEmployer nm g.company.payroll id (fun _ => n * due) (event := "payroll")
         (level := .social) (statute := st)
   else
@@ -96,6 +138,8 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   if g.year == 2025 then
     ["2025 profile annualises Q3 ordinarycategory1 full-quarter wages at100%; beStructuralEligibleFullTime(defaulttrue) declares full-time full-quarter entitlement, beAdditionalEmploymentEligible(defaultfalse) declares allart38(3)(9)conditions includinghistoricalaverage>=10 andworkerexemptions. Companyworkers have equalpay andstatus. Calendarquarterchanges, part-time/partialquarterwork, categories2/3, manualworker108%base, FFE/asbestos/accidentextras, andtheJuly2025high-basic-salaryexemption remainunrepresented. ExistinggrosscorewholeEURrounding retained; statutoryreduction rounds eachcomplement to cents. NoPITdeductionchange."]
+  else if g.year == 2026 && declaredEmployerProfile26 g then
+    ["2026explicit ordinarynonmanual category1 Q3 annualisedfull-quarter profile: beStructuralEligibleFullTime(defaultfalse),beAdditionalEmploymentEligible(defaultfalse)declare finalstatutoryentitlement. Historicreferenceaverage/workerexemptions must be supplied,not inferred from currentheadcount. Actualquartertimeline/partialservice/othercategories/FFE/asbestos/accidentextras/holidayinteractions/high-basic-salaryceiling and centprecisionofgrosscoredues remain unrepresented; companies use equalpay/status. Source originals and conditions"]
   else
   (if g.household.adults.any (fun a => 0 < a.wages) then ["employés (pay at 100 %) taken: manual workers' 108 % base and holiday-pay contributions (5,57 % + 10,27 %), the réduction structurelle on low pay, the fonds amiante (0,01 %), accidents du travail (0,02 %), Fonds de fermeture and the 1,60 % sector contributions not modelled"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees"] else [])

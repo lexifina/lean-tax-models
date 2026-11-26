@@ -22,8 +22,8 @@ SPF published indexation AI2027, 3August2026, art289ter/1 al3:
 «Montant maximum du crédit d'impôt: 970 | 2.000».
 Official source URLs, versions, hashes and condition ledger
 Applies per eligible resident adult to the personal contribution reduction actually
-credited by the existing wage calculation. That calculation still carries unread
-2026 ONSS tables; this correction changes only the fiscal rate and annual cap. -/
+credited by the wage calculation, using the published dated2026 ONSS tables
+for the ordinary employee equal-month profile. Actual monthly service remains an input limitation. -/
 def fiscalCredit26 (a b : Int) : Int :=
   min 200000 (BETax26.hu (33140 * a) 100000 + BETax26.hu (63000 * b) 100000)
 
@@ -47,8 +47,8 @@ def fixFiscalWorkBonus26 (args : List String) (c : Canon) (o : Out) : Out :=
         if k == "fiscalWorkBonusCents" then Out.d k credit
         else if k == "federalCents" then Out.d k federal else (k, v)),
       unsupported := (o.unsupported.map fun s =>
-        s.replace ", fiscal work bonus (loi du 15.7.2026: rate 63 % and cap 970 not modelled)" "") ++
-        ["Income2026 fiscal work bonus: CIR92 art289ter/1,33.14% A/63% B,AI2027 indexed cap EUR2000 per taxpayer (official SPF3August2026,document042cb526,version2026-08-03,SHA68e221); social-work-bonus amounts still depend on carried2025 ONSS tables (2026 amounts unread)"] }
+        s.replace "fiscal work bonus (loi du 15.7.2026: rate 63 % and cap 970 not modelled), " "") ++
+        ["Income2026 fiscal work bonus: CIR92 art289ter/1,33.14% A/63% B,AI2027 indexed cap EUR2000 per taxpayer (official SPF3August2026,document042cb526,version2026-08-03,SHA68e221); social work bonus uses published2026 ONSS tables; ordinary employee100% scope and twelve equal months/full service; actual remuneration/service fractions, other reductions and holiday carryover unrepresented; September standing table used pending a later publication"] }
   | _, _ => o
 
 #guard fiscalCredit26 0 0 == 0
@@ -111,14 +111,14 @@ def t25 (s : String) : Int := jsonIncomeTax (origLine [] (P s))
 #guard (BETax26.p2026.forfaitCap, BETax26.p2026.quotientCap, BETax26.p2026.spExtraFull) == (607000, 1380000, 132000)
 -- single employee, 40 000: quotité 11.550, tranches and forfait cap 6.070
 #guard (t26 "{\"id\":\"e\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":40000}],\"married\":false,\"children\":[]}",
-        t25 "{\"id\":\"e\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":40000}],\"married\":false,\"children\":[]}") == (6352, 6641)
+        t25 "{\"id\":\"e\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":40000}],\"married\":false,\"children\":[]}") == (6358, 6641)
 -- couple, two children, 60 000: child supplements frozen, quotité and tranches indexed
 #guard t26 "{\"id\":\"k\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":60000}],\"married\":true,\"children\":[{\"age\":5},{\"age\":9}]}" == 12066
 -- one-earner couple, 80 000: quotient conjugal cap 13.800 (2025: 13.460)
 #guard (t26 "{\"id\":\"q\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":80000},{\"age\":40,\"wages\":0}],\"married\":true,\"children\":[]}",
         t25 "{\"id\":\"q\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":80000},{\"age\":40,\"wages\":0}],\"married\":true,\"children\":[]}") == (16747, 17334)
--- Income2026 fiscal credit on carried ONSS A144471/B51585 cents: 47878+32499=80377 cents; no pre-credit tax
-#guard t26 "{\"id\":\"l\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":15000}],\"married\":false,\"children\":[]}" == -804
+-- Income2026 published ONSS A150936/B45120 cents: fiscal A50020+B28426=78446 cents; no pre-credit tax
+#guard t26 "{\"id\":\"l\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":15000}],\"married\":false,\"children\":[]}" == -784
 
 -- Famiris, five children born before 01/12/2019 (16, 13, 17, 10, 14) and one born later (6 at the end of 2026;
 -- theory2026 finding): the five keep their transitional amounts ranked among themselves (footnote (3)), the sixth gets
