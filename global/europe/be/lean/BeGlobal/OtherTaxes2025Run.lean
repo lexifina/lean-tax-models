@@ -8,7 +8,7 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
   if line.isEmpty then return
   let t := line.trimAscii.toString
   if !t.isEmpty then
-    let selected := Property2025.select dm lawDate t
+    let selected := OtherTaxes2025.select dm lawDate t
     o.putStrLn (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) t)
   loop dm args lawDate h o
 def main (legacy : List String -> IO UInt32) (dm : DatedModel) (args : List String) : IO UInt32 := do
