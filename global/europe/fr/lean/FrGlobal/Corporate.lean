@@ -39,19 +39,25 @@ Source: CGI art. 125 A.
 namespace FrGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
+/-- CGI1724, version2002-03-31 onward, DILA LEGIARTI000006312863:
+"arrondie à l'euro le plus proche", "0,50 ... comptée pour1".
+Both2025/2026 use this ordinary corporate family. Existing profit, rate selection
+and relief conditions are unchanged; this rounds the final principal tax. -/
 def cit : CorpRegime :=
-  { name := "Impôt sur les sociétés",   sched := Schedule.flat 2500,   smallTurnover := 9999999,   smallSched := Schedule.ofList [(0, 1500), (42500, 2500)],   lossFull := 1000000,   lossExcessBp := 5000,   participationBp := 9500,   participationMinBp := 500 }
+  { name := "Impôt sur les sociétés",   sched := Schedule.flat 2500, round := Rule.unitHalfUp,   smallTurnover := 9999999,   smallSched := Schedule.ofList [(0, 1500), (42500, 2500)],   lossFull := 1000000,   lossExcessBp := 5000,   participationBp := 9500,   participationMinBp := 500 }
 
-def citStatute : String := "CGI art. 219 I (25 %; b: 15 % jusqu'à 42 500 €, CA < 10 M€), art. 209 I (1 000 000 € + 50 %), art. 216 (quote-part 5 %)"
+def citStatute : String := "CGI art. 219 I (25 %; b: 15 % jusqu'à 42 500 €, CA < 10 M€), art. 209 I (1 000 000 € + 50 %), art. 216 (quote-part 5 %); CGI1724 (2002-03-31 onward): final principal tax rounded to nearest EUR, 0.50 up"
 
-/-- CGI art. 235 ter ZC: 3.3 % of CIT above EUR 763000; exemption capital conditions explicit. -/
+/-- CGI art.235 ter ZC: "une contribution sociale"; "3,3 %" after the annual
+763000EUR abatement. CGI1724: "arrondie à l'euro le plus proche", "0,50 ... pour1".
+Both2025/2026 retain the existing annual period and declared-exemption scope. -/
 def socialContribution (co : Company) : List Charge :=
   if co.turnover < 7630000 && co.flags.contains "socialContributionExempt" then [] else
   let base := pos (cit.citTax co - 763000)
-  let due := Rule.unitDown.ofTicks (330 * base)
+  let due := Rule.unitHalfUp.ofTicks (330 * base)
   if due ≤ 0 then [] else
   [flatCharge .cit "Contribution sociale sur l’impôt sur les sociétés" due (base := base)
-    (statute := "CGI art. 235 ter ZC: 3,3 % of CIT after EUR 763000 allowance; turnover < EUR 7630000 exemption requires fully paid capital and 75 % qualifying individual ownership")]
+    (statute := "CGI art. 235 ter ZC: 3,3 % of CIT after EUR 763000 allowance; turnover < EUR 7630000 exemption requires fully paid capital and 75 % qualifying individual ownership; CGI1724 (2002-03-31 onward): annual contribution rounded to nearest EUR, 0.50 up; existing annual and declared-exemption scope")]
 
 /-- CGI art. 182 B I b et c, II -/
 def p8wht : Wht :=
@@ -142,6 +148,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if !(p10frSw.notes g).isEmpty then ["1200 withholding: the 75 % of CGI art. 182 B III (non-cooperative state or territory) was not tested because nonCooperative is not given: 25 % is booked"] else [])
   ++ (if !(p10frSw2.notes g).isEmpty then ["1200 withholding: the 75 % of CGI art. 125 A III on interest (non-cooperative state or territory) was not tested because nonCooperative is not given: none is booked"] else [])
 
+#guard cit.citTax { profit := 2, turnover := 100000000 } == 1
 #guard cit.citTax { profit := 100000, turnover := 29999997 } == 25000
 #guard cit.citTax { profit := 1000000, turnover := 29999997 } == 250000
 #guard cit.citTax { profit := 100000, turnover := 9999999 } == 20750
