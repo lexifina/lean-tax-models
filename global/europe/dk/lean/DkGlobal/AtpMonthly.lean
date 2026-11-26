@@ -1,0 +1,134 @@
+import DkGlobal.Model
+import TaxKernel.Global2
+
+/-!
+Denmark, national employer ATP A-rate,2022-2026. 
+Official identities/operative Danish words/year and conditions:
+global/household/nc1/DK_EMPLOYER/law_manifest.json and LAW.md.
+Held BEK1385/2015§2(1)/(6)/(7),§3(1),§17,annex1:
+https://www.retsinformation.dk/eli/lta/2015/1385/xml
+SHA bc4172b207e3e1f6199002eb219be75c0d3d9e826ba18c77ca85eaa49239e777.
+"Det almindelige årsbidrag ...udgør3.408 kr.";§17 effective1Jan2016.
+Monthly employer table ("Arbejdsgivers ...Andel (2/3)"):
+"Mindst117 ...189,35"; "Mindst78 ...126,25"; "Mindst39 ...63,10";
+"Under39 ...0,00". These rounded table amounts, not fractions of the
+unrounded annual share, apply to declared monthly periods in2022/2023.
+BEK1473/2021 amends only unknown-hours conversion and collection costs,
+effective1July2021; those rules are not computed here. SHA
+a2530c79c121d3cd073bbe9f51f8fa8ea70f62410260bd6fe24d84c10ea99d8d.
+Fresh BEK1621/2023§§2-5/13,annex1, effective1Jan2024, repeals1385 then:
+https://www.retsinformation.dk/eli/lta/2023/1621/xml
+SHA7c2a69847096909f55e6e5eca19caf3f010901693ad795ccf503171f9a41ff39.
+"Det almindelige årsbidrag udgør3.564 kr. (A-satsen)"; employer monthly
+"Mindst117 ...198"; "Mindst78 ...132"; "Mindst39 ...66"; "Under39 ...0".
+Section3: "samlede antal timer i den enkelte lønperiode"; §4/5 includes
+credited absences and accrual/rotation rules. Input hours must already be
+the final legally assessed hours, equal for all twelve months.
+No unknown-hour wage conversion, overtime/rotation or absences are derived.
+Fresh official ATP-authored borger.dk "ATP-satser for2026 i privat
+virksomhed" separately publishes2026 A employer198/132/66/0 and the same
+117/78/39 monthly cutoffs; exact URL/hash is in the manifest and below.
+Fresh LBK976/2026§15(6): "Arbejdsgiveren betaler2/3 af bidraget og
+medlemmet1/3"; §§2/3 cover membership/foreign arrangements, delegated
+and declared rather than inferred. Its short XMLmetadata EndDate is not
+an enacted repeal clause. The2026 authority table, not a date inference
+from metadata, supports the2026 amount. No current B-F rate is inferred.
+
+The global ROOT request dkAtpCoveredAnnualMonthly=true declares one
+ordinary covered private employee/employment/employer, twelve full calendar
+months with unchanged coverage/status, and final constant legally assessed
+monthly hours. Existing ROOT dkAtpMonthlyHoursKnown=true and integer
+dkAtpMonthlyHours>=0 are required; ROOT dkAtpRateClass="A" is explicit.
+Households with exactly one adult18+ and positive annual wages only; zero remuneration, mixed pension/self-employment,
+companies, foreign exceptions, partial years, irregular pay periods/hours,
+other employment and non-A classifications are outside this scope. Missing
+or contradictory facts leave the modern subtotal unchanged plus incomplete;
+historical ATP remains incomplete with no amount. No facts inserted in tests.
+
+Monthly amounts in hundredths are summed then converted to existing global
+whole DKK by rounding down; this is the output interface convention, not
+a new annual statutory rounding rule. ATP only; AUB/AES/Barsel.dk/financing
+and other employer costs/other historical tax families remain unmodelled.
+An aggregate employer-total gradeC notice prevents treating ATP as a known
+complete2200 total. Modern no-request outputs and all legacy outputs are
+unchanged; both2025 and2026 use independently read year evidence.
+-/
+-- https://www.borger.dk/pension-og-efterloen/atp-livslang-pension-oversigt/atp-bidraget/atp-satser-for-privat-virksomhed
+namespace DkGlobal.AtpMonthly
+open TaxKernel TaxKernel.Global
+
+def flag (g : CanonGlobal) (k : String) : Bool :=
+  (g.raw.getObjValAs? Bool k).toOption.getD false
+
+def requested (g : CanonGlobal) : Bool := flag g "dkAtpCoveredAnnualMonthly"
+
+def outside (g : CanonGlobal) : Bool :=
+  !requested g || g.entity == .company || g.household.adults.length != 1 ||
+  !flag g "dkAtpMonthlyHoursKnown" ||
+  (g.raw.getObjValAs? Int "dkAtpMonthlyHours").toOption.isNone ||
+  (g.raw.getObjValAs? Int "dkAtpMonthlyHours").toOption.getD 0 < 0 ||
+  (g.raw.getObjValAs? String "dkAtpRateClass").toOption.getD "" != "A" ||
+  ["dkAtpForeignException", "dkAtpPartialYear", "dkAtpVariableHours",
+   "dkAtpWeeklyOrCasual", "dkAtpOtherEmployment"].any (flag g) ||
+  g.household.adults.any (fun a => a.age < 18 || a.wages <= 0 ||
+    a.selfEmployment != 0 || a.pension != 0)
+
+def monthlyCents (y : Nat) (hours : Int) : Int :=
+  if hours < 39 then 0 -- both ordinancesannex1:"Under39 ...0,00"; ATP2026 table too.
+  else if hours < 78 then
+    if y <= 2023 then 6310 else 6600 -- 2022/23:"63,10";2024/25:"66";2026:"66,00".
+  else if hours < 117 then
+    if y <= 2023 then 12625 else 13200 -- 2022/23:"126,25";2024/25:"132";2026:"132,00".
+  else if y <= 2023 then 18935 else 19800 -- 2022/23:"189,35";2024/25:"198";2026:"198,00".
+
+def amount (y : Nat) (g : CanonGlobal) : Int :=
+  divR .down (12 * monthlyCents y ((g.raw.getObjValAs? Int "dkAtpMonthlyHours").toOption.getD 0)) 100
+
+def statute (y : Nat) : String :=
+  s!"Employer ATP A-rate;{y};BEK1385/2015§§2-5/17,annex1 for2022/2023;BEK1621/2023§§2-5/13,annex1 from2024;ATP official2026 monthly table;declared covered private employee/one full-year employer/twelve equal assessed monthlyhours;monthly table amounts summed then whole-DKK interface conversion"
+
+def charges (y : Nat) (g : CanonGlobal) : List Charge :=
+  if outside g then [] else
+  (g.household.adults.filter (fun a => a.wages > 0)).map fun a =>
+    charge .sscEmployer "ATP-bidrag (arbejdsgiverandel)" a.wages id
+      (fun _ => amount y g) (event := "adult 1") (level := .social)
+      (bearer := .employer) (statute := statute y)
+
+def missing : String :=
+  "2200 employer ATP: confirmed private A-rate/full-calendar coverage/final monthly-hours facts missing or outside profile (incomplete); modern existing subtotal retained"
+
+def remainder : String :=
+  "2200 employer total: only ATP component represented; AUB,AES,Barsel.dk,finansieringsbidrag and other employer amounts not modelled (incomplete)"
+
+def family (y : Nat) : Family :=
+  { name := "2200/3000 employer contributions", covers := [.sscEmployer],
+    run := fun _ g _ => charges y g }
+
+def plan (y : Nat) : YearPlan :=
+  { year := y,
+    families := fun n => if n == "2200/3000 employer contributions" then .replace [family y] else .unknown,
+    keepUnsupported := false,
+    unsupported := fun _ g => (if outside g then [missing] else []) ++ [remainder],
+    notes := [s!"{y}: primary monthly employer ATP A-table read; other historical tax families/PIT and employer components unread"] }
+
+def modern (m : GlobalModel) : GlobalModel :=
+  if m.year != "2025" && m.year != "2026" then m else
+  let y := if m.year == "2025" then 2025 else 2026
+  { m with
+    families := m.families.map (fun f =>
+      if f.name != "2200/3000 employer contributions" then f else
+      { f with run := fun args g prev =>
+          let old := f.run args g prev
+          if !requested g || outside g then old else
+          old.map (fun c =>
+            if c.tax != "ATP-bidrag (arbejdsgiverandel)" then c else
+            charge .sscEmployer c.tax c.base id (fun _ => amount y g)
+              (event := c.event) (level := c.level) (bearer := c.bearer) (statute := statute y)) }),
+    unsupported := fun args g => m.unsupported args g ++
+      (if !requested g then [] else (if outside g then [missing] else []) ++ [remainder]) }
+
+def dated (d : DatedModel) : DatedModel :=
+  { d with
+    base := modern d.base,
+    years := (d.years.map modern ++ ([2022,2023,2024].map fun y => DkGlobal.model.forYear (plan y))) }
+end DkGlobal.AtpMonthly
