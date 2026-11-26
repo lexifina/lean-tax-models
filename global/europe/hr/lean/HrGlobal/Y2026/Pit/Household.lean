@@ -35,6 +35,7 @@ open TaxKernel
 structure Opts where
   rates : Rates := zagreb2025
   pillar2 : Bool := true
+  pillar2Set : Bool := false
   pausal1 : Bool := false
   pausal2 : Bool := false
   childShare1 : Option Int := none
@@ -43,6 +44,7 @@ structure Opts where
 def Canon.opts (c : Canon) (y : YP := ypFor c.year) : Opts :=
   { rates := ⟨(c.int? "lowerRate").getD y.rates.lower, (c.int? "higherRate").getD y.rates.higher⟩,
     pillar2 := (c.bool? "pillar2").getD true,
+    pillar2Set := (c.bool? "pillar2").isSome,
     pausal1 := (c.bool? "pausal").getD ((c.bool? "pausal1").getD false),
     pausal2 := (c.bool? "pausal2").getD false,
     childShare1 := c.int? "childShare1",
@@ -70,8 +72,11 @@ def mkOwn (y : YP) (o : Opts) (pausal : Bool) (a : Adult) (interest dividends ga
   let pe := C * pos a.pension
   let se := C * a.selfEmployment
   let usePausal := pausal && y.pausalOk && pos se ≤ y.pausalCeiling
-  let ee := eeContribYearY y o.pillar2 w
-  let seC := if se = 0 then 0 else if usePausal then pausalContribYearY y o.pillar2 else seContribYearY y o.pillar2
+  -- ZOMF NN 49/99 čl. 40, 125-126 (as amended by NN 63/00 čl. 7, 10) & NN 19/14 čl. 91: compulsory Pillar II
+  -- applied to insured persons under age 40 on 1.1.2002 (born after 1961); explicit "pillar2" flag overrides.
+  let p2 := if o.pillar2Set then o.pillar2 else decide (y.year > a.age + 1961)
+  let ee := eeContribYearY y p2 w
+  let seC := if se = 0 then 0 else if usePausal then pausalContribYearY y p2 else seContribYearY y p2
   { age := a.age, wages := w, pension := pe, se, pausal := usePausal, ee, er := healthYear w, seC,
     seDoh := if usePausal then 0 else se - seC,
     pTax := if usePausal then pausalTaxY y se else 0,

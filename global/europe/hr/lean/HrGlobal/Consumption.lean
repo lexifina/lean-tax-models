@@ -2,7 +2,7 @@ import HrGlobal.Pit
 import TaxKernel.Global2
 
 /-!
-# HR 2025: Porez na dodanu vrijednost (5111); excises not modelled
+# HR 2025: Porez na dodanu vrijednost (5111) and selected excises (5121)
 
 Source: Narodne novine (official gazette): Zakon o izmjenama i dopunama Zakona o PDV-u NN 39/2022 (čl. 38 as replaced), NN 35/2024, NN 152/2024 (`nn2024_35_539_pdv.html`, `nn2024_152_2508_pdv.html`); no consolidated official text.
 * čl. 38 (1): "PDV se obračunava i plaća po stopi od 25%." (2): "po sniženoj stopi od 5% na isporuke ...: a) sve vrste kruha, b) sve vrste mlijeka ..., c) knjige ..., d) lijekove ..., j) jestiva ulja i masti ..., l) ... svježeg ili rashlađenog mesa ..., o) ... svježe ili rashlađene ribe ..., r) ... svježeg ili rashlađenog povrća ..., s) ... svježeg i suhog voća ..., t) ... svježih jaja"
@@ -70,14 +70,17 @@ def cigaretteDue2025 (r : ExciseRule) (s : Spend) : Int :=
     (r.perUnitDen * 1000 * BP)
   max ordinary (divR .down (pos s.quantity * r.minNum) (r.minDen * 1000))
 
-def cigaretteCharges2025 (g : CanonGlobal) : List Charge :=
-  if g.year != 2025 then exciseRuleCharges gxDatedRules g else
-  (consumptionX g).flatMap fun (s,x) =>
-    (gxDatedRules.filter (fun r => r.appliesTo g.year s x)).map fun r =>
+def cigaretteChargesWith (rs : List ExciseRule) (g : CanonGlobal) (extra : String := "") : List Charge :=
+  (consumptionX g).flatMap fun (s, x) =>
+    (rs.filter (fun r => r.appliesTo g.year s x)).map fun r =>
       let sx := r.scaled g.year s x
       charge .excise r.name sx.1.quantity id (fun _ => cigaretteDue2025 r sx.1)
         (event := "cigarettes") (bearer := .consumer)
-        (statute := r.statute ++ "; exactcomponent sum before wholeEUR reporting; https://narodne-novine.nn.hr/eli/sluzbeni/2025/95/1291")
+        (statute := r.statute ++ extra)
+
+def cigaretteCharges2025 (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 then exciseRuleCharges gxDatedRules g else
+  cigaretteChargesWith gxDatedRules g "; exactcomponent sum before wholeEUR reporting; https://narodne-novine.nn.hr/eli/sluzbeni/2025/95/1291"
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -98,7 +101,6 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies taken from the act's structure (EU/EEA standard exemptions), not quoted item by item"] else [])
   ++ (if g.consumption.any (fun s => s.good == .food) then ["food at 5 %: the staples of čl. 38 (2) (bread, milk, oils, fresh meat, fish, fruit, vegetables, eggs, baby food); other processed food is 25 %"] else [])
   ++ (if g.consumption.any (fun s => s.good == .heatingOil) then ["district heating at 5 % (st. 5, to 31.3.2026 by NN 52/2025): not a household category here"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Zakon o trošarinama (not read)) not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 HR: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
 
 #guard vat.embedded { good := .clothing, amount := 12500 } == 2500

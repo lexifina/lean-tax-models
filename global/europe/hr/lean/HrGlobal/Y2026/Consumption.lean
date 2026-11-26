@@ -21,7 +21,7 @@ open TaxKernel TaxKernel.Global HrGlobal.Consumption
 def cig26 : ExciseRule :=
   { good := .cigarettes, name := "Trošarina na cigarete", perUnitNum := 5910, perUnitDen := 100000, adValoremBp := 3400,
     minNum := 13060, minDen := 100000, validFrom := "2026-01-01",
-    statute := "Zakon o trošarinama; TEDB HR 4044 at 1.7.2026: 59,10 EUR per 1 000 cigarettes (from 1.1.2026) + 34,0 % of the retail price, at least 130,60 EUR per 1 000 (B)" }
+    statute := "Zakon o trošarinama čl. 87 st. 1, 3, 7, čl. 89 st. 1 (NN 106/18); Uredba o visini trošarine na duhanske prerađevine i duhanske proizvode čl. 3, 4, 8 (NN 158/2025, od 1.1.2026.): 59,10 EUR / 1 000 + 34 % maloprodajne cijene, min. 130,60 EUR / 1 000" }
 
 def excise26 : Excise :=
   { rates := excise.rates.filter (fun r => r.good == .beer || r.good == .wine || r.good == .spirits) }
@@ -35,7 +35,7 @@ def families : List Family :=
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute26])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute26] else [])
        ++ excise26.charges g.consumption
-       ++ exciseRuleCharges [cig26] g }]
+       ++ cigaretteChargesWith [cig26] g "; exact component sum before whole-EUR reporting; https://narodne-novine.nn.hr/eli/sluzbeni/2025/158/2389" }]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -50,5 +50,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard excise26.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 26
 #guard excise26.duty { good := .petrol, amount := 1700, quantity := 1000000 } == 0
 #guard vat.embedded { good := .gas, amount := 105 } == 5
+
+#guard cigaretteDue2025 cig26 { good := .cigarettes, amount := 161, quantity := 600000 } == 90
+#guard cigaretteDue2025 gxDated1 { good := .cigarettes, amount := 161, quantity := 600000 } == 88
 
 end HrGlobal.Y2026.Consumption
