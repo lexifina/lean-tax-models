@@ -1,4 +1,5 @@
 import LuTax.Years
+import LuTax.MonthlyWageCredit
 
 /-!
 # Luxembourg personal income tax 2025 (residents), on the shared kernel
@@ -332,6 +333,7 @@ structure Person where
   se : Int := 0
   pension : Int := 0
   age : Nat := 40
+  monthlyCissmC : Option Int := none
   deriving Repr, Inhabited
 
 def Person.ofAdult (a : Adult) : Person := { wages := a.wages, se := a.selfEmployment, pension := a.pension, age := a.age }
@@ -413,7 +415,7 @@ def Person.professional (p : Person) : Bool := p.wages > 0 || p.se > 0
 /-- Credits of one person (cents): CIS + CI-CO2 salarié + CISSM if wages; else CIP + CI-CO2 pensionné; else CII + CI-CO2
 indépendant ("ne peut être cumulé"). -/
 def Person.creditsC (p : Person) : Int :=
-  if p.wages > 0 then cisC p.wages + co2C p.wages + cissmC p.wages
+  if p.wages > 0 then cisC p.wages + co2C p.wages + p.monthlyCissmC.getD (cissmC p.wages)
   else if p.pension > 0 then cipC p.pension + co2C p.pension 300
   else if p.se > 0 then (if p.se < cisLow then cisBase * 100 else cisC p.se) + co2C p.se
   else 0
@@ -422,7 +424,7 @@ def Person.creditsCY (y : Nat) (pp : Person) : Int :=
   match yearP? y with
   | none => pp.creditsC
   | some p =>
-    if pp.wages > 0 then cisCY p pp.wages + co2CY p pp.wages + cissmCY p pp.wages + cieC p pp.wages + cicC p pp.wages
+    if pp.wages > 0 then cisCY p pp.wages + co2CY p pp.wages + pp.monthlyCissmC.getD (cissmCY p pp.wages) + cieC p pp.wages + cicC p pp.wages
     else if pp.pension > 0 then cipCY p pp.pension + co2CY p pp.pension 300 + cieC p pp.pension + cicC p pp.pension
     else if pp.se > 0 then (if pp.se < cisLow then cisBase * 100 else cisCY p pp.se) + co2CY p pp.se + cieIndepC p pp.se
       + cicIndepC p pp.se
@@ -516,7 +518,8 @@ def classOf (p : Person) (hasChild : Bool) : TaxClass :=
 
 def units (c : Canon) (individual : Bool) : List Unit' :=
   let kids := c.nChildren > 0
-  let ps := c.adults.map Person.ofAdult
+  let ps := c.adults.zipIdx.map fun (a, i) =>
+    { Person.ofAdult a with monthlyCissmC := LuTax.MonthlyWageCredit.annualCredit? c i }
   match ps with
   | [p] =>
     [{ persons := [p], collective := false, klass := classOf p kids, dividends := c.dividends, rental := c.rentalIncome,
@@ -607,7 +610,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       Out.dBool "oecdConventions" oecd] ++ (if eurostat then [Out.dBool "eurostatConvention" true] else []) ++ probe c)
     (unsupported := ["capital gains: long-held non-substantial shares exempt (art. 99bis, 100); speculative/substantial gains not modelled",
       "RELIBI 250 EUR per-agent de minimis not applied", "bonification d'impôt pour enfant (art. 123bis) not modelled",
-      "frais de déplacement (art. 105bis/107bis) not modelled", "self-employed social base simplified"] ++
+      "frais de déplacement (art. 105bis/107bis) not modelled", "self-employed social base simplified"] ++ LuTax.MonthlyWageCredit.notes c ++
       (if euromod then ["--euromod (EUROMOD J2.0+ convention, not statute): maximum cotisable, SSM and the allocation-familiale index of June for all twelve months (EUROMOD reference date 30 June: Nowcasting prices note Feb 2025, 1.3-1.4; CR LU General remark 'as of June 30th, when relevant'); tax credits not re-timed; children born before 1 August 2016 (y - age <= 2015) on the transitional group amounts (CR LU 2.5.1.4, Table 15)"] else []) ++
       (if eurostat then ["--eurostat (Eurostat earn_net ESMS 3.4): contribution ceiling and SSM of January for all twelve months; allocations familiales: the art. 272 amounts are the same for every age 6-11 (majoration 6-11), so the most-generous-within-6-11 rule changes nothing" ++ (if (yearP? c.year).isSome then "; for tax years before 2025 the tax credits introduced or ended within the year (CIE 2022, CIC 2023) are not re-timed to 1 January" else "")] else []) ++
       (if (yearP? c.year).isSome then ["tax year " ++ toString c.year ++ ": tarif, class 1a, CIS/CIP/CII, CI-CO2, CIM, CISSM, CIE, CIC (2023), contribution ceilings and allocations familiales by year (Years.lean); the 2022 CIE start month and the EMAF allocation months (July 2022, February 2023) follow from loi du 25.3.2015 art. 3 (2)-(4) and STATEC semestrial averages (Years.lean Index); allocation de rentrée scolaire and the other amounts as in 2025"] else []))
