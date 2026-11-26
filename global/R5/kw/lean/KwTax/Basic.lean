@@ -15,6 +15,8 @@ ministerial decisions after that date could not be checked (access tier B).
   art. 11 (basic insurance): "االشتراكات الشهرية التي تقتطع من مرتبات المؤمن عليهم وذلك بواقع (5%)".
 * Law No. 25 of 2001, art. 8 (fund for the increase of pensions) and its table: the insured's monthly share is
   2.5 % from the tenth year "العاشرة وما بعدها" (in force 2001-07-01, so 2025 is beyond the tenth year).
+  Table note (2) says for ordinary insured persons "على أساس مجموع المرتب في التأمين الأساسي والمرتب في التأمين التكميلي"
+  (on the sum of basic and supplementary insurance salary); both are included up to their respective ceilings.
 * Law No. 110 of 2014 (financial reward at the end of contribution), art. 3: salary "بحد أقصى (1500) دينار";
   art. 4(1): "االشتراكات الشهرية التي تقتطع من مرتبات المؤمن عليهم ... بواقع (2.5%)".
 * Decree-Law No. 128 of 1992 (supplementary insurance), art. 1(3): the salary is the pay "بعد استبعاد المرتب
@@ -24,7 +26,7 @@ ministerial decisions after that date could not be checked (access tier B).
 * Decree-Law No. 101 of 2013 (unemployment insurance), art. 3: "االشتراكات الشهرية التي تقتطع من مرتبات المؤمن
   عليهم في التأمين األساسي والتأمين التكميلي بواقع (0.5%)".
 
-Assumptions: the increase-fund contribution (Law 25/2001) is taken on the basic-insurance salary (capped 1,500);
+The increase-fund contribution (Law 25/2001 art. 8 table note (2)) is taken on the basic plus supplementary insurance salaries, each under its own statutory ceiling;
 the contract wage is the insurance salary; a private-sector Kuwaiti employee (no minimum wage floor applied).
 No personal income tax: Kuwait's income tax decree (No. 3 of 1955, as amended by Law 2/2008) taxes corporate
 bodies; it was not read (FINDINGS F1). Non-Kuwaitis are outside the Social Insurance Law: 0.
@@ -39,14 +41,16 @@ def nationality (c : Canon) : String := (c.str? "nationality").getD "national"
 def basicCeiling : Int := 1500 * 12      -- SIL art. 2 (Law 9/2011)
 def suppMax : Int := 1250 * 12           -- DL 128/1992 art. 1(3) (decision 1/2005)
 
-def basic (w : Int) : Int := pct 500 (min w basicCeiling)                       -- SIL art. 11: 5 %
-def increaseFund (w : Int) : Int := pct 250 (min w basicCeiling)                -- Law 25/2001 art. 8: 2.5 %
-def reward (w : Int) : Int := pct 250 (min w basicCeiling)                      -- Law 110/2014 art. 3-4: 2.5 %
 def suppSalary (w : Int) : Int := min (pos (w - basicCeiling)) suppMax
+def basic (w : Int) : Int := pct 500 (min w basicCeiling)                       -- SIL art. 11: 5 %
+/- Law 25/2001 art. 8 table note (2), ordinary insured: "على أساس مجموع المرتب في التأمين الأساسي والمرتب في التأمين التكميلي" (basic plus supplementary salary). -/
+def increaseFund (w : Int) : Int := pct 250 (min w basicCeiling + min (pos (w - basicCeiling)) suppMax) -- 2.5 % from tenth year
+def reward (w : Int) : Int := pct 250 (min w basicCeiling)                      -- Law 110/2014 art. 3-4: 2.5 %
 def supplementary (w : Int) : Int := pct 500 (suppSalary w)                      -- DL 128/1992 art. 4(a): 5 %
 def unemployment (w : Int) : Int := pct 50 (min w basicCeiling + suppSalary w)   -- DL 101/2013 art. 3: 0.5 %
 
 def person (w : Int) : Int := basic w + increaseFund w + reward w + supplementary w + unemployment w
+#guard person 69312 = 3090
 
 def out (c : Canon) : Out :=
   let nat := nationality c

@@ -49,7 +49,7 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "No personal income tax; the employee PIFSS components of the 1.x model (5 + 2.5 + 2.5 % to KD 1 500, 5 % on the next KD 1 250, 0.5 % to KD 2 750) match PwC Kuwait other taxes (last reviewed 22.7.2026, secondary), which lists no 2025-26 change; the official 2026 text was not read (kw pit, B)",
+    pit := .same "No personal income tax; the employee PIFSS components of the 1.x model (5 + 2.5 % to KD 1 500, another 2.5 % reward to KD 1 500, 5 % supplementary plus the 2.5 % pension-increase share on the next KD 1 250, and 0.5 % unemployment to KD 2 750) match PwC Kuwait other taxes (last reviewed 22.7.2026, secondary), which lists no 2025-26 change; the official 2026 text was not read (kw pit, B)",
     families := familyYear,
     absent := [] ++ [{ oecd := .transactions, why := "4400: no tax on transfers of immovable property and no stamp duty in 2026: PwC Kuwait (last reviewed 22.7.2026) 'There are no transfer taxes (e.g. stamp duty, real estate) in Kuwait'; no 2026 law levies one" }],
     notes := ["Kuwait 2026: kernel 2.10.0 dated model; family statuses in KwGlobal/Y2026/Model.lean"],
