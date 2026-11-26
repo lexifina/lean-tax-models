@@ -33,6 +33,8 @@ Champ : entreprise ordinaire établie à Monaco, activité continue, ventes nati
 de communication. Régimes particuliers, démarrage, option, déductions et opérations non classées non liquidés.
 Code au 1er janvier 2025 et au 1er août 2026 ; OS 10.832 art. 1 ; OS 12.056 arts. 5–6.
 Sources, empreintes et conditions
+
+Boissons alcooliques, 2025/2026 : convention fiscale franco-monégasque du 18 mai 1963, art. 16, « mêmes bases et aux mêmes tarifs ». Les catégories et tarifs sont publiés par la DGDDI pour chaque année ; la rubrique n'est pas liquidée. Voir
 -/
 
 namespace McGlobal.Consumption
@@ -170,6 +172,13 @@ def franchiseNotes (person : CanonGlobal) : List String :=
   | .error reason => ["5111 business VAT not computed: " ++ reason]
   | .ok _ => []
 
+def alcoholExciseNotes (entity : CanonGlobal) : List String :=
+  let beverage := fun kind => kind == Good.beer || kind == Good.wine || kind == Good.spirits
+  if entity.consumption.any (fun item => beverage item.good) ||
+      (entity.entity == .company && (entity.company.sales ++ entity.company.inputs).any (fun item => beverage item.good)) then
+    ["5121 Alcohol excise not computed: the beverage classification, physical basis and applicable release or retail assessment are not priced."]
+  else []
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Taxe sur la valeur ajoutée (Monaco) (13)", covers := [.vat],
@@ -184,7 +193,7 @@ def notes : List String := ["MC 5111 Legimonaco, Code des taxes sur le chiffre d
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !g.consumption.isEmpty || g.entity == .company then ["5121 Excise duties: not modelled (incomplete: not reached)"] else [])
+  (if (alcoholExciseNotes g).isEmpty then (if !g.consumption.isEmpty || g.entity == .company then ["5121 Excise duties: not modelled (incomplete: not reached)"] else []) else alcoholExciseNotes g)
   ++ (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["health, education, residential rent, financial services and insurance taken as exempt from the code's structure (the exemption articles were not read item by item)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .medicines) then ["medicines taken at 2,10 % (art. 59: reimbursable); non-reimbursable medicines are at 10 % (art. 53)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas) then ["electricity and gas at 20 %: the 5,5 % of art. 52-0 B applies to the standing charge only, which the basket does not separate"] else [])

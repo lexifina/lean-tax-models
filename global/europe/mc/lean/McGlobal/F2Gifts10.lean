@@ -15,8 +15,9 @@ Parameters:
 * inheritance and gift duty by relation (share received): 10 (2025) -> 10 (2026); Successions : loi 276 art. 1 (loi 1.481 art. 56) ; libéralités : loi 580 art. 16. Entre oncles ou tantes, neveux ou nièces : 10 %.
 * inheritance and gift duty by relation (share received): 13 (2025) -> 13 (2026); Ordonnance du 29.4.1828 and Loi n. 1.381 (droits de mutation par deces); Mon Service Public
 * inheritance and gift duty by relation (share received): 16 (2025) -> 16 (2026); Ordonnance du 29.4.1828 and Loi n. 1.381 (droits de mutation par deces); Mon Service Public
-* unpriced: inheritance grandchild, charity: None (2025) -> None (2026); 
+* unpriced: inheritance charity: None (2025) -> None (2026); 
 * unpriced: gift grandchild, charity: None (2025) -> None (2026); 
+* Part successorale du petit-enfant en ligne directe: 0 (2025) -> 0 (2026); Loi 704 du 5 juin 1961, art. 2 : « les deuxième et troisième alinéas de l’article premier de la Loi n° 276, du 2 octobre 1939, sont et demeurent abrogés » ; alinéa « en ligne directe » ; loi 1.481, art. 56. Part successorale du petit-enfant : aucun droit proportionnel (2025 et 2026).
 
 An input a rule needs that the line does not give is never charged 0: the family lists it as not computed.
 Les contrôles générés ne constituent pas une référence indépendante.
@@ -27,7 +28,10 @@ Loi 580 art. 16: « À dix francs par cent francs […] entre oncles ou tantes, 
 Le tarif des personnes non parentes suppose que cette qualité est établie. Convention successorale franco-
 monégasque, arts. 1 et 2: les biens immobiliers dans la succession d'un ressortissant de l'un des deux États
 ne sont imposables que dans l'État de situation ; les donations entre vifs ne sont pas visées par la convention.
-Voir : textes officiels, années 2025/2026, empreintes et conditions.
+Successions 2025/2026 : loi 276, art. 1 « pour la part nette recueillie par chaque ayant droit » ; loi 1.211, art. 4 « La fraction de franc ou d’euro égale à 0,50 est comptée pour un » ; « applicable également au résultat de la liquidation ». Une liquidation par succession et par ayant droit.
+Voir et : textes officiels, années 2025/2026, empreintes et conditions.
+
+Loi 704 du 5 juin 1961, art. 2 : « les deuxième et troisième alinéas de l’article premier de la Loi n° 276, du 2 octobre 1939, sont et demeurent abrogés » ; alinéa « en ligne directe » ; loi 1.481, art. 56. Part successorale du petit-enfant : aucun droit proportionnel (2025 et 2026). Voir
 -/
 
 namespace McGlobal.F2Gifts10
@@ -64,8 +68,9 @@ def classes25 : List Cls :=
    { rels := [.nieceNephew], kinds := [.inheritance, .gift], tax := "Inheritance and gift tax", rate := some { bands := [{ rateNum := 1 }], rateDen := 10 }, statute := "Successions : loi 276 art. 1 (loi 1.481 art. 56) ; libéralités : loi 580 art. 16. Entre oncles ou tantes, neveux ou nièces : 10 %." },
    { rels := [.otherRelative], kinds := [.inheritance, .gift], tax := "Inheritance and gift tax", rate := some { bands := [{ rateNum := 13 }], rateDen := 100 }, statute := "Ordonnance du 29.4.1828 and Loi n. 1.381 (droits de mutation par deces); Mon Service Public" },
    { rels := [.unrelated], kinds := [.inheritance, .gift], tax := "Inheritance and gift tax", rate := some { bands := [{ rateNum := 4 }], rateDen := 25 }, statute := "Ordonnance du 29.4.1828 and Loi n. 1.381 (droits de mutation par deces); Mon Service Public" },
-   { rels := [.grandchild, .charity], kinds := [.inheritance], tax := "Inheritance and gift tax", unpriced := some "the rate for this recipient (grandchild, charity) is not in the research", statute := "" },
-   { rels := [.grandchild, .charity], kinds := [.gift], tax := "Inheritance and gift tax", unpriced := some "the rate for this recipient (grandchild, charity) is not in the research", statute := "" }]
+   { rels := [.charity], kinds := [.inheritance], tax := "Inheritance and gift tax", unpriced := some "the rate for this recipient (charity) is not in the research", statute := "" },
+   { rels := [.grandchild, .charity], kinds := [.gift], tax := "Inheritance and gift tax", unpriced := some "the rate for this recipient (grandchild, charity) is not in the research", statute := "" },
+   { rels := [.grandchild], kinds := [.inheritance], tax := "Inheritance and gift tax", rate := some { bands := [{}], rateDen := 1 }, statute := "Loi 704 du 5 juin 1961, art. 2 : « les deuxième et troisième alinéas de l’article premier de la Loi n° 276, du 2 octobre 1939, sont et demeurent abrogés » ; alinéa « en ligne directe » ; loi 1.481, art. 56. Part successorale du petit-enfant : aucun droit proportionnel (2025 et 2026)." }]
 
 def classes26 : List Cls :=
   [{ rels := [.child], kinds := [.inheritance, .gift], tax := "Inheritance and gift tax", rate := some { bands := [{}], rateDen := 1 }, statute := "Ordonnance du 29.4.1828 and Loi n. 1.381 (droits de mutation par deces); Mon Service Public" },
@@ -75,8 +80,9 @@ def classes26 : List Cls :=
    { rels := [.nieceNephew], kinds := [.inheritance, .gift], tax := "Inheritance and gift tax", rate := some { bands := [{ rateNum := 1 }], rateDen := 10 }, statute := "Successions : loi 276 art. 1 (loi 1.481 art. 56) ; libéralités : loi 580 art. 16. Entre oncles ou tantes, neveux ou nièces : 10 %." },
    { rels := [.otherRelative], kinds := [.inheritance, .gift], tax := "Inheritance and gift tax", rate := some { bands := [{ rateNum := 13 }], rateDen := 100 }, statute := "Ordonnance du 29.4.1828 and Loi n. 1.381 (droits de mutation par deces); Mon Service Public" },
    { rels := [.unrelated], kinds := [.inheritance, .gift], tax := "Inheritance and gift tax", rate := some { bands := [{ rateNum := 4 }], rateDen := 25 }, statute := "Ordonnance du 29.4.1828 and Loi n. 1.381 (droits de mutation par deces); Mon Service Public" },
-   { rels := [.grandchild, .charity], kinds := [.inheritance], tax := "Inheritance and gift tax", unpriced := some "the rate for this recipient (grandchild, charity) is not in the research", statute := "" },
-   { rels := [.grandchild, .charity], kinds := [.gift], tax := "Inheritance and gift tax", unpriced := some "the rate for this recipient (grandchild, charity) is not in the research", statute := "" }]
+   { rels := [.charity], kinds := [.inheritance], tax := "Inheritance and gift tax", unpriced := some "the rate for this recipient (charity) is not in the research", statute := "" },
+   { rels := [.grandchild, .charity], kinds := [.gift], tax := "Inheritance and gift tax", unpriced := some "the rate for this recipient (grandchild, charity) is not in the research", statute := "" },
+   { rels := [.grandchild], kinds := [.inheritance], tax := "Inheritance and gift tax", rate := some { bands := [{}], rateDen := 1 }, statute := "Loi 704 du 5 juin 1961, art. 2 : « les deuxième et troisième alinéas de l’article premier de la Loi n° 276, du 2 octobre 1939, sont et demeurent abrogés » ; alinéa « en ligne directe » ; loi 1.481, art. 56. Part successorale du petit-enfant : aucun droit proportionnel (2025 et 2026)." }]
 
 def classOf (cs : List Cls) (t : Transfer) : Option Cls :=
   cs.find? fun c => c.rels.contains t.relation && c.kinds.contains t.kind && decide (c.minAge ≤ t.recipientAge) && decide (t.recipientAge ≤ c.maxAge)
@@ -140,14 +146,91 @@ def classifiedTransfer (year : Nat) (raw : Json) (transfer : Transfer) : Except 
     return transfer
   | _ => throw "recipient relationship missing or unreadable; non-relationship not established"
 
-def classifiedRows (cs : List Cls) (person : CanonGlobal) : List (Option Charge × Option String) :=
+structure NetShare where
+  recipient : Nat
+  estate : Option String
+  relation : Relation
+  line : Charge
+  cents : Int
+  conflict : Bool := false
+
+inductive SettlementRow where
+  | ordinary (result : Option Charge × Option String)
+  | share (part : NetShare)
+
+def netShare (record : Json) (transfer : Transfer) (cls : Cls) (line : Charge) : Except String NetShare := do
+  let recipient ← match record.getObjVal? "person" with
+    | .error _ => pure transfer.person
+    | .ok val => val.getNat?.mapError fun _ => "recipient index not established"
+  let estate ← match propVal record "estateId" with
+    | none => pure none
+    | some (.str key) => if key.trimAscii.isEmpty then throw "empty estate identifier" else pure (some key)
+    | _ => throw "estate identifier not established"
+  let assessed ← match propVal record "assessed" with
+    | none => pure (-1 : Int)
+    | some val => val.getInt?.mapError fun _ => "assessed net share not established"
+  if assessed < -1 then throw "assessed net share not established"
+  if assessed == -1 then
+    let some val := propVal record "value" | throw "net share value not established"
+    let .ok _ := val.getNat? | throw "net share value not established"
+  let some rate := cls.rate | throw "inheritance rate not established"
+  let [band] := rate.bands | throw "ordinary flat inheritance tariff not established"
+  unless band.upTo < 0 && band.fixed == 0 && band.rateNum >= 0 && rate.rateDen > 0 &&
+      100 % rate.rateDen == 0 && !rate.whole && rate.minimum == 0 && cls.exempt == 0 do
+    throw "ordinary flat inheritance tariff not established"
+  return { recipient, estate, relation := transfer.relation, line,
+           cents := line.relieved * band.rateNum * (100 / rate.rateDen) }
+
+def addSettlementRow (row : SettlementRow) (rows : List SettlementRow) : List SettlementRow := Id.run do
+  let .share part := row | return row :: rows
+  let some key := part.estate | return row :: rows
+  let same := fun (item : SettlementRow) => match item with
+    | .share other => other.recipient == part.recipient && other.estate == some key
+    | _ => false
+  let some (.share other) := rows.find? same | return row :: rows
+  let line := { part.line with base := part.line.base + other.line.base,
+                               relieved := part.line.relieved + other.line.relieved }
+  return .share { part with line, cents := part.cents + other.cents,
+                            conflict := other.conflict || part.relation != other.relation } :: rows.filter (!same ·)
+
+def NetShare.residual (part : NetShare) : Int := part.cents - 100 * divR .halfUp part.cents 100
+
+def estateAmbiguous (part : NetShare) (parts : List NetShare) : Bool := Id.run do
+  if part.residual == 0 then return false
+  let peers := parts.filter fun other => !other.conflict && other.recipient == part.recipient && other.relation == part.relation
+  let unknown := (peers.filter (·.estate.isNone)).map NetShare.residual
+  if unknown.isEmpty then return false
+  let named := (peers.filter (·.estate.isSome)).map NetShare.residual
+  let bounds := if part.estate.isSome then [part.residual] else named
+  let lower := (unknown.map (min 0)).sum + bounds.foldl min 0
+  let upper := (unknown.map (max 0)).sum + bounds.foldl max 0
+  return lower < -50 || upper >= 50
+
+def settlementEntry (cs : List Cls) (year : Nat) (transfer : Transfer) (extra : TransferX)
+    (record : Json) (index : Nat) : Except String SettlementRow := do
+  let actual ← classifiedTransfer year record transfer
+  let some cls := classOf cs actual | throw "class not priced"
+  let line := chargeOf cls actual extra index
+  let ordinary := SettlementRow.ordinary (line, noteOf cls actual extra index)
+  if actual.kind != .inheritance then return ordinary
+  let some chargeLine := line | return ordinary
+  return .share (← netShare record actual cls chargeLine)
+
+def classifiedRows (cs : List Cls) (person : CanonGlobal) : List (Option Charge × Option String) := Id.run do
   let raw := (arrField person.raw "transfers").toList
-  ((transfersX person).zip raw).zipIdx.map fun (((transfer, extra), record), index) =>
-    match classifiedTransfer person.year record transfer with
-    | .error reason => (none, some s!"4300 transfer {index + 1}: {reason}")
-    | .ok actual => match classOf cs actual with
-      | some cls => (chargeOf cls actual extra index, noteOf cls actual extra index)
-      | none => (none, some s!"4300 transfer {index + 1}: class not priced")
+  let entries := ((transfersX person).zip raw).zipIdx.map fun (((transfer, extra), record), index) =>
+    match settlementEntry cs person.year transfer extra record index with
+    | .ok result => result
+    | .error reason => .ordinary (none, some s!"4300 transfer {index + 1}: {reason}")
+  let rows := entries.foldr addSettlementRow []
+  let parts := rows.filterMap fun | .share part => some part | _ => none
+  return rows.map fun
+    | .ordinary result => result
+    | .share part =>
+      if part.conflict then (none, some s!"4300 {part.line.event}: conflicting recipient relationships for one estate")
+      else if estateAmbiguous part parts then (none, some s!"4300 {part.line.event}: estate identity needed to settle fractional net shares")
+      else let duty := divR .halfUp part.cents 100
+           (some { part.line with gross := duty, due := duty }, none)
 
 def charges (cs : List Cls) (person : CanonGlobal) : List Charge :=
   (classifiedRows cs person).filterMap (·.1)
@@ -183,10 +266,11 @@ def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 #guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"otherRelative\"}]}") == [130000]
 #guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"unrelated\"}]}") == [160000]
 #guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"unrelated\"}]}") == [160000]
-#guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"grandchild\"}]}") == []
-#guard (notes25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"grandchild\"}]}")).length ≥ 1
+#guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"charity\"}]}") == []
+#guard (notes25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"charity\"}]}")).length ≥ 1
 #guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"grandchild\"}]}") == []
 #guard (notes25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"grandchild\"}]}")).length ≥ 1
+#guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"grandchild\"}]}") == [0]
 #guard dues family25 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}") == []
 #guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"child\"}]}") == [0]
 #guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"child\"}]}") == [0]
@@ -202,10 +286,11 @@ def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 #guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"otherRelative\"}]}") == [130000]
 #guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"unrelated\"}]}") == [160000]
 #guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"unrelated\"}]}") == [160000]
-#guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"grandchild\"}]}") == []
-#guard (notes26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"grandchild\"}]}")).length ≥ 1
+#guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"charity\"}]}") == []
+#guard (notes26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"charity\"}]}")).length ≥ 1
 #guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"grandchild\"}]}") == []
 #guard (notes26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"grandchild\"}]}")).length ≥ 1
+#guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"transfers\":[{\"kind\":\"inheritance\",\"value\":1000000,\"relation\":\"grandchild\"}]}") == [0]
 #guard dues family26 (gl "{\"id\":\"f2\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"f2\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}") == []
 
 end McGlobal.F2Gifts10

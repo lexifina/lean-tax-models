@@ -31,6 +31,10 @@ OS 3.152 art. 15(1), in force both years (Legimonaco, consolidations 21.06.2024,
 ## Monaco business activity and signed results, national ISB, 2025 and 2026
 OS 3.152 art. 1(1)(b): « Les sociétés, quelles qu'elles soient, dont l'activité à Monaco consiste à percevoir » the products « de la cession ou de la concession de brevets, marques de fabrique, procédés ou formules de fabrication » or « de droits de propriété littéraire ou artistique ». This is a separate basis from art. 1(1)(a), not a rate on gross royalties. Describe the operator, place and activities actually constituting its business there in `company.localActivity` (`country`, `operatorForm`, `activities` with `operation` and `right`); a single payment, registered office, generic sector or asset ownership does not establish this. Do not add the receipt again to accounting profit. Mixed or unclassified activity is not resolved by this limb. Ordinary art. 1(1)(a) still applies independently. Art. 21: « À compter du 1er janvier 2022, le taux normal est fixé à 25 % ».
 Art. 1(2): « les bénéfices nets ou les déficits qui sont imputables » aux « cycles complets d'opérations […] réalisent habituellement hors du territoire monégasque » or non-distinct representatives abroad who habitually conclude contracts « au nom de ces entreprises ou sociétés » or « y disposent d'un stock de marchandises pour satisfaire habituellement aux commandes reçues par leur entremise ». `company.attributableOperations` lists disjoint operation IDs and their signed `netResultInTaxBase`: only the amount still present in taxable profit before losses, net of other deductions, never gross sales or a previously excluded result. `place` describes the operations, not the payer. Classify `businessCycle` by completion and habitual performance abroad; `representativeOperations` by lack of separate personality and the alternative habitual contract/stock facts abroad. Without the facts needed for a material stated adjustment, no national charge is computed. Do not enter foreign PE results here; the separate art. 1(2)(a) route belongs to the residence-relief engine. No subnational or indexed figure.
+
+Loi n° 1.211 du 28 décembre 1998, art. 4 : « La fraction de franc ou d’euro égale à 0,50 est comptée pour un. Cette règle d’arrondissement est applicable également au résultat de la liquidation desdites impositions. » Assiette et liquidation de l’ISB à l’euro le plus proche (2025 et 2026).
+
+OS 3.152 art. 11(3): « pour la moitié de leur montant si la cession ou cessation intervient moins de cinq ans après la création ou l’achat du fonds ; pour le cinquième de leur montant si la cession ou cessation intervient après ce délai ». Cession effective de matériel immobilisé lors de la cession totale ou partielle ou de la cessation de l’entreprise (2025 et 2026). See for the per-company event and overlap contract.
 -/
 
 namespace McGlobal.Corporate
@@ -54,7 +58,7 @@ def mcTurnoverNotes (entity : CanonGlobal) : List String :=
 
 /-- Ordonnance Souveraine n° 3.152 du 19 mars 1964 art. 1 a), art. 21 (25 % from 1.1.2022) -/
 def p9cit : CorpRegime :=
-  { name := "Impôt sur les bénéfices", sched := Schedule.flat 2500, lossFull := 1000000, lossExcessBp := 5000 }
+  { name := "Impôt sur les bénéfices", sched := Schedule.flat 2500, round := .unitHalfUp, lossFull := 1000000, lossExcessBp := 5000 }
 
 
 open Lean
@@ -144,12 +148,12 @@ private def mcParticipation20 (entity : CanonGlobal) : Option Int := do
 
 private def mcLossRemainder (company : Company) (income20 increase : Int) : Int :=
   let income := 2 * pos income20
-  (income - lossOffset (40 * (p9cit.lossFull + increase)) p9cit.lossExcessBp income (40 * pos company.lossesForward)) / 40
+  divR .halfUp (income - lossOffset (40 * (p9cit.lossFull + increase)) p9cit.lossExcessBp income (40 * pos company.lossesForward)) 40
 
 private def mcLossBase (entity : CanonGlobal) (income20 : Int) : Option Int := do
   let company := entity.company
   let ordinary := mcLossRemainder company income20 0
-  if ordinary == pos (income20 - 20 * pos company.lossesForward) / 20 then return ordinary
+  if ordinary == divR .halfUp (pos (income20 - 20 * pos company.lossesForward)) 20 then return ordinary
   let some raw := mcField entity.raw "company" | return ordinary
   let some waived := mcField raw "forgivenDebt" | return ordinary
   if waived == Json.null || waived == toJson (0 : Int) then return ordinary
@@ -229,6 +233,48 @@ private def mcOperatingAdjustment (entity : CanonGlobal) : Option Int := do
       total := total + (← amount)
   return total
 
+private def mcDisposal20 (entity : CanonGlobal) : Option Int := do
+  let raw := mcRawCompany entity
+  let some record := mcField raw "businessDisposal" | return 0
+  if record == Json.null then return 0
+  let event ← mcText record "eventKind"
+  let booked ← match mcField record "disposalAlreadyExcluded" with
+    | none => some 0
+    | some value => value.getInt?.toOption
+  guard (booked ≥ 0 && booked ≤ entity.company.exemptIncome)
+  guard ((mcField record "otherRelief").isNone || mcText record "otherRelief" == some "none")
+  if event == "ordinary" || mcText record "assetClassification" == some "inventory" then
+    guard (booked == 0)
+    return 0
+  guard (["total", "partial", "cessation"].contains event)
+  let gain ← mcInt record "gainRealized"
+  if gain == 0 then
+    guard (booked == 0)
+    return 0
+  guard (gain > 0 && mcText record "assetClassification" == some "fixedAsset" &&
+    mcText record "assetKind" == some "machinery" && mcText record "operationCountry" == some "MC")
+  guard ((mcInt raw "profit").isSome && ((mcField raw "exemptIncome").isNone || (mcInt raw "exemptIncome").isSome))
+  guard ((mcField raw "attributableOperations").isNone || mcField raw "attributableOperations" == some (Json.arr #[]))
+  guard (entity.company.exemptIncome == 0 || (mcField record "disposalAlreadyExcluded").isSome)
+  let dividendFacts := (mcField raw "participationFacts").getD Json.null
+  let dividendBooked := (mcInt dividendFacts "dividendsAlreadyDeducted").getD 0
+  guard (dividendBooked ≥ 0 && booked + dividendBooked ≤ entity.company.exemptIncome)
+  let origin ← mcText record "businessOrigin"
+  guard (["creation", "purchase"].contains origin)
+  let (year, month, day) ← mcText record "eventDate" >>= mcDate
+  let (fromYear, fromMonth, fromDay) ← mcText record "businessOriginDate" >>= mcDate
+  let eventDay := year * 10000 + month * 100 + day
+  let startDay := fromYear * 10000 + fromMonth * 100 + fromDay
+  guard (year == entity.year && eventDay ≥ startDay && eventDay != startDay + 50000)
+  guard (!(year == fromYear + 5 && fromMonth == 2 && fromDay == 29 &&
+    ((month == 2 && day == 28) || (month == 3 && day == 1))))
+  if let some value := mcField record "assetAcquired" then
+    let (assetYear, assetMonth, assetDay) ← value.getStr?.toOption >>= mcDate
+    guard (assetYear * 10000 + assetMonth * 100 + assetDay ≤ eventDay)
+  let exclusion := gain * (if eventDay < startDay + 50000 then 10 else 16)
+  guard (20 * booked ≤ exclusion)
+  return exclusion - 20 * booked
+
 private def mcIsbResult (entity : CanonGlobal) : Except String (List Charge) := do
   let company := entity.company
   if entity.entity != .company then return []
@@ -241,14 +287,15 @@ private def mcIsbResult (entity : CanonGlobal) : Except String (List Charge) := 
     return []
   let some territorial := mcOperatingAdjustment entity | throw "ISB art. 1(2): the signed result attributable to the stated foreign operations is not determined; no profits tax computed"
   let some deduction := mcParticipation20 entity | throw "ISB art. 15: the net distributions, eligible holdings, period expenses or foreign-credit treatment are not determined; no profits tax computed"
+  let some disposal := mcDisposal20 entity | throw "ISB art. 11(3): realized gain, domestic machinery, business dates, competing relief or amount already excluded is not established; no profits tax computed"
   let limb := if ordinary then "art. 1 a)" else "art. 1(1)(b)"
   let statute := "Ordonnance Souveraine n° 3.152 du 19 mars 1964 " ++ limb ++ ", art. 21 (25 % from 1.1.2022)"
-  if territorial == 0 && deduction == 0 && company.lossesForward ≤ 0 then return [p9cit.citCharge company statute]
-  let income20 := 20 * (p9cit.beforeLosses company - territorial) - deduction
+  if territorial == 0 && deduction == 0 && disposal == 0 && company.lossesForward ≤ 0 then return [p9cit.citCharge company statute]
+  let income20 := 20 * (p9cit.beforeLosses company - territorial) - deduction - disposal
   let some remaining := mcLossBase entity income20 | throw "ISB art. 7(1): the amount of debt waived in a qualifying proceeding opened in the company's name is not determined; no profits tax computed"
-  let source := statute ++ (if territorial != 0 then "; art. 1(2)(b,c) (résultats attribuables)" else "") ++ (if deduction > 0 then "; art. 15 (revenus de participations)" else "") ++
+  let source := statute ++ (if disposal != 0 then "; art. 11(3) (cession d’immobilisation)" else "") ++ (if territorial != 0 then "; art. 1(2)(b,c) (résultats attribuables)" else "") ++ (if deduction > 0 then "; art. 15 (revenus de participations)" else "") ++
     (if company.lossesForward > 0 then "; art. 7(1) (déficits reportables)" else "")
-  return [charge .cit p9cit.name (income20 / 20) (fun _ => remaining) (p9cit.sched.tax p9cit.round) (statute := source)]
+  return [charge .cit p9cit.name (divR .halfUp income20 20) (fun _ => remaining) (p9cit.sched.tax p9cit.round) (statute := source)]
 
 def mcIsbNotes (entity : CanonGlobal) : List String :=
   (if mcRightsScope entity == some true then [] else mcTurnoverNotes entity) ++ (match mcIsbResult entity with | .error reason => [reason] | .ok _ => [])
