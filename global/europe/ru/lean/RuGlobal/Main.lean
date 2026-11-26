@@ -1,3 +1,4 @@
+import RuGlobal.VatSpecial
 import RuGlobal.PropertyHolding
 import RuGlobal.Npd
 import RuGlobal.Injury
@@ -16,4 +17,4 @@ import RuGlobal.MF
 /-- `ruglobal`: without `--global` exactly the 1.x exe; with `--global` kernel 2.0. -/
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain RuGlobal.model args
 def main (args : List String) : IO UInt32 :=
-  RuGlobal.MoscowPropertyRun.main legacyMain (RuGlobal.Npd.dated (RuGlobal.Injury.dated (RuGlobal.SocialReligious2026.dated (RuGlobal.TransportScope.dated (RuGlobal.HouseholdConcepts.dated (RuGlobal.CxxConcepts.wrap (RuGlobal.CxeConcepts.wrapD (RuGlobal.PropertyHolding.dated RuGlobal.MF.dated)))))))) args
+  RuGlobal.MoscowPropertyRun.main legacyMain (RuGlobal.VatSpecial.dated (RuGlobal.Npd.dated (RuGlobal.Injury.dated (RuGlobal.SocialReligious2026.dated (RuGlobal.TransportScope.dated (RuGlobal.HouseholdConcepts.dated (RuGlobal.CxxConcepts.wrap (RuGlobal.CxeConcepts.wrapD (RuGlobal.PropertyHolding.dated RuGlobal.MF.dated))))))))) args
