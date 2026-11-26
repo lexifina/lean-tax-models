@@ -2,7 +2,7 @@ import IeGlobal.Pit
 import TaxKernel.Global2
 
 /-!
-# Ireland 2025: value-added tax (5111); excise not read
+# Ireland 2025: value-added tax (5111); dated motor-fuel excise (5121)
 
 Source: Value-Added Tax Consolidation Act 2010, Revised Act (Law Reform Commission, revisedacts.lawreform.ie,
 "Updated to 1 August 2026"). The revision is later than 2025;
@@ -88,6 +88,28 @@ def excise : Excise :=
       { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 34439, perUnitDen := 50000, statute := "TEDB IE energy products (1.7.2025): unleaded petrol 688.78 EUR per 1 000 l" },
       { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 3723, perUnitDen := 6250, statute := "TEDB IE energy products (1.7.2025): gas oil used as propellant 595.68 EUR per 1 000 l" }] }
 
+/-- Ordinary taxable petrol and propellant gas oil, 2025.
+Finance (No.2) Act2023 s52, substituted FA1999 Schedule2:
+"9 October 2024" petrol "€688.78", propellant "€595.68";
+"8 October 2025" petrol "€706.14", propellant "€615.76", per1000litres.
+FA1999 s95(2), as replaced by FA2016 s38(1)(c), charges at taxable release.
+Carbon is included, not a second charge (s96(1A)). Undated quantities use
+the existing kernel's days-per-window convention, not actual release dates.
+Official source/version/hash and conditions-/
+def fuelRules2025 : List ExciseRule :=
+  [{ good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 68878, perUnitDen := 100000,
+     validTo := "2025-10-08",
+     statute := "FA1999 s95/96 Schedule2 as substituted by Finance(No.2)Act2023 s52: petrol EUR688.78 per1000litres,9October2024–7October2025; carbon included" },
+   { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 70614, perUnitDen := 100000,
+     validFrom := "2025-10-08",
+     statute := "FA1999 s95/96 Schedule2 as substituted by Finance(No.2)Act2023 s52: petrol EUR706.14 per1000litres from8October2025; carbon included" },
+   { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 59568, perUnitDen := 100000,
+     validTo := "2025-10-08",
+     statute := "FA1999 s95/96 Schedule2 as substituted by Finance(No.2)Act2023 s52: heavy oil used as propellant EUR595.68 per1000litres,9October2024–7October2025; carbon included" },
+   { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 61576, perUnitDen := 100000,
+     validFrom := "2025-10-08",
+     statute := "FA1999 s95/96 Schedule2 as substituted by Finance(No.2)Act2023 s52: heavy oil used as propellant EUR615.76 per1000litres from8October2025; carbon included" }]
+
 /-- Mineral oil tax with carbon charge, heating oil (rate from 1 May 2025) (kernel 2.1 `ExciseRule` date windows). -/
 def gxDated0 : ExciseRule :=
   { good := .heatingOil,   name := "Mineral oil tax (gas oil for heating, incl. carbon charge)",   perUnitNum := 19917,   perUnitDen := 100000,   validTo := "2025-05-01",   statute := "Finance Act 1999 Part 2 Ch. 1, Sch. 2A; TEDB IE 4093 at 1.1.2025: 199,17 EUR / 1 000 l" }
@@ -117,7 +139,9 @@ def families : List Family :=
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ businessCharges g
-       ++ excise.charges (g.consumption.filter (fun s => s.good != .cigarettes))
+       ++ excise.charges (g.consumption.filter (fun s => s.good != .cigarettes &&
+            (g.year != 2025 || (s.good != .petrol && s.good != .diesel))))
+       ++ (if g.year == 2025 then exciseRuleCharges fuelRules2025 g else [])
        ++ cigaretteCharges g
        ++ exciseRuleCharges gxDatedRules g }]
 
@@ -128,11 +152,15 @@ def notes : List String := ["IE 5111: VATCA 2010 revised (LRC, updated to 1 Augu
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if g.year == 2025 && g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then
+    ["2025 mineral oil tax: ordinary taxable petrol and propellant gas oil; supplied quantities are assumed to be litres at15C and dates to identify taxable release/import. Duty suspension, exports, biofuel and transport relief facts are not represented. Undated annual quantities are allocated280/365 before8October and85/365 from8October; this is a timing convention. Whole-EUR component rounding retained; cent settlement not represented."] else []) ++
+  (if g.year == 2026 && g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil) then
+    ["2026 mineral oil rate version unresolved: existing FA2026s2(3) July schedule conflicts with Revenue's October2026 current-rate publication and retained temporary cuts. Later enabling authority has not been read; later2026 rates are unverified."] else []) ++
   (if g.entity == .company && thresholdClass g != "" && !g.company.sales.isEmpty && !explicitReady g then
     ["5111 incomplete: explicit threshold class needs6March-December2025 date, statutory prior/current turnover, ordinary domestic supplies and effective election; current-year crossings need transaction timing"] else []) ++
   (if g.entity == .company && thresholdClass g == "" then ["registration threshold taken as the services threshold €42,500 (goods: €85,000)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .restaurants) then ["restaurant and catering at 13.5 % all 2025: the 9 % of s. 46 (1) (cb) ended 31.8.2023 and returns only from 1.7.2026 (Finance Act 2025 s. 71)"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Finance Act 1999 Part 2 mineral oil tax, tobacco products tax, alcohol products tax) not read"] else [])
+  ++ (if g.consumption.any (fun s => (g.year != 2025 && (s.good == .petrol || s.good == .diesel)) || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Finance Act 1999 Part 2 mineral oil tax, tobacco products tax, alcohol products tax) not read"] else [])
   ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 IE: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
 
 #guard vat.embedded { good := .clothing, amount := 123 } == 23
