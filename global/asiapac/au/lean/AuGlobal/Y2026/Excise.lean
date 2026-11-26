@@ -12,8 +12,9 @@ ones read, 22.11.2026), Excise Tariff Act 1921 Schedule as indexed:
   63.75; spirits 107.99; brandy 100.85.
 * **tobacco**: 1.40312 per stick / 2 158.65 per kg to 31.8.2025, 1.49832 / 2 397.31 from 1.9.2025 to 28.2.2026; the March
   2026 step was not read: tobacco from 1.3.2026 is not computed (incomplete).
-* **beer and spirits from 3.8.2026**: the August 2026 indexed rates were not read: the 2.2.2026 rates end on 2.8.2026
-  and later events are not computed (incomplete, listed). -/
+* **beer and spirits from 3.8.2026** (seat Q2, 26.11.2026): Commonwealth Government Notices Gazette C2026G00508,
+  Notice of Substituted Rates of Excise Duty No. 3 (2026) under s. 6A(9), "on and from 3 August 2026": item 1.1 $55.83,
+  items 1.5 and 1.10 $65.03, items 2, 3.2 and 3.10 $110.15, item 3.1 (brandy) $102.87 per litre of alcohol (A). -/
 
 namespace AuGlobal.Y2026
 open TaxKernel TaxKernel.Global AuGlobal.Consumption
@@ -37,7 +38,7 @@ def auPeriods26 : List (List ExciseRule) :=
   fuelW26.map (fun (f, t, x) => (auPeriod f t x 0 0 0 0).filter isFuel)
   ++ alcW26.map (fun (f, t, lo, hi, br, sp) => (auPeriod f t 0 lo hi br sp).filter (fun r => !isFuel r))
   ++ [auTobacco "" "2025-09-01" 140312 215865, auTobacco "2025-09-01" "2026-03-01" 149832 239731]
-  ++ [carriedRules26 ((auPeriod "2026-08-03" "" 0 5372 6256 9897 10598).filter (fun r => !isFuel r)),
+  ++ [(auPeriod "2026-08-03" "" 0 5583 6503 10287 11015).filter (fun r => !isFuel r),
       carriedRules26 (auTobacco "2026-03-01" "" 149832 239731)]
 
 def excise26 (g : CanonGlobal) : List Charge :=
@@ -52,8 +53,7 @@ def unreadFrom (year : Nat) (x : SpendX) (d : String) : Bool :=
 def exciseNotes26 (g : CanonGlobal) : List String :=
   (if (consumptionX g).any (fun (s, x) => (s.good == .cigarettes || s.good == .tobaccoOther) && unreadFrom g.year x "2026-03-01") then
     ["Excise on tobacco from 1.3.2026: the March 2026 indexed rates were not read: carried forward, 2026 unverified (2025 rates applied for that period)"] else []) ++
-  (if (consumptionX g).any (fun (s, x) => (s.good == .beer || s.good == .spirits) && unreadFrom g.year x "2026-08-03") then
-    ["Excise on beer and spirits from 3.8.2026: the August 2026 indexed rates were not read: carried forward, 2026 unverified (2025 rates applied for that period)"] else [])
+  ([] : List String)   -- Q2 2026-11-26: the 3.8.2026 beer and spirits rates are read (Gazette C2026G00508)
 
 -- 100 l of petrol: $50 (to 3.8.2025), $51 (from 4.8.2025), $52 (2.2.2026: 52.6), $20 (1.4.2026: 20.6), $36 (1.7.2026: 36.6),
 -- $53 (3.8.2026: 53.7); the 2025 model: 50, 51
@@ -74,6 +74,8 @@ def exciseNotes26 (g : CanonGlobal) : List String :=
 #guard !unreadFrom 2025 { date := "2025-10-01" } "2026-03-01" && !unreadFrom 2025 {} "2026-03-01"
 
 #guard ((auPeriods26.getD 12 []).find? (·.good == .cigarettes)).map (fun e => e.dutyOn { good := .cigarettes, amount := 50, quantity := 20000 } {}) == some 29
-#guard ((auPeriods26.getD 11 []).find? (fun e => e.good == .spirits && e.sub == "")).map (fun e => e.dutyOn { good := .spirits, amount := 80, quantity := 1000, abvBp := 4000 } {}) == some 42
+-- from 3.8.2026 (Gazette C2026G00508): 1 l of 40 % spirits 0.4 x 110.15 = 44.06; 100 l of beer at 4.85 % 3.7 x 65.03 = 240.61
+#guard ((auPeriods26.getD 11 []).find? (fun e => e.good == .spirits && e.sub == "")).map (fun e => e.dutyOn { good := .spirits, amount := 80, quantity := 1000, abvBp := 4000 } {}) == some 44
+#guard ((auPeriods26.getD 11 []).find? (fun e => e.good == .beer && e.maxAbvBp == 100000)).map (fun e => e.dutyOn { good := .beer, amount := 600, quantity := 100000, abvBp := 370 } {}) == some 240
 
 end AuGlobal.Y2026
