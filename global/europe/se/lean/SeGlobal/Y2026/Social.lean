@@ -26,7 +26,7 @@ LAL SHA2564c6a2a827d941e1651af031e94e9a7adec81277848f8f78c3d63d1b039209d9e.
 https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/socialavgiftslag-2000980_sfs-2000-980/
 https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-19941920-om-allman-loneavgift_sfs-1994-1920/
 SAL27: "vid årets ingång har fyllt67år ska bara ålderspensionsavgiften betalas";
-SAL26: "ålderspensionsavgift10,21%". LAL1: "I underlaget ... ska dock inte ingå
+SAL26: "ålderspensionsavgift 10,21 %". LAL1: "I underlaget ... ska dock inte ingå
 ... ersättning till sådana personer som avses i2kap.27§ socialavgiftslagen".
 SAL14: "under året understigit1000kronor". Transitionpoint5: "född år1937
 eller tidigare ... inga avgifter betalas". National rules, 2026.
@@ -42,13 +42,80 @@ def applicable26 (w birthYear : Int) : List (Contribution × Oecd × String) :=
       "SAL2000:980 2kap26/27 and transitionpoint5; LAL1994:1920s1:2026 birth1938..1958 pension10.21%, payroll base excluded")]
   else contribs26
 
+/-! Lag2026:100, issued2026-02-26, sections1/2 and commencement1-4.
+Official held Riksdagen text read26Nov2026:
+https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-2026100-om-sarskild-berakning-av_sfs-2026-100/
+HTML SHA256 a24c6fcdc9ddaddb6e5904508f2d044f442cc2fef941939133858bc12259bc16.
+Section2: "vid årets ingång har fyllt 18 men inte 23 år";
+"hela ålderspensionsavgiften men bara hälften av de övriga
+arbetsgivaravgifterna och den allmänna löneavgiften";
+"med två decimaler så att övriga decimaler faller bort";
+"högst 25 000 kronor per kalendermånad". Commencement1/2:
+"den 1 april 2026", "Lagen tillämpas inte på ersättning som har getts ut före ikraftträdandet".
+SAL2kap26, each2026 component: "sjukförsäkringsavgift 3,55 %",
+"föräldraförsäkringsavgift 2,00 %", "ålderspensionsavgift 10,21 %",
+"efterlevandepensionsavgift 0,30 %", "arbetsmarknadsavgift 2,64 %",
+"arbetsskadeavgift 0,10 %" (official SAL hash above).
+Half/truncate each non-pension percentage gives1.77+1.00+0.15+1.32+0.05;
+with pension10.21 the reduced2200 total is14.50%. LAL3 "12,62 procent"
+halves to6.31% for3000. No reduction beforeApril or above25000/month.
+
+seEmployerMonthlyWages is one12-integer array per household adult, January
+throughDecember: actual ordinary taxable remuneration from the same payer,
+including the statutory base qualifications, and must sum to annual wages.
+Alternatively seEmployerUniformMonthlyWages=true declares equal pay in
+all12months; annual wages must be divisible by12. Without monthly facts
+an eligible young adult remains gradeC rather than an ordinary-rate estimate.
+Company profile requires sePayrollBirthYear plus the corresponding uniform
+monthly-pay declaration; mixed workforce/relief interactions remain unread.
+Age at year-start and payment dates are modelled; monthly cap is modelled;
+ordinary Swedish-insured base and one payer are declared input qualifications;
+other reliefs/exempt remuneration are not modelled. National2026 rule only;
+2025 source and behaviour unchanged. Annual whole-SEK output uses the existing
+kernel integer truncation convention, not a new statutory rounding claim.
+-/
+def youthBirth26 (birthYear : Int) : Bool :=
+  2003 ≤ birthYear && birthYear ≤ 2007
+
+def householdBirth26 (g : CanonGlobal) (age : Nat) : Int :=
+  let declaredYear := (g.household.int? "seEmployerBirthYear").getD
+    ((g.raw.getObjValAs? Int "seEmployerBirthYear").toOption.getD 0)
+  if declaredYear > 0 then declaredYear else 2026 - (age : Int)
+
+def uniformMonths (w : Int) (declared : Bool) : Option (List Int) :=
+  if declared && 0 ≤ w && w % 12 == 0 then some (List.replicate 12 (w / 12)) else none
+
+def householdMonths26 (g : CanonGlobal) (i : Nat) (w : Int) : Option (List Int) :=
+  let explicit := (g.household.raw.getObjValAs? (Array (Array Int)) "seEmployerMonthlyWages").toOption
+  match (explicit >>= fun rows => rows[i]?) with
+  | some months =>
+    let ms := months.toList
+    if ms.length == 12 && ms.all (fun m => 0 ≤ m) && ms.sum == w then some ms else none
+  | none => uniformMonths w ((g.household.bool? "seEmployerUniformMonthlyWages").getD false)
+
+def youthAmount26 (ordinary reduced : Int) (months : List Int) : Int :=
+  (months.zipIdx.map fun (m, i) =>
+    if i < 3 then m * ordinary else
+      min m 25000 * reduced + max 0 (m - 25000) * ordinary).sum / 10000
+
+def youthContribs26 : List (Contribution × Oecd × Int × String) :=
+  [(c0_26, .sscEmployer, 1450,
+     "Lag2026:100s2 and commencement1/2; SAL2kap26: Jan-Mar18.80%; Apr-Dec14.50% on first25000SEK/month and18.80% above"),
+   (c1_26, .payroll, 631,
+     "Lag2026:100s2 and commencement1/2; LAL3: Jan-Mar12.62%; Apr-Dec6.31% on first25000SEK/month and12.62% above")]
+
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    let declaredYear := (g.household.int? "seEmployerBirthYear").getD
-      ((g.raw.getObjValAs? Int "seEmployerBirthYear").toOption.getD 0)
-    let birthYear := if declaredYear > 0 then declaredYear else 2026 - (a.age : Int)
-    (applicable26 a.wages birthYear).map fun (c, o, st) =>
+    let birthYear := householdBirth26 g a.age
+    if youthBirth26 birthYear && 1000 ≤ a.wages then
+      match householdMonths26 g i a.wages with
+      | none => []
+      | some months => youthContribs26.map fun (c, o, reduced, st) =>
+          charge o c.name a.wages id
+            (fun _ => youthAmount26 (if o == .sscEmployer then 1880 else 1262) reduced months)
+            (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := st)
+    else (applicable26 a.wages birthYear).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
@@ -58,7 +125,16 @@ def companyCharges26 (g : CanonGlobal) : List Charge :=
   let avg := g.company.payroll / n
   let declaredYear := (g.raw.getObjValAs? Int "sePayrollBirthYear").toOption.getD 0
   let birthYear := if declaredYear > 0 then declaredYear else 1986
-  (applicable26 avg birthYear).map fun (c, o, st) =>
+  if youthBirth26 birthYear && 1000 ≤ avg then
+    let declared := (g.raw.getObjValAs? Bool "sePayrollUniformMonthlyWages").toOption.getD false
+    if g.company.payroll % n != 0 then [] else
+    match uniformMonths avg declared with
+    | none => []
+    | some months => youthContribs26.map fun (c, o, reduced, st) =>
+        charge o c.name g.company.payroll id
+          (fun _ => n * youthAmount26 (if o == .sscEmployer then 1880 else 1262) reduced months)
+          (event := "payroll") (level := .social) (statute := st)
+  else (applicable26 avg birthYear).map fun (c, o, st) =>
     charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
       (statute := st)
 
@@ -75,7 +151,25 @@ def families : List Family :=
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  ["2026 employer profile: attained age during2026, optional seEmployerBirthYear for allhouseholdadults; sePayrollBirthYear(default1986) for allcompanyworkers with equalannualpay. SAL14 annual1000 threshold is perrecipient from onepayer. Private-payer exceptions, young-person relief, other specialpayments, socialinsuranceagreements and mixedworkforces are not modelled."]
+  let missing := if g.entity == .company then
+      let n : Int := max 1 (g.company.employees : Int)
+      let avg := g.company.payroll / n
+      let year := (g.raw.getObjValAs? Int "sePayrollBirthYear").toOption.getD 1986
+      youthBirth26 year && 1000 ≤ avg &&
+        (g.company.payroll % n != 0 ||
+         (uniformMonths avg ((g.raw.getObjValAs? Bool "sePayrollUniformMonthlyWages").toOption.getD false)).isNone)
+    else g.household.adults.zipIdx.any fun (a, i) =>
+      youthBirth26 (householdBirth26 g a.age) && 1000 ≤ a.wages && (householdMonths26 g i a.wages).isNone
+  let relevant := if g.entity == .company then
+      let n : Int := max 1 (g.company.employees : Int)
+      let year := (g.raw.getObjValAs? Int "sePayrollBirthYear").toOption.getD 1986
+      youthBirth26 year && 1000 ≤ g.company.payroll / n
+    else g.household.adults.any fun a => youthBirth26 (householdBirth26 g a.age) && 1000 ≤ a.wages
+  if !relevant then ["2026 employer profile: attained age during2026, optional seEmployerBirthYear for allhouseholdadults; sePayrollBirthYear(default1986) for allcompanyworkers with equalannualpay. SAL14 annual1000 threshold is perrecipient from onepayer. Private-payer exceptions, young-person relief, other specialpayments, socialinsuranceagreements and mixedworkforces are not modelled."] else
+  (if missing then
+    ["2200 employer contributions: eligible2026 age profile without valid monthly remuneration facts (incomplete)",
+     "3000 general payroll levy: eligible2026 age profile without valid monthly remuneration facts (incomplete)"] else []) ++
+  ["2026 youth employer profile: Lag2026:100 uses declared actual monthly ordinary taxable remuneration from one payer; January-March ordinary charge, April-December reduced charge on first25000SEK/month, ordinary charge above. Private-payer exceptions, other reliefs/specialpayments, socialinsuranceagreements and mixedworkforces are not modelled."]
 
 #guard (applicable26 999 1986).length == 0
 #guard (applicable26 1000 1986).length == 2
@@ -84,3 +178,4 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (applicable26 50000 1937).length == 0
 
 end SeGlobal.Y2026.Social
+
