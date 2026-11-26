@@ -15,19 +15,29 @@ import MeGlobal.Pit
 Source: Službeni list Crne Gore 28/2023; read from lexifina/montenegro-law `zakon/2023/333502` (commit 4995845c3, in force 1.1.2024).
 * čl. 11 (28/2023): 3 % up to 150 000 EUR; 4 500 EUR + 5 % on the excess above 150 000; 22 000 EUR + 6 % on the excess above 500 000
 * Hand check: purchase of 200 000: 4 500 + 2 500 = 7 000
+
+
+National acquisition duty, 2025 and 2026: čl. 9 and 10(1), (4), statutory market assessment on an ordinary undervalued or unpriced acquisition; all consideration for public auction or bankruptcy sale. Čl. 11 tariff unchanged.
 -/
 
 namespace MeGlobal.Property
 open TaxKernel TaxKernel.Global
 
 /-- Zakon o porezu na promet nepokretnosti čl. 11 (redakcija Sl. list CG 28/2023, od 1.1.2024) -/
-def p6meTransfer : TransferDuty := { name := "Porez na promet nepokretnosti", sched := Schedule.ofList [(0, 300), (150000, 500), (500000, 600)], kinds := [.home, .realEstate, .land] }
+def p6meTransfer : TransferDuty := { name := "Porez na promet nepokretnosti", sched := Schedule.ofList [(0, 300), (150000, 500), (500000, 600)], higherOfAssessed := true, kinds := [.home, .realEstate, .land] }
+
+def acquisitionBases (g : CanonGlobal) : List Purchase :=
+  let records := arrField g.raw "purchases"
+  g.purchases.zipIdx.map fun (purchase, index) =>
+    if boolField (records[index]?.getD Lean.Json.null) "mePublicAuctionOrBankruptcySale" then
+      { purchase with assessed := -1 }
+    else purchase
 
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4400 Porez na promet nepokretnosti", covers := [.transactions],
      run := fun args g prev =>
-       p6meTransfer.charges g.purchases "Zakon o porezu na promet nepokretnosti čl. 11 (redakcija Sl. list CG 28/2023, od 1.1.2024)" }]
+       p6meTransfer.charges (acquisitionBases g) "Zakon o porezu na promet nepokretnosti čl. 9, 10(1), 10(4), 11: assessed market value on an undervalued acquisition; all consideration at public auction or in bankruptcy" }]
 
 def absent : List Absent :=
   []
