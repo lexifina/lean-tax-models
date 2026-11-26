@@ -1,9 +1,9 @@
 import RoGlobal.Model
 
-/-! # Romania 2026: the PIT line. Codul fiscal: 10 % flat unchanged; dividends distributed from 2026 at 16 % (TEDB 2026,
-pit), which the 1.x has as `dividendRate2026` (`roDividendYear` 2026): `pitLine26` is the 1.x line
-with the year 2026 and, unless the line says otherwise, `roDividendYear` 2026. The wage law stays the 1.x 2025 one
-(minimum wage 4 050 lei; the 4 325 lei of 1.7.2026 and the 2026 child allowance not read: flagged). -/
+/-! # Romania 2026: the PIT line. The native country model applies monthly wage law
+(HG 1506/2024, HG 146/2026; OUG 89/2025 art. III), and 16% dividends distributed in 2026.
+`at2026` supplies the year and default dividend year; null company lines stay null.
+Rendered from global/owners/RO/pitline26.wage.json by generate_pitline26.py. -/
 
 namespace RoGlobal.Y2026
 open TaxKernel TaxKernel.Global Lean
@@ -29,7 +29,7 @@ def at2026 (j : Json) : Json :=
 
 def note26 (o : Json) : Json :=
   match o.getObjVal? "unsupported" with
-  | .ok (.arr a) => o.setObjVal! "unsupported" (Json.arr (a.push (Json.str "2026: wage law, minimum wage (4 325 lei from 1.7.2026 not applied) and child allowance at the 1.x 2025 values (not read for 2026)")))
+  | .ok (.arr a) => o.setObjVal! "unsupported" (Json.arr (a.push (Json.str "2026: ordinary child allowance remains at the 2025 amounts; its 2026 statutory continuation has not been verified here.")))
   | _ => o
 
 def pitLine26 (args : List String) (j : Json) : Json := note26 (origLine args (at2026 j))

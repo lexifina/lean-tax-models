@@ -111,12 +111,13 @@ def pfa (mw se : Int) (exemptTopUp : Bool) (cap : Int := cassPfaCap) : Int × In
   (cas, cassOwn + topUp, pctOf taxRate taxable)
 
 /-- Everything for one person; `deps`, `young`, `school` feed the wage deduction. -/
-def personCalc (o : Opts) (p : Person) (deps school : Nat) : PersonOut :=
+def personCalc (o : Opts) (p : Person) (deps school : Nat)
+    (depsOf : Nat → Nat := fun _ => deps) : PersonOut :=
   let baseOf : Int → Int := fun g => o.baseWage.getD g
-  let law : Nat → MonthLaw := if o.year ≥ 2025 then law2025 else lawFor o.year
+  let law : Nat → MonthLaw := lawFor o.year
   let w := wageYear (if o.es then (fun _ => law 1) else if o.em then (fun _ => law 6) else law) p.wages baseOf deps
     (decide (p.age < youngAge))
-    (if o.year ≤ 2022 then 0 else school)
+    (if o.year ≤ 2022 then 0 else school) depsOf
   -- Law 141/2025 VII(3): pension CASS applies "între 1 august 2025 și 31 decembrie 2027".
   -- Fiscal Code 157^6: "3.000 lei, pentru fiecare drept de pensie"; 100(1) deducts CASS.
   -- Official held 2026 text and SHA256: Params.cassPfaCapForYear; ordinary monthly pension.
@@ -163,14 +164,21 @@ def outWith (args : List String) (c : Canon) : Out :=
   let minors := c.childrenUnder minorAge
   let school := (c.children.filter fun k => o.schoolMinAge ≤ k.age ∧ k.age < minorAge).length
   -- dependants of person i: the minor children plus a low-income spouse (art. 77 alin. (5)-(7))
-  let depsOf (i : Nat) : Nat :=
+  let depsAt (mw : Int) (i : Nat) : Nat :=
     let spouseDep : Bool := (match persons[1 - i]? with
       | some q => n == 2 && c.married && decide (i < 2) &&
-          decide (q.monthlyIncome ≤ (if o.year ≤ 2022 then dependantLimit2022 else pctOf dependantPct o.mw))
+          decide (q.monthlyIncome ≤ (if o.year ≤ 2022 then dependantLimit2022 else pctOf dependantPct mw))
       | none => false)
     minors + cond spouseDep (1 : Nat) 0
+  let depsOf := depsAt o.mw
+  -- Code77(5): "nu depășesc lunar 20%" of the minimum in force.
+  -- Annual social contribution bases still use the January minimum in optsOf.
+  let monthlyDeps (i m : Nat) : Nat :=
+    if o.year == 2026 then
+      depsAt (lawFor o.year (if o.es then 1 else if o.em then 6 else m)).mw i
+    else depsOf i
   let runAll (schoolTo : Nat) : List PersonOut :=
-    (persons.zip (List.range n)).map fun (p, i) => personCalc o p (depsOf i) (if i == schoolTo then school else 0)
+    (persons.zip (List.range n)).map fun (p, i) => personCalc o p (depsOf i) (if i == schoolTo then school else 0) (monthlyDeps i)
   let optA := runAll 0
   let optB := runAll 1
   let totTax (l : List PersonOut) := sumInts (l.map PersonOut.tax)
@@ -196,6 +204,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       "voluntary pension/health deductions (art. 78 alin. (2) lit. a) (iii)-(v))",
       "income norms (art. 69), IP income (art. 72-73), second jobs (art. 78 alin. (2) lit. b))",
       "child allowance for disabled children and pupils over 18"] ++
+      (if c.year == 2026 && c.adults.any (fun a => a.wages > 0) then ["2026 ordinary wages: annual income spread over twelve full months at the main job; contractual base defaults to each monthly gross unless roBaseWage is supplied. OUG89/2025 III relief assumes full-time employment/service, no contractual salary reduction, and no meal/vacation/food extras in the ceiling. Partial-month relief, hours, salary history and other job categories are not represented. The dependant count in detail is the January count; the calculation uses each month's minimum."] else []) ++
       (if c.year < 2025 then ["tax year " ++ toString c.year ++ ": wages (minimum wage, non-taxable sum, art. 77 deduction), CAS/CASS and the child allowance are year-specific; pensions (art. 100 allowance, no CASS before August 2025), investment and rental CASS bands (with that year's January minimum wage) and PFA rules are the 2025 ones; dividends: 8 % in 2023-2024 (art. 97 alin. (7), OG nr. 16/2022), the 2022 rate is not cited and the 2025 rate is used" ] else []) ++
       (if c.year < 2022 then ["tax year before 2022: computed with the 2022 law"] else []) ++
       (if o.es then ["--eurostat: Eurostat earn_net ESMS 3.4 convention, not statute (January's wage law all year; no pension CASS before the year's start rule)"] else []) ++

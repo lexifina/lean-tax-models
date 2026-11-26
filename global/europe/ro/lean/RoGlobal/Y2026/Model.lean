@@ -9,13 +9,16 @@ import RoGlobal.Y2026.Property
 # Romania: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
 
+Annual securities correction:, rendered by
+from the recovered single-file template.
+Monthly wage correction: (same recovered generator).
 
 | 2025 family | 2026 |
 |---|---|
 | PIT | changed: dividends 16 % | 1.x dividendRate2026 |
 | TVA | unchanged 21/11 % all year (B) | Y2026/Consumption.lean |
 | CIT | unchanged | |
-| 1100 securities gains | annual regime 10 % unchanged; intermediary 3/6 % regime not applied | .same |
+| 1100 securities gains | annual assessment 16 %, Code art. 123 (1^2), Law 239/2025 XII(16), XIII(2)(b); intermediary regime not selected by disposal inputs | .replace |
 | 4100 residential buildings | rate range unchanged; taxable value (input) table replaced | .same |
 | high-value residential buildings/cars | read: 0.9% above statutory thresholds from1Jan2026 | Y2026/Property.lean |
 | others | status by family | |
@@ -36,7 +39,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "(Portal Legislativ, consolidated form 18.10.2026): art. 220^3 alin. (1) 2,25 %, no amendment note after 2017."
   | "5200 Impozitul pe mijloacele de transport (11)" => .replace RoGlobal.Y2026.Other.families
   | "1100 Impozit pe câștigul din transferul titlurilor de valoare" =>
-    .same "Codul fiscal art. 64 (1) 10 % (last amended 2018), art. 96 (2023) and art. 119 (2024): no 2025-26 amendment in the consolidated form 18.10.2026 (Portal Legislativ); art. 97 (8^1) intermediary regime 3 %/6 % from 1.1.2026 (Legea 239/2025 art. XII pct. 12) not applied"
+    .replace [{ name := "1100 Impozit pe câștigul din transferul titlurilor de valoare",
+                covers := [], run := fun _ g _ => RoGlobal.Capital.p6cgCharges g 2026 }]
   | "4100 Impozit pe clădiri rezidențiale (local rate input, framework pass)" =>
     .same "Codul fiscal art. 457 (1) 0,08-0,2 % unchanged in the consolidated form 18.10.2026 (Portal Legislativ); (1^1) rate not below the 2025 rate, (2) table replaced, (7)-(9) repealed (Legea 239/2025 art. XII pct. 27-29, from 1.1.2026), (6^1) age reductions (OUG 9/2026, from 27.2.2026) set the taxable value and the local rate, inputs here"
   | "1200 Impozit pe veniturile obținute din România de nerezidenți (9)" =>
@@ -45,9 +49,9 @@ def familyYear (n : String) : FamilyYear :=
   | _ => .unknown
 
 set_option linter.unusedVariables false in
-/-- 2026 notes of the 1100 gains and 4100 building families kept .same -/
+/-- 2026 annual securities assumptions and unchanged building-input limitations. -/
 def capProp26 (args : List String) (g : CanonGlobal) : List String :=
-  (if g.disposals.any (fun d => d.kind.isShares || d.kind == .bonds) then ["1100 2026: securities gains are taxed as the annual net gain at 10 % (Codul fiscal art. 64 (1), 96, 119); transfers through Romanian intermediaries are taxed at source at 3 % (held 365 days or more) or 6 % per gain, final, losses not carried (art. 97 (8^1)-(8^5), Legea 239/2025, from 1.1.2026): not applied, the input does not say who holds the account"] else [])
+  (if g.entity != .company && g.disposals.any (fun d => d.kind.isShares || d.kind == .bonds) then ["1100 2026: the ordinary annual-assessment regime applies at 16% to the supplied positive net securities gain (Codul fiscal art. 96, 119, 123 (1^2); Law 239/2025 XII(16), XIII(2)(b)). Assumptions: ordinary taxable disposals outside art. 96^1 intermediaries, no art. 93 exemption, no prior losses or foreign-country adjustments. These facts are not represented by disposal inputs. The separate art. 97 (8^1) intermediary regime is not computed by this family."] else [])
   ++ (if g.disposals.any (·.kind.isRealEstate) then ["1100 the tax on real estate transfers (Codul fiscal art. 111) is not modelled"] else [])
   ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate)) then ["1100 gains on other assets (business, vehicles, other) not modelled"] else [])
   ++ RoGlobal.Property.hvNotes g
@@ -57,7 +61,7 @@ def capProp26 (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "Codul fiscal 10 % flat unchanged; dividends distributed from 2026 at 16 % (TEDB 2026 PIT/dividend records, pit, secondary B; the 1.x dividendRate2026); wage law, minimum wage of 1.7.2026 and child allowance 2026 not read (1.x 2025 values, flagged): B",
+    pit := .line (fun args c => pitLine26 args c.raw) "Codul fiscal art. 77-78 monthly wage deductions; HG 1506/2024 and HG 146/2026: minimum wage changes in July; OUG 89/2025 art. III: monthly wage relief changes in July. Dividends distributed from 2026 at 16%; remaining PIT limitations in unsupported.",
     families := familyYear,
     absent := [{ oecd := .other, why := "TEDB lists the same other direct and other indirect taxes on 2026-07-01 as on 2025-07-01 (taxIds 497, 801, 806, 884, 3301, 494, 1301; none added or removed), so the 2025 heading-6000 reading carri ..." }, { oecd := .transactions, why := "\"There are no transfer taxes for companies for the transfer of property\"; only notary fees (PwC corporate other taxes 25.9.2026)." }, { oecd := .wealth, why := "\"There are no net wealth/worth taxes in Romania\" (PwC individual other taxes 25.9.2026)." }, { oecd := .estate, why := "\"No inheritance taxes apply in Romania, except in relation to transfer of real estate in certain circumstances. Gift taxes are not levied\" (PwC 25.9.2026)." }],
     notes := ["Romania 2026: kernel 2.10.0 dated model; family statuses in RoGlobal/Y2026/Model.lean"],

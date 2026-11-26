@@ -17,16 +17,21 @@ open TaxKernel TaxKernel.Global
 /-- Codul fiscal art. 94-96 (10 % for 2025) -/
 def p6cgSecSel (d : Disposal) : Bool := (d.kind.isShares || d.kind == .bonds)
 def p6cgSecBase (ds : List Disposal) : Int := divR .down (10000 * pos (isum ((ds.filter p6cgSecSel).map (·.gain)))) BP
-def p6cgSecTax (b : Int) : Int := (Schedule.flat 1000).tax {} b
+/-- Fiscal Code art. 123 (1^2): "cotei de 10%" for 2025; "cotei de 16%" for 2026.
+Law 239/2025 XII(16), XIII(2)(b): "începând cu veniturile aferente anului 2026".
+Official held versions 2025-11-25 / 2026-11-22: legislatie.just.ro/Public/DetaliiDocument/171282.
+Hashes, operative text and annual-regime conditions-/
+def p6cgSecTax (b : Int) (year : Nat := 2025) : Int :=
+  (Schedule.flat (if year == 2026 then 1600 else 1000)).tax {} b
 /-- Fiscal Code art. 58, both 2025 and 2026: "persoanele fizice rezidente"
 (and the listed nonresident natural persons) are the taxpayers under Title IV.
 Companies are outside this personal-income family; their supplied profit is handled
 under Title II (art. 13 and 19). Official text: legislatie.just.ro/Public/DetaliiDocument/171282;
 
 Source versions, hashes and conditions:, entity scope. -/
-def p6cgCharges (g : CanonGlobal) : List Charge :=
+def p6cgCharges (g : CanonGlobal) (year : Nat := 2025) : List Charge :=
   if g.entity == .company || g.disposals.isEmpty then [] else
-  [charge .pit "Impozit pe câștigul din transferul titlurilor de valoare (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (statute := "Codul fiscal art. 94-96 (10 % for 2025)")]
+  [charge .pit "Impozit pe câștigul din transferul titlurilor de valoare (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals) year) (event := "disposals " ++ toString year) (statute := if year == 2026 then "Codul fiscal art. 96, 119, 123 (1^2): 16% annual assessment for 2026; Legea 239/2025 XII(16), XIII(2)(b)" else "Codul fiscal art. 94-96 (10 % for 2025)")]
 
 set_option linter.unusedVariables false in
 def families : List Family :=

@@ -28,10 +28,17 @@ structure MonthLaw where
 def law2025 (_month : Nat) : MonthLaw :=
   { mw := minWage2025, untaxed := untaxed2025, untaxedCeiling := untaxedCeiling2025 }
 
-/-- July 2026 (tests only): minimum wage 4.325 lei (HG nr. 146/2026) and 200 lei (OUG nr. 89/2025) as reported in the
-published worked example (Newsweek România 6 Aug 2026, figures by ImpozitSalariu.ro). The 2026 gross ceiling was not
-verified against the statute; the tests only use the base-salary condition. -/
+/-- HG146/2026 art.1: "Începând cu data de 1 iulie 2026 ... 4.325 lei lunar".
+OUG89/2025 art.III(1),(1)(b): "200 lei/lună", "4.600 lei inclusiv", July-December2026.
+Official ANAF HG_146_2026.pdf SHA2563dce4be85c2330ff6c79049014c538081c2e55de647125072e8b6937cc8f2488;
+OUG_89_2025.pdf SHA256135051fde8008bcddc8982586827fbfaddc49a57c1fa50b25d8dc4521e7ba728.
+Full source URLs, versions and employment conditions-/
 def lawJul2026 : MonthLaw := { mw := 4325, untaxed := 200, untaxedCeiling := 4600 }
+
+/-- HG1506/2024 art.1: "4.050 lei lunar" until June2026; OUG89/2025 III(1),(1)(b):
+"300 lei/lună", "4.300 lei inclusiv" for "1 ianuarie - 30 iunie 2026".
+HG146/2026 art.2 repeals the prior minimum from July. Same official source ledger as above. -/
+def law2026 (month : Nat) : MonthLaw := if month ≤ 6 then law2025 month else lawJul2026
 
 /-- art. 77 alin. (4): percentage of the minimum wage (bp) for gross `g` and `n` dependants (0 above the band). -/
 def basePct (L : MonthLaw) (g : Int) (n : Nat) : Int :=
@@ -100,14 +107,14 @@ def wageMonthAny (L : MonthLaw) (w : WageIn) : WageOut :=
   if L.pre2023 then wageMonth2022 L w else wageMonth L w
 
 /-- The law of month `m` (1..12) of year `y` (`Params`: HG on the minimum wage, OUG nr. 168/2022 art. XXXVII, OUG
-nr. 115/2023 art. LXXIII, OUG nr. 59/2024 art. II); 2025 and later: `law2025`. -/
+nr. 115/2023 art. LXXIII, OUG nr. 59/2024 art. II); 2026: HG146/2026 and OUG89/2025 III. -/
 def lawFor (y m : Nat) : MonthLaw :=
   if y ≤ 2022 then { mw := 2550, untaxed := 0, untaxedCeiling := 0, pre2023 := true }
   else if y = 2023 then { mw := if m ≤ 9 then 3000 else 3300, untaxed := 200, untaxedCeiling := 4000 }
   else if y = 2024 then
     (if m ≤ 6 then { mw := 3300, untaxed := 200, untaxedCeiling := 4000 }
      else { mw := 3700, untaxed := 300, untaxedCeiling := 4000 })
-  else law2025 m
+  else if y == 2026 then law2026 m else law2025 m
 
 /-- Take-home pay of one month. -/
 def wageNet (L : MonthLaw) (w : WageIn) : Int :=
@@ -132,10 +139,10 @@ structure WageYear where
 /-- A year of wages: each month under that month's law (`lawOf` month 1..12). `baseOf` gives the contractual base
 salary for a month's gross (default: the gross itself, no bonuses). -/
 def wageYear (lawOf : Nat → MonthLaw) (annual : Int) (baseOf : Int → Int) (deps : Nat) (young : Bool)
-    (school : Nat) : WageYear :=
+    (school : Nat) (depsOf : Nat → Nat := fun _ => deps) : WageYear :=
   if annual ≤ 0 then {} else
   ((months annual).zip (List.range 12)).foldl (fun acc (g, i) =>
-    let o := wageMonthAny (lawOf (i + 1)) { gross := g, baseWage := baseOf g, deps, young, schoolKids := school }
+    let o := wageMonthAny (lawOf (i + 1)) { gross := g, baseWage := baseOf g, deps := depsOf (i + 1), young, schoolKids := school }
     { untaxed := acc.untaxed + o.untaxed, cas := acc.cas + o.cas, cass := acc.cass + o.cass,
       ded := acc.ded + o.ded, base := acc.base + o.base, tax := acc.tax + o.tax }) {}
 
