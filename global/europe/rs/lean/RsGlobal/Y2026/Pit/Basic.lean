@@ -73,7 +73,7 @@ def out (c : Canon) : Out :=
     | none => 0
   let unsup :=
     (if (c.int? "rs_avgAnnualSalary").isNone then ["annual citizens' income tax (ZPDG art. 87-89): the 2026 average annual salary is not cited; not computed (supply rs_avgAnnualSalary to compute it)"] else []) ++
-    (if floorBp?.isNone && ws.any belowFloor then ["lowest monthly base not applied: working time not stated"] else []) ++
+    (if floorBp?.isNone && ws.any belowFloor then ["lowest monthly base not applied (default charges actual wage): household states neither months/hours worked nor number of employers (Zakon o doprinosima arts. 36, 39-40: full floor for 12-month single-employer work incl. part-time art. 40(1), pro-rated for part-month/disability art. 39 or multi-employer part-time art. 40(2)-(3))"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taxed at 10 % on the amount given as taxable income (art. 33, 38); lump-sum regime and contributions not modelled"] else []) ++
     (if c.interest != 0 then ["interest: taxed at 15 %; interest on dinar deposits and state bonds is exempt (art. 65): not distinguished"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: compulsory-insurance pensions are exempt (art. 9 (1) 17); others not modelled"] else [])
