@@ -9,7 +9,7 @@ exempt. The employee's 5 % pension contribution is not taxable (05/L-116 neni 37
 (2)) applies the same rate table to the month; for equal monthly pay the annual table and the monthly withholding give
 the same tax when the monthly amounts are 1/12 (the model uses the annual table, neni 6).
 
-Household investment income is split equally between two adults (`half1`/`half2`: reading; the law taxes the owner).
+Unattributed household investment income is split equally between two adults (`half1`/`half2`); the law taxes the recipient.
 -/
 
 namespace XkTax
@@ -27,28 +27,34 @@ structure Person where
   taxable : Int
   tax : Int
 
-def person (w se rent other : Int) : Person :=
-  let p := pension w
+def mayHavePreretirementWages (age : Nat) : Bool := age ≤ 65
+
+def person (age : Nat) (w se rent other : Int) : Person :=
+  let p := if mayHavePreretirementWages age then pension w else 0
   let rn := pos rent - divR .halfUp (pos rent * rentLumpRate) BP
   let taxable := pos (w - p) + se + rn + other
   { wage := w, contrib := p, rentNet := rn, other, taxable, tax := taxOf taxable }
 
-def out (c : Canon) : Out :=
+def outWithReceipts (c : Canon) (ownedRent ownedInterest : Nat → Int)
+    (postRetirementForeignWages : Nat → Int := fun _ => 0) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) (i : Nat) => if n == 2 then (if i == 0 then half1 x else half2 x) else (if i == 0 then x else 0)
   let ps := (c.adults.zipIdx).map fun (a, i) =>
-    person a.wages a.selfEmployment (sh c.rentalIncome i) (sh (c.interest + c.capitalGains) i)
+    person a.age a.wages a.selfEmployment (sh c.rentalIncome i + ownedRent i)
+      (sh (c.interest + c.capitalGains) i + ownedInterest i + postRetirementForeignWages i)
   let tax := sumInts (ps.map (·.tax))
   let unsup :=
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as net income of a business keeping books (neni 33); the presumptive regime for gross up to 50 000 (neni 43) and the self-employed's pension contribution not modelled"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: Government pensions are exempt (neni 8 (1) 1.13); pension-fund payments (neni 38 (4)) not modelled"] else []) ++
     (if c.charitable != 0 || c.pensionContributions != 0 then ["charitable/pensionContributions: neni 28 donations and voluntary pension contributions not modelled"] else []) ++
-    ["wages below the minimum wage: the pension contribution is due on the minimum wage (04/L-101 neni 6.6); the 2025 minimum wage was not reached, so the model uses the actual wage"]
+    ["Full-time pay below the minimum wage: employer pension contributions use the minimum wage and employee contributions use actual full-time pay (Law 04/L-101 art. 6(6)); the employer floor is not computed from annual payroll."]
   Out.make c "XK" "EUR" tax (employeeSocial := sumInts (ps.map (·.contrib)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.taxable))), Out.d "pensionContribution" (sumInts (ps.map (·.contrib))),
                 Out.d "dividendsExempt" (pos c.dividends),
                 Out.dStr "note" "05/L-028 neni 6 as replaced by 08/L-142: 0 % to 3 000, 8 % to 5 400, 10 % above (annual); 5 % employee pension contribution deductible"])
     (unsupported := unsup)
+
+def out (c : Canon) : Out := outWithReceipts c (fun _ => 0) (fun _ => 0)
 
 def country : Country :=
   { code := "XK", name := "Kosovo (tatimi në të ardhurat personale, kontributi pensional)", currency := "EUR", year := "2025",

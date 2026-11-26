@@ -24,18 +24,16 @@ def gxContribs : List (Contribution × Oecd × String) :=
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def gxHouseholdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages && XkTax.mayHavePreretirementWages a.age)).flatMap fun (a, i) =>
     gxContribs.map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
-/-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
+/-- On the company's gross payroll subject to the flat employer pension contribution. -/
 def gxCompanyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
-  let n : Int := max 1 (g.company.employees : Int)
-  let avg := g.company.payroll / n
   gxContribs.map fun (c, o, st) =>
-    charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
+    charge o c.name g.company.payroll id c.amount (event := "payroll") (level := .social)
       (statute := st)
 
 set_option linter.unusedVariables false in
@@ -52,7 +50,7 @@ def notes : List String := ["XK 2200: Kontributet pensionale të punëdhënësit
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => 0 < a.wages) then ["2200 XK: health insurance contribution of 04/L-249 (3,5 % employer) not modelled (start of collection not read)"] else [])
-  ++ (if g.entity == .company && g.company.payroll > 0 then ["2200: company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
+  ++ (if g.entity == .company && g.company.payroll > 0 then ["2200: company payroll treated as gross wages subject to the employer pension contribution; retirement-age and full-time minimum-wage adjustments require employee payroll detail"] else [])
 
 #guard gxc0.amount 12000 == 600
 #guard gxc0.amount 100000 == 5000
