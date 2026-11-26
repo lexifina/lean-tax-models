@@ -33,9 +33,9 @@ open TaxKernel TaxKernel.Global
 def p6fma : TransferDuty := { name := "Φόρος μεταβίβασης ακινήτων (ΦΜΑ)", sched := Schedule.flat 309, kinds := [.home, .realEstate, .land] }
 
 /-- ν. 4223/2013 άρθ. 4 Α παρ. 2 α (πίνακας ν. 4916/2022 άρθ. 43 παρ. 1, from ΕΝ.Φ.Ι.Α. 2022), β (Σ.Π.Κ.; before 1930 0,80,
-over 100 years 0,60), δ (Σ.Ο.), στ (Σ.Π.), παρ. 3 α: area x Β.Φ. of the zone-price band x Σ.Π.Κ. x Σ.Ο. x Σ.Π. -/
-def p17grEnfiaA : ZoneTax :=
-  { name := "ΕΝ.Φ.Ι.Α. κύριος φόρος κτισμάτων (άρθ. 4 Α)", kinds := [.home, .realEstate],   base := .perArea [(0, QtyTable.perUnit 200 100), (751, QtyTable.perUnit 280 100), (1501, QtyTable.perUnit 370 100),     (2501, QtyTable.perUnit 450 100), (3001, QtyTable.perUnit 760 100), (3501, QtyTable.perUnit 920 100),     (4001, QtyTable.perUnit 1110 100), (4501, QtyTable.perUnit 1340 100), (5001, QtyTable.perUnit 1620 100)],   coefs := [{ fact := .age, bands := [(0, 12500), (5, 12000), (10, 11500), (15, 11000), (20, 10500), (26, 10000), (96, 8000), (101, 6000)] },             { fact := .floor, bands := [(-1000, 9800), (0, 10000), (2, 10100), (4, 10200), (6, 10300)] },             { fact := .frontages, bands := [(0, 10000), (1, 10100), (2, 10200)] }],   statute := "ν. 4223/2013 άρθ. 4 Α παρ. 2 α (πίνακας ν. 4916/2022 άρθ. 43 παρ. 1), β, δ, στ, παρ. 3 α" }
+over 100 years 0,60; codified by ν. 5219/2025 art. 11 A(2)(b); 2026 pre-1930 starts at age 97), δ (Σ.Ο.), στ (Σ.Π.), παρ. 3 α: area x Β.Φ. of the zone-price band x Σ.Π.Κ. x Σ.Ο. x Σ.Π. -/
+def p17grEnfiaA (year : Nat) : ZoneTax :=
+  { name := "ΕΝ.Φ.Ι.Α. κύριος φόρος κτισμάτων (άρθ. 4 Α)", kinds := [.home, .realEstate],   base := .perArea [(0, QtyTable.perUnit 200 100), (751, QtyTable.perUnit 280 100), (1501, QtyTable.perUnit 370 100),     (2501, QtyTable.perUnit 450 100), (3001, QtyTable.perUnit 760 100), (3501, QtyTable.perUnit 920 100),     (4001, QtyTable.perUnit 1110 100), (4501, QtyTable.perUnit 1340 100), (5001, QtyTable.perUnit 1620 100)],   coefs := [{ fact := .age, bands := [(0, 12500), (5, 12000), (10, 11500), (15, 11000), (20, 10500), (26, 10000), (if year == 2026 then 97 else 96, 8000), (101, 6000)] },             { fact := .floor, bands := [(-1000, 9800), (0, 10000), (2, 10100), (4, 10200), (6, 10300)] },             { fact := .frontages, bands := [(0, 10000), (1, 10100), (2, 10200)] }],   statute := "ν. 4223/2013 άρθ. 4 Α παρ. 2 α (πίνακας ν. 4916/2022 άρθ. 43 παρ. 1), β, δ, στ, παρ. 3 α" }
 def p17grIsRe (a : Asset) : Bool := a.kind == .home || a.kind == .realEstate || a.kind == .land
 /-- the objective values ("objectiveValue", ν. 3842/2010 άρθ. 32) of the household's real estate; none if one is missing -/
 def p17grOvs (g : CanonGlobal) : Option (List Int) :=
@@ -52,13 +52,13 @@ def p17grRedBp (v : Int) : Int :=
   else if v ≤ 400000 then 1000 else 0
 /-- computed only for a household whose buildings give every fact and whose real estate gives its objective value, without plots -/
 def p17grReady (g : CanonGlobal) : Bool :=
-  g.entity == .household && !g.assets.any (·.kind == .land) && (p17grOvs g).isSome && (p17grEnfiaA.unknown g).isEmpty
+  g.entity == .household && !g.assets.any (·.kind == .land) && (p17grOvs g).isSome && ((p17grEnfiaA g.year).unknown g).isEmpty
     && g.assets.any (fun a => a.kind == .home || a.kind == .realEstate)
 /-- (total objective value, ΕΝ.Φ.Ι.Α.): (Σ Α + Σ Γ) x (1 + Ε) x (1 - 2Α), rounded once to the euro -/
 def p17grEnfiaDue (g : CanonGlobal) : Int × Int :=
   let ovs := (p17grOvs g).getD []
   let v := isum ovs
-  let a := isum ((p17grEnfiaA.charges g).map (·.due))
+  let a := isum (((p17grEnfiaA g.year).charges g).map (·.due))
   let c := if 300000 < v then isum (ovs.map fun x => p17grGamma.tax {} x) else 0
   (v, divR .halfUp ((a + c) * (10000 + p17grSurBp v) * (10000 - p17grRedBp v)) (10000 * 10000))
 def p17grEnfiaCharges (g : CanonGlobal) : List Charge :=

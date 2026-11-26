@@ -58,10 +58,11 @@ def out (args : List String) (c : Canon) : Out :=
     else (1, sumBy (pk.map fun (p, k) => benefitIncome p k))
   let regularBen := childBenefit parents kids fam
   -- ν. 4917/2022 art. 54(5): “το μηνιαίως χορηγούμενο ποσό του επιδόματος προσαυξημένο κατά το ήμισυ”.
+  -- ν. 4997/2022 art. 4(5): “πρόσθετη έκτακτη δόση για το έτος 2022 ... μηνιαίως χορηγούμενο ποσό του επιδόματος προσαυξημένο κατά το ήμισυ”.
   -- ν. 5072/2023 art. 118(8): “μηνιαίως χορηγούμενο ποσό του επιδόματος προσαυξημένο κατά το ήμισυ”.
   -- ν. 5162/2024 art. 18(7): “ισούται με το μηνιαίως χορηγούμενο ποσό του επιδόματος”.
   -- The canonical household represents a full-year A21 beneficiary; these instalments apply only in their stated year.
-  let ben := if year = 2022 then regularBen + divR .down regularBen 8
+  let ben := if year = 2022 then regularBen + 2 * (divR .down regularBen 8)
     else if year = 2023 then regularBen + divR .down regularBen 8
     else if year = 2024 then regularBen + divR .down regularBen 12
     else regularBen
