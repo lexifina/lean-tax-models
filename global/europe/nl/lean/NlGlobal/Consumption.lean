@@ -31,7 +31,9 @@ def vat : Vat :=
 
 def vatStatute : String := "Wet op de omzetbelasting 1968 art. 9 lid 1 (21 %), lid 2 onderdeel a (9 %, tabel I); art. 11 (vrijstellingen); art. 25a (KOR)"
 
-/-- WetOB1968art25a(1),(4),(5),(7),(9):valid domestic exemption election,20000 inclusive, no input deduction.
+/-- Wet OB 1968 art. 25a(1),(4),(5),(7),(9), versions 2025-01-01 and 2026-01-01:
+"niet meer bedraagt dan € 20.000"; "heeft geen recht op aftrek van belasting".
+Held official pages and hashes: Both years retain this limit.
 https://wetten.overheid.nl/BWBR0002629/2025-01-01
 Caller supplies already established effective status throughout represented ordinary domestic
 supplies, including registration/election and exclusion conditions. Prior/current turnover
@@ -40,17 +42,18 @@ def smallActive (g : CanonGlobal) : Bool :=
   g.entity == .company && boolField (g.raw.getObjValD "company") "vatSmallEnterprise" false
 def smallPrior (g : CanonGlobal) : Int := intField (g.raw.getObjValD "company") "vatPreviousYearTurnover" (-1)
 def smallReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 
+  (g.year == 2025 || g.year == 2026)
   && smallPrior g >= 0 && smallPrior g <= 20000
   && g.company.turnover >= 0 && g.company.turnover <= 20000
   && !boolField (g.raw.getObjValD "company") "vatExemptionWaived" false
   && (g.company.sales ++ g.company.inputs).all (fun s => s.good == .other && !s.exported && decide (s.net >= 0))
 def businessCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
-  if !smallActive g then [vat.businessCharge g.company vatStatute] else
-  if !smallReady g then [] else
+  -- Art. 25a(9): an unestablished or ineligible election leaves the ordinary charge in place.
+  -- A current-year crossing still needs transaction timing; smallWarnings states that limit.
+  if !smallActive g || !smallReady g then [vat.businessCharge g.company vatStatute] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => 0)
-    (event := "supplies") (bearer := .consumer) (statute := "WetOB1968art25a(1),(4),(5),(7),(9):valid domestic exemption election,20000 inclusive, no input deduction; https://wetten.overheid.nl/BWBR0002629/2025-01-01")]
+    (event := "supplies") (bearer := .consumer) (statute := s!"Wet OB 1968 art. 25a(1),(4),(5),(7),(9): effective domestic exemption, turnover at most EUR 20000, no input deduction; https://wetten.overheid.nl/BWBR0002629/{g.year}-01-01")]
 
 def excise : Excise :=
   { rates := [
@@ -91,10 +94,14 @@ def absent : List Absent :=
 
 def notes : List String := ["NL 5111: wetten.overheid.nl, geldend 2025-01-01 t/m 2025-12-31", "NL 5121: Excise duties (alcohol, tobacco, motor and heating fuel) (TEDB situation on 1.7.2025)"]
 
+/-- The ordinary charge remains visible when the stated exemption cannot be established. -/
+def smallWarnings (g : CanonGlobal) : List String :=
+  if smallActive g && !smallReady g then
+    ["5111: ordinary VAT reported; domestic exemption needs prior and current turnover at most EUR 20000, effective status and ordinary supplies. Partial-year threshold crossings, new businesses, adjustments and missing facts are not computed."] else []
+
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if smallActive g && !smallReady g then
-    ["5111 incomplete: valid domestic2025 exemption needs prior turnover<=20000, current<=20000, consistent effective status and ordinary supplies; crossings, new businesses, adjustments and missing required date unpriced"] else []) ++
+  smallWarnings g ++
   (if g.entity == .company && !smallActive g then ["kleineondernemersregeling (art. 25a, optional exemption up to 20 000 euro) not applied"] else [])
   ++ (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exemptions (art. 11) by category, not quoted"] else [])
   ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Wet op de accijns (BWBR0005135; fetched, rates not extracted)) not modelled"] else [])

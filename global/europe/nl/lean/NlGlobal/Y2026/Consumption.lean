@@ -24,8 +24,9 @@ def excise26 : Excise :=
       else { r with statute := r.statute ++ "; 2026: Wet op de accijns, versions in force 1.1.2026 and 20.6.2026: rate unchanged (errata H3 nl 2)" } }
 
 def unsupported26 (g : CanonGlobal) : List String :=
-  if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then
-    ["5121 NL: excise on electricity, natural gas and tobacco other than cigarettes not modelled (incomplete)"] else []
+  NlGlobal.Consumption.smallWarnings g ++
+  (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then
+    ["5121 NL: excise on electricity, natural gas and tobacco other than cigarettes not modelled (incomplete)"] else [])
 
 -- 100 000 L: petrol 84 469 in 2026 (78 910 in 2025); gas oil and heating oil 55 229 (51 625)
 #guard excise26.duty { good := .petrol, amount := 170000, quantity := 100000000 } == 84469
