@@ -43,11 +43,48 @@ def contribs : List (Contribution × Oecd × String) :=
    (c3, .sscEmployer, "CSS art. 141 note 3) (A 18.12.2024: taux de cotisation unique 2025 0,70 pourcent), art. 150 (charge de l'employeur)"),
    (c4, .sscEmployer, "CSS art. 52-55 (Mutualité des employeurs; assiette art. 34-36), Statuts art. 4-6 (classe 2: nouvel affilié); CCSS taux au 01.01.2025: classe 2 0,99 %")]
 
+/-- Annual employer classification is an input fact, not inferred from wages or absence data.
+Statuts de la Mutualité arts.4-8; official CSS2025/2026 and CCSS table updated29May2026.
+2025: «Mutualité - classe1»0,07%; classe2 0,99%; classe3 1,48%; classe4 2,64%.
+2026: «Mutualité - classe1»0,23%; classe2 0,95%; classe3 1,56%; classe4 2,66%.
+The input employerMutualityClass is the assigned class for the input year (1-4).
+Missing or invalid classes preserve the disclosed class2 assumption. -/
+def mutualityClass? (j : Lean.Json) : Option Int :=
+  match (j.getObjValAs? Int "employerMutualityClass").toOption with
+  | some k => if 1 ≤ k && k ≤ 4 then some k else none
+  | none => none
+
+def employerContribs (j : Lean.Json) (cs : List (Contribution × Oecd × String))
+    (year : Int) (rates : List (Int × Int)) : List (Contribution × Oecd × String) :=
+  match mutualityClass? j with
+  | none => cs
+  | some k =>
+    if k == 2 then cs else
+    cs.map fun (c, o, st) =>
+      if c.name == c4.name then
+        let rate := ((rates.find? (fun r => r.1 == k)).map (·.2)).getD 99
+        ({ c with name := s!"Mutualité des employeurs (classe {k})", sched := Schedule.flat rate }, o,
+          s!"CSS arts.52-55; Statuts de la Mutualité arts.3-8: assigned annual class supplied; CCSS official table updated29May2026, {year} classe{k}, {rate} basis points")
+      else (c, o, st)
+
+def employerRaw (g : CanonGlobal) (i : Nat) : Lean.Json :=
+  (arrField g.household.raw "adults").getD i Lean.Json.null
+
+def anyEmployerClass (g : CanonGlobal) : Bool :=
+  if g.entity == .company then (mutualityClass? (g.raw.getObjValD "company")).isSome
+  else (g.household.adults.zipIdx).any (fun (a, i) => 0 < a.wages && (mutualityClass? (employerRaw g i)).isSome)
+
+def employerClassNotes : List String :=
+  ["Mutualité: employerMutualityClass supplies the assigned class for this tax year; missing or invalid classes retain the class2 assumption. Affiliation exemptions, classification from absence records and monthly pay periods are not inferred. STM service choice and accident bonus-malus facts remain outside this calculation."]
+
+def contribsFor (j : Lean.Json) : List (Contribution × Oecd × String) :=
+  employerContribs j contribs 2025 [(1, 7), (2, 99), (3, 148), (4, 264)]
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    contribs.map fun (c, o, st) =>
+    (contribsFor (employerRaw g i)).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
@@ -56,7 +93,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
-  contribs.map fun (c, o, st) =>
+  (contribsFor (g.raw.getObjValD "company")).map fun (c, o, st) =>
     charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
       (statute := st)
 
@@ -73,7 +110,9 @@ def notes : List String := ["LU 2200/3000: CSS recueil 2025 (arrêtés of Decemb
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages) then ["Mutualité des employeurs at class 2 (Statuts art. 6; the employer's absenteeism class 0,07 / 1,48 / 2,64 % not known), santé au travail (STM: a fee for a service the employer chooses, not a tax, Code du travail L. 322-1, L. 323-1 (5)) and the ceiling's application to the accident contribution (taken at the same maximum) not modelled"] else [])
+  (if g.household.adults.any (fun a => 0 < a.wages) || (g.entity == .company && g.company.payroll > 0) then
+    if anyEmployerClass g then employerClassNotes else
+      ["Mutualité des employeurs at class 2 (Statuts art. 6; the employer's absenteeism class 0,07 / 1,48 / 2,64 % not known), santé au travail (STM: a fee for a service the employer chooses, not a tax, Code du travail L. 322-1, L. 323-1 (5)) and the ceiling's application to the accident contribution (taken at the same maximum) not modelled"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 #guard c0.amount 50000 == 4000

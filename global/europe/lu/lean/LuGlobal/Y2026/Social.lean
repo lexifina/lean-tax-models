@@ -44,11 +44,14 @@ def contribs26 : List (Contribution × Oecd × String) :=
     else
       (c4_26, o, st ++ "; 2026: CCSS taux de cotisation 2026 Mutualité classe 2 0,95 %" ++ ceilNote)
 
+def contribsFor26 (j : Lean.Json) : List (Contribution × Oecd × String) :=
+  employerContribs j contribs26 2026 [(1, 23), (2, 95), (3, 156), (4, 266)]
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    contribs26.map fun (c, o, st) =>
+    (contribsFor26 (employerRaw g i)).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
@@ -57,7 +60,7 @@ def companyCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
-  contribs26.map fun (c, o, st) =>
+  (contribsFor26 (g.raw.getObjValD "company")).map fun (c, o, st) =>
     charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
       (statute := st)
 
@@ -70,8 +73,9 @@ def families : List Family :=
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => 0 < a.wages) || (g.entity == .company && g.company.payroll > 0) then
-     ["Mutualité des employeurs at class 2 (Statuts art. 6; the employer's absenteeism class, 2026: 0,23 / 1,56 / 2,66 %, not known), santé au travail (a fee, not a tax) and the ceiling's application to the accident contribution (taken at the same maximum) not modelled",
-      "2200 2026: the maximum cotisable is applied as one annual amount (5 months at 13 518,68 €, 7 at 13 856,63 €)"] else [])
+     (if anyEmployerClass g then employerClassNotes else
+       ["Mutualité des employeurs at class 2 (Statuts art. 6; the employer's absenteeism class, 2026: 0,23 / 1,56 / 2,66 %, not known), santé au travail (a fee, not a tax) and the ceiling's application to the accident contribution (taken at the same maximum) not modelled"])
+     ++ ["2200 2026: the maximum cotisable is applied as one annual amount (5 months at 13 518,68 €, 7 at 13 856,63 €)"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 -- changed values: 2026 vs the 2025 definitions
