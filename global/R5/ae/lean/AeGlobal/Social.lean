@@ -41,20 +41,50 @@ def gpssaMin : Int := 1000 * 12
 def gpssaRate (scheme : String) (wages : Int) : Int :=
   if scheme == "57" && wages ≥ 240000 then 1500 else 1250
 
-def social : Family :=
+/-- FDL57/2023 arts4(1)(b),5(2),10(2): private-sector January salary,
+annualised for twelve contribution months, bounded at AED3000-70000 monthly.
+https://pap-web-content.gpssa.gov.ae/pop/Documents/LawsEn/UAE%20Federal%20Law%20NO.%20(57)%20of%202023%20Regarding%20Pension%20&%20Social%20Security%20and%20Its%20Amendments%201.pdf
+Scheme eligibility under arts2/3 is a supplied fact. Government, GCC coordination,
+Abu Dhabi fund, varying monthly periods and payment rounding are separate matters. -/
+def gpssa57Base (w : Int) : Int := max 36000 (min (pos w) 840000)
+
+def gpssa57Due (w : Int) : Int :=
+  let b := gpssa57Base w
+  divR .down (gpssaRate "57" b * b) BP
+
+def gpssa57Company (g : CanonGlobal) : Bool :=
+  g.year == 2025 && g.entity == .company && gpssaScheme g == "57" &&
+    isNational g && (g.raw.getObjValAs? Bool "aeGpssa57UniformFullYear").toOption.getD false
+
+def legacySocial : Family :=
   { name := "2200 GPSSA employer contribution", covers := [.sscEmployer],
     run := fun _ g _ =>
       if !isNational g then [] else
       let sch := gpssaScheme g
       (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
-        charge .sscEmployer "GPSSA pension contribution (employer)" a.wages (fun w => max gpssaMin (min (pos w) gpssaMax))
+        charge .sscEmployer "GPSSA pension contribution (employer)" a.wages (fun w => if g.year == 2025 && sch == "57" then gpssa57Base w else max gpssaMin (min (pos w) gpssaMax))
           (fun b => divR .down (gpssaRate sch a.wages * b) BP)
           (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
-          (statute := if sch == "57" then "FDL 57/2023 art. 4(1)(b) (15 %; 12.5 % net of the 2.5 % borne by the government below AED 20,000 a month); GPSSA FAQ 2025 (AED 1,000-50,000)"
+          (statute := if g.year == 2025 && sch == "57" then "FDL57/2023 arts4(1)(b),5(2),10(2): private Januarysalary annualised; monthlyAED3000-70000; employer15%,government2.5points belowAED20000"
+            else if sch == "57" then "FDL 57/2023 art. 4(1)(b) (15 %; 12.5 % net of the 2.5 % borne by the government below AED 20,000 a month); GPSSA FAQ 2025 (AED 1,000-50,000)"
             else "Federal Law 7/1999 as amended; GPSSA FAQ 2025: private employer 12.5 % (government 2.5 %), contribution salary AED 1,000-50,000 a month") }
 
+def social : Family :=
+  { legacySocial with run := fun args g ts =>
+      if gpssa57Company g && g.company.employees > 0 && g.company.payroll > 0 then
+        let n := Int.ofNat g.company.employees
+        let q := g.company.payroll / n
+        let r := g.company.payroll % n
+        [charge .sscEmployer "GPSSA pension contribution (employer)" g.company.payroll id
+          (fun _ => (n-r) * gpssa57Due q + r * gpssa57Due (q+1))
+          (event := "company workforce") (level := .social) (bearer := .entity)
+          (statute := "FDL57/2023 arts2-5,10(2): declareduniformfull-yearprivateworkforce; Januarysalary; monthlyAED3000-70000; employer15%,government2.5points belowAED20000")]
+      else legacySocial.run args g ts }
+
 def socialUnsupported (g : CanonGlobal) : List String :=
-  if isNational g && g.household.adults.any (·.wages > 0) then
+  if gpssa57Company g then
+    ["GPSSA57 company profile: all workers supplied as eligible UAE nationals under FDL57 arts2/3, private sector, twelve insured months and equal January contribution salary. Government/AbuDhabi/GCCcoordination, partialyears and payment rounding unresolved."]
+  else if isNational g && g.household.adults.any (·.wages > 0) then
     ["GPSSA: private-sector employer assumed (government employers 15 %); Abu Dhabi pension fund not modelled"]
     ++ (if (g.str? "gpssaScheme").isNone && (g.household.str? "gpssaScheme").isNone then
       ["GPSSA: insured taken under Federal Law 7/1999; an Emirati first employed from 31/10/2023 needs gpssaScheme \"57\" (15 % from AED 20,000 a month)"] else [])
