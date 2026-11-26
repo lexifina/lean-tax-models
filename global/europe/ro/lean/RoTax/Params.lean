@@ -34,21 +34,36 @@ din suma acestora, impozitul fiind final". 8 % for dividends distributed in 2024
 def dividendRate2025 : Int := 1000
 def dividendRate2024 : Int := 800
 
+def dividendRate2026 : Int := 1600
+
 /-- Audit round 8: art. 97 alin. (7) as in force 2024-12-31 (legislatie.just.ro
 262796 via its archived copy): "se impozitează cu o cotă de 8% din suma acestora, impozitul fiind final", "Last
 changed by OG nr. 16/2022, in force 2023-01-01": dividends distributed in 2023 and 2024 are taxed at 8 %. The 2022
 rate (before OG 16/2022) is not in a fetched text: tax year 2022 keeps the 2025 rate and says so. -/
 def dividendRateForYear (y : Nat) : Int :=
-  if y = 2023 ∨ y = 2024 then dividendRate2024 else dividendRate2025
+  if y = 2026 then dividendRate2026 else if y = 2023 ∨ y = 2024 then dividendRate2024 else dividendRate2025
 
 theorem dividendRateForYear_2025 : dividendRateForYear 2025 = dividendRate2025 := by decide
-def dividendRate2026 : Int := 1600
 
 /-- art. 97 alin. (8^1) lit. a) pct. (i): gains on securities through a Romanian intermediary (art. 96^1) "cote de 1%
 asupra fiecărui câștig ... dobândite și înstrăinate într-o perioadă mai mare de 365 de zile"; pct. (ii) 3 % under
 365 days. Gains through a non-resident intermediary: 10 % of the annual net gain (art. 64 alin. (1) lit. d, art. 94-96). -/
 def gainRateLong : Int := 100
 def gainRateShort : Int := 300
+
+/-- Fiscal Code art. 97(8^1), Law 239/2025 XII(12), XIII(2)(c): from 1 January 2026,
+"unei cote de 3% asupra fiecărui câștig" for the long holding-period class and "unei cote de 6%"
+for the short class, through art. 96^1 intermediaries. Art. 123(1^2), XII(16), XIII(2)(b):
+"cotei de 16% asupra câștigului net anual impozabil" for 2026 annual assessment (roGains=foreign).
+The input supplies the gain and statutory regime; mixed transactions and loss carryforwards are not represented.
+Official 2026 text: https://legislatie.just.ro/Public/DetaliiDocument/171282, held
+ SHA256
+94caae61ffb20d9f037aefe57df7dabe769da19fa9bf2b2113a6bea988be6b80.
+2025 retains art. 97(8^1) 1%/3% and art. 123(1^2) 10% in cf_wb20251125. -/
+def gainRateForYear (year : Nat) (kind : String) : Int :=
+  if kind == "foreign" then (if year == 2026 then 1600 else taxRate)
+  else if kind == "short" then (if year == 2026 then 600 else gainRateShort)
+  else if year == 2026 then 300 else gainRateLong
 
 /-- art. 84 alin. (3): rent net income "prin deducerea din venitul brut a cheltuielilor determinate prin aplicarea
 cotei de 20% asupra venitului brut". -/
