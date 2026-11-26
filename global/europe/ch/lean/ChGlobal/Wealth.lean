@@ -265,14 +265,19 @@ def grEstateCharges25 (g : CanonGlobal) : List Charge :=
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
       (statute := "GR StG BR720.000 arts.4,106,106a,107b,114; indexed allowance unresolved, see source diagnostic")
 
-/- Appenzell Innerrhoden StG 640.000 Arts 95-101, official text status
-1 January 2024 and ESTV/SSK 2025 tax-information digest. Art.97 exempts
-spouses; Art.100 deducts CHF300000 for descendants, CHF20000 for each parent,
-and CHF5000 for other recipients; Art.101 gives the relation rates. This route
-requires one explicitly stated 2025 AI transfer without earlier gifts or
-special valuation/relief facts. It computes the cantonal charge only.
+/- Canton Appenzell Innerrhoden: StG640.000 arts.95-101, current version2302,
+in force since1January2024; official publication read26November2026 for both years.
+Art.100: "Fr. 300'000.-- für jeden Nachkommen", "Fr. 20'000.-- für jeden
+Elternteil oder Adoptivelternteil", "Fr. 5'000.-- für jeden übrigen Empfänger".
+Art.101: "1 Prozent für Nachkommen und Stiefkinder", "4 Prozent für Eltern
+und Grosseltern", "6 Prozent für Geschwister und Adoptivgeschwister",
+"9 Prozent für Nichten und Neffen", "20 Prozent für alle übrigen Empfänger".
+The existing represented classes and arithmetic are unchanged. Complete
+jurisdiction, net assessment, special classes, exemptions, allowance history
+and partial liability remain separate requirements; see aiSgEstateSourceNotes.
+Art.50 income/wealth indexation does not change these estate amounts.
 https://ai.clex.ch/api/de/texts_of_law/640.000
-https://www.estv2.admin.ch/stp/ds/d-erbschaft-schenkung-de.pdf -/
+Source hashes, full operative words and conditions: Y26D/sources/ch_ai_sg_law_read.json. -/
 def aiEstate25 (t : Transfer) : Int :=
   if t.relation == .spouse || t.relation == .charity then 0 else
     let allowance : Int := match t.relation with
@@ -289,7 +294,8 @@ def aiEstate25 (t : Transfer) : Int :=
 
 def statedAiEstate25 (g : CanonGlobal) : Bool :=
   if (g.year != 2025 && g.year != 2026) || g.transfers.length != 1 then false else
-    if !(g.transfers.all (fun t => t.prior.isEmpty && t.businessValue == 0 && t.homeValue == 0)) then false else
+    if !(g.transfers.all (fun t => t.prior.isEmpty && t.businessValue == 0 && t.homeValue == 0 &&
+      (t.relation != .otherRelative || aiEstate25 t == 0))) then false else
       match (g.raw.getObjValAs? (Array Lean.Json) "transfers").toOption with
       | some rawTransfers =>
         match rawTransfers[0]? with
@@ -302,15 +308,19 @@ def aiEstateCharges25 (g : CanonGlobal) : List Charge :=
     charge .estate (if t.kind == .gift then "Schenkungssteuer Appenzell Innerrhoden" else "Erbschaftssteuer Appenzell Innerrhoden") t.statutoryValue
       (fun _ => pos t.statutoryValue) (fun _ => aiEstate25 t)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
-      (statute := "AI StG 640.000 Arts 95-101 (2025)")
+      (statute := "AI StG 640.000 arts.95-101; current version2302 in force since1January2024, read26November2026 for2025/2026")
 
-/- St. Gallen StG 811.1, official 2025 version, Arts 142-154.
-Art.146 exempts spouses and descendants. Art.153 deducts CHF25000 for
-parents and CHF10000 for other recipients. Art.154 sets 10% for parents,
-20% for siblings, and 30% for remaining represented relationships. This
-route requires one explicitly stated 2025 SG transfer without prior gifts,
-business succession, or special valuation/relief facts; canton charge only.
-https://www.gesetzessammlung.sg.ch/api/de/texts_of_law/811.1/versions/3711 -/
+/- Canton St.Gallen: StG811.1 arts.142-154, official versions3711 (2025) and
+3822 (2026), operative text equal; both read26November2026. Art.153 grants
+the listed parent/partner classes "Fr. 25 000.–", remaining recipients
+"Fr. 10 000.–". Art.154 states "10 Prozent" for its parent/partner list,
+"20 Prozent" for its list, "30 Prozent für die
+übrigen Empfänger". Full lists and all conditions are retained in
+Y26D/sources/ch_ai_sg_law_read.json. Art.317 indexes income, not inheritance.
+The existing represented relationships, exemptions and arithmetic are
+unchanged; see aiSgEstateSourceNotes for unresolved assessment conditions.
+https://www.gesetzessammlung.sg.ch/api/de/texts_of_law/811.1/versions/3711
+https://www.gesetzessammlung.sg.ch/api/de/texts_of_law/811.1 -/
 def sgEstate25 (t : Transfer) : Int :=
   if t.relation == .spouse || t.relation == .child || t.relation == .grandchild || t.relation == .charity then 0 else
     let allowance : Int := if t.relation == .parent then 25000 else 10000
@@ -319,7 +329,8 @@ def sgEstate25 (t : Transfer) : Int :=
 
 def statedSgEstate25 (g : CanonGlobal) : Bool :=
   if (g.year != 2025 && g.year != 2026) || g.transfers.length != 1 then false else
-    if !(g.transfers.all (fun t => t.prior.isEmpty && t.businessValue == 0 && t.homeValue == 0)) then false else
+    if !(g.transfers.all (fun t => t.prior.isEmpty && t.businessValue == 0 && t.homeValue == 0 &&
+      (t.relation != .otherRelative || sgEstate25 t == 0))) then false else
       match (g.raw.getObjValAs? (Array Lean.Json) "transfers").toOption with
       | some rawTransfers =>
         match rawTransfers[0]? with
@@ -332,8 +343,19 @@ def sgEstateCharges25 (g : CanonGlobal) : List Charge :=
     charge .estate (if t.kind == .gift then "Schenkungssteuer St. Gallen" else "Erbschaftssteuer St. Gallen") t.statutoryValue
       (fun _ => pos t.statutoryValue) (fun _ => sgEstate25 t)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
-      (statute := "SG StG 811.1 Arts 142-154 (2025)")
+      (statute := "SG StG 811.1 arts.142-154; official2025 version3711 and2026 version3822, unchanged operative provisions read26November2026")
 
+/- The following AR/NW/UR/ZG/BS/AG/NE standing estate provisions have now been
+read for both2025 and2026. Annual ZG/NW/UR/BS operative ranges are identical;
+AR/AG current versions apply since1January2025. NE current edition27May2025
+retains the standing rates and deductions; art23(4): "l’impôt est de 100 francs
+au minimum" when an inventory is required. That condition remains unmodelled.
+Full original clauses, source URLs/version dates/hashes, index-clause scope
+and condition register: Y26D/sources/ch_remaining_estate_law_read.json.
+Earlier source-year labels in the historical comments below are not a claim
+of a numerical difference. No rate, deduction, relationship guard, exemption,
+valuation, donor aggregation or rounding operation changes in this source pass.
+Solothurn's enacted/current standing provisions are confirmed separately below. -/
 /- Appenzell Ausserrhoden StG 621.11 Arts 135-147, official 2025 text.
 Art.139 exempts spouse, descendants, and parents. Art.146 deducts CHF5000
 for other represented recipients; Art.147 sets 22% for siblings and 32%
@@ -372,7 +394,7 @@ def urEstate25 (t : Transfer) : Int :=
     let due := divR .down (base * rate) BP
     if due < 100 then 0 else due
 
-/- Each route requires one stated 2025 canton transfer without prior gifts,
+/- Each route requires one stated 2025 or 2026 canton transfer without prior gifts,
 business succession, or special valuation/relief facts. -/
 def statedEstateCanton25 (g : CanonGlobal) (cc : String) : Bool :=
   if (g.year != 2025 && g.year != 2026) || g.transfers.length != 1 then false else
@@ -387,6 +409,12 @@ def statedEstateCanton25 (g : CanonGlobal) (cc : String) : Bool :=
 /- NW Art164 and UR Art161 distinguish relationship classes not supplied by
 generic otherRelative. Both annual provisions read; existing zero amounts
 are retained. Evidence and limits: owners/CH/ZG_NW_UR_CLASS_SOURCE.md. -/
+/- A generic relative does not identify the statutory relationship class.
+Both years and conditions: owners/CH/AI_SG_AR_CLASS_SOURCE.md. -/
+def statedArEstate25 (g : CanonGlobal) : Bool :=
+  statedEstateCanton25 g "AR" &&
+    g.transfers.all (fun t => t.relation != .otherRelative || arEstate25 t == 0)
+
 def statedNwEstate25 (g : CanonGlobal) : Bool :=
   statedEstateCanton25 g "NW" &&
     g.transfers.all (fun t => t.relation != .otherRelative || nwEstate25 t == 0)
@@ -400,21 +428,21 @@ def arEstateCharges25 (g : CanonGlobal) : List Charge :=
     charge .estate (if t.kind == .gift then "Schenkungssteuer Appenzell Ausserrhoden" else "Erbschaftssteuer Appenzell Ausserrhoden") t.statutoryValue
       (fun _ => pos (t.statutoryValue - 5000)) (fun _ => arEstate25 t)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
-      (statute := "AR StG 621.11 Arts 135-147 (2025)")
+      (statute := "AR StG621.11 arts135-147b; current version1634 since1January2025, read26November2026 for2025/2026")
 
 def nwEstateCharges25 (g : CanonGlobal) : List Charge :=
   g.transfers.zipIdx.map fun (t, i) =>
     charge .estate (if t.kind == .gift then "Schenkungssteuer Nidwalden" else "Erbschaftssteuer Nidwalden") t.statutoryValue
       (fun _ => pos (t.statutoryValue - 20000)) (fun _ => nwEstate25 t)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
-      (statute := "NW StG 521.1 Arts 153-164 (2025)")
+      (statute := "NW StG521.1 arts153-164; official versions1337 for2025 and1468 for2026, unchanged operative provisions")
 
 def urEstateCharges25 (g : CanonGlobal) : List Charge :=
   g.transfers.zipIdx.map fun (t, i) =>
     charge .estate (if t.kind == .gift then "Schenkungssteuer Uri" else "Erbschaftssteuer Uri") t.statutoryValue
       (fun _ => toMultiple .down 100 (pos (t.statutoryValue - 15000))) (fun _ => urEstate25 t)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
-      (statute := "UR StG 3.2211 Arts 151-162 (2025)")
+      (statute := "UR StG3.2211 arts151-162; official versions1087 for2025 and1107 for2026, unchanged operative provisions")
 
 /- Zug StG 632.1 §§173-181, official version 2510. §175 exempts
 spouses, descendants and parents; §175(3)(c) exempts one-time death
@@ -447,14 +475,14 @@ def zgEstateCharges25 (g : CanonGlobal) : List Charge :=
     charge .estate (if t.kind == .gift then "Schenkungssteuer Zug" else "Erbschaftssteuer Zug") t.statutoryValue
       (fun _ => pos t.statutoryValue) (fun _ => zgEstate25 t)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
-      (statute := "ZG StG 632.1 §§173-181 (2025)")
+      (statute := "ZG StG632.1 §§173-181; official versions2510 for2025 and2956 for2026, unchanged operative provisions")
 
 /- Basel-Stadt StG 640.100 §§120,126,129-132, official 2025 version.
 Spouses and descendants are exempt. Gifts at most CHF10000 are exempt;
 inheritance has a CHF2000 deduction. §132(4) rounds the taxable receipt
 down to CHF100. §130 sets relationship rates; §131 sets a whole-receipt
 surcharge and caps the increase at each band boundary. This route is a
-single 2025 transfer with no earlier gifts or special valuation facts.
+single 2025 or 2026 transfer with no earlier gifts or special valuation facts.
 https://www.gesetzessammlung.bs.ch/api/de/texts_of_law/640.100/versions/6558 -/
 def bsTaxBase25 (t : Transfer) (v : Int) : Int :=
   toMultiple .down 100 (pos (v - if t.kind == .inheritance then 2000 else 0))
@@ -493,7 +521,7 @@ def bsEstateCharges25 (g : CanonGlobal) : List Charge :=
     charge .estate (if t.kind == .gift then "Schenkungssteuer Basel-Stadt" else "Erbschaftssteuer Basel-Stadt") t.statutoryValue
       (fun _ => bsTaxBase25 t t.statutoryValue) (fun _ => bsEstate25 t)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
-      (statute := "BS StG 640.100 §§120,126,129-132 (2025)")
+      (statute := "BS StG640.100 §§120-132; official versions6558 for2025 and6834 for2026, unchanged operative provisions")
 
 /- Valais StG 642.1 Arts 111-116, official 2025 version. Art.112
 exempts spouse/direct-line relations and inheritance at most CHF20000 or
@@ -525,12 +553,23 @@ def vsEstateCharges25 (g : CanonGlobal) : List Charge :=
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
       (statute := "VS StG 642.1 Arts 111-116 (2025)")
 
-/- Solothurn StG 614.11 §§233-240, official 2025 text. §§236/225
-exempt spouse, descendants and parents. §239(2) deducts CHF15200 from
-one gift; §232 gives the indexed class tariffs. The inheritance route is
-outside this branch because §§217-222 levy an estate-level charge and the
-single-recipient input lacks full estate facts.
-https://bgs.so.ch/api/de/texts_of_law/614.11 -/
+/- Canton Solothurn: StG614.11 §§229-240, current version5504 and enacted
+GS2024,26, read26November2026. Final promulgation puts232/239 amendments
+into force1January2025; these standing figures apply in2025 and2026.
+§239: "Von jeder Zuwendung werden 15'200 Franken abgezogen"; same donor's
+deduction is granted "innert fünf Jahren insgesamt nur einmal".
+§232 table: "für die ersten 30‘396 Franken", "für die nächsten 45'596
+Franken", "für die nächsten 91'191 Franken", "ab 167‘183 Franken".
+The complete five-class rate table is retained with every figure and all
+conditions in Y26D/sources/ch_so_standing_law_read.json; no amount changes.
+§240: "bei jedem Anstieg der Teuerung um 7% ... seit der letzten Anpassung".
+Estate indexation is not the annual income indexation in45. Current/enacted
+law supplies the year-source evidence; this does not certify the complete
+net assessment, exact class, jurisdiction, exemption or donor history.
+Inheritance remains outside this gift-only branch because217-222 require
+a separate whole-estate assessment. See soGiftSourceNotes for limits.
+https://bgs.so.ch/api/de/texts_of_law/614.11
+https://bgs.so.ch/api/de/change_documents/file_dictionaries/1619/pdf_file -/
 def soGift25 (t : Transfer) : Int :=
   if t.relation == .spouse || t.relation == .child || t.relation == .grandchild ||
       t.relation == .parent || t.relation == .charity then 0 else
@@ -551,13 +590,13 @@ def soGiftCharges25 (g : CanonGlobal) : List Charge :=
     charge .estate "Schenkungssteuer Solothurn" t.statutoryValue
       (fun _ => pos (t.statutoryValue - 15200)) (fun _ => soGift25 t)
       (event := s!"gift {i + 1}") (level := .state)
-      (statute := "SO StG 614.11 §§232-240 (2025)")
+      (statute := "SO StG614.11 §§229-240; current version5504 and enacted GS2024,26,232/239 in force1January2025; standing2025/2026 figures read26November2026")
 
 /- Aargau StG 651.100 §§142-149, official 2025 text. §142(3)
 exempts spouses, descendants and parents; §147 class 2 contains siblings,
 and grandparents; class 3 the other taxable recipients. §149 gives progressive
 tariff bands and joins transfers from the same donor within five years.
-This route requires one explicit 2025 AG transfer without prior gifts,
+This route requires one explicit 2025 or 2026 AG transfer without prior gifts,
 business or special valuation facts.
 https://gesetzessammlungen.ag.ch/api/de/texts_of_law/651.100 -/
 def agEstate25 (t : Transfer) : Int :=
@@ -582,7 +621,7 @@ def agEstateCharges25 (g : CanonGlobal) : List Charge :=
     charge .estate (if t.kind == .gift then "Schenkungssteuer Aargau" else "Erbschaftssteuer Aargau") t.statutoryValue
       (fun _ => pos t.statutoryValue) (fun _ => agEstate25 t)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
-      (statute := "AG StG 651.100 §§142-149 (2025)")
+      (statute := "AG StG651.100 §§142-149; current version4018 since1January2025, read26November2026 for2025/2026")
 
 /- Neuchâtel LSucc 633.0, official text status 27 May 2025,
 Arts 9,14,22,23. Spouse is exempt. A gift at most CHF10000 is exempt;
@@ -618,7 +657,7 @@ def neEstateCharges25 (g : CanonGlobal) : List Charge :=
         (t.relation == .child || t.relation == .parent) then 50000 else 0))
       (fun _ => neEstate25 t)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
-      (statute := "NE LSucc 633.0 Arts 9,14,22,23 (2025)")
+      (statute := "NE LSucc633.0 arts9,14,22-24; official current edition27May2025 read26November2026, standing provisions for2025/2026; inventory-minimum condition not assessed")
 
 /- Jura LISD 642.1 Arts 10,20-22, current official text. Spouse and
 descendants are exempt in ordinary cases. Art.21 exempts an acquisition
@@ -982,7 +1021,7 @@ def eschgSupportedRoute (g : CanonGlobal) : Bool :=
   statedGrEstate25 g ||
   statedAiEstate25 g ||
   statedSgEstate25 g ||
-  statedEstateCanton25 g "AR" ||
+  statedArEstate25 g ||
   statedNwEstate25 g ||
   statedUrEstate25 g ||
   statedZgEstate25 g ||
@@ -1004,7 +1043,7 @@ def eschgCharges (g : CanonGlobal) : List Charge :=
   if statedNoEstateCanton25 g then [] else if statedLuInheritance25 g then luInheritanceCharges25 g else
   if statedBeEstate25 g then beEstateCharges25 g else if statedGrEstate25 g then grEstateCharges25 g else
   if statedAiEstate25 g then aiEstateCharges25 g else if statedSgEstate25 g then sgEstateCharges25 g else
-  if statedEstateCanton25 g "AR" then arEstateCharges25 g else
+  if statedArEstate25 g then arEstateCharges25 g else
   if statedNwEstate25 g then nwEstateCharges25 g else
   if statedUrEstate25 g then urEstateCharges25 g else
   if statedZgEstate25 g then zgEstateCharges25 g else
@@ -1039,7 +1078,8 @@ def eschgUncomputedNotes (g : CanonGlobal) : List String :=
           if stated == "GR" then
             " The recipient's parental or other tax stem is not specified." else
           if (stated == "ZG" && !zgSmallGift) || stated == "NW" || stated == "UR" ||
-              stated == "VS" || stated == "BS" || stated == "AG" then
+              stated == "VS" || stated == "BS" || stated == "AG" ||
+              stated == "AI" || stated == "SG" || stated == "AR" then
             " The recipient's specific statutory relationship class is not specified." else ""
         some s!"4300 {cc}: transfer {i+1} ({strField j "kind"}, {strField j "relation"}) has no supported cantonal assessment for the supplied valuation, history and relationship facts in {g.year}; no inheritance/gift amount computed.{detail}"
 
@@ -1061,6 +1101,25 @@ def notes : List String := ["CH 4200/4300: Kanton and Stadt Zürich (no federal 
 def beEstateSourceNotes (g : CanonGlobal) : List String :=
   (if statedBeEstate25 g then ["BE inheritance/gift: current arts.17/18 amounts read for2025/2026; one stated transfer only. Complete five-year donor history, cantonal jurisdiction/allocation, assessed net value, special relationship and charitable-exemption conditions must be established separately; whole-CHF floor is display precision, final payment rounding not verified."] else [])
 
+/-- Source-year confirmation does not certify the legacy net assessment. -/
+def aiSgEstateSourceNotes (g : CanonGlobal) : List String :=
+  (if statedAiEstate25 g then ["4300 AI inheritance/gift: standing statutory amounts read for2025/2026. Complete cantonal jurisdiction/allocation, donor history, assessed net valuation, special relationship and exemption conditions must be established separately; whole-CHF floor is display precision, final payment rounding not verified."] else []) ++
+  (if statedSgEstate25 g then ["4300 SG inheritance/gift: standing statutory amounts read for2025/2026. Complete cantonal jurisdiction/allocation, donor history, assessed net valuation, special relationship and exemption conditions must be established separately; whole-CHF floor is display precision, final payment rounding not verified."] else [])
+
+/-- Standing-law source confirmation with unchanged assessment limits. -/
+def standingEstateSourceNotes (g : CanonGlobal) : List String :=
+  (if statedArEstate25 g then ["4300 AR inheritance/gift: standing provisions read for2025/2026. Complete jurisdiction/allocation, donor history, assessed net valuation, special relationship and exemption conditions must be established separately; final payment rounding is not verified."] else []) ++
+  (if statedNwEstate25 g then ["4300 NW inheritance/gift: standing provisions read for2025/2026. Complete jurisdiction/allocation, donor history, assessed net valuation, special relationship and exemption conditions must be established separately; final payment rounding is not verified."] else []) ++
+  (if statedUrEstate25 g then ["4300 UR inheritance/gift: standing provisions read for2025/2026. Complete jurisdiction/allocation, donor history, assessed net valuation, special relationship and exemption conditions must be established separately; final payment rounding is not verified."] else []) ++
+  (if statedZgEstate25 g then ["4300 ZG inheritance/gift: standing provisions read for2025/2026. Complete jurisdiction/allocation, donor history, assessed net valuation, special relationship and exemption conditions must be established separately; final payment rounding is not verified."] else []) ++
+  (if statedBsEstate25 g then ["4300 BS inheritance/gift: standing provisions read for2025/2026. Complete jurisdiction/allocation, donor history, assessed net valuation, special relationship and exemption conditions must be established separately; final payment rounding is not verified."] else []) ++
+  (if statedAgEstate25 g then ["4300 AG inheritance/gift: standing provisions read for2025/2026. Complete jurisdiction/allocation, donor history, assessed net valuation, special relationship and exemption conditions must be established separately; final payment rounding is not verified."] else []) ++
+  (if statedNeEstate25 g then ["4300 NE inheritance/gift: standing provisions read for2025/2026. Complete jurisdiction/allocation, donor history, assessed net valuation, special relationship and exemption conditions must be established separately; final payment rounding is not verified. The art23(4) minimum depends on a required inventory, which is not determined here."] else [])
+
+/-- Current standing amounts do not certify complete recipient assessment. -/
+def soGiftSourceNotes (g : CanonGlobal) : List String :=
+  if statedSoGift25 g then ["4300 SO gift tax: current statutory tariff and deduction read for2025/2026; estate indexation under240 has a cumulative trigger, not an annual replacement. Complete jurisdiction/allocation, five-year donor history and deduction use, assessed net valuation, exact relationship/imputed-spouse class and exemption facts must be established separately; final payment rounding is not verified. Inheritance requires separate whole-estate facts."] else []
+
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   wealthUncomputedNotes g (wealthCharges g) ++
@@ -1069,9 +1128,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ["4300 Graubünden: the ordinary allowance in the current calculation is CHF7500, but official indexed2025 StG art.114(1)(c) states CHF7700. Recipient eligibility, partial liability and statutory valuation need assessment facts; the indexed amount discrepancy is unresolved."] else []) ++
   ChGlobal.RegionalWealth.bsAssessedNotes g ++
   -- (2026-11-26): audit CODE3 rows 3 to 5: the cantonal rules of 2025 also on the 2026 key, flagged here
-  (if g.year == 2026 && !(statedBeEstate25 g || statedTgEstate g || statedShEstate g || statedFrEstate g || statedBlEstate g || statedTiEstate g || statedGlEstate g || statedVdSmallEstate g) && ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[]).any (fun j => (j.getObjValAs? String "taxCanton").toOption.isSome) then ["4300 cantonal inheritance and gift tax (taxCanton): the 2025 cantonal rules are CARRIED FORWARD to the 2026 key; the 2026 texts and indexed allowances were not re-read"] else [])
+  (if g.year == 2026 && !(statedSoGift25 g || (statedArEstate25 g) || (statedNwEstate25 g) || (statedUrEstate25 g) || (statedZgEstate25 g) || (statedBsEstate25 g) || (statedAgEstate25 g) || (statedNeEstate25 g) || statedAiEstate25 g || statedSgEstate25 g || statedBeEstate25 g || statedTgEstate g || statedShEstate g || statedFrEstate g || statedBlEstate g || statedTiEstate g || statedGlEstate g || statedVdSmallEstate g) && ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[]).any (fun j => (j.getObjValAs? String "taxCanton").toOption.isSome) then ["4300 cantonal inheritance and gift tax (taxCanton): the 2025 cantonal rules are CARRIED FORWARD to the 2026 key; the 2026 texts and indexed allowances were not re-read"] else [])
   ++
   beEstateSourceNotes g
+  ++ aiSgEstateSourceNotes g
+  ++ standingEstateSourceNotes g
+  ++ soGiftSourceNotes g
   ++
   (if ChGlobal.RegionalWealth.enabled g then ["4200: stated taxable wealth; nominal regional tariff and annual multiplier only; valuation and personal deductions already reflected in input. Income-dependent caps, special share credits and municipal identity changes require additional assessment facts; church tax excluded."] else [])
   ++
