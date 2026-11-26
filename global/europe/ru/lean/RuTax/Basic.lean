@@ -55,10 +55,12 @@ def out (c : Canon) : Out :=
   let rows := (c.adults.zip (List.range n)).map fun (a, i) =>
     let main := a.wages + a.selfEmployment + share c.rentalIncome i
     let ded := min main (childDeduction main kids)
-    let inv := share (c.dividends + c.capitalGains) i
+    -- Tax Code214(2)-(3),225(1.1): the dividend base is separate, both2025/2026.
+    -- Official versions, quotations and scope: owners/RU/DIVIDEND_SEPARATE_SOURCE.md.
+    let inv := taxOn schedInv (share c.dividends i) + taxOn schedInv (share c.capitalGains i)
     (main - ded, ded, inv)
   let mainTax := sumInts (rows.map fun r => taxOn sched r.1)
-  let invTax := sumInts (rows.map fun r => taxOn schedInv r.2.2)
+  let invTax := sumInts (rows.map (·.2.2))
   Out.make c "RU" "RUB" (mainTax + invTax)
     (detail := [Out.d "taxableIncome" (sumInts (rows.map (·.1))), Out.d "childDeductions" (sumInts (rows.map (·.2.1))),
       Out.d "investmentBaseTax" invTax])
