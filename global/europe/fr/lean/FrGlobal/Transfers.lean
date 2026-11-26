@@ -175,6 +175,19 @@ def housingCashExemption25 (g : CanonGlobal) (t : Transfer) : Int :=
         (pos (300000 - intField g.raw "frHousingPriorExemptAllDonorsPeriod"))))
   else 0
 
+/-- CGI1724, version2002-03-31 onward (official DILA LEGIARTI000006312863):
+"arrondie à l'euro le plus proche", "0,50 ... comptée pour1", "au niveau du
+ décompte de chaque impôt ou taxe". CGI784 allocates current acquisitions to
+"les tranches les plus élevées" after prior gifts. Keep exact tariff fractions
+through that allocation; round the current principal duty once. Applies to2025/2026.
+Instrument-specific minimum registration charges require separate facts. -/
+def dmtgAmount (it : InheritanceTax) (t : Transfer) : Int :=
+  if it.exemptRelations.contains t.relation then 0 else
+  let prior := it.priorWithin t
+  let c := it.classFor t
+  divR .halfUp (pos (c.ticks (it.taxableOf t (prior + t.statutoryValue))
+    - c.ticks (it.taxableOf t prior))) BP
+
 def charges (g : CanonGlobal) : List Charge :=
   (g.transfers.filter (fun t => t.relation != .charity)).zipIdx.map fun (t, i) =>
     let ordinary := dmtg (t.kind == .inheritance)
@@ -183,14 +196,15 @@ def charges (g : CanonGlobal) : List Charge :=
       else if childCashFacts25 g t then
       { ordinary with exemptValue := fun _ => childCashExemption25 g t } else ordinary
     charge .estate it.name t.statutoryValue (fun v => if it.exemptRelations.contains t.relation then 0 else it.taxableOf t (it.priorWithin t + v))
-      (fun _ => it.tax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}")
-      (statute := if housingCashFacts25 g t && t.relation == .grandchild then
+      (fun _ => if g.year == 2025 || g.year == 2026 then dmtgAmount it t else it.tax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}")
+      (statute := (if housingCashFacts25 g t && t.relation == .grandchild then
           "CGI art.777 TableauI,790B,790A bis I-III (2025/2026 qualified grandchild new-housing cashgift; conditional5yearuse)"
         else if childCashFacts25 g t && t.relation == .grandchild then
           "CGI art.777 TableauI,790B,790G I-IV (2025/2026 qualified grandchild cashgift)"
         else if housingCashFacts25 g t then "CGI art.777 TableauI,779I,790A bis I-III (2025/2026 qualified new-housing cashgift; conditional5yearuse)"
         else if childCashFacts25 g t then "CGI art. 777 Tableau I, 779 I, 790 G I-IV (2025/2026 qualified child cashgift)"
         else "CGI art. 777 (Tableaux I-III), 779, 784, 788 IV, 790 B, 790 E, 796-0 bis")
+        ++ (if g.year == 2025 || g.year == 2026 then "; CGI1724 (2002-03-31 onward): current principal duty rounded once to nearest EUR, 0.50 up, after CGI784 progression" else ""))
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -201,7 +215,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["FR 4300: CGI art. 777, 779, 784, 796-0 bis (local copies); qualified familycashgift CGI790G applies2025/2026 (current BOI20-20-20). Ordinary fractional-euro rounding and instrument-specific minimum registration charge remain outside this correction."]
+def notes : List String := ["FR 4300: CGI art. 777, 779, 784, 796-0 bis (local copies); qualified familycashgift CGI790G applies2025/2026 (current BOI20-20-20). CGI1724 rounds the principal duty once to nearest EUR for2025/2026 after CGI784 prior-gift progression; instrument-specific minimum registration charges are not represented."]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -209,19 +223,19 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.transfers.any (fun t => t.homeValue ≠ 0 || t.businessValue ≠ 0) then ["Dutreil (art. 787 B) and main-home (art. 764 bis) reliefs not modelled"] else [])
   ++ (if g.transfers.any (fun t => t.kind == .inheritance && t.relation == .grandchild) then ["grandchildren inheriting by representation (art. 779 I) not modelled: 1 594 € (art. 788 IV) applied"] else [])
 
-#guard (dmtg true).tax { kind := .inheritance, value := 300000, relation := .child } == 38194
-#guard (dmtg true).tax { kind := .inheritance, value := 300000, relation := .spouse } == 0
-#guard (dmtg true).tax { kind := .inheritance, value := 100000, relation := .unrelated } == 59043
-#guard (dmtg true).tax { kind := .inheritance, value := 40000, relation := .sibling } == 8423
+#guard dmtgAmount (dmtg true) { kind := .inheritance, value := 300000, relation := .child } == 38194
+#guard dmtgAmount (dmtg true) { kind := .inheritance, value := 300000, relation := .spouse } == 0
+#guard dmtgAmount (dmtg true) { kind := .inheritance, value := 100000, relation := .unrelated } == 59044
+#guard dmtgAmount (dmtg true) { kind := .inheritance, value := 40000, relation := .sibling } == 8424
 -- art. 784: a gift of 200 000 to a child 10 years after one of 200 000 bears the tax on the second slice
-#guard (dmtg false).tax { kind := .gift, value := 200000, relation := .child, prior := [(200000, 10)] } == 40000
-#guard (dmtg false).tax { kind := .gift, value := 200000, relation := .child, prior := [(200000, 16)] } == 18194
+#guard dmtgAmount (dmtg false) { kind := .gift, value := 200000, relation := .child, prior := [(200000, 10)] } == 40000
+#guard dmtgAmount (dmtg false) { kind := .gift, value := 200000, relation := .child, prior := [(200000, 16)] } == 18194
 -- art. 790 E, Tableau II: a 200 000 € gift to a spouse: 119 276 taxable: 403.6 + 786 + 2 389.95 + 17 482.2
-#guard (dmtg false).tax { kind := .gift, value := 200000, relation := .spouse } == 21061
-#guard (dmtg true).tax { kind := .inheritance, value := 900000, relation := .spouse } == 0
+#guard dmtgAmount (dmtg false) { kind := .gift, value := 200000, relation := .spouse } == 21062
+#guard dmtgAmount (dmtg true) { kind := .inheritance, value := 900000, relation := .spouse } == 0
 -- art. 790 B: 31 865 € on a grandchild's gift; art. 788 IV: 1 594 € on other shares of an inheritance
-#guard (dmtg false).tax { kind := .gift, value := 31865, relation := .grandchild } == 0
-#guard (dmtg true).tax { kind := .inheritance, value := 11594, relation := .unrelated } == 6000
-#guard (dmtg false).tax { kind := .gift, value := 10000, relation := .unrelated } == 6000
+#guard dmtgAmount (dmtg false) { kind := .gift, value := 31865, relation := .grandchild } == 0
+#guard dmtgAmount (dmtg true) { kind := .inheritance, value := 11594, relation := .unrelated } == 6000
+#guard dmtgAmount (dmtg false) { kind := .gift, value := 10000, relation := .unrelated } == 6000
 
 end FrGlobal.Transfers
