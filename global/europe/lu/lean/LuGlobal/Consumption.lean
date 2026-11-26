@@ -40,6 +40,33 @@ def vat : Vat :=
 
 def vatStatute : String := "Loi modifiée du 12 février 1979 concernant la TVA art. 39 (17 %, 8 %, 3 %, 14 %), art. 40 et annexes A-C, art. 44 (exonérations), art. 57bis (50 000 euros)"
 
+/-- National Luxembourg,2025/2026: TVA57bis(8) permits the ordinary regime;48-54 condition deductions.
+Sources/operative French/versions/hashes and input limits: owners/LU/VAT_BUSINESS_SOURCE_REVIEW.json.
+All-year ordinary status is supplied, never inferred from current turnover. -/
+def ordinaryBusinessScope (g : CanonGlobal) : Bool :=
+  let j := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  let yes := fun k => (j.getObjValAs? Bool k).toOption == some true
+  (g.year == 2025 || g.year == 2026) && g.entity == .company &&
+    yes "vatOrdinaryRegimeFullYear" && yes "vatAllSuppliesDomestic" &&
+    yes "vatStandardRatedSupplies" && yes "vatInputsFullyDeductible" &&
+    (j.getObjValAs? Int "vatAnnualAdjustmentsCents").toOption == some 0 &&
+    0 < g.company.turnover && isum (g.company.sales.map (·.net)) == g.company.turnover &&
+    g.company.sales.all (fun s => 0 < s.net && !s.exported && s.good == .other) &&
+    g.company.inputs.all (fun s => 0 ≤ s.net && !s.exported && s.good == .other)
+
+def businessVatCharge (g : CanonGlobal) : Charge :=
+  if ordinaryBusinessScope g then
+    ({ vat with threshold := 0 }).businessCharge g.company
+      (vatStatute ++ "; TVA57bis(8),48-54: supplied full-year ordinary domestic standard regime and eligible deductions; no annual adjustment. Official coordinated2025/2026, owners/LU/VAT_BUSINESS_SOURCE_REVIEW.json")
+  else vat.businessCharge g.company vatStatute
+
+def businessVatNotes (g : CanonGlobal) : List String :=
+  if g.entity != .company || !(g.company.sales.any (fun s => 0 < s.net)) then [] else
+  if ordinaryBusinessScope g then
+    ["Business VAT uses supplied full-year ordinary domestic standard-rated status and fully deductible input facts; the small-enterprise turnover estimate does not apply. Existing line whole-currency reporting is retained; no immediate cash refund is inferred."]
+  else
+    ["Business VAT retains the annual turnover estimate: statutory franchise eligibility, prior-year domestic turnover, excluded regimes, ordinary option and midyear cessation are not established. A supplied ordinary-regime branch requires complete domestic standard-rated sales, eligible inputs and zero annual adjustment facts."]
+
 def excise : Excise :=
   { rates := [
       { good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 110707, perUnitDen := 5000000, adValoremBp := 4814, minNum := 289, minDen := 2000, statute := "TEDB LU manufactured tobacco (1.7.2025): 22.1414 EUR per 1 000 cigarettes + 48.14 % of the retail selling price, at least 144.5 EUR per 1 000" },
@@ -73,7 +100,7 @@ def families : List Family :=
   [{ name := "5111 Taxe sur la valeur ajoutée", covers := [.vat, .excise],
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
-       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
+       ++ (if g.entity == .company && !g.company.sales.isEmpty then [businessVatCharge g] else [])
        ++ excise.charges (g.consumption.filter (fun s => s.good != .cigarettes))
        ++ cigaretteCharges g
        ++ exciseRuleCharges [gxBeerRule] g }]
@@ -85,6 +112,7 @@ def notes : List String := ["LU 5111: texte coordonné 2025-01-01 (to the loi du
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  businessVatNotes g ++
   (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies taken from the act's structure (EU/EEA standard exemptions), not quoted item by item"] else [])
   ++ (if g.consumption.any (fun s => s.good == .wine) then ["wine taken at 14 % (annexe C 1°: still wine of 13 % vol or less; sparkling and stronger wine 17 %)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .clothing) then ["children's clothing (annexe B 6°, 3 %) not separated: clothing at 17 %"] else [])
