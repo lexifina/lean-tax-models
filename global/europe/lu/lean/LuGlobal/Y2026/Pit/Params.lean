@@ -100,8 +100,10 @@ def cisOutRateM10 : Int := 150  -- per ten-thousand (0,015)
 def cisEnd : Int := 80000
 /-- Art. 154quater (2): CI-CO2 salarié "de 936 euros à 40.000 euros ... 192 euros par an"; "de 40.001 euros à
 79.999 euros ... [192 - (salaire brut - 40.000) x 0,0048]". -/
-def co2Full : Int := 192
-def co2OutRateM10 : Int := 48   -- per ten-thousand (0,0048)
+/- 2026 L.I.R. arts. 152ter(2), 154quater(2), 154quinquies(2): «216 euros par an». Official ACD coordinated text, 1.1.2026, updated 8.5.2026; owner input owners/LU/parameters_2026.json. -/
+def co2Full : Int := 216
+/- Same 2026 provisions: «[216 - (salaire brut - 40.000) x 0,0054] euros par an» (same coefficient for pensions and independent profit). -/
+def co2OutRateM10 : Int := 54   -- per ten-thousand (0,0054)
 /-- Art. 154ter (2) (L. 20.12.24 n° 589): CIM "inférieur à 60 000 euros ... 3 504 euros"; "entre 60 000 euros et 105 000
 euros ... [3 504 – (revenu imposable ajusté – 60 000) x 0,0612]"; "supérieur à 105 000 euros ... 750 euros". -/
 def cimFull : Int := 3504

@@ -41,8 +41,8 @@ def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.m
 /-! Guards: employee aged 40 by annual wage; employeeSocial = pension + health + cash (8,5 / 8 % +
 2,80 % + 0,25 % on the capped base) + dependance 1,4 % above a quarter of the SSM. -/
 def f3 (j : Json) : List Json := ["incomeTax", "employeeSocial", "benefits"].map j.getObjValD
--- 60 000 (below the ceiling): 7 655 social in 2026 (11,55 %), 7 357 in 2025 (11,05 %); income tax 7 688 vs 7 802
-#guard f3 (pitLine26 [] (hh 60000)) == [toJson (7688 : Int), toJson (7655 : Int), toJson (0 : Int)]
+-- 60 000 (below the ceiling): 7 655 social in 2026 (11,55 %), 7 357 in 2025 (11,05 %); income tax 7 676 vs 7 802 (2026 CI-CO2 at 216 euros)
+#guard f3 (pitLine26 [] (hh 60000)) == [toJson (7676 : Int), toJson (7655 : Int), toJson (0 : Int)]
 #guard f3 (origLine [] (hh 60000)) == [toJson (7802 : Int), toJson (7357 : Int), toJson (0 : Int)]
 -- 200 000 (above both years' ceilings): base 164 589,81 in 2026 (5 x 13 518,68 + 7 x 13 856,63), 160 905,28 in 2025
 #guard f3 (pitLine26 [] (hh 200000)) == [toJson (58607 : Int), toJson (21695 : Int), toJson (0 : Int)]
