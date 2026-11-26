@@ -15,7 +15,8 @@ values in `detail`). Slovak-only optional input fields:
   in the ordinary full-year employee profile, clamped to 0-365 (366 in2024) for2022-2026;
 * per child: `skBirthMonth` (1–12), `skFromMonth` (1–12, e.g. the month of birth), `skStudent` (bool, for the prídavok),
   `skSchoolEntry` (bool: the child first starts the first grade this year, ZPD § 8 ods. 1 písm. b): +110 €);
-* per household: `skSpouseEligible` (bool; default: married with a child under 18, § 11 ods. 4 písm. a)),
+* per household: `skSpouseEligible` (bool: full-year qualification under §11(4)(a); default: married with
+  ordinary care of a child under 3 present from January; other qualifying statuses require this input),
   `skBonusBy` (0/1: the adult claiming the bonus; default the better one), `skDivProfitYear` (the profit year a
   dividend is paid from; ≥ 2025 → 7 %, otherwise 10 %, § 52zzzb ods. 5), `skGainsExempt` (bool: listed securities
   held over a year, § 9 ods. 1 písm. k)).
@@ -89,9 +90,11 @@ def run (args : List String) (c : Canon) : HhOut × List Person :=
              gains := if gainsExempt then 0 else eur (share c.capitalGains i),
              dds := if i == 0 then p.dds + eur c.pensionContributions else p.dds }
   let kids := toKids c (args.contains "--school-entry-at-6")
-  let minor := kids.any fun k => decide (k.age < 18)
+  -- §11(4)(a), footnote63a: 571/2009 §3(2)(a), «do troch rokov veku».
+  -- Ordinary full-year care only; a partial-year claim needs the monthly facts in §11(5).
+  let qualifyingCare := kids.any fun k => decide (0 ≤ k.age ∧ k.age < 3 ∧ k.fromMonth ≤ 1)
   let o : Opts :=
-    { married := c.married, spouseEligible := (c.bool? "skSpouseEligible").getD (c.married && minor),
+    { married := c.married, spouseEligible := (c.bool? "skSpouseEligible").getD (c.married && qualifyingCare),
       bonusBy := (c.int? "skBonusBy").map Int.toNat, pooledTaper := !(args.contains "--statute-taper" || args.contains "--eurostat"),
       divRate := if yearOf c ≤ 2024 then divRateFor (yearOf c)
         else if 2025 ≤ (c.int? "skDivProfitYear").getD 2024 then divRateNew else divRateOld,
@@ -120,7 +123,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       "health 2022-2026: ordinary full-year employment uses §§13a/13b; actual eligibility and minimum exemptions require skHealthAllowanceExcludedDays/skHealthMinimumExcludedDays; disability rates and pension-recipient health settlement not modelled; SZČO minimum-base year indexing remains incomplete",
       "tax losses and their carry-forward (§ 30) not modelled; a negative business base is set to 0",
       "prídavok: the príplatok k prídavku (§ 8 ods. 2) not modelled; the 110 € school-entry increase (§ 8 ods. 1 písm. b)) only with skSchoolEntry or --school-entry-at-6",
-      "§ 33 ods. 9 (90 % domestic income) assumed met; § 11 ods. 4 eligibility via skSpouseEligible"] ++
+      "§ 33 ods. 9 (90 % domestic income) assumed met; §11(4) spouse qualification: ordinary full-year care of a child under3, or actual qualifying status via skSpouseEligible; §11(5) partial-year claims and under6 special conditions not modelled"] ++
       -- Y2026
       (if yearOf c = 2026 then ["tax year 2026: § 15 písm. a) bands 19/25/30/35 % (ŽM 284,13) and employee health 5 % applied; § 11 NCZD (taxpayer and spouse: 21 / 91,8 / 51,6 x ŽM, ZD/3; 19,2 / 154,8 / 70,8 x ŽM) and the employee social ceiling 16 764 / month (B) applied; § 33 bonus and its taper (27 432 EUR, 1,5 x 12 x 1 524; FS2026 official indexed amount) applied, prídavok, the minimum bases (SZČO 914,40 not applied), SZČO social rates and health minimum bases, the § 15 písm. a) bod 2 15 % band and the dividend rate at 2025 values (not read for 2026: incomplete, builder_query)"] else []) ++
       (if yearOf c ≤ 2024 then ["tax year " ++ toString (yearOf c) ++ ": § 11, § 15, § 33/§ 52zzn/§ 52zzp, prídavok, employee contributions and the dividend rate are year-specific (dated texts in refs/slovlex); the social ceiling uses the ŠÚ average wage of t-2 (no dated legal text held); SZČO bases, the § 6 ods. 10 / § 15 písm. a) bod 2 business amounts and the bonus meal-subsidy exclusion use 2025 rules"] else []))
