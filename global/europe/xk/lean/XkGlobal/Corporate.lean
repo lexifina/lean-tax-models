@@ -23,13 +23,13 @@ namespace XkGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
 def cit : CorpRegime :=
-  { name := "Tatimi në të ardhurat e korporatave",   sched := Schedule.flat 1000 }
+  { name := "Tatimi në të ardhurat e korporatave", sched := Schedule.flat 1000, participationBp := 10000 }
 
 def wht : Wht :=
   { name := "withholding tax on payments abroad", rules := [
     { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 1000, statute := "Ligji për tatimin në të ardhurat e korporatave: 10 % (statute read)" },   { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 1000, statute := "10 % (statute read)" }] }
 
-def citStatute : String := "Ligji Nr. 06/L-105 për tatimin në të ardhurat e korporatave (10 %)"
+def citStatute : String := "Ligji Nr. 06/L-105, nenet 7 dhe 8.1.8 (10 %; dividendat e pranuara janë të liruara)"
 
 /-- Ligji për tatimin në të ardhurat e korporatave (withholding on non-residents) -/
 def p8wht2 : Wht :=
