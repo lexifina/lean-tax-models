@@ -66,7 +66,29 @@ def paraF : Family :=
            charge .payroll "SENA 2 % and ICBF 3 %" a.wages id senaIcbf (event := s!"adult {i + 1}")
              (bearer := .employer) (statute := "Ley 21 de 1982 art. 12 (2); Ley 89 de 1988 art. 1; ET art. 114-1 (exonerated below 10 SMMLV)")] }
 
-def sscF : Family :=
+/-- Final risk class and final annual assessment base. Classification, wage
+components, floors/ceilings and integral-salary qualification are supplied facts.
+The initial rate applies under Decree1072/2015 art.2.2.4.3.5; later risk-based
+adjustments are outside this profile. One household worker or one company
+workforce with a uniform risk class is represented.
+https://normativa.colpensiones.gov.co/colpens/docs/decreto_1072_2015.htm
+Decree1295/1994 art.21(a): the employer pays the entire contribution.
+https://normativa.colpensiones.gov.co/colpens/docs/decreto_1295_1994.htm -/
+def declaredArl2025 (g : CanonGlobal) : Bool :=
+  let risk := (g.raw.getObjValAs? Nat "coArlInitialRiskClass").toOption.getD 0
+  g.year == 2025 && risk >= 1 && risk <= 5 &&
+    ((g.raw.getObjValAs? Int "coArlAnnualAssessmentBase").toOption.isSome) &&
+    (g.entity == .company || g.household.adults.length == 1)
+
+def declaredArlRate (g : CanonGlobal) : Int :=
+  match (g.raw.getObjValAs? Nat "coArlInitialRiskClass").toOption.getD 0 with
+  | 1 => 522
+  | 2 => 1044
+  | 3 => 2436
+  | 4 => 4350
+  | _ => 6960
+
+def legacySscF : Family :=
   { name := "2200 employer pension and health contributions", covers := [.sscEmployer],
     run := fun _ g _ =>
       if g.entity == .company then
@@ -81,6 +103,23 @@ def sscF : Family :=
            charge .sscEmployer "ARL premium (employer, class I)" a.wages id arlEmp (event := s!"adult {i + 1}") (level := .social)
              (bearer := .employer) (statute := "Decreto 1772 de 1994 art. 13 (Decreto 1072 de 2015 art. 2.2.4.3.5): class I valor inicial 0.522 %")] }
 
+def sscF : Family :=
+  { legacySscF with run := fun args g ts =>
+      if declaredArl2025 g then
+        let base := pos ((g.raw.getObjValAs? Int "coArlAnnualAssessmentBase").toOption.getD 0)
+        let other := if g.entity == .company then
+          [charge .sscEmployer "Pension and health (employer)" g.company.payroll id
+            (fun _ => payrollAmount (fun w => pensionEmp w + healthEmp w) g.company)
+            (event := "payroll") (level := .social) (bearer := .entity)
+            (statute := "Ley100 arts18,20,204; ET114-1; Decree4982/2007 art1 confirms16%totalpension")]
+          else (legacySscF.run args g ts).filter fun c => !c.tax.startsWith "ARL"
+        other ++ [charge .sscEmployer "ARL initial risk-class assessment" base id
+          (fun b => divR .down (declaredArlRate g * b) 100000)
+          (event := if g.entity == .company then "company workforce" else "adult 1")
+          (level := .social) (bearer := if g.entity == .company then .entity else .employer)
+          (statute := "Decree1072/2015 art2.2.4.3.5; Decree1295/1994 art21(a): finalriskclass, initialrate, finalannualbase")]
+      else legacySscF.run args g ts }
+
 def families : List Family := [sscF, paraF]
 
 def absent : List Absent :=
@@ -89,6 +128,9 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  if declaredArl2025 g then
+    ["ARL initial classI-V rate on supplied final annual assessment base; classifications, wage components, periods, minimum wage, ceiling and integral-salary adjustment are caller-established facts. Later adjusted risk rates and payment rounding unresolved. Other pension/health/payroll components retain prior assumptions; pension16%total confirmed by Decree4982/2007 art1."]
+  else
   when (g.household.adults.any (·.wages > 0) || g.entity == .company) "employer read as an income-tax-declaring company (ET art. 114-1 exoneration below 10 SMMLV); pension total 16 % per Decreto 4982/2007 (not read); ARL at risk class I (0.522 %); parafiscales on the whole annual wage (Caja 4 % always, SENA + ICBF 5 % from 10 SMMLV a month); OECD books these contributions as non-tax compulsory payments"
 
 #guard smmlv == 1423500
