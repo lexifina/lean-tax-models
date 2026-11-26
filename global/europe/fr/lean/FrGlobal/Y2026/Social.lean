@@ -91,20 +91,36 @@ def contribs26 : List (String × (Int → Int) × Oecd × String) :=
    ("Retraite complémentaire Agirc-Arrco tranche 2 + CEG (part patronale)", t2_26, .sscEmployer, "ANI Agirc-Arrco: 12,95 % + CEG 1,62 % from one to eight plafonds (CLEISS au 1er janvier 2026, PASS 48 060)"),
    ("Contribution d'équilibre technique (part patronale)", cet26, .sscEmployer, "ANI Agirc-Arrco: CET 0,21 % where the pay exceeds the plafond, to eight plafonds (CLEISS au 1er janvier 2026, PASS 48 060)")]
 
+/-- Seat Q2, 2026-11-26 (code audit 3, qa3): the conditions of the two training levies are standing texts, in force
+in 2026 as in 2025 (official DILA LEGI XML held in `othertax/ot2/sources/fr_primary_payroll_legi/`: Code du travail
+L. 6331-1 "L'employeur de moins de onze salariés ... 0,55 %", "Les rémunérations versées aux apprentis sont exonérées"
+and L. 6331-3 "au moins onze salariés ... 1 %", both 2022-01-01 to 2999-01-01; L. 6241-1-1 "0,68 %", "0,44 % ...
+Bas-Rhin, du Haut-Rhin et de la Moselle", apprentices' pay of employers of fewer than eleven exempt, 2025-02-16 to
+2999-01-01; CSS L. 133-10 rounding to the nearest euro, 2015-01-01 to 2999-01-01). The 2026 key therefore runs the
+rule the 2025 key runs (`FrGlobal.Social.trainingLevy2025`, which reads only the facts and the year); every other
+2026 contribution keeps its own 2026 figure (`fallback`). -/
+def trainingLevy26 (g : CanonGlobal) (n : Int) (nm : String) (w : Int) (fallback : Int) : Int :=
+  FrGlobal.Social.trainingLevy2025 { g with year := 2025 } n nm w fallback
+
+def trainingStatute26 (nm st : String) : String :=
+  if nm == "Contribution à la formation professionnelle" || nm == "Taxe d'apprentissage" then
+    st ++ "; 2026: CT L. 6331-1 / L. 6331-3, L. 6241-1-1, CSS L. 133-10 (standing texts); applicable headcount, declared apprentice pay / Alsace-Moselle / final TA exemption; annual declaration rounded to the nearest euro, 0.50 up"
+  else st
+
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     (contribs26 ++ sized26 1).map fun (nm, f, o, st) =>
-      charge o nm a.wages id (fun x => f x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st)
+      charge o nm a.wages id (fun x => trainingLevy26 g (max 1 (employerOf g i).employees) nm x (f x)) (event := s!"adult {i + 1}") (level := .social)
+        (bearer := .employer) (statute := trainingStatute26 nm st)
 
 def companyCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
   (contribs26 ++ sized26 n).map fun (nm, f, o, st) =>
-    charge o nm g.company.payroll id (fun _ => n * f avg) (event := "payroll") (level := .social)
-      (statute := st)
+    charge o nm g.company.payroll id (fun _ => trainingLevy26 g n nm g.company.payroll (n * f avg)) (event := "payroll") (level := .social)
+      (statute := trainingStatute26 nm st)
 
 set_option linter.unusedVariables false in
 /-- DGFiP2502-NOT-SD2026 (wages2026, balance15Jan2027), CGI231/1679/1679A:
