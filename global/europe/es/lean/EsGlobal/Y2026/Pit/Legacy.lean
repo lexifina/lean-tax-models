@@ -36,7 +36,7 @@ def unsupportedNotes : List String :=
 /-- Round 5: what is not year-specific for 2022-2024 (`Params.YP`). -/
 def yearNotes (y : Nat) : List String :=
   -- Y2026
-  if y = 2026 then ["ejercicio 2026: SS tope máximo, MEI and solidaridad of Orden PJC/297/2026; the escalas unchanged; Madrid scale, mínimos and deductions, art. 20, DA 61.ª and art. 7 are the 2025 values (2026 not read); the withholding detail uses the 2025 AEAT procedure"] else
+  if y = 2026 then ["ejercicio 2026: SS tope máximo, MEI and solidaridad of Orden PJC/297/2026; the escalas unchanged; DA 61.ª updated by RDL 5/2026 art. 28 (BOE-A-2026-3810, effective from 1 January 2026); Madrid scale, mínimos and deductions, art. 20 and art. 7 are the 2025 values (2026 not read); the withholding detail uses the 2025 AEAT procedure"] else
   if y ≥ 2025 then [] else
   [s!"ejercicio {y}: scales, art. 20, Madrid mínimos and deductions (arts. 1, 2, 2 bis, 4, 14, 18.1) and the SS tope máximo and MEI are those of {y}; the withholding detail uses the 2025 AEAT procedure",
    "art. 81 (maternidad) applied with the 2023+ worker condition and without the pre-2023 limit of contributions accrued after the birth"]

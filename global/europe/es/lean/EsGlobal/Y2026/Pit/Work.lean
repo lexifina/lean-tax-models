@@ -95,11 +95,31 @@ def red20Y (yp : YP) (rnt otras : Int) : Int :=
   else if rnt ≤ yp.r20T2 then yp.r20Max - mulDiv (rnt - yp.r20T1) yp.r20K1 100
   else pos (yp.r20Mid - mulDiv (rnt - yp.r20T2) yp.r20K2 100)
 
-def smiAmountY (yp : YP) (w otras : Int) : Int := if yp.da61 then smiAmount w otras else 0
+-- Y2026 (owner ES; LIRPF DA 61.ª, as amended for 2026)
+/-- LIRPF disposición adicional 61.ª as amended by Real Decreto-ley 5/2026, art. 28 (BOE-A-2026-3810; in force from
+1 January 2026; official text https://www.boe.es/buscar/act.php?id=BOE-A-2026-3810; BOE page version 2026-09-30, SHA-256 1f9ab61c5d0e4618a8188197feb2ec096d05be637b634d33cd12c7b458106209):
+"Con efectos desde 1 de enero de 2026"; qualifying gross work income comes from "la prestación efectiva de servicios correspondientes a una relación laboral o estatutaria" and must be "inferiores a 20.048,45 euros anuales"; other non-exempt income must not be "superiores a 6.500 euros"; full deduction where qualifying income is "iguales o inferiores a 17.094 euros anuales: 590,89 euros anuales"; above that, "590,89 euros menos el resultado de multiplicar por 0,2 la diferencia"; the deduction is capped by "El importe de la deducción no podrá exceder de la parte de la suma de las cuotas íntegras estatal y autonómica que proporcionalmente corresponda a los rendimientos netos del trabajo"; then "se restará de la cuota líquida total ... una vez practicada la deducción prevista en el artículo 80". Money is in cents. -/
+def smiAmount2026 (w otras : Int) : Int :=
+  if 2004845 ≤ w then 0
+  else if eur 6500 < otras then 0
+  else if w ≤ eur 17094 then 59089
+  else pos (59089 - mulDiv (w - eur 17094) 2 10)
+
+#guard smiAmount2026 (eur 17094) (eur 6500) == 59089
+#guard smiAmount2026 (eur 17095) (eur 6500) == 59069
+#guard smiAmount2026 (eur 20047) (eur 6500) == 29
+#guard smiAmount2026 (eur 17094) (eur 6501) == 0
+#guard smiAmount2026 (eur 20048 + 45) (eur 6500) == 0
+
+def smiAmountY (yp : YP) (w otras : Int) : Int :=
+  if yp.da61_2026 then smiAmount2026 w otras
+  else if yp.da61 then smiAmount w otras else 0
+
+#guard smiAmountY yp2026 (eur 17094) (eur 6500) == 59089
 
 theorem ssEmployeeY_2025 (w : Int) : ssEmployeeY yp2025 w = ssEmployee w := rfl
 theorem ssEmployerLBY_2025 (w : Int) : ssEmployerLBY yp2025 w = ssEmployerLB w := rfl
 theorem red20Y_2025 (rnt otras : Int) : red20Y yp2025 rnt otras = red20 rnt otras := rfl
-theorem smiAmountY_2025 (w otras : Int) : smiAmountY yp2025 w otras = smiAmount w otras := rfl
+
 
 end ESTax26

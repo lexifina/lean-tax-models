@@ -206,6 +206,9 @@ structure YP where
   solidaridad : Bool
   /-- LIRPF DA 61.ª (Ley 5/2025, from 2025) -/
   da61 : Bool
+  -- Y2026
+  /-- Selects the LIRPF DA 61.ª parameters amended for 2026. -/
+  da61_2026 : Bool
   /-- Madrid art. 4 amount and art. 18.1 limits; art. 14 limit -/
   madNacimiento : Int
   madLimInd : Int
@@ -218,7 +221,7 @@ structure YP where
 def yp2025 : YP :=
   { year := 2025, escalaMadrid, escalaAhorro := escalaAhorroEstatal, minContribuyenteMad, minMas65Mad, minMas75Mad,
     minDescMad, minDescMenor3Mad, r20Limite, r20T1, r20Max, r20T2, r20Mid, r20K1, r20K2, baseMaxima, ssMEI,
-    ssEmployer, solidaridad := true, da61 := true, madNacimiento, madLimInd, madLimConj, madLimUnidad, madFam2Lim }
+    ssEmployer, solidaridad := true, da61 := true, da61_2026 := false, madNacimiento, madLimInd, madLimConj, madLimUnidad, madFam2Lim }
 
 /-- LIRPF art. 66.1 1.º / 76 1.º, version in force 1-1-2023 (Ley 31/2022 art. 59): "... 200.000,00 | 22.440 | 100.000 |
 13,5 / 300.000,00 | 35.940 | En adelante | 14" (2023 and 2024; the 15 % top rate is Ley 7/2024, from 2025). -/
@@ -279,10 +282,10 @@ def yp2022 : YP :=
 from 1.1.2026): "tope máximo" 5 101,20 € a month; MEI 0,90 % = 0,75 empresa / 0,15 trabajador; CC 4,70, desempleo 1,55,
 FP 0,10 unchanged; employer CC 23,60, desempleo 5,50, FOGASA 0,20, FP 0,60 unchanged. LIRPF arts. 63 and 66 (escalas)
 untouched in 2025-26 (pit, spain-law). Kept at 2025 values, not read for 2026: the
-Madrid scale, mínimos and deductions, art. 20, DA 61.ª (SMI deduction) and art. 7 as amended by RDL 29/2026 / Ley
-4/2026, the AEAT withholding procedure. The cotización de solidaridad 2026 is in `Work.lean` (`ssSolidaridad26`). -/
+Madrid scale, mínimos and deductions, art. 20 and art. 7 as amended by RDL 29/2026 / Ley 4/2026, and the AEAT
+withholding procedure. DA 61.ª is updated for ejercicio 2026 by RDL 5/2026, art. 28 (see `Work.lean`). The cotización de solidaridad 2026 is in `Work.lean` (`ssSolidaridad26`). -/
 def yp2026 : YP :=
-  { yp2025 with year := 2026, baseMaxima := 12 * 510120, ssMEI := 15, ssEmployer := 2360 + 550 + 60 + 75 }
+  { yp2025 with year := 2026, baseMaxima := 12 * 510120, ssMEI := 15, ssEmployer := 2360 + 550 + 60 + 75, da61_2026 := true }
 
 /-- The record for an ejercicio: 2022-2024 their own; 2025 and anything else the 2025 record (`years.json` declares
 2022-2025 only). -/

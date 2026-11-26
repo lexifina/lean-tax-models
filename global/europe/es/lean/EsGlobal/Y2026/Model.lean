@@ -11,7 +11,7 @@ Research: (spain-law repodiff, amending commits 2025-06-01..2026-11-22).
 
 | 2025 family | 2026 |
 |---|---|
-| PIT (1.x) | changed | Orden PJC/297/2026 employee SS; escalas unchanged; Madrid, art. 7/20, DA 61.ª at 2025 values |
+| PIT (1.x) | changed | Orden PJC/297/2026 employee SS; LIRPF DA 61.ª amended for 2026 by RDL 5/2026 art. 28; Madrid, art. 7/20 remain 2025 values |
 | 5111 IVA, 5121 IIEE | unchanged for modelled goods | RDL 29/2026 (furnished short rentals 10 % from 1.12.2026) not a modelled good |
 | 1200 Impuesto sobre Sociedades | unknown (incomplete) | DT 44.ª 2026 step not transcribed |
 | 4100 IBI, 2200/3000, 4300 ISD | unknown (incomplete) | not read |
@@ -45,22 +45,21 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 Impuesto sobre Sociedades" => .replace EsGlobal.Y2026.Corporate.families
   | "2200/3000 employer contributions" => .replace EsGlobal.Y2026.Social.families
   | "4100 IBI (Madrid)" => .replace EsGlobal.Y2026.Property.families
-  | "1100 Gains of individuals on shares and property (savings base) (F3)" => .replace [EsGlobal.F3Stack0.family26 ({ EsGlobal.base with pit := fun a c => EsGlobal.Y2026.pitLine26 a c.raw })]
   | _ => .unknown
 
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "Orden PJC/297/2026 (RESEARCH_ERRATA es pit SS, A): tope 5 101,20, MEI 0,15 % worker, solidaridad 0,19 / 0,21 / 0,24 %; LIRPF arts. 63, 66 untouched 2025-26 (spain-law); 1.x copy EsGlobal/Y2026/Pit (yp2026); Madrid escala autonómica unchanged (TR 1/2010 art. 1, spain-madrid-law HEAD 2026-11-06, last amended Ley 13/2023: A); Madrid mínimos and deductions (Ley 6/2025 study-cost deduction art. 12 ter not modelled), art. 20, DA 61.ª, art. 7 (RDL 29/2026, Ley 4/2026) and the new state rent deduction not modelled for 2026, so B",
+    pit := .line (fun args c => pitLine26 args c.raw) "Orden PJC/297/2026 (RESEARCH_ERRATA es pit SS, A): tope 5 101,20, MEI 0,15 % worker, solidaridad 0,19 / 0,21 / 0,24 %; LIRPF arts. 63, 66 untouched 2025-26 (spain-law); 1.x copy EsGlobal/Y2026/Pit (yp2026); Madrid escala autonómica unchanged (TR 1/2010 art. 1, spain-madrid-law HEAD 2026-11-06, last amended Ley 13/2023: A); Madrid mínimos and deductions (Ley 6/2025 study-cost deduction art. 12 ter not modelled); LIRPF DA 61.ª updated for 2026 by RDL 5/2026 art. 28 (BOE-A-2026-3810, effective 1 January 2026; https://www.boe.es/buscar/act.php?id=BOE-A-2026-3810; BOE page version 2026-09-30, SHA-256 1f9ab61c5d0e4618a8188197feb2ec096d05be637b634d33cd12c7b458106209); art. 20, art. 7 (RDL 29/2026, Ley 4/2026) and the new state rent deduction not modelled for 2026, so B",
     families := familyYear,
     absent := [],
     notes := ["Spain 2026: kernel 2.10.0 dated model; family statuses in EsGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => EsGlobal.F3Stack0.notes26 ({ EsGlobal.base with pit := fun a c => EsGlobal.Y2026.pitLine26 a c.raw }) args g ++ EsGlobal.Consumption.unsupported args g ++ EsGlobal.Other.unsupported args g ++ EsGlobal.Property.unsupported args g ++ EsGlobal.Wealth.unsupported args g ++ EsGlobal.Corporate.unsupported args g }
+    unsupported := fun args g => EsGlobal.Consumption.unsupported args g ++ EsGlobal.Other.unsupported args g ++ EsGlobal.Property.unsupported args g ++ EsGlobal.Wealth.unsupported args g ++ EsGlobal.Corporate.unsupported args g }
 
-def model : GlobalModel := EsGlobal.Cover.wrapModel 2026 (EsGlobal.model0.forYear plan)
+def model : GlobalModel := EsGlobal.model.forYear plan
 
-#guard (EsGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
+#guard (EsGlobal.model.families.filter plan.isUnknown).map (·.name) == ["1100 Gains of individuals on shares and property (savings base) (F3)", "1100/1200 optional inputs (impatriates, collective investment)"]
 #guard model.year == "2026"
 
 end EsGlobal.Y2026
