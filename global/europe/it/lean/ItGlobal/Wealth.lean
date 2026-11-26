@@ -121,8 +121,8 @@ def ivieForeign (a : Asset) : Bool := a.region.startsWith "FOREIGN:"
 -- di cui al comma 13 non si applica al possesso dell'abitazione principale e delle pertinenze della stessa ..., ad
 -- eccezione delle unità immobiliari che in Italia risultano classificate nelle categorie catastali A/1, A/8 e A/9,
 -- per le quali si applica l'aliquota nella misura ridotta dello 0,4 per cento e la detrazione ... di euro 200".
--- The Asset carries no cadastral category, so a main home abroad (kind home) is not charged; the luxury exception
--- is reported as not modelled (unsupported). The 0.4 % branch below stays for a caller that passes such a unit.
+-- An unclassified main home remains excluded. The separate luxury-main-home
+-- family below reads the corresponding Italian category from the raw asset record.
 def ivieAsset (a : Asset) : Bool := ivieForeign a && a.kind.isRealEstate && a.kind != .home
 def ivieOwnerAssets (as : List Asset) (owner : Nat) : List Asset :=
   as.filter fun a => ivieAsset a && a.person == owner
@@ -148,6 +148,37 @@ def ivieCharges (as : List Asset) : List Charge :=
       (event := s!"owner {owner + 1}")
       (statute := "DL 201/2011 art. 19 cc. 13–16; L. 214/2011; L. 228/2012 art. 1 c. 518 and c. 15-bis; L. 213/2023 art. 1 c. 91")
 
+/-- DL201/2011 art.19(15-bis), official texts read for 2025 and 2026,
+version 1 January 2024 through 31 December 2026:
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legge:2011-12-06;201~art19!vig=2026-11-26
+"categorie catastali A/1, A/8 e A/9 ... aliquota ... 0,4 per cento ...
+detrazione, fino a concorrenza del suo ammontare, di euro 200".
+The asset input states the corresponding Italian category, not its foreign label.
+The existing full-year/full-share valuation profile applies. One main home per
+owner is represented; changes of main home and shared occupation need allocation.
+DL167/1990 art.4(1), both years: resident natural persons are within scope. -/
+def ivieLuxuryMainHome (g : CanonGlobal) (a : Asset) (i : Nat) : Bool :=
+  ivieForeign a && a.kind == .home &&
+    (["A/1", "A/8", "A/9"] : List String).contains
+      (strField (assetJson g i) "itIvieItalianCategory")
+
+def ivieLuxuryHomeCharges (g : CanonGlobal) : List Charge :=
+  if g.entity != .household || !(g.year == 2025 || g.year == 2026) then [] else
+  (g.assets.zipIdx.filter (fun (a, i) => ivieLuxuryMainHome g a i)).flatMap fun (a, _) =>
+    if (g.assets.filter (fun x => x.kind == .home && x.person == a.person)).length != 1 then [] else
+    [charge .wealth "IVIE (abitazione principale A/1, A/8, A/9 all'estero)"
+      (pos a.statutoryValue) id (fun base => pos (divR .down (base * 40) 10000 - 200))
+      (event := s!"owner {a.person + 1}")
+      (statute := "DL201/2011 art19(13)-(16), version 1Jan2024-31Dec2026; DL167/1990 art4(1). Declared equivalent Italian category A/1,A/8,A/9; resident natural person, one full-year/full-share foreign main home; 0,4 per cento and euro200 deduction limited to this home's tax; existing whole-EUR output convention.")]
+
+def ivieLuxuryUnsupported (g : CanonGlobal) : List String :=
+  if !(g.assets.zipIdx.any (fun (a, i) => ivieLuxuryMainHome g a i)) then [] else
+  ["4200 IVIE luxury main home: resident natural-person, full-year/full-share profile; asset.assessed supplies the statutory art19(15) value, otherwise the existing market-value proxy is used. Part-year ownership or occupation, co-occupation allocation, appurtenances, assigned marital homes and foreign-tax credits require separate facts and are not computed."] ++
+  (if g.entity != .household then ["4200 IVIE luxury main home: entity outside the natural-person profile; noncommercial bodies and simple partnerships need a separate taxpayer classification."] else []) ++
+  (if g.assets.zipIdx.any (fun (a, i) => ivieLuxuryMainHome g a i &&
+      (g.assets.filter (fun x => x.kind == .home && x.person == a.person)).length != 1)
+   then ["4200 IVIE luxury main home: multiple home records for the same owner require occupation-period and deduction allocation; the luxury-home component is not computed for that owner."] else [])
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4300 Imposta sulle successioni e donazioni", covers := [.estate],
@@ -158,7 +189,7 @@ def families : List Family :=
          severeCashTax.charges g.transfers "D.Lgs. 346/1990 arts. 7 (1)-(2), 56 (1)-(2), 57; D.Lgs. 139/2024 art. 9 (3); confirmed L. 104/1992 art. 3 (3); EUR 1500000 allowance, one complete cash beneficiary"
        else p6succ.charges (perHeir g.transfers) "D.Lgs. 346/1990 art. 7 c. 1 lett. a)-d) (4 % above EUR 1 000 000 per beneficiary; 6 % above EUR 100 000; 6 %; 8 %); the franchigia on each beneficiary's whole share" },
    { name := "4200 IVIE (immobili all'estero)", covers := [.wealth],
-     run := fun args g prev => ivieCharges g.assets }]
+     run := fun args g prev => ivieCharges g.assets ++ ivieLuxuryHomeCharges g }]
 
 #guard (p6succ.charges (perHeir [{ kind := .inheritance, value := 800000, relation := .child }, { kind := .inheritance, value := 700000, relation := .child }]) "").map (·.due) == [20000]
 #guard (p6succ.charges (perHeir [{ kind := .inheritance, value := 800000, relation := .child }, { kind := .inheritance, value := 700000, relation := .child, person := 1 }]) "").map (·.due) == [0, 0]
@@ -172,7 +203,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.transfers.any (·.kind == .gift) && !severeCashEnabled g && !businessTransferExempt25 g then ["4300 gifts: art. 56 (same letters a)-d), cited through art. 56-bis c. 2) not read; the art. 7 rates and franchigie are applied; the coacervo of earlier gifts (art. 57) is not applied"] else [])
   ++ (if !g.transfers.isEmpty && !severeCashEnabled g && !businessTransferExempt25 g then ["4300 imposte ipotecaria e catastale (2 % + 1 %) on inherited real estate, the disabled-beneficiary franchigia (art. 7 c. 2), exempt beneficiaries (art. 3: public bodies, ONLUS) and reductions (arts. 25-26) not modelled"] else [])
   ++ (if g.assets.any ivieAsset then ["4200 IVIE: ownership share and months of possession are assumed full-year/full-share; the L. 228/2012 art. 1 c. 518 foreign-property-tax credit under c. 16 is not represented by Asset; where no statutory assessed value is supplied, market value stands in for acquisition cost or local cadastral value"] else [])
-  ++ (if g.assets.any (fun a => ivieForeign a && a.kind == .home) then ["4200 IVIE: a main home abroad is not charged (DL 201/2011 art. 19 c. 15-bis); the exception for a unit that would be cadastral category A/1, A/8 or A/9 in Italy (0.4 % less EUR 200) needs a fact the Asset does not carry and is not modelled"] else [])
+  ++ ivieLuxuryUnsupported g
+  ++ (if g.assets.zipIdx.any (fun (a, i) => ivieForeign a && a.kind == .home && !ivieLuxuryMainHome g a i) then ["4200 IVIE: a main home abroad is not charged (DL 201/2011 art. 19 c. 15-bis); the exception for a unit that would be cadastral category A/1, A/8 or A/9 in Italy (0.4 % less EUR 200) needs a fact the Asset does not carry and is not modelled"] else [])
   ++ (if g.assets.any (fun a => ivieForeign a && (a.kind == .listedShares || a.kind == .unlistedShares || a.kind == .bonds || a.kind == .deposits || a.kind == .business || a.kind == .pensionFund)) then ["4200 IVAFE on foreign financial assets: DL 201/2011 art. 19 cc. 18 onward not read or modelled"] else [])
 
 #guard p6succ.tax { kind := .inheritance, value := 100000, relation := .spouse } == 0
