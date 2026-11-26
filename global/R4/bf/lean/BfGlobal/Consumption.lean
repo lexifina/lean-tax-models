@@ -1,3 +1,4 @@
+import TaxKernel.Global2
 import R4Common
 
 /-!
@@ -34,7 +35,29 @@ def accises : List R4.Exc :=
     { good := .spirits, name := "TSB autres boissons alcoolisées >= 35°", advBp := 7000, vatBp := 1800, minAbvBp := 3499, statute := "CGI art. 359 I 5 (LF 2024 art. 29): 70 %" },
     { good := .nonAlcoholic, name := "TSB autres boissons non alcoolisées", advBp := 1500, vatBp := 1800, statute := "CGI art. 359 II 2: 15 %" },
     { good := .cigarettes, name := "Taxe sur les tabacs, cigares et cigarettes", advBp := 5500, vatBp := 1800, statute := "CGI art. 365 (loi n° 029-2022/ALT art. 53): 55 %" } ]
-def excise : Family := R4.exciseFamily "Taxe sur les boissons et taxe sur les tabacs" accises
+/-- DGI CGIarts358/364/365 andLF2024art29/CGI359: domesticlegalturnover/factorysellingpriceexcludingVAT, beerbelow8percent30percent otherwise40percent; wine70percent; otheralcoholbelow35percent50percent otherwise70percent. Cigarettes55percent with300FCFAper20stickbasefloor. LF2025andLFR2025ordinarydomesticcases, noexportorfruitrelief. https://www.dgi.bf/ Caller supplies the complete legal base and stated classification. -/
+def declaredDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
+  if g.year != 2025 || s.amount < 0 || s.quantity < 0 then none else
+  if x.imported || x.sub != "statutoryExciseValue" then none else
+  if s.good == .beer && s.abvBp > 50 then
+    some (divR .down (s.amount * (if s.abvBp < 800 then 30 else 40)) 100)
+  else if s.good == .wine then some (divR .down (s.amount * 70) 100)
+  else if s.good == .spirits && s.abvBp > 50 then
+    some (divR .down (s.amount * (if s.abvBp < 3500 then 50 else 70)) 100)
+  else if s.good == .cigarettes then
+    some (divR .down (max (s.amount * 20000) (s.quantity * 300) * 55) 2000000)
+  else none
+
+def declaredCharges2025 (g : CanonGlobal) : List Charge :=
+  (consumptionX g).flatMap fun (s,x) =>
+    match declaredDuty2025 g s x with
+    | some due => [charge .excise "Excise: declared statutory facts" s.amount id (fun _ => due)
+        (event := "taxable release") (bearer := .consumer)
+        (statute := "DGI CGIarts358/364/365 andLF2024art29/CGI359: domesticlegalturnover/factorysellingpriceexcludingVAT, beerbelow8percent30percent otherwise40percent; wine70percent; otheralcoholbelow35percent50percent otherwise70percent. Cigarettes55percent with300FCFAper20stickbasefloor. LF2025andLFR2025ordinarydomesticcases, noexportorfruitrelief. https://www.dgi.bf/")]
+    | none => R4.exciseCharges accises [s] (strList g.raw "importedGoods")
+
+def excise : Family :=
+  { (R4.exciseFamily "Taxe sur les boissons et taxe sur les tabacs" accises) with run := fun _ g _ => declaredCharges2025 g }
 -- CGI art. 359 I 1 (LF 2024 art. 29): 30 %: 10000 paid for 1 unit(s) at 5 % vol → 1955
 #guard (R4.exciseCharges [{ good := .beer, name := "TSB bières < 8°", advBp := 3000, vatBp := 1800, maxAbvBp := 799, statute := "CGI art. 359 I 1 (LF 2024 art. 29): 30 %" }] [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 500 }] []).map (·.due) == [1955]
 -- CGI art. 359 I 2 (LF 2024 art. 29): 40 %: 10000 paid for 1 unit(s) at 8.99 % vol → 2420

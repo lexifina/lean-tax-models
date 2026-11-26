@@ -217,9 +217,49 @@ def grEstateCharges25 (g : CanonGlobal) : List Charge :=
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
       (statute := "GR StG BR 720.000 Art.4,106,106a,107b,114; ESTV/SSK 2025 indexed allowance")
 
+/- Appenzell Innerrhoden StG 640.000 Arts 95-101, official text status
+1 January 2024 and ESTV/SSK 2025 tax-information digest. Art.97 exempts
+spouses; Art.100 deducts CHF300000 for descendants, CHF20000 for each parent,
+and CHF5000 for other recipients; Art.101 gives the relation rates. This route
+requires one explicitly stated 2025 AI transfer without earlier gifts or
+special valuation/relief facts. It computes the cantonal charge only.
+https://ai.clex.ch/api/de/texts_of_law/640.000
+https://www.estv2.admin.ch/stp/ds/d-erbschaft-schenkung-de.pdf -/
+def aiEstate25 (t : Transfer) : Int :=
+  if t.relation == .spouse || t.relation == .charity then 0 else
+    let allowance : Int := match t.relation with
+      | .child | .grandchild => 300000
+      | .parent => 20000
+      | _ => 5000
+    let rate : Int := match t.relation with
+      | .child | .grandchild => 100
+      | .parent => 400
+      | .sibling => 600
+      | .nieceNephew => 900
+      | _ => 2000
+    divR .down (pos (t.statutoryValue - allowance) * rate) BP
+
+def statedAiEstate25 (g : CanonGlobal) : Bool :=
+  if g.year != 2025 || g.transfers.length != 1 then false else
+    if !(g.transfers.all (fun t => t.prior.isEmpty && t.businessValue == 0 && t.homeValue == 0)) then false else
+      match (g.raw.getObjValAs? (Array Lean.Json) "transfers").toOption with
+      | some rawTransfers =>
+        match rawTransfers[0]? with
+        | some j => (j.getObjValAs? String "taxCanton").toOption == some "AI"
+        | none => false
+      | none => false
+
+def aiEstateCharges25 (g : CanonGlobal) : List Charge :=
+  g.transfers.zipIdx.map fun (t, i) =>
+    charge .estate (if t.kind == .gift then "Schenkungssteuer Appenzell Innerrhoden" else "Erbschaftssteuer Appenzell Innerrhoden") t.statutoryValue
+      (fun _ => pos t.statutoryValue) (fun _ => aiEstate25 t)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
+      (statute := "AI StG 640.000 Arts 95-101 (2025)")
+
 def eschgCharges (g : CanonGlobal) : List Charge :=
   if statedNoEstateCanton25 g then [] else if statedLuInheritance25 g then luInheritanceCharges25 g else
   if statedBeEstate25 g then beEstateCharges25 g else if statedGrEstate25 g then grEstateCharges25 g else
+  if statedAiEstate25 g then aiEstateCharges25 g else
     g.transfers.zipIdx.map fun (t, i) =>
       charge .estate (if t.kind == .inheritance then "Erbschaftssteuer Zürich" else "Schenkungssteuer Zürich") t.statutoryValue
         (fun _ => eschgBase t) (fun _ => eschgTax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)

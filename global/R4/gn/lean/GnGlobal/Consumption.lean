@@ -1,3 +1,4 @@
+import TaxKernel.Global2
 import R4Common
 
 /-!
@@ -28,7 +29,25 @@ def accises : List R4.Exc :=
     { good := .wine, name := "Droit d'accise vins", advBp := 1200, vatBp := 1800, imported := some false, statute := "CGI art. 435 I c (12 %)" },
     { good := .spirits, name := "Droit d'accise spiritueux", advBp := 1500, vatBp := 1800, imported := some false, statute := "CGI art. 435 I d (15 %)" },
     { good := .cigarettes, name := "Droit d'accise produits du tabac", advBp := 3500, vatBp := 1800, imported := some false, statute := "CGI art. 435 I a (35 %)" } ]
-def excise : Family := R4.exciseFamily "Droits d'accises (produits fabriqués en Guinée)" accises
+/-- OfficialGuinea LawL2021/032 CGI435/436III-IV: domesticbeer/wine12percent,spirits15percent,tobacco35percent ofcertifiedex-factorypriceexcludingVAT withrequiredarms-lengthadjustmentalreadyestablished. LF2023/2024/2025searched,noexciseamendmentfound. Noimporttarifforfuelclaim. https://journal-officiel.sgg.gov.gn/textes-officiels/lois/2021/Guinee-Loi-2021-32.pdf Caller supplies the complete legal base and stated classification. -/
+def declaredDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
+  if g.year != 2025 || s.amount < 0 || s.quantity < 0 then none else
+  if x.imported || x.sub != "statutoryExciseValue" then none else
+  if s.good == .beer || s.good == .wine then some (divR .down (s.amount * 12) 100)
+  else if s.good == .spirits then some (divR .down (s.amount * 15) 100)
+  else if s.good == .cigarettes then some (divR .down (s.amount * 35) 100)
+  else none
+
+def declaredCharges2025 (g : CanonGlobal) : List Charge :=
+  (consumptionX g).flatMap fun (s,x) =>
+    match declaredDuty2025 g s x with
+    | some due => [charge .excise "Excise: declared statutory facts" s.amount id (fun _ => due)
+        (event := "taxable release") (bearer := .consumer)
+        (statute := "OfficialGuinea LawL2021/032 CGI435/436III-IV: domesticbeer/wine12percent,spirits15percent,tobacco35percent ofcertifiedex-factorypriceexcludingVAT withrequiredarms-lengthadjustmentalreadyestablished. LF2023/2024/2025searched,noexciseamendmentfound. Noimporttarifforfuelclaim. https://journal-officiel.sgg.gov.gn/textes-officiels/lois/2021/Guinee-Loi-2021-32.pdf")]
+    | none => R4.exciseCharges accises [s] (strList g.raw "importedGoods")
+
+def excise : Family :=
+  { (R4.exciseFamily "Droits d'accises (produits fabriqués en Guinée)" accises) with run := fun _ g _ => declaredCharges2025 g }
 -- CGI art. 435 I b (12 %): 10000 paid for 1 unit(s) at 5 % vol → 907
 #guard (R4.exciseCharges [{ good := .beer, name := "Droit d'accise bières", advBp := 1200, vatBp := 1800, imported := some false, statute := "CGI art. 435 I b (12 %)" }] [{ good := .beer, amount := 10000, quantity := 1000, abvBp := 500 }] []).map (·.due) == [907]
 -- CGI art. 435 I c (12 %): 10000 paid for 1 unit(s) at 12 % vol → 907

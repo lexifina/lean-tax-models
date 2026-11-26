@@ -98,10 +98,35 @@ def family (pit : List String → Canon → Int) : Family :=
   { name := "optional statutory inputs (CN)", covers := [],
     run := fun args g _ => if g.companyOnly then [] else bonusCharges pit args g ++ soleCharges g ++ importCharges g }
 
+
+def vehiclePurchaseCharges (g : CanonGlobal) : List Charge :=
+  if intField g.raw "year" != 2025 then [] else
+  ((jArr g.raw "assets").filter (fun j =>
+      strField j "kind" == "vehicle" &&
+      ["car", "truck", "bus", "trailer", "motorcycle"].contains (strField j "vehicleKind") &&
+      strField j "purchaseMethod" == "buy" &&
+      (strField j "purchaseDate").startsWith "2025-" &&
+      !(boolField j "firstTaxedBefore") && has j "purchasePriceExVat" &&
+      intField j "purchasePriceExVat" > 0)).zipIdx.map fun (j, i) =>
+    let price := intField j "purchasePriceExVat"
+    let normal := price / 10
+    let exemption := ["diplomatic", "military", "fire_rescue", "fixed_equipment", "urban_bus"].contains (strField j "exemptionCode")
+    let qualified := strField j "vehicleKind" == "car" && strField j "fuel" == "electric" && boolField j "qualifyingNEV"
+    let due := if exemption then 0 else if qualified then max 0 (normal - 30000) else normal
+    flatCharge .useOfGoods s!"车辆购置税 (vehicle {i + 1})" due (base := price)
+      (statute := "中华人民共和国车辆购置税法 arts. 1-6, 9, 12; 财政部 税务总局 工业和信息化部公告2023年第10号 (2024-25 qualified passenger vehicles, CNY30,000 cap)")
+
+def vehiclePurchaseFamily : Family :=
+  { name := "5200 车辆购置税 (2025 purchases)", covers := [.useOfGoods],
+    run := fun _ g _ => vehiclePurchaseCharges g }
+
+def withVehiclePurchase (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families ++ [vehiclePurchaseFamily] }
+
 def withCover (m : GlobalModel) : GlobalModel :=
   { m with families := m.families.map wrap ++ [family (fun args c => jsonIncomeTax (m.pit args c))] }
 
-def dated : DatedModel := { base := withCover CnGlobal.model, years := [withCover CnGlobal.Y2026.model] }
+def dated : DatedModel := { base := withVehiclePurchase (withCover CnGlobal.model), years := [withCover CnGlobal.Y2026.model] }
 
 #guard modelledYears dated.forYear == [2025, 2026]
 #guard bonusTax 36000 == 1080

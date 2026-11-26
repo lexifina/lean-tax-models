@@ -3618,7 +3618,7 @@
      "taxedInRepublic"
     ],
     "statute": "ZA Income Tax Act 58 of 1962 s. 9D (2), (2A) (net income of a controlled foreign company, the resident's proportional amount), s. 10B (3) (exempt part of a foreign dividend), s. 6quat (1), (1A), (1B) (rebate for foreign taxes; taxes of the company on the amount included)",
-    "read": "2026-11-26: taken from SARS Interpretation Note 18 (Issue 5) examples 32, 34, 35 as quoted in the development cases; the ratio 8/28 (company) and 25/45 (natural person, IN 93 example 17) are the notes' figures for years of assessment before the 27 % rate. The Act's sections were NOT."
+    "read": "2026-11-26: read in the official SARS Interpretation Note 18 (Issue 5, 9 December 2022; PDF text): example 32 'R100 000 x 8 / 28', footnote 11 'The ratio of 25 / 45 applies to years of assessment of a natural person commencing on or after 1 March 2017'; examples 33 to 35 for the taxes. The Act's sections themselves were NOT fetched."
    },
    {
     "mode": "netIncome",
@@ -3769,7 +3769,7 @@
      "companyDeemedDividend": "ZA Income Tax Act 58 of 1962 s. 9H (3) (c) (iii) (dividend in specie of the market value of the shares less contributed tax capital)",
      "statute": "ZA Income Tax Act 58 of 1962 s. 9H (2), (3), (4) (a) (deemed disposal at market value on the day before ceasing to be resident; immovable property in the Republic excluded)"
     },
-    "read": "2026-11-26: from SARS, Comprehensive Guide to Capital Gains Tax (Issue 9) as quoted in the development cases (para 42 examples 1 and 2; s. 9H examples 1 and 2). The Schedule and s. 9H were NOT. The company's deemed dividend is taken as asset value less liabilities less contributed tax capital, as the guide's example 2 computes it."
+    "read": "2026-11-26: read in the official SARS Comprehensive Guide to Capital Gains Tax (PDF text): 'within the 45-day period before or after the sale date', 'Since the shares were repurchased within 45 days of loss-sale date, para 42 applies'; s. 9H examples 1 and 2 as quoted in the development cases. The Schedule and s. 9H themselves were NOT fetched. The company's deemed dividend is taken as asset value less liabilities less contributed tax capital, as the guide's example 2 computes it."
    }
   ]
  },

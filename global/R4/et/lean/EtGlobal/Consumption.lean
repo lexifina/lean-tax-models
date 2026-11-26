@@ -1,3 +1,4 @@
+import TaxKernel.Global2
 import R4Common
 
 /-!
@@ -19,7 +20,70 @@ def vatX : Vat :=
     classOf := fun gd => match gd with
       | _ => .standard }
 
-def vat : Family := R4.vatFamily vatX "VAT Proclamation No. 1341/2024 art. 7 (2) b) (15 %) [text version: Proclamation No. 1341/2024 as published (Federal Negarit Gazette No. 61, 21 August 2024)]"
+/-- Official Proclamation1341/2024 articles8/12-17/74(7). Schedule exemptions remain unread; explicit taxable classifications and established registration only. -/
+def etDate (date : String) : Bool :=
+  match date.splitOn "-" with
+  | [ys, ms, ds] =>
+    let month := ms.toNat?.getD 0
+    let day := ds.toNat?.getD 0
+    let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
+    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    && day >= 1 && day <= (days[month-1]?).getD 0
+  | _ => false
+
+def etLineDate (raw : Lean.Json) (g : CanonGlobal) : String :=
+  let date := strField raw "date"
+  if date == "" then strField g.raw "date" else date
+
+def etVatRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+def etBusinessActive (g : CanonGlobal) : Bool := (etVatRegime g).startsWith "et"
+def etLineDue (g : CanonGlobal) (raw : Lean.Json) (net : Int) : Option Int :=
+  let co := g.raw.getObjValD "company"
+  let sub := strField raw "sub"
+  let costs := intField raw "vatEligibleTourCostsInEthiopia" 0
+  if !etDate (etLineDate raw g) || net < 0 || strField raw "good" != "other" then none else
+  if sub == "etOrdinaryDomesticOutsideSchedules" && costs == 0 then some (divR .down (net*1500) BP) else
+  if !boolField co "vatRegisteredTourOperator" false then none else
+  if sub == "etInboundTourCommission" && costs == 0 then some (divR .down (net*1500) BP) else
+  if sub == "etInboundTourPackage" && costs >= 0 && costs <= net
+    && boolField raw "vatTourCostScopeConfirmed" false then
+    some (divR .down ((net-costs)*1500) BP) else none
+def etBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
+  let raw := arrField (g.raw.getObjValD "company") "sales"
+  g.company.sales.zipIdx.map fun (s,i) => etLineDue g ((raw[i]?).getD Lean.Json.null) s.net
+def etSmallReady (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  let net := isum (g.company.sales.map (·.net))
+  let total := intField co "vatPrevious12MonthTaxableSupplies" (-1)
+  let expected := intField co "vatNext12MonthTaxableSupplies" (-1)
+  etVatRegime g == "etUnregistered2025" && total >= net && total >= 0 && total < 2000000
+  && expected >= net && expected >= 0 && expected < 2000000
+  && boolField co "vatThreshold1341Applies" false && boolField co "vatOrdinaryCorporation" false
+  && boolField co "vatNoPriorRegistrationLiability" false && boolField co "vatNoVoluntaryRegistration" false
+  && (arrField co "sales").all (fun line => strField line "sub" == "etOrdinaryDomesticOutsideSchedules")
+def etBusinessReady (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  g.year == 2025 && etDate (strField g.raw "date")
+  && (etVatRegime g == "etRegistered2025" || etSmallReady g)
+  && boolField co "vatDomesticResident" false
+  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
+  && (etBusinessAmounts g).all (·.isSome)
+def etBusiness (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.company.sales.isEmpty then [] else
+  if !etBusinessActive g then
+    [vatX.businessCharge g.company "VAT Proclamation No. 1341/2024 art. 7 (2) b) (15 %) [text version: Proclamation No. 1341/2024 as published (Federal Negarit Gazette No. 61, 21 August 2024)]"]
+  else if !etBusinessReady g then [] else
+    [charge .vat vatX.name (isum (g.company.sales.map (·.net))) id
+      (fun _ => if etSmallReady g then 0 else isum ((etBusinessAmounts g).map (·.getD 0)))
+      (event := "supplies") (bearer := .consumer)
+      (statute := "Proclamation1341/2024 arts8/12-17/74(7): established domestic status, conditional threshold and inbound-tour net fee/commission; https://www.mor.gov.et/ ; held official Gazette61,21August2024")] 
+
+def vat : Family :=
+  { (R4.vatFamily vatX "VAT Proclamation No. 1341/2024 art. 7 (2) b) (15 %) [text version: Proclamation No. 1341/2024 as published (Federal Negarit Gazette No. 61, 21 August 2024)]") with
+    run := fun _ g _ =>
+      (if g.consumption.isEmpty then [] else [vatX.basketCharge g.consumption "VAT Proclamation No. 1341/2024 art. 7 (2) b) (15 %) [text version: Proclamation No. 1341/2024 as published (Federal Negarit Gazette No. 61, 21 August 2024)]"])
+      ++ etBusiness g }
 
 -- the standard rate as printed: 15 % inside a tax-inclusive 11500
 #guard vatX.embedded { good := .other, amount := 11500 } == 1500
@@ -48,6 +112,8 @@ def excise : Family := R4.exciseFamily "Excise tax" accises
 #guard (R4.exciseCharges [{ good := .diesel, name := "Excise tax (diesel oils)", advBp := 1500, vatBp := 1500, statute := "Proc. 1287/2023 First Schedule chapter 27: kerosene, benzene and diesel oils 15 %" }] [{ good := .diesel, amount := 10000, quantity := 1000, abvBp := 0 }] []).map (·.due) == [1134]
 
 def consumptionNotes (g : CanonGlobal) : List String :=
+  (if etBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !etBusinessReady g then
+    ["5111 incomplete: established2025 domestic registration or qualified below-threshold status required; tour costs must be eligible domestic costs, no duplicate input credits; schedules and other regimes unpriced"] else []) ++
   if g.consumption.isEmpty then [] else
   ["VAT Proclamation 1341/2024: exempt supplies (financial services, residential rent, education, medical services …) not resolved in the bilingual extraction: every line at 15 %", "the excise base is the cost of production (local goods) or the customs value plus duties (imports), approximated by the region convention (value before excise and VAT)", "beer from Ethiopian barley (35 % / 9 Birr) and with at least 75 % local content (30 % / 8 Birr), and wine with at least 75 % local content (30 %), are not separated", "no amendment after Proclamation 1287/2023 is in the Ministry of Revenues' archived document list (flagged); whether fuel sold at regulated prices bears VAT is not established"]
 

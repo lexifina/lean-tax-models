@@ -1,3 +1,4 @@
+import TaxKernel.Global2
 import R4Common
 import R4Common.K21
 import R4Common.Dated
@@ -41,7 +42,28 @@ def accises : List R4.Exc :=
 def exciseWin : List (String × String) := [("", ""), ("2025-07-01", ""), ("2025-07-01", ""), ("2025-07-01", ""), ("2025-07-01", ""), ("2025-07-01", ""), ("2025-07-01", "")]
 /-- the rates with their date windows (kernel 2.1 `ExciseRule.validFrom/validTo`; an undated line is taken for the window's share of the year) -/
 def accisesD : List ExciseRule := (accises.zip exciseWin).map fun (e, w) => { e.toRule with validFrom := w.1, validTo := w.2 }
-def excise : Family := exciseRuleFamily "Taxe de consommation" accisesD
+/-- OBR Law1/12of24June2025 FY2025/26 arts84/101/114: declaredordinarynon-sparklingwine80percentstatutorydomesticsaleprice+130BIF/L; cigarettes40BIF/stick; fuel210BIF/Lconsumptiontax+75BIF/Lroad/environmentlevy. Qualifiedroute1Julythrough30December2025 only;31Decemberamendmentandotherperiodsnotextended. Wineclassificationandlegallyestablishedbasecertifiedbycaller. https://www.obr.bi/ Caller supplies the complete legal base and stated classification. -/
+def declaredDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
+  if g.year != 2025 || s.amount < 0 || s.quantity < 0 then none else
+  if x.imported || x.date < "2025-07-01" || x.date >= "2025-12-31" then none else
+  if s.good == .wine && x.sub == "statutoryExciseValue" then
+    some (divR .down (s.amount * 800 + s.quantity * 130) 1000)
+  else if s.good == .cigarettes && x.sub == "kingSizeStatutoryValue" then
+    some (divR .down (s.quantity * 40) 1000)
+  else if (s.good == .petrol || s.good == .diesel) && x.sub == "statutoryExciseValue" then
+    some (divR .down (s.quantity * (210 + 75)) 1000)
+  else none
+
+def declaredCharges2025 (g : CanonGlobal) : List Charge :=
+  (consumptionX g).flatMap fun (s,x) =>
+    match declaredDuty2025 g s x with
+    | some due => [charge .excise "Excise: declared statutory facts" s.amount id (fun _ => due)
+        (event := "taxable release") (bearer := .consumer)
+        (statute := "OBR Law1/12of24June2025 FY2025/26 arts84/101/114: declaredordinarynon-sparklingwine80percentstatutorydomesticsaleprice+130BIF/L; cigarettes40BIF/stick; fuel210BIF/Lconsumptiontax+75BIF/Lroad/environmentlevy. Qualifiedroute1Julythrough30December2025 only;31Decemberamendmentandotherperiodsnotextended. Wineclassificationandlegallyestablishedbasecertifiedbycaller. https://www.obr.bi/")]
+    | none => (accisesD.filter (fun e => e.appliesTo g.year s x)).map (fun e => e.toCharge g.year s x)
+
+def excise : Family :=
+  { (exciseRuleFamily "Taxe de consommation" accisesD) with run := fun _ g _ => declaredCharges2025 g }
 def excT (s : String) : CanonGlobal :=
   match Lean.Json.parse s with
   | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)

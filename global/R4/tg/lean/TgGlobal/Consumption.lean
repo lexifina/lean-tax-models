@@ -1,3 +1,4 @@
+import TaxKernel.Global2
 import R4Common
 import R4Common.K21
 
@@ -48,7 +49,25 @@ def accises : List R4.Exc :=
     { good := .diesel, name := "Droit d'accises sur les produits pétroliers", perUnitNum := 4806, perUnitDen := 100, vatBp := 1800,
       statute := "CGI art. 241 n° 2 (48,06 FCFA/l gas-oil)" } ]
 
-def excise : Family := exciseRuleFamily "droits d'accises (CGI art. 240-246)" (accises.map R4.Exc.toRule)
+/-- OTRofficialCGI2025arts243/245/246: domesticfactorysalepriceexcludingVAT supplied, beer20percent,otheralcohol60percent,tobacco50percent. Publishedarticle241fuelcontrolsunchanged. https://www.otr.tg/index.php/fr/impots/reglementations-fiscales/code-general-des-impots/600-code-general-des-impots-livre-des-procedures-fiscales-mis-a-jour-2025/file.html Caller supplies the complete legal base and stated classification. -/
+def declaredDuty2025 (g : CanonGlobal) (s : Spend) (x : SpendX) : Option Int :=
+  if g.year != 2025 || s.amount < 0 || s.quantity < 0 then none else
+  if x.imported || x.sub != "statutoryExciseValue" then none else
+  if s.good == .beer then some (divR .down (s.amount * 20) 100)
+  else if s.good == .wine || s.good == .spirits then some (divR .down (s.amount * 60) 100)
+  else if s.good == .cigarettes then some (divR .down (s.amount * 50) 100)
+  else none
+
+def declaredCharges2025 (g : CanonGlobal) : List Charge :=
+  (consumptionX g).flatMap fun (s,x) =>
+    match declaredDuty2025 g s x with
+    | some due => [charge .excise "Excise: declared statutory facts" s.amount id (fun _ => due)
+        (event := "taxable release") (bearer := .consumer)
+        (statute := "OTRofficialCGI2025arts243/245/246: domesticfactorysalepriceexcludingVAT supplied, beer20percent,otheralcohol60percent,tobacco50percent. Publishedarticle241fuelcontrolsunchanged. https://www.otr.tg/index.php/fr/impots/reglementations-fiscales/code-general-des-impots/600-code-general-des-impots-livre-des-procedures-fiscales-mis-a-jour-2025/file.html")]
+    | none => ((accises.map R4.Exc.toRule).filter (fun e => e.appliesTo g.year s x)).map (fun e => e.toCharge g.year s x)
+
+def excise : Family :=
+  { (exciseRuleFamily "droits d'accises (CGI art. 240-246)" (accises.map R4.Exc.toRule)) with run := fun _ g _ => declaredCharges2025 g }
 
 /-- kernel 2.1 `ExciseRule` (value before tax) gives the R4 figures on a mixed basket (local and imported). -/
 def excT : CanonGlobal := { id := "x", household := { id := "x" }, consumption := [{ good := .beer, amount := 1180, quantity := 1000, abvBp := 500 }, { good := .wine, amount := 3540, quantity := 1000, abvBp := 1200 }, { good := .spirits, amount := 9000, quantity := 700, abvBp := 4000 }, { good := .cigarettes, amount := 1500, quantity := 20000 }, { good := .petrol, amount := 100000, quantity := 100000 }, { good := .nonAlcoholic, amount := 1180, quantity := 1000 }] }
