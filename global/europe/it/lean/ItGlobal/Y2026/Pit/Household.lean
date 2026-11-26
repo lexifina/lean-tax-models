@@ -1,4 +1,5 @@
 import ItGlobal.Y2026.Pit.Local
+import ITTax.LocalScope
 import ITTax.EmployeeScheme
 import ITTax.PensionCoord
 import ItGlobal.Y2026.Pit.Auu
@@ -78,9 +79,11 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
       [{ p with spouseDependent := pClaims, kids2129Share := pShare },
        { q with spouseDependent := qClaims, kids2129Share := (if c.married then 100 - pShare else 0) }]
     | l => l
+  let localScope := ITTax.LocalScope.select y c.raw
   let people := ps.map fun p =>
     let t := p.irpef
-    (p, t, t.regionale y oecd, t.comunale y, p.inps)
+    (p, t, (if localScope.regional then t.regionale y oecd else 0),
+      (if localScope.municipal then t.comunale y else 0), p.inps)
   let ced := divR .halfUp (rentC * cedolare) BP
   let cap := divR .halfUp (eur (c.interest + c.dividends + max 0 c.capitalGains) * sostitutiva) BP
   -- AUU
@@ -129,8 +132,8 @@ def out (args : List String) (c : Canon) : Out :=
       ("trattamentoIntegrativo", Json.num ⟨sumOf (·.ti), 2⟩), ("sommaCuneo", Json.num ⟨sumOf (·.cuneo), 2⟩),
       ("isee", Json.num ⟨r.isee, 2⟩),
       ("rent", Json.str (if r.rent = .cedolare then "cedolare secca" else "IRPEF")),
-      ("region", Json.str "Lazio / Roma Capitale"), ("units", Json.str "money lines in euros with cents")] ++ per)
-    (unsupported := ITTax.PensionCoord.notes c.year c.raw ++ ITTax.EmployeeScheme.notes c.year c.raw ++ ["INPS contributions on self-employment (gestione separata/artigiani) not modelled",
+      ("region", Json.str (ITTax.LocalScope.label c.year c.raw)), ("units", Json.str "money lines in euros with cents")] ++ per)
+    (unsupported := ITTax.LocalScope.notes c.year c.raw ++ ITTax.PensionCoord.notes c.year c.raw ++ ITTax.EmployeeScheme.notes c.year c.raw ++ ["INPS contributions on self-employment (gestione separata/artigiani) not modelled",
       "regime forfettario not applied by default (see ITTax.Forfettario)",
       "ISEE without assets and on current-year income (OECD convention)",
       "government-bond interest at 12.5% not distinguished",
