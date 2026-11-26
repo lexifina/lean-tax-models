@@ -7,14 +7,16 @@ entry 3): 18 % instead of the 17 % of Legge 166/2013 art. 43 c. 1 on business in
 namespace SmGlobal.Y2026.Corporate
 open TaxKernel TaxKernel.Global SmGlobal SmGlobal.Corporate
 
-def cit26 : CorpRegime := { p9cit with sched := Schedule.flat 1800 }
+def cit26 : CorpRegime := { p9cit with sched := Schedule.flat 1800, lossExcessBp := 7000 }
 
 def st26 : String :=
   "Legge 16 dicembre 2013 n.166 art. 43 c. 1, rate set for the tax periods 2026-2030 by Legge 12 novembre 2025 n.141 art. 54 c. 6 (18%)"
 
 def fam26 : Family :=
   { name := "1200 Imposta generale sui redditi (persone giuridiche) (9)", covers := [.cit],
-     run := fun _ g _ => if g.entity == .company then [cit26.citCharge g.company st26] else [] }
+     run := fun _ g _ => if g.entity == .company then [cit26.citCharge g.company
+       (st26 ++ lossCitation g.company
+         "L. 141/2025 art. 16 (art. 46 c. 5): in misura non superiore al 70 per cento del reddito imponibile d’impresa per ciascun periodo d’imposta")] else [] }
 
 def families : List Family := [fam26]
 

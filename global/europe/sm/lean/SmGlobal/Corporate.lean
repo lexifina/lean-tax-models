@@ -36,7 +36,11 @@ open TaxKernel TaxKernel.Global
 
 /-- Legge 16 dicembre 2013 n.166 art. 43 c. 1 (17%) -/
 def p9cit : CorpRegime :=
-  { name := "Imposta generale sui redditi (persone giuridiche)", sched := Schedule.flat 1700 }
+  { name := "Imposta generale sui redditi (persone giuridiche)", sched := Schedule.flat 1700,
+    lossFull := 0, lossExcessBp := 8000 }
+
+def lossCitation (company : Company) (statute : String) : String :=
+  if company.lossesForward > 0 then "; " ++ statute else ""
 
 /-- Legge 16 dicembre 2013 n.166 art. 5, 102, 103 -/
 def p9wht : Wht :=
@@ -52,7 +56,9 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Imposta generale sui redditi (persone giuridiche) (9)", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then [p9cit.citCharge g.company "Legge 16 dicembre 2013 n.166 art. 43 c. 1 (17%)"] else []) },
+       (if g.entity == .company then [p9cit.citCharge g.company
+         ("Legge 16 dicembre 2013 n.166 art. 43 c. 1 (17%)" ++ lossCitation g.company
+           "art. 46 c. 5: nella misura massima dell’80% nei tre periodi d’imposta successivi")] else []) },
    { name := "1200 Ritenute alla fonte su redditi corrisposti a non residenti (9)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p9wht.charges g.company else []) },
