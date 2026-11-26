@@ -86,19 +86,128 @@ def professionalTraffic (j : Lean.Json) : Option Bool :=
 def ordinaryVehicleTax (g : CanonGlobal) (v : Vehicle) (j : Lean.Json) : Bool :=
   !veteranAge g v j || professionalTraffic j == some true
 
+-- VTSL 2 kap. 7 § and the incorporated annex to Lag (2001:1080):
+-- older El/Hybrid/2005 cars use the CO2 branch; the vehicle year governs the split.
+def co2Category (v : Vehicle) (j : Lean.Json) : Option Bool :=
+  let y := statutoryVehicleYear v j
+  if v.kind != "car" || y == 0 then none else if 2006 ≤ y then some true else
+  if [.electric, .hybrid, .pluginHybrid].contains v.fuel then some true else
+  match (strField j "seEnvironmentalClass").toLower with
+  | "2005" | "2005 pm" | "el" | "hybrid" => some true
+  | "2000" => some false
+  | "" => if 0 ≤ v.euroClass && v.euroClass ≤ 3 then some false else none
+  | _ => none
+
+def gasCapability (v : Vehicle) (j : Lean.Json) : Bool :=
+  v.fuel == .cng || v.fuel == .hydrogen || boolField j "seGasOtherThanLpg" false
+
+-- Older hybrid routing needs its actual combustion fuel, not the generic hybrid label.
+def routingVehicle (v : Vehicle) (j : Lean.Json) : Option Vehicle :=
+  if statutoryVehicleYear v j < 2006 && [.other, .unknown].contains v.fuel then none else
+  if v.fuel == .hybrid || v.fuel == .pluginHybrid then
+    match (strField j "seCombustionFuel").toLower with
+    | "diesel" => some { v with fuel := .diesel }
+    | "petrol" => some { v with fuel := .petrol }
+    | "cng" => some { v with fuel := .cng }
+    | "lpg" => some { v with fuel := .lpg }
+    | "" => if statutoryVehicleYear v j < 2006 || boolField j "seGasOtherThanLpg" false
+      then none else some v -- retain the existing modern non-diesel convention
+    | _ => none
+  else some v
+
+-- Existing cent-denominated rates, with the statutory reduced CO2 component where applicable.
+def ordinaryCo2Rules (gas : Bool) : List VehicleTax :=
+  let c := if gas then 1100 else 2200
+  let d := if gas then 2607 else 5214
+  [p10seCar (p10seNonDiesel ++ [.cng]) 1 0 36000 { steps := [(111, c)] }
+      "VTSL 2 kap. 7-9 §§: ordinary CO2 branch, 360 kr plus 22 kr/g above 111; 11 kr/g for gas other than LPG",
+   p10seCar [.diesel] 1 2007 135320 { steps := [(111, d)] }
+      "VTSL 2 kap. 7, 9, 10 §§: ordinary CO2 component times 2.37, plus 500 kr before 2008",
+   p10seCar [.diesel] 2008 0 110320 { steps := [(111, d)] }
+      "VTSL 2 kap. 7, 9, 10 §§: ordinary CO2 component times 2.37, plus 250 kr from 2008"]
+
+def modernCo2Rules (gas : Bool) : List VehicleTax :=
+  let modernDiesel := p10seCar [.diesel] 2019 0 61000
+    { steps := [(0, 1352), (111, 2452)] }
+    "VTSL 2 kap. 7-10 §§: diesel and gas other than LPG, 360 kr + 11 kr/g above 111 + 13.52 kr/g + 250 kr; new tax decision from 2025-02-01"
+  let first2018 := if gas then { modernDiesel with regFrom := 2018, regTo := 2018 }
+    else p10seCar [.diesel] 2018 2018 61000 p17seDsl
+      "VTSL 2 kap. 7, 8-10 §§: 2018-or-later vehicle year, first taxable from July 2018, diesel fuel addition"
+  let oldDiesel := (ordinaryCo2Rules gas)[2]!
+  let early2018 := { oldDiesel with regFrom := 2018, regTo := 2018, «when» := [(.firstRegMonth, 0, 6)] }
+  let late2018 := { first2018 with when := [(.firstRegMonth, 6, 12)] }
+  if gas then
+    ((ordinaryCo2Rules true).map fun t =>
+      if t.fuels == [.diesel] && t.regFrom == 2008 then { t with regTo := 2017 } else t)
+      ++ [early2018, late2018, modernDiesel]
+  else
+    (p17seVeh.map fun t => if t.fuels == [.diesel] && t.regFrom == 2018 && t.regTo == 2021
+      then { t with regFrom := 2019 } else t) ++ [early2018, late2018]
+
+def currentDecision (j : Lean.Json) : Bool :=
+  match isoYmd? (strField j "seTaxDecisionDate") with
+  | some (y, m, d) => 20250201 ≤ dayOrd y m d
+  | none => false
+
+def vehicleProfile (v : Vehicle) (j : Lean.Json) : Option (Vehicle × List VehicleTax) := do
+  let category ← co2Category v j
+  if !category then
+    let w := { v with firstRegYear := statutoryVehicleYear v j }
+    let ts := if strField j "seEnvironmentalClass" == "2000" then
+      SeGlobal.WeightTax.rules.map fun t => { t with when := [(.massKg, 0, 3000)] }
+      else SeGlobal.WeightTax.rules
+    return (w, ts)
+  let r ← routingVehicle v j
+  let gas := gasCapability r j
+  let modern := 2018 ≤ statutoryVehicleYear v j
+  let newDiesel := r.fuel == .diesel && modern &&
+    (2018 < r.firstRegYear || (r.firstRegYear == 2018 && 7 ≤ r.firstRegMonth))
+  if gas && newDiesel && !currentDecision j then none else
+    return (r, if modern then modernCo2Rules gas
+      else if 2006 ≤ statutoryVehicleYear v j && statutoryVehicleYear v j == v.firstRegYear && !gas
+        then p17seVeh else ordinaryCo2Rules gas)
+
+def annualNonLiable (g : CanonGlobal) (v : Vehicle) (j : Lean.Json) : Bool :=
+  (g.year == 2025 || g.year == 2026) && v.kind == "car" &&
+    (boolField j "seOffRoadAllYear" false || boolField j "seTemporaryRegistrationAllYear" false)
+
 def vehicleCharges (g : CanonGlobal) : List Charge :=
   (vehicleRecords g).zipIdx.flatMap fun ((v, j, _), k) =>
-    if ordinaryVehicleTax g v j then
-      ((pOt9seVeh.filter (·.computesIn g v)).take 1).map (·.toChargeIn g v k)
+    if annualNonLiable g v j then
+      [charge .useOfGoods "Fordonsskatt" 0 (fun _ => 0) (fun _ => 0)
+        (event := s!"vehicle {k + 1} ({v.source})")
+        (statute := "VTSL 2 kap. 1 §; lag (2006:228) 3 §: declared off-road or only temporary registration throughout the tax year")]
+    else if ordinaryVehicleTax g v j then
+      match vehicleProfile v j with
+      | some (r, ts) => ((ts.filter (·.computesIn g r)).take 1).map (·.toChargeIn g r k)
+      | none => []
     else if professionalTraffic j == some false then
       [charge .useOfGoods "Fordonsskatt" 0 (fun _ => 0) (fun _ => 0)
         (event := s!"vehicle {k + 1} ({v.source})")
         (statute := "Vägtrafikskattelag (2006:227) 1 kap. 5 §, 2 kap. 2 § första stycket 2; lag (2006:228) 4 §: vehicle age at least 30, declared outside professional and taxi traffic")]
     else []
 
-def vehicleStatusNotes (g : CanonGlobal) : List String :=
+def vehicleRoutingNotes (g : CanonGlobal) : List String :=
   (vehicleRecords g).flatMap fun (v, j, label) =>
-    if veteranAge g v j then
+    if annualNonLiable g v j || !ordinaryVehicleTax g v j then [] else
+    (if (co2Category v j).isNone then
+      [s!"5200 Fordonsskatt: {label} needs a statutory vehicle year and environmental class for CO2/weight classification; Euro class alone above 3 is not classified"] else [])
+    ++ (if (routingVehicle v j).isNone then
+      [s!"5200 Fordonsskatt: {label} needs a known fuel and, for the older or alternative-fuel hybrid profile, seCombustionFuel (petrol/diesel/cng/lpg)"] else [])
+    ++ (match routingVehicle v j with
+      | some r => if gasCapability r j && r.fuel == .diesel && 2018 ≤ statutoryVehicleYear v j &&
+          (2018 < r.firstRegYear || (r.firstRegYear == 2018 && 7 ≤ r.firstRegMonth)) && !currentDecision j then
+        [s!"5200 Fordonsskatt: {label} needs seTaxDecisionDate on or after 2025-02-01 for the authority's diesel/alternative-gas profile; earlier-decision treatment is not computed"] else []
+      | none => [])
+    ++ (match vehicleProfile v j with
+      | some (r, ts) => if !(ts.any (·.computesIn g r)) then
+        [s!"5200 Fordonsskatt: {label} selected vehicle profile lacks a required amount/date attribute or fuel category (incomplete)"] else []
+      | none => [])
+
+def vehicleStatusNotes (g : CanonGlobal) : List String :=
+  vehicleRoutingNotes g ++
+  (vehicleRecords g).flatMap fun (v, j, label) =>
+    if !annualNonLiable g v j && veteranAge g v j then
       (if (professionalTraffic j).isNone then
         [s!"5200 Fordonsskatt: {label} has veteran age; seProfessionalTraffic (including taxi traffic) is missing, so liability is not computed (incomplete)"] else [])
       ++ (if (j.getObjValAs? Nat "modelYear").toOption.isNone && (j.getObjValAs? Nat "manufactureYear").toOption.isNone
@@ -116,12 +225,18 @@ def datedVehicleStatus (d : DatedModel) : DatedModel :=
   { d with base := withVehicleStatus d.base, years := d.years.map withVehicleStatus }
 
 def vehicleHasUnknown (g : CanonGlobal) : Bool :=
-  (vehicleRecords g).any fun (v, j, _) => ordinaryVehicleTax g v j &&
-    !(pOt9seVeh.any (·.computesIn g v)) && pOt9seVeh.any (·.selects g.year v)
+  (vehicleRecords g).any fun (v, j, _) =>
+    if annualNonLiable g v j || !ordinaryVehicleTax g v j then false else
+    match vehicleProfile v j with
+    | some (r, ts) => !(ts.any (·.computesIn g r)) && ts.any (·.selects g.year r)
+    | none => false
 
 def vehicleHasUnmatched (g : CanonGlobal) : Bool :=
-  (vehicleRecords g).any fun (v, j, _) => ordinaryVehicleTax g v j &&
-    !(pOt9seVeh.any (·.selects g.year v))
+  (vehicleRecords g).any fun (v, j, _) =>
+    if annualNonLiable g v j || !ordinaryVehicleTax g v j then false else
+    match vehicleProfile v j with
+    | some (r, ts) => !(ts.any (·.selects g.year r))
+    | none => false
 
 set_option linter.unusedVariables false in
 def families : List Family :=
