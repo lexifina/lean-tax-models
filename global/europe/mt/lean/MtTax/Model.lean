@@ -601,10 +601,14 @@ def schoolFees? (year payer : Nat) (child : Lean.Json) : Option Nat := do
   let own ← feeNat? claim "certifiedPaidCents"
   guard (own > 0)
   let other ← if (claim.getObjVal? "otherSeparatedParentPaidCents").isOk then feeNat? claim "otherSeparatedParentPaidCents" else some 0
-  guard (other == 0 || namedFeeSchool claim)
   let total := own + other
-  let school := (min ceiling total * own + 100 * total - 1) / (100 * total)
-  let facilitator := if other == 0 && namedFeeSchool claim && boolField claim "specialNeedsBoardAdvised" then
+  let apportioned := (min ceiling total * own + 100 * total - 1) / (100 * total)
+  let personal := (min ceiling own + 99) / 100
+  let listed := namedFeeSchool claim
+  let outside := boolField claim "schoolOutsideNamedList"
+  let school ← if apportioned == personal then some personal
+    else if listed && !outside then some apportioned else if outside && !listed then some personal else none
+  let facilitator := if other == 0 && listed && !outside && boolField claim "specialNeedsBoardAdvised" then
     (min 932000 ((feeNat? claim "facilitatorPaidToSchoolCents").getD 0) + 99) / 100 else 0
   return school + facilitator
 
@@ -889,6 +893,10 @@ def outWith (args : List String) (c : Canon) : Out :=
                (if r.pensionRebateUsed > 0 then [Out.d "pensionRebateUsed" (r.pensionRebateUsed / 100)] else []) ++
                (if r.employmentDeduction > 0 then [Out.d "employmentIncomeDeduction" r.employmentDeduction] else []))
     (unsupported := (if c.year < 2022 then ["years before 2022 are computed with the 2022 (YA 2023) parameters: not modelled"] else []) ++
+      (if (c.year == 2025 || c.year == 2026) && (arrField c.raw "children").any (fun child =>
+        (child.getObjVal? "mtSchoolFeeClaim").toOption.any (fun claim =>
+          (feeNat? claim "otherSeparatedParentPaidCents").getD 0 > 0 || boolField claim "schoolOutsideNamedList")) then
+        ["Cap.123 art.14B(1),(3): named schools apportion the capped total between separately living contributors. Other qualifying schools use the claimant's certified payment. If these amounts differ and school-list status is missing or conflicting, the tuition deduction is not determined."] else []) ++
       (if c.year < 2025 then ["income " ++ toString c.year ++ " = YA " ++ toString (c.year + 1) ++ ": art. 56(1) tables in force before Act IX of 2025; Tenth and Fourteenth Schedules of the year (L.N. 232 of 2023 for 2022, L.N. 257 of 2023 for 2023, L.N. 10 of 2025 for 2024); dividend thresholds, PRS and part-time rules as in the 2024-06-30 text"]
        else (if c.year ≥ 2026 then [if statedFamilyScope c then "Income 2026 = YA 2027: Cap.123 art.56(1) as amended by Act III of 2026; the enhanced child schedules have additional conditions."
                   else "income 2026 = YA 2027: art. 56(1) of Act III of 2026 (nationality conditions of the tables with children taken as met); dividend thresholds retained"] else []) ++
