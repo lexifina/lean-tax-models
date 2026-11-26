@@ -52,15 +52,19 @@ Decision17/2017 art4(d), OG3346 of28Dec2017. Dated NBR FAQ16Feb2025
 confirms the same rate and instruments. statutoryExciseValue supplies the
 legally established higher retail/reference value excluding all taxes.
 certifiedDiplomaticExemption certifies eligible accredited status, reciprocity
-and all regulatory procedures. Documentary eligibility is supplied, not inferred. -/
+and all regulatory procedures. Documentary eligibility is supplied, not inferred.
+Official current Arabic Law40/2017 read26November2026: art3 «التبغ بنسبة (100%)»;
+art16(a) «بشرط المعاملة بالمثل». Neither provision is an annually indexed amount.
+Both2025/2026 require the legally established value or fully certified eligibility.
+The generated2026family retains its broader regulatory-continuation uncertainty note. -/
 def tobaccoQualified (g : CanonGlobal) (s : Spend) : Bool :=
-  g.year == 2025 && s.amount >= 0 && (s.good == .cigarettes || s.good == .tobaccoOther)
+  (g.year == 2025 || g.year == 2026) && s.amount >= 0 && (s.good == .cigarettes || s.good == .tobaccoOther)
 
 def exciseCharges2025 (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s,x) =>
     if x.sub == "statutoryExciseValue" || x.sub == "certifiedDiplomaticExemption" then
       if tobaccoQualified g s then
-        [charge .excise "Tobacco excise" s.amount id
+        [charge .excise (if g.year == 2026 then "الضريبة الانتقائية (tobacco statutory value)" else "Tobacco excise") s.amount id
           (fun v => if x.sub == "certifiedDiplomaticExemption" then 0 else v)
           (event := "release for consumption") (bearer := .consumer)
           (statute := "Law40/2017arts3,16(a);Decision17/2017art4(d):100percent statutory tobacco value;certified reciprocal diplomatic exemption;https://www.lloc.gov.bh/Legislation/HTM/K4017")]
@@ -78,7 +82,7 @@ def consumption : Family :=
 def consumptionUnsupported (g : CanonGlobal) : List String :=
   (if (consumptionX g).any (fun (s,x) =>
       (x.sub == "statutoryExciseValue" || x.sub == "certifiedDiplomaticExemption") && !tobaccoQualified g s) then
-    ["5121 incomplete: declared statutory value or diplomatic eligibility requires2025, nonnegative value and tobacco classification"] else []) ++
+    [if g.year == 2026 then "5121 incomplete: declared statutory value or diplomatic eligibility requires2026, nonnegative value and tobacco classification" else "5121 incomplete: declared statutory value or diplomatic eligibility requires2025, nonnegative value and tobacco classification"] else []) ++
   (if g.consumption.any (·.good == .food) then ["VAT: only the basic foods of the GCC Agreement art. 31 list are zero-rated; all food taken as zero-rated"] else [])
   ++ (if g.entity == .company then ["VAT registration threshold (Executive Regulation) not applied"] else [])
   ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && x.sub == "") then

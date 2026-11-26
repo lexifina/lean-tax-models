@@ -76,7 +76,24 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  []
+  (if (m.year == "2025") then (let gs := isum ((g.disposals.filter (fun d => d.kind == .unlistedShares)).map (·.gain));
+  if gs ≤ 0 then [] else
+  let det := (match (m.pit args (m.route g)).getObjVal? "detail" with | .ok d => d | _ => Json.null);
+  let t := intField det "taxBeforeCredits";
+  let meth := strField det "method";
+  if intField det "returns" != 1 || !(meth.startsWith "combined") || meth.endsWith "dividend28" then [] else
+  let ni := ((List.range 42).foldl (fun (b : Int × Int) _ => let mid := (b.1 + b.2) / 2; if TwTax.taxOn mid < t then (mid, b.2) else (b.1, mid)) ((0 : Int), (1000000000000 : Int))).2;
+  let bt := pct 2000 (pos (ni + gs - 7500000));
+  if t < bt then [flatCharge .pit "基本稅額超過一般所得稅額之差額 (未上市櫃股票交易所得)" (bt - t) (event := "disposals") (statute := "所得基本稅額條例 第12條第1項第3款 (未上市櫃股票交易所得計入基本所得額), 第13條第1項 ((基本所得額 - 750萬元) x 20 %, 超過一般所得稅額之差額); 114年度扣除金額 750萬元: etax.nat.gov.tw 個人所得基本稅額 (115-04-27)")] else []) else [])
+  ++ (if (m.year == "2026") then (let gs := isum ((g.disposals.filter (fun d => d.kind == .unlistedShares)).map (·.gain));
+  if gs ≤ 0 then [] else
+  let det := (match (m.pit args (m.route g)).getObjVal? "detail" with | .ok d => d | _ => Json.null);
+  let t := intField det "taxBeforeCredits";
+  let meth := strField det "method";
+  if intField det "returns" != 1 || !(meth.startsWith "combined") || meth.endsWith "dividend28" then [] else
+  let ni := ((List.range 42).foldl (fun (b : Int × Int) _ => let mid := (b.1 + b.2) / 2; if TwTax26.taxOn mid < t then (mid, b.2) else (b.1, mid)) ((0 : Int), (1000000000000 : Int))).2;
+  let bt := pct 2000 (pos (ni + gs - 7500000));
+  if t < bt then [flatCharge .pit "基本稅額超過一般所得稅額之差額 (未上市櫃股票交易所得)" (bt - t) (event := "disposals") (statute := "所得基本稅額條例 第12條第1項第3款 (未上市櫃股票交易所得計入基本所得額), 第13條第1項 ((基本所得額 - 750萬元) x 20 %, 超過一般所得稅額之差額); 115年度扣除金額 750萬元: 財政部公告 台財稅字第11404664830號 (114-11-19)")] else []) else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
