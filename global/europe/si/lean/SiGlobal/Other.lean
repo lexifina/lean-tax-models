@@ -67,7 +67,7 @@ def notes : List String := ["SI 6000: not levied (cited)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  dvNotes ["5200 Taxes on use of goods (motor vehicle taxes): not modelled (incomplete: not read)"] g
+  dvNotes [] g
 
 
 -- 2025 fix guards: petrol car 1 350 cm3: 62, 1 400: 96, 2 000: 153, 4 500: 565; diesel 3 000: 282;
