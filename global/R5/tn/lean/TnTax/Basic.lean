@@ -54,9 +54,11 @@ def schedCss : Schedule :=
 def taxOn (ni : Int) : Int := sched.tax Rule.unitDown (pos ni)
 
 /-- CSS = tax on barème + 0.5 point − tax on barème; exempt for wage/pension-only income ≤ 5,000. -/
-def css (ni : Int) (wageOnly : Bool) : Int :=
+def cssTicks (ni : Int) (wageOnly : Bool) : Int :=
   if wageOnly && ni ≤ 5000 then 0
-  else pos ((schedCss.ticks (pos ni) - sched.ticks (pos ni)) / BP)
+  else pos (schedCss.ticks (pos ni) - sched.ticks (pos ni))
+
+def css (ni : Int) (wageOnly : Bool) : Int := cssTicks ni wageOnly / BP
 
 /-- Art. 26 I: net salary (no CNSS deducted: not modelled) less 10 % professional expenses capped at 2,000. -/
 def netSalary (w : Int) : Int := pos w - min 2000 (pos w / 10)
@@ -82,12 +84,13 @@ structure PersonResult where
   net : Int
   tax : Int
   css : Int
+  cssNumerator : Int
 
 def person (a : Adult) (rent : Int) (fam : Int) (cn : Int := 0) : PersonResult :=
   let gross := netSalary (pos a.wages - cn) + netPension a.pension + a.selfEmployment + netRent rent
   let ni := pos (gross - fam)
   let wageOnly := a.selfEmployment == 0 && rent == 0
-  { net := ni, tax := taxOn ni, css := css ni wageOnly }
+  { net := ni, tax := taxOn ni, css := css ni wageOnly, cssNumerator := cssTicks ni wageOnly }
 
 def out (c : Canon) : Out :=
   let kids := c.childrenUnder 20
@@ -111,7 +114,12 @@ def out (c : Canon) : Out :=
     | some a2 => [r1, person a2 (half2 rent) (if a1Chef then 0 else chefDed) (cnOf a2)]
     | none => [r1]
   let it := sumInts (rs.map (·.tax))
-  let cs := sumInts (rs.map (·.css))
+  -- DGI Note commune1/2018, example8, retains annual CSS176.850TND and
+  -- monthly withholding14.730TND. The household output is whole dinars:
+  -- retain each person's fractional annual charge until that output conversion.
+  -- This conversion is a contract precision limit, not a collection-rounding rule.
+  let cs := if c.year == 2025 then sumInts (rs.map (·.cssNumerator)) / BP
+    else sumInts (rs.map (·.css))
   let es := sumInts (c.adults.map cnOf)
   Out.make c "TN" "TND" it (surtaxes := [("contributionSocialeSolidarite", cs)]) (employeeSocial := es)
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.net))), Out.dStr "cssSource" "official secondary (DGI NC 1/2026)"])
