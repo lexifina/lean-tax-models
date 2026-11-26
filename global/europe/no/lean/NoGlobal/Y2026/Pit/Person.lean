@@ -53,8 +53,8 @@ structure PersonIn where
 /-- sktl. § 12-2: personinntekt = wages (a), pensions (b) and calculated business income (g); never negative. -/
 def personinntekt (p : PersonIn) : Int := pos p.wages + pos p.pension + pos p.business
 
-/-- sktl. § 6-32 (1): 46 % of wages up to 92 000, 40 % of pensions up to 73 150, "Summen av minstefradrag skal
-ikke overstige øvre grense for minstefradrag i lønnsinntekt". Whole kroner, rounded down (no rule is stated). -/
+/-- The generic constants are the 2025 minstefradrag amounts. Household output uses `minstY` for year-keyed
+2022–2024 and 2026 values; see YP and its year-specific citations in Years.lean. -/
 def minstefradrag (wages pension : Int) : Int :=
   min minstWageMax (cappedDeduction wages minstWageMax minstWageRate wages
     + cappedDeduction pension minstPensionMax minstPensionRate pension)

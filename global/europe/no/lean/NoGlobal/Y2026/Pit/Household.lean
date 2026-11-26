@@ -82,18 +82,36 @@ def utvidetY (c : Canon) : Int :=
      else if c.year = 2024 then 30192 else 0)
   else 0
 
-def personDetail (k : String) (p : PersonIn) : List (String × Json) :=
-  [Out.d (k ++ "personinntekt") (personinntekt p), Out.d (k ++ "minstefradrag") (minstefradrag p.wages p.pension),
+def personDetail (k : String) (p : PersonIn) (deduction : Int) (taxYear : Option YP) : List (String × Json) :=
+  let pc := match taxYear with
+    | some q => pensionCreditY q p
+    | none => pensionCredit p
+  let limit := if sbApplies p then
+    (match taxYear with
+      | some q => sbTaxY q p
+      | none => sbTax p)
+    else -1
+  let bsu := match taxYear with
+    | some q => bsuCreditY q p
+    | none => bsuCredit p
+  let total := match taxYear with
+    | some q => totalTaxY q p
+    | none => totalTax p
+  [Out.d (k ++ "personinntekt") (personinntekt p), Out.d (k ++ "minstefradrag") deduction,
    Out.d (k ++ "alminneligInntekt") (alminnelig p), Out.d (k ++ "grunnlag") (grunnlag p),
    Out.d (k ++ "kommuneskatt") (kommuneskatt p), Out.d (k ++ "fylkesskatt") (fylkesskatt p),
    Out.d (k ++ "fellesskatt") (fellesskatt p), Out.d (k ++ "trinnskatt") (trinnskattOf p),
-   Out.d (k ++ "trygdeavgift") (trygdeavgift p), Out.d (k ++ "pensionCredit") (pensionCredit p),
-   Out.d (k ++ "skattebegrensning") (if sbApplies p then sbTax p else -1),
-   Out.d (k ++ "bsuCredit") (bsuCredit p), Out.d (k ++ "totalTax") (totalTax p)]
+   Out.d (k ++ "trygdeavgift") (trygdeavgift p), Out.d (k ++ "pensionCredit") pc,
+   Out.d (k ++ "skattebegrensning") limit,
+   Out.d (k ++ "bsuCredit") bsu, Out.d (k ++ "totalTax") total]
 
 def out (oecd : Bool) (c : Canon) : Out :=
   let ps := persons c
   let yq := ypFor c.year
+  let deductionOf (p : PersonIn) : Int :=
+    match yq with
+    | some q => minstY q p.wages p.pension
+    | none => minstefradrag p.wages p.pension
   let single : Bool := c.adults.length == 1 && decide (c.childrenUnder 18 > 0)
   let ls := match yq with
     | some q => ps.map (fun (p : PersonIn) => linesY oecd q
@@ -102,10 +120,12 @@ def out (oecd : Bool) (c : Canon) : Out :=
   let central := sumInts (ls.map (·.central))
   let local_ := sumInts (ls.map (·.local_))
   let social := sumInts (ls.map (·.social))
-  -- Y2026: 2026 keeps the 2025 barnetrygd (2026 amounts not read)
+  -- Y2026: patched Params.lean carries the current 2026 NAV amounts.
   let bt := if yq.isSome && c.year != 2026 then barnetrygdY c else barnetrygd c
   let ut := if yq.isSome && c.year != 2026 then utvidetY c else utvidet c
-  let det := (ps.zip (List.range ps.length)).foldl (fun acc (p, i) => acc ++ personDetail s!"p{i+1}_" p) []
+  let detailYear := if c.year = 2026 then yq else none
+  let det := (ps.zip (List.range ps.length)).foldl (fun acc (p, i) => acc ++ personDetail s!"p{i+1}_" p (deductionOf p) detailYear) []
+  let standardDeduction := sumInts (ps.map deductionOf)
   let taxableIncome := sumInts (ps.map (match yq with
       | some q => fun p => grunnlagY q
           (if single then { p with foreldre := p.foreldre + saerfradragEnslig c.year } else p)
@@ -116,15 +136,15 @@ def out (oecd : Bool) (c : Canon) : Out :=
     | none => fun p => centralTaxBeforeCredits oecd p))
   Out.make c "NO" "NOK" central (localIncomeTax := local_) (employeeSocial := social) (benefits := bt + ut)
     (detail := [Out.d "cgtc" taxableIncome, Out.d "taxableIncome" taxableIncome,
-      Out.d "taxBeforeCredits" centralPrecredit,
+      Out.d "taxBeforeCredits" centralPrecredit, Out.d "standardDeduction" standardDeduction,
       Out.d "taxYear" (c.year : Int), Out.d "barnetrygd" bt, Out.d "utvidetBarnetrygd" ut,
       Out.dStr "region" "Oslo (municipal 12.75 % + county 2.65 % at the maxima)",
       Out.dStr "convention" (if oecd then "OECD Taxing Wages (--oecd): lines unrounded, rounded once half up"
         else "statute")] ++ det)
     -- Y2026
-    (unsupported := (if c.year = 2026 then ["2026: § 6-4 skattebegrensning, § 6-5 skattefradrag for pensjonsinntekt, barnetrygd and the minstefradrag rates are the 2025 values (2026 not read); local share 13,75 % split as fylke 2,65 % / kommune 11,10 % (the region detail still names the 2025 rates)"] else [])
+    (unsupported := (if c.year = 2026 then ["2026: pension-credit parameters use income-year 2026 figures; § 16-1 credit eligibility assumes a full-year qualifying alderspensjon represented by one pension input (pension degree, receipt months, residence months, AFP work reduction, foreign-pension adjustments and limited-EEA tests not modelled); § 17-1 uses pension as the eligibility proxy and supplied net wealth without computing the primary-home exclusion or part-year/EEA tests; joint § 17-2 assessment not modelled; § 16-10 BSU inputs cover age and deposit only, not account, institution, use of funds, home ownership or recapture. NAV child-benefit amounts use 2026 rates, but residence/legal-stay, full-year entitlement, shared-custody awards, EEA coordination and § 9 extended-benefit status and small-child supplement eligibility are not derived from inputs; local share 13,75 % split as fylke 2,65 % / kommune 11,10 % (the region detail still names the 2025 rates)"] else [])
       ++ (if yq.isSome && c.year != 2026 then ["2022-2024: småbarnstillegg not modelled; "
-        ++ "pension-credit taper rates, skjermingsrente, IPS cap and the per-person detail lines use 2025 values"] else [])
+        ++ "pension-credit taper rates, skjermingsrente, IPS cap and non-minstefradrag per-person details use 2025 values"] else [])
       ++ ["formuesskatt (wealth tax) not modelled",
       "deductions not in the household: fagforeningsfradrag, reisefradrag, særfradrag",
       "business income: no business capital, so no skjermingsfradrag (§ 12-12)",

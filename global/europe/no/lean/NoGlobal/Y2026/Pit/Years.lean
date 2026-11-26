@@ -106,20 +106,41 @@ def saerfradragEnslig (y : Nat) : Int := if y = 2022 then 12 * 4373 else if y = 
 -- Y2026
 /-- 2026 (y2026 S3; pit and RESEARCH_ERRATA 2026-11-22 no pit): Skattevedtak 2026
 (FOR-2025-12-18-2747) § 3-1 trinnskatt 1,7 / 4,0 / 13,7 / 16,8 / 17,8 % from 226 100 / 318 300 / 725 050 / 980 100 /
-1 467 200; § 3-2 fellesskatt 8,25 % (alminnelig inntekt 22 % in all); § 6-1 minstefradrag maxima 95 700 (lønn) /
-75 400 (pensjon), rates 46 / 40 % (not re-read); § 6-3 personfradrag 114 540. Trygdeavgift (vedtak
+1 467 200; § 3-2 fellesskatt 8,25 % (alminnelig inntekt 22 % in all); § 6-1 minstefradrag caps: lønn "Minstefradrag i lønnsinntekt mv. etter skatteloven § 6-32 første ledd bokstav a
+skal ikke settes høyere enn 95 700 kroner"; pensjon "Minstefradrag i pensjonsinntekt etter skatteloven § 6-32 første
+ledd bokstav b skal ikke settes høyere enn 75 400 kroner" (Stortingets skattevedtak 2026, FOR-2025-12-18-2747,
+§ 6-1, official Lovdata https://lovdata.no/dokument/STV/forskrift/2025-12-18-2747, fetched 2026-11-26,
+SHA-256 5b5084644b4b16911665bc900df8f6fef42fc016681d47e2a85fd2288549bca4); § 6-32 rates: "gis med 46 prosent av
+summen av slik inntekt" (wage) and "gis med 40 prosent av summen av slik inntekt" (pension) (official consolidated
+skatteloven §§ 6-30–6-32, https://lovdata.no/dokument/NL/lov/1999-03-26-14/KAPITTEL_6-3#%C2%A76-32, fetched
+2026-11-26, SHA-256 d5c9b6513aa0373bf5ebc4d834521edee0889cc65ec60ffc0d323fe8c82f1c73); § 6-3 personfradrag 114 540. Trygdeavgift (vedtak
 FOR-2025-12-18-2748 §§ 6-8): 5,1 / 7,6 / 10,8 %, ftrl § 23-3 nedre grense 99 650, 25 % unchanged. Interpretation: the
 22 % total leaves 13,75 % to kommune + fylke; the split is taken as fylke 2,65 % (2025) and kommune 11,10 % (the
-2026 § 3-8 maxima not read; only the split of the local share depends on it). Kept at 2025 values, not read for 2026
-§ 6-4 skattebegrensning, § 6-5 skattefradrag for pensjonsinntekt. -/
+2026 § 3-8 maxima not read; only the split of the local share depends on it). For inntektsåret 2026, § 6-4 says “Beløpsgrensene som nevnt i skatteloven § 17-1 første ledd skal være
+163 750 kroner for enslige og 151 350 kroner for hver ektefelle”; its joint-assessment sentence sets “302 700 kroner
+for ektepar og samboere som ved skattebegrensningen får inntekten fastsatt under ett etter skatteloven § 17-2 annet
+ledd”. Section 6-5 says “Fradraget som nevnt i skatteloven § 16-1 første ledd skal være 39 100 kroner” and
+“Beløpsgrensene som nevnt i skatteloven § 16-1 tredje ledd skal være 294 200 kroner i trinn 1 og 437 100 kroner i
+trinn 2”. Official Stortingets skattevedtak
+2026, FOR-2025-12-18-2747 as amended by FOR-2026-06-19-1243 (effective 1 July 2026; applies to income year 2026),
+Lovdata https://lovdata.no/dokument/STV/forskrift/2025-12-18-2747, fetched 2026-11-26, SHA-256
+5b5084644b4b16911665bc900df8f6fef42fc016681d47e2a85fd2288549bca4. Current consolidated skatteloven § 16-1
+(3) states “Fradraget nedtrappes med 19,1 prosent av pensjonsinntekt mv. som overstiger beløpsgrensen i trinn 1,
+og med 6 prosent av pensjonsinntekt mv. som overstiger beløpsgrensen i trinn 2” (official Lovdata
+https://lovdata.no/lov/1999-03-26-14/%C2%A716-1, fetched 2026-11-26, SHA-256
+1c60aa4ad6a2f05f152012ed51054371abfedd97b123aea896e0ae310bc820fa). The 2025 constants remain in Params.lean,
+with the official 2025 Storting and Skatteetaten sources there. The 2025–2026 BSU rule remains “10 prosent av
+innbetalt sparebeløp” and “kan ikke overstige 27 500 kroner per inntektsår” (skatteloven § 16-10 (2)-(3), official
+Lovdata https://lovdata.no/lov/1999-03-26-14/%C2%A716-10, fetched 2026-11-26, SHA-256
+7d8d1a93c64a4f8e5a0183dfd7b2512c2335f9bb1bfa84b108bd53a4ab29af73). -/
 def yp2026 : YP :=
   { year := 2026, kommune := 1110, fylke := 265, felles := 825,
     trinn := Schedule.ofList [(0, 0), (226100, 170), (318300, 400), (725050, 1370), (980100, 1680), (1467200, 1780)],
     trinnLow2 := Schedule.ofList [(0, 0), (226100, 170), (318300, 400), (725050, 0)],
     minstMax := 95700, minstPensionMax := 75400, pf := 114540,
     taLow := 510, taMid := 760, taHigh := 1080, taFloor := 99650,
-    pcFull := pensionCreditFull, pcTaper := pensionCreditTaper,
-    sbSingle := sbSingle, sbSpouse := sbSpouse }
+    pcFull := 39100, pcTaper := Schedule.ofList [(0, 0), (294200, 1910), (437100, 600)],
+    sbSingle := 163750, sbSpouse := 151350 }
 
 def ypFor (y : Nat) : Option YP := if y = 2022 then some yp2022 else if y = 2023 then some yp2023 else if y = 2024 then some yp2024
   -- Y2026
@@ -179,10 +200,15 @@ def sbTaxY (q : YP) (p : PersonIn) : Int :=
   if sbIncomeY q p ≤ lim then 0
   else min (sbListedY q p) (Rule.unitDown.ofTicks (sbRate * (sbIncomeY q p - lim))) + (ordinaryTaxY q p - sbListedY q p)
 
-def totalTaxY (q : YP) (p : PersonIn) : Int :=
+def taxAfterPensionRulesY (q : YP) (p : PersonIn) : Int :=
   let viaCredit := ordinaryTaxY q p - pensionCreditY q p
-  let t := if sbApplies p then min viaCredit (sbTaxY q p) else viaCredit
-  t - usedCredit t (bsuCreditGross p)
+  if sbApplies p then min viaCredit (sbTaxY q p) else viaCredit
+
+def bsuCreditY (q : YP) (p : PersonIn) : Int :=
+  usedCredit (taxAfterPensionRulesY q p) (bsuCreditGross p)
+
+def totalTaxY (q : YP) (p : PersonIn) : Int :=
+  taxAfterPensionRulesY q p - bsuCreditY q p
 
 /-- Central government income tax before credits and the low-income limitation for year `q`.
 Statute mode uses the separate rounded central components; OECD mode rounds their combined ticks once, half up. -/

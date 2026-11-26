@@ -157,10 +157,15 @@ def sbTaxY (q : YP) (p : PersonIn) : Int :=
   if sbIncomeY q p ≤ lim then 0
   else min (sbListedY q p) (Rule.unitDown.ofTicks (sbRate * (sbIncomeY q p - lim))) + (ordinaryTaxY q p - sbListedY q p)
 
-def totalTaxY (q : YP) (p : PersonIn) : Int :=
+def taxAfterPensionRulesY (q : YP) (p : PersonIn) : Int :=
   let viaCredit := ordinaryTaxY q p - pensionCreditY q p
-  let t := if sbApplies p then min viaCredit (sbTaxY q p) else viaCredit
-  t - usedCredit t (bsuCreditGross p)
+  if sbApplies p then min viaCredit (sbTaxY q p) else viaCredit
+
+def bsuCreditY (q : YP) (p : PersonIn) : Int :=
+  usedCredit (taxAfterPensionRulesY q p) (bsuCreditGross p)
+
+def totalTaxY (q : YP) (p : PersonIn) : Int :=
+  taxAfterPensionRulesY q p - bsuCreditY q p
 
 /-- Central government income tax before credits and the low-income limitation for year `q`.
 Statute mode uses the separate rounded central components; OECD mode rounds their combined ticks once, half up. -/

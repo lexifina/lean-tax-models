@@ -93,14 +93,24 @@ def giftMax : Int := 25000
 
 /-- SV 2025 § 6-5: "Fradraget som nevnt i skatteloven § 16-1 første ledd skal være 36 000 kroner." -/
 def pensionCreditFull : Int := 36000
-/-- SV 2025 § 6-5 annet ledd ("276 400 kroner i trinn 1 og 422 950 kroner i trinn 2"); taper rates 16,7 % and
-6,0 % for 2025 (Skatteetaten satser 2025; sktl. § 16-1 (3), whose 2026 text reads 19,1 %). Banded, as the
-statute's other "som overstiger" lists are read. -/
+/-- 2025 pension-income-credit taper: the official Skatteetaten 2025 table says “Sats 16,7 %” in trinn 1 and
+“Sats 6,0 %” in trinn 2, at NOK 276 400 and 422 950; fetched 2026-11-26, page selected for income year 2025,
+https://www.skatteetaten.no/satser/skattefradrag-for-pensjonsinntekt/?year=2025, SHA-256
+6f4dc414240d1104513b37a8e004abb697d5e916615eed4b4356bf8c0ee9f450. 2025 maximum NOK 36 000 and thresholds are
+also in Stortingets skattevedtak 2025 § 6-5: “Fradraget som nevnt i skatteloven § 16-1 første ledd skal være
+36 000 kroner” and “276 400 kroner i trinn 1 og 422 950 kroner i trinn 2”; held
+SHA-256
+7a370ebd85f9e242689fe50109ac804bd15533d1265c17208005115b3de337e4. -/
 def pensionCreditTaper : Schedule := Schedule.ofList [(0, 0), (276400, 1670), (422950, 600)]
-/-- sktl. § 16-10 (2)-(3): "10 prosent av innbetalt sparebeløp", "kan ikke overstige 27 500 kroner". -/
+/-- Skatteloven § 16-10 (2)-(3), income years 2025 and 2026: “10 prosent av innbetalt sparebeløp”; annual
+maximum “kan ikke overstige 27 500 kroner per inntektsår”; account total “300 000 kroner”. Current consolidated
+official Lovdata text, https://lovdata.no/lov/1999-03-26-14/%C2%A716-10, fetched 2026-11-26, SHA-256
+7d8d1a93c64a4f8e5a0183dfd7b2512c2335f9bb1bfa84b108bd53a4ab29af73. -/
 def bsuRate : Int := 1000
 def bsuMax : Int := 27500
-/-- sktl. § 16-10 (1): "til og med det inntektsåret vedkommende fyller 33 år". -/
+/-- Skatteloven § 16-10 (1), income years 2025 and 2026: “til og med det inntektsåret vedkommende fyller 33
+år”. Current consolidated official Lovdata text, https://lovdata.no/lov/1999-03-26-14/%C2%A716-10, fetched
+2026-11-26, SHA-256 7d8d1a93c64a4f8e5a0183dfd7b2512c2335f9bb1bfa84b108bd53a4ab29af73. -/
 def bsuLastAge : Nat := 33
 /-- SV 2025 § 6-4 as amended 18 Dec 2025 (FOR-2025-12-18-2746): "157 450 kroner for enslige og 145 550 kroner for
 hver ektefelle" (original resolution: 147 450 and 135 550). -/

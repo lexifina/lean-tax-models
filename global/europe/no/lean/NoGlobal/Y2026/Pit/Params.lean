@@ -95,14 +95,24 @@ def giftMax : Int := 25000
 
 /-- SV 2025 § 6-5: "Fradraget som nevnt i skatteloven § 16-1 første ledd skal være 36 000 kroner." -/
 def pensionCreditFull : Int := 36000
-/-- SV 2025 § 6-5 annet ledd ("276 400 kroner i trinn 1 og 422 950 kroner i trinn 2"); taper rates 16,7 % and
-6,0 % for 2025 (Skatteetaten satser 2025; sktl. § 16-1 (3), whose 2026 text reads 19,1 %). Banded, as the
-statute's other "som overstiger" lists are read. -/
+/-- 2025 pension-income-credit taper: the official Skatteetaten 2025 table says “Sats 16,7 %” in trinn 1 and
+“Sats 6,0 %” in trinn 2, at NOK 276 400 and 422 950; fetched 2026-11-26, page selected for income year 2025,
+https://www.skatteetaten.no/satser/skattefradrag-for-pensjonsinntekt/?year=2025, SHA-256
+6f4dc414240d1104513b37a8e004abb697d5e916615eed4b4356bf8c0ee9f450. 2025 maximum NOK 36 000 and thresholds are
+also in Stortingets skattevedtak 2025 § 6-5: “Fradraget som nevnt i skatteloven § 16-1 første ledd skal være
+36 000 kroner” and “276 400 kroner i trinn 1 og 422 950 kroner i trinn 2”; held
+SHA-256
+7a370ebd85f9e242689fe50109ac804bd15533d1265c17208005115b3de337e4. -/
 def pensionCreditTaper : Schedule := Schedule.ofList [(0, 0), (276400, 1670), (422950, 600)]
-/-- sktl. § 16-10 (2)-(3): "10 prosent av innbetalt sparebeløp", "kan ikke overstige 27 500 kroner". -/
+/-- Skatteloven § 16-10 (2)-(3), income years 2025 and 2026: “10 prosent av innbetalt sparebeløp”; annual
+maximum “kan ikke overstige 27 500 kroner per inntektsår”; account total “300 000 kroner”. Current consolidated
+official Lovdata text, https://lovdata.no/lov/1999-03-26-14/%C2%A716-10, fetched 2026-11-26, SHA-256
+7d8d1a93c64a4f8e5a0183dfd7b2512c2335f9bb1bfa84b108bd53a4ab29af73. -/
 def bsuRate : Int := 1000
 def bsuMax : Int := 27500
-/-- sktl. § 16-10 (1): "til og med det inntektsåret vedkommende fyller 33 år". -/
+/-- Skatteloven § 16-10 (1), income years 2025 and 2026: “til og med det inntektsåret vedkommende fyller 33
+år”. Current consolidated official Lovdata text, https://lovdata.no/lov/1999-03-26-14/%C2%A716-10, fetched
+2026-11-26, SHA-256 7d8d1a93c64a4f8e5a0183dfd7b2512c2335f9bb1bfa84b108bd53a4ab29af73. -/
 def bsuLastAge : Nat := 33
 /-- SV 2025 § 6-4 as amended 18 Dec 2025 (FOR-2025-12-18-2746): "157 450 kroner for enslige og 145 550 kroner for
 hver ektefelle" (original resolution: 147 450 and 135 550). -/
@@ -116,15 +126,25 @@ def sbWealthRate : Int := 150
 def sbWealthFreeSingle : Int := 200000
 def sbWealthFreeSpouse : Int := 100000
 
-/-! ## Benefits (NAV) -/
+/-! ## Benefits (NAV) — 2026 -/
 
-/-- Barnetrygd per child under 18 for 2025: 1 766 kr a month January-April, 1 968 kr May-December (nav.no). -/
-def barnetrygdYear : Int := 4 * 1766 + 8 * 1968
-/-- Utvidet barnetrygd 2025: 2 516 kr a month (nav.no), one amount per single parent. -/
-def utvidetYear : Int := 12 * 2516
+/-- Barnetrygd per eligible child under 18 for 2026. NAV lists “Fra og med 1. oktober 2025 til og med 31. januar
+2026” with “Ordinær barnetrygd, barn 0-18 år” at “1 968 kroner”; from 1 February 2026 it lists “Ordinær barnetrygd,
+barn 0-18 år” at “2 012 kroner”. Annual amount: 1 968 + 11 ×
+2 012. Official NAV https://www.nav.no/barnetrygd (page modified 2026-06-22, fetched 2026-11-26, SHA-256
+4ace982e2953718bb01ff5ed3f9ae59f6ae43420ea05679dfe6c5b8359ecb859); Barnetrygdloven § 10: “Barnetrygd gis med de
+beløp som fastsettes av Stortinget.” -/
+def barnetrygdYear : Int := 1968 + 11 * 2012
+/-- Utvidet barnetrygd per eligible single parent for 2026: NAV's history says “Fra og med 1. juli 2023 til og med
+31. januar 2026” and lists “Utvidet barnetrygd” at “2516 kroner”; its current amount is “2 572 kroner i måneden”.
+Annual amount: 2 516 + 11 × 2 572. Official NAV
+https://www.nav.no/utvidet-barnetrygd (page modified 2026-06-22, fetched 2026-11-26, SHA-256
+90df41b02fd6abd76979b74103025c036f576887e319da3b564ffdd3ac66abe4); Barnetrygdloven § 10 delegates annual amounts
+to Stortinget. -/
+def utvidetYear : Int := 2516 + 11 * 2572
 
-theorem barnetrygd_value : barnetrygdYear = 22808 := by decide
-theorem utvidet_value : utvidetYear = 30192 := by decide
+theorem barnetrygd_value : barnetrygdYear = 24100 := by decide
+theorem utvidet_value : utvidetYear = 30808 := by decide
 
 /-! ## Company side (owner-manager comparisons only) -/
 
