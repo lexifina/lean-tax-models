@@ -21,9 +21,35 @@ def tn26 : List VehicleTax :=
    tnRule "motorcycle" 14 25 19 "Закон г. Москвы N 33 ст. 2, мотоциклы и мотороллеры свыше 20 до 35 л.с.: в 2026 году 19 руб./л.с.",
    tnRule "motorcycle" 25 (-1) 50 "Закон г. Москвы N 33 ст. 2, мотоциклы и мотороллеры свыше 35 л.с.: в 2026 году 50 руб./л.с."]
 
+/-- (2026-11-26, audit CODE3 row 6): the horsepower fact of an asset record (`engineHp`), read as `tnCharge25`
+reads it for 2025, at the 2026 rates of the same article (the bands of `tn26`: 14 / 31 / 35 / 50 / 75 / 75 / 150
+руб. per л.с.). Without the fact nothing changes. -/
+def tnHpRate26 (hp : Int) : Int :=
+  if hp ≤ 100 then 14 else if hp ≤ 125 then 31 else if hp ≤ 150 then 35 else
+  if hp ≤ 200 then 50 else if hp ≤ 225 then 75 else if hp ≤ 250 then 75 else 150
+
+def tnExactHp26 (g : CanonGlobal) (v : Vehicle) (k : Nat) : Bool :=
+  let hp := intField (tnRawAssetVehicle g k) "engineHp" (-1)
+  g.year == 2026 && 0 < hp && v.kind == "car" && v.region == "77" && v.fuel == .petrol &&
+    0 ≤ v.value && v.value < 10000000
+
+def tnCharge26 (g : CanonGlobal) (v : Vehicle) (k : Nat) : List Charge :=
+  if tnExactHp26 g v k then
+    let hp := intField (tnRawAssetVehicle g k) "engineHp" (-1)
+    [charge .useOfGoods "транспортный налог (Москва)" hp (fun x => x)
+      (fun x => x * tnHpRate26 hp * Int.ofNat v.months / 12)
+      (event := s!"vehicle {k + 1} ({v.source})") (level := .state)
+      (statute := "Закон г. Москвы от 09.07.2008 N 33 ст. 2 (ред. 13.11.2024 N 21): ставки 2026 года по мощности в л.с. (asset fact engineHp); Tax Code art. 362(3)")]
+  else
+    let ms := tn26.filter (·.computesIn g v)
+    (ms.take 1).map (·.toChargeIn g v k)
+
 def tnF26 : Family :=
   { name := "5200 Транспортный налог (Москва)", covers := [.useOfGoods],
-    run := fun _ g _ => vehicleTaxCharges tn26 g (firstOnly := true) }
+    run := fun _ g _ =>
+      if g.vehicles.zipIdx.any (fun (v, k) => tnExactHp26 g v k) then
+        g.vehicles.zipIdx.flatMap (fun (v, k) => tnCharge26 g v k)
+      else vehicleTaxCharges tn26 g (firstOnly := true) }
 
 def unsupported (g : CanonGlobal) : List String := tnNotes tn26 g
 
