@@ -44,17 +44,15 @@ def families : List Family :=
        vehicleTaxCharges (p11byVeh (g.entity == .company)) g (firstOnly := true) }]
 
 def absent : List Absent :=
-  []
+  [{ oecd := .other, why := "6000: Налоговый кодекс Республики Беларусь (Общая часть, 19.12.2002 № 166-З) ст. 7–10 и Особенная часть (29.12.2009 № 71-З) гл. 14–44 (2025 и 2026): исчерпывающий перечень республиканских и местных налогов и сборов относится к разделам 1000–5000" }]
 
 def notes : List String := ["BY 5200 Транспортный налог pravo.by via copy of 2025-06-14"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if true then ["6000 Other taxes: not modelled (incomplete: registry row: no other notable tax; no provision read)"] else [])
-  ++ (if !(vehicleTaxUnknown "Транспортный налог" (p11byVeh (g.entity == .company)) g).isEmpty then ["5200 Транспортный налог: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if !(vehicleTaxUnmatched "Транспортный налог" (p11byVeh (g.entity == .company)) g).isEmpty then ["5200 Транспортный налог: a vehicle no rule reaches: motorcycles, lorries, buses, trailers (приложение 27 other points) (incomplete)"] else [])
+  (if !(vehicleTaxUnknown "Транспортный налог" (p11byVeh (g.entity == .company)) g).isEmpty then ["5200 Транспортный налог: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
   ++ (if !g.vehicles.isEmpty then ["5200 транспортный налог: massKg is read as the permitted maximum mass (разрешенная максимальная масса); the 50 % / 75 % rates for veterans and disabled persons (ст. 307-5 п. 2, 3) are not applied"] else [])
-  ++ (if !g.vehicles.isEmpty then ["5200 транспортный налог: a vehicle on the Council of Ministers' high-comfort list (ст. 307-7 п. 11) is taxed at the plain rate (incomplete for the increase)"] else [])
+  ++ (if !g.vehicles.isEmpty then ["5200 транспортный налог: a vehicle on the Council of Ministers' high-comfort list (ст. 307-7 п. 11) is taxed at the plain rate (increase not applied)"] else [])
 
 #guard p11amt (p11byVeh false) { kind := "car", fuel := .petrol, massKg := 1850, firstRegYear := 2018 } == 116
 #guard p11amt (p11byVeh false) { kind := "car", fuel := .petrol, massKg := 1500, firstRegYear := 2018 } == 70

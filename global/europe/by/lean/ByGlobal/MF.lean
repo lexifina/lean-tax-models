@@ -6,125 +6,229 @@ import ByGlobal.CxeConcepts
 import TaxKernel.Global2
 
 /-!
-# BY: statutory corrections to the household and company lines (cover/MF, cover/MF6), 2025 and the 2026 key
+# BY: statutory corrections to the household and company lines, 2025 and 2026 (`ByGlobal.MF`)
 
-BY: `incomes[]` records of the kinds no family of this model reads (dividend) are added to the household's aggregates the income tax sees (MF6; BS9 item 9, MF4's records scan): the composer lands such income as aggregates for this model, and the same amount given as a record was taxed 0. No other correction.
+Official sources:
+* 2025: Tax Code of the Republic of Belarus, Special Part, 29.12.2009 No. 71-З, archived 2025-06-14 (SHA256 `422106e8c25bb21884c65bd4d2c53c17381f745ba519398a878393ba5e801ed7`).
+* 2026: Tax Code of the Republic of Belarus, Special Part, 29.12.2009 No. 71-З, incorporating Law No. 127-З of 30.12.2025, saved 2026-11-20 (SHA256 `ec31dbe3f0f35eb1df4e56ec03951982ff1470afef672dc9b8924de6d212799f`); General Part, 19.12.2002 No. 166-З (SHA256 `aaa99d4363d2e9a9b3337a8da4f73cd2df69ac7c22897b0eec0d0db4d9bbab86`).
 
-Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
-with it. Lines without the heads named below compute exactly as before.
+Rules implemented on both 2025 and 2026 keys:
+1. Domestic `incomes[]` of kinds `.dividend`, `.wages`, `.selfEmployment` (`!foreign`) route into the household's domestic fields; foreign dividends (`foreign == true`) are NOT folded into the domestic 25 % band, since both 2025 art. 214(8) and 2026 art. 199(8³) / art. 214(1.2) apply the 25 % dividend rate solely to «начисленных доходов от источников в Республике Беларусь».
+2. Individual entrepreneurs (`adult.selfEmployment` after domestic routing): art. 214(3) para 2 sets the PIT rate to 30 % («в размере тридцати (30) процентов: в течение всего текущего налогового периода») when entrepreneurial income exceeds 500 000 BYN in the calendar year (gross revenue under art. 205(2) ≥ net `selfEmployment`, so `selfEmployment > 500 000` guarantees the threshold is exceeded; HTP token operations under art. 214(3¹) excluded by optional flag `htpTokenOperations`).
+3. Ordinary interest from a resident Belarusian company on a loan (`incomePayers.interest.payer == "company"`, `payerResident == true`, `instrument` `""` or `"loan"`):
+   - 2025: 13 % flat on `gross - ded` (arts. 197(1.1), 199(1),(3), 208(36), 214(1), 216(1); loan interest is not in 2025 art. 214(8)).
+   - 2026: Law No. 127-З added «проценты по займу, предоставленному плательщиком налоговому агенту» to art. 199(8²), so resident-company loan interest enters the art. 199(8²) / art. 214(1.1)–(1.3) aggregate with domestic wages, services and royalties (13 % up to 350 000 BYN, 25 % on 350 000–600 000 BYN, 30 % above 600 000 BYN; arts. 208–212 deductions apply only within the ≤ 350 000 BYN slice per art. 199(8²) final para).
+4. Domestic `incomes[]` records of `.services` (art. 197(1.6)) and `.royalty` (art. 197(1.3), with optional `documentedExpenses` or `isAuthor` + `authorNormBp` under art. 212(1)): stacked on the adult's art. 214(8) aggregate in 2025 (13 %; 25 % above 220 000 BYN) and art. 199(8²) / art. 214(1.1)–(1.3) aggregate in 2026 (13 %; 25 % on 350 000–600 000 BYN; 30 % above 600 000 BYN). Domestic `.other` (art. 197(1.10)) is taxed at 13 % (art. 214(1) / 214(1.1)).
+5. Foreign-source `incomes[]` (`foreign == true`: `.dividend`, `.interest`, `.royalty`, `.rent`, `.services`, `.other`, `.wages`) of a Belarusian tax resident (`art. 196(1.1)`, `art. 198`, General Part `art. 13(3.2)` defining «банк» as Belarusian banks so art. 208(36) does not exempt foreign bank interest): taxed at 13 % (art. 214(1) / 214(1.1)), with per-item foreign tax credit up to 13 % under art. 224(1) (excluding `offshoreZone == true`).
 -/
 
 namespace ByGlobal.MF
 open TaxKernel TaxKernel.Global Lean
 
-def pct (bp x : Int) : Int := divR .down (bp * x) BP
+def roundPct (bp x : Int) : Int := divR .halfUp (bp * x) BP
 
-/-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
-def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
-  { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+def addAdultField (c : Canon) (i : Nat) (fld : String) (d : Int) : Canon :=
+  if d == 0 then c else
+  let cAdults := c.adults.zipIdx.map fun (a, k) =>
+    if k == i then
+      if fld == "selfEmployment" then { a with selfEmployment := a.selfEmployment + d }
+      else { a with wages := a.wages + d }
+    else a
+  let rawAdults := arrField c.raw "adults"
+  let raw' :=
+    if i < rawAdults.size then
+      c.raw.setObjVal! "adults" (Json.arr (rawAdults.modify i fun a => a.setObjVal! fld (toJson (intField a fld + d))))
+    else
+      let hh := c.raw.getObjValD "household"
+      let hhAs := arrField hh "adults"
+      if i < hhAs.size then
+        c.raw.setObjVal! "household" (hh.setObjVal! "adults" (Json.arr (hhAs.modify i fun a => a.setObjVal! fld (toJson (intField a fld + d)))))
+      else c.raw
+  { c with adults := cAdults, raw := raw' }
 
-/-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
-def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
-  { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+/-- Fold domestic (`!foreign`) `.dividend`, `.wages`, and `.selfEmployment` records from `incomes[]` into `Canon`. -/
+def foldDomesticRecords (g : CanonGlobal) (c : Canon) : Canon :=
+  let dom := g.incomes.filter (fun inc => !inc.foreign && inc.amount > 0)
+  if dom.isEmpty then c else
+  let dSum := isum ((dom.filter (·.kind == .dividend)).map (·.amount))
+  let c1 :=
+    if dSum == 0 then c
+    else { c with dividends := c.dividends + dSum,
+                  raw := c.raw.setObjVal! "dividends" (toJson (c.dividends + dSum)) }
+  let n := max 1 c1.adults.length
+  dom.foldl (fun acc inc =>
+    let idx := if inc.person < n then inc.person else 0
+    if inc.kind == .wages then addAdultField acc idx "wages" inc.amount
+    else if inc.kind == .selfEmployment then addAdultField acc idx "selfEmployment" inc.amount
+    else acc) c1
 
-/-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
-`prev` alone: the amounts taxed at the scale on top of the income already there. -/
-def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
-  if adds.all (·.2 == 0) then 0 else
-  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
-  let c0 := prev.foldl add (m.route g)
-  jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
+/-- Marginal PIT on an item entering the art. 214(8) [2025] or art. 199(8²) / art. 214(1.1)–(1.3) [2026] aggregate
+at prior aggregate `prev`, gross `gross`, and eligible deduction `ded` (arts. 208–212 deductions apply only within the
+13 % threshold per art. 199(8²) final paragraph in both years). -/
+def scaleStep (yr : Int) (prev gross ded : Int) : Int :=
+  if gross ≤ 0 then 0 else
+  let d := min gross (pos ded)
+  if yr == 2026 then
+    let b25 (x : Int) : Int := pos (min x 600000 - 350000)
+    let b30 (x : Int) : Int := pos (x - 600000)
+    let ex25 := b25 (prev + gross) - b25 prev
+    let ex30 := b30 (prev + gross) - b30 prev
+    let low := pos (gross - ex25 - ex30 - d)
+    divR .halfUp (1300 * low + 2500 * ex25 + 3000 * ex30) BP
+  else
+    let b25 (x : Int) : Int := pos (x - 220000)
+    let ex25 := b25 (prev + gross) - b25 prev
+    let low := pos (gross - ex25 - d)
+    divR .halfUp (1300 * low + 2500 * ex25) BP
 
-/-- A household total split between the adults as the kernel splits investment income (half each for a couple). -/
-def split (g : CanonGlobal) (x : Int) : List (Nat × Int) :=
-  if 2 ≤ g.household.adults.length then [(0, half1 (pos x)), (1, half2 (pos x))] else [(0, pos x)]
+def shareFor (n : Nat) (x : Int) (i : Nat) : Int :=
+  if n ≤ 1 then (if i == 0 then x else 0)
+  else if i == 0 then half1 x
+  else if i == 1 then half2 x
+  else 0
 
-/-- Each adult's self-employment income. -/
-def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map fun (a, i) => (i, pos a.selfEmployment)
+def rawHousehold (g : CanonGlobal) : Json :=
+  match g.raw.getObjVal? "household" with
+  | .ok (.obj kvs) => Json.obj kvs
+  | _ => g.raw
 
-/-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
-"" when not given). -/
-def payerOf (g : CanonGlobal) (k : String) : String :=
-  match g.raw.getObjVal? "incomePayers" with
-  | .ok o => (match o.getObjVal? k with
-      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
-      | _ => "")
-  | _ => ""
+def isResidentAdult (g : CanonGlobal) (idx : Nat) : Bool :=
+  let hh := rawHousehold g
+  let as := arrField hh "adults"
+  let ra := as.getD idx Json.null
+  boolField g.raw "resident" true && boolField hh "taxResident" true && boolField ra "taxResident" true
 
-/-- The aggregate is paid by someone other than a bank or the government (a company, an individual, a fund). -/
-def otherPayer (g : CanonGlobal) (k : String) : Bool :=
-  let p := payerOf g k
-  p == "company" || p == "individual" || p == "fund" || p == "other"
-
-/-- The year's own family of that name run on a household aggregate as one more `incomes` record of the kind: the
-charges of that record (rates, bands and dates as the family applies them), booked under `event`. -/
-def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : String) (k : IncomeKind) (x : Int)
-    (event : String) : List Charge :=
-  if x ≤ 0 then [] else
-  match m.families.find? (·.name == name) with
-  | none => []
-  | some f =>
-    let n := g.incomes.length
-    let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
-    let ev := s!"income {n + 1}"
-    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
-
-/-- Ordinary interest from a resident Belarusian company to an individual: TC SP arts. 197(1.1), 199(1),(3),
-208(36), 209, 214(1) for 2025 / 214(1.1) for 2026, and 216(1). The missing instrument fact is treated as
-an ordinary loan, as in a composed company-owner loan. Other named instruments are left outside this family.
-`eligibleDeductionApplied` is the amount of a lawful, otherwise unused art. 209-212 deduction actually claimed
-on this interest; zero means none claimed. -/
-def companyInterest (g : CanonGlobal) : List Charge :=
-  let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
-  let instrument := strField p "instrument"
-  let gross := pos g.household.interest
-  let ded := min gross (pos (intField p "eligibleDeductionApplied"))
-  let taxable := gross - ded
-  if g.entity == .company || gross == 0 || taxable == 0 ||
-      strField p "payer" != "company" || !boolField p "payerResident" false ||
-      !(instrument == "" || instrument == "loan") then [] else
-    [flatCharge .pit "Income tax on ordinary interest paid by a Belarusian company"
-      (divR .halfUp (1300 * taxable) BP) (base := taxable)
+/-- Art. 214(3): 30 % rate (instead of 20 %) on the entire current period's entrepreneurial base when > 500 000 BYN. -/
+def seHighRateCharges (g : CanonGlobal) (c : Canon) : List Charge :=
+  let hh := rawHousehold g
+  let as := arrField hh "adults"
+  c.adults.zipIdx.flatMap fun (a, i) =>
+    let ra := as.getD i Json.null
+    let se := pos a.selfEmployment
+    if boolField ra "htpTokenOperations" false || se ≤ 500000 then [] else
+    let delta := roundPct 3000 se - roundPct 2000 se
+    if delta ≤ 0 then [] else
+    [flatCharge .pit "Подоходный налог с физических лиц (индивидуальный предприниматель: ставка 30 % свыше 500 000 BYN)"
+      delta (event := s!"adult {i + 1}") (base := se)
       (statute := if g.year == 2026 then
-        "Belarus Tax Code, Special Part arts. 197(1.1), 199(1),(3), 208(36), 209-212, 214(1.1), 216(1): ordinary resident-company interest at 13% on taxable amount, 2026"
-       else
-        "Belarus Tax Code, Special Part arts. 197(1.1), 199(1),(3), 208(36), 209-212, 214(1), 216(1): ordinary resident-company interest at 13% on taxable amount, 2025")]
+        "Налоговый кодекс Республики Беларусь (Особенная часть) ст. 214 п. 3 ч. 2 (2026): ставка 30 % при доходах индивидуального предпринимателя свыше 500 000 BYN"
+      else
+        "Налоговый кодекс Республики Беларусь (Особенная часть) ст. 214 п. 3 ч. 2 (2025): ставка 30 % при доходах индивидуального предпринимателя свыше 500 000 BYN")]
+
+/-- Resident-company ordinary loan interest + domestic `.services`, `.royalty`, `.other` + foreign `incomes[]` with FTC. -/
+def householdCorrectionCharges (g : CanonGlobal) (c : Canon) : List Charge :=
+  let n := max 1 c.adults.length
+  let initAgg : List Int := (List.range n).map fun i =>
+    let w := match c.adults[i]? with | some a => pos a.wages | none => 0
+    if g.year == 2026 then w else w + shareFor n (pos c.dividends) i
+  -- 1. Ordinary interest on a loan to a resident Belarusian company
+  let pInt := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  let instrument := strField pInt "instrument"
+  let intGross := pos g.household.interest
+  let intDed := min intGross (pos (intField pInt "eligibleDeductionApplied"))
+  let intActive := intGross > 0 && (intGross - intDed) > 0 &&
+    strField pInt "payer" == "company" && boolField pInt "payerResident" false &&
+    (instrument == "" || instrument == "loan")
+  let (aggAfterInt, intCharges) : List Int × List Charge :=
+    if !intActive then (initAgg, [])
+    else if g.year == 2026 then
+      let perAdult := (List.range n).map fun i =>
+        let gi := shareFor n intGross i
+        let di := shareFor n intDed i
+        let prev := initAgg.getD i 0
+        (prev + gi, scaleStep 2026 prev gi di)
+      let due := isum (perAdult.map (·.2))
+      (perAdult.map (·.1),
+       if due == 0 then [] else
+       [flatCharge .pit "Income tax on ordinary interest paid by a Belarusian company"
+         due (base := intGross - intDed)
+         (statute := "Belarus Tax Code, Special Part arts. 197(1.1), 199(1),(3),(8²), 208(36), 209-212, 214(1.1)-(1.3), 216(1): ordinary resident-company loan interest in art. 199(8²) aggregate (13 % / 25 % above 350 000 / 30 % above 600 000 BYN), 2026")])
+    else
+      let taxable := intGross - intDed
+      let due := roundPct 1300 taxable
+      (initAgg,
+       if due == 0 then [] else
+       [flatCharge .pit "Income tax on ordinary interest paid by a Belarusian company"
+         due (base := taxable)
+         (statute := "Belarus Tax Code, Special Part arts. 197(1.1), 199(1),(3), 208(36), 209-212, 214(1), 216(1): ordinary resident-company interest at 13% on taxable amount, 2025")])
+  -- 2. `incomes[]` records (domestic services/royalty/other and resident foreign incomes with art. 224(1) FTC)
+  let rawIncs := arrField g.raw "incomes"
+  let (_, incCharges) := g.incomes.zipIdx.foldl (fun (acc : List Int × List Charge) (inc, idx) =>
+    let agg := acc.1
+    let out := acc.2
+    if inc.amount ≤ 0 then acc else
+    let ri := rawIncs.getD idx Json.null
+    let ai := if inc.person < n then inc.person else 0
+    if !inc.foreign then
+      if inc.kind == .services || inc.kind == .royalty then
+        let docExp := pos (intField ri "documentedExpenses")
+        let normBp := if inc.kind == .royalty && boolField ri "isAuthor" false then clamp 0 4000 (intField ri "authorNormBp") else 0
+        let profDed := if docExp > 0 then docExp else roundPct normBp inc.amount
+        let eligDed := pos (intField ri "eligibleDeductionApplied")
+        let ded := min inc.amount (profDed + eligDed)
+        let prev := agg.getD ai 0
+        let due := scaleStep g.year prev inc.amount ded
+        let agg' := agg.zipIdx.map fun (v, k) => if k == ai then v + inc.amount else v
+        let st := if g.year == 2026 then
+            "Налоговый кодекс Республики Беларусь (Особенная часть) ст. 197 п. 1 пп. 1.3, 1.6, ст. 199 п. 3, 8², ст. 212 п. 1, ст. 214 п. 1.1–1.3 (2026: 13 % / 25 % свыше 350 000 / 30 % свыше 600 000 BYN)"
+          else
+            "Налоговый кодекс Республики Беларусь (Особенная часть) ст. 197 п. 1 пп. 1.3, 1.6, ст. 199 п. 3, 8², ст. 212 п. 1, ст. 214 п. 1, 8 (2025: 13 % / 25 % свыше 220 000 BYN)"
+        let chs := if due == 0 then [] else
+          [flatCharge .pit "Подоходный налог с физических лиц (доходы по гражданско-правовым договорам и роялти)"
+            due (event := s!"income {idx + 1}") (base := pos (inc.amount - ded)) (statute := st)]
+        (agg', out ++ chs)
+      else if inc.kind == .other then
+        let ded := min inc.amount (pos (intField ri "eligibleDeductionApplied"))
+        let taxable := inc.amount - ded
+        let due := roundPct 1300 taxable
+        let st := if g.year == 2026 then
+            "Налоговый кодекс Республики Беларусь (Особенная часть) ст. 197 п. 1 пп. 1.10, ст. 199 п. 3, ст. 214 п. 1.1 (2026: 13 %)"
+          else
+            "Налоговый кодекс Республики Беларусь (Особенная часть) ст. 197 п. 1 пп. 1.10, ст. 199 п. 3, ст. 214 п. 1 (2025: 13 %)"
+        (agg, if due == 0 then out else out ++ [flatCharge .pit "Подоходный налог с физических лиц (иные доходы)"
+          due (event := s!"income {idx + 1}") (base := taxable) (statute := st)])
+      else acc
+    else
+      -- Foreign-source income of a resident individual: art. 196(1.1), art. 198, art. 214(1)/(1.1) (13 %), art. 224(1) FTC
+      if !isResidentAdult g ai || inc.kind == .pension || inc.kind == .selfEmployment then acc else
+      let ded := min inc.amount (pos (intField ri "eligibleDeductionApplied"))
+      let taxable := inc.amount - ded
+      let grossTax := roundPct 1300 taxable
+      let ftc := if boolField ri "offshoreZone" false then 0 else min grossTax (pos inc.withheld)
+      let st := if g.year == 2026 then
+          "Налоговый кодекс Республики Беларусь: Общая часть ст. 13 п. 3.2; Особенная часть ст. 196 п. 1.1, ст. 198, ст. 199 п. 5, ст. 214 п. 1.1 (13 %), ст. 224 п. 1 (зачет иностранного налога по каждому доходу, 2026)"
+        else
+          "Налоговый кодекс Республики Беларусь: Общая часть ст. 13 п. 3.2; Особенная часть ст. 196 п. 1.1, ст. 198, ст. 199 п. 5, ст. 214 п. 1 (13 %), ст. 224 п. 1 (зачет иностранного налога по каждому доходу, 2025)"
+      let chs := if grossTax == 0 then [] else
+        [charge .pit "Подоходный налог с физических лиц (доходы от источников за пределами Республики Беларусь)"
+          inc.amount (fun _ => taxable) (fun _ => grossTax) ftc
+          (event := s!"income {idx + 1}") (statute := st)]
+      (agg, out ++ chs)) (aggAfterInt, [])
+  intCharges ++ incCharges
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
-  if g.companyOnly then [] else companyInterest g
-
-set_option linter.unusedVariables false in
-def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
-  if g.entity == .company then [] else []
+  if g.companyOnly || g.entity == .company then [] else
+  let c := foldDomesticRecords g (m.route g)
+  seHighRateCharges g c ++ householdCorrectionCharges g c
 
 def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [],
-     run := fun args g _ => charges m args g ++ coCharges m args g }
-
-/-- MF4: `incomes[]` records of the kinds no family of this model reads (dividend) are the household's
-aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
-was taxed 0 on them). -/
-def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
-  let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
-  let i := s .interest
-  let d := s .dividend
-  let r := s .rent
-  if i == 0 && d == 0 && r == 0 then c else
-  { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+    run := fun args g _ => charges m args g }
 
 def withMF (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family m], route := fun g => foldRecords [.dividend] g (m.route g) }
+  { m with families := m.families ++ [family m], route := fun g => foldDomesticRecords g (m.route g) }
 
--- base: ByGlobal.dated
 def before : DatedModel := ByGlobal.dated
 
 def dated : DatedModel := { before with base := withMF before.base, years := before.years.map withMF }
+
+-- Compile-time statutory boundary guards on both 2025 and 2026
+#guard scaleStep 2025 0 100000 0 == 13000
+#guard scaleStep 2025 0 400000 0 == 73600
+#guard scaleStep 2026 0 100000 0 == 13000
+#guard scaleStep 2026 0 400000 0 == 58000
+#guard scaleStep 2026 0 700000 0 == 138000
+#guard scaleStep 2026 350000 100000 0 == 25000
 
 end ByGlobal.MF
