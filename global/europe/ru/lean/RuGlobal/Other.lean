@@ -97,8 +97,7 @@ def notes : List String := []
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.vehicles.isEmpty then ["5200 Taxes on use of goods: транспортный налог modelled for Moscow cars and motorcycles; other kinds not (incomplete)"] else [])
-  ++ tnNotes25 g
+  tnNotes25 g
   ++ (if true then ["6000 Other taxes recorded by the registry: not modelled (incomplete: the registry's row (background, not a read text); not modelled)"] else [])
 
 
