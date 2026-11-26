@@ -8,6 +8,7 @@ import TaxKernel.Global2
 /-!
 # HR: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
 
+* Company `disposals`: Zakon o porezu na dobit čl. 5 st. 1, čl. 6 st. 1 t. 2, čl. 10 st. 1 (NN 177/2004, unchanged through NN 151/2025): realised gains on corporate disposals of financial and other assets enter the corporate profit tax base in full (only unrealised revaluation adjustments are excluded under čl. 6 st. 1 t. 2); a net loss across disposals is not set off here.
 * Company `dividendsReceived`: Zakon o porezu na dobit čl. 6 (1) t. 1: dividends and profit shares received reduce the tax base.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
@@ -91,7 +92,7 @@ set_option linter.unusedVariables false in
 /-- The taxable part of the net gain on a company line's `disposals` (proceeds less indexed cost and costs; a net
 loss is not set off here: see the module doc). -/
 def coGains (m : GlobalModel) (g : CanonGlobal) : Int :=
-  0
+  (if true then pct 10000 (pos (isum (g.disposals.map fun d => d.proceeds - divR .down (d.cost * d.indexBp) BP - d.costs))) else 0)
 
 def adjust (m : GlobalModel) (g : CanonGlobal) : CanonGlobal :=
   let ex := exemptDivs m g
