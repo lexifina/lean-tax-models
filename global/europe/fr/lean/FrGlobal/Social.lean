@@ -162,6 +162,9 @@ def socialNumerator2025 (nm : String) (w : Int) : Option Int :=
 
 def socialDeclaration2025 (g : CanonGlobal) (nm : String) (n w fallback : Int) : Int :=
   if g.year != 2025 || n <= 0 then fallback else
+  -- CT D. 2135-34: "0,016 %"; L. 2135-15-1 II applies CSS collection rules.
+  -- CSS L. 133-10: "arrondi à l'euro le plus proche", "0,50 ... pour 1".
+  if nm == "Contribution au dialogue social" then divR .halfUp (pos w * 16) 100000 else
   let q := pos w / n
   let r := pos w % n
   match socialNumerator2025 nm q, socialNumerator2025 nm (q+1) with
@@ -169,6 +172,9 @@ def socialDeclaration2025 (g : CanonGlobal) (nm : String) (n w fallback : Int) :
   | _, _ => fallback
 
 def socialDeclarationStatute2025 (g : CanonGlobal) (nm st : String) : String :=
+  if g.year == 2025 && nm == "Contribution au dialogue social" then
+    "Code du travail D. 2135-34: 0,016 %; L. 2135-15-1 I-II (16 February 2025 onward), CSS L. 133-10: annual declared contribution rounded to nearest EUR, 0.50 up; whole payroll aggregated before rounding; monthly payments not represented"
+  else
   if g.year == 2025 && (socialNumerator2025 nm 0).isSome then
     st ++ ";CSSL133-10:annualdeclaredcontribution nearestEUR,0.50up;companyaggregationbefore-rounding;monthlycashflownotrepresented"
   else st
