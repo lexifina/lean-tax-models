@@ -3815,5 +3815,16 @@
     "read": "2026-11-26: 26 CFR 1.901-2 (e) examples and 1.904-4 (c) (8) examples 4 and 7 as quoted in the development cases. eCFR not. `rateBp` on the scenario overrides the tabled 21 % (example 4 uses the 34 % of its year)."
    }
   ]
+ },
+ "interestFromCompany": {
+  "about": "(switch eng11no): interest a company pays to an individual resident here is also written to the household key named, which the country's model reads (registry read_by); the model applies its statute. payerKinds: the payer kinds of the composer (company). A flow marked listedBond is left out.",
+  "NO": {
+   "key": "interestOnLoansToCompanies",
+   "payerKinds": [
+    "company"
+   ],
+   "statute": "skatteloven § 5-22 (renter på lån fra personlig skattyter til selskap: extra tax on the interest after 22 % tax, less shielding, uplifted by 1,72); the shielding amount (`loansToCompaniesShielding`) is not derived by the composer: upper bound unless the household states it",
+   "read11": "2026-11-26: rule as read by NVG on lovdata.no/lov/1999-03-26-14/§5-22 (2026-11-25, registry inputs.jsonl) and built in NoGlobal/MF.lean; the composer did not pass the key for a flow"
+  }
  }
 }

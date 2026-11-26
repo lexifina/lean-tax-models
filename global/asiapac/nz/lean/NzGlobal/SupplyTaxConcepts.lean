@@ -98,10 +98,40 @@ def adjusted (g : CanonGlobal) : CanonGlobal :=
 def isConsumptionTax (f : Family) : Bool :=
   f.covers.any fun k => k == .vat || k == .salesTax
 
+/-- Q1 correction 2026-11-26 (code audit 3, qa3 finding "R8 consumption noninterference"): a consumption-tax
+determination (`consumptionTaxTreatment`, `consumptionTaxBase`) is a determination under the VAT / general sales
+tax statute only. An excise duty is charged on the product under its own statute, whatever VAT rate the supply
+bears. A family that books other headings beside VAT therefore keeps every non-VAT charge as computed WITHOUT
+the determination; only its VAT / sales-tax charges come from the adjusted record. The factual `supplyCategory`
+still reaches every charge, as before. -/
+def factOnly (j : Json) : Json :=
+  match j with
+  | .obj _ => (j.setObjVal! "consumptionTaxTreatment" (Json.str "")).setObjVal! "consumptionTaxBase" (toJson (-1 : Int))
+  | _ => j
+
+def factual (g : CanonGlobal) : CanonGlobal :=
+  { g with company := { g.company with sales := align g.company.sales ((saleJs g).map factOnly) },
+           consumption := alignSpend g.consumption ((consumptionJs g).map factOnly) }
+
+def isConsumptionCharge (c : Charge) : Bool := c.oecd == .vat || c.oecd == .salesTax
+
+def mergeCharges : List Charge → List Charge → List Charge
+  | [], vs => vs
+  | c :: cs, vs =>
+    if isConsumptionCharge c then
+      match vs with
+      | v :: rest => v :: mergeCharges cs rest
+      | [] => mergeCharges cs []
+    else c :: mergeCharges cs vs
+
 def wrapFamily (f : Family) : Family :=
   if isConsumptionTax f then
     { f with run := fun args g previous =>
-        if active g then f.run args (adjusted g) previous else f.run args g previous }
+        if active g then
+          let adj := f.run args (adjusted g) previous
+          if f.covers.all (fun k => k == .vat || k == .salesTax) then adj
+          else mergeCharges (f.run args (factual g) previous) (adj.filter isConsumptionCharge)
+        else f.run args g previous }
   else f
 
 def wrap (m : GlobalModel) : GlobalModel :=

@@ -194,7 +194,14 @@
     "method": "exemption",
     "minStakeBp": 500,
     "else": "credit",
-    "statute": "LIS art. 21 (exemption for dividends from holdings of 5 % or more; 95 % from 2021)"
+    "statute": "LIS art. 21.1 a) (al menos el 5 por ciento, poseída de manera ininterrumpida durante el año anterior), 21.1 b) (entidad no residente: tipo nominal de al menos el 10 por ciento), 21.10 (el importe se reducirá en un 5 por ciento en concepto de gastos de gestión)",
+    "exemptRatio": [
+     95,
+     100
+    ],
+    "taxedPartMethod": "none",
+    "minHeldDays": 365,
+    "read11": "2026-11-26: art. 21.1 a), b), 21.10, 21.11 read in the held BOE text (lines 1160-1218). Not applied: 21.1 b) (the subsidiary's nominal rate), 21.11 (no 5 % reduction for an entity with turnover under EUR 40 million in its first three years of a new subsidiary), the holding completed after the dividend. Before: the composer exempted 100 %. Switch eng11d"
    },
    "branch": {
     "method": "exemption",
@@ -258,7 +265,14 @@
     "method": "exemption",
     "minStakeBp": 2500,
     "else": "credit",
-    "statute": "Corporation Tax Act art. 23-2 (95 % of dividends from foreign subsidiaries of 25 % or more held six months excluded)"
+    "statute": "法人税法 第23条の2 第1項 (外国子会社から受ける配当等の益金不算入: the dividend less the amount of the cabinet order); 法人税法施行令 第22条の4 第1項 (25 % or more, held six months or more), 第2項 (5 % of the dividend); 法人税法 第39条の2 (foreign withholding tax on it not deductible), 第69条 (no credit)",
+    "exemptRatio": [
+     95,
+     100
+    ],
+    "taxedPartMethod": "none",
+    "minHeldDays": 181,
+    "read11": "2026-11-26: 施行令 第22条の4 第1項, 第2項 read through the e-Gov API (laws.e-gov.go.jp/api/1/articles;lawId=340CO0000000097;article=22_4): '百分の二十五以上 ... 六月以上', '剰余金の配当等の額の百分の五に相当する金額'; 法 第23条の2, 第39条の2 in the text Before: the composer exempted 100 %. Switch eng11d"
    }
   }
  },

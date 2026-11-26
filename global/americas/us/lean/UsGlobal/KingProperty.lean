@@ -2062,6 +2062,106 @@ def levyRate (year : Nat) (code : String) : Option Int :=
   -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=1626069056
   -- SHA256 55fa46abbf38b0222e92f9261b7c4fef34f63e912c5fcc2a8b823d69f498e3e7
   | 2026, "7570" => some 960792
+  -- Tax Year: 2025 Levy Code: 1059 Total Levy Rate: $9.04146 Total Senior Rate: $4.71616
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0011900050
+  -- SHA256 8bb456d795a3d13dc8a7509806f42013461edc52d1aecd9df364d36032ebcb6a
+  | 2025, "1059" => some 904146
+  -- Tax Year: 2025 Levy Code: 1514 Total Levy Rate: $10.06883 Total Senior Rate: $5.19263
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0000200008
+  -- SHA256 b865c8728f4568a3cd63e03259b30a1e823fc340591a9fb9fe5100d573a761be
+  | 2025, "1514" => some 1006883
+  -- Tax Year: 2025 Levy Code: 2196 Total Levy Rate: $8.80047 Total Senior Rate: $4.08587
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0098030720
+  -- SHA256 4324129d2ecc7efb318312755aa40a8e6680897aa3f1df647af533ccd590dc57
+  | 2025, "2196" => some 880047
+  -- Tax Year: 2025 Levy Code: 2197 Total Levy Rate: $9.06642 Total Senior Rate: $4.35182
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0098020500
+  -- SHA256 22b7723d240fb2128b797a2b2595f09da5f458351f27ff3a9eee829528a200eb
+  | 2025, "2197" => some 906642
+  -- Tax Year: 2025 Levy Code: 2198 Total Levy Rate: $9.11787 Total Senior Rate: $4.40327
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0098000740
+  -- SHA256 9edbb1c133d611a40b4a99beaeeb3a4d4a07f33d7b218cfb509b7ba84fe33221
+  | 2025, "2198" => some 911787
+  -- Tax Year: 2025 Levy Code: 2330 Total Levy Rate: $10.61349 Total Senior Rate: $5.23776
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0001400005
+  -- SHA256 234992891a0196fc73b8c3bc2b8c16c7841dbdfbb33514ee5bf924412de91614
+  | 2025, "2330" => some 1061349
+  -- Tax Year: 2025 Levy Code: 3030 Total Levy Rate: $8.62170 Total Senior Rate: $5.27901
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0001600062
+  -- SHA256 c2b7077b3105d03f571e89740bf652622971a9316478902f99eed8e55ce77ed8
+  | 2025, "3030" => some 862170
+  -- Tax Year: 2025 Levy Code: 5065 Total Levy Rate: $10.37805 Total Senior Rate: $5.91574
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0121059113
+  -- SHA256 931db0805d4695e57ba4933c3175a9937a62d4cc6a826c68ddd08feccef218f5
+  | 2025, "5065" => some 1037805
+  -- Tax Year: 2025 Levy Code: 6431 Total Levy Rate: $8.28719 Total Senior Rate: $4.38676
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0125079048
+  -- SHA256 3321c497bf70a89ac1aa5fa16c674278d29d0e2fd01b06087192fe05c49dfee2
+  | 2025, "6431" => some 828719
+  -- Tax Year: 2025 Levy Code: 6436 Total Levy Rate: $9.26411 Total Senior Rate: $5.32694
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0125079046
+  -- SHA256 6f24db538c608521c4e0dfa5cf0d52d69bb7ed8c5e9e1d8238f0bad69a797348
+  | 2025, "6436" => some 926411
+  -- Tax Year: 2025 Levy Code: 6634 Total Levy Rate: $10.58379 Total Senior Rate: $5.86919
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0098010030
+  -- SHA256 8cd5e462b48e8a349b7a320652270d25cf0a8b3adffe92d19adc366d2b6bb740
+  | 2025, "6634" => some 1058379
+  -- Tax Year: 2025 Levy Code: 6980 Total Levy Rate: $8.66151 Total Senior Rate: $4.12081
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0123069001
+  -- SHA256 3d44bbccc4eb2fe52c526be0e42497662cee6251de5a88e75241b3c992751c6a
+  | 2025, "6980" => some 866151
+  -- Tax Year: 2026 Levy Code: 1059 Total Levy Rate: $9.59585 Total Senior Rate: $5.19938
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0011900050
+  -- SHA256 8bb456d795a3d13dc8a7509806f42013461edc52d1aecd9df364d36032ebcb6a
+  | 2026, "1059" => some 959585
+  -- Tax Year: 2026 Levy Code: 1514 Total Levy Rate: $10.63806 Total Senior Rate: $5.67258
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0000200008
+  -- SHA256 b865c8728f4568a3cd63e03259b30a1e823fc340591a9fb9fe5100d573a761be
+  | 2026, "1514" => some 1063806
+  -- Tax Year: 2026 Levy Code: 2196 Total Levy Rate: $8.60055 Total Senior Rate: $4.02338
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0098030720
+  -- SHA256 4324129d2ecc7efb318312755aa40a8e6680897aa3f1df647af533ccd590dc57
+  | 2026, "2196" => some 860055
+  -- Tax Year: 2026 Levy Code: 2197 Total Levy Rate: $8.85061 Total Senior Rate: $4.27344
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0098020500
+  -- SHA256 22b7723d240fb2128b797a2b2595f09da5f458351f27ff3a9eee829528a200eb
+  | 2026, "2197" => some 885061
+  -- Tax Year: 2026 Levy Code: 2198 Total Levy Rate: $8.89956 Total Senior Rate: $4.32239
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0098000740
+  -- SHA256 9edbb1c133d611a40b4a99beaeeb3a4d4a07f33d7b218cfb509b7ba84fe33221
+  | 2026, "2198" => some 889956
+  -- Tax Year: 2026 Levy Code: 2330 Total Levy Rate: $11.03884 Total Senior Rate: $5.56736
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0001400005
+  -- SHA256 234992891a0196fc73b8c3bc2b8c16c7841dbdfbb33514ee5bf924412de91614
+  | 2026, "2330" => some 1103884
+  -- Tax Year: 2026 Levy Code: 3030 Total Levy Rate: $8.94047 Total Senior Rate: $5.26514
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0001600062
+  -- SHA256 c2b7077b3105d03f571e89740bf652622971a9316478902f99eed8e55ce77ed8
+  | 2026, "3030" => some 894047
+  -- Tax Year: 2026 Levy Code: 5065 Total Levy Rate: $10.88179 Total Senior Rate: $6.35126
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0121059113
+  -- SHA256 931db0805d4695e57ba4933c3175a9937a62d4cc6a826c68ddd08feccef218f5
+  | 2026, "5065" => some 1088179
+  -- Tax Year: 2026 Levy Code: 6431 Total Levy Rate: $8.21812 Total Senior Rate: $4.35917
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0125079048
+  -- SHA256 3321c497bf70a89ac1aa5fa16c674278d29d0e2fd01b06087192fe05c49dfee2
+  | 2026, "6431" => some 821812
+  -- Tax Year: 2026 Levy Code: 6436 Total Levy Rate: $9.14039 Total Senior Rate: $5.24735
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0125079046
+  -- SHA256 6f24db538c608521c4e0dfa5cf0d52d69bb7ed8c5e9e1d8238f0bad69a797348
+  | 2026, "6436" => some 914039
+  -- Tax Year: 2026 Levy Code: 6590 Total Levy Rate: $8.93634 Total Senior Rate: $4.35917
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0125089001
+  -- SHA256 d893966416301a5d958ce7b6945ba4f96fecd8ad40570bc222cae5cf540d2e72
+  | 2026, "6590" => some 893634
+  -- Tax Year: 2026 Levy Code: 6634 Total Levy Rate: $10.38086 Total Senior Rate: $5.80369
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0098010030
+  -- SHA256 8cd5e462b48e8a349b7a320652270d25cf0a8b3adffe92d19adc366d2b6bb740
+  | 2026, "6634" => some 1038086
+  -- Tax Year: 2026 Levy Code: 6980 Total Levy Rate: $8.71352 Total Senior Rate: $4.10911
+  -- https://blue.kingcounty.com/Assessor/eRealProperty/LevyDistrByYear.aspx?ParcelNbr=0123069001
+  -- SHA256 3d44bbccc4eb2fe52c526be0e42497662cee6251de5a88e75241b3c992751c6a
+  | 2026, "6980" => some 871352
   | _, _ => none
 
 def facts (g : CanonGlobal) (i : Nat) : Json :=

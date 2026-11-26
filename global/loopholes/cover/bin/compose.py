@@ -907,9 +907,18 @@ def relief_method(D, res, who, kind, fr, date):
             ok = False
         if not in_window(c, date):
             ok = False
+        if ok and c.get("minHeldDays") is not None and not off("eng11d"):
+            hd11 = (fr.get("pf") or {}).get("days")      #: a stated holding shorter than the statute's period
+            if hd11 is not None and int(hd11) < int(c["minHeldDays"]):
+                ok = False
         m = c.get("method", "credit") if ok else c.get("else", "credit")
         if not ok and isinstance(c.get("elseExemptRatio"), list) and not off("eng4d"):
             fr["_partExempt"] = c["elseExemptRatio"]      # patch 6: part of the item is exempt
+        elif ok and m == "exemption" and isinstance(c.get("exemptRatio"), list) and not off("eng11d"):
+            #: the statute exempts a share of the item only (e.g. 95 %): the item stays on the line, the rest
+            # is taxed as income (company_line, as for elseExemptRatio)
+            fr["_partExempt"] = c["exemptRatio"]
+            m = c.get("taxedPartMethod", "none")
         else:
             fr.pop("_partExempt", None)
         if m == "exemption" and c.get("modelDecides") and not off("eng3m") and fr.get("_modelTrigger"):
@@ -1444,6 +1453,14 @@ def land_household(D, n, p, char, amount, f, Y, notes):
     if f and f.get("_payer") and not off("payer"):
         ra.setdefault("payer", f["_payer"])
         ra.setdefault("payerResident", bool(f.get("_payerResident", True)))
+    if char == "interest" and amount and f and f.get("_payer") and not off("eng11no") and (D or {}).get("x"):
+        r11 = (D["x"].get("interestFromCompany") or {}).get(cc)
+        if isinstance(r11, dict) and f.get("_payer") in (r11.get("payerKinds") or ["company"]) and \
+                not f.get("listedBond") and reads(cc, r11["key"]):
+            #: the model's own rule for interest on an individual's loan to a company reads this household key
+            n.addv(r11["key"], amount)
+            notes.append(f"{n.id}: interest {amount} from a company also stated as {r11['key']} "
+                         f"({r11.get('statute', '')[:110]})")
     if char == "wages":
         n.wages[p] = n.wages.get(p, 0) + amount
     elif char in ("selfEmployment", "business"):
@@ -1503,11 +1520,20 @@ def land_household(D, n, p, char, amount, f, Y, notes):
         notes.append(f"{n.id}: character '{char}' taken as self-employment income")
 
 
+def _kind11(a):
+    """(eng11sk): the kernel's asset kind of a sold asset: the composer's share kinds are listedShares or
+    unlistedShares by the asset's `listed` (the kernel parses no kind "shares": it fell to other)"""
+    k = (a or {}).get("kind", "other")
+    if k in ("shares", "share", "stock", "participation", "equity") and not off("eng11sk"):
+        return "listedShares" if (a or {}).get("listed") else "unlistedShares"
+    return k
+
+
 def disposal_rec(a, f, amt, basis, person, main_home):
     """a disposals record for an asset sold or contributed in a flow: the composer's fields, then every key of the
     asset (and of the flow) registered for disposals, with `acquired` also as `acquisitionDate`; when the asset gives
     an acquisition date and no heldMonths, the model counts the holding period from the date"""
-    rec = {"kind": a.get("kind", "other"), "proceeds": amt, "cost": basis, "heldMonths": int(a.get("heldMonths", 0)),
+    rec = {"kind": _kind11(a), "proceeds": amt, "cost": basis, "heldMonths": int(a.get("heldMonths", 0)),
            "person": person, "stakeBp": int(a.get("stakeBp", 0)), "listed": bool(a.get("listed"))}
     if main_home:
         rec["mainHome"] = bool(a.get("mainHome"))
@@ -2696,7 +2722,7 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
                 g = amt - basis
                 if P.treat == "household":
                     a = f.get("asset") or {}
-                    if a and exe_of(pc) and probe(pc, Y, "disp" if off("f4") else f"disp:{a.get('kind', 'other')}"):
+                    if a and exe_of(pc) and probe(pc, Y, "disp" if off("f4") else f"disp:{_kind11(a)}"):
                         P.lists["disposals"].append(disposal_rec(a, f, amt, basis, src[1], False))
                     else:
                         land_household(D, P, src[1], "gain", g, f, Y, notes)
@@ -2983,7 +3009,7 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
                 t = R.afields.setdefault(dst[1], {})
                 t["tariffInterest"] = int(t.get("tariffInterest", 0)) + g_amt
                 R.notes.append(f"flow {i}: shareholder interest {g_amt} enters the recipient's ordinary tariff base (EStG32d(2)(1)(b))")
-            elif kind in ("sale", "contributionInKind") and f.get("asset") and exe_of(R.cc) and probe(R.cc, Y, "disp" if off("f4") else f"disp:{f['asset'].get('kind', 'other')}"):
+            elif kind in ("sale", "contributionInKind") and f.get("asset") and exe_of(R.cc) and probe(R.cc, Y, "disp" if off("f4") else f"disp:{_kind11(f['asset'])}"):
                 R.lists["disposals"].append(disposal_rec(f["asset"], f, amt, basis, dst[1], True))
             else:
                 pk_ = payer_kind(P, f) if not off("payer") else None
@@ -3884,8 +3910,12 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
             fr["taxed"] = tx_
             co["profit"] = int(co.get("profit", 0)) + tx_
             co["turnover"] = int(co.get("turnover", 0)) + max(0, tx_)
-            _note1(n, f"dividend from abroad below the participation threshold: {nu_}/{de_} of {fr['amount']} "
-                      f"exempt, {tx_} taxed as income (relief.json {n.cc}.company.dividend.elseExemptRatio)")
+            if fr.get("reliefMethod") == "none" and not off("eng11d"):
+                _note1(n, f"dividend from abroad under the participation exemption: {nu_}/{de_} of {fr['amount']} "
+                          f"exempt, {tx_} taxed as income (relief.json {n.cc}.company.dividend.exemptRatio)")
+            else:
+                _note1(n, f"dividend from abroad below the participation threshold: {nu_}/{de_} of {fr['amount']} "
+                          f"exempt, {tx_} taxed as income (relief.json {n.cc}.company.dividend.elseExemptRatio)")
         elif fr["char"] == "dividend":
             co["dividendsReceived"] = int(co.get("dividendsReceived", 0)) + fr["amount"]
             co["participationBp"] = max(int(co.get("participationBp", 0)), int(fr.get("stakeBp", 0)))
