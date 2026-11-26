@@ -21,6 +21,9 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !g.purchases.isEmpty || g.assets.any (·.kind.isRealEstate) then ["4400 Real-estate transfer and stamp duties: not modelled (incomplete: not read)"] else [])
   ++ (if !g.purchases.isEmpty || g.assets.any (·.kind.isRealEstate) then ["4100 Recurrent property tax: not modelled (incomplete: not read)"] else [])
+  ++ (if !(arrField g.raw "documents").isEmpty then
+        ["4400 Document duties: not modelled (document facts do not establish registration in the Registro degli atti privati or another applicable duty event)"]
+      else [])
 
 
 end VaGlobal.Property
