@@ -656,6 +656,79 @@ def shEstateCharges (g : CanonGlobal) : List Charge :=
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
       (statute := "SH ErbStG SHR643.100 Arts1-12; version1450 since2008-01-01 readfor2025/2026; ordinary statutory-value assessment, special facts not priced")
 
+/- Fribourg ESchG SGF635.2.1, current8685 since1Jan2022, read26Nov2026
+for2025and2026. https://bdlf.fr.ch/api/de/texts_of_law/635.2.1
+rawSHA8be0d658fb205e18a448970fb6e559c28771a1005b15bf08f1ce5b18c76b0b2a.
+Art.8(1)(e/f): spouses and "Verwandte in gerader Linie" not liable.
+Art.24: "Von den Zuwendungen kann jede Empfängerin und jeder Empfänger
+5000 Franken abziehen." Art.25: "Geschwister: 5,25 %", "Neffen und Nichten:
+8,25 %", "Andere verwandte oder nicht verwandte Begünstigte: 22,00 %".
+Ordinary cantonal recipient assessment; municipal supplementary levy separate.
+Art.3 explicit jurisdiction, Art.24 no prior transfers. Supplied statutory value;
+Art.22 debt/cost and other special valuation stages not recomputed. Art.25
+cohabitation/step/foster conditions and Art.13 occasion-gift/household-goods
+exemptions not inferred; qualifying exemptions may be supplied through existing
+estateTaxExempt. Source dates, original clauses and conditions-/
+def frEstateBase (t : Transfer) : Int := pos (t.statutoryValue - 5000)
+
+def frEstateTax (t : Transfer) : Int :=
+  if t.relation == .spouse || t.relation == .parent || t.relation == .child ||
+      t.relation == .grandchild then 0 else
+    let rate : Int := match t.relation with
+      | .sibling => 525
+      | .nieceNephew => 825
+      | _ => 2200
+    divR .down (frEstateBase t * rate) BP
+
+def statedFrEstate (g : CanonGlobal) : Bool :=
+  statedEstateCanton25 g "FR" && g.transfers.all (fun t =>
+    t.relation != .charity && t.relation != .otherRelative)
+
+def frEstateCharges (g : CanonGlobal) : List Charge :=
+  g.transfers.zipIdx.map fun (t, i) =>
+    charge .estate (if t.kind == .gift then "Schenkungssteuer Freiburg" else "Erbschaftssteuer Freiburg")
+      t.statutoryValue (fun _ => frEstateBase t) (fun _ => frEstateTax t)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
+      (statute := "FR ESchG SGF635.2.1 Arts1,3,5,8,11,24-25; version8685 since2022 readfor2025/2026; ordinary statutory-value assessment, special facts and municipal addition not priced")
+
+/- Basel-Landschaft SGS 334, version97 since1Jan2013, read26Nov2026
+for2025and2026. https://bl.clex.ch/api/de/texts_of_law/334
+rawSHA58e2ead2e2b4f9b5f945385f823e45219e629624ab972a3259b526f3c1f3b063.
+§9(1)(b): "Ehegatten, Eltern und direkte Nachkommen" exempt.
+§12(1)(b): "15% nach Abzug eines Freibetrages von 30'000 Fr." siblings;
+§12(1)(c): "22,5% ... 20'000 Fr." nieces/nephews;
+§12(1)(d): "30% ... 10'000 Fr. für alle übrigen Empfänger".
+Ordinary cantonal recipient assessment. §§1-3 explicit jurisdiction; §12(3)
+no prior transfers. Supplied statutory net value (§§13,15); special property,
+business, cohabitation and step/foster facts not inferred. Charity and
+ambiguous otherRelative excluded. Full conditions-/
+def blEstateBase (t : Transfer) : Int :=
+  let allowance : Int := match t.relation with
+    | .sibling => 30000
+    | .nieceNephew => 20000
+    | _ => 10000
+  pos (t.statutoryValue - allowance)
+
+def blEstateTax (t : Transfer) : Int :=
+  if t.relation == .spouse || t.relation == .parent || t.relation == .child ||
+      t.relation == .grandchild then 0 else
+    let rate : Int := match t.relation with
+      | .sibling => 1500
+      | .nieceNephew => 2250
+      | _ => 3000
+    divR .down (blEstateBase t * rate) BP
+
+def statedBlEstate (g : CanonGlobal) : Bool :=
+  statedEstateCanton25 g "BL" && g.transfers.all (fun t =>
+    t.relation != .charity && t.relation != .otherRelative)
+
+def blEstateCharges (g : CanonGlobal) : List Charge :=
+  g.transfers.zipIdx.map fun (t, i) =>
+    charge .estate (if t.kind == .gift then "Schenkungssteuer Basel-Landschaft" else "Erbschaftssteuer Basel-Landschaft")
+      t.statutoryValue (fun _ => blEstateBase t) (fun _ => blEstateTax t)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
+      (statute := "BL SGS334 §§1-3,8-9,12-15; version97 since2013 readfor2025/2026; ordinary statutory net-value assessment, special facts not priced")
+
 def eschgCharges (g : CanonGlobal) : List Charge :=
   if statedNoEstateCanton25 g then [] else if statedLuInheritance25 g then luInheritanceCharges25 g else
   if statedBeEstate25 g then beEstateCharges25 g else if statedGrEstate25 g then grEstateCharges25 g else
@@ -672,6 +745,8 @@ def eschgCharges (g : CanonGlobal) : List Charge :=
   if statedJuEstate25 g then juEstateCharges25 g else
   if statedTgEstate g then tgEstateCharges g else
   if statedShEstate g then shEstateCharges g else
+  if statedFrEstate g then frEstateCharges g else
+  if statedBlEstate g then blEstateCharges g else
     g.transfers.zipIdx.map fun (t, i) =>
       charge .estate (if t.kind == .inheritance then "Erbschaftssteuer Zürich" else "Schenkungssteuer Zürich") t.statutoryValue
         (fun _ => eschgBase t) (fun _ => eschgTax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
