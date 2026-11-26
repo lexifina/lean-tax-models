@@ -9,9 +9,17 @@ import TaxKernel.Global2
 * The cigarette minimum follows the 2026 weighted average price (art. 103.5-8): 154,52 EUR per 1 000 (2025: 154,46;
   TEDB PT 4143, 1.1.2026 and 1.7.2026, WAP 263,5).
 * ISP + CO2 adicionamento are set by portaria (art. 92): TEDB PT 4142 gives unleaded petrol 656,63 EUR per 1 000 l on
-  1.1.2026 and 625,42 on 1.7.2026; gas oil propellant and heating (non-business) 534,94 then 510,08. The portarias
-  that moved them inside 2026 are not dated here: two windows, 1.1-30.6 and 1.7-31.12 (errata pt 2), an
-  approximation stated in the 2026 notes. An undated annual line pays each window's share of the year.
+  1.1.2026 and 625,42 on 1.7.2026; gas oil propellant 534,94 then 510,08. The portarias
+  for valid dated inputs are now read in PtGlobal.FuelDates. Undated annual lines retain
+  the inherited two snapshot windows,1.1-30.6 and1.7-31.12, as an explicit approximation;
+  these windows do not describe actual statutory change dates.
+* Heating gasoil: Portaria 84/2013 art. 1 "é igual a € 330 por 1000 l", continued in
+  AT Taxas 2026 p.23; CIEC 92-A(1) uses one gasoil CO2 factor including heating gasoil.
+  Annual 2026 CO2 amount: official EC TEDB 4142, 1.1.2026 and 1.7.2026, gasoil
+  propellant and marked-gasoil entries "CO2=173.34". Total 503,34 EUR/1000l.
+  The January TEDB non-business heating entry has inconsistent old components; its
+  road-fuel base is not used for the special Portaria84/2013 heating class.
+  Original URLs, hashes, conflicting source fields and conditions
 * Still wine 0 (TEDB). VAT (CIVA art. 18.º) unchanged, with the 2026 evidence the filter carried before.
 -/
 
@@ -40,23 +48,24 @@ def rules26 : List ExciseRule :=
      statute := isp "1.1.2026" "gas oil used as propellant 534,94 EUR per 1 000 l (ISP 361,60 + CO2 173,34)" },
    { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 51008, perUnitDen := 100000, validFrom := "2026-07-01",
      statute := isp "1.7.2026" "gas oil used as propellant 510,08 EUR per 1 000 l (ISP 336,74 + CO2 173,34)" },
-   { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 53494, perUnitDen := 100000, validTo := "2026-07-01",
-     statute := isp "1.1.2026" "gas oil used as heating fuel (non-business use) 534,94 EUR per 1 000 l" },
-   { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 51008, perUnitDen := 100000, validFrom := "2026-07-01",
-     statute := isp "1.7.2026" "gas oil used as heating fuel (non-business use) 510,08 EUR per 1 000 l" }]
+   { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 50334, perUnitDen := 100000,
+     statute := "Mainland ordinary heating gasoil NC27101945: Portaria84/2013 art1 ISP330 EUR/1000l + CIEC92-A(1)-(3) annual common-gasoil CO2 173.34 (EC TEDB4142 gasoil components,1.1/1.7.2026), total503.34; CIEC91(1) litres at15C; national annual publication not located" }]
 
 /-- The 2025 VAT family (VAT charges with the 2026 CIVA evidence) with the 2026 excise rules. -/
 def families : List Family :=
   (PtGlobal.model0.families.filter (·.name == "5111 Imposto sobre o valor acrescentado")).map fun f =>
     { f with run := fun a g p =>
         (((f.run a g p).filter fun ch => !ch.tax.startsWith "Excise").map fun ch => { ch with statute := ch.statute ++ vatEv26 })
-        ++ exciseRuleCharges rules26 g }
+        ++ (if PtGlobal.FuelDates.active g then
+              exciseRuleCharges (rules26.filter fun r => r.good != .petrol && r.good != .diesel) g
+              ++ PtGlobal.FuelDates.charges g
+            else exciseRuleCharges rules26 g) }
 
 /-- The 2025 consumption notes without the pass note on excises, and the ISP window approximation. -/
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ((PtGlobal.Consumption.unsupported args g).filter fun t => !t.startsWith "excise (")
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil) then
-       ["5121 PT ISP 2026: two windows from the TEDB snapshots (1.1-30.6 and 1.7-31.12.2026); the portarias that moved the ISP inside 2026 are not dated here"] else [])
+  ++ (if !PtGlobal.FuelDates.active g && g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then
+       ["5121 PT ISP 2026: road basket has missing or out-of-event-year dates; inherited snapshot/day-share approximation applies, not the complete dated statutory schedules"] else [])
 
 def h (y : Nat) (sp : List Spend) : CanonGlobal := { id := "h", year := y, household := { id := "h" }, consumption := sp }
 -- 1 000 l of petrol dated in each window; an undated annual 1 000 l pays 181/365 and 184/365
@@ -64,7 +73,7 @@ def h (y : Nat) (sp : List Spend) : CanonGlobal := { id := "h", year := y, house
 #guard (exciseRuleCharges rules26 { h 2026 [{ good := .petrol, amount := 1700, quantity := 1000000 }] with raw := (Lean.Json.parse "{\"date\": \"2026-08-15\"}").toOption.getD Lean.Json.null }).map (·.due) == [625]
 #guard (exciseRuleCharges rules26 (h 2026 [{ good := .petrol, amount := 1700, quantity := 1000000 }])).map (·.due) == [325, 315]
 #guard (exciseRuleCharges rules26 (h 2026 [{ good := .diesel, amount := 1600, quantity := 1000000 }])).map (·.due) == [265, 257]
-#guard (exciseRuleCharges rules26 (h 2026 [{ good := .heatingOil, amount := 1000, quantity := 1000000 }])).map (·.due) == [265, 257]
+#guard (exciseRuleCharges rules26 (h 2026 [{ good := .heatingOil, amount := 1000, quantity := 1000000 }])).map (·.due) == [503]
 -- the 2025 family: 634 and 504 a year
 #guard PtGlobal.Consumption.excise.duty { good := .petrol, amount := 1700, quantity := 1000000 } == 634
 #guard PtGlobal.Consumption.excise.duty { good := .diesel, amount := 1600, quantity := 1000000 } == 504

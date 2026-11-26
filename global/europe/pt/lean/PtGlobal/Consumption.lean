@@ -1,4 +1,5 @@
 import PtGlobal.Pit
+import PtGlobal.FuelDates
 import TaxKernel.Global2
 
 /-!
@@ -16,7 +17,14 @@ Source: European Commission, Taxes in Europe Database (TEDB), PT excise records 
 * TEDB PT ethyl alcohol (1.7.2025): 1602.51 EUR per hl of pure alcohol
 * TEDB PT energy products (1.7.2025): unleaded petrol 634.36 EUR per 1 000 l
 * TEDB PT energy products (1.7.2025): gas oil used as propellant 504 EUR per 1 000 l
-* TEDB PT energy products (1.7.2025): gas oil used as heating fuel (non-business use) 504 EUR per 1 000 l
+* Heating gasoil, mainland ordinary taxable NC 2710 19 45: Portaria 84/2013 art. 1,
+  "é igual a € 330 por 1000 l"; art. 3 effective 28.2.2013, continued in AT Taxas 2026 p.23.
+  2025 CO2: Portaria 355-A/2024 arts. 2-4 "67,395 euros/tonelada de CO2" from 1.1.2025;
+  CIEC 92-A(1) "Gasóleo (abrange ... gasóleo de aquecimento)" factor 2,474862;
+  AT Taxas 2026 p.24 explicitly publishes the 2025 gasoil addition 166,79 EUR/1000l.
+  Total 496,79 EUR/1000l. Original URLs, version dates, hashes and conditions:
+  Quantity means litres at 15°C (CIEC 91(1));
+  exemptions, other fuel classes, and autonomous regional rates are outside this ordinary mainland rule.
 -/
 
 namespace PtGlobal.Consumption
@@ -64,7 +72,7 @@ def excise : Excise :=
       { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 160251, perUnitDen := 10000, onPureAlcohol := true, statute := "TEDB PT ethyl alcohol (1.7.2025): 1602.51 EUR per hl of pure alcohol" },
       { good := .petrol, name := "Excise duty on unleaded petrol", perUnitNum := 15859, perUnitDen := 25000, statute := "TEDB PT energy products (1.7.2025): unleaded petrol 634.36 EUR per 1 000 l" },
       { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 63, perUnitDen := 125, statute := "TEDB PT energy products (1.7.2025): gas oil used as propellant 504 EUR per 1 000 l" },
-      { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 63, perUnitDen := 125, statute := "TEDB PT energy products (1.7.2025): gas oil used as heating fuel (non-business use) 504 EUR per 1 000 l" }] }
+      { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 49679, perUnitDen := 100000, statute := "Mainland ordinary heating gasoil NC27101945: Portaria84/2013 art1 ISP330 EUR/1000l + CIEC92-A and Portaria355-A/2024 arts2-4 CO2 166.79 (AT published 2025 amount), total496.79; CIEC91(1) litres at15C" }] }
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -72,7 +80,10 @@ def families : List Family :=
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ businessCharges g
-       ++ excise.charges g.consumption }]
+       ++ (if FuelDates.active g then
+             excise.charges (g.consumption.filter fun s => s.good != .petrol && s.good != .diesel)
+             ++ FuelDates.charges g
+           else excise.charges g.consumption) }]
 
 def absent : List Absent :=
   []
@@ -85,7 +96,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ["5111 incomplete: valid domestic 2025/2026 exemption needs prior turnover<=15000, current<=18750, consistent effective status and ordinary supplies; crossings, new businesses, adjustments and missing required date unpriced"] else []) ++
   (if g.entity == .company && !smallActive g then ["small-business exemption (art. 53.º) not read: no threshold applied"] else [])
   ++ (if !g.consumption.isEmpty then ["continental rates (Açores and Madeira lower) ; lists I and II by category"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Código dos Impostos Especiais de Consumo (DL 73/2010)) not modelled"] else [])
+  ++ (if g.consumption.any (fun s => ((s.good == .petrol || s.good == .diesel) && !FuelDates.active g) || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Código dos Impostos Especiais de Consumo (DL 73/2010)) not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer) then ["5121 PT beer duty (CIEC art. 78, banded by degree Plato) not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 PT: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
 
@@ -97,6 +108,6 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard excise.duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 641
 #guard excise.duty { good := .petrol, amount := 1700, quantity := 1000000 } == 634
 #guard excise.duty { good := .diesel, amount := 1600, quantity := 1000000 } == 504
-#guard excise.duty { good := .heatingOil, amount := 1000, quantity := 1000000 } == 504
+#guard excise.duty { good := .heatingOil, amount := 1000, quantity := 1000000 } == 496
 
 end PtGlobal.Consumption
