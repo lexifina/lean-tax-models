@@ -71,11 +71,25 @@ def p10skSw2 : StateWht :=
   { name := p9wht2.name, rules := [
      { rule := { kind := .services, toCompany := none, minStakeBp := 0, rateBp := 3500, statute := "zákon 595/2003 Z. z. § 43 ods. 1 písm. c): 35 % of income paid to a taxpayer of a non-cooperative state (§ 2 písm. x))" }, tests := [.nonCooperative true], ifUnknown := .general },    { rule := { kind := .dividend, toCompany := some true, minStakeBp := 0, rateBp := 3500, statute := "zákon 595/2003 Z. z. § 12 ods. 7 písm. c) (a profit share paid to a non-cooperative state is subject), § 43 ods. 1 písm. c): 35 %" }, tests := [.nonCooperative true], ifUnknown := .general }] ++ p9wht2.rules.map StateRule.plain, round := p9wht2.round }
 
+/-- ZDP595/2003 §30(1)(b): "50 % základu dane" for a taxpayer outside §30(1)(a).
+§2(w) limits microtaxpayer revenue to "neprevyšujú sumu 60 000 eur" on both2025/2026.
+This caps the existing eligible lossesForward balance only where revenue rules out that class.
+Microtaxpayer entitlement, loss vintages/expiry and liquidation termination are separate facts. -/
+def ordinaryLossRegime (g : CanonGlobal) (r : CorpRegime) : CorpRegime :=
+  if g.year != 2025 && g.year != 2026 then r else
+  if g.company.turnover <= 60000 then r else
+  { r with lossFull := 0, lossExcessBp := 5000 }
+
+def lossStatute (g : CanonGlobal) : String :=
+  if (g.year == 2025 || g.year == 2026) && decide (g.company.turnover > 60000) && decide (g.company.lossesForward > 0) then
+    citStatute ++ "; ZDP595/2003 §30(1)(b), §2(w): 50% cap on eligible carried losses; taxable revenue above60000EUR excludes microtaxpayer class"
+  else citStatute
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Daň z príjmov právnickej osoby", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then [(if g.company.turnover > 5000000 then citLarge else cit).citCharge g.company citStatute] else []) },
+       (if g.entity == .company then [(ordinaryLossRegime g (if g.company.turnover > 5000000 then citLarge else cit)).citCharge g.company (lossStatute g)] else []) },
    { name := "1200 Daň vyberaná zrážkou (úroky, licenčné poplatky) (8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p10skSw.charges g else []) },
@@ -91,6 +105,7 @@ def notes : List String := ["SK 1200: Slov-Lex znenie od 1. 1. 2025", "SK 1200 w
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
+  ++ (if g.entity == .company && g.company.lossesForward > 0 then ["1200: lossesForward supplies the eligible carried balance. Loss vintage and five-period expiry, microtaxpayer eligibility, transformations and liquidation termination require further facts; the ordinary50% cap is applied above60000EUR taxable revenue."] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .interest || p.kind == .royalty) then ["1200 withholding: the EU exemption (§ 13 ods. 1 písm. e)) not applied"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taken as provided in Slovakia (§ 16 ods. 1 písm. c))"] else [])

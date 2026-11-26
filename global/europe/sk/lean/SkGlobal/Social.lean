@@ -36,22 +36,33 @@ def contribs : List (Contribution × Oecd × String) :=
    (c7, .sscEmployer, "zákon 461/2003 Z. z. § 137 písm. a): 4,75 %"),
    (c8, .sscEmployer, "zákon 580/2004 Z. z. § 38ezg ods. 4 písm. c), § 12 ods. 1 písm. d): 11 % (2025)")]
 
-/-- On the household's wages: each adult, each contribution (borne by the employer). -/
+/-- Annual employer estimate in cents, retaining each contribution's cent rounding.
+The annual assessment profile is unchanged; actual monthly social-insurance bases are not supplied. -/
+def employerAnnualCents (wages : Int) : Int :=
+  sumInts (contribs.map fun (c, _, _) => c.amount (100 * max 0 wages))
+
+/-- One whole-EUR summary of the annual estimate; whole-EUR formatting is not a statutory payment rule. -/
+def employerAnnualUnits (wages : Int) : Int :=
+  divR .halfUp (employerAnnualCents wages) 100
+
+def employerAnnualStatute : String :=
+  "zákon 461/2003 Z. z. §§ 129-139; zákon 580/2004 Z. z. §§ 16, 19: individual amounts rounded down to cents; annual estimate reported in whole EUR"
+
+/-- Employer contributions on each adult's annual wage, aggregated before whole-EUR reporting. -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    contribs.map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st)
+  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).map fun (a, i) =>
+    charge .sscEmployer "Poistné zamestnávateľa (ročný súčet)" a.wages id employerAnnualUnits
+      (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := employerAnnualStatute)
 
-/-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
+/-- Company's existing equal annual payroll allocation, retaining cents until the company total. -/
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
-  contribs.map fun (c, o, st) =>
-    charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
-      (statute := st)
+  [charge .sscEmployer "Poistné zamestnávateľa (ročný súčet)" g.company.payroll id
+    (fun _ => divR .halfUp (n * employerAnnualCents avg) 100)
+    (event := "payroll") (level := .social) (statute := employerAnnualStatute)]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
