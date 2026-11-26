@@ -49,6 +49,42 @@ def classJUnsupported (c : Canon) : List String :=
   if c.adults.zipIdx.any (fun (_, i) => prsiClassJEmployment c i) then
     ["Class J statutory basis not represented (S.I.312/1996 art.88(1)): pension/age, subsidiary employment (art.89 and Schedule C), employment of inconsiderable extent (arts.90,91,95), or prescribed course (SWCA71(10)). Results are conditional on the declared qualification. Annual pay does not establish weekly aggregate earnings, concurrent employment or systematic short-time conditions."] else []
 
+/-- TCA466A facts apply to the two researched rule years. The status asserts
+care, a qualifying dependent other than the partner, residence/proximity,
+sole claim and joint assessment. Neither wages nor child count proves these.
+The one-year s.466A(7) history is an actual previous credit, not an inferred award. -/
+def homeCarerStatus (c : Canon) : String :=
+  if c.year != 2025 && c.year != 2026 then "" else
+  let s := (c.str? "ieHomeCarerStatus").getD ""
+  if s == "qualified" || s == "notQualified" then s else ""
+
+def homeCarerSpouse (c : Canon) : Option Nat :=
+  if homeCarerStatus c != "qualified" then none else
+  match c.int? "ieHomeCarerSpouse" with
+  | some 0 => some 0
+  | some 1 => some 1
+  | _ => none
+
+def homeCarerPreviousCredit (c : Canon) : Int :=
+  if homeCarerStatus c != "qualified" || (homeCarerSpouse c).isNone then 0
+  else if (c.str? "ieHomeCarerPreviousCreditMethod").getD "" != "ordinary" then 0
+  else pos ((c.int? "ieHomeCarerPreviousCreditCents").getD 0)
+
+def homeCarerUnsupported (c : Canon) (r : HHResult) : List String :=
+  if c.year != 2025 && c.year != 2026 then [] else
+  let status := homeCarerStatus c
+  if status == "notQualified" then []
+  else if status == "qualified" then
+    (if (homeCarerSpouse c).isNone || c.adults.length != 2 || !c.married then
+      ["Home-carer credit (TCA466A): declared qualification needs a designated carer0/1 and a jointly assessed couple; no credit is granted on incomplete facts."] else
+      ["Home-carer credit (TCA466A): current care, qualifying dependent other than the partner, residence/proximity, sole claim and joint assessment are declared facts, not independently established. The named carer's represented taxable income and interest determine the taper; Carer's Benefit/Allowance and other exempt income must not be entered as taxable earnings. PreviousCreditCents is the actual immediately preceding credit; only declared ordinary previous method permits one-year retention. Other missing income and care facts are not reconstructed."])
+    ++ (if (c.int? "ieHomeCarerPreviousCreditCents").getD 0 > 0 &&
+          (c.str? "ieHomeCarerPreviousCreditMethod").getD "" == "" then
+      ["Home-carer previous-credit method is unknown: s.466A(7) retention is not granted without ordinary previous-year history; current-year ordinary credit remains available."] else [])
+  else if r.itParts.any (fun t => t.homeCarer > 0) then
+    ["Home-carer statutory qualification is not represented (TCA466A(1)-(5)): this conditional estimate assumes a qualifying child and the lower-income partner as carer. Actual care, residence/proximity and sole claim are not established by wages or child count. Supply ieHomeCarerStatus and ieHomeCarerSpouse; ordinary tax remains computed."]
+  else []
+
 def mkHH (c : Canon) : HH :=
   let n := c.adults.length
   -- extra field "ieShare1": percent of interest, dividends, rent and gains held by adult 1 (default: equal halves)
@@ -74,7 +110,9 @@ def mkHH (c : Canon) : HH :=
       let c1 := min pc (limit p1)
       [{ p1 with contrib := c1 }, { p2 with contrib := pc - c1 }]
     | l => l
-  { persons, married := c.married && n == 2, kids := c.childrenUnder 18 }
+  { persons, married := c.married && n == 2, kids := c.childrenUnder 18,
+    homeCarerStatus := homeCarerStatus c, homeCarerSpouse := homeCarerSpouse c,
+    homeCarerPreviousCredit := homeCarerPreviousCredit c, homeCarerRuleYear := c.year }
 
 def itJson (r : ITResult) : Json := Json.mkObj [
   ("option", Json.str r.option), ("taxableIncome", toJson (euros r.taxable)), ("standardRateBand", toJson (euros r.band)),
@@ -133,7 +171,7 @@ def outOf (args : List String) (c : Canon) : Out :=
       Out.d "jointAssessmentTaxCents" r.jointTax, Out.d "singleAssessmentTaxCents" r.singleTax,
       ("returns", Json.arr (r.itParts.map itJson).toArray)] ++
       (if r.oneParentPayment > 0 then [Out.d "oneParentFamilyPaymentCents" r.oneParentPayment] else []))
-    (unsupported := uns ++ classJUnsupported c ++ (if r.oneParentPayment > 0 then
+    (unsupported := uns ++ classJUnsupported c ++ homeCarerUnsupported c r ++ (if r.oneParentPayment > 0 then
       ["One-Parent Family Payment is the declared actual annual taxable payment, included in benefits and income tax, excluded from USC/PRSI. Award eligibility and rate are not computed. WFP retains its annual-income convention; claim-date and fixed-award changes require further inputs."] else []))
 
 def country : Country :=

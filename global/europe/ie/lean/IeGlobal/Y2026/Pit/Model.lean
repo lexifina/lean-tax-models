@@ -113,7 +113,9 @@ def bandIncrease (inc1 inc2 : Int) : Int := min bandIncreaseCap (pos (min inc1 i
 /-- s. 466A(6): the home carer credit reduced by half the carer spouse's income above €7,200. -/
 def homeCarerCr : Credit := { full := homeCarerCredit, start := homeCarerIncomeLimit, num := 1, den := 2 }
 
-def jointIT (p1 p2 : Person) (kids : Nat) (y : YP := yp2025) : ITResult :=
+def jointIT (p1 p2 : Person) (kids : Nat) (y : YP := yp2025)
+    (homeCarerStatus : String := "") (homeCarerSpouse : Option Nat := none)
+    (homeCarerPreviousCredit : Int := 0) (homeCarerRuleYear : Nat := 0) : ITResult :=
   let i1 := p1.totalIncome
   let i2 := p2.totalIncome
   let ti := i1 + i2
@@ -123,9 +125,24 @@ def jointIT (p1 p2 : Person) (kids : Nat) (y : YP := yp2025) : ITResult :=
   let bandA := y.bandMarried + min y.bandIncreaseCap (pos (min i1 i2))
   let gA := grossTax bandA ti
   let tA := applyCredits gA [base] []
-  -- option B: the home carer credit (s. 466A), carer = the spouse with the lower income; dependent = a child
-  let carerInc := min (i1 + p1.interest) (i2 + p2.interest)
-  let hc := if kids > 0 then ({ homeCarerCr with full := y.homeCarerCredit } : Credit).value 0 carerInc else 0
+  -- TCA466A(1)-(6): declared current qualification and the named carer's income.
+  -- Unknown facts retain the legacy calculation as a conditional estimate.
+  let currentCredit (income : Int) :=
+    ({ homeCarerCr with full := y.homeCarerCredit } : Credit).value 0 income
+  -- TCA466A(7): "shall not exceed" the immediately preceding credit, with no
+  -- consecutive retention. The reader accepts only declared ordinary history.
+  -- FA(No.2)2023s9(e): "€1,800" for2024; FA2024s3(f): "€1,950" from2025.
+  -- The plain household interface can use a fallback YP; the care year is explicit.
+  let careYear := if homeCarerRuleYear == 0 then y.year else homeCarerRuleYear
+  let previousCap := if careYear == 2025 then eur 1800 else if careYear == 2026 then eur 1950 else 0
+  let retained := min previousCap (pos homeCarerPreviousCredit)
+  let hc := if homeCarerStatus == "notQualified" then 0
+    else if homeCarerStatus == "qualified" then
+      match homeCarerSpouse with
+      | some 0 => max (currentCredit (i1 + p1.interest)) retained
+      | some 1 => max (currentCredit (i2 + p2.interest)) retained
+      | _ => 0
+    else if kids > 0 then currentCredit (min (i1 + p1.interest) (i2 + p2.interest)) else 0
   let gB := grossTax y.bandMarried ti
   let tB := applyCredits gB [base + hc] []
   let useB := hc > 0 && tB < tA
@@ -234,6 +251,10 @@ structure HH where
   persons : List Person
   married : Bool
   kids : Nat            -- qualified children (under 18)
+  homeCarerStatus : String := ""
+  homeCarerSpouse : Option Nat := none
+  homeCarerPreviousCredit : Int := 0
+  homeCarerRuleYear : Nat := 0
   deriving Repr, Inhabited
 
 inductive Election where
@@ -272,7 +293,7 @@ def hhCalc (h : HH) (el : Election := .best) (rd : Reading := {}) (y : YP := yp2
       (r.tax, [r], r.option, r.tax, r.tax)
     | [p1, p2] =>
       if h.married then
-        let j := jointIT p1 p2 h.kids y
+        let j := jointIT p1 p2 h.kids y h.homeCarerStatus h.homeCarerSpouse h.homeCarerPreviousCredit h.homeCarerRuleYear
         let s1 := singleIT p1 false 0 y
         let s2 := singleIT p2 false 0 y
         let st := s1.tax + s2.tax
