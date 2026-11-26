@@ -223,10 +223,17 @@ art1(2) "come into force on the1st January,2025". Official held PDF SHA256
  ee030ce263218f583eb074638d63d744a5933c6d9682344bea2ecc49089fb127.
 https://legislation.mt/eli/ln/2024/342/eng/pdf
 Existing standard insurable/full-year wage profile and eligibility approximations retained.
-Under18 and ClassTwo2025 amounts are carried unread;2026 annualamounts unread (official publishers403).
-The2025 adult override is selected only in class1WeeklyY; ssFor remains the baseline for other rules. -/
-def ss2025AdultClass1 : SSParams :=
-  { ss2024 with lowWage := 22178, catB := 2218, maxOld := 4519, maxNew := 5443 }
+EC TEDB Malta taxId 428, situation 1 January 2025, General Comments, employee table:
+“A Persons under 18 years of age ... 0.10 221.78 6.62”; B “22.18”; D “45.19” / “54.43”. -/
+def ss2025Class1 : SSParams :=
+  { ss2024 with lowWage := 22178, catA := 662, catB := 2218, maxOld := 4519, maxNew := 5443 }
+
+/-- SSA art. 7(2)(a), Tenth Schedule Part I; EC TEDB taxId 428, situation 1 January 2026,
+“SSC 'Employed' (Class1) Rates in 2026”: A “0.10 229.44 6.62”, B “0.10 229.44 22.94”,
+C “10%”, D “49.04” (born before 1 January 1962) / “55.93” (born on or after that date).
+These records supply only Class One parameters; the Class Two calculation does not use them. -/
+def ss2026Class1 : SSParams :=
+  { ss2024 with lowWage := 22944, catA := 662, catB := 2294, maxOld := 4904, maxNew := 5593 }
 
 def ssFor (y : Nat) : SSParams := if y ≤ 2022 then ss2022 else if y = 2023 then ss2023 else ss2024
 

@@ -11,8 +11,8 @@ import MtTax.Params
   spouse having the higher income" (art. 50(1) proviso). Input field `mtSeparate` (default false).
 * Unmarried adult: single table; with a child ≤ 18 the parent table; a lone parent who meets art. 56(1)(b)
   proviso (a)/(b) (sole custody, sole children's-allowance beneficiary, no maintenance from and not living with the
-  other parent) gets the married table. Default: a one-adult household with a child meets them (field
-  `mtLoneParentConditions`, default true). Two unmarried adults: each alone; parent table each if children.
+  other parent) qualifies for the special computation. For income 2025 and 2026 the ordinary parent table
+  applies unless `mtLoneParentConditions` is true. Two unmarried adults: parent table each if children.
 * Investment income: interest 15 % final (art. 33) unless `mtInterestDeclared`; dividends from listed Maltese
   shares carry 35 % company tax (art. 56(6), 59) and are not declared by default (no further tax); with
   `mtDividendsDeclared` the gross (net / 0.65) is charged and the 35 % credit set off and refunded (art. 31,
@@ -136,7 +136,7 @@ def class2Weekly (age : Nat) (se c1w : Int) : Int :=
 /-- Year-aware Class One (income year `y`): the Tenth Schedule of that year (`ssFor`); born on 31 December 1961 or
 before = aged `y - 1961` or more at the end of the year. -/
 def class1WeeklyY (y : Nat) (age : Nat) (wages : Int) : Int :=
-  let p := if y = 2025 && age ≥ 18 then ss2025AdultClass1 else ssFor y
+  let p := if y = 2025 then ss2025Class1 else if y = 2026 then ss2026Class1 else ssFor y
   if wages ≤ 0 ∨ age ≥ 65 ∨ age < 16 then 0
   else
     let w := weeklyCents wages
@@ -272,7 +272,7 @@ def qualifyingChildren (c : Canon) : Nat := (c.children.filter (·.age ≤ 18)).
 
 structure Options where
   separate : Bool := false
-  loneParent : Bool := true
+  loneParent : Bool := false
   interestDeclared : Bool := false
   dividendsDeclared : Bool := false
   rentFinal : Bool := false
@@ -283,7 +283,7 @@ structure Options where
 
 def options (c : Canon) : Options :=
   { separate := (c.bool? "mtSeparate").getD false
-    loneParent := (c.bool? "mtLoneParentConditions").getD true
+    loneParent := (c.bool? "mtLoneParentConditions").getD (!(c.year == 2025 || c.year == 2026))
     interestDeclared := (c.bool? "mtInterestDeclared").getD false
     dividendsDeclared := (c.bool? "mtDividendsDeclared").getD false
     rentFinal := (c.bool? "mtRentFinal").getD false
@@ -347,8 +347,15 @@ structure Result where
   divTaxable : Int := 0
   deriving Repr
 
+def pensionInBase (year : Nat) (a : Adult) : Int :=
+  if a.age < 61 ∨ a.pension ≤ 0 then a.pension
+  else if year = 2025 then max (a.pension / 5) (a.pension - 13309)
+  else if year = 2026 then max 0 (a.pension - 37104)
+  else a.pension
+
 /-- One adult's earnings that enter the progressive tables, after removing qualifying part-time income. -/
-def earn (a : Adult) (ptq : Int) : Int := a.wages - ptq + a.selfEmployment + a.pension
+def earn (year : Nat) (a : Adult) (ptq : Int) : Int :=
+  a.wages - ptq + a.selfEmployment + pensionInBase year a
 
 def compute (c : Canon) (o : Options) : Result :=
   let oth := other c o
@@ -359,8 +366,8 @@ def compute (c : Canon) (o : Options) : Result :=
     let bq : Bool := decide (b.wages - clamp 0 b.wages o.partTime2 > 0) || decide (b.pension > 0)
     let (q1, t1) := partTime o.partTime1 a.wages a.pension (c.married && bq)
     let (q2, t2) := partTime o.partTime2 b.wages b.pension (c.married && aq)
-    let e1 := earn a q1
-    let e2 := earn b q2
+    let e1 := earn c.year a q1
+    let e2 := earn c.year b q2
     let pc1 := prsCredit (half1 c.pensionContributions) * 100
     let pc2 := prsCredit (half2 c.pensionContributions) * 100
     let ptc := t1 + t2
@@ -391,7 +398,7 @@ def compute (c : Canon) (o : Options) : Result :=
   | a :: _ =>
     let (q1, t1) := partTime o.partTime1 a.wages a.pension false
     let tb : Table := if kids > 0 then (if o.loneParent then .married else .parent) else .single
-    let ciX := earn a q1 + oth.declared
+    let ciX := earn c.year a q1 + oth.declared
     let dt := divTaxable o.unlisted tb ciX oth.divGross
     let ci := ciX + dt
     let tx := taxCentsYK c.year false kids tb ci
@@ -450,9 +457,10 @@ def outWith (args : List String) (c : Canon) : Out :=
                 Out.dBool "separateComputation" (isMarriedCouple && o.separate)] ++ couple)
     (unsupported := (if c.year < 2022 then ["years before 2022 are computed with the 2022 (YA 2023) parameters: not modelled"] else []) ++
       (if c.year < 2025 then ["income " ++ toString c.year ++ " = YA " ++ toString (c.year + 1) ++ ": art. 56(1) tables in force before Act IX of 2025; Tenth and Fourteenth Schedules of the year (L.N. 232 of 2023 for 2022, L.N. 257 of 2023 for 2023, L.N. 10 of 2025 for 2024); dividend thresholds, PRS and part-time rules as in the 2024-06-30 text"]
-       else (if c.year ≥ 2026 then ["income 2026 = YA 2027: art. 56(1) tables of Act III of 2026 (nationality conditions of the tables with children taken as met); Class One/Class Two2026 annual contribution amounts unread: prior2024 fallback retained; no2025 adult override in2026; Children's Allowance and dividend thresholds retained (2026 schedules not transcribed)"] else []) ++ ["basis year2025 = YA2026; adult Class One uses official2025 JRC table2.20 and LN342/2024; under18, ClassTwo and Children's Allowance retain2024 amounts unread for2025"]) ++ [
+       else (if c.year ≥ 2026 then ["income 2026 = YA 2027: art. 56(1) of Act III of 2026 (nationality conditions of the tables with children taken as met); dividend thresholds retained"] else []) ++ ["Class One assumes ordinary insurable work for the full year; no special student rate or part-time election. Class Two and Children's Allowance use earlier schedules."]) ++ [
       "Children's Allowance supplement, in-work benefit, COLA additional benefit not modelled",
-      "deductions (school/childcare fees, rent expenses), donations, pension exemptions not modelled",
+      (if c.year == 2025 || c.year == 2026 then "Ordinary pensions: S.L. 123.204 rules 2 and 3 apply per recipient. Pensioner rebates, school and childcare fees, rent expenses and donations are not modelled."
+       else "deductions (school/childcare fees, rent expenses), donations, pension exemptions not modelled"),
       "capital gains on listed shares not chargeable (art. 5(6)(b))",
       "company tax on dividends (35 %) is not in incomeTax; declared dividends show the refundable credit"])
 
