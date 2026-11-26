@@ -454,7 +454,8 @@
           9500
         ]
       ],
-      "statute": "LIS art. 21.1 (at least 5 % held at least one year); art. 21.10 (5 % of the dividend taxed as management expenses)"
+      "statute": "LIS art. 21.1 (at least 5 % held at least one year); art. 21.10 (5 % of the dividend taxed as management expenses); art. 21.1, penúltimo párrafo (BOE consolidado, l. 1172): \"No se aplicará la exención prevista en este apartado, respecto del importe de aquellos dividendos o participaciones en beneficios cuya distribución genere un gasto fiscalmente deducible en la entidad pagadora\" (`dividendsDeductibleAtSource`)",
+      "antiHybrid": true
     },
     "gain": {
       "tiers": [
@@ -537,7 +538,8 @@
           9500
         ]
       ],
-      "statute": "LIS art. 21.1 (a) (at least 5 % held at least one year), art. 21.1.b) (entity subject to comparable tax), art. 21.10 (5 % management expenses)"
+      "statute": "LIS art. 21.1 (a) (at least 5 % held at least one year), art. 21.1.b) (entity subject to comparable tax), art. 21.10 (5 % management expenses); art. 21.1, penúltimo párrafo (BOE consolidado, l. 1172): \"No se aplicará la exención prevista en este apartado, respecto del importe de aquellos dividendos o participaciones en beneficios cuya distribución genere un gasto fiscalmente deducible en la entidad pagadora\" (`dividendsDeductibleAtSource`)",
+      "antiHybrid": true
     }
   },
   "PT": {
