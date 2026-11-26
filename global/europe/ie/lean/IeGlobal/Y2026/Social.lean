@@ -58,6 +58,7 @@ def families : List Family :=
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  IeGlobal.Social.classJUnsupported g ++
   (if g.household.adults.any (fun a => 0 < a.wages) then ["2026 pay taken as 52 equal weekly payments, 39 before 1 October"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees"] else [])
   ++ ["2026 National Training Fund levy is available with explicit ieNtfLiableEmployment=true; ieNtfPrsiExemption supplies the statutory exemption. Eligibility is not inferred from the PRSI headline, age or pay. Household wage aggregation assumes all included employment has the declared status; company workers share it. Weekly rounding and special employer income-tax agreements under s.4(14) are not represented."]

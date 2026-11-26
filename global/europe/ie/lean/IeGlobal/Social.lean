@@ -120,7 +120,14 @@ def absent : List Absent :=
 def notes : List String := ["IE 2200/3000: 2025: SW(MP)A 2024 cols. (4)-(5); Social Welfare Act 2024 threshold"]
 
 set_option linter.unusedVariables false in
-def unsupported (args : List String) (g : CanonGlobal) : List String :=
+/-- Company workers have independent declared status; owner status is not their basis. -/
+def classJUnsupported (g : CanonGlobal) : List String :=
+  if g.entity == .company then
+    if companyClassJ g then
+      ["Class J statutory basis not represented (S.I.312/1996 art.88(1)): pension/age, subsidiary employment (art.89 and Schedule C), employment of inconsiderable extent (arts.90,91,95), or prescribed course (SWCA71(10)). Results are conditional on the declared qualification. Annual pay does not establish weekly aggregate earnings, concurrent employment or systematic short-time conditions. Company worker basis is independent of the owner."] else []
+  else IeTax.classJUnsupported g.household
+
+def unsupportedBase (args : List String) (g : CanonGlobal) : List String :=
   if g.year != 2025 then
     (if g.household.adults.any (fun a => 0 < a.wages) then ["National Training Fund levy (1 %, collected with employer PRSI; NTF Act 2000 s. 2 not read) and the 2025 weekly pay pattern (evenly paid, 39 weeks at the January-September rate) taken by convention"] else [])
     ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees"] else [])
@@ -129,6 +136,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees"] else [])
     ++ ["2025 National Training Fund levy is available with explicit ieNtfLiableEmployment=true; ieNtfPrsiExemption supplies the statutory exemption. Eligibility is not inferred from the PRSI headline, age or pay. Household wage aggregation assumes all included employment has the declared status; company workers share it. Weekly rounding and special employer income-tax agreements under s.4(14) are not represented."]
 
+
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  classJUnsupported g ++ unsupportedBase args g
 
 #guard prsiEmployer 20000 == 1585
 #guard prsiEmployer 27404 == 2171

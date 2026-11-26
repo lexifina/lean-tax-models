@@ -43,6 +43,12 @@ def oneParentFamilyPayment (c : Canon) (i : Nat) : Int :=
   let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
   pos (((adults[i]?.getD Json.null).getObjValD "ieOneParentFamilyPayment").getInt?.toOption.getD 0)
 
+/-- The Class J flag declares eligibility but does not identify the statutory basis.
+No eligibility is inferred from annual pay, including below the weekly-pay boundary. -/
+def classJUnsupported (c : Canon) : List String :=
+  if c.adults.zipIdx.any (fun (_, i) => prsiClassJEmployment c i) then
+    ["Class J statutory basis not represented (S.I.312/1996 art.88(1)): pension/age, subsidiary employment (art.89 and Schedule C), employment of inconsiderable extent (arts.90,91,95), or prescribed course (SWCA71(10)). Results are conditional on the declared qualification. Annual pay does not establish weekly aggregate earnings, concurrent employment or systematic short-time conditions."] else []
+
 def mkHH (c : Canon) : HH :=
   let n := c.adults.length
   -- extra field "ieShare1": percent of interest, dividends, rent and gains held by adult 1 (default: equal halves)
@@ -127,7 +133,7 @@ def outOf (args : List String) (c : Canon) : Out :=
       Out.d "jointAssessmentTaxCents" r.jointTax, Out.d "singleAssessmentTaxCents" r.singleTax,
       ("returns", Json.arr (r.itParts.map itJson).toArray)] ++
       (if r.oneParentPayment > 0 then [Out.d "oneParentFamilyPaymentCents" r.oneParentPayment] else []))
-    (unsupported := uns ++ (if r.oneParentPayment > 0 then
+    (unsupported := uns ++ classJUnsupported c ++ (if r.oneParentPayment > 0 then
       ["One-Parent Family Payment is the declared actual annual taxable payment, included in benefits and income tax, excluded from USC/PRSI. Award eligibility and rate are not computed. WFP retains its annual-income convention; claim-date and fixed-award changes require further inputs."] else []))
 
 def country : Country :=
