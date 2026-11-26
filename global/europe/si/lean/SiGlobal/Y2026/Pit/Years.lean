@@ -83,13 +83,13 @@ def yp2022 : YP :=
 general allowance "5.551,93 + (20.832,39 - 1,17259 x skupni dohodek)" up to 17.766,18, else 5.551,93; children
 "2.995,83 ... 3.256,77 ... 5.432,02 ... 7.607,27 ... 9.782,51", further "2.175,25"; other dependant "2.995,83"; 70+
 "1.665,58"; employee up to 29 "1.443,50". Employee 22,10 % + LTC 1 % all year (ZDOsk-1), pensioners' LTC 1 % all year
-OZP 12 x 37,17 and the s.p. rate kept from 2025 (2026 not read, incomplete). -/
+OZP 2 x 37,17 + 10 x 39,36 = 467,94 EUR (ZZVZZ 48. člen (4), Ur. l. RS 12/2025 "37,17" 1.3.2025–28.2.2026 & Ur. l. RS 16/2026 z dne 27.2.2026 "39,36" od 1.3.2026; FURS Obvezni zdravstveni prispevek - OZP, SHA256 48c488fa7148...); s.p. rate kept from 2025 (2026 not read, incomplete). -/
 def yp2026 : YP :=
   { sched := Schedule.ofList [(0, 1600), (972143, 2600), (2859244, 3300), (5718488, 3900), (8234623, 5000)],
     edges := [0, 972143, 2859244, 5718488, 8234623],
     generalTaper := { full := 555193 + 2083239, start := 0, num := 117259, den := 100000, floor := 555193 },
     child5 := [299583, 325677, 543202, 760727, 978251], childStep := 217525, otherDep := 299583,
-    age70 := 166558, young := 144350, eeRate := 2310, ozp := 12 * 3717, pensionLtc := 100, seRate := yp2025.seRate }
+    age70 := 166558, young := 144350, eeRate := 2310, ozp := 2 * 3717 + 10 * 3936, pensionLtc := 100, seRate := yp2025.seRate }
 
 /-- The years implemented; any other year is computed as 2025. -/
 def yp (y : Nat) : YP :=

@@ -141,7 +141,10 @@ country report states this treatment for that policy (§2.2.4 "introduced on 1 J
 def ypJune2025 : YP := { yp 2025 with ozp := 12 * 3717 }
 def ypP (p : Person) : YP :=
   if p.june30 && p.year = 2025 then ypJune2025
-  else if p.startOfYear && p.year = 2025 then ypStart2025 else yp p.year
+  else if p.startOfYear && p.year = 2025 then ypStart2025
+  else if p.june30 && p.year = 2026 then { yp 2026 with ozp := 12 * 3936 }
+  else if p.startOfYear && p.year = 2026 then { yp 2026 with ozp := 12 * 3717 }
+  else yp p.year
 
 def wageSSC (p : Person) : Int := { employeeSSC with sched := Schedule.flat (ypP p).eeRate }.amount p.wages
 def pensionLTC (p : Person) : Int := pct p.pension (ypP p).pensionLtc
@@ -382,7 +385,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       "loss of an actual-expense s.p. (contributions above the activity income) carried forward (ZDoh-2 čl. 60): not modelled, the year only"] else []) ++
       (if c.year < 2025 then ["tax year " ++ toString c.year ++ ": schedule, general/child/dependant/age/young allowances, employee rate, OZP, s.p. rate and child benefit are year-specific; flat-rate expenses (čl. 59) and the rent rate (čl. 135.č) follow the dated ZDoh-2 versions; pension credit, capital and flat-rate s.p. rates are unchanged from 2025 in those versions; s.p. minimum/maximum bases (60 % / 350 % of the SURS average wage) and the side-occupation lump sums use 2025 values (not cited per year)"] else []) ++
       -- Y2026: what the 2026 year does not read
-      (if c.year == 2026 then ["tax year 2026: child-benefit 2026 tables from GOV.SI apply March-December and2025 tables January-February under the stationary annual illustration; incomplete for application/renewal dates and the July2026 lone-parent definition. FURS Lestvica2026 (schedule and allowances,A); employee 22,10 % + LTC 1 % and pensioners' LTC 1 % all year (B); not read for 2026, 2025 values kept (incomplete): OZP from 1 March 2026, minimum wage, s.p. rate and bases, flat-rate expenses"] else []) ++
+      (if c.year == 2026 then ["tax year 2026: child-benefit 2026 tables from GOV.SI apply March-December and2025 tables January-February under the stationary annual illustration; incomplete for application/renewal dates and the July2026 lone-parent definition. FURS Lestvica2026 (schedule and allowances,A); employee 22,10 % + LTC 1 % and pensioners' LTC 1 % all year (B); OZP 2026 read (37,17 EUR Jan-Feb, 39,36 EUR from 1 March 2026, Ur. l. RS 16/2026); not read for 2026, 2025 values kept (incomplete): minimum wage, s.p. rate and bases, flat-rate expenses"] else []) ++
       (if c.year == 2022 && !oecd && !euromod then ["2022: January-February child benefit at the March-2022 amounts (the 2021 table was not fetched)"] else []))
 
 def out (c : Canon) : Out := outWith [] c
