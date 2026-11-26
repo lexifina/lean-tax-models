@@ -1,0 +1,108 @@
+import LiTax.Basic
+import TaxKernel.Global
+
+namespace LiGlobal.Municipal
+open TaxKernel TaxKernel.Global Lean
+
+inductive Decision where
+  | legacy
+  | assessed (percent : Int) (source : String)
+  | sourceOnly
+  | unsupported (reason : String)
+
+private def place (name : String) : String :=
+  match name.trimAscii.toString.toLower with
+  | "nendeln" | "eschen-nendeln" => "eschen"
+  | normalized => normalized
+
+private def fieldPlace (household : Canon) (key : String) : String :=
+  place ((household.str? key).getD "")
+
+private def present (raw : Json) (key : String) : Bool :=
+  match raw.getObjValD key with
+  | .null | .str "" | .arr #[] => false
+  | _ => true
+
+private def location (household : Canon) : String :=
+  let named := fieldPlace household "municipality"
+  if named.isEmpty then fieldPlace household "region" else named
+
+private def route (model : GlobalModel) (entity : CanonGlobal) : Canon :=
+  let household := model.route entity
+  let town := location household
+  if !town.isEmpty && entity.assets.any (fun asset => asset.kind.isRealEstate && place asset.region != town) then
+    { household with raw := household.raw.setObjVal! "municipalAllocation" (.str "property situs") }
+  else household
+
+def decideFor (year : String) (household : Canon) : Decision :=
+  let raw := household.raw
+  let town := location household
+  let region := fieldPlace household "region"
+  let business := fieldPlace household "businessMunicipality"
+  let mode := (household.str? "municipalAssessment").getD ""
+  if mode == "sourceOnly" then .sourceOnly
+  else if mode == "limited" || boolField raw "nonResident" then
+    .unsupported "limited assessment: qualifying domestic income and competent municipality not determined (SteG Art. 75, 76, 101)"
+  else if mode != "" && mode != "ordinary" then .unsupported "municipal assessment class not priced (SteG Art. 75-77)"
+  else if present raw "municipalAllocation" || (!business.isEmpty && business != town) || (!region.isEmpty && region != town) then
+    .unsupported "allocation or conflicting places: municipal shares not determined (SteG Art. 76-77)"
+  else if (["municipality", "region", "businessMunicipality", "municipalAssessment"].any fun key =>
+      present raw key && (household.str? key).isNone) then .unsupported "invalid municipal assessment or place (SteG Art. 75-77)"
+  else match year, town with
+    | _, "" => .legacy
+    | "2025", "eschen" => .assessed 160 "Eschen GR 16/25, 12.11.2025, Veranlagungsjahr 2025"
+    | "2025", "vaduz" => .assessed 150 "Vaduz Voranschlag 2025, 06.11.2024"
+    | "2026", "vaduz" => .assessed 150 "Vaduz Voranschlag 2026, 26.11.2025"
+    | "2025", "planken" => .assessed 150 "Planken GRB 2025/238, 25.11.2025"
+    | "2026", "eschen" => .unsupported "Eschen 2026: referendum outcome not established (notice of 16.11.2026)"
+    | "2026", "planken" => .unsupported "Planken 2026: referendum outcome not established (GRB 2026/339)"
+    | _, _ => .unsupported "annual rate not established for this municipality (SteG Art. 75 Abs. 3)"
+
+private def stateRappen (household : Canon) (result : Json) : Int :=
+  let adults := household.adults
+  let combined := household.married && adults.length == 2
+  if combined || adults.length == 1 then
+    let tariff := if combined then LiTax.tariffC else if household.childrenUnder 18 > 0 then LiTax.tariffB else LiTax.tariffA
+    LiTax.tariffRp tariff (intField (result.getObjValD "detail") "taxableIncome")
+  else sumInts (adults.zipIdx.map fun (adult, index) =>
+    let unit := { household with adults := [adult], children := if index == 0 then household.children else [] }
+    let detail := Json.mkObj (LiTax.out unit).detail
+    LiTax.tariffRp LiTax.tariffA (intField detail "taxableIncome"))
+
+private def updatePit (result : Json) (amount : Int) (source : String) (unpriced : Bool) : Json :=
+  let detail := result.getObjValD "detail"
+  let note := ((strField detail "note").splitOn "; Gemeindezuschlag").headD ""
+  let reasons := (arrField result "unsupported").filter fun value =>
+    !(value.getStr?.toOption.getD "").startsWith "Gemeindezuschlag:"
+  let reasons := if unpriced then reasons.push (.str ("Gemeindezuschlag: " ++ source)) else reasons
+  let detail := ((detail.setObjVal! "note" (.str (note ++ "; Gemeindezuschlag: " ++ source))).setObjVal!
+    "municipalSource" (.str source)).setObjVal! "municipalUnpriced" (toJson unpriced)
+  ((result.setObjVal! "localIncomeTax" (toJson amount)).setObjVal! "detail" detail).setObjVal! "unsupported" (.arr reasons)
+
+def wrap (model : GlobalModel) : GlobalModel :=
+  { model with
+    route := route model
+    pit := fun args household =>
+      let result := model.pit args household
+      if boolField (result.getObjValD "detail") "payrollUnpriced" || boolField (result.getObjValD "detail") "pensionUnpriced" then result else
+      match decideFor model.year household with
+      | .legacy => result
+      | .sourceOnly => updatePit result 0 "SteG Art. 75 Abs. 2: Steuerabzug nach Art. 25" false
+      | .unsupported reason => updatePit result 0 reason true
+      | .assessed percent source =>
+        let detail := result.getObjValD "detail"
+        let national := intField detail "pensionStateRappen" (intField detail "payrollStateRappen" (stateRappen household result))
+        let amount := divR .halfUp (divR .halfUp (national * percent) 100) 100
+        updatePit result amount ("SteG Art. 75 Abs. 3; " ++ source) false
+    pitCharges := fun result =>
+      let detail := result.getObjValD "detail"
+      (model.pitCharges result).filterMap fun item =>
+        if item.tax != "localIncomeTax" || !present detail "municipalSource" then some item
+        else if boolField detail "municipalUnpriced" then none
+        else some { item with statute := strField detail "municipalSource" }
+    unsupported := fun args entity => model.unsupported args entity ++
+      (if entity.companyOnly then [] else match decideFor model.year (route model entity) with
+        | .unsupported reason => ["Gemeindezuschlag: " ++ reason]
+        | _ => []) }
+
+end LiGlobal.Municipal

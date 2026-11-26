@@ -1,4 +1,11 @@
 import LiGlobal.Y2026.Model
+import LiGlobal.Employer
+import LiGlobal.Pension
+import LiGlobal.BusinessIncome
+import LiGlobal.Motorcycle
+import LiGlobal.PassengerCar
+import LiGlobal.PropertyGain
+import LiGlobal.DepositIncome
 
 /-!
 # Liechtenstein: optional input on top of the released model (2025 and 2026 keys)
@@ -32,7 +39,7 @@ def overrideF (f : Family) : Family :=
       { c with statute := c.statute ++ "; SteG art. 54 (Eigenkapitalzinsabzug 4 % of the modified equity)" }))
   else f
 
-def wrap (m : GlobalModel) : GlobalModel := { m with families := m.families.map overrideF }
+def wrap (m : GlobalModel) : GlobalModel := DepositIncome.wrap <| PassengerCar.wrap <| Motorcycle.wrap <| BusinessIncome.wrap (PropertyGain.wrap (Employer.wrap (Municipal.wrap (Pension.wrap (Payroll.wrap { m with families := m.families.map overrideF })))))
 def model25 : GlobalModel := wrap LiGlobal.model
 def model26 : GlobalModel := wrap LiGlobal.Y2026.model
 def dated : DatedModel := { base := model25, years := [model26] }
