@@ -4,9 +4,9 @@ import TaxKernel.Global2
 legal conditions
 179-FZ art1 (22.12.2005), extended to2025 by352-FZ art1/3 and to2026 by434-FZ art1/3.
 Official source URLs and hashes are recorded beside the generator input.
-ruInjuryStandardAssessment is the final qualification that reported wages/payroll
-are fully insured ordinary assessable payments, without relief, discount or surcharge.
-The caller supplies the established risk class. No class is inferred from wages. -/
+125-FZ art.5(1) and art.20.1 charge ordinary employment wages without an election.
+The caller supplies the established risk class. No class is inferred from wages.
+Unrepresented exclusions, relief and insurer rate adjustments are disclosed. -/
 namespace RuGlobal.Injury
 open TaxKernel TaxKernel.Global
 
@@ -44,9 +44,6 @@ def rates : List Int :=
     810 /- XXXI класс профессионального риска: 8,1 (%); 179-ФЗ ст.1 -/,
     850 /- XXXII класс профессионального риска: 8,5 (%); 179-ФЗ ст.1 -/]
 
-def confirmed (g : CanonGlobal) : Bool :=
-  (g.raw.getObjValAs? Bool "ruInjuryStandardAssessment").toOption.getD false
-
 def rate (g : CanonGlobal) : Option Int :=
   let cls := intField g.raw "ruInjuryRiskClass" 0
   if 1 ≤ cls && cls ≤ 32 then rates[(cls - 1).toNat]? else none
@@ -56,10 +53,10 @@ def inYear (g : CanonGlobal) : Bool := g.year == 2025 || g.year == 2026
 def statute (g : CanonGlobal) : String :=
   "179-ФЗ от 22.12.2005 ст. 1; " ++
   (if g.year == 2025 then "352-ФЗ от 26.10.2024 ст. 1, 3 (2025)" else "434-ФЗ от 28.11.2025 ст. 1, 3 (2026)") ++
-  "; caller-confirmed ordinary insured assessment and occupational risk class; no relief or rate adjustment"
+  "; 125-ФЗ ст. 5(1), 20.1, 22; ordinary employment wages and established occupational risk class"
 
 def charges (g : CanonGlobal) : List Charge :=
-  if !confirmed g || !inYear g then [] else
+  if !inYear g then [] else
   match rate g with
   | none => []
   | some r =>
@@ -79,10 +76,12 @@ def model (m : GlobalModel) : GlobalModel :=
     families := m.families ++ [family]
     unsupported := fun args g =>
       let notes := m.unsupported args g
-      if !confirmed g then notes else
+      if (g.raw.getObjVal? "ruInjuryRiskClass").toOption.isNone then notes else
       if !inYear g || (rate g).isNone then
         notes ++ ["2200 injury contribution: a supported year and established ruInjuryRiskClass in 1..32 are required (incomplete)"]
-      else notes.map (fun s => s.replace "and the accident insurance contribution (125-ФЗ) not modelled" "not modelled") }
+      else
+        (notes.map (fun (s : String) => s.replace "and the accident insurance contribution (125-ФЗ) not modelled" "not modelled")) ++
+        ["2200 injury contribution: wages/payroll treated as ordinary employment remuneration under 125-ФЗ art.20.1; art.20.2 excluded payments, disability/entity relief, insurer discounts/surcharges and automated simplified-regime fixed assessment are not modelled"] }
 
 def dated (d : DatedModel) : DatedModel :=
   { d with base := model d.base, years := d.years.map model }
