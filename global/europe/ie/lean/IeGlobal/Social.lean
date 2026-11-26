@@ -91,7 +91,9 @@ def ntf (g : CanonGlobal) : List Charge :=
   -- the status of a company's payroll.
   let fact (key : String) : Bool :=
     (g.raw.getObjValAs? Bool key).toOption.getD
-      (if g.entity == .company then false else (g.household.bool? key).getD false)
+      (if g.entity == .company then
+        ((g.raw.getObjValD "company").getObjValAs? Bool key).toOption.getD false
+      else (g.household.bool? key).getD false)
   let liable := fact "ieNtfLiableEmployment"
   let exempt := fact "ieNtfPrsiExemption"
   if !liable || exempt then [] else
