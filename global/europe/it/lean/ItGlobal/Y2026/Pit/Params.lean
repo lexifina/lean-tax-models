@@ -97,9 +97,14 @@ def capCoeff (nFigli : Nat) : Int :=
   if nFigli = 0 then 50 else if nFigli = 1 then 70 else if nFigli = 2 then 85 else 100
 
 /-! ## Oneri -/
-/-- D.Lgs. 252/2005 art. 8 c. 4: pension-fund contributions "deducibili ... per un importo non superiore ad euro
-5.164,57". -/
-def pensionCap : Int := 516457
+-- Y2026 (ownit): D.Lgs. 252/2005 art. 8 c. 4, version 5 effective 1 January 2026.
+/-- "A decorrere dal periodo d'imposta 2026, il limite di cui al primo periodo
+è innalzato a euro 5.300" (530000 cents). The 2025 module retains EUR 5.164,57.
+Official Normattiva, fetched 26 November 2026:
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2005-12-05;252~art8!vig=2026-07-01
+Ordinary aggregate contribution limit under paragraph 4; the special first-employment
+additional deduction under paragraph 6 is not represented by this parameter. -/
+def pensionCap : Int := 530000
 /-- D.Lgs. 117/2017 art. 83 c. 1: "30 per cento degli oneri ... per un importo complessivo in ciascun periodo
 d'imposta non superiore a 30.000 euro". -/
 /- Not cut by D.Lgs. 216/2023 art. 2 (2024: −260 EUR above 50.000 of reddito complessivo): that cut applies only to the
