@@ -32,12 +32,26 @@ def successionScope25 (g : CanonGlobal) : Bool :=
   g.transfers.all (fun t => t.kind == .inheritance && t.relation == .unrelated && t.prior.isEmpty &&
     (g.raw.getObjValAs? Int "netEstateValue").toOption == some t.statutoryValue)
 
+/-- Loi1817 art.24(2): "Tout ce qui est recueilli ou acquis entre époux" is exempt from both
+succession and mutation duties. Explicit spouse inheritances need no estate-value or residence assumption.
+AED official consolidated version1September2021, and current exemption page, read26November2026.
+The same fixed exemption applies in2025 and2026; partnership duration and gifts are distinct. -/
+def spouseOnlyInheritanceScope (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) && !g.transfers.isEmpty &&
+  g.transfers.all (fun t => t.kind == .inheritance && t.relation == .spouse)
+
 def successionFamily25 : Family :=
   { name := "4300 Droits de succession (2025)", covers := [.estate],
     run := fun _ g _ => if successionScope25 g then g.transfers.map (fun t =>
       charge .estate "Droits de succession" t.statutoryValue id successionDue25
         (event := "inheritance 1")
-        (statute := "Loi13juin1984 arts9,10(2e); Loi1aout2001 art25 (8bis): 15% ordinary rate and whole-share surcharge; single net resident estate")) else [] }
+        (statute := "Loi13juin1984 arts9,10(2e); Loi1aout2001 art25 (8bis): 15% ordinary rate and whole-share surcharge; single net resident estate"))
+      else if g.year == 2025 || g.year == 2026 then
+        (g.transfers.zipIdx.filter (fun (t, _) => t.kind == .inheritance && t.relation == .spouse)).map (fun (t, i) =>
+          charge .estate "Droits de succession: transmission entre époux" t.statutoryValue id (fun _ => 0)
+            (event := s!"inheritance {i + 1}")
+            (statute := "Loi27decembre1817 art.24(2): Tout ce qui est recueilli ou acquis entre époux; exempt from succession and mutation duties, AED coordinated1September2021/current exemption page"))
+      else [] }
 
 def families : List Family := [successionFamily25]
 
@@ -48,7 +62,7 @@ def notes : List String := []
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if (!g.transfers.isEmpty || !g.assets.isEmpty) && !successionScope25 g then ["4300 Inheritance and gift tax: not modelled (incomplete: not read)"] else [])
+  (if (!g.transfers.isEmpty || !g.assets.isEmpty) && !(successionScope25 g || spouseOnlyInheritanceScope g) then ["4300 Inheritance and gift tax: not modelled (incomplete: not read)"] else [])
 
 
 #guard successionDue25 1250 == 0
