@@ -111,13 +111,20 @@ def trainingStatute26 (nm st : String) : String :=
 proche", with "0,50 ... comptée pour 1". CLEISS, au 1er janvier 2026, reads
 CSA "0,3% ... totalité du salaire", old age "8,55% ... 4 005 €" monthly and
 "2,11% ... totalité du salaire" (CSS D. 242-4; CASF L. 14-10-4).
-CNAV circular 2026-01 confirms the annual ceiling 48 060 EUR. Source hashes,
-URLs and conditions are in global/owners/FR/SOURCES.md. Keep fractions through
+CNAV circular 2026-01 confirms the annual ceiling 48 060 EUR.
+For 2026, CSS D. 242-3: "13 % ... sur la totalité des rémunérations";
+D. 241-3-1: "5,25 %", for activity periods from "1er janvier 2026".
+Held DILA articles L. 241-2-1 and L. 241-6-1 both record ABROGE and
+DATE_FIN 2026-01-01 (loi 2025-199 art. 18). These two ordinary employer
+contributions use the same declaration rounding; RGDU stays separate. Source hashes,
+URLs and conditions are Keep fractions through
 the existing annual declaration; for a company preserve total payroll when
 spreading it evenly over employees. Other schemes retain their own arithmetic. -/
 def socialNumerator26 (nm : String) (w : Int) : Option Int :=
   let w := pos w
-  if nm == "Contribution solidarité autonomie" then some (w * 30)
+  if nm == "Assurance maladie, maternité, invalidité, décès (part patronale)" then some (w * 1300)
+  else if nm == "Allocations familiales (part patronale)" then some (w * 525)
+  else if nm == "Contribution solidarité autonomie" then some (w * 30)
   else if nm == "Assurance vieillesse plafonnée (part patronale)" then some (min w pss26 * 855)
   else if nm == "Assurance vieillesse déplafonnée (part patronale)" then some (w * 211)
   else none
