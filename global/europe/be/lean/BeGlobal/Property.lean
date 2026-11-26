@@ -18,23 +18,31 @@ open TaxKernel TaxKernel.Global
 /-- Code des droits d'enregistrement (Bruxelles) art. 44 (12,5 %) -/
 def p6enr : TransferDuty := { name := "Droits d'enregistrement (Région de Bruxelles-Capitale)", sched := Schedule.flat 1250, kinds := [.home, .realEstate, .land] }
 
-/-- Read2026-11-26 by Belgium owner. Federal Belgium, rule years 2025 and 2026: CDTD arts.120-124,126/1.
-Official 2025 archive062 (before 2025-07-29), SHA256
-7af1feecca181613f7953bc8ad10cbd03540b1bd2b5df8d8f40dc858de1eed78;
-https://www.ejustice.just.fgov.be/eli/loi/1927/03/02/1927030201/justel
-(current consolidation updated2026-06-01); SPF circular2026/C/42,
-18March2026, questions1-12; SHA25664ed43d3ff560b73110cc2391cc06f9c95750b4cc0e2fed77597d79917116800.
-The caller flag confirms one separately taxable ordinary-share acquisition,
-Belgian habitual residence/territorial nexus, professional intermediary,
-no art.126/1 exemption, and EUR consideration excluding brokerage.
-Fund/SIR/capitalisation shares and subscriptions are outside this profile.
-Missing/false is neutral; listing alone does not establish the qualifications. -/
+/-- Federal Belgium,2025/2026: CDTD arts120-124,126/1,126/2. Official2025archive062
+SHA7af1feecca181613f7953bc8ad10cbd03540b1bd2b5df8d8f40dc858de1eed78;
+current Justel consolidation1June2026; SPF circular2026/C/42,18March2026,
+SHA64ed43d3ff560b73110cc2391cc06f9c95750b4cc0e2fed77597d79917116800.
+Ordinary resident listed-share purchases are the default contract: each entry is
+one independently taxable broker operation, EUR price excluding brokerage.
+Art126/1: «les opérations dans lesquelles aucun intermédiaire professionnel
+n'intervient ou ne contracte ...» are exempt. Explicit exemptions/non-professional
+operations are respected; other security classes/subscriptions are outside this
+ordinary-share calculation. Missing intermediary/class/grouping/base facts are
+assumptions reported in unsupported, not a new confirmation prerequisite. -/
+def tobPurchaseApplies (g : CanonGlobal) (p : Purchase) (i : Nat) : Bool :=
+  let j := (arrField g.raw "purchases").getD i Lean.Json.null
+  let d := strField j "date"
+  let k := strField j "beTobSecurityClass" "ordinaryShare"
+  p.kind == .listedShares && !p.nonResident && 0 <= p.price &&
+    (d == "" || (dateKey? d).isSome && dateYear? d == some g.year) &&
+    k == "ordinaryShare" && !boolField j "beTobSubscription" &&
+    !boolField j "beTobExemption126_1" && !boolField g.raw "beTobExemption126_1" &&
+    !boolField j "beTobWithoutProfessionalIntermediary" &&
+    !boolField g.raw "beTobWithoutProfessionalIntermediary"
+
 def tobProfile (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household &&
-    g.purchases.length == 1 && boolField g.raw "beTobOrdinarySharePurchaseConfirmed" &&
-    g.purchases.all (fun p => p.kind == .listedShares && !p.nonResident && 0 <= p.price) &&
-    (let d := strField ((arrField g.raw "purchases").getD 0 Lean.Json.null) "date"
-     d == "" || (dateKey? d).isSome && dateYear? d == some g.year)
+    g.purchases.zipIdx.any (fun (p, i) => tobPurchaseApplies g p i)
 
 /-- CDTD art.121 §1 al.1 2°: «3,50 pour mille ... tout autre titre»;
 art.124: «1 600 euros». In force2025/2026; rate from2018-01-08,
@@ -45,10 +53,10 @@ def tobAmount (price : Int) : Int := min 1600 (pos price * 35 / 10000)
 /-- One buyer side (art.122), base excluding brokerage (art.123 1°). -/
 def tobCharges (g : CanonGlobal) : List Charge :=
   if !tobProfile g then [] else
-    g.purchases.zipIdx.map fun (p, i) =>
+    (g.purchases.zipIdx.filter fun (p, i) => tobPurchaseApplies g p i).map fun (p, i) =>
       charge .transactions "Taxe sur les opérations de bourse" p.price id tobAmount
         (event := s!"purchase {i + 1}") (level := .central)
-        (statute := "CDTD arts120,121§1al1(2),122,123(1),124,126/1,126/2;2025/2026;ordinaryshare buyer35bp cappedEUR1600;residence/intermediary/classification/exemptions/grouping/baseconfirmed;SPF circular2026/C/42(18March2026);https://www.ejustice.just.fgov.be/eli/loi/1927/03/02/1927030201/justel")
+        (statute := "CDTD arts120,121§1al1(2),122,123(1),124,126/1,126/2;2025/2026;ordinary resident-share buyer35bp cappedEUR1600 per operation;SPF circular2026/C/42(18March2026);https://www.ejustice.just.fgov.be/eli/loi/1927/03/02/1927030201/justel;ordinary broker/classification/grouping/base assumptions declared;art126/1no-professional-intermediary exemption retained")
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -66,8 +74,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !g.purchases.isEmpty || g.assets.any (·.kind.isRealEstate) then ["4100 Recurrent property tax: not modelled (incomplete: not read)"] else [])
   ++ (if !g.purchases.isEmpty then ["4400 Brussels taken as the reference region; the abattement for a sole home and Flemish/Walloon rates not modelled; base = higher of price and market value (the price stands in)"] else [])
   ++ (if g.purchases.any (fun p => p.kind == .listedShares || p.kind == .unlistedShares) then
-        if tobProfile g then ["4400 TOB: confirmed ordinary-share buyer profile; whole-EUR display floor retained, payment rounding and settlement not evaluated"]
-        else ["4400 Taxe sur les opérations de bourse: not computed (incomplete: ordinary-share acquisition, residence, professional intermediary, no exemptions, per-operation grouping and consideration excluding brokerage require beTobOrdinarySharePurchaseConfirmed; one household listed-share purchase only)"]
+        ["4400 TOB: resident listed-share purchases are treated as ordinary broker transactions, each entry one independently taxable buyer operation, EUR price excluding brokerage; intermediary, security class, grouping and exemptions are assumptions unless supplied; art126/1 explicit exemption/no-professional-intermediary inputs respected; fund/SIR/capitalisation/subscription/unlisted classes not computed; whole-EUR display floor, statutory payment rounding unread"]
       else [])
 
 #guard p6enr.amount { kind := .home, price := 200000 } == 25000
