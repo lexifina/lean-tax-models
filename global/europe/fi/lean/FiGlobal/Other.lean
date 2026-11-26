@@ -67,7 +67,7 @@ def notes : List String := ["FI: Kirkollisvero (evankelis-luterilainen ja ortodo
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  kvNotes ["5200 Taxes on use of goods (motor vehicle taxes): not modelled (incomplete: not read)"] true kv25 g
+  kvNotes [] true kv25 g
   ++ (if true then ["6000 Other taxes (6000): not modelled (incomplete:, OECD Revenue Statistics book revenue under 6000)"] else [])
 
 
