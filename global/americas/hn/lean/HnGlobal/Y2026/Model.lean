@@ -1,0 +1,89 @@
+import HnGlobal.Model
+import TaxKernel.Global2
+import HnGlobal.Y2026.Pit
+
+/-!
+# Honduras: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| VAT | unchanged (CIAT) | same |
+| CIT | unchanged (CIAT) | same |
+| PIT | changed (A scale, B deductions; Y2026/Pit.lean) | line |
+| 1100 stacked family | rebuilt on the 2026 PIT (`capF26`) | replace |
+| others | unknown | |
+-/
+
+namespace HnGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+set_option linter.unusedVariables false in
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
+  (((HnGlobal.model.families.filter fun f => ["Impuesto Sobre Ventas", "1200 Impuesto sobre la renta (personas jurídicas)"].contains f.name).flatMap fun f => f.run args g []).filter
+    fun ch => ["Impuesto único sobre ganancias de capital (10 %)", "IHSS Enfermedad y Maternidad (patrono)", "IHSS Invalidez, Vejez y Muerte (patrono)", "INFOP (patrono, 1 %)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
+    fun t => s!"{t}: 2026 not modelled (incomplete)"
+
+open AmerCommon in
+/-- The 1.x income tax on the 2026 scale (Acuerdo SAR-01-2026, `k26`): the base the 2026 stacked family stacks on. -/
+def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax ((k26.computeWith args c).toJson)
+
+open AmerCommon in
+/-- HN 0: the 2025 withStack family rebuilt on the 2026 PIT (PATTERN 2: a family stacked on the PIT is never `.same` when the PIT changed):
+charge = the 2026-scale income tax with the additional interest, dividends, rent and listed-share gains less without them. -/
+def capF26 : Family := stackFamily pitOf26 "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax) on the 2026 scale (Acuerdo SAR-01-2026, La Gaceta 37,051 of 23.1.2026); dividends 10 % WHT and capital gains 10 % unchanged (PwC WWTS Honduras, reviewed 10.8.2026)"
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "Impuesto Sobre Ventas" => .replace ((HnGlobal.model.families.filter (·.name == "Impuesto Sobre Ventas")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impuesto único sobre ganancias de capital (10 %)", "IHSS Enfermedad y Maternidad (patrono)", "IHSS Invalidez, Vejez y Muerte (patrono)", "INFOP (patrono, 1 %)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Impuesto Sobre Ventas: rate unchanged for 2026 (CIAT tax-rate database, no 2025-26 measure on the rate: secondary)" } })
+  | "1200 Impuesto sobre la renta (personas jurídicas)" => .replace ((HnGlobal.model.families.filter (·.name == "1200 Impuesto sobre la renta (personas jurídicas)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impuesto único sobre ganancias de capital (10 %)", "IHSS Enfermedad y Maternidad (patrono)", "IHSS Invalidez, Vejez y Muerte (patrono)", "INFOP (patrono, 1 %)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: PwC WWTS Honduras (all pages last reviewed 10.8.2026; significant developments: no significant changes during the past year). WHT on non-residents: dividends 10 %, interest 10 %, royalties 25 %, services 25 % (other income 10 %), as modelled (LISR art. 5)." else "; 2026: 1200 Impuesto sobre la renta (personas jurídicas): rate unchanged for 2026 (CIAT tax-rate database, no 2025-26 measure on the rate: secondary)") } })
+  | "1100 ganancias de capital (LISR art. 10)" =>
+    .same "PwC WWTS Honduras (all pages last reviewed 10.8.2026; significant developments: no significant changes during the past year). Capital gains 10 % on the net gain whatever the residence (ZOLITUR 4 %); non-resident seller: buyer withholds 4 % of the value as an advance, as modelled."
+  | "3000 INFOP" =>
+    .same "PwC WWTS Honduras (all pages last reviewed 10.8.2026; significant developments: no significant changes during the past year). INFOP employer 1 % on total accrued payroll, as modelled."
+  | "4400 impuesto de tradición de inmuebles" => .same "Deloitte Honduras Highlights 2026 (the same text as 2025): transfer of immovable property for consideration 1,5 % of the transfer value, no stamp duty (B)"
+  | "1100 capital income and gains stacked on the 1.x model" => .replace [capF26]
+  | "5121 Impuesto selectivo al consumo / producción y consumo (F2)" => .replace [HnGlobal.F2Excise3.family26]
+  | "2200 IHSS employer contributions" =>
+    .same "IHSS ceilings under Decreto 48-2024 art. 2 (La Gaceta 36,545): L 11,903.13 a month for both the Enfermedad y Maternidad and the IVM base (the 2025 model reads this figure for the whole of 2025); employer rates 5 % (EM, Reglamento art. 28) and 3.5 % (IVM, art. 1) unchanged; payroll sources of 2026 (Radio HRN 22.6.2026 and others, secondary) show the same ceiling L 11,903.13 in 2026, so nothing changes between the two years. the decree text for 2026 and an IHSS notice were not read, and the El Heraldo report puts the rise from L 11,109 / L 11,336.32 at the second quarter of 2025 (B)"
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => (k26.computeWith args c).toJson) pitEvidence,
+    families := familyYear,
+    absent := [{ oecd := .wealth, why := "Not levied in 2026: Deloitte Honduras Highlights 2026 (updated January 2026, a 2026-reviewed guide): \"A tax applies to the total net assets of legal entities domiciled in Honduras at a rate of 1% ..." }] ++ [{ oecd := .estate, why := "4300: no inheritance, estate or gift tax in 2026: Deloitte Honduras Highlights 2026 (updated January 2026): \"There is no inheritance tax or estate tax\"; no gift tax in its complete list" }],
+    notes := ["Honduras 2026: kernel 2.10.0 dated model; family statuses in HnGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => HnGlobal.F2Excise3.notes26 g ++ HnGlobal.RealProperty.notes g ++ [] ++ droppedNotes args g }
+
+def model : GlobalModel := HnGlobal.model.forYear plan
+
+#guard (HnGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard ((HnGlobal.model.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [capF26.name]
+#guard model.year == "2026"
+
+end HnGlobal.Y2026
+
+namespace HnGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Honduras with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end HnGlobal

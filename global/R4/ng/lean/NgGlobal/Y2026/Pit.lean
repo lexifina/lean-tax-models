@@ -1,0 +1,95 @@
+import NgTax.Basic
+
+/-! # Nigeria 2026: personal income tax under the Nigeria Tax Act 2025 (in force 1 January 2026)
+
+Nigeria Tax Act 2025 (2025 No. 7, Official Gazette No. 117 Vol. 112, 26 June 2025; print copy
+read):
+* s. 195 (g) repeals the Personal Income Tax Act Cap. P8: no consolidated relief allowance and no 1 % minimum tax for
+  individuals (PITA s. 33, s. 37 and Sixth Schedule); the NTA has no counterpart (its only other "minimum tax" is the
+  gas production credit proviso, s. 159 (3)).
+* s. 30 (1)-(2): chargeable income = total income less eligible deductions: NHF, NHIS and Pension Reform Act
+  contributions, owner-occupied mortgage interest, life insurance premiums and "(vi) rent relief of 20% of annual rent
+  paid, subject to a maximum of N500,000".
+* s. 58 and Fourth Schedule: "(a) First N800,000 at 0% ; (b) Next N2,200,000 at 15% ; (c) Next N9,000,000 at 18% ;
+  (d) Next N13,000,000 at 21% ; (e) Next N25,000,000 at 23% ; and (f) Above N50,000,000 at 25%."
+* s. 162 (1) (t): exempt "income of a person from an employment where such person earns gross income of national
+  minimum wage or less from such employment" (same input `ngMinWageMonthly` as the 2025 model).
+The employee pension (8 %, PRA 2014 s. 4, unchanged) stays deductible (s. 30 (2) (a) (iii)). Annual rent paid: optional
+input `ngRentPaid` (household, split as rental income). -/
+
+namespace NgGlobal.Y2026.Pit
+open TaxKernel
+
+/-- Fourth Schedule (NTA 2025 s. 58). -/
+def sched26 : Schedule :=
+  Schedule.ofList [(0, 0), (800000, 1500), (3000000, 1800), (12000000, 2100), (25000000, 2300), (50000000, 2500)]
+def rentReliefPct : Int := 2000
+def rentReliefMax : Int := 500000
+
+/-- (tax, chargeable income, total income, pension) of one person. -/
+def person (nmw : Option Int) (rent : Int) (a : Adult) (rental : Int) : Int × Int × Int × Int :=
+  let pen := NgTax.pension.amount a.wages
+  let exempt := NgTax.earnsMinWageOrLess nmw a
+  let empIncome := if exempt then 0 else a.wages - pen
+  let total := pos (empIncome + a.selfEmployment + rental)
+  let relief := min rentReliefMax (NgTax.pct rentReliefPct (pos rent))
+  let ti := pos (total - relief)
+  (sched26.tax Rule.unitDown ti, ti, total, pen)
+
+def out26 (c : Canon) : Out :=
+  let n := c.adults.length
+  let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
+  let nmw := c.int? "ngMinWageMonthly"
+  let rent := c.int? "ngRentPaid"
+  let rs := (c.adults.zip (List.range n)).map fun (a, i) => person nmw (share (rent.getD 0) i) a (share c.rentalIncome i)
+  Out.make c "NG" "NGN" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (rs.map (·.2.2.2)))
+    (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2.1))), Out.d "totalIncome" (sumInts (rs.map (·.2.2.1))),
+      Out.dStr "law" "Nigeria Tax Act 2025 (from 1 January 2026; PITA repealed)"])
+    (unsupported := (if nmw.isNone && c.adults.any (·.wages > 0) then ["NTA 2025 s. 162 (1) (t) (employment income of a person earning the National Minimum Wage or less is exempt) needs ngMinWageMonthly; not applied"] else []) ++
+      (if rent.isNone then ["NTA 2025 s. 30 (2) (a) (vi) rent relief (20 % of annual rent paid, max N500,000) needs ngRentPaid; not applied"] else []) ++ [
+      "National Housing Fund and NHIS contributions, owner-occupied mortgage interest and life insurance premiums (NTA 2025 s. 30 (2) (a) (i), (ii), (iv), (v)) not modelled",
+      "interest and dividends: withholding tax (Withholding Regulations 2024, continued by NTA s. 198 (b)); excluded",
+      "pensions and chargeable gains of individuals (NTA Part VIII) not modelled",
+      "pension contribution applied to total wages (PRA 'monthly emoluments' = basic + housing + transport)"])
+
+/-- `computeWith` is set too: a `{ c with compute }` update keeps the old default `computeWith` closure. -/
+def k26 : Country :=
+  { NgTax.country with
+    name := "Nigeria (Nigeria Tax Act 2025)", year := "2026", compute := out26
+    computeWith := fun _ c => out26 c }
+
+/- The 2026 line goes through `out26` (h1-like: 18,000,000 of wages, 8 % pension; 2025 2,923,520). -/
+def h1 : Canon := { id := "h1", adults := [NgTax.adultW 18000000] }
+#guard (NgTax.country.computeWith [] h1).incomeTax = 2923520
+/- 2026: total income 16,560,000: 330,000 + 1,620,000 + 4,560,000 x 21 % = 2,907,600. -/
+#guard (k26.computeWith [] h1).incomeTax = 2907600
+
+def evidence : String :=
+  "Nigeria Tax Act 2025 (2025 No. 7, Gazette No. 117 Vol. 112) s. 30 (eligible deductions; rent relief 20 % max N500,000; no CRA), s. 58 and Fourth Schedule (0 % to N800,000, 15/18/21/23 %, 25 % above N50,000,000), s. 162 (1) (t); PITA repealed (s. 195 (g)), no minimum tax for individuals"
+
+theorem sched26_progressive : sched26.progressive = true := by decide
+
+/- Fourth Schedule: cumulative tax at N50,000,000 = 330,000 + 1,620,000 + 2,730,000 + 5,750,000. -/
+#guard sched26.ticks 50000000 = (330000 + 1620000 + 2730000 + 5750000) * BP
+#guard sched26.tax Rule.unitDown 800000 = 0
+#guard sched26.tax Rule.unitDown 3000000 = 330000
+
+/- Year boundary. 840,000 of wages, no minimum-wage input: 2025 (CRA, 7 %/11 %) 34,006; 2026: total income 772,800
+is inside the 0 % band. -/
+#guard (NgTax.person none (NgTax.adultW 840000) 0).1 = 34006
+#guard (person none 0 (NgTax.adultW 840000) 0).1 = 0
+/- 100,000 of wages: 2025 the 1 % minimum tax (920); 2026 no minimum tax. -/
+#guard (NgTax.person none (NgTax.adultW 100000) 0).1 = 920
+#guard (person none 0 (NgTax.adultW 100000) 0).1 = 0
+/- 5,000,000 of wages: 2025 627,200; 2026 330,000 + 1,600,000 x 18 % = 618,000; with N3,000,000 rent paid the relief
+is capped at N500,000: 330,000 + 1,100,000 x 18 % = 528,000; N2,000,000 rent: relief 400,000, 546,000. -/
+#guard (NgTax.person none (NgTax.adultW 5000000) 0).1 = 627200
+#guard (person none 0 (NgTax.adultW 5000000) 0).1 = 618000
+#guard (person none 3000000 (NgTax.adultW 5000000) 0).1 = 528000
+#guard (person none 2000000 (NgTax.adultW 5000000) 0).1 = 546000
+/- Minimum-wage exemption (input 70,000 a month). -/
+#guard (person (some 70000) 0 (NgTax.adultW 840000) 0).1 = 0
+/- Top band: 60,000,000 of self-employment income: 10,430,000 + 10,000,000 x 25 %. -/
+#guard (person none 0 { age := 40, wages := 0, selfEmployment := 60000000, pension := 0 } 0).1 = 12930000
+
+end NgGlobal.Y2026.Pit

@@ -1,0 +1,119 @@
+import TaxKernel.Global2
+
+/-!
+# BY 0: Подоходный налог с физических лиц: доходы от реализации ценных бумаг, долей и имущества (1100), generated (2026-11-23)
+
+Kind `flat_on_base`, input `disposals`. (2026-11-23 RC1).
+2025: Tax Code special part art. 208 item 44 (exemption of one dwelling or plot per five years, one car per year, other property), art. 202 and art. 214 item 1.1 (13 %), read in the 2026 text (saved from pravo.by 2026-11-23) and the 2025-06-14 copy: art. 208 item 44 and art. 202 are word for word the same; Law 127-Z (30.12.2025) does not touch them. The 25 %/30 % bands (above BYN 350,000 / 600,000, from 2026) apply to wages and dividends, not to gains.
+2026: Tax Code special part art. 208 item 44 (exemption of one dwelling or plot per five years, one car per year, other property), art. 202 and art. 214 item 1.1 (13 %), read in the 2026 text (saved from pravo.by 2026-11-23) and the 2025-06-14 copy: art. 208 item 44 and art. 202 are word for word the same; Law 127-Z (30.12.2025) does not touch them. The 25 %/30 % bands (above BYN 350,000 / 600,000, from 2026) apply to wages and dividends, not to gains.
+Parameters:
+* shares, securities, derivatives: PIT 13 % on proceeds less documented costs: 13 (2025) -> 13 (2026); Tax Code art. 202
+* Подоходный налог: реализация недвижимости (освобождение): None (2025) -> None (2026); 
+* Подоходный налог: реализация иного имущества (освобождение): None (2025) -> None (2026); 
+* Подоходный налог: доходы от иных активов: None (2025) -> None (2026); 
+
+An input a rule needs that the line does not give is never charged 0: the family lists it as not computed.
+The guards below were computed by famgen.py's own Python evaluation of the same rules (an independent check).
+-/
+
+namespace ByGlobal.X1Gains0
+open TaxKernel TaxKernel.Global
+
+def name : String := "1100 Подоходный налог с физических лиц: доходы от реализации ценных бумаг, долей и имущества (X1)"
+
+def gl (s : String) : CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+def dues (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (·.due)
+
+/-- A class of disposals: the asset kinds, main home, holding period (months) and stake (bp) it takes, gains netted within
+the year or each positive gain, the taxable share, the rate (`none`: exempt), or a case not priced (listed). -/
+structure DCls where
+  tax : String
+  kinds : List AssetKind
+  mainHome : Option Bool := none
+  heldMore : Int := -1
+  heldAtMost : Int := -1
+  stakeAtLeast : Int := -1
+  stakeBelow : Int := -1
+  net : Bool := true
+  perDisposal : Bool := false
+  ratioNum : Int := 1
+  ratioDen : Int := 1
+  rate : Option PropRate := none
+  unpriced : Option String := none
+  statute : String := ""
+
+def DCls.takes (c : DCls) (d : Disposal) : Bool :=
+  c.kinds.contains d.kind && (match c.mainHome with | none => true | some b => d.mainHome == b)
+    && (decide (c.heldMore < 0) || decide (c.heldMore < (d.heldMonths : Int)))
+    && (decide (c.heldAtMost < 0) || decide ((d.heldMonths : Int) ≤ c.heldAtMost))
+    && (decide (c.stakeAtLeast < 0) || decide (c.stakeAtLeast ≤ d.stakeBp))
+    && (decide (c.stakeBelow < 0) || decide (d.stakeBp < c.stakeBelow))
+
+def classes25 : List DCls :=
+  [{ tax := "Подоходный налог: доходы от реализации ценных бумаг и долей", kinds := [.listedShares, .unlistedShares, .bonds], rate := some { bands := [{ rateNum := 13 }], rateDen := 100 }, statute := "Налоговый кодекс Республики Беларусь, Особенная часть: ст. 202, ст. 214 п. 1.1, ст. 208 п. 44 (13 % on proceeds less documented costs)" },
+   { tax := "Подоходный налог: реализация недвижимости (освобождение)", kinds := [.home, .realEstate, .land], statute := "Налоговый кодекс Республики Беларусь, Особенная часть: ст. 202, ст. 214 п. 1.1, ст. 208 п. 44: one dwelling, flat, dacha, garage or plot per five years exempt (art. 208 item 44 para 2)" },
+   { tax := "Подоходный налог: реализация иного имущества (освобождение)", kinds := [.vehicle, .other], statute := "Налоговый кодекс Республики Беларусь, Особенная часть: ст. 202, ст. 214 п. 1.1, ст. 208 п. 44: one passenger vehicle per calendar year (para 3) and other own property (para 4) exempt" },
+   { tax := "Подоходный налог: доходы от иных активов", kinds := [.deposits, .business, .pensionFund], unpriced := some "disposals of a business, a pension-fund claim or a deposit are not in the research", statute := "Налоговый кодекс Республики Беларусь, Особенная часть: ст. 202, ст. 214 п. 1.1, ст. 208 п. 44" }]
+
+def classes26 : List DCls :=
+  [{ tax := "Подоходный налог: доходы от реализации ценных бумаг и долей", kinds := [.listedShares, .unlistedShares, .bonds], rate := some { bands := [{ rateNum := 13 }], rateDen := 100 }, statute := "Налоговый кодекс Республики Беларусь, Особенная часть: ст. 202, ст. 214 п. 1.1, ст. 208 п. 44 (13 % on proceeds less documented costs)" },
+   { tax := "Подоходный налог: реализация недвижимости (освобождение)", kinds := [.home, .realEstate, .land], statute := "Налоговый кодекс Республики Беларусь, Особенная часть: ст. 202, ст. 214 п. 1.1, ст. 208 п. 44: one dwelling, flat, dacha, garage or plot per five years exempt (art. 208 item 44 para 2)" },
+   { tax := "Подоходный налог: реализация иного имущества (освобождение)", kinds := [.vehicle, .other], statute := "Налоговый кодекс Республики Беларусь, Особенная часть: ст. 202, ст. 214 п. 1.1, ст. 208 п. 44: one passenger vehicle per calendar year (para 3) and other own property (para 4) exempt" },
+   { tax := "Подоходный налог: доходы от иных активов", kinds := [.deposits, .business, .pensionFund], unpriced := some "disposals of a business, a pension-fund claim or a deposit are not in the research", statute := "Налоговый кодекс Республики Беларусь, Особенная часть: ст. 202, ст. 214 п. 1.1, ст. 208 п. 44" }]
+
+/-- The first class that takes the disposal. -/
+def classIdx (cs : List DCls) (d : Disposal) : Option Nat := (cs.zipIdx.find? fun (c, _) => c.takes d).map (·.2)
+
+def gainsOf (c : DCls) (ds : List Disposal) : Int :=
+  if c.net then pos (isum (ds.map (·.gain))) else isum (ds.map fun d => pos d.gain)
+
+def charges (cs : List DCls) (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  cs.zipIdx.flatMap fun (c, k) =>
+    let ds := g.disposals.filter fun d => classIdx cs d == some k
+    match c.unpriced, c.rate with
+    | none, some r =>
+      if ds.isEmpty then [] else
+      (if c.perDisposal then ds.map (fun d => [d]) else [ds]).map fun part =>
+        charge .pit c.tax (isum (part.map (·.gain))) (fun _ => divR .down (gainsOf c part * c.ratioNum) c.ratioDen) (fun v => r.due v)
+          (event := "disposals") (statute := c.statute)
+    | _, _ => []
+
+def notesOf (cs : List DCls) (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  (cs.zipIdx.filterMap fun (c, k) =>
+    match c.unpriced with
+    | some why => if (g.disposals.filter fun d => classIdx cs d == some k).isEmpty then none
+        else some ("1100 " ++ c.tax ++ ": not computed: " ++ why)
+    | none => none)
+  ++ (g.disposals.zipIdx.filterMap fun (d, i) =>
+    if (classIdx cs d).isNone then some ("1100 Подоходный налог с физических лиц: доходы от реализации ценных бумаг, долей и имущества: disposal " ++ toString (i + 1) ++ " (" ++ d.kind.name ++ "): no rule for it (incomplete)") else none)
+
+def family25 : Family := { name := name, covers := [], run := fun _ g _ => charges classes25 g }
+def family26 : Family := { name := name, covers := [], run := fun _ g _ => charges classes26 g }
+def notes25 (g : CanonGlobal) : List String := notesOf classes25 g
+def notes26 (g : CanonGlobal) : List String := notesOf classes26 g
+
+#guard dues family25 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"listedShares\",\"proceeds\":300000,\"cost\":200000,\"heldMonths\":12},{\"kind\":\"bonds\",\"proceeds\":500000,\"cost\":450000,\"heldMonths\":12}]}") == [19500]
+#guard dues family25 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"unlistedShares\",\"proceeds\":100000,\"cost\":150000,\"heldMonths\":12}]}") == [0]
+#guard dues family25 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"home\",\"proceeds\":900000,\"cost\":500000,\"heldMonths\":30,\"mainHome\":true}]}") == []
+#guard dues family25 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":900000,\"cost\":500000,\"heldMonths\":72}]}") == []
+#guard dues family25 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"vehicle\",\"proceeds\":50000,\"cost\":40000,\"heldMonths\":6}]}") == []
+#guard dues family25 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"business\",\"proceeds\":10,\"cost\":5,\"heldMonths\":12}]}") == []
+#guard (notes25 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"business\",\"proceeds\":10,\"cost\":5,\"heldMonths\":12}]}")).length ≥ 1
+#guard dues family25 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}") == []
+#guard (notes25 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}")).length == 0
+#guard dues family26 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"listedShares\",\"proceeds\":300000,\"cost\":200000,\"heldMonths\":12},{\"kind\":\"bonds\",\"proceeds\":500000,\"cost\":450000,\"heldMonths\":12}]}") == [19500]
+#guard dues family26 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"unlistedShares\",\"proceeds\":100000,\"cost\":150000,\"heldMonths\":12}]}") == [0]
+#guard dues family26 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"home\",\"proceeds\":900000,\"cost\":500000,\"heldMonths\":30,\"mainHome\":true}]}") == []
+#guard dues family26 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":900000,\"cost\":500000,\"heldMonths\":72}]}") == []
+#guard dues family26 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"vehicle\",\"proceeds\":50000,\"cost\":40000,\"heldMonths\":6}]}") == []
+#guard dues family26 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"business\",\"proceeds\":10,\"cost\":5,\"heldMonths\":12}]}") == []
+#guard (notes26 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"business\",\"proceeds\":10,\"cost\":5,\"heldMonths\":12}]}")).length ≥ 1
+#guard dues family26 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}") == []
+#guard (notes26 (gl "{\"id\":\"x1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"x1\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}")).length == 0
+
+end ByGlobal.X1Gains0

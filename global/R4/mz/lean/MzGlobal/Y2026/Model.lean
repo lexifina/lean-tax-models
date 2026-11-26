@@ -1,0 +1,92 @@
+import MzGlobal.Model
+import MzGlobal.Y2026.Withholding
+
+/-!
+# Mozambique: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| INSS employer 4 % | same: INSS TCO page read 23.11.2026 |
+| IVA, ICE, IRPC, ISV, Sisa, PIT | unknown (incomplete): 2026 not read (IRPC: PwC only) |
+-/
+
+namespace MzGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+set_option linter.unusedVariables false in
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
+  (((MzGlobal.model.families.filter fun f => ["2200 INSS employer contribution (4 %)"].contains f.name).flatMap fun f => f.run args g []).filter
+    fun ch => ["Imposto sobre o Rendimento das Pessoas Colectivas (IRPC)", "Sisa on onerous transfers of urban buildings (2 %, paid by the acquirer)", "Imposto sobre o Valor Acrescentado", "ICE bebidas espirituosas", "ICE cervejas de malte", "ICE cigarros", "ICE vinhos"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
+    fun t => s!"{t}: 2026 not modelled (incomplete)"
+
+/-- ReadCICE19/2022 art38/39 and2710.12.39/2710.19.39 amounts;
+Lei7/2025arts1/5 extendsannexrates to2027 from1Jan2026.
+The2025-only consumptionbranch omittedthese on2026 despite that extension. -/
+def fuelCharges26 (g : CanonGlobal) : List Charge :=
+  (consumptionX g).flatMap fun (s,x) =>
+    let factor := if s.good == .diesel && x.sub == "mzArticle39VerifiedAgriculture" then 50 else 100
+    let rs := MzGlobal.fuel25.map fun r => { r with
+      perUnitNum := r.perUnitNum * factor
+      perUnitDen := r.perUnitDen * 100
+      statute := r.statute ++
+        "; CICE19/2022art38/39 andannex actualread; Lei7/2025arts1/5 extendsrates through2027 from1Jan2026. Verifiedagriculturaldiesel50% reduction onlyexplicitcertifiedsubtype; otherfuelclass/regulatoryevidence/laterchanges qualified" }
+    (rs.filter fun r => r.appliesTo g.year s x).map fun r => r.toCharge g.year s x
+
+def excise26 : Family :=
+  { MzGlobal.excise with run := fun a g p =>
+    ((MzGlobal.excise.run a g p).map fun ch => { ch with statute := ch.statute ++
+      "; Lei7/2025art1/5 readrateextension through2027 from1Jan2026; othernewcodes/advaloremclassification/reliefs notsettled here" }) ++ fuelCharges26 g }
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "2200 INSS employer contribution (4 %)" => .replace ((MzGlobal.model.families.filter (·.name == "2200 INSS employer contribution (4 %)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Imposto sobre o Rendimento das Pessoas Colectivas (IRPC)", "Sisa on onerous transfers of urban buildings (2 %, paid by the acquirer)", "Imposto sobre o Valor Acrescentado", "ICE bebidas espirituosas", "ICE cervejas de malte", "ICE cigarros", "ICE vinhos"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if (["Retenção na fonte de IRPC sobre rendimentos de não residentes"].any fun t => ch.tax.startsWith t) then "; 2026: CIRPC art. 62(2), as published in Lei 4/2012 art. 1, BR 18 I suplemento, 23 January 2012 p. 5, read: 20% for non-residents without a permanent establishment. Lei 12/2025 art. 1, BR 248 I suplemento, 29 December 2025 p. 19, read: art. 62(2) unchanged. The new art. 62(5) digital goods/services and mobile-money commissions category at 10% is not classified by this input and is not modelled." else "; 2026: the INSS page \"Taxa contributiva TCO\" read 2026-11-23 still gives 3 % worker + 4 % employer = 7 %; the INSS legislation list (updated to Decreto 52/2026 of 3.9.2026) holds no 2025-26 instrument on the TCO rate (Decreto 20/2025: fines and interest; Decreto 52/2026: domestic-work regulation, not read). as 2025: the joint ministerial diploma fixing the rate is not held and the page carries no date. (B)") } })
+  | "5111 Imposto sobre o Valor Acrescentado" =>
+    .same "CIVA art.17(1) as amended by Lei 22/2022 read: 16%; Lei 10/2025 art.1 read does not list art.17 among amendments, from 1.1.2026. Lei 3/2025 of 21 May, named in the amending-law history, remains unread: carried forward, 2026 unverified."
+  | "4400 Sisa on onerous transfers of urban buildings (2 %, paid by the acquirer)" =>
+    .same "Municipal SISA same regime."
+  | "1200 Imposto sobre o Rendimento das Pessoas Colectivas (IRPC)" =>
+    .replace ((MzGlobal.model.families.filter (·.name == "1200 Imposto sobre o Rendimento das Pessoas Colectivas (IRPC)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(ch.statute.startsWith "CIRPC art. 61 as amended by Lei n.º 20/2022")).map fun ch => { ch with statute := ch.statute ++ (if (["Retenção na fonte de IRPC sobre rendimentos de não residentes"].any fun t => ch.tax.startsWith t) then "; 2026: CIRPC art. 62(2), as published in Lei 4/2012 art. 1, BR 18 I suplemento, 23 January 2012 p. 5, read: 20% for non-residents without a permanent establishment. Lei 12/2025 art. 1, BR 248 I suplemento, 29 December 2025 p. 19, read: art. 62(2) unchanged. The new art. 62(5) digital goods/services and mobile-money commissions category at 10% is not classified by this input and is not modelled." else "; 2026: CIRPC art. 61(1), Lei 4/2012 art. 1, BR 18 I suplemento, 23 January 2012 p. 5, read: general IRPC 32%. Lei 12/2025 art. 1, BR 248 I suplemento, 29 December 2025 p. 18, read: art. 61 is not among the amended articles. The Lei 20/2022 sector rate expiry remains in place; new autonomous capital gains art. 61-A is not modelled.") } })
+  | "5121 Imposto sobre Consumos Específicos" =>
+    .replace [excise26]
+  | "4400 Imposto sobre a Sisa (property transfer tax) (X4)" => .same "unchanged in 2026: PwC WWTS Mozambique (reviewed 11.8.2026) names no 2026 change to the SISA rate or to the stamp duty table"
+  | _ => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun _ c => (Withholding.out26 c).toJson) "Lei 11/2025 art.1, CIRPS art.65-A table (BR 248 suplemento, 29.12.2025 p.17) read: top row with three dependants 28,275 MT, not the 2025 model's 27,275. Annual final-assessment treatment, art.54 and rent base provisions: carried forward, 2026 unverified; only the published monthly table updated.",
+    families := familyYear,
+    absent := [],
+    notes := ["Mozambique 2026: kernel 2.10.0 dated model; family statuses in MzGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => (if g.consumption.any (fun z => z.good == .petrol || z.good == .diesel) then ["MZ2026standardfuel: readCICE38/39annex7.71petrol/4.27dieselMT/litre andLei7/2025arts1/5 extension; otherclass/regulatoryevidence/laterchangesunverified. Art27(4)start-upreliefrepealedfromJan1; additionalalcohol/tobaccoeligibility/annexcodes notfullyrepresented"] else []) ++ ["CIRPC arts. 61-A and 62(5), Lei 12/2025, read: autonomous capital gains (32%) and digital goods/services or mobile-money commissions withholding (10%) are not modelled"] ++ MzGlobal.X4Property4.notes26 g ++ [] ++ droppedNotes args g ++ (if ((MzGlobal.model.families.filter (·.name == "1200 Imposto sobre o Rendimento das Pessoas Colectivas (IRPC)")).flatMap fun f => f.run args g []).any (fun ch => ch.statute.startsWith "CIRPC art. 61 as amended by Lei n.º 20/2022") then ["IRPC at 10 % for agriculture, aquaculture and urban transport (Lei n.º 20/2022, in force to 31.12.2025): the 2026 rate for these sectors not read: 2026 not modelled (incomplete)"] else []) }
+
+def model : GlobalModel := MzGlobal.model.forYear plan
+
+#guard (MzGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end MzGlobal.Y2026
+
+namespace MzGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Mozambique with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end MzGlobal

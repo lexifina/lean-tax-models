@@ -1,0 +1,63 @@
+import FjGlobal.Model
+import FjGlobal.Y2026.PitLine
+
+/-!
+# Fiji: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+9).
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | changed: FNPF total 16 % (employer 8 %) from 1.8.2026, employee 8 % (dated copy `Y2026/Pit`, `Y2026.PitLine`) |
+| 1200, 5111 | same: Budget Supplement 2026-27 lists no rate change |
+| 5121 excise | same: Acts 13/2025 and 18/2026 read |
+-/
+
+namespace FjGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1200 corporate income tax and withholding" =>
+    .same "company rate and non-resident withholding (interest 10 %, dividends, royalties) unchanged: Budget Supplement 2026-27 ch. 9 lists incentives, deductions, loss carry-forward and the residents' interest exemption only; Act 9 of 2025 does not touch them; the 2026 Income Tax (Budget Amendment) Act is not, archived copy"
+  | "5111 VAT (two periods)" =>
+    .same "VAT rates unchanged: the Budget Supplement 2026-27 lists only import VAT on electric vehicles and an import exemption (drug rehabilitation); the 2026 VAT (Budget Amendment) Act is not, archived copy"
+  | "5121 excise duty (Excise Act 1986)" =>
+    .same "Excise Act Schedule 1 items 3.01-3.02 (beer $1.90/$2.21), 4.03-4.05 (spirits) and 5.02 (wine) not touched: Act 13 of 2025 (from 1.8.2025) amends s. 2, 28, Part 8B and item 3 (cider definition) only; Act 18 of 2026 adds liqueur items 4.06-4.07 only"
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) "Income Tax Act 2015 rates unchanged (Budget Supplement 2026-27 ch. 9 lists no rate measure; Act 9 of 2025 touches no rate); FNPF Act 2011 s 37(4) total 18 % -> 16 % for 1.8.2026-31.7.2027 (employer 10 % -> 8 %, Budget Supplement para 1.20), employee 8 % unchanged (s 39(1) share 8/16; month rounding as the Act); the 2026 Income Tax and FNPF (Budget Amendment) Acts not read",
+    families := familyYear,
+    absent := [{ oecd := .sscEmployer, why := "List screen: FRCS 2026-2027 National Budget Summary of Revenue Policies, the complete list of revenue measures from 1.8.2026 (bills 13-26 of 2026), read in full" }, { oecd := .payroll, why := "List screen: FRCS 2026-2027 National Budget Summary of Revenue Policies, the complete list of revenue measures from 1.8.2026 (bills 13-26 of 2026), read in full" }, { oecd := .wealth, why := "List screen: FRCS 2026-2027 National Budget Summary of Revenue Policies, the complete list of revenue measures from 1.8.2026 (bills 13-26 of 2026), read in full" }, { oecd := .estate, why := "List screen: FRCS 2026-2027 National Budget Summary of Revenue Policies, the complete list of revenue measures from 1.8.2026 (bills 13-26 of 2026), read in full" }, { oecd := .transactions, why := "List screen: FRCS 2026-2027 National Budget Summary of Revenue Policies, the complete list of revenue measures from 1.8.2026 (bills 13-26 of 2026), read in full" }] ++ [{ oecd := .propertyRecurrent, why := "4100: not levied in 2025 and 2026: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, FJI, general government S13, heading 4100, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years. EY Worldwide Personal Tax and Immigration Guide 2026 (Fiji): Fiji does not impose tax on property, net worth, inheritances or gifts. (dataset, no tax guide reviewed in 2026 contradicts)." }],
+    notes := ["Fiji 2026: kernel 2.10.0 dated model; family statuses in FjGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => [] }
+
+def model : GlobalModel := FjGlobal.model.forYear plan
+
+#guard (FjGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end FjGlobal.Y2026
+
+namespace FjGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Fiji with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end FjGlobal

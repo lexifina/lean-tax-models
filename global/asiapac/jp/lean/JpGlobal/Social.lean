@@ -1,0 +1,195 @@
+import JpGlobal.Pit
+import TaxKernel.Global2.Employer
+
+/-!
+# Japan 2025: employer social insurance and the office tax (2200, 3000)
+Rates from the official tables (the acts' rate articles not re-read): 厚生年金保険法 art. 81 (4) 18.3 %
+(employer half 9.15 %, standard monthly remuneration capped at 650,000: 7.8 m a year); 健康保険法 art. 160 協会けんぽ Tokyo
+9.91 % (half 4.955 %, monthly cap 1.39 m); 雇用保険 (徴収法 art. 12, FY2025 general 1.45 %, employer 0.9 %); 子ども・子育て
+拠出金 0.36 % (employer only, 厚生年金 base). 事業所税 従業者割 (地方税法 art. 701-42, 0.25 % of payroll, designated cities,
+more than 100 employees).
+
+Session 12 (registry sample, year in force): the FY2025 rates had been applied to the whole calendar year. 協会けんぽ Tokyo
+was 9.98 % (half 4.99 %) from March 2024 to February 2025 and 9.91 % (4.955 %) from March 2025; 雇用保険 一般の事業 was
+15.5/1000 in FY2024 (employer 9.5/1000) and 14.5/1000 from April 2025 (employer 9/1000; the employee share 6 -> 5.5/1000).
+Source: PwC Worldwide Tax Summaries, Japan individual other taxes, copy of 2025-01-13 (reviewed 9 Jul 2024: 4.99 %,
+0.60 %) and 2025-12-16 (reviewed 2 Jul 2025: 4.955 % from March 2025, 0.55 % from April 2025) - secondary, B; the employer
+share follows from the totals (two-business 3.5/1000 on the employer). Wages spread evenly over the year: health 2/12 at
+4.99 % + 10/12 at 4.955 %; employment insurance 3/12 at 0.95 % + 9/12 at 0.9 %.
+-/
+
+namespace JpGlobal.Social
+open TaxKernel TaxKernel.Global
+
+/-- Labour Insurance Collection Act art.12; MHLW FY2025 leaflet LL070207保01:
+https://www.mhlw.go.jp/content/001401966.pdf
+Employer rates per thousand: general 9.5 then 9, agriculture/forestry/fishery/sake
+10.5 then 10, construction 11.5 then 11. January-March use FY2024; April-December FY2025.
+The leaflet's named non-seasonal exceptions use the general rate. A supplied sector is
+the statutory business classification; absent facts preserve the general-business default. -/
+def employmentNumerator2025 (f : EmployerFacts) : Int :=
+  let sectors := f.sectors.getD []
+  if sectors.any (["horticultural_services", "cattle_horse_breeding", "dairy", "poultry", "pig_farming", "inland_aquaculture"].contains) then 1095
+  else if sectors.contains "construction" then 1335
+  else if sectors.any (["agriculture", "forestry", "fishery", "sake_manufacturing"].contains) then 1215
+  else 1095
+
+def employmentPayroll2025 (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 || g.company.payroll ≤ 0 then [] else
+  let numerator := employmentNumerator2025 (companyEmployer g)
+  [charge .sscEmployer "雇用保険料 (employer payroll, 2025 statutory business category)"
+    g.company.payroll pos (fun b => divR .down (numerator * b) 120000)
+    (event := "payroll") (level := .social) (bearer := .employer)
+    (statute := "労働保険徴収法 art.12; MHLW FY2025 LL070207保01: employer category rate, Jan-Mar FY2024 and Apr-Dec FY2025; regular insured payroll")]
+
+/-- Employees Pension Insurance Act arts.20(1),21,22,81(3)-(4),82(1).
+The 2025-07-01 statute supplies grades1-31; Cabinet Order2020No246 art.1
+adds grade32 from September2020 (635000 or more -> standard650000).
+https://laws.e-gov.go.jp/law/329AC0000000115
+https://laws.e-gov.go.jp/law/502CO0000000246
+Regular remuneration is constant over twelve months, without bonuses; eligibility
+continues to be the existing ordinarily insured employee assumption. The grade
+is selected from annualised band boundaries to retain fractional monthly pay. -/
+def pensionStandardAnnual2025 (w : Int) : Int :=
+  if w <= 0 then 0 else
+  let bands : List (Int × Int) :=
+    [(93000, 88000), (101000, 98000), (107000, 104000), (114000, 110000),
+     (122000, 118000), (130000, 126000), (138000, 134000), (146000, 142000),
+     (155000, 150000), (165000, 160000), (175000, 170000), (185000, 180000),
+     (195000, 190000), (210000, 200000), (230000, 220000), (250000, 240000),
+     (270000, 260000), (290000, 280000), (310000, 300000), (330000, 320000),
+     (350000, 340000), (370000, 360000), (395000, 380000), (425000, 410000),
+     (455000, 440000), (485000, 470000), (515000, 500000), (545000, 530000),
+     (575000, 560000), (605000, 590000), (635000, 620000)]
+  bands.foldr (fun band acc => if w < 12 * band.1 then 12 * band.2 else acc) 7800000
+
+def pensionBaseFor (g : CanonGlobal) (w : Int) : Int :=
+  if g.year == 2025 then pensionStandardAnnual2025 w else min (pos w) 7800000
+
+/-- Employees Pension Insurance Act arts.20-22,81,82 and Cabinet Order2020No246 art.1.
+https://laws.e-gov.go.jp/law/329AC0000000115
+https://laws.e-gov.go.jp/law/502CO0000000246
+The explicit fact supplies ordinary insured status for all employees under70,
+without EmployeesPensionFund membership or bonuses. Regular pay is constant for
+twelve months. Equal annual wages use q/q+1 to preserve the supplied payroll. -/
+def companyPensionEnabled2025 (g : CanonGlobal) : Bool :=
+  g.year == 2025 && g.entity == .company && g.company.employees > 0 &&
+    g.company.payroll > 0 &&
+    (g.raw.getObjValAs? Bool "jpCompanyPensionInsured").toOption.getD false
+
+def companyPension2025 (g : CanonGlobal) : List Charge :=
+  if !companyPensionEnabled2025 g then [] else
+  let n : Int := g.company.employees
+  let q := g.company.payroll / n
+  let r := g.company.payroll % n
+  let base := (n-r) * pensionStandardAnnual2025 q +
+    r * pensionStandardAnnual2025 (q+1)
+  [charge .sscEmployer "厚生年金保険料 (company ordinary insured workforce)"
+    g.company.payroll (fun _ => base) (fun b => divR .down (915 * b) BP)
+    (event := "payroll") (level := .social) (bearer := .employer)
+    (statute := "厚生年金保険法 arts.20-22,81,82;令和2年政令246号 art.1; ordinary insured company workforce,32 remuneration grades,12constantmonths,no bonuses;employer half of18.3percent")]
+
+def legacyFam0 : Family :=
+  { name := "2200 employer social contributions", covers := [.sscEmployer],
+    run := fun _ g _ => if g.entity == .company then employmentPayroll2025 g else
+      ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+        charge .sscEmployer "厚生年金保険料 (employer, 9.15 %)" a.wages (pensionBaseFor g) (fun b => divR .down (915 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := if g.year == 2025 then "厚生年金保険法 arts.20-22,81,82; 令和2年政令246号 art.1: standard remuneration grades, employer half of18.3%" else "厚生年金保険法 art. 81 (4) (18.3 %, half)"))
+      ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+        charge .sscEmployer "健康保険料 (協会けんぽ Tokyo, employer 4.99 % Jan-Feb, 4.955 % from Mar 2025)" a.wages (fun w => min (pos w) 16680000) (fun b => divR .down (59530 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法 art. 160; 協会けんぽ 東京 9.98 % (to Feb 2025), 9.91 % (from Mar 2025), by months"))
+      ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+        let numerator := if g.year == 2025 then employmentNumerator2025 (employerOf g k) else 1095
+        charge .sscEmployer
+          (if numerator == 1095 then "雇用保険料 (employer 0.95 % Jan-Mar, 0.9 % from Apr 2025)"
+            else "雇用保険料 (employer, 2025 statutory business category)")
+          a.wages pos (fun b => divR .down (numerator * b) 120000) (event := s!"adult {k + 1}")
+          (level := .social) (bearer := .employer)
+          (statute := if numerator == 1095 then "労働保険徴収法 art. 12 (一般の事業: FY2024 15.5/1000, employer 9.5; FY2025 14.5/1000, employer 9), by months"
+            else "労働保険徴収法 art.12; MHLW FY2025 LL070207保01: agriculture/forestry/fishery/sake employer 10.5 then 10 per thousand; construction 11.5 then 11; Jan-Mar/Apr-Dec weighting"))
+      ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+        charge .sscEmployer "子ども・子育て拠出金 (0.36 %)" a.wages (fun w => min (pos w) 7800000) (fun b => divR .down (36 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "子ども・子育て支援法 art. 70 (0.36 %)")) }
+
+/-- Explicit period and prefecture facts select R7 monthly health/pension charges. -/
+def fam0 : Family :=
+  { legacyFam0 with run := fun args g prior =>
+      let existing := if R7Social.enabled g.raw then
+        R7Social.charges g ++ ((legacyFam0.run args g prior).filter fun c =>
+          !(c.tax.startsWith "健康保険料" || c.tax.startsWith "厚生年金保険料"))
+        else legacyFam0.run args g prior
+      existing ++ companyPension2025 g }
+
+/-- 事業所税 従業者割: 0.25 % of the payroll of employers with more than 100 employees in designated cities. -/
+def jigyoshoF : Family :=
+  { name := "3000 事業所税 従業者割", covers := [.payroll],
+    run := fun _ g _ => if g.entity != .company || g.company.employees ≤ 100 then [] else
+      [charge .payroll "事業所税 従業者割 (0.25 %)" g.company.payroll id (fun b => divR .down (25 * b) BP) (level := .local) (statute := "地方税法 art. 701-42 (designated cities)")] }
+
+/-- NationalPensionAct7(1)(i),87-90-2; mandatory CategoryI residents20-59.
+https://laws.e-gov.go.jp/law/334AC0000000141
+JPS official computed monthly amounts FY2024/FY2025 (including partial payments):
+https://www.nenkin.go.jp/service/kokunen/hokenryo/hensen.html
+PaymentClass is the final fraction payable for the entire period, not a claim
+inferred from current profit. CalendarMonth0 means full2025,1..12 one fullmonth.
+This branch is restricted to self-employed CategoryI persons with positive
+business income and no employee wages, aged20..59 throughout the period. -/
+def nationalMonthly2025 (oldPeriod : Bool) (cls : String) : Int :=
+  match cls with
+  | "exempt" => 0
+  | "half" => if oldPeriod then 8490 else 8760
+  | "quarter" => if oldPeriod then 4250 else 4380
+  | "threeQuarters" => if oldPeriod then 12740 else 13130
+  | _ => if oldPeriod then 16980 else 17510
+
+def nationalPension2025 (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 || g.entity == .company ||
+      !((g.raw.getObjValAs? Bool "jpNationalPensionCategoryI").toOption.getD false) then [] else
+  let hj := (g.raw.getObjVal? "household").toOption.getD g.raw
+  if (hj.getObjVal? "nationalInsurance").isOk then [] else
+  let m := (g.raw.getObjValAs? Int "jpNationalPensionCalendarMonth").toOption.getD 0
+  let cls := (g.raw.getObjValAs? String "jpNationalPensionPaymentClass").toOption.getD "normal"
+  if m < 0 || m > 12 then [] else
+  let due := if m == 0 then 3 * nationalMonthly2025 true cls + 9 * nationalMonthly2025 false cls
+    else nationalMonthly2025 (m <= 3) cls
+  (g.household.adults.zipIdx.filter (fun (a, _) =>
+    a.age >= 20 && a.age < 60 && a.selfEmployment > 0 && a.wages <= 0)).map fun (a, i) =>
+      charge .sscSelf "国民年金保険料 (第1号自営業者)" a.selfEmployment id (fun _ => due)
+        (event := s!"adult {i + 1}, calendarMonth {m}") (level := .social) (bearer := .entity)
+        (statute := "国民年金法7/87-90-2;JPSmonthlyamountsFY2024/FY2025;finaleligibleCategoryIandpaymentclass;month0full2025")
+
+def nationalFamily2025 : Family :=
+  { name := "2300 National pension CategoryI self-employed", covers := [.sscSelf],
+    run := fun _ g _ => nationalPension2025 g }
+
+def families : List Family := [fam0, jigyoshoF, nationalFamily2025]
+
+def absent : List Absent :=
+  []
+
+def notes : List String := []
+
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  (if companyPensionEnabled2025 g then
+    ["Company pension: all employees declared ordinarily insured,under70,not members of an EmployeesPensionFund;equal annual pay across12constantmonths,no bonuses. Assessment grades88000..650000monthly. Company health and childcare remain uncomputed; partial periods,changes in assessed pay and eligibility decisions require further facts."] else []) ++
+  (if R7Social.enabled g.raw then R7Social.unsupported g else
+  (if g.household.adults.any (fun a => a.age ≥ 40 && a.age < 65 && a.wages > 0) then ["介護保険料 (40-64, 1.59 %) not modelled"] else [])
+  ++ (if g.household.adults.any (fun a => a.wages > 0) then ["労災保険 (by industry) and bonus caps not modelled; 協会けんぽ rate taken for Tokyo"] else [])
+
+
+  ++ (if g.year == 2025 && g.entity == .company && g.company.payroll > 0 && !companyPensionEnabled2025 g then
+    ["Company payroll: employment insurance assumes regular insured employees and evenly paid 2025 wages; pension, health and childcare contributions on company payroll remain uncomputed. Sector means the statutory business classification; certain seafarer exceptions require additional facts."] else [])
+
+  ++ (if g.year == 2025 && g.household.adults.any (fun a => a.wages > 0) then
+    ["Employer pension uses32standard remuneration grades with88000monthly floor and650000ceiling. Constant regular monthly pay, no bonus, and ordinary insured status are assumed; short-time eligibility, age70exceptions, changes in assessed pay and pension-fund membership require further facts. Employee PIT contributions retain their existing calculation."] else [])
+
+
+  ++ (if g.year == 2025 && (g.raw.getObjValAs? Bool "jpNationalPensionCategoryI").toOption.getD false then
+    ["NationalPension CategoryI self-employed: finalresidenteligibility,age20-59,positivebusinessincome,nowages. CalendarMonth0=full2025constantstatus;1-12=onefullmonth. PaymentClassnormal/half/quarter/threeQuarters/exempt is finalfractionpayable afterlegaldecision; noautomaticincome-basedeligibility. Already-paidamounts,studentdeferment,exemptionwaiver,birth/birthdaymonths,voluntary/additionalinsurance andadvance-paymentdiscounts remain unrepresented. ExistingnationalInsurance householdprofile takes precedence. MF annualpension is replaced only for this explicitprofile; its annualincome-taxdeduction and employeePIT retain existingcalculation. This is acontribution-period assessment, not anewmonthlyincome-taxcalculation."] else []))
+
+
+#guard employmentNumerator2025 { sectors := some ["construction"] } == 1335
+#guard employmentNumerator2025 { sectors := some ["agriculture"] } == 1215
+#guard employmentNumerator2025 { sectors := some ["agriculture", "dairy"] } == 1095
+#guard (employmentPayroll2025 { id := "p", year := 2025, household := { id := "p" }, company := { payroll := 1000000 } }).map (·.due) == [9125]
+
+#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 6000000 }] } } []).map (·.due) == [549000, 297650, 54750, 21600]
+
+end JpGlobal.Social

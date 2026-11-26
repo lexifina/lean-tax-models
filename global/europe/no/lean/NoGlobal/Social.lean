@@ -1,0 +1,89 @@
+import NoGlobal.Pit
+
+/-!
+# NO 2025: employer social contributions (2200) and payroll taxes (3000)
+
+Source: the dated statute quotes carried by the 1.x model's parameters (`lean/NOTax/Params.lean`, vendored, sha256 in VENDORED.sha256).
+* NOTax.Params `agaRate`: "TA 2025 § 3: \"Sone I: 14,1 pst.\" (arbeidsgiveravgift, Oslo)"
+-/
+
+namespace NoGlobal.Social
+open TaxKernel TaxKernel.Global
+
+def c0 : Contribution := { name := "Arbeidsgiveravgift (sone I)", sched := Schedule.flat 1410, ceiling := -1 }
+
+def contribs : List (Contribution × Oecd × String) :=
+  [(c0, .sscEmployer, "Stortingets vedtak om arbeidsgiveravgift 2025 § 3: Sone I 14,1 pst.")]
+
+/-- On the household's wages: each adult, each contribution (borne by the employer). -/
+def householdCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+    contribs.map fun (c, o, st) =>
+      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+        (bearer := .employer) (statute := st)
+
+/-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
+def companyCharges (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.company.payroll ≤ 0 then [] else
+  let n : Int := max 1 (g.company.employees : Int)
+  let avg := g.company.payroll / n
+  contribs.map fun (c, o, st) =>
+    charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
+      (statute := st)
+
+/-- Folketrygdloven23-2a, introduced2016 and unchanged in the official
+consolidation read26November2026, imports reportable remuneration and the
+applicable23-2base rules, including employer pension contributions.
+https://lovdata.no/dokument/NL/lov/1997-02-28-19/§23-2a
+2025decree FOR2024-12-13-3205 §§1-3: sectionK financial activity;
+exempt below30% financial payroll, or above70% VAT-liable financial payroll
+within financial payroll; otherwise5% on the employer's entire liable base.
+https://lovdata.no/dokument/STV/forskrift/2024-12-13-3205
+Shares below are declared for the elected statutory reference period under
+§2(2)/(3), not inferred from current annual wages. Absent/zero financial share
+is no declared financial activity. Excluded payroll is the clearly separated
+non-economic portion under§2(4), with applicable23-2exemptions already removed.
+Additional base is reportable non-wage remuneration/pension contributions.
+All household wages are attributed to one employer with the declared profile. -/
+def financial2025 (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 then [] else
+  let share := (g.raw.getObjValAs? Int "noFinancialPayrollShareBp").toOption.getD 0
+  let vatShare := (g.raw.getObjValAs? Int "noFinancialVatPayrollShareBp").toOption.getD 0
+  if share < 3000 || share > 10000 || vatShare < 0 || vatShare > 7000 then [] else
+  let wages := if g.entity == .company then pos g.company.payroll
+    else (g.household.adults.map (fun a => pos a.wages)).foldl (· + ·) 0
+  let additional := pos ((g.raw.getObjValAs? Int "noFinancialAdditionalBase").toOption.getD 0)
+  let excluded := pos ((g.raw.getObjValAs? Int "noFinancialExcludedPayroll").toOption.getD 0)
+  let base := pos (wages + additional - excluded)
+  if base <= 0 then [] else
+  [charge .payroll "Finansskatt på lønn" base id
+    (fun b => divR .down (500 * b) BP) (event := "payroll")
+    (bearer := if g.entity == .company then .entity else .employer)
+    (statute := "Folketrygdloven23-2a; FOR2024-12-13-3205§§1-3:5%; sectionK share>=30%, VAT-financial share<=70%; declared separated non-economic base")]
+
+def financialFamily2025 : Family :=
+  { name := "3000 Finansskatt på lønn", covers := [.payroll],
+    run := fun _ g _ => financial2025 g }
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
+     run := fun args g prev =>
+       householdCharges g ++ companyCharges g }, financialFamily2025]
+
+def absent : List Absent :=
+  []
+
+def notes : List String := ["NO 2200/3000: Stortingsvedtak 2025 (via the 1.x model)"]
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if g.entity == .household then ["zone I (Oslo) taken; other zones lower; the 5 pst. extra on wages above 850 000 kr (§ 3a) not modelled"] else [])
+  ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
+  ++ (if g.year == 2025 then ["Financial payroll5% uses declared noFinancialPayrollShareBp (sectionK/total wages) and noFinancialVatPayrollShareBp (VAT-liable financial/all financial wages). Ratios refer to the elected prior-year/January/first-full-month period under2025decree2, not current annual wages. Defaults represent no declared financial activity. noFinancialAdditionalBase supplies positive reportable base beyond wages; noFinancialExcludedPayroll supplies the legally excluded amount, including clearly separated non-economic payroll. Ordinary insured employment only; special23-2exemptions need final base facts. Household wages share one employer/profile. Whole-NOK annual down-rounding is an interface approximation. Financial-sector25%CIT remains outside this payroll family."] else [])
+
+#guard c0.amount 50000 == 7050
+#guard c0.amount 200000 == 28200
+
+end NoGlobal.Social

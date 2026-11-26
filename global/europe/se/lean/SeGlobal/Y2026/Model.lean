@@ -1,0 +1,84 @@
+import SeGlobal.Model
+import SeGlobal.Y2026.Property
+import SeGlobal.Y2026.Consumption
+import SeGlobal.Y2026.Social
+import SeGlobal.Y2026.PitLine
+
+/-!
+# Sweden: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT | changed | skiktgräns 643 000, pbb 59 200, ibb 83 400; JSA steps, 66+, kommunalskatt at 2025 values |
+| 5111 mervärdesskatt | changed (Y2026/Consumption.lean): food 6 % from 2026-04-01; excises dropped C | ML 9 kap. 19 § (Lag 2026:118) |
+| 1200 CIT | unchanged | IL 65 kap. 10 § |
+| 2200/3000 employer | changed (Y2026/Social.lean): 18,80 % + 12,62 % | SAL 2 kap. 26 §, LAL 3 § |
+| others | unknown | |
+-/
+
+namespace SeGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+set_option linter.unusedVariables false in
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
+  (((SeGlobal.model.families.filter fun f => ["1200 Statlig inkomstskatt för juridiska personer", "1100 Kapitalvinstskatt (inkomst av kapital)", "1200 Kupongskatt (8)", "5200 Fordonsskatt (10; 9 a § window, 17)", "4400 Stämpelskatt (lagfart)", "5111 mervärdesskatt", "2200/3000 employer contributions"].contains f.name).flatMap fun f => f.run args g []).filter
+    fun ch => ["Withholding on interest, royalties, services", "Kommunal fastighetsavgift (småhus)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
+    fun t => s!"{t}: 2026 not modelled (incomplete)"
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "5111 mervärdesskatt" => .replace ((SeGlobal.Y2026.Consumption.families).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(["Withholding on interest, royalties, services", "Kommunal fastighetsavgift (småhus)"].any fun t => ch.tax.startsWith t) })
+  | "2200/3000 employer contributions" => .replace ((SeGlobal.Y2026.Social.families).map fun f => { f with run := fun a g p => (f.run a g p).filter fun ch => !(["Withholding on interest, royalties, services", "Kommunal fastighetsavgift (småhus)"].any fun t => ch.tax.startsWith t) })
+  | "1200 Statlig inkomstskatt för juridiska personer" => .replace ((SeGlobal.model.families.filter (·.name == "1200 Statlig inkomstskatt för juridiska personer")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding on interest, royalties, services", "Kommunal fastighetsavgift (småhus)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IL (1999:1229) 65 kap. 10 § at sweden-law HEAD: 20,6 procent, Lag (2018:1206), no later amendment (RESEARCH_ERRATA 2026-11-22)" } })
+  | "1100 Kapitalvinstskatt (inkomst av kapital)" => .replace ((SeGlobal.model.families.filter (·.name == "1100 Kapitalvinstskatt (inkomst av kapital)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding on interest, royalties, services", "Kommunal fastighetsavgift (småhus)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IL 65 kap. 7 § (30 %) and 45 kap. 33 § in the sweden-law consolidated texts dated 2026 (A)" } })
+  | "1200 Kupongskatt (8)" => .replace ((SeGlobal.model.families.filter (·.name == "1200 Kupongskatt (8)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding on interest, royalties, services", "Kommunal fastighetsavgift (småhus)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: kupongskattelag 5 § (30 %) in the 2026 text; Lag 2026:840 only adds a 4 § exemption for foreign states (A)" } })
+  | "5200 Fordonsskatt (10; 9 a § window, 17)" => .replace ((SeGlobal.model.families.filter (·.name == "5200 Fordonsskatt (10; 9 a § window, 17)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding on interest, royalties, services", "Kommunal fastighetsavgift (småhus)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: vägtrafikskattelag 2 kap. 7-10 §§ in the 2026 text (A)" } })
+  | "4400 Stämpelskatt (lagfart)" => .replace ((SeGlobal.model.families.filter (·.name == "4400 Stämpelskatt (lagfart)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Withholding on interest, royalties, services", "Kommunal fastighetsavgift (småhus)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: stämpelskattelag 8 § in the 2026 text (A)" } })
+  | "1200 Withholding on interest, royalties, services (8)" =>
+    .same "IL 6 kap. 11 § and 65 kap. 10 § 20,6 % (consolidation 1.10.2026); 6:11 amended by Lag (2026:114), its scope not compared with the earlier version"
+  | "4100 Kommunal fastighetsavgift" =>
+    .replace SeGlobal.Y2026.Property.families
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) "Skatteverket Belopp och procent 2026 (RESEARCH_ERRATA se pit): skiktgräns 643 000 (IL 65 kap. 5 §), prisbasbelopp 59 200, inkomstbasbelopp 83 400 (1.x copy SeGlobal/Y2026/Pit, yearParams 2026); jobbskatteavdrag steps, 66+ formulas and Stockholm kommunalskatt kept at 2025 values, so B",
+    families := familyYear,
+    absent := [{ oecd := .wealth, why := "\"The Swedish wealth tax was abolished as of 1 January 2007\" (PwC individual other taxes 11.8.2026)." }, { oecd := .estate, why := "\"There are no inheritance, estate, or gift taxes in Sweden\" (PwC 11.8.2026)." }],
+    notes := ["Sweden 2026: kernel 2.10.0 dated model; family statuses in SeGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => SeGlobal.Y2026.Consumption.unsupported args g ++ SeGlobal.Social.unsupported args g ++ SeGlobal.Corporate.unsupported args g ++ droppedNotes args g }
+
+def model : GlobalModel := SeGlobal.model.forYear plan
+
+#guard (SeGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end SeGlobal.Y2026
+
+namespace SeGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Sweden with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end SeGlobal

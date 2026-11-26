@@ -1,0 +1,96 @@
+import ItGlobal.Model
+import ItGlobal.Y2026.Consumption
+import ItGlobal.Y2026.Social
+import ItGlobal.Y2026.PitLine
+
+/-!
+# Italy: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+199/2025, legge di bilancio 2026, testo vigente).
+
+| 2025 family | 2026 |
+|---|---|
+| 5111 IVA, 5121 accise | changed: cigarettes 32,00, fuel 672,90 / 672,90 EUR; cigarettes C |
+| 1200 IRES, ritenute (2) | unchanged |
+| 2200/3000 employer contributions | unknown (IVS not read) |
+| 4100 IMU (Roma) | unknown |
+| 4200 IVIE (immobili all'estero) | same: L. 199/2025 full text does not amend DL 201/2011 art. 19 |
+| 4400 registro, 4300 successioni | unchanged |
+| 5200 bollo | unknown |
+| PIT (1.x `ITTax`) | changed: 1.x copy, `Y2026/Pit` (IRPEF 33 %, INPS 2026) |
+| 2200/3000 employer contributions | changed: massimale 122.295 (`Y2026.Social`) |
+-/
+
+namespace ItGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "4100 IMU (Roma)" =>
+    .same "L. 160/2019 art. 1 c. 767: no 2026 prospetto delle aliquote for Roma (H501) in the MEF register on 22.11.2026, after the 28 October deadline, so the 2025 prospetto (Deliberazione AC 182/2024) applies (B: c. 767 not re-read in a 2026 version)"
+  | "1200 Imposta sul reddito delle società (IRES)" =>
+    .same "TUIR art. 77 (24 %) not amended by L. 199/2025 (testo vigente read in full by keyword) (italy-law)"
+  | "1200 Ritenuta (lavoro autonomo) (8)" =>
+    .same "DPR 600/1973 art. 25 (20 %) not amended by L. 199/2025 (italy-law)"
+  | "1200 Ritenuta (dividendi, interessi, canoni) (8)" =>
+    .same "DPR 600/1973 artt. 26, 27, 25 rates not amended by L. 199/2025 (italy-law)"
+  | "4400 Imposta di registro (trasferimenti immobiliari)" =>
+    .same "DPR 131/1986 Tariffa parte I art. 1 (9 %, 2 % prima casa) not amended by L. 199/2025 (italy-law)"
+  | "4300 Imposta sulle successioni e donazioni" =>
+    .same "D.Lgs. 346/1990 (as recast by D.Lgs. 139/2024) rates and franchigie not amended by L. 199/2025 (italy-law)"
+  | "4200 IVIE (immobili all'estero)" =>
+    .same "L. 199/2025, Normattiva official full text read; no IVIE/IVAFE or DL 201/2011 art. 19 amendment found (https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:legge:2025-12-30;199!vig=; whole-text keyword check)"
+  | "5111 IVA, 5121 accise" => .replace Consumption.families
+  | "5200 Addizionale erariale (superbollo)" =>
+    .same "D.L. 98/2011 art. 23 c. 21 and D.L. 201/2011 art. 16 c. 15-ter: no amendment since 2011 in the testo vigente (italy-law art-023.md at b4029d07, 2026-07-04; art-016.md at 4653c34a, 2026-08-12; I entry 11)"
+  | "2200/3000 employer contributions" => .replace Social.families
+  | "5200 Tassa automobilistica regionale (bollo) (11)" =>
+    .same "Regione Lazio, tariffario 2026 (Determinazione G17596 del 22.12.2025, valid from 1.1.2026, text PDF): per-kW rates by Euro class, the 30th-year and electric exemptions and the alternative-fuel rate as in 2025 (errata H3 it 12)"
+  | "1100 Imposta sostitutiva sulle plusvalenze (redditi diversi) (F2)" => .same "Deloitte Italy Highlights 2025 (updated January 2025) and 2026 (updated March 2026), individual Capital gains: a flat 26 % applies to gains (shares, bonds) in both years; gains on Italian immovable property are miscellaneous income at the progressive IRPEF rates (or 26 % on request to the notary), exempt if held more than five years, and the main abode is exempt; crypto-asset gains 26 % in 2025 (the EUR 2,000 threshold removed) and 33 % from 1.1.2026 (budget law 2025, L. 207/2024), with exceptions keeping 26 %."
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) "TUIR art. 11 c. 1 b) 33 % (L. 199/2025 art. 1 c. 3, italy-law); INPS 2026 band 56.224 and massimale 122.295 (INPS circ. 6/2026), employee 9,19 % unchanged; art. 16-ter c. 5-bis (440 EUR above 200.000) applies to 19 % oneri, party gifts and catastrophe insurance, none modelled; addizionale Lazio 2026 (L.R. 20/2025: 60 EUR detrazione band 28 001-30 000, A) and Roma Capitale 0,9 % / 14 000 unchanged (no 2026 delibera)",
+    families := familyYear,
+    absent := [],
+    notes := ["Italy 2026: kernel 2.10.0 dated model; family statuses in ItGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => ItGlobal.F2Gains0.notes26 g ++ ItGlobal.Other.sbUnsupported g ++ (if !g.vehicles.isEmpty then ["5200 bollo 2026: the region of Roma (Lazio) is taken, tariffario 2026 rates (as 2025); the 10 % reduction for payment by bank direct debit (L.R. Lazio 15/2025, from 1.1.2026) not applied"] else []) ++ Consumption.unsupported args g ++ ItGlobal.Corporate.unsupported args g ++ ItGlobal.Property.unsupported args g ++ ItGlobal.Wealth.unsupported args g ++ ([] : List String) /- f35 (2026-11-26): the note "addizionale regionale Lazio and comunale Roma Capitale 2026 not read: the 2025 rates applied" stood beside a charge that applies the 2026 rules (Y2026/Pit/Local.lean: L.R. Lazio 20/2025, detrazione band 28 001 - 30 000; Roma Capitale 0,9 % unchanged; both in the charge's own statute text). Note removed; the charge is unchanged. -/ }
+
+def model : GlobalModel := ItGlobal.Cover.wrapModel 2026 (ItGlobal.model0.forYear plan)
+
+#guard ItGlobal.model0.families.all (fun f => !plan.isUnknown f)
+#guard model.year == "2026"
+
+/-- A household line for the guards. -/
+def hh (w : Int) : Lean.Json := (Lean.Json.parse s!"\{\"id\":\"x\",\"adults\":[\{\"age\":40,\"wages\":{w}}]}").toOption.getD Lean.Json.null
+-- 20 000: below 28 000, unchanged; 40 000: 2 points on 8 204 = 164; 60 000 and 130 000: INPS band / massimale 2026
+#guard jsonIncomeTax (pitLine26 [] (hh 20000)) == jsonIncomeTax (ItGlobal.pitLine [] (hh 20000))
+#guard jsonIncomeTax (pitLine26 [] (hh 40000)) == 8766
+#guard jsonIncomeTax (ItGlobal.pitLine [] (hh 40000)) == 8930
+#guard jsonIncomeTax (pitLine26 [] (hh 60000)) == 17591
+#guard jsonIncomeTax (pitLine26 [] (hh 130000)) == 47565
+#guard jsonIncomeTax (ItGlobal.pitLine [] (hh 130000)) == 48085
+
+end ItGlobal.Y2026
+
+namespace ItGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Italy with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end ItGlobal

@@ -1,0 +1,31 @@
+import SmGlobal.Corporate
+
+/-! # SM 2026: IGR persone giuridiche at 18 % (y2026 S3)
+Legge 12 novembre 2025 n. 141 art. 54 c. 6 (in the coordinated IGR text of 22.12.2025, san-marino-law
+entry 3): 18 % instead of the 17 % of Legge 166/2013 art. 43 c. 1 on business income for the tax periods
+2026-2030. The withholding families (art. 102-103) are not re-read for 2026 (incomplete). -/
+namespace SmGlobal.Y2026.Corporate
+open TaxKernel TaxKernel.Global SmGlobal SmGlobal.Corporate
+
+def cit26 : CorpRegime := { p9cit with sched := Schedule.flat 1800 }
+
+def st26 : String :=
+  "Legge 16 dicembre 2013 n.166 art. 43 c. 1, rate set for the tax periods 2026-2030 by Legge 12 novembre 2025 n.141 art. 54 c. 6 (18%)"
+
+def fam26 : Family :=
+  { name := "1200 Imposta generale sui redditi (persone giuridiche) (9)", covers := [.cit],
+     run := fun _ g _ => if g.entity == .company then [cit26.citCharge g.company st26] else [] }
+
+def families : List Family := [fam26]
+
+def gC : CanonGlobal := { id := "g", household := { id := "g" }, entity := .company, company := { profit := 100000, turnover := 10000000 } }
+
+-- 100 000 profit: 18 000 in 2026, 17 000 through the 2025 definition
+#guard cit26.citTax { profit := 100000, turnover := 10000000 } == 18000
+#guard p9cit.citTax { profit := 100000, turnover := 10000000 } == 17000
+#guard (fam26.run [] gC []).map (·.due) == [18000]
+#guard (SmGlobal.Corporate.families.take 1).map (fun f => (f.run [] gC []).map (·.due)) == [[17000]]
+-- a household line gets no charge in either year
+#guard (fam26.run [] { gC with entity := .household } []).length == 0
+
+end SmGlobal.Y2026.Corporate

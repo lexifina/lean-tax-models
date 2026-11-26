@@ -1,0 +1,57 @@
+import JoTax.Basic
+
+/-! # Jordan 2026: income tax of a resident individual and the employee social security contribution
+
+Income Tax Law 34/2014: ISTD's consolidated text served 2026-11-20 (last amending law noted 38/2018) gives art. 9 (a)
+9,000 + 9,000, art. 11 (a) brackets and the national contribution as the 1.x model; no amending income tax law of
+2025-26 found (pit, undated consolidation: B). Social Security Law 1/2014 art. 20 (ب):
+the indexed wage ceiling is 3,733 JOD a month for 2026 (SSC announcement, A; 3,668 for 2025). `out26` is the 1.x
+`JoTax.out` with that ceiling (the employee SSC is not deducted from taxable income in the 1.x, so only
+`employeeSocial` moves). (fifth session). -/
+
+namespace JoGlobal.Y2026.Pit
+open TaxKernel JoTax
+
+/-- The employee old-age + unemployment share (7.5 %) on wages up to the 2026 ceiling 3,733 a month. -/
+def ssc2026 : Contribution := Contribution.flatCapped "SSC old age + unemployment" 750 (12 * 3733)
+
+def out26 (c : Canon) : Out :=
+  let rent := c.rentalIncome
+  let g1 := grossOf c.adult1 (half1 rent)
+  let g2 := match c.adult2? with | some a => grossOf a (half2 rent) | none => 0
+  let (e1, e2) := exemptions c g1 g2
+  -- art. 9 (ج): an unused exemption of one spouse passes to the other (total within 23,000)
+  let u1 := pos (e1 - g1)
+  let u2 := pos (e2 - g2)
+  let ti1 := pos (g1 - e1 - (if c.isCouple then u2 else 0))
+  let ti2 := if c.isCouple then pos (g2 - e2 - u1) else 0
+  let tax := taxOn ti1 + taxOn ti2
+  let nc := nationalContribution ti1 + nationalContribution ti2
+  let intTax := pos c.interest * 5 / 100
+  let w5 := (c.bool? "w5Contrib").getD true
+  let ss := sumInts (c.adults.map fun a => (if w5 then ssc2026 else ssc).amount a.wages)
+  Out.make c "JO" "JOD" (tax + intTax) (surtaxes := [("nationalContribution", nc)]) (employeeSocial := ss)
+    (detail := [Out.d "taxableIncome" (ti1 + ti2), Out.d "taxOnTaxable" tax, Out.d "interestFinalWHT" intTax,
+      Out.d "exemptions" (e1 + e2)])
+    (unsupported := ["art. 9 (أ) (3) expense exemptions (up to 1,000 + 1,000 + 3,000 against invoices) not claimed",
+      "SSC wage ceiling: 2026 indexed 3,733 JOD/month (SSC statement on the 2026 ceiling); members insured before 15/10/2009 have their own indexed ceiling (art. 20 (ج)): not modelled",
+      "rental income taken gross (expenses not modelled); dividends of excepted sectors (banks, telecoms …) not separated",
+      "self-employed social security (voluntary/optional schemes) not modelled"])
+
+def k26 : Country :=
+  { JoTax.country with
+    year := "2026"
+    compute := out26
+    computeWith := fun _ c => out26 c }
+
+def evidence : String :=
+  "Income Tax Law 34/2014 arts. 9, 11 and national contribution as in ISTD's consolidated text served 2026-11-20, no 2025-26 amending law; SSL art. 20 (ب) ceiling 3,733 JOD a month for 2026 (SSC announcement); Y2026/Pit.lean"
+
+/- 100,000 of wages: 7.5 % x 44,796 = 3,359.70 in 2026; 7.5 % x 44,016 = 3,301.20 in 2025; below the ceiling equal. -/
+#guard ssc2026.amount 100000 = 3359 ∧ ssc2025.amount 100000 = 3301
+#guard ssc2026.amount 30000 = ssc2025.amount 30000
+def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 100000 }] }
+#guard (k26.computeWith [] hHi).employeeSocial = 3359 ∧ (JoTax.country.computeWith [] hHi).employeeSocial = 3301
+#guard (k26.computeWith [] hHi).incomeTax = (JoTax.country.computeWith [] hHi).incomeTax
+
+end JoGlobal.Y2026.Pit

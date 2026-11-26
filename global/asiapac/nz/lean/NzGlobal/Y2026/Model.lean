@@ -1,0 +1,75 @@
+import NzGlobal.Model
+import NzGlobal.Y2024.Model
+
+/-!
+# New Zealand: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | unchanged: income year 2026-27 keeps the 2025-26 table (IRD) |
+| 1200 company tax + NRWT | unchanged (ITA 2007 versions as at 1.1.2026 and 10.7.2026) |
+| 5111 GST | kept, excise C |
+| stacked bright-line, customs | unknown |
+-/
+
+namespace NzGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+set_option linter.unusedVariables false in
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
+  (((NzGlobal.model.families.filter fun f => ["5111 GST; 5121 excise duty", "1200 corporate income tax and withholding"].contains f.name).flatMap fun f => f.run args g []).filter
+    fun ch => ["Bright-line test: residential land sold within 2 years (income)", "Customs import duty (applied tariff, WTO IDB 2025)", "Excise duty (smoking tobacco)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
+    fun t => s!"{t}: 2026 not modelled (incomplete)"
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "5111 GST; 5121 excise duty" => .replace ((NzGlobal.model.families.filter (·.name == "5111 GST; 5121 excise duty")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Bright-line test: residential land sold within 2 years (income)", "Customs import duty (applied tariff, WTO IDB 2025)", "Excise duty (smoking tobacco)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if (["Excise", "Excise duty (alcohol)", "Excise duty (cigarettes)", "Excise duty (motor spirit)"].any fun t => ch.tax.startsWith t) then "; 2026: carried forward, 2026 unverified (Y26, 2026-11-26)" else "; 2026: IRD GST page (Nov 2026): 15 % (GST Act s. 8 (1) not read in a 2026 version): B") } })
+  | "1200 corporate income tax and withholding" => .replace ((NzGlobal.model.families.filter (·.name == "1200 corporate income tax and withholding")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Bright-line test: residential land sold within 2 years (income)", "Customs import duty (applied tariff, WTO IDB 2025)", "Excise duty (alcohol)", "Excise duty (cigarettes)", "Excise duty (motor spirit)", "Excise duty (smoking tobacco)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if (["Excise", "Excise duty (alcohol)", "Excise duty (cigarettes)", "Excise duty (motor spirit)"].any fun t => ch.tax.startsWith t) then "; 2026: carried forward, 2026 unverified (Y26, 2026-11-26)" else "; 2026: Income Tax Act 2007 Sch. 1 Part A cl. 2 (28 %) read in the version as at 10 July 2026 (unchanged since 2011); ss. RF 7, RF 8 (NRWT 15 % / 30 %) read in the official version as at 1 January 2026 (both read for the 2025 build, NzGlobal/Corporate.lean)") } })
+  | "5123 customs import duty (WTO IDB 2025)" =>
+    .same "WTO IDB 2026 notification identical to 2025 on the 22 HS6 subheadings (2716 electricity: no rate either year)"
+  | "1100 income stacked on the 1.x income tax" =>
+    -- withStack family (PATTERN 2): rebuilt on this key's PIT (.same: the 1.x NzTax as in 2025-26), never reused
+    .replace (((NzGlobal.model0.withStack NzGlobal.Stack.rules).families.filter (·.name == "1100 income stacked on the 1.x income tax")).map fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if (["Excise", "Excise duty (alcohol)", "Excise duty (cigarettes)", "Excise duty (motor spirit)"].any fun t => ch.tax.startsWith t) then "; 2026: carried forward, 2026 unverified (Y26, 2026-11-26)" else "; 2026: Inland Revenue bright-line page (sitemap lastmod 31.3.2026, read 23.11.2026): the 2-year period for sales on or after 1.7.2024, no later change announced; ITA 2007 not re-read; stacked on this key's PIT (.same)") } })
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .same "income year 2026-27: IRD tax-rates page (Nov 2026, citing April 2026 guides) keeps the 'From 1 April 2025' table (10.5 / 17.5 / 30 / 33 / 39 % at 15 600 / 53 500 / 78 100 / 180 000) and IETC as modelled (official secondary, ITA 2007 Sch. 1 not read: B); ACC earners' levy, FTC and Best Start 2026-27 not read (2025-26 values kept)",
+    families := familyYear,
+    absent := [{ oecd := .estate, why := "2026-11-23: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, NZL, general government S13, heading 4300, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % o ..." }, { oecd := .wealth, why := "2026-11-23: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, NZL, general government S13, heading 4200, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % o ..." }, { oecd := .transactions, why := "PwC WWTS New Zealand reviewed 6.7.2026: \"Stamp duty has been abolished in respect of instruments executed after 20 May 1999.\" No land transfer duty in 2026 (the bright-line test is income tax, ent ..." }, { oecd := .sscEmployer, why := "No social security contributions; ACC levies are non-tax compulsory payments in OECD Revenue Statistics. 2026: every version of the Accident Compensation Act 2001 in the window read in new-zealand-law (Statutes Amendment Act 2025 ss 43, 286, 331; SL 2025/238; Taxation (Annual Rates for 2025-26 ...) Act 2026 s 245; editorial) is administrative (B)" }],
+    notes := ["New Zealand 2026: kernel 2.10.0 dated model; family statuses in NzGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => [] ++ droppedNotes args g }
+
+def model : GlobalModel := NzGlobal.model.forYear plan
+
+#guard (NzGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard ((NzGlobal.model0.withStack NzGlobal.Stack.rules).families.filter (·.name == "1100 income stacked on the 1.x income tax")).length == 1
+#guard model.year == "2026"
+
+end NzGlobal.Y2026
+
+namespace NzGlobal
+open TaxKernel TaxKernel.Global
+
+/-- New Zealand with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2024.model, Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2024, 2025, 2026]
+
+end NzGlobal

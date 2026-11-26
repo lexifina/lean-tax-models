@@ -1,0 +1,15 @@
+name = "GgGlobal"
+version = "0.1.0"
+defaultTargets = ["GgGlobal", "ggglobal"]
+
+# kernel-2.0 project written by WA (cover, 2026-11-24): no 1.x model existed; the 1.x line is GgGlobal.Pit.country
+[[require]]
+name = "TaxKernel"
+path = "../../../../kernel"
+
+[[lean_lib]]
+name = "GgGlobal"
+
+[[lean_exe]]
+name = "ggglobal"
+root = "GgGlobal.Main"

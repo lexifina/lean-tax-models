@@ -1,0 +1,83 @@
+import MeGlobal.Model
+import TaxKernel.Global2
+
+/-!
+# ME: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| CIT, withholding on services | unchanged (A/B) | same |
+| PIT | unchanged (A: 160/2025 and 2026 amendments touch only unmodelled income) | .same |
+| others | unknown | |
+-/
+
+namespace MeGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+set_option linter.unusedVariables false in
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
+  (((MeGlobal.model.families.filter fun f => ["1200 Porez na dobit pravnih lica", "1200 Porez po odbitku (usluge) (9)"].contains f.name).flatMap fun f => f.run args g []).filter
+    fun ch => ["Doprinos za Fond rada (poslodavac)", "Doprinos za osiguranje od nezaposlenosti (poslodavac)", "Porez na promet nepokretnosti", "Porez na dodatu vrijednost"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
+    fun t => s!"{t}: 2026 not modelled (incomplete)"
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1200 Porez na dobit pravnih lica" => .replace ((MeGlobal.model.families.filter (·.name == "1200 Porez na dobit pravnih lica")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Doprinos za Fond rada (poslodavac)", "Doprinos za osiguranje od nezaposlenosti (poslodavac)", "Porez na promet nepokretnosti", "Porez na dodatu vrijednost"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "withholding tax on payments abroad" then "; 2026: čl. 28 rates unchanged by the CIT amendment 104/2026 (montenegro-law; its new čl. 28a, WHT on loans to individuals above 5 000 EUR, not modelled)" else "") ++ "; 2026: Porez na dobit pravnih lica unchanged for 2026: the only 2025-26 amendment (montenegro-law 2026-07-17, 709c6ab8c386) touches cl. 27a-27f (reorganisations), no rate" } })
+  | "1200 Porez po odbitku (usluge) (9)" => .replace ((MeGlobal.model.families.filter (·.name == "1200 Porez po odbitku (usluge) (9)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Doprinos za Fond rada (poslodavac)", "Doprinos za osiguranje od nezaposlenosti (poslodavac)", "Porez na promet nepokretnosti", "Porez na dodatu vrijednost"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.statute.startsWith "Zakon o porezu na dohodak fizičkih lica: services of a non-resident individual" then "; 2026: " ++ "PIT act (Zakon o porezu na dohodak fizičkih lica) amendments of 19.11.2025, 30.12.2025 and 21.5.2026 in montenegro-law read in full (arts. 5, 5a, 10, 12, 16, 20, 23, 37, 43, 48-50f, 53a, 60k): none touches the taxation of non-residents; services of a non-resident individual without a fixed base stay untaxed, as in 2025 (A)" else "; 2026: Porez po odbitku on services (Zakon o porezu na dobit pravnih lica) unchanged for 2026: the only 2025-26 amendment touches cl. 27a-27f (reorganisations); entry not itself researched (B)") } })
+  | "2200 employer contributions (gap)" =>
+    .same "employer contributions: Zakon o doprinosima za obavezno socijalno osiguranje čl. 13, 18 left unchanged by 160/2025 (montenegro-law acts as enacted, preambles list prior amendments)"
+  | "4400 Porez na promet nepokretnosti" =>
+    .same "Zakon o porezu na promet nepokretnosti: the 2026 amendment 33/2026 changes čl. 6 only; čl. 11 rates unchanged (montenegro-law)"
+  | "5111 Porez na dodatu vrijednost" =>
+    .same "montenegro-law ACTS.md (Sluzbeni list laws to 27.10.2026; 237 laws in 2026) lists, for VAT, only the 2023 amending law (zakon/2023/336484, from 18.1.2023), the new Zakon o porezu na dodatu vrijednost (zakon/2026/396189) and the VAT administrative-cooperation law (396196): the new ZPDV applies on ..."
+  | "1100 Gains of individuals on shares and property (G1)" => .same "Zakon o porezu na dohodak fizičkih lica as amended 19.11.2025, 30.12.2025 (art. 10 restates 15 % for art. 12 (2) income from 1.1.2026) and 21.5.2026; PwC Montenegro 7.8.2026: 15 % (R19, B)"
+  | "5200 Porez na upotrebu putnickih motornih vozila (G3)" => .same "unchanged in 2026: no amendment of clan 4 in 2024-26"
+  | "6000 Porez na kafu (coffee tax) (W1)" => .same "unchanged in 2026: not amended 2024-26 (R19 screen of all laws to Sluzbeni list 27.10.2026; PwC 7.8.2026 states the same rates)"
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .same "ZPDFL amending acts 2025-26 read in montenegro-law (A): 160/2025 (zakon/2025/389429, 12b05b00e80e, applies from 1.1.2026) restates čl. 10 with the wage scale 0 % to 700,00 / 9 % to 1.000,00 / 15 %, the self-employment scale 8.400 / 12.000 and 15 % on čl. 12 (2) 3-9 unchanged; the 2026 law (zakon/2026/394390, 6be89f1cc4f9) sets 12 % only on games-of-chance winnings (čl. 12 (2) 10) from 22.5.2026; contributions amendment (zakon/2025/389470) leaves the employee rates of čl. 15 and 18; no Žabljak prirez decision after 2018. Not modelled (as in 2025): winnings, čl. 5a exemptions (2.000 EUR, newborn payment), religious officials, supplementary entrepreneurs",
+    families := familyYear,
+    absent := [] ++ [{ oecd := .wealth, why := "4200: not levied in 2025 and 2026: Not levied in 2025 and 2026: montenegro-law ACTS.md at HEAD 16.11.2026, the complete list of acts (36,001, Sluzbeni list to 27.10.2026), screened by title: no act in force levies a net wealth tax; the only porezi na imovinu acts are 1994-1999 amendments of a Yugoslav-era law superseded by the Zakon o porezu na nepokretnosti (4100) and the Zakon o porezu na promet nepokretnosti (4400); R8 and R19 screens of 2024-26 found none." }],
+    notes := ["ME 2026: kernel 2.10.0 dated model; family statuses in MeGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => MeGlobal.K4Excise8.notes26 g ++ MeGlobal.G3Vehicles7.notes26 g ++ [] ++ droppedNotes args g ++ MeGlobal.Social.unsupported args g ++ MeGlobal.Property.unsupported args g ++ MeGlobal.Capital.unsupported args g }
+
+def model : GlobalModel := MeGlobal.model.forYear plan
+
+#guard (MeGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+/--: the cited-0 charge of services of a non-resident individual carries the 2026 evidence. -/
+def svcInd26 : CanonGlobal :=
+  match Lean.Json.parse "{\"id\": \"b9-me-6\", \"entity\": \"company\", \"year\": 2026, \"company\": {\"profit\": 100000, \"turnover\": 500000, \"paymentsAbroad\": [{\"kind\": \"services\", \"amount\": 10000, \"toCompany\": false}]}}" with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
+  | .error _ => default
+#guard ((model.families.flatMap fun f => f.run [] svcInd26 []).filter fun ch => ch.statute.startsWith "Zakon o porezu na dohodak fizičkih lica: services of a non-resident individual").map (fun ch => (ch.due, (ch.statute.splitOn "; 2026: PIT act").length)) == [(0, 2)]
+
+end MeGlobal.Y2026
+
+namespace MeGlobal
+open TaxKernel TaxKernel.Global
+
+/-- ME with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end MeGlobal

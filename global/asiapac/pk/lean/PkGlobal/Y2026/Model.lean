@@ -1,0 +1,78 @@
+import PkGlobal.Model
+import PkGlobal.Y2026.Corporate
+import PkGlobal.Y2026.Super
+import PkGlobal.Y2026.Pit
+import PkGlobal.Y2026.Social
+
+/-!
+# Pakistan: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | changed: tax year 2027 salaried table (Finance Act 2026); surcharge, super tax, s. 5, s. 7B kept | `Y2026.Pit` |
+| all families | unknown (incomplete): research unknown; CIT banking 42 % from TY 2027 not encoded (other rates not stated) |
+| 1200 companies | changed: banks 42 % (tax year 2027); 20 / 29 % kept; super tax s. 4C C | `Y2026.Corporate` |
+| 1100 advance tax 236C / 236K | changed: 2.75 % / 1.25 % from 2026-07-01 | `Y2026.Corporate` |
+| 1100 dividends 15 % | unchanged |
+| 5111 sales tax 18 % | unchanged; FED cigarettes filtered out (C) |
+| 2200 EOBI | changed (flagged): Rs 40,700 minimum wage, (Y2026/Social.lean) |
+-/
+
+namespace PkGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+set_option linter.unusedVariables false in
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
+  (((PkGlobal.model.families.filter fun f => ["5111 Sales tax on goods (federal)"].contains f.name).flatMap fun f => f.run args g []).filter
+    fun ch => ["Federal excise duty"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
+    fun t => s!"{t}: 2026 not modelled (incomplete)"
+
+
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1100 capital income (final/schedular)" =>
+    .same "ITO 2001 s. 5, First Schedule Part I Division III (b) 15 % (last substituted by FA 2025) as in the pakistan-law FBR consolidation of 30-06-2026 carrying the Finance Act 2026 footnotes"
+  | "1200 corporate income tax and withholding" => .replace (PkGlobal.Y2026.corporateFamilies26 ++ [PkGlobal.Y2026.Super.family])
+  | "1100 advance tax on immovable property (ITO ss. 236C, 236K)" => .replace PkGlobal.Y2026.propertyFamilies26
+  | "5111 Sales tax on goods (federal)" => .replace ((PkGlobal.model.families.filter (·.name == "5111 Sales tax on goods (federal)")).map fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => if ch.tax.startsWith "Federal excise duty" then { ch with statute := ch.statute ++ "; 2026: FED Act 2005 First Schedule Table I S. Nos. 9-10 Rs 16,500 / Rs 5,050 per 1000 (threshold Rs 12,500), FBR consolidation to 30-06-2026 carrying the Finance Act 2026 amendments (pakistan-law 2844959b4c5c)" } else { ch with statute := ch.statute ++ "; 2026: Sales Tax Act 1990 s. 3 (1) 18 % (pakistan-law FBR consolidation of 30-06-2026: no Finance Act 2026 footnote on the rate)" } })
+  | "2200 EOBI (employer)" => .replace [PkGlobal.Y2026.Social.eobiF26]
+  | "1100 Tax on capital gains on listed securities (s. 37A) (K4)" => .same "RW2: both years from PwC Pakistan: the 2025 capture (reviewed 4.8.2025, research/src/pk/r21/pwc25_individual_income-determination.txt) and the 2026 page (reviewed 24.8.2026, after Finance Act 2026). Interest of an individual (total up to PKR 5 m a year) is final tax at 20 % from a bank or financial institution and 15 % from others; above PKR 5 m slab rates. Listed securities acquired on or after 1.7.2024: 15 % for an active taxpayer (otherwise slab rates, minimum 15 %); acquired 1.7.2022 to 30.6.2024: 15 / 12.5 / 10 / 7.5 / 5 / 2.5 / 0 % by years held (under 1, 1-2, 2-3, 3-4, 4-5, 5-6, over 6); acquired on or before 30.6.2022: 12.5 %; before 1.7.2013: 0 %. These are unchanged by the Finance Act 2026 apart from the debt-securities rate (15 % to 20 % from 1.7.2026, param kept from the earlier row). Same in the 2025 and 2026 fiscal years."
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => (Pit.k26.computeWith args c).toJson) Pit.evidence,
+    families := familyYear,
+    absent := [{ oecd := .estate, why := "PwC WWTS Pakistan, individual other taxes, reviewed 24.8.2026: \"There are no inheritance, estate, or gift taxes in Pakistan.\" Finance Act 2026 adds none (significant developments page)." }, { oecd := .wealth, why := "Wealth Tax Act 1963 repealed in 2001 (Finance Act 2001); not revived by the Finance Act 2026, which also omits ITO s. 7E (pakistan-law consolidation 30-06-2026)" }],
+    notes := ["Pakistan 2026: kernel 2.10.0 dated model; family statuses in PkGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => PkGlobal.Y2026.Super.notes g ++ PkGlobal.K4Attr1.notes26 g ++ (if g.entity == .company then ["1200 super tax (ITO s. 4C, First Schedule Part I Division IIB) for tax year 2027: carried forward, 2026 unverified (2025 rule applied)"] else []) }
+
+def model : GlobalModel := PkGlobal.model.forYear plan
+
+#guard PkGlobal.model.families.all (fun f => !plan.isUnknown f)
+#guard model.year == "2026"
+
+end PkGlobal.Y2026
+
+namespace PkGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Pakistan with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end PkGlobal

@@ -1,0 +1,85 @@
+import TaxKernel.Global2.MultiYear
+
+/-!
+# Per-sale consumption-tax treatment and statutory taxable base
+
+Each `company.sales[]` record may state `consumptionTaxTreatment` as `standard`,
+`lower1`, `lower2`, `zero`, or `exempt`.  It may independently state a
+non-negative `consumptionTaxBase`, the amount on which this sale's consumption
+tax is computed (for example a statutory margin).  These are determinations
+under the applicable statute, not product aliases.  Absent treatment and absent
+base preserve the parsed sale exactly.  Only a family covering VAT or a general
+sales tax sees the adjusted record.
+
+Shared R8 concept layer. Country provisions and official URLs are recorded in
+`loopholes/blockers/R8/FIXES.md` and `CONCEPT_KEYS.md`.
+-/
+
+namespace FiGlobal.SupplyTaxConcepts
+open TaxKernel TaxKernel.Global Lean
+
+def companyJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def saleJs (g : CanonGlobal) : List Json := (arrField (companyJ g) "sales").toList
+def consumptionJs (g : CanonGlobal) : List Json := (arrField g.raw "consumption").toList
+
+def classedSupply (s : Supply) (j : Json) : Supply :=
+  let taxable := intField j "consumptionTaxBase" (-1)
+  let s := if taxable >= 0 then { s with net := taxable } else s
+  match strField j "consumptionTaxTreatment" with
+  | "standard" => { s with good := .other, exported := false }
+  | "lower1" => { s with good := .food, exported := false }
+  | "lower2" => { s with good := .newspapers, exported := false }
+  | "zero" => { s with exported := true }
+  | "exempt" => { s with good := .financial, exported := false }
+  | "outside" => { s with net := 0, exported := false }
+  | _ => s
+
+def classedSpend (s : Spend) (j : Json) : Spend :=
+  let taxable := intField j "consumptionTaxBase" (-1)
+  let s := if taxable >= 0 then { s with amount := taxable } else s
+  match strField j "consumptionTaxTreatment" with
+  | "standard" => { s with good := .other }
+  | "lower1" => { s with good := .food }
+  | "lower2" => { s with good := .newspapers }
+  | "zero" => { s with amount := 0 }
+  | "exempt" => { s with amount := 0 }
+  | "outside" => { s with amount := 0 }
+  | _ => s
+
+def align : List Supply -> List Json -> List Supply
+  | s :: ss, j :: js => classedSupply s j :: align ss js
+  | ss, _ => ss
+
+def alignSpend : List Spend -> List Json -> List Spend
+  | s :: ss, j :: js => classedSpend s j :: alignSpend ss js
+  | ss, _ => ss
+
+def lineActive (j : Json) : Bool :=
+  strField j "consumptionTaxTreatment" != "" || intField j "consumptionTaxBase" (-1) >= 0
+
+def active (g : CanonGlobal) : Bool :=
+  (g.entity == .company && (saleJs g).any lineActive) || (consumptionJs g).any lineActive
+
+def adjusted (g : CanonGlobal) : CanonGlobal :=
+  { g with company := { g.company with sales := align g.company.sales (saleJs g) },
+           consumption := alignSpend g.consumption (consumptionJs g) }
+
+def isConsumptionTax (f : Family) : Bool :=
+  f.covers.any fun k => k == .vat || k == .salesTax
+
+def wrapFamily (f : Family) : Family :=
+  if isConsumptionTax f then
+    { f with run := fun args g previous =>
+        if active g then f.run args (adjusted g) previous else f.run args g previous }
+  else f
+
+def wrap (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families.map wrapFamily }
+
+def dated (d : DatedModel) : DatedModel :=
+  { base := wrap d.base, years := d.years.map wrap }
+
+#guard active { id := "absent", entity := .company, household := { id := "absent" }, raw := json% {"company": {"sales": [{"good": "other", "net": 1}]}} } == false
+#guard active { id := "present", entity := .company, household := { id := "present" }, raw := json% {"company": {"sales": [{"good": "other", "net": 1, "consumptionTaxTreatment": "exempt"}]}} } == true
+
+end FiGlobal.SupplyTaxConcepts

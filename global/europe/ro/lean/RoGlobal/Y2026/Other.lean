@@ -1,0 +1,95 @@
+import RoGlobal.Other
+
+/-!
+# RO 2026: impozitul pe mijloacele de transport (5200), ro 6
+
+Codul fiscal art. 470 alin. (2) table as replaced from 1.1.2026 (OUG 78/2025 art. I pct. 2; Legea 239/2025 art. XII
+pct. 44, 46; Portal Legislativ form of 18.10.2026, read): cars pay for each group of 200 cmc or
+fraction of it an amount that now depends on the pollution norm, in the columns non-euro / Euro 0-3, Euro 4, Euro 5,
+Euro 6, hibride > 50 g CO2/km:
+* up to 1.600 cmc 19,5 / 18,8 / 17,6 / 16,5 / 16,2 lei ("Autoturisme cu capacitatea cilindrică de până la 1.600 cmc
+  inclusiv 19,5 18,8 17,6 16,5 16,2");
+* 1.601-2.000 cmc 29,7 / 28,5 / 26,7 / 25,1 / 24,6; 2.001-2.600 cmc 92,2 / 88,6 / 82,8 / 77,8 / 76,3;
+  2.601-3.000 cmc 182,9 / 172,8 / 154,1 / 151,2 / 149,8; above 3.000 cmc 319,0 / 297,3 / 294,4 / 290,0 / 275,5.
+Readofficialconsolidated470(2)firsttworows: motorcycles/tricycles/quadricycles up to1600at19.5/18.8/17.6/16.5/16.2, above1600at22.1/21.3/19.9/18.7/18.4lei per200cmc. Read470(3^1):electric40lei/year from1Jan2026. Missingpollutionnormandunsupportedclassificationsuseexisting2025ruleswithunverifiedcarry. Hybridsup to50g/kmrequirecouncilreduction(max30%,470(3));notrepresented. Council indexation (art. 491) and quotas (art. 489) are not applied, as in 2025.
+-/
+
+namespace RoGlobal.Y2026.Other
+open TaxKernel TaxKernel.Global RoGlobal.Other
+
+def st26 : String := "Codul fiscal art. 470 alin. (2) tabel from 1.1.2026 (OUG 78/2025 art. I pct. 2; Legea 239/2025 art. XII pct. 44, 46)"
+
+/-- one cell: cars with `lo < cmc ≤ hi` and the column's condition; `r10` tenths of a leu per 200 cmc or fraction -/
+def cell (fs : List VehicleFuel) (w : List (VehicleAttr × Int × Int)) (lo hi r10 : Int) (col : String) : VehicleTax :=
+  { name := "Impozitul pe mijloacele de transport", kinds := ["car"], fuels := fs, «when» := [(.engineCcm, lo, hi)] ++ w, parts := [(.engineCcm, QtyTable.perUnit r10 2000 (step := 200))], level := .local, statute := st26 ++ s!": {col}, {r10 / 10},{r10 % 10} lei/200 cmc" }
+
+/-- the five columns: Euro 0-3 (and non-euro), 4, 5, 6 for combustion cars; hybrids above 50 g CO2/km -/
+def cols : List (List VehicleFuel × List (VehicleAttr × Int × Int) × String) :=
+  [(p11roIce, [(.euroClass, -1, 3)], "non-euro / Euro 0-3"), (p11roIce, [(.euroClass, 3, 4)], "Euro 4"),
+   (p11roIce, [(.euroClass, 4, 5)], "Euro 5"), (p11roIce, [(.euroClass, 5, 6)], "Euro 6"),
+   (p11roHyb, [(.co2GKm, 50, VehicleTax.noBound)], "hibride > 50 g CO2/km")]
+
+/-- the rows: (lo, hi] cmc and the five amounts in tenths of a leu -/
+def rows : List (Int × Int × List Int) :=
+  [(-1, 1600, [195, 188, 176, 165, 162]), (1600, 2000, [297, 285, 267, 251, 246]), (2000, 2600, [922, 886, 828, 778, 763]),
+   (2600, 3000, [1829, 1728, 1541, 1512, 1498]), (3000, VehicleTax.noBound, [3190, 2973, 2944, 2900, 2755])]
+
+def cars26 : List VehicleTax :=
+  rows.flatMap fun (lo, hi, rs) => (cols.zip rs).map fun ((fs, w, col), r) => cell fs w lo hi r col
+
+def motorcycleRows26 : List (Int × Int × List Int) :=
+  [(-1, 1600, [195, 188, 176, 165, 162]), (1600, VehicleTax.noBound, [221, 213, 199, 187, 184])]
+
+def motorcycles26 : List VehicleTax :=
+  motorcycleRows26.flatMap fun (lo, hi, rs) => (cols.zip rs).map fun ((fs, w, col), r) =>
+    { cell fs w lo hi r col with kinds := ["motorcycle", "tricycle", "quadricycle"], proRata := false }
+
+def veh26 : List VehicleTax :=
+  [{ name := "Impozitul pe mijloacele de transport", kinds := ["car", "motorcycle", "tricycle", "quadricycle"], fuels := [.electric], fixed := 40, proRata := false, level := .local, statute := "Codul fiscal470(3^1), Legea239/2025artXII46:40lei/year from1January2026" },
+   { name := "Impozitul pe mijloacele de transport", kinds := ["car", "motorcycle"], fuels := [.hydrogen], level := .local, statute := "existing2025hydrogentreatment carried forward,2026unverified" }]
+  ++ cars26 ++ motorcycles26
+
+def carriedVehicles26 : List VehicleTax :=
+  p11roVeh.map fun t => { t with statute := t.statute ++ "; carried forward, 2026 unverified: missing2026pollutionnorm orunsupportedvehicleclassification" }
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  [{ name := "5200 Impozitul pe mijloacele de transport (11)", covers := [.useOfGoods],
+     run := fun args g prev =>
+       vehicleTaxCharges veh26 g (firstOnly := true)
+       ++ (g.vehicles.zipIdx.flatMap fun (v, k) =>
+           if veh26.any (·.computesIn g v) then [] else
+           ((carriedVehicles26.filter (·.computesIn g v)).take 1).map (·.toChargeIn g v k)) }]
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if !(vehicleTaxUnknown "Impozitul pe mijloacele de transport" veh26 g).isEmpty then ["5200 Impozitul pe mijloacele de transport 2026: a vehicle lacks an attribute the rate needs (engine cmc, Euro class, CO2 for a hybrid) (incomplete)"] else [])
+  ++ (if !(vehicleTaxUnmatched "Impozitul pe mijloacele de transport" veh26 g).isEmpty then ["5200 Impozitul pe mijloacele de transport 2026: a vehicle no rule reaches: missingpollutionnorm, buses, lorries, trailers, hybrids up to 50 g CO2/km, Euro 7, other kinds (incomplete)"] else [])
+  ++ (if !g.vehicles.isEmpty then ["5200 impozitul pe mijloacele de transport: the statute's amounts of art. 470 (2) are booked without the council's indexation (art. 491) and additional quotas (art. 489) (incomplete for the local part)"] else [])
+  ++ (if g.vehicles.any (fun v => v.months < 12) then ["5200 impozitul pe mijloacele de transport: the tax is owed for the whole year by the owner at 31 December of the previous year (a vehicle acquired in the year from the next 1 January); the model prorates by months held"] else [])
+
+/-- guards: the amount of the first tax of `ts` that computes vehicle `v` in 2026 (-1: none computes it) -/
+def amt26 (ts : List VehicleTax) (v : Vehicle) : Int :=
+  match ts.find? (·.computes 2026 v) with
+  | some t => t.amount 2026 v
+  | none => -1
+
+-- 1 598 cmc petrol Euro 6: 8 x 16,5 = 132 (2025: 8 x 8 = 64)
+#guard amt26 veh26 { kind := "car", fuel := .petrol, engineCcm := 1598, euroClass := 6, firstRegYear := 2019 } == 132
+#guard p11amt p11roVeh { kind := "car", fuel := .petrol, engineCcm := 1598, firstRegYear := 2019 } == 64
+-- band edges: 1 600 Euro 3: 8 x 19,5 = 156; 2 000 Euro 4: 10 x 28,5 = 285; 3 000 Euro 6: 15 x 151,2 = 2 268; 3 200 non-euro: 16 x 319 = 5 104
+#guard amt26 veh26 { kind := "car", fuel := .petrol, engineCcm := 1600, euroClass := 3, firstRegYear := 2005 } == 156
+#guard amt26 veh26 { kind := "car", fuel := .diesel, engineCcm := 2000, euroClass := 4, firstRegYear := 2008 } == 285
+#guard amt26 veh26 { kind := "car", fuel := .diesel, engineCcm := 3000, euroClass := 6, firstRegYear := 2019 } == 2268
+#guard amt26 veh26 { kind := "car", fuel := .petrol, engineCcm := 3200, euroClass := 0, firstRegYear := 1995 } == 5104
+#guard p11amt p11roVeh { kind := "car", fuel := .diesel, engineCcm := 3000, firstRegYear := 2019 } == 2160
+-- hybrid, 2 000 cmc, 100 g CO2/km: 10 x 24,6 = 246; electric 0; motorcycle and a car without its Euro class: no rule
+#guard amt26 veh26 { kind := "car", fuel := .hybrid, engineCcm := 2000, co2GKm := 100, firstRegYear := 2021 } == 246
+#guard amt26 veh26 { kind := "car", fuel := .electric, firstRegYear := 2023 } == 40
+#guard amt26 veh26 { kind := "motorcycle", fuel := .petrol, engineCcm := 1800, firstRegYear := 2020 } == -1
+#guard amt26 veh26 { kind := "car", fuel := .petrol, engineCcm := 1598, firstRegYear := 2019 } == -1
+#guard cars26.length == 25
+
+#guard amt26 veh26 { kind := "motorcycle", fuel := .petrol, engineCcm := 250, euroClass := 6, firstRegYear := 2023 } == 33
+#guard amt26 veh26 { kind := "motorcycle", fuel := .petrol, engineCcm := 1800, euroClass := 6, firstRegYear := 2023 } == 168
+end RoGlobal.Y2026.Other

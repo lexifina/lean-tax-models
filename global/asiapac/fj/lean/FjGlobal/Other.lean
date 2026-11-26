@@ -1,0 +1,26 @@
+import FjGlobal.Pit
+
+/-!
+# Fiji 2025: other taxes and cited absences (P7)
+
+Generated from the R3 registry for every P3-P7 heading that no other family file models, cites or
+lists: a cited absence where the registry records the tax as not levied, a C entry (not modelled) where it is levied.
+-/
+
+namespace FjGlobal.Other
+open TaxKernel TaxKernel.Global
+
+def families : List Family := []
+
+def absent : List Absent :=
+  [{ oecd := .payroll, why := "Payroll taxes: not levied in 2025 (R3 registry, registry/ASIA_PACIFIC.json: none); no statute text read for the negative" },
+   { oecd := .wealth, why := "Net wealth tax: not levied in 2025 (R3 registry, registry/ASIA_PACIFIC.json: none); no statute text read for the negative" },
+   { oecd := .estate, why := "Inheritance, estate and gift taxes: not levied in 2025 (R3 registry, registry/ASIA_PACIFIC.json: none (estate and gift duties abolished)); no statute text read for the negative" }]
+
+def notes : List String := ["FJ P7: 3 cited absences, 2 levied taxes not modelled"]
+
+def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
+
+#guard absent.length == 3
+
+end FjGlobal.Other

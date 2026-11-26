@@ -1,0 +1,96 @@
+import VnGlobal.Pit
+
+/-!
+# Viet Nam 2025: employer social, health and unemployment insurance (2200)
+(B.) Luật BHXH 41/2024 (from 2025-07-01) art. 33-34: employer 17.5 %; Luật BHYT: 3 %; Luật Việc làm: 1 %; base capped at 20 ×
+the reference level (2,340,000: 46.8 m a month, 561.6 m a year; the unemployment cap is 20 × the regional minimum wage, taken
+as the same here). Trade union fee 2 % (Law 50/2024) is not a tax (paid to the union).
+Gap-closing session: 3000 is a cited absence and the trade union fee is out of scope. Luật Công đoàn 50/2024/QH15 (read in
+lexifina/vietnam-law `luat/2024/50-2024-qh15`, official source vbpl.vn; in force 1 July 2025, art. 37, replacing Law
+12/2012/QH13) art. 29 (1) (b): kinh phí công đoàn, 2 % of the wage fund on which social insurance is paid, is one of "the
+financial sources of the trade union" (nguồn tài chính công đoàn). A levy paid to a trade union is excluded from taxes even
+where it is compulsory (OECD Interpretative Guide §6); Law 12/2012 (to 30 June 2025, not read here) had the same 2 %. No
+payroll tax (3000) is levied.
+-/
+
+namespace VnGlobal.Social
+open TaxKernel TaxKernel.Global
+
+/-- A region from 1 to 4 declares ordinary Vietnamese employees insured for
+all twelve months of 2025, with the supplied salary being the assessable salary.
+The regional classification and any approved reduced accident rate are final
+facts, uniform across the workforce. Partial periods and salary floors are not
+resolved by this profile. -/
+def ordinaryAssessment2025 (g : CanonGlobal) : Bool :=
+  let region := (g.raw.getObjValAs? Nat "vnEmployerRegion").toOption.getD 0
+  g.year == 2025 && region >= 1 && region <= 4
+
+/-- Decree 74/2024 art.3(1), effective 1 July 2024 under art.5:
+https://vanban.chinhphu.vn/?pageid=27160&docid=210536 .
+Employment Law 38/2013 arts.57(1)(b),58(2) uses twenty regional minimum wages
+for unemployment insurance; it does not use the social-insurance ceiling. -/
+def regionalMinimum2025 (g : CanonGlobal) : Int :=
+  match (g.raw.getObjValAs? Nat "vnEmployerRegion").toOption.getD 0 with
+  | 1 => 4960000
+  | 2 => 4410000
+  | 3 => 3860000
+  | _ => 3450000
+
+/-- Social Insurance Law 58/2014 arts.86,89; Law 41/2024 arts.31,34,141(13).
+Decree 73/2024 art.3(2) sets the basic/reference salary at VND 2,340,000.
+Accident insurance: Decree 58/2020 arts.4,5,8,9, 0.5% normally or 0.3%
+under a valid approval. Health: Law art.13/14, Law 51/2024 art.1(11)-(12),
+Decrees 146/2018 art.7 and 188/2025 art.6(1)(a), 4.5% split two-thirds/one-third.
+https://vss.gov.vn/english/legal/Pages/default.aspx?ItemID=3571
+https://datafiles.chinhphu.vn/cpp/files/vbpq/2020/05/58.signed.pdf
+https://vanban.chinhphu.vn/?pageid=27160&docid=210537
+https://vanban.chinhphu.vn/?pageid=27160&docid=214515
+https://vanban.chinhphu.vn/?pageid=27160&docid=212479 -/
+def ordinaryCharges2025 (g : CanonGlobal) (w : Int) (n : Nat)
+    (event : String) (bearer : Bearer) : List Charge :=
+  if n == 0 || w <= 0 then [] else
+  let accident : Int := if (g.raw.getObjValAs? Bool "vnInjuryReducedApproved").toOption.getD false then 30 else 50
+  let parts : List (String × Int × Int × String) :=
+    [("BHXH sickness and maternity (employer)", 300, 561600000,
+      "Law58/2014 art86(1)(a); Law41/2024 art34(1)(a)"),
+     ("BHXH retirement and survivorship (employer)", 1400, 561600000,
+      "Law58/2014 art86(1)(c); Law41/2024 art34(1)(b)"),
+     ("BHXH occupational injury and disease (employer)", accident, 561600000,
+      "Law84/2015 art44; Decree58/2020 arts4,5,8,9"),
+     ("BHYT health insurance (employer)", 300, 561600000,
+      "HealthInsuranceLaw arts13,14; Decree146/2018 art7; Decree188/2025 art6(1)(a)"),
+     ("BHTN unemployment insurance (employer)", 100, 240 * regionalMinimum2025 g,
+      "EmploymentLaw38/2013 arts57(1)(b),58(2); Decree74/2024 art3")]
+  let q := pos w / (n : Int)
+  let r := pos w % (n : Int)
+  parts.map fun (nm, rate, cap, citation) =>
+    charge .sscEmployer nm w
+      (fun _ => ((n : Int) - r) * min q cap + r * min (q + 1) cap)
+      (fun b => divR .down (rate * b) BP)
+      (event := event) (level := .social) (bearer := bearer) (statute := citation)
+
+def fam0 : Family :=
+  { name := "2200 employer social contributions", covers := [.sscEmployer],
+    run := fun _ g _ =>
+      if ordinaryAssessment2025 g then
+        if g.entity == .company then
+          ordinaryCharges2025 g g.company.payroll g.company.employees "company workforce" .entity
+        else
+          (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, k) =>
+            ordinaryCharges2025 g a.wages 1 s!"adult {k + 1}" .employer
+      else if g.entity == .company then [] else
+      ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+        charge .sscEmployer "BHXH + BHYT + BHTN (employer 21.5 %)" a.wages (fun w => min (pos w) 561600000) (fun b => divR .down (2150 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Luật BHXH 41/2024 art. 33-34; Luật BHYT art. 13; Luật Việc làm 38/2013 art. 57")) }
+
+def families : List Family := [fam0]
+
+def absent : List Absent :=
+  [{ oecd := .payroll, why := "No payroll tax (3000) in Viet Nam. The trade union fee (kinh phí công đoàn, 2 % of the social-insurance wage fund; Luật Công đoàn 50/2024/QH15 art. 29 (1) (b), read in lexifina/vietnam-law) is a financial source of the trade union, not general government: not a tax (OECD Interpretative Guide §6)" }]
+
+def notes : List String := []
+
+def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
+
+#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000000 }] } } []).map (·.due) == [21500000]
+
+end VnGlobal.Social

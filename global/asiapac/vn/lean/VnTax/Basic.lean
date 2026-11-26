@@ -1,0 +1,133 @@
+import TaxKernel.World
+
+/-!
+# Viet Nam: personal income tax of resident employees, 2025, and compulsory social insurance
+
+Access tier B. The statute text is the National Assembly Office's consolidated Law on Personal Income Tax
+(Văn bản hợp nhất số 103/VBHN-VPQH, 27/08/2025, Official Gazette (Công báo) No. 1283 + 1284 of 11-9-2025;
+). It consolidates Law 04/2007/QH12 as amended by Laws 26/2012/QH13 and 71/2014/QH13 (and
+2024 land laws). Provisions used:
+* art. 22 (2) "Biểu thuế lũy tiến từng phần": annual taxable income to 60 million 5 %; 60-120 10 %; 120-216 15 %;
+  216-384 20 %; 384-624 25 %; 624-960 30 %; above 960 35 % (monthly: 5 / 10 / 18 / 32 / 52 / 80 million).
+* art. 21 (1): taxable income from wages = taxable income less compulsory social, health and unemployment insurance
+  contributions and the deductions of arts. 19-20.
+* art. 19 (1) (as amended by Law 26/2012 art. 1 (4)): "Mức giảm trừ đối với đối tượng nộp thuế là 9 triệu đồng/tháng
+  (108 triệu đồng/năm)"; "mỗi người phụ thuộc là 3,6 triệu đồng/tháng"; when the CPI moves by more than 20 % the
+  Standing Committee adjusts these amounts "để áp dụng cho kỳ tính thuế tiếp theo". art. 19 (3) a): dependants include
+  minor children; each dependant counted for one taxpayer only.
+* art. 4 (7): bank deposit interest exempt; art. 4 (10): pensions paid by the Social Insurance Fund exempt;
+  art. 23: dividends ("đầu tư vốn") 5 % flat.
+* Law on Social Insurance 41/2024/QH15 art. 33 (1) a) (Global law, in force 2025-07-01): employee "8% tiền lương làm
+  căn cứ đóng bảo hiểm xã hội bắt buộc"; art. 31 (1) đ): base capped at 20 x the reference amount.
+Family deductions: Ministry of Finance, 17 October 2025, reporting the Standing Committee session and
+Resolution 954/2020/UBTVQH14: the amounts in force from tax period 2020 are 11 million monthly for the taxpayer
+and 4.4 million for each dependant. These apply in 2025; the new amounts begin with tax period 2026.
+Official ministry article and public API capture: cover/HH1/VN/law/mof_october_2025.json.
+The separately read consolidated PIT Law art. 19 provides the statutory adjustment mechanism.
+W5: Nghị định 73/2024/NĐ-CP Điều 3 (2) sets lương cơ sở 2,340,000 from 1 July 2024; the SI monthly cap is 20 times
+that amount. The January-June Law 58/2014 ceiling has not been re-read. Input vnSiBaseCapMonthly overrides it;
+w5Contrib false retains the earlier uncapped SI convention.
+HH1 (2026-11-26): ordinary resident employees also pay BHYT 1.5 % and BHTN 1 %. Official Công báo PDFs read:
+* Law 46/2014/QH13 art. 1 (7), amending Health Insurance Law art. 13 (1) (a): employer two thirds, employee one third;
+  art. 1 (8), amending art. 14 (5): base cap 20 times lương cơ sở. Decree 146/2018/NĐ-CP art. 7 (1) (a): total 4.5 %.
+* Decree 188/2025/NĐ-CP art. 6 (1) (a) keeps 4.5 % on the compulsory SI salary base and the same division.
+* Law on Employment 38/2013/QH13 arts. 57 (1) (a), 58 (2): employee 1 %; private-sector base cap 20 times the
+  regional minimum. Decree 74/2024/NĐ-CP art. 3 (1): region I monthly minimum 4,960,000. Region I is the declared
+  default; vnUiBaseCapMonthly supplies other regions' caps. No employer contribution is added to employeeSocial.
+* PIT Law, consolidated 103/VBHN-VPQH art. 21 (1): all three compulsory contributions deducted before PIT.
+PDF URLs and SHA256 hashes are recorded in cover/HH1/VN/law; the 2026 model already has these insurance branches.
+Unit: individual; dependants claimed by the higher earner.
+-/
+
+namespace VnTax
+open TaxKernel
+
+def sched : Schedule := Schedule.ofList [(0, 500), (60000000, 1000), (120000000, 1500), (216000000, 2000),
+  (384000000, 2500), (624000000, 3000), (960000000, 3500)]
+
+/- The monthly column is the annual column / 12. -/
+#guard [60000000, 120000000, 216000000, 384000000, 624000000, 960000000].all fun t => t % 12 = 0
+
+def selfDeduction : Int := 132000000
+def dependantDeduction : Int := 12 * 4400000
+def siRate : Int := 800
+def hiRate : Int := 150
+def uiRate : Int := 100
+def uiCapRegionI : Int := 20 * 4960000
+def dividendRate : Int := 500
+
+def si (wages : Int) : Int := divR .down (siRate * pos wages) BP
+
+/-- PIT Law art. 19 and Resolution 954/2020/UBTVQH14: 2025 monthly deductions 11 / 4.4 million,
+confirmed by the Ministry of Finance on 17 October 2025. Explicit monthly inputs remain available.
+Law 41/2024 art. 31 (1) đ) caps the social-insurance base at 20 times the reference amount. -/
+structure Params where
+  selfMonthly : Int := 11000000
+  depMonthly : Int := 4400000
+  siCapMonthly : Option Int := none
+  uiCapMonthly : Int := uiCapRegionI
+
+def siWith (p : Params) (wages : Int) : Int :=
+  match p.siCapMonthly with
+  | some cap => perPeriod 12 (fun m => divR .down (siRate * min (pos m) cap) BP) wages
+  | none => si wages
+
+/-- Employee health insurance: the same capped base as compulsory SI. -/
+def hiWith (p : Params) (wages : Int) : Int :=
+  match p.siCapMonthly with
+  | some cap => perPeriod 12 (fun m => divR .down (hiRate * min (pos m) cap) BP) wages
+  | none => divR .down (hiRate * pos wages) BP
+
+/-- Private-sector employee unemployment insurance, capped by workplace region. -/
+def uiWith (p : Params) (wages : Int) : Int :=
+  perPeriod 12 (fun m => divR .down (uiRate * min (pos m) p.uiCapMonthly) BP) wages
+
+def insWith (p : Params) (wages : Int) : Int := siWith p wages + hiWith p wages + uiWith p wages
+
+#guard insWith { siCapMonthly := some 46800000 } 240000000 = 25200000
+#guard hiWith { siCapMonthly := some 46800000 } 1500000000 = 8424000
+#guard uiWith {} 1500000000 = 11904000
+#guard insWith { siCapMonthly := some 46800000 } 1200000000 = 65256000
+
+#guard siWith {} 120000000 = 9600000
+#guard siWith { siCapMonthly := some 46800000 } 1200000000 = 12 * 3744000
+
+/-- W5 pattern A: Nghị định 73/2024/NĐ-CP Điều 3 (2): mức lương cơ sở from 1 July 2024. -/
+def luongCoSo : Int := 2340000
+#guard siWith { siCapMonthly := some (20 * luongCoSo) } 1200000000 = 12 * 3744000
+
+def out (c : Canon) : Out :=
+  let idx := List.range c.adults.length
+  let n : Int := c.adults.length
+  let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
+  let top : Nat := match c.adults with
+    | [a0, a1] => if a1.wages > a0.wages then 1 else 0
+    | _ => 0
+  let p : Params := { selfMonthly := (c.int? "vnSelfDeductionMonthly").getD 11000000,
+                      depMonthly := (c.int? "vnDependantDeductionMonthly").getD 4400000,
+                      siCapMonthly := match c.int? "vnSiBaseCapMonthly" with
+                        | some x => some x
+                        | none => if (c.bool? "w5Contrib").getD true then some (20 * luongCoSo) else none,
+                      uiCapMonthly := (c.int? "vnUiBaseCapMonthly").getD uiCapRegionI }
+  let rs := (c.adults.zip idx).map fun (a, i) =>
+    let deps : Int := if i = top then (c.childrenUnder 18 : Nat) else 0
+    let ti := pos (pos a.wages - insWith p a.wages - 12 * p.selfMonthly - 12 * p.depMonthly * deps)
+    (sched.tax Rule.unitDown ti, ti)
+  let divTax := sumInts (idx.map fun i => divR .down (dividendRate * pos (share c.dividends i)) BP)
+  Out.make c "VN" "VND" (sumInts (rs.map (·.1))) (surtaxes := [("dividendTax", divTax)])
+    (employeeSocial := sumInts (c.adults.map fun a => insWith p a.wages))
+    (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2))),
+      Out.d "socialInsurance" (sumInts (c.adults.map fun a => siWith p a.wages)),
+      Out.d "healthInsurance" (sumInts (c.adults.map fun a => hiWith p a.wages)),
+      Out.d "unemploymentInsurance" (sumInts (c.adults.map fun a => uiWith p a.wages)),
+      Out.dStr "note" "bank interest and Social-Insurance-Fund pensions exempt (art. 4 (7), (10))"])
+    (unsupported := (if c.adults.any (fun a => a.wages > 0) then ["unemployment insurance base uses region I cap 99.2 million monthly; other workplace regions and public-sector employees need vnUiBaseCapMonthly; wages assumed fully insurable and spread over 12 months"] else []) ++
+      (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["business income of individuals: presumptive (turnover-based) regime not modelled"] else []) ++
+      (if c.rentalIncome ≠ 0 then ["rent: turnover-based tax not modelled"] else []) ++
+      (if c.capitalGains ≠ 0 then ["capital gains: 0.1 % of proceeds (securities) / 2 % (real estate) need the price"] else []))
+
+def country : Country := { code := "VN", name := "Viet Nam", currency := "VND", year := "2025", compute := out }
+
+theorem sched_progressive : sched.progressive = true := by decide
+
+end VnTax

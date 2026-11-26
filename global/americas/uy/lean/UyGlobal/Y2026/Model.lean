@@ -1,0 +1,77 @@
+import UyGlobal.Model
+import UyGlobal.Y2026.PitLine
+import UyGlobal.Y2026.Capital
+import TaxKernel.Global2
+
+/-!
+# Uruguay: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| IVA | same: T10 arts. 16, 18, 19 |
+| IRAE, IRNR | same: T4 art. 15, T8 art. 18 |
+| IRPF incrementos patrimoniales | same computation (B): 12 % kept; Ley 20.446 additions noted |
+| PIT (1.x copy), stacked capital income | changed: BPC 6.864 (Y2026/PitLine.lean, Y2026/Capital.lean) |
+| patrimonio | unknown (incomplete) |
+-/
+
+namespace UyGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "Impuesto al Valor Agregado" =>
+    .same "T.O. DGI 2023 Título 10 arts. 16, 18, 19 (IMPO updated text with article notes): no 2025-26 amendment"
+  | "1200 Impuesto a las Rentas de las Actividades Económicas (IRAE)" =>
+    .same "T.O. DGI 2023 Título 4 art. 15 (25 %) and Título 8 art. 18 (IRNR) (IMPO updated text with article notes): no 2025-26 amendment"
+  | "1100 IRPF incrementos patrimoniales (T.O. DGI Título 7 arts. 26-37)" =>
+    .same "T.O. DGI 2023 Título 7 art. 37 lit. B: restantes rentas 12 % kept; Ley 20.446 (16.12.2025) adds a 7 % rate for art. 6 num. 2 (foreign-source) income of art. 24 lit. b) subjects and incisos 14-16 to art. 29, 4-7 to art. 32, not read in full"
+  | "5121 Impuesto Específico Interno (IMESI)" =>
+    .same "Decreto 96/990 art. 31 (10 %, original redaction) in the IMPO updated text of 2026-11-22: the newest amendment, Decreto 147/026, touches art. 35 only; Ley 20.446 IMESI arts. 468 and 633 do not touch it (research entry 3; rate A, base B)"
+  | "2200 BPS employer contributions" =>
+    .same "BPS guide edicion 2026 (27.5.2026): employer jubilatorio 7,5 %, Fonasa 5 %, FRL 0,10 %, FGCL 0,025 % as in 2025; IMPO Ley 18.211 art. 61 last amended by Ley 18.731 (2011) in the text current to Ley 20.446; uruguay-law: Ley 16.713 no version after 1.12.2023, Ley 19.690 none after 2018 (A)"
+  | "2200 Fondo de Garantía de Créditos Laborales" =>
+    .same "BPS guide edicion 2026 (27.5.2026): employer jubilatorio 7,5 %, Fonasa 5 %, FRL 0,10 %, FGCL 0,025 % as in 2025; IMPO Ley 18.211 art. 61 last amended by Ley 18.731 (2011) in the text current to Ley 20.446; uruguay-law: Ley 16.713 no version after 1.12.2023, Ley 19.690 none after 2018 (A)"
+  | "1100 capital income and gains stacked on the 1.x model" => .replace [UyGlobal.Y2026.Capital.capF26]
+  | "4400 impuesto a las trasmisiones patrimoniales (ITP)" => .same "PwC WWTS Uruguay (reviewed 2.9.2026; Budget Law 20.446 does not touch the ITP): 2 % for each party unchanged (kernel maintainer K2b)"
+  | "4300 Impuesto a las Transmisiones Patrimoniales (transmisiones gratuitas) (F1)" => .same "ITP on gratuitous transfers of real estate 4 % / 3 % (direct heirs and legatees), unchanged in 2026 (PwC Uruguay 2.9.2026)"
+  | "4200 impuesto al patrimonio (personas físicas)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) "BPC 2026 $ 6.864 from 1.1.2026 (BPS valores table, A; pit; the decree number not read): every IRPF Cat. II bracket of T.O. Titulo 7 art. 37 A, the 20 BPC child deduction (art. 38 D), the 180 BPC deduction-rate limit and the FONASA 2,5 BPC limit move with it; 1.x copy UyGlobal/Y2026/Pit; scale rates, montepio 15 %, FONASA 3 / 4,5 / 6 % and FRL 0,10 % carried from 2025, not re-read for 2026; Ley 20.446: dividends 7 % and restantes rentas 12 % unchanged, the art. 37 B 7 % line for art. 24 b) new residents not applied",
+    families := familyYear,
+    absent := [] ++ [{ oecd := .propertyOther, why := "4500: not levied in 2025 and 2026: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, URY, general government S13, heading 4500, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years. The contribucion por mejoras yields no recorded revenue. (dataset, no tax guide reviewed in 2026 contradicts)." }],
+    notes := ["Uruguay 2026: kernel 2.10.0 dated model; family statuses in UyGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => UyGlobal.F1Gifts15.notes26 g ++ UyGlobal.RealProperty.notes g ++ UyGlobal.Capital.unsupported args g ++ (if g.entity != .company && (g.household.interest != 0 || g.household.dividends != 0 || g.household.rentalIncome != 0) then ["1100 IRPF Cat. I 2026: income from non-resident entities (T.O. Titulo 7 art. 6 num. 2 as widened by Ley 20.446) and the art. 37 lit. B 7 % for art. 24 lit. b) new residents not separated (source and residence not inputs)"] else []) ++ (if g.disposals.isEmpty then [] else ["1100 IRPF Cat. I 2026: Ley 20.446 incisos 14-16 of T7 art. 29 and 4-7 of art. 32 not read in full; the 7 % rate of art. 37 lit. B for foreign-source income of art. 24 lit. b) subjects not applied"]) ++ (if g.household.adults.any (·.wages > 0) || g.entity == .company then ["BPS employer 7.5 % + 5 % + 0.1 % + 0.025 % without the jubilatorio cap (Ley 16.713 art. 14 A, art. 12; 2026 tope not applied: upper bound above it); aguinaldo exoneration from Fonasa and the complemento de cuota mutual not applied; FGCL 0.025 % charged at 0.02 % (basis-point resolution)"] else []) }
+
+def model : GlobalModel := UyGlobal.Cover.wrapModel 2026 (UyGlobal.model0.forYear plan)
+
+#guard (UyGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end UyGlobal.Y2026
+
+namespace UyGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Uruguay with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end UyGlobal

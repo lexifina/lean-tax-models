@@ -1,0 +1,96 @@
+import FiGlobal.Pit
+
+/-!
+# FI 2025: Wealth family not reached (incomplete)
+
+* 4300 Inheritance and gift tax (Perintö- ja lahjaverolaki 378/1940): tried not read; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
+* 4200 Net wealth tax (none recorded): tried not read; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
+
+* **4200 not levied (cited)**: PwC Worldwide Tax Summaries, Finland, Individual - Other taxes, accessed 2025-06-13 (archived copy): net wealth tax: none (PwC WWTS Individual - Other taxes, 2025-06-13 (archived copy))
+
+
+## 4300 Perintövero (veroluokat I ja II)
+Source: PwC Worldwide Tax Summaries, Finland, Individual - Other taxes, accessed 2025-06-13 (archived copy).
+* inheritance tax class I (spouse, parents, lineal descendants, spouse's descendants): EUR 20 000-40 000: 100 + 7 %; 40 000-60 000: 1 500 + 10 %; 60 000-200 000: 3 500 + 13 %; 200 000-1 000 000: 21 700 + 16 %; above: 149 700 + 19 %
+* the EUR 100 at 20 000 is written as a 1-euro band at 1 000 000 bp (19 999 to 20 000), so a value of exactly 20 000 bears 100 instead of 0
+
+
+## 4300 Lahjavero (veroluokat I ja II)
+Source: PwC Worldwide Tax Summaries, Finland, Individual - Other taxes, accessed 2025-06-13 (archived copy).
+* gift tax class I: EUR 5 000-25 000: 100 + 8 %; to 55 000: 10 %; to 200 000: 12 %; to 1 000 000: 15 %; above: 17 %; same-donor gifts aggregated over 3 years
+-/
+
+/- Perintö- ja lahjaverolaki 31 § (4): taxable inheritance share is
+rounded down to whole hundreds of euros after deductions; this schedule applies to inheritances. Official2025 text:
+https://www.finlex.fi/fi/lainsaadanto/1940/378 (held2025-08-04 capture, read2026-11-26). -/
+
+namespace FiGlobal.Wealth
+open TaxKernel TaxKernel.Global
+
+/-- Perintö- ja lahjaverolaki 11–14 § (2025, veroluokat I ja II) -/
+/- PerVL 11 § and 21 §: class I is spouse and direct line; other recipients are class II.
+Official text: https://www.finlex.fi/fi/lainsaadanto/1940/378 (read 2026-11-26).
+The 2025 scales are the pre-1 January 2026 tables in PerVL 14 § and 19 a §. -/
+def successionClass : Relation → Nat
+  | .spouse | .child | .grandchild | .parent => 0
+  | _ => 1
+
+/-- PerVL 12 §: spouse deduction. A minor descendant's nearest-heir status needs
+additional facts, so the EUR 60 000 minor deduction remains explicitly unsupported. -/
+def spouseDeduction (t : Transfer) : Int :=
+  if t.kind == .inheritance && t.relation == .spouse then 90000 else 0
+
+def p6perintClass : Relation → Nat := successionClass
+def p6perint : InheritanceTax :=
+  { name := "Perintövero (veroluokat I ja II)", classOf := p6perintClass,   classes := [{ allowance := 0, baseRound := Rule.downTo 100, sched := Schedule.ofList [(0, 0), (19999, 1000000), (20000, 700), (40000, 1000), (60000, 1300), (200000, 1600), (1000000, 1900)] },
+    { allowance := 0, baseRound := Rule.downTo 100, sched := Schedule.ofList [(0, 0), (19999, 1000000), (20000, 1900), (40000, 2500), (60000, 2900), (200000, 3100), (1000000, 3300)] }],   exemptRelations := [], lookbackYears := 0,   exemptValue := fun t => if t.kind == .gift then pos t.statutoryValue else spouseDeduction t }
+
+/-- Perintö- ja lahjaverolaki 19 a §, 21 § (2025, veroluokat I ja II) -/
+def p6lahjaClass : Relation → Nat := successionClass
+def p6lahja : InheritanceTax :=
+  { name := "Lahjavero (veroluokat I ja II)", classOf := p6lahjaClass,   classes := [{ allowance := 0, sched := Schedule.ofList [(0, 0), (4999, 1000000), (5000, 800), (25000, 1000), (55000, 1200), (200000, 1500), (1000000, 1700)] },
+    { allowance := 0, sched := Schedule.ofList [(0, 0), (4999, 1000000), (5000, 1900), (25000, 2500), (55000, 2900), (200000, 3100), (1000000, 3300)] }],   exemptRelations := [], lookbackYears := 3,   exemptValue := fun t => if t.kind == .gift then 0 else pos t.statutoryValue }
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  [{ name := "4300 Perintövero (veroluokat I ja II)", covers := [.estate],
+     run := fun args g prev =>
+       p6perint.charges g.transfers "Perintö- ja lahjaverolaki 11–14 § (2025, veroluokat I ja II)" },
+   { name := "4300 Lahjavero (veroluokat I ja II)", covers := [.estate],
+     run := fun args g prev =>
+       p6lahja.charges g.transfers "Perintö- ja lahjaverolaki 19 a §, 21 § (2025, veroluokat I ja II)" }]
+
+def absent : List Absent :=
+  [{ oecd := .wealth, why := "net wealth tax: none" }]
+
+def notes : List String := ["FI 4300 Perintövero (veroluokat I ja II): PwC WWTS Individual - Other taxes, 2025-06-13 (archived copy)", "FI 4300 Lahjavero (veroluokat I ja II): PwC WWTS Individual - Other taxes, 2025-06-13 (archived copy)"]
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if g.transfers.any (fun t => t.kind == .inheritance && (t.relation == .child || t.relation == .grandchild) && decide (t.recipientAge < 18))
+    then ["4300 PerVL 12 § minor descendant deduction: nearest-heir status not supplied"] else [])
+  ++ (if g.transfers.any (fun t => t.kind == .inheritance && !t.prior.isEmpty)
+    then ["4300 PerVL 16 § earlier gifts added to inheritance: inheritance advances and prior paid tax not supplied"] else [])
+  ++ (if g.transfers.any (fun t => t.businessValue > 0)
+    then ["4300 PerVL 55–57 § business/farm relief: qualifying continuation and claim facts not supplied"] else [])
+
+#guard p6perint.tax { kind := .inheritance, value := 100000, relation := .spouse } == 0
+#guard p6perint.tax { kind := .inheritance, value := 1000000, relation := .spouse } == 135300
+#guard p6perint.tax { kind := .inheritance, value := 100000, relation := .child } == 8700
+#guard p6perint.tax { kind := .inheritance, value := 1000000, relation := .child } == 149700
+#guard p6perint.tax { kind := .inheritance, value := 100000, relation := .sibling } == 20500
+#guard p6perint.tax { kind := .inheritance, value := 1000000, relation := .sibling } == 297500
+#guard p6perint.tax { kind := .inheritance, value := 100000, relation := .unrelated } == 20500
+#guard p6perint.tax { kind := .inheritance, value := 1000000, relation := .unrelated } == 297500
+#guard p6perint.tax { kind := .gift, value := 1000000, relation := .unrelated } == 0
+#guard p6lahja.tax { kind := .gift, value := 100000, relation := .spouse } == 10100
+#guard p6lahja.tax { kind := .gift, value := 1000000, relation := .spouse } == 142100
+#guard p6lahja.tax { kind := .gift, value := 100000, relation := .child } == 10100
+#guard p6lahja.tax { kind := .gift, value := 1000000, relation := .child } == 142100
+#guard p6lahja.tax { kind := .gift, value := 100000, relation := .sibling } == 24450
+#guard p6lahja.tax { kind := .gift, value := 1000000, relation := .sibling } == 301450
+#guard p6lahja.tax { kind := .gift, value := 100000, relation := .unrelated } == 24450
+#guard p6lahja.tax { kind := .gift, value := 1000000, relation := .unrelated } == 301450
+#guard p6lahja.tax { kind := .inheritance, value := 1000000, relation := .unrelated } == 0
+
+end FiGlobal.Wealth

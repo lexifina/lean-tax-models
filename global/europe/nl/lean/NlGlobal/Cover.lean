@@ -1,0 +1,334 @@
+import NlGlobal.Y2026.Model
+
+/-!
+# Netherlands: optional inputs read on top of the released model (2025 and 2026 keys)
+
+Without the keys below every family and the PIT line are the released ones (`unlessF_off`); the added family returns
+nothing. Statute (wetten.overheid.nl texts geldend 2025-01-01, 2026):
+* **Eigen woning (box 1).** Wet IB 2001 art. 3.112 (eigenwoningforfait: 0 / 0,10 / 0,20 / 0,25 / 0,35 % by WOZ band;
+  above € 1.330.000 (2026: € 1.350.000) € 4.655 (€ 4.725) plus 2,35 %), art. 3.120 (aftrekbare kosten: rente on the
+  eigenwoningschuld, art. 3.119a, which must meet the aflossingseis, art. 3.119c), art. 3.123a (aftrek wegens geen of
+  geringe eigenwoningschuld: 76 2/3 % of forfait less costs in 2025, 73 1/3 % in 2026), art. 2.10 lid 2-3 (aftrekbare
+  kosten eigen woning are a grondslagverminderende post: tax raised by 12,02 % (2026: 11,94 %) of the part above the
+  third bracket, € 76.817 (€ 78.426)). The net income is booked as box-1 income of the partner with the highest
+  wages (art. 2.17 lets partners allocate).
+* **Box 3 peildatumarbitrage.** Wet IB 2001 art. 5.24 lid 1: other assets moved into bank balances before 1 January
+  and back within the three-month period are treated as not moved, unless business reasons are shown.
+* **Auto van de zaak.** Wet LB 1964 art. 13bis, Wet IB 2001 art. 3.145: 22 % of the catalogue value a year; a
+  zero-emission car 17 % (2026: 18 %) of the first € 30.000; nil at no more than 500 km private use; less the
+  employee's own contribution; werkgeversheffing Zvw (Zvw art. 42-43) on it.
+* **Erfbelasting.** Natuurschoonwet 1928 art. 7 (an estate ranked under the act: no erfbelasting on its value when
+  open to the public, on one third when not); Successiewet 1956 (a debt acknowledged by the deceased to the heir as
+  a gift on paper is deductible, and the claim not taxed again, only when interest of at least 6 % was paid each
+  year); the heir's part of a community of property follows the deceased's share of the community.
+* **Vennootschapsbelasting.** Wet Vpb 1969 art. 15b (net interest deductible up to the higher of 24,5 % of the fiscal
+  EBITDA and € 1.000.000; from 2025 no threshold for a body letting real estate to third parties), art. 8ba-8bb (a
+  downward transfer-pricing adjustment, such as deemed interest on an interest-free group loan, only to the extent
+  the other side includes the corresponding amount).
+* **Overdrachtsbelasting.** Wet BRV art. 15 lid 1 onderdeel h (splitsing) and l (kavelruil): exempt when the
+  conditions are met.
+* **Pensioen in eigen beheer.** Wet LB 1964 art. 19b (a surrendered pension right is loon in that year), AWR art. 30i
+  (revisierente 20 %).
+-/
+
+namespace NlGlobal.Cover
+open TaxKernel TaxKernel.Global Lean
+
+def jv (j : Json) (k : String) : Json := j.getObjValD k
+def has (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok Json.null => false | .ok _ => true | .error _ => false
+def num (j : Json) (k : String) : Int := intField j k
+def flag (j : Json) (k : String) : Bool := boolField j k
+def str (j : Json) (k : String) : String := strField j k
+def arr (j : Json) (k : String) : List Json := (arrField j k).toList
+def setI (j : Json) (k : String) (v : Int) : Json := j.setObjVal! k (toJson v)
+def addI (j : Json) (k : String) (d : Int) : Json := if d == 0 then j else setI j k (num j k + d)
+def mapAdults (h : Json) (f : Nat → Json → Json) : Json :=
+  h.setObjVal! "adults" (Json.arr ((arr h "adults").zipIdx.map (fun (a, i) => f i a)).toArray)
+def bp (x r : Int) : Int := x * r / 10000
+def anyKey (j : Json) (ks : List String) : Bool := ks.any (has j)
+abbrev Line := List String → Json → Json
+def hh (g : CanonGlobal) : Json := g.household.raw
+def adults (g : CanonGlobal) : List Json := arr (hh g) "adults"
+def person (pj : Json) (i : Nat) : Json := (arr (jv pj "detail") "persons").getD i Json.null
+def addAdult (h : Json) (i : Nat) (k : String) (x : Int) : Json := mapAdults h (fun n a => if n == i then addI a k x else a)
+/-- income tax + premies volksverzekeringen (employeeSocial less the Zvw bijdrage, which eigen-woning income does not bear) -/
+def taxPrem (pj : Json) : Int := jsonIncomeTax pj + num pj "employeeSocial" - num (jv pj "detail") "zvwBijdrage"
+
+structure Yr where
+  y : Nat
+  pit : Line
+  forfaitTop : Int
+  forfaitFixed : Int
+  hillenNum : Int
+  hillenDen : Int
+  beperkBp : Int
+  thirdBracket : Int
+  evBp : Int
+  zvwEr : Contribution
+
+def y25 : Yr where
+  y := 2025
+  pit := NlGlobal.pitLine
+  forfaitTop := 1330000
+  forfaitFixed := 4655
+  hillenNum := 230
+  hillenDen := 300
+  beperkBp := 1202
+  thirdBracket := 76817
+  evBp := 1700
+  zvwEr := NlGlobal.Social.c0
+def y26 : Yr where
+  y := 2026
+  pit := NlGlobal.Y2026.pitLine26
+  forfaitTop := 1350000
+  forfaitFixed := 4725
+  hillenNum := 220
+  hillenDen := 300
+  beperkBp := 1194
+  thirdBracket := 78426
+  evBp := 1800
+  zvwEr := NlGlobal.Y2026.Social.c0
+
+/-- art. 3.112 eigenwoningforfait -/
+def forfait (Y : Yr) (woz : Int) : Int :=
+  if woz ≤ 12500 then 0 else if woz ≤ 25000 then bp woz 10 else if woz ≤ 50000 then bp woz 20
+  else if woz ≤ 75000 then bp woz 25 else if woz ≤ Y.forfaitTop then bp woz 35
+  else Y.forfaitFixed + bp (woz - Y.forfaitTop) 235
+
+/-! ## Eigen woning -/
+def homeKeys : List String := ["ownHomeMortgageInterest"]
+
+def wozOf (g : CanonGlobal) : Int :=
+  match g.assets.find? (fun a => a.kind == .home) with
+  | some a => if a.assessed ≥ 0 then a.assessed else a.value
+  | none => 0
+
+def topAdult (h : Json) : Nat :=
+  ((arr h "adults").zipIdx.foldl (fun (best : Int × Nat) (a, i) => if num a "wages" > best.1 then (num a "wages", i) else best) (-1, 0)).2
+
+def homeCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
+  let h := hh g
+  if !has h "ownHomeMortgageInterest" then [] else
+  let f := forfait Y (wozOf g)
+  let qual := !has h "ownHomeDebtQualifies" || flag h "ownHomeDebtQualifies"
+  let i := if qual then pos (num h "ownHomeMortgageInterest") else 0
+  let e := if f > i then (f - i) - (f - i) * Y.hillenNum / Y.hillenDen else f - i
+  let k := topAdult h
+  let pj := Y.pit args h
+  let h' := addAdult h k "pension" e
+  let pj' := Y.pit args h'
+  let p' := person pj' k
+  let dOld := num p' "zelfstandigenaftrek" + num p' "mkbWinstvrijstelling" + num p' "persoonsgebondenAftrek"
+  let b := num p' "box1"
+  let extra := bp (min (dOld + i) (pos (b + dOld + i - Y.thirdBracket))) Y.beperkBp
+    - bp (min dOld (pos (b + dOld - Y.thirdBracket))) Y.beperkBp
+  [flatCharge .pit "Inkomstenbelasting: inkomsten uit eigen woning (box 1)" (taxPrem pj' - taxPrem pj + extra) (base := e)
+     (statute := s!"Wet IB 2001 art. 3.112 (forfait {f}), 3.119a, 3.120, 3.123a, 2.10 lid 2-3 (aftrekbeperking)")]
+
+/-! ## Box 3 peildatumarbitrage (art. 5.24) -/
+def arbCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
+  let h := hh g
+  let x := pos (num h "nlPeildatumShiftToBank")
+  if !has h "nlPeildatumShiftToBank" || flag h "nlPeildatumBusinessReasons" || flag h "pre2023PeildatumRule" || x == 0 then [] else
+  let h' := addI (addI h "nlBank" (-x)) "nlOtherAssets" x
+  [flatCharge .pit "Inkomstenbelasting box 3: peildatumarbitrage" (taxPrem (Y.pit args h') - taxPrem (Y.pit args h)) (base := x)
+     (statute := "Wet IB 2001 art. 5.24 lid 1")]
+
+/-! ## Auto van de zaak (art. 13bis en art. 36c Wet LB 1964) -/
+/-- Parse ISO date "YYYY-MM-DD" to (year, month, day). -/
+def parseIsoDate (s : String) : Option (Int × Int × Int) :=
+  match s.splitOn "-" with
+  | [yS, mS, dS] =>
+    match yS.toInt?, mS.toInt?, dS.toInt? with
+    | some y, some m, some d => if m ≥ 1 && m ≤ 12 && d ≥ 1 && d ≤ 31 then some (y, m, d) else none
+    | _, _, _ => none
+  | _ => none
+
+/-- Zero-emission bijtelling for one month (1..12) of `yr` given cohort year `cYr` (art. 13bis lid 2 & lid 18):
+returns `(evRateBp, capEur)` where `capEur < 0` means uncapped (hydrogen, art. 13bis lid 2). -/
+def nlEvCohort (yr : Int) (evBpDefault : Int) (hydrogen : Bool) (cYr : Int) : Int × Int :=
+  let (rBp, cap) :=
+    if cYr ≤ 2020 then (800, 45000)
+    else if cYr == 2021 then (1200, 40000)
+    else if cYr == 2022 then (1600, 35000)
+    else if cYr == 2023 || cYr == 2024 then (1600, 30000)
+    else if cYr == 2025 then (1700, 30000)
+    else if yr ≤ 2025 then (1700, 30000)
+    else (evBpDefault, 30000)
+  (rBp, if hydrogen then -1 else cap)
+
+def nlEvAnnual (Y : Yr) (lp : Int) (hydrogen : Bool) (acq : Option (Int × Int × Int)) : Int :=
+  let yr : Int := Int.ofNat Y.y
+  let monthGross (rBp cap : Int) : Int :=
+    if cap < 0 then bp lp rBp else bp (min lp cap) rBp + bp (pos (lp - cap)) 2200
+  match acq with
+  | none =>
+    let (rBp, cap) := nlEvCohort yr Y.evBp hydrogen yr
+    monthGross rBp cap
+  | some (y0, m0, _) =>
+    if y0 ≥ yr then
+      let (rBp, cap) := nlEvCohort yr Y.evBp hydrogen yr
+      monthGross rBp cap
+    else
+      -- art. 13bis lid 18: 60-month lock runs from the 1st day of the month following first admission (y0, m0),
+      -- covering months where `(yr - y0) * 12 + (m - m0) ≤ 60`.
+      let sum12 := ((List.range 12).map (fun (k : Nat) =>
+        let m : Int := Int.ofNat k + 1
+        let elapsed := (yr - y0) * 12 + (m - m0)
+        let (rBp, cap) := if elapsed ≤ 60 then nlEvCohort yr Y.evBp hydrogen y0 else nlEvCohort yr Y.evBp hydrogen yr
+        monthGross rBp cap)).foldl (· + ·) 0
+      sum12 / 12
+
+def bijtelling (Y : Yr) (a : Json) : Int :=
+  let lp := num a "carListPrice"
+  if lp ≤ 0 || (has a "carPrivateKm" && num a "carPrivateKm" ≤ 500) then 0 else
+  let fuel := str a "carFuelType"
+  let hydrogen := fuel == "hydrogen"
+  let ev := fuel == "electric" || hydrogen || (has a "carCo2" && num a "carCo2" == 0)
+  let acq := if has a "carAcquiredDate" then parseIsoDate (str a "carAcquiredDate") else none
+  let yr : Int := Int.ofNat Y.y
+  let gross :=
+    match acq with
+    | some (y0, m0, _) =>
+      -- art. 13bis lid 1b: > 15 years since first admission -> 35 %
+      let full15 := y0 + 15 < yr || (y0 + 15 == yr && m0 == 1)
+      if full15 then bp lp 3500
+      else if y0 + 15 == yr then
+        -- transitions to > 15 years after month m0
+        let oldMonths : Int := 12 - m0
+        let preRate := if y0 ≤ 2016 then 2500 else 2200
+        let baseNonEv := (m0 * bp lp preRate + oldMonths * bp lp 3500) / 12
+        if ev then (m0 * nlEvAnnual Y lp hydrogen acq + oldMonths * bp lp 3500) / 12 else baseNonEv
+      else if ev then nlEvAnnual Y lp hydrogen acq
+      -- art. 36c lid 1: first admission on or before 31 December 2016 (and ≤ 15 years old) -> 25 %
+      else if y0 ≤ 2016 then bp lp 2500
+      else bp lp 2200
+    | none =>
+      if ev then nlEvAnnual Y lp hydrogen none else bp lp 2200
+  pos (gross - pos (num a "carEmployeeContribution"))
+
+def carCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
+  let h := hh g
+  let xs := (adults g).zipIdx.filter (fun (a, _) => has a "carListPrice")
+  if xs.isEmpty then [] else
+  let h' := xs.foldl (fun acc (a, i) => addAdult acc i "wages" (bijtelling Y a)) h
+  let tot := isum (xs.map (fun (a, _) => bijtelling Y a))
+  let er := isum (xs.map (fun (a, _) => Y.zvwEr.amount (num a "wages" + bijtelling Y a) - Y.zvwEr.amount (num a "wages")))
+  [flatCharge .pit "Inkomstenbelasting en premies: bijtelling auto van de zaak" (taxPrem (Y.pit args h') - taxPrem (Y.pit args h)) (base := tot)
+     (statute := "Wet LB 1964 art. 13bis; Wet IB 2001 art. 3.145 (22 %; zero emission reduced on the first € 30.000; no premies werknemersverzekeringen)"),
+   flatCharge .sscEmployer "Werkgeversheffing Zvw op bijtelling" er (base := tot) (level := .social) (bearer := .employer)
+     (statute := "Zvw art. 42-43")]
+
+/-! ## Pensioen in eigen beheer: afkoop -/
+def pebCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
+  let h := hh g
+  let xs := (adults g).zipIdx.filter (fun (a, _) => has a "pensionSurrenderLumpSum")
+  if xs.isEmpty then [] else
+  let h' := xs.foldl (fun acc (a, i) => addAdult acc i "pension" (pos (num a "pensionSurrenderLumpSum"))) h
+  let tot := isum (xs.map (fun (a, _) => pos (num a "pensionSurrenderLumpSum")))
+  [flatCharge .pit "Inkomstenbelasting: afkoop pensioenaanspraak" (taxPrem (Y.pit args h') - taxPrem (Y.pit args h)) (base := tot)
+     (statute := "Wet LB 1964 art. 19b (loon)"),
+   flatCharge .pit "Revisierente" (bp tot 2000) (base := tot) (statute := "AWR art. 30i (20 %)")]
+
+/-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company (absent: the law of the tax year) -/
+def lawAsOf (g : CanonGlobal) : String :=
+  strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" "9999-12-31"))
+def lawBeforeD (g : CanonGlobal) (d : String) : Bool := decide (lawAsOf g < d)
+/-! ## Ontslagvergoeding naar eigen vennootschap (stamrecht) -/
+def sevCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGlobal) : List Charge :=
+  let h := hh g
+  let xs := (adults g).zipIdx.filter (fun (a, _) => has a "severanceToOwnCompany" && !(flag a "pre2014StamrechtRule" || lawBeforeD g "2014-04-01"))
+  if xs.isEmpty then [] else
+  let h' := xs.foldl (fun acc (a, i) => addAdult acc i "wages" (pos (num a "severanceToOwnCompany"))) h
+  [flatCharge .pit "Loonbelasting/inkomstenbelasting: ontslagvergoeding" (taxPrem (Y.pit args h') - taxPrem (Y.pit args h))
+     (base := isum (xs.map (fun (a, _) => pos (num a "severanceToOwnCompany"))))
+     (statute := "Wet LB 1964 art. 10 (loon; the stamrecht exemption of art. 11 lid 1 g was repealed from 1 April 2014)")]
+  ++ (let g' : CanonGlobal := { g with household := match parseCanon h' with | .ok c => c | .error _ => g.household }
+      let d := isum ((soc.flatMap (fun f => f.run args g' [])).map (·.due)) - isum ((soc.flatMap (fun f => f.run args g [])).map (·.due))
+      [flatCharge .sscEmployer "Werkgeverspremies op ontslagvergoeding" d (level := .social) (bearer := .employer)
+         (statute := "Zvw art. 42-43; Wfsv (premies werknemersverzekeringen) on the loon")])
+
+/-! ## Erfbelasting adjustments -/
+def trKeys : List String := ["natuurschoonwetValue", "paperGiftClaim", "maritalCommunityValue"]
+def transfersX (g : CanonGlobal) : List (Transfer × Json) :=
+  let rs := arr g.raw "transfers"
+  g.transfers.zipIdx.map (fun (t, i) => (t, rs.getD i Json.null))
+def trOverride (g : CanonGlobal) : Bool := (transfersX g).any (fun (_, r) => anyKey r trKeys)
+def trValue (t : Transfer) (r : Json) : Int :=
+  let v0 := if has r "maritalCommunityValue" then
+      bp (bp (num r "maritalCommunityValue") (num r "deceasedShareBp")) (if has r "heirShareBp" then num r "heirShareBp" else 10000)
+    else t.value
+  let nsw := min v0 (pos (num r "natuurschoonwetValue"))
+  let v1 := v0 - (if flag r "nswOpenToPublic" then nsw else nsw * 2 / 3)
+  let paper := pos (num r "paperGiftClaim")
+  v1 + (if paper > 0 && num r "paperGiftInterestBp" < 600 then paper else 0)
+def trG (g : CanonGlobal) : CanonGlobal :=
+  { g with transfers := (transfersX g).map (fun (t, r) => if anyKey r trKeys then { t with value := trValue t r } else t) }
+
+/-! ## Vennootschapsbelasting adjustments -/
+def coJ (g : CanonGlobal) : Json := jv g.raw "company"
+def ctKeys : List String := ["fiscalEbitda", "deemedInterestDeduction"]
+def ctOverride (g : CanonGlobal) : Bool := g.entity == .company && anyKey (coJ g) ctKeys
+def ctG (g : CanonGlobal) : CanonGlobal :=
+  let j := coJ g
+  let lim := max (bp (num j "fiscalEbitda") 2450) (if flag j "realEstateLettingEntity" && !flag j "pre2025InterestThresholdRule" then 0 else 1000000)
+  let disallow := if has j "fiscalEbitda" then pos (g.company.interestExpense - lim) else 0
+  let deemed := if flag j "correspondingInclusionAbroad" || flag j "pre2022InformalCapitalRule" || lawBeforeD g "2022-01-01" then pos (num j "deemedInterestDeduction") else 0
+  { g with company := { g.company with addBacks := g.company.addBacks + disallow, profit := g.company.profit - deemed } }
+
+/-! ## Overdrachtsbelasting exemptions -/
+def wbrKeys : List String := ["transferTaxExemption"]
+def wbrOverride (g : CanonGlobal) : Bool := (arr g.raw "purchases").any (fun r => has r "transferTaxExemption")
+def wbrG (g : CanonGlobal) : CanonGlobal :=
+  let rs := arr g.raw "purchases"
+  { g with purchases := (g.purchases.zipIdx.filter (fun (_, i) =>
+      let r := rs.getD i Json.null
+      !(has r "transferTaxExemption" && flag r "exemptionConditionsMet"))).map (·.1) }
+
+/-! ## Assembly -/
+def unlessF (f : Family) (p : CanonGlobal → Bool) (alt : List String → CanonGlobal → List Charge → List Charge) : Family :=
+  { f with run := fun args g prev => if p g then alt args g prev else f.run args g prev }
+
+theorem unlessF_off (f : Family) (p : CanonGlobal → Bool)
+    (alt : List String → CanonGlobal → List Charge → List Charge) (args : List String) (g : CanonGlobal)
+    (prev : List Charge) (h : p g = false) : (unlessF f p alt).run args g prev = f.run args g prev := by
+  simp [unlessF, h]
+
+def overrideF (f : Family) : Family :=
+  if f.name == "4300 erfbelasting" then unlessF f trOverride (fun args g prev => f.run args (trG g) prev)
+  else if f.name == "1200 Vennootschapsbelasting" then unlessF f ctOverride (fun args g prev => f.run args (ctG g) prev)
+  else if f.name == "4400 transfer duties" then unlessF f wbrOverride (fun args g prev => f.run args (wbrG g) prev)
+  else f
+
+def extraFamily (Y : Yr) (soc : List Family) : Family :=
+  { name := "1100 optional inputs (eigen woning, peildatum, auto van de zaak, pensioen)", covers := [],
+    run := fun args g _ => if g.entity == .company then [] else
+      homeCharges Y args g ++ arbCharges Y args g ++ carCharges Y args g ++ pebCharges Y args g ++ sevCharges Y soc args g }
+
+def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
+  { m with
+      route := fun g =>
+        let c := m.route g
+        let xs := (adults g).zipIdx.filter (fun (a, _) => has a "severanceToOwnCompany" && !(flag a "pre2014StamrechtRule" || lawBeforeD g "2014-04-01"))
+        let h' := xs.foldl (fun acc (a, i) => addAdult acc i "wages" (pos (num a "severanceToOwnCompany"))) c.raw
+        { c with raw := c.raw.setObjVal! "_assessedSeveranceHousehold" (if xs.isEmpty then Json.null else h') },
+      pit := fun args c =>
+        let pj := m.pit args c
+        match parseCanon (c.raw.getObjValD "_assessedSeveranceHousehold") with
+        | .error _ => pj
+        | .ok adj =>
+          let adjusted := m.pit args { adj with id := c.id, year := c.year }
+          pj.setObjVal! "benefits" (toJson (num adjusted "benefits")),
+      families := m.families.map overrideF ++ [extraFamily Y (m.families.filter (·.name == "2200/3000 employer contributions"))] }
+
+def model25 : GlobalModel := wrap y25 NlGlobal.model
+def model26 : GlobalModel := wrap y26 NlGlobal.Y2026.model
+def dated : DatedModel := { base := model25, years := [model26] }
+
+#guard forfait y25 400000 == 1400
+#guard forfait y25 1430000 == 7005
+#guard forfait y26 1350000 == 4725
+#guard bijtelling y25 (Json.mkObj [("carListPrice", toJson (50000 : Int)), ("carFuelType", Json.str "electric")]) == 9500
+
+end NlGlobal.Cover

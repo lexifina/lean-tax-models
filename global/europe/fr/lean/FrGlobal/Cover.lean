@@ -1,0 +1,205 @@
+import FrGlobal.Y2026.Model
+
+/-!
+# France: optional inputs read on top of the released model (2025 and 2026 keys)
+
+Without the keys below every family and the PIT line are the released ones (`unlessF_off`); the added family returns
+nothing. Statute (CGI, Légifrance, versions in force for the income of 2025 and 2026):
+* **Démembrement.** CGI art. 669 I: the bare ownership given while the donor keeps the usufruct is valued at the full
+  value less the usufruct (90 % before 21 years of age, then 10 points less each 10 years: 80, 70, 60, 50, 40, 30,
+  20 %, 10 % from 91); art. 1133 (the usufruct ends at death without further duty).
+* **Réductions d'impôt.** Art. 199 novovicies (Pinel: for acquisitions of 2023 9/12/14 % in 2024, 10,5/15/17,5 % in
+  2023; Pinel + 12/18/21 %; price at most 300 000 € and 5 500 €/m²; spread evenly over the 6 or 9 years of the
+  commitment, a 12-year commitment over 9 years plus 3); art. 199 undecies B (productive investment overseas, 38,25 %
+  of the investment); art. 200-0 A (the sum of these advantages limited to 10 000 €, 18 000 € with the overseas
+  ones, the art. 199 undecies B reduction counted for 44 % when retroceded); limited to the income tax due.
+* **Locations meublées.** Art. 50-0 (micro-BIC abattement: furnished tourist lets classified 50 % up to 77 700 €,
+  others 30 % up to 15 000 € from the income of 2025, loi 2024-1039; 71 % / 50 % before), art. 32 (micro-foncier 30 %).
+* **Monuments historiques.** Art. 156 I 3° and II 1° ter: charges of a classified or listed building deducted from the
+  revenu global without limit (100 % when open to the public, 50 % otherwise), outside art. 200-0 A (computed on the
+  income tax as a reduction of the first adult's net taxable income).
+* **Apport-cession.** Art. 150-0 B ter: the gain on shares contributed to a company the contributor controls is put in
+  deferral (report) and not taxed in the year.
+* **Usufruit temporaire.** Art. 13, 5 (LFR 2012): the price of a temporary usufruct sold is taxed as the income the
+  usufruct would yield (revenus fonciers or revenus de capitaux mobiliers) in the year of the sale.
+-/
+
+namespace FrGlobal.Cover
+open TaxKernel TaxKernel.Global Lean
+
+def jv (j : Json) (k : String) : Json := j.getObjValD k
+def has (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok Json.null => false | .ok _ => true | .error _ => false
+def num (j : Json) (k : String) : Int := intField j k
+def flag (j : Json) (k : String) : Bool := boolField j k
+def str (j : Json) (k : String) : String := strField j k
+def arr (j : Json) (k : String) : List Json := (arrField j k).toList
+def setI (j : Json) (k : String) (v : Int) : Json := j.setObjVal! k (toJson v)
+def addI (j : Json) (k : String) (d : Int) : Json := if d == 0 then j else setI j k (num j k + d)
+def bp (x r : Int) : Int := x * r / 10000
+def anyKey (j : Json) (ks : List String) : Bool := ks.any (has j)
+abbrev Line := List String → Json → Json
+def hh (g : CanonGlobal) : Json := g.household.raw
+
+structure Yr where
+  y : Nat
+  pit : Line
+
+/-! ## Démembrement (art. 669) -/
+def usufructBp (age : Int) : Int :=
+  if age < 21 then 9000 else if age ≥ 91 then 1000 else 9000 - 1000 * ((age - 11) / 10)
+
+def trKeys : List String := ["usufructRetainedDonorAge"]
+def transfersX (g : CanonGlobal) : List (Transfer × Json) :=
+  let rs := arr g.raw "transfers"
+  g.transfers.zipIdx.map (fun (t, i) => (t, rs.getD i Json.null))
+def trOverride (g : CanonGlobal) : Bool := (transfersX g).any (fun (_, r) => anyKey r trKeys)
+def trG (g : CanonGlobal) : CanonGlobal :=
+  { g with transfers := (transfersX g).map (fun (t, r) =>
+      if has r "usufructRetainedDonorAge" then
+        { t with value := t.statutoryValue - bp t.statutoryValue (usufructBp (num r "usufructRetainedDonorAge")), assessed := -1 }
+      else t) }
+
+/-! ## Réductions d'impôt (Pinel, Girardin) within the global cap -/
+def pinelRateBp (yr : Int) (plus : Bool) (years : Int) : Int :=
+  let (a, b, c) : Int × Int × Int := if plus || yr ≤ 2022 then (1200, 1800, 2100) else if yr == 2023 then (1050, 1500, 1750) else (900, 1200, 1400)
+  if years ≥ 12 then c else if years ≥ 9 then b else a
+
+def pinelAnnual (h : Json) : Int :=
+  if !has h "pinelInvestment" then 0 else
+  let price := min 300000 (min (pos (num h "pinelInvestment")) (if has h "pinelSurfaceM2" then 5500 * num h "pinelSurfaceM2" else 300000))
+  let yrs := num h "pinelCommitmentYears"
+  let rate := pinelRateBp (num h "pinelAcquisitionYear") (flag h "pinelPlus") yrs
+  let total := bp price rate
+  if yrs ≥ 12 then (bp price (pinelRateBp (num h "pinelAcquisitionYear") (flag h "pinelPlus") 9)) / 9
+  else if yrs ≥ 9 then total / 9 else total / 6
+
+def girardin (h : Json) : Int := bp (pos (num h "girardinInvestment")) 3825
+
+def redCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
+  let h := hh g
+  if !anyKey h ["pinelInvestment", "girardinInvestment"] then [] else
+  let p := pinelAnnual h
+  let gi := girardin h
+  let pCapped := min p 10000
+  let gCounted := bp gi 4400
+  let gAllowed := if gCounted + pCapped ≤ 18000 then gi else pos (18000 - pCapped) * 10000 / 4400
+  let ir := pos (num (Y.pit args h) "incomeTax")
+  let r := min ir (pCapped + gAllowed)
+  [charge .pit "Réductions d'impôt (investissement locatif, outre-mer)" (pos (num h "pinelInvestment") + pos (num h "girardinInvestment")) id (fun _ => 0)
+     (credit := r) (refundable := true)
+     (statute := "CGI art. 199 novovicies, 199 undecies B, 200-0 A (10 000 € / 18 000 €, 44 %); limited to the impôt sur le revenu")]
+
+/-! ## Meublés de tourisme (art. 50-0), location nue (art. 32), monuments historiques (art. 156) -/
+def meubleTaxable (Y : Yr) (h : Json) : Int :=
+  let r := pos (num h "meubleTourismeReceipts")
+  let old := flag h "pre2025MicroBicRule" || Y.y < 2025
+  let (ab, lim) : Int × Int := if flag h "meubleClassified" then (if old then (7100, 188700) else (5000, 77700))
+                               else (if old then (5000, 77700) else (3000, 15000))
+  if r > lim then r - pos (num h "meubleRealExpenses") else r - bp r ab
+
+def incKeys : List String := ["meubleTourismeReceipts", "locationNueReceipts", "monumentHistoriqueCharges", "temporaryUsufructSaleProceeds"]
+def incCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
+  let h := hh g
+  if !anyKey h incKeys then [] else
+  let m := if has h "meubleTourismeReceipts" then meubleTaxable Y h else 0
+  let n := if has h "locationNueReceipts" then (let r := pos (num h "locationNueReceipts"); if r ≤ 15000 then r - bp r 3000 else r - pos (num h "locationNueRealExpenses")) else 0
+  let u := pos (num h "temporaryUsufructSaleProceeds")
+  let uRent := if flag h "pre2012UsufructRule" then 0 else (if str h "temporaryUsufructOf" == "shares" then 0 else u)
+  let uDiv := if flag h "pre2012UsufructRule" then 0 else (if str h "temporaryUsufructOf" == "shares" then u else 0)
+  let h1 := addI (addI h "rentalIncome" (m + n + uRent)) "dividends" uDiv
+  let base := jsonIncomeTax (Y.pit args h)
+  let t1 := jsonIncomeTax (Y.pit args h1) - base
+  let mh := pos (num h "monumentHistoriqueCharges")
+  let mhDed := if flag h "monumentOpenToPublic" then mh else mh / 2
+  let h2 := h1.setObjVal! "adults" (Json.arr ((arr h1 "adults").zipIdx.map (fun (ad, k) => if k == 0 then addI ad "wages" (-mhDed) else ad)).toArray)
+  let t2 := if mh = 0 then 0 else num (Y.pit args h2) "incomeTax" - num (Y.pit args h1) "incomeTax"
+  let gainU := if flag h "pre2012UsufructRule" then bp u 3000 else 0
+  [flatCharge .pit "Impôt sur le revenu et prélèvements sociaux: locations, usufruit temporaire" t1 (base := m + n + u)
+     (statute := "CGI art. 50-0 (micro-BIC), art. 32 (micro-foncier), art. 13, 5 (usufruit temporaire, LFR 2012)"),
+   flatCharge .pit "Charges des monuments historiques (déduction du revenu global)" t2 (base := mh)
+     (statute := "CGI art. 156 I 3°, II 1° ter (hors plafonnement, art. 200-0 A)")]
+  ++ (if gainU > 0 then [flatCharge .pit "Plus-value sur cession d'usufruit temporaire" gainU (base := u)
+        (statute := "rule before LFR 2012 art. 13 5: price taxed as a gain (12,8 % + 17,2 %)")] else [])
+
+/-! ## Apport-cession (art. 150-0 B ter) -/
+def gainKeys : List String := ["contributedToOwnHolding"]
+def gainOverride (g : CanonGlobal) : Bool := (arr g.raw "disposals").any (fun r => flag r "contributedToOwnHolding")
+def gainG (g : CanonGlobal) : CanonGlobal :=
+  let rs := arr g.raw "disposals"
+  { g with disposals := (g.disposals.zipIdx.filter (fun (_, i) => !flag (rs.getD i Json.null) "contributedToOwnHolding")).map (·.1) }
+
+
+/-! ## RSA and prime d'activité (CASF art. L262-2, CSS art. L842-3), amounts from 1 April 2025 -/
+def pence (j : Json) (k : String) : Int :=
+  match j.getObjVal? k with
+  | .ok (.num n) => let d : Int := (10 : Int) ^ n.exponent; (2 * n.mantissa * 100 + d) / (2 * d)
+  | _ => 0
+/-- household coefficient (bp): single 1, couple 1,5; children 0,3 each for the first two (0,5 for the first child of a
+single parent), 0,4 from the third (CASF art. R262-1; CSS art. D843-1) -/
+def coefBp (couple : Bool) (n : Nat) : Int :=
+  let base : Int := if couple then 15000 else 10000
+  let kid (k : Nat) : Int := if k == 0 && !couple then 5000 else if k < 2 then 3000 else 4000
+  base + isum ((List.range n).map kid)
+def socialMinima (pj : Json) (h : Json) : Int :=
+  if !flag h "rsaPrimeClaim" then 0 else
+  let as := arr h "adults"
+  let couple := as.length ≥ 2
+  let n := (arr h "children").length
+  let c := coefBp couple n
+  let mfR := bp 64652 c
+  let mfP := bp 63321 c
+  let fl : Int := if flag h "housingAidOrFreeHousing" then bp 64652 (if couple || n ≥ 1 then (if couple && n ≥ 1 then 1650 else 1600) else 1200) else 0
+  let earnY := isum (as.map (fun a => num a "wages" + num a "selfEmployment"))
+  let earn := pos (earnY - num pj "employeeSocial") * 100 / 12
+  let other := pos (num h "otherMonthlyResources") * 100
+  let rsa := pos (mfR - (earn + other + fl))
+  let bonif := isum (as.map (fun a =>
+    let e := pos (num a "wages" + num a "selfEmployment") * 100 / 12
+    if e < 70092 then 0 else if e ≥ 112860 then 18427 else 18427 * (e - 70092) / (112860 - 70092)))
+  let pa := pos (mfP + bp earn 6100 + bonif - max mfP (earn + other + fl + rsa))
+  (rsa + (if pa < 1500 then 0 else pa)) * 12
+
+/-! ## Assembly -/
+def unlessF (f : Family) (p : CanonGlobal → Bool) (alt : List String → CanonGlobal → List Charge → List Charge) : Family :=
+  { f with run := fun args g prev => if p g then alt args g prev else f.run args g prev }
+
+theorem unlessF_off (f : Family) (p : CanonGlobal → Bool)
+    (alt : List String → CanonGlobal → List Charge → List Charge) (args : List String) (g : CanonGlobal)
+    (prev : List Charge) (h : p g = false) : (unlessF f p alt).run args g prev = f.run args g prev := by
+  simp [unlessF, h]
+
+def overrideF (f : Family) : Family :=
+  if f.name == "4300 droits de mutation à titre gratuit" then unlessF f trOverride (fun args g prev => f.run args (trG g) prev)
+  else if f.name == FrGlobal.F2Gains0.name then unlessF f gainOverride (fun args g prev => f.run args (gainG g) prev)
+  else f
+
+def extraFamily (Y : Yr) : Family :=
+  { name := "1100 optional inputs (réductions, locations, monuments, usufruit)", covers := [],
+    run := fun args g _ => if g.entity == .company then [] else redCharges Y args g ++ incCharges Y args g }
+
+def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
+  { m with
+    pit := fun args c =>
+      let pj := m.pit args c
+      if !has c.raw "rsaPrimeClaim" then pj else
+      let v := socialMinima pj c.raw
+      (pj.setObjVal! "benefits" (Json.num { mantissa := pence pj "benefits" + v, exponent := 2 })).setObjVal! "benefitsAdded"
+        (Json.mkObj [("rsaAndPrimeActivite", Json.num { mantissa := v, exponent := 2 }),
+                     ("statute", Json.str "CASF art. L262-2, R262-1 (RSA 646,52 EUR from 1 April 2025, forfait logement); CSS art. L842-3, D843-1 to D843-2 (prime d'activité 633,21 EUR, 61 %, bonification up to 184,27 EUR between 59 and 95 SMIC hours); April 2026 revaluation not read: 2025 amounts in both keys")]),
+    families := m.families.map overrideF ++ [extraFamily Y] }
+
+def y25 : Yr := { y := 2025, pit := FrGlobal.pitLine }
+def y26 : Yr := { y := 2026, pit := FrGlobal.Y2026.pitLine26 }
+def model25 : GlobalModel := wrap y25 FrGlobal.model
+def model26 : GlobalModel := wrap y26 FrGlobal.Y2026.model
+def dated : DatedModel := { base := model25, years := [model26] }
+
+#guard usufructBp 20 == 9000
+#guard usufructBp 21 == 8000
+#guard usufructBp 65 == 4000
+#guard usufructBp 71 == 3000
+#guard usufructBp 95 == 1000
+#guard pinelRateBp 2024 false 9 == 1200
+
+end FrGlobal.Cover

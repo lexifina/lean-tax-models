@@ -1,0 +1,82 @@
+import CyGlobal.Consumption
+import TaxKernel.Global2
+
+/-! # Cyprus 2026: VAT (5111) and excise (5121) by the line's event date
+
+* VAT (A): CyLaw consolidated VAT Law captured 1.10.2026: art. 17 19 %; the schedule items used are the 2025 ones
+  (the 2025 audit read the consolidation to ΚΔΠ 103/2026); household electricity (tariffs 01, 02, 08, 56) 19 % to 31.3.2026,
+  9 % for metering 1.-30.4.2026 (Twelfth Schedule para 6, ΚΔΠ 82/2026; deleted from 30.4.2026 by ΚΔΠ 167/2026), 5 % for
+  metering 1.5.2026-31.3.2027 (Fifth Schedule para 14, ΚΔΠ 167/2026). The metering date is read as the line's event date.
+* Excise: Ν. 46(Ι)/2026 (Gazette 3.4.2026): unleaded petrol €359 and gas oil €330 per 1 000 l from 4.4 to 30.6.2026;
+  extended to 17.9 by Ν. 120(Ι)/2026 and to 30.11.2026 by Ν. 125(Ι)/2026 (secondary note only); €429 / €400 again from
+  1.12.2026. Alcohol, tobacco and heating gas oil: no 2026 amending law (2026 laws 2-118 read by title; Ν. 46(Ι)/2026 is
+  the first amendment since 16(Ι)/2024) (B); the reported heating-oil cut from 1.11.2026 is not confirmed (not applied).
+-/
+
+namespace CyGlobal.Y2026.Consumption
+open TaxKernel TaxKernel.Global R5Common CyGlobal
+
+/-- VAT 2026: the 2025 classes, household electricity at `ec`. -/
+def fpa26 (ec : RateClass) : Vat :=
+  { CyGlobal.fpa with classOf := fun g => if g == .electricity then ec else CyGlobal.fpa.classOf g }
+
+/-- Excise 2026: petrol and gas oil (motor fuel) per 1 000 l as given; the other rates as 2025 with the 2026 citation. -/
+def efk26 (pet dsl : Int) (fuelSt : String) : Excise :=
+  { rates := CyGlobal.efk.rates.map fun r =>
+      if r.good == .petrol then { r with perUnitNum := pet, perUnitDen := 1000, statute := s!"Law 91(Ι)/2004 First Schedule classes 1)-4) (unleaded petrol €{pet} per 1 000 l); 2026: {fuelSt}" }
+      else if r.good == .diesel then { r with perUnitNum := dsl, perUnitDen := 1000, statute := s!"Law 91(Ι)/2004 First Schedule classes 6), 10) (gas oil as motor fuel €{dsl} per 1 000 l); 2026: {fuelSt}" }
+      else { r with statute := r.statute ++ "; 2026: no amending law in 2026 (laws 2-118 read by title)" } }
+
+def vatSt : String := "VAT Law 95(Ι)/2000 art. 17 (19 %), 18 (5 %), 18Α (9 %), 18Β (3 %); Seventh Schedule; 2026: CyLaw consolidation of 1.10.2026"
+
+def fam (ec : RateClass) (ecSt : String) (pet dsl : Int) (fuelSt : String) : Family :=
+  { CyGlobal.consumption with
+    run := fun _ g _ =>
+      (if g.consumption.isEmpty then [] else [(fpa26 ec).basketCharge g.consumption (vatSt ++ "; " ++ ecSt)])
+      ++ (if g.entity == .company && !g.company.sales.isEmpty then
+            [(fpa26 ec).businessCharge g.company "VAT Law 95(Ι)/2000 art. 17, First Schedule (€15.600); 2026: unchanged (CyLaw consolidation of 1.10.2026)"] else [])
+      ++ (efk26 pet dsl fuelSt).charges g.consumption }
+
+def el19 : String := "household electricity 19 % (metering to 31.3.2026)"
+def el9 : String := "household electricity 9 % (Twelfth Schedule para 6, ΚΔΠ 82/2026; metering 1.-30.4.2026)"
+def el5 : String := "household electricity 5 % (Fifth Schedule para 14, ΚΔΠ 167/2026; metering 1.5.2026-31.3.2027)"
+def fuel25 : String := "the 2025 rate (Ν. 46(Ι)/2026 provisos not in force on this date)"
+def fuel46 : String := "Ν. 46(Ι)/2026 art. 2: €359 / €330 from 4.4 to 30.6.2026"
+def fuelExt : String := "the Ν. 46(Ι)/2026 rates extended to 17.9.2026 (Ν. 120(Ι)/2026) and 30.11.2026 (Ν. 125(Ι)/2026): secondary note only (B)"
+
+def versions26 : Dated Family := versions [
+  ("2026-01-01", fam .standard el19 429 400 fuel25),
+  ("2026-04-01", fam .reduced el9 429 400 fuel25),
+  ("2026-04-04", fam .reduced el9 359 330 fuel46),
+  ("2026-05-01", fam .reduced2 el5 359 330 fuel46),
+  ("2026-07-01", fam .reduced2 el5 359 330 fuelExt),
+  ("2026-12-01", fam .reduced2 el5 429 400 "the provisos ended on 30.11.2026")]
+
+def consumption26 : Family :=
+  Family.dated "5111 ΦΠΑ, 5121 ειδικοί φόροι κατανάλωσης" [.vat, .excise] versions26
+
+def unsupported26 (g : CanonGlobal) : List String :=
+  CyGlobal.consumptionUnsupported g
+  ++ (if g.consumption.any (·.good == .electricity) then ["5111 CY 2026: household electricity by the event date of the line, read as the metering date (19 % to 31.3, 9 % in April, 5 % from 1.5.2026); business tariffs 19 %"] else [])
+  ++ (if g.consumption.any (·.good == .food) then ["5111 CY 2026: fresh meat and offal zero-rated 6.4-30.9.2026 (ΚΔΠ 168/2026): not applied (food not split; 5 %)"] else [])
+  ++ (if g.consumption.any (·.good == .heatingOil) then ["5121 CY 2026: heating gas oil €74,73 per 1 000 l all year (a cut to €21 from 1.11.2026 is reported but its enactment was not confirmed)"] else [])
+
+-- electricity: 119 at 19 % (Jan-Mar), 109 at 9 % (April), 105 at 5 % (from May) -> 19 / 9 / 5; 2025: 19
+#guard (fpa26 .standard).embedded { good := .electricity, amount := 11900 } == 1900
+#guard (fpa26 .reduced).embedded { good := .electricity, amount := 10900 } == 900
+#guard (fpa26 .reduced2).embedded { good := .electricity, amount := 10500 } == 500
+#guard CyGlobal.fpa.embedded { good := .electricity, amount := 11900 } == 1900
+#guard (fpa26 .reduced2).embedded { good := .food, amount := 10500 } == 500
+-- fuel: 1 000 l petrol €429 (2025 and to 3.4.2026), €359 (4.4-30.11.2026); gas oil €400 / €330; spirits as 2025
+#guard (efk26 359 330 "").duty { good := .petrol, amount := 1500, quantity := 1000000 } == 359
+#guard (efk26 359 330 "").duty { good := .diesel, amount := 1500, quantity := 1000000 } == 330
+#guard (efk26 429 400 "").duty { good := .petrol, amount := 1500, quantity := 1000000 } == 429
+#guard CyGlobal.efk.duty { good := .petrol, amount := 1500, quantity := 1000000 } == 429
+#guard CyGlobal.efk.duty { good := .diesel, amount := 1500, quantity := 1000000 } == 400
+#guard (efk26 359 330 "").duty { good := .spirits, amount := 20, quantity := 1000, abvBp := 4000 } == 3
+-- the version boundaries
+#guard (versions26.at "2026-04-03").isSome && (versions26.at "2025-12-31").isNone
+#guard ((versions [("2026-04-01", 1), ("2026-04-04", 2), ("2026-12-01", 3)] : Dated Nat).at "2026-04-03") == some 1
+#guard ((versions [("2026-04-01", 1), ("2026-04-04", 2), ("2026-12-01", 3)] : Dated Nat).at "2026-11-30") == some 2
+
+end CyGlobal.Y2026.Consumption

@@ -1,0 +1,28 @@
+import AgGlobal.Pit
+import AgGlobal.Consumption
+import AgGlobal.Corporate
+import AgGlobal.Capital
+import AgGlobal.Social
+import AgGlobal.Property
+import AgGlobal.Transfers
+import AgGlobal.F2Property16
+
+/-! # Antigua and Barbuda: kernel-2.0 model (generated from the family files present:
+Consumption, Corporate, Capital, Social, Property, Transfers) -/
+
+namespace AgGlobal
+open TaxKernel TaxKernel.Global
+
+def model : GlobalModel :=
+  { base with
+    families := Consumption.families ++ Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Transfers.families ++ [AgGlobal.F2Property16.family25],
+    absent := Consumption.absent ++ Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Transfers.absent,
+    notes := Consumption.notes ++ Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Transfers.notes,
+    unsupported := fun args g => Consumption.unsupported args g ++ Corporate.unsupported args g ++ Capital.unsupported args g ++ Social.unsupported args g ++ Property.unsupported args g ++ Transfers.unsupported args g ++ AgGlobal.F2Property16.notes25 g }
+
+/-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
+theorem model_pit (args : List String) (c : Canon) :
+    (model.computeGlobal args (CanonGlobal.ofCanon c)).pit = (AgTax.country.computeWith args c).toJson :=
+  conservative_pit model AgTax.country (fun _ _ => rfl) (fun _ => rfl) args c
+
+end AgGlobal

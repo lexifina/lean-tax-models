@@ -1,0 +1,76 @@
+import AeGlobal.Model
+import AeGlobal.Y2026.Consumption
+
+/-!
+# United Arab Emirates: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| 5111 VAT, 5121 excise | changed: CD 197/2025 sugar tiers, carbonated drinks out; VAT kept | `Y2026.Consumption` |
+| PIT and every other family | unknown |
+-/
+
+namespace AeGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def y26StaticRaw (j : Lean.Json) : Lean.Json :=
+  match Lean.Json.parse ((j.compress.replace "\"year\":2026" "\"year\":2025").replace "\"date\":\"2026-" "\"date\":\"2025-") with
+  | .ok r => r
+  | .error _ => j
+
+def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
+  { g with year := 2025, raw := y26StaticRaw g.raw, household := { g.household with year := 2025, raw := y26StaticRaw g.household.raw } }
+
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "5111 VAT, 5121 excise tax" => .replace AeGlobal.Y2026.consumptionFamilies26
+  | "1200 Corporate Tax" =>
+    .same "the FTA consolidation of FDL 47/2022 \"and its amendments\" (amendments to FDL 40/2024; file dated 24.10.2025) is still the one the FTA serves on 2026-11-23 (same SHA-256 as copy of 7.5.2026)"
+  | "2200 GPSSA employer contribution" =>
+    .same "GPSSA FAQ pages captured 18.4.2026 and 10.8.2026 carry the same text as the 2025 copies the model read: insured 5 %, government employers 15 %, private employers 12.5 %, government share 2.5 %, total 20 %; contribution salary AED 1,0 ..."
+  | "4400 Dubai Land Department fee" =>
+    .same "DLD sale-registration page (dubailand.gov.ae, updated 19.11.2026) now renders its fees by script (no fee text in the HTML; no archived copy after 14.9.2025). Secondary (flagged): PwC WWTS UAE, last reviewed 9.9.2026: Dubai land registration fee 4 % of the value on a third-party sale."
+  | "4100 Dubai housing fee" =>
+    .same "secondary only (flagged): PwC WWTS UAE Individual - Other taxes, last reviewed 9.9.2026, still gives the Dubai housing fee at 5 % of the annual rent for residential property (tenants, or owners if no tenant), as in the 2025 source. No Dubai Local Order read."
+  | "3000 MoHRE work-permit fee" => .replace ((AeGlobal.model.families.filter (·.name == "3000 MoHRE work-permit fee")).map fun f =>
+      { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
+          { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .same "PwC UAE (Last reviewed 9.9.2026): there is currently no personal income tax in the United Arab Emirates (no PIT in 2026, as in 2025).",
+    families := familyYear,
+    absent := [],
+    notes := ["United Arab Emirates 2026: kernel 2.10.0 dated model; family statuses in AeGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => AeGlobal.Y2026.unsupported26 g }
+
+def model : GlobalModel := AeGlobal.model.forYear plan
+
+#guard (AeGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end AeGlobal.Y2026
+
+namespace AeGlobal
+open TaxKernel TaxKernel.Global
+
+/-- United Arab Emirates with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end AeGlobal

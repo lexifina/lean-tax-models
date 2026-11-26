@@ -1,0 +1,81 @@
+{
+ "about": "losses across years, applied by the composer to what a scenario states on the company (lossBroughtForward, lossSetAgainst, deductionsAllowance, capitalGainsOfYear, capitalLossesOfYear, capitalLossBroughtForward, priorYearProfits, priorYearCapitalGains, lossCarryBackClaimed; switch eng4l). rules.<CC> = [{forwardCapBp (share of the profit above forwardAllowance that brought-forward losses may cover; forwardCapMode 'greaterOf': the greater of the allowance and that share of the whole profit), forwardAllowance (model currency), carryBackYears, carryBackCap, capitalRingFenced (capital losses only against capital gains), capitalCarryBackYears, capitalCarryForwardYears, statute, read, url, from, until}]. Not expressed: streams of losses by kind beyond lossSetAgainst, expiry of old losses, change of ownership rules, the repayment of an earlier year's tax on a carry-back (memo amount only). The kernel key company.lossesForward is another thing: it goes to the country model unchanged.",
+ "rules": {
+  "UK": [
+   {
+    "forwardCapBp": 5000,
+    "forwardAllowance": 5000000,
+    "from": "2017-04-01",
+    "statute": "CTA 2010 s. 269ZB (2), (5): the deductions for carried-forward trading losses (s. 45 (4) (b), s. 45B) may not exceed the relevant maximum: 50 % of the company's relevant trading profits plus its trading profits deductions allowance; s. 269ZF: relevant profits are the qualifying profits less the allowance; s. 269ZR (2), (4): the deductions allowance is at most GBP 5,000,000, reduced in proportion for a period under 12 months; s. 37 (3) (b): a trade loss may be set against the total profits of previous accounting periods falling within the 12 months before the loss-making period",
+    "read": "legislation.gov.uk read 2026-11-26: s. 269ZB (1)-(8); s. 269ZR (2) and (4) (the GBP 5,000,000 limit and its reduction for short periods; the formula of subsection (3) for a group's share is an image on the page: a scenario gives a company's share as deductionsAllowance); s. 37 (1)-(3) (carry-back 12 months: carryBackYears 1, as a memo). Not read: s. 269ZD (total profits), s. 45A and s. 45F (which losses may be set against total profits), the three-year carry-back on cessation (s. 39)",
+    "url": "https://www.legislation.gov.uk/ukpga/2010/4/section/269ZB",
+    "carryBackYears": 1
+   }
+  ],
+  "US": [
+   {
+    "forwardCapBp": 8000,
+    "forwardAllowance": 0,
+    "from": "2021-01-01",
+    "capitalRingFenced": true,
+    "capitalCarryBackYears": 3,
+    "capitalCarryForwardYears": 5,
+    "statute": "IRC s. 172 (a) (2) (B): losses arising after 2017 are deducted up to 80 % of taxable income computed without the deduction; s. 1211 (a): a corporation's capital losses only to the extent of capital gains; s. 1212 (a) (1): a net capital loss is carried back 3 years and forward 5, as a short-term loss",
+    "read": "s. 172 (a) (2) in the text; s. 1212 (a) (1) read on govinfo.gov (US Code, most recent) 2026-11-26; s. 1211 (a) read on govinfo.gov 2026-11-26 ('In the case of a corporation, losses from sales or exchanges of capital assets shall be allowed only to the extent of gains from such sales or exchanges': the page's opening words, the rest through the fetch tool's paraphrase). Losses of years before 2018 (no 80 % limit, s. 172 (a) (1)) are not distinguished: give them as a lower profit",
+    "url": "https://www.govinfo.gov/link/uscode/26/1212"
+   }
+  ],
+  "DE": [
+   {
+    "forwardCapBp": 7000,
+    "forwardAllowance": 1000000,
+    "carryBackYears": 2,
+    "carryBackCap": 1000000,
+    "statute": "EStG § 10d Abs. 2 Satz 1 (Verlustvortrag: bis zu einem Gesamtbetrag der Einkünfte von 1 Million Euro unbeschränkt, darüber hinaus bis zu 70 Prozent des übersteigenden Gesamtbetrags); Abs. 1 Satz 1-2 (Verlustrücktrag bis 1 000 000 Euro in den unmittelbar vorangegangenen und den zweiten vorangegangenen Veranlagungszeitraum)",
+    "read": "text, read 2026-11-26. The held version reads 70 Prozent (the percentage of other years is not in it). For corporations through KStG § 8 Abs. 1 (not held: not read). Gewerbesteuer (GewStG § 10a) has its own carry-forward and no carry-back: not applied"
+   }
+  ],
+  "ES": [
+   {
+    "forwardCapBp": 7000,
+    "forwardAllowance": 1000000,
+    "forwardCapMode": "greaterOf",
+    "statute": "Ley 27/2014 art. 26.1: compensación con el límite del 70 por ciento de la base imponible previa; en todo caso hasta 1 millón de euros",
+    "read": "text, art. 26.1, read 2026-11-26. Not read: disposición adicional decimoquinta (50 % and 25 % for companies with a turnover of 20 and 60 million euros)"
+   }
+  ],
+  "IT": [
+   {
+    "forwardCapBp": 8000,
+    "forwardAllowance": 0,
+    "statute": "TUIR art. 84 c. 1: la perdita è computata in diminuzione del reddito dei periodi successivi in misura non superiore all'ottanta per cento del reddito imponibile di ciascuno di essi",
+    "read": "text, art. 84 c. 1 first sentence, read 2026-11-26. Not read: c. 2 (losses of the first three periods: in full)"
+   }
+  ],
+  "NL": [
+   {
+    "forwardCapBp": 5000,
+    "forwardAllowance": 1000000,
+    "carryBackYears": 1,
+    "statute": "Wet Vpb 1969 art. 20 lid 2: een verlies wordt verrekend met de belastbare winsten van het voorafgaande jaar en de volgende jaren, in een jaar tot € 1.000.000 vermeerderd met 50 % van de belastbare winst nadat die is verminderd met € 1.000.000",
+    "read": "text, art. 20 lid 2, read 2026-11-26. The limit also applies to the year a loss is carried back to: the composer's carry-back memo does not apply it"
+   }
+  ],
+  "AT": [
+   {
+    "forwardCapBp": 7500,
+    "forwardAllowance": 0,
+    "statute": "KStG 1988 § 8 Abs. 4 Z 2 lit. a: der Verlustabzug steht nur im Ausmaß von 75 % des Gesamtbetrages der Einkünfte zu",
+    "read": "text, read 2026-11-26. Not applied: lit. b (kinds of income for which the limit does not hold)"
+   }
+  ],
+  "KR": [
+   {
+    "forwardCapBp": 8000,
+    "forwardAllowance": 0,
+    "statute": "법인세법 제13조 제1항 단서: 이월결손금 공제는 각 사업연도 소득의 100분의 80을 한도로 한다 (중소기업 등은 100분의 100); 제1호 가목: 15년 이내에 개시한 사업연도의 결손금",
+    "read": "text, art. 13 (1), read 2026-11-26. A small or medium company (100 %) gives lossSetAgainst or a lower lossBroughtForward; the 15-year age of losses is not tested"
+   }
+  ]
+ }
+}

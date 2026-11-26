@@ -1,0 +1,42 @@
+import TnGlobal.Model
+
+/-!
+# Tunisia 2026: CNSS employer, TFP and FOPROLOS (2200/3000)
+
+LF 2026 (Loi 2025-17 du 12.12.2025, JORT 148; Arabic text
+) does not touch Loi 88-145 arts. 29-30 (TFP 2 % / 1 %); of Loi 77-54 it
+completes only art. 5 (use of the FOPROLOS fund), the 1 % rate is unchanged.
+
+(entry 2, after TN 2025-FIX-1): the employer CNSS rate is 17,07 % from 1.1.2025 (16,57 % + the 0,5 %
+adhesion fee of Loi 2024-48 (LF 2025) art. 17 (2)) and the same in 2026: PwC Tunisia, reviewed 29.6.2026 (research
+tn 2). The 2025 charge is kept, citing that.
+-/
+
+namespace TnGlobal.Y2026.Social
+open TaxKernel TaxKernel.Global
+
+def cnssName : String := "اشتراكات الضمان الاجتماعي (المؤجر)"
+
+def ev26 : String := "; 2026: Loi 88-145 arts. 29-30 and Loi 77-54 arts. 1-2 not touched by LF 2026 (Loi 2025-17 du 12.12.2025, JORT 148: Loi 77-54 art. 5 only)"
+
+def evCnss26 : String := "; 2026: employer 17,07 % (16,57 % + 0,5 % LF 2025 art. 17 (2)) as from 1.1.2025, the same in 2026: PwC Tunisia, reviewed 29.6.2026 (B)"
+
+def social26 : Family :=
+  { TnGlobal.social with
+    run := fun a g p => (TnGlobal.social.run a g p).map fun ch =>
+      { ch with statute := ch.statute ++ (if ch.tax.startsWith cnssName then evCnss26 else ev26) } }
+
+def families26 : List Family := [social26]
+
+/-- nothing listed since (the CNSS charge is computed in 2026) -/
+def unsupported26 (_ : CanonGlobal) : List String := []
+
+private def hh : CanonGlobal := { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } }
+
+-- 2025 (TN 2025-FIX-1) and 2026: CNSS 17 070, TFP 2 000, FOPROLOS 1 000 on 100 000
+#guard (TnGlobal.social.run [] hh []).map (·.due) == [17070, 2000, 1000]
+#guard (social26.run [] hh []).map (·.due) == [17070, 2000, 1000]
+#guard ((social26.run [] hh []).map (·.statute)).all (fun s => (s.splitOn "; 2026: ").length == 2)
+#guard unsupported26 hh == []
+
+end TnGlobal.Y2026.Social

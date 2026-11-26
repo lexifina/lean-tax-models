@@ -1,0 +1,38 @@
+import UsGlobal.Pit
+import Compare.Extra
+
+/-!
+# United States: employer payroll charges on the wages the optional adult inputs define (both years)
+
+Tips (§ 3121 (q), § 3306 (s)) and overtime pay are wages for FICA, FUTA and California UI; salary-reduction HSA
+contributions through a cafeteria plan are not (§ 3121 (a) (5) (G), § 3306 (b) (5) (G)); a minister's pay is not
+FICA wages (§ 3121 (b) (8) (A)). A household whose adults carry none of these keys is unchanged (`adjust g = g`).
+-/
+
+namespace UsGlobal.SocialX
+open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
+
+def rawAdults (g : CanonGlobal) : List Json :=
+  match g.household.raw.getObjVal? "adults" with
+  | .ok (.arr a) => a.toList
+  | _ => []
+
+def keys : List String := ["tips", "overtimePremium", "hsaSalaryReduction", "minister", "restrictedStockVestedValue",
+  "section83bGrantValue", "deferredCompNonqualifiedEntity", "optionSpreadRelatedTransfer"]
+
+def touched (g : CanonGlobal) : Bool := (rawAdults g).any fun j => Compare.Extra.hasAny j keys
+
+def payWages (year : Nat) (a : Adult) (j : Json) (law : Nat := 0) : Int :=
+  let x := Compare.Extra.parseAdultX j
+  if x.minister then 0 else
+  a.wages + x.tips + x.overtimePremium - Compare.Extra.hsaExcludedSalary (Compare.Extra.yp year) a.age x
+    + Compare.Extra.section83Income x law
+
+def adjust (g : CanonGlobal) : CanonGlobal :=
+  if g.entity == .company || !touched g then g else
+  let ads := (g.household.adults.zip (rawAdults g)).map fun (a, j) => { a with wages := payWages g.year a j (Compare.Extra.lawYear g.household.raw) }
+  { g with household := { g.household with adults := ads } }
+
+def wrap (f : Family) : Family := { f with run := fun args g x => f.run args (adjust g) x }
+
+end UsGlobal.SocialX

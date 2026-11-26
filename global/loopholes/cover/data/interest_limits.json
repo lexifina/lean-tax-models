@@ -1,0 +1,1766 @@
+{
+ "about": "interest limitation and thin capitalisation per country (model country codes), applied by the composer to company.interestExpense (company.profit is the profit after interest). A country may have several rules in force (from/until); the largest disallowance applies. mechanism 'ebitda': net interest (interestExpense less company.interestIncome) deductible up to ebitdaBp of EBITDA (company.ebitda when given, else profit plus interest), with threshold in the country's currency and thresholdKind 'higher' (deductible up to the higher of the threshold and the ratio), 'cliff' (no limit when net interest is not above the threshold, else the ratio alone) or 'franchise' (threshold plus the ratio); exemptTurnoverBelow: no limit for a company with turnover below it; groupEscape: company.groupRatioBp replaces the ratio when higher; standaloneEscape: company.standalone true lifts the limit; equityEscape: company.equityRatioNotBelowGroup true lifts it. mechanism 'debtEquity': interest on the part of the debt (company.debt; with relatedOnly company.relatedPartyDebt) above ratioX100 / 100 times company.equity is not deductible. relatedOnly: the rule limits interest to related (or foreign related) lenders only: it needs company.relatedPartyInterest or company.relatedPartyDebt, and does nothing without them. Carry-forward of disallowed interest and of unused capacity is not modelled (one year). Countries whose model has its own cap in the kernel (AE, NL, MT) are not tabled. xrules.json interestLimitation (F4) is read only for a country not tabled here. (switch eng3i): interestCarryForward true = company.interestCarriedForward (interest not deducted in earlier years) is added to the year's net interest for an 'ebitda' rule and deducted within the limit; capacityCarryForward true = company.unusedInterestCapacity of earlier years adds to the limit. Memo charges (due 0, base = amount) on the entity: 'memo: interestDisallowed', 'memo: interestReactivated', 'memo: interestCarriedForward', 'memo: capacityCarriedForward'. escapesNotForCarryForward: the threshold and the escapes do not cover interest brought forward. groupRatioElection: company.groupRatioElected true makes company.groupRatioBp the ratio also when it is lower. debtCap: company.interestDebtCap caps the allowance. needsRelatedParty: the rule applies only to a company with related-party dealings (relatedPartyInterest, relatedPartyDebt or relatedPartyTransactions). base: 'ebit' (profit before net interest, company.ebitda not used) or 'priorYearEbitda' (company.ebitdaPriorYear when given). scoped companion rows use enginePass eng5i and explicit established statutory measurements; COVER_PASS_OFF=eng5i hides them. Existing array storage already supports simultaneous rules. netInterestForLimit is total statutory net interest, coveredRelatedNetInterest caps nongroup denial; debtConversion converts debt into equity, not a static debt excess. Native NL/AE/MT caps remain country-handled.",
+ "rules": {
+  "US": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "26 U.S.C. § 163(j)(1) (business interest deductible up to business interest income plus 30 % of adjusted taxable income); (j)(8)(A)(v) as amended by P.L. 119-21 (depreciation, amortisation and depletion added back for years beginning after 2024); (j)(3) with § 448(c): not for a taxpayer whose average gross receipts are USD 31 million or less (2025, Rev. Proc. 2024-40)",
+    "read": "verdict 'partly' of the statute verifier (P.L.119-21 §§70303,70342;26USC163(j)(8); https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm; read 2026-11-26). This supplement quotes the operative70303 paragraph, replacing the initial record’s TOC-only70303 excerpt.70342 was separately read at its operative occurrence;2026 ATI requires both amendments. Receipt averaging/aggregation and threshold equality remain as described in initial US record.",
+    "exemptTurnoverBelow": 31000001,
+    "until": "2025-12-31",
+    "url": "https://www.govinfo.gov/link/uscode/26/163?type=usc&year=mostrecent&link-type=html",
+    "eng3Before": {
+     "exemptTurnoverBelow": 31000000,
+     "from": null
+    },
+    "from": "2025-01-01",
+    "readBefore": "official text read on govinfo.gov, United States Code 2024 edition (2026-11-26): § 163(j)(1) (business interest income + 30 percent of adjusted taxable income + floor plan financing interest), (j)(3) (gross receipts test of § 448(c)); the 2025 amendment of (j)(8)(A)(v) (P.L. 119-21) and the indexed amount are not in that edition: not re-read",
+    "verify": "partly"
+   },
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "26 U.S.C. § 163(j)(1), (j)(8)(A)(v), (j)(3) with § 448(c): gross receipts test USD 32 million for 2026 (Rev. Proc. 2025-32)",
+    "read": "verdict 'partly' of the statute verifier (P.L.119-21 §§70303,70342;26USC163(j)(8); https://www.govinfo.gov/content/pkg/PLAW-119publ21/html/PLAW-119publ21.htm; read 2026-11-26). This supplement quotes the operative70303 paragraph, replacing the initial record’s TOC-only70303 excerpt.70342 was separately read at its operative occurrence;2026 ATI requires both amendments. Receipt averaging/aggregation and threshold equality remain as described in initial US record.",
+    "exemptTurnoverBelow": 32000001,
+    "from": "2026-01-01",
+    "url": "https://www.govinfo.gov/link/uscode/26/163?type=usc&year=mostrecent&link-type=html",
+    "eng3Before": {
+     "exemptTurnoverBelow": 32000000
+    },
+    "readBefore": "official text read on govinfo.gov, United States Code 2024 edition (2026-11-26): § 163(j)(1) (business interest income + 30 percent of adjusted taxable income + floor plan financing interest), (j)(3) (gross receipts test of § 448(c)); the 2025 amendment of (j)(8)(A)(v) (P.L. 119-21) and the indexed amount are not in that edition: not re-read",
+    "verify": "partly"
+   }
+  ],
+  "UK": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "TIOPA 2010 Part 10 (corporate interest restriction): s. 397 (fixed ratio: 30 % of aggregate tax-EBITDA), s. 392 (de minimis: interest capacity not less than GBP 2 million a year), s. 398 ff. (group ratio election)",
+    "read": "verdict 'partly' of the statute verifier (TIOPA2010 Part10 ss378-380; https://www.legislation.gov.uk/ukpga/2010/8/part/10/data.xml; read 2026-11-26). Completes UK:0 carry field. Original first application remains unread.",
+    "threshold": 2000000,
+    "thresholdKind": "higher",
+    "groupEscape": true,
+    "url": "https://www.legislation.gov.uk/ukpga/2010/8/section/397 ; https://www.legislation.gov.uk/ukpga/2010/8/section/392",
+    "interestCarryForward": true,
+    "capacityCarryForward": true,
+    "carryForwardRead": "TIOPA 2010 s. 379 read on legislation.gov.uk 2026-11-26 (a group subject to interest reactivations brings into account amounts brought forward from earlier periods, in total the allocated reactivation); s. 393 read (unused interest allowance of an earlier period is available so far as unexpired: s. 395, not read; the scenario gives the amount still available). The reactivation cap of Sch. 7A para. 26 was not read: taken as the capacity left after the year's net interest: s. 397 (1) read (the lower of 30 % of aggregate tax-EBITDA and the fixed ratio debt cap) and s. 398 (1) (group ratio method: the lower of the group ratio percentage of aggregate tax-EBITDA and the group ratio debt cap), legislation.gov.uk, 2026-11-26: company.groupRatioElected with groupRatioBp, company.interestDebtCap.",
+    "eng3Before": {},
+    "readBefore": "official text read on legislation.gov.uk (2026-11-26): s. 397 (1) (a) '30% of the aggregate tax-EBITDA of the group for the period'; s. 392 (2)-(3) (interest capacity not less than the de minimis amount, GBP 2 million a year)",
+    "verify": "partly",
+    "groupRatioElection": true,
+    "debtCap": true
+   }
+  ],
+  "DE": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "EStG § 4h (1) (Zinsaufwendungen abziehbar bis zur Höhe des verrechenbaren EBITDA: 30 % des um Zinsaufwendungen und Abschreibungen erhöhten und um Zinserträge verminderten maßgeblichen Gewinns), (2) a) (nicht anzuwenden bei Nettozinsaufwendungen von weniger als drei Millionen Euro), b) (keine nahestehende Person, keine Betriebsstätte im Ausland), c) (Eigenkapitalvergleich); KStG § 8a",
+    "read": "verdict 'partly' of the statute verifier (EStG §4h(1)-(3); KStG §8a(2)-(3); https://www.gesetze-im-internet.de/estg/__4h.html; read 2026-11-26). Correction qualification: do not apply initial corrected.threshold2999999 to cent-valued inputs as if statutory. Retain the independent EStG4h finding; request exact strict comparator support. This supplement replaces corrected parameters with null. decision: § 4h (2) a): 'weniger als drei Millionen Euro': the composer's test is 'not above the threshold', so the threshold in whole euros is 2,999,999 (also read in the text).",
+    "threshold": 2999999,
+    "thresholdKind": "cliff",
+    "standaloneEscape": true,
+    "equityEscape": true,
+    "interestCarryForward": true,
+    "capacityCarryForward": true,
+    "carryForwardRead": "EStG § 4h (1) Satz 3 (EBITDA-Vortrag, five years; none in a year in which interest expense does not exceed interest income or Absatz 2 applies), Satz 4 (non-deductible interest deductible up to the EBITDA-Vorträge), Satz 5-6 (Zinsvortrag: raises the interest expense of later years, not the profit): text as quoted by the verifier from gesetze-im-internet.de/estg/__4h.html (/VERIFY/interest.jsonl row DE:0) and the text. The five-year expiry of the EBITDA-Vortrag is not applied: the scenario gives the amount still available § 4h (1) Satz 7 read in the text (bund/gesetze/estg/0004h.md): 'Absatz 2 findet keine Anwendung, soweit Zinsaufwendungen aufgrund eines Zinsvortrags erhöht wurden': the threshold and the escapes of Absatz 2 cover the year's own net interest only (flag escapesNotForCarryForward).",
+    "eng3Before": {
+     "threshold": 3000000
+    },
+    "readBefore": "official text: (2026-11-26): 30 Prozent, drei Millionen Euro, (2) b) and c) read",
+    "verify": "partly",
+    "escapesNotForCarryForward": true
+   }
+  ],
+  "FR": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "CGI art. 212 bis I (charges financières nettes déductibles dans la limite du plus élevé de 3 000 000 EUR et de 30 % du résultat fiscal avant intérêts, impôts, dépréciations et amortissements); VI (clause de sauvegarde de groupe: 75 % du surplus)",
+    "read": "verdict 'partly' of the statute verifier (Code général des impôts art.212 bis I-III, VI-VIII; tax groups art223 B bis not read; https://www.legifrance.gouv.fr/codes/id/LEGITEXT000006069577/; read 2026-11-26). Core general ratio/higher threshold right. Missing 75% residual deductions for qualifying equity-comparison and standalone cases (not full escapes); related borrowing >1.5 equity triggers apportioned €1m/10% rule, not a simple stand-alone debt cap. Tax-consolidated-group article differs. Held corpus date/current amendment provenance still requires confirmation; no unconditional 2026 completeness claim.",
+    "threshold": 3000000,
+    "thresholdKind": "higher",
+    "eng3Before": {},
+    "readBefore": "F4: official text: france-law.git codes/code-general-des-impots-cgi/212-bis.md (2026-11-26)",
+    "verify": "partly"
+   }
+  ],
+  "IT": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "TUIR (DPR 917/1986) art. 96 c. 1-2 (interessi passivi deducibili fino a concorrenza degli interessi attivi e, per l'eccedenza, nel limite del 30 % del risultato operativo lordo); no de minimis amount",
+    "read": "verdict 'partly' of the statute verifier (DPR917/1986 art96(1)-(15), amended D.Lgs142/2018; https://www.normattiva.it/do/atto/caricaAKN?dataGU=19861231&codiceRedaz=086U0917&dataVigenza=20250701; read 2026-11-26). 30% and no general de minimis right. Base is tax-adjusted production value less production costs excluding specified depreciation and finance leases, not arbitrary EBITDA. Consolidation capacity sharing and infrastructure/financial sector exclusions omitted. Held official consolidation at 2025-07-01; later amendments not checked. Earlier regime began 2008 with transitional allowances; current tax-ROL transition needs separate historical verification.",
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "ES": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Ley 27/2014 art. 16.1 (gastos financieros netos deducibles con el límite del 30 % del beneficio operativo; en todo caso deducibles hasta 1 millón de euros)",
+    "read": "verdict 'partly' of the statute verifier (Ley27/2014 art16(1)-(6); https://www.boe.es/buscar/act.php?id=BOE-A-2014-12328; read 2026-11-26). General 3000/€1m/higher right. Base excludes specified asset adjustments and includes qualifying equity dividends, excluding untaxed income. Short years proportionately reduce allowance; additional acquisition-interest limit and lender/insurance/extinction exclusions missing. Article16 text includes 2024 changes; first existence of rule before this recodification not established. decision: art. 16 (1) as quoted (net financial expenses not deducted may be deducted in later periods) and (2) (unused limit added for five years: the expiry is not applied, the scenario gives what is left).",
+    "threshold": 1000000,
+    "thresholdKind": "higher",
+    "eng3Before": {
+     "interestCarryForward": null,
+     "capacityCarryForward": null
+    },
+    "interestCarryForward": true,
+    "capacityCarryForward": true,
+    "readBefore": "F4: official text: spain-law.git estatal/ley/2014/BOE-A-2014-12328/a16.md (2026-11-26)",
+    "verify": "partly"
+   }
+  ],
+  "JP": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 2000,
+    "statute": "Act on Special Measures Concerning Taxation art. 66-5-2 (1) (net interest payments above 20 % of adjusted income not deductible), (3) (not applied where net interest is JPY 20 million or less)",
+    "read": "verdict 'partly' of the statute verifier (租税特別措置法 第66条の5の2(1)-(3),(6); 第66条の5の3(1); https://laws.e-gov.go.jp/law/332AC0000000026; read 2026-11-26). 20% and ¥20m inclusive cliff are supported, but tax-covered interest excludes specified taxable payments and allocates interest income; ordinary total net interest is not equivalent. Official text is dated 2025-07-01; 2026 amendments and implementing-order income definitions remain unread. Literal historical section begins 2013, but this does not establish the first year of the later 20% regime.",
+    "threshold": 20000000,
+    "thresholdKind": "cliff",
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   },
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 300,
+    "statute": "Act on Special Measures Concerning Taxation art. 66-5 (interest on debt to foreign controlling shareholders above three times their equity interest not deductible)",
+    "read": "verdict 'partly' of the statute verifier (租税特別措置法 第66条の5(1)-(5); https://laws.e-gov.go.jp/law/332AC0000000026; read 2026-11-26). 3:1 is right; denominator is foreign controlling shareholders’ capital share, not total company equity. Specified funding providers, comparable-business ratios and special repo 2:1 option are omitted. Larger of the two Japanese restrictions broadly matches sections (4)/(6), with statutory exceptions. No earnings measure or monetary threshold for this row.",
+    "relatedOnly": true,
+    "eng3Before": {
+     "from": null
+    },
+    "from": "1992-04-01",
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "KR": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 200,
+    "statute": "Law for the Coordination of International Tax Affairs art. 22 (borrowings from an overseas controlling shareholder above twice its equity: interest not deductible)",
+    "read": "verdict 'partly' of the statute verifier (국제조세조정에 관한 법률 (Law for the Coordination of International Tax Affairs) 제22조; https://www.law.go.kr/lsInfoR.do?lsiSeq=280389&efYd=20260102&ancYnChk=0; read 2026-11-28). Source: official Korean legislative portal law.go.kr (법제처 국가법령정보센터), lsiSeq=280389, Act 21215 of 23 December 2025 effective 2 January 2026. Source used by KR:resume-operative-0 (verdict=partly). The table's mechanism=debtEquity, ratioX100=200, relatedOnly=true are confirmed. Additional detail: scope extends beyond simple related parties to controller-guaranteed third-party debt (Art.22(1)); sector ratios and calculations delegated; arm's-length comparability exception (Art.22(4)); excess deemed dividend/external outflow — no carry mechanism. Commencement of current 2:1 ratio not independently established from current recast.",
+    "relatedOnly": true,
+    "eng7Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   },
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Law for the Coordination of International Tax Affairs art. 24 (net interest paid to overseas related parties above 30 % of adjusted income not deductible)",
+    "read": "verdict 'partly' of the statute verifier (국제조세조정에 관한 법률 (Law for the Coordination of International Tax Affairs) 제24조; https://www.law.go.kr/lsInfoR.do?lsiSeq=280389&efYd=20260102&ancYnChk=0; read 2026-11-28). Source: same as KR:0. Source used by KR:resume-operative-1 (verdict=partly). The table's mechanism and 30% ratio are right. relatedOnly=true confirmed (foreign-associated creditors only for net interest numerator). No carry mechanism. No monetary threshold. Art.26 coordinates with KR:0 (Art.22) — only the greater denial applies. Commencement of current Art.24 not established from current recast.",
+    "relatedOnly": true,
+    "eng7Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "CA": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Income Tax Act s. 18.2 (2) (excessive interest and financing expenses limitation: fixed ratio 30 % of adjusted taxable income for years beginning in 2024 or later); s. 18.2 (1) 'excluded entity' (b) (group net interest and financing expenses of CAD 1 million or less); s. 18.21 (group ratio)",
+    "read": "verdict 'partly' of the statute verifier (Income Tax Act111(1)(a.1),18.2; https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-111.html; read 2026-11-26). Completes CA:0 interest-carry duration from111(1)(a.1). Adjacent20-year wording applies to non-capital losses under(a), not restricted financing costs.",
+    "threshold": 1000000,
+    "thresholdKind": "cliff",
+    "groupEscape": true,
+    "url": "https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-18.2.html",
+    "eng3Before": {
+     "from": null
+    },
+    "from": "2024-01-01",
+    "readBefore": "official text read on laws-lois.justice.gc.ca (2026-11-26): s. 18.2 (1) 'ratio of permissible expenses' (b) 30 % for taxation years beginning on or after 1 January 2024; 'excluded entity' (b) (CAD 1,000,000 not less than the group's net interest and financing expenses)",
+    "verify": "partly"
+   },
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 150,
+    "statute": "Income Tax Act s. 18 (4)-(8) (interest on outstanding debts to specified non-residents above 1.5 times equity not deductible)",
+    "read": "verdict 'partly' of the statute verifier (Income Tax Act18(4)-(5); https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-18.html; read 2026-11-26). 150 right. relatedOnly is only a proxy for specified nonresidents; debt/equity averages and statutory shareholder-weighted equity cannot be represented by company snapshot amounts. Earnings measure, monetary threshold and unused earnings capacity not applicable. First year of1.5 rather than earlier2 remains unread.",
+    "relatedOnly": true,
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "AU": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "ITAA 1997 Div. 820: s. 820-50, 820-51 (fixed ratio test: net debt deductions above 30 % of tax EBITDA disallowed, income years from 1 July 2023), s. 820-35 (not where debt deductions are AUD 2 million or less), s. 820-46 (group ratio test)",
+    "read": "verdict 'partly' of the statute verifier (ITAA1997 Div820 ss820-35,820-46,820-51; onset clause not read; https://www.legislation.gov.au/C2004A05138/2026-10-01/2026-10-01/text/original/epub/OEBPS/document_9/document_9.html; read 2026-11-26). 3000 and nominal inclusive2m entry threshold right; table applies exemption to net interest rather than aggregate gross debt deductions. Foreign-investment/control general-class scope and third-party debt election missing. Financial investors follow separate rules. Table start2023-07-01 not certified from the operative2026 consolidation. Carry sections located but chronological period not yet independently read.",
+    "threshold": 2000000,
+    "thresholdKind": "cliff",
+    "groupEscape": true,
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "MX": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "LISR art. 28 fr. XXXII (intereses netos que excedan del 30 % de la utilidad fiscal ajustada no deducibles; no aplica a los primeros 20 millones de pesos de intereses deducibles)",
+    "read": "verdict 'partly' of the statute verifier (Ley del Impuesto sobre la Renta art28 frXXXII; https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf; read 2026-11-26). 3000/20m/franchise broadly right for one full-year entity, but gross-interest applicability gate and group/related-entity allowance allocation are required. Foreign-credit scaling, foreign inclusion exclusions, 10-year interest carry, infrastructure/financial exclusions and lower priority to debt/equity must be implemented. Frozen official text last amended 2024-04-01; later updates unread. decision: art. 28 fr. XXXII as read by the verifier: non-deductible net interest carried ten years (expiry not applied).",
+    "threshold": 20000000,
+    "thresholdKind": "franchise",
+    "eng3Before": {
+     "interestCarryForward": null
+    },
+    "interestCarryForward": true,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   },
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 300,
+    "statute": "LISR art. 28 fr. XXVII (intereses de deudas con partes relacionadas residentes en el extranjero que excedan del triple del capital contable)",
+    "read": "verdict 'partly' of the statute verifier (LISR art28 frXXVII; https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf; read 2026-11-26). 300 and foreign related interest scope right. WRONG operational debt base: composer measures related debt only; statute measures total debt before allocation to foreign related lenders. Average monthly balances and beginning/end equity also differ from snapshots. No scalar ratio correction expresses this.",
+    "relatedOnly": true,
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "IN": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Income-tax Act 1961 s. 94B (1)-(2) (interest paid to a non-resident associated enterprise above INR 1 crore: excess over 30 % of EBITDA not deductible)",
+    "read": "not re-read against the official text: Income-tax Act 1961 s. 94B. kept as the row for periods to 31 March 2026 because the verifier read only its successor, s. 177 of the Income-tax Act 2025 (same ratio, threshold and trigger), and warned not to drop the historical coverage",
+    "threshold": 10000000,
+    "thresholdKind": "cliff",
+    "relatedOnly": true,
+    "until": "2026-03-31"
+   },
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Income-tax Act 2025 section 177 (historical section94B requires separately dated row)",
+    "read": "verdict 'partly' of the statute verifier (Income-tax Act2025 §177(1)-(7), §1(3); historical1961 §94B not reread; https://incometaxindia.gov.in/Pages/acts/income-tax-act.aspx; read 2026-11-26). Nominal ratio/threshold and foreign-associated trigger right. Current statute is §177 from2026-04-01. Composer instead restricts net related interest to30% EBITDA; statute computes excess of TOTAL interest and caps that disallowance by associated interest. Guarantee, independent-bank-PE and borrower-sector exceptions omitted. Held India corpus original source Act2025; earlier §94B and first2017 enactment not verified. Do not delete historical coverage based on this replacement suggestion.",
+    "threshold": 10000000,
+    "thresholdKind": "cliff",
+    "relatedOnly": true,
+    "eng3Before": {
+     "from": null,
+     "statute": "Income-tax Act 1961 s. 94B (1)-(2) (interest paid to a non-resident associated enterprise above INR 1 crore: excess over 30 % of EBITDA not deductible)"
+    },
+    "from": "2026-04-01",
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "BR": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 200,
+    "statute": "Lei 12.249/2010 art. 24 (redação da Lei 14.596/2023: juros pagos ou creditados a parte relacionada no exterior somente serão dedutíveis se o endividamento não for superior a 2 (duas) vezes o valor da participação da parte relacionada no patrimônio líquido); art. 25 (30 % do patrimônio líquido para regime fiscal privilegiado ou tributação favorecida)",
+    "read": "verdict 'partly' of the statute verifier (Lei 12.249/2010 arts. 24–25, conforme alterada pela Lei 14.596/2023 arts. 4, 42, 45–47; e IN RFB 1520/2014 e alterações; https://www2.camara.leg.br/legin/fed/lei/2010/lei-12249-11-junho-2010-606678-publicacaooriginal-127559-pl.html; read 2026-11-28). Source: official Camara dos Deputados legislative database (Câmara federal), Lei 12.249/2010 original text as promulgated, accessed by BR:resume-official24 (verdict=partly). Table original row: mechanism=debtEquity/ratioX100=200/relatedOnly=true — all confirmed right. The denominator for the ratio is the creditor's proportionate equity stake in the Brazilian entity (not total equity/total debt ratio). Art.25 provides a separate rule for certain related-party controlling debt. No monetary threshold, no carry-forward confirmed. The term 'vinculada' (related/associated) is defined by Lei 9.430/1996 Art.23, applying to entities with direct or indirect controlling links or significant cross-ownership. Note: Lei 14.596/2023 and IN RFB 1520/2014 as amended introduced new transfer-pricing rules; the thin-capitalisation rules in Arts.24–25 remain distinct and in force.",
+    "relatedOnly": true,
+    "url": "https://www.planalto.gov.br/ccivil_03/_ato2007-2010/2010/lei/l12249.htm",
+    "readBefore": "official text read on planalto.gov.br (2026-11-26): art. 24 inciso I ('não seja superior a 2 (duas) vezes o valor da participação da parte relacionada no patrimônio líquido'), art. 25 caput (30 %)",
+    "verify": "partly",
+    "eng8vBefore": {}
+   },
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 30,
+    "requires": {
+     "interestScopeConfirmed": true
+    },
+    "interestKey": "jurisdictionInterest",
+    "debtKey": "jurisdictionDebt",
+    "equityKey": "monthlyAverageEquity",
+    "requiredAmounts": [
+     "jurisdictionInterest",
+     "jurisdictionDebt",
+     "monthlyAverageEquity"
+    ],
+    "until": "2026-12-31",
+    "statute": "Lei 12.249/2010 art. 25: \"30% (trinta por cento) do valor do patrimônio líquido\"; §4 \"média ponderada mensal\"; covered jurisdiction debt, established scope and §5 exclusion",
+    "conditions": {
+     "jurisdiction/guarantee classification and business necessity": "input flag interestScopeConfirmed",
+     "monthly weighted debt and equity": "input amounts",
+     "financial on-lending exception": "input flag interestScopeConfirmed excludes it",
+     "different creditor interest rates": "not modelled; supply the covered pool at its measured rate"
+    },
+    "source": {
+     "country": "BR",
+     "url": "https://www2.camara.leg.br/legin/fed/lei/2010/lei-12249-11-junho-2010-606678-normaatualizada-pl.html",
+     "version_date": "current consolidation fetched 2026-11-26; art.25 caput effective 2024-01-01 (Lei14.596/2023)",
+     "article": "Lei12.249/2010 art25(1)-(5)",
+     "held_copy": "global/loopholes/cover/ENG5/sources/BR_camara_updated.gz",
+     "sha256": "f527fce9dc0d3a1c9f2d086037aeaf4298c2fc93f366aa61cb2ed82c6b3c4e87",
+     "quote": "Art. 25. Sem prejuízo do disposto nos arts. 1º a 37 da lei decorrente da conversão da Medida Provisória nº 1.152, de 28 de dezembro de 2022, os juros pagos ou creditados por fonte situada no Brasil à entidade domiciliada ou constituída no exterior, em país ou dependência com tributação favorecida ou sob regime fiscal privilegiado, nos termos dos arts. 24 e 24-A da Lei nº 9.430, de 27 de dezembro de 1996, somente serão dedutíveis, para fins de determinação do lucro real e da base de cálculo da CSLL, quando se verifique constituírem despesa necessária à atividade, conforme estabelecido no art. 47 da Lei nº 4.506, de 30 de novembro de 1964, no período de apuração, atendendo cumulativamente o requisito de que o valor total do somatório dos endividamentos com todas as entidades situadas em país ou dependência com tributação favorecida ou sob regime fiscal privilegiado não seja superior a 30% (trinta por cento) do valor do patrimônio líquido da pessoa jurídica residente no Brasil. (“Caput” do artigo com redação dada pela Lei nº 14.596, de 14/6/2023, em vigor em 1º/1/2024) § 1º Para efeito do cálculo do total do endividamento a que se refere o caput deste artigo, serão consideradas todas as formas e prazos de financiamento, independentemente de registro do contrato no Banco Central do Brasil. § 2º Aplica-se o disposto neste artigo às operações de endividamento de pessoa jurídica residente ou domiciliada no Brasil em que o avalista, fiador, procurador ou qualquer interveniente for residente ou constituído em país ou dependência com tributação favorecida ou sob regime fiscal privilegiado. § 3º Verificando-se excesso em relação ao limite fixado no caput deste artigo, o valor dos juros relativos ao excedente será considerado despesa não necessária à atividade da empresa, conforme definido pelo art. 47 da Lei nº 4.506, de 30 de novembro de 1964, e não dedutível para fins do Imposto de Renda e da Contribuição Social sobre o Lucro Líquido. § 4º Os valores do endividamento e do patrimônio líquido a que se refere este artigo serão apurados pela média ponderada mensal. § 5º O disposto neste artigo não se aplica às operações de captação feitas no exterior por instituições de que trata o § 1º do art. 22 da Lei nº 8.212, de 24 de julho de 1991, para recursos captados no exterior e utilizados em operações de repasse, nos termos definidos pela Secretaria da Receita Federal do Brasil. § 6º (VETADO na Lei nº 13.097, de 19/1/2015) ",
+     "year_status": {
+      "2025": "read current unchanged 30%",
+      "2026": "read current unchanged 30%"
+     }
+    },
+    "from": "2025-01-01",
+    "enginePass": "eng5i"
+   }
+  ],
+  "CN": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 200,
+    "statute": "Enterprise Income Tax Law art. 46; Caishui [2008] 121 art. 1 (related-party debt above twice the equity investment, five times for financial enterprises: interest not deductible)",
+    "read": "verdict 'partly' of the statute verifier (中华人民共和国企业所得税法 第46条；财税〔2008〕121号（ratio notice unread）; https://flk.npc.gov.cn/; read 2026-11-26). Debt/equity mechanism and associated-party scope read in held NPC law. The 2:1 non-financial / 5:1 financial ratios, a Ministry URL redirected to 404. See ev1_fetch.jsonl; no ratio confirmation from memory. Still not re-read: the ratios 2:1 / 5:1 (Caishui [2008] 121) are NOT re-read: the tax authority's pages and 404 to the verifier.",
+    "relatedOnly": true,
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "TR": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 300,
+    "statute": "Kurumlar Vergisi Kanunu madde 12 (örtülü sermaye: ortaklardan ve ilişkili kişilerden alınan borçların öz sermayenin üç katını aşan kısmı)",
+    "read": "verdict 'partly' of the statute verifier (Kurumlar Vergisi Kanunu5520 arts11(1)(b),12(1)-(7); https://www.mevzuat.gov.tr/MevzuatMetin/1.5.5520.pdf; read 2026-11-26). 300/relatedOnly right as nominal parameters. Statutory beginning-year equity, any-time debt, related-person definition/aggregation, bank weighting and exclusions differ from snapshots. Interest has dividend character except exchange differences. Additional art11(1)i finance-cost restriction is not represented in table; no enacted percentage assumed from its delegated10% maximum.",
+    "relatedOnly": true,
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "ID": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 400,
+    "statute": "Peraturan Menteri Keuangan 169/PMK.010/2015 pasal 2 (perbandingan utang dan modal paling tinggi 4:1; biaya pinjaman atas kelebihannya tidak dapat dikurangkan)",
+    "read": "verdict 'partly' of the statute verifier (Peraturan Menteri Keuangan No. 169/PMK.010/2015 (PMK-169/2015), Pasal 1–9; delegated by Income Tax Act s. 18(1); https://www.pajak.go.id/id/peraturan/XD3Lyye1km-169-pmk-010-2015; read 2026-11-28). Source: official Indonesian DJP (Directorate General of Taxation) publication page at pajak.go.id, accessed by ID:resume-official169 (verdict=partly). Table original says mechanism=debtEquity/ratioX100=400: confirmed right. The table does not specify relatedOnly; the regulation covers all debt not related-only (confirmed right by default). No monetary threshold (confirmed right). No carry-forward (confirmed right). The table statute cited PMK 169/PMK.010/2015 Pasal 2: confirmed right.",
+    "readBefore": "not re-read against the official text",
+    "verify": "partly",
+    "eng7Before": {}
+   }
+  ],
+  "TW": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 300,
+    "statute": "Income Tax Act art. 43-2 (interest on related-party debt above three times equity not deductible)",
+    "read": "verdict 'partly' of the statute verifier (所得稅法第43條之2; implementing ratio regulation not located; https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0340003; read 2026-11-26). Mechanism, related scope and2011 onset verified. Three-times ratio is delegated and remains UNREAD; fetched MoFGL006838 was an unrelated insurance ruling, excluded. No numerical confirmation from memory. Threshold/escapes/equity timing/carry require correct implementing regulation.",
+    "relatedOnly": true,
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "BE": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "CIR 92 art. 198/1 § 2 (surcoûts d'emprunt non déductibles au-delà du plus élevé de 3 000 000 EUR ou 30 % de l'EBITDA)",
+    "read": "verdict 'partly' of the statute verifier (CIR1992 art198/1 §§1-4 inserted by Loi25December2017 art40; https://www.ejustice.just.fgov.be/eli/loi/2017/12/25/2017014414/justel; read 2026-11-26). 3000/3m/higher right in held official reform text. Table incorrectly cites§2 for limit; actual§3. Missing standalone definition§4(14), aggregate allocation,17June2016 unmodified-debt and infrastructure exemptions, financial-sector exclusions. Current2026 amendments, carry provisions and original first application not established; freshJustel404/Fisconet shell refused to provide operative current text.",
+    "threshold": 3000000,
+    "thresholdKind": "higher",
+    "eng3Before": {
+     "standaloneEscape": null
+    },
+    "standaloneEscape": true,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   },
+   {
+    "enginePass": "eng5i",
+    "mechanism": "debtEquity",
+    "ratioX100": 500,
+    "requires": {
+     "interestScopeConfirmed": true
+    },
+    "interestKey": "scopedInterest",
+    "debtKey": "scopedDebt",
+    "equityKey": "scopedEquity",
+    "requiredAmounts": [
+     "scopedInterest",
+     "scopedDebt",
+     "scopedEquity"
+    ],
+    "conditions": {
+     "scope of creditors and debt": "input flag interestScopeConfirmed",
+     "interest on the debt in scope, that debt, and the statutory capital measure": "input amounts scopedInterest, scopedDebt, scopedEquity"
+    },
+    "statute": "CIR92 art198§1(11°,11°/1),§3–4; 198/1§2; CIR92 art198§1(11°,11°/1),§§3–4;198/1§2",
+    "url": "https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/5cf99cca-101c-4b02-924e-35e149217648",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "BE:missing-rule-current-five-to-one",
+    "read": "tabled from the statute verifier's record BE:missing-rule-current-five-to-one (CIR92 art198§1(11°,11°/1),§3–4; 198/1§2; https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/5cf99cca-101c-4b02-924e-35e149217648; read 2026-11-26). art. 198 § 1, 11°: loans whose beneficial owner is untaxed or low-taxed (and intra-group loans), against opening taxed reserves plus paid-up capital. Verifier: Additional rule absentfrom ORIGINAL65snapshot, not a newmissingcountry. Two distinctbeneficiarygates shouldbeimplementedseparately; falsegenericall-debt/all-relateddebtapplicationmustnotfollowratioalone. Denominator isOPENINGtaxedreserves+ENDINGpaidupcapital, not genericclosingtotalaccountingequity. Publicissuedbondsandloansby56§2(2)financialentitiesexcluded; guarantee/conduit/groupfinanceexceptionsin198§§3–4and54–56crossrefs notfullyreadyet. Currentdocumentrevenues2026; 2024onsetheaderisother198items, not evidenceofthin5:1firstyear. No dedicatedcarry in11/11-1; allotherstatutorycrossrefs/history stillopen."
+   }
+  ],
+  "AT": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "KStG § 12a (3) (Zinsüberhang abzugsfähig bis 30 % des steuerlichen EBITDA), (4) (Freibetrag 3 Mio. EUR)",
+    "read": "verdict 'partly' of the statute verifier (KStG1988 §12a(1)-(8); https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004569&FassungVom=2025-07-01; read 2026-11-26). Completes carry/group fields of AT:0. Original onset remains unread; no new table fields invented.",
+    "threshold": 3000000,
+    "thresholdKind": "higher",
+    "standaloneEscape": true,
+    "equityEscape": true,
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "IE": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "TCA 1997 Part 35D s. 835AAC (exceeding borrowing costs above 30 % of EBITDA not deductible), s. 835AAD (de minimis: exceeding borrowing costs below EUR 3 million)",
+    "read": "verdict 'partly' of the statute verifier (TCA1997 Part35D §§835AAC,835AAD,835AAE,835AAG-AAJ; Revenue TDM35D-01-01; https://www.revenue.ie/en/tax-professionals/tdm/income-tax-capital-gains-tax-corporation-tax/part-35d/35d-01-01.pdf; read 2026-11-26). 3000/3m nominal right, cliff equality wrong (statute strictly<, composer exempts<=); no integer-euro threshold substitute is an exact correction. Statute citation for deminimis is835AAC, not table835AAD (carry). Missing group/equity elections, group aggregation, tax-rate gross-ups, legacy-debt/infrastructure exclusions. Standalone concept right but conjunctive and individuals can constitute an associate, so no-group boolean insufficient. Interest-carry duration is not explicitly certified here; capacity60months verified.",
+    "threshold": 3000000,
+    "thresholdKind": "cliff",
+    "standaloneEscape": true,
+    "eng3Before": {
+     "groupEscape": null,
+     "equityEscape": null,
+     "from": null
+    },
+    "groupEscape": true,
+    "equityEscape": true,
+    "from": "2022-01-01",
+    "readBefore": "not re-read against the official text",
+    "verify": "partly",
+    "eng7Before": {
+     "interestCarryForward": null,
+     "capacityCarryForward": null
+    },
+    "interestCarryForward": true,
+    "capacityCarryForward": true,
+    "eng7Note": "TCA 1997 Part 35D: disallowed interest and spare capacity carried forward (Revenue TDM Part 35D-01-01 examples 11.1.2 and 12.1 as quoted in the test cases; the sections themselves NOT read). The 60-month expiry is not applied"
+   }
+  ],
+  "PL": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Ustawa o CIT art. 15c ust. 1 (nadwyżka kosztów finansowania dłużnego ponad wyższą z kwot: 3 000 000 zł albo 30 % EBITDA)",
+    "read": "verdict 'partly' of the statute verifier (UstawaCIT art15c; https://api.sejm.gov.pl/eli/acts/DU/2025/278/text.pdf; read 2026-11-26). Completes PL:0 carry field; first application and historical ratio remain unread.",
+    "threshold": 3000000,
+    "thresholdKind": "higher",
+    "eng3Before": {},
+    "readBefore": "F4: official text: poland-law.git ustawa/1992/86/art-015c.md (2026-11-26)",
+    "verify": "partly"
+   }
+  ],
+  "SE": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Inkomstskattelagen 24 kap. 24 § (negativt räntenetto: högst 30 % av avdragsunderlaget, eller upp till fem miljoner kronor)",
+    "read": "verdict 'partly' of the statute verifier (Inkomstskattelagen24kap23-26§§; https://data.riksdagen.se/dokument/sfs-1999-1229.text; read 2026-11-26). Completes carry/ownership fields of SE:0; full official law used, not the earlier imprecise chapter clip.",
+    "threshold": 5000000,
+    "thresholdKind": "higher",
+    "eng3Before": {},
+    "readBefore": "F4: official text: sweden-law.git 1999/1229/kap-24/24.md (2026-11-26)",
+    "verify": "partly"
+   }
+  ],
+  "DK": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Selskabsskatteloven § 11 C (nettofinansieringsudgifter over 30 % af skattemæssig EBITDA; altid fradrag for 22.313.400 kr.)",
+    "read": "verdict 'partly' of the statute verifier (Selskabsskatteloven §11C(1)-(9), LBK279/2025; https://www.retsinformation.dk/eli/lta/2025/279; read 2026-11-26). 3000/22,313,400/higher right. Missing group-ratio election §11C7, consolidated aggregation and prior restrictions §§11/11B. Tax-base exclusions and currency-loss corrections required. Interest carry is unlimited (§4), capacity five following income years (§5); first application remains unread.",
+    "threshold": 22313400,
+    "thresholdKind": "higher",
+    "eng3Before": {
+     "groupEscape": null
+    },
+    "groupEscape": true,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   },
+   {
+    "mechanism": "controlledDebtConversion",
+    "ratioX100": 400,
+    "requires": {
+     "thinCapitalisationConditionsMet": true,
+     "uniformControlledRate": true
+    },
+    "interestKey": "controlledInterest",
+    "debtKey": "thinCapitalisationTotalDebt",
+    "equityKey": "thinCapitalisationEquity",
+    "controlledDebtKey": "controlledDebt",
+    "debtThreshold": 10000000,
+    "requiredAmounts": [
+     "controlledInterest",
+     "controlledDebt",
+     "thinCapitalisationTotalDebt",
+     "thinCapitalisationEquity"
+    ],
+    "until": "2025-12-31",
+    "statute": "SEL §11(1): \"overstiger forholdet 4:1\"; \"kontrollerede gæld overstiger 10 mio. kr.\"; debt converted to equity until 4:1",
+    "conditions": {
+     "covered entity, year-end market values, two-year capital continuity, Danish group netting, comparability and domestic creditor exception": "input flag thinCapitalisationConditionsMet",
+     "uniform rate and one covered controlled-debt pool": "input flag uniformControlledRate",
+     "priority across debt pools and exchange losses": "not modelled"
+    },
+    "source": {
+     "country": "DK",
+     "url": "https://www.retsinformation.dk/eli/lta/2025/279",
+     "version_date": "2025-03-13 consolidation",
+     "article": "SEL § 11(1)-(7)",
+     "held_copy": "global/europe/dk/law/sel_lbk2025_279.txt",
+     "held_sha256": "48cdccf2371f639f95294ca074b3e5144e2f9d9510b1cbbccd42857d44163ca1",
+     "text_sha256": "48cdccf2371f639f95294ca074b3e5144e2f9d9510b1cbbccd42857d44163ca1",
+     "quote": "§ 11. Hvis et selskab eller en forening 1) er omfattet af § 1, stk. 1, nr. 1-2 i, 3 a-5 b, 2) har gæld til juridiske personer som nævnt i ligningslovens § 2, stk. 1, (kontrolleret gæld) og 3) selskabets eller foreningens fremmedkapital (gæld) set i forhold til selskabets egenkapital ved udløbet af indkomståret overstiger forholdet 4:1, kan renteudgifter og kurstab, der vedrører den overskydende del af den kontrollerede gæld, ikke fradrages. Gæld til fysiske personer, der er selskabsdeltagere i selskaber og foreninger m.v. omfattet af ligningslovens § 2, stk. 1, 2. pkt. (transparente enheder), anses ikke for kontrolleret gæld. Kurstab kan dog fradrages i kursgevinst på samme lån i efterfølgende indkomstår. Lån fra tredjemand, som den kontrollerende ejerkreds eller hermed koncernforbundne selskaber direkte eller indirekte har stillet sikkerhed for, anses som kontrolleret gæld. Fradragsbeskæringen bortfalder i det omfang, selskabet eller foreningen godtgør, at lignende finansiering kan opnås mellem uafhængige parter. Fradragsbeskæring finder alene sted, hvis den kontrollerede gæld overstiger 10 mio. kr. Fradragsbeskæringen finder endvidere alene sted for den del af den kontrollerede gæld, som skulle omkvalificeres til egenkapital, for at forholdet mellem fremmedkapital (gæld) og egenkapital ved indkomstårets udløb udgør 4:1. Er der såvel koncernintern kontrolleret gæld som kontrolleret gæld til tredjemand, foretages fradragsbeskæringen først for den koncerninterne kontrollerede gæld og dernæst for den kontrollerede gæld til tredjemand. Fradragsbeskæringen foretages først for dansk kontrolleret gæld og dernæst for udenlandsk kontrolleret gæld. Der foretages ikke fradragsbeskæring for beløb, der kan beskattes her i landet efter § 2, stk. 1, litra d. Stk. 2. Som gæld anses gæld i henhold til fordringer omfattet af kursgevinstloven samt konvertible obligationer. Gælden opgøres som kursværdien ved indkomstårets udløb. Stk. 3. Egenkapitalen opgøres ved indkomstårets udløb som værdien af aktiver opgjort til handelsværdi med fradrag af gæld efter stk. 2. Egenkapital indskudt af ejerkredsen medregnes kun i det omfang, den forbliver i selskabet i mindst 2 år. Stk. 4. Kontrolleres flere danske koncernforbundne selskaber, jf. kursgevinstlovens § 4, stk. 2, finder stk. 1-3 samlet anvendelse på aktiver og passiver i disse selskaber, og der bortses fra danske selskabers aktier i andre selskaber, der indgår i den samlede opgørelse, samt gæld og fordringer mellem disse. 1. pkt. finder kun anvendelse på danske selskaber, der også uden at inddrage de udenlandske aktionærer eller et eventuelt dansk ultimativt moderselskab kan anses for at være koncernforbundne. Stk. 5. Stk. 1-4 gælder tilsvarende for skattepligtige omfattet af § 2, stk. 1, litra a. Ved opgørelsen af gæld og egenkapital efter stk. 2 og 3 indgår alene værdien af aktiver og gæld, der har tilknytning til det faste driftssted. Lån fra tredjemand anses som kontrolleret gæld, når hovedkontoret hæfter for lånet. Stk. 6. Renter og kursgevinster medregnes ikke ved opgørelsen af den skattepligtige indkomst for skattepligtige omfattet af § 1 eller § 2, stk. 1, litra a, hvis debitor ikke kan få fradrag for de tilsvarende beløb efter stk. 1. Dette gælder dog ikke for renter af lån fra tredjemand, som den kontrollerende ejerkreds eller hermed koncernforbundne selskaber direkte eller indirekte har stillet sikkerhed for. Stk. 7. Renter og kursgevinster medregnes ikke ved opgørelsen af den skattepligtige indkomst for skattepligtige omfattet af § 1 eller § 2, stk. 1, litra a, hvis debitor er hjemmehørende i et andet land, der er medlem af EU eller EØS, og debitor dels efter stk. 1 ikke kunne have fået fradrag for de tilsvarende beløb, hvis debitor havde været skattepligtig i Danmark, dels efter regler om tynd kapitalisering i det andet land ikke har fået fradrag for de tilsvarende beløb. Dette gælder dog ikke for renter af lån fra tredjemand, som den kontrollerende ejerkreds eller hermed koncernforbundne selskaber direkte eller indirekte har stillet sikkerhed for. ",
+     "date_read": "2026-11-26",
+     "year_status": {
+      "2025": "read",
+      "2026": "unread; no new activation"
+     }
+    },
+    "from": "2025-01-01",
+    "enginePass": "eng5i"
+   }
+  ],
+  "NO": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 2500,
+    "statute": "Skatteloven § 6-41 (3) (netto rentekostnader over 25 % av skattemessig EBITDA), (4) (terskel 25 mill. kroner for selskap i konsern)",
+    "read": "verdict 'partly' of the statute verifier (Skatteloven 1999 § 6-41 (1)–(13), official consolidated legislation; https://lovdata.no/dokument/NL/lov/1999-03-26-14/KAPITTEL_6; read 2026-11-28). Source: Lovdata (official Norwegian legal publication authority; electronic publication became official 2001 per Norwegian law). URL provides official consolidated skatteloven. Used by NO:resume-current6-41 (verdict=partly). Table original says mechanism=ebitda/ebitdaBp=2500/threshold=25000000/thresholdKind=cliff/equityEscape=true: all confirmed right. Missing from original: disallowed_interest_carryforward (10 years, §6-41(10)). The thresholdKind=cliff is used in the table; the resume record says 'inclusive cliff' — the rule applies when net interest exceeds the threshold, so 'cliff' is correct. The equityEscape=true is confirmed by §6-41(8).",
+    "threshold": 25000000,
+    "thresholdKind": "cliff",
+    "equityEscape": true,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly",
+    "eng7Before": {
+     "interestCarryForward": null,
+     "mechanism": "ebitda",
+     "ebitdaBp": 2500,
+     "threshold": 25000000,
+     "thresholdKind": "cliff",
+     "equityEscape": true
+    },
+    "interestCarryForward": true,
+    "eng7Note": "skatteloven § 6-41 (7): interest denied is carried forward (Skatte-ABC R-11 example 4 as quoted in the test case; the subsection NOT read). The ten-year expiry is not applied"
+   },
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 2500,
+    "threshold": 5000000,
+    "requires": {
+     "interestInGroup": false,
+     "interestScopeConfirmed": true
+    },
+    "excludes": [
+     "financialEnterprise",
+     "petroleumTaxCompany"
+    ],
+    "interestKey": "interestExpense",
+    "thresholdKey": "netInterestForLimit",
+    "earningsKey": "taxAdjustedEbitda",
+    "denialCapKey": "coveredRelatedNetInterest",
+    "requiredAmounts": [
+     "netInterestForLimit",
+     "taxAdjustedEbitda",
+     "coveredRelatedNetInterest"
+    ],
+    "until": "2026-12-31",
+    "statute": "Skatteloven §6-41(3)-(4): \"25 prosent\"; \"overstiger 5 millioner kroner\"; nongroup denial capped at \"netto rentekostnader på gjeld til nærstående\"",
+    "conditions": {
+     "nongroup status": "input flag interestInGroup false",
+     "covered entity, related-party and guarantee scope": "input flag interestScopeConfirmed",
+     "tax adjusted earnings and covered associated net interest": "input amounts",
+     "financial and petroleum exclusions": "modelled flags",
+     "carry-forward and outside-group branch (9)": "not modelled"
+    },
+    "source": {
+     "country": "NO",
+     "url": "https://lovdata.no/dokument/NL/lov/1999-03-26-14/KAPITTEL_6",
+     "version_date": "current fetched 2026-11-26; §6-41 last annotation 2024",
+     "article": "Skatteloven § 6-41(3)-(5),(11)-(12)",
+     "held_copy": "global/loopholes/cover/ENG5/sources/NO_current.html.gz",
+     "text_sha256": "d3fce6c7d5da74b3c64d9a1b050c893b419abb1ae0e134c4bb2391fb7a3c37c9",
+     "quote": "Begrensning av rentefradrag i konsern og mellom nærstående (1) Reglene i denne paragraf om begrensning av fradrag for netto rentekostnader gjelder for a. selskap mv. som nevnt i § 2-2 første ledd, b. selskap som nevnt i § 10-40 ved fastsettelse av overskudd og underskudd etter § 10-41 , c. selskap mv. som nevnt i § 10-60 ved fastsettelse av overskudd og underskudd etter § 10-65 og d. selskap mv. som ikke er hjemmehørende i riket, men er begrenset skattepliktig etter § 2-3 eller petroleumsskatteloven § 1 , jf. § 2 . (2) I netto rentekostnader etter denne paragraf inngår rentekostnader som nevnt i § 6-40 , fratrukket renteinntekter. Gevinst og tap på sammensatte obligasjoner som ikke skal dekomponeres i en obligasjonsdel og en derivatdel for skattemessige formål, regnes i sin helhet som renteinntekt eller rentekostnad. Det samme gjelder for gevinst og tap på fordring som er utstedt til høyere eller lavere kurs enn innløsningskursen. Gevinst og tap som nevnt i foregående punktum regnes ikke som renteinntekt eller rentekostnad for innehaver som har ervervet fordringen i annenhåndsmarkedet. (3) Netto rentekostnader kan ikke fradras for den delen som overstiger 25 prosent av alminnelig inntekt eller årets udekkede underskudd før begrensning av fradrag etter denne paragraf, tillagt rentekostnader og skattemessige avskrivninger, og redusert med renteinntekter. For selskap mv. i konsern avskjæres rentefradrag etter første punktum i netto rentekostnader på gjeld til nærstående og ikke-nærstående part. For selskap mv. som ikke er i konsern, avskjæres rentefradrag etter første punktum bare for et beløp inntil størrelsen på netto rentekostnader på gjeld til nærstående part. Det gis ikke fradrag for ytterligere fremført underskudd, jf. § 14-6 , eller konsernbidrag, jf. § 10-4 , etter at det er foretatt avskjæring av rentefradrag etter dette ledd. (4) Avskjæring av rentefradrag etter tredje ledd foretas bare dersom netto rentekostnader overstiger et terskelbeløp. For selskap mv. i konsern er terskelbeløpet 25 millioner kroner fastsatt samlet for den norske delen av konsernet. For selskap mv. som ikke er i konsern er terskelbeløpet 5 millioner kroner. (5) Med selskap mv. i konsern menes i denne paragraf selskap mv. som regnskapsåret før inntektsåret er konsolidert linje for linje i utgående balanse i et konsernregnskap som er utarbeidet etter regnskapsspråk nevnt i åttende ledd b. nr. 2, eller som regnskapsåret før inntektsåret kunne ha vært konsolidert linje for linje i utgående balanse i et konsernregnskap dersom International Financial Reporting Standards (IFRS) hadde vært anvendt. Med selskap mv. i konsern menes i denne paragraf også selskap som er stiftet i inntektsåret når vilkårene nevnt i første punktum er oppfylt på stiftelsestidspunktet. Med nærstående menes i denne paragraf a. selskap mv. som låntakeren, direkte eller indirekte, eier eller kontrollerer med minst 50 prosent, b. person eller selskap mv. som, direkte eller indirekte, eier eller kontrollerer låntaker med minst 50 prosent, c. selskap mv. som nærstående etter b, direkte eller indirekte, eier eller kontrollerer med minst 50 prosent, og d. nærstående person etter b sine foreldre, søsken, barn, barnebarn, ektefelle, samboer, ektefelles foreldre og samboers foreldre, samt selskap mv. som disse, direkte eller indirekte, eier eller kontrollerer med minst 50 prosent. Hvis flere fylkeskommuner og kommuner eier eller kontrollerer låntaker, skal eier- eller kontrollandel beregnes samlet for disse fylkeskommunene og kommunene ved vurderingen av om de er nærstående etter dette ledd b. Person eller selskap mv. regnes som nærstående etter tredje ledd dersom kravet til eierskap eller kontroll etter dette ledd har vært oppfylt på noe tidspunkt i inntektsåret. (6) For selskap mv. som er begrenset skattepliktig etter skatteloven § 2-3 eller petroleumskatteloven § 1 , jf. § 2 , skal ved anvendelsen av denne paragraf de samlede faktiske gjeldsrentene i den norske virksomheten regnes som renter på gjeld til nærstående og renter på gjeld til ikke-nærstående i samme forhold som forholdet mellom selskapet eller innretningens gjeld til nærstående og gjeld til ikke-nærstående vurdert etter femte og syvende ledd på selskapets eller innretningens hånd. Gjeld til nærstående etter foregående punktum settes til gjennomsnittet av slik gjeld per 1. januar og 31. desember i inntektsåret. Tilsvarende settes gjeld til ikke-nærstående til gjennomsnittet av slik gjeld per 1. januar og 31. desember i inntektsåret. (7) Om den gjelden som ligger til grunn for rentekostnaden er opptatt hos en part som ikke er nærstående, anses gjelden likevel som opptatt hos en nærstående part så langt a. en nærstående part har stilt sikkerhet for gjelden, eller b. den part som er nærstående har en fordring på en ikke-nærstående part, og fordringen har sammenheng med gjelden. (8) Egenkapitalbasert unntaksregel a. Selskap mv. i konsern kan uten hensyn til tredje ledd kreve fullt fradrag for sine rentekostnader hvis det godtgjøres at 1. forholdstallet mellom selskapets egenkapital og balansesum (egenkapitalandelen) svarer til eller er høyere enn tilsvarende forholdstall i konsernregnskapet, eller 2. forholdstallet mellom egenkapital og balansesum (egenkapitalandelen) i konsolidert balanseoppstilling for den norske delen av konsernet svarer til eller er høyere enn tilsvarende forholdstall i konsernregnskapet. Sammenligningen av egenkapitalandeler skal skje på grunnlag av utgående balanse i regnskap for året før inntektsåret. Med den norske delen av konsernet menes selskap mv. som er konsolidert linje for linje i konsernregnskapet som benyttes som grunnlag for beregning av konsernets egenkapitalandel, jf. b., for så vidt de på noe tidspunkt i løpet av inntektsåret er skattepliktige til Norge, jf. første ledd. Selskap mv. som nevnt i §§ 10-40 og 10-60 regnes med forholdsmessig etter norske eierandeler. For begrenset skattepliktig medregnes bare regnskapet for den norske virksomheten. Norsk selskaps virksomhet med begrenset skatteplikt til utlandet regnes med dersom Norge anvender kreditmetoden for å unngå dobbeltbeskatning. Selskap som er stiftet i inntektsåret kan ikke kreve fradrag etter nr. 1, men kan kreve fradrag etter nr. 2 dersom vilkårene for slikt unntak er oppfylt for den norske delen av konsernet selskapet stiftes inn i. Selskap mv. som er overtakende selskap ved fusjon i inntektsåret, kan ikke kreve fradrag etter nr. 1. b. Konsernregnskapet som benyttes som grunnlag for beregning av konsernets egenkapitalandel, skal gjelde året før inntektsåret og må oppfylle følgende vilkår: 1. Selskapet mv. som påberoper seg unntaksregelen er konsolidert linje for linje. 2. Konsernregnskapet er utarbeidet etter NGAAP, IFRS, IFRS for SME, GAAP i et EØS-land, UK GAAP, US GAAP eller japansk GAAP. 3. Konsernregnskapet er utarbeidet av det øverste selskapet i konsernet, eller av et direkte underliggende selskap når det følger av regler nevnt i nr. 2 at det øverste selskapet ikke skal utarbeide konsernregnskap eller at selskapet mv. som benytter unntaksregelen ikke skal konsolideres. c. Ved anvendelse av bestemmelsene i dette ledd må selskapsregnskapet, eller den konsoliderte balanseoppstillingen for den norske delen av konsernet, være utarbeidet etter de samme regnskapsprinsippene som konsernregnskapet. Er det anvendt ulike prinsipper mv., må selskapsregnskapet, eller den konsoliderte balanseoppstillingen for den norske delen av konsernet, omarbeides i samsvar med de regnskapsprinsippene som konsernregnskapet er utarbeidet etter. For begrenset skattepliktig skal regnskapet for den norske virksomheten anses som selskapsregnskap. d. Ved beregningen av egenkapitalandelen i selskapet mv., jf. a nr. 1, skal det, etter eventuell omarbeiding i samsvar med c, gjøres følgende justeringer i selskapsregnskapet: 1. Positiv forretningsverdi i konsernregnskapet som kan tilskrives selskapet, legges til balansesum og egenkapital. Negativ forretningsverdi i konsernregnskapet som kan tilskrives selskapet, trekkes fra balansesum og egenkapital. 2. Merverdier i konsernregnskapet som kan tilskrives selskapet, legges til balansesum og egenkapital. Mindreverdier i konsernregnskapet som kan tilskrives selskapet, trekkes fra balansesum og egenkapital. 3. Utsatt skatteforpliktelse knyttet til merverdiene som legges til egenkapital og balansesum, trekkes fra egenkapitalen. Utsatt skattefordel knyttet til mindreverdier som trekkes fra egenkapital og balansesum, legges til egenkapitalen. 4. Er selskapets gjeld verdsatt høyere i konsernregnskapet enn i selskapsregnskapet, legges differansen til balansesum og gjeld. Er selskapets gjeld verdsatt lavere i konsernregnskapet enn i selskapsregnskapet, trekkes differansen fra balansesum og gjeld. 5. Aksjer og andeler i selskap mv. som er konsolidert linje for linje i konsernregnskapet som benyttes som grunnlag for beregning av konsernets egenkapitalandel, jf. b., trekkes fra balansesum og egenkapital. 6. Fordringer mot selskap mv. som er konsolidert linje for linje i konsernregnskapet som benyttes som grunnlag for beregning av konsernets egenkapitalandel, jf. b, trekkes fra balansesum og gjeld. e. For beregningen av egenkapitalandelen i den norske delen av konsernet, jf. a nr. 2, skal det utarbeides en konsolidert balanseoppstilling for den norske delen av konsernet for året før inntektsåret etter samme regnskapsprinsipper som konsernregnskapet som benyttes som grunnlag for beregning av konsernets egenkapitalandel. Den konsoliderte balanseoppstillingen for den norske delen av konsernet skal utarbeides som om konsernet bare består av den norske delen. I den konsoliderte balanseoppstillingen skal det gjøres tilsvarende justeringer for den norske delen av konsernet som i selskapsregnskapet etter d. f. Egenkapital eller balansesum som etter justeringer, jf. d og e, er negativ, skal settes til null ved beregning av egenkapitalandelen. Settes balansesummen til null, skal egenkapitalandelen settes til 100 prosent dersom egenkapitalen er større enn null. Dersom egenkapital og balansesum fastsettes til null, settes egenkapitalandelen til null prosent. Tilsvarende gjelder ved fastsettelse av egenkapitalandel i konsernregnskapet. g. Egenkapitalandelen til selskapet mv., eller den norske delen av konsernet, anses for å svare til egenkapitalandelen i konsernregnskapets balanse hvis den ikke avviker med mer enn to prosentenheter. h. Unntak etter a forutsetter at selskapets regnskap, omarbeiding etter c, justert regnskap etter d, konsolidert balanseoppstilling for den norske delen av konsernet etter e og konsernregnskapet etter b samt tilknyttede opplysninger i skattemeldingen er godkjent av revisor. Den skattepliktige må kunne dokumentere at egenkapitalandelen beregnet etter d eller e svarer til eller er høyere enn egenkapitalandelen i konsernregnskapet. (9) Uten hensyn til unntaksregelen i åttende ledd og terskelbeløpet i fjerde ledd annet punktum, gjelder bestemmelsen i tredje ledd tredje punktum tilsvarende for selskap mv. i konsern som har netto rentekostnader på gjeld til nærstående part utenfor samme konsern. Ved anvendelsen av forrige punktum skal netto rentekostnader som har en overstigende del som ikke kan fradras, tillegges selskapets netto konserninterne renteinntekter. Avskjæring av rentefradraget etter første punktum foretas bare for et beløp inntil størrelsen på netto rentekostnader til slik nærstående part, og bare dersom netto rentekostnader tillagt netto konserninterne renteinntekter overstiger 5 millioner kroner. (10) Netto rentekostnader som etter tredje ledd ikke er fradragsberettiget, kan fradras i alminnelig inntekt i påfølgende ti år. Fradrag etter foregående punktum gis bare så langt netto rentekostnader ligger innenfor grensen for fradrag etter tredje eller åttende ledd. For selskap mv. som nevnt i § 10-40 og § 10-60 , fremføres netto rentekostnader etter første punktum til fradrag i påfølgende ti år ved fastsettelse av overskudd og underskudd etter §§ 10-41 eller 10-65 . For selskap mv. som nevnt i foregående punktum skal netto rentekostnad til fremføring reduseres med 25 prosent av årets underskudd i selskapet mv., etter begrensning av fradrag etter denne paragraf. Netto rentekostnader til fremføring etter dette ledd anses å komme til fradrag før årets netto rentekostnader. Dette gjelder også for selskap mv. som benytter unntaksregelen i åttende ledd. (11) Denne paragraf gjelder ikke for finansforetak etter finansforetaksloven § 1-3 første ledd. Gjeld til finansforetak som midlertidig er nærstående til låntaker etter finansforetaksloven § 13-2 annet ledd, skal ikke regnes som gjeld til nærstående ved anvendelse av denne paragraf. Foregående punktum omfatter bare låneavtaler inngått før finansforetaket og låntaker ble nærstående. (12) Denne paragraf gjelder ikke for selskap som er omfattet av petroleumsskatteloven § 3 d. (13) Departementet kan gi forskrift til utfylling og gjennomføring av denne paragraf, og herunder gi nærmere regler om hva som skal anses som renteinntekter og rentekostnader, og hva som skal inngå ved beregningen av alminnelig inntekt og årets udekkede underskudd i tredje ledd. Departementet kan i forskrift også gi regler om hvilke nærstående parter som skal omfattes av syvende ledd bokstav a. Videre kan departementet gi forskrift om hvilke selskap som er i konsern, herunder norsk del av konsern, og hvilke poster som skal inngå ved beregningen av egenkapitalandel etter åttende ledd. 0 Tilføyd ved lov 13 des 2013 nr. 117 (f o m inntektsåret 2014), tidligere § 6-41 endret paragrafnummer til § 6-52, endret ved lover 18 des 2015 nr. 115 (f o m inntektsåret 2016), 19 des 2017 nr. 121 (med virkning fra inntektsåret 2017, se del VIII), 19 des 2017 nr. 121 (ikr. 1 jan 2018 med virkning fra inntektsåret 2018), 20 des 2018 nr. 102 (ikr. 1 jan 2019 med virkning fra inntektsåret 2019), 20 des 2019 nr. 94 , 20 des 2019 nr. 94 (med virkning fra inntektsåret 2019), 22 des 2021 nr. 152 (med virkning fra inntektsåret 2021), 22 des 2021 nr. 152 , 22 juni 2022 nr. 73 (med virkning fra inntektsåret 2022), 22 juni 2022 nr. 73 (i kraft 1 jan 2023 med virkning for leveringen av skattemeldingen for 2022), 20 des 2023 nr. 98 (i kraft 1 jan 2024 med virkning fra inntektsåret 2024). 🔗 Del paragraf ",
+     "date_read": "2026-11-26",
+     "year_status": {
+      "2025": "current provision read; no different figures found in section annotations",
+      "2026": "current provision read"
+     }
+    },
+    "from": "2025-01-01",
+    "enginePass": "eng5i",
+    "currentPeriodOnly": true
+   }
+  ],
+  "FI": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 2500,
+    "statute": "Laki elinkeinotulon verottamisesta 18 a § (nettokorkomenot yli 25 % oikaistusta elinkeinotoiminnan tuloksesta; ei sovelleta, jos nettokorkomenot enintään 500 000 euroa)",
+    "read": "verdict 'partly' of the statute verifier (EVL18a§ and18b§; https://www.finlex.fi/fi/laki/ajantasa/1968/19680360; read 2026-11-26). Completes FI:0 carry field. First application remains unread.",
+    "threshold": 500000,
+    "thresholdKind": "cliff",
+    "equityEscape": true,
+    "eng3Before": {
+     "standaloneEscape": null
+    },
+    "standaloneEscape": true,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly",
+    "eng7Before": {
+     "outsideGroupFloor": null
+    },
+    "outsideGroupFloor": 3000000,
+    "eng7Note": "(switch eng7i): EVL 18 a (4) (1): net interest paid outside the group deductible up to EUR 3,000,000; (4) (2): loans taken before 17 June 2016 (company.interestGrandfathered). Text read by xk1 on Finlex (/REQUESTS_FROM_xk1.md); Verohallinto examples 13 to 15. The 2024 consolidation was not fetched separately"
+   }
+  ],
+  "PT": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "CIRC art. 67.º n.º 1 (gastos de financiamento líquidos dedutíveis até ao maior de 1 000 000 EUR ou 30 % do EBITDA)",
+    "read": "verdict 'partly' of the statute verifier (CódigoIRC art67(1)-(15); https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/CIRC_2R/Pages/irc67.aspx; read 2026-11-26). Core ratio/amount/higher right. Missing five-year interest and capacity carry, group election/shared1m and detailed deductions/base adjustments. This current article does not by itself certify the original first year or historical phasing.",
+    "threshold": 1000000,
+    "thresholdKind": "higher",
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "GR": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Κώδικας Φορολογίας Εισοδήματος (ν. 4172/2013) άρθρο 49 (υπερβαίνον κόστος δανεισμού έως 30 % του EBITDA· έως 3 000 000 ευρώ εκπίπτει πλήρως)",
+    "read": "verdict 'partly' of the statute verifier (Κώδικας Φορολογίας Εισοδήματος (ν.4172/2013) άρθρο 49, ως αντικαταστάθηκε από τον ν.4607/2019 (ΦΕΚ Α΄65/24.4.2019) άρθρα 11 και 14; https://ia37rg02wpsa01.blob.core.windows.net/fek/01/2019/20190100065.pdf; read 2026-11-28). Source: official Greek Government Gazette (Φύλλο Εφημερίδας της Κυβερνήσεως) FEK A 65/24.4.2019 (Law 4607/2019), PDF via National Printing Office azure public storage, accessed by GR:resume-official49 (verdict=partly). Table original row: mechanism=ebitda/ebitdaBp=3000/threshold=3000000/thresholdKind=higher — all confirmed right. MISSING from original: disallowed_interest_carryforward (no time limit, Art.49(6)). The table does not contain relatedOnly field — confirmed: applies to all debt not related-only. The original also does not state standalone_escape or equity_escape (confirmed: neither present in Art.49). The thresholdKind=higher confirmed by Art.49(5) which applies whichever is higher of EUR3m and 30% EBITDA.",
+    "threshold": 3000000,
+    "thresholdKind": "higher",
+    "eng8vBefore": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "CZ": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Zákon o daních z příjmů § 23e (nadměrné výpůjční výdaje nad vyšší z částek 80 000 000 Kč nebo 30 % daňového EBITDA)",
+    "read": "verdict 'partly' of the statute verifier (Income Taxes Act586/1992 §§23e-23f; https://www.e-sbirka.cz/eli/cz/sb/1992/586; read 2026-11-26). 3000/80m/higher right, missing standalone and financial exclusions. Broad finance cost includes currency/derivative/capitalised/lease components; exact tax base and succession/carry provisions need completion. Held official e-Sbirka corpus frontmatter supplies ELI provenance; freshsite only returned JavaScript shell. Legacy related debt/equity provision not yet audited separately.",
+    "threshold": 80000000,
+    "thresholdKind": "higher",
+    "eng3Before": {
+     "standaloneEscape": null
+    },
+    "standaloneEscape": true,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   },
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 400,
+    "relatedOnly": true,
+    "statute": "Income Taxes Act586/1992 s25(1)(w); Income Taxes Act25(1)(w); banks/insurers6:1",
+    "url": "https://www.e-sbirka.cz/eli/cz/sb/1992/586",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "CZ:missing-25-related-financing",
+    "read": "tabled from the statute verifier's record CZ:missing-25-related-financing (Income Taxes Act586/1992 s25(1)(w); https://www.e-sbirka.cz/eli/cz/sb/1992/586; read 2026-11-26). 4:1 for related creditors (6:1 for banks and insurers is not tabled); period averages are the scenario's to give. Verifier: Additional current rule absent from the original Czech table’s sole earnings row. Official e-Sbirka corpus provenance already recorded in CZ:0. Exact period-average calculation and commencement require implementing/amending law; do not assume year-end capital or simple current interest. No standalone carry mechanism in this clause; full succession/carry interactions not certified."
+   }
+  ],
+  "HU": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Tao. tv. (1996. évi LXXXI.) 8. § (1) j) (nettó finanszírozási költség 939 810 000 Ft-ot meghaladó része, amely meghaladja az EBITDA 30 %-át)",
+    "read": "verdict 'right' of the statute verifier (1996. évi LXXXI. törvény a társasági adóról és az osztalékadóról (Tao. tv.) § 8 (1) j), § 8 (5b), § 8 (5d); in force from 2019 (implementing ATAD Art. 4); https://net.jogtar.hu/jogszabaly?docid=99600081.tv; read 2026-11-27). Held official text: (from tao.html). ARCHIVE_INDEX: net.jogtar.hu/jogszabaly?docid=99600081.tv (official Hungarian legal database, net.jogtar.hu). SHA256 of tao.html: 2c31a5dfa80ad4423f4c0b94347c888edb50cf061058c605e57c7653cfcda459. All table fields confirmed: mechanism=ebitda, ebitdaBp=3000 (30%), threshold=939810000, thresholdKind=higher. Standalone escape (financial/insurance sector) confirmed. Group escape (§8(5b)) confirmed. Unused capacity carry-forward (§8(5d): 5 years) confirmed.",
+    "threshold": 939810000,
+    "thresholdKind": "higher",
+    "eng7Before": {
+     "equityEscape": null,
+     "groupEscape": null,
+     "standaloneEscape": null
+    },
+    "readBefore": "not re-read against the official text",
+    "verify": "right",
+    "equityEscape": true,
+    "groupEscape": true,
+    "eng7Note": "parameters of the verifier's supplementary record HU:resume-nav2026 (Társasági adó tv1996LXXXI §§8(1)(j),8(5)-(5e),7(1)(ny),4(53)-(56); NAV2629EUD guidance2026 pp108,116-118; read 2026-11-26) written: ['equityEscape', 'groupEscape']. parameters of the verifier's supplementary record HU:resume-official-definitions-escapes (Corporate Tax Act1996LXXXI ss4(50)-(56),7(1)(ny),8(1)(j),8(5)-(5e),18/A(15); read 2026-11-26) written: ['standaloneEscape'].",
+    "standaloneEscape": true
+   }
+  ],
+  "RO": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Codul fiscal art. 40^2 (costurile excedentare ale îndatorării peste echivalentul în lei al 1 000 000 euro: deductibile în limita a 30 % din EBITDA); threshold entered in lei at about 4.98 lei per euro",
+    "read": "verdict 'partly' of the statute verifier (Cod fiscal art40²(1)-(7), ANAF consolidation Legea204/2026; https://static.anaf.ro/static/10/Anaf/legislatie/Cod_fiscal_norme_2023.htm; read 2026-11-26). Completes RO:0 carry field. Current30%/EUR1m/affiliatedEUR500k shown in statutory paragraph4; older10% example retained in annotations is historical, not current law.",
+    "threshold": 4980000,
+    "thresholdKind": "franchise",
+    "eng3Before": {
+     "standaloneEscape": null
+    },
+    "standaloneEscape": true,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "SK": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Zákon o dani z príjmov §17k",
+    "read": "verdict 'partly' of the statute verifier (Zákon595/2003 §17k(1)-(4); related-interest rule§21a; https://www.slov-lex.sk/pravne-predpisy/SK/ZZ/2003/595/20250101; read 2026-11-26). 3000/3m/inclusive cliff right. Citation21e wrong; actual17k. Detailed financing-cost definition and taxable EBITDA needed. Separate25% accounting-earnings related-interest rule21a applies when17k does not increase the base. Historical application/carry provisions outside these sections remain unread.",
+    "threshold": 3000000,
+    "thresholdKind": "cliff",
+    "eng3Before": {
+     "statute": "Zákon o dani z príjmov § 21e (čisté nákladové úroky nad 3 000 000 eur: nad 30 % EBITDA neuznané)"
+    },
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   },
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 2500,
+    "relatedOnly": true,
+    "statute": "IncomeTaxAct595/2003 §21a(1)-(4)",
+    "url": "https://www.slov-lex.sk/pravne-predpisy/SK/ZZ/2003/595/20250101",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "SK:missing-related-earnings",
+    "read": "tabled from the statute verifier's record SK:missing-related-earnings (IncomeTaxAct595/2003 §21a(1)-(4); https://www.slov-lex.sk/pravne-predpisy/SK/ZZ/2003/595/20250101; read 2026-11-26). § 21a: related creditors only (applies when the scenario states related-party interest); not stacked: the larger denial of § 17k and § 21a is taken. Verifier: Missingfallbackcompanion, not universallystackedwith30%17k. Accountinggrossinterestbase differsfromtaxnetEBITDA; capitalisedinterestexcluded; requiresconditionalprecedence. Onsetandcarrynotread."
+   }
+  ],
+  "BG": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "ЗКПО чл. 43а (превишение на разходите по заеми над 30 % от данъчната EBITDA; не се прилага до 3 000 000 евро)",
+    "read": "verdict 'partly' of the statute verifier (Закон за корпоративното подоходно облагане (ЗКПО) чл. 43а; https://lex.bg/laws/ldoc/2135540562; read 2026-11-28). Source: lex.bg (official Bulgarian legal database, URL https://lex.bg/laws/ldoc/2135540562, timestamp 2026-11-21T11:12:53Z, SHA a6001cca…, in ARCHIVE_INDEX.tsv). Art.43a text read in full Table original says mechanism=ebitda/ebitdaBp=3000: confirmed right. Table original says no threshold: wrong — Art.43a(7) has EUR3m cliff. Table says relatedOnly implied: wrong — all debt forms included. Carry-forward omitted from original table but present in statute (Art.43a(5)). The original row is for rule_index 0, which covers the from-2026 EUR3m floor version; that threshold is confirmed right for 2026 key (DV70/2024 amendment effective 2026-01-01). Year 2025 key (BG:1) used BGN 5 867 490 — confirmed right per BG:resume-older-lev-threshold.",
+    "threshold": 3000000,
+    "thresholdKind": "cliff",
+    "from": "2026-01-01",
+    "eng7Before": {
+     "mechanism": "ebitda",
+     "ebitdaBp": 3000,
+     "thresholdNote": null,
+     "relatedOnly": null,
+     "interestCarryForward": null,
+     "standaloneEscape": null,
+     "groupEscape": null,
+     "equityEscape": null
+    },
+    "thresholdNote": "EUR3000000 cliff threshold since 2026-01-01 (DV70/2024); earlier BGN lev equivalent 5867490 until 2025-12-31",
+    "relatedOnly": false,
+    "interestCarryForward": true,
+    "standaloneEscape": false,
+    "groupEscape": false,
+    "equityEscape": false,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   },
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "ЗКПО чл. 43а (превишение на разходите по заеми над 30 % от данъчната EBITDA; не се прилага до левовата равностойност на 3 000 000 евро: 5 867 490 лв.)",
+    "read": "verdict 'partly' of the statute verifier (Закон за корпоративното подоходно облагане (ЗКПО) чл. 43а; https://lex.bg/laws/ldoc/2135540562; read 2026-11-28). Source: same as BG:0. The 5867490 BGN figure is 3000000 × 1.95583 (official EU fixed rate confirmed by EU official conversion). Table original says threshold=5867490, thresholdKind=cliff: confirmed right. Original says relatedOnly implied: wrong (all debt). Carry-forward present but not in original. BG:resume-older-lev-threshold (partly) confirms the numeric conversion from an EU official source.",
+    "threshold": 5867490,
+    "thresholdKind": "cliff",
+    "until": "2025-12-31",
+    "eng7Before": {
+     "mechanism": "ebitda",
+     "ebitdaBp": 3000,
+     "threshold": 5867490,
+     "thresholdKind": "cliff",
+     "relatedOnly": null,
+     "interestCarryForward": null,
+     "standaloneEscape": null,
+     "groupEscape": null,
+     "equityEscape": null
+    },
+    "relatedOnly": false,
+    "interestCarryForward": true,
+    "standaloneEscape": false,
+    "groupEscape": false,
+    "equityEscape": false,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "HR": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Zakon o porezu na dobit čl. 30.a (prekoračeni troškovi zaduživanja do višeg od 30 % EBITDA ili 3 000 000 eura)",
+    "read": "verdict 'partly' of the statute verifier (Zakon o porezu na dobit čl. 30.a, uneseno NN 106/2018 (ATAD transposition); https://narodne-novine.nn.hr/clanci/sluzbeni/2018_10_106_2007.html; read 2026-11-28). Source: official Narodne novine gazette NN 106/2018, accessed via HR:resume-2018amend which read the operative 2018 amendment located through gazette ELI at the official nn.hr server. The resume record (verdict=partly) confirms all table parameters. The NN 106/2018 URL attempted directly. The resume record's official source is the same gazette, accessed at a confirmed operative page. Standalone escape (Art.30.a(5)(1)) confirmed right: not in accounting group + no associated person/PE + no shareholder loans. Disallowed carry forward 3 periods (Art.30.a(9)) confirmed. The original table had no carry_forward field — this is a missing parameter.",
+    "threshold": 3000000,
+    "thresholdKind": "higher",
+    "eng7Before": {
+     "standaloneEscape": null
+    },
+    "readBefore": "not re-read against the official text",
+    "verify": "partly",
+    "standaloneEscape": true,
+    "eng7Note": "parameters of the verifier's supplementary record HR:resume-2018amend (Zakon o izmjenama i dopunama Zakona o porezu na dobit NN106/2018-2061 arts6(new30a),8; read 2026-11-26) written: ['standaloneEscape']."
+   },
+   {
+    "from": "2005-01-01",
+    "enginePass": "eng5i",
+    "mechanism": "debtEquity",
+    "ratioX100": 400,
+    "requires": {
+     "interestScopeConfirmed": true
+    },
+    "interestKey": "scopedInterest",
+    "debtKey": "scopedDebt",
+    "equityKey": "scopedEquity",
+    "requiredAmounts": [
+     "scopedInterest",
+     "scopedDebt",
+     "scopedEquity"
+    ],
+    "conditions": {
+     "scope of creditors and debt": "input flag interestScopeConfirmed",
+     "interest on the debt in scope, that debt, and the statutory capital measure": "input amounts scopedInterest, scopedDebt, scopedEquity"
+    },
+    "statute": "Zakon o porezu na dobit NN177/2004-3067 arts8,14,41; coordinated by30a(11)",
+    "url": "https://narodne-novine.nn.hr/clanci/sluzbeni/2004_12_177_3067.html",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "HR:missing-shareholder-debt",
+    "read": "tabled from the statute verifier's record HR:missing-shareholder-debt (Zakon o porezu na dobit NN177/2004-3067 arts8,14,41; coordinated by30a(11); https://narodne-novine.nn.hr/clanci/sluzbeni/2004_12_177_3067.html; read 2026-11-26). loans of a shareholder of 25 % or more against four times that shareholder's share of capital. Verifier: Additional country rule absent from starting table, not an omitted country. Article8 is the4:1 debt rule;14 is a separate interest-rate rule. Current earnings-rule30a(11) coordinates the disallowed amounts rather than adding all denials. This is original2004 enactment; initial occurrence before2005 and all current amendments are not certified."
+   }
+  ],
+  "SI": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "ZDDPO-2 article54c",
+    "read": "verdict 'partly' of the statute verifier (ZDDPO-2 art54c(1)-(9), current official PISRS corpus; https://pisrs.si/pregledPredpisa?id=ZAKO4687; read 2026-11-26). Wrong amount1m and citation67b; current held official section is54c and3m. Core30/higher right. Entity-level associated-person entry does not mean only related-lender interest is capped. Corpus text is current HEAD; historical1m phase and commencement need a dated amendment before changing past calculations. No carry provision in54c read; do not infer none elsewhere.",
+    "threshold": 3000000,
+    "thresholdKind": "higher",
+    "eng3Before": {
+     "threshold": 1000000,
+     "standaloneEscape": null,
+     "statute": "ZDDPO-2 čl. 67.b ff. (presežni stroški izposojanja do višjega od 30 % EBITDA ali 1 000 000 eurov)"
+    },
+    "standaloneEscape": true,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "LT": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Pelno mokesčio įstatymas 30^1 str. (palūkanų sąnaudos, viršijančios palūkanų pajamas: iki 30 % EBITDA; iki 3 000 000 eurų visada atskaitomos)",
+    "read": "verdict 'partly' of the statute verifier (Pelno mokesčio įstatymas30¹str; https://e-seimas.lrs.lt/rs/actualedition/TAIS.157066/DgAjQLiwhn/; read 2026-11-26). Adds associated-person exemption and application date, superseding unread fields of LT:0. Exact applicability must use the statute’s association definition.",
+    "threshold": 3000000,
+    "thresholdKind": "higher",
+    "eng3Before": {
+     "equityEscape": null,
+     "standaloneEscape": null,
+     "from": null
+    },
+    "equityEscape": true,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly",
+    "standaloneEscape": true,
+    "from": "2019-01-01"
+   }
+  ],
+  "LV": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Uzņēmumu ienākuma nodokļa likums 10. pants (procentu maksājumi virs 3 000 000 euro: virs 30 % EBITDA iekļaujami ar nodokli apliekamajā bāzē)",
+    "read": "verdict 'partly' of the statute verifier (UINlaw art10(1)-(8); https://likumi.lv/ta/id/292700-uznemumu-ienakuma-nodokla-likums/redakcijas-datums/2025/07/01; read 2026-11-26). 3000/3m inclusive cliff nominal right. Paragraph3 entry threshold is net difference, but taxable adjustment wording uses interest PAYMENTS over30% adjusted accounting profit; do not silently assume same net base. Missing4:1 average-debt/book-equity test and statutory lenders/financial sector exclusions; maximum of two adjustments. Amount is a distribution-tax base adjustment, not ordinary annual CIT deduction.",
+    "threshold": 3000000,
+    "thresholdKind": "cliff",
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "EE": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Tulumaksuseadus §54²",
+    "read": "verdict 'partly' of the statute verifier (Tulumaksuseadus §54²(1)-(10), §54⁴ declaration/payment; https://www.riigiteataja.ee/akt/TuMS; read 2026-11-26). Original table and initial EE:0 cite54⁴, which is declaration/payment. Operative restriction is54². This supplement corrects the citation and adds group/equity/refund mechanics; interpretation of tax base/threshold operation still open.",
+    "threshold": 3000000,
+    "thresholdKind": "higher",
+    "eng3Before": {
+     "standaloneEscape": null,
+     "statute": "Tulumaksuseadus § 54^4 (ületavad laenukasutuse kulud üle 3 000 000 euro ja üle 30 % EBITDA: maksustatakse)",
+     "groupEscape": null,
+     "equityEscape": null,
+     "from": null
+    },
+    "standaloneEscape": true,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly",
+    "groupEscape": true,
+    "equityEscape": true,
+    "from": "2019-01-01"
+   }
+  ],
+  "LU": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "LIR art. 168bis (surcoûts d'emprunt déductibles à hauteur du plus élevé de 30 % de l'EBITDA ou 3 000 000 EUR)",
+    "read": "verdict 'partly' of the statute verifier (LIRart168bis(1)-(9), official PFI coordinated text labelled1January2025, updated2February2026; https://impotsdirects.public.lu/fr/legislation/LIR.html; read 2026-11-26). Core30/3m/higher/standalone/equity concepts right. Equity escape is within2percentage points, not simple>=; uniform valuation required. Capacity generation is conditional on costs>3m and balances are consumed by carry deductions; excluded finance/project/unmodifiedpre2016 debt omitted. Literal held standalone wording uses French ou; do not silently rewrite the statutory conjunction without authority guidance. Official PFI source proven by heldPDF branding; exact download not present in archive index.2026 later amendments/first2019 application remain unread.",
+    "threshold": 3000000,
+    "thresholdKind": "higher",
+    "standaloneEscape": true,
+    "equityEscape": true,
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly",
+    "eng7Before": {
+     "interestCarryForward": null,
+     "capacityCarryForward": null
+    },
+    "interestCarryForward": true,
+    "capacityCarryForward": true,
+    "eng7Note": "LIR art. 168bis: exceeding borrowing costs not deducted are carried forward; unused interest capacity for five years (read; Circulaire L.I.R. 168bis/1 example 10). The five-year expiry is not applied"
+   }
+  ],
+  "CY": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Income Tax Law 118(I)/2002 s. 11A (exceeding borrowing costs above 30 % of EBITDA; EUR 3 million safe harbour)",
+    "read": "verdict 'partly' of the statute verifier (Income Tax Law 118(I)/2002 s. 11(16), inserted by Act 63(I)/2019 s. 3; https://eur-lex.europa.eu/legal-content/EL/TXT/PDF/?uri=NIM:285943; read 2026-11-28). Source: EU EUR-lex NIM document 285943 (official national implementing measure, Cyprus government submission), accessed by CY:resume-official-2019-11-16 (verdict=partly). The table's mechanism=ebitda, ebitdaBp=3000, threshold=3000000, thresholdKind=higher are all confirmed right. Missing from original: standalone_escape (s.11(16)(e)(i)), equity_escape (s.11(16)(d)(iii)), disallowed_interest_carryforward (5 years, s.11(16)(d)(iv)), unused_capacity_carryforward (5 years excluding floor, s.11(16)(d)(v)). The table cites 'section 11A' but the operative text is s.11(16) — citation corrected. RelatedOnly=false (all debt scope).",
+    "threshold": 3000000,
+    "thresholdKind": "higher",
+    "eng7Before": {
+     "standaloneEscape": null,
+     "equityEscape": null
+    },
+    "readBefore": "not re-read against the official text",
+    "verify": "partly",
+    "standaloneEscape": true,
+    "equityEscape": true,
+    "eng7Note": "parameters of the verifier's supplementary record CY:resume-official-2019-11-16 (Income Tax Law118(I)/2002 s11(16), inserted by Act63(I)/2019 s3; commencement s7; read 2026-11-26) written: ['equityEscape', 'standaloneEscape']."
+   }
+  ],
+  "IS": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Lög um tekjuskatt nr. 90/2003, 57. gr. b (vaxtagjöld umfram 30 % af EBITDA; ekki ef vaxtagjöld eru undir 100 millj. kr.)",
+    "read": "verdict 'partly' of the statute verifier (Tekjuskattslög90/2003 57grb; https://www.althingi.is/lagas/nuna/2003090.html; read 2026-11-26). 30%/100m nominal right. Related-party financing scope missing; text limits charges above100m, hence franchise rather than inclusive cliff. All-domestic tax-consolidation eligibility and equity comparison within two points exempt; financial sector excluded. Carry-forward not stated in section; first law112/2016 effective clause still unread.",
+    "threshold": 100000000,
+    "thresholdKind": "franchise",
+    "eng3Before": {
+     "thresholdKind": "cliff",
+     "relatedOnly": null,
+     "equityEscape": null
+    },
+    "relatedOnly": true,
+    "equityEscape": true,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "AR": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Ley de Impuesto a las Ganancias (t.o. 2019) art. 85 inc. a) (intereses de deudas con vinculados: hasta el 30 % de la ganancia neta antes de intereses y amortizaciones, o el monto fijado por el Poder Ejecutivo: ARS 1 000 000)",
+    "read": "verdict 'partly' of the statute verifier (LeyImpuestoGanancias t.o.2019 art85(a), executive allowance delegated; https://servicios.infoleg.gob.ar/infolegInternet/anexos/335000-339999/335451/texact.htm; read 2026-11-26). 3000/higher/related-only nominal right. ARS1m amount NOT verified in executive regulation, so amount remains unread. Tax base adds back only specified interest and amortisation, not arbitrary accounting EBITDA; business trade debt excluded. Interest-income exception, lender-taxation and group ratio relief omitted; statute also includes currency adjustments. Historical first application not read.",
+    "threshold": 1000000,
+    "thresholdKind": "higher",
+    "relatedOnly": true,
+    "eng3Before": {
+     "groupEscape": null
+    },
+    "groupEscape": true,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "PE": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Ley del Impuesto a la Renta art. 37 inc. a) (intereses netos que excedan del 30 % del EBITDA del ejercicio anterior no deducibles, desde 2021)",
+    "read": "verdict 'partly' of the statute verifier (TUO Ley del Impuesto a la Renta art37(a)(1)-(4), D.Leg1424; https://www.sunat.gob.pe/legislacion/renta/ley/capvi.pdf; read 2026-11-26). 3000 right; composer uses current-year EBITDA rather than previous-year. Net revenues <=2500UIT, specified financial entities, infrastructure and qualified public debt issues exempt. No fixed local-currency turnover parameter proposed because UIT varies by year and inclusive boundary matters. Exact first effect and later revisions remain open. decision: art. 37 (a) (1) as quoted: 30 % of the EBITDA of the previous year (company.ebitdaPriorYear when given, else the year's own figure, with a note); interest not deducted is added to that of the four following years.",
+    "eng3Before": {
+     "base": null,
+     "interestCarryForward": null
+    },
+    "base": "priorYearEbitda",
+    "interestCarryForward": true,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "CR": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 2000,
+    "statute": "Ley del Impuesto sobre la Renta (7092) art. 9 bis (gastos por intereses netos deducibles hasta el 20 % de la UAIIDA)",
+    "read": "not re-read against the official text"
+   }
+  ],
+  "MY": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 2000,
+    "statute": "Income Tax Act 1967 s. 140C; Income Tax (Restriction on Deductibility of Interest) Rules 2019 r. 4 (interest on financial assistance from associated persons outside Malaysia above 20 % of tax-EBITDA; not where the interest is MYR 500,000 or less)",
+    "read": "verdict 'partly' of the statute verifier (Income Tax Act1967 §140C, official reprint1November2023; Rules2019 not obtained; https://www.hasil.gov.my/legislation/; read 2026-11-26). Only delegated mechanism/scope verified from held official Act.20%/MYR500k/inclusive cliff, foreign-only scope, carry and onset in Rules2019 remain UNREAD: authorityguidance fetches returned500. Do not accept table parameters on the strength of the enabling section alone.",
+    "threshold": 500000,
+    "thresholdKind": "cliff",
+    "relatedOnly": true,
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "ZA": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Income Tax Act 58 of 1962 s. 23M (3) (interest to a person in a controlling relationship that is not taxed on it: limited to 30 % of adjusted taxable income, years of assessment from 1 April 2023)",
+    "read": "verdict 'partly' of the statute verifier (Income Tax Act 58 of 1962 s. 23M, as amended by Taxation Laws Amendment Act 20 of 2021 s. 19 (and further amended by TLAA 17/2023 and 42/2024); https://www.gov.za/sites/default/files/gcis_document/202201/45787taxationlawsamendmentact20of2021.pdf; read 2026-11-28). Source: official South African Government Gazette (Taxation Laws Amendment Act 20 of 2021, Gazette No. 45787, January 2022), accessed by ZA:resume-2021amend (verdict=partly). Table original row: mechanism=ebitda/ebitdaBp=3000/relatedOnly=true — all confirmed right. relatedOnly=true confirmed: s.23M applies only where creditor is in a 'controlling relationship' with the debtor (s.23M(2)), meeting the >=50% ownership/vote gate plus exempt or foreign person qualifier. The 30% EBITDA-analogous measure confirmed from TLAA 20/2021 s.19. The complete original s.23M(2) controlling-relationship gate definition text was not independently read but was confirmed by ZA:resume-2021amend (partly). No monetary threshold, no carry-forward confirmed.",
+    "relatedOnly": true,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly",
+    "eng8vBefore": {}
+   }
+  ],
+  "NG": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Companies Income Tax Act, Seventh Schedule para. 2 (Finance Act 2019) (interest on debt from a foreign connected person above 30 % of EBITDA not deductible)",
+    "read": "verdict 'partly' of the statute verifier (Nigeria Tax Act No. 7 of 2025 (NTA 2025), Third Schedule, paras 1–5; ss. 20(1)(a), 92(1)(g), 203; commencement 1 January 2026; https://lirs.gov.ng/assets/docs/Gazette%20-%20NIGERIA%20TAX%20ACT,%202025.pdf; read 2026-11-28). Source: official Federal Gazette (Nigeria Tax Act 2025, Gazette Vol. 112, No. 117 of 26 June 2025), accessed via Lagos IRS legislation index by NG:resume-2026-third-schedule (verdict=partly). The original table row cited the previous CITA/Finance Act 2019 regime; from 2026 it is replaced by NTA 2025 Third Schedule. relatedOnly=true confirmed: 'connected person' scope (not any creditor). The 30% EBITDA and 5-year carry-forward are confirmed. The 'connected person' definition is in s.203 (further reading confirmed by NG:resume-definition-onset). No monetary floor. Financial entities (banking/insurance) exempt (Third Schedule para.3). NTA 2025 commencement is 1 January 2026 per gazette.",
+    "relatedOnly": true,
+    "eng7Before": {
+     "mechanism": "ebitda",
+     "ebitdaBp": 3000,
+     "relatedOnly": true,
+     "interestCarryForward": null
+    },
+    "interestCarryForward": true,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "KE": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Income Tax Act (Cap. 470) s. 16 (2) (j) (gross interest paid to non-residents above 30 % of EBITDA not deductible)",
+    "read": "verdict 'partly' of the statute verifier (Income Tax Act (Cap. 470) s. 16(2)(j),(3), consolidated as at 1 July 2026; Finance Act 19/2026 ss. 1(c),11; https://www.kra.go.ke/images/publications/Income-Tax-Act-2026.pdf; read 2026-11-28). Source: KRA (Kenya Revenue Authority) official PDF of consolidated Income Tax Act 2026, accessed by KE:resume-official16 (verdict=partly). Table original says mechanism=ebitda/ebitdaBp=3000/relatedOnly=true. The mechanism and 30% ratio are confirmed right. relatedOnly=true is WRONG: the provision applies to any non-resident creditor with no association requirement. Carry-forward (3 years) confirmed right for the disallowed amounts (s.16(2)(j)(iv)). Missing from original: MSE exemption, financial-entity exemptions, and 3-year carry-forward.",
+    "relatedOnly": false,
+    "eng7Before": {
+     "mechanism": "ebitda",
+     "ebitdaBp": 3000,
+     "relatedOnly": true,
+     "interestCarryForward": null
+    },
+    "interestCarryForward": true,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "VN": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Decree 132/2020/ND-CP art. 16 (3) (a) (total deductible interest expense, net of deposit and lending interest, of an enterprise with related-party transactions: not above 30 % of EBITDA); (b) (carry-forward five years, not modelled); scope narrowed by Decree 20/2025/ND-CP (loans from independent credit institutions no longer make the lender a related party)",
+    "read": "verdict 'partly' of the statute verifier (Nghị định 132/2020/NĐ-CP Điều 16(3)(a)-(d), Điều 19(3); 20/2025 amendment unread; https://datafiles.chinhphu.vn/cpp/files/vbpq/2020/11/132.signed.pdf; read 2026-11-26). The original-language quote was transcribed by visual reading of official PDF page22; English OCR was used only to locate pages. 30% is supported. relatedOnly=true is WRONG: the limit covers total net interest of an enterprise with related transactions, including independent lenders. Simply setting false requires a separate related-transactions applicability gate absent from the schema. Art19(3) keeps the interest test even for enterprises exempt from documentation. Decree20/2025 and precise first application are still unread. decision: art. 16 (3) (a) as quoted: the cap is on the total net interest of a taxpayer that has related-party transactions, whoever the lender is: relatedOnly false, with the gate needsRelatedParty (the rule applies when the company gives relatedPartyInterest, relatedPartyDebt or relatedPartyTransactions); (b): carry-forward five years (the expiry is not applied). Decree 20/2025 not read.",
+    "relatedOnly": false,
+    "eng3Before": {
+     "relatedOnly": true,
+     "needsRelatedParty": null,
+     "interestCarryForward": null
+    },
+    "needsRelatedParty": true,
+    "interestCarryForward": true,
+    "readBefore": "not re-read in the official text. Confirmed in secondary sources on 2026-11-26 (Ministry of Finance Q&A portal and tax office letters citing art. 16 (3)). The OECD table has no rule for VN in 2025-2026: the statute is taken to govern; reported to the test lead",
+    "verify": "partly"
+   }
+  ],
+  "UA": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Податковий кодекс України п. 140.2 (проценти за борговими зобов'язаннями перед пов'язаними нерезидентами понад 30 % фінансового результату до оподаткування, фінансових витрат та амортизації)",
+    "read": "verdict 'partly' of the statute verifier (Податковий кодекс України (Tax Code of Ukraine) ст. 140.2 (процентне обмеження для платників із боргом перед нерезидентами понад 3,5× власний капітал); ст. 140.3 (перенесення відсотків); закон № 466-IX від 16.01.2020 (введено); закон № 1117-IX від 17.12.2020 (уточнено); застосовується з 1 січня 2021 р. (п. 53 перехідних положень); https://zakon.rada.gov.ua/laws/show/2755-17/print; read 2026-11-27). Held official text: 9950e86de81a49934f44b7579d0bf6b3dc81c9ad19ba3bc5700e53071afc13ee. ARCHIVE_INDEX: from zakon.rada.gov.ua (official Ukrainian parliament portal). The .txt is a text extraction from the same source. Fields confirmed: mechanism=ebitda (ст.140.2), ebitdaBp=3000 (30%), relatedOnly=true (applies only to transactions with non-residents). Carryforward confirmed (ст.140.3). The 3.5× debt/equity gating condition is a threshold not captured in the table schema. group_escape not found in ст.140.2. Standalone/financial-institution escape confirmed (ст.140.2 final paragraphs: financial institutions and leasing-only companies exempt).",
+    "relatedOnly": true,
+    "eng7Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "SA": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 5000,
+    "statute": "Income Tax Law (Royal Decree M/1 of 2004) and its Implementing Regulations art. 9 (2) (loan charges deductible up to the lower of the charges and loan income plus 50 % of taxable income before loan income and loan charges; not for banks)",
+    "read": "verdict 'wrong' of the statute verifier (Income Tax Implementing Regulations, art. 9(2), Royal Decree M/1/1425 law; https://zatca.gov.sa/en/RulesRegulations/Taxes/Documents/Regulations_of_Income_Tax.pdf; read 2026-11-26). Official ZATCA PDF freshly fetched; same bytes of extracted text as held statute. Its formula leaves depreciation in deductible expenses: it is an EBIT-type tax-income base, not EBITDA. No change to ebitdaBp alone fixes this. PDF extraction loses some Arabic glyphs and contains bidi marks; quote preserves extraction rather than silently repairing it. Scope not related-party limited. First year and carry-forward not established by art9(2); do not infer them. decision: art. 9 (2) as quoted: deductible loan charges = the lesser of the charges and loan income plus 50 % of (A - B), A = taxable income without loan income, B = deductible expenses without loan charges: depreciation stays deducted, so the base is profit before loan charges and loan income (base 'ebit': company.ebitda is not used). The rule exists in the official text: the row stays.",
+    "eng3Before": {
+     "base": null,
+     "ebitdaBp": 5000
+    },
+    "base": "ebit",
+    "readBefore": "not re-read in the official text. The formula is confirmed in secondary summaries read on 2026-11-26 (PwC tax summaries; the article number from a law-firm note): to be read in the ZATCA text. The collectors' rule record has no rule for SA in 2025: reported to the test lead",
+    "verify": "wrong"
+   }
+  ],
+  "PK": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 300,
+    "statute": "Income Tax Ordinance 2001 s. 106 (foreign-controlled resident company: interest on foreign debt above three times foreign equity not deductible)",
+    "read": "verdict 'partly' of the statute verifier (Income Tax Ordinance2001 §106(1)-(2), official FBR reprint through30June2024; https://www.fbr.gov.pk/Income-Tax-Ordinance/131226; read 2026-11-26). 300 nominal right. relatedOnly understates back-to-back coverage and overstates unqualified related debt. Total company debt/equity snapshots are not equivalent to statutory foreign debt/equity. Financial/bank/foreign-branch exclusions missing. Held2024 text is official; subsequent amendments and original onset remain unread. §106A additional15% earnings rule is recorded separately.",
+    "relatedOnly": true,
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   },
+   {
+    "enginePass": "eng5i",
+    "mechanism": "foreignFinancingEarnings",
+    "ebitdaBp": 1500,
+    "threshold": 10000000,
+    "interestKey": "foreignFinancingDeduction",
+    "earningsKey": "taxableIncomeBeforeDepreciationAmortisation",
+    "requires": {
+     "foreignControlledResident": true,
+     "interestScopeConfirmed": true
+    },
+    "excludes": [
+     "bankingCompany",
+     "insuranceCompany"
+    ],
+    "requiredAmounts": [
+     "foreignFinancingDeduction",
+     "taxableIncomeBeforeDepreciationAmortisation"
+    ],
+    "currentPeriodOnly": true,
+    "statute": "Income Tax Ordinance2001 s106A(1): \"[B] – [(A+B) x 0.15]\"; (2) \"less than ten million rupees\"; (4) \"higher of the disallowed amount\" under106/106A",
+    "conditions": {
+     "resident company with at least50% foreign underlying control": "input flags foreignControlledResident and interestScopeConfirmed",
+     "nonresident/associated creditor and equivalent financing costs": "input amount foreignFinancingDeduction; scope flag",
+     "banks and insurers": "modelled exclusion flags",
+     "A taxable income before depreciation and amortisation": "input amount",
+     "carried foreign financing three-year window": "not modelled; carried-amount inputs rejected",
+     "B entirely represented in interestExpense and nonnegative A+B": "input scope; negative adjusted base rejected"
+    },
+    "source": [
+     {
+      "country": "PK",
+      "url": "https://download1.fbr.gov.pk/Docs/2025881983148210Income-Tax-Ordinance,-2001-Amended-upto-31.07.2025.pdf",
+      "version_date": "2025-07-31",
+      "article": "Income Tax Ordinance2001 s106A(1)-(6)",
+      "held_copy": "ENG5/sources/PK_2025.pdf.gz",
+      "sha256": "87e66ffa92d678229ff5fc55dcf322c39df2487cb0a411aac165aa721039df74",
+      "quote": "106A.     Restriction on deduction of profit on debt payable to associated\nenterprise.-(1) Subject to sections 108 and 109, a part of deduction for foreign\nprofit on debt claimed by a foreign-controlled resident company(other than an\ninsurance company, or a banking company) during a tax year, shall be disallowed\naccording to the following formula, namely:-\n\n                                      [B] – [(A+B) x 0.15]\nwhere-\n\n         A      is the taxable income before depreciation and amortization; and\n\n         B      is the foreign profit on debt claimed as deduction\n         (2)    This section shall not apply to a foreign-controlled resident company\n                if the total foreign profit on debt claimed as deduction is less than ten\n                million rupees for a tax year.\n\n         (3)    Where in computing the taxable income for a tax year, full effect\n                cannot be given to a deduction for foreign profit on debt, the excessive\n                amount shall be added to the amount of foreign profit on debt for the\n\n1\n    New section 106A inserted through Finance Act, 2020 dated 30th June, 2020\n\n                                               202\n\fChapter VII – International_______________________________\n\n          following tax year and shall be treated to be part of that deduction, or\n          if there is no such deduction for that tax year, be treated to be the\n          deduction for that tax year, be treated to be the deduction for that tax\n          year and so on for three tax years.\n\n    (4)   Notwithstanding the provisions of section 106, where deduction of\n          foreign profit on debt is disallowed under this section and also under\n          section 106, the disallowed amount shall be the higher of the\n          disallowed amount under this section and section 106.\n\n    (5)   This section shall apply in respect of foreign profit on debt accrued\n          with effect from the first day of July, 2020, ever if debts were\n          contracted before the first day of July, 2020.\n\n    (6)   In this section-\n\n          (a) “foreign-controlled resident company” means a resident company\n              in which fifty per cent or more of the underlying ownership of the\n              company is held by a non-resident person either alone or together\n              with an associate or association; and\n\n          (b) “foreign profit on debt” means interest paid or payable to a non-\n              resident person or an associate of the foreign-controlled resident\n              company and includes-\n\n              (i)    interest on all forms of debt;\n\n              (ii)   payments made which are economically equivalent to\n                     interest;\n\n              (i)    expenses incurred in connection with the raising of finance;\n\n              (ii)   payments under profit participating loans;\n\n              (iii) imputed interest on instruments such as convertible bonds\n                    and zero coupon bonds;\n\n              (iv) amounts under alternative financing arrangements such as\n                   Islamic finance;\n              (v) the finance cost element of finance lease payments;\n\n              (vi) capitalized interest included in the balance sheet value of\n                   related asset, or the amortisation of capitalised interest;\n\n              (vii) amounts measured by reference to a funding return under\n                    transfer pricing rules;\n\n                                       203\n\fChapter VII – International_______________________________\n\n\n           (viii) where applicable, national interest amounts under derivative\n                  instruments or hedging arrangements related to an entity’s\n                  borrowings;\n\n           (ix) certain foreign exchange gains and losses on borrowings and\n                instruments connected with the raising of finance;\n\n           (x) guarantee fees with respect to financing arrangements; and\n\n           (xi) arrangements fee and similar cost related to the borrowing\n                funds.]\n\n\n\n\n                                 204\n\fChapter VII – International_______________________________\n\n                                           PART IV\n          AGREEMENTS FOR THE AVOIDANCE OF DOUBLE TAXATION\n                 AND PREVENTION OF FISCAL EVASION\n\n",
+      "year_status": {
+       "2025": "read"
+      }
+     },
+     {
+      "country": "PK",
+      "url": "https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf",
+      "version_date": "2026-06-30",
+      "article": "Income Tax Ordinance2001 s106A(1)-(6)",
+      "held_copy": "ENG5/sources/PK_2026.pdf.gz",
+      "sha256": "1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b",
+      "quote": "106A.     Restriction on deduction of profit on debt payable to associated\nenterprise.-(1) Subject to sections 108 and 109, a part of deduction for foreign\nprofit on debt claimed by a foreign-controlled resident company(other than an\ninsurance company, or a banking company) during a tax year, shall be disallowed\naccording to the following formula, namely:-\n\n\nwhere-                                           ..\n                                      [B] – [(A+B) x 0.15]\n\n\n         A      is the taxable income before depreciation and amortization; and\n\n         B      is the foreign profit on debt claimed as deduction\n         (2)    This section shall not apply to a foreign-controlled resident company\n                if the total foreign profit on debt claimed as deduction is less than ten\n                million rupees for a tax year.\n\n         (3)    Where in computing the taxable income for a tax year, full effect\n                cannot be given to a deduction for foreign profit on debt, the excessive\n                amount shall be added to the amount of foreign profit on debt for the\n\n1\n    New section 106A inserted through Finance Act, 2020 dated 30th June, 2020\n\n                                               201\n\fChapter VII – International_______________________________\n\n          following tax year and shall be treated to be part of that deduction, or\n          if there is no such deduction for that tax year, be treated to be the\n          deduction for that tax year, be treated to be the deduction for that tax\n          year and so on for three tax years.\n\n    (4)   Notwithstanding the provisions of section 106, where deduction of\n          foreign profit on debt is disallowed under this section and also under\n          section 106, the disallowed amount shall be the higher of the\n          disallowed amount under this section and section 106.\n\n    (5)   This section shall apply in respect of foreign profit on debt accrued\n          with effect from the first day of July, 2020, ever if debts were\n\n\n    (6)   In this section-\n                                         ..\n          contracted before the first day of July, 2020.\n\n\n\n          (a) “foreign-controlled resident company” means a resident company\n              in which fifty per cent or more of the underlying ownership of the\n              company is held by a non-resident person either alone or together\n              with an associate or association; and\n\n          (b) “foreign profit on debt” means interest paid or payable to a non-\n              resident person or an associate of the foreign-controlled resident\n              company and includes-\n\n              (i)    interest on all forms of debt;\n\n              (ii)   payments made which are economically equivalent to\n                     interest;\n\n              (i)    expenses incurred in connection with the raising of finance;\n\n              (ii)                       ..\n                     payments under profit participating loans;\n\n              (iii) imputed interest on instruments such as convertible bonds\n                    and zero coupon bonds;\n\n              (iv) amounts under alternative financing arrangements such as\n                   Islamic finance;\n              (v) the finance cost element of finance lease payments;\n\n              (vi) capitalized interest included in the balance sheet value of\n                   related asset, or the amortisation of capitalised interest;\n\n              (vii) amounts measured by reference to a funding return under\n                    transfer pricing rules;\n\n                                       202\n\fChapter VII – International_______________________________\n\n           (viii) where applicable, national interest amounts under derivative\n                  instruments or hedging arrangements related to an entity’s\n                  borrowings;\n\n           (ix) certain foreign exchange gains and losses on borrowings and\n                instruments connected with the raising of finance;\n\n           (x) guarantee fees with respect to financing arrangements; and\n\n           (xi) arrangements fee and similar cost related to the borrowing\n                funds.]\n\n\n                                   ..\n\n\n\n\n                                   ..\n\n\n\n\n                                 203\n\fChapter VII – International_______________________________\n\n                                           PART IV\n          AGREEMENTS FOR THE AVOIDANCE OF DOUBLE TAXATION\n                 AND PREVENTION OF FISCAL EVASION\n\n",
+      "year_status": {
+       "2026": "read"
+      }
+     }
+    ],
+    "from": "2025-01-01",
+    "until": "2026-12-31"
+   }
+  ],
+  "RS": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 400,
+    "statute": "Zakon o porezu na dobit pravnih lica čl. 62 (kamate na zajmove od povezanih lica iznad četvorostruke vrednosti sopstvenog kapitala)",
+    "read": "not re-read against the official text",
+    "relatedOnly": true
+   }
+  ],
+  "KZ": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 400,
+    "statute": "Tax Code art. 246 (interest to related and specified parties: deductible within the limit computed with a debt-to-equity factor of 4, 7 for financial organisations)",
+    "read": "verdict 'partly' of the statute verifier (Налоговый кодекс Республики Казахстан (Закон 2017) статья 246 (1)–(6), официальный консолидированный текст АИС ADILET по состоянию на 11 июня 2025 года; https://adilet.zan.kz/rus/docs/K1700000120; read 2026-11-28). Source: official Kazakhstan AIS ADILET legal database (adilet.zan.kz), Art.246 accessed by KZ:resume-official-held-246 (verdict=partly). Table original row: mechanism=debtEquity/ratioX100=400/relatedOnly=true. The mechanism=debtEquity and 4:1 ratio are confirmed for the main buckets (B). relatedOnly=true is an oversimplification: bucket V covers any creditor registered in a preferential-tax jurisdiction without an affiliation requirement. No monetary threshold, no carry-forward confirmed. The table does not distinguish buckets; the corrected note flags the structural limitation.",
+    "relatedOnly": true,
+    "eng8vBefore": {
+     "note": null
+    },
+    "note": "Table simplifies to a single debtEquity/ratioX100=400/relatedOnly=true; actual rule has multiple buckets. The 4:1 (400) ratio is confirmed for the principal buckets but bucket V covers low-tax-jurisdiction creditors regardless of relationship, making relatedOnly=true an oversimplification.",
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "NZ": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 150,
+    "statute": "Income Tax Act 2007 subpart FE, s. FE 5, FE 6 (inbound thin capitalisation: interest apportioned where debt exceeds 60 % of assets net of non-debt liabilities; entered as debt above 1.5 times equity)",
+    "read": "not re-read against the official text"
+   }
+  ],
+  "CO": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 200,
+    "statute": "Estatuto Tributario art. 118-1 (intereses de deudas con vinculados que excedan de dos veces el patrimonio líquido)",
+    "read": "verdict 'partly' of the statute verifier (Estatuto Tributario art118-1, amended Ley2010/2019 art63; https://normograma.dian.gov.co/dian/compilacion/docs/estatuto_tributario.htm; read 2026-11-26). 200 and national/foreign related-party scope right. Equity is prior-year net tax equity, not current book equity, and debt is annual average. Financial/factoring, preproductive and qualifying infrastructure exceptions omitted. Model snapshot ratio cannot reproduce this without statutory inputs.",
+    "relatedOnly": true,
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "EG": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 400,
+    "statute": "Income Tax Law 91 of 2005 art. 52 (1) (debit interest on loans above four times average equity not deductible)",
+    "read": "historical copy (4:1 for the tax year 2023 per the verifier's reading of Law 30/2023 art. 5: 4:1 for 2023, 3:1 for 2024-2027, 2:1 for 2028); earlier years not read",
+    "until": "2023-12-31"
+   },
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 300,
+    "statute": "Income Tax Law 91 of 2005 art. 52 (1) as amended: debit interest on loans above three times average equity not deductible in 2024-2027 (the verifier's reading; the amended text of art. 52 (1) and the 2:1 ratio that follows are not read)",
+    "read": "verdict 'wrong' of the statute verifier (Law30/2023 article5, amending Income Tax Law91/2005 article52(1); https://www.eta.gov.eg/ar/content/قوانين; read 2026-11-26). Original Arabic manually read from rendered official ETA PDF page18 (gazette printedp20); OCR mangles years, so OCR is not evidence of the ratio. Table’s undated4:1 is wrong for2024-27. Keep historical4:1 separately, add2:1 future boundary only after reading replacement52(1) and final continuity. Source authority known, precise archived download URL not recorded in country folder; URL is official law index. Quote punctuation separates the three printed lines; Unicode digits transcribed from image.",
+    "eng3Before": {
+     "ratioX100": 400,
+     "from": null,
+     "until": null
+    },
+    "from": "2024-01-01",
+    "until": "2027-12-31",
+    "readBefore": "not re-read against the official text",
+    "verify": "wrong",
+    "statuteBefore": "Income Tax Law 91 of 2005 art. 52 (1) (debit interest on loans above four times average equity not deductible)"
+   }
+  ],
+  "OM": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 200,
+    "statute": "Executive Regulations of the Income Tax Law (MD 30/2012) art. 57 ff. (loans from related parties above twice the shareholders' equity: interest not deductible)",
+    "read": "verdict 'partly' of the statute verifier (اللائحة التنفيذية لقانون ضريبة الدخل (المرسوم الوزاري 30/2012) المواد 37–43؛ المرسوم الوزاري 14/2019 نافذ من 2018-01-01 (Executive Regulations of the Income Tax Law, Ministerial Decision 30/2012, Arts.37–43; amended by MD 14/2019 effective 2018-01-01); https://taxoman.gov.om/documents/english-consolidated-income-tax-law-and-executive-regulations.pdf; read 2026-11-28). Source: official Oman Tax Authority (Taxoman) consolidated English PDF of Income Tax Law and Executive Regulations, accessed by OM:resume-official37-43 (verdict=partly). Table original row: mechanism=debtEquity/ratioX100=200/relatedOnly=true. mechanism=debtEquity and 200 (2:1 ratio) are confirmed right. relatedOnly=true is WRONG: Arts.40–41 apply to total interest-bearing debt, not related-party debt only; Art.43 restores unrelated-party interest within the ratio. No monetary threshold, no carry-forward confirmed. The table's statute citation is wrong (Art.57 ff. should be Arts.37–43).",
+    "relatedOnly": false,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly",
+    "eng8vBefore": {
+     "relatedOnly": true,
+     "statute_citation_note": null
+    },
+    "statute_citation_note": "Arts.37–43 of Ministerial Decision 30/2012, not Art.57 ff."
+   }
+  ],
+  "QA": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 300,
+    "statute": "Executive Regulations of the Income Tax Law (Law 24 of 2018) (interest on related-party debt above three times equity not deductible)",
+    "read": "verdict 'partly' of the statute verifier (Income Tax Law24/2018 Executive Regulations art10(1), amended CabinetDecision3/2023; https://gta.gov.qa/assets/pdf/Income%20Tax%20Law%202024.pdf; read 2026-11-26). Referee dispute resolved as to existence and nominal3:1: the GTA2024 official Arabic contain this rule. Two-column extracted quote includes neighbouring reserve text; operative clause read across the relevant column. The economic-benefit/loan-agreement conditions and IAS association definition are missing. Exact equity timing, application date and any carry rule remain unread; this is not a complete certification.",
+    "relatedOnly": true,
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text. The OECD table has no rule for QA in 2026 while the collectors' rule matrix has one (its case passes): read the Executive Regulations before a finding relies on the row",
+    "verify": "partly"
+   }
+  ],
+  "TZ": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 233,
+    "statute": "Income Tax Act 2004 s. 12 (2) (exempt-controlled resident entity: interest deductible on debt up to a debt-to-equity ratio of 7 to 3)",
+    "read": "verdict 'partly' of the statute verifier (Income Tax Act (CAP 332) s. 12(2)–(5), R.E. 2023 Annual Supplement 2025; https://elibrary.osg.go.tz/server/api/core/bitstreams/d8e39776-4616-4386-bd1c-8ce8eb2caa3c/content; read 2026-11-28). Source: elibrary.osg.go.tz (Office of the Solicitor General of Tanzania, official legal repository), accessed by TZ:resume-official12 (verdict=partly). Table original says mechanism=debtEquity/ratioX100=233/relatedOnly=true. The mechanism=debtEquity is right. The ratioX100=233 approximates 7:3 (=233.33...) — the exact statutory ratio is 7:3, not a rounded integer; the schema needs a rational representation. relatedOnly=true is WRONG: the ownership gate is at the entity level (>=25% exempt/non-resident/etc. owner), not a creditor-relationship requirement; unrelated lenders' debt is included. Commencement of 7:3 ratio from Finance Act 2010 s.14 (income year 2010-07-01).",
+    "relatedOnly": false,
+    "readBefore": "not re-read against the official text",
+    "verify": "partly",
+    "eng7Before": {
+     "mechanism": "debtEquity",
+     "ratioX100": 233,
+     "relatedOnly": true,
+     "needsRelatedParty": null
+    },
+    "needsRelatedParty": true,
+    "eng7Note": "the re-read record sets relatedOnly false (s. 12 (2) is not limited to related lenders); the rule is for exempt-controlled resident entities, which the composer cannot see: needsRelatedParty true keeps it to companies that state related-party debt or interest (a proxy, OPEN.md 7)."
+   }
+  ],
+  "AL": [
+   {
+    "enginePass": "eng5i",
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "threshold": 0,
+    "interestKey": "interestExpense",
+    "thresholdKey": "netInterestForLimit",
+    "earningsKey": "taxAdjustedEbitda",
+    "denialCapKey": "netInterestForLimit",
+    "requiredAmounts": [
+     "netInterestForLimit",
+     "taxAdjustedEbitda"
+    ],
+    "requires": {
+     "interestScopeConfirmed": true
+    },
+    "excludes": [
+     "financialEnterprise",
+     "domesticPublicInfrastructure"
+    ],
+    "currentPeriodOnly": true,
+    "statute": "Ligj29/2023 neni30: \"tridhjetë për qind (30%)\"; \"interesi i tepërt\" net of taxable interest/equivalent income; financial and domestic qualifying infrastructure exclusions",
+    "conditions": {
+     "deductible borrowing costs and taxable interest/equivalent income": "input scope and netInterestForLimit",
+     "tax-adjusted earnings excluding exempt income": "input taxAdjustedEbitda",
+     "financial sector and all-Albania qualifying public infrastructure": "input exclusion flags",
+     "five-year FIFO interest carry": "not modelled; carried amounts rejected"
+    },
+    "source": {
+     "country": "AL",
+     "url": "https://tatime.gov.al/wp-content/uploads/2026/09/Ligj-Nr.-29-2023-Per-Tatimin-mbi-te-Ardhurat-i-ndryshuar.pdf",
+     "version_date": "consolidation with amendments through11December2025; official authority copy fetched2026",
+     "article": "Ligj29/2023 neni30(1)-(5),72; Udhezim26/2023 paragraph30.7",
+     "held_copy": "global/loopholes/cover/ENG2/VERIFY/ev1_sources/R_ALact2026.txt.gz",
+     "held_sha256": "bce5d90daa9e9c36a3b3ba154622f3316475faa16386ad8bb8a4720d01296920",
+     "quote": "Neni 30\n                                    Rregullat e kufizimit të interesit\n\f    1. Në masën e lejuar në këtë ligj, interesi është i zbritshëm ndaj të ardhurave nga veprimtaria në\nvitin tatimor në të cilin është realizuar deri në tridhjetë për qind (30%) të fitimeve të subjektit para\ninteresit, tatimit, zhvlerësimit dhe amortizimit (EBITDA).\n    2. Fitimi para interesit, tatimit, zhvlerësimit dhe amortizimit (EBITDA) llogaritet duke u shtuar\ntë ardhurave që i nënshtrohen tatimit shumat e rregulluara nga tatimi për interesat e tepërta, si dhe\nshumat e rregulluara nga tatimi për zhvlerësimin dhe amortizimin. Të ardhurat e përjashtuara nga\ntatimi përjashtohen edhe nga EBITDA e entitetit.\n    3. Për qëllimet e këtij neni, \"interesi i tepërt\" nënkupton shumën me të cilën interesi i zbritshëm i\nnjë entiteti tejkalon të ardhurat e tatueshme nga interesi dhe të ardhurat e tjera të tatueshme\nekonomikisht ekuivalente që merr entiteti.\n    4. Interesi për të cilin refuzohet zbritja si rezultat i zbatimit të pikës 1 të këtij neni, mbartet për 5\nvjetët e ardhshëm.\n    5. Ky nen nuk zbatohet për:\n    a) bankat, institucionet financiare jobankare të kredidhënies, shoqëritë e sigurimit dhe shoqëritë\ne lizingut;\n    b) interesat lidhur me kreditë e përdorura për financimin e një projekti afatgjatë të infrastrukturës\npublike ku operatori i projektit, kostot e huamarrjes, asetet dhe të ardhurat janë të gjitha në\nRepublikën e Shqipërisë.\n    6. Rregullat për zbatimin e këtij neni përcaktohen në udhëzimin përkatës të miratuar nga ministri\npërgjegjës për financat.\n\n                                              ",
+     "year_status": {
+      "2025": "unchanged article30 read",
+      "2026": "current article30 read"
+     }
+    },
+    "from": "2025-01-01",
+    "until": "2026-12-31"
+   }
+  ],
+  "DO": [
+   {
+    "enginePass": "eng5i",
+    "mechanism": "debtEquity",
+    "ratioX100": 300,
+    "requires": {
+     "interestScopeConfirmed": true
+    },
+    "interestKey": "scopedInterest",
+    "debtKey": "scopedDebt",
+    "equityKey": "scopedEquity",
+    "requiredAmounts": [
+     "scopedInterest",
+     "scopedDebt",
+     "scopedEquity"
+    ],
+    "conditions": {
+     "scope of creditors and debt": "input flag interestScopeConfirmed",
+     "interest on the debt in scope, that debt, and the statutory capital measure": "input amounts scopedInterest, scopedDebt, scopedEquity"
+    },
+    "statute": "CódigoTributario art287(a) parasI-V, Ley253-12 amendment",
+    "url": "https://dgii.gov.do/legislacion/codigoTributario/Cdigo%20Tributario/Titulo2.pdf",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "DO:missing-table",
+    "read": "tabled from the statute verifier's record DO:missing-table (CódigoTributario art287(a) parasI-V, Ley253-12 amendment; https://dgii.gov.do/legislacion/codigoTributario/Cdigo%20Tributario/Titulo2.pdf; read 2026-11-26). average debt against average equity without the year's result; lenders taxed in the country excluded. Verifier: DO statutory3:1 financingrestriction absenttable. Averageequity excludes currentyearresult and usesbegin/end average; debtsaveragedsame. RelatedOnlycannotexpress exclusionbasedonlenderCIT. Additional creditor-rate proportionality restriction precedes thin-cap. OfficialDGIIheldPDF independentlyprovenancecheckedarchiveindex; freshsameURL403respected. Firstapplication/2026amendmentsunread."
+   }
+  ],
+  "AZ": [
+   {
+    "enginePass": "eng5i",
+    "mechanism": "debtEquity",
+    "ratioX100": 200,
+    "requires": {
+     "interestScopeConfirmed": true
+    },
+    "interestKey": "scopedInterest",
+    "debtKey": "scopedDebt",
+    "equityKey": "scopedEquity",
+    "requiredAmounts": [
+     "scopedInterest",
+     "scopedDebt",
+     "scopedEquity"
+    ],
+    "conditions": {
+     "scope of creditors and debt": "input flag interestScopeConfirmed",
+     "interest on the debt in scope, that debt, and the statutory capital measure": "input amounts scopedInterest, scopedDebt, scopedEquity"
+    },
+    "statute": "Vergi Məcəlləsi art110.3, held 2019 official code",
+    "url": "https://www.taxes.gov.az/az/page/ar-vergi-mecellesi",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "AZ:missing-table",
+    "read": "tabled from the statute verifier's record AZ:missing-table (Vergi Məcəlləsi art110.3, held 2019 official code; https://www.taxes.gov.az/az/page/ar-vergi-mecellesi; read 2026-11-26). foreign debt other than from foreign banks and listed bonds, against net assets. Verifier: Missing literal country. This is a foreign-debt restriction, not a restriction on all domestic debt and not confined to related creditors. The 2019 official PDF is independently held. Net-asset measurement dates, first application, carry provisions and amendments through 2026 remain unread; do not activate a generic 2:1 rule without these scope conditions."
+   }
+  ],
+  "MC": [
+   {
+    "enginePass": "eng5i",
+    "mechanism": "debtEquity",
+    "ratioX100": 50,
+    "requires": {
+     "interestScopeConfirmed": true
+    },
+    "interestKey": "scopedInterest",
+    "debtKey": "scopedDebt",
+    "equityKey": "scopedEquity",
+    "requiredAmounts": [
+     "scopedInterest",
+     "scopedDebt",
+     "scopedEquity"
+    ],
+    "conditions": {
+     "scope of creditors and debt": "input flag interestScopeConfirmed",
+     "interest on the debt in scope, that debt, and the statutory capital measure": "input amounts scopedInterest, scopedDebt, scopedEquity"
+    },
+    "statute": "Ordonnance souveraine3.152 du19mars1964 art9(1)(3°), official held version2024",
+    "url": "https://legimonaco.mc/tnc/ordonnance/1964/03-19-3.152/",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "MC:missing-table",
+    "read": "tabled from the statute verifier's record MC:missing-table (Ordonnance souveraine3.152 du19mars1964 art9(1)(3°), official held version2024; https://legimonaco.mc/tnc/ordonnance/1964/03-19-3.152/; read 2026-11-26). advances of managing shareholders against half the share capital. Verifier: Missing literal country. The debt base is advances by manager-shareholders and the denominator SHARE CAPITAL, not universal book equity. The general shareholder rate cap also applies. ratioX10050 is a numeric component only; the generic table lacks these bases and creditor classifications. Official Legimonaco held2024 text read; 1964 act date is not certified as first application of the current wording. Carry and2026 amendments unread."
+   }
+  ],
+  "MK": [
+   {
+    "enginePass": "eng5i",
+    "mechanism": "debtEquity",
+    "ratioX100": 300,
+    "requires": {
+     "interestScopeConfirmed": true
+    },
+    "interestKey": "scopedInterest",
+    "debtKey": "scopedDebt",
+    "equityKey": "scopedEquity",
+    "requiredAmounts": [
+     "scopedInterest",
+     "scopedDebt",
+     "scopedEquity"
+    ],
+    "conditions": {
+     "scope of creditors and debt": "input flag interestScopeConfirmed",
+     "interest on the debt in scope, that debt, and the statutory capital measure": "input amounts scopedInterest, scopedDebt, scopedEquity"
+    },
+    "statute": "Закон за данокот на добивка art15(1)-(6), official PRO consolidated199/2023",
+    "url": "https://www.ujp.gov.mk/files/attachment/0000/0965/Zakon_za_danok_na_dobivka_199_2023.pdf",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "MK:missing-table",
+    "read": "tabled from the statute verifier's record MK:missing-table (Закон за данокот на добивка art15(1)-(6), official PRO consolidated199/2023; https://www.ujp.gov.mk/files/attachment/0000/0965/Zakon_za_danok_na_dobivka_199_2023.pdf; read 2026-11-26). the denominator is the creditor shareholder's average participation. Verifier: Missing literal country. The denominator is the creditor shareholder’s average participation, not total company equity; the beginning/end debt condition,20% nonresident ownership and three-year entity exemption require separate inputs. The official PRO English index did not contain the rule; normal Macedonian index links led to this full official2023 consolidation. First onset, carry provisions and amendments after2023 remain unread."
+   }
+  ],
+  "EC": [
+   {
+    "enginePass": "eng5i",
+    "mechanism": "debtEquity",
+    "ratioX100": 300,
+    "requires": {
+     "interestScopeConfirmed": true
+    },
+    "interestKey": "scopedInterest",
+    "debtKey": "scopedDebt",
+    "equityKey": "scopedEquity",
+    "requiredAmounts": [
+     "scopedInterest",
+     "scopedDebt",
+     "scopedEquity"
+    ],
+    "conditions": {
+     "scope of creditors and debt": "input flag interestScopeConfirmed",
+     "interest on the debt in scope, that debt, and the statutory capital measure": "input amounts scopedInterest, scopedDebt, scopedEquity"
+    },
+    "statute": "Ley de Régimen Tributario Interno art10(2); Reglamento art29(3)",
+    "url": "https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/67a341b5-cb7d-4de3-bd9b-b1f0a25b603d/Ley%20de%20R%c3%a9gimen%20Tributario%20Interno.pdf",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "EC:missing-financial-debt",
+    "read": "tabled from the statute verifier's record EC:missing-financial-debt (Ley de Régimen Tributario Interno art10(2); Reglamento art29(3); https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/67a341b5-cb7d-4de3-bd9b-b1f0a25b603d/Ley%20de%20R%c3%a9gimen%20Tributario%20Interno.pdf; read 2026-11-26). the 3:1 rule of the financial sector. Verifier: Additional missing country outside the referee29 list. Official SRI tax-information page linked these statute/regulation PDFs; they are Lexis-formatted consolidations republished by the tax authority, not independently fetched commercial literature. Provisions read from both. Two mutually sector-conditioned rules must not both apply universally. Exact dates and any further implementing exemptions remain qualified in field_review; original language quotes preserved. Earnings rule is not simply30% EBITDA or generic net-related interest."
+   },
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 2000,
+    "relatedOnly": true,
+    "statute": "Ley de Régimen Tributario Interno art10(2); Reglamento art29(3)",
+    "url": "https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/67a341b5-cb7d-4de3-bd9b-b1f0a25b603d/Ley%20de%20R%c3%a9gimen%20Tributario%20Interno.pdf",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "EC:missing-related-earnings",
+    "read": "tabled from the statute verifier's record EC:missing-related-earnings (Ley de Régimen Tributario Interno art10(2); Reglamento art29(3); https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/67a341b5-cb7d-4de3-bd9b-b1f0a25b603d/Ley%20de%20R%c3%a9gimen%20Tributario%20Interno.pdf; read 2026-11-26). 20 % rule for related-party interest of non-financial companies; the composer cannot tell a bank (3:1 rule, tabled as a scoped row). Verifier: Additional missing country outside the referee29 list. Official SRI tax-information page linked these statute/regulation PDFs; they are Lexis-formatted consolidations republished by the tax authority, not independently fetched commercial literature. Provisions read from both. Two mutually sector-conditioned rules must not both apply universally. Exact dates and any further implementing exemptions remain qualified in field_review; original language quotes preserved. Earnings rule is not simply30% EBITDA or generic net-related interest."
+   }
+  ],
+  "GH": [
+   {
+    "enginePass": "eng5i",
+    "mechanism": "debtEquity",
+    "ratioX100": 300,
+    "requires": {
+     "interestScopeConfirmed": true
+    },
+    "interestKey": "scopedInterest",
+    "debtKey": "scopedDebt",
+    "equityKey": "scopedEquity",
+    "requiredAmounts": [
+     "scopedInterest",
+     "scopedDebt",
+     "scopedEquity"
+    ],
+    "conditions": {
+     "scope of creditors and debt": "input flag interestScopeConfirmed",
+     "interest on the debt in scope, that debt, and the statutory capital measure": "input amounts scopedInterest, scopedDebt, scopedEquity"
+    },
+    "statute": "Income Tax Act2015 (Act896) s33, printedpp30-31",
+    "url": "https://gra.gov.gh/wp-content/uploads/2020/09/INCOME-TAX-ACT-2015-ACT-896.pdf",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "GH:missing-three-to-one",
+    "read": "tabled from the statute verifier's record GH:missing-three-to-one (Income Tax Act2015 (Act896) s33, printedpp30-31; https://gra.gov.gh/wp-content/uploads/2020/09/INCOME-TAX-ACT-2015-ACT-896.pdf; read 2026-11-26). exempt-controlled resident entities, per the Act's own debt and equity measures. Verifier: Resolves existence/operative ratio for referee GH candidate through official GRA scan discovered by its ordinary public WordPress media catalogue. A15.1MB source required a selected enlarged ceiling after df showed185GB free; compressed raw retained, workingPDF removed. English quote manually transcribed and visually checked against printedpp30/31, not treated as an automated text-match. This is the2015 Act; intervening amendment list was obtained, but complete2026 amendments/definitions/commencement remain to read. Generic all-debt3:1 must be conditioned on exempt ownership/control."
+   }
+  ],
+  "AD": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "threshold": 500000,
+    "thresholdKind": "higher",
+    "relatedOnly": false,
+    "standaloneEscape": true,
+    "groupEscape": false,
+    "equityEscape": false,
+    "from": "2024-01-01",
+    "statute": "Llei95/2010 impost sobre societats article14; Llei5/2023 article8 and final commencement provision",
+    "url": "https://www.portaljuridicandorra.ad/L2010095",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "AD:missing-current30percent",
+    "read": "tabled from the statute verifier's record AD:missing-current30percent (Llei95/2010 impost sobre societats article14; Llei5/2023 article8 and final commencement provision; https://www.portaljuridicandorra.ad/L2010095; read 2026-11-26). as corrected. Verifier: Confirmed missing current-country rule, resolves AD:missing-candidate. Portal legal notice expressly identifies government ownership and official electronic seat; no private commentary used. Current consolidated14 and operative2023amendment8read; immediate commencement exception for amendmentarticle14 is a different amendment and does not accelerate amendment8. Exemption for domestic-parent groups is not an earnings-group-ratio escape and cannot be encoded as genericgroupEscape. Earlier predecessor debt rule and historical dates remain unread. Financial-sector/parent-residence/liquidation gates,group-sharing and carry absent from starting schema."
+   }
+  ],
+  "LK": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 400,
+    "relatedOnly": false,
+    "from": "2021-04-01",
+    "statute": "Inland Revenue Act24/2017 sections1,18,195,200, amended Act10/2021 section10 and Act45/2022 section7",
+    "url": "https://www.ird.gov.lk/en/publications/Acts_Income%20Tax_2017/IR_Act_No._45_2022_E.pdf",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "LK:missing-financial-debt",
+    "read": "tabled from the statute verifier's record LK:missing-financial-debt (Inland Revenue Act24/2017 sections1,18,195,200, amended Act10/2021 section10 and Act45/2022 section7; https://www.ird.gov.lk/en/publications/Acts_Income%20Tax_2017/IR_Act_No._45_2022_E.pdf; read 2026-11-26). 4:1 on the company's debt and equity (3:1 for manufacturers is not tabled). Verifier: Confirmed additional missing country beyond the referee29. LK is Sri Lanka; it does not resolve SL(Sierra Leone). Official published English statute versions quoted; Sinhala/Tamil original-version reading remains open, and section200 expressly gives Sinhala priority over Tamil. Current4:1proportional formula and historical3:1/4:1split read, rather than inferred from summaries.2023a/2023b/2025/2026amendments on the official list were searched for actualsection18/financialcostamendment text: zero matches; this is a bounded check, not proof that every later instrument has been checked. The financial-cost definition and denominator adjustments beyond18 remain partly unread. Financial-sector exclusion,assessment-year dates,carry,and year-end capital are absent from a flat generic table."
+   }
+  ],
+  "BJ": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "relatedOnly": false,
+    "from": "2022-01-01",
+    "statute": "Loi2021-15 du23December2021 Codegénéraldesimpôts arts25(1)–(5),659; CGI Loi2021-15 art25(3); commencement659",
+    "url": "https://sgg.gouv.bj/doc/loi-2021-15/download",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "BJ:missing-2022-earnings",
+    "read": "tabled from the statute verifier's record BJ:missing-2022-earnings (Loi2021-15 du23December2021 Codegénéraldesimpôts arts25(1)–(5),659; https://sgg.gouv.bj/doc/loi-2021-15/download; read 2026-11-26). the statutory base adds back provisions too: company.ebitda must be given on that measure. Verifier: Resolved refereeBJcandidate using the enacted government statute. This is an earnings rule, not a numeric debt/equity cap in article25. Base includes provisions, so ordinary EBITDA needs qualification. No monetary floor,turnover,group-ratio,standalone,equity-assets exception or unused-capacity carry appears in25. Shareholder-current-account repayment must occur within5years with no liquidation, otherwise earlier deductions are restored in year6or liquidation-year25(5). Quote manually transcribed from actual viewed printed pages15,16,257 because embedded OCR substitutes letters; PNGs and complete originalPDF retained. LaterFinanceActs2022–2026 and predecessor rule onset remain unread; do not certify current-year completeness."
+   }
+  ],
+  "CM": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 150,
+    "relatedOnly": true,
+    "statute": "Codegénéraldesimpôts official2026edition art7B; CGI art7B: qualifying-shareholder funds1.5times equity and25%earnings test",
+    "url": "https://www.impots.cm/sites/default/files/documents/CODE%20GENERAL%20DES%20IMPOTS%202026%20SITE%20DGI%20VERSION%20FRANCAISE.pdf",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "CM:missing-shareholder-debt",
+    "read": "tabled from the statute verifier's record CM:missing-shareholder-debt (Codegénéraldesimpôts official2026edition art7B; https://www.impots.cm/sites/default/files/documents/CODE%20GENERAL%20DES%20IMPOTS%202026%20SITE%20DGI%20VERSION%20FRANCAISE.pdf; read 2026-11-26). scope is creditor-shareholders of 25 % or more: taken from relatedPartyDebt. Verifier: Resolved refereeCMcandidate against official2026code,updated1January2026. relatedOnly=true is a schema proxy: statutory scope is creditor-shareholders>=25%, not any affiliated lender. The two numeric restrictions coexist. First application,broader exemptions and historical/current further instruments remain unread. Initial extracted two-column text interleaved financing with bad-debt rules; -rawreading-order extraction isolates the actual7Btext and quotes it, with complete officialPDFhash retained. The20MB2026circular is scanned with only107textchars; it did not provide operative financing evidence."
+   },
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 2500,
+    "relatedOnly": true,
+    "statute": "Codegénéraldesimpôts official2026edition art7B; CGI art7B: qualifying-shareholder interest25%of result beforetax,suchinterestanddepreciation",
+    "url": "https://www.impots.cm/sites/default/files/documents/CODE%20GENERAL%20DES%20IMPOTS%202026%20SITE%20DGI%20VERSION%20FRANCAISE.pdf",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "CM:missing-shareholder-earnings",
+    "read": "tabled from the statute verifier's record CM:missing-shareholder-earnings (Codegénéraldesimpôts official2026edition art7B; https://www.impots.cm/sites/default/files/documents/CODE%20GENERAL%20DES%20IMPOTS%202026%20SITE%20DGI%20VERSION%20FRANCAISE.pdf; read 2026-11-26). scope is creditor-shareholders of 25 % or more: taken from relatedPartyInterest. Verifier: Same official7Bprovision as companion debt/equity record,not an independent duplicated cap. Implement the qualifying-shareholder scope and BOTHconditions with rate/documentation/paid-capital gates. No minimum/turnover/group/standalone/equity-assets/carry exception appears in7B. First introduction and broader scope exceptions remain unread; current officialcode edition confirms2026wording."
+   }
+  ],
+  "BA": [
+   {
+    "enginePass": "eng5i",
+    "mechanism": "debtEquity",
+    "ratioX100": 400,
+    "requires": {
+     "interestScopeConfirmed": true
+    },
+    "interestKey": "scopedInterest",
+    "debtKey": "scopedDebt",
+    "equityKey": "scopedEquity",
+    "requiredAmounts": [
+     "scopedInterest",
+     "scopedDebt",
+     "scopedEquity"
+    ],
+    "conditions": {
+     "scope of creditors and debt": "input flag interestScopeConfirmed",
+     "interest on the debt in scope, that debt, and the statutory capital measure": "input amounts scopedInterest, scopedDebt, scopedEquity"
+    },
+    "statute": "Federation of Bosnia and Herzegovina Corporate Profit Tax Act, Official Gazette15/2016 and15/2020, arts18,44,61–62",
+    "url": "https://www.fmf.gov.ba/Content/Open/102394?n=Zakon_o_porezu_na_dobit_FBiH.pdf",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "BA:missing-federation-debt",
+    "read": "tabled from the statute verifier's record BA:missing-federation-debt (Federation of Bosnia and Herzegovina Corporate Profit Tax Act, Official Gazette15/2016 and15/2020, arts18,44,61–62; https://www.fmf.gov.ba/Content/Open/102394?n=Zakon_o_porezu_na_dobit_FBiH.pdf; read 2026-11-26). Federation of Bosnia and Herzegovina only. Verifier: Official Federation ministry laws index supplies consolidated15/16+15/20text. Article61 retains old law for2015accounts; current enactment enters force eight days after publication62. Exact first operative date and implementing averaging/numerator attribution remain unread. Republic Srpska and Brčko regimes have not been established. Leasing exception annotated as2020addition. Do not use countrywide without jurisdiction field."
+   }
+  ],
+  "MN": [
+   {
+    "relatedOnly": true,
+    "from": "2020-01-01",
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "statute": "Corporate Income Tax Law2019 art14(1)-(7),32(1); Corporate Income Tax Law2019 art14(2)-(7),32(1)",
+    "url": "https://legalinfo.mn/mn/detail?lawId=14407",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "MN:missing-official-14",
+    "read": "tabled from the statute verifier's record MN:missing-official-14 (Corporate Income Tax Law2019 art14(1)-(7),32(1); https://legalinfo.mn/mn/detail?lawId=14407; read 2026-11-26). art. 14: 30 % of EBITDA and 3:1, both for related parties: two rows. Verifier: Resolves MN referee candidate using held official Legalinfo corpus. Sources.md identifies Ministry/NationalLegalInstitute official legalinfo.mn; laws.csv independently names14407 with2020onset, confirmed in operative32(1). Read original-language14/16/32 from current corpus read2026Oct28. No exact intermediate historical consolidation claim. Earnings base is SALES REVENUE less eligible expenses excluding interest/depreciation/amortisation, not generic net total-income EBITDA. Thin-cap denominator is prior investor contribution via common/preferred shares and participation, not total book equity. Article14.5 financial licence exception applies to14.2 earnings cap only; investor rule continues. Exact related-party general-law definition and detailed loan allocation remain unread."
+   },
+   {
+    "relatedOnly": true,
+    "from": "2020-01-01",
+    "mechanism": "debtEquity",
+    "ratioX100": 300,
+    "statute": "Corporate Income Tax Law2019 art14(1)-(7),32(1); Corporate Income Tax Law2019 art14(2)-(7),32(1)",
+    "url": "https://legalinfo.mn/mn/detail?lawId=14407",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "MN:missing-official-14",
+    "read": "tabled from the statute verifier's record MN:missing-official-14 (Corporate Income Tax Law2019 art14(1)-(7),32(1); https://legalinfo.mn/mn/detail?lawId=14407; read 2026-11-26). art. 14: 30 % of EBITDA and 3:1, both for related parties: two rows. Verifier: Resolves MN referee candidate using held official Legalinfo corpus. Sources.md identifies Ministry/NationalLegalInstitute official legalinfo.mn; laws.csv independently names14407 with2020onset, confirmed in operative32(1). Read original-language14/16/32 from current corpus read2026Oct28. No exact intermediate historical consolidation claim. Earnings base is SALES REVENUE less eligible expenses excluding interest/depreciation/amortisation, not generic net total-income EBITDA. Thin-cap denominator is prior investor contribution via common/preferred shares and participation, not total book equity. Article14.5 financial licence exception applies to14.2 earnings cap only; investor rule continues. Exact related-party general-law definition and detailed loan allocation remain unread."
+   }
+  ],
+  "DJ": [
+   {
+    "enginePass": "eng5i",
+    "mechanism": "debtEquity",
+    "ratioX100": 100,
+    "requires": {
+     "interestScopeConfirmed": true
+    },
+    "interestKey": "scopedInterest",
+    "debtKey": "scopedDebt",
+    "equityKey": "scopedEquity",
+    "requiredAmounts": [
+     "scopedInterest",
+     "scopedDebt",
+     "scopedEquity"
+    ],
+    "conditions": {
+     "scope of creditors and debt": "input flag interestScopeConfirmed",
+     "interest on the debt in scope, that debt, and the statutory capital measure": "input amounts scopedInterest, scopedDebt, scopedEquity"
+    },
+    "statute": "Code général des impôts, Loi42/AN/08/6émeL, art30(3); CGI30(3), Loi42/AN/08/6émeL; directing-shareholder loans/share capital, with full-payment and separate rate ceiling",
+    "url": "https://www.journalofficiel.dj/texte-juridique/loi-n42-an-08-6emel-portant-refonte-du-code-generale-des-impots/",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "DJ:missing-official-30-3",
+    "read": "tabled from the statute verifier's record DJ:missing-official-30-3 (Code général des impôts, Loi42/AN/08/6émeL, art30(3); https://www.journalofficiel.dj/texte-juridique/loi-n42-an-08-6emel-portant-refonte-du-code-generale-des-impots/; read 2026-11-26). directing shareholders' loans against the share capital. Verifier: Independent official Gazette full2008Code352840chars, publicREST rendering content derived with originalJSON retained. Article30(3), not earnings limitation. Gazette metadata dated22March2009 is not operative commencement.2017CGIamendment,2020finance,2025revisedfinance and2026finance read do not amend30(3), but entire2009-2026chain remains unread. Initial2008currenttext and1980predecessor same1:1 identified, oldest enactment not certified. Smallbusiness generalprofit-tax regime needs separatecrossreference. No claimcurrentconsolidationcomplete."
+   }
+  ],
+  "TN": [
+   {
+    "enginePass": "eng5i",
+    "mechanism": "debtEquity",
+    "ratioX100": 50,
+    "requires": {
+     "interestScopeConfirmed": true
+    },
+    "interestKey": "scopedInterest",
+    "debtKey": "scopedDebt",
+    "equityKey": "scopedEquity",
+    "requiredAmounts": [
+     "scopedInterest",
+     "scopedDebt",
+     "scopedEquity"
+    ],
+    "conditions": {
+     "scope of creditors and debt": "input flag interestScopeConfirmed",
+     "interest on the debt in scope, that debt, and the statutory capital measure": "input amounts scopedInterest, scopedDebt, scopedEquity"
+    },
+    "statute": "CodeIRPP/IS art48(VII), official tax documentation2026Frenchconsolidation; CodeIRPP/IS48(VII)",
+    "url": "https://jibaya.tn/wp-content/uploads/2026/03/Code_IRPP_IS_2026_fr.pdf",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "TN:missing-official-48-vii-shareholder-financing",
+    "read": "tabled from the statute verifier's record TN:missing-official-48-vii-shareholder-financing (CodeIRPP/IS art48(VII), official tax documentation2026Frenchconsolidation; https://jibaya.tn/wp-content/uploads/2026/03/Code_IRPP_IS_2026_fr.pdf; read 2026-11-26). shareholders' advances against half the fully paid share capital. Verifier: New omission beyond the referee29 list. OfficialMinistryofFinance publicroot links Jibaya as its tax documentation base; its publicWordPress docs index discloses2026codePDF, fetchedHTTP200. NativeFrench statutory text quoted; this is not a professional article. Ratio denominator is fully paid SHARECAPITAL, not accounting equity. Condition n’excèdepas50% is stated as an eligibility condition for shareholder-interest deduction; it does not expressly prescribe only proportional denial on excess debt, so generic table debtEquity code needs a separate interpretation review. General corporate exemptions in46and firsthistoriccommencement stillunread. Interestchargedbelow8%onloansFROMcompanyTOshareholders adds deemed taxable interest; that separate direction is not the borrowing cap."
+   }
+  ],
+  "RW": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 400,
+    "relatedOnly": true,
+    "from": "2022-10-28",
+    "statute": "Law027/2022 of20October2022,articles25(10)-(11),49 and73; Official GazetteSpecial28October2022; subsequent051/2023 and014/2025 amendments",
+    "url": "https://www.rra.gov.rw/fileadmin/user_upload/OG_n___Special_of_28.10.2022_Imisoro_ku_musaruro_Taxes_on_income_01.pdf",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "RW:missing-official25-four-to-one",
+    "read": "tabled from the statute verifier's record RW:missing-official25-four-to-one (Law027/2022 of20October2022,articles25(10)-(11),49 and73; Official GazetteSpecial28October2022; subsequent051/2023 and014/2025 amendments; https://www.rra.gov.rw/fileadmin/user_upload/OG_n___Special_of_28.10.2022_Imisoro_ku_musaruro_Taxes_on_income_01.pdf; read 2026-11-26). as corrected. Verifier: Officialauthority primaryAct and both subsequentincome-taxamendments read.051/2023 changes9/48;014/2025 changescapitalgain/WHT provisions, not25. Article25(11) separately denies realisedFXloss on excessrelateddebt;financialexceptionexpresslyreferencesitem10only, so do notautomaticallyextend toFXitem11. Related-person definitionart2 is broad influence/commonmanagement/control/capital, not onlyshareholdersorforeigncreditors. Article49 appliespersonalbusinessdeductionchaptertocorporatesbut includes small-business3%turnover andmicro/transportpresumptive regimes. Their sizecriteria/general45exemptions stillneedcompleteaudit. Whole25provides no dedicatedinterest/capacitycarry;31generallossrelief is distinct. Firstpre2022onset/current2026amendmentcompletenessunread. Interpretation of interestpaid"
+   }
+  ],
+  "BT": [
+   {
+    "mechanism": "ebitda",
+    "ebitdaBp": 3000,
+    "relatedOnly": false,
+    "from": "2026-01-01",
+    "statute": "IncomeTaxActofBhutan2025 ss2–3,13,40–50,706(36,43),707–711,Schedule2; Rules2025 rr19–20; IncomeTaxActofBhutan2025 ss45–50; Rules2025 rr19–20",
+    "url": "https://www.drc.gov.bt/wp-content/uploads/2025/09/Income-Tax-Act-of-Bhutan-2025.pdf",
+    "verify": "partly",
+    "readAgainstText": true,
+    "addedBy": "eng7v",
+    "verdictRow": "BT:missing-official2026-interest",
+    "read": "tabled from the statute verifier's record BT:missing-official2026-interest (IncomeTaxActofBhutan2025 ss2–3,13,40–50,706(36,43),707–711,Schedule2; Rules2025 rr19–20; https://www.drc.gov.bt/wp-content/uploads/2025/09/Income-Tax-Act-of-Bhutan-2025.pdf; read 2026-11-26). gross interest in the statute; the composer's net interest is used. Verifier: New confirmed omission beyond referee29. OfficialDRCacts index advertises both PDFs; actualAct9.1MB was fetched under40MB ceiling after df/free-space check. English is one of the Act's printed original languages; quoted as published. GROSS interest/equivalentexpense, not netting interestincome. Section46 limits eligible debt to borrowing in taxpayername from recognizedfinancialinstitutions OR arm's-length intercompanyassociatedloans between CompaniesActregisteredcompanies with recipientinterest taxable. Association707–711 includes directional/commoncontrol, relatives, partnership and50%income/capital/votingrights, direct/indirectattribution withoutreattribution. Cash-expense41andcapital42/general40productionconditionremain separate. Schedule2presumptive tax onlyfor qualifying residentINDIV"
+   }
+  ]
+ }
+}

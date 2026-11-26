@@ -1,0 +1,122 @@
+import InGlobal.Model
+import InGlobal.CxxConcepts
+import InGlobal.Y2026.Model
+import InGlobal.Periods
+import InGlobal.Cover
+import InGlobal.HouseholdConcepts
+import InGlobal.CxeConcepts
+import TaxKernel.Global2
+
+/-!
+# IN: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
+
+India, Income-tax Act 1961.
+
+* Household `rentalIncome`: income from house property, the annual value less the standard deduction of 30 % (s. 22, 23, 24 (a)), taxed at the slab rates with the other income: 70 % of the rent stacked on the person's income in the year's own PIT line.
+* Share gains: India, Income-tax Act 1961: the gain on unlisted shares held more than 24 months is a long-term capital gain taxed at 12.5 % without indexation (s. 2 (42A), 112 (1), as amended for transfers from 23 July 2024) plus the 4 % health and education cess; a short-term gain is taxed at the slab rates (stacked on the person's income).
+House-property income is included in the same ordinary-income slab calculation as optional other-source income; reporting shows its marginal contribution after those sources.
+
+Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
+with it. Lines without the heads named below compute exactly as before.
+-/
+
+namespace InGlobal.MF
+open TaxKernel TaxKernel.Global Lean
+
+def pct (bp x : Int) : Int := divR .down (bp * x) BP
+
+/-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
+def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+  { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
+           raw := let as := arrField c.raw "adults"
+                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+
+/-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
+def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+  { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
+           raw := let as := arrField c.raw "adults"
+                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+
+/-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
+`prev` alone: the amounts taxed at the scale on top of the income already there. -/
+def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
+  if adds.all (·.2 == 0) then 0 else
+  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let c0 := prev.foldl add (m.route g)
+  jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
+
+/-- A household total split between the adults as the kernel splits investment income (half each for a couple). -/
+def split (g : CanonGlobal) (x : Int) : List (Nat × Int) :=
+  if 2 ≤ g.household.adults.length then [(0, half1 (pos x)), (1, half2 (pos x))] else [(0, pos x)]
+
+/-- Each adult's self-employment income. -/
+def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map fun (a, i) => (i, pos a.selfEmployment)
+
+/-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
+"" when not given). -/
+def payerOf (g : CanonGlobal) (k : String) : String :=
+  match g.raw.getObjVal? "incomePayers" with
+  | .ok o => (match o.getObjVal? k with
+      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | _ => "")
+  | _ => ""
+
+/-- The aggregate is paid by someone other than a bank or the government (a company, an individual, a fund). -/
+def otherPayer (g : CanonGlobal) (k : String) : Bool :=
+  let p := payerOf g k
+  p == "company" || p == "individual" || p == "fund" || p == "other"
+
+/-- The year's own family of that name run on a household aggregate as one more `incomes` record of the kind: the
+charges of that record (rates, bands and dates as the family applies them), booked under `event`. -/
+def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : String) (k : IncomeKind) (x : Int)
+    (event : String) : List Charge :=
+  if x ≤ 0 then [] else
+  match m.families.find? (·.name == name) with
+  | none => []
+  | some f =>
+    let n := g.incomes.length
+    let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
+    let ev := s!"income {n + 1}"
+    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+
+set_option linter.unusedVariables false in
+def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
+  if g.companyOnly then [] else
+  let h := g.household
+  (if true then ((let r := pct 7000 (pos (h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount))));
+ let c := InGlobal.Cover.withInterest g.household (InGlobal.Cover.otherIncome g);
+ if r > 0 then [flatCharge .pit "Income tax on income from house property"
+   (jsonIncomeTax (m.pit args (InGlobal.Cover.withInterest c r)) - jsonIncomeTax (m.pit args c))
+   (event := "household rent") (statute := "Income-tax Act sections 22-24,56: ordinary taxable income aggregated before slab, surcharge and cess") (base := r)] else [])) else [])
+  ++ (if true then ((let lt := isum (((g.disposals.filter fun d => d.kind == .unlistedShares).filter fun d => 24 < d.heldMonths).map (·.gain)); if 0 < lt then [flatCharge .pit "Tax on long-term capital gains, unlisted shares (s. 112)" (pct 1300 lt) (event := "disposals of unlisted shares") (statute := "Income-tax Act s. 112 (1) (12.5 %) and 4 % health and education cess") (base := lt)] else [])) else [])
+
+set_option linter.unusedVariables false in
+def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else []
+
+def family (m : GlobalModel) : Family :=
+  { name := "statutory corrections (household heads)", covers := [],
+     run := fun args g _ => charges m args g ++ coCharges m args g }
+
+/-- MF4: `incomes[]` records of the kinds no family of this model reads (dividend, interest, rent) are the household's
+aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
+was taxed 0 on them). -/
+def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
+  let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
+  let i := s .interest
+  let d := s .dividend
+  let r := s .rent
+  if i == 0 && d == 0 && r == 0 then c else
+  { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
+           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
+             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+
+def withMF (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families ++ [family m], route := fun g => foldRecords [.dividend, .interest, .rent] g (m.route g) }
+
+-- base: InGlobal.Cover.dated
+def before : DatedModel := InGlobal.Cover.dated
+
+def dated : DatedModel := { before with base := withMF before.base, years := before.years.map withMF }
+
+end InGlobal.MF

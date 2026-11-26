@@ -1,0 +1,62 @@
+import CzGlobal.Capital
+import CzGlobal.Y2026.PitLine
+
+/-! # Czechia 2026: 1100 gains stacked on the 2026 income tax
+
+The 2025 family stacks the gains on the 2025 PIT line (`CzGlobal.base`); PATTERN § 2: a `withStack`/stacked family is
+rebuilt on the 2026 PIT (`pitLine26`), never reused. Rules (czechia-law commit b8e88bd691c4, zákon 360/2025 Sb., in force
+1.1.2026, diff of sb/1992/586.md):
+* securities (§ 10 odst. 1 písm. b) bod 2, § 4 odst. 1 písm. u), 3-year test): unchanged; § 4 odst. 3 now caps only
+  crypto-asset income (písm. zk)), so exempt securities sales are uncapped from 2026 (the 2025 rule never applied the
+  40 000 000 Kč cap: its 2026 reading is now the law's) (A);
+* real estate (§ 4 odst. 1 písm. a), b), 10-year test, main home): unchanged in the rate and amount lines of 360/2025 and
+  176/2025.
+Rates: § 16 on the 2026 line (23 % above 1 762 812 Kč). -/
+
+namespace CzGlobal.Y2026.Capital
+open TaxKernel TaxKernel.Global Lean
+
+def base26 : GlobalModel := GlobalModel.ofLine "CZ" "Czechia" "CZK" "2026" CzGlobal.Y2026.pitLine26
+
+def evSec : String :=
+  "; 2026: § 4 odst. 1 písm. u), § 10 unchanged; § 4 odst. 3 as amended by zákon 360/2025 Sb. caps only crypto-asset income (písm. zk)): exempt securities sales uncapped; rates § 16 on the 2026 income tax"
+def evRe : String :=
+  "; 2026: § 4 odst. 1 písm. a), b), § 10 unchanged by zákon 360/2025 Sb. and 176/2025 Sb. (czechia-law diff); rates § 16 on the 2026 income tax"
+
+def sec26 : StackRule := { CzGlobal.Capital.p10czSec with statute := CzGlobal.Capital.p10czSec.statute ++ evSec }
+def re26 : StackRule := { CzGlobal.Capital.p10czRe with statute := CzGlobal.Capital.p10czRe.statute ++ evRe }
+def stack26 : List StackRule := [sec26, re26]
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  [{ name := "1100 gains stacked on the 1.x income tax (10)", covers := [.pit],
+     run := fun args g prev =>
+       stackCharges base26.pit base26.route stack26 args g }]
+
+def gLine (s : String) : CanonGlobal :=
+  match Json.parse s with
+  | .ok j => match parseGlobal j with
+    | .ok g => g
+    | .error _ => default
+  | .error _ => default
+
+def due26 (g : CanonGlobal) : List Int := (stackCharges base26.pit base26.route stack26 [] g).map (·.due)
+def due25 (g : CanonGlobal) : List Int :=
+  (stackCharges CzGlobal.base.pit CzGlobal.base.route CzGlobal.Capital.p10czStack [] g).map (·.due)
+
+def g1 : CanonGlobal := gLine "{\"id\":\"c\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"c\",\"adults\":[{\"age\":45,\"wages\":1500000}]},\"disposals\":[{\"kind\":\"listedShares\",\"proceeds\":1000000,\"cost\":600000,\"heldMonths\":12},{\"kind\":\"realEstate\",\"proceeds\":2000000,\"cost\":1500000,\"heldMonths\":60}]}"
+def g2 : CanonGlobal := gLine "{\"id\":\"c\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"c\",\"adults\":[{\"age\":45,\"wages\":300000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":800000,\"cost\":700000,\"heldMonths\":60}]}"
+def g3 : CanonGlobal := gLine "{\"id\":\"c\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"c\",\"adults\":[{\"age\":45,\"wages\":1500000}]},\"disposals\":[{\"kind\":\"listedShares\",\"proceeds\":1000000,\"cost\":600000,\"heldMonths\":48},{\"kind\":\"realEstate\",\"proceeds\":2000000,\"cost\":1500000,\"heldMonths\":130}]}"
+
+-- g1: wages 1 500 000, short-held shares (gain 400 000) and real estate (gain 500 000): the 900 000 raise the base to
+-- 2 400 000; 2026: (1 762 812 - 1 500 000) x 15 % + (2 400 000 - 1 762 812) x 23 % = 185 975.04 -> 70 976 + 115 000;
+-- 2025 (threshold 1 676 052): 26 407.80 + 166 508.04 = 192 915.84 -> 77 916 + 115 000
+#guard due26 g1 == [70976, 115000]
+#guard due25 g1 == [77916, 115000]
+-- g2: below the 23 % threshold in both years: 15 % of 100 000
+#guard due26 g2 == [15000] && due25 g2 == [15000]
+-- g3: shares held 48 months, real estate 130 months: exempt in both years
+#guard due26 g3 == [0, 0] && due25 g3 == [0, 0]
+#guard stack26.map (·.name) == CzGlobal.Capital.p10czStack.map (·.name)
+
+end CzGlobal.Y2026.Capital

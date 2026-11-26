@@ -1,0 +1,15 @@
+{
+ "about": "imputation (franking) credits, switch eng4m. rules.<CC> = [{rateBp (the company rate that sets the maximum ratio rate : (1 - rate)), companyGrossUp (a company's dividend income is the dividend plus the credit, and the credit is set against its tax), companyExcess ('loss': credits above the tax become a loss carried forward of excess / rate; 'none'), statute, read, url}]. Inputs: an entity income {kind: dividend, amount: net, imputationCredit: c}; a dividend flow with imputationCredit (checked against the maximum; memo 'imputationCreditMax' on the payer). Individuals: not built (the country models tax dividends themselves).",
+ "rules": {
+  "NZ": [
+   {
+    "rateBp": 2800,
+    "companyGrossUp": true,
+    "companyExcess": "loss",
+    "statute": "Income Tax Act 2007 s. OA 18 (maximum permitted ratio: the company rate to one less the rate, 28 : 72); s. LE 1 (tax credit for imputation credits attached to dividends); s. LE 2 (a company's remaining credits are converted to a tax loss: the credit divided by the company rate)",
+    "read": "NOT read in the statute (the copy asiapac/nz/law has the contents list only). Read in Inland Revenue's guide IR274 (2024), 'Imputation': maximum ratio 28 : 72; company shareholder example (credits 6,000 against tax 4,760, excess 1,240 converted to a loss). The same guide is the referee of the two NZ examples: not independent",
+    "url": "https://www.ird.govt.nz/-/media/project/ir/home/documents/forms-and-guides/ir200---ir299/ir274/ir274-2024.pdf"
+   }
+  ]
+ }
+}

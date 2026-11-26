@@ -1,0 +1,83 @@
+import EsGlobal.Model
+import EsGlobal.Y2026.Corporate
+import EsGlobal.Y2026.Social
+import EsGlobal.Y2026.Property
+import EsGlobal.Y2026.PitLine
+
+/-!
+# Spain: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+Research: (spain-law repodiff, amending commits 2025-06-01..2026-11-22).
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | changed | Orden PJC/297/2026 employee SS; escalas unchanged; Madrid, art. 7/20, DA 61.ª at 2025 values |
+| 5111 IVA, 5121 IIEE | unchanged for modelled goods | RDL 29/2026 (furnished short rentals 10 % from 1.12.2026) not a modelled good |
+| 1200 Impuesto sobre Sociedades | unknown (incomplete) | DT 44.ª 2026 step not transcribed |
+| 4100 IBI, 2200/3000, 4300 ISD | unknown (incomplete) | not read |
+| others | unchanged | spain-law repodiff |
+| 1200 Impuesto sobre Sociedades | changed (Y2026/Corporate.lean) | LIS DT 44.ª 2: 19/21 % micro, 23 % ERD |
+| 2200/3000 employer | changed (Y2026/Social.lean): tope 5 101,20, MEI 0,75 % | Orden PJC/297/2026 |
+| 4100 IBI Madrid | changed (Y2026/Property.lean): 0,414 % | Ordenanza 9/2025 |
+-/
+
+namespace EsGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "5111 IVA, 5121 IIEE" =>
+    .same "LIVA arts. 90, 91 for the modelled goods and LIIEE (hidrocarburos, labores del tabaco, alcohol, cerveza) not touched 2025-26 (A); RDL 29/2026 taxes furnished rentals of 30 nights or less at 10 % from 1.12.2026 (art. 20.Uno.23, 91.Uno.2.2.º), not a modelled good; spain-law repodiff over the 694 amending commits 2025-06-01..2026-11-22"
+  | "1200 IRNR retención (servicios) (8)" =>
+    .same "TRLIRNR art. 25 not touched 2025-26 (A); spain-law repodiff over the 694 amending commits 2025-06-01..2026-11-22"
+  | "5200 Impuesto especial sobre determinados medios de transporte (10)" =>
+    .same "LIIEE art. 70 (IEDMT) not touched 2025-26 (A); spain-law repodiff over the 694 amending commits 2025-06-01..2026-11-22"
+  | "5200 Impuesto sobre vehículos de tracción mecánica (10)" =>
+    .same "TRLRHL art. 95 (IVTM) not touched 2025-26 (A); spain-law repodiff over the 694 amending commits 2025-06-01..2026-11-22"
+  | "4400 transfer duties" =>
+    .same "TRLITPAJD / Madrid ITP rate not touched 2025-26 (A); spain-law repodiff over the 694 amending commits 2025-06-01..2026-11-22"
+  | "4200 Patrimonio (Madrid) + ITSGF" =>
+    .same "LIP (Madrid bonificación) and Ley 38/2022 art. 3 ITSGF (A) not touched 2025-26; spain-law repodiff over the 694 amending commits 2025-06-01..2026-11-22"
+  | "4300 Sucesiones y Donaciones (Madrid)" =>
+    .same "DLeg 1/2010 (BOE consolidated block versions): grupo III bonificación 50 % and 100 % on gifts <= 1 000 EUR from 1.7.2025 (Ley 2/2025), grupos I-II 99 % and the parental reductions unchanged in 2026; the 2025 family applies them by event date (isdDueOn, fix2025)"
+  | "1200 Impuesto sobre Sociedades" => .replace EsGlobal.Y2026.Corporate.families
+  | "2200/3000 employer contributions" => .replace EsGlobal.Y2026.Social.families
+  | "4100 IBI (Madrid)" => .replace EsGlobal.Y2026.Property.families
+  | "1100 Gains of individuals on shares and property (savings base) (F3)" => .replace [EsGlobal.F3Stack0.family26 ({ EsGlobal.base with pit := fun a c => EsGlobal.Y2026.pitLine26 a c.raw })]
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) "Orden PJC/297/2026 (RESEARCH_ERRATA es pit SS, A): tope 5 101,20, MEI 0,15 % worker, solidaridad 0,19 / 0,21 / 0,24 %; LIRPF arts. 63, 66 untouched 2025-26 (spain-law); 1.x copy EsGlobal/Y2026/Pit (yp2026); Madrid escala autonómica unchanged (TR 1/2010 art. 1, spain-madrid-law HEAD 2026-11-06, last amended Ley 13/2023: A); Madrid mínimos and deductions (Ley 6/2025 study-cost deduction art. 12 ter not modelled), art. 20, DA 61.ª, art. 7 (RDL 29/2026, Ley 4/2026) and the new state rent deduction not modelled for 2026, so B",
+    families := familyYear,
+    absent := [],
+    notes := ["Spain 2026: kernel 2.10.0 dated model; family statuses in EsGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => EsGlobal.F3Stack0.notes26 ({ EsGlobal.base with pit := fun a c => EsGlobal.Y2026.pitLine26 a c.raw }) args g ++ EsGlobal.Consumption.unsupported args g ++ EsGlobal.Other.unsupported args g ++ EsGlobal.Property.unsupported args g ++ EsGlobal.Wealth.unsupported args g ++ EsGlobal.Corporate.unsupported args g }
+
+def model : GlobalModel := EsGlobal.Cover.wrapModel 2026 (EsGlobal.model0.forYear plan)
+
+#guard (EsGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end EsGlobal.Y2026
+
+namespace EsGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Spain with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end EsGlobal

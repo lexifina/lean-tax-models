@@ -1,0 +1,89 @@
+import TaxKernel.Global2
+import LaGlobal.Model
+import LaGlobal.Y2026.PitLine
+
+/-!
+# LA: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| 1100 capital income (final/schedular) | same: PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), individual income det |
+| 5111 Value added tax | same: PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), individual and corpor |
+| 2200 employer social contributions | same: PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), individual other taxe |
+-/
+
+namespace LaGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+set_option linter.unusedVariables false in
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
+  (((LaGlobal.model.families.filter fun f => ["1100 capital income (final/schedular)", "5111 Value added tax", "2200 employer social contributions"].contains f.name).flatMap fun f => f.run args g []).filter
+    fun ch => ["Income tax withheld from non-residents (Law on Income Tax 2019)", "Profit tax"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
+    fun t => s!"{t}: 2026 not modelled (incomplete)"
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1100 capital income (final/schedular)" => .replace ((LaGlobal.model.families.filter (·.name == "1100 capital income (final/schedular)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Income tax withheld from non-residents (Law on Income Tax 2019)", "Profit tax"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), individual income determination: dividends 10 % for residents and non-residents, rental income 10 %, interest on bank deposits and bonds not subject to PIT: the 2025 model." } })
+  | "5111 Value added tax" => .replace ((LaGlobal.model.families.filter (·.name == "5111 Value added tax")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Income tax withheld from non-residents (Law on Income Tax 2019)", "Profit tax"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), individual and corporate other taxes: standard VAT rate 10 % (Law 60/NA 2024), same exemptions." } })
+  | "2200 employer social contributions" => .replace ((LaGlobal.model.families.filter (·.name == "2200 employer social contributions")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Income tax withheld from non-residents (Law on Income Tax 2019)", "Profit tax"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), individual other taxes: employer 6 % of gross remuneration, base capped at LAK 4,500,000 a month (cap not in the 2025 model)." } })
+  | "1200 corporate income tax and withholding" =>
+    .same "PwC corporate significant developments (last reviewed 07 August 2026) lists no change to the corporate income tax rate for 2025-26; profit tax 20 % as in the 2025 model assumed.; PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), withholding taxes: dividends and loan interest 10 %, copyrights, patents and ..."
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) "Law on Income Tax (amended; NA resolution 164/NA of 25.6.2025, in force 1.9.2025 by art. 74) art. 38(1): 0 % to LAK 2 500 000 a month, 5 % to 5 000 000, 10 % to 15 000 000, 15 % to 25 000 000, 20 % to 65 000 000, 25 % above, for every month of 2026 (PwC Lao PDR, last reviewed 7.8.2026, the same scale); social security 5.5 % as the 1.x model; 2026-only copy LaGlobal/Y2026/Pit (pit, B)",
+    families := familyYear,
+    absent := [{ oecd := .wealth, why := "2026-11-23: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, LAO, general government S13, heading 4200, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % o ..." }, { oecd := .payroll, why := "PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), corporate other taxes, payroll taxes: only income tax withholding by employers on salaries and so ..." },
+               { oecd := .estate, why := "PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), no inheritance or estate tax; individual other taxes: gifts and prizes over LAK 5 million taxed a ..." },
+               { oecd := .transactions, why := "PwC Worldwide Tax Summaries lao-pdr, last reviewed 7 August 2026 (research/src/la/r14/pwc_*.html), corporate other taxes: \"There are no transfer taxes in Lao PDR.\"; stamp taxes LAK 2,000-20,000 pe ..." }],
+    notes := ["LA 2026: kernel 2.10.0 dated model; family statuses in LaGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => [] ++ droppedNotes args g }
+
+def model : GlobalModel := LaGlobal.model.forYear plan
+
+#guard (LaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+/-! PIT guards (PATTERN.md 7): the 2026 line (`pitLine26`) against the 1.x 2025 line (`origLine`). -/
+def hhLa (w : Nat) : Lean.Json :=
+  let b : List (String × Lean.Json) := [("id", Lean.Json.str "a"), ("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
+  Lean.Json.mkObj b
+-- LAK 2 000 000 a month: 5 % of 700 000 in January-August 2025 (Law 67/NA) = 280 000; nothing in 2026 (0 % to 2 500 000)
+#guard [jsonIncomeTax (pitLine26 [] (hhLa 24000000)), jsonIncomeTax (origLine [] (hhLa 24000000))] == [0, 280000]
+-- LAK 10 000 000 a month: 12 x 625 000 in 2026; 8 x 685 000 + 4 x 625 000 in 2025
+#guard [jsonIncomeTax (pitLine26 [] (hhLa 120000000)), jsonIncomeTax (origLine [] (hhLa 120000000))] == [7500000, 7980000]
+-- LAK 1 000 000 a month: exempt in both years; social security 5.5 % in both
+#guard [jsonIncomeTax (pitLine26 [] (hhLa 12000000)), jsonIncomeTax (origLine [] (hhLa 12000000))] == [0, 0]
+-- social security: the insured wage is capped at LAK 4 500 000 a month in 2026 (12 x 247 500) and in 2025 (LA 2025-FIX-B17); the 1.x line has no ceiling (12 x 550 000)
+#guard (pitLine26 [] (hhLa 120000000)).getObjValD "employeeSocial" == Lean.toJson (2970000 : Int)
+#guard (origLine [] (hhLa 120000000)).getObjValD "employeeSocial" == Lean.toJson (6600000 : Int)
+#guard (pitLine26 [] (hhLa 36000000)).getObjValD "employeeSocial" == (origLine [] (hhLa 36000000)).getObjValD "employeeSocial"
+
+end LaGlobal.Y2026
+
+namespace LaGlobal
+open TaxKernel TaxKernel.Global
+
+/-- LA with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end LaGlobal

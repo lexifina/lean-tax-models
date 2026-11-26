@@ -1,0 +1,72 @@
+import BrGlobal.Consumption
+import TaxKernel.Global2
+
+/-!
+# BR 2026: IPI on cigarettes, drinks and other tobacco (5121)
+
+* br 6 (A): Decreto 12.922 of 7.4.2026: the specific IPI on cigarettes (RIPI art. 212-B) is R$ 3,50 per maço or box from
+  1.8.2026 (was R$ 2,25); the ad valorem 66,70 % is unchanged; the minimum retail price R$ 7,50 per vintena from 1.5.2026
+  (was 6,50) is not a tax parameter of the model (not applied, as in 2025). The 15 % valor tributável is kept as built;
+  notes its cited source (Decreto 7.555/2011) was revoked by Decreto 10.668/2021: citation to re-source.
+* br 5 (evidence A, entry B): TIPI rates of drinks and other tobacco unchanged (RFB consolidated TIPI to ADE RFB 5/2026).
+* CIDE-combustíveis was not read for 2026: not charged, incomplete.
+-/
+
+namespace BrGlobal.Y2026.Excise
+open TaxKernel TaxKernel.Global BrGlobal.Consumption
+
+/-- `perPack` in centavos per maço of 20 (2,25 -> 225; 3,50 -> 350): (q × perPack × 100 + 20.010.000 × price) / 2 × 10⁸ -/
+def ipiCig26 (perPack : Int) (s : Spend) : Int := divR .down (s.quantity * perPack * 100 + 20010000 * pos s.amount) 200000000
+
+def stCig (perPack : String) : String :=
+  "IPI cigarros, regime especial: RIPI art. 212-B § 1: 66,70 % + R$ " ++ perPack ++ " per maço or box (Decreto 12.127/2024; Decreto 12.922/2026 from 1.8.2026: R$ 3,50); valor tributável 15 % of the retail price as in 2025 (its cited Decreto 7.555/2011 was revoked by Decreto 10.668/2021: source to re-check)"
+def stDrink : String := "TIPI (Decreto 11.158/2022), RFB consolidated table updated to ADE RFB 5/2026: no chapter 22 or 24 change"
+
+/-- CIDE-combustíveis 2026: Decreto 5.060/2004 art. 1 I R$ 100 per m³ of gasoline;
+art. 1º-A (Decreto 13.134/2026) reduces it to zero from 10.10.2026 to 9.11.2026; diesel zero (parágrafo único VII). -/
+def cide26 (perM3 : Int) (s : Spend) : Int := if s.good == .petrol then divR .down (s.quantity * perM3) 1000000 else 0
+
+def cideSt100 : String :=
+  "CIDE-combustíveis: Lei 10.336/2001 art. 5; Decreto 5.060/2004 art. 1 I (R$ 100,00 per m³ of gasoline) and parágrafo único VII (diesel zero); 2026: art. 1º-A (Decreto 13.134/2026) zero only from 10.10.2026 to 9.11.2026 (Planalto compiled text, copy of 18.10.2026; A; later decrees not checked)"
+
+def cideSt0 : String :=
+  "CIDE-combustíveis: Decreto 5.060/2004 art. 1º-A (Decreto 13.134/2026): gasoline reduced to zero from 10.10.2026 to 9.11.2026; diesel zero (art. 1 parágrafo único VII) (Planalto compiled text, copy of 18.10.2026; A)"
+
+def ipiF (perPack : Int) (lbl : String) (cidePerM3 : Int := 100) (cideLbl : String := cideSt100) : Family :=
+  { name := "5121 IPI (cigarros, bebidas, demais tabacos), CIDE-combustíveis", covers := [.excise],
+    run := fun _ g _ => (consumptionV g).filterMap fun (s, x, _, v) =>
+      if s.good == .cigarettes then
+        some (charge .excise "IPI (cigarros, regime especial)" s.amount id (fun _ => ipiCig26 perPack s) (event := s.good.name)
+          (bearer := .consumer) (statute := stCig lbl))
+      else if ipiRate s.good != 0 then
+        some (charge .excise "IPI (bebidas, demais produtos do tabaco: TIPI)" s.amount (fun _ => (drinkReleaseValue s x v).getD s.amount) (fun _ => ipiDrinkValue s x v) (event := s.good.name)
+          (bearer := .consumer) (statute := stDrink ++ "; RIPI art190 II and paragraph1: supplied complete domestic industrial release value includes charged freight/ancillary expenses; current TIPI ADE5/2026 independently read26Nov2026"))
+      else if s.good == .petrol || s.good == .diesel then
+        some (charge .excise "CIDE-combustíveis" s.quantity id (fun _ => cide26 cidePerM3 s) (event := s.good.name)
+          (bearer := .consumer) (statute := cideLbl))
+      else none }
+
+def families : List Family :=
+  [Family.dated "5121 IPI (cigarros, bebidas, demais tabacos), CIDE-combustíveis" [.excise]
+    (versions [("2026-01-01", ipiF 225 "2,25"), ("2026-08-01", ipiF 350 "3,50"), ("2026-10-10", ipiF 350 "3,50" 0 cideSt0),
+      ("2026-11-10", ipiF 350 "3,50")])]
+
+/--: CIDE-combustíveis is computed in 2026: nothing listed -/
+def unsupported (_ : List String) (_ : CanonGlobal) : List String :=
+  []
+
+-- 1 000 sticks (50 maços) at R$ 500: to 31.7.2026 50 × 2,25 + 10,005 % × 500 = 112,5 + 50,025 = 162 (as 2025);
+-- from 1.8.2026 50 × 3,50 + 50,025 = 225
+#guard ipiCig26 225 { good := .cigarettes, amount := 500, quantity := 1000000 } == 162
+#guard ipiCigarros { good := .cigarettes, amount := 500, quantity := 1000000 } == 162
+#guard ipiCig26 350 { good := .cigarettes, amount := 500, quantity := 1000000 } == 225
+#guard ipiCig26 225 { good := .cigarettes, amount := 10000, quantity := 20000000 } == ipiCigarros { good := .cigarettes, amount := 10000, quantity := 20000000 }
+
+-- CIDE: 1 000 l of gasoline: R$ 100 per m³ = 100 (2025: 100); from 10.10 to 9.11.2026 zero; diesel zero
+#guard cide26 100 { good := .petrol, amount := 6000, quantity := 1000000 } == 100
+#guard cide { good := .petrol, amount := 6000, quantity := 1000000 } == 100
+#guard cide26 0 { good := .petrol, amount := 6000, quantity := 1000000 } == 0
+#guard cide26 100 { good := .diesel, amount := 6000, quantity := 1000000 } == 0
+#guard (families.length == 1)
+
+end BrGlobal.Y2026.Excise

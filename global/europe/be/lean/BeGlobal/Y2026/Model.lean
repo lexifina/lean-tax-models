@@ -1,0 +1,84 @@
+import BeGlobal.Model
+import BeGlobal.Y2026.Consumption
+import BeGlobal.Y2026.PitLine
+
+/-!
+# Belgium: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT | unknown: brackets indexed (TEDB, B), quotité exemptée not read | |
+| TVA + accises | unknown: hébergement 6 -> 12 % from 1.3.2026 needs a dated family; gasoil changed | |
+| ISoc, précompte mobilier, ONSS employer | unchanged | TEDB / ONSS 2026/1 |
+| plus-values 10 % (new 2026) | not modelled | |
+| droits d'enregistrement | unknown | |
+| 5111 TVA | changed (dated): logement/camping 12 % from 2026-03-01 (Y2026/Consumption.lean); excises dropped C | AR n° 20, TEDB 2026 |
+| 1100 plus-values 10 % | new, not modelled | loi du 6 avril 2026 |
+-/
+
+namespace BeGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def carriedRaw (j : Lean.Json) : Lean.Json :=
+  match Lean.Json.parse ((j.compress.replace "\"year\":2026" "\"year\":2025").replace "\"date\":\"2026-" "\"date\":\"2025-") with
+  | .ok r => r
+  | .error _ => j
+def carriedInput (g : CanonGlobal) : CanonGlobal :=
+  { g with year := 2025, raw := carriedRaw g.raw, household := { g.household with year := 2025, raw := carriedRaw g.household.raw } }
+def carriedExcise : Family :=
+  { name := "5121 carried forward entries", covers := [.excise],
+    run := fun a g p =>
+      ((BeGlobal.model.families.flatMap fun f => f.run a (carriedInput g) p).filter fun ch => ch.oecd == .excise).map fun ch =>
+        { ch with statute := ch.statute ++ "; carried forward, 2026 unverified" } }
+
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1200 Impôt des sociétés" =>
+    .same "TEDB CIT record 2026 (modified 2026-01-28): 25 % / PME 20 % as in 2025 (secondary, B; CIR 92 art. 215 not re-read)"
+  | "1200 Précompte mobilier (8)" =>
+    .same "TEDB withholding record 2026: précompte mobilier 30 % (secondary, B; CIR 92 art. 269 not re-read)"
+  | "2200/3000 employer contributions" =>
+    .same "ONSS instructions 2026/1: cotisation patronale de base 19,88 % and modération salariale 4,27 % unchanged"
+  | "5111 Taxe sur la valeur ajoutée" => .replace (BeGlobal.Y2026.Consumption.families ++ [carriedExcise])
+  | "4400 Droits d'enregistrement (Région de Bruxelles-Capitale)" =>
+    .same "PwC 10.9.2026 (individual and corporate other taxes): registration duty 12.5 % of the higher of price and fair market value in the Brussels and Walloon Regions (Flanders 12 %, 2 % on a sole home); the 2026 developments listed are Flemish (regularisation scheme) and the federal capital-gains tax, ..."
+  | "4300 Schenkbelasting (Vlaanderen2025)" => .same "VCF arts2.8.1.0.1,2.8.3.0.1,2.8.4.1.1(2), official version valid31Dec2026 fetched26Nov2026: registered ordinary movable gifts, 3% direct line/partners and7% others; supplied statutory value"
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) "Income year 2026 (AI 2027): SPF Finances 'Taux d imposition' (official): art. 130 tranches 16.720 / 29.510 / 51.070, quotité exemptée 11.550 (loi du 15.7.2026 base 4.945); derived from the AI 2027 coefficients (B): art. 134 11.750 / 27.860, art. 133 1.320 / 19.720 / 24.990 / 4.200, quotient 13.800, forfait 6.070 (PV); child supplements frozen at AI 2026 (loi du 15.7.2026); 1.x copy BeGlobal/Y2026/Pit, copy check diff=0, 6 guards; ONSS and fiscal work bonus, Brussels family allowances, City of Brussels rate, dividend exemption kept at 2025 (flagged)",
+    families := familyYear,
+    absent := [{ oecd := .other, why := "TEDB lists the same other direct and other indirect taxes on 2026-07-01 as on 2025-07-01 (none added or removed), so the 2025 heading-6000 reading (and its grade) carries over; not modelled." }],
+    notes := ["Belgium 2026: kernel 2.10.0 dated model; family statuses in BeGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => BeGlobal.Y2026.Consumption.unsupported args g ++ BeGlobal.Corporate.unsupported args g ++ BeGlobal.Capital.unsupported args g ++ BeGlobal.Social.unsupported args g ++ BeGlobal.Property.unsupported args g ++ BeGlobal.Wealth.unsupported args g ++ BeGlobal.Other.unsupported args g ++ ["1100 impôt sur les plus-values sur actifs financiers (10 %, loi du 6 avril 2026, from 2026-01-01): not modelled (incomplete: the gain over the 31.12.2025 reference value, the 10 000 EUR exemption and its carry-forward, losses and substantial-holding rules are not in the research)"] }
+
+def model : GlobalModel := BeGlobal.model.forYear plan
+
+#guard (BeGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end BeGlobal.Y2026
+
+namespace BeGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Belgium with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end BeGlobal

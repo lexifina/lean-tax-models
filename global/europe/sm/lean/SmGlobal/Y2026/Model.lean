@@ -1,0 +1,68 @@
+import SmGlobal.Model
+import TaxKernel.Global2
+import SmGlobal.Y2026.Corporate
+import SmGlobal.Y2026.PitLine
+
+/-!
+# SM: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| IGR persone giuridiche | changed 17 -> 18 % (A) | replace |
+| PIT | changed (Legge 141/2025: C1 c. 3, art. 14, art. 16 c. 9 out, art. 16 c. 8 bis / E3 credit in; A/B) | Y2026/PitLine.lean, Y2026/Pit/ |
+| others | unknown | |
+-/
+
+namespace SmGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1200 Imposta generale sui redditi (persone giuridiche) (9)" => .replace SmGlobal.Y2026.Corporate.families
+  | "1200 Ritenute alla fonte su redditi corrisposti a non residenti (9)" =>
+    .same "san-marino-law holds the Consiglio Grande e Generale testo coordinato of Legge 166/2013 \"aggiornato al 22.12.2025\", which was still the current edition when the repo retrieved the testi coordinati on 28.10.2026 (no 2026 amendment consolidated"
+  | "1200 Ritenuta sui redditi di lavoro autonomo (royalty) (10)" =>
+    .same "san-marino-law holds the Consiglio Grande e Generale testo coordinato of Legge 166/2013 \"aggiornato al 22.12.2025\", which was still the current edition when the repo retrieved the testi coordinati on 28.10.2026 (no 2026 amendment consolidated"
+  | "1100 Plusvalenze patrimoniali (IGR art. 41)" => .replace [SmGlobal.Capital.familyAt 1000 SmGlobal.Capital.statute26]
+  | "4300 Imposta di successione (F2)" => .same "Imposta di successione (Legge 84/1981, testo coordinato updated to 3.6.2025, read in san-marino-law): the tax is levied on each heir's or legatee's net share, by bands (art. 2: \"per ogni quota netta ... e per i singoli scaglioni\"), with lifetime gifts to the heir counted for the rate and the gift tax paid credited. Tariff: direct line and spouse, and brothers and sisters, a fixed EUR 100; uncles/aunts and nephews/nieces 5 % to EUR 125,000 rising to 30 % above EUR 4,100,000; great-uncles and grand-nephews 8 % to 35 %; other relatives and unrelated persons 10 % to 45 % (bands 125,000 / 250,000 / 500,000 / 1,000,000 / 1,250,000 / 1,750,000 / 2,500,000 / 4,100,000). Minimum tax EUR 100 (Legge 171/2022 art. 23). The declaration of the estate also bears a stamp duty of 0.1 % of the net estate, minimum EUR 15 (DD 61/2021 art. 5). 2025 (text in force); 2026 B: no newer coordinated edition at 16.11.2026."
+  | "4400 Imposta di registro e di trascrizione (trasferimenti di immobili)" =>
+    .same "the reduced registration tax on transfers of real estate (Legge 85/1981 Tabella A n. 1 par. 1, reduction of art. 18 Legge 223/2020: 2,5 % for deeds of 2025 under Legge 202/2024 art. 1 c. 3) is extended to deeds of 1.1-31.12.2026 by Legge 158/2025 art. 1 c. 3, which also extends it to transfers o ..."
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) "Legge 166/2013 testo coordinato 22.12.2025 (Legge 141/2025), as read for 2025: art. 148 c. 8 ends the old art. 16 on 31.12.2025: art. 16 c. 9 credit abrogated, art. 16 c. 8 bis credit by Allegato E art. E3 Tabella 1 (A); Allegato C C1 c. 3 deduction abrogated and the art. 14 SMaC spending deduction removed from 2026 (Legge141/2025art54(1)/(2)read:appliesfromtaxperiod2026,olderperiodskeeppriorlaw); E3(2)undocumentedcreditdecreasesproportionally8360to16720,correctedfromfixedbands; documentedSMaCpoint-incomeinterpolationunverified; tariff C1 c. 1, art. 24 c. 4, art. 26 unchanged; art. 16 c. 7 bis credits not modelled",
+    families := familyYear,
+    absent := [],
+    notes := ["SM 2026: kernel 2.10.0 dated model; family statuses in SmGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => SmGlobal.F2Gifts11.notes26 g ++ [] ++ SmGlobal.Capital.unsupported args g }
+
+def model : GlobalModel := SmGlobal.model.forYear plan
+
+#guard (SmGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end SmGlobal.Y2026
+
+namespace SmGlobal
+open TaxKernel TaxKernel.Global
+
+/-- SM with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end SmGlobal

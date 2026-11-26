@@ -1,0 +1,84 @@
+import NlGlobal.Pit
+
+/-!
+# Netherlands 2025: erfbelasting (4300)
+
+Source: Successiewet 1956 (BWBR0002226), wetten.overheid.nl geldend 2025.
+* **art. 24 lid 1** tarief: "Gedeelte van de belaste verkrijging tussen € 0 | € 154.197 | 10% | 30%"; "€ 154.197 en
+  hoger | 20% | 40%" (column I "indien verkregen door partner of afstammelingen in de rechte lijn", II "in overige
+  gevallen"); note 1: "Voor afstammelingen in de tweede of verdere graad bedraagt de belasting ... vermeerderd met 80%
+  daarvan".
+* **art. 32 lid 1 onderdeel 4°** (vrijstellingen erfbelasting): "a. partner: € 804.698"; "c. kinderen ...: € 25.490";
+  "d. kleinkinderen: € 25.490"; "e. ouders: € 60.359"; "f. overige verkrijgers: € 2.690".
+* **Schenkbelasting**: the same art. 24 tariff on gifts; art. 33 exemptions: "5°. door een kind van de ouders, tot een
+  bedrag van € 6.713"; "7°. in alle andere gevallen: € 2.690" (2026: € 6.908 and € 2.769). Gifts to the same person of the same relationship on one line are added up (one exemption a year).
+  Not applied: the raised one-off exemption for a child aged 18-40 (art. 33 5° a, b: it must be claimed), art. 12
+  (gifts within 180 days before death taxed as inheritance).
+-/
+
+namespace NlGlobal.Transfers
+open TaxKernel TaxKernel.Global
+
+def tariefI : Schedule := Schedule.ofList [(0, 1000), (154197, 2000)]
+def tariefKleinkind : Schedule := Schedule.ofList [(0, 1800), (154197, 3600)]
+def tariefII : Schedule := Schedule.ofList [(0, 3000), (154197, 4000)]
+
+/-- art. 24, 32: 0 partner, 1 child, 2 grandchild (+80 %), 3 parent (tarief II), 4 others (tarief II). -/
+def classIdx (r : Relation) : Nat :=
+  match r with
+  | .spouse => 0 | .child => 1 | .grandchild => 2 | .parent => 3 | _ => 4
+
+def erfbelasting : InheritanceTax :=
+  { name := "Erfbelasting", classOf := classIdx,
+    classes := [{ allowance := 804698, sched := tariefI }, { allowance := 25490, sched := tariefI },
+                { allowance := 25490, sched := tariefKleinkind }, { allowance := 60359, sched := tariefII },
+                { allowance := 2690, sched := tariefII }] }
+
+def charges (g : CanonGlobal) : List Charge :=
+  erfbelasting.charges (g.transfers.filter fun t => t.kind == .inheritance && t.relation != .charity)
+    "Successiewet 1956 art. 24 lid 1, art. 32 lid 1 onderdeel 4°"
+
+/-- Gifts to the same person of the same kind and relationship on one line are added up (art. 33: one exemption a
+year from the same donor). -/
+def sameRecipient (a b : Transfer) : Bool := a.person == b.person && a.relation == b.relation && a.kind == b.kind
+def perRecipient (ts : List Transfer) : List Transfer :=
+  ts.foldl (fun acc t =>
+    if acc.any (sameRecipient · t) then
+      acc.map fun u => if sameRecipient u t then { u with value := u.statutoryValue + t.statutoryValue, assessed := -1 } else u
+    else acc ++ [t]) []
+
+/-- art. 24 tariff, art. 33 exemptions (5° a child from its parents, 7° everyone else). -/
+def schenkbelasting : InheritanceTax :=
+  { name := "Schenkbelasting", classOf := classIdx,
+    classes := [{ allowance := 2690, sched := tariefI }, { allowance := 6713, sched := tariefI },
+                { allowance := 2690, sched := tariefKleinkind }, { allowance := 2690, sched := tariefII },
+                { allowance := 2690, sched := tariefII }] }
+
+def giftCharges (it : InheritanceTax) (g : CanonGlobal) (st : String) : List Charge :=
+  it.charges (perRecipient (g.transfers.filter fun t => t.kind == .gift && t.relation != .charity)) st
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  [{ name := "4300 erfbelasting", covers := [.estate],
+     run := fun args g prev =>
+       charges g ++ giftCharges schenkbelasting g "Successiewet 1956 art. 24 lid 1, art. 33 onderdelen 5° en 7° (schenkbelasting)" }]
+
+def absent : List Absent :=
+  []
+
+def notes : List String := ["NL 4300: Successiewet 1956, geldend 2025"]
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if g.transfers.any (·.kind == .gift) then ["schenkbelasting: the raised one-off exemption for a child aged 18-40 (art. 33 5° a, b) and art. 12 (gifts within 180 days before death) not applied"] else [])
+  ++ (if g.transfers.any (·.relation == .charity) then ["ANBI exemption (art. 32 lid 1 3°) not read: charities not charged"] else [])
+  ++ (if g.transfers.any (fun t => t.homeValue ≠ 0 || t.businessValue ≠ 0) then ["bedrijfsopvolgingsregeling (art. 35b) not modelled"] else [])
+
+#guard erfbelasting.tax { kind := .inheritance, value := 200000, relation := .child } == 19482
+#guard schenkbelasting.tax { kind := .gift, value := 106713, relation := .child } == 10000
+#guard schenkbelasting.tax { kind := .gift, value := 12690, relation := .unrelated } == 3000
+#guard erfbelasting.tax { kind := .inheritance, value := 800000, relation := .spouse } == 0
+#guard erfbelasting.tax { kind := .inheritance, value := 100000, relation := .grandchild } == 13411
+#guard erfbelasting.tax { kind := .inheritance, value := 100000, relation := .unrelated } == 29193
+
+end NlGlobal.Transfers

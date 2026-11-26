@@ -1,0 +1,82 @@
+import TzGlobal.Model
+import TzGlobal.Y2026.Consumption
+import TzGlobal.Y2026.Corporate
+
+/-!
+# Tanzania: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | unchanged (NSSF B) | `.same` |
+| 5121 excise | changed from 1.7.2026 (FA 2026 s. 10) | `Y2026.Consumption` |
+| 1200 CIT + non-resident WHT | minimum 1 % whole year; WHT unchanged for modelled kinds (B) | `Y2026.Corporate` |
+| VAT, stamp duties, MV, NSSF, SDL, dividend/interest WHT | unchanged | `.same` |
+| WCF, customs | unknown | |
+-/
+
+namespace TzGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "5111 Value Added Tax" =>
+    .same "VAT Act Cap. 148 s. 5 (1) 18 %: Finance Act 2026 (No. 2 of 2026, in force 1.7.2026; TRA PDF via copy of 22.7.2026, read) Part XXVI (ss. 91-97) leaves s. 5 (1); s. 91 rewrites only the s. 5 (5) withholding-agent share (not modelled) (B)"
+  | "4400 Stamp duty on conveyances on sale (immovable property)" =>
+    .same "Stamp Duty Act Cap. 189 Schedule item 22 (a)-(b): Finance Act 2026 (No. 2 of 2026, in force 1.7.2026; TRA PDF via copy of 22.7.2026, read) s. 69 amends items 11, 13, 20, 22 (c), 44, 59 only (A)"
+  | "4400 Stamp duty on transfers of shares (unlisted)" =>
+    .same "Stamp Duty Act Cap. 189 Schedule item 61: untouched by Finance Act 2026 (No. 2 of 2026, in force 1.7.2026; TRA PDF via copy of 22.7.2026, read) s. 69 (A)"
+  | "5200 Motor vehicle charges on first registration (licence fee by engine capacity, registration tax; HIV Response Levy from 1 July 2025 incomplete)" =>
+    .same "Motor Vehicle (Tax on Registration and Transfer) Act First Schedule para 3 (a): Finance Act 2026 (No. 2 of 2026, in force 1.7.2026; TRA PDF via copy of 22.7.2026, read) s. 57 changes only the TZS 95 000 of para 4 (A)"
+  | "2200 NSSF statutory contribution, employer's part (10 %)" =>
+    .same "NSSF Act Cap. 50 First Schedule 10 %: Finance Act 2026 (No. 2 of 2026, in force 1.7.2026; TRA PDF via copy of 22.7.2026, read) has no NSSF Act part; other 2026 acts not checked"
+  | "3000 Skills and Development Levy (3,5 % of gross monthly emoluments)" =>
+    .same "VET Act Cap. 82 s. 14 3,5 %: Finance Act 2026 (No. 2 of 2026, in force 1.7.2026; TRA PDF via copy of 22.7.2026, read) s. 98 amends only the s. 19 (1) (a) exemption wording (A)"
+  | "1100 Final withholding tax on dividends to resident individuals (10 %)" =>
+    .same "ITA Cap. 332 First Schedule para 4 (b) (i) 10 %: untouched by Finance Act 2026 (No. 2 of 2026, in force 1.7.2026; TRA PDF via copy of 22.7.2026, read) s. 27 (A)"
+  | "1100 Final withholding tax on interest to resident individuals (10 %)" =>
+    .same "ITA Cap. 332 First Schedule para 4 (b) (ii) 10 %: untouched by Finance Act 2026 (No. 2 of 2026, in force 1.7.2026; TRA PDF via copy of 22.7.2026, read) s. 27 (A)"
+  | "5121 excise duty (Cap. 147 Fourth Schedule, FA 2025)" => .replace TzGlobal.Y2026.exciseFamilies26
+  | "1200 corporate income tax" => .replace TzGlobal.Y2026.corporateFamilies26
+  | "2200 Workers Compensation Fund contribution, private-sector employer (0,5 %)" =>
+    .same "WCF contribution 0.5 % for private-sector employers as for 2025 (WCF site, copy of 21.7.2026)"
+  | "5123 customs import duties" =>
+    .same "EAC CET: the URA FY 2026/27 booklet's EAC FY 2026/27 decisions touch no modelled line"
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .same "ITA Cap. 332 First Schedule para 1 (1) (resident individual rates): untouched by Finance Act 2026 (No. 2 of 2026, in force 1.7.2026; TRA PDF via copy of 22.7.2026, read) Part IX (A); NSSF 10 % employee share unchanged (no NSSF Act part in FA 2026); year of income = calendar year 2026",
+    families := familyYear,
+    absent := [],
+    notes := ["Tanzania 2026: kernel 2.10.0 dated model; family statuses in TzGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => TzGlobal.consumptionNotes g ++ TzGlobal.otherNotes g ++ TzGlobal.Y2026.corporateNotes26 g }
+
+def model : GlobalModel := TzGlobal.model.forYear plan
+
+#guard (TzGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end TzGlobal.Y2026
+
+namespace TzGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Tanzania with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end TzGlobal

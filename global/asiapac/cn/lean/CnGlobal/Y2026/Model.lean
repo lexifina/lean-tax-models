@@ -1,0 +1,84 @@
+import CnGlobal.Model
+import CnGlobal.Y2026.Social
+import CnGlobal.Y2026.Customs
+
+/-!
+# China: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | unchanged |
+| CIT/WHT, capital income, gains, 房产税, VAT + 城建税 + 消费税 | unchanged (A; 消费税 B) |
+| 印花税, 契税 | unchanged |
+| 2200 employer SI | changed: Beijing base cap 35,811 / 36,348 split at 2026-07-01 (京人社发〔2026〕7号), Y2026/Social.lean |
+| 5123 customs | unknown |
+| 3000, 4200, 4300 | not levied |
+| 5123 customs | changed: whisky provisional 5 % from 2.2.2026, other lines equal (A) |
+-/
+
+namespace CnGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1200 corporate income tax and withholding" =>
+    .same "企业所得税法 arts. 3-4 (25 %), 27 (5), 28 and 实施条例 (2024-12-06 version) arts. 7, 91 unchanged; 公告2023年第12号 runs to 2027-12-31 by its own terms; flk.npc.gov.cn current versions searched 2026-11-22"
+  | "1100 capital income (final/schedular)" =>
+    .same "个人所得税法 (2018) art. 3 (5) 20 % still in force; flk.npc.gov.cn current versions searched 2026-11-22"
+  | "1100 capital gains" =>
+    .same "个人所得税法 (2018) art. 3 (5) 20 % still in force; flk.npc.gov.cn current versions searched 2026-11-22"
+  | "4100 Shanghai personal housing property tax pilot" =>
+    .same "Shanghai 2011 measure (沪府发〔2011〕3号, numbered clauses II and IV-VI), continued by 2024 notice (沪府〔2024〕72号); applies in 2025 and 2026; annual-price classification and taxpayer eligibility remain explicit inputs."
+  | "4100 Chongqing personal housing property tax pilot" =>
+    .same "Chongqing consolidated pilot measures (渝府令〔2024〕367号), arts. 1-8; current 0.5% / 70% / 180 m2 rules apply in 2025 and 2026; category and relief facts remain explicit inputs."
+  | "4400 securities transaction tax" =>
+    .same "印花税法 2021 unchanged; the 50 % cut of 公告2023年第39号 (no end date) not re-read for 2026; flk.npc.gov.cn current versions searched 2026-11-22"
+  | "4100 recurrent taxes on immovable property" =>
+    .same "Beijing branch unchanged. Shanghai 2011 measure (沪府发〔2011〕3号, numbered clauses II and IV-VI), continued by 2024 notice (沪府〔2024〕72号); Chongqing consolidated pilot measures (渝府令〔2024〕367号), arts. 1-8. City formulas/rates/area rules apply unchanged in 2026; Shanghai annual-price and eligibility classifications and Chongqing category/district/relief facts remain explicit inputs."
+  | "4400 transfer duties on property" =>
+    .same "契税法 2020 art. 3 unchanged; housing reliefs of 公告2024年第16号 (no end date) not re-read for 2026; flk.npc.gov.cn current versions searched 2026-11-22"
+  | "5111 增值税, 5120 城市维护建设税; 5121 消费税 (成品油)" =>
+    .same "增值税法 第十条 (13 % / 9 % / 6 %), 第十一条 (3 %), in force 2026-01-01, re-enact the rates of the repealed Interim Regulations (A); 城市维护建设税法 2020 arts. 2, 4 unchanged; 消费税暂行条例 2008 unchanged, per-litre amounts of 财税〔2015〕11号 not re-read; flk.npc.gov.cn current versions searched 2026-11-22"
+  | "2200 employer social contributions" => .replace Social.families
+  | "5123 customs import duty (WTO IDB 2025)" => .replace CnGlobal.Y2026.Customs.families
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .same "no 2026 change: tax tables 1 and 2, 60,000 basic deduction, 20 % rates, rent and donation rules as in the 1.x (IIT law last amended 2018, flk not re-read in 2026; press on the 2026 special additional deductions reports no change, secondary flagged); child education and infant care 2,000 a month per child (the 1.x W5 review of the gov.cn texts, 2026-11-20); social contributions stay optional inputs",
+    families := familyYear,
+    absent := [{ oecd := .estate, why := "No inheritance or gift tax: flk lists no 遗产税 / 赠与税 law (2026-11-22, B)" },
+               { oecd := .wealth, why := "No net wealth tax: flk lists no 房地产税 / 财产税 law; the 2021 NPCSC pilot authorisation never implemented (2026-11-22, B)" },
+               { oecd := .payroll, why := "No payroll tax: flk lists no payroll-tax law or regulation (2026-11-22, B)" }],
+    notes := ["China 2026: kernel 2.10.0 dated model; family statuses in CnGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => [] }
+
+def model : GlobalModel := CnGlobal.model.forYear plan
+
+#guard (CnGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end CnGlobal.Y2026
+
+namespace CnGlobal
+open TaxKernel TaxKernel.Global
+
+/-- China with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end CnGlobal

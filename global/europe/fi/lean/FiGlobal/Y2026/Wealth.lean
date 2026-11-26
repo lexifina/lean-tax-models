@@ -1,0 +1,58 @@
+import FiGlobal.Wealth
+
+/-!
+# FI 2026: perintö- ja lahjavero, veroluokat I ja II
+
+Laki 1349/2025 (in force 1.1.2026; finland-law, read): inheritance class I (14 §) from 30 000 EUR (2025:
+20 000): 30 000-40 000 100 + 7 %; 40 000-60 000 800 + 10 %; 60 000-200 000 2 800 + 13 %; 200 000-1 000 000 21 000 + 16 %;
+above 149 000 + 19 %. Gift tax threshold 7 500 EUR (19 §; 2025: 5 000), class I (19 a §): 7 500-25 000 100 + 8 %;
+25 000-55 000 1 500 + 10 %; 55 000-200 000 4 500 + 12 %; 200 000-1 000 000 21 900 + 15 %; above 141 900 + 17 %.
+The EUR 100 at the threshold is a 1-euro band at 1 000 000 bp, as in the 2025 model. Class II added from PerVL 14 § and 19 a §, Laki 1349/2025 (Finlex text read 2026-11-26).
+-/
+
+/- Perintö- ja lahjaverolaki 31 § (4): taxable inheritance share is
+rounded down to whole hundreds of euros after deductions; this schedule applies to inheritances. Official2025 text:
+https://www.finlex.fi/fi/lainsaadanto/1940/378 (held2025-08-04 capture, read2026-11-26). -/
+
+namespace FiGlobal.Y2026.Wealth
+open TaxKernel TaxKernel.Global FiGlobal.Wealth
+
+def p6perint26 : InheritanceTax :=
+  { p6perint with classes := [{ allowance := 0, baseRound := Rule.downTo 100, sched := Schedule.ofList [(0, 0), (29999, 1000000), (30000, 700), (40000, 1000), (60000, 1300), (200000, 1600), (1000000, 1900)] }, { allowance := 0, baseRound := Rule.downTo 100, sched := Schedule.ofList [(0, 0), (29999, 1000000), (30000, 1900), (40000, 2500), (60000, 2900), (200000, 3100), (1000000, 3300)] }] }
+def p6lahja26 : InheritanceTax :=
+  { p6lahja with classes := [{ allowance := 0, sched := Schedule.ofList [(0, 0), (7499, 1000000), (7500, 800), (25000, 1000), (55000, 1200), (200000, 1500), (1000000, 1700)] }, { allowance := 0, sched := Schedule.ofList [(0, 0), (7499, 1000000), (7500, 1900), (25000, 2500), (55000, 2900), (200000, 3100), (1000000, 3300)] }] }
+
+set_option linter.unusedVariables false in
+def perintFamily : Family :=
+  { name := "4300 Perintövero (veroluokat I ja II)", covers := [.estate],
+    run := fun args g prev => p6perint26.charges g.transfers "Perintö- ja lahjaverolaki 14 § (veroluokat I ja II), laki 1349/2025 (from 1.1.2026)" }
+set_option linter.unusedVariables false in
+def lahjaFamily : Family :=
+  { name := "4300 Lahjavero (veroluokat I ja II)", covers := [.estate],
+    run := fun args g prev => p6lahja26.charges g.transfers "Perintö- ja lahjaverolaki 19 §, 19 a § (veroluokat I ja II), laki 1349/2025 (from 1.1.2026)" }
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  FiGlobal.Wealth.unsupported args g
+
+-- inheritance 100 000: 2 800 + 13 % x 40 000 = 8 000 (2025: 8 700); 25 000: 0 (2025: 450); threshold 30 000: 100
+#guard p6perint26.tax { kind := .inheritance, value := 100000, relation := .child } == 8000
+#guard p6perint.tax { kind := .inheritance, value := 100000, relation := .child } == 8700
+#guard p6perint26.tax { kind := .inheritance, value := 1000000, relation := .child } == 149000
+#guard p6perint26.tax { kind := .inheritance, value := 25000, relation := .child } == 0
+#guard p6perint.tax { kind := .inheritance, value := 25000, relation := .child } == 450
+#guard p6perint26.tax { kind := .inheritance, value := 30000, relation := .child } == 100
+#guard p6perint26.tax { kind := .inheritance, value := 29999, relation := .child } == 0
+-- gift 100 000: 4 500 + 12 % x 45 000 = 9 900 (2025: 10 100); 6 000: 0 (2025: 180); 7 500: 100
+#guard p6lahja26.tax { kind := .gift, value := 100000, relation := .child } == 9900
+#guard p6lahja.tax { kind := .gift, value := 100000, relation := .child } == 10100
+#guard p6lahja26.tax { kind := .gift, value := 1000000, relation := .child } == 141900
+#guard p6lahja26.tax { kind := .gift, value := 6000, relation := .child } == 0
+#guard p6lahja.tax { kind := .gift, value := 6000, relation := .child } == 180
+#guard p6lahja26.tax { kind := .gift, value := 7500, relation := .child } == 100
+
+-- PerVL 14 § class II: 7 000 + 29% of 40 000; 19 a § class II: 10 925 + 29% of 45 000.
+#guard p6perint26.tax { kind := .inheritance, value := 100000, relation := .sibling } == 18600
+#guard p6lahja26.tax { kind := .gift, value := 100000, relation := .sibling } == 23975
+#guard p6perint26.tax { kind := .inheritance, value := 100000, relation := .spouse } == 0
+end FiGlobal.Y2026.Wealth

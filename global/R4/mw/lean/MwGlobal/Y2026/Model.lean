@@ -1,0 +1,70 @@
+import TaxKernel.Global2
+import MwGlobal.Model
+import MwGlobal.Y2026.Vat
+import MwGlobal.Y2026.Corp
+
+/-!
+# MW: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| 5121 Excise duty | same: None touches the modelled lines: beer 2203.00.90 40 %, wine 2204.21.10 95 %, spirits 110 %, sweetened waters 2202.10 10  |
+| 4400 Stamp duty on conveyances or transfers on sale of any property (K3 per K100 of the consideration, charged on the purchaser) | same: 2026-27 Budget Policy Statement (27.2.2026), paras 118-142, the complete list of tax measures for the budget (t |
+-/
+
+namespace MwGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+set_option linter.unusedVariables false in
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
+  (((MwGlobal.model.families.filter fun f => ["5121 Excise duty", "4400 Stamp duty on conveyances or transfers on sale of any property (K3 per K100 of the consideration, charged on the purchaser)"].contains f.name).flatMap fun f => f.run args g []).filter
+    fun ch => ["Income tax on companies", "Value added tax", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
+    fun t => s!"{t}: 2026 not modelled (incomplete)"
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "5121 Excise duty" => .replace [MwGlobal.Y2026.Corp.excise26]
+  | "1200 Income tax on companies" => .replace [MwGlobal.Y2026.Corp.corporate26]
+  | "4400 Stamp duty on conveyances or transfers on sale of any property (K3 per K100 of the consideration, charged on the purchaser)" => .replace ((MwGlobal.model.families.filter (·.name == "4400 Stamp duty on conveyances or transfers on sale of any property (K3 per K100 of the consideration, charged on the purchaser)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Income tax on companies", "Value added tax", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: 2026-27 Budget Policy Statement (27.2.2026), paras 118-142, the complete list of tax measures for the budget (the speech's complete list of measures is the evidence; the enacting Acts Nos 3-6 of 2026 were published 14.4.2026." } })
+  | "5111 Value added tax" =>
+    .replace [MwGlobal.Y2026.vat26]
+  | _ => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .same "Taxation Act Eleventh Schedule as amended by Act No. 36 of 2025 s. 6 (c) (https://malawilii.org/akn/mw/act/2025/36/eng@2025-12-30, read): PAYE 0 % to K170,000 a month, 30 % to K1,570,000, 35 % to K10,000,000, 40 % above; non-employment 0 % to K2,040,000, 30 % above: the 2025 model's scales; the 2026-27 Budget Policy Statement (27.2.2026) paras 37, 118-142 changes none of them (pit). Not applied (carried forward, 2026 unverified (Y26, 2026-11-26)): from 1.4.2026 residential rent bears a 15 % final withholding tax and listed-share disposals 2 % of gross proceeds (Act No. 3 of 2026, text not read); the employee pension contribution is the 2025 rule",
+    families := familyYear,
+    absent := [{ oecd := .sscEmployer, why := "MalawiLII lists no Pension (Amendment) Act in 2025-26 (Acts of 2025 and Nos 1-6 of 2026), and neither Budget Policy Statement has a social-security measure." }],
+    notes := ["MW 2026: kernel 2.10.0 dated model; family statuses in MwGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => [] ++ droppedNotes args g ++ (MwGlobal.Y2026.vatNotes26 g) ++ MwGlobal.Y2026.Corp.notes26 g }
+
+def model : GlobalModel := MwGlobal.model.forYear plan
+
+#guard (MwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end MwGlobal.Y2026
+
+namespace MwGlobal
+open TaxKernel TaxKernel.Global
+
+/-- MW with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end MwGlobal

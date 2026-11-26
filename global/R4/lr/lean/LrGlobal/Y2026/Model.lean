@@ -1,0 +1,68 @@
+import LrGlobal.Model
+import LrGlobal.Y2026.Consumption
+
+/-!
+# Liberia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | unknown |
+| 5111 GST | changed: 13 % from 2026-05-01 (dated) | `Y2026.Consumption` |
+| 5121 excise | changed: Schedule 1 of the Dec 2025 Act from 2026-05-01 (dated) | `Y2026.Consumption` |
+| CIT + WHT, NASSCORP, customs | unknown |
+| PIT (1.x) | unchanged |
+| 1200 income tax incl. non-resident WHT | unchanged |
+-/
+
+namespace LrGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1200 Income tax (legal persons)" =>
+    .same "Revenue Code corporate rate and s. 806 (b) non-resident WHT 15 %: the Tax Amendment Act of December 2025 amends only ss. 63, 74, 76, 79, 90-92, 803, 805 ... and restates s. 806 (b) at 15 %"
+  | "5111 Goods and services tax (goods tax and services tax)" => .replace LrGlobal.Y2026.vatFamilies26
+  | "5121 Excise tax (US$ duties)" => .replace LrGlobal.Y2026.exciseFamilies26
+  | "5123 customs import duties" =>
+    .same "WTO IDB applied tariff notified for 2026 (HS 2022, member C430) read --year 2026 (cache customs/cache/idb/C430_2026, 73 requests) for the 22 HS6 of customs/packs/lr.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C430): 50 ..."
+  | "2200 NASSCORP employer contributions (pension 4 % + employment injury 2 %)" =>
+    .same "PwC Liberia (Last reviewed 24.9.2026) individual other taxes: contribution 10 % of gross income; employer 6 % (2 % injury scheme, 4 % pension), employee 4 % pension (as modelled)."
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .same "Revenue Code s. 200 (a) (3) (A) table and s. 205 (a) standard deduction: not among the sections the Tax Amendment Act of December 2025 (approved 24.3.2026) amends, no other 2025-26 amending act on the LRA page",
+    families := familyYear,
+    absent := [{ oecd := .transactions, why := "PwC Liberia (Last reviewed 24.9.2026) corporate other taxes: Transfer taxes = only a filing of the acquired property schedule for real property tax assessment" }, { oecd := .wealth, why := "PwC Liberia (Last reviewed 24.9.2026) individual other taxes: There is no net wealth taxes in Liberia." }],
+    notes := ["Liberia 2026: kernel 2.10.0 dated model; family statuses in LrGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => LrGlobal.exciseUsdNotes g }
+
+def model : GlobalModel := LrGlobal.model.forYear plan
+
+#guard (LrGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end LrGlobal.Y2026
+
+namespace LrGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Liberia with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end LrGlobal

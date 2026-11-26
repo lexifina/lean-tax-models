@@ -1,0 +1,53 @@
+import DkGlobal.Model
+
+/-! # Denmark 2026: the PIT line
+
+The 1.x model (vendored DKTax, not edited) already holds indkomstaaret 2026 (`DKTax.p2026`, `paramsFor 2026`): lov nr. 482
+af 22/05/2024 Section 1 (mellemskat 7,5 % above 641 200 kr., topskat 7,5 % above 777 900 kr., toptopskat 5 % above
+2 592 700 kr., skatteloft 44,57 %, personfradrag 54 100 kr.) and the other 2026 amounts printed by Skatteministeriet
+(theorem `skm2026_table_eq_formula`). These equal research/dk.json `pit` (SKM personskatteloven table 2026). So the 2026
+PIT is the 1.x line with the tax year forced to 2026; nothing is copied. -/
+
+namespace DkGlobal.Y2026
+open TaxKernel TaxKernel.Global Lean
+
+def origLine (args : List String) (j : Json) : Json :=
+  match parseCanon j with
+  | .error e => Json.mkObj [("error", Json.str e)]
+  | .ok c => ((DkGlobal.countryFor args).computeWith args c).toJson
+
+/-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
+passed on unchanged (`setObjVal!` panicked on it; the panic's value was
+that same `null`, so no output changes). -/
+def at2026 (j : Json) : Json :=
+  match j with
+  | .obj _ => j.setObjVal! "year" (toJson (2026 : Int))
+  | _ => j
+#guard at2026 Json.null == Json.null
+#guard (at2026 (Json.mkObj [("id", "a")])).getObjValD "year" == toJson (2026 : Int)
+
+/-- The 2026 model's PIT: tax year 2026 whatever the line says. -/
+def pitLine26 (args : List String) (j : Json) : Json := origLine args (at2026 j)
+
+def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
+
+def det (j : Json) (k : String) : String := ((j.getObjValD "detail").getObjValD k).compress
+
+/-! Guards (PATTERN.md section 7): an employee aged 40 in Koebenhavn by annual wages, 2026 against 2025. -/
+-- totals (income tax + municipal/church + AM-bidrag), 2026 and 2025
+#guard [300000, 700000, 900000, 3000000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [92253, 248847, 347459, 1497498]
+#guard [300000, 700000, 900000, 3000000].map (fun w => jsonIncomeTax (origLine [] (hh w))) == [93686, 256704, 365643, 1509496]
+-- 900 000: personal income 900 000 - 1 188 ATP - 71 904 AM = 826 908; mellemskat (826 908 - 641 200) x 7,5 % + topskat
+-- (826 908 - 777 900) x 7,5 % = 13 928,10 + 3 675,60 -> 17 604
+#guard det (pitLine26 [] (hh 900000)) "topskat" == "17604"
+-- year boundary: personal income 624 508 is above the 2025 topskat threshold 611 800 (15 %: 1 906) and below the
+-- 2026 mellemskat threshold 641 200
+#guard det (pitLine26 [] (hh 680000)) "topskat" == "0" && det (origLine [] (hh 680000)) "topskat" == "1906"
+-- toptopskat 5 % above 2 592 700: personal income 2 758 908 -> 158 828,10 + 148 575,60 + 8 310,40 -> 315 714
+#guard det (pitLine26 [] (hh 3000000)) "topskat" == "315714" && det (origLine [] (hh 3000000)) "topskat" == "322066"
+-- personfradrag 51 600 -> 54 100 at the bundskat 12,01 %: 6 197 -> 6 497
+#guard det (pitLine26 [] (hh 300000)) "basicCredit" == "6497" && det (origLine [] (hh 300000)) "basicCredit" == "6197"
+-- AM-bidrag 8 % unchanged: equal in both years
+#guard det (pitLine26 [] (hh 300000)) "amBidrag" == det (origLine [] (hh 300000)) "amBidrag"
+
+end DkGlobal.Y2026

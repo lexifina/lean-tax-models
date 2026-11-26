@@ -1,0 +1,100 @@
+import TaxKernel.World
+
+/-!
+# Honduras 2025: Impuesto Sobre la Renta of a resident individual (Decreto-Ley 25 de 1963)
+
+Sources (read 2026-11-20, sar.gob.hn "Impuesto Sobre Renta (ISR)" document list):
+* Acuerdo SAR-07-2025 (La Gaceta No. 36,735, 9 January 2025), PRIMERO: "Ajustar la escala de tasas progresivas para
+  el pago del Impuesto Sobre la Renta para las personas naturales, a partir del ejercicio fiscal 2025, en un 3.88 %":
+  TABLA PROGRESIVA 2025 "Exentos L 0.01 - L 217,493.16; 15% L 217,493.17 - L 331,638.50; 20% L 331,638.51 -
+  L 771,252.38; 25% L 771,252.39 en adelante" (page image read at 110 dpi).
+* SAR "Texto consolidado Decreto-Ley numero 25 Ley del Impuesto sobre la Renta hasta el Acuerdo SAR-07-2025"
+  (PDF of 2025-02-05): art. 22 b) (the same table; "sera ajustada automaticamente de forma anual ... (IPC)"),
+  art. 13 a) (deduction "hasta de CUARENTA MIL LEMPIRAS (L.40,000.00) por gastos educativos y por honorarios ...
+  sin necesidad de presentar comprobante alguno"; "mayores de sesenta y cinco (65) anos ... OCHENTA MIL LEMPIRAS").
+
+Unit: the individual. The tax is computed in centavos (the table is printed to the centavo) and rounded half-up to the
+lempira.
+-/
+
+namespace HnTax
+open TaxKernel
+
+/-- Acuerdo SAR-07-2025 / LISR art. 22 b): marginal bands in centavos ("Desde" of each taxed band less one centavo). -/
+def tabla2025 : Schedule := Schedule.ofList [(0, 0), (21749316, 1500), (33163850, 2000), (77125238, 2500)]
+/-- LISR art. 13 a): L 40,000 without receipts; L 80,000 for persons over 65. -/
+def art13Deduction : Int := 40000
+def art13DeductionOver65 : Int := 80000
+
+structure Person where
+  base : Int
+  tax : Int
+  deriving Repr
+
+def person (wage se rent : Int) (age : Nat) : Person :=
+  let gross := pos wage + pos se + pos rent
+  let ded := if age > 65 then art13DeductionOver65 else art13Deduction
+  let base := pos (gross - ded)
+  { base, tax := divR .halfUp (tabla2025.ticks (base * 100)) (BP * 100) }
+
+
+/-! Employee contributions: explicit covered-worker inputs, income year 2025 only.
+Official La Gaceta 36,545, 28 May 2024, Decreto 48-2024 art. 1:
+"dos puntos cinco por ciento (2.5%) para el trabajador" (IVM);
+art. 2 table for 2025: EM and IVM "L. 11,903.13" monthly.
+https://www.tsc.gob.hn/web/leyes/Decreto-48-2024.pdf
+SHA256 5987d5fcf811c6289af360fba733c37cc1bbc7e20b631a0e90e3bc331fd6444a.
+Official Reglamento de Aplicacion art. 28: "El trabajador asegurado aportará una cotización personal equivalente al 2.5 % de su salario" (EM).
+https://www.tsc.gob.hn/web/leyes/Reglamento_de_Apliaci%C3%B3n_de_Ley_IHSS.pdf
+SHA256 ee3073396c5341b0338d98bb45584756879a0a7afaa47d24d9af37bd6c09cf6b.
+Decreto 47-2024 art. 16 (RAP art. 43): "uno punto cinco por ciento (1.5%) del salario
+mensual ordinario"; "La retención se hará sobre el monto que exceda el techo" (IVM).
+https://www.tsc.gob.hn/web/leyes/Decreto-47-2024.pdf
+SHA256 ca771eac5452548420b1d2fbca6427119cc6da0ec34e0a71415da272c3a25ffc.
+Conditions: geographic/occupational IHSS coverage and Reglamento arts. 4-8 exclusions
+are declared by hnIHSSMember1/2; RAP membership and public-scheme exclusions are
+declared separately by hnRAPMember1/2. Default false does not impute membership.
+Wages mean ordinary salary paid evenly over twelve months; extra-month salary is not
+represented. Pension income and self-employment are outside this employee base.
+2026: art. 2 requires a separately published board ceiling; that announcement is unread,
+so no 2025 ceiling or contribution amount is carried into the 2026 key here.
+Employee income-tax deductibility remains unread; this addition does not alter PIT.
+National Honduras; no sub-national contribution rate.
+-/
+def employeeContribution2025 (ihss rap : Bool) (annualWage : Int) : Int :=
+  let monthCents := pos annualWage * 100 / 12
+  let ceilingCents := 1190313
+  let ihssCents := if ihss then divR .halfUp ((250 + 250) * min monthCents ceilingCents * 12) BP else 0
+  let rapCents := if rap then divR .halfUp (150 * pos (monthCents - ceilingCents) * 12) BP else 0
+  divR .halfUp (ihssCents + rapCents) 100
+
+def out (c : Canon) : Out :=
+  let n := c.adults.length
+  let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
+  let ps := (c.adults.zip (sh c.rentalIncome)).map fun (a, r) => person a.wages a.selfEmployment r a.age
+  let contributions := if c.year = 2025 then sumInts ((c.adults.zip (List.range n)).map fun (a, i) =>
+    employeeContribution2025
+      ((c.bool? (if i = 0 then "hnIHSSMember1" else "hnIHSSMember2")).getD false)
+      ((c.bool? (if i = 0 then "hnRAPMember1" else "hnRAPMember2")).getD false) a.wages) else 0
+  let unsup :=
+    ["employee contributions: 2025 covered-worker amounts require hnIHSSMember1/2 and hnRAPMember1/2; 2026 board ceilings and current rates unread; employee PIT deductibility unread",
+     "the 13th and 14th month salaries are taxed with the rest of the wage (their exemptions, Codigo del Trabajo / LISR art. 10, not modelled)"] ++
+    (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then ["interest, dividends and capital gains: final withholding regimes (10 %) not read; ignored"] else []) ++
+    (if c.rentalIncome != 0 then ["rent: taxed in the global base; the cedular tax on residential rent (Codigo 106) not modelled"] else []) ++
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: gross taxed; art. 13 b) expenses not modelled"] else []) ++
+    (if c.adults.any (·.pension != 0) then ["pensions: not modelled"] else [])
+  Out.make c "HN" "HNL" (sumInts (ps.map (·.tax)))
+    (employeeSocial := contributions)
+    (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base))), Out.d "ihssRapEmployee" contributions])
+    (unsupported := unsup)
+
+def country : Country :=
+  { code := "HN", name := "Honduras (Impuesto Sobre la Renta, personas naturales)", currency := "HNL", year := "2025",
+    compute := out }
+
+/- The exempt band ends at L 217,493.16: a wage of L 257,493 (base 217,493) pays nothing. -/
+#guard (person 257493 0 0 40).tax == 0
+/- At base L 331,638.50 the 15 % band is full: 15 % of 114,145.34 = 17,121.80 -> L 17,122. -/
+#guard divR .halfUp (tabla2025.ticks 33163850) (BP * 100) == 17122
+
+end HnTax

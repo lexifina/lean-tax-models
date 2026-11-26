@@ -1,0 +1,92 @@
+{
+ "about": "tax of the state left on a company's change of tax residence (entity key `migration: {to, latentGain, asset}`): where a rule is tabled the latent gain is taxed as a disposal at market value in the year of the move (added to company.profit). EU members fall back to 'EU' (Directive (EU) 2016/1164 art. 5). Not modelled: payment in instalments, assets that stay in a permanent establishment, a participation exemption on shares held (asset = shares is taxed like any asset), relief in the arrival state (step-up). Not tabled because the law has no charge keyed to a change of residence: US (residence by incorporation; IRC ss. 367, 7874 work on transfers and inversions), JP, KR, IN, ID, MY, SG, TR, TW, BR, CN.",
+ "rules": {
+  "EU": [
+   {
+    "statute": "Directive (EU) 2016/1164 art. 5 (1) (c) (a taxpayer transferring its tax residence to another state is taxed on the market value of its assets less their value for tax purposes, except assets that stay connected with a permanent establishment in the state left); art. 5 (2) (payment in instalments over five years within the EU/EEA: timing, not modelled). National provisions: DE KStG § 12, FR CGI art. 221-2, IT TUIR art. 166, ES Ley 27/2014 art. 19.1, NL Wet Vpb art. 15c, IE TCA 1997 s. 627, SE IL 22 kap. 5 §, PL ustawa o CIT art. 24f, PT CIRC art. 83.º, RO Codul fiscal art. 40^3, LV Uzņēmumu ienākuma nodokļa likums",
+    "read": "verdict 'partly' of the statute verifier (Council Directive (EU) 2016/1164 art. 5(1)-(5); https://eur-lex.europa.eu/eli/dir/2016/1164/oj/eng; read 2026-11-26). The Directive citation and residence-transfer trigger are right, but this EU aggregate row does not list every national implementing provision. The composer only triggers on `migration`, omitting art. 5(1)(a), (b), and (d) transfers; it also taxes any supplied latent gain without the connected-PE exception. The five-year EU/EEA instalment election and destination-state step-up are not represented in the row schema or composer. The deferral has statutory safeguards and is not automatic.",
+    "from": "2020-01-01",
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "UK": [
+   {
+    "statute": "TCGA 1992 s. 185 (a company ceasing to be resident in the United Kingdom is deemed to dispose of and immediately reacquire its assets at market value); CTA 2009 s. 859 (intangible fixed assets)",
+    "read": "verdict 'partly' of the statute verifier (Taxation of Chargeable Gains Act 1992 s. 185(1)-(4); https://www.legislation.gov.uk/ukpga/1992/12/section/185/data.xml; read 2026-11-26). The statutory trigger and main charge are right. The composer taxes the supplied latent gain without an asset/UK-permanent-establishment exclusion, so its modeled coverage is too broad for assets left in a qualifying UK PE. No EU/EEA five-year instalment right applies as a UK domestic rule. TCGA s.185 is an exit-state basis rule; it does not itself establish the destination state’s step-up.",
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "CA": [
+   {
+    "statute": "Income Tax Act s. 128.1 (4) (b) (a taxpayer ceasing to be resident in Canada is deemed to dispose of each property at fair market value); s. 219.1 (additional 25 % tax on a corporation's emigration, not modelled)",
+    "read": "verdict 'partly' of the statute verifier (Income Tax Act ss. 128.1(4)(a)-(c), 219.1(1); https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-128.1.html ; https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-219.1.html; read 2026-11-26). The cited exit trigger is right and corporate assets are within the deemed-disposition rule (the exceptions in s.128.1(4)(b) are expressly for individuals). Section 128.1(4)(c) gives a Canadian tax-basis step-up at fair market value, but recognition on arrival is a question. Canada is outside the EU/EEA, so the ATAD five-year instalment entitlement does not apply. The table cites the additional 25% tax correctly, but the composer applies only `latentGain`; it does not calculate s.219.1(1)'s net-property-value charge.",
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "CH": [
+   {
+    "statute": "DBG arts. 61b(1)-(2), 80(2); entry step-up art. 61a(1)-(2)",
+    "read": "verdict 'wrong' of the statute verifier (Bundesgesetz über die direkte Bundessteuer (DBG) arts. 61b(1)-(2), 80(2); entry step-up art. 61a(1)-(2); https://www.fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/1991/1184_1184_1184/20250101/de/html/fedlex-data-admin-ch-eli-cc-1991-1184_1184_1184-20250101-de-html-16.html; read 2026-11-26). The table's asserted trigger is real, but DBG art. 58(1)(c) is only the general taxable-profit rule for capital/revaluation/liquidation gains; the specific exit rule is art. 61b, and art. 80(2) also taxes untaxed reserves on a company seat/management move. Switzerland is outside the EU/EEA, so ATAD five-year instalments do not apply. Art. 61a gives an arrival-state Swiss basis step-up for disclosed reserves, subject to its participation exception; whether another destination recognizes it is destination-law specific. The composer models only a residence move, not the other art. 61b transfer triggers.",
+    "eng3Before": {
+     "statute": "DBG Art. 58 Abs. 1 Bst. c (Verlegung des Sitzes, der Verwaltung, eines Geschäftsbetriebes oder einer Betriebsstätte ins Ausland steht der Liquidation gleich: stille Reserven werden besteuert)"
+    },
+    "readBefore": "not re-read against the official text",
+    "verify": "wrong"
+   }
+  ],
+  "ZA": [
+   {
+    "statute": "Income Tax Act 58 of 1962 s. 9H (2)-(3) (a company that ceases to be a resident is treated as having disposed of its assets at market value on the day before)",
+    "read": "not re-read against the official text"
+   }
+  ],
+  "AU": [
+   {
+    "statute": "ITAA 1997 s. 104-160 (CGT event I1: a company stops being an Australian resident: gain on each CGT asset that is not taxable Australian property)",
+    "read": "verdict 'partly' of the statute verifier (Income Tax Assessment Act 1997 ss. 104-160, 104-165(2); https://www.legislation.gov.au/C2004A05138/2025-07-01/2025-07-01/text/original/epub/OEBPS/document_3/document_3.html; read 2026-11-26). The row's trigger and statute are right. Taxable Australian property remains outside CGT event I1, but the composer adds the supplied latentGain without checking asset status. The payment deferral election in s.104-165(2) is for individuals, not companies; no EU/EEA instalment rule applies. Section 104-160(4A) resets Australian cost base for certain indirect Australian real-property interests, but Australian domestic law does not determine the destination state's basis.",
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "NO": [
+   {
+    "statute": "Skatteloven § 10-71 (selskap som opphører å være hjemmehørende i Norge: gevinst på eiendeler som om de var realisert)",
+    "read": "verdict 'partly' of the statute verifier (Skatteloven § 10-71(1)-(3); https://lovdata.no/dokument/NL/lov/1999-03-26-14/%C2%A710-71; read 2026-11-26). The table cites the operative section, but the composer applies latentGain to every company residence move. Section 10-71(2) limits application by destination and substantive activity; (3) cross-refers to § 9-14 for assets and liabilities removed from Norwegian taxing scope. The company_exit row schema has no fields for these conditions, an installment election, or destination step-up, so no valid corrected table-field object can encode them. The row is partly: citation right, application scope overbroad.",
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ],
+  "NZ": [
+   {
+    "statute": "Income Tax Act 2007 s. FL 2 (an emigrating company is treated as paying a distribution on liquidation and disposing of its property at market value)",
+    "read": "not re-read against the official text"
+   }
+  ],
+  "MX": [
+   {
+    "statute": "LISR art. 12 (cuando una persona moral residente en México deja de serlo se considera que se liquida: enajenación de todos sus activos a valor de mercado)",
+    "read": "verdict 'right' of the statute verifier (Ley del Impuesto sobre la Renta art. 12; https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf; read 2026-11-26). The row's trigger and broad asset coverage match art. 12. The statute requires prompt payment and has no EU/EEA instalment rule. Article 12 determines the Mexican tax basis at the emigration point; it cannot require a destination state to grant an arrival step-up. The composer assumes the supplied latentGain represents the gain across the company's assets.",
+    "readBefore": "not re-read against the official text",
+    "verify": "right",
+    "eng3Before": {}
+   }
+  ],
+  "IL": [
+   {
+    "statute": "Income Tax Ordinance s. 100A (a person, including a company, ceasing to be an Israeli resident is deemed to have sold its assets the day before)",
+    "read": "verdict 'partly' of the statute verifier (Income Tax Ordinance (New Version), 1961 s. 100A; https://fs.knesset.gov.il/4/law/4_lsr_vn_525693.pdf; read 2026-11-26). Section 100A includes an exit trigger and broad asset coverage (the statutory definition includes shares and rights). The company's table citation is correct, but the composer adds latentGain immediately and does not model the statutory payment deferral or time-apportioned taxable gain. Israel is outside the EU/EEA; the provision is a tax-departure rule and does not itself prescribe destination-state arrival basis. The company_exit schema has no deferral or allocation fields, so the citation is right but the modeled charge timing and amount are incomplete.",
+    "eng3Before": {},
+    "readBefore": "not re-read against the official text",
+    "verify": "partly"
+   }
+  ]
+ }
+}

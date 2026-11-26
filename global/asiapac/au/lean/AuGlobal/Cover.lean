@@ -1,0 +1,505 @@
+import AuGlobal.Y2026.Model
+import TaxKernel.Global2
+import TaxKernel.Global2.Benefits
+
+/-!
+# Australia: optional statutory inputs (absent by default)
+
+Every rule below reads keys that no earlier input line carries; a line without them computes exactly as before (the
+family books no charge and the wrapped families run unchanged). Income year 2024-25 for the 2025 key, 2025-26 for the
+2026 key. Amounts in AUD.
+
+**Income tax of individuals (stacked on the 1.x income tax: the 1.x tax with the amounts less the 1.x tax without)**
+* ITAA 1997 s. 8-1: outgoings incurred in gaining assessable income are deductible, not those of a private or domestic
+  nature (s. 8-1 (2) (b)). `incomes[]` kind `interestExpense` (`purpose`: `investment`, `rental`, `private`).
+* s. 26-31: travel relating to the use of residential premises as residential accommodation is not deductible;
+  s. 40-27: no decline in value for previously used depreciating assets in residential premises; s. 26-102: holding
+  costs of vacant land. `incomes[]` kind `rentalExpense` (`sort`: `travel`, `usedPlant`, `vacantLand`, `other`).
+* Div 394, s. 394-10 (1): an amount paid under a forestry managed investment scheme is deductible in the income year
+  paid, if the scheme's direct forestry expenditure is at least 70 % of its payments (`dfeBp`) and the trees are
+  established within 18 months after the end of that year (`establishedWithinMonths`). `incomes[]` kind
+  `forestryScheme`.
+* ITAA 1936 ss. 82KZL-82KZMD: prepaid expenditure. Excluded expenditure (under $1,000) and, for an individual not
+  carrying on a business, a prepayment whose eligible service period is at most 12 months and ends by the end of the
+  next income year (s. 82KZM (1)), are deducted when incurred; a tax shelter arrangement (s. 82KZME) and longer
+  periods are apportioned over the eligible service period (s. 82KZMD, at most 10 years). `incomes[]` kind
+  `prepaidExpense` (`serviceMonths`, `monthsInYear`, `taxShelter`).
+* Div 30, s. 30-15 items 1 and 5: a gift of property bought within 12 months is deductible at the lesser of its market
+  value and the amount paid; property valued over $5,000 at its market value (s. 30-212: the Commissioner's
+  valuation). `incomes[]` kind `giftOfProperty` (`marketValue`, `cost`, `heldMonths`).
+* ITAA 1936 Div 7A: a loan by a private company to a shareholder or associate not repaid by the company's lodgment day
+  is a dividend (s. 109D (1)), unfranked (s. 202-45 (g)), up to the distributable surplus (s. 109Y); not a loan made
+  under a written agreement at the benchmark rate within the maximum term (s. 109N), except a minimum yearly repayment
+  shortfall (s. 109E). `incomes[]` kind `privateCompanyLoan` (`complying`, `repaidBeforeLodgment`,
+  `repaymentShortfall`, `distributableSurplus`).
+* ITAA 1997 s. 207-145 (1) (a) and ITAA 1936 former s. 160APHO: no franking credit and no gross-up for a person who
+  did not hold the shares at risk for 45 days (s. 160APHT: unless the person's franking credits in the year are at
+  most $5,000); s. 207-157: none for a dividend received through dividend washing. `incomes[]` kind `frankedDividend`
+  (`heldDays`, `washed`; franked at the 1.x franking rate).
+**Fringe benefits tax** (FBTAA 1986; FBT year to 31 March; FBT Act 1986 rate 47 %; s. 5B gross-up: type 1 2.0802,
+type 2 1.8868): benefits taken instead of salary are not assessable income of the employee (ITAA 1936 s. 23L).
+Adult keys: `packagedBenefits`, `packagedBenefitsGst`, `mealEntertainment`, `employerKind` (`pbi`: s. 57A (1), cap
+$30,000 grossed up; `hospital`: s. 57A (2)-(3), cap $17,000; s. 5B (1E): salary-packaged meal entertainment has its
+own $5,000 cap), `carBaseValue`, `carDays`, `carZeroEmission` (s. 8A: zero or low emissions car under the
+fuel-efficient luxury car tax threshold), `carEmployeeContribution`; car statutory formula s. 9 (20 %);
+living-away-from-home allowance (ss. 30-31): `lafhaAllowance`, `lafhaExempt` (exempt accommodation and food
+components), `lafhaEligible` (s. 31C-31F conditions: a home maintained in Australia, first 12 months); otherwise the
+allowance is assessable salary.
+**Superannuation fund earnings**: ITRA 1986 s. 26 (1): 15 % on a complying fund's taxable income, 45 % on its
+non-arm's length component (ITAA 1997 s. 295-550); earnings on retirement-phase assets are exempt current pension
+income (Subdiv 295-F) within the transfer balance cap (Div 294: $1.9 m in 2024-25, $2 m from 1 July 2025).
+`incomes[]` kind `superFundEarnings` (`balance`, `pensionPhase`, `nonArmsLength`).
+**Minors** (ITAA 1936 Div 6AA, s. 102AC; ITRA 1986 Sch 11): eligible income of a person under 18: nil to $416, 66 %
+of the excess to $1,307, then 45 % of the whole; excepted trust income (s. 102AG (2) (c) (i): from a trust created by
+will) is taxed at ordinary rates. Child keys `unearnedIncome`, `exceptedTrustIncome`.
+**Early stage investors** (ITAA 1997 Subdiv 360-A): non-refundable offset of 20 % of the amount paid for new shares
+in a qualifying early stage innovation company (s. 360-25), at most $200,000 a year; none for an investor who is not
+a sophisticated investor and invests more than $50,000 in the year (s. 360-20). `incomes[]` kind `esicInvestment`.
+**Small business CGT concessions** (Div 152): basic conditions s. 152-10 (CGT small business entity, aggregated
+turnover under $2 m, or net asset value at most $6 m, s. 152-15; active asset, s. 152-35); 15-year exemption
+(s. 152-105: held 15 years, owner 55 or over and retiring): the gain is disregarded; otherwise the 50 % active asset
+reduction (s. 152-205) after the discount, then the retirement exemption (s. 152-305) up to the $500,000 lifetime
+limit (s. 152-320). Disposal keys `activeAsset`, `aggregatedTurnover`, `netAssetValue`, `ownerAge`, `retiring`,
+`retirementExemption`. **Pre-CGT assets**: s. 104-10 (5) (a): a gain on an asset acquired before 20 September 1985 is
+disregarded (disposal key `acquiredDate`).
+**Companies**: R&D tax incentive (Div 355, s. 355-100): notional deductions of at least $20,000 (`rdExpenditure`)
+give an offset at the company's tax rate plus 18.5 points (aggregated turnover under $20 m, refundable), otherwise plus
+8.5 points up to 2 % R&D intensity and 16.5 points above (non-refundable); the expenditure is not also deducted
+(s. 355-715). Long-term construction contracts: profit on a contract not complete at year end, returned on the
+completed-contract basis (`contractProfitDeferred`, `contractProfitOnCompletion`). Petroleum resource rent tax
+(PRRT Act 1987 s. 4: 40 %; PRRTAA 1987: assessable receipts less deductible expenditure and undeducted expenditure
+carried forward with its uplift; from 1 July 2023 deductions of an LNG project at most 90 % of its assessable
+receipts): `prrtReceipts`, `prrtExpenditure`, `prrtCarried`, `prrtUpliftBp`, flag `lngProject`; PRRT is deductible
+for income tax (ITAA 1997 s. 40-750). Wine equalisation tax (A New Tax System (Wine Equalisation Tax) Act 1999: 29 %
+of the wholesale value; producer rebate s. 19-15 up to $350,000 a year, shared by associated producers s. 19-20):
+`wineWholesaleValue`, `wineRebateShareBp`. GST: margin scheme (GST Act Div 75, s. 75-10: GST is 1/11 of the margin)
+on `sales[]` with `marginScheme`, `acquisitionPrice`; supply of a going concern GST-free (s. 38-325, `goingConcern`);
+second-hand goods bought from an unregistered seller give an input tax credit of 1/11 of the consideration (Div 66,
+s. 66-10; `inputs[]` with `secondHandFromUnregistered`).
+-/
+
+namespace AuGlobal.Cover
+open TaxKernel TaxKernel.Global Lean
+
+def jArr (j : Json) (k : String) : List Json := (arrField j k).toList
+def has (j : Json) (k : String) : Bool := match j.getObjVal? k with | .ok _ => true | _ => false
+def coRaw (g : CanonGlobal) : Json := match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null
+def hhRaw (g : CanonGlobal) : Json := g.household.raw
+def incomesOf (g : CanonGlobal) (k : String) : List Json := (jArr g.raw "incomes").filter (strField · "kind" == k)
+def sumI (l : List Json) (f : Json → Int) : Int := l.foldl (fun a x => a + f x) 0
+def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
+/-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company; `lawDate` is its alias -/
+def lawDate (g : CanonGlobal) : String :=
+  strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" (strField g.raw "lawDate" "9999-12-31")))
+
+def bumpAdult (h : Json) (i : Nat) (k : String) (d : Int) : Json :=
+  if d == 0 then h else
+  let as := arrField h "adults"
+  if i < as.size then h.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! k (toJson (intField a k + d))))
+  else h
+
+def pitTax (pit : List String → Json → Json) (args : List String) (h : Json) : Int := jsonIncomeTax (pit args h)
+
+/-- year parameters: (transfer balance cap, fuel-efficient LCT threshold) -/
+def tbc (yr : Nat) : Int := if yr ≥ 2026 then 2000000 else 1900000
+def lctFuelEfficient (yr : Nat) : Int := if yr ≥ 2026 then 91387 else 89332
+
+/-! ## Deductions and inclusions of a person (amount added to taxable income; negative = deduction) -/
+
+def forestryDed (j : Json) : Int :=
+  if intField j "dfeBp" 7000 ≥ 7000 && intField j "establishedWithinMonths" 18 ≤ 18 then pos (intField j "amount") else 0
+
+def prepaidDed (j : Json) : Int :=
+  let a := pos (intField j "amount")
+  let n := max 1 (min 120 (intField j "serviceMonths" 12))
+  let m := max 0 (min n (intField j "monthsInYear" n))
+  if a < 1000 then a
+  else if !(boolField j "taxShelter") && n ≤ 12 then a
+  else a * m / n
+
+def interestDed (j : Json) : Int := if strField j "purpose" "investment" == "private" then 0 else pos (intField j "amount")
+
+/-- s. 26-31 and s. 40-27 apply from 1 July 2017, s. 26-102 from 1 July 2019 (line key `lawDate`: an earlier date applies
+the rule in force then, under which these outgoings were deductible under s. 8-1 and Div 40). -/
+def rentalDed (ld : String) (j : Json) : Int :=
+  let s := strField j "sort" "other"
+  if ((s == "travel" || s == "usedPlant") && ld ≥ "2017-07-01") || (s == "vacantLand" && ld ≥ "2019-07-01") then 0 else pos (intField j "amount")
+
+def giftDed (j : Json) : Int :=
+  let mv := pos (intField j "marketValue" (intField j "amount"))
+  let c := pos (intField j "cost" mv)
+  if natField j "heldMonths" 12 < 12 then min mv c else mv
+
+def div7a (j : Json) : Int :=
+  let a := pos (intField j "amount")
+  let net := if boolField j "complying" then pos (intField j "repaymentShortfall") else pos (a - intField j "repaidBeforeLodgment")
+  if has j "distributableSurplus" then min net (pos (intField j "distributableSurplus")) else net
+
+/-- franked dividends: (with the credit, without) per item -/
+def frankAllowed (g : CanonGlobal) (p : Nat) (j : Json) : Bool :=
+  let mine := (incomesOf g "frankedDividend").filter (natField · "person" == p)
+  let credits := sumI mine (fun x => mulBp (pos (intField x "amount")) 4286)
+  (!(boolField j "washed") || lawDate g < "2013-07-01") && (natField j "dividendHoldingDays" (natField j "heldDays" 45) ≥ 45 || credits ≤ 5000)
+
+def personItems (g : CanonGlobal) (k : String) (p : Nat) : List Json := (incomesOf g k).filter (natField · "person" == p)
+
+/-- (selfEmployment change, wages change, dividends change) of person p -/
+def personAdj (g : CanonGlobal) (p : Nat) : Int × Int × Int :=
+  let ded := sumI (personItems g "interestExpense" p) interestDed + sumI (personItems g "rentalExpense" p) (rentalDed (lawDate g))
+    + sumI (personItems g "forestryScheme" p) forestryDed + sumI (personItems g "prepaidExpense" p) prepaidDed
+    + sumI (personItems g "giftOfProperty" p) giftDed
+  -- ITAA 1997 s. 6-5: interest is ordinary income, assessable in full (an `incomes` record of kind interest), at the
+  -- 1.x scale like the other inclusions here
+  let inc := sumI (personItems g "privateCompanyLoan" p) div7a + sumI (personItems g "interest" p) (fun x => intField x "amount")
+  let fr := personItems g "frankedDividend" p
+  let frOk := sumI (fr.filter (frankAllowed g p)) (fun x => pos (intField x "amount"))
+  let frNo := sumI (fr.filter (fun x => !(frankAllowed g p x))) (fun x => pos (intField x "amount"))
+  let a := (arrField (hhRaw g) "adults").toList.getD p Json.null
+  let lafha := if has a "lafhaAllowance" && !(boolField a "lafhaEligible") then pos (intField a "lafhaAllowance") else 0
+  (inc + frNo - ded, lafha, frOk)
+
+def nAdults (g : CanonGlobal) : Nat := (arrField (hhRaw g) "adults").size
+
+def adjustedHousehold (g : CanonGlobal) : Json :=
+  (List.range (nAdults g)).foldl (fun h p =>
+    let (se, w, d) := personAdj g p
+    bumpAdult (bumpAdult (bumpAdult h p "selfEmployment" se) p "wages" w) p "dividends" d) (hhRaw g)
+
+def pitKinds : List String :=
+  ["interestExpense", "rentalExpense", "forestryScheme", "prepaidExpense", "giftOfProperty", "privateCompanyLoan",
+   "frankedDividend", "interest"]
+
+def anyPit (g : CanonGlobal) : Bool :=
+  pitKinds.any (fun k => !(incomesOf g k).isEmpty) || (arrField (hhRaw g) "adults").toList.any (has · "lafhaAllowance")
+
+def pitStatute : String :=
+  "ITAA 1997 s. 8-1, s. 26-31, s. 26-102, s. 40-27, s. 394-10, s. 30-15, s. 207-145, s. 207-157; ITAA 1936 ss. 82KZL-82KZMD, ss. 109D, 109E, 109N, 109Y, s. 160APHO, s. 160APHT; FBTAA 1986 s. 31 (allowance not meeting the conditions is salary); rates: ITRA 1986 (1.x model)"
+
+/-! ## Fringe benefits tax -/
+
+def fbtRate : Int := 4700
+/-- grossed-up value, type 1 (2.0802) and type 2 (1.8868), FBTAA s. 5B -/
+def gross1 (x : Int) : Int := (x * 20802 + 5000) / 10000
+def gross2 (x : Int) : Int := (x * 18868 + 5000) / 10000
+
+def carValue (yr : Nat) (a : Json) : Int :=
+  let bv := pos (intField a "carBaseValue")
+  if bv == 0 then 0 else
+  if boolField a "carZeroEmission" && bv ≤ lctFuelEfficient yr then 0 else
+  let days := max 0 (min 365 (intField a "carDays" 365))
+  pos (bv * 2000 * days / (10000 * 365) - intField a "carEmployeeContribution")
+
+/-- (grossed-up taxable amount, statute) of adult a's benefits -/
+def fbtOf (yr : Nat) (a : Json) : Int :=
+  let pk := pos (intField a "packagedBenefits")
+  let t1 := (if boolField a "packagedBenefitsGst" then pk else 0) + carValue yr a
+  let t2 := (if boolField a "packagedBenefitsGst" then 0 else pk)
+    + (if boolField a "lafhaEligible" then pos (intField a "lafhaAllowance" - intField a "lafhaExempt") else 0)
+  let main := gross1 t1 + gross2 t2
+  let meal := gross1 (pos (intField a "mealEntertainment"))
+  match strField a "employerKind" "other" with
+  | "pbi" => pos (main - 30000) + pos (meal - 5000)
+  | "hospital" => pos (main - 17000) + pos (meal - 5000)
+  | _ => main + meal
+
+def fbtKeys : List String :=
+  ["packagedBenefits", "mealEntertainment", "carBaseValue", "lafhaAllowance"]
+
+def fbtCharges (yr : Nat) (g : CanonGlobal) : List Charge :=
+  ((arrField (hhRaw g) "adults").toList.zipIdx.filter (fun (a, _) => fbtKeys.any (has a ·))).map fun (a, i) =>
+    charge .pit s!"Fringe benefits tax (employee {i + 1})" (fbtOf yr a) id (fun b => mulBp b fbtRate) (bearer := .employer)
+      (statute := "FBTAA 1986 ss. 5B, 8A, 9, 30-31F, 57A; Fringe Benefits Tax Act 1986 (47 %); ITAA 1936 s. 23L")
+
+/-! ## Superannuation fund earnings -/
+
+def superTax (yr : Nat) (j : Json) : Int :=
+  let e := intField j "amount"
+  if boolField j "nonArmsLength" then mulBp (pos e) 4500 else
+  let b := pos (intField j "balance")
+  let exempt := if boolField j "pensionPhase" then (if b == 0 then e else e * min b (tbc yr) / b) else 0
+  mulBp (pos (e - exempt)) 1500
+
+def superCharges (yr : Nat) (g : CanonGlobal) : List Charge :=
+  (incomesOf g "superFundEarnings").zipIdx.map fun (j, i) =>
+    flatCharge .pit s!"Income tax of a complying superannuation fund (earnings {i + 1})" (superTax yr j)
+      (base := intField j "amount")
+      (statute := "ITRA 1986 s. 26 (1) (15 %; 45 % non-arm's length component, ITAA 1997 s. 295-550); exempt current pension income, ITAA 1997 Subdiv 295-F, within the transfer balance cap (Div 294)")
+
+/-! ## Minors (Div 6AA) -/
+
+def div6aa (u : Int) : Int := if u ≤ 416 then 0 else if u ≤ 1307 then mulBp (u - 416) 6600 else mulBp u 4500
+
+def childCharges (pit : List String → Json → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+  ((arrField (hhRaw g) "children").toList.zipIdx.filter (fun (c, _) => has c "unearnedIncome" || has c "exceptedTrustIncome")).map
+    fun (c, i) =>
+      let ex := pos (intField c "exceptedTrustIncome")
+      let one := Json.mkObj [("id", "child"), ("adults", Json.arr #[Json.mkObj [("age", toJson (intField c "age" 10)), ("selfEmployment", toJson ex)]]), ("children", Json.arr #[])]
+      let ord := if ex == 0 then 0 else pitTax pit args one
+      flatCharge .pit s!"Income tax of a minor (child {i + 1})" (ord + div6aa (pos (intField c "unearnedIncome")))
+        (statute := "ITAA 1936 Div 6AA (s. 102AC, s. 102AG (2) (c) (i): income of a trust created by will is excepted); ITRA 1986 s. 13, Sch 11 (nil to $416, 66 % of the excess to $1,307, then 45 % of the whole); excepted income at ordinary rates (1.x model)")
+
+/-! ## Early stage investors -/
+
+def esicOffset (g : CanonGlobal) (p : Nat) : Int :=
+  let xs := personItems g "esicInvestment" p
+  let tot := sumI xs (fun x => pos (intField x "amount"))
+  let soph := xs.any (boolField · "sophisticated")
+  if !soph && tot > 50000 then 0 else min 200000 (mulBp tot 2000)
+
+/-! ## Company rules -/
+
+def rdAdj (g : CanonGlobal) (prior : List Charge) : Int :=
+  let co := g.company
+  let rd := pos (intField (coRaw g) "rdExpenditure")
+  if rd < 20000 then 0 else
+  let rate := AuGlobal.Corporate.rateOf co
+  let addBack := mulBp rd rate
+  if co.turnover < 20000000 then addBack - mulBp rd (rate + 1850)
+  else
+    let tot := max 1 (intField (coRaw g) "totalExpenses" (pos (co.turnover - co.profit)))
+    let low := min rd (tot * 200 / 10000)
+    let offset := mulBp low (rate + 850) + mulBp (rd - low) (rate + 1650)
+    let cit := (prior.filter (·.oecd == .cit)).foldl (fun a c => a + c.due) 0
+    addBack - min offset (pos (cit + addBack))
+
+/-- The profit deferred is part of the year's profit: deferring it takes the taxable income to nil at most; a tax loss
+is carried forward (ITAA 1997 Div 36, s. 36-15), not refunded. -/
+def contractAdj (g : CanonGlobal) : Int :=
+  let r := AuGlobal.Corporate.rateOf g.company
+  let onC := intField (coRaw g) "contractProfitOnCompletion"
+  let deferred := min (intField (coRaw g) "contractProfitDeferred") (pos (g.company.profit + onC))
+  mulBp (onC - deferred) r
+
+def prrt (c : Json) : Int :=
+  let rec_ := pos (intField c "prrtReceipts")
+  let carried := pos (intField c "prrtCarried")
+  let up := carried + mulBp carried (intField c "prrtUpliftBp")
+  let ded0 := pos (intField c "prrtExpenditure") + up
+  let ded := if boolField c "lngProject" then min ded0 (rec_ * 9000 / 10000) else ded0
+  mulBp (pos (rec_ - ded)) 4000
+
+def wet (c : Json) : Int :=
+  let v := pos (intField c "wineWholesaleValue")
+  let t := mulBp v 2900
+  pos (t - min t (350000 * intField c "wineRebateShareBp" 10000 / 10000))
+
+def gstAdj (g : CanonGlobal) : Int :=
+  let s := sumI (jArr (coRaw g) "sales") fun j =>
+    let n := pos (intField j "net")
+    if boolField j "goingConcern" then -(mulBp n 1000)
+    else if boolField j "marginScheme" then pos (n - intField j "acquisitionPrice") / 11 - mulBp n 1000 else 0
+  let i := sumI (jArr (coRaw g) "inputs") fun j => if boolField j "secondHandFromUnregistered" then -(pos (intField j "net") / 11) else 0
+  s + i
+
+def coKeys : List String :=
+  ["rdExpenditure", "contractProfitDeferred", "contractProfitOnCompletion", "prrtReceipts", "wineWholesaleValue"]
+
+def coCharges (g : CanonGlobal) (prior : List Charge) : List Charge :=
+  if g.entity != .company then [] else
+  let c := coRaw g
+  let rate := AuGlobal.Corporate.rateOf g.company
+  let p := prrt c
+  (if has c "rdExpenditure" && intField c "rdExpenditure" 0 != 0 then [flatCharge .cit "Research and development tax offset (net of the deduction it replaces)" (rdAdj g prior)
+      (statute := "ITAA 1997 Div 355, s. 355-100 (1) (rate + 18.5 points under $20 m aggregated turnover, refundable; otherwise + 8.5 / 16.5 points by R&D intensity, non-refundable), s. 355-715")] else [])
+  ++ (if has c "contractProfitDeferred" || has c "contractProfitOnCompletion" then [flatCharge .cit "Company tax: long-term contract profit on the completed-contract basis" (contractAdj g)
+      (statute := "ITAA 1997 s. 6-5; ATO IT 2450 (completed-contract basis); ITRA 1986 s. 23 (2)")] else [])
+  ++ (if has c "prrtReceipts" then [flatCharge .cit "Petroleum resource rent tax" p (statute := "Petroleum Resource Rent Tax Act 1987 s. 4 (40 %); PRRTAA 1987 (deductible and carried-forward expenditure with uplift; LNG deduction cap 90 % from 1 July 2023)"),
+      flatCharge .cit "Company tax: PRRT deducted" (-(mulBp p rate)) (statute := "ITAA 1997 s. 40-750")] else [])
+  ++ (if has c "wineWholesaleValue" then [flatCharge .excise "Wine equalisation tax (after the producer rebate)" (wet c) (statute := "A New Tax System (Wine Equalisation Tax) Act 1999: 29 % of the wholesale value; s. 19-15 producer rebate up to $350,000, s. 19-20 associated producers")] else [])
+  ++ (let a := gstAdj g; if a != 0 then [flatCharge .vat "GST: margin scheme, going concern, second-hand goods credits" a (statute := "GST Act 1999 Div 75 (s. 75-10), s. 38-325, Div 66 (s. 66-10)")] else [])
+
+/-! ## Entities on a company line (`"entityKind"`) and other company inputs
+
+* `trust`: ITAA 1936 s. 97: beneficiaries presently entitled to a share of the trust income are assessed on that share
+  of its net income (on their own lines); s. 99A: the trustee pays 47 % on the share to which no beneficiary is presently
+  entitled (`presentEntitlementBp`, default zero). No company tax.
+* `mit` (managed investment trust): fund payments to foreign members (`foreignMembersBp`) bear MIT withholding (TAA 1953
+  Sch 1 s. 12-385; Income Tax (Managed Investment Trust Withholding Tax) Act 2008 s. 4): 15 %, and 30 % on
+  non-concessional MIT income such as cross-staple rent (`ncmiShareBp`) from 1 July 2019 (`lawDate` before: 15 %).
+* `foundation` with flag `exemptEntity`: income exempt (Div 50, s. 50-5); gifts to it are deductible to the donor
+  (s. 30-15, household `charitable`).
+* Consolidated groups (Pt 3-90, s. 705-35): an asset of a joining entity takes the tax cost setting amount as its cost
+  (`assetSaleProceeds`, `assetCostBase`, `taxCostSetting`).
+* Luxury car tax (A New Tax System (Luxury Car Tax) Act 1999 s. 5-10): 33 % of the GST-exclusive part of the LCT value
+  above the threshold ($80,567; fuel-efficient cars the higher threshold); items supplied separately from the car are
+  outside the LCT value (`purchases[]` with `separatelySuppliedParts`, `fuelEfficient`).
+-/
+
+def ek (g : CanonGlobal) : String := strField g.raw "entityKind" ""
+def noCompanyTax (g : CanonGlobal) : Bool :=
+  ek g == "trust" || ek g == "mit" || (ek g == "foundation" && g.company.flags.contains "exemptEntity")
+
+def entityCharges (g : CanonGlobal) : List Charge :=
+  if g.entity != .company then [] else
+  let c := coRaw g
+  let p := g.company.profit
+  match ek g with
+  | "trust" =>
+    let undist := pos (p - p * min 10000 (pos (intField c "presentEntitlementBp" 0)) / 10000)
+    [flatCharge .pit "Trustee tax (no beneficiary presently entitled)" (mulBp undist 4700) (base := undist)
+      (statute := "ITAA 1936 s. 97, s. 99A (47 %)")]
+  | "mit" =>
+    let fp := mulBp (pos p) (intField c "foreignMembersBp" 10000)
+    let ncmi := if lawDate g < "2019-07-01" then 0 else mulBp fp (intField c "ncmiShareBp" 0)
+    [flatCharge .cit "MIT withholding on fund payments to foreign members" (mulBp (fp - ncmi) 1500 + mulBp ncmi 3000) (base := fp)
+      (statute := "TAA 1953 Sch 1 s. 12-385; Income Tax (Managed Investment Trust Withholding Tax) Act 2008 s. 4 (15 %; 30 % on non-concessional MIT income from 1 July 2019)")]
+  | _ => []
+
+def mecCharges (g : CanonGlobal) : List Charge :=
+  let c := coRaw g
+  if g.entity != .company || !(has c "assetSaleProceeds") then [] else
+  let cost := if has c "taxCostSetting" then intField c "taxCostSetting" else intField c "assetCostBase"
+  [flatCharge .cit "Company tax: gain on an asset sold" (mulBp (pos (intField c "assetSaleProceeds" - cost)) (AuGlobal.Corporate.rateOf g.company))
+    (statute := "ITAA 1997 s. 102-5, Pt 3-90 (s. 705-35 tax cost setting amount); ITRA 1986 s. 23 (2); a capital loss is not deducted from other income: it reduces capital gains and is carried forward (s. 102-5 (1), s. 102-10, s. 102-15)")]
+
+def lctCharges (yr : Nat) (g : CanonGlobal) : List Charge :=
+  let rs := jArr g.raw "purchases"
+  g.purchases.zipIdx.filterMap fun (p, i) =>
+    let j := rs.getD i Json.null
+    if !(has j "separatelySuppliedParts") then none else
+    let v := pos (p.price - intField j "separatelySuppliedParts")
+    let thr := if boolField j "fuelEfficient" then lctFuelEfficient yr else 80567
+    some (flatCharge .goodsOther s!"Luxury car tax (purchase {i + 1})" (pos (v - thr) * 10 / 11 * 33 / 100) (base := v)
+      (statute := "A New Tax System (Luxury Car Tax) Act 1999 s. 5-10 (33 % of the LCT value above the threshold, GST-exclusive)"))
+
+/-! ## The family -/
+
+def family (yr : Nat) (pit : List String → Json → Json) : Family :=
+  { name := "optional statutory inputs (AU)", covers := [],
+    run := fun args g prior =>
+      let h := hhRaw g
+      let pitAdj := if !g.companyOnly && anyPit g then pitTax pit args (adjustedHousehold g) - pitTax pit args h else 0
+      let pitNow := pitTax pit args (if anyPit g then adjustedHousehold g else h)
+      let esic := (List.range (nAdults g)).foldl (fun a p => a + esicOffset g p) 0
+      (if !g.companyOnly && anyPit g then [flatCharge .pit "Income tax: deductions and inclusions of the optional inputs" pitAdj (statute := pitStatute)] else [])
+      ++ (if !g.companyOnly && esic > 0 then [flatCharge .pit "Early stage investor tax offset" (-(min esic (pos pitNow))) (statute := "ITAA 1997 Subdiv 360-A (ss. 360-15, 360-20, 360-25)")] else [])
+      ++ (if g.companyOnly then [] else fbtCharges yr g ++ superCharges yr g ++ childCharges pit args g)
+      ++ coCharges g prior ++ entityCharges g ++ mecCharges g ++ lctCharges yr g }
+
+/-! ## Gains: small business concessions and pre-CGT assets (the disposal's gain is set to the amount the
+s. 102-5 method statement leaves after them; the stacked family then applies the discount) -/
+
+def adjustGain (raw : Json) (d : Disposal) : Disposal :=
+  let gain := d.proceeds - d.cost - d.costs
+  if gain ≤ 0 then d else
+  if strField raw "acquiredDate" "9999" < "1985-09-20" then { d with proceeds := d.cost + d.costs } else
+  if !(boolField raw "activeAsset") then d else
+  let sbe := intField raw "aggregatedTurnover" 0 < 2000000 || (has raw "netAssetValue" && intField raw "netAssetValue" ≤ 6000000)
+  if !sbe then d else
+  if d.heldMonths ≥ 180 && intField raw "ownerAge" 0 ≥ 55 && boolField raw "retiring" then { d with proceeds := d.cost + d.costs } else
+  let afterDisc := if d.heldMonths ≥ 12 then gain / 2 else gain
+  let afterRed := afterDisc / 2
+  let left := pos (afterRed - min 500000 (pos (intField raw "retirementExemption")))
+  -- the stacked rule applies the discount again: give it twice what is left for a discount gain
+  let target := if d.heldMonths ≥ 12 then 2 * left else left
+  { d with proceeds := d.cost + d.costs + target }
+
+def gainKeys : List String := ["acquiredDate", "activeAsset"]
+
+def adjustDisposals (g : CanonGlobal) : CanonGlobal :=
+  let rs := jArr g.raw "disposals"
+  if !(rs.any fun r => gainKeys.any (has r ·)) then g else
+  { g with disposals := (g.disposals.zipIdx.map fun (d, i) => adjustGain (rs.getD i Json.null) d) }
+
+def wrap (f : Family) : Family :=
+  if f.name == "1100 income stacked on the 1.x income tax" then { f with run := fun a g p => f.run a (adjustDisposals g) p }
+  else if f.name == "1200 corporate income tax and withholding" then
+    { f with run := fun a g p => if g.entity == .company && noCompanyTax g then [] else f.run a g p }
+  else f
+
+/-! ## Age Pension (kernel 2.18.0 benefits channel)
+
+Social Security Act 1991 (Cth) Pt 2.2 and s. 1064 (Pension Rate Calculator A), for a line that claims it (`agePension`
+true on the line or household) and an adult of pension age (s. 23 (5A): 67):
+* maximum rate = maximum basic rate + pension supplement + energy supplement (single, or each member of a couple);
+* income test (Module E): ordinary income (wages after the Work Bonus of $300 a fortnight, self-employment, pensions)
+  plus deemed income on financial assets (s. 1076, s. 1082: the lower rate up to the deeming threshold, the upper rate
+  above) above the ordinary income free area reduces the rate by 50 % (a couple's combined income, combined free area);
+* assets test (Module F): assessable assets (all but the principal home; debts secured on an asset deducted) above the
+  homeowner or non-homeowner threshold reduce the rate by $3 a fortnight per $1,000 (or part);
+* the lower of the two rates (the higher reduction) is paid; a couple of whom one is of pension age gets half the
+  combined result.
+Rates by income year, weighted by the days each rate applied: **maximum basic rates** (Social Security Guide 5.2.2.10,
+archived copy of 30 November 2025, sha256 42d8233031…): $26,535.60 / $20,001.80 a year from 20/03/2024, $27,224.60 /
+$20,521.80 from 20/09/2024, $27,333.80 / $20,605.00 from 20/03/2025, $28,072.20 / $21,161.40 from 20/09/2025 (single /
+each of a couple; read); **pension supplement** (Guide 5.2.8.10, archived 3 September 2025): $2,121.60 / $1,599.00 from
+20/03/2024, $2,163.20 / $1,630.20 from 20/09/2024, $2,173.60 / $1,638.00 from 20/03/2025 (read; later rates not
+read, the 20/03/2025 rate kept: **unverified**). **Unverified** (no archived copy found): energy supplement $366.60 / $275.60 a year; income free
+area $212 / $372 a fortnight (2024-25), $218 / $380 (2025-26); assets thresholds homeowner $314,000 / $470,000, other
+$566,000 / $722,000 (2024-25), $321,500 / $481,500 and $579,500 / $739,500 (2025-26); deeming thresholds $62,600 /
+$103,800 (2024-25), $64,200 / $106,200 (2025-26); deeming rates 0.25 % / 2.25 %, from 20 September 2025 0.75 % / 2.75 %;
+Work Bonus $300 a fortnight. The 2026 key's rates after 20 March 2026 are not known: the 20/09/2025 rates are kept.
+-/
+
+/-- (days, single, couple each) in cents a year -/
+def apBasic (yr : Nat) : List (Int × Int × Int) :=
+  if yr ≥ 2026 then [(81, 2733380, 2060500), (284, 2807220, 2116140)]
+  else [(81, 2653560, 2000180), (181, 2722460, 2052180), (103, 2733380, 2060500)]
+def apSupp (yr : Nat) : List (Int × Int × Int) :=
+  if yr ≥ 2026 then [(365, 217360, 163800)]
+  else [(81, 212160, 159900), (181, 216320, 163020), (103, 217360, 163800)]
+def weighted (l : List (Int × Int × Int)) (couple : Bool) : Int :=
+  l.foldl (fun a (d, s, c) => a + d * (if couple then c else s)) 0 / 365
+/-- maximum annual rate of one person, dollars -/
+def apMax (yr : Nat) (couple : Bool) : Int :=
+  (weighted (apBasic yr) couple + weighted (apSupp yr) couple + (if couple then 27560 else 36660)) / 100
+def apFree (yr : Nat) (couple : Bool) : Int := 26 * (if yr ≥ 2026 then (if couple then 380 else 218) else (if couple then 372 else 212))
+def apThreshold (yr : Nat) (couple home : Bool) : Int :=
+  if yr ≥ 2026 then (if home then (if couple then 481500 else 321500) else (if couple then 739500 else 579500))
+  else (if home then (if couple then 470000 else 314000) else (if couple then 722000 else 566000))
+/-- deemed income a year on financial assets f -/
+def apDeemed (yr : Nat) (couple : Bool) (f : Int) : Int :=
+  let thr := if yr ≥ 2026 then (if couple then 106200 else 64200) else (if couple then 103800 else 62600)
+  let lo := min f thr
+  let hi := pos (f - thr)
+  if yr ≥ 2026 then (81 * (lo * 25 + hi * 225) + 284 * (lo * 75 + hi * 275)) / (365 * 10000)
+  else (lo * 25 + hi * 225) / 10000
+def financialKinds : List AssetKind := [.deposits, .listedShares, .unlistedShares, .bonds, .pensionFund]
+
+def agePension (yr : Nat) : BenefitRule :=
+  { name := "Age Pension",
+    statute := "Social Security Act 1991 (Cth) Pt 2.2, s. 23 (5A) (age 67), s. 1064 (Pension Rate Calculator A: Modules A-F), s. 1076, s. 1082 (deeming); rates: Social Security Guide 5.2.2.10, 5.2.8.10 (other parameters unverified)",
+    amount := fun g =>
+      if !(boolField g.raw "agePension" || boolField g.household.raw "agePension") then none else
+      let as := (arrField g.household.raw "adults").toList
+      let elig : Int := (as.filter fun a => intField a "age" 0 ≥ 67).length
+      if elig == 0 then some 0 else
+      let couple := as.length == 2 && (boolField g.household.raw "married" || boolField g.household.raw "cohabiting")
+      let fin := g.assets.foldl (fun s a => s + (if financialKinds.contains a.kind then pos (a.value - a.debt) else 0)) 0
+      let income := as.foldl (fun s a => s + pos (intField a "wages" - 7800) + intField a "selfEmployment" + intField a "pension") 0
+        + apDeemed yr couple fin
+      let incRed := pos (income - apFree yr couple) / 2
+      let assess := g.assets.foldl (fun s a => s + (if a.kind == .home then 0 else pos (a.value - a.debt))) 0
+      let home := g.assets.any (·.kind == .home)
+      let over := pos (assess - apThreshold yr couple home)
+      let astRed := 78 * ((over + 999) / 1000)
+      let red0 := max incRed astRed
+      let red := if couple then red0 * elig / 2 else red0
+      some (pos (apMax yr couple * elig - red)),
+    notes := fun g => if (boolField g.raw "agePension" || boolField g.household.raw "agePension") && g.assets.isEmpty then
+      ["Age Pension: no assets given (the assets test and deeming see none)"] else [] }
+
+#guard apDeemed 2025 false 100000 == 998
+#guard apMax 2025 false == 29626
+#guard apThreshold 2025 false true == 314000
+
+def withCover (m : GlobalModel) (yr : Nat) (pit : List String → Json → Json) : GlobalModel :=
+  let m1 : GlobalModel := ({ m with families := m.families.map wrap ++ [family yr pit] }).withBenefits [agePension yr]
+  { m1 with unsupported := fun a g => m.unsupported a g ++ benefitNotes [agePension yr] g }
+
+def dated : DatedModel :=
+  { base := withCover AuGlobal.model 2025 AuGlobal.pitLine,
+    years := [withCover AuGlobal.Y2026.model 2026 AuGlobal.Y2026.pitLine26, AuGlobal.Y2027.model] }
+
+#guard modelledYears dated.forYear == [2025, 2026, 2027]
+#guard div6aa 416 == 0
+#guard div6aa 1307 == 588
+#guard div6aa 1308 == 589
+#guard gross2 15900 == 30000
+#guard prepaidDed (Json.mkObj [("amount", (12000 : Nat)), ("serviceMonths", (12 : Nat)), ("monthsInYear", (3 : Nat))]) == 12000
+#guard prepaidDed (Json.mkObj [("amount", (12000 : Nat)), ("serviceMonths", (12 : Nat)), ("monthsInYear", (3 : Nat)), ("taxShelter", true)]) == 3000
+#guard superTax 2025 (Json.mkObj [("amount", (100000 : Nat)), ("balance", (3800000 : Nat)), ("pensionPhase", true)]) == 7500
+#guard wet (Json.mkObj [("wineWholesaleValue", (1000000 : Nat))]) == 0
+#guard wet (Json.mkObj [("wineWholesaleValue", (2000000 : Nat))]) == 230000
+
+end AuGlobal.Cover

@@ -1,0 +1,77 @@
+import RuGlobal.Pit
+import RuGlobal.Corporate
+
+/-!
+# Russia: optional inputs read by the 2025 model and the 2026 key (absent by default)
+
+| Key | Provision |
+|---|---|
+| adult `cfcProfit`, `cfcFixedProfit` | NK RF art. 25.15 (profit of a controlled foreign company), art. 224 p. 1.1 (13 % to RUB 5 million, 15 % above), art. 227.2 (fixed profit: RUB 5,000,000 of tax a year) |
+| company `itAccreditation` {itRevenueShareBp} | NK RF art. 284 p. 1.15 (accredited IT companies with at least 70 % of income from IT activities: 5 % from 2025) |
+
+A line without these keys gives the same output as before (compat evidence: cover/WA/compat/RU.txt). "As if" amounts
+are the released model's own total on the line with the stated change, less its total on the line as given.
+-/
+
+namespace RuGlobal.Cover
+open TaxKernel TaxKernel.Global Lean
+
+def arr (j : Json) : List Json := match j with | .arr a => a.toList | _ => []
+def has (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
+def co (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def bp (x r : Int) : Int := divR .down (x * r) BP
+def adultsOf (g : CanonGlobal) : List Json := arr (g.household.raw.getObjValD "adults")
+def flagged (g : CanonGlobal) (f : String) : Bool := (strList (co g) "flags").contains f
+
+/-- The line with adult `i`'s `wages` / `selfEmployment` / `pension` set by `f` (the Canon, its raw line and the
+household object of the global line). -/
+def setAdult (g : CanonGlobal) (i : Nat) (k : String) (f : Int → Int) : CanonGlobal :=
+  let upd (a : Adult) : Adult :=
+    if k == "wages" then { a with wages := f a.wages } else if k == "selfEmployment" then { a with selfEmployment := f a.selfEmployment }
+    else { a with pension := f a.pension }
+  let rawAdults (j : Json) : Json := match j.getObjValD "adults" with
+    | .arr xs => j.setObjVal! "adults" (Json.arr (xs.toList.zipIdx.map (fun (aj, n) =>
+        if n == i then aj.setObjVal! k (toJson (f (intField aj k))) else aj)).toArray)
+    | _ => j
+  let c := g.household
+  let c := { c with adults := c.adults.zipIdx.map (fun (a, n) => if n == i then upd a else a), raw := rawAdults c.raw }
+  let r := match g.raw.getObjVal? "household" with
+    | .ok h => g.raw.setObjVal! "household" (rawAdults h)
+    | .error _ => g.raw
+  { g with household := c, raw := r }
+
+/-- The released model's total on `g'` less its total on `g`. -/
+def asIf (m : GlobalModel) (args : List String) (g g' : CanonGlobal) : Int :=
+  (m.computeGlobal args g').total - (m.computeGlobal args g).total
+
+def withProfit (g : CanonGlobal) (p : Int) : CanonGlobal :=
+  { g with company := { g.company with profit := p }, raw := match g.raw.getObjVal? "company" with
+    | .ok c => g.raw.setObjVal! "company" (c.setObjVal! "profit" (toJson p)) | .error _ => g.raw }
+
+
+def keyed (g : CanonGlobal) : Bool := (adultsOf g).any (has · "cfcProfit") || (g.entity == .company && has (co g) "itAccreditation")
+def itEligible (g : CanonGlobal) : Bool := g.entity == .company && has (co g) "itAccreditation" && intField ((co g).getObjValD "itAccreditation") "itRevenueShareBp" 0 ≥ 7000
+
+def coverF : Family :=
+  { name := "1100/1200 optional inputs (CFC profit, IT companies)", covers := [],
+    run := fun _ g _ =>
+      if !keyed g then [] else
+      if g.entity == .company then
+        if itEligible g then [charge .cit "Налог на прибыль организаций (IT, 5 %)" (pos g.company.profit) id (fun b => bp b 500)
+          (statute := "NK RF art. 284 p. 1.15 (accredited IT company, IT income at least 70 %): 5 % from 2025")] else []
+      else
+        (adultsOf g).zipIdx.filterMap fun (a, i) =>
+          if !has a "cfcProfit" then none else
+          let x := pos (intField a "cfcProfit")
+          some (flatCharge .pit "НДФЛ: прибыль контролируемой иностранной компании"
+            (if boolField a "cfcFixedProfit" then 5000000 else bp (min x 5000000) 1300 + bp (pos (x - 5000000)) 1500) (event := s!"adult {i + 1}")
+            (statute := "NK RF art. 25.15, art. 224 p. 1.1 (13 % / 15 %); art. 227.2: an individual who elects the fixed profit pays RUB 5,000,000 whatever the CFC profit")) }
+
+def wrapFam (f : Family) : Family :=
+  if f.covers.contains .cit then { f with run := fun a g p => if itEligible g then (f.run a g p).filter (fun ch => ch.oecd != .cit) else f.run a g p }
+  else f
+
+def wrapModel (_y : Nat) (m : GlobalModel) : GlobalModel := { m with families := m.families.map wrapFam ++ [coverF] }
+
+end RuGlobal.Cover

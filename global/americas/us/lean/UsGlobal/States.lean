@@ -1,0 +1,328 @@
+import UsGlobal.Pit
+
+/-!
+# United States: state and local taxes beyond the modelled California / Los Angeles ones (WA, cover)
+
+Both years read this module: `families` are added to the 2025 model and kept in 2026 (`names`, `.same`; `g.year` read
+inside), `wrapProperty` is applied to the property families and `wrapConsumption` to the consumption families.
+Optional and absent by default: a line without the keys below gives no charge and no note.
+
+| Key | Provision |
+|---|---|
+| household `usState` (CA, GA, IL, or a state without a wage income tax), `caSourceIncome`, `retirementIncome`, `il529Contribution`, `gaFilmCredit`, `ingTrustIncome`, `ingRulesBefore2023` | Cal. R&TC §§ 17041 (a), (b) (nonresidents: tax on California income at the rate of total income), 17043 (1 % above $1 million), 17014, 17951, 17082 (incomplete-gift trusts as grantor trusts from 2023, SB 131); O.C.G.A. § 48-7-20 (5.19 % in 2025, 5.09 % in 2026), § 48-7-27 (a)(5) (retirement income exclusion), § 48-7-40.26 (film credit, transferable); 35 ILCS 5/201 (b) (5.4) (4.95 %), 5/203 (a) (2) (F) (retirement income subtracted), (Y) (529 contributions to $10,000 a person), 5/204 (exemption) |
+| transfers[] `nyTaxableEstate` | N.Y. Tax Law § 952 (b) (rates), (c) (basic exclusion amount, lost above 105 %) |
+| purchases[] `salesTaxState`, `exemption` ("dataCenter", "agriculture"), `investment`, `newJobs`, `monthsOutsideCA`, `localRateBp` | Va. Code §§ 58.1-603, 58.1-609.3 (18); Tex. Tax Code §§ 151.051, 151.359, 151.1551; O.C.G.A. §§ 48-8-30, 48-8-3 (68.1), 48-8-3.3; Cal. R&TC §§ 6051, 6201, 6247, 6248 |
+| consumption[] (hotels) `hotelCity` ("LA", "NYC"), `operatorRent` | Los Angeles Municipal Code § 21.7.3 (14 % of the rent charged by the operator); N.Y. Tax Law § 1101 (c) (9) and § 1105 (e) (room remarketers: tax on the occupant's rent), N.Y.C. Admin. Code § 11-2502 |
+| assets[] `baseYearValue`, `yearsSinceBase`, `transferredBase`, `originalSaleValue`, `changeInOwnership`, `parentChildTransfer` | Cal. Const. art. XIII A §§ 1, 2 (b) (2 % cap), 2.1 (Prop 19), R&TC §§ 60, 64 (c), (d), 69.6 |
+| assets[] `propertyState` (FL, NJ, NYC, LA, other), `millage`, `taxRateBp`, `homestead`, `cpiBp`, `portedDifferential`, `farmland`, `section581Value`, `itepExemptBp`, `assessmentValue` | Fla. Const. art. VII § 4 (d) (3 % / CPI cap, portability to $500,000), § 6 (homestead exemptions); N.J.S.A. 54:4-23.2, 23.3 (farmland); N.Y. RPTL §§ 581, 1802 (class 2 at 45 %); La. Const. art. VII §§ 18 (B), 21 (F) (industrial 15 %, ITEP); market value standard |
+| company `txFranchise`, `stateCit`, `nyBrownfield`, `caHiringCredit`, `caUi` | Tex. Tax Code §§ 171.0002, 171.002, 171.101; 72 P.S. §§ 7401 (3) 1. (t), 7402 (b); 30 Del. C. § 1902 (a), (b) (8); N.Y. Tax Law § 21; Cal. R&TC §§ 23622.7 (repealed 2014), 23626; Cal. UIC §§ 977, 1061 |
+-/
+
+namespace UsGlobal.States
+open TaxKernel TaxKernel.Global AmerCommon UsGlobal Lean
+
+def arr (j : Json) : List Json := match j with | .arr a => a.toList | _ => []
+def has (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
+def co (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def bp (x r : Int) : Int := divR .down (x * r) BP
+def hr (g : CanonGlobal) : Json := g.household.raw
+
+/-! ## State personal income taxes -/
+
+/-- R&TC § 17041 (a) 2025 brackets for a single filer (FTB indexation; joint filers double them), § 17043 1 % above $1 million. -/
+def caTax (married : Bool) (x : Int) : Int :=
+  let m : Int := if married then 2 else 1
+  let s := Schedule.ofList [(0, 100), (11079 * m, 200), (26264 * m, 400), (41452 * m, 600), (57542 * m, 800), (72724 * m, 930),
+    (371479 * m, 1030), (445771 * m, 1130), (742953 * m, 1230)]
+  s.tax {} (pos x) + bp (pos (x - 1000000)) 100
+
+def noWageTax : List String := ["TX", "FL", "NV", "WA", "SD", "WY", "AK", "TN", "NH"]
+
+/-- Household income (the 1.x gross plus extra income items); `ingTrustIncome` is the part of it earned in an
+incomplete-gift trust. -/
+def gross (g : CanonGlobal) : Int := g.household.gross + isum (g.incomes.map (·.amount))
+
+/-- O.C.G.A. § 48-7-27(a)(5): Georgia retirement income exclusion for taxpayers age 62 or older.
+  - Age 65+: up to $65,000 of retirement income
+  - Age 62-64: up to $35,000 of retirement income
+  - Up to $5,000 of earned income (wages) may be included in the exclusion
+  - Eligible sources: pension, interest, dividends, capital gains, rental income -/
+def gaRetirementExclusion (g : CanonGlobal) : Int :=
+  let hh := g.household
+  -- Maximum age among adults
+  let maxAge := hh.adults.foldl (fun acc a => max acc a.age) 0
+  -- Cap based on age: 65+ gets $65,000, 62-64 gets $35,000, <62 gets $0
+  let cap : Int := if maxAge ≥ 65 then 65000 else if maxAge ≥ 62 then 35000 else 0
+  if cap == 0 then 0 else
+    -- Retirement income (non-earned): pension, interest, dividends, capital gains, rental
+    let pension := isum (hh.adults.map (·.pension))
+    let interest := hh.interest
+    let dividends := hh.dividends
+    let capGains := hh.capitalGains
+    let rental := hh.rentalIncome
+    let retIncome := pos (pension + interest + dividends + capGains + rental)
+    -- Earned income portion: up to $5,000 of wages can count toward exclusion
+    let wages := isum (hh.adults.map (·.wages))
+    let earnedPortion := min (pos wages) 5000
+    -- Total exclusion is capped at the age-based limit
+    min (retIncome + earnedPortion) cap
+
+def statePit (g : CanonGlobal) : List Charge :=
+  let h := hr g
+  let st := strField h "usState"
+  let y := g.year
+  let married := g.household.married
+  let x := gross g
+  let ing := pos (intField h "ingTrustIncome")
+  -- R&TC § 17082 (from 2023): income of an incomplete-gift non-grantor trust is the grantor's; before, the trust's
+  let caBase := if boolField h "ingRulesBefore2023" || decide (strField g.raw "lawAsOf" (strField h "lawAsOf" "9999-12-31") < "2023-01-01") then x - ing else x
+  if st == "CA" then
+    -- R&TC § 17073.5 (standard deduction, 2025), § 17054 (exemption credit, 2025)
+    let stdDed : Int := if married then 11412 else 5706
+    let taxable := pos (caBase - stdDed)
+    let grossTax := caTax married taxable
+    let exemptCr : Int := if married then 306 else 153
+    let netTax := pos (grossTax - exemptCr)
+    [charge .pit "California personal income tax" caBase (fun _ => taxable) (fun _ => netTax) (level := .state)
+      (statute := "R&TC §§ 17041 (a) (1-12.3 %, 2025 brackets), 17043 (1 % above $1 million), 17073.5 (standard deduction: $5,706 single / $11,412 joint, 2025), 17054 (exemption credit: $153 single / $306 joint, 2025), 17014 (resident), 17082 (incomplete-gift trusts taxed as grantor trusts from 2023)")]
+  else if st == "GA" then
+    let r : Int := if y ≥ 2026 then 499 else 519
+    let stdDed : Int := if married then 24000 else 12000
+    -- O.C.G.A. § 48-7-27(a)(5): retirement income exclusion for age 62+
+    let retExcl := gaRetirementExclusion g
+    let taxable := pos (x - stdDed - retExcl)
+    let t := bp taxable r
+    [charge .pit "Georgia income tax" x (fun _ => taxable) (fun _ => t) (credit := min t (pos (intField h "gaFilmCredit"))) (level := .state)
+      (statute := s!"O.C.G.A. § 48-7-20 ({r} bp flat rate), § 48-7-27(a)(1)(B) (standard deduction: ${stdDed}), § 48-7-27(a)(5) (retirement income exclusion: age 65+ up to $65,000, age 62-64 up to $35,000, includes up to $5,000 earned income); § 48-7-40.26 (film tax credit, transferable)")]
+  else if st == "IL" then
+    let ret := isum (g.household.adults.map (·.pension)) + pos (intField h "retirementIncome")
+    let n : Int := g.household.adults.length
+    let c529 := min (pos (intField h "il529Contribution")) (10000 * n)
+    [charge .pit "Illinois income tax" x (fun b => pos (b - ret - c529 - 2850 * n)) (fun b => bp b 495) (level := .state)
+      (statute := "35 ILCS 5/201 (b) (5.4) (4.95 %), 5/203 (a) (2) (F) (retirement income, IRA distributions and conversions subtracted), (Y) (contributions to the Illinois 529 plans to $10,000 a person), 5/204 ($2,850 exemption)")]
+  else if noWageTax.contains st && has h "caSourceIncome" then
+    let src := pos (intField h "caSourceIncome")
+    let t := caTax married x
+    [charge .pit "California personal income tax (nonresident, California-source income)" src id (fun _ => if x <= 0 then 0 else divR .down (t * min src x) x) (level := .state)
+      (statute := "R&TC § 17041 (b), (i): a nonresident pays the tax on total income times California-source income over total income; § 17951 (sourcing)")]
+  else []
+
+def nyRates : Schedule := Schedule.ofList [(0, 306), (500000, 500), (1000000, 550), (1500000, 650), (2100000, 800), (2600000, 880),
+  (3100000, 960), (3600000, 1040), (4100000, 1120), (5100000, 1200), (6100000, 1280), (7100000, 1360), (8100000, 1440), (9100000, 1520), (10100000, 1600)]
+
+/-- Tax Law § 952 (c): the basic exclusion amount ($7,160,000 for 2025; 2026 indexed to $7,350,000) removes the tax up to
+it, phases out to 105 % and is lost above. -/
+def nyEstateTax (y : Nat) (e : Int) : Int :=
+  let bea : Int := if y ≥ 2026 then 7350000 else 7160000
+  let t := nyRates.tax {} (pos e)
+  if e ≤ bea then 0
+  else if e * 100 ≤ bea * 105 then pos (t - (nyRates.tax {} bea) * (bea * 105 - e * 100) / (bea * 5))
+  else t
+
+/-! ## Sales and use taxes on purchases -/
+
+def stateRate (st : String) : Int :=
+  if st == "VA" then 530 else if st == "TX" then 625 else if st == "GA" then 400 else if st == "CA" then 725 else 0
+
+def salesExempt (p : Json) (st : String) : Bool :=
+  let ex := strField p "exemption"
+  if ex == "dataCenter" then
+    (st == "VA" && intField p "investment" ≥ 150000000 && intField p "newJobs" ≥ 50)
+    || (st == "TX" && intField p "investment" ≥ 200000000 && intField p "newJobs" ≥ 20)
+    || (st == "GA" && intField p "investment" ≥ 100000000)
+  else if ex == "agriculture" then boolField p "registered" true
+  else if st == "CA" && has p "monthsOutsideCA" then intField p "monthsOutsideCA" ≥ 6
+  else false
+
+def salesCharges (g : CanonGlobal) : List Charge :=
+  (arr (g.raw.getObjValD "purchases")).zipIdx.filterMap fun (p, i) =>
+    if !has p "salesTaxState" then none else
+    let st := strField p "salesTaxState"
+    let r := stateRate st + intField p "localRateBp" 0
+    some (charge .salesTax s!"Sales and use tax ({st})" (pos (intField p "price")) (fun b => if salesExempt p st then 0 else b) (fun b => bp b r)
+      (event := s!"purchase {i + 1}") (level := .state)
+      (statute := "Va. Code §§ 58.1-603 (4.3 % + 1 % local), 58.1-609.3 (18) (data-centre equipment, $150 million and 50 jobs); Tex. Tax Code §§ 151.051 (6.25 %), 151.359 (data centres, $200 million and 20 jobs), 151.1551 (agricultural registration number); O.C.G.A. §§ 48-8-30 (4 %), 48-8-3 (68.1) (data centres), 48-8-3.3 (GATE); Cal. R&TC §§ 6051, 6201 (7.25 %), 6247, 6248 (vehicles, vessels and aircraft bought outside California: use tax unless used outside it six of the first twelve months)"))
+
+/-! ## Hotel occupancy -/
+
+def hotelCharges (g : CanonGlobal) : List Charge :=
+  (arr (g.raw.getObjValD "consumption")).zipIdx.filterMap fun (s, i) =>
+    if !has s "hotelCity" then none else
+    let city := strField s "hotelCity"
+    let price := pos (intField s "amount")
+    if city == "NYC" then
+      some (charge .salesTax "Hotel occupancy taxes (New York City)" price id (fun b => bp b 1475) (event := s!"consumption {i + 1}") (level := .local)
+        (statute := "N.Y. Tax Law §§ 1101 (c) (9), 1105 (e) (room remarketers: tax on the rent the occupant pays; 4 % state, 4.5 % city, 0.375 % MCTD), N.Y.C. Admin. Code § 11-2502 (5.875 %)"))
+    else
+      some (charge .salesTax "Transient occupancy tax (City of Los Angeles)" price (fun _ => pos (intField s "operatorRent" price)) (fun b => bp b 1400)
+        (event := s!"consumption {i + 1}") (level := .local) (statute := "Los Angeles Municipal Code § 21.7.3: 14 % of the rent charged by the operator"))
+
+/-! ## Property: California assessed value and other states -/
+
+def pow102 : Nat → Int → Int
+  | 0, x => x
+  | n + 1, x => pow102 n (x + bp x 200)
+
+/-- California assessed value of an asset (art. XIII A): the base-year value raised at most 2 % a year, reassessed on a
+change in ownership (R&TC § 60; § 64 (c) more than 50 % of an entity to one acquirer; § 64 (d) cumulative transfers of
+more than 50 % by the original co-owners), with the parent-child exclusion (art. XIII A § 2.1: the family home, up to the
+base plus $1,044,586; before 2021 any property: `rulesBefore2021`) and the Prop 19 base transfer (R&TC § 69.6). -/
+def caAssessed (a : Asset) (j : Json) : Int :=
+  let v := a.value
+  let base := pow102 (intField j "yearsSinceBase" 0).toNat (pos (intField j "baseYearValue"))
+  let cio := j.getObjValD "changeInOwnership"
+  let pct := j.getObjValD "parentChildTransfer"
+  if has j "transferredBase" then pos (intField j "transferredBase") + pos (v - intField j "originalSaleValue" v)
+  else if has j "changeInOwnership" && (intField cio "acquirerShareBp" ≥ 5001 || (boolField cio "originalCoOwners" && intField cio "cumulativeBp" ≥ 5001)) then v
+  else if has j "parentChildTransfer" then
+    if boolField pct "rulesBefore2021" then min v base
+    else if boolField pct "familyHome" then min v (base + pos (v - (base + 1044586)))
+    else v
+  else min v base
+
+def caKeys : List String := ["baseYearValue", "transferredBase", "changeInOwnership", "parentChildTransfer"]
+
+/-- Explicit NYC tax-class and borough tag, paired with a supplied billable assessed value. -/
+def nycRegion (j : Json) : Bool :=
+  match (strField j "region").splitOn ":" with
+  | ["NYC", _, _] => true
+  | _ => false
+
+def forCaProperty (g : CanonGlobal) : CanonGlobal :=
+  let js := arr (g.raw.getObjValD "assets")
+  if js.length != g.assets.length || !(js.any fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j) then g else
+  { g with assets := ((g.assets.zip js).filter (fun (_, j) => !has j "propertyState" && !nycRegion j)).map fun (a, j) =>
+      if caKeys.any (has j ·) then { a with assessed := caAssessed a j } else a }
+
+def propertyCharges (g : CanonGlobal) : List Charge :=
+  (arr (g.raw.getObjValD "assets")).zipIdx.filterMap fun (j, i) =>
+    let isNyc := nycRegion j
+    if !has j "propertyState" && !isNyc then none else
+    let st := strField j "propertyState"
+    let v := pos (intField j "value")
+    let ev := s!"asset {i + 1}"
+    if isNyc then
+      let taxClass := match (strField j "region").splitOn ":" with
+        | ["NYC", cls, _] => cls
+        | _ => ""
+      let rate : Int := if taxClass == "1" then 19843 else if taxClass == "2" then 12439 else if taxClass == "3" then 11108 else if taxClass == "4" then 10848 else 0
+      let assessed := pos (intField j "assessed" v)
+      if g.year != 2025 || rate == 0 then none else
+        some (charge .propertyRecurrent s!"Real property tax (New York City, class {taxClass})" v (fun _ => assessed) (fun b => divR .down (b * rate) 100000)
+          (event := ev) (level := .local)
+          (statute := s!"N.Y. RPTL §§ 1801-1803 (special assessing units and class base proportions); New York City DOF, FY2025/26 Property Tax Rates by Class, class {taxClass}: https://data.cityofnewyork.us/resource/7zb8-7bpk.csv. The supplied assessed value is the tax base; assessment, exemption and abatement eligibility are not recomputed."))
+    else if st == "FL" then
+      let cap := min 300 (intField j "cpiBp" 290)
+      let b0 := pos (intField j "baseYearValue" v)
+      let soh := if boolField j "homestead" then min v (Nat.repeat (fun x => x + bp x cap) (intField j "yearsSinceBase" 0).toNat b0) else v
+      let av := pos (soh - min 500000 (pos (intField j "portedDifferential")) - (if boolField j "homestead" then 50000 else 0))
+      some (charge .propertyRecurrent "Ad valorem tax (Florida)" v (fun _ => av) (fun b => divR .down (b * intField j "millage" 18) 1000) (event := ev) (level := .local)
+        (statute := "Fla. Const. art. VII § 4 (d) (homestead assessment rises at most 3 % or the CPI change; up to $500,000 of the difference ported to a new homestead), § 6 (homestead exemptions, $50,000 taken); millage from the line"))
+    else if st == "NJ" then
+      let f := j.getObjValD "farmland"
+      let acres := intField f "acres" 0
+      let ok := has j "farmland" && acres ≥ 5 && intField f "farmSales" 0 ≥ 1000 + 5 * pos (acres - 5)
+      some (charge .propertyRecurrent "Property tax (New Jersey)" v (fun _ => if ok then pos (intField f "agriculturalValue") else v) (fun b => bp b (intField j "taxRateBp" 200))
+        (event := ev) (level := .local) (statute := "N.J.S.A. 54:4-23.2, 23.3, 23.5 (land actively devoted to agriculture, at least 5 acres and $1,000 of sales plus $5 an acre above 5: assessed at its agricultural value)"))
+    else if st == "NYC" then
+      let mv := if has j "section581Value" then pos (intField j "section581Value") else v
+      some (charge .propertyRecurrent "Real property tax (New York City, class 2)" v (fun _ => bp mv 4500) (fun b => bp b (intField j "taxRateBp" 1244))
+        (event := ev) (level := .local) (statute := "N.Y. RPTL § 581 (condominiums and co-operatives valued as if rental property), § 1802 (class 2 assessed at 45 %); tax rate from the line (FY 2026 class 2 about 12.44 %)"))
+    else if st == "LA" then
+      some (charge .propertyRecurrent "Ad valorem tax (Louisiana, industrial property)" v (fun b => bp (bp b 1500) (BP - clamp 0 BP (intField j "itepExemptBp" 0))) (fun b => divR .down (b * intField j "millage" 100) 1000)
+        (event := ev) (level := .local) (statute := "La. Const. art. VII § 18 (B) (industrial property assessed at 15 %), § 21 (F) (industrial tax exemption contracts: the exempt share from the line, 80 % under the 2018 rules)"))
+    else
+      some (charge .propertyRecurrent s!"Property tax ({st})" v (fun _ => pos (intField j "assessmentValue" v)) (fun b => divR .down (b * intField j "millage" 40) 1000)
+        (event := ev) (level := .local) (statute := "the state's market (true cash) value standard: the value the assessment adopts (assessmentValue, default the market value) times the millage"))
+
+/-! ## Company taxes -/
+
+def companyCharges (g : CanonGlobal) (prev : List Charge) : List Charge :=
+  let c := co g
+  let y := g.year
+  let tx := c.getObjValD "txFranchise"
+  let sc := c.getObjValD "stateCit"
+  let nb := c.getObjValD "nyBrownfield"
+  let hc := c.getObjValD "caHiringCredit"
+  let ui := c.getObjValD "caUi"
+  (if !has c "txFranchise" then [] else
+    let rev := pos (intField tx "revenue")
+    let exempt := ["generalPartnershipNaturalPersons", "soleProprietor"].contains (strField tx "entityKind") || rev ≤ (if y ≥ 2026 then 2650000 else 2470000)
+    let margin := min (bp rev 7000) (min (rev - intField tx "cogs") (min (rev - intField tx "compensation") (rev - 1000000)))
+    [charge .cit "Texas franchise tax" rev (fun _ => if exempt then 0 else pos margin) (fun b => if boolField tx "retail" then divR .down (b * 375) 100000 else bp b 75) (level := .state)
+      (statute := "Tex. Tax Code § 171.0002 (sole proprietorships and general partnerships of natural persons are not taxable entities), § 171.002 (0.75 %, 0.375 % retail or wholesale; no tax due at or below $2.47 million of revenue in 2024-25, $2.65 million from 2026), § 171.101 (margin)")])
+  ++ (if !has sc "state" then [] else
+    let st := strField sc "state"
+    let inc := pos (intField sc "income")
+    let add := if st == "PA" && !boolField sc "addBackRulesBefore2015" then pos (intField sc "intangibleExpensesToAffiliates") else 0
+    let r : Int := if st == "PA" then (if y ≥ 2026 then 749 else 799) else if st == "DE" then (if boolField sc "delawareHolding" then 0 else 870) else 0
+    [charge .cit s!"State corporate income tax ({st})" inc (fun b => b + add) (fun b => bp b r) (level := .state)
+      (statute := "72 P.S. § 7402 (b) (Pennsylvania 7.99 % in 2025, 7.49 % in 2026), § 7401 (3) 1. (t) (intangible expenses paid to affiliates added back, from 2015; before: `addBackRulesBefore2015`); 30 Del. C. § 1902 (a) (8.7 %), (b) (8) (companies confined to maintaining and managing intangible investments exempt)")])
+  ++ (if !has c "nyBrownfield" then [] else
+    let cr := bp (pos (intField nb "sitePreparation")) (intField nb "sitePrepRateBp" 2200) + min 35000000 (bp (pos (intField nb "tangibleProperty")) (intField nb "tangibleRateBp" 1000))
+    [flatCharge .cit "New York brownfield redevelopment tax credit" (-cr) (level := .state)
+      (statute := "N.Y. Tax Law § 21: site preparation component (22 % to 50 %) and tangible property component (10 % to 24 %, capped at $35 million), refundable")])
+  ++ (if !has c "caHiringCredit" then [] else
+    let w := pos (intField hc "qualifiedWages")
+    let old := boolField hc "enterpriseZoneRulesBefore2014"
+    let assessed := sumInts ((prev.filter (fun ch => ch.tax == "California corporation franchise tax")).map (·.due))
+    let used := min (pos (assessed - 800)) (bp w (if old then 5000 else 3500))
+    [flatCharge .cit "California hiring credit" (-used) (level := .state)
+      (statute := if old then "R&TC § 23622.7 (enterprise zone hiring credit, 50 % of qualified wages in the first year; repealed by AB 93 from 2014)" else "R&TC § 23626 (New Employment Credit: 35 % of qualified wages in designated census tracts and former enterprise zones)")])
+  ++ (if !has c "caUi" then [] else
+    let n := pos (intField ui "employees")
+    let transfer := boolField ui "transferFromCommonOwner" && !boolField ui "rulesBefore2005"
+    let r := if boolField ui "newEmployer" && !transfer then 340 else intField ui "experienceRateBp" 340
+    [charge .sscEmployer "California UI (employer, optional input)" (n * 7000) id (fun b => bp b r) (level := .state)
+      (statute := "Cal. UIC § 977 (a) (3.4 % for a new employer), §§ 982-985 (experience rates), § 1061 (b) (an employer acquiring the business or workforce of one under common ownership takes its reserve account; before 2005: `rulesBefore2005`); wages to $7,000 a worker")])
+
+/-! ## Families and hooks -/
+
+def keyed (g : CanonGlobal) : Bool :=
+  has (hr g) "usState" || (arr (g.raw.getObjValD "transfers")).any (has · "nyTaxableEstate")
+  || (arr (g.raw.getObjValD "purchases")).any (has · "salesTaxState") || (arr (g.raw.getObjValD "consumption")).any (has · "hotelCity")
+  || (arr (g.raw.getObjValD "assets")).any (fun j => has j "propertyState" || caKeys.any (has j ·) || nycRegion j)
+  || (g.entity == .company && ["txFranchise", "stateCit", "nyBrownfield", "caHiringCredit", "caUi"].any (has (co g) ·))
+
+def stateF : Family :=
+  { name := "state and local taxes (optional inputs: state income, estate, sales, occupancy, property, franchise)", covers := [],
+    run := fun _ g prev =>
+      if !keyed g then [] else
+      (if g.entity == .company then companyCharges g prev else statePit g
+        ++ (arr (g.raw.getObjValD "transfers")).zipIdx.filterMap (fun (t, i) =>
+          if !has t "nyTaxableEstate" then none else
+          let e := pos (intField t "nyTaxableEstate")
+          some (charge .estate "New York estate tax" e id (fun _ => nyEstateTax g.year e) (event := s!"transfer {i + 1}") (level := .state)
+            (statute := "N.Y. Tax Law § 952 (b), (c): basic exclusion amount, phased out between 100 % and 105 % and lost above (booked on the recipient's line)"))))
+      ++ salesCharges g ++ hotelCharges g ++ propertyCharges g }
+
+def families : List Family := [stateF]
+
+/-- Names of `families` (the 2026 plan keeps them as they are). -/
+def names : List String := families.map (·.name)
+
+/-- California property families read the assessed value of art. XIII A; assets of other states are left to `stateF`. -/
+def wrapProperty (fs : List Family) : List Family :=
+  fs.map fun f => { f with run := fun a g p => if keyed g then f.run a (forCaProperty g) p else f.run a g p }
+
+/-- The California / Los Angeles consumption families leave out the hotel lines `stateF` taxes. -/
+def wrapConsumption (fs : List Family) : List Family :=
+  fs.map fun f => { f with
+    run := fun a g p =>
+      let js := arr (g.raw.getObjValD "consumption")
+      if !(js.any (has · "hotelCity")) || js.length != g.consumption.length then f.run a g p else
+      f.run a { g with consumption := ((g.consumption.zip js).filter fun (_, j) => !has j "hotelCity").map (·.1) } p }
+
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  if !keyed g then [] else
+  (if has (co g) "caHiringCredit" then ["1200 incomplete: California hiring-credit eligibility, dated carryovers, zone limitation and alternative-minimum-tax limits require further facts; current use is capped at California tax above the minimum"] else []) ++
+  ["state and local optional inputs: state income taxes on household gross income (no state itemised deductions or credits beyond those listed); California brackets of 2025 used in 2026; Georgia, Illinois, New York and Texas parameters as cited"] ++
+  when ((arr (g.raw.getObjValD "assets")).any nycRegion && g.year != 2025) "NYC class rates are modelled only for fiscal year 2025-26" ++
+  when ((arr (g.raw.getObjValD "assets")).any nycRegion && g.year == 2025) "NYC charge uses the supplied billable assessed value; assessment calculations, exemptions, abatements and local adjustments are outside this rate calculation" 
+
+#guard caTax false 100000 > 5700 && caTax false 100000 < 5800
+#guard nyEstateTax 2025 7000000 == 0 && nyEstateTax 2025 8000000 == nyRates.tax {} 8000000
+#guard pow102 2 100000 == 104040
+
+end UsGlobal.States

@@ -1,0 +1,83 @@
+import EeGlobal.Model
+import TaxKernel.Global2
+import EeGlobal.Y2026.PitLine
+import EeGlobal.Y2026.Consumption
+import EeGlobal.Y2026.Other
+
+/-!
+# Estonia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT | changed (flat 8 400 exemption) | Y2026/PitLine.lean |
+| VAT | 24 % all year (B) | Y2026/Consumption.lean |
+| alcohol, cigarettes | changed (TEDB 1.7.2026) | Y2026/Consumption.lean |
+| fuels | C | |
+| CIT, employer SSC | unchanged | |
+| others | unknown | |
+-/
+
+namespace EeGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def y26StaticRaw (j : Lean.Json) : Lean.Json :=
+  match Lean.Json.parse ((j.compress.replace "\"year\":2026" "\"year\":2025").replace "\"date\":\"2026-" "\"date\":\"2025-") with
+  | .ok r => r
+  | .error _ => j
+
+def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
+  { g with year := 2025, raw := y26StaticRaw g.raw, household := { g.household with year := 2025, raw := y26StaticRaw g.household.raw } }
+
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1200 Tulumaks (jaotatud kasum)" =>
+    .same "TuMS § 50 (1): 22/78 on distributed profit; TEDB CIT EE situation 2026 unchanged (the planned 24 % never entered into force, as the 1.x model reads RT I 08.07.2025, 1) (B)"
+  | "2200/3000 employer contributions" =>
+    .same "TEDB SSC EE situation 2026: social tax 33 % and employer unemployment insurance 0,8 % unchanged; töötuskindlustusmakse määr 2024-2027 regulation 103102023019 (A)"
+  | "5111 käibemaks (two rate periods)" => .replace EeGlobal.Y2026.Consumption.families
+  | "5200 Mootorsõidukimaks" => .replace EeGlobal.Y2026.Other.families
+  | "1200 kinnipeetav tulumaks on payments abroad (7)" => .same "TMS § 4 (1) stays 22 % in 2026 (the 24 % of 645 SE cancelled by 734 SE, in force 28.12.2025); the 2025-26 TMS amendments (734, 787, 994 SE; 795 SE from 2027) do not touch §§ 15 (3), 29, 41, 43"
+  | "1100 Tulumaks kasult vara võõrandamisest" => .same "TMS § 4 (1) stays 22 % in 2026 (the 24 % of 645 SE cancelled by 734 SE, in force 28.12.2025); the 2025-26 TMS amendments (734, 787, 994 SE; 795 SE from 2027) do not touch §§ 15 (3), 29, 41, 43"
+  | "4100 Maamaks (land tax) (local rate input, framework pass)" => .replace ((EeGlobal.model.families.filter (·.name == "4100 Maamaks (land tax) (local rate input, framework pass)")).map fun f =>
+      { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
+          { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) "TuMS § 23 (1) redaction 118122025017 (in force 1. 1. 2026): maksuvaba tulu 8 400 eurot, § 23 (2)-(5) repealed; rate 22 % (A); the 1.x line with the year forced to 2026",
+    families := familyYear,
+    absent := [{ oecd := .other, why := "TEDB lists the same other direct and other indirect taxes on 2026-07-01 as on 2025-07-01 (none added or removed; taxIds 207, 208, 762), so the 2025 heading-6000 reading (and its grade) carries ove ..." }, { oecd := .transactions, why := "\"There are no transfer taxes in Estonia\"; state and notary fees only (PwC corporate other taxes 29.5.2026)." }, { oecd := .wealth, why := "Maksukorralduse seadus § 3 (2) with § 4 (2) ('ainult seadustega ettenähtud riiklikke ja kohalikke makse'); kohalike maksude seadus § 5: \"Riiklikud maksud on: tulumaks; sotsiaalmaks; maamaks; hasartmängumaks; käibemaks; tollimaks; aktsiisid; raskeveokimaks; ettevõtlustulu maks; mootorsõidukimaks.\" ((RT via copy of 2025-08-04); 2026: estonia-law riigikogu/seadused/2024/15-512-se.md § 22, 2025/15-645-se.md § 2; other 2025-26 MKS amending acts touch no § 3; A, 2026)" },
+               { oecd := .estate, why := "Maksukorralduse seadus § 3 (2) with § 4 (2) ('ainult seadustega ettenähtud riiklikke ja kohalikke makse'); kohalike maksude seadus § 5: \"Riiklikud maksud on: tulumaks; sotsiaalmaks; maamaks; hasartmängumaks; käibemaks; tollimaks; aktsiisid; raskeveokimaks; ettevõtlustulu maks; mootorsõidukimaks.\" ((RT via copy of 2025-08-04); 2026: estonia-law riigikogu/seadused/2024/15-512-se.md § 22, 2025/15-645-se.md § 2; other 2025-26 MKS amending acts touch no § 3; A, 2026)" }],
+    notes := ["Estonia 2026: kernel 2.10.0 dated model; family statuses in EeGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => EeGlobal.Other.mvtNotes g ++ EeGlobal.Y2026.Other.notes26 g ++ EeGlobal.Y2026.Consumption.unsupported args g }
+
+def model : GlobalModel := EeGlobal.model.forYear plan
+
+#guard (EeGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end EeGlobal.Y2026
+
+namespace EeGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Estonia with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end EeGlobal

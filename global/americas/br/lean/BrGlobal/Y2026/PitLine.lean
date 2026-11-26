@@ -1,0 +1,117 @@
+import BrGlobal.Model
+
+/-! # Brazil 2026: IRPF ano-calendario 2026 (ajuste 2027) and the employee's INSS
+
+Written for tax year 2026 from the 1.x model `BrTax` (vendored, not edited), reusing its definitions (`taxable`,
+`inssAnnual`, `dependent`, `pension65`, `toReais`) with the 2026 law (pit; errata 2026-11-22 br):
+* Annual table for ano-calendario 2026 (Receita Federal, "Tabelas 2026", A): ate 29.145,60 isento; ate 33.919,80
+  7,5 % (parcela 2.185,92); ate 45.012,60 15 % (4.729,91); ate 55.976,16 22,5 % (8.105,85); acima 27,5 % (10.904,66).
+* Lei 9.250 art. 11-A (Lei 15.270/2025 art. 2): reducao anual: rendimentos tributaveis ate 60.000,00: ate 2.694,15
+  (imposto zero); 60.000,01 a 88.200,00: "R$ 8.429,73 - (0,095575 x rendimentos tributaveis sujeitos ao ajuste anual)";
+  none above; never more than the tax by the table. Applied here to the tax of either form (complete / simplified).
+* Lei 9.250 art. 10 X (Lei 15.270): desconto simplificado 20 % limited to R$ 17.640,00 from ano-calendario 2026.
+* Unchanged: dependente 2.275,08 (art. 8 II c 9), pensions 65+ 1.903,98 a month (Receita table 2026).
+* INSS employee bands 2026 (Portaria Interministerial MPS/MF 13/2026, from competência January 2026; RESEARCH_ERRATA br
+): 7,5 % to 1.621,00; 9 % to 2.902,84; 12 % to 4.354,27; 14 % to 8.475,55 (teto) (`inss26`, RESUME 9).
+* Lei 15.270 dividend retention (art. 6-A, 10 % above R$ 50.000 a month from one PJ) and the minimum tax IRPFM (art. 16-A,
+  income above R$ 600.000) are not modelled: listed in `unsupported` when the household has dividends. -/
+
+namespace BrGlobal.Y2026
+open TaxKernel TaxKernel.Global Lean
+
+/-- The 2026 annual table as Receita Federal prints it: rate x base - parcela, centavos -> ticks. -/
+def annual26 (x : Int) : Int :=
+  if x <= 2914560 then 0
+  else if x <= 3391980 then 750 * x - 218592 * BP
+  else if x <= 4501260 then 1500 * x - 472991 * BP
+  else if x <= 5597616 then 2250 * x - 810585 * BP
+  else 2750 * x - 1090466 * BP
+
+/-- Lei 9.250 art. 11-A: the annual reduction for rendimentos tributaveis `r` (centavos). -/
+def reduction26 (r : Int) : Int :=
+  if r <= 6000000 then 269415
+  else if r <= 8820000 then pos (842973 - divR .halfUp (95575 * r) 1000000)
+  else 0
+
+def simplifiedCap26 : Int := 1764000
+
+/-- Lei 8.212 art. 20 (EC 103 art. 28) progressive employee rates on the 2026 bands (Portaria Interministerial MPS/MF
+13/2026): 7,5 % to 1.621,00; 9 % to 2.902,84; 12 % to 4.354,27; 14 % to the teto 8.475,55. -/
+def inss26 : TaxKernel.Contribution :=
+  { BrTax.inss with sched := Schedule.ofList [(0, 750), (162100, 900), (290284, 1200), (435427, 1400)], ceiling := 847555 }
+
+/-- Annual 2026 INSS: as `BrTax.inssAnnual`, twelve equal months, each rounded half up, on the 2026 bands. -/
+def inssAnnual26 (annualWage : Int) : Int :=
+  perPeriod 12 (fun m => (Rule.mk .halfUp 1).ofTicks (inss26.ticks m)) (annualWage * 100)
+
+/-- One declaration in 2026: (tax, simplified?) in centavos; `ti` taxable income, `prev` INSS, `deps` dependants. -/
+def decl26 (ti prev : Int) (deps : Nat) : Int × Bool :=
+  let red := fun (t : Int) => pos (t - reduction26 ti)
+  let full := red ((Rule.mk .halfUp 1).ofTicks (annual26 (pos (ti - prev - BrTax.dependent * deps))))
+  let simp := red ((Rule.mk .halfUp 1).ofTicks
+    (annual26 (pos (ti - min simplifiedCap26 (divR .down (BrTax.simplifiedPct * ti) BP)))))
+  if simp < full then (simp, true) else (full, false)
+
+def unsup26 (c : Canon) : List String :=
+  (if c.interest ≠ 0 then ["interest: taxed exclusively at source (Lei 11.033/2004 art. 1, rate by term) - not modelled, not included"] else []) ++
+  (if c.capitalGains ≠ 0 then ["capital gains: taxed separately (ganho de capital) - not modelled"] else []) ++
+  (if c.dividends ≠ 0 then ["dividends 2026: Lei 15.270/2025 retention (Lei 9.250 art. 6-A, 10 % above R$ 50.000 a month from one PJ) and minimum tax IRPFM (art. 16-A) not modelled (incomplete); dividends excluded"] else []) ++
+  (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employed INSS (contribuinte individual 20%) not modelled; self-employment income taxed in the annual table"] else []) ++
+  ["13o salario (exclusive source taxation and separate INSS) not a contract input: wages assumed in 12 equal months",
+   "medical, education, alimony, private-pension (PGBL) deductions: no contract input",
+   "INSS employee bands 2026 of Portaria Interministerial MPS/MF 13/2026"]
+
+def out26 (c : Canon) : Out :=
+  let n := c.nChildren
+  let a1 := c.adult1
+  let prev1 := inssAnnual26 a1.wages
+  match c.adult2? with
+  | none =>
+    let (t, s) := decl26 (BrTax.taxable a1 c.rentalIncome) prev1 n
+    Out.make c "BR" "BRL" (BrTax.toReais t) (employeeSocial := BrTax.toReais prev1)
+      (detail := [Out.d "taxableIncome" (BrTax.toReais (BrTax.taxable a1 c.rentalIncome)), Out.dStr "form" (if s then "simplificado" else "completo")])
+      (unsupported := unsup26 c)
+  | some a2 =>
+    let prev2 := inssAnnual26 a2.wages
+    let ti1 := BrTax.taxable a1 (half1 c.rentalIncome)
+    let ti2 := BrTax.taxable a2 (half2 c.rentalIncome)
+    let optA := (decl26 ti1 prev1 n).1 + (decl26 ti2 prev2 0).1
+    let optB := (decl26 ti1 prev1 0).1 + (decl26 ti2 prev2 n).1
+    let t := min optA optB
+    Out.make c "BR" "BRL" (BrTax.toReais t) (employeeSocial := BrTax.toReais (prev1 + prev2))
+      (detail := [Out.d "taxableIncome" (BrTax.toReais (ti1 + ti2)),
+        Out.dStr "dependentsOn" (if optA <= optB then "adult1" else "adult2")])
+      (unsupported := unsup26 c)
+
+def k26 : Country := { BrTax.country with year := "2026", compute := out26, computeWith := fun _ c => out26 c }
+
+def origLine (args : List String) (j : Json) : Json :=
+  match parseCanon j with
+  | .error e => Json.mkObj [("error", Json.str e)]
+  | .ok c => (BrTax.country.computeWith args c).toJson
+
+def pitLine26 (args : List String) (j : Json) : Json :=
+  match parseCanon j with
+  | .error e => Json.mkObj [("error", Json.str e)]
+  | .ok c => (k26.computeWith args c).toJson
+
+def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
+def es (j : Json) : String := (j.getObjValD "employeeSocial").compress
+
+/-! Guards (PATTERN.md section 7): one employee aged 40 by annual wages, 2026 against 2025. -/
+#guard [36000, 60000, 75000, 100000, 300000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [0, 0, 4334, 11744, 66744]
+#guard [36000, 60000, 75000, 100000, 300000].map (fun w => jsonIncomeTax (origLine [] (hh w))) == [25, 2745, 5646, 12039, 67039]
+-- 75 000: simplified 20 % = 15 000 (< 17 640) -> base 60 000 x 27,5 % - 10 904,66 = 5 595,34; art. 11-A reduction
+-- 8 429,73 - 0,095575 x 75 000 = 1 261,61 -> 4 333,73 -> 4 334
+#guard jsonIncomeTax (pitLine26 [] (hh 75000)) == 4334
+-- the reduction stops at 88 200: only the table and the 17 640 cap act at 300 000 (282 360 x 27,5 % - 10 904,66)
+#guard reduction26 8820100 == 0 && reduction26 6000000 == 269415
+-- RESUME 9: INSS 2026 bands (Portaria MPS/MF 13/2026). 10 000 a month: 121,58 + 115,37 + 174,17 + 576,98 = 988,09
+-- x 12 = 11 857,08 (2025: 9 516,30 x 12 = 11 419,56); 1 500 a month: 7,5 % in both years = 1 350,00
+#guard inssAnnual26 120000 == 1185708 && BrTax.inssAnnual 120000 == 1141956
+#guard inssAnnual26 18000 == BrTax.inssAnnual 18000
+#guard [24000, 75000, 120000].map (fun w => es (pitLine26 [] (hh w))) == ["1868", "8118", "11857"].map (fun x => x)
+#guard [24000, 75000, 120000].map (fun w => es (origLine [] (hh w))) == ["1887", "8215", "11420"].map (fun x => x)
+#guard [24000, 75000, 120000, 300000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [0, 4334, 17244, 66744]
+
+end BrGlobal.Y2026

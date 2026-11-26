@@ -1,0 +1,16 @@
+{"cc": "US", "kind": "captive", "treatment": "model", "by": "WU", "statute": "26 U.S.C. § 831 (b): an electing small insurer is taxed only on taxable investment income; the US model reads entityKind captive"}
+{"cc": "US", "kind": "sCorp", "treatment": "model", "by": "WU", "statute": "26 U.S.C. §§ 1363 (a), 1366, 1374; Cal. R&TC § 23802: no federal income tax at the entity (except § 1374), California 1.5 %. Request: also pass the profit to US individual owners by shareBp, landing on adults[].sCorpShare (not selfEmployment)."}
+{"cc": "US", "kind": "icDisc", "treatment": "model", "by": "WU", "statute": "26 U.S.C. § 991: an IC-DISC is not subject to the income tax; its distributions are dividends"}
+{"cc": "US", "kind": "limitedPartnership", "treatment": "transparent", "by": "WU", "statute": "26 U.S.C. §§ 701, 702, 1402 (a) (13). Request: for US individual owners land business income on adults[].partnershipShare with adults[].limitedPartner = true (owner record limited: true, or kind limitedPartnership) instead of selfEmployment; for partnership/llc/llp also on partnershipShare (limitedPartner false)."}
+{"cc": "IN", "kind": "llp", "treatment": "model", "by": "WP", "statute": "Income-tax Act 1961 s. 2 (23), s. 10 (2A): a firm; the model reads entityKind llp"}
+{"cc": "IN", "kind": "partnership", "treatment": "model", "by": "WP", "statute": "Income-tax Act 1961 s. 2 (23), s. 10 (2A): a firm; the model reads entityKind firm"}
+{"cc": "IN", "kind": "trust", "treatment": "model", "by": "WP", "statute": "Income-tax Act 1961 ss. 11-13: charitable trusts read as entityKind charitableTrust by the model"}
+{"cc": "AU", "kind": "mit", "treatment": "model", "by": "WP", "statute": "TAA 1953 Sch 1 Subdiv 12-H; the AU model reads entityKind mit"}
+{"cc": "NZ", "kind": "ltc", "treatment": "transparent", "by": "WP", "statute": "Income Tax Act 2007 subpart HB (look-through companies)"}
+{"cc": "AU", "kind": "mit", "treatment": "model", "by": "WP", "statute": "TAA 1953 Sch 1 Subdiv 12-H; the AU model reads entityKind mit"}
+{"cc": "NZ", "kind": "ltc", "treatment": "transparent", "by": "WP", "statute": "Income Tax Act 2007 subpart HB (look-through companies)"}
+{"cc": "ES", "kind": "aie", "treatment": "transparent", "by": "WA", "statute": "Ley 27/2014 (LIS) art. 43: agrupaciones de interés económico imputan a sus socios residentes las bases imponibles, positivas o negativas"}
+{"cc": "PL", "kind": "ska", "treatment": "model", "by": "WA", "statute": "ustawa o CIT art. 1 ust. 3 (spółka komandytowo-akcyjna a CIT payer from 1.1.2014); the PL model reads entityKind 'ska'"}
+{"cc": "JE", "use": "model", "model": "europe/je/lean (exe jeglobal; kernel 2.0, years 2025 and 2026)", "by": "WA", "note": "run Jersey lines on this model instead of no_cit.json", "statute": "Income Tax (Jersey) Law 1961"}
+{"cc": "GG", "use": "model", "model": "europe/gg/lean (exe ggglobal; kernel 2.0, years 2025 and 2026)", "by": "WA", "note": "run Guernsey lines on this model instead of no_cit.json", "statute": "Income Tax (Guernsey) Law 1975"}
+{"cc": "IM", "use": "model", "model": "europe/im/lean (exe imglobal; kernel 2.0, years 2025 and 2026)", "by": "WA", "note": "run Isle of Man lines on this model instead of no_cit.json", "statute": "Income Tax Act 1970"}

@@ -1,0 +1,28 @@
+import MkGlobal.Consumption
+
+/-!
+# MK 2026: excise on cigarettes (research entry 2)
+Закон за акцизите чл. 84-а with one more 1 January step of чл. 124-а (+0,23 MKD a piece): 3,943 MKD a piece + 9 % of the
+retail price, at least 4,143 MKD a piece from 1.1.2026 (unofficial consolidation; no 2025-26 amendment on the Customs page).
+-/
+
+namespace MkGlobal.Y2026.Consumption
+open TaxKernel TaxKernel.Global MkGlobal.Consumption
+
+def cig26 : ExciseRule :=
+  { cig25 with perUnitNum := 3943, minNum := 4143, statute := "Закон за акцизите чл. 84-а и чл. 124-а (2026: 3,943 MKD a piece + 9 % of the retail price, at least 4,143 MKD a piece)" }
+/-- Priced2025 standardalcohol releases retained pendingread2026rate law. -/
+def alcohol26 : List ExciseRule :=
+  alcohol25.map fun r => { r with statute := r.statute ++
+    "; carried forward, 2026 unverified; 2025standardalcoholrate retainedon2026key, current2026amendments/producer-specific relief notread" }
+
+def families : List Family :=
+  [{ excF [cig26] with run := fun _ g _ => exciseRuleCharges ([cig26] ++ alcohol26) g }]
+
+
+-- 2026: 200 for 1 500 MKD: 788 + 135 = 923 (2025: 877); 200 for 300 MKD: 788 + 27 = 815 < 828 -> 828 (2025: 782)
+#guard cig26.dutyOn { good := .cigarettes, amount := 1500, quantity := 200000 } {} == 923
+#guard cig26.dutyOn { good := .cigarettes, amount := 300, quantity := 200000 } {} == 828
+#guard cig25.dutyOn { good := .cigarettes, amount := 1500, quantity := 200000 } {} == 877
+
+end MkGlobal.Y2026.Consumption

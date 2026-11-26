@@ -1,0 +1,20 @@
+{
+ "about": "Place of supply for a supply to a consumer (a household) in another country than the supplier. Keyed by the flow's supplyKind (services = electronically supplied, telecommunication and broadcasting services; goods = low-value goods sent to a consumer). countries = the customer's countries the rule covers ('*' every country); place customer = taxed where the customer is: the supplier is registered there and charges its VAT (a source line in that country with the sale); place supplier = taxed where the supplier is.",
+ "services": [
+  {"from": "2015-01-01", "countries": ["AT","BE","BG","HR","CY","CZ","DK","EE","FI","FR","DE","GR","HU","IE","IT","LV","LT","LU","MT","NL","PL","PT","RO","SK","SI","ES","SE"], "place": "customer", "statute": "Directive 2006/112/EC art. 58 as amended by Directive 2008/8/EC art. 5 (from 1 January 2015): electronic, telecommunication and broadcasting services to non-taxable persons"},
+  {"until": "2014-12-31", "countries": ["AT","BE","BG","HR","CY","CZ","DK","EE","FI","FR","DE","GR","HU","IE","IT","LV","LT","LU","MT","NL","PL","PT","RO","SK","SI","ES","SE"], "place": "supplier", "statute": "Directive 2006/112/EC art. 45 (before 2015): place where the supplier is established, for an EU supplier"},
+  {"from": "2015-01-01", "countries": ["UK","GB"], "place": "customer", "statute": "VATA 1994 Sch. 4A para. 16 (from 1 January 2015)"},
+  {"until": "2014-12-31", "countries": ["UK","GB"], "place": "supplier", "statute": "VATA 1994 s. 7 (10) (before 2015): place where the supplier belongs, for an EU supplier"},
+  {"from": "2011-07-01", "countries": ["NO"], "place": "customer", "statute": "Merverdiavgiftsloven s. 3-30 (4) (electronic services to consumers, from 1 July 2011)"},
+  {"from": "2010-01-01", "countries": ["CH"], "place": "customer", "statute": "MWSTG art. 8 (1) and art. 10 (1) b (2010)"},
+  {"from": "2017-07-01", "countries": ["AU"], "place": "customer", "statute": "GST Act 1999 s. 84-5 (offshore supplies to Australian consumers, from 1 July 2017)"},
+  {"from": "2016-10-01", "countries": ["NZ"], "place": "customer", "statute": "Goods and Services Tax Act 1985 s. 8 (3) (c) (remote services, from 1 October 2016)"},
+  {"from": "2015-10-01", "countries": ["JP"], "place": "customer", "statute": "Consumption Tax Act art. 4 (3) (iii) (electronic services, from 1 October 2015)"},
+  {"from": "2014-06-01", "countries": ["ZA"], "place": "customer", "statute": "VAT Act 89 of 1991 s. 23 (1A) (electronic services, from 1 June 2014)"},
+  {"from": "2017-07-01", "countries": ["IN"], "place": "customer", "statute": "IGST Act 2017 s. 13 (12) and s. 14 (OIDAR services)"},
+  {"from": "2015-07-01", "countries": ["KR"], "place": "customer", "statute": "Value-Added Tax Act art. 53-2 (electronic services by foreign suppliers, from 1 July 2015)"}],
+ "goods": [
+  {"until": "2012-03-31", "countries": ["UK","GB"], "place": "supplier", "statute": "Low value consignment relief: Council Directive 2009/132/EC art. 23; VAT (Imported Goods) Relief Order 1984 Sch. 2 Group 8 (goods up to GBP 15; withdrawn for the Channel Islands from 1 April 2012)"},
+  {"from": "2021-07-01", "countries": ["AT","BE","BG","HR","CY","CZ","DK","EE","FI","FR","DE","GR","HU","IE","IT","LV","LT","LU","MT","NL","PL","PT","RO","SK","SI","ES","SE"], "place": "customer", "statute": "Directive 2006/112/EC art. 33 and art. 143 (1) (ca) as amended by Directive (EU) 2017/2455 (from 1 July 2021): distance sales and low-value imports"},
+  {"from": "2021-01-01", "countries": ["UK","GB"], "place": "customer", "statute": "Taxation (Cross-border Trade) Act 2018; VATA 1994 s. 5A (goods up to GBP 135, from 1 January 2021)"}]
+}

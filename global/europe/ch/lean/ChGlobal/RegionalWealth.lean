@@ -1,0 +1,201 @@
+import ChGlobal.Pit
+
+/-!
+Nominal 2025 wealth tariffs on an expressly stated taxable wealth base.
+This input is after personal deductions and valuation; income-dependent tax caps require
+additional assessment facts. Existing asset valuation and Zurich default outputs are retained.
+Statutes read at their official legislative endpoints (versions current in July 2025):
+AG StG 651.100 §§55,57; AI StG 640.000 Art.45; BE StG 661.11 Art.65;
+BL StG 331 §51; FR DStG 631.1 Art.62; GR StG 720.000 Art.4,64;
+LU StG 620 §60; OW StG 641.4 Art.55; SG StG 811.1 Art.65;
+SH StG 641.100 Art.49; SO StG 614.11 §72; ZG StG 632.1 §§44,45.
+The 2025 indexed GR/ZG bands and annual municipal multipliers are published ESTV metadata:
+https://swisstaxcalculator.estv.admin.ch/delegate/ost-integration/v1/lg-proxy/operation/c3b67379_ESTV/API_exportManyTaxScales
+https://swisstaxcalculator.estv.admin.ch/delegate/ost-integration/v1/lg-proxy/operation/c3b67379_ESTV/API_exportManySimpleRates
+Read excerpts, URLs, dates and body hashes are retained in othertax/wo1/sources/ch_statutes/.
+Rates below use 1/1,000,000 units; multipliers use hundredths of a percent.
+Whole-CHF display conversion retains fractions through multiplication, as in the existing interface.
+-/
+namespace ChGlobal.RegionalWealth
+open TaxKernel TaxKernel.Global
+
+/- Geneva LIPP D3 08 Art.59,60,67; annual indexed limits and base-tax prefixes
+from ESTV TaxYear2025 legal-scale metadata (not calculator tax answers).
+LCACant D3 07 Art.2 adds 47.5 plus 1 cantonal centime; LGCP Art.291-294
+authorises commune centimes. Additional wealth tax bears no centimes.
+Only nominal assessments proved below Art.60's minimum cap are enabled.
+The 2026 regulation is not used for 2025 limits. -/
+def geBaseTicks (x : Int) : Int :=
+  ([(0,1490,0),(118399,1910,176400000),(236796,2340,402550000),(355194,2550,679600000),(473592,2760,981500000),(710388,2980,1635050000),(947183,3190,2340700000),(1183978,3400,3096100000),(1420774,3610,3901200000),(1775967,3830,5183450000)] : List (Int × Int × Int)).foldl
+    (fun total (b,q,t) => if x >= b then t+(x-b)*q else total) 0
+
+def geAdditionalTicks (x : Int) : Int :=
+  (Schedule.ofList [(0,0),(118399,956),(236796,1169),(355194,2550),
+    (473592,2763),(710388,4463),(947183,4781),(1183978,6800),
+    (1420774,7225),(1775967,9563),(3551933,11475)]).ticks x / 10
+
+def nominalTicks (cc : String) (x : Int) (married : Bool := false) : Int :=
+  let sched := fun xs => (Schedule.ofList xs).ticks x
+  match cc with
+  | "GE" => geBaseTicks x
+  | "BS" => if married then sched [(0,4500),(400000,6500),(1200000,7900)] else sched [(0,4500),(250000,6500),(750000,7900)]
+  | "AG" => sched [(0,700),(107000,1000),(214000,1200),(321000,1400),(428000,1600)]
+  | "AI" => 1500*x
+  | "JU" => if x < 58000 then 0 else sched [(0,500),(112000,750),(448000,950),(841000,1100),(1683000,1200)]
+  | "NE" =>
+    let sx := if married then x*52/100 else x
+    let t := if sx > 500000 then 3600*sx else ((Schedule.ofList [(0,0),(50000,3000),(200000,4000),(350000,5000)]).ticks sx)
+    if married then t*100/52 else t
+  | "TI" => if x < 200000 then 0 else sched [(0,1000),(200000,2000),(280000,2500),(700000,3000),(1380000,2500)]
+  | "UR" => 1000*x
+  | "VS" => x * ([(0,1000),(11000,1200),(21000,1300),(31000,1500),(51000,1700),(101000,1900),(201000,2000),(301000,2100),(401000,2200),(501000,2260),(601000,2320),(701000,2380),(801000,2440),(901000,2500),(1001000,2550),(1101000,2600),(1201000,2650),(1301000,2700),(1401000,2750),(1501000,2800),(1601000,2850),(1701000,2900),(1801000,2950),(1901000,3000)] : List (Int × Int)).foldl (fun r (b,q) => if x >= b then q else r) 1000
+  | "AR" => sched [(0,500),(250000,550)]
+  | "TG" => 1100*x
+  | "NW" => 250*x
+  | "GL" => 3000*x
+  | "BE" => if x < 100000 then 0 else sched [(0,0),(36000,400),(77000,700),(216000,800),(437000,1000),(808000,1200),(1359000,1300),(3728000,1350),(6303000,1250)]
+  | "BL" => if x < 10000 then 0 else sched [(0,1100),(150000,2900),(350000,3300)]
+  | "FR" => if x > 1200000 then 2900*x else sched [(0,500),(50000,1100),(100000,1800),(200000,2500),(400000,3100),(700000,3500),(1000000,3700)]
+  | "GR" => if x > 677980 then 1700*x else sched [(0,900),(76300,1100),(122080,1400),(167860,1500),(228900,1600),(305200,1850),(457800,2150)]
+  | "LU" => 750*x
+  | "OW" => 200*x
+  | "SG" => 1700*x
+  | "SH" => if x > 1750000 then 2300*x else sched [(0,900),(350000,1900),(750000,2950)]
+  | "SO" => if x >= 3000000 then 1300*x else sched [(0,750),(50000,1000),(100000,1250),(150000,1000),(1000000,1400),(2000000,1500)]
+  | "ZG" => sched [(0,425),(254000,850),(508000,1275),(762000,1700)]
+  | _ => 0
+
+def multipliers (cc bfs : String) : Option (Int × Int) :=
+  match cc, bfs with
+  | "BS", "2701" => some (10000,0)
+  | "GE", "6621" => some (14850,4549)
+  | "GE", "6607" => some (14850,4800)
+  | "AG", "4001" => some (11100, 9600)
+  | "AI", "3101" => some (9600, 5600)
+  | "BL", "2829" => some (10000, 6500)
+  | "BL", "2822" => some (10000, 5300)
+  | "BL", "2769" => some (10000, 6000)
+  | "FR", "2196" => some (10000, 8000)
+  | "GR", "3901" => some (9500, 8800)
+  | "GR", "3561" => some (9500, 9000)
+  | "GR", "3911" => some (9500, 9000)
+  | "LU", "1061" => some (15500, 15500)
+  | "LU", "1058" => some (15500, 14500)
+  | "OW", "1407" => some (32500, 38600)
+  | "SG", "3203" => some (10500, 13800)
+  | "SG", "3342" => some (10500, 11700)
+  | "SG", "3444" => some (10500, 12200)
+  | "SG", "3233" => some (10500, 9200)
+  | "SH", "2939" => some (7900, 8600)
+  | "SH", "2920" => some (7900, 9200)
+  | "ZG", "1711" => some (8200, 5211)
+  | "BE", "351" => some (29750, 15400)
+  | "SO", "2601" => some (10400, 10700)
+  | "TG", "4566" => some (10900, 14400)
+  | "TG", "4671" => some (10900, 13600)
+  | "NW", "1509" => some (26600, 23500)
+  | "NW", "1510" => some (26600, 18700)
+  | "GL", "1632" => some (5970, 5600)
+  | "AR", "3001" => some (33000, 41000)
+  | "VS", "6266" => some (10000, 11000)
+  | "UR", "1201" => some (10000, 9500)
+  | "TI", "5002" => some (10000, 9300)
+  | "NE", "6458" => some (12400, 6500)
+  | "JU", "6711" => some (28500, 19000)
+  | _, _ => none
+
+def locationMultipliers (g : CanonGlobal) : Option (Int × Int) :=
+  if strField g.raw "canton" == "AI" && strField g.raw "municipality" == "3112" &&
+    intField g.raw "chTaxLocationID" == 905000003 then some (9600,6300)
+  else multipliers (strField g.raw "canton") (strField g.raw "municipality")
+
+def legalReference (cc : String) : String :=
+  match cc with
+  | "BS" => "StG 640.100 §§2(3),50-52; https://www.gesetzessammlung.bs.ch/api/de/texts_of_law/640.100/versions/6558; Basel city has no separate municipal tax"
+  | "GE" => "LIPP D3 08 Art.59,60,67; LCACant D3 07 Art.2; LGCP Art.291-294; https://silgeneve.ch/legis/program/books/rsg/htm/rsg_d3_08.htm; ESTV TaxYear2025 indexed limits"
+  | "NE" => "LCdir 631.0 Art.53; 631.00 Art.1(6); https://rsn.ne.ch/DATA/program/books/rsne/htm/631.0.htm"
+  | "JU" => "LI Art.48, Arrêté 641.111.23 Art.3 (2025); https://rsju.jura.ch/fr/viewdocument.html?idn=20113&id=39175&v=1&Download=1"
+  | "TI" => "LT 640.100 Art.49(1)-(3),49a; https://www3.ti.ch/CAN/RLeggi/public/index.php/raccolta-leggi/legge-piatta/num/580"
+  | "VS" => "StG 642.1 Art.60,179; https://lex.vs.ch/api/de/texts_of_law/642.1/versions/3445"
+  | "UR" => "StG 3.2211 Art.55,57; https://rechtsbuch.ur.ch/api/de/texts_of_law/3.2211/versions/1087"
+  | "AR" => "StG 621.11 Art.52; https://ar.clex.ch/api/de/texts_of_law/621.11"
+  | "TG" => "StG 640.1 §54; StV 640.11 §48(1); https://www.rechtsbuch.tg.ch/api/de/texts_of_law/640.11"
+  | "NW" => "StG 521.1 Art.54; https://gesetze.nw.ch/api/de/texts_of_law/521.1/versions/1337"
+  | "GL" => "StG VI C/1/1 Art.46; https://gesetze.gl.ch/api/de/texts_of_law/VI%20C%2F1%2F1/versions/2516"
+  | "AG" => "StG §§55,57; https://gesetzessammlungen.ag.ch/api/de/texts_of_law/651.100"
+  | "AI" => "StG Art.1(2),3,45; https://ai.clex.ch/api/de/texts_of_law/640.000; official 2025 rates district18% plus Steinegg school45%"
+  | "BE" => "StG Art.65; https://www.belex.sites.be.ch/api/de/texts_of_law/661.11/versions/3018"
+  | "BL" => "StG §51; https://bl.clex.ch/api/de/texts_of_law/331"
+  | "FR" => "DStG Art.62; https://bdlf.fr.ch/api/de/texts_of_law/631.1"
+  | "GR" => "StG Art.4,64; https://www.gr-lex.gr.ch/api/de/texts_of_law/720.000/versions/3555"
+  | "LU" => "StG §60; https://srl.lu.ch/api/de/texts_of_law/620/versions/4405"
+  | "OW" => "StG Art.55; https://gdb.ow.ch/api/de/texts_of_law/641.4/versions/1904"
+  | "SG" => "StG Art.65,215; StV 811.11 Art.88(1); https://www.gesetzessammlung.sg.ch/api/de/texts_of_law/811.11/versions/3565"
+  | "SH" => "StG Art.49; https://rechtsbuch.sh.ch/api/de/texts_of_law/641.100/versions/2022"
+  | "SO" => "StG §72; VV 614.12 §4 (2025 version5224); https://bgs.so.ch/api/de/texts_of_law/614.12/versions/5224"
+  | "ZG" => "StG §§44,45; https://bgs.zg.ch/api/de/texts_of_law/632.1/versions/2510"
+  | _ => ""
+
+
+def nominalBase (g : CanonGlobal) : Int :=
+  if strField g.raw "canton" == "GE" || strField g.raw "canton" == "SO" then pos (intField g.raw "chTaxableFortune")
+  else toMultiple .down 1000 (pos (intField g.raw "chTaxableFortune"))
+
+/-- Collection minima apply here only when all stated household income sources are zero.
+SG StV 811.11 Art.88(1): simple income and wealth tax <= CHF20 is not invoiced.
+TG StV 640.11 §48(1): simple main tax < CHF30 is not collected. -/
+def zeroStatedIncome (g : CanonGlobal) : Bool :=
+  g.household.adults.all (fun a => a.wages == 0 && a.selfEmployment == 0 && a.pension == 0) &&
+  g.household.interest == 0 && g.household.dividends == 0 &&
+  g.household.capitalGains == 0 && g.household.rentalIncome == 0
+
+/-- BS StG §50: thousand-franc base, marital tariff; §51 zero-income reductions.
+§52 caps reductions at a floor of five per mille of taxable wealth. Only cases
+whose ordinary reduced tax is already below that floor are enabled; no unknown
+wealth yield or income tax on that yield is supplied by the model. -/
+def bsReducedTicks (g : CanonGlobal) : Int :=
+  let b := nominalBase g
+  let t := nominalTicks "BS" b g.household.married
+  let statedWealth := pos (intField g.raw "chTaxableFortune")
+  let retained := if statedWealth <= 100000 then 25 else if statedWealth <= 200000 then 50 else if statedWealth <= 400000 then 75 else 100
+  t * retained / 100
+
+def bsNominalSupported (g : CanonGlobal) : Bool :=
+  if strField g.raw "canton" != "BS" then true else
+    zeroStatedIncome g && bsReducedTicks g <= 5000 * nominalBase g
+
+def geNominalSupported (g : CanonGlobal) : Bool :=
+  if strField g.raw "canton" != "GE" then true else
+    match locationMultipliers g with
+    | none => false
+    | some (s,c) =>
+      let b := nominalBase g
+      (s+c)*geBaseTicks b + 10000*geAdditionalTicks b <= 60000000*b
+
+def enabled (g : CanonGlobal) : Bool :=
+  g.year == 2025 && g.entity != .company &&
+  strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
+  (locationMultipliers g).isSome && geNominalSupported g && bsNominalSupported g
+
+
+def charges (g : CanonGlobal) : List Charge :=
+  let cc := strField g.raw "canton"
+  match locationMultipliers g with
+  | none => []
+  | some (statePct, cityPct) =>
+    let b := nominalBase g
+    let collectible := !(zeroStatedIncome g &&
+      ((cc == "SG" && nominalTicks cc b <= 20000000) ||
+       (cc == "TG" && nominalTicks cc b < 30000000)))
+    let due := fun pct => if collectible then divR .halfUp (pct * nominalTicks cc b (g.household.married || boolField g.raw "wealthChildTariff")) 10000000000 else 0
+    let stateDue := if cc == "BS" then divR .halfUp (bsReducedTicks g) 1000000 else if cc == "GE" then
+      divR .halfUp (statePct * geBaseTicks b + 10000 * geAdditionalTicks b) 10000000000
+      else due statePct
+    [charge .wealth s!"Vermögenssteuer {cc} (Staat)" b id (fun _ => stateDue)
+      (event := "31 December 2025") (level := .state)
+      (statute := s!"{legalReference cc}; indexed bands and annual multiplier, ESTV 2025"),
+     charge .wealth s!"Vermögenssteuer {cc} (Gemeinde)" b id (fun _ => due cityPct)
+      (event := "31 December 2025") (level := .local)
+      (statute := s!"{legalReference cc}; municipal multiplier, ESTV 2025")]
+
+end ChGlobal.RegionalWealth

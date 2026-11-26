@@ -1,0 +1,2027 @@
+{
+"AD": {
+"currency": "EUR",
+"exe": "global/europe/ad/lean/.lake/build/bin/adglobal",
+"fx": 0.885,
+"mtime": 1795686648,
+"years": [
+2025,
+2026
+]
+},
+"AE": {
+"currency": "AED",
+"exe": "global/R5/ae/lean/.lake/build/bin/aeglobal",
+"fx": 3.6725,
+"mtime": 1795668515,
+"years": [
+2025,
+2026
+]
+},
+"AF": {
+"currency": "AFN",
+"exe": "global/asiapac/af/lean/.lake/build/bin/afglobal",
+"fx": 70.0,
+"mtime": 1795651160,
+"years": [
+2025,
+2026
+]
+},
+"AG": {
+"currency": "XCD",
+"exe": "global/americas/ag/lean/.lake/build/bin/agglobal",
+"fx": 2.7,
+"mtime": 1795452968,
+"years": [
+2025,
+2026
+]
+},
+"AL": {
+"currency": "ALL",
+"exe": "global/europe/al/lean/.lake/build/bin/alglobal",
+"fx": 90.0,
+"mtime": 1795674098,
+"years": [
+2025,
+2026
+]
+},
+"AM": {
+"currency": "AMD",
+"exe": "global/R5/am/lean/.lake/build/bin/amglobal",
+"fx": 390.0,
+"mtime": 1795659223,
+"years": [
+2025,
+2026
+]
+},
+"AO": {
+"currency": "AOA",
+"exe": "global/R4/ao/lean/.lake/build/bin/aoglobal",
+"fx": 915.0,
+"mtime": 1795651612,
+"years": [
+2025,
+2026
+]
+},
+"AR": {
+"currency": "ARS",
+"exe": "global/americas/ar/lean/.lake/build/bin/arglobal",
+"fx": 1150.0,
+"mtime": 1795674610,
+"years": [
+2025,
+2026
+]
+},
+"AT": {
+"currency": "EUR",
+"exe": "global/europe/at/lean/.lake/build/bin/atglobal",
+"fx": 0.885,
+"mtime": 1795685335,
+"years": [
+2025,
+2026
+]
+},
+"AU": {
+"currency": "AUD",
+"exe": "global/asiapac/au/lean/.lake/build/bin/auglobal",
+"fx": 1.55,
+"mtime": 1795686824,
+"years": [
+2025,
+2026,
+2027
+]
+},
+"AZ": {
+"currency": "AZN",
+"exe": "global/R5/az/lean/.lake/build/bin/azglobal",
+"fx": 1.7,
+"mtime": 1795664235,
+"years": [
+2025,
+2026
+]
+},
+"BA": {
+"currency": "BAM",
+"exe": "global/europe/ba/lean/.lake/build/bin/baglobal",
+"fx": 1.73,
+"mtime": 1795678795,
+"years": [
+2025,
+2026
+]
+},
+"BB": {
+"currency": "BBD",
+"exe": "global/americas/bb/lean/.lake/build/bin/bbglobal",
+"fx": 2.0,
+"mtime": 1795674867,
+"years": [
+2025,
+2026
+]
+},
+"BD": {
+"currency": "BDT",
+"exe": "global/asiapac/bd/lean/.lake/build/bin/bdglobal",
+"fx": 121.0,
+"mtime": 1795672549,
+"years": [
+2025,
+2026
+]
+},
+"BE": {
+"currency": "EUR",
+"exe": "global/europe/be/lean/.lake/build/bin/beglobal",
+"fx": 0.885,
+"mtime": 1795682969,
+"years": [
+2025,
+2026
+]
+},
+"BF": {
+"currency": "XOF",
+"exe": "global/R4/bf/lean/.lake/build/bin/bfglobal",
+"fx": 580.0,
+"mtime": 1795676997,
+"years": [
+2025,
+2026
+]
+},
+"BG": {
+"currency": "BGN",
+"exe": "global/europe/bg/lean/.lake/build/bin/bgglobal",
+"fx": 1.73,
+"mtime": 1795668819,
+"years": [
+2025,
+2026
+]
+},
+"BH": {
+"currency": "BHD",
+"exe": "global/R5/bh/lean/.lake/build/bin/bhglobal",
+"fx": 0.376,
+"mtime": 1795687963,
+"years": [
+2025,
+2026
+]
+},
+"BI": {
+"currency": "BIF",
+"exe": "global/R4/bi/lean/.lake/build/bin/biglobal",
+"fx": 2950.0,
+"mtime": 1795650883,
+"years": [
+2025,
+2026
+]
+},
+"BJ": {
+"currency": "XOF",
+"exe": "global/R4/bj/lean/.lake/build/bin/bjglobal",
+"fx": 580.0,
+"mtime": 1795688642,
+"years": [
+2025,
+2026
+]
+},
+"BN": {
+"currency": "BND",
+"exe": "global/asiapac/bn/lean/.lake/build/bin/bnglobal",
+"fx": 1.33,
+"mtime": 1795452831,
+"years": [
+2025,
+2026
+]
+},
+"BO": {
+"currency": "BOB",
+"exe": "global/americas/bo/lean/.lake/build/bin/boglobal",
+"fx": 6.91,
+"mtime": 1795678869,
+"years": [
+2025,
+2026
+]
+},
+"BR": {
+"currency": "BRL",
+"exe": "global/americas/br/lean/.lake/build/bin/brglobal",
+"fx": 5.6,
+"mtime": 1795671275,
+"years": [
+2025,
+2026
+]
+},
+"BS": {
+"currency": "BSD",
+"exe": "global/americas/bs/lean/.lake/build/bin/bsglobal",
+"fx": 1.0,
+"mtime": 1795672788,
+"years": [
+2025,
+2026
+]
+},
+"BT": {
+"currency": "BTN",
+"exe": "global/asiapac/bt/lean/.lake/build/bin/btglobal",
+"fx": 86.0,
+"mtime": 1795663869,
+"years": [
+2025,
+2026
+]
+},
+"BW": {
+"currency": "BWP",
+"exe": "global/R4/bw/lean/.lake/build/bin/bwglobal",
+"fx": 13.7,
+"mtime": 1795652817,
+"years": [
+2025,
+2026
+]
+},
+"BY": {
+"currency": "BYN",
+"exe": "global/europe/by/lean/.lake/build/bin/byglobal",
+"fx": 3.2,
+"mtime": 1795674813,
+"years": [
+2025,
+2026
+]
+},
+"BZ": {
+"currency": "BZD",
+"exe": "global/americas/bz/lean/.lake/build/bin/bzglobal",
+"fx": 2.0,
+"mtime": 1795610110,
+"years": [
+2025,
+2026
+]
+},
+"CA": {
+"currency": "CAD",
+"exe": "global/americas/ca/lean/.lake/build/bin/caglobal",
+"fx": 1.39,
+"mtime": 1795675360,
+"years": [
+2025,
+2026
+]
+},
+"CD": {
+"currency": "CDF",
+"exe": "global/R4/cd/lean/.lake/build/bin/cdglobal",
+"fx": 2850.0,
+"mtime": 1795686884,
+"years": [
+2025,
+2026
+]
+},
+"CF": {
+"currency": "XAF",
+"exe": "global/R4/cf/lean/.lake/build/bin/cfglobal",
+"fx": 580.0,
+"mtime": 1795660917,
+"years": [
+2025,
+2026
+]
+},
+"CG": {
+"currency": "XAF",
+"exe": "global/R4/cg/lean/.lake/build/bin/cgglobal",
+"fx": 580.0,
+"mtime": 1795688034,
+"years": [
+2025,
+2026
+]
+},
+"CH": {
+"currency": "CHF",
+"exe": "global/europe/ch/lean/.lake/build/bin/chglobal",
+"fx": 0.83,
+"mtime": 1795688937,
+"years": [
+2025,
+2026
+]
+},
+"CI": {
+"currency": "XOF",
+"exe": "global/R4/ci/lean/.lake/build/bin/ciglobal",
+"fx": 580.0,
+"mtime": 1795676829,
+"years": [
+2025,
+2026
+]
+},
+"CL": {
+"currency": "CLP",
+"exe": "global/americas/cl/lean/.lake/build/bin/clglobal",
+"fx": 950.0,
+"mtime": 1795678775,
+"years": [
+2025,
+2026
+]
+},
+"CM": {
+"currency": "XAF",
+"exe": "global/R4/cm/lean/.lake/build/bin/cmglobal",
+"fx": 580.0,
+"mtime": 1795670635,
+"years": [
+2025,
+2026
+]
+},
+"CN": {
+"currency": "CNY",
+"exe": "global/asiapac/cn/lean/.lake/build/bin/cnglobal",
+"fx": 7.2,
+"mtime": 1795688803,
+"years": [
+2025,
+2026
+]
+},
+"CN-HK": {
+"currency": "HKD",
+"exe": "global/asiapac/cn-hk/lean/.lake/build/bin/cnhkglobal",
+"fx": 7.8,
+"mtime": 1795686562,
+"years": [
+2025,
+2026
+]
+},
+"CN-MO": {
+"currency": "MOP",
+"exe": "global/asiapac/cn-mo/lean/.lake/build/bin/cnmoglobal",
+"fx": 8.05,
+"mtime": 1795688210,
+"years": [
+2025,
+2026
+]
+},
+"CO": {
+"currency": "COP",
+"exe": "global/americas/co/lean/.lake/build/bin/coglobal",
+"fx": 4100.0,
+"mtime": 1795685274,
+"years": [
+2025,
+2026
+]
+},
+"CR": {
+"currency": "CRC",
+"exe": "global/americas/cr/lean/.lake/build/bin/crglobal",
+"fx": 505.0,
+"mtime": 1795666652,
+"years": [
+2025,
+2026
+]
+},
+"CU": {
+"currency": "CUP",
+"exe": "global/americas/cu/lean/.lake/build/bin/cuglobal",
+"fx": 24.0,
+"mtime": 1795452987,
+"years": [
+2025,
+2026
+]
+},
+"CV": {
+"currency": "CVE",
+"exe": "global/R4/cv/lean/.lake/build/bin/cvglobal",
+"fx": 97.5,
+"mtime": 1795674554,
+"years": [
+2025,
+2026
+]
+},
+"CY": {
+"currency": "EUR",
+"exe": "global/R5/cy/lean/.lake/build/bin/cyglobal",
+"fx": 0.885,
+"mtime": 1795671408,
+"years": [
+2025,
+2026
+]
+},
+"CZ": {
+"currency": "CZK",
+"exe": "global/europe/cz/lean/.lake/build/bin/czglobal",
+"fx": 22.3,
+"mtime": 1795668801,
+"years": [
+2025,
+2026
+]
+},
+"DE": {
+"currency": "EUR",
+"exe": "global/europe/de/lean/.lake/build/bin/deglobal",
+"fx": 0.885,
+"mtime": 1795686279,
+"years": [
+2025,
+2026
+]
+},
+"DJ": {
+"currency": "DJF",
+"exe": "global/R4/dj/lean/.lake/build/bin/djglobal",
+"fx": 177.7,
+"mtime": 1795659103,
+"years": [
+2025,
+2026
+]
+},
+"DK": {
+"currency": "DKK",
+"exe": "global/europe/dk/lean/.lake/build/bin/dkglobal",
+"fx": 6.6,
+"mtime": 1795678170,
+"years": [
+2025,
+2026
+]
+},
+"DM": {
+"currency": "XCD",
+"exe": "global/americas/dm/lean/.lake/build/bin/dmglobal",
+"fx": 2.7,
+"mtime": 1795652663,
+"years": [
+2025,
+2026
+]
+},
+"DO": {
+"currency": "DOP",
+"exe": "global/americas/do/lean/.lake/build/bin/doglobal",
+"fx": 61.0,
+"mtime": 1795685850,
+"years": [
+2025,
+2026
+]
+},
+"DZ": {
+"currency": "DZD",
+"exe": "global/R5/dz/lean/.lake/build/bin/dzglobal",
+"fx": 133.0,
+"mtime": 1795686773,
+"years": [
+2025,
+2026
+]
+},
+"EC": {
+"currency": "USD",
+"exe": "global/americas/ec/lean/.lake/build/bin/ecglobal",
+"fx": 1.0,
+"mtime": 1795685664,
+"years": [
+2025,
+2026
+]
+},
+"EE": {
+"currency": "EUR",
+"exe": "global/europe/ee/lean/.lake/build/bin/eeglobal",
+"fx": 0.885,
+"mtime": 1795669324,
+"years": [
+2025,
+2026
+]
+},
+"EG": {
+"currency": "EGP",
+"exe": "global/R5/eg/lean/.lake/build/bin/egglobal",
+"fx": 50.0,
+"mtime": 1795671500,
+"years": [
+2025,
+2026
+]
+},
+"ER": {
+"currency": "ERN",
+"exe": "global/R4/er/lean/.lake/build/bin/erglobal",
+"fx": 15.0,
+"mtime": 1795651168,
+"years": [
+2025,
+2026
+]
+},
+"ES": {
+"currency": "EUR",
+"exe": "global/europe/es/lean/.lake/build/bin/esglobal",
+"fx": 0.885,
+"mtime": 1795667706,
+"years": [
+2025,
+2026
+]
+},
+"ET": {
+"currency": "ETB",
+"exe": "global/R4/et/lean/.lake/build/bin/etglobal",
+"fx": 135.0,
+"mtime": 1795610125,
+"years": [
+2025,
+2026
+]
+},
+"FI": {
+"currency": "EUR",
+"exe": "global/europe/fi/lean/.lake/build/bin/figlobal",
+"fx": 0.885,
+"mtime": 1795686845,
+"years": [
+2025,
+2026
+]
+},
+"FJ": {
+"currency": "FJD",
+"exe": "global/asiapac/fj/lean/.lake/build/bin/fjglobal",
+"fx": 2.27,
+"mtime": 1795687055,
+"years": [
+2025,
+2026
+]
+},
+"FM": {
+"currency": "USD",
+"exe": "global/asiapac/fm/lean/.lake/build/bin/fmglobal",
+"fx": 1.0,
+"mtime": 1795452833,
+"years": [
+2025,
+2026
+]
+},
+"FR": {
+"currency": "EUR",
+"exe": "global/europe/fr/lean/.lake/build/bin/frglobal",
+"fx": 0.885,
+"mtime": 1795688417,
+"years": [
+2025,
+2026
+]
+},
+"GA": {
+"currency": "XAF",
+"exe": "global/R4/ga/lean/.lake/build/bin/gaglobal",
+"fx": 580.0,
+"mtime": 1795688650,
+"years": [
+2025,
+2026
+]
+},
+"GD": {
+"currency": "XCD",
+"exe": "global/americas/gd/lean/.lake/build/bin/gdglobal",
+"fx": 2.7,
+"mtime": 1795661827,
+"years": [
+2025,
+2026
+]
+},
+"GE": {
+"currency": "GEL",
+"exe": "global/R5/ge/lean/.lake/build/bin/geglobal",
+"fx": 2.75,
+"mtime": 1795680691,
+"years": [
+2025,
+2026
+]
+},
+"GG": {
+"currency": "GBP",
+"exe": "global/europe/gg/lean/.lake/build/bin/ggglobal",
+"fx": 0.76,
+"mtime": 1795622891,
+"years": [
+2025,
+2026
+]
+},
+"GH": {
+"currency": "GHS",
+"exe": "global/R4/gh/lean/.lake/build/bin/ghglobal",
+"fx": 12.5,
+"mtime": 1795667267,
+"years": [
+2025,
+2026
+]
+},
+"GM": {
+"currency": "GMD",
+"exe": "global/R4/gm/lean/.lake/build/bin/gmglobal",
+"fx": 72.0,
+"mtime": 1795648521,
+"years": [
+2025,
+2026
+]
+},
+"GN": {
+"currency": "GNF",
+"exe": "global/R4/gn/lean/.lake/build/bin/gnglobal",
+"fx": 8650.0,
+"mtime": 1795452882,
+"years": [
+2025,
+2026
+]
+},
+"GQ": {
+"currency": "XAF",
+"exe": "global/R4/gq/lean/.lake/build/bin/gqglobal",
+"fx": 580.0,
+"mtime": 1795648527,
+"years": [
+2025,
+2026
+]
+},
+"GR": {
+"currency": "EUR",
+"exe": "global/europe/gr/lean/.lake/build/bin/grglobal",
+"fx": 0.885,
+"mtime": 1795680207,
+"years": [
+2025,
+2026
+]
+},
+"GT": {
+"currency": "GTQ",
+"exe": "global/americas/gt/lean/.lake/build/bin/gtglobal",
+"fx": 7.7,
+"mtime": 1795678357,
+"years": [
+2025,
+2026
+]
+},
+"GW": {
+"currency": "XOF",
+"exe": "global/R4/gw/lean/.lake/build/bin/gwglobal",
+"fx": 580.0,
+"mtime": 1795674843,
+"years": [
+2025,
+2026
+]
+},
+"GY": {
+"currency": "GYD",
+"exe": "global/americas/gy/lean/.lake/build/bin/gyglobal",
+"fx": 209.0,
+"mtime": 1795652690,
+"years": [
+2025,
+2026
+]
+},
+"HN": {
+"currency": "HNL",
+"exe": "global/americas/hn/lean/.lake/build/bin/hnglobal",
+"fx": 26.0,
+"mtime": 1795689007,
+"years": [
+2025,
+2026
+]
+},
+"HR": {
+"currency": "EUR",
+"exe": "global/europe/hr/lean/.lake/build/bin/hrglobal",
+"fx": 0.885,
+"mtime": 1795669229,
+"years": [
+2025,
+2026
+]
+},
+"HT": {
+"currency": "HTG",
+"exe": "global/americas/ht/lean/.lake/build/bin/htglobal",
+"fx": 131.0,
+"mtime": 1795681997,
+"years": [
+2025,
+2026,
+2027
+]
+},
+"HU": {
+"currency": "HUF",
+"exe": "global/europe/hu/lean/.lake/build/bin/huglobal",
+"fx": 360.0,
+"mtime": 1795677384,
+"years": [
+2025,
+2026
+]
+},
+"ID": {
+"currency": "IDR",
+"exe": "global/asiapac/id/lean/.lake/build/bin/idglobal",
+"fx": 16400.0,
+"mtime": 1795681728,
+"years": [
+2025,
+2026
+]
+},
+"IE": {
+"currency": "EUR",
+"exe": "global/europe/ie/lean/.lake/build/bin/ieglobal",
+"fx": 0.885,
+"mtime": 1795666879,
+"years": [
+2025,
+2026
+]
+},
+"IL": {
+"currency": "ILS",
+"exe": "global/R5/il/lean/.lake/build/bin/ilglobal",
+"fx": 3.55,
+"mtime": 1795688163,
+"years": [
+2025,
+2026
+]
+},
+"IM": {
+"currency": "GBP",
+"exe": "global/europe/im/lean/.lake/build/bin/imglobal",
+"fx": 0.76,
+"mtime": 1795622894,
+"years": [
+2025,
+2026
+]
+},
+"IN": {
+"currency": "INR",
+"exe": "global/asiapac/in/lean/.lake/build/bin/inglobal",
+"fx": 86.5,
+"mtime": 1795682788,
+"years": [
+2025,
+2026
+]
+},
+"IQ": {
+"currency": "IQD",
+"exe": "global/R5/iq/lean/.lake/build/bin/iqglobal",
+"fx": 1310.0,
+"mtime": 1795686978,
+"years": [
+2025,
+2026
+]
+},
+"IR": {
+"currency": "IRR",
+"exe": "global/asiapac/ir/lean/.lake/build/bin/irglobal",
+"fx": 42000.0,
+"mtime": 1795651179,
+"years": [
+2025,
+2026
+]
+},
+"IS": {
+"currency": "ISK",
+"exe": "global/europe/is/lean/.lake/build/bin/isglobal",
+"fx": 128.0,
+"mtime": 1795687268,
+"years": [
+2025,
+2026
+]
+},
+"IT": {
+"currency": "EUR",
+"exe": "global/europe/it/lean/.lake/build/bin/itglobal",
+"fx": 0.885,
+"mtime": 1795689090,
+"years": [
+2025,
+2026
+]
+},
+"JE": {
+"currency": "GBP",
+"exe": "global/europe/je/lean/.lake/build/bin/jeglobal",
+"fx": 0.76,
+"mtime": 1795622891,
+"years": [
+2025,
+2026
+]
+},
+"JM": {
+"currency": "JMD",
+"exe": "global/americas/jm/lean/.lake/build/bin/jmglobal",
+"fx": 158.0,
+"mtime": 1795658116,
+"years": [
+2025,
+2026
+]
+},
+"JO": {
+"currency": "JOD",
+"exe": "global/R5/jo/lean/.lake/build/bin/joglobal",
+"fx": 0.709,
+"mtime": 1795666319,
+"years": [
+2025,
+2026
+]
+},
+"JP": {
+"currency": "JPY",
+"exe": "global/asiapac/jp/lean/.lake/build/bin/jpglobal",
+"fx": 150.0,
+"mtime": 1795688456,
+"years": [
+2025,
+2026
+]
+},
+"KE": {
+"currency": "KES",
+"exe": "global/R4/ke/lean/.lake/build/bin/keglobal",
+"fx": 129.0,
+"mtime": 1795687313,
+"years": [
+2025,
+2026
+]
+},
+"KG": {
+"currency": "KGS",
+"exe": "global/asiapac/kg/lean/.lake/build/bin/kgglobal",
+"fx": 87.3,
+"mtime": 1795622853,
+"years": [
+2025,
+2026
+]
+},
+"KH": {
+"currency": "KHR",
+"exe": "global/asiapac/kh/lean/.lake/build/bin/khglobal",
+"fx": 4020.0,
+"mtime": 1795684228,
+"years": [
+2025,
+2026
+]
+},
+"KI": {
+"currency": "AUD",
+"exe": "global/asiapac/ki/lean/.lake/build/bin/kiglobal",
+"fx": 1.55,
+"mtime": 1795652400,
+"years": [
+2025,
+2026
+]
+},
+"KM": {
+"currency": "KMF",
+"exe": "global/R4/km/lean/.lake/build/bin/kmglobal",
+"fx": 435.0,
+"mtime": 1795452888,
+"years": [
+2025,
+2026
+]
+},
+"KN": {
+"currency": "XCD",
+"exe": "global/americas/kn/lean/.lake/build/bin/knglobal",
+"fx": 2.7,
+"mtime": 1795453003,
+"years": [
+2025,
+2026
+]
+},
+"KP": {
+"currency": "KPW",
+"exe": "global/asiapac/kp/lean/.lake/build/bin/kpglobal",
+"fx": 900.0,
+"mtime": 1795651188,
+"years": [
+2025,
+2026
+]
+},
+"KR": {
+"currency": "KRW",
+"exe": "global/asiapac/kr/lean/.lake/build/bin/krglobal",
+"fx": 1420.0,
+"mtime": 1795686720,
+"years": [
+2025,
+2026
+]
+},
+"KW": {
+"currency": "KWD",
+"exe": "global/R5/kw/lean/.lake/build/bin/kwglobal",
+"fx": 0.307,
+"mtime": 1795658144,
+"years": [
+2025,
+2026
+]
+},
+"KZ": {
+"currency": "KZT",
+"exe": "global/asiapac/kz/lean/.lake/build/bin/kzglobal",
+"fx": 515.0,
+"mtime": 1795664840,
+"years": [
+2025,
+2026
+]
+},
+"LA": {
+"currency": "LAK",
+"exe": "global/asiapac/la/lean/.lake/build/bin/laglobal",
+"fx": 21600.0,
+"mtime": 1795610180,
+"years": [
+2025,
+2026
+]
+},
+"LB": {
+"currency": "LBP",
+"exe": "global/R5/lb/lean/.lake/build/bin/lbglobal",
+"fx": 89500.0,
+"mtime": 1795652733,
+"years": [
+2025,
+2026
+]
+},
+"LC": {
+"currency": "XCD",
+"exe": "global/americas/lc/lean/.lake/build/bin/lcglobal",
+"fx": 2.7,
+"mtime": 1795612071,
+"years": [
+2025,
+2026
+]
+},
+"LI": {
+"currency": "CHF",
+"exe": "global/europe/li/lean/.lake/build/bin/liglobal",
+"fx": 0.83,
+"mtime": 1795612587,
+"years": [
+2025,
+2026
+]
+},
+"LK": {
+"currency": "LKR",
+"exe": "global/asiapac/lk/lean/.lake/build/bin/lkglobal",
+"fx": 298.0,
+"mtime": 1795676705,
+"years": [
+2025,
+2026
+]
+},
+"LR": {
+"currency": "LRD",
+"exe": "global/R4/lr/lean/.lake/build/bin/lrglobal",
+"fx": 199.0,
+"mtime": 1795610156,
+"years": [
+2025,
+2026
+]
+},
+"LS": {
+"currency": "LSL",
+"exe": "global/R4/ls/lean/.lake/build/bin/lsglobal",
+"fx": 18.1,
+"mtime": 1795622883,
+"years": [
+2025,
+2026
+]
+},
+"LT": {
+"currency": "EUR",
+"exe": "global/europe/lt/lean/.lake/build/bin/ltglobal",
+"fx": 0.885,
+"mtime": 1795664246,
+"years": [
+2025,
+2026
+]
+},
+"LU": {
+"currency": "EUR",
+"exe": "global/europe/lu/lean/.lake/build/bin/luglobal",
+"fx": 0.885,
+"mtime": 1795670919,
+"years": [
+2025,
+2026
+]
+},
+"LV": {
+"currency": "EUR",
+"exe": "global/europe/lv/lean/.lake/build/bin/lvglobal",
+"fx": 0.885,
+"mtime": 1795672608,
+"years": [
+2025,
+2026
+]
+},
+"LY": {
+"currency": "LYD",
+"exe": "global/R5/ly/lean/.lake/build/bin/lyglobal",
+"fx": 5.4,
+"mtime": 1795668582,
+"years": [
+2025,
+2026
+]
+},
+"MA": {
+"currency": "MAD",
+"exe": "global/R5/ma/lean/.lake/build/bin/maglobal",
+"fx": 9.3,
+"mtime": 1795655099,
+"years": [
+2025,
+2026
+]
+},
+"MC": {
+"currency": "EUR",
+"exe": "global/europe/mc/lean/.lake/build/bin/mcglobal",
+"fx": 0.885,
+"mtime": 1795452850,
+"years": [
+2025,
+2026
+]
+},
+"MD": {
+"currency": "MDL",
+"exe": "global/europe/md/lean/.lake/build/bin/mdglobal",
+"fx": 17.5,
+"mtime": 1795648413,
+"years": [
+2025,
+2026
+]
+},
+"ME": {
+"currency": "EUR",
+"exe": "global/europe/me/lean/.lake/build/bin/meglobal",
+"fx": 0.885,
+"mtime": 1795622847,
+"years": [
+2025,
+2026
+]
+},
+"MG": {
+"currency": "MGA",
+"exe": "global/R4/mg/lean/.lake/build/bin/mgglobal",
+"fx": 4500.0,
+"mtime": 1795688954,
+"years": [
+2025,
+2026
+]
+},
+"MH": {
+"currency": "USD",
+"exe": "global/asiapac/mh/lean/.lake/build/bin/mhglobal",
+"fx": 1.0,
+"mtime": 1795669415,
+"years": [
+2025,
+2026
+]
+},
+"MK": {
+"currency": "MKD",
+"exe": "global/europe/mk/lean/.lake/build/bin/mkglobal",
+"fx": 54.5,
+"mtime": 1795686945,
+"years": [
+2025,
+2026
+]
+},
+"ML": {
+"currency": "XOF",
+"exe": "global/R4/ml/lean/.lake/build/bin/mlglobal",
+"fx": 580.0,
+"mtime": 1795688776,
+"years": [
+2025,
+2026
+]
+},
+"MM": {
+"currency": "MMK",
+"exe": "global/asiapac/mm/lean/.lake/build/bin/mmglobal",
+"fx": 2100.0,
+"mtime": 1795679877,
+"years": [
+2025,
+2026
+]
+},
+"MN": {
+"currency": "MNT",
+"exe": "global/asiapac/mn/lean/.lake/build/bin/mnglobal",
+"fx": 3550.0,
+"mtime": 1795686800,
+"years": [
+2025,
+2026
+]
+},
+"MR": {
+"currency": "MRU",
+"exe": "global/R4/mr/lean/.lake/build/bin/mrglobal",
+"fx": 39.8,
+"mtime": 1795661721,
+"years": [
+2025,
+2026
+]
+},
+"MT": {
+"currency": "EUR",
+"exe": "global/europe/mt/lean/.lake/build/bin/mtglobal",
+"fx": 0.885,
+"mtime": 1795668977,
+"years": [
+2025,
+2026
+]
+},
+"MU": {
+"currency": "MUR",
+"exe": "global/R4/mu/lean/.lake/build/bin/muglobal",
+"fx": 45.5,
+"mtime": 1795668680,
+"years": [
+2025,
+2026
+]
+},
+"MV": {
+"currency": "MVR",
+"exe": "global/asiapac/mv/lean/.lake/build/bin/mvglobal",
+"fx": 15.42,
+"mtime": 1795681826,
+"years": [
+2025,
+2026
+]
+},
+"MW": {
+"currency": "MWK",
+"exe": "global/R4/mw/lean/.lake/build/bin/mwglobal",
+"fx": 1735.0,
+"mtime": 1795648539,
+"years": [
+2025,
+2026
+]
+},
+"MX": {
+"currency": "MXN",
+"exe": "global/americas/mx/lean/.lake/build/bin/mxglobal",
+"fx": 19.3,
+"mtime": 1795687621,
+"years": [
+2025,
+2026
+]
+},
+"MY": {
+"currency": "MYR",
+"exe": "global/asiapac/my/lean/.lake/build/bin/myglobal",
+"fx": 4.3,
+"mtime": 1795685511,
+"years": [
+2025,
+2026
+]
+},
+"MZ": {
+"currency": "MZN",
+"exe": "global/R4/mz/lean/.lake/build/bin/mzglobal",
+"fx": 63.9,
+"mtime": 1795687484,
+"years": [
+2025,
+2026
+]
+},
+"NA": {
+"currency": "NAD",
+"exe": "global/R4/na/lean/.lake/build/bin/naglobal",
+"fx": 18.1,
+"mtime": 1795686934,
+"years": [
+2025,
+2026
+]
+},
+"NE": {
+"currency": "XOF",
+"exe": "global/R4/ne/lean/.lake/build/bin/neglobal",
+"fx": 580.0,
+"mtime": 1795688658,
+"years": [
+2025,
+2026
+]
+},
+"NG": {
+"currency": "NGN",
+"exe": "global/R4/ng/lean/.lake/build/bin/ngglobal",
+"fx": 1550.0,
+"mtime": 1795686718,
+"years": [
+2025,
+2026
+]
+},
+"NI": {
+"currency": "NIO",
+"exe": "global/americas/ni/lean/.lake/build/bin/niglobal",
+"fx": 36.6,
+"mtime": 1795619452,
+"years": [
+2025,
+2026
+]
+},
+"NL": {
+"currency": "EUR",
+"exe": "global/europe/nl/lean/.lake/build/bin/nlglobal",
+"fx": 0.885,
+"mtime": 1795666901,
+"years": [
+2025,
+2026
+]
+},
+"NO": {
+"currency": "NOK",
+"exe": "global/europe/no/lean/.lake/build/bin/noglobal",
+"fx": 10.4,
+"mtime": 1795685757,
+"years": [
+2025,
+2026
+]
+},
+"NP": {
+"currency": "NPR",
+"exe": "global/asiapac/np/lean/.lake/build/bin/npglobal",
+"fx": 138.0,
+"mtime": 1795686991,
+"years": [
+2025,
+2026
+]
+},
+"NR": {
+"currency": "AUD",
+"exe": "global/asiapac/nr/lean/.lake/build/bin/nrglobal",
+"fx": 1.55,
+"mtime": 1795452837,
+"years": [
+2025,
+2026
+]
+},
+"NZ": {
+"currency": "NZD",
+"exe": "global/asiapac/nz/lean/.lake/build/bin/nzglobal",
+"fx": 1.71,
+"mtime": 1795686944,
+"years": [
+2024,
+2025,
+2026
+]
+},
+"OM": {
+"currency": "OMR",
+"exe": "global/R5/om/lean/.lake/build/bin/omglobal",
+"fx": 0.3845,
+"mtime": 1795687834,
+"years": [
+2025,
+2026
+]
+},
+"PA": {
+"currency": "PAB",
+"exe": "global/americas/pa/lean/.lake/build/bin/paglobal",
+"fx": 1.0,
+"mtime": 1795619508,
+"years": [
+2025,
+2026
+]
+},
+"PE": {
+"currency": "PEN",
+"exe": "global/americas/pe/lean/.lake/build/bin/peglobal",
+"fx": 3.65,
+"mtime": 1795685865,
+"years": [
+2025,
+2026
+]
+},
+"PG": {
+"currency": "PGK",
+"exe": "global/asiapac/pg/lean/.lake/build/bin/pgglobal",
+"fx": 4.1,
+"mtime": 1795648356,
+"years": [
+2025,
+2026
+]
+},
+"PH": {
+"currency": "PHP",
+"exe": "global/asiapac/ph/lean/.lake/build/bin/phglobal",
+"fx": 57.5,
+"mtime": 1795686785,
+"years": [
+2025,
+2026
+]
+},
+"PK": {
+"currency": "PKR",
+"exe": "global/asiapac/pk/lean/.lake/build/bin/pkglobal",
+"fx": 282.0,
+"mtime": 1795685743,
+"years": [
+2025,
+2026
+]
+},
+"PL": {
+"currency": "PLN",
+"exe": "global/europe/pl/lean/.lake/build/bin/plglobal",
+"fx": 3.77,
+"mtime": 1795687022,
+"years": [
+2025,
+2026
+]
+},
+"PS": {
+"currency": "ILS",
+"exe": "global/R5/ps/lean/.lake/build/bin/psglobal",
+"fx": 3.55,
+"mtime": 1795658213,
+"years": [
+2025,
+2026
+]
+},
+"PT": {
+"currency": "EUR",
+"exe": "global/europe/pt/lean/.lake/build/bin/ptglobal",
+"fx": 0.885,
+"mtime": 1795678858,
+"years": [
+2025,
+2026
+]
+},
+"PW": {
+"currency": "USD",
+"exe": "global/asiapac/pw/lean/.lake/build/bin/pwglobal",
+"fx": 1.0,
+"mtime": 1795651195,
+"years": [
+2025,
+2026
+]
+},
+"PY": {
+"currency": "PYG",
+"exe": "global/americas/py/lean/.lake/build/bin/pyglobal",
+"fx": 7700.0,
+"mtime": 1795686175,
+"years": [
+2025,
+2026
+]
+},
+"QA": {
+"currency": "QAR",
+"exe": "global/R5/qa/lean/.lake/build/bin/qaglobal",
+"fx": 3.64,
+"mtime": 1795673274,
+"years": [
+2025,
+2026
+]
+},
+"RO": {
+"currency": "RON",
+"exe": "global/europe/ro/lean/.lake/build/bin/roglobal",
+"fx": 4.45,
+"mtime": 1795667187,
+"years": [
+2025,
+2026
+]
+},
+"RS": {
+"currency": "RSD",
+"exe": "global/europe/rs/lean/.lake/build/bin/rsglobal",
+"fx": 104.0,
+"mtime": 1795674579,
+"years": [
+2025,
+2026
+]
+},
+"RU": {
+"currency": "RUB",
+"exe": "global/europe/ru/lean/.lake/build/bin/ruglobal",
+"fx": 85.0,
+"mtime": 1795688058,
+"years": [
+2025,
+2026
+]
+},
+"RW": {
+"currency": "RWF",
+"exe": "global/R4/rw/lean/.lake/build/bin/rwglobal",
+"fx": 1430.0,
+"mtime": 1795688671,
+"years": [
+2025,
+2026
+]
+},
+"SA": {
+"currency": "SAR",
+"exe": "global/R5/sa/lean/.lake/build/bin/saglobal",
+"fx": 3.75,
+"mtime": 1795686982,
+"years": [
+2025,
+2026
+]
+},
+"SB": {
+"currency": "SBD",
+"exe": "global/asiapac/sb/lean/.lake/build/bin/sbglobal",
+"fx": 8.4,
+"mtime": 1795661281,
+"years": [
+2025,
+2026
+]
+},
+"SC": {
+"currency": "SCR",
+"exe": "global/R4/sc/lean/.lake/build/bin/scglobal",
+"fx": 14.3,
+"mtime": 1795648559,
+"years": [
+2025,
+2026
+]
+},
+"SD": {
+"currency": "SDG",
+"exe": "global/R5/sd/lean/.lake/build/bin/sdglobal",
+"fx": 600.0,
+"mtime": 1795651203,
+"years": [
+2025,
+2026
+]
+},
+"SE": {
+"currency": "SEK",
+"exe": "global/europe/se/lean/.lake/build/bin/seglobal",
+"fx": 9.9,
+"mtime": 1795672388,
+"years": [
+2025,
+2026
+]
+},
+"SG": {
+"currency": "SGD",
+"exe": "global/asiapac/sg/lean/.lake/build/bin/sgglobal",
+"fx": 1.31,
+"mtime": 1795686959,
+"years": [
+2025,
+2026
+]
+},
+"SI": {
+"currency": "EUR",
+"exe": "global/europe/si/lean/.lake/build/bin/siglobal",
+"fx": 0.885,
+"mtime": 1795669161,
+"years": [
+2025,
+2026
+]
+},
+"SK": {
+"currency": "EUR",
+"exe": "global/europe/sk/lean/.lake/build/bin/skglobal",
+"fx": 0.885,
+"mtime": 1795677184,
+"years": [
+2025,
+2026
+]
+},
+"SL": {
+"currency": "SLE",
+"exe": "global/R4/sl/lean/.lake/build/bin/slglobal",
+"fx": 22.7,
+"mtime": 1795610119,
+"years": [
+2025,
+2026
+]
+},
+"SM": {
+"currency": "EUR",
+"exe": "global/europe/sm/lean/.lake/build/bin/smglobal",
+"fx": 0.885,
+"mtime": 1795671210,
+"years": [
+2025,
+2026
+]
+},
+"SN": {
+"currency": "XOF",
+"exe": "global/R4/sn/lean/.lake/build/bin/snglobal",
+"fx": 580.0,
+"mtime": 1795678381,
+"years": [
+2025,
+2026
+]
+},
+"SO": {
+"currency": "USD",
+"exe": "global/R4/so/lean/.lake/build/bin/soglobal",
+"fx": 1.0,
+"mtime": 1795651212,
+"years": [
+2025,
+2026
+]
+},
+"SR": {
+"currency": "SRD",
+"exe": "global/americas/sr/lean/.lake/build/bin/srglobal",
+"fx": 37.0,
+"mtime": 1795686990,
+"years": [
+2025,
+2026
+]
+},
+"SS": {
+"currency": "SSP",
+"exe": "global/R4/ss/lean/.lake/build/bin/ssglobal",
+"fx": 4500.0,
+"mtime": 1795653036,
+"years": [
+2025,
+2026
+]
+},
+"ST": {
+"currency": "STN",
+"exe": "global/R4/st/lean/.lake/build/bin/stglobal",
+"fx": 21.7,
+"mtime": 1795651230,
+"years": [
+2025,
+2026
+]
+},
+"SV": {
+"currency": "USD",
+"exe": "global/americas/sv/lean/.lake/build/bin/svglobal",
+"fx": 1.0,
+"mtime": 1795653003,
+"years": [
+2025,
+2026
+]
+},
+"SY": {
+"currency": "SYP",
+"exe": "global/R5/sy/lean/.lake/build/bin/syglobal",
+"fx": 13000.0,
+"mtime": 1795651239,
+"years": [
+2025,
+2026
+]
+},
+"SZ": {
+"currency": "SZL",
+"exe": "global/R4/sz/lean/.lake/build/bin/szglobal",
+"fx": 18.1,
+"mtime": 1795652474,
+"years": [
+2025,
+2026
+]
+},
+"TD": {
+"currency": "XAF",
+"exe": "global/R4/td/lean/.lake/build/bin/tdglobal",
+"fx": 580.0,
+"mtime": 1795651248,
+"years": [
+2025,
+2026
+]
+},
+"TG": {
+"currency": "XOF",
+"exe": "global/R4/tg/lean/.lake/build/bin/tgglobal",
+"fx": 580.0,
+"mtime": 1795650924,
+"years": [
+2025,
+2026
+]
+},
+"TH": {
+"currency": "THB",
+"exe": "global/asiapac/th/lean/.lake/build/bin/thglobal",
+"fx": 33.5,
+"mtime": 1795688666,
+"years": [
+2025,
+2026
+]
+},
+"TJ": {
+"currency": "TJS",
+"exe": "global/asiapac/tj/lean/.lake/build/bin/tjglobal",
+"fx": 10.3,
+"mtime": 1795657337,
+"years": [
+2025,
+2026
+]
+},
+"TL": {
+"currency": "USD",
+"exe": "global/asiapac/tl/lean/.lake/build/bin/tlglobal",
+"fx": 1.0,
+"mtime": 1795452839,
+"years": [
+2025,
+2026
+]
+},
+"TM": {
+"currency": "TMT",
+"exe": "global/asiapac/tm/lean/.lake/build/bin/tmglobal",
+"fx": 3.5,
+"mtime": 1795681532,
+"years": [
+2025,
+2026
+]
+},
+"TN": {
+"currency": "TND",
+"exe": "global/R5/tn/lean/.lake/build/bin/tnglobal",
+"fx": 3.0,
+"mtime": 1795675181,
+"years": [
+2025,
+2026
+]
+},
+"TO": {
+"currency": "TOP",
+"exe": "global/asiapac/to/lean/.lake/build/bin/toglobal",
+"fx": 2.38,
+"mtime": 1795622899,
+"years": [
+2025,
+2026
+]
+},
+"TR": {
+"currency": "TRY",
+"exe": "global/R5/tr/lean/.lake/build/bin/trglobal",
+"fx": 39.5,
+"mtime": 1795686605,
+"years": [
+2025,
+2026
+]
+},
+"TT": {
+"currency": "TTD",
+"exe": "global/americas/tt/lean/.lake/build/bin/ttglobal",
+"fx": 6.78,
+"mtime": 1795676398,
+"years": [
+2025,
+2026
+]
+},
+"TV": {
+"currency": "AUD",
+"exe": "global/asiapac/tv/lean/.lake/build/bin/tvglobal",
+"fx": 1.55,
+"mtime": 1795622899,
+"years": [
+2025,
+2026
+]
+},
+"TW": {
+"currency": "TWD",
+"exe": "global/asiapac/tw/lean/.lake/build/bin/twglobal",
+"fx": 31.0,
+"mtime": 1795685348,
+"years": [
+2025,
+2026
+]
+},
+"TZ": {
+"currency": "TZS",
+"exe": "global/R4/tz/lean/.lake/build/bin/tzglobal",
+"fx": 2550.0,
+"mtime": 1795676729,
+"years": [
+2025,
+2026
+]
+},
+"UA": {
+"currency": "UAH",
+"exe": "global/europe/ua/lean/.lake/build/bin/uaglobal",
+"fx": 41.5,
+"mtime": 1795686021,
+"years": [
+2025,
+2026
+]
+},
+"UG": {
+"currency": "UGX",
+"exe": "global/R4/ug/lean/.lake/build/bin/ugglobal",
+"fx": 3650.0,
+"mtime": 1795653019,
+"years": [
+2025,
+2026,
+2027
+]
+},
+"UK": {
+"currency": "GBP",
+"exe": "global/europe/uk/lean/.lake/build/bin/ukglobal",
+"fx": 0.76,
+"mtime": 1795681695,
+"years": [
+2024,
+2025,
+2026
+]
+},
+"US": {
+"currency": "USD",
+"exe": "global/americas/us/lean/.lake/build/bin/usglobal",
+"fx": 1.0,
+"mtime": 1795688392,
+"years": [
+2025,
+2026
+]
+},
+"UY": {
+"currency": "UYU",
+"exe": "global/americas/uy/lean/.lake/build/bin/uyglobal",
+"fx": 40.5,
+"mtime": 1795674830,
+"years": [
+2025,
+2026
+]
+},
+"UZ": {
+"currency": "UZS",
+"exe": "global/asiapac/uz/lean/.lake/build/bin/uzglobal",
+"fx": 12700.0,
+"mtime": 1795676687,
+"years": [
+2025,
+2026
+]
+},
+"VA": {
+"currency": "EUR",
+"exe": "global/europe/va/lean/.lake/build/bin/vaglobal",
+"fx": 0.885,
+"mtime": 1795651260,
+"years": [
+2025,
+2026
+]
+},
+"VC": {
+"currency": "XCD",
+"exe": "global/americas/vc/lean/.lake/build/bin/vcglobal",
+"fx": 2.7,
+"mtime": 1795660855,
+"years": [
+2025,
+2026
+]
+},
+"VE": {
+"currency": "VES",
+"exe": "global/americas/ve/lean/.lake/build/bin/veglobal",
+"fx": 924.35,
+"mtime": 1795615622,
+"years": [
+2025,
+2026
+]
+},
+"VN": {
+"currency": "VND",
+"exe": "global/asiapac/vn/lean/.lake/build/bin/vnglobal",
+"fx": 25900.0,
+"mtime": 1795687577,
+"years": [
+2025,
+2026
+]
+},
+"VU": {
+"currency": "VUV",
+"exe": "global/asiapac/vu/lean/.lake/build/bin/vuglobal",
+"fx": 120.0,
+"mtime": 1795687000,
+"years": [
+2025,
+2026
+]
+},
+"WS": {
+"currency": "WST",
+"exe": "global/asiapac/ws/lean/.lake/build/bin/wsglobal",
+"fx": 2.75,
+"mtime": 1795687007,
+"years": [
+2025,
+2026
+]
+},
+"XK": {
+"currency": "EUR",
+"exe": "global/europe/xk/lean/.lake/build/bin/xkglobal",
+"fx": 0.885,
+"mtime": 1795622850,
+"years": [
+2025,
+2026
+]
+},
+"YE": {
+"currency": "YER",
+"exe": "global/R5/ye/lean/.lake/build/bin/yeglobal",
+"fx": 1600.0,
+"mtime": 1795668316,
+"years": [
+2025,
+2026
+]
+},
+"ZA": {
+"currency": "ZAR",
+"exe": "global/R4/za/lean/.lake/build/bin/zaglobal",
+"fx": 18.1,
+"mtime": 1795672985,
+"years": [
+2025,
+2026
+]
+},
+"ZM": {
+"currency": "ZMW",
+"exe": "global/R4/zm/lean/.lake/build/bin/zmglobal",
+"fx": 26.0,
+"mtime": 1795658884,
+"years": [
+2025,
+2026
+]
+},
+"ZW": {
+"currency": "ZWG",
+"exe": "global/R4/zw/lean/.lake/build/bin/zwglobal",
+"fx": 27.0,
+"mtime": 1795621036,
+"years": [
+2025,
+2026
+]
+}
+}

@@ -1,0 +1,93 @@
+import ThGlobal.Model
+import ThGlobal.Y2026.Consumption
+import ThGlobal.Y2026.Social
+import ThGlobal.Y2026.Pit
+
+/-!
+# Thailand: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+Research: (SSO wage-base regulation B.E. 2568).
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | unknown (incomplete): Revenue Code s. 48 schedule and allowances not re-read for 2026 |
+| 2200 employer | changed: wage base cap 17,500 a month | `Y2026.Social` |
+| other families | unknown (research unknown) |
+| PIT (1.x) | changed: social security ceiling 17,500; ss. 42 bis, 47, 48 unchanged | `Y2026.Pit` |
+| 1200 CIT and WHT, 1100 capital, 4400 SBT | unchanged |
+| 5111 VAT, 5121 excise | VAT unchanged (7 %); excise changed A (th 3: E20 0.358 baht/l from 28.10.2026, ฉบับที่ 47; `Y2026.Consumption`); vehicle tax filtered out (C) |
+-/
+
+namespace ThGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+set_option linter.unusedVariables false in
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
+  (((ThGlobal.model.families.filter fun f => ["5111 ภาษีมูลค่าเพิ่ม; 5121 ภาษีสรรพสามิต"].contains f.name).flatMap fun f => f.run args g []).filter
+    fun ch => ([] : List String).any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
+    fun t => s!"{t}: 2026 not modelled (incomplete)"
+
+set_option linter.unusedVariables false in
+def y26StaticRaw (j : Lean.Json) : Lean.Json :=
+  match Lean.Json.parse ((j.compress.replace "\"year\":2026" "\"year\":2025").replace "\"date\":\"2026-" "\"date\":\"2025-") with
+  | .ok r => r
+  | .error _ => j
+
+def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
+  { g with year := 2025, raw := y26StaticRaw g.raw, household := { g.household with year := 2025, raw := y26StaticRaw g.household.raw } }
+
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1200 corporate income tax and withholding" =>
+    .same "Revenue Code ss. 65-76 and rate schedule (2) (a) 20 %, (b)/(c) non-resident 15 % / 10 %, s. 70, as on the RD consolidated page updated 14-07-2026 (no amending Act after No. 52, B.E. 2562); Royal Decrees B.E. 2568-2569 (Nos. 800-812) are targeted exemptions"
+  | "1100 capital income (final/schedular)" =>
+    .same "Revenue Code s. 48 (3) and s. 50 (2) (15 % interest, 10 % dividends) as on the RD consolidated ss. 38-64 page updated 17-11-2026; no amending Act after No. 52; Royal Decrees Nos. 800-812 change no rate"
+  | "4400 securities transaction tax" =>
+    .same "Royal Decree No. 764 (SBT on SET share sales) and s. 91/2 not amended by any Royal Decree of B.E. 2568-2569 on the RD list to No. 812 (decree 764's own rate steps not re-read: B)"
+  | "2200 employer social contributions" => .replace ThGlobal.Y2026.Social.families26
+  | "5111 ภาษีมูลค่าเพิ่ม; 5121 ภาษีสรรพสามิต" => .replace ((ThGlobal.model.families.filter (·.name == "5111 ภาษีมูลค่าเพิ่ม; 5121 ภาษีสรรพสามิต")).map fun f =>
+      { f with run := fun a g p => (((f.run a g p).filter fun ch => !(["ภาษีสรรพสามิต"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if (["ภาษีรถประจำปี"].any fun t => ch.tax.startsWith t) then "; 2026: carried forward, 2026 unverified (Y26, 2026-11-26)" else "; 2026: Revenue Code s. 80: 7 % (6.3 % + local 1/9) kept all of 2026: Royal Decree No. 799 to 30 Sep 2026 and No. 807 (B.E. 2569, per its title on the RD list) extending the reduction to 30 Sep 2027 (decree text not read: B)") }) ++ ThGlobal.Y2026.excise26 g })
+  | "4400 SBT / stamp duty on property sales" =>
+    .same "Revenue Code ss. 91/2 (6), 91/6 (3) SBT 3.0 % on rd.go.th (updated 8.7.2026, no 2025-26 amendment noted); stamp-duty schedule served as current on 22.11.2026"
+  | "4300 inheritance tax, gift tax" =>
+    .same "Inheritance Tax Act B.E. 2558 s. 16 (10 %, 5 % for ascendants and descendants): the Revenue Department page (updated 20.2.2026) lists no amending act; gift tax: Revenue Code gift tax (s. 42 (27), (28), s. 48 (6), (7): 5 % above the exempt slices) unchanged in 2026 (evidence A); entry B; gifts from the spouse in the 20 m baht slice of s. 42 (27) since the 2025 fix (FINDINGS TH 2025-FIX-1)"
+  | "4100 recurrent taxes on immovable property" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | "5123 customs import duty (WTO IDB 2025)" => .replace ((ThGlobal.model.families.filter (·.name == "5123 customs import duty (WTO IDB 2025)")).map fun f =>
+      { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
+          { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => (Pit.k26.computeWith args c).toJson) Pit.evidence,
+    families := familyYear,
+    absent := [{ oecd := .wealth, why := "PwC Worldwide Tax Summaries thailand, last reviewed 24 August 2026 (research/src/th/r14/pwc_*.html), individual other taxes: \"There are no net wealth/worth taxes in Thailand.\"." }, { oecd := .payroll, why := "PwC Worldwide Tax Summaries thailand, last reviewed 24 August 2026 (research/src/th/r14/pwc_*.html), corporate other taxes (payroll taxes): only PIT withholding by employers and social security co ..." }],
+    notes := ["Thailand 2026: kernel 2.10.0 dated model; family statuses in ThGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => ThGlobal.Consumption.unsupported args g ++ droppedNotes args g }
+
+def model : GlobalModel := ThGlobal.model.forYear plan
+
+#guard (ThGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end ThGlobal.Y2026
+
+namespace ThGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Thailand with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end ThGlobal

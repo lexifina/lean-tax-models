@@ -1,0 +1,94 @@
+import CiGlobal.Model
+import CiGlobal.Y2026.Property
+
+/-!
+# Cote d'Ivoire: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | unchanged (CNPS employee flagged) | .same |
+| VAT, excise, BIC, vignette, owner-occupied IPF, transfer duty, IRVM, IRC, successions | unchanged | .same |
+| IPF built rented | changed: individuals 9 % kept; companies 11 % / 13 % (annexe fiscale 2026 art. 18, 34, projet) listed C | `Y2026.Property` |
+| IPF unbuilt (art. 34 cap needs the 2024 assessment), employer contributions, CNPS | unknown | |
+-/
+
+namespace CiGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def y26StaticRaw (j : Lean.Json) : Lean.Json :=
+  match Lean.Json.parse ((j.compress.replace "\"year\":2026" "\"year\":2025").replace "\"date\":\"2026-" "\"date\":\"2025-") with
+  | .ok r => r
+  | .error _ => j
+
+def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
+  { g with year := 2025, raw := y26StaticRaw g.raw, household := { g.household with year := 2025, raw := y26StaticRaw g.household.raw } }
+
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "5111 Taxe sur la valeur ajoutée" =>
+    .same "CGI 18 % / 9 % not amended (arts. 5, 18, 38 change scope and deductions only): Projet d'annexe fiscale 2026 (DGBF upload 12/2025, copy of 2026-08-13; capture cut at 5 MB, the note de presentation listing all 41 articles complete); enacted LF n. 2025-987 (19.12.2025) not read"
+  | "5121 Taxe spécifique sur les boissons et les tabacs" =>
+    .same "CGI art. 418 rates not amended; art. 26 raises only the minimum base of non-union cigarettes (not in the model): Projet d'annexe fiscale 2026 (DGBF upload 12/2025, copy of 2026-08-13; capture cut at 5 MB, the note de presentation listing all 41 articles complete); enacted LF n. 2025-987 (19.12.2025) not read"
+  | "1200 Impôt sur les bénéfices industriels et commerciaux (sociétés)" =>
+    .same "BIC 25 % not amended (arts. 7, 23, 25, 35, 39); art. 37 reinsurance and art. 33 online-platform profits tax not in the model: Projet d'annexe fiscale 2026 (DGBF upload 12/2025, copy of 2026-08-13; capture cut at 5 MB, the note de presentation listing all 41 articles complete); enacted LF n. 2025-987 (19.12.2025) not read"
+  | "5200 Taxe sur les véhicules à moteur (vignette: annual, by power and age)" =>
+    .same "no article on the vignette: Projet d'annexe fiscale 2026 (DGBF upload 12/2025, copy of 2026-08-13; capture cut at 5 MB, the note de presentation listing all 41 articles complete); enacted LF n. 2025-987 (19.12.2025) not read"
+  | "4100 Impôt sur le patrimoine foncier, owner-occupied main home (0,5 % of market value)" =>
+    .same "art. 34 leaves the 0,5 % owner-occupied rate: Projet d'annexe fiscale 2026 (DGBF upload 12/2025, copy of 2026-08-13; capture cut at 5 MB, the note de presentation listing all 41 articles complete); enacted LF n. 2025-987 (19.12.2025) not read"
+  | "4400 Droit de mutation à titre onéreux d'immeubles (4 %)" =>
+    .same "only art. 29 touches registration (fixed duty on judicial acts); the 4 % transfer duty is not amended: Projet d'annexe fiscale 2026 (DGBF upload 12/2025, copy of 2026-08-13; capture cut at 5 MB, the note de presentation listing all 41 articles complete); enacted LF n. 2025-987 (19.12.2025) not read"
+  | "1100 IRVM on dividends received by individuals (17 %)" =>
+    .same "art. 4 sets only valuation methods for IRVM on share disposals; 17 % not amended: Projet d'annexe fiscale 2026 (DGBF upload 12/2025, copy of 2026-08-13; capture cut at 5 MB, the note de presentation listing all 41 articles complete); enacted LF n. 2025-987 (19.12.2025) not read"
+  | "1100 Impôt sur le revenu des créances on individuals' bank deposit interest (13,5 %)" =>
+    .same "no article on IRC: Projet d'annexe fiscale 2026 (DGBF upload 12/2025, copy of 2026-08-13; capture cut at 5 MB, the note de presentation listing all 41 articles complete); enacted LF n. 2025-987 (19.12.2025) not read"
+  | "4300 Droits de mutation à titre gratuit (successions and gifts: 1-5 % direct line and spouse after F 100 m; 6-12 % others)" =>
+    .same "no article on succession or gift duties: Projet d'annexe fiscale 2026 (DGBF upload 12/2025, copy of 2026-08-13; capture cut at 5 MB, the note de presentation listing all 41 articles complete); enacted LF n. 2025-987 (19.12.2025) not read"
+  | "4100 Impôt sur le patrimoine foncier, built property producing rent (9 % of rental value)" => .replace CiGlobal.Y2026.propertyFamilies26
+  | "3000 Contributions à la charge des employeurs, local staff (contribution nationale 1,2 %, taxe d'apprentissage 0,4 %, FPC 1,2 %)" =>
+    .same "Projet d'annexe fiscale 2026 does not touch CGI arts 134, 143, 146"
+  | "2200 CNPS old-age insurance, employer share (7,7 % up to the retirement ceiling)" =>
+    .same "CNPS Employeur page (copy of 2.11.2026): same rates and ceilings as 2025"
+  | "2200 CNPS family benefits 5 %, maternity 0,75 % and work accidents 2 % (employer only, up to 70 000 F a month)" =>
+    .same "CNPS Employeur page (copy of 2.11.2026): same rates and ceilings as 2025"
+  | "4100 Impôt sur le patrimoine foncier des propriétés non bâties (1 % of market value)" => .replace ((CiGlobal.model.families.filter (·.name == "4100 Impôt sur le patrimoine foncier des propriétés non bâties (1 % of market value)")).map fun f =>
+      { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
+          { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .same "ITS, contribution nationale and IGR: no article of the 2026 annexe fiscale touches them: Projet d'annexe fiscale 2026 (DGBF upload 12/2025, copy of 2026-08-13; capture cut at 5 MB, the note de presentation listing all 41 articles complete); enacted LF n. 2025-987 (19.12.2025) not read; CNPS employee contribution 2026 not re-read (kept, flagged)",
+    families := familyYear,
+    absent := [{ oecd := .wealth, why := "2026-11-23: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, CIV, general government S13, heading 4200, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % o ..." }],
+    notes := ["Cote d'Ivoire 2026: kernel 2.10.0 dated model; family statuses in CiGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => CiGlobal.Y2026.propertyNotes26 g }
+
+def model : GlobalModel := CiGlobal.model.forYear plan
+
+#guard (CiGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end CiGlobal.Y2026
+
+namespace CiGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Cote d'Ivoire with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end CiGlobal

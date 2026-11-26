@@ -1,0 +1,25 @@
+import R4Common
+
+/-! # GN 2025: Other (P3-P7; generated from specs/pkgs/gn.json)
+
+Contribution des patentes (fixed duty by turnover class + 15 % of rental value) (CGI (loi L/2021/032/AN) art. 289, 296, 300 bis; LF 2025 (L/2024/0235/CNT) and LFR 2024 do not amend them; LF 2022-2024 not held): art. 300 bis: 1st class (turnover of the previous year at least 10 bn GNF) fixed duty 10 000 000; 2nd (5-10 bn) 5 000 000; 3rd (3-5 bn) 3 000 000; 4th (1-3 bn) 2 000 000 (2025 fix GN 2025-FIX-1, (b): the CGI 2021 table prints 800 000 000 for the 4th class, but its 5th class and art. 275 put turnover below 1 000 000 000 under the TPU, outside the patente; DGI Précis fiscal 2026 s. 2.1.3: 4th class from 1 000 000 000); proportional duty 15 % of the rental value (art. 296: highest of the lease, comparison and 10 % of the market value), never below a third of the fixed duty (art. 296-IV). -/
+
+namespace GnGlobal
+open TaxKernel TaxKernel.Global
+
+def patente : Family :=
+  R4.licenceFamily .useOfGoods "Contribution des patentes (fixed duty by turnover class + 15 % of rental value)" { tiers := [{ ceil := 2999999999, ppm := 0, floor := 2000000, cap := (2000000), add := (0) }, { ceil := 4999999999, ppm := 0, floor := 3000000, cap := (3000000), add := (0) }, { ceil := 9999999999, ppm := 0, floor := 5000000, cap := (5000000), add := (0) }], top := { ceil := 0, ppm := 0, floor := 10000000, cap := (10000000), add := (0) }, fromTurnover := (1000000000), rentPpm := (150000), propMinDen := (3) } "CGI (loi L/2021/032/AN) art. 289, 296, 300 bis; LF 2025 (L/2024/0235/CNT) and LFR 2024 do not amend them; LF 2022-2024 not held"
+
+def patenteT0 : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { turnover := 43000000000, profit := 0, payroll := 0 }, raw := (Lean.Json.parse "{\"company\": {\"premisesRentalValue\": 860000000, \"premisesOwned\": false}}").toOption.getD Lean.Json.null }
+#guard ((patente.run [] patenteT0 []).map (·.due)) == [10000000, 129000000]
+def patenteT1 : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { turnover := 4000000000, profit := 0, payroll := 0 }, raw := (Lean.Json.parse "{\"company\": {\"premisesRentalValue\": 0, \"premisesOwned\": false}}").toOption.getD Lean.Json.null }
+#guard ((patente.run [] patenteT1 []).map (·.due)) == [3000000, 1000000]
+def patenteT2 : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { turnover := 900000000, profit := 0, payroll := 0 }, raw := (Lean.Json.parse "{\"company\": {\"premisesRentalValue\": 0, \"premisesOwned\": false}}").toOption.getD Lean.Json.null }
+-- 2025 fix: 900 000 000 of turnover is below the 4th class (TPU): no patente; 1 000 000 000 pays the 4th class
+#guard ((patente.run [] patenteT2 []).map (·.due)) == []
+#guard ((patente.run [] { patenteT2 with company := { turnover := 1000000000, profit := 0, payroll := 0 } } []).map (·.due)) == [2000000, 666666]
+
+def otherNotes (g : CanonGlobal) : List String :=
+  []
+
+end GnGlobal

@@ -1,0 +1,40 @@
+import LiGlobal.Y2026.Model
+
+/-!
+# Liechtenstein: optional input on top of the released model (2025 and 2026 keys)
+
+SteG (Gesetz über die Landes- und Gemeindesteuern) art. 54: the Eigenkapitalzinsabzug, a deduction of the modified
+equity (Eigenkapital less own shares, holdings and non-operating assets) times the rate fixed in the Finanzgesetz
+(4 %), from the steuerpflichtiger Reinertrag, not below nil. Without the key the family is the released one.
+-/
+
+namespace LiGlobal.Cover
+open TaxKernel TaxKernel.Global Lean
+
+def coJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def has (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok Json.null => false | .ok _ => true | .error _ => false
+
+def nidOverride (g : CanonGlobal) : Bool := g.entity == .company && has (coJ g) "modifiedEquity"
+def nid (g : CanonGlobal) : Int := min (pos g.company.profit) (pos (intField (coJ g) "modifiedEquity") * 400 / 10000)
+def nidG (g : CanonGlobal) : CanonGlobal := { g with company := { g.company with profit := g.company.profit - nid g } }
+
+def unlessF (f : Family) (p : CanonGlobal → Bool) (alt : List String → CanonGlobal → List Charge → List Charge) : Family :=
+  { f with run := fun args g prev => if p g then alt args g prev else f.run args g prev }
+theorem unlessF_off (f : Family) (p : CanonGlobal → Bool)
+    (alt : List String → CanonGlobal → List Charge → List Charge) (args : List String) (g : CanonGlobal)
+    (prev : List Charge) (h : p g = false) : (unlessF f p alt).run args g prev = f.run args g prev := by
+  simp [unlessF, h]
+
+def overrideF (f : Family) : Family :=
+  if f.name == "1200 Ertragssteuer" then
+    unlessF f nidOverride (fun args g prev => (f.run args (nidG g) prev).map (fun c =>
+      { c with statute := c.statute ++ "; SteG art. 54 (Eigenkapitalzinsabzug 4 % of the modified equity)" }))
+  else f
+
+def wrap (m : GlobalModel) : GlobalModel := { m with families := m.families.map overrideF }
+def model25 : GlobalModel := wrap LiGlobal.model
+def model26 : GlobalModel := wrap LiGlobal.Y2026.model
+def dated : DatedModel := { base := model25, years := [model26] }
+
+end LiGlobal.Cover

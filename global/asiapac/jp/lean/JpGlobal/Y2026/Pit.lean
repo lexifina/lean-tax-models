@@ -1,0 +1,10 @@
+import JpGlobal.Y2026.Pit.Basic
+import JpGlobal.Y2026.Pit.Income
+import JpGlobal.Y2026.Pit.Deductions
+import JpGlobal.Y2026.Pit.Tax
+import JpGlobal.Y2026.Pit.Local
+import JpGlobal.Y2026.Pit.Social
+import JpGlobal.Y2026.Pit.Benefit
+import JpGlobal.Y2026.Pit.Person
+import JpGlobal.Y2026.Pit.Household
+import JpGlobal.Y2026.Pit.Legacy

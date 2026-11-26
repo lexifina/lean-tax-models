@@ -1,0 +1,362 @@
+import BrGlobal.Corporate
+import BrGlobal.Transfers
+import BrGlobal.Pit
+
+/-!
+# Brazil: optional inputs read by the 2025 model and the 2026 key (absent by default)
+
+Every family and wrapper here books nothing and changes nothing unless the line carries one of the keys below; a line
+without them gives the same output as before (evidence).
+
+| Key (record) | Provision |
+|---|---|
+| `company.icmsSales`, `icmsState`, `icmsCredits`, `icmsInternalBp`, `icmsPresumedCreditBp`, `icmsBenefitItem`, `remitsTax` | ICMS on the company's own operations: LC 87/1996 arts. 12, 13 § 1 I, 19-20, 24-25; CF art. 155 § 2 IV, VII-VIII, X a; Resoluções do Senado 22/1989 and 13/2012; Lei SP 6.374/1989 art. 34 I; LC 160/2017 art. 3 § 2 (as amended by LC 186/2021) and Convênio ICMS 190/2017 |
+| `household.adults[].profitSharing`, `profitSharingPayments`, `profitSharingAgreement`, `profitSharingMonth` | Lei 10.101/2000 arts. 2, 3 §§ 2, 5 (exclusive table); Lei 8.212/1991 art. 28 § 9 j |
+| `transfers[].donorState`, `pensionPlan`, `bookValue` | ITCMD (São Paulo), Lei SP 10.705/2000 arts. 6, 9, 13, 14 § 3, 16; STF Tema 1214 |
+| `purchases[].contributionInKind`, `capitalCredited`, `acquirerRealEstateActivity` | CF art. 156 § 2 I; CTN art. 37; STF Tema 796 |
+| `company.flags` "lucroPresumido", `presumidoActivity`, `presumidoOtherIncome`, `priorYearRevenue` | Lei 9.249/1995 arts. 15, 20; Lei 9.430/1996 art. 25; Lei 9.718/1998 arts. 2, 3, 13; LC 224/2025 art. 4 §§ 4-5 (2026) |
+| `company.mergerGoodwill` {amount, months, relatedParties, appraisalFiled} | Lei 12.973/2014 arts. 20, 22, 25 |
+| `incomes[]` kind "controlledEntityProfit" / "fundIncome" (`lowTaxJurisdiction`, `activeIncomeBp`, `distributed`, `fundType`, `shortTerm`) | Lei 14.754/2023 arts. 2, 3, 5, 17, 18, 23-24; Lei 11.033/2004 art. 3 |
+-/
+
+namespace BrGlobal.Cover
+open TaxKernel TaxKernel.Global AmerCommon BrGlobal Lean
+
+def arr (j : Json) : List Json := match j with | .arr a => a.toList | _ => []
+def has (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
+def co (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def adultsJ (g : CanonGlobal) : List Json := arr ((g.raw.getObjValD "household").getObjValD "adults")
+def bp (x r : Int) : Int := divR .down (x * r) BP
+def flagged (g : CanonGlobal) (f : String) : Bool := (strList (co g) "flags").contains f
+
+/-! ## ICMS on a company's own operations -/
+
+/-- Resolução do Senado 22/1989 art. 1 § único: 7 % on operations from the South and Southeast (Espírito Santo
+excepted) to the North, Northeast, Centre-West and Espírito Santo; 12 % otherwise (art. 1 caput); Resolução do Senado
+13/2012 art. 1: 4 % on imported goods (import content above 40 %). -/
+def southSE : List String := ["SP", "RJ", "MG", "PR", "SC", "RS"]
+def interstateBp (orig dest : String) (imported : Bool) : Int :=
+  if imported then 400 else if southSE.contains orig && !southSE.contains dest then 700 else 1200
+
+/-- Internal rate of a State: São Paulo 18 % (Lei SP 6.374/1989 art. 34 I); another State's rate is the line's
+`icmsInternalBp` (its own law; −1 when not given). -/
+def internalBp (state : String) (dflt : Int) : Int := if state == "SP" then 1800 else dflt
+
+/-- LC 160/2017 art. 3 § 2 (LC 186/2021): benefits reinstated under Convênio ICMS 190/2017 last to 31 December 2032
+for items I-IV (industry, agriculture, infrastructure; port and airport operations; commerce; agricultural products)
+and to 31 December 2018 for item V (the others). -/
+def benefitValid (item : Int) (year : Nat) : Bool := if item ≥ 1 && item ≤ 4 then year ≤ 2032 else year ≤ 2018
+
+structure IcmsOps where
+  origin : Int := 0
+  difal : Int := 0
+  exports : Int := 0
+  interstate : Int := 0
+  value : Int := 0
+  unread : Bool := false
+
+def icmsOps (g : CanonGlobal) : IcmsOps :=
+  let c := co g
+  let st := strField c "icmsState" "SP"
+  (arr (c.getObjValD "icmsSales")).foldl (fun (acc : IcmsOps) s =>
+    let amt := pos (intField s "amount")
+    let dest := strField s "destState" st
+    let acc := { acc with value := acc.value + amt }
+    if boolField s "export" then { acc with exports := acc.exports + amt }
+    else if dest == st then
+      let r := internalBp st (intField c "icmsInternalBp" (-1))
+      if r < 0 then { acc with unread := true } else { acc with origin := acc.origin + bp amt r }
+    else
+      let r := interstateBp st dest (boolField s "imported")
+      let out := bp amt r
+      let dif := if boolField s "toConsumer" then
+          let rd := internalBp dest (intField s "destInternalBp" (-1))
+          if rd < 0 then 0 else bp amt (pos (rd - r)) else 0
+      { acc with origin := acc.origin + out, interstate := acc.interstate + out, difal := acc.difal + dif }) {}
+
+def icmsF (y : Nat) : Family :=
+  { name := "5111 ICMS on the company's own operations (optional inputs)", covers := [],
+    run := fun _ g _ =>
+      let c := co g
+      if !has c "icmsSales" then [] else
+      let o := icmsOps g
+      let credits := pos (intField c "icmsCredits")
+      let item := intField c "icmsBenefitItem" 1
+      let presumed := if benefitValid item y then bp o.interstate (clamp 0 BP (intField c "icmsPresumedCreditBp")) else 0
+      let net := o.origin - credits - presumed
+      -- accumulated credit: carried forward (LC 87 art. 24 III), except the part from exports, which may be
+      -- transferred (LC 87 art. 25 § 1); the transferred part is booked as a refund
+      let expShare := if o.value ≤ 0 then 0 else divR .down (credits * o.exports) o.value
+      let gross := if net ≥ 0 then net else -(min (-net) expShare)
+      let unpaid := if boolField c "remitsTax" true then 0 else pos gross
+      let st := strField c "icmsState" "SP"
+      [{ oecd := .vat, tax := s!"ICMS ({st}), own operations", event := "operations", level := .state, bearer := .entity,
+         base := o.value, relieved := o.origin, gross, credit := unpaid, due := gross - unpaid,
+         statute := s!"LC 87/1996 arts. 12 I, 13 § 1 I (tax inside its base), 19-20 (credits {credits}), 24 III, 25 § 1 (export credits transferable); CF art. 155 § 2 X a (exports); Resoluções do Senado 22/1989 (12 %, 7 %) and 13/2012 (4 % imported); Lei SP 6.374/1989 art. 34 I (18 %); presumed credit {presumed} (LC 160/2017 art. 3 § 2 item {item}, LC 186/2021, Convênio ICMS 190/2017; valid in {y}: {benefitValid item y})" ++
+           (if unpaid > 0 then s!"; net tax {unpaid} not remitted by the registrant (remitsTax false)" else "") }] ++
+      (if o.difal == 0 then [] else
+        [flatCharge .vat "ICMS DIFAL (destination State)" o.difal (event := "operations") (level := .state)
+          (statute := "CF art. 155 § 2 VII-VIII b (EC 87/2015), LC 190/2022: destination internal rate less the interstate rate, to the destination State")]) }
+
+def icmsUnsupported (g : CanonGlobal) : List String :=
+  let c := co g
+  if !has c "icmsSales" then [] else
+  when (icmsOps g).unread "ICMS: internal sale in a State other than São Paulo without icmsInternalBp: not charged (incomplete)"
+  ++ ["ICMS own operations: tax substitution (ICMS-ST), FCP surcharges, import ICMS and the reductions of the RICMS not modelled; presumed credit applied to the interstate output ICMS"]
+
+/-! ## Profit sharing (PLR) -/
+
+/-- Lei 10.101/2000 art. 3 § 5 exclusive annual table, RFB values from May 2025 (also for 2026): 0 to 8,214.40; 7.5 %
+to 9,922.28; 15 % to 13,167.00; 22.5 % to 16,380.38; 27.5 % above (centavos). January-April 2025: first band to 7,640.80. -/
+def plrSched (late : Bool) : Schedule :=
+  Schedule.ofList [(0, 0), (if late then 821440 else 764080, 750), (992228, 1500), (1316700, 2250), (1638038, 2750)]
+def plrTax (late : Bool) (x : Int) : Int := divR .halfUp ((plrSched late).tax {} (pos x * 100)) 100
+
+/-- A PLR complies when paid under a negotiated agreement (art. 2) at most twice a year (art. 3 § 2). -/
+def plrComplies (a : Json) : Bool := boolField a "profitSharingAgreement" true && intField a "profitSharingPayments" 1 ≤ 2
+
+def plrF (pitOf : List String → Canon → Int) (y : Nat) : Family :=
+  { name := "1100 IR on profit sharing (PLR, optional input)", covers := [],
+    run := fun args g _ =>
+      if g.entity == .company then [] else
+      (adultsJ g).zipIdx.flatMap fun (a, i) =>
+        let x := pos (intField a "profitSharing")
+        if x == 0 then [] else
+        if plrComplies a then
+          let late := y ≥ 2026 || intField a "profitSharingMonth" 5 ≥ 5
+          [charge .pit "IRRF sobre PLR (tabela exclusiva)" x id (fun _ => plrTax late x) (event := s!"adult {i + 1}")
+            (statute := "Lei 10.101/2000 art. 3 § 5 (exclusive table, RFB values from May 2025); not in the INSS base (Lei 8.212/1991 art. 28 § 9 j)")]
+        else
+          let w := (g.household.adults.getD i default).wages
+          let addW (c : Canon) : Canon :=
+            { c with adults := c.adults.zipIdx.map (fun (ad, k) => if k == i then { ad with wages := ad.wages + x } else ad),
+                     raw := match (c.raw.getObjValD "adults") with
+                       | .arr xs => c.raw.setObjVal! "adults" (Json.arr (xs.toList.zipIdx.map (fun (aj, k) =>
+                           if k == i then aj.setObjVal! "wages" (toJson ((intField aj "wages") + x)) else aj)).toArray)
+                       | _ => c.raw }
+          [charge .pit "IRPF on profit sharing paid outside Lei 10.101 (as remuneration)" x id
+              (fun _ => pitOf args (addW g.household) - pitOf args g.household) (event := s!"adult {i + 1}")
+              (statute := "Lei 10.101/2000 arts. 2, 3 caput, § 2: a payment without the negotiated agreement or more than twice a year is remuneration (annual table, stacked)"),
+           charge .sscEmployee "INSS on profit sharing paid as remuneration" x id
+              (fun _ => BrTax.toReais (BrTax.inssAnnual (w + x) - BrTax.inssAnnual w)) (event := s!"adult {i + 1}") (level := .social)
+              (statute := "Lei 8.212/1991 arts. 20, 28 I (the § 9 j exclusion needs a PLR under Lei 10.101)")] }
+
+/-! ## ITCMD (São Paulo) -/
+
+/-- UFESP (Lei SP 6.374/1989 art. 113): R$ 37.02 in 2025 (centavos); 2026 taken at the 2025 value (B). -/
+def ufesp (_ : Nat) : Int := 3702
+
+/-- Statutory value: the market value; immovables at least the IPTU value (art. 13 I, `assessed`); unlisted quotas or
+shares not traded in the last 180 days at their book (patrimonial) value when given (art. 14 § 3, `bookValue`). -/
+def itcmdBase (t : Json) : Int :=
+  let v := pos (intField t "value")
+  let kind := strField t "assetKind"
+  if (kind == "unlistedShares" || kind == "business") && has t "bookValue" then pos (intField t "bookValue")
+  else if kind == "home" || kind == "realEstate" || kind == "land" then max v (intField t "assessed" (-1))
+  else v
+
+def itcmdF (y : Nat) : Family :=
+  { name := "4300 ITCMD (São Paulo, optional input)", covers := [],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      (arr (g.raw.getObjValD "transfers")).zipIdx.flatMap fun (t, i) =>
+        if !has t "donorState" || strField t "donorState" != "SP" then [] else
+        if boolField t "pensionPlan" && strField t "kind" == "inheritance" then
+          [charge .estate "ITCMD (SP)" (pos (intField t "value")) (fun _ => 0) (fun _ => 0) (event := s!"transfer {i + 1}") (level := .state)
+            (statute := "STF Tema 1214 (RE 1.363.013, 2024): no ITCMD on VGBL/PGBL amounts paid to beneficiaries on the holder's death")]
+        else
+          let b := itcmdBase t
+          let gift := strField t "kind" == "gift"
+          let ex := if gift && b ≤ 2500 * ufesp y / 100 then b else 0
+          [charge .estate "ITCMD (SP)" b (fun x => pos (x - ex)) (fun x => bp x 400) (event := s!"transfer {i + 1}") (level := .state)
+            (statute := "Lei SP 10.705/2000 art. 16 (4 %), art. 9 (valor venal), art. 13 I (IPTU value floor), art. 14 § 3 (unlisted quotas at book value), art. 6 II a (gift up to 2,500 UFESP exempt)")] }
+
+def itcmdUnsupported (g : CanonGlobal) : List String :=
+  let ts := arr (g.raw.getObjValD "transfers")
+  when (ts.any fun t => has t "donorState" && strField t "donorState" != "SP") "ITCMD of a State other than São Paulo: not modelled (incomplete)"
+  ++ when (ts.any fun t => strField t "donorState" == "SP") "ITCMD (SP): the art. 6 I exemptions for small estates (home up to 5,000 UFESP, other property up to 2,500 UFESP, deposits) not applied"
+
+/-! ## ITBI on property contributed to a company's capital -/
+
+def contrib (p : Json) : Bool := boolField p "contributionInKind"
+
+/-- CF art. 156 § 2 I: no ITBI on property contributed to a legal person's capital, unless the acquirer's main activity is
+buying, selling or letting immovables (CTN art. 37: more than 50 % of its revenue); STF Tema 796: the immunity covers
+only the value credited to capital (`capitalCredited`), the excess is taxable. -/
+def itbiContribF : Family :=
+  { name := "4400 ITBI on contributions to capital (optional input)", covers := [],
+    run := fun _ g _ =>
+      (arr (g.raw.getObjValD "purchases")).zipIdx.flatMap fun (p, i) =>
+        if !contrib p then [] else
+        let price := pos (intField p "price")
+        let ass := intField p "assessed" (-1)
+        let b := max price ass
+        let immune := if boolField p "acquirerRealEstateActivity" then 0 else min b (pos (intField p "capitalCredited" price))
+        [charge .transactions "ITBI (São Paulo)" b (fun x => pos (x - immune)) (fun x => bp x 300) (event := s!"purchase {i + 1}") (level := .local)
+          (statute := "Lei SP 11.154/1991 art. 10 II (3 %); CF art. 156 § 2 I and CTN art. 37 (contribution to capital immune unless real-estate activity); STF Tema 796 (immunity limited to the value credited to capital)")] }
+
+/-- The 2025 ITBI family runs on the purchases that are not contributions to capital. -/
+def withoutContrib (g : CanonGlobal) : CanonGlobal :=
+  let ps := arr (g.raw.getObjValD "purchases")
+  if !(ps.any contrib) || ps.length != g.purchases.length then g else
+  { g with purchases := ((g.purchases.zip ps).filter fun (_, p) => !contrib p).map (·.1) }
+
+/-! ## Lucro presumido and goodwill (IRPJ, CSLL) -/
+
+/-- Lei 9.249/1995 art. 15 § 1 (IRPJ) and art. 20 (CSLL) presumption percentages, bp. -/
+def presumedPct (act : String) : Int × Int :=
+  match act with
+  | "commerce" | "industry" => (800, 1200)
+  | "transport" => (1600, 1200)
+  | "fuelResale" => (160, 1200)
+  | _ => (3200, 3200)   -- services in general, including letting own immovables (art. 15 § 1 III a)
+
+def presumido (g : CanonGlobal) : Bool := g.entity == .company && flagged g "lucroPresumido"
+  && intField (co g) "priorYearRevenue" g.company.turnover ≤ 78000000
+
+/-- LC 224/2025 art. 4 §§ 4 VII, 5: from 2026 the percentages rise by 10 % on gross revenue above R$ 5,000,000 a year
+(IRPJ from 1 January 2026; CSLL from 1 April 2026, art. 14 I a: 9/12 of the year). -/
+def presumedBase (y : Nat) (rev pct : Int) (csll : Bool) : Int :=
+  let above := pos (rev - 5000000)
+  let extra := if y ≥ 2026 then bp above (pct / 10) else 0
+  bp rev pct + (if csll then divR .down (extra * 9) 12 else extra)
+
+def presumidoF (y : Nat) : Family :=
+  { name := "1200 IRPJ and CSLL, lucro presumido (optional input)", covers := [],
+    run := fun _ g _ =>
+      if !presumido g then [] else
+      let c := co g
+      let rev := pos g.company.turnover
+      let (pI, pC) := presumedPct (strField c "presumidoActivity" "services")
+      let other := pos (intField c "presumidoOtherIncome")
+      let bI := presumedBase y rev pI false + other
+      let bC := presumedBase y rev pC true + other
+      [charge .cit "IRPJ" bI id (fun b => bp b 1500 + bp (pos (b - 240000)) 1000)
+         (statute := "Lei 9.249/1995 arts. 3 § 1, 15 § 1 (presumed profit), Lei 9.430/1996 art. 25 II (other income in full); Lei 9.718/1998 art. 13 (revenue up to R$ 78 million)" ++ (if y ≥ 2026 then "; LC 224/2025 art. 4 §§ 4 VII, 5 (+10 % above R$ 5 million)" else "")),
+       charge .cit "CSLL" bC id (fun b => bp b 900) (statute := "Lei 7.689/1988 art. 3 III (9 %), Lei 9.249/1995 art. 20" ++ (if y ≥ 2026 then "; LC 224/2025 (from April 2026)" else "")),
+       charge .vat "PIS/COFINS (cumulativo)" rev id (fun b => bp b 365)
+         (statute := "Lei 9.718/1998 arts. 2-3, 8 (0,65 % + 3 %); Lei 10.637/2002 art. 8 II, Lei 10.833/2003 art. 10 II (presumed-profit companies stay cumulative)")] }
+
+/-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company (absent: the law of the tax year) -/
+def lawAsOf (g : CanonGlobal) : String :=
+  strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" "9999-12-31"))
+def lawBeforeD (g : CanonGlobal) (d : String) : Bool := decide (lawAsOf g < d)
+/-- Lei 12.973/2014 arts. 20, 22, 25: after the merger the goodwill (ágio por rentabilidade futura) may be excluded at
+most 1/60 a month, only when the acquisition was between independent parties and the appraisal report was filed. -/
+def goodwillDeduction (g : CanonGlobal) : Int :=
+  let m := (co g).getObjValD "mergerGoodwill"
+  if !has (co g) "mergerGoodwill" then 0 else
+  -- `goodwillRuleBefore2015`: Lei 9.532/1997 arts. 7-8 (before Lei 12.973/2014): no related-party or appraisal-filing condition
+  if !(boolField (co g) "goodwillRuleBefore2015" || lawBeforeD g "2015-01-01") && (boolField m "relatedParties" || !boolField m "appraisalFiled" true) then 0 else
+  divR .down (pos (intField m "amount") * clamp 0 12 (intField m "months" 12)) 60
+
+def adjProfit (g : CanonGlobal) : CanonGlobal :=
+  let d := goodwillDeduction g
+  if d == 0 then g else { g with company := { g.company with profit := g.company.profit - d } }
+
+/-! ## Foreign controlled entities and funds (Lei 14.754/2023) -/
+
+def kindOf (i : Json) : String := strField i "kind"
+
+def fundCharges (g : CanonGlobal) : List Charge :=
+  (arr (g.raw.getObjValD "incomes")).zipIdx.flatMap fun (inc, i) =>
+    let amt := pos (intField inc "amount")
+    let dist := pos (intField inc "distributed")
+    let ev := s!"income {i + 1}"
+    if kindOf inc == "controlledEntityProfit" then
+      let annual := boolField inc "lowTaxJurisdiction" || intField inc "activeIncomeBp" 0 < 6000
+      let b := if annual then amt else dist
+      [charge .pit "IRPF, entidade controlada no exterior" b id (fun x => bp x 1500) (event := ev)
+        (statute := if annual then "Lei 14.754/2023 art. 5 caput and § 5 (favoured jurisdiction or own active income under 60 %): profit taxed on 31 December, art. 2 § 1 (15 %)"
+                    else "Lei 14.754/2023 art. 5 § 5 not met (active income at least 60 %, not a favoured jurisdiction): taxed when distributed, arts. 2 § 1, 3 (15 %)")]
+    else if kindOf inc == "fundIncome" then
+      let t := strField inc "fundType" "standard"
+      if t == "investmentEntityFip" then
+        [charge .pit "IRRF, FIP entidade de investimento" dist id (fun x => bp x 1500) (event := ev)
+          (statute := "Lei 14.754/2023 arts. 18 I, 23, 24 (15 % on distribution, amortisation or redemption; § 1: no periodic taxation)")]
+      else if t == "fii" then
+        let exempt := intField inc "quotaholders" 0 ≥ 100 && intField inc "relatedHoldingBp" 0 < 3000 && boolField inc "listed" true
+        [charge .pit "IRRF, FII distributions" dist (fun x => if exempt then 0 else x) (fun x => bp x 2000) (event := ev)
+          (statute := "Lei 11.033/2004 art. 3 III, § 1 (Lei 14.754/2023 art. 41): exempt with at least 100 quotaholders, listed, related holders under 30 %; else 20 % (Lei 8.668/1993 art. 17)")]
+      else
+        [charge .pit "IRRF come-cotas" amt id (fun x => bp x (if boolField inc "shortTerm" then 2000 else 1500)) (event := ev)
+          (statute := "Lei 14.754/2023 arts. 17 I-II, § 1 (open and closed funds: last working day of May and November, 15 %; 20 % short-term funds)")]
+    else []
+
+def fundF : Family :=
+  { name := "1100 foreign controlled entities and funds (optional input)", covers := [],
+    run := fun _ g _ => if g.entity == .company then [] else fundCharges g }
+
+/-! ## Interest received by individuals: income tax withheld at source as the final tax -/
+
+/-- Lei 9.249/1995 art. 9 § 2: juros sobre capital próprio 15 %; 17,5 % from 1 January 2026 (LC 224/2025 art. 8, in
+force under its art. 14 III). -/
+def jcpBp (y : Nat) : Int := if y ≥ 2026 then 1750 else 1500
+/-- Interest paid to an individual by a company is taken as juros sobre capital próprio (Lei 9.249/1995 art. 9 § 2,
+final for an individual); other interest (fixed-income applications, Lei 11.033/2004 art. 1: 22,5 % up to 180 days,
+20 %, 17,5 %, 15 % above 720 days) at 15 %, the term not being given; savings-account interest (Lei 8.981/1995 art. 68
+III, exempt) is not told apart. The household `interest` (payer from `incomePayers.interest.payer`) and every
+`incomes` record of kind interest (its `payer`); the 1.x model taxes neither. -/
+def jurosF (y : Nat) : Family :=
+  { name := "1100 IRRF exclusiva sobre juros (pessoa física)", covers := [],
+    run := fun _ g _ => if g.entity == .company then [] else
+      let hp := strField ((g.household.raw.getObjValD "incomePayers").getObjValD "interest") "payer"
+      let recs := (arr (g.raw.getObjValD "incomes")).filter (fun i => kindOf i == "interest")
+      let items : List (String × Int) := (if g.household.interest > 0 then [(hp, g.household.interest)] else [])
+        ++ recs.map (fun j => (strField j "payer", intField j "amount"))
+      items.zipIdx.filterMap fun ((p, x), i) => if x ≤ 0 then none else
+        let jcp := p == "company"
+        some (flatCharge .pit (if jcp then "IRRF sobre juros sobre capital próprio" else "IRRF sobre rendimentos de aplicações financeiras")
+          (x * (if jcp then jcpBp y else 1500) / 10000) (base := x) (event := s!"interest {i + 1}")
+          (statute := if jcp then "Lei 9.249/1995 art. 9 § 2 (15 %; 17,5 % from 1 January 2026, LC 224/2025 art. 8)"
+            else "Lei 11.033/2004 art. 1 IV (15 % for applications over 720 days; the term not given)")) }
+
+/-! ## The model wrapper -/
+
+def keyed (g : CanonGlobal) : Bool :=
+  has (co g) "icmsSales" || presumido g || has (co g) "mergerGoodwill"
+  || (adultsJ g).any (fun a => has a "profitSharing")
+  || (arr (g.raw.getObjValD "transfers")).any (fun t => has t "donorState")
+  || (arr (g.raw.getObjValD "purchases")).any contrib
+  || (arr (g.raw.getObjValD "incomes")).any (fun i => kindOf i == "controlledEntityProfit" || kindOf i == "fundIncome")
+
+/-- Existing families seen through the optional inputs: the IRPJ family on the profit after the goodwill exclusion
+(and without its IRPJ/CSLL under lucro presumido); the ITBI family without contributions to capital. -/
+def wrapFam (f : Family) : Family :=
+  if f.name == "1200 IRPJ" then
+    { f with run := fun a g p =>
+        if !keyed g then f.run a g p else
+        let cs := f.run a (adjProfit g) p
+        if presumido g then cs.filter (fun ch => ch.tax != "IRPJ" && ch.tax != "CSLL") else cs }
+  else if f.name == "4400 ITBI São Paulo" then
+    { f with run := fun a g p => if !keyed g then f.run a g p else f.run a (withoutContrib g) p }
+  else f
+
+def families (pitOf : List String → Canon → Int) (y : Nat) : List Family :=
+  [icmsF y, plrF pitOf y, itcmdF y, itbiContribF, presumidoF y, fundF, jurosF y]
+
+def unsupported (g : CanonGlobal) : List String :=
+  if !keyed g then [] else
+  icmsUnsupported g ++ itcmdUnsupported g
+  ++ when (presumido g) "lucro presumido: quarterly computation read as annual (adicional above R$ 240,000 a year); revenue by activity read from presumidoActivity for the whole turnover"
+  ++ when (g.entity == .company && flagged g "lucroPresumido" && !presumido g) "lucroPresumido: prior-year revenue above R$ 78 million (Lei 9.718 art. 13): lucro real applies"
+  ++ when ((arr (g.raw.getObjValD "incomes")).any fun i => kindOf i == "fundIncome") "funds: come-cotas at 15 % (20 % short-term) on the year's income; the regressive complement at redemption (Lei 11.033 art. 1) not applied"
+
+def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families.map wrapFam ++ families pitOf y,
+           unsupported := fun a g => m.unsupported a g ++ unsupported g }
+
+/-! ## Checks -/
+#guard interstateBp "SP" "BA" false == 700
+#guard interstateBp "GO" "SP" false == 1200
+#guard interstateBp "ES" "SP" true == 400
+#guard benefitValid 1 2026 && benefitValid 3 2032 && !benefitValid 5 2025
+-- PLR R$ 20,000 (from May 2025): 27.5 % x 20,000 - 3,166.80 = 2,333.20
+#guard plrTax true 20000 == 2333
+#guard plrTax false 20000 == 2376
+#guard presumedBase 2025 1000000 3200 false == 320000
+#guard presumedBase 2026 6000000 3200 false == 1920000 + 32000
+#guard itcmdBase (Json.mkObj [("value", toJson (1000000 : Int)), ("assetKind", "unlistedShares"), ("bookValue", toJson (200000 : Int))]) == 200000
+
+end BrGlobal.Cover

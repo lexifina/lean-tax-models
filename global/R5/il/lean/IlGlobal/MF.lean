@@ -1,0 +1,123 @@
+import IlGlobal.Model
+import IlGlobal.CxxConcepts
+import IlGlobal.Y2026.Model
+import IlGlobal.Cover
+import IlGlobal.CxeConcepts
+import IlGlobal.HouseholdConcepts
+import TaxKernel.Global2
+
+/-!
+# IL: statutory corrections to the household and company lines (cover/MF, cover/MF2), 2025 and the 2026 key
+
+Israel, Income Tax Ordinance (New Version) and the Income Tax (Exemption on Residential Rental Income) Law 5750-1990.
+
+* Household `rentalIncome` (residential): rent up to the exemption ceiling (NIS 5,654 a month, NIS 67,848 a year in 2025 and 2026, the ceiling frozen) is exempt; above it the individual may pay 10 % of the gross rent (Ordinance s. 122 (a)), or keep the exemption up to the adjusted ceiling (the ceiling less the excess: law 5750-1990 s. 2 (b), (c)) and pay the s. 121 rates on the rest (from 31 % below age 60; unused credit points are not set against it); the cheaper of the two is charged (NVG, 2026-11-25).
+
+* Self-employed contributions (MF2): a self-employed person (עובד עצמאי) pays national insurance and health insurance on his income from self-employment at the reduced rate up to 60 % of the average wage and the regular rate above it, up to the maximum insurable income, on at least the minimum income for a self-employed person (חוק הביטוח הלאומי סעיפים 342, 345, לוח י'; חוק ביטוח בריאות ממלכתי סעיף 14). 2025 (BTL notice for the self-employed 2025): national insurance 4.47 % / 12.83 %, health 3.23 % / 5.17 % (5.16 % in January), reduced band ILS 7,522 a month, maximum 50,695 a month, minimum 37,608 a year. 2026 (BTL notice 2026): reduced band ILS 7,703, maximum 51,910 a month; the rates are unchanged; the minimum (a quarter of the average wage) is ILS 38,514. For a person who also has wages the reduced band and the maximum are used first by the wages; the minimum is applied only to a person without wages. Rates for persons above the pension age and the income tax deduction of part of the contributions are not applied here.
+* Income tax deduction of these contributions (MF2): 52 % of the national insurance part (not health) is deducted from income (Income Tax Ordinance s. 47A); computed with the year's own income tax on the self-employment income less the deductible amount.
+
+Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
+with it. Lines without the heads named below compute exactly as before.
+-/
+
+namespace IlGlobal.MF
+open TaxKernel TaxKernel.Global Lean
+
+def pct (bp x : Int) : Int := divR .down (bp * x) BP
+
+/-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
+def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+  { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
+           raw := let as := arrField c.raw "adults"
+                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+
+/-- An adult's self-employment income raised by `d` (for models whose PIT taxes it at the scale). -/
+def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
+  { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
+           raw := let as := arrField c.raw "adults"
+                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+
+/-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
+`prev` alone: the amounts taxed at the scale on top of the income already there. -/
+def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
+  if adds.all (·.2 == 0) then 0 else
+  let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
+  let c0 := prev.foldl add (m.route g)
+  jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
+
+/-- A household total split between the adults as the kernel splits investment income (half each for a couple). -/
+def split (g : CanonGlobal) (x : Int) : List (Nat × Int) :=
+  if 2 ≤ g.household.adults.length then [(0, half1 (pos x)), (1, half2 (pos x))] else [(0, pos x)]
+
+/-- Each adult's self-employment income. -/
+def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map fun (a, i) => (i, pos a.selfEmployment)
+
+/-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
+"" when not given). -/
+def payerOf (g : CanonGlobal) (k : String) : String :=
+  match g.raw.getObjVal? "incomePayers" with
+  | .ok o => (match o.getObjVal? k with
+      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | _ => "")
+  | _ => ""
+
+/-- The aggregate is paid by someone other than a bank or the government (a company, an individual, a fund). -/
+def otherPayer (g : CanonGlobal) (k : String) : Bool :=
+  let p := payerOf g k
+  p == "company" || p == "individual" || p == "fund" || p == "other"
+
+/-- The year's own family of that name run on a household aggregate as one more `incomes` record of the kind: the
+charges of that record (rates, bands and dates as the family applies them), booked under `event`. -/
+def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : String) (k : IncomeKind) (x : Int)
+    (event : String) : List Charge :=
+  if x ≤ 0 then [] else
+  match m.families.find? (·.name == name) with
+  | none => []
+  | some f =>
+    let n := g.incomes.length
+    let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
+    let ev := s!"income {n + 1}"
+    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+
+set_option linter.unusedVariables false in
+def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
+  if g.companyOnly then [] else
+  let h := g.household
+  (if true then ((let x := h.rentalIncome; let c : Int := 67848; if x ≤ c then [] else (let t := min x (2 * (x - c)); let sc := (if m.year == "2026" then IlTax26.otherScale else IlTax.otherScale); let trackA := sumInts ((split g t).map fun (i, ti) => match h.adults[i]? with | some a => (if a.age ≥ 60 then stackedFrom m args g "wages" [] [(i, ti)] else (let w := pos a.wages + pos a.selfEmployment + pos a.pension; sc.tax Rule.unitHalfUp (w + ti) - sc.tax Rule.unitHalfUp w)) | none => 0); if trackA < pct 1000 x then [flatCharge .pit "מס על הכנסה מהשכרת דירת מגורים (פטור עד התקרה המתואמת)" trackA (event := "household rent") (statute := "Income Tax (Exemption from Tax on Income from Rental of a Residential Apartment) Law 5750-1990 s. 2 (b), (c): above the ceiling the exemption runs to the adjusted ceiling = the ceiling less the excess (ceiling NIS 5,654 a month in 2025 and 2026), the rest taxed at the rates of Ordinance s. 121 (from 31 % for income not from personal exertion below age 60); or Ordinance s. 122 (a): 10 % of the gross rent; the cheaper track") (base := t)] else [charge .pit "מס על הכנסה מהשכרת דירת מגורים (10 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (event := "household rent") (statute := "Income Tax Ordinance s. 122 (a) (10 % of the gross residential rent); exemption law 5750-1990 ceiling NIS 5,654 a month")]))) else [])
+  ++ (if true then ((h.adults.zipIdx.map fun (a, i) => if 0 < a.selfEmployment then (let w := pos a.wages; let s := pos a.selfEmployment; let band : Int := (if m.year == "2026" then 92436 else 90264); let ceil : Int := (if m.year == "2026" then 622920 else 608340); let mn : Int := (if m.year == "2026" then 38514 else 37608); let x := (if w ≤ 0 then max mn s else s); let top := min x (pos (ceil - w)); let red := min top (pos (band - w)); let full := top - red; if top ≤ 0 then [] else [flatCharge .sscSelf "דמי ביטוח לאומי לעובד עצמאי" (pct 447 red + pct 1283 full) (event := s!"adult {i + 1}") (level := .social) (statute := "חוק הביטוח הלאומי סעיפים 342, 345, לוח י' (4.47 % עד 60 % מהשכר הממוצע, 12.83 % עד ההכנסה המרבית)") (base := top), flatCharge .sscSelf "דמי ביטוח בריאות לעובד עצמאי" (pct 323 red + pct 517 full) (event := s!"adult {i + 1}") (level := .social) (statute := "חוק ביטוח בריאות ממלכתי סעיף 14 (3.23 % / 5.17 %)") (base := top)]) else []).flatten) else [])
+  ++ (if true then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then (let w := pos a.wages; let s := pos a.selfEmployment; let band : Int := (if m.year == "2026" then 92436 else 90264); let ceil : Int := (if m.year == "2026" then 622920 else 608340); let mn : Int := (if m.year == "2026" then 38514 else 37608); let x := (if w ≤ 0 then max mn s else s); let top := min x (pos (ceil - w)); let red := min top (pos (band - w)); let full := top - red; let c := pct 5200 (pct 447 red + pct 1283 full); let d := stackedFrom m args g "selfEmployment" [] [(i, -(min c (pos a.selfEmployment)))]; if d != 0 then some (flatCharge .pit "ניכוי 52% מדמי הביטוח הלאומי של עובד עצמאי" d (event := s!"adult {i + 1}") (statute := "פקודת מס הכנסה סעיף 47א (52 % מדמי הביטוח הלאומי, ללא דמי ביטוח בריאות)") (base := c)) else none) else none) else [])
+
+set_option linter.unusedVariables false in
+def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else []
+
+/-- ITO125B(2), as replaced by Amendment147(2005)s40 and raised by the
+2011 tax-burden amendment:30% rather than25% for a substantial shareholder.
+The flag asserts that all dividends here come from issuers in which the person
+held at least10% of a means of control, directly/indirectly/with qualifying others,
+at receipt or during the preceding12months (ITO88). Existing121B surcharges
+remain in the dated PIT; this charge supplies only the missing5percentagepoints.
+Official sources: https://fs.knesset.gov.il/16/law/16_lsr_299994.pdf ;
+https://fs.knesset.gov.il/18/law/18_lsr_301335.pdf . -/
+def substantialDividend (g : CanonGlobal) : List Charge :=
+  if g.companyOnly || !(boolField g.household.raw "substantialShareholder") then [] else
+  let amount := pos g.household.dividends +
+    sumInts ((g.incomes.filter (fun i => i.kind == .dividend)).map (fun i => pos i.amount))
+  if amount == 0 then [] else
+    [charge .pit "Income tax on dividends of a substantial shareholder: additional five percentage points"
+      amount id (pct 500) (event := "household dividends")
+      (statute := "ITO125B(2)/88; Amendment147s40 and2011tax-burden amendment:30% rather than25%, substantial ownership at receipt or in preceding12months;121B additions computed separately")]
+
+def family (m : GlobalModel) : Family :=
+  { name := "statutory corrections (household heads)", covers := [.sscSelf],
+     run := fun args g _ => charges m args g ++ coCharges m args g ++ substantialDividend g }
+
+
+def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [family m] }
+
+-- base: IlGlobal.Cover.dated
+def before : DatedModel := IlGlobal.Cover.dated
+
+def dated : DatedModel := { before with base := withMF before.base, years := before.years.map withMF }
+
+end IlGlobal.MF

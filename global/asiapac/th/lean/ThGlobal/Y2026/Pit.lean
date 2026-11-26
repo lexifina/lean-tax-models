@@ -1,0 +1,79 @@
+import ThTax.Basic
+
+/-! # Thailand 2026: personal income tax and the employee social security contribution
+
+Revenue Code s. 42 bis (50 %, max 100,000), s. 47 (1) (60,000 / 60,000 / 30,000 + 30,000), s. 48 (1)-(2) and the rate
+schedule read on the RD consolidated ss. 38-64 page updated 17-11-2026: identical to the 1.x (pit, agent
+D, A); no Revenue Code Amendment Act after No. 52 (B.E. 2562). Social Security Act s. 33 contribution wage: the
+กฎกระทรวง of B.E. 2568 raises the ceiling from 15,000 to 17,500 baht a month from 1 January 2026 (floor 1,650 kept;
+rate 5 % not re-read; values from secondary sources, regulation title official on sso.go.th: B). `out26` is the 1.x
+`ThTax.out` with that ceiling; nothing else changes. -/
+
+namespace ThGlobal.Y2026.Pit
+open TaxKernel ThTax
+
+def ssMonthly26 (m : Int) : Int := divR .halfUp (500 * max 1650 (min m 17500)) BP
+def socialSecurity26 (a : Adult) : Int :=
+  if a.wages ≤ 0 ∨ a.age < 15 then 0 else 12 * ssMonthly26 (a.wages / 12)
+
+def out26 (c : Canon) : Out :=
+  let n : Int := c.adults.length
+  let w5 := (c.bool? "w5Contrib").getD true
+  let ssOf (a : Adult) : Int := if w5 then socialSecurity26 a else 0
+  let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
+  let idx := List.range c.adults.length
+  let assess (a : Adult) : Int := pos a.wages + pos a.selfEmployment
+  let top : Nat := match c.adults with
+    | [a0, a1] => if assess a1 > assess a0 then 1 else 0
+    | _ => 0
+  let hasIncome (a : Adult) : Bool := assess a > 0
+  let person (a : Adult) (i : Nat) : Int × Int :=
+    let others := (c.adults.zip idx).filter (fun (_, j) => j ≠ i)
+    let sp := if c.isCouple ∧ others.all (fun (b, _) => !hasIncome b) then spouseAllowance else 0
+    let ch := if i = top then childrenAllowance (c.children.map (·.age)) else 0
+    let base := pos a.wages - expenseDeduction a.wages + pos a.selfEmployment
+    let net := base - personal - sp - ch - ssOf a
+    let intr := share c.interest i
+    let incl := progressive (net + intr)
+    let sep := progressive net + divR .down (1500 * pos intr) BP
+    let t := min incl sep
+    let nonEmp := pos a.selfEmployment + pos intr
+    let floor := minTax nonEmp
+    (max t floor, pos net)
+  let rs := (c.adults.zip idx).map fun (a, i) => person a i
+  Out.make c "TH" "THB" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (c.adults.map ssOf))
+    (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2))),
+      Out.dStr "note" "interest: cheaper of inclusion and the 15 % separate tax (s. 48 (3)); self-employment taken as net of the s. 40 (8) deduction"])
+    (unsupported := (if c.adults.any (fun a => a.wages > 0) ∧ !w5 then ["employee social security contributions and their s. 47 (1) (ฌ) deduction: ministerial regulations on rate and wage base not reached"] else []) ++
+      (if c.dividends ≠ 0 then ["dividends: 10 % final withholding or inclusion with the s. 47 bis credit not modelled"] else []) ++
+      (if c.rentalIncome ≠ 0 then ["rent (s. 40 (5)): expense deduction by royal decree not modelled"] else []) ++
+      (if c.capitalGains ≠ 0 then ["capital gains: depend on the asset (listed shares exempt; property s. 48 (4)); not modelled"] else []) ++
+      (if c.adults.any (fun a => a.pension ≠ 0) then ["pensions: treatment depends on the payer (s. 40 (1), s. 42 exemptions); not modelled"] else []) ++
+      (if c.adults.any (fun a => a.selfEmployment > 0) then ["s. 48 (2) minimum tax: assessable (gross) non-salary income is taken as the self-employment input, which the model also treats as net of expenses"] else []) ++
+      (if c.adults.any (fun a => a.wages > 0) ∧ w5 then ["2026: social security wage ceiling 17,500 baht a month (กฎกระทรวง B.E. 2568; values from secondary sources); rate 5 % not re-read"] else []))
+
+def k26 : Country :=
+  { ThTax.country with
+    year := "2026"
+    compute := out26
+    computeWith := fun _ c => out26 c }
+
+def evidence : String :=
+  "Revenue Code ss. 42 bis, 47 (1), 48 (1)-(2) and schedule as on the RD consolidated ss. 38-64 page updated 17-11-2026; social security wage ceiling 17,500 baht a month from 1.1.2026 (กฎกระทรวง B.E. 2568); Y2026/Pit.lean"
+
+/- Ceiling: 20,000 a month pays 875 in 2026 (750 in 2025); 10,000 a month pays 500 in both; floor 1,650 kept. -/
+#guard ssMonthly26 20000 = 875 ∧ ssMonthly 20000 = 750
+#guard ssMonthly26 17500 = 875 ∧ ssMonthly26 10000 = 500 ∧ ssMonthly 10000 = 500
+#guard ssMonthly26 1000 = 83 ∧ ssMonthly 1000 = 83
+def hHi : Canon := { id := "a", adults := [{ age := 40, wages := 600000 }] }
+#guard (k26.computeWith [] hHi).employeeSocial = 10500 ∧ (ThTax.country.computeWith [] hHi).employeeSocial = 9000
+/- The tax moves only through the larger deduction: 600,000 - 100,000 - 60,000 - 10,500 = 429,500 in 2026. -/
+#guard (k26.computeWith [] hHi).incomeTax = progressive 429500
+#guard (ThTax.country.computeWith [] hHi).incomeTax = progressive 431000
+def hLo : Canon := { id := "a", adults := [{ age := 40, wages := 120000 }] }
+#guard (k26.computeWith [] hLo).incomeTax = (ThTax.country.computeWith [] hLo).incomeTax ∧
+  (k26.computeWith [] hLo).employeeSocial = (ThTax.country.computeWith [] hLo).employeeSocial
+def hSe : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 800000 }] }
+#guard (k26.computeWith [] hSe).incomeTax = (ThTax.country.computeWith [] hSe).incomeTax
+
+end ThGlobal.Y2026.Pit

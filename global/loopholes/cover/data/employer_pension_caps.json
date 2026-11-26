@@ -1,0 +1,1001 @@
+{
+ "about": "Employer pension contribution parameters. Read rules require their statutory plan and measurement scope. Unread country/year coverage entries supply no inferred amount.",
+ "enginePass": "eng5p",
+ "rules": {
+  "CN-HK": [
+   {
+    "plans": [
+     "HK_MPF_regular",
+     "HK_ROR_ordinary"
+    ],
+    "method": "percentageOfEmoluments",
+    "payBp": 1500,
+    "aggregation": "employee",
+    "limitGroup": "hk_regular_contributions",
+    "excessTreatment": "notDeductible",
+    "requires": {
+     "pensionScopeConfirmed": true,
+     "pensionPeriodContributionsComplete": true
+    },
+    "statute": "IRO17(1)(h): ordinary annual/regular contributions limited to15% total emoluments; DIPN23 paras58-62",
+    "level": "Hong Kong Special Administrative Region",
+    "source": {
+     "url": "https://www.ird.gov.hk/eng/tax/bus_dbs.htm",
+     "held_copy": "global/loopholes/cover/ENG5/sources/HK_dbTreatment.gz",
+     "sha256": "b8b40dc9717c8607514683838602eebf980b1d54a74d3f3a65216acbe80e60e8",
+     "version_date": "current IRD assessing practice fetched2026-11-26; applies from2010/11, with DIPN23 May2019 confirmation",
+     "article": "Inland Revenue Ordinance ss16(1),17(1)(h),16A",
+     "quote": "(b) the ordinary annual contributions paid are allowable under section 16(1) subject to the 15% limitation prescribed in section 17(1)(h); and (c) the special contributions paid are deductible in accordance with section 16A at the rate of 20% in each of the years starting from the year of payment. ",
+     "year_status": {
+      "2025": "read ongoing ordinary-contribution rule",
+      "2026": "read current ongoing ordinary-contribution rule"
+     },
+     "additional_quote": "58.         Ordinary annual contributions to or ordinary annual premiums for a\ncontract of insurance under an ROR scheme or regular contributions\n(mandatory or voluntary or both) to an MPF scheme by an employer for the\nbenefit of his employees are in general outgoings or expenses allowable for\ndeduction under section 16(1) to the extent that they are incurred in the\nproduction of profits in respect of which the employer is chargeable to profits\ntax. The deduction is, however, limited under section 17(1)(h) to 15% of the\ntotal emoluments of the employee for the period to which the payments relate.\nFor this purpose, the term “total emoluments” refers to total taxable\nemoluments of an employee from the employment or office and includes all\nallowances and benefits in kind, such as housing benefits. Provision made for\nthe payment of contribution or premium referred to in section 17(1)(h) in\nexcess of the 15% limit will also not be deductible under section 17(1)(i).\n\n59.       Any provision made other than for the payment of contribution or\npremium referred to in section 17(1)(h) is not deductible under section 17(1)(j).\n\n\n\n\n                                        31\n\f60.        Where a provision for the payment of any contributions has been\nallowed in a prior year, the payment subsequently made is not deductible under\nsection 17(1)(k).\n\n61.        Any provision made for payment or contribution to retirement\nschemes, which are not ROR schemes, will not be deductible under section\n17(1)(j) and (l).\n\n62.         Accounting for retirement schemes is governed by Hong Kong\nAccounting Standard 19 Employee Benefits (HKAS 19) issued by the Hong\nKong Institute of Certified Public Accountants. For defined contribution\nschemes, the accounting and taxation treatments for the contributions are\nnormally straightforward. Ordinary annual contributions or premiums and\nregular contributions paid and payable for a period will be charged as expenses\nin the profit and loss account of the period concerned and allowed for taxation\npurposes, subject to the 15% limit.\n\n",
+     "additional_source": {
+      "url": "https://www.ird.gov.hk/eng/pdf/dipn23.pdf",
+      "held_copy": "global/loopholes/cover/ENG5/sources/HK_dipn23.gz",
+      "sha256": "164fb1f07bdf15f4e492a5a5d4e0fdf5b80f6a56818424381cc7dc779e3b46a1",
+      "version_date": "May2019; fetchedcurrent2026-11-26",
+      "article": "IRO17(1)(h)-(k); DIPN23 paras58-62",
+      "quote": "58.         Ordinary annual contributions to or ordinary annual premiums for a\ncontract of insurance under an ROR scheme or regular contributions\n(mandatory or voluntary or both) to an MPF scheme by an employer for the\nbenefit of his employees are in general outgoings or expenses allowable for\ndeduction under section 16(1) to the extent that they are incurred in the\nproduction of profits in respect of which the employer is chargeable to profits\ntax. The deduction is, however, limited under section 17(1)(h) to 15% of the\ntotal emoluments of the employee for the period to which the payments relate.\nFor this purpose, the term “total emoluments” refers to total taxable\nemoluments of an employee from the employment or office and includes all\nallowances and benefits in kind, such as housing benefits. Provision made for\nthe payment of contribution or premium referred to in section 17(1)(h) in\nexcess of the 15% limit will also not be deductible under section 17(1)(i).\n\n59.       Any provision made other than for the payment of contribution or\npremium referred to in section 17(1)(h) is not deductible under section 17(1)(j).\n\n\n\n\n                                        31\n\f60.        Where a provision for the payment of any contributions has been\nallowed in a prior year, the payment subsequently made is not deductible under\nsection 17(1)(k).\n\n61.        Any provision made for payment or contribution to retirement\nschemes, which are not ROR schemes, will not be deductible under section\n17(1)(j) and (l).\n\n62.         Accounting for retirement schemes is governed by Hong Kong\nAccounting Standard 19 Employee Benefits (HKAS 19) issued by the Hong\nKong Institute of Certified Public Accountants. For defined contribution\nschemes, the accounting and taxation treatments for the contributions are\nnormally straightforward. Ordinary annual contributions or premiums and\nregular contributions paid and payable for a period will be charged as expenses\nin the profit and loss account of the period concerned and allowed for taxation\npurposes, subject to the 15% limit.\n\n",
+      "year_status": {
+       "2025": "unindexed rule corroborated by current authority page",
+       "2026": "unindexed rule corroborated by current authority page"
+      }
+     }
+    },
+    "conditions": {
+     "recognised ROR ordinary annual or MPF regular contribution incurred producing taxable profits": "input plan and pensionScopeConfirmed",
+     "total taxable employee emoluments including allowances/benefits for the full period": "required pensionEligibleEmoluments input",
+     "all scheme contributions for that employee in the period": "annual aggregation plus pensionPriorRegularContributions and completeness flag",
+     "special contributions five-year20% deductions and accounting DB cost": "not modelled; excluded from selected ordinary/regular plans",
+     "prior provision already deducted under17(1)(k)": "input scope flag excludes repeat deductions"
+    },
+    "from": "2025-01-01",
+    "until": "2026-12-31"
+   }
+  ],
+  "MX": [
+   {
+    "plans": [
+     "MX_qualifying_pension_reserve"
+    ],
+    "method": "deductibleFraction",
+    "deductibleBp": 4700,
+    "aggregation": "employer",
+    "limitGroup": "mx_qualifying_pension_reserve",
+    "excessTreatment": "notDeductible",
+    "requires": {
+     "pensionScopeConfirmed": true,
+     "pensionReserveCalculationConfirmed": true,
+     "pensionBenefitsMaintained": false
+    },
+    "statute": "LISR25(X): factor de0.47; maintained exempt benefits condition selects0.53, otherwise0.47; art29 reserve conditions",
+    "level": "Mexico federal",
+    "source": {
+     "url": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf",
+     "held_copy": "global/americas/mx/law/LISR.pdf",
+     "sha256": "803c2875c09c751c1966b8eb4dca99f460b237da4ef67ee04b4fa325d8c2f786",
+     "version_date": "last reform2024-04-01, official Parliament PDF captured2025-06-17T21:38:01; ARCHIVE_INDEX.tsv",
+     "article": "LISR25(X),27,29(I)-(VI)",
+     "quote": "X.      Las aportaciones efectuadas para la creación o incremento de reservas para fondos de\n           pensiones o jubilaciones del personal, complementarias a las que establece la Ley del Seguro\n           Social, y de primas de antigüedad constituidas en los términos de esta Ley. El monto de la\n           deducción a que se refiere esta fracción no excederá en ningún caso a la cantidad que resulte\n           de aplicar el factor de 0.47 al monto de la aportación realizada en el ejercicio de que se trate.\n           El factor a que se refiere este párrafo será del 0.53 cuando las prestaciones otorgadas por los\n           contribuyentes a favor de sus trabajadores que a su vez sean ingresos exentos para dichos\n           trabajadores, en el ejercicio de que se trate, no disminuyan respecto de las otorgadas en el\n           ejercicio fiscal inmediato anterior.\n\n    Cuando por los gastos a que se refiere la fracción III de este artículo, los contribuyentes hubieran\npagado algún anticipo, éste será deducible siempre que se cumpla con los requisitos establecidos en el\nartículo 27, fracción XVIII de esta Ley.\n\n    ",
+     "conditions_quote": "Artículo 29. Las reservas para fondos de pensiones o jubilaciones de personal, complementarias a\nlas que establece la Ley del Seguro Social y de primas de antigüedad, se ajustaran a las siguientes\nreglas:\n\n   I.      Deberán crearse y calcularse en los términos y con los requisitos que fije el Reglamento de\n           esta Ley y repartirse uniformemente en diez ejercicios. Dicho cálculo deberá realizarse cada\n           ejercicio en el mes en que se constituyó la reserva.\n\n   II.     La reserva deberá invertirse cuando menos en un 30% en valores a cargo del Gobierno\n           Federal inscritos en el Registro Nacional de Valores o en acciones de fondos de inversión en\n           instrumentos de deuda. La diferencia deberá invertirse en valores aprobados por la Comisión\n           Nacional Bancaria y de Valores, como objeto de inversión de las reservas técnicas de las\n           instituciones de seguros, o en la adquisición o construcción y venta de casas para\n           trabajadores del contribuyente que tengan las características de vivienda de interés social, o\n           en préstamos para los mismos fines, de acuerdo con las disposiciones reglamentarias, o en\n           certificados de participación emitidos por las instituciones fiduciarias respecto de los\n           fideicomisos a que se refiere el artículo 188 de esta Ley, siempre que en este caso la\n           inversión total no exceda del 10% de la reserva a que se refiere este artículo.\n                                                                                  Párrafo reformado DOF 18-11-2015\n\n\n\n\n                                                                54 de 313\n\f                                                                             LEY DEL IMPUESTO SOBRE LA RENTA\n               CÁMARA DE DIPUTADOS DEL H. CONGRESO DE LA UNIÓN                         Última Reforma DOF 01-04-2024\n               Secretaría General\n               Secretaría de Servicios Parlamentarios\n\n\n\n\n           Las inversiones que, en su caso se realicen en valores emitidos por la propia empresa o por\n           empresas que se consideren partes relacionadas, no podrán exceder del 10 por ciento del\n           monto total de la reserva y siempre que se trate de valores aprobados por la Comisión\n           Nacional Bancaria y de Valores en los términos del párrafo anterior.\n\n           Para los efectos del párrafo anterior, no se considera que dos o más personas son partes\n           relacionadas, cuando la participación directa o indirecta de una en el capital de la otra no\n           exceda del 10% del total del capital suscrito y siempre que no participe directa o\n           indirectamente en la administración o control de ésta.\n\n   III.    Los bienes que formen el fondo deberán afectarse en fideicomiso irrevocable, en institución de\n           crédito autorizada para operar en la República, o ser manejados por instituciones o\n           sociedades mutualistas de seguros, por casas de bolsa, operadoras de fondos de inversión o\n           por administradoras de fondos para el retiro, con concesión o autorización para operar en el\n           país, de conformidad con las reglas generales que dicte el Servicio de Administración\n           Tributaria. Los rendimientos que se obtengan con motivo de la inversión forman parte del\n           fondo y deben permanecer en el fideicomiso irrevocable; sólo podrán destinarse los bienes y\n           los rendimientos de la inversión para los fines para los que fue creado el fondo.\n                                                                                  Fracción reformada DOF 18-11-2015\n\n   IV.     Las inversiones que constituyan el fondo, deberán valuarse cada año a precio de mercado, en\n           el mes en que se constituyó la reserva, excepto las inversiones en préstamos para la\n           adquisición o construcción de vivienda de interés social, en este último caso se considerará el\n           saldo insoluto del préstamo otorgado.\n\n   V.      No podrán deducirse las aportaciones cuando el valor del fondo sea suficiente para cumplir\n           con las obligaciones establecidas conforme al plan de pensiones o jubilaciones.\n\n   VI.     El contribuyente únicamente podrá disponer de los bienes y valores a que se refiere la\n           fracción II de este artículo, para el pago de pensiones o jubilaciones y de primas de\n           antigüedad al personal. Si dispusiere de ellos o de sus rendimientos, para fines diversos,\n           cubrirá sobre la cantidad respectiva impuesto a la tasa establecida en el artículo 9 de esta\n           Ley.\n\n   Lo dispuesto en las fracciones II y III de este artículo no será aplicable si el fondo es manejado por\nuna administradora de fondos para el retiro y los recursos del mismo son invertidos en una sociedad de\ninversión especializada de fondos para el retiro.\n\n    ",
+     "year_status": {
+      "2025": "read official2025 held snapshot",
+      "2026": "unread; not applied"
+     }
+    },
+    "conditions": {
+     "supplemental pension/jubilation/seniority reserve within25X": "input plan and scope flag",
+     "current deductible reserve amount computed under29I including ten-period allocation and annual calculation": "input pensionReserveCalculationConfirmed; flow amount must be eligible current-period amount",
+     "29II-IV investments, authorised fund/trust management and annual valuation; AFORE exceptions": "input scope flag",
+     "29V fund insufficient to meet plan liabilities": "input scope flag; excludes fully funded additions",
+     "29VI use only for plan purposes; diversion charge": "input scope flag; diversion tax not modelled",
+     "exempt employee benefits have not decreased vs prior fiscal year": "explicit pensionBenefitsMaintained boolean; all employer flows must agree"
+    },
+    "from": "2025-01-01",
+    "until": "2025-12-31"
+   },
+   {
+    "plans": [
+     "MX_qualifying_pension_reserve"
+    ],
+    "method": "deductibleFraction",
+    "deductibleBp": 5300,
+    "aggregation": "employer",
+    "limitGroup": "mx_qualifying_pension_reserve",
+    "excessTreatment": "notDeductible",
+    "requires": {
+     "pensionScopeConfirmed": true,
+     "pensionReserveCalculationConfirmed": true,
+     "pensionBenefitsMaintained": true
+    },
+    "statute": "LISR25(X): factor de0.53; maintained exempt benefits condition selects0.53, otherwise0.47; art29 reserve conditions",
+    "level": "Mexico federal",
+    "source": {
+     "url": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf",
+     "held_copy": "global/americas/mx/law/LISR.pdf",
+     "sha256": "803c2875c09c751c1966b8eb4dca99f460b237da4ef67ee04b4fa325d8c2f786",
+     "version_date": "last reform2024-04-01, official Parliament PDF captured2025-06-17T21:38:01; ARCHIVE_INDEX.tsv",
+     "article": "LISR25(X),27,29(I)-(VI)",
+     "quote": "X.      Las aportaciones efectuadas para la creación o incremento de reservas para fondos de\n           pensiones o jubilaciones del personal, complementarias a las que establece la Ley del Seguro\n           Social, y de primas de antigüedad constituidas en los términos de esta Ley. El monto de la\n           deducción a que se refiere esta fracción no excederá en ningún caso a la cantidad que resulte\n           de aplicar el factor de 0.47 al monto de la aportación realizada en el ejercicio de que se trate.\n           El factor a que se refiere este párrafo será del 0.53 cuando las prestaciones otorgadas por los\n           contribuyentes a favor de sus trabajadores que a su vez sean ingresos exentos para dichos\n           trabajadores, en el ejercicio de que se trate, no disminuyan respecto de las otorgadas en el\n           ejercicio fiscal inmediato anterior.\n\n    Cuando por los gastos a que se refiere la fracción III de este artículo, los contribuyentes hubieran\npagado algún anticipo, éste será deducible siempre que se cumpla con los requisitos establecidos en el\nartículo 27, fracción XVIII de esta Ley.\n\n    ",
+     "conditions_quote": "Artículo 29. Las reservas para fondos de pensiones o jubilaciones de personal, complementarias a\nlas que establece la Ley del Seguro Social y de primas de antigüedad, se ajustaran a las siguientes\nreglas:\n\n   I.      Deberán crearse y calcularse en los términos y con los requisitos que fije el Reglamento de\n           esta Ley y repartirse uniformemente en diez ejercicios. Dicho cálculo deberá realizarse cada\n           ejercicio en el mes en que se constituyó la reserva.\n\n   II.     La reserva deberá invertirse cuando menos en un 30% en valores a cargo del Gobierno\n           Federal inscritos en el Registro Nacional de Valores o en acciones de fondos de inversión en\n           instrumentos de deuda. La diferencia deberá invertirse en valores aprobados por la Comisión\n           Nacional Bancaria y de Valores, como objeto de inversión de las reservas técnicas de las\n           instituciones de seguros, o en la adquisición o construcción y venta de casas para\n           trabajadores del contribuyente que tengan las características de vivienda de interés social, o\n           en préstamos para los mismos fines, de acuerdo con las disposiciones reglamentarias, o en\n           certificados de participación emitidos por las instituciones fiduciarias respecto de los\n           fideicomisos a que se refiere el artículo 188 de esta Ley, siempre que en este caso la\n           inversión total no exceda del 10% de la reserva a que se refiere este artículo.\n                                                                                  Párrafo reformado DOF 18-11-2015\n\n\n\n\n                                                                54 de 313\n\f                                                                             LEY DEL IMPUESTO SOBRE LA RENTA\n               CÁMARA DE DIPUTADOS DEL H. CONGRESO DE LA UNIÓN                         Última Reforma DOF 01-04-2024\n               Secretaría General\n               Secretaría de Servicios Parlamentarios\n\n\n\n\n           Las inversiones que, en su caso se realicen en valores emitidos por la propia empresa o por\n           empresas que se consideren partes relacionadas, no podrán exceder del 10 por ciento del\n           monto total de la reserva y siempre que se trate de valores aprobados por la Comisión\n           Nacional Bancaria y de Valores en los términos del párrafo anterior.\n\n           Para los efectos del párrafo anterior, no se considera que dos o más personas son partes\n           relacionadas, cuando la participación directa o indirecta de una en el capital de la otra no\n           exceda del 10% del total del capital suscrito y siempre que no participe directa o\n           indirectamente en la administración o control de ésta.\n\n   III.    Los bienes que formen el fondo deberán afectarse en fideicomiso irrevocable, en institución de\n           crédito autorizada para operar en la República, o ser manejados por instituciones o\n           sociedades mutualistas de seguros, por casas de bolsa, operadoras de fondos de inversión o\n           por administradoras de fondos para el retiro, con concesión o autorización para operar en el\n           país, de conformidad con las reglas generales que dicte el Servicio de Administración\n           Tributaria. Los rendimientos que se obtengan con motivo de la inversión forman parte del\n           fondo y deben permanecer en el fideicomiso irrevocable; sólo podrán destinarse los bienes y\n           los rendimientos de la inversión para los fines para los que fue creado el fondo.\n                                                                                  Fracción reformada DOF 18-11-2015\n\n   IV.     Las inversiones que constituyan el fondo, deberán valuarse cada año a precio de mercado, en\n           el mes en que se constituyó la reserva, excepto las inversiones en préstamos para la\n           adquisición o construcción de vivienda de interés social, en este último caso se considerará el\n           saldo insoluto del préstamo otorgado.\n\n   V.      No podrán deducirse las aportaciones cuando el valor del fondo sea suficiente para cumplir\n           con las obligaciones establecidas conforme al plan de pensiones o jubilaciones.\n\n   VI.     El contribuyente únicamente podrá disponer de los bienes y valores a que se refiere la\n           fracción II de este artículo, para el pago de pensiones o jubilaciones y de primas de\n           antigüedad al personal. Si dispusiere de ellos o de sus rendimientos, para fines diversos,\n           cubrirá sobre la cantidad respectiva impuesto a la tasa establecida en el artículo 9 de esta\n           Ley.\n\n   Lo dispuesto en las fracciones II y III de este artículo no será aplicable si el fondo es manejado por\nuna administradora de fondos para el retiro y los recursos del mismo son invertidos en una sociedad de\ninversión especializada de fondos para el retiro.\n\n    ",
+     "year_status": {
+      "2025": "read official2025 held snapshot",
+      "2026": "unread; not applied"
+     }
+    },
+    "conditions": {
+     "supplemental pension/jubilation/seniority reserve within25X": "input plan and scope flag",
+     "current deductible reserve amount computed under29I including ten-period allocation and annual calculation": "input pensionReserveCalculationConfirmed; flow amount must be eligible current-period amount",
+     "29II-IV investments, authorised fund/trust management and annual valuation; AFORE exceptions": "input scope flag",
+     "29V fund insufficient to meet plan liabilities": "input scope flag; excludes fully funded additions",
+     "29VI use only for plan purposes; diversion charge": "input scope flag; diversion tax not modelled",
+     "exempt employee benefits have not decreased vs prior fiscal year": "explicit pensionBenefitsMaintained boolean; all employer flows must agree"
+    },
+    "from": "2025-01-01",
+    "until": "2025-12-31"
+   }
+  ],
+  "UK": [
+   {
+    "plans": [
+     "UK_registered"
+    ],
+    "method": "annualAllowance",
+    "cap": 60000,
+    "implementation": "native",
+    "excessTreatment": "annualAllowanceCharge",
+    "requires": {
+     "pensionScopeConfirmed": true
+    },
+    "statute": "FA2004 s228(1): annual allowance60000 from2023/24 and subsequent years; charge227, taper/MPAA/carry handled by native recipient",
+    "level": "United Kingdom",
+    "source": {
+     "url": "https://www.legislation.gov.uk/ukpga/2004/12/section/228",
+     "held_copy": "global/loopholes/cover/ENG5/sources/UK_228.gz",
+     "sha256": "d0fad06e8cca8a9f70b0a0bbaccbce0818f62f3db01cb4cd31a332673225a541",
+     "version_date": "current legislation fetched2026-11-26; s228 amount amended11July2023",
+     "article": "Finance Act2004 s228(1)-(2), with annual charge227 and taper228ZA",
+     "quote": "The annual allowance for the tax year 2023-24 and, subject to subsection (2), each subsequent tax year is £60,000. ] (2) The Treasury may by order provide that the annual allowance for any tax year subsequent to the tax year [ F3 2023-24 ] is such amount as is specified in the order. ] Textual Amendments F1 S. 228(1) substituted (with effect in accordance with s. 49(4) of the amending Act) by Finance Act 2013 (c. 29) , s. 49(2) F2 S. 228(1) substituted (11.7.2023) by Finance (No. 2) Act 2023 (c. 30) , s. 20(2) F3 Word in s. 228(2) substituted (",
+     "year_status": {
+      "2025": "read subsequent-year provision",
+      "2026": "read subsequent-year provision"
+     }
+    },
+    "conditions": {
+     "registered employer scheme": "input plan and scope",
+     "all scheme input, defined benefit growth, taper, flexible-access allowance and carry": "native existing rule delegated; does not certify completeness of native implementation",
+     "employer deductibility is normal business expenditure with196 timing/spreading": "not limited by this recipient allowance"
+    },
+    "from": "2025-01-01",
+    "until": "2026-12-31"
+   }
+  ],
+  "IE": [
+   {
+    "plans": [
+     "IE_PRSA"
+    ],
+    "method": "percentageOfEmoluments",
+    "payBp": 10000,
+    "aggregation": "employee",
+    "limitGroup": "ie_employer_prsa",
+    "excessTreatment": "taxedAsPayNotDeductible",
+    "requires": {
+     "pensionScopeConfirmed": true,
+     "pensionPeriodContributionsComplete": true,
+     "pensionEmolumentBasisConfirmed": true
+    },
+    "statute": "TCA118(5),787A: employer limit100% applicable annual emoluments; excess is BIK and not employer deductible; Revenue Pensions Manual24.3 from2025",
+    "level": "Ireland national",
+    "source": {
+     "url": "https://www.revenue.ie/en/tax-professionals/tdm/pensions/chapter-24.pdf",
+     "held_copy": "global/loopholes/cover/ENG5/sources/IE_ch24.gz",
+     "sha256": "b76bcf0b40d207f980767d401e7a48bc0706d40396833dd8c9f26d19e242ff4c",
+     "version_date": "Revenue manual last updated May2025, fetched2026-11-26; explicitly contains2025 and2026 examples",
+     "article": "TCA1997 s118(5),787A as amended by FinanceAct2024; Revenue Pensions Manual24.3",
+     "quote": "From 1 January 2025\n\nFinance Act 2024 amended sections 118(5) and 787A TCA by introducing an “employer\nlimit” on employer contributions to an employee’s PRSA. The employer “limit” is the\nmaximum amount an employer can contribute to an employee's PRSA, without the\ncontribution being considered a BIK for the employee. It is also the maximum\ncontribution for that employee for which an employer can claim a deduction for tax\npurposes. This limit is 100% of the employee's emoluments in the year of assessment.\nThe employer must ascertain at the end of each year of assessment (that is, on 31\nDecember each year) if the contributions to the PRSA are greater than the employee’s\ntotal emoluments for the year. Emoluments refer to all forms of remuneration received\nby an employee, including salary, bonuses, and other benefits.\n\nWhere a BIK arises due to excess contributions over the employer limit:\n   (i) the BIK does not itself form part of “emoluments” for the purpose of establishing\n            the employer limits, and\n   (ii) the BIK is not deductible from the employer’s income for tax purposes.\nIf the employee’s emoluments are lower than the previous year for reasons such as\nunpaid leave (for example, maternity leave or sick leave) the limit is based on the\nprevious year's emoluments.\n\nThe provision applies to employees and directors whose employer makes contributions\nto their PRSA.\n\nExample 3: Employer contribution within employer limit\n\nGer earns €50,000 in 2025. Their employer contributes €50,000 to Ger’s PRSA in 2025.\nSince the employer contribution does not exceed 100% of Ger's emoluments for 2025, it\nis not considered a BIK, and the employer can deduct the full amount in computing its\ntaxable profits.\n\nExample 4: Employer contribution above emoluments in year to date\n\nAs above, Ger’s emoluments in 2025 are €50,000. If Ger’s employer contributes €30,000\nto Ger’s PRSA on 30 June, Ger will have earned €25,000 (€50,000 x 6/12) at this time,\nmeaning the contribution will exceed Ger’s emoluments in the year to date by €5,000.\nHowever, this will not give rise to a BIK charge at this point. Ger’s employer should\nreview the position at the end of the year of assessment to check whether the PRSA\ncontributions are within or exceed the employer limit. Assuming the total contributions\nby the employer to Ger’s PRSA do not exceed €50,000 at the end of December 2025, no\nBiK arises, and the employer has an entitlement to deduct €30,000 as part of its\nCorporation Tax computation.\n\n\n                                                                                         7\n\fTax and Duty Manual                                             Pensions Manual – Chapter 24\n\n\n\n\nExample 5: Employee leaves during year – contributions exceed employer limit\n\nIf, as in examples 3 and 4 above, Ger’s annual salary is €50,000 but they left their\nemployment on 30 June 2025, their salary from that employer, and therefore their\nemployer limit from that employment for 2025, is €25,000 (€50,000 x 6/12). The\nemployer has made a PRSA contribution of €30,000 in the period 1 Jan 2025 – 30 Jun\n2025. Since this is greater than the emoluments from the employer, it gives rise to a BIK\ncharge on Ger of €5,000 (employer contribution of €30,000 minus employer limit of\n€25,000), which should be returned with Ger’s final payroll. Ger’s employer can only\ntake a deduction of €25,000 for the PRSA contribution; the balance of €5,000 over the\nemployer limit is not deductible.\n\nExample 6: Employer contribution exceeding employer limit\n\nAlex earns €40,000 in 2025 and their employer contributes €55,000 to their PRSA on 1\nMarch 2025. No further PRSA contributions are made in 2025. At 31 December 2025,\nthe excess of €15,000 over the employer limit is a taxable BIK for Alex. Alex has a\nliability to income tax, USC and PRSI on the excess of €15,000 over the employer limit,\nand this must be included in the final employer payroll tax return of 2025. Alex’s\nemployer can only deduct €40,000 of the PRSA contribution from its taxable profits; the\nbalance of €15,000 over the employer limit is not deductible for Corporation Tax\npurposes.\n\nExample 7: Company with accounting period ending mid-year – employer contribution\nwithing one accounting period\n\nPat earns a salary of €60,000 in both 2024 and 2025. Their employer, “ABC” has an\naccounting year of 1 July 2024 to 30 June 2025. ABC makes no PRSA contributions for\nPat in 2024. On 12 February 2025, ABC contributes €50,000 to Pat’s PRSA.\n\nThe maximum contribution ABC can make to Pat’s PRSA in 2025 before that\ncontribution becomes a taxable BIK is 100% of Pat’s emoluments from ABC in the 2025\nyear of assessment. This means that ABC may make employer contributions to Pat’s\nPRSA up to €60,000 within the calendar year (1 January to 31 December 2025).\n\nTo calculate whether contributions have exceeded the employer limit, the employer\ncontribution to the PRSA and the emoluments for the year are compared at 31\nDecember 2025. ABC makes no further contributions to Pat’s PRSA in 2025. As its\ncontribution of €50,000 is less than €60,000, no BiK charge arises for Pat at the end of\n2025.\n\n\n\n\n                                                                                           8\n\fTax and Duty Manual                                             Pensions Manual – Chapter 24\n\n\n\n\nABC is entitled to a deduction for the PRSA contribution of €50,000 in accounting year\nend 30 June 2025, because the contribution does not exceed Pat’s emoluments for year\nof assessment 2025. (Pat’s emoluments for 2025 will be known by the time ABC’s CT1\nfor year end 30 June 2025 is due to be filed, in March 2026.)\n\nExample 8: accounting period ending mid-year – employer PRSA contribution within\nemployer limit across two accounting periods\n\nIf, as in example 7, Pat’s emoluments (and therefore his “employer limit”) for 2025 are\n€60,000, but ABC made a PRSA contribution for Pat of €30,000 in February 2025, and\nanother contribution of €20,000 in October 2025, no BiK charge arises for Pat, because\nthe total employer contributions to his PRSA in 2025 are below the “employer limit” for\nthat year of assessment.\n\nThe contributions are also fully deductible for CT for ABC, but in this example ABC takes\na deduction in accounting period 1 July 2024-30 June 2025 for the contribution of\n€30,000 in February 2025, and a deduction in accounting period 1 July 2025-30 June\n2026 for the contribution of €20,000 in October 2025. (Pat’s emoluments for 2025 will\nbe known by the filing dates for the two CT1 returns, in March 2026 and March 2027\nrespectively.)\n\nExample 9: accounting period ending mid-year: employer PRSA contributions in one\naccounting period in excess of employer limit for year of assessment\n\nUsing the same figures as Example 7, if ABC makes contributions to Pat’s PRSA of\n€50,000 in February 2025 and €17,000 on 1 May 2025, this means the total employer\ncontributions to Pat’s PRSA in 2025 is €67,000, while his emoluments and therefore his\n“employer limit” is €60,000.\n\nAny employer contributions in excess of the employer limit within the calendar year\n2025 will be a taxable BIK. At 31 December 2025, Pat has a taxable BIK of €7,000 (total\nemployer PRSA contributions of €67,000 minus Pat’s emoluments of €60,000). Income\nTax, USC and PRSI is chargeable on the €7,000 excess and must be included in ABC’s\nfinal employer payroll tax return of 2025.\n\nABC is entitled to a tax deduction for the actual PRSA contributions paid, up to a\nmaximum of Pat’s emoluments in the 2025 year of assessment (€60,000).\n\nThe employer PRSA contributions made by ABC which exceed the employer limit for Pat\nfor 2025 of €60,000, i.e., €7,000 cannot be deducted from its taxable profits for ABC’s\naccounting period 1 July 2024 to 30 June 2025.\n\n\n\n\n                                                                                            9\n\fTax and Duty Manual                                               Pensions Manual – Chapter 24\n\n\n\n\nABC makes another contribution of €45,000 to Pat’s PRSA on 1 February 2026. The\nrelevant employer limit for BiK and deductibility purposes is 100% of Pat’s emoluments\nin 2026, which are the same as in 2025 (€60,000). No further contributions are made in\n2026, meaning the employer limit has not been exceeded. Pat’s full emoluments for\n2026 will be known by the time ABC’s CT1 for year end 30 June 2026 is due to be filed,\nin March 2027. A deduction can be claimed for the €45,000 contribution in the 1 July\n2025 – 30 June 2026 accounting period.\n\nThe summary tables below outline the position for Example 9 for BiK in the years of\nassessment and CT deductibility in the accounting years respectively.\n                                            BiK Position\n\n   Year       Contributions    Emoluments     Excess subject to BiK    PMOD Filing for BiK charge\n\n   2025          67,000           60,000              7,000             Final 2025 PMOD return\n                                                                        Not applicable because\n   2026          45,000           60,000                   0          employer limit not exceeded\n\n\n                                          CT position\n      Accounting year         Contributions   CT Deduction     Not deductible     CT Filing\n 1 July 2024- 30 June 2025       67,000           60,000           7,000         March 2026\n 1 July 2025- 30 June 2026       45,000           45,000             0           March 2027\n\n\n\nExample 10 – accounting period ending mid-year – PRSA contributions across two\naccounting periods in excess of employer limit for a year of assessment\n\nUsing the figures in example 9, if ABC made the second contribution of €17,000 to Pat’s\nPRSA in November 2025 rather than in May 2025, the excess of €7,000 over Pat’s\nemployer limit for 2025 is still a taxable BiK for Pat and is also not deductible for CT\npurposes for ABC. However, the allowable balance of the contribution is deductible in\naccounting period 1 July 2025 to 30 June 2026, rather than in accounting period 1 July\n2024 to 30 June 2025. As in example 9, no BiK arises on the contribution of €45,000\nmade in February 2026, and that contribution is fully deductible for CT purposes, even\nthough part of the contribution made in 2025 is not deductible.\n\nThe summary tables below outline the position for Example 10 for BiK in the years of\nassessment and CT deductibility in the accounting years respectively.\n\n\n\n\n                                                                                            10\n\fTax and Duty Manual                                                Pensions Manual – Chapter 24\n\n\n\n\nBiK position\n    Year of         Employer                          Excess subject\n                                      Emoluments                          PMOD Filing for BiK charge\n  assessment      Contributions                           to BiK\n     2025             67,000             60,000            7,000            Final 2025 PMOD return\n                                                                            Not applicable because\n     2026             45,000             60,000              0            employer limit not exceeded\nCT position\n       Accounting year            Contributions    CT Deduction       Not deductible        Filing\n   1 Jul 2024- 30 June 2025          50,000           50,000                0             March 2026\n   1 Jul 2025- 30 June 2026         62,000*          55,000**           7,000***          March 2027\n\n*€17,000 in Nov 2025 and €45,000 in Feb 2026\n**€10,000 of the Nov 25 contribution and €45,000 for Feb 26 contribution\n***€7,000 of the Nov 25 contribution\n\n\n",
+     "year_status": {
+      "2025": "read from1January2025 and official examples",
+      "2026": "read explicit example9/10 continuation for2026"
+     }
+    },
+    "conditions": {
+     "employer contribution to employee/director PRSA": "input plan and scope flag; other approved schemes excluded",
+     "annual calendar-year employer PRSA contributions and end-year check": "aggregation and period completeness flag; prior contributions input",
+     "total remuneration includes bonuses/benefits but excludes the excess pension BIK itself": "pensionEligibleEmoluments input and emolument-basis flag",
+     "qualifying unpaid-leave decline substitutes prior-year emoluments": "input emolument-basis flag and measured effective amount; not inferred from salary flows",
+     "corporate accounting period split and payroll reporting date": "not modelled; scope flag requires one complete applicable period",
+     "taxable excess liable to PIT USC and PRSI and not deductible": "salary flow with deductibleFalse; existing native wage/contribution rules",
+     "standard fund threshold and lifetime excess charge": "not modelled in this annual cap"
+    },
+    "from": "2025-01-01",
+    "until": "2026-12-31"
+   }
+  ],
+  "CA": [
+   {
+    "plans": [
+     "CA_RPP_defined_benefit_actuarial"
+    ],
+    "method": "approvedAmount",
+    "amountKey": "pensionApprovedContribution",
+    "priorKey": "pensionPriorEligibleContributions",
+    "aggregation": "employer",
+    "limitGroup": "ca_rpp_actuarial_eligible",
+    "excessTreatment": "notDeductible",
+    "requires": {
+     "pensionScopeConfirmed": true,
+     "pensionPeriodContributionsComplete": true,
+     "pensionActuarialEligibilityConfirmed": true
+    },
+    "statute": "ITA147.2(1)(b),(2): employer DB deduction limited to eligible contribution pursuant to required actuarial recommendation approved by Minister; no fixed annual salary cap",
+    "level": "Canada federal",
+    "source": {
+     "url": "https://laws-lois.justice.gc.ca/eng/acts/I-3.3/section-147.2.html",
+     "held_copy": "global/loopholes/cover/ENG5/sources/CA_1472.gz",
+     "sha256": "d777fa6697ba4562a6755d84b1f7e66177abbf6ab91b065457420d634dcc7a50",
+     "version_date": "Act current to2026-10-29, last amended2026-06-18; s147.2 amendment list last2023",
+     "article": "Income Tax Act147.2(1)(b),(d),(2)(a)-(d)",
+     "quote": "147.2 (1) For a taxation year ending after 1990, there may be deducted in computing the income of a taxpayer who is an employer the total of all amounts each of which is a contribution made by the employer after 1990 and either in the taxation year or within 120 days after the end of the taxation year to a registered pension plan in respect of the employer’s employees or former employees, to the extent that (a) in the case of a contribution in respect of a money purchase provision of a plan, the contribution was made in respect of periods before the end of the taxation year (i) in accordance with the plan as registered, or (ii) under subsection 147.1(20); (b) in the case of a contribution in respect of the defined benefit provisions of a plan (other than a specified multi-employer plan), the contribution (i) is an eligible contribution, (ii) was made to fund benefits provided to employees and former employees of the employer in respect of periods before the end of the taxation year, and (iii) complies with subsection 147.1(10); (c) in the case of a contribution made to a plan that is a specified multi-employer plan, the contribution was made in accordance with the plan as registered and in respect of periods before the end of the taxation year; and (d) the contribution was not deducted in computing the income of the employer for a preceding taxation year. Marginal note: Employer contributions — defined benefit provisions (2) For the purposes of subsection 147.2(1), a contribution made by an employer to a registered pension plan in respect of the defined benefit provisions of the plan is an eligible contribution if it is a prescribed contribution or if it complies with prescribed conditions and is made pursuant to a recommendation by an actuary in whose opinion the contribution is required to be made so that the plan will have sufficient assets to pay benefits under the defined benefit provisions of the plan, as registered, in respect of the employees and former employees of the employer, where (a) the recommendation is based on an actuarial valuation that complies with the following conditions, except the conditions in subparagraphs 147.2(2)(a)(iii) and 147.2(2)(a)(iv) to the extent that they are inconsistent with any other conditions that apply for the purpose of determining whether the contribution is an eligible contribution: (i) the effective date of the valuation is not more than 4 years before the day on which the contribution is made, (ii) actuarial liabilities and current service costs are determined in accordance with an actuarial funding method that produces a reasonable matching of contributions with accruing benefits, (iii) all assumptions made for the purposes of the valuation are reasonable at the time the valuation is prepared and at the time the contribution is made, (iv) the valuation is prepared in accordance with generally accepted actuarial principles, (v) the valuation complies with prescribed conditions, which conditions may include conditions regarding the benefits that may be taken into account for the purposes of the valuation, and (vi) where more than one employer participates in the plan, assets and actuarial liabilities are apportioned in a reasonable manner among participating employers in respect of their employees and former employees, and (b) the recommendation is approved by the Minister in writing, and, for the purposes of this subsection and except as otherwise provided by regulation, (c) the benefits taken into account for the purposes of a recommendation may include anticipated cost-of-living and similar adjustments where the terms of a pension plan do not require that those adjustments be made but it is reasonable to expect that they will be made, and (d) a recommendation with respect to the contributions required to be made by an employer in respect of the defined benefit provisions of a pension plan may be prepared without regard to such portion of the assets of the plan apportioned to the employer in respect of the employer’s employees and former employees as does not exceed the lesser of (i) the amount of actuarial surplus in respect of the employer, and (ii) 25% of the amount of actuarial liabilities apportioned to the employer in respect of the employer’s employees and former employees. ",
+     "year_status": {
+      "2025": "read unchanged eligible-contribution provision",
+      "2026": "read current eligible-contribution provision"
+     }
+    },
+    "conditions": {
+     "registered DB RPP, excluding specified multi-employer plans and alternative prescribed contributions": "input plan and scope flag",
+     "eligible actuarial contribution based on sufficient assets, reasonable valuation/assumptions, proper matching and Minister written approval": "pensionApprovedContribution measurement and actuarial eligibility flag",
+     "surplus apportionment among employers and allowed surplus disregard": "input actuarial measurement; no flat surrogate ratio",
+     "current eligible service-period contribution, payment in year/within120days, no earlier deduction": "scope/period flags; amount and prior-eligible-contributions input",
+     "prescribed contributions, government plans, letter-of-credit and predecessor-employer exceptions": "not modelled; excluded from selected narrow plan scope",
+     "registered money-purchase limits and pension adjustment": "not modelled in DB branch; current CRA indexed amounts separately read but do not cap all RPPs"
+    },
+    "from": "2025-01-01",
+    "until": "2026-12-31"
+   }
+  ]
+ },
+ "coverage": {
+  "CN": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "DE": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "JP": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "UK": {
+   "2025": "read standard allowance; native treatment delegated",
+   "2026": "read standard allowance; native treatment delegated",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "IN": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "FR": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "RU": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "IT": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "CA": {
+   "2025": "read scoped annual employer deduction treatment",
+   "2026": "read scoped annual employer deduction treatment",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "BR": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "ES": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "KR": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "AU": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "MX": {
+   "2025": "read qualifying reserve deduction fraction",
+   "2026": "unread; not applied",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "TR": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "ID": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "NL": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "SA": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "CH": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "PL": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "TW": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "BE": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "AR": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "IE": {
+   "2025": "read scoped annual employer deduction treatment",
+   "2026": "read scoped annual employer deduction treatment",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "SE": {
+   "2025": "partial chapter28 read; indexed annual ceiling unread; not active",
+   "2026": "partial current chapter28 read; indexed annual ceiling unread; not active",
+   "note": "35% main rule also10price-base-amount ceiling and alternative supplementary rule; indexed year amounts require official annual source. Guessed Skatteverket URL resolved to unrelated page; SCB path404."
+  },
+  "IL": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "AE": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "SG": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "AT": {
+   "2025": "partial original s4(4)2a/2b read; no active cap",
+   "2026": "partial current original s4(4)2a/2b read; no active cap",
+   "note": "10% contribution/salary conditions include80% promise, temporary deficit and support-fund asset exceptions; excess eligibility and precise flow scope remain open."
+  },
+  "TH": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "NO": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "VN": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "PH": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "MY": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "DK": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "BD": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "CO": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "RO": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "ZA": {
+   "2025": "unread",
+   "2026": "unread",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  },
+  "CN-HK": {
+   "2025": "read scoped ordinary/regular deduction cap",
+   "2026": "read scoped ordinary/regular deduction cap",
+   "note": "Native-reader/code survey is not a statutory cap verification."
+  }
+ },
+ "default": {
+  "aboveOrdinaryPay": "flag",
+  "payMultipleBp": 10000,
+  "enginePass": "eng6p",
+  "about": "26 Nov 2026. For a country and year with no read rule above (and no cap in xrules.json employerPensionCap), employer pension contributions to one person from one payer in the year that exceed that person's ordinary pay (salary and bonus flows from the payer plus the wages on the person's line) are flagged in the result (`flags`: FLAG pensionAbovePay) and never silently accepted. No limit is inferred. Records:/PENSION/records_a_k.jsonl (8) and records_l_z.jsonl (244) hold no record with status `read` on 26 Nov 2026 10:25 CET (all 252 lines status unread; 68 marked coverage partial with quoted provisions; ready_to_wire false): none loaded."
+ },
+ "generalLimits": {
+  "CN": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "payBp": 500,
+    "payBase": "employer",
+    "excessTreatment": "notDeductible",
+    "excessRead": true,
+    "statute": "财税〔2009〕27号 (Cai Shui [2009] No. 27): supplementary pension insurance for all employees deductible within 5 % of total employee wages; the part above is not deductible",
+    "url": "https://fgk.chinatax.gov.cn/zcfgk/c102416/c5203506/content.html",
+    "quote": "为在本企业任职或者受雇的全体员工支付的补充养老保险费……分别在不超过职工工资总额5%标准内的部分……准予扣除；超过的部分，不予扣除。",
+    "covered": "enterprise income tax deduction: 5 % of the enterprise's total wages; excess not deductible",
+    "notCovered": "the employee side (财税〔2013〕103号: employer contributions above the plan standard are current wages), the plan's own contribution standard, social contributions, owner-managers",
+    "readBy": "ENG5/PENSION/records_a_k.jsonl",
+    "quoteChecked": "saved official copy (sha256 in the record)",
+    "enginePass": "eng7p"
+   }
+  ],
+  "DE": [
+   {
+    "from": "2025-01-01",
+    "until": "2025-12-31",
+    "capAmount": 7728,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": true,
+    "statute": "EStG § 3 Nr. 63: employer contributions to a Pensionsfonds, Pensionskasse or Direktversicherung are free of wage tax up to 8 % of the pension contribution ceiling (2025: 8 % of EUR 96,600 = EUR 7,728)",
+    "url": "https://www.gesetze-im-internet.de/estg/__3.html",
+    "quote": "soweit die Beiträge im Kalenderjahr 8 Prozent der Beitragsbemessungsgrenze in der allgemeinen Rentenversicherung nicht übersteigen",
+    "covered": "wage-tax exemption of funded occupational pension contributions (three funded routes); above it the contribution is pay (the exemption reaches only so far)",
+    "notCovered": "direct promise (§ 6a reserve) and Unterstützungskasse (§ 4d), which have no such amount limit; the exit multiple; social contributions (4 % BBG, SvEV § 1 (1) Nr. 9); the company's deduction; owner-managers (verdeckte Gewinnausschüttung)",
+    "readBy": "ENG5/PENSION/records_a_k.jsonl",
+    "quoteChecked": "saved official copy",
+    "enginePass": "eng7p"
+   },
+   {
+    "from": "2026-01-01",
+    "until": "2026-12-31",
+    "capAmount": 8112,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": true,
+    "statute": "EStG § 3 Nr. 63: employer contributions to a Pensionsfonds, Pensionskasse or Direktversicherung are free of wage tax up to 8 % of the pension contribution ceiling (2026: 8 % of EUR 101,400 = EUR 8,112)",
+    "url": "https://www.gesetze-im-internet.de/estg/__3.html",
+    "quote": "soweit die Beiträge im Kalenderjahr 8 Prozent der Beitragsbemessungsgrenze in der allgemeinen Rentenversicherung nicht übersteigen; für das Jahr 2026 ... auf 101 400 Euro jährlich",
+    "covered": "wage-tax exemption of funded occupational pension contributions (three funded routes); above it the contribution is pay",
+    "notCovered": "direct promise (§ 6a) and Unterstützungskasse (§ 4d); the exit multiple; social contributions; the company's deduction; owner-managers",
+    "readBy": "ENG5/PENSION/records_a_k.jsonl",
+    "quoteChecked": "saved official copy",
+    "enginePass": "eng7p"
+   }
+  ],
+  "JP": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "capAmount": 660000,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": false,
+    "statute": "確定拠出年金法 第20条, 同法施行令 第11条: employer and member contributions to a corporate defined-contribution plan together may not exceed JPY 55,000 per month (JPY 660,000 a year), less the equivalent of other-system contributions",
+    "url": "https://laws.e-gov.go.jp/api/2/law_data/413AC0000000088?asof=2026-01-01",
+    "quote": "事業主掛金の額と企業型年金加入者掛金の額との合計額 ... 拠出限度額を超えてはならない; 施行令第11条: 五万五千円",
+    "covered": "the contribution ceiling of a corporate DC plan (12 x JPY 55,000, no other-system reduction)",
+    "notCovered": "what happens to an amount above the ceiling (not a permitted contribution: booked as pay by default, FLAGGED); defined-benefit plans (actuarial, no fixed ceiling); the reduction for other systems; company deduction; officers' remuneration rules",
+    "readBy": "ENG5/PENSION/records_a_k.jsonl",
+    "quoteChecked": "saved official copy",
+    "enginePass": "eng7p"
+   }
+  ],
+  "AT": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "payBp": 1000,
+    "excessTreatment": "notDeductible",
+    "excessRead": false,
+    "statute": "EStG 1988 § 4 Abs. 4 Z 2 lit. a: for contribution-defined promises the contributions to a Pensionskasse may not exceed 10 % of the wage and salary sum of the beneficiaries (a condition of the deduction)",
+    "url": "https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004570&Paragraf=4&FassungVom=2026-01-01",
+    "quote": "Bei beitragsorientierten Zusagen dürfen die Beiträge 10% der Lohn- und Gehaltsumme der Anwartschaftsberechtigten nicht übersteigen",
+    "covered": "10 % of the beneficiary's pay as the condition of the employer's deduction (counted per person here; the statute sums the beneficiaries)",
+    "notCovered": "the treatment of payments above the condition (booked not deductible by default, FLAGGED); the 80 % benefit limit; the funding-gap exception; direct promises (§ 14); the employee side (§ 26 Z 7); social contributions",
+    "readBy": "ENG5/PENSION/records_a_k.jsonl",
+    "quoteChecked": "saved official copy",
+    "enginePass": "eng7p"
+   }
+  ],
+  "LV": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "payBp": 1000,
+    "capAmount": 4000,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": true,
+    "statute": "Likums par iedzīvotāju ienākuma nodokli 8. panta 5. daļa: employer contributions to private pension funds and qualifying life insurance are not the employee's income up to 10 % of gross annual pay and not more than EUR 4,000 a year",
+    "url": "https://likumi.lv/ta/id/56880-par-iedzivotaju-ienakuma-nodokli/redakcijas-datums/2026/01/01",
+    "quote": "kuras kopā nepārsniedz 10 procentus no maksātājam aprēķinātās bruto darba samaksas taksācijas gadā ... bet ne vairāk kā 4000 euro gadā.",
+    "covered": "the employee-income exemption limit (10 % of gross pay, EUR 4,000), shared with savings life insurance; above it the contribution is pay (the exemption reaches only so far)",
+    "notCovered": "the company's own deduction; social contributions; conditions of the insurance contract; owner-managers",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "fetched the official page: word for word",
+    "enginePass": "eng7p"
+   }
+  ],
+  "NL": [
+   {
+    "from": "2025-01-01",
+    "until": "2025-12-31",
+    "payBp": 3000,
+    "payCap": 137800,
+    "payFloor": 18475,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": true,
+    "statute": "Wet op de loonbelasting 1964 art. 18a lid 1-3, 18ga lid 1, 18 lid 3, 19b: premium per service year at most 30 % of the pensioengrondslag (pensionable pay up to EUR 137,800 less the franchise of EUR 18,475); the excess is split off and is wages",
+    "url": "https://wetten.overheid.nl/BWBR0002471/2025-01-01",
+    "quote": "De premie per dienstjaar voor een ouderdomspensioen en een partnerpensioen bij overlijden op of na pensioendatum bedraagt ten hoogste 30% van de pensioengrondslag. ... De franchise ... bedraagt € 18.475. ... wordt ten hoogste een bedrag van € 137.800 in aanmerking genomen.",
+    "covered": "the fiscal premium limit of a qualifying pension scheme and the excess as wages (art. 18 lid 3 split)",
+    "notCovered": "loss of qualification of the whole entitlement (art. 19b) when not split; transition, compensation and unused-room exceptions; part-time factor; the company's deduction timing (Wet IB 3.26-3.29); the DGA's own-company rules; social contributions",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "saved official copy",
+    "enginePass": "eng7p"
+   },
+   {
+    "from": "2026-01-01",
+    "until": "2026-12-31",
+    "payBp": 3000,
+    "payCap": 137800,
+    "payFloor": 19172,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": true,
+    "statute": "Wet op de loonbelasting 1964 art. 18a lid 1-3, 18ga lid 1, 18 lid 3, 19b: premium per service year at most 30 % of the pensioengrondslag (pensionable pay up to EUR 137,800, as the record gives it for 2026, less the franchise of EUR 19,172); the excess is split off and is wages",
+    "url": "https://wetten.overheid.nl/BWBR0002471/2026-01-01",
+    "quote": "De premie per dienstjaar ... bedraagt ten hoogste 30% van de pensioengrondslag.",
+    "covered": "the fiscal premium limit of a qualifying pension scheme and the excess as wages (art. 18 lid 3 split)",
+    "notCovered": "as 2025; the 2026 pensionable-pay maximum is the record's figure (137,800), not re-read",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "saved official copy",
+    "enginePass": "eng7p"
+   }
+  ],
+  "NO": [
+   {
+    "from": "2025-01-01",
+    "until": "2025-12-31",
+    "payBp": 700,
+    "payCap": 1537392,
+    "supplement": {
+     "bp": 1810,
+     "from": 909623,
+     "to": 1537392
+    },
+    "floorAmount": 30747,
+    "excessTreatment": "notDeductible",
+    "excessRead": false,
+    "statute": "Skatteloven § 6-46 (1)-(2); innskuddspensjonsloven §§ 5-3, 5-4; forskrift 22.12.2000 nr. 1413 § 4-2: contributions at most 7 % of pay up to 12 G, a supplement of 18.1 % of pay between 7.1 G and 12 G, or a flat amount of 24 % of G; nothing for pay above 12 G",
+    "url": "https://lovdata.no/forskrift/2000-12-22-1413/%C2%A73-1",
+    "quote": "kan i pensjonsplanen ikke settes høyere enn 7 prosent av medlemmets samlede lønn inntil 12 G. Tilleggsinnskudd for medlemmets lønn mellom 7,1 G og 12 G kan i pensjonsplanen ikke settes høyere enn 18,1 prosent av slik lønn i det enkelte år. Det skal ikke betales innskudd for lønn over 12 G.",
+    "covered": "the maximum contribution of a defined-contribution plan (G taken as the year's average, NOK 128116; the flat 24 % of G route only where the person has pay); § 6-46 gives the employer the deduction for contributions under the Act",
+    "notCovered": "the treatment of an amount above the plan maximum (booked not deductible by default, FLAGGED); defined-benefit plans (foretakspensjonsloven); administration costs on top; employee contributions counted in the limit; employer's social contribution on pension premiums",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "fetched § 6-46 (2): word for word; the regulation from copy",
+    "enginePass": "eng7p"
+   },
+   {
+    "from": "2026-01-01",
+    "until": "2026-12-31",
+    "payBp": 700,
+    "payCap": 1613028,
+    "supplement": {
+     "bp": 1810,
+     "from": 954374,
+     "to": 1613028
+    },
+    "floorAmount": 32260,
+    "excessTreatment": "notDeductible",
+    "excessRead": false,
+    "statute": "Skatteloven § 6-46 (1)-(2); innskuddspensjonsloven §§ 5-3, 5-4; forskrift 22.12.2000 nr. 1413 § 4-2: contributions at most 7 % of pay up to 12 G, a supplement of 18.1 % of pay between 7.1 G and 12 G, or a flat amount of 24 % of G; nothing for pay above 12 G",
+    "url": "https://lovdata.no/forskrift/2000-12-22-1413/%C2%A73-1",
+    "quote": "kan i pensjonsplanen ikke settes høyere enn 7 prosent av medlemmets samlede lønn inntil 12 G. Tilleggsinnskudd for medlemmets lønn mellom 7,1 G og 12 G kan i pensjonsplanen ikke settes høyere enn 18,1 prosent av slik lønn i det enkelte år. Det skal ikke betales innskudd for lønn over 12 G.",
+    "covered": "the maximum contribution of a defined-contribution plan (G taken as the year's average, NOK 134419; the flat 24 % of G route only where the person has pay); § 6-46 gives the employer the deduction for contributions under the Act",
+    "notCovered": "the treatment of an amount above the plan maximum (booked not deductible by default, FLAGGED); defined-benefit plans (foretakspensjonsloven); administration costs on top; employee contributions counted in the limit; employer's social contribution on pension premiums",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "fetched § 6-46 (2): word for word; the regulation from copy",
+    "enginePass": "eng7p"
+   }
+  ],
+  "PK": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "deductibleBp": 5000,
+    "excessTreatment": "notDeductible",
+    "excessRead": true,
+    "statute": "Income Tax Ordinance, 2001 s. 21 (ea): no deduction for an amount in excess of fifty per cent of the contribution made to an approved gratuity fund, an approved pension fund or an approved superannuation fund",
+    "url": "https://download1.fbr.gov.pk/Docs/2025881983148210Income-Tax-Ordinance,-2001-Amended-upto-31.07.2025.pdf",
+    "quote": "an amount in excess of fifty percent of contribution made by a person to an approved gratuity fund, an approved pension fund or an approved superannuation fund.",
+    "covered": "the employer's deduction: half of the contribution to an approved fund",
+    "notCovered": "recognised provident funds (not named in s. 21 (ea)); unapproved funds; the employee side; the tax year the consolidation maps to",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "saved official copy",
+    "enginePass": "eng7p"
+   }
+  ],
+  "PL": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "payBp": 700,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": false,
+    "statute": "Ustawa o pracowniczych programach emerytalnych art. 24 ust. 1-2, art. 25 ust. 4: the basic contribution, financed by the employer, may not exceed 7 % of the participant's remuneration; CIT Act art. 15 ust. 1d",
+    "url": "https://api.sejm.gov.pl/eli/acts/DU/2024/556/text.pdf",
+    "quote": "Składkę podstawową finansuje pracodawca. Kwota wpłacanej składki podstawowej nie może przekroczyć 7 % wynagrodzenia uczestnika.",
+    "covered": "the maximum employer (basic) contribution to a PPE: 7 % of the participant's pay",
+    "notCovered": "what happens to an amount above 7 % (not a PPE contribution: booked as pay by default, FLAGGED); PPK (1.5 % + up to 2.5 %); the 2025 and 2026 texts (the 2024 consolidation was read); social contributions",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "saved official copy",
+    "enginePass": "eng7p"
+   }
+  ],
+  "PT": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "payBp": 1500,
+    "payBase": "employer",
+    "excessTreatment": "notDeductible",
+    "excessRead": true,
+    "statute": "CIRC art. 43.º n.º 2-3: deductible up to 15 % of staff costs booked as remuneration, wages or salaries of the period (25 % where the workers have no social security pension); the excess is not a cost of the period",
+    "url": "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/CIRC_2R/Pages/irc43.aspx",
+    "quote": "até ao limite de 15 % das despesas com o pessoal contabilizadas a título de remunerações, ordenados ou salários respeitantes ao período de tributação ... não sendo o excedente considerado gasto do período de tributação",
+    "covered": "the ordinary 15 % limit on the company's deduction and the excess (not a cost)",
+    "notCovered": "the 25 % limit (no social security pension); the conditions of n.º 4 (general scheme, two thirds as annuity); past-service and actuarial funding branches; recapture (n.º 10); the limit is shared with other art. 43 costs; the employee side",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "fetched the official page: word for word",
+    "enginePass": "eng7p"
+   }
+  ],
+  "RO": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "capAmount": 400,
+    "capCurrencyOf": "DE",
+    "excessTreatment": "taxedAsPay",
+    "excessRead": true,
+    "statute": "Codul fiscal art. 76 alin. (4^1) lit. e): voluntary pension contributions borne by the employer for its own employees are not taxable salary income within EUR 400 a year per person (and within the shared monthly ceiling of 33 % of basic salary)",
+    "url": "https://legislatie.just.ro/Public/DetaliiDocument/171282",
+    "quote": "suportate de angajator pentru angajații proprii, în limita a 400 euro anual pentru fiecare persoană;",
+    "covered": "the EUR 400 annual exemption per person (converted at the composer's rate); above it the contribution is salary income (the exemption reaches only so far)",
+    "notCovered": "the shared 33 % monthly ceiling; the company's deduction; social contributions; the 2026 text (the 2025 text was read)",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "saved official copy (legislatie.just.ro refused's connection)",
+    "enginePass": "eng7p"
+   }
+  ],
+  "SE": [
+   {
+    "from": "2025-01-01",
+    "until": "2025-12-31",
+    "payBp": 3500,
+    "capAmount": 588000,
+    "excessTreatment": "notDeductible",
+    "excessRead": true,
+    "statute": "Inkomstskattelag (1999:1229) 28 kap. 5 §: the deduction may not for any employee exceed 35 % of pay nor 10 price base amounts (2025: 10 x SEK 58,800)",
+    "url": "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/inkomstskattelag-19991229_sfs-1999-1229/",
+    "quote": "Avdraget får dock inte för någon arbetstagare överstiga 35 procent av lönen och inte heller 10 prisbasbelopp.",
+    "covered": "the main rule on the employer's deduction per employee (35 % of pay, 10 prisbasbelopp); the part above gets no deduction",
+    "notCovered": "the supplementary rule (28 kap. 7 §: catching up an under-funded promise); special payroll tax on pension costs (24.26 %); reserve recapture (28 kap. 21-25 §§); the employee side of a non-deductible premium",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "fetched the official page: word for word",
+    "enginePass": "eng7p"
+   },
+   {
+    "from": "2026-01-01",
+    "until": "2026-12-31",
+    "payBp": 3500,
+    "capAmount": 592000,
+    "excessTreatment": "notDeductible",
+    "excessRead": true,
+    "statute": "Inkomstskattelag (1999:1229) 28 kap. 5 §: the deduction may not for any employee exceed 35 % of pay nor 10 price base amounts (2026: 10 x SEK 59,200)",
+    "url": "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/inkomstskattelag-19991229_sfs-1999-1229/",
+    "quote": "Avdraget får dock inte för någon arbetstagare överstiga 35 procent av lönen och inte heller 10 prisbasbelopp.",
+    "covered": "the main rule on the employer's deduction per employee; the part above gets no deduction",
+    "notCovered": "as 2025",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "fetched the official page: word for word",
+    "enginePass": "eng7p"
+   }
+  ],
+  "SK": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "payBp": 600,
+    "excessTreatment": "notDeductible",
+    "excessRead": true,
+    "statute": "Zákon č. 595/2003 Z. z. § 19 ods. 3 písm. l): employer contributions to supplementary pension saving are recognised in total up to 6 % of the accounted wage, wage compensation and remuneration of the participating employee",
+    "url": "https://static.slov-lex.sk/static/SK/ZZ/2003/595/20250101.html",
+    "quote": "tieto príspevky možno uznať v úhrne najviac vo výške 6 % zo zúčtovanej mzdy, náhrady mzdy a odmeny zamestnanca, ktorý je účastníkom doplnkového dôchodkového sporenia,",
+    "covered": "the employer's deduction limit (6 % of the participant's pay); the part above is not a tax expense",
+    "notCovered": "the employee side and levies on the contribution; the 2026 text (the 1 January 2025 version was read)",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "saved official copy",
+    "enginePass": "eng7p"
+   }
+  ],
+  "SV": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "payBp": 1000,
+    "excessTreatment": "notDeductible",
+    "excessRead": true,
+    "statute": "Ley Integral del Sistema de Pensiones art. 138: voluntary pension savings contributions of employers and members are deductible up to 10 % of the member's contribution base income",
+    "url": "https://ssf.gob.sv/wp-content/uploads/2023/02/Ley-Integral-del-Sistema-de-Pensiones.pdf",
+    "quote": "serán considerados como gastos deducibles de la renta imponible hasta por el diez por ciento del ingreso base de cotización del afiliado.",
+    "covered": "the deduction limit of voluntary pension savings (10 % of the member's contribution base, taken as the pay)",
+    "notCovered": "whether the text of 2022 is unchanged in 2025 and 2026 (not re-read); withdrawal within five years (taxable); the employee side",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "saved official copy",
+    "enginePass": "eng7p"
+   }
+  ],
+  "TR": [
+   {
+    "from": "2025-01-01",
+    "until": "2025-12-31",
+    "payBp": 1500,
+    "capAmount": 312066,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": true,
+    "statute": "Gelir Vergisi Kanunu (193) md. 40/9: employer contributions to the individual pension system (with md. 63/1-3 premiums) may not exceed 15 % of the pay of the month of payment nor, in the year, the annual minimum wage (12 x TRY 26,005.50); GİB Sirküleri 85: the part above may be treated as wages",
+    "url": "https://www.mevzuat.gov.tr/MevzuatMetin/1.4.193.pdf",
+    "quote": "ödemenin yapıldığı ayda elde edilen ücretin %15’ini ve yıllık olarak asgari ücretin yıllık tutarını aşamaz.",
+    "covered": "the employer's deduction without wage association (15 % of pay, annual minimum wage); the part above as wages",
+    "notCovered": "the monthly measurement (the limit is taken on the year's pay); the sharing with insurance premiums of md. 63; social contributions (Law 5510 art. 80: 30 % of the minimum wage); the employee's state match",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "saved official copy (the official PDF was unreadable)",
+    "enginePass": "eng7p"
+   },
+   {
+    "from": "2026-01-01",
+    "until": "2026-12-31",
+    "payBp": 1500,
+    "capAmount": 396360,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": true,
+    "statute": "Gelir Vergisi Kanunu (193) md. 40/9: employer contributions to the individual pension system (with md. 63/1-3 premiums) may not exceed 15 % of the pay of the month of payment nor, in the year, the annual minimum wage (12 x TRY 33,030.00); GİB Sirküleri 85: the part above may be treated as wages",
+    "url": "https://www.mevzuat.gov.tr/MevzuatMetin/1.4.193.pdf",
+    "quote": "ödemenin yapıldığı ayda elde edilen ücretin %15’ini ve yıllık olarak asgari ücretin yıllık tutarını aşamaz.",
+    "covered": "the employer's deduction without wage association (15 % of pay, annual minimum wage); the part above as wages",
+    "notCovered": "the monthly measurement (the limit is taken on the year's pay); the sharing with insurance premiums of md. 63; social contributions (Law 5510 art. 80: 30 % of the minimum wage); the employee's state match",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "saved official copy (the official PDF was unreadable)",
+    "enginePass": "eng7p"
+   }
+  ],
+  "TW": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "payBp": 1500,
+    "payBase": "employer",
+    "excessTreatment": "notDeductible",
+    "excessRead": true,
+    "statute": "所得稅法 第33條 第1項: a business under the Labor Standards Act may expense its labour retirement reserve, pension contributions or annuity premiums within 15 % of the total wages paid in the year",
+    "url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0340003",
+    "quote": "每年度得在不超過當年度已付薪資總額百分之十五限度內，以費用列支。",
+    "covered": "the 15 % of total wages limit on the expense of a business covered by the Labor Standards Act; the part above is not an expense (the provision allows the expense only within the limit)",
+    "notCovered": "the 4 % and 8 % limits of businesses outside the Labor Standards Act; later payment of pensions from the reserve (第3項); the employee side",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "fetched the official page: word for word",
+    "enginePass": "eng7p"
+   }
+  ],
+  "UA": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "payBp": 3000,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": true,
+    "statute": "Податковий кодекс України пп. 164.2.16 «в»: contributions of a resident employer under non-state pension contracts (and voluntary medical insurance) are outside the employee's taxable income within 30 % of the salary accrued to that employee",
+    "url": "https://zakon.rada.gov.ua/laws/show/2755-17/print",
+    "quote": "роботодавцем-резидентом за свій рахунок за договорами недержавного пенсійного забезпечення платника податку та/або за договорами добровільного медичного страхування в межах 30 відсотків нарахованої заробітної плати такому працівнику;",
+    "covered": "the employee-income exclusion (30 % of accrued salary, shared with voluntary medical insurance); above it the payment is taxable income of the employee",
+    "notCovered": "the company's own deduction; the unified social contribution; non-resident employers",
+    "readBy": "ENG5/PENSION/records_l_z.jsonl",
+    "quoteChecked": "saved official copy (zakon.rada.gov.ua refused's connection)",
+    "enginePass": "eng7p"
+   }
+  ],
+  "BR": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "payBp": 2000,
+    "payBase": "employer",
+    "excessTreatment": "notDeductible",
+    "excessRead": true,
+    "statute": "Lei nº 9.532/1997 art. 11 §§ 2º-3º (redação da Lei nº 10.887/2004): the deduction of employer contributions to private pension plans and Fapi may not exceed, in each period, 20 % of the total salaries of the employees and remuneration of the directors linked to the plan; the excess is added back to net profit",
+    "url": "https://www.planalto.gov.br/ccivil_03/leis/l9532.htm",
+    "quote": "não poderá exceder, em cada período de apuração, a 20% (vinte por cento) do total dos salários dos empregados ... O somatório das contribuições que exceder o valor a que se refere o § 2o deste artigo deverá ser adicionado ao lucro líquido",
+    "covered": "the company's deduction limit (20 % of the payroll of those linked to the plan, taken as the payer's whole payroll) and the excess (added back)",
+    "notCovered": "CSLL (the same add-back is stated for it in § 3º; not separately modelled); the employee side; whether the compiled text carries a later amendment (the page shows no revocation mark)",
+    "readBy": "(WebFetch of the official page, 26 Nov 2026; the fetch tool returns quotes in fragments)",
+    "quoteChecked": "read on planalto.gov.br",
+    "enginePass": "eng7p"
+   }
+  ],
+  "CH": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "payBp": 2500,
+    "payBase": "employer",
+    "excessTreatment": "taxedAsPay",
+    "excessRead": false,
+    "statute": "BVV 2 (SR 831.441.1) Art. 1 Abs. 2 Bst. b (Angemessenheit, Stand 1. Januar 2025): the total regulatory contributions of employer and employees for retirement benefits are not more than 25 % of all insurable AHV wages (alternative to the 70 % benefit test of Bst. a); DBG Art. 59 Abs. 1 Bst. b",
+    "url": "https://www.fedlex.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/1984/543_543_543/20250101/de/html/fedlex-data-admin-ch-eli-cc-1984-543_543_543-20250101-de-html.html",
+    "quote": "betragen die gesamten reglementarischen Beiträge von Arbeitgeber und Arbeitnehmern ... nicht mehr als 25 Prozent aller versicherbaren AHV-pflichtigen Löhne",
+    "covered": "the 25 % of insurable wages test of an appropriate occupational plan (taken on the payer's payroll)",
+    "notCovered": "what happens above it (the plan is not appropriate; booked as pay by default, FLAGGED; for an owner it may be a hidden distribution); the alternative 70 % benefit test; the insurable-salary ceiling of BVG Art. 79c; buy-ins (Art. 79b); employee contributions counted in the 25 %; the 2026 text",
+    "readBy": "(WebFetch of the official page, 26 Nov 2026; the fetch tool returns quotes in fragments)",
+    "quoteChecked": "read on fedlex.admin.ch",
+    "enginePass": "eng7p"
+   }
+  ],
+  "IT": [
+   {
+    "from": "2025-01-01",
+    "until": "2025-12-31",
+    "capAmount": 5164,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": true,
+    "statute": "D.Lgs. 5 dicembre 2005, n. 252, art. 8, comma 4: contributions paid by the worker and by the employer to supplementary pension forms are deductible from total income up to EUR 5,164.57 a year",
+    "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2005-12-05;252~art8",
+    "quote": "I contributi versati dal lavoratore e dal datore di lavoro o committente ... euro 5.164,57",
+    "covered": "the joint annual limit of worker and employer contributions; the employer's part above it stays in income (the deduction reaches only so far)",
+    "notCovered": "own contributions sharing the limit; first-employment extra room; TFR transfers (outside the limit); the company's deduction; social solidarity contribution (10 %)",
+    "readBy": "(WebFetch of the official page, 26 Nov 2026; the fetch tool returns quotes in fragments)",
+    "quoteChecked": "read on normattiva.it (text in force from 1-1-2026, which states the earlier amount)",
+    "enginePass": "eng7p"
+   },
+   {
+    "from": "2026-01-01",
+    "until": "2026-12-31",
+    "capAmount": 5300,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": true,
+    "statute": "D.Lgs. 5 dicembre 2005, n. 252, art. 8, comma 4: from tax period 2026 the limit is EUR 5,300",
+    "url": "https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2005-12-05;252~art8",
+    "quote": "A decorrere dal periodo d'imposta 2026, il limite di cui al primo periodo è innalzato a euro 5.300",
+    "covered": "the joint annual limit of worker and employer contributions; the employer's part above it stays in income",
+    "notCovered": "as 2025",
+    "readBy": "(WebFetch of the official page, 26 Nov 2026; the fetch tool returns quotes in fragments)",
+    "quoteChecked": "read on normattiva.it (in vigore dal 1-1-2026)",
+    "enginePass": "eng7p"
+   }
+  ],
+  "ES": [
+   {
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "payBp": 3000,
+    "capAmount": 10000,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": true,
+    "statute": "Ley 35/2006 (IRPF) art. 52.1: the joint maximum reduction is the lower of 30 % of net income from work and economic activities and EUR 1,500 a year, raised by EUR 8,500 where the increase comes from employer contributions",
+    "url": "https://www.boe.es/buscar/act.php?id=BOE-A-2006-20764",
+    "quote": "El 30 por 100 de la suma de los rendimientos netos del trabajo y de actividades económicas ... 1.500 euros anuales. ... En 8.500 euros anuales, siempre que tal incremento provenga de contribuciones empresariales",
+    "covered": "the employee's reduction for employer contributions (EUR 1,500 + 8,500; 30 % of the pay counted); above it the contribution, imputed as income from work, is taxed",
+    "notCovered": "art. 17.1 e) (imputation of the contribution as income from work) was NOT re-read; the 30 % is taken on gross pay, not net income; the five-year carry-forward of the excess (art. 52.2); own contributions and their table; the company's deduction (LIS art. 14.2)",
+    "readBy": "(WebFetch of the official page, 26 Nov 2026; the fetch tool returns quotes in fragments)",
+    "quoteChecked": "read on boe.es (consolidated text)",
+    "enginePass": "eng7p"
+   }
+  ],
+  "IN": [
+   {
+    "from": "2026-04-01",
+    "until": "2026-12-31",
+    "capAmount": 750000,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": true,
+    "statute": "Income-tax Act, 2025 s. 17 (1) (h): the aggregate of the employer's contributions to a recognised provident fund, the s. 124 pension scheme and an approved superannuation fund above Rs 7,50,000 in a tax year is a perquisite (salary); s. 29 (1) (b): employer deduction for the s. 124 scheme up to 14 % of salary",
+    "url": "https://egazette.gov.in/WriteReadData/2025/265620.pdf",
+    "quote": "s. 17 (1) (h): aggregate amount of any contribution, in excess of Rs 750000 in a tax year; s. 29 (1) (a): such limits, as may be prescribed, for recognising the provident fund or approving the superannuation fund",
+    "covered": "the employee side: employer contributions above Rs 7,50,000 a year are salary",
+    "notCovered": "the employer's deduction limits (14 % of salary for the s. 124 scheme; prescribed limits of recognised provident and approved superannuation funds, not read); annual accretion (s. 17 (1) (i)); 1 January to 31 March 2026 and the whole of 2025 (Income-tax Act, 1961 s. 17 (2) (vii), not read: the country stays refused for 2025)",
+    "readBy": "/PENSION/records_a_k.jsonl (status read, re-read at 11:02 CET)",
+    "quoteChecked": "official copy (sha256 in the record); not",
+    "enginePass": "eng7p"
+   }
+  ],
+  "ZA": [
+   {
+    "from": "2025-01-01",
+    "until": "2025-12-31",
+    "payBp": 2750,
+    "capAmount": 350000,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": true,
+    "statute": "Income Tax Act 58 of 1962 s. 11F (2) (deduction of retirement fund contributions: 27,5 % of the greater of remuneration and taxable income, and not more than the rand amount), Seventh Schedule para. 12D and s. 11F (4) (the employer's contribution is a taxable benefit and is deemed to be the employee's contribution), as stated in the SARS Budget Tax Guide of the year",
+    "url": "https://archive.treasury.gov.za/documents/national%20budget/2025May/sars/Budget%202025%20Tax%20guide.pdf",
+    "quote": "Amounts contributed by employers and taxed as fringe benefits are treated as contributions by the individual employees. The deduction is limited to 27.5% of the greater of the amount of remuneration for employees' tax purposes or taxable income (both excluding retirement fund lump sums and severance benefits). The deduction is further limited to the lower of R350 000 or 27.5% of taxable income, before the inclusion of a taxable capital gain. Any contributions exceeding the limitations are carried forward to the immediately following year of assessment",
+    "covered": "the member's deduction limit applied to the employer's contribution (which is taxed as a fringe benefit and deemed the employee's own): 27.5 % of pay and the year's rand amount; above it the contribution stays taxed as pay",
+    "notCovered": "the 27.5 % is taken on the pay in the scenario, not on the greater of remuneration and taxable income; the member's own contributions share the limit; the excess is carried forward to the next year of assessment (not modelled); the employer's own deduction (s. 11 (l)) has no amount limit; the year of assessment runs from 1 March: the 2025/26 amount is used for 2025 and the 2026/27 amount for 2026",
+    "readBy": "on the official SARS Budget 2025 Tax Guide (2025/26), 26 November 2026; s. 11F itself NOT fetched (the connection)",
+    "quoteChecked": "text extracted from the official PDF, word for word",
+    "enginePass": "eng7p",
+    "addedBy": "eng8p"
+   },
+   {
+    "from": "2026-01-01",
+    "until": "2026-12-31",
+    "payBp": 2750,
+    "capAmount": 430000,
+    "excessTreatment": "taxedAsPay",
+    "excessRead": true,
+    "statute": "Income Tax Act 58 of 1962 s. 11F (2) (deduction of retirement fund contributions: 27,5 % of the greater of remuneration and taxable income, and not more than the rand amount), Seventh Schedule para. 12D and s. 11F (4) (the employer's contribution is a taxable benefit and is deemed to be the employee's contribution), as stated in the SARS Budget Tax Guide of the year",
+    "url": "https://archive.treasury.gov.za/documents/national%20budget/2026/sars/Budget%202026%20Tax%20guide.pdf",
+    "quote": "The deduction is further limited to the lower of R430 000 or 27.5% of taxable income, before the inclusion of a taxable capital gain. Any contributions exceeding the limitations are carried forward to the immediately following year of assessment, and are deemed to be contributed in that following year.",
+    "covered": "the member's deduction limit applied to the employer's contribution (which is taxed as a fringe benefit and deemed the employee's own): 27.5 % of pay and the year's rand amount; above it the contribution stays taxed as pay",
+    "notCovered": "the 27.5 % is taken on the pay in the scenario, not on the greater of remuneration and taxable income; the member's own contributions share the limit; the excess is carried forward to the next year of assessment (not modelled); the employer's own deduction (s. 11 (l)) has no amount limit; the year of assessment runs from 1 March: the 2025/26 amount is used for 2025 and the 2026/27 amount for 2026",
+    "readBy": "on the official SARS Budget 2026 Tax Guide (2026/27), 26 November 2026: the pension reader's R430,000 is the 2026/27 figure, R350,000 the 2025/26 one; both are right for their year. s. 11F itself NOT fetched",
+    "quoteChecked": "text extracted from the official PDF, word for word",
+    "enginePass": "eng7p",
+    "addedBy": "eng8p"
+   }
+  ]
+ },
+ "generalLimitsAbout": "about:, 26 Nov 2026 (switch eng7p). The country's general statutory limit on employer pension contributions, applied to a pensionContribution flow WITHOUT `pensionPlan`. Each row: the limit as quoted from the statute (`quote`, `statute`, `url`), `covered` and `notCovered` (which parts of the rule the row holds), `excessTreatment` and `excessRead` (false: the default named is applied and the result FLAGGED), `readBy` (pension worker record or itself) and `quoteChecked`. A country without a row keeps's flag-only default."
+}

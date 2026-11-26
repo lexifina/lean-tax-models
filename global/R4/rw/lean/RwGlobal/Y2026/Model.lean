@@ -1,0 +1,81 @@
+import RwGlobal.Model
+
+/-!
+# Rwanda: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | same: art. 56 schedule not amended (gazette title scan) |
+| 5111 VAT, 1200 CIT + art. 60 WHT, 1100 WHT, 2200 maternity and hazards | same: gazette title scan |
+| 2200 pension | same: P.O. 086/01 12 % to end 2026 |
+| 5121 excise, 5123 customs | unknown (incomplete) |
+-/
+
+namespace RwGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+set_option linter.unusedVariables false in
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
+  (((RwGlobal.model.families.filter fun f => ["5111 Value Added Tax", "1200 Corporate income tax", "1100 Withholding tax on dividends (15 %)", "1100 Withholding tax on interest (15 %)", "2200 Mandatory pension scheme, employer share (6 % = half of 12 %)", "2200 Maternity leave benefits scheme, employer share (0,3 % of gross salary)", "2200 Occupational hazards scheme, employer contribution (2 % of salary)", "5121 Excise duty"].contains f.name).flatMap fun f => f.run args g []).filter
+    fun ch => ["Customs import duty (EAC Common External Tariff)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
+    fun t => s!"{t}: 2026 not modelled (incomplete)"
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "5111 Value Added Tax" => .replace ((RwGlobal.model.families.filter (·.name == "5111 Value Added Tax")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Customs import duty (EAC Common External Tariff)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: VAT 18 % (Law 049/2023 art. 4 (b)) not amended: Official Gazette titles Feb-Nov 2026 and Jun-Dec 2025 scanned (January 2026 has no folder), MO 004/26/10/TC of 29/04/2026 only regulates online services, adjustment and an industrial-materials exemption" } })
+  | "1200 Corporate income tax" => .replace ((RwGlobal.model.families.filter (·.name == "1200 Corporate income tax")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Customs import duty (EAC Common External Tariff)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Law 027/2022 art. 48 (1) (CIT 28 %) and art. 60 (withholding 15 %) not amended after Law 014/2025: Official Gazette titles Feb-Nov 2026 and Jun-Dec 2025 scanned, tax instruments read" } })
+  | "1100 Withholding tax on dividends (15 %)" => .replace ((RwGlobal.model.families.filter (·.name == "1100 Withholding tax on dividends (15 %)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Customs import duty (EAC Common External Tariff)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Law 027/2022 art. 60 1° (dividends 15 %) not amended: Official Gazette titles Feb-Nov 2026 and Jun-Dec 2025 scanned, tax instruments read" } })
+  | "1100 Withholding tax on interest (15 %)" => .replace ((RwGlobal.model.families.filter (·.name == "1100 Withholding tax on interest (15 %)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Customs import duty (EAC Common External Tariff)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Law 027/2022 art. 60 2° (interest 15 %) not amended: Official Gazette titles Feb-Nov 2026 and Jun-Dec 2025 scanned, tax instruments read" } })
+  | "2200 Mandatory pension scheme, employer share (6 % = half of 12 %)" => .replace ((RwGlobal.model.families.filter (·.name == "2200 Mandatory pension scheme, employer share (6 % = half of 12 %)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Customs import duty (EAC Common External Tariff)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Presidential Order n° 086/01 of 12/12/2024 art. 1 (O.G. Special of 13/12/2024, read): 12 % from 1 January 2025, 14 % only from 1 January 2027, so 12 % (employer 6 %) all 2026; no 2026 instrument on the rate in the gazette titles" } })
+  | "2200 Maternity leave benefits scheme, employer share (0,3 % of gross salary)" => .replace ((RwGlobal.model.families.filter (·.name == "2200 Maternity leave benefits scheme, employer share (0,3 % of gross salary)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Customs import duty (EAC Common External Tariff)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Law 003/2016 art. 7 (0,3 %) not amended: Official Gazette titles Feb-Nov 2026 and Jun-Dec 2025 scanned" } })
+  | "2200 Occupational hazards scheme, employer contribution (2 % of salary)" => .replace ((RwGlobal.model.families.filter (·.name == "2200 Occupational hazards scheme, employer contribution (2 % of salary)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Customs import duty (EAC Common External Tariff)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: no instrument on the occupational hazards rate (2 %) in the Official Gazette titles Feb-Nov 2026 and Jun-Dec 2025 (B as 2025)" } })
+  | "5121 Excise duty" => .replace ((RwGlobal.model.families.filter (·.name == "5121 Excise duty")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Customs import duty (EAC Common External Tariff)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: Law 011/2025 (excise) annex has no dated steps for the modelled lines; the 2026 Official Gazettes held carry no excise act (January 2026 folder missing)" } })
+  | "5123 customs import duties" =>
+    .same "URA FY 2026/27 booklet lists the EAC FY 2026/27 customs decisions: none touches the 19 modelled CET lines; EAC Gazette Nos. 14, 16 of 2026 not on IA"
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .same "Law 027/2022 art. 56 schedule (as amended by Law 014/2025) not amended: Official Gazette titles Feb-Nov 2026 and Jun-Dec 2025 scanned, tax instruments read (January 2026 has no folder); employee pension 6 % (P.O. 086/01: 12 % in 2026), maternity 0,3 %, CBHI 0,5 % of net salary restated by MO 002/26/10/TC of 16/02/2026 art. 5 (1)",
+    families := familyYear,
+    absent := [],
+    notes := ["Rwanda 2026: kernel 2.10.0 dated model; family statuses in RwGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => [] ++ droppedNotes args g }
+
+def model : GlobalModel := RwGlobal.model.forYear plan
+
+#guard (RwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end RwGlobal.Y2026
+
+namespace RwGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Rwanda with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end RwGlobal

@@ -1,0 +1,24 @@
+import MdGlobal.Pit
+
+/-!
+# MD 2025: Social family not reached (incomplete)
+
+* 2200 Employer social contributions and payroll taxes (Codul fiscal / Legea bugetului asigurărilor sociale 2025 (angajator 24 %)): tried not read (no dated employer rates with quotes in the 1.x model or fetched texts); would unlock: the act's 2025 employer rates and ceilings (official consolidation or the 1.x model's parameters with quotes)
+-/
+
+namespace MdGlobal.Social
+open TaxKernel TaxKernel.Global
+
+def families : List Family := []
+
+def absent : List Absent :=
+  []
+
+def notes : List String := []
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  []
+
+
+end MdGlobal.Social

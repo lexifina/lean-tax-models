@@ -1,0 +1,64 @@
+import SkGlobal.Social
+
+/-!
+# SK 2026: employer contributions (2200) (y2026 S3)
+
+1 písm. d) at slovakia-law HEAD: zamestnávateľ
+10 % as in the 2025-01-01 version. The social-insurance items of zákon 461/2003 (§§ 130-137: nemocenské, starobné,
+invalidné, úrazové, garančné, v nezamestnanosti, podpora, rezervný fond) were not read for 2026: not charged, incomplete.
+
+(sk 13-20): zákon 461/2003 §§ 130-137 in the slovakia-law versions of 1.7.2025 and 1.9.2026
+(diff read): the employer rates 1,4 / 14 / 3 / 0,8 / 0,25 / 0,5 / 0,5 / 4,75 % are unchanged; charged for 2026 as in 2025
+(the § 138 maximum assessment base is not applied, as in 2025).
+-/
+
+namespace SkGlobal.Y2026.Social
+open TaxKernel TaxKernel.Global SkGlobal.Social
+
+def contribs26 : List (Contribution × Oecd × String) :=
+  [(c0, .sscEmployer, "zákon 461/2003 Z. z. § 130 písm. b): 1,4 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
+   (c1, .sscEmployer, "zákon 461/2003 Z. z. § 131 ods. 1 písm. b): 14 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
+   (c2, .sscEmployer, "zákon 461/2003 Z. z. § 132 písm. b): 3 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
+   (c3, .sscEmployer, "zákon 461/2003 Z. z. § 133: 0,8 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
+   (c4, .sscEmployer, "zákon 461/2003 Z. z. § 135: 0,25 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
+   (c5, .sscEmployer, "zákon 461/2003 Z. z. § 136 písm. b) bod 1: 0,5 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
+   (c6, .sscEmployer, "zákon 461/2003 Z. z. § 136a: 0,5 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
+   (c7, .sscEmployer, "zákon 461/2003 Z. z. § 137 písm. a): 4,75 %; 2026: slovakia-law 461/2003 versions 1.7.2025 and 1.9.2026, diff read: unchanged (sk 13-20)"),
+   (c8, .sscEmployer, "zákon 580/2004 Z. z. § 12 ods. 1 písm. d): 10 %; 2026: slovakia-law HEAD (version 1. 1. 2026) unchanged")]
+
+def householdCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+    contribs26.map fun (c, o, st) =>
+      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+        (bearer := .employer) (statute := st)
+
+def companyCharges (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.company.payroll ≤ 0 then [] else
+  let n : Int := max 1 (g.company.employees : Int)
+  let avg := g.company.payroll / n
+  contribs26.map fun (c, o, st) =>
+    charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
+      (statute := st)
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
+     run := fun args g prev => householdCharges g ++ companyCharges g }]
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if g.household.adults.any (fun a => 0 < a.wages) || (g.entity == .company && g.company.payroll > 0) then
+    ["maximum assessment base for social insurance (zákon 461/2003 § 138) not applied; úrazové and health have none"] else [])
+  ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["reduced health rate for employees with disabilities (5 %) not modelled"] else [])
+
+#guard c8.amount 50000 == 5000
+
+-- 2026 = 2025 for every employer item: 50 000 of wages, 9 items, 1 400 starobné, 2 375 rezervný fond
+#guard contribs26.length == 9
+#guard (contribs26.map (·.1.name)) == (SkGlobal.Social.contribs.map (·.1.name))
+#guard (contribs26.map fun (c, _, _) => c.amount 50000) == (SkGlobal.Social.contribs.map fun (c, _, _) => c.amount 50000)
+#guard c1.amount 10000 == 1400
+#guard c7.amount 50000 == 2375
+
+end SkGlobal.Y2026.Social

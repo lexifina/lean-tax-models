@@ -1,0 +1,97 @@
+import ZaGlobal.Y2026.Model
+import TaxKernel.Global2
+
+/-!
+# South Africa: optional statutory inputs (absent by default)
+
+A line without these keys computes exactly as before: the corporate family runs on the unchanged entity and the added
+family books nothing.
+
+Income Tax Act 58 of 1962:
+* **s. 10 (1) (o) (ii)**: remuneration for services abroad of a resident outside the Republic for more than 183 days
+  (60 continuous) is exempt up to R1,250,000 (from 1 March 2020; `lawDate` before: in full) (adult
+  `foreignEmploymentIncome`, `daysAbroad`).
+* **s. 8EA**: dividends on preference shares secured by a third party, not used for a qualifying purpose, are income
+  (company `preferenceDividends`, `thirdPartyBacked`, `qualifyingPurpose`); otherwise exempt (s. 10 (1) (k)).
+* **s. 7C**: an interest-free or low-interest loan by a connected natural person to a trust: the interest forgone at the
+  official rate (`officialRateBp`) is a donation on the last day of the year (from 1 March 2017), taxed under s. 54 at
+  20 % (25 % above R30 million) after the R100,000 annual exemption (s. 56 (2) (b)) (`incomes[]` kind `loanToTrust`).
+* **s. 12J**: investments in a venture capital company were deductible to 30 June 2021 (`incomes[]` kind
+  `vccInvestment`; `lawDate` before that date).
+* **s. 10 (1) (k) (i) proviso (ii)/(jj)**: dividends from restricted equity instruments or employee share trusts for
+  services are income (from 1 March 2017; `lawDate` before: exempt, dividends tax 20 %, s. 64E) (`incomes[]` kind
+  `employeeShareTrustDividend`).
+* **Employment Tax Incentive Act 26 of 2013, s. 7** (from 1 March 2022): per qualifying employee and month in the first
+  12 months: 75 % of remuneration under R2,000; R1,500 to R4,500; R1,500 less half the excess to R7,500; half in the
+  second 12 months (`etiEmployees`, `etiMonthlyRemuneration`, `etiSecondYear`); it reduces employees' tax.
+-/
+
+namespace ZaGlobal.Cover
+open TaxKernel TaxKernel.Global Lean
+
+def jArr (j : Json) (k : String) : List Json := (arrField j k).toList
+def has (j : Json) (k : String) : Bool := match j.getObjVal? k with | .ok _ => true | _ => false
+def coRaw (g : CanonGlobal) : Json := match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null
+def ci (g : CanonGlobal) (k : String) (d : Int := 0) : Int := intField (coRaw g) k d
+def cb (g : CanonGlobal) (k : String) : Bool := boolField (coRaw g) k
+def flag (g : CanonGlobal) (k : String) : Bool := g.company.flags.contains k
+def incomesOf (g : CanonGlobal) (k : String) : List Json := (jArr g.raw "incomes").filter (strField · "kind" == k)
+def sumI (l : List Json) (f : Json → Int) : Int := l.foldl (fun a x => a + f x) 0
+def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
+def setProfit (g : CanonGlobal) (p : Int) : CanonGlobal := { g with company := { g.company with profit := p } }
+def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+  { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
+           raw := let as := arrField c.raw "adults"
+                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+def wageCharge (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
+  if g.companyOnly || adds.all (·.2 == 0) then [] else
+  let c' := adds.foldl (fun c (i, d) => withWages c i d) g.household
+  [flatCharge .pit name (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args g.household)) (statute := statute)]
+def adultsJ (g : CanonGlobal) : List Json := (arrField g.household.raw "adults").toList
+def isCit (f : Family) : Bool := f.covers.any (· == .cit)
+
+/-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company; `lawDate` is its alias -/
+def lawDate (g : CanonGlobal) : String :=
+  strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" (strField g.raw "lawDate" "9999-12-31")))
+def keyed (g : CanonGlobal) : Bool := has (coRaw g) "preferenceDividends"
+def adjust (g : CanonGlobal) : CanonGlobal :=
+  if cb g "thirdPartyBacked" && !(cb g "qualifyingPurpose") then setProfit g (g.company.profit + pos (ci g "preferenceDividends")) else g
+def feiTaxable (g : CanonGlobal) (a : Json) : Int :=
+  let f := pos (intField a "wagesForWorkAbroad" (intField a "foreignEmploymentIncome"))
+  if intField a "daysOutsideCountry" (intField a "daysAbroad" 0) ≥ 183 then (if lawDate g < "2020-03-01" then 0 else pos (f - 1250000)) else f
+def wageAdds (g : CanonGlobal) : List (Nat × Int) :=
+  (adultsJ g).zipIdx.map (fun (a, i) => (i, feiTaxable g a))
+  ++ (incomesOf g "employeeShareTrustDividend").map (fun j => (natField j "person", if lawDate g < "2017-03-01" then 0 else pos (intField j "amount")))
+  ++ (incomesOf g "vccInvestment").map (fun j => (natField j "person", if lawDate g < "2021-07-01" then -(pos (intField j "amount")) else 0))
+def eti (g : CanonGlobal) : Int :=
+  let r := ci g "etiMonthlyRemuneration"
+  let m := if r < 2000 then r * 75 / 100 else if r < 4500 then 1500 else if r < 7500 then 1500 - (r - 4500) / 2 else 0
+  let m2 := if cb g "etiSecondYear" then m / 2 else m
+  -- qualifying employees are employees of the employer (s. 6): at most the line's `employees` when it gives them
+  let n := pos (ci g "etiEmployees")
+  let n := if ci g "employees" > 0 then min n (ci g "employees") else n
+  m2 * 12 * n
+def donTax (x : Int) : Int := let t := pos (x - 100000); if t ≤ 30000000 then t / 5 else 6000000 + (t - 30000000) / 4
+def extra (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+  wageCharge pit args g (wageAdds g) "Income tax: foreign employment income, share-trust dividends, s. 12J"
+    "Income Tax Act s. 10 (1) (o) (ii), s. 10 (1) (k) (i), s. 12J; rates: 1.x model"
+  ++ (let pre := sumI (incomesOf g "employeeShareTrustDividend") (fun j => pos (intField j "amount"))
+      if lawDate g < "2017-03-01" && pre > 0 then [flatCharge .pit "Dividends tax" (pre / 5) (bearer := .withheld) (statute := "Income Tax Act s. 64E (20 %)")] else [])
+  ++ (let don := if lawDate g < "2017-03-01" then 0 else sumI (incomesOf g "loanToTrust") (fun j => pos (mulBp (pos (intField j "amount")) (intField j "officialRateBp") - intField j "interestCharged"))
+      if (incomesOf g "loanToTrust").isEmpty then [] else [flatCharge .estate "Donations tax (s. 7C deemed donation)" (donTax don) (base := don) (statute := "Income Tax Act s. 7C, s. 54, s. 56 (2) (b) (R100,000), s. 64 (20 %; 25 % above R30 million)")])
+  ++ (if g.entity == .company && has (coRaw g) "etiEmployees" then [flatCharge .pit "Employment tax incentive (reduces employees' tax)" (-(eti g)) (bearer := .employer)
+        (statute := "Employment Tax Incentive Act 26 of 2013 s. 7 (from 1 March 2022)")] else [])
+
+def wrap (f : Family) : Family :=
+  if isCit f then { f with run := fun a g p => if g.entity == .company && keyed g then f.run a (adjust g) p else f.run a g p } else f
+
+def family (m : GlobalModel) : Family :=
+  { name := "optional statutory inputs (ZA)", covers := [], run := fun args g _ => extra m.pit args g }
+
+def withCover (m : GlobalModel) : GlobalModel := { m with families := m.families.map wrap ++ [family m] }
+
+def dated : DatedModel := { ZaGlobal.dated with base := withCover ZaGlobal.dated.base, years := ZaGlobal.dated.years.map withCover }
+
+#guard donTax 1100000 == 200000
+
+end ZaGlobal.Cover

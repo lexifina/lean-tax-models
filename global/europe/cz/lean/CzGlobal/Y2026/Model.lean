@@ -1,0 +1,74 @@
+import CzGlobal.Model
+import CzGlobal.Y2026.Social
+import CzGlobal.Y2026.PitLine
+import CzGlobal.Y2026.Consumption
+import CzGlobal.Y2026.Capital
+import CzGlobal.Y2026.Monitor
+
+/-!
+# Czechia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT | unknown: 23 % threshold 1 762 812 (TEDB, B) and the securities cap change researched; other 2026 amounts (slevy, employee max base) not| |
+| DPH + excises | replaced: cigarettes § 104 (1) 2026 (2,39 Kč/kus, min 4,66), the rest kept (QA fix) | czechia-law, e-Sbírka |
+| CIT, daň ze staveb, daň silniční | unchanged | |
+| srážková daň (služby) | unknown: ZDP § 36 odst. 1 not read for 2026 (QA fix) | |
+| employer | changed (Y2026/Social.lean): max base 2 350 416 | § 21g |
+| gains (stacked on PIT) | unknown | |
+-/
+
+namespace CzGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1200 Daň z příjmů právnických osob" =>
+    .same "ZDP § 21 odst. 1 (21 %) untouched by 360/2025 and 176/2025 (czechia-law diff read)"
+  | "4100 Daň ze staveb (obytná budova, Praha 1) (local rate)" =>
+    .same "zákon 338/1992: last amendment 152/2025 (2025-10-01, czechia-law); Prague coefficients not re-read"
+  | "5200 Daň silniční (10)" =>
+    .same "zákon 16/1993: last amendment 218/2025 (2025-07-01, czechia-law); TEDB 2026"
+  | "2200/3000 employer contributions" => .replace CzGlobal.Y2026.Social.families
+  | "5111 DPH, 5121 spotřební daně" => .replace CzGlobal.Y2026.Consumption.families
+  | "1200 Srážková daň (služby) (8)" => .same "ZDP § 36 odst. 1 písm. a) bod 1 (15 % on § 22 odst. 1 písm. c) services) in the czechia-law HEAD consolidated text of 2026-11-21"
+  | "1100 gains stacked on the 1.x income tax (10)" => .replace CzGlobal.Y2026.Capital.families
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) "ZDP 586/1992 § 16 / ZPSZ § 15a with průměrná mzda 2026 48 967 (NV 365/2025, ČSSZ, A): 23 % threshold 1 762 812, social ceiling 2 350 416; slevy 30 840 / 24 840, § 35c 15 204 / 22 320 / 27 840 unchanged (czechia-law HEAD, A); 1.x copy CzGlobal/Y2026/Pit (6 guards); minimum wage, employee rates, přídavek, OSVČ minimum bases kept at 2025 (builder_query); monitor M1 (2026-11-23): DPP participation limit (částka rozhodná, dohoda o provedení práce) 12000 (zákon 187/2006 § 7a odst. 1 (396/2025 Sb.)); minimální mzda (monthly) 22400 (ZDP § 21g odst. 1; zákoník práce § 111; ZPVZP § 3 (356/2025 Sb.)); OSVČ minimum monthly health base (50 % of průměrná mzda) 24484 (ZPVZP § 3a odst. 2, průměrná mzda 48967 (NV 365/2025 Sb.)); OSVČ minimum monthly assessment base, hlavní činnost 17139 (589/1992 Sb. § 14 (90/2026 Sb.)); OSVČ minimum monthly assessment base, vedlejší činnost 5387 (ZPSZ § 14 odst. 5 věta poslední, průměrná mzda 48967 (NV 365/2025 Sb.)); rozhodná částka for a vedlejší OSVČ (2,4 × VVZ × koeficient) 117521 (zákon 155/1995 § 10 odst. 2, průměrná mzda 48967 (NV 365/2025 Sb.)); maximální vyměřovací základ on the OSVČ path (48 × průměrná mzda) 2350416 (ZPSZ § 15a odst. 1, 6, průměrná mzda 48967 (NV 365/2025 Sb.))",
+    families := familyYear,
+    absent := [{ oecd := .transactions, why := "\"The real estate transfer tax was abolished in 2020\" (PwC corporate other taxes 27.7.2026)." }, { oecd := .estate, why := "\"There is no inheritance tax\"; gifts fall under PIT (PwC individual other taxes 27.7.2026)." }, { oecd := .wealth, why := "\"There are no net wealth/worth taxes in the Czech Republic\" (PwC 27.7.2026)." }],
+    notes := ["Czechia 2026: kernel 2.10.0 dated model; family statuses in CzGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => CzGlobal.Consumption.unsupported args g ++ CzGlobal.Corporate.unsupported args g ++ CzGlobal.Capital.unsupported args g ++ CzGlobal.Y2026.Social.unsupported args g ++ CzGlobal.Property.unsupported args g ++ CzGlobal.Wealth.unsupported args g ++ CzGlobal.Other.unsupported args g ++ ["1100 PIT 2026: employee social and health rates and přídavek na dítě at 2025 values (not read for 2026: incomplete, builder_query); the paušální režim and the životní minimum amounts at 2025 values; minimum wage, DPP limit and OSVČ minimum bases, rozhodná částka and maximum base are 2026 law (monitor M1, global/monitor)"] }
+
+def model : GlobalModel := CzGlobal.Cover.wrapModel 2026 (CzGlobal.model0.forYear plan)
+
+#guard (CzGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end CzGlobal.Y2026
+
+namespace CzGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Czechia with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end CzGlobal

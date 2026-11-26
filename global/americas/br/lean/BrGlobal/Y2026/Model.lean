@@ -1,0 +1,118 @@
+import BrGlobal.Y2026.Transfers
+import BrGlobal.Model
+import BrGlobal.Y2026.Property
+import BrGlobal.Y2026.Corporate
+import BrGlobal.Y2026.PitLine
+import BrGlobal.Y2026.Excise
+import BrGlobal.Y2026.Social
+
+/-!
+# Brazil: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT | changed (Y2026/PitLine.lean): annual table 2026, art. 11-A reduction, simplified cap 17 640 | Lei 15.270/2025 |
+| every other family | unknown (br.json: not researched) | |
+-/
+
+namespace BrGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+/-- 2026 citation of the IRPJ and CSLL charges the split `1200 IRPJ` family keeps. -/
+def irpjEv : String :=
+  "; 2026: Lei 9.249/1995 art. 3 (15 % + 10 % adicional) and Lei 7.689/1988 art. 3 III (9 %) unchanged in the Planalto compiled texts (copy of 20.10.2026 and 3.10.2026); Lei 15.525/2026 and LC 224/2025 change only reinsurer and financial-sector rules (not modelled)"
+
+/-- `1200 IRPJ` split: IRPJ and CSLL kept; the withholding on payments abroad (entry 10: dividends 10 % from 1.1.2026 by Lei 15.270/2025, other rates not re-read) is dropped and listed incomplete. -/
+def irpjKeep (t : String) : Bool := t == "IRPJ" || t == "CSLL"
+
+open AmerCommon in
+/-- The 1.x income tax on the 2026 table (`k26`): the base the 2026 stacked family stacks on. -/
+def pitOf26 (args : List String) (c : Canon) : Int := jsonIncomeTax ((k26.computeWith args c).toJson)
+
+open AmerCommon in
+/-- BR 0: the 2025 withStack family rebuilt on the 2026 PIT (PATTERN 2): charge = the 2026-table income tax with the stacked income less without it.
+Dividends over R$ 50,000 a month from one payer (10 % IRRF, Lei 9.250 art. 6-A by Lei 15.270/2025) and the IRPFM (art. 16-A) are not modelled: no per-payer monthly input, listed. -/
+def capF26 : Family := stackFamily pitOf26 "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax) on the 2026 table (Lei 15.270/2025: annual table ano-calendario 2026, art. 11-A reduction); dividend IRRF over R$ 50,000 a month and IRPFM not modelled"
+
+set_option linter.unusedVariables false in
+def irpjDropped (args : List String) (g : CanonGlobal) : List String :=
+  ((((BrGlobal.model0.families.filter (·.name == "1200 IRPJ")).flatMap fun f => f.run args g []).filter fun ch => !irpjKeep ch.tax).map (fun ch => s!"{ch.oecd.code} {ch.tax}")).eraseDups.map
+    fun t => s!"{t}: 2026 not modelled (incomplete: Lei 9.249/1995 art. 10 § 4, 10 % on dividends paid abroad from 1.1.2026 by Lei 15.270/2025, and the other rates not built)"
+
+set_option linter.unusedVariables false in
+def repeatRaw (j : Lean.Json) : Lean.Json :=
+  match Lean.Json.parse ((j.compress.replace "\"year\":2026" "\"year\":2025").replace "\"date\":\"2026-" "\"date\":\"2025-") with
+  | .ok r => r
+  | .error _ => j
+def repeatInput (g : CanonGlobal) : CanonGlobal :=
+  { g with year := 2025, raw := repeatRaw g.raw, household := { g.household with year := 2025, raw := repeatRaw g.household.raw } }
+
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1100 capital income and gains stacked on the 1.x model" => .replace [capF26]
+  | "5120 IOF-Seguros" =>
+    .same "RIOF art. 22 § 1º II-IV: 0,38 / 2,38 / 7,38 % unchanged in 2026 (entry 12); the VGBL threshold (R$600 000 a year across insurers from 1.1.2026, Decreto 12.466/2025) is not modelled"
+  | "5111/5112 ICMS, PIS/COFINS, ISS" => .replace ((BrGlobal.model0.families.filter (·.name == "5111/5112 ICMS, PIS/COFINS, ISS")).map fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "PIS/COFINS" then "; 2026: Planalto compiled text, archived copy of 20 and 24.10.2026: Lei 10.637/2002 art. 2 caput 1,65 % and Lei 10.833/2003 art. 2 caput 7,6 % unchanged; LC 214/2025 notes concern § 1º-A (etanol) and the 2027 extinction (\"Vide\"). (charges no longer dropped)" else "; 2026: ICMS (Lei SP 6.374/1989) art. 34 and ISS (São Paulo) art. 16 unchanged in the compiled texts read 22.11.2026 (ALESP; Prefeitura de São Paulo; errata H3 br 2, 4, 21, 22)") } })
+  | "4100 IPTU São Paulo" => .same "IPTU (Lei SP 6.989/1966) arts. 7, 7-A, 8, 8-A unchanged in the compiled texts read 22.11.2026 (ALESP; Prefeitura de São Paulo; errata H3 br 2, 4, 21, 22)"
+  | "4400 ITBI São Paulo" => .same "ITBI (Lei SP 11.154/1991) art. 10 unchanged in the compiled texts read 22.11.2026 (ALESP; Prefeitura de São Paulo; errata H3 br 2, 4, 21, 22)"
+  | "5200 IPVA (São Paulo)" => .replace [BrGlobal.Y2026.Transfers.ipvaF26]
+  | "5121 IPI (cigarros, bebidas, demais tabacos), CIDE-combustíveis" => .replace BrGlobal.Y2026.Excise.families
+  | "2300 contribuinte individual (Lei 8.212 art. 21)" => .replace [BrGlobal.Y2026.Social.ciF26]
+  | "1100 ganho de capital de pessoa física (Lei 8.981 art. 21)" =>
+    .same "Planalto compiled text, copy of 26.10.2026: Lei 8.981/1995 art. 21 I-IV (15 / 17,5 / 20 / 22,5 %, wording of Lei 13.259/2016); no 2024-2026 amendment note in the article."
+  | "2200 contribuição patronal (Lei 8.212 art. 22 I)" =>
+    .same "Planalto compiled text, copy of 18.10.2026: Lei 8.212/1991 art. 22 I 20 % unchanged; the only 2024-26 notes in art. 22 are Lei 14.973/2024 (already in force in 2025)."
+  | "2200 RAT/GILRAT (Lei 8.212 art. 22 II a))" =>
+    .same "Planalto compiled text, copy of 18.10.2026: Lei 8.212/1991 art. 22 II a)-c) 1 / 2 / 3 % unchanged (no 2025-26 note)."
+  | "3000 salário-educação (Lei 9.424 art. 15)" =>
+    .same "Planalto compiled text, copy of 15.10.2026: Lei 9.424/1996 art. 15 2,5 % (wording of Lei 10.832/2003); no later note."
+  | "1100 ganho líquido em ações e ganho de capital agregado (Lei 11.033 art. 2; Lei 14.754 art. 2; Lei 8.981 art. 21)" =>
+    .same "F3 (2026-11-25): Lei 11.033/2004 art. 2 II and Lei 14.754/2023 arts. 2, 3 (15 %) and Lei 8.981/1995 art. 21 as in 2025: the Medida Provisória 1.303/2025 (a single 17,5 % rate from 2026) lost its effect on 8.10.2025 without conversion"
+  | "1200 IRPJ" =>
+    .replace BrGlobal.Y2026.Corporate.families
+  | "5120 IOF-Seguros (K3)" => .same "RIOF art. 22 with its amendment notes (Câmara norma atualizada, 22.11.2026): no 2026 decree touches the 7,38 / 2,38 / 0,38 % rates; VGBL: 5 % above R$ 600 000 a year from 1.1.2026 (Decreto 12.499/2025), listed"
+  | "4300 ITCMD (São Paulo2025)" => .replace [BrGlobal.Y2026.Property.itcmdF]
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) "Receita Federal Tabelas 2026 (annual table ano-calendario 2026); Lei 9.250 art. 11-A reducao anual and art. 10 X desconto simplificado 17.640,00 (Lei 15.270/2025); Y2026/PitLine.lean; INSS employee bands 2026 not read (2025 bands), dividend retention and IRPFM not modelled: B",
+    families := familyYear,
+    absent := [{ oecd := .wealth, why := "PwC WWTS Brazil (pages last reviewed 23.9.2026): there are no net wealth/worth taxes in Brazil (the federal large-fortunes tax of Constituicao art. 153 VII has never been instituted), as in the 20 ..." }] ++ [{ oecd := .propertyOther, why := "4500: not levied in 2025 and 2026: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, BRA, general government S13, heading 4500, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years. The contribuicao de melhoria yields no recorded revenue. (dataset, no tax guide reviewed in 2026 contradicts)." }],
+    notes := ["Brazil 2026: kernel 2.10.0 dated model; family statuses in BrGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => BrGlobal.K3Records12.notes26 g ++ BrGlobal.Y2026.Transfers.unsupported26 g ++ BrGlobal.Consumption.unsupported args g ++ BrGlobal.Corporate.unsupported args g ++ BrGlobal.Capital.unsupported args g ++ BrGlobal.Social.unsupported args g ++ BrGlobal.Y2026.Property.unsupported args g ++ BrGlobal.Transfers.unsupported args g ++ BrGlobal.Y2026.Excise.unsupported args g ++ (BrGlobal.Y2026.Corporate.unsupported26 g) }
+
+def model : GlobalModel :=
+  let m := BrGlobal.Cover.wrapModel pitOf26 2026 (BrGlobal.model0.forYear plan)
+  { m with families := m.families.filter (fun f => f.name != "4300 ITCMD (São Paulo, optional input)") }
+
+#guard (BrGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
+#guard ((BrGlobal.model0.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [capF26.name]
+#guard irpjKeep "IRPJ" && irpjKeep "CSLL" && !irpjKeep "Withholding tax (non-residents)"
+#guard BrGlobal.Corporate.regime.citTax { profit := 1000000 } == 36000 + 190000
+#guard model.year == "2026"
+
+end BrGlobal.Y2026
+
+namespace BrGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Brazil with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end BrGlobal

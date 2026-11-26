@@ -1,0 +1,104 @@
+import PaGlobal.Model
+import TaxKernel.Global2
+import PaGlobal.Y2026.Capital
+
+/-!
+# PA: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| ITBMS, ISR PJ, CSS employer | unchanged | same |
+| PIT | unchanged (CIAT) | |
+| others | unknown | |
+-/
+
+namespace PaGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+-- monitor:begin (MB6 pa.real_estate_transfer_tax)
+/-- Monitor MB6 (2026-11-24): Ley 546 de 31 de agosto de 2026 (Gaceta Oficial 30601-B; art. 4: in force the day after its
+promulgation, 1.9.2026), art. 1 (Ley 106 de 1974 art. 4): the first sale of new housing within two years of its occupancy
+permit is exempt on the first B/.120,000 of the base (art. 1: the price or the cadastral value, the higher); the excess is
+taxed at 0.50 / 1.00 / 1.40 / 1.60 / 1.80 % when the base is above 120,000 and at most 130,000 / 150,000 / 170,000 /
+190,000 / 200,000, and at the general 2 % above 200,000; sales formalised before 1.9.2026 keep the full exemption (art. 2).
+Not modelled: art. 2's 30-month window for permits issued before 1.9.2026 (the line's newBuild flag is the 2-year test). -/
+def newHousing26 : TransferLevy :=
+  { tax := PaGlobal.RealProperty.trTax, side := .seller, base := .priceOr [.cadastralValue], exempt := 120000,
+    conds := [.newBuild true, .prop (.use [.residential])], validFrom := "2026-09-01",
+    rate := { bands := [{ upTo := 10000, rateNum := 5 }, { upTo := 30000, rateNum := 10 }, { upTo := 50000, rateNum := 14 },
+                        { upTo := 70000, rateNum := 16 }, { upTo := 80000, rateNum := 18 }, { rateNum := 20 }],
+              rateDen := 1000, whole := true },
+    statute := "Ley 106 de 1974 art. 4 as amended by Ley 546 de 31.8.2026 (Gaceta Oficial 30601-B, in force 1.9.2026): first sale of new housing within two years of the occupancy permit: the first B/.120,000 of the base exempt, the excess at 0.5 / 1.0 / 1.4 / 1.6 / 1.8 % for a base to 130,000 / 150,000 / 170,000 / 190,000 / 200,000 and at 2 % above 200,000 (monitor MB6)" }
+def transfers26 : List TransferLevy := PaGlobal.RealProperty.transfers ++ [newHousing26]
+def realProperty26 : Family := propertyLevyFamily PaGlobal.RealProperty.name PaGlobal.RealProperty.levies transfers26
+def realPropertyNotes26 (g : CanonGlobal) : List String := propertyLevyNotes PaGlobal.RealProperty.levies transfers26 g
+def rpDues26 (g : CanonGlobal) : List Int := (realProperty26.run [] g []).map (·.due)
+-- by hand (Ley 546 art. 1): new housing sold 1.10.2026 at 140 000: (140 000 - 120 000) x 1.0 % = 200; 125 000: 5 000 x 0.5 % = 25;
+-- 195 000: 75 000 x 1.8 % = 1 350; 250 000 (15.12.2026): 130 000 x 2 % = 2 600; sold 31.8.2026: exempt (art. 2);
+-- a resale (not new) of 200 000: 2 % = 4 000 (the 2025 levy, unchanged)
+#guard rpDues26 (PaGlobal.RealProperty.hh 2026 "{\"cadastralValue\":100000,\"use\":\"residential\",\"transfers\":[{\"price\":140000,\"newBuild\":true,\"role\":\"seller\",\"date\":\"2026-10-01\"}]}") == [200]
+#guard rpDues26 (PaGlobal.RealProperty.hh 2026 "{\"cadastralValue\":100000,\"use\":\"residential\",\"transfers\":[{\"price\":125000,\"newBuild\":true,\"role\":\"seller\",\"date\":\"2026-10-01\"}]}") == [25]
+#guard rpDues26 (PaGlobal.RealProperty.hh 2026 "{\"cadastralValue\":100000,\"use\":\"residential\",\"transfers\":[{\"price\":195000,\"newBuild\":true,\"role\":\"seller\",\"date\":\"2026-10-01\"}]}") == [1350]
+#guard rpDues26 (PaGlobal.RealProperty.hh 2026 "{\"cadastralValue\":100000,\"use\":\"residential\",\"transfers\":[{\"price\":250000,\"newBuild\":true,\"role\":\"seller\",\"date\":\"2026-12-15\"}]}") == [2600]
+#guard rpDues26 (PaGlobal.RealProperty.hh 2026 "{\"cadastralValue\":100000,\"use\":\"residential\",\"transfers\":[{\"price\":140000,\"newBuild\":true,\"role\":\"seller\",\"date\":\"2026-08-31\"}]}") == []
+#guard rpDues26 (PaGlobal.RealProperty.hh 2026 "{\"cadastralValue\":100000,\"use\":\"residential\",\"transfers\":[{\"price\":200000,\"newBuild\":false,\"role\":\"seller\",\"date\":\"2026-10-01\"}]}") == [4000]
+-- monitor:end (MB6 pa.real_estate_transfer_tax)
+
+set_option linter.unusedVariables false in
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
+  (((PaGlobal.model.families.filter fun f => ["Impuesto de Transferencia de Bienes Corporales Muebles y la Prestación de Servicios (ITBMS)", "1200 Impuesto sobre la renta (personas jurídicas)", "2200 CSS employer quota"].contains f.name).flatMap fun f => f.run args g []).filter
+    fun ch => ([] : List String).any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
+    fun t => s!"{t}: 2026 not modelled (incomplete)"
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "Impuesto de Transferencia de Bienes Corporales Muebles y la Prestación de Servicios (ITBMS)" => .replace ((PaGlobal.model.families.filter (·.name == "Impuesto de Transferencia de Bienes Corporales Muebles y la Prestación de Servicios (ITBMS)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(([] : List String).any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: ITBMS 7 % unchanged for 2026: no 2025-26 measure on the rate (CIAT tax-rate database: secondary)" } })
+  | "1200 Impuesto sobre la renta (personas jurídicas)" => .replace ((PaGlobal.model.families.filter (·.name == "1200 Impuesto sobre la renta (personas jurídicas)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(([] : List String).any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: Código Fiscal (withholding on payments to non-residents) untouched by the 2025-26 laws indexed in Legispan (Legispan (api/search/norm, Gaceta text per law): Leyes 461-564 of 2025-26 indexed except 501, 529, 530, 540; only Ley 526 de 2026 amends the Código Fiscal income tax (art. 707-F chapter, art. 710 par. 7, art. 762-M))" else "; 2026: ISR personas juridicas 25 % unchanged for 2026: no 2025-26 measure on the rate (CIAT-led: secondary)" } })
+  | "2200 CSS employer quota" => .replace ((PaGlobal.model.families.filter (·.name == "2200 CSS employer quota")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(([] : List String).any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: CSS cuota patronal 13,25 % unchanged in 2026: Ley 462 de 2025 steps the employer rate only on 1.3.2027 (14,25 %) and 1.3.2029" } })
+  | "5121 Impuesto Selectivo al Consumo (bebidas alcohólicas)" =>
+    .same "Ley 45 de 1995 untouched by the 2025-26 laws indexed in Legispan (Legispan (api/search/norm, Gaceta text per law): Leyes 461-564 of 2025-26 indexed except 501, 529, 530, 540; only Ley 526 de 2026 amends the Código Fiscal income tax (art. 707-F chapter, art. 710 par. 7, art. 762-M)) (B; A in 2025)"
+  | "1100 capital income and gains stacked on the 1.x model" => .replace [PaGlobal.Y2026.Capital.capF26]
+  | "4400 impuesto de transferencia de bienes inmuebles (2 %)" => .replace [realProperty26]  -- monitor MB6: Ley 546 de 2026 from 1.9.2026
+  | "3000 Seguro Educativo (employer) (Y2)" => .replace [PaGlobal.Y2Wages8.family26]
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .same "ISR personas naturales (exempt to 11 000; 15 % to 50 000; 25 % above) unchanged for 2026 (CIAT-led: secondary); CSS employee quota not re-read",
+    families := familyYear,
+    absent := [{ oecd := .salesTax, why := "PwC WWTS Panama (all pages last reviewed 4.8.2026; significant developments: Law 526/2026 from FY 2027 only; individuals none)." }, { oecd := .estate, why := "PwC WWTS Panama (all pages last reviewed 4.8.2026; significant developments: Law 526/2026 from FY 2027 only; individuals none)." }] ++ [{ oecd := .propertyOther, why := "4500: not levied in 2025 and 2026: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, PAN, general government S13, heading 4500, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % of GDP) in every year published, so no tax is booked under this heading around the 2025-26 model years. The contribucion de valorizacion yields no recorded revenue. (dataset, no tax guide reviewed in 2026 contradicts)." }],
+    notes := ["PA 2026: kernel 2.10.0 dated model; family statuses in PaGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => PaGlobal.Y2Wages8.notes26 g ++ realPropertyNotes26 g ++ [] ++ droppedNotes args g }
+
+def model : GlobalModel := PaGlobal.model.forYear plan
+
+#guard PaGlobal.model.families.all (fun f => !plan.isUnknown f)
+#guard model.year == "2026"
+
+end PaGlobal.Y2026
+
+namespace PaGlobal
+open TaxKernel TaxKernel.Global
+
+/-- PA with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end PaGlobal

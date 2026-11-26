@@ -1,0 +1,143 @@
+import MyGlobal.Model
+import MyGlobal.Y2026.Nis
+import MyGlobal.Y2026.Vehicle
+import MyGlobal.Y2026.Property
+
+/-!
+# Malaysia: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | unchanged (Act 874 leaves the rates and modelled reliefs) |
+| 1200 corporate + withholding, 1100 dividend tax and RPGT | unchanged (Act 874 read) |
+| 4400 property transfers | changed: item 32 (ab) foreign buyers 8 % | `Y2026.Property` |
+| other families | unknown |
+-/
+
+namespace MyGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+open MyGlobal.Consumption
+
+/-- Qualified manufacturer/import sales retain the represented2025 HS/rate,
+status and value rules throughout2026: carried forward,2026unverified.
+Both event/invoice dates must be valid2026 dates; prior-year invoices,
+registration transitions, special areas and other HS lines remain unpriced. -/
+
+def salesTaxDate26 (s : String) : Bool :=
+  dateYear? s == some 2026 && (dayOfYear? 2026 s).isSome
+
+def salesTaxBusinessReady26 (g : CanonGlobal) : Bool :=
+  let co := salesTaxCompany g
+  let dt := (g.str? "date").getD ""
+  let inv := strField co "salesTaxInvoiceDate"
+  g.year == 2026 && strField co "salesTaxArea" == "principal"
+  && salesTaxDate26 dt && salesTaxDate26 inv && dateKey inv <= dateKey dt
+  && (salesTaxSupplies g).all (fun j => (salesTaxRate j).isSome && nonnegField j "net" >= 0 && !boolField j "export")
+  && (salesTaxStatus g == "registeredManufacturer" ||
+      (salesTaxStatus g == "unregisteredBelowThreshold"
+       && nonnegField co "salesTaxPrevious12MonthsValue" >= 0
+       && nonnegField co "salesTaxPrevious12MonthsValue" <= 500000
+       && nonnegField co "salesTaxNext12MonthsValue" >= 0
+       && nonnegField co "salesTaxNext12MonthsValue" <= 500000
+       && isum ((salesTaxSupplies g).map (fun j => nonnegField j "net")) <= nonnegField co "salesTaxPrevious12MonthsValue"
+       && isum ((salesTaxSupplies g).map (fun j => nonnegField j "net")) <= nonnegField co "salesTaxNext12MonthsValue"))
+
+def salesTaxBusinessCharges26 (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.company.sales.isEmpty || !salesTaxBusinessReady26 g then [] else
+  let net := isum ((salesTaxSupplies g).map (fun j => nonnegField j "net"))
+  let due := if salesTaxStatus g == "unregisteredBelowThreshold" then 0 else
+    isum ((salesTaxSupplies g).map fun j => divR .down (nonnegField j "net" * (salesTaxRate j).getD 0) BP)
+  [charge .salesTax "Sales tax (Act 806)" net id (fun _ => due)
+    (event := "supplies") (bearer := .consumer) (statute := salesTaxSource ++ "; carried forward, 2026 unverified")]
+
+def salesTaxImportReady26 (g : CanonGlobal) (j : Lean.Json) : Bool :=
+  let dt := strField j "date"
+  let inv := strField j "salesTaxInvoiceDate"
+  g.year == 2026 && strField j "salesTaxEvent" == "commercialImport"
+  && strField j "salesTaxArea" == "principal" && boolField j "imported"
+  && salesTaxDate26 dt && salesTaxDate26 inv && dateKey inv <= dateKey dt
+  && (salesTaxRate j).isSome && nonnegField j "amount" >= 0
+  && nonnegField j "customsValue" >= 0 && nonnegField j "customsDutyPaid" >= 0
+  && nonnegField j "exciseDutyPaid" >= 0
+
+def salesTaxImportCharges26 (g : CanonGlobal) : List Charge :=
+  (salesTaxImports g).filterMap fun j =>
+    if !salesTaxImportReady26 g j then none else
+    let base := nonnegField j "customsValue" + nonnegField j "customsDutyPaid" + nonnegField j "exciseDutyPaid"
+    some (charge .salesTax "Sales tax (Act 806)" base id
+      (fun b => divR .down (b * (salesTaxRate j).getD 0) BP)
+      (event := "basket commercial import") (bearer := .consumer) (statute := salesTaxSource ++ "; carried forward, 2026 unverified"))
+
+def salesTaxFamily26 : Family :=
+  { name := "5112 Sales tax (Act 806)", covers := [.salesTax],
+    run := fun _ g _ => salesTaxBusinessCharges26 g ++ salesTaxImportCharges26 g }
+
+def salesTaxUnsupported26 (g : CanonGlobal) : List String :=
+  (if g.entity == .company && !g.company.sales.isEmpty && !salesTaxBusinessReady26 g then
+    ["5112 incomplete: Act806 manufacturer sales need valid status, selected ten-digit HS classification, ordinary territory, s9value and 2026 event/invoice dates; unregistered status also needs both rolling12month values<=RM500000; registration transitions and person exemptions unpriced"] else []) ++
+  (if (salesTaxImports g).any (fun j => !salesTaxImportReady26 g j) then
+    ["5112 incomplete: commercial import needs selected HS, ordinary territory, valid2026 event/invoice dates and s9(2)customs value plus actual customs/excise duties payable; special/low-value/traveller regimes unpriced"] else [])
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1200 corporate income tax and withholding" =>
+    .same "Income Tax Act 1967 Sch. 1 Part I paras 2, 2A (24 %, SME bands) and ss. 109, 109B, Sch. 6 para 12B not amended by Finance Act 2025 (Act 874) for YA 2026 (withholding: other 2026 instruments not checked)"
+  | "1100 dividend tax and RPGT" =>
+    .same "Act 874 does not amend the dividend charge; RPGT Act 1976 Sch. 5 rates untouched (Act 874 ss. 20-24 amend ss. 7, 21, 21B, 24 only)"
+  | "4400 transfer duties on property" => .replace MyGlobal.Y2026.Property.families26
+  | "5123 customs import duty (WTO IDB 2025)" =>
+    .same "WTO IDB 2026 MFN applied rates equal to IDB 2025 on all 155 pack lines (research errata 2026-11-22, B; the 2025 tariff rules reused for 2026 events)"
+  | "3000 HRD levy" =>
+    .same "PwC WTS Malaysia, last reviewed 16 June 2026. Corporate other taxes: HRD levy 1 % of monthly wages for employers with ten or more employees (the 2025 model rate; the 0.5 % rate for small employers stays unmodelled)."
+  | "5112 Sales tax (Act 806)" => .replace [salesTaxFamily26]
+  | "5126 Service tax (Act 807)" =>
+    .replace ((MyGlobal.model.families.filter (·.name == "5126 Service tax (Act 807)")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Lesen kenderaan motor" then MyGlobal.Y2026.Vehicle.lkm26 else "; 2026: PwC WTS Malaysia, last reviewed 16 June 2026. Corporate other taxes: service tax generally 8 %, 6 % for food and beverage, construction, telecommunication, private healthcare and education services; the same 8 % / 6 % split as the 2025 model (P.U. (A) 64/2024, P.U. (A) 173/2025). The First Schedule scope and thresholds remain unread (as in 2025). (kept; the entry 6 charges of this family: MyGlobal.Y2026.Vehicle)") }) ++ MyGlobal.Y2026.Vehicle.evCharges g })
+  | "5121 Excise duty (Excise Act 1976) (X2)" => .replace [MyGlobal.X2Excise5.family26]
+  | "4400 stamp duty on share contract notes" =>
+    .same "Stamp Duty (Remission) (No. 3) Order 2023, P.U.(A) 208/2023 (Skrine 7.2023; RW2): the contract-note duty on listed shares is 0.10 % (statutory 0.15 %) with the RM 1,000 cap per note for notes executed 13.7.2023 to 12.7.2028, which holds all of 2025 and 2026; the 2026 Budget 0.1 % / RM 200 cap is for structured warrants only"
+  | "2200 employer social contributions" =>
+    .same "PwC Malaysia individual other taxes (16.6.2026) and RW2: SOCSO employer maximum RM 104.15 a month and EIS 0.2 % to RM 11.90, unchanged in 2026; the Non-Employment Injury Scheme (Lindung 24 Jam) of 1.6.2026 (0.75 % of salary, wage ceiling RM 6,000) is borne by the employee, so it is not an employer charge here"
+  | "2100 SOCSO Non-Employment Injury Scheme (employee) (K4)" => .replace [MyGlobal.K4Attr13.family26]
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .same "Income Tax Act 1967 Sch. 1 Part I, s. 46 (1) (a)-(c), s. 48 and s. 6A untouched by Finance Act 2025 (Act 874); the s. 46 reliefs it changes are not in the 1.x model; EPF/SOCSO/EIS tables (w5Contrib) not re-read",
+    families := familyYear,
+    extra := [],
+    absent := [{ oecd := .estate, why := "PwC WTS Malaysia, last reviewed 16 June 2026. Individual other taxes: \"There are no inheritance, estate, or gift taxes in Malaysia.\"" }, { oecd := .wealth, why := "PwC WTS Malaysia, last reviewed 16 June 2026. Individual other taxes: \"There are no net wealth/worth taxes in Malaysia.\"" }],
+    notes := ["Malaysia 2026: kernel 2.10.0 dated model; family statuses in MyGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => salesTaxUnsupported26 g ++ (if (g.entity == .company && !g.company.sales.isEmpty) || !(salesTaxImports g).isEmpty then ["MY5112: represented2025 qualified sales-tax subset carried forward, 2026 unverified; other HS classifications and prior-year invoices unpriced"] else []) ++ MyGlobal.K4Attr13.notes26 g ++ MyGlobal.X2Excise5.notes26 g ++ [] ++ [] ++ (MyGlobal.Y2026.Vehicle.notes26 g) }
+
+def model : GlobalModel := MyGlobal.model.forYear plan
+
+-- Qualified Act806 subset retained with explicit2026unverified provenance.
+#guard (MyGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end MyGlobal.Y2026
+
+namespace MyGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Malaysia with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end MyGlobal

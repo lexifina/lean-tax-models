@@ -1,0 +1,41 @@
+import NlGlobal.Pit
+import NlGlobal.Y2026.PitLine
+
+/-! # Netherlands 2026 PIT: households through the 2026 line (`pitLine26`) and the 2025 line (`NlGlobal.pitLine`)
+(y2026/PATTERN.md section 7). Income tax in euros (`jsonIncomeTax`). -/
+
+namespace NlGlobal.Y2026.PitGuards
+open Lean TaxKernel TaxKernel.Global
+
+def J (s : String) : Json := match Json.parse s with | .ok j => j | .error _ => Json.null
+def it25 (s : String) : Int := jsonIncomeTax (NlGlobal.pitLine [] (J s))
+def it26 (s : String) : Int := jsonIncomeTax (pitLine26 [] (J s))
+def has26 (s k : String) : Bool := ((pitLine26 [] (J s)).compress.splitOn k).length > 1
+def has25 (s k : String) : Bool := ((NlGlobal.pitLine [] (J s)).compress.splitOn k).length > 1
+
+/-- employee 50 000: art. 2.10 (38 883 / 8,10 % / 37,56 %), AHK, arbeidskorting band d (45 592), premies 27,65 % to 38 883 -/
+def a := "{\"id\":\"a\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":50000}],\"children\":[]}"
+/-- employee 90 000: third band (78 426, 49,50 %) -/
+def b := "{\"id\":\"b\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":90000}],\"children\":[]}"
+/-- parent, two children aged 4 and 13: AKW art. 12 lid 3 both halves, Wkb art. 2 -/
+def c := "{\"id\":\"c\",\"year\":2025,\"adults\":[{\"age\":35,\"wages\":30000}],\"children\":[{\"age\":4},{\"age\":13}]}"
+/-- pensioner 70, pension 30 000: ouderenkorting (2 067 / 46 002), alleenstaande ouderenkorting 540 -/
+def d := "{\"id\":\"d\",\"year\":2025,\"adults\":[{\"age\":70,\"pension\":30000}],\"children\":[]}"
+/-- no income: nothing to pay in either year -/
+def e := "{\"id\":\"e\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":0}],\"children\":[]}"
+/-- box 3: bank 200 000 (hvv 59 357, 1,37 % as the 2026 text reads) -/
+def f := "{\"id\":\"f\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":40000}],\"children\":[],\"nlBank\":200000}"
+/-- self-employed, winst 60 000: zelfstandigenaftrek 1 200 (2025: 2 470) -/
+def g := "{\"id\":\"g\",\"year\":2025,\"adults\":[{\"age\":40,\"selfEmployment\":60000}],\"children\":[]}"
+
+#guard (it25 a, it26 a) == (5911, 5689)
+#guard (it25 b, it26 b) == (23468, 23097)
+#guard (it25 d, it26 d) == (604, 545)
+#guard (it25 e, it26 e) == (0, 0)
+#guard (it25 f, it26 f) == (2661, 2470)
+#guard (it25 g, it26 g) == (6001, 6229)
+#guard has26 c "\"kinderbijslag\":2882.58" && has25 c "\"kinderbijslag\":2807.12"
+#guard has26 c "\"benefits\":12162.47" && has25 c "\"benefits\":11807.92"
+#guard has26 a "\"employeeSocial\":5169.68"
+
+end NlGlobal.Y2026.PitGuards

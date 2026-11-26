@@ -1,0 +1,71 @@
+import TaxKernel.Global2
+import EsGlobal.Pit
+
+/-!
+# ES 0: Gains of individuals on shares and property (savings base) (1100), generated (2026-11-23)
+
+Kind `brackets_on_base`, input `stack`.
+2025: Gains of individuals on shares and property join the investment-income (savings) base, taxed by the combined state + regional savings scale 19 % to EUR 6,000, 21 % to 50,000, 23 % to 200,000, 27 % to 300,000 and 30 % above, the same in Deloitte Spain Highlights 2025 (updated January 2025) and 2026 (updated February 2026). The scale applies to the whole savings base (dividends and interest too), so a builder stacks gains on the household savings income. Main-home and over-65 exemptions are outside these sources and not in the params.
+2026: Gains of individuals on shares and property join the investment-income (savings) base, taxed by the combined state + regional savings scale 19 % to EUR 6,000, 21 % to 50,000, 23 % to 200,000, 27 % to 300,000 and 30 % above, the same in Deloitte Spain Highlights 2025 (updated January 2025) and 2026 (updated February 2026). The scale applies to the whole savings base (dividends and interest too), so a builder stacks gains on the household savings income. Main-home and over-65 exemptions are outside these sources and not in the params.
+Parameters:
+* savings-base scale applied to gains of individuals (state + regional), EUR: stacked on the PIT (as stated) (2025) -> stacked on the PIT (as stated) (2026); LIRPF arts. 49, 66, 76 (savings base scale)
+
+An input a rule needs that the line does not give is never charged 0: the family lists it as not computed.
+The guards below state that each rule's charge equals the 1.x model's own income tax with the included amount less the tax without it (`pitDiff`, computed in Lean on the same PIT line), that the amount moves the 1.x tax, and the empty line.
+-/
+
+namespace EsGlobal.F3Stack0
+open TaxKernel TaxKernel.Global
+
+def name : String := "1100 Gains of individuals on shares and property (savings base) (F3)"
+
+def gl (s : String) : CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => match parseGlobal j with | .ok g => g | .error _ => default
+  | .error _ => default
+def dues (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (·.due)
+
+def tax : String := "Gains of individuals on shares and property (savings base)"
+
+def rules25 : List StackRule :=
+  [{ name := "IRPF: ganancias patrimoniales (base del ahorro)", statute := "LIRPF (Ley 35/2006) arts. 33-37, 46 b, 49, 66 and the savings scale of the state and regional quotas; the 1.x model prices the savings base", gainKinds := [.realEstate, .land, .listedShares, .unlistedShares, .bonds, .business, .vehicle, .other], into := .capitalGains }]
+
+def rules26 : List StackRule :=
+  [{ name := "IRPF: ganancias patrimoniales (base del ahorro)", statute := "LIRPF (Ley 35/2006) arts. 33-37, 46 b, 49, 66 and the savings scale of the state and regional quotas; the 1.x model prices the savings base", gainKinds := [.realEstate, .land, .listedShares, .unlistedShares, .bonds, .business, .vehicle, .other], into := .capitalGains }]
+
+/-- The 1.x income tax with `amt` added to the household field `f`, less without it (the stacked charge of an amount that is all included). -/
+def pitDiff (m : GlobalModel) (g : CanonGlobal) (f : StackField) (amt : Int) : Int :=
+  jsonIncomeTax (m.pit [] (f.addTo (m.route g) 0 amt)) - jsonIncomeTax (m.pit [] (m.route g))
+
+def famOf (m : GlobalModel) (rs : List StackRule) : Family := stackRuleFamily m.pit m.route rs name
+def family25 (m : GlobalModel) : Family := famOf m rules25
+def family26 (m : GlobalModel) : Family := famOf m rules26
+
+def reasonOf (k : AssetKind) : String :=
+  match k with
+  | .home => "the principal-home exemptions (over 65, reinvestment) are not in the research"
+  | .deposits => "a deposit is not a transmission with a gain"
+  | .pensionFund => "pension payouts are work income, not a gain"
+  | _ => "no rule of this family takes this kind of asset"
+
+/-- Disposals of a kind no rule takes: listed, never charged 0. -/
+def kindNotes (rs : List StackRule) (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  (g.disposals.zipIdx.filter fun (d, _) => !(rs.any fun r => r.gainKinds.contains d.kind)).map fun (d, i) =>
+    "1100 " ++ tax ++ ": disposal " ++ toString (i + 1) ++ " (" ++ d.kind.name ++ "): " ++ reasonOf d.kind ++ " (not computed, incomplete)"
+
+def notes25 (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String :=
+  stackUnknown m.pit m.route rules25 args g ++ kindNotes rules25 g
+def notes26 (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String :=
+  stackUnknown m.pit m.route rules26 args g ++ kindNotes rules26 g
+
+#guard isum (dues (famOf (base) [rules25[0]!]) (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":80000,\"cost\":20000,\"heldMonths\":1,\"stakeBp\":10000}]}")) == pitDiff (base) (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":80000,\"cost\":20000,\"heldMonths\":1,\"stakeBp\":10000}]}") .capitalGains 60000
+#guard 0 < pitDiff (base) (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":80000,\"cost\":20000,\"heldMonths\":1,\"stakeBp\":10000}]}") .capitalGains 60000
+#guard (dues (famOf (base) [rules25[0]!]) (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":10000,\"cost\":20000,\"heldMonths\":1,\"stakeBp\":10000}]}")).all (· == 0)
+#guard isum (dues (famOf (base) [rules25[0]!]) (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":80000,\"cost\":20000,\"heldMonths\":1,\"stakeBp\":10000}]}")) == 12680
+#guard isum (dues (famOf (base) [rules25[0]!]) (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":420000,\"cost\":20000,\"heldMonths\":1,\"stakeBp\":10000}]}")) == 101880
+#guard dues (family25 (base)) (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}") == []
+#guard (family25 (base)).name == name
+#guard (notes25 (base) [] (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"household\":{\"id\":\"f3\",\"adults\":[{\"age\":40,\"wages\":1000000}]}}")).length == 0
+
+end EsGlobal.F3Stack0

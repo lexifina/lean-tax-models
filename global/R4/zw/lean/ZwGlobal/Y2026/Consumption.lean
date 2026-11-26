@@ -1,0 +1,35 @@
+import ZwGlobal.Consumption
+
+/-! # Zimbabwe 2026: VAT (5111)
+
+Finance Act, 2025 (No. 7 of 2025; Government Printer edition distributed by Veritas, copy held at
+the copy the 2025 build cites; read) s. 34: "With
+effect from the 1st January, 2026, the Schedule to Chapter IV of the Finance Act [Chapter 23:04] is amended in Part I
+('General Rate of Value Added Tax') by the deletion of 'fifteen per centum' and the substitution of 'fifteen comma five
+per centum'" (A). ZIMRA Public Notice 07 of 2026 (copy of 2026-01-29) confirms 15 % for December 2025 and 15,5 %
+from January 2026. One period in 2026. s. 44 (VAT Act s. 13A, withholding on digital services from 1.1.2026) not
+modelled; zero-rated and exempt supplies not applied, as in 2025. -/
+
+namespace ZwGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+def vatX26 : Vat := { ZwGlobal.vatX with standard := 1550 }
+
+def vat26 : Family := R4.vatFamily vatX26
+  "Finance Act [Chapter 23:04] Chapter IV Schedule Part I ('fifteen comma five per centum') as amended by Finance Act 2025 (No. 7 of 2025) s. 34, from 1 Jan 2026"
+
+def consumptionFamilies26 : List Family := [vat26]
+
+def consumptionNotes26 (g : CanonGlobal) : List String :=
+  if g.consumption.isEmpty then [] else
+  ["VAT 15,5 % from 1 Jan 2026 (Finance Act 2025 s. 34); zero-rated basic foods not separable; withholding on digital services (VAT Act s. 13A, Finance Act 2025 s. 44) not modelled",
+   "excises not modelled (not researched for 2026)"]
+
+/- 115.50 including 15,5 % carries 15.50; the 2025 rule: 115 including 15 % carries 15. -/
+#guard vatX26.embedded { good := .other, amount := 11550 } == 1550
+#guard ZwGlobal.vatX.embedded { good := .other, amount := 11500 } == 1500
+/- Year boundary on the same price: 11 550 carries 1 550 in 2026 but 1 506 under the 2025 rate (11 550 x 15 / 115 = 1 506.5, rounded as the kernel part does). -/
+#guard ZwGlobal.vatX.embedded { good := .other, amount := 11550 } != 1550
+#guard vat26.name == ZwGlobal.vat.name
+
+end ZwGlobal.Y2026

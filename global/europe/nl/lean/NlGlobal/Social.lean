@@ -1,0 +1,112 @@
+import NlGlobal.Pit
+
+/-!
+# NL 2025: employer social contributions (2200) and payroll taxes (3000)
+
+Source: the dated statute quotes carried by the 1.x model's parameters (`lean/NLTax/Params.lean`, vendored, sha256 in VENDORED.sha256) (Belastingdienst rate table for 2025, an official secondary source).
+* NLTax.Params: "Zvw inkomensafhankelijke bijdrage 2025: 5,26 % (aanslag / inhouding), werkgeversheffing 6,51 %, maximum" `zvwMax` = € 75.864
+
+
+FT review (2026-11-21): **Regeling van de Minister van SZW van 19 november 2024** (Stcrt. 2024, 38722; in force
+1 January 2025): Artikel III "Het bedrag, bedoeld in artikel 17, eerste lid ... van de
+Wet financiering sociale verzekeringen, bedraagt voor het jaar 2025 ... € 75.864"; Artikel IV "Het lage
+premiepercentage, bedoeld in artikel 27 ... is voor het jaar 2025 2,74%. Het hoge premiepercentage ... 7,74%";
+Artikel VI "Het hoge premiepercentage, bedoeld in artikel 36, eerste lid ... 7,64%. Het lage premiepercentage ...
+6,28%"; Artikel VII "De premieopslag, bedoeld in artikel 1.10, eerste lid, van de Wet kinderopvang, is voor het jaar
+2025 0,50%" ("een opslag op de premie voor het Aof", toelichting). The household's employee is taken on a written
+permanent contract (AWf low rate, Wfsv art. 27 (3)) and its employer as not small (Aof high rate, art. 36 (1)); the
+sector-differentiated Whk premium and the Ufo (government employers) are not modelled.
+-/
+
+namespace NlGlobal.Social
+open TaxKernel TaxKernel.Global
+
+def c0 : Contribution := { name := "Werkgeversheffing Zvw", sched := Schedule.flat 651, ceiling := 75864 }
+
+/-- Wfsv art. 27 AWf, low rate (written permanent contract), 2025: 2,74 % (Stcrt. 2024, 38722 art. IV); maximum
+premieloon € 75.864 (art. III, Wfsv art. 17 (1)). -/
+def c1 : Contribution := { name := "Premie Algemeen Werkloosheidsfonds (laag)", sched := Schedule.flat 274, ceiling := 75864 }
+/-- Wfsv art. 36 (1) Aof, high rate, 2025: 7,64 % (art. VI). -/
+def c2 : Contribution := { name := "Premie Arbeidsongeschiktheidsfonds (hoog)", sched := Schedule.flat 764, ceiling := 75864 }
+/-- Wet kinderopvang art. 1.10 (1): opslag on the Aof premium, 2025: 0,50 % (art. VII). -/
+def c3 : Contribution := { name := "Opslag kinderopvangtoeslag (Aof)", sched := Schedule.flat 50, ceiling := 75864 }
+
+def contribs : List (Contribution × Oecd × String) :=
+  [(c0, .sscEmployer, "Zvw art. 42-43; 2025: 6,51 %, maximum bijdrage-inkomen € 75.864"),
+   (c1, .sscEmployer, "Wfsv art. 27 (1), (3); Stcrt. 2024, 38722 art. IV (2,74 %), art. III (max € 75.864)"),
+   (c2, .sscEmployer, "Wfsv art. 36 (1); Stcrt. 2024, 38722 art. VI (7,64 %), art. III"),
+   (c3, .sscEmployer, "Wet kinderopvang art. 1.10 (1); Stcrt. 2024, 38722 art. VII (0,50 %), art. III")]
+
+/-- Wfsv27(1)-(3),36(1)-(4); BesluitWfsv2.2-2.4,2.19d;
+Stcrt2024,38722 arts.III/IV/VI (2025 ceiling75864; AWf2.74/7.74%, Aof6.28/7.64%).
+https://wetten.overheid.nl/jci1.3:c:BWBR0017745&artikel=27&g=2025-07-01
+https://wetten.overheid.nl/jci1.3:c:BWBR0019070&g=2025-07-01
+https://zoek.officielebekendmakingen.nl/stcrt-2024-38722.html
+nlAwfLowEligible declares the final low-rate qualification, including written
+non-call permanent/qualifying training/young-worker cases and retrospective
+revision rules. nlAofSmallEmployer declares the statutory classification using
+second-prior-year payroll, with transfer/start-up rules. Neither is inferred
+from current headcount or current wages. Ordinary employee wages only; benefits
+and social-work wages requiring Aof high rate are outside this input profile.
+Absent facts preserve the existing low-AWf/high-Aof headline. -/
+def classifiedContribs2025 (g : CanonGlobal) : List (Contribution × Oecd × String) :=
+  if g.year != 2025 then contribs else
+  let awfLow := (g.raw.getObjValAs? Bool "nlAwfLowEligible").toOption.getD true
+  let aofSmall := (g.raw.getObjValAs? Bool "nlAofSmallEmployer").toOption.getD false
+  contribs.map fun (c, o, st) =>
+    if c.name == c1.name && !awfLow then
+      ({ c1 with name := "Premie Algemeen Werkloosheidsfonds (hoog)", sched := Schedule.flat 774 }, o,
+       "Wfsv27; BesluitWfsv2.2-2.4; Stcrt2024,38722 arts.III/IV:2025 high AWf7.74%, annual ceiling75864; final eligibility declared")
+    else if c.name == c2.name && aofSmall then
+      ({ c2 with name := "Premie Arbeidsongeschiktheidsfonds (laag)", sched := Schedule.flat 628 }, o,
+       "Wfsv36; BesluitWfsv2.19d; Stcrt2024,38722 arts.III/VI:2025 small-employer Aof6.28%, annual ceiling75864; statutory class declared")
+    else (c, o, st)
+
+/-- On the household's wages: each adult, each contribution (borne by the employer). -/
+def householdCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+    (classifiedContribs2025 g).map fun (c, o, st) =>
+      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+        (bearer := .employer) (statute := st)
+
+/-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
+def companyCharges (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.company.payroll ≤ 0 then [] else
+  let n : Int := max 1 (g.company.employees : Int)
+  let avg := g.company.payroll / n
+  (classifiedContribs2025 g).map fun (c, o, st) =>
+    charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
+      (statute := st)
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
+     run := fun args g prev =>
+       householdCharges g ++ companyCharges g }]
+
+def absent : List Absent :=
+  []
+
+def notes : List String := ["NL 2200/3000: 2025 (Belastingdienst table via the 1.x model)"]
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  if g.year == 2025 &&
+      ((g.raw.getObjValAs? Bool "nlAwfLowEligible").toOption.getD true == false ||
+       (g.raw.getObjValAs? Bool "nlAofSmallEmployer").toOption.getD false) then
+    ["2025 ordinary employment: final AWf low-rate qualification and statutory Aof small-employer class are explicit. All included workers share these facts. Eligibility includes retrospective AWf revision and Aof prior-year/transfer/start-up rules; excluded benefit/social-work payments need their own profile. Whk and Ufo remain outside these charges; company wages are spread evenly with per-worker annual ceilings."]
+  else
+    (if g.entity == .household then ["werknemersverzekeringen: AWf at the low rate (written permanent contract), Aof at the high rate (employer not small); Whk (sector-differentiated) and Ufo not modelled"] else [])
+    ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
+
+
+#guard c0.amount 50000 == 3255
+#guard c0.amount 200000 == 4938
+-- Stcrt. 2024, 38722 arts. III, IV, VI, VII
+#guard c1.amount 100000 == 2078
+#guard c2.amount 100000 == 5796
+#guard c3.amount 100000 == 379
+#guard c1.amount 50000 == 1370
+
+end NlGlobal.Social

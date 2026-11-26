@@ -1,0 +1,259 @@
+import EsGlobal.Pit
+import TaxKernel.Global2
+
+/-!
+# Spain 2025 (Comunidad de Madrid): Impuesto sobre el Patrimonio and ITSGF (4200), Sucesiones y Donaciones (4300)
+
+The household is taken as resident in the Comunidad de Madrid (the registry's reference municipality, Madrid).
+Sources: BOE legislación consolidada, each article with its amendment notes: Ley 19/1991 del Impuesto sobre el
+Patrimonio, Ley 38/2022 art. 3 (ITSGF), Ley 29/1987 del ISD
+and the Madrid Decreto Legislativo 1/2010 texto refundido de tributos cedidos
+(`BOCM-m-2010-90068`).
+* **LIP art. 4.Nueve**: the vivienda habitual is exempt "hasta un importe máximo de 300.000 euros". **Art. 28**: the
+  mínimo exento is the one approved by the Comunidad; **Madrid art. 19** "el mínimo exento ... se fija en 700.000
+  euros" (Ley 6/2011, from 1.1.2012). **Art. 30.2**: the state scale applies when the Comunidad has not approved one
+  (Madrid has none): 0,2 % to 167.129,45; 0,3 %; 0,5 % from 334.252,88; 0,9 % from 668.499,75; 1,3 % from
+  1.336.999,51; 1,7 % from 2.673.999,01; 2,1 % from 5.347.998,03; 3,5 % from 10.695.996,06. **Madrid art. 20**
+  "Bonificación general ... del 100 por 100 de dicha cuota si esta es positiva".
+* **Ley 38/2022 art. 3** (ITSGF): prorrogued "en tanto no se produzca la revisión de la tributación patrimonial" (RDL
+  8/2023 DA 5.2); Tres: net wealth "superior a 3.000.000 de euros"; Cuatro: the IP exemptions apply; Nueve: "mínimo
+  exento, en 700.000 euros"; Diez: devengo 31 December; Once: 0 % to 3.000.000, 1,7 % to 5.347.998,03, 2,1 % to
+  10.695.996,06, 3,5 % above; Quince: "podrá deducir la cuota del Impuesto sobre el Patrimonio del ejercicio
+  efectivamente satisfecha" (in Madrid: none, after the 100 % bonificación).
+* **Madrid art. 21 Uno 1** (mortis causa, replacing LISD art. 20.2 a): Grupo I descendants under 21 "16.000 euros,
+  más 4.000 euros por cada año menos de veintiuno ... sin que la reducción pueda exceder de 48.000 euros"; Grupo II
+  (descendants 21 or older, spouses, ascendants) 16.000; Grupo III (collaterals of 2nd and 3rd degree, in-laws)
+  8.000; Grupo IV none. **Art. 23** tarifa: 7,65 % up to 8.313,20 rising to 34 % above 798.817,20. **Art. 24**
+  coeficientes for patrimonio preexistente up to 403.000: 1,00 (I-II), 1,5882 (III), 2,00 (IV). **Art. 25.1**
+  mortis causa: Grupos I y II "bonificación del 99 por ciento", Grupo III 50 %; **25.2** inter vivos: a) base up to
+  1.000 euros 100 %; b) Grupos I y II 99 %, Grupo III 50 %.
+
+
+## (year in force): Madrid art. 25 changed on 1 July 2025
+The BOE redacciones of the Madrid texto refundido published 30/12/2024 and 27/06/2025 (`_p20250627.txt`; also `_p20251229.txt`) were read against the current text. Art. 21 Uno 1 (group reductions), art. 23 (tarifa) and art. 24 (coeficientes) are the same in all 2025 versions (the current art. 21 is the Ley 3/2026 wording, in force 1.7.2026, with the same group amounts). **Art. 25** was rewritten by Ley 2/2025 with effect from 1 July 2025: until 30 June 2025 the group III bonificación was 25 % and reached only collaterals of the second and third degree by consanguinity (mortis causa and, in a public deed, inter vivos); from 1 July 2025 it is 50 % for all of group III. Groups I and II keep 99 %. The model now reads the transfer record's `"date"`: before 1.7.2025 25 %, from 1.7.2025 50 %; an undated transfer was charged at the end-of-year rule (50 %) and flagged; an undated group III transfer is not charged (incomplete), as the kernel does for a dated rule's undated item.
+-/
+
+namespace EsGlobal.Wealth
+open TaxKernel TaxKernel.Global
+
+/-- LIP art. 30.2 state scale (Madrid approved none); band limits rounded to the euro. -/
+def ipScale : Schedule := Schedule.ofList [(0, 20), (167129, 30), (334253, 50), (668500, 90), (1337000, 130), (2674000, 170), (5347998, 210), (10695996, 350)]
+
+/-- Impuesto sobre el Patrimonio, Madrid: LIP art. 4.Nueve (home to 300 000), Madrid art. 19 (mínimo 700 000). -/
+def ip : WealthTax := { name := "Impuesto sobre el Patrimonio", homeExempt := 300000, allowance := 700000, sched := ipScale }
+
+/-- Madrid art. 20: bonificación del 100 % of a positive cuota. -/
+def ipDue (as : List Asset) : Int := ip.gross as - ip.gross as
+
+/-- Ley 38/2022 art. 3 Nueve, Once: ITSGF, mínimo 700 000, IP exemptions (home to 300 000). -/
+def itsgf : WealthTax := { name := "Impuesto Temporal de Solidaridad de las Grandes Fortunas", homeExempt := 300000, allowance := 700000, sched := Schedule.ofList [(0, 0), (3000000, 170), (5347998, 210), (10695996, 350)] }
+
+/-- art. 3 Quince: less the IP cuota effectively paid (Madrid: the cuota after the 100 % bonificación). -/
+def itsgfDue (as : List Asset) : Int := pos (itsgf.gross as - ipDue as)
+
+/-! ## 2025 wealth valuation, income limit and Madrid transitional rebate
+Read BOE 2025 text: Ley19/1991 arts4.Cinco/Nueve,25(3),28,30,31;
+https://www.boe.es/buscar/act.php?id=BOE-A-1991-14392 . Ley38/2022 art3.Cuatro/Nueve/Once/Doce/Quince;
+https://www.boe.es/buscar/act.php?id=BOE-A-2022-22684 . Madrid DLeg1/2010 transitional disposition7,
+https://www.boe.es/buscar/act.php?id=BOCM-m-2010-90068&p=20250627 .
+Pension-plan rights identified as pensionFund are exempt; debt attributed to an exempt asset is not deducted.
+For home, the deductible attributed debt is proportional to the part above the EUR300000 exemption.
+The supplied statutory assessed values remain necessary (e.g. listed shares' fourth-quarter mean, art15).
+wealthIncomeTaxBase and wealthIncomeTaxQuota supply the art31/art3.Doce IRPF-limit facts, after the
+statutory long-held-gain adjustments, for the taxpayer whose wealth is represented. The limit is applied
+only for all listed-share assets or wealthCapAllIncomeProducing=true (qualifying assets/facts asserted).
+Missing limit facts do not imply zero income: the charge is uncapped and the limitation is published.
+Joint-filing proration, non-income-producing asset exclusions and foreign credits remain unsupported.
+Madrid's rebate is the positive difference between limited IP and limited ITSGF, not art20's100% rebate.
+ITSGF then credits IP effectively paid. Current BOE texts fetched 2026-11-26: LIP (version 2023-12-28), Ley38/2022 (2024-12-21) and Madrid DLeg1/2010 (2026-07-10) retain these wealth rules/figures in 2026; Ley38/2022 art3 is extended by RDL8/2023 DA5.2. Other-year functions are retained.
+-/
+def wealthNet25 (as : List Asset) : Int :=
+  isum (as.map fun a =>
+    if a.kind == .pensionFund then 0 else
+    let v := pos a.statutoryValue
+    let counted := if a.kind == .home then pos (v - 300000) else v
+    let debt := if a.kind == .home then (if v == 0 then 0 else divR .down (pos a.debt * counted) v) else pos a.debt
+    counted - debt)
+def wealthQuotaCents25 (base : Int) (rows : List (Int × Int × Int)) : Int :=
+  let b := pos base * 100
+  let r := ((rows.filter fun (lo, _, _) => lo ≤ b).reverse).headD (0, 0, 0)
+  r.2.1 + divR .down ((b - r.1) * r.2.2) BP
+def ipRowsCents25 : List (Int × Int × Int) :=
+  [(0,0,20),(16712945,33426,30),(33425288,83563,50),(66849975,250686,90),
+   (133699951,852336,130),(267399901,2590435,170),(534799803,7136233,210),(1069599606,18367029,350)]
+def itsgfRowsCents25 : List (Int × Int × Int) :=
+  [(0,0,0),(300000000,0,170),(534799803,3991597,210),(1069599606,15222393,350)]
+def wealthLimitedCents25 (gross otherTax base : Int) : Int :=
+  gross - min (divR .down (80 * gross) 100) (pos (gross + pos otherTax - divR .down (60 * pos base) 100))
+def madridQuotas25 (net incomeBase incomeQuota : Int) (capKnown : Bool) : Int × Int :=
+  let b := pos (net - 700000)
+  let p := wealthQuotaCents25 b ipRowsCents25
+  let s := wealthQuotaCents25 b itsgfRowsCents25
+  let pc := if capKnown then wealthLimitedCents25 p (incomeQuota * 100) (incomeBase * 100) else p
+  let sc := if capKnown then wealthLimitedCents25 s (pc + incomeQuota * 100) (incomeBase * 100) else s
+  let paidIP := pc - pos (pc - sc)
+  (paidIP, pos (sc - paidIP))
+def wealthCapKnown25 (g : CanonGlobal) : Bool :=
+  decide (0 ≤ intField g.raw "wealthIncomeTaxBase" (-1)) &&
+  decide (0 ≤ intField g.raw "wealthIncomeTaxQuota" (-1)) &&
+  (g.assets.all (fun a => a.kind == .listedShares) || boolField g.raw "wealthCapAllIncomeProducing")
+def wealthQuotas25 (g : CanonGlobal) : Int × Int :=
+  madridQuotas25 (wealthNet25 g.assets) (intField g.raw "wealthIncomeTaxBase")
+    (intField g.raw "wealthIncomeTaxQuota") (wealthCapKnown25 g)
+
+def wealthCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company || g.assets.isEmpty then [] else
+  if g.year != 2025 && g.year != 2026 then
+    [charge .wealth ip.name (ip.netWealth g.assets) (fun _ => ip.base g.assets) (fun _ => ipDue g.assets)
+       (event := s!"31 December {g.year}") (level := .state) (statute := "Ley 19/1991 arts. 4.Nueve, 28, 30.2; DLeg Madrid 1/2010 arts. 19-20 (bonificación 100 %)"),
+     charge .wealth itsgf.name (itsgf.netWealth g.assets) (fun _ => itsgf.base g.assets) (fun _ => itsgfDue g.assets)
+       (event := s!"31 December {g.year}") (statute := "Ley 38/2022 art. 3 (Nueve, Once, Quince)")]
+  else
+    let net := wealthNet25 g.assets
+    let q := wealthQuotas25 g
+    [charge .wealth ip.name net (fun _ => pos (net - 700000)) (fun _ => divR .down q.1 100)
+       (event := s!"31 December {g.year}") (level := .state)
+       (statute := "Ley19/1991 arts4.Cinco/Nueve,25(3),28,30,31; Madrid DLeg1/2010 art19, transitional disposition7 (limited-IP minus limited-ITSGF rebate); current law 2025/2026"),
+     charge .wealth itsgf.name net (fun _ => pos (net - 700000)) (fun _ => divR .down q.2 100)
+       (event := s!"31 December {g.year}")
+       (statute := "Ley38/2022 art3.Cuatro,Nueve,Once,Doce,Quince (limited quota, credit for IP paid); current law 2025/2026")]
+
+/-- ISD Madrid tarifa (DLeg 1/2010 art. 23), band limits rounded to the euro. -/
+def isdScale : Schedule := Schedule.ofList [(0, 765), (8313, 850), (16001, 935), (24002, 1020), (32003, 1105), (40003, 1190), (48004, 1275), (56005, 1360), (64005, 1445), (72006, 1530), (80007, 1615), (119948, 1870), (159888, 2125), (239770, 2550), (399409, 2975), (798817, 3400)]
+
+/-- LISD art. 20.2 a) groups: 1 descendants under 21, 2 descendants 21+, spouse, ascendants, 3 siblings, nieces and
+nephews (collaterals of 2nd-3rd degree), 4 the rest. -/
+def grupo (t : Transfer) : Nat :=
+  match t.relation with
+  | .child | .grandchild => if t.recipientAge < 21 then 1 else 2
+  | .spouse | .parent => 2
+  | .sibling | .nieceNephew => 3
+  | _ => 4
+
+/-- Madrid art. 21 Uno 1 (mortis causa only). -/
+def reduccion (t : Transfer) : Int :=
+  if t.kind != .inheritance then 0 else
+  match grupo t with
+  | 1 => min 48000 (16000 + 4000 * (21 - (t.recipientAge : Int)))
+  | 2 => 16000
+  | 3 => 8000
+  | _ => 0
+
+/-- Madrid art. 24 coefficient (bp) for patrimonio preexistente up to 403 000. -/
+def coef (t : Transfer) : Int := match grupo t with | 1 | 2 => 10000 | 3 => 15882 | _ => 20000
+
+/-- Madrid art. 25.1 (mortis causa) and 25.2 b) (inter vivos): 99 % groups I-II, 50 % group III. -/
+def bonifBp (t : Transfer) : Int := match grupo t with | 1 | 2 => 9900 | 3 => 5000 | _ => 0
+
+def isdBase (t : Transfer) : Int := pos (t.statutoryValue - reduccion t)
+
+/- DLeg Madrid1/2010 art. 23 official printed decimal quick table, read 2026-11-26:
+https://www.boe.es/buscar/act.php?id=BOCM-m-2010-90068&p=20250627
+Keep the printed fixed amounts, fractional euro cutoffs, coefficient and rebate
+in exact integer arithmetic, then round once to the output euro unit. -/
+def isdQuickRows : List (Int × Int × Int) := [(0, 0, 765), (831320, 63596, 850), (1600135, 128945, 935), (2400201, 203751, 1020), (3200270, 285358, 1105), (4000336, 373766, 1190), (4800404, 468974, 1275), (5600471, 570982, 1360), (6400539, 679792, 1445), (7200605, 795401, 1530), (8000673, 917812, 1615), (11994758, 1562856, 1870), (15988845, 2309751, 2125), (23977016, 4007237, 2550), (39940859, 8078017, 2975), (79881720, 19960423, 3400)]
+
+def isdGrossTicks (base : Int) : Int :=
+  let cents := pos base * 100
+  let row := isdQuickRows.foldl (fun chosen r => if r.1 ≤ cents then r else chosen) (0, 0, 765)
+  row.2.1 * BP + (cents - row.1) * row.2.2
+
+def isdRoundedDue (t : Transfer) (bonus : Int) : Int :=
+  divR .down (isdGrossTicks (isdBase t) * coef t * (BP - bonus)) (100 * BP * BP * BP)
+
+def isdDue (t : Transfer) : Int :=
+  if t.kind != .inheritance && isdBase t ≤ 1000 then 0 else isdRoundedDue t (bonifBp t)
+
+/-- p16 (year in force): Madrid art. 25.1 and 25.2 b) for a dated transfer: groups I-II 99 %; group III 25 % (only
+colaterales de segundo o tercer grado por consanguinidad: here the sibling and niece/nephew of group III) for devengos to
+30.6.2025 (redacción de la Ley 7/2022), 50 % from 1.7.2025 (Ley 2/2025); an undated group III transfer is not
+charged (incomplete). -/
+def bonifBpOn (t : Transfer) (d : String) : Int :=
+  match grupo t with
+  | 1 | 2 => 9900
+  | 3 => if d != "" && decide (d < "2025-07-01") then 2500 else 5000
+  | _ => 0
+
+/-- 2025 fix (2026-11-22, found by the 2026 work, FIXES_2025.md es): the art. 25.2 a) 100 % bonificación on inter vivos
+acquisitions with base up to 1.000 euros exists only in the Ley 2/2025 wording, in force from 1.7.2025 (BOE redacción
+published 27/06/2025); the wording to 30.6.2025 (`_p20241230.txt`, Ley 7/2022)
+has no such bonificación: a gift dated before 1.7.2025 takes the group bonificación (99 % / 25 % / none) whatever its
+base. Undated gifts keep the event date of 1 July (kernel default), i.e. the new wording. -/
+def isdDueOn (t : Transfer) (d : String) : Int :=
+  let before := d != "" && decide (d < "2025-07-01")
+  if t.kind != .inheritance && isdBase t ≤ 1000 && !before then 0 else isdRoundedDue t (bonifBpOn t d)
+
+/-- p16: each transfer with its record's "date" (ISO; "" when none). -/
+def p16esDated (g : CanonGlobal) : List (Transfer × String) :=
+  let js := (arrField g.raw "transfers").toList
+  g.transfers.zipIdx.map fun (t, i) => (t, strField (js.getD i Lean.Json.null) "date")
+
+/-- p17: a group III transfer without an ISO "date": the art. 25 bonificación turns on it (25 % to 30.6.2025, 50 % from 1.7.2025), so it is not charged (incomplete) -/
+def p17esUndated (t : Transfer) (d : String) : Bool := grupo t == 3 && (isoYmd? d).isNone
+
+def isdCharges (g : CanonGlobal) : List Charge :=
+  (((p16esDated g).filter (fun (t, _) => t.relation != .charity)).zipIdx.filter (fun ((t, d), _) => !p17esUndated t d)).map fun ((t, d), i) =>
+    charge .estate (if t.kind == .inheritance then "Impuesto sobre Sucesiones" else "Impuesto sobre Donaciones") t.statutoryValue
+      (fun _ => isdBase t) (fun _ => isdDueOn t d) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
+      (statute := "Ley 29/1987 arts. 20-22; DLeg Madrid 1/2010 arts. 21, 23, 24, 25")
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  [{ name := "4200 Patrimonio (Madrid) + ITSGF", covers := [.wealth],
+     run := fun args g prev =>
+       wealthCharges g },
+   { name := "4300 Sucesiones y Donaciones (Madrid)", covers := [.estate],
+     run := fun args g prev =>
+       isdCharges g }]
+
+def absent : List Absent :=
+  []
+
+def notes : List String := ["ES 4200/4300: household resident in the Comunidad de Madrid"]
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if !g.assets.isEmpty then ["IP/ITSGF2025/2026: the income limit requires wealthIncomeTaxBase/wealthIncomeTaxQuota and all income-producing assets (listedShares or wealthCapAllIncomeProducing=true); missing facts yield uncapped amounts; joint-filing proration, non-income-producing asset exclusions, foreign credits and exempt business holdings not modelled; pensionFund represents qualifying exempt plan rights; assets must supply statutory valuations and attributable debts; other years retain prior wealth computation"] else [])
+  ++ (if !g.transfers.isEmpty then ["ISD: patrimonio preexistente taken in the lowest band (coefficient 1,00 / 1,5882 / 2,00); accumulation of gifts (LISD art. 30) and the business and home reductions (Madrid art. 21-22) not applied; other relatives taken in Grupo IV"] else [])
+  ++ (if (p16esDated g).any (fun (t, d) => t.relation != .charity && p17esUndated t d) then ["4300 ISD Madrid art. 25: a group III transfer (sibling, niece or nephew) has no \"date\"; the bonificación was 25 % to 30.6.2025 and 50 % from 1.7.2025 (Ley 2/2025): not charged (incomplete)"] else [])
+
+-- IP: base 1 000 000 (shares 1 700 000 less the mínimo): 2 506,86 + 331 500,25 x 0,9 % = 5 490,36
+#guard ip.gross [{ kind := .listedShares, value := 1700000 }] == 5490
+#guard ipDue [{ kind := .listedShares, value := 1700000 }] == 0
+#guard ip.base [{ kind := .home, value := 1000000 }] == 0
+-- ITSGF: shares 5 000 000, base 4 300 000: 1 300 000 x 1,7 %
+#guard itsgfDue [{ kind := .listedShares, value := 5000000 }] == 22100
+#guard itsgfDue [{ kind := .home, value := 1000000 }, { kind := .listedShares, value := 3000000 }] == 0
+-- ISD: child of 30 inheriting 300 000: base 284 000, cuota 51 350,98, 99 % bonificación
+#guard isdBase { kind := .inheritance, relation := .child, value := 300000, recipientAge := 30 } == 284000
+#guard let d := isdDue { kind := .inheritance, relation := .child, value := 300000, recipientAge := 30 }; 512 ≤ d && d ≤ 515
+#guard isdBase { kind := .inheritance, relation := .child, value := 300000, recipientAge := 15 } == 260000
+-- sibling inheriting 100 000: base 92 000, cuota 11 117,0 x 1,5882 = 17 656, less 50 %
+#guard let d := isdDue { kind := .inheritance, relation := .sibling, value := 100000 }; 8825 ≤ d && d ≤ 8830
+#guard isdDue { kind := .gift, relation := .unrelated, value := 1000 } == 0
+#guard isdDueOn { kind := .inheritance, value := 300000, relation := .sibling } "" == isdDue { kind := .inheritance, value := 300000, relation := .sibling }
+#guard isdDueOn { kind := .inheritance, value := 300000, relation := .sibling } "2025-07-01" == isdDue { kind := .inheritance, value := 300000, relation := .sibling }
+#guard isdDueOn { kind := .inheritance, value := 300000, relation := .sibling } "2025-06-30" > isdDue { kind := .inheritance, value := 300000, relation := .sibling }
+#guard isdDueOn { kind := .inheritance, value := 300000, relation := .child } "2025-02-01" == isdDue { kind := .inheritance, value := 300000, relation := .child }
+#guard bonifBpOn { kind := .gift, value := 300000, relation := .nieceNephew } "2025-03-15" == 2500
+-- 2025 fix (2026-11-22): art. 25.2 a) (base <= 1.000 euros, 100 %) only from 1.7.2025
+#guard isdDueOn { kind := .gift, relation := .unrelated, value := 1000 } "2025-07-01" == 0
+#guard isdDueOn { kind := .gift, relation := .unrelated, value := 1000 } "" == 0
+#guard isdDueOn { kind := .gift, relation := .unrelated, value := 1000 } "2025-06-30" == 153
+#guard isdDueOn { kind := .gift, relation := .unrelated, value := 1000 } "2025-06-30" > 0
+#guard isdDueOn { kind := .gift, relation := .unrelated, value := 1001 } "2025-07-01" > 0
+#guard isdDueOn { kind := .gift, relation := .nieceNephew, value := 800 } "2025-03-15" == (divR .down (isdScale.tax {} 800 * 15882) BP) - divR .down ((divR .down (isdScale.tax {} 800 * 15882) BP) * 2500) BP
+#guard isdDueOn { kind := .inheritance, relation := .unrelated, value := 1000 } "2025-03-15" == isdDueOn { kind := .inheritance, relation := .unrelated, value := 1000 } "2025-09-15"
+#guard p17esUndated { kind := .inheritance, value := 300000, relation := .sibling } ""
+#guard !p17esUndated { kind := .inheritance, value := 300000, relation := .sibling } "2025-06-30"
+#guard !p17esUndated { kind := .inheritance, value := 300000, relation := .child, recipientAge := 30 } ""
+
+-- Statutory ITSGF example: EUR5m shares, EUR700k allowance, EUR1.3m at1.7%.
+#guard madridQuotas25 5000000 0 0 false == (2210000, 0)
+-- Zero IRPF base/quota: at most80% reduction, EUR4420 retained and paid as IP after Madrid's rebate.
+#guard madridQuotas25 5000000 0 0 true == (442000, 0)
+#guard madridQuotas25 3700000 0 0 true == (0, 0)
+#guard wealthNet25 [{ kind := .home, value := 1000000, debt := 600000 }] == 280000
+#guard wealthNet25 [{ kind := .pensionFund, value := 500000, debt := 100000 }] == 0
+
+end EsGlobal.Wealth

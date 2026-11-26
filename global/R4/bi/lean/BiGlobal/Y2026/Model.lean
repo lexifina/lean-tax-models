@@ -1,0 +1,77 @@
+import BiGlobal.Model
+import BiGlobal.Y2026.Vat
+
+/-!
+# BI: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| 5123 customs import duties | same: WTO IDB applied tariff notified for 2026 (HS 2022, member C108) read --year 2026 (cache customs/ |
+-/
+
+namespace BiGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+set_option linter.unusedVariables false in
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
+  (((BiGlobal.model.families.filter fun f => ["5123 customs import duties"].contains f.name).flatMap fun f => f.run args g []).filter
+    fun ch => ["Impôt sur les plus-values", "Impôt sur les revenus du capital (dividendes)", "Impôt sur les revenus du capital (intérêts)", "Retenue à la source (art. 122)", "Impôt sur les revenus des sociétés", "INSS occupational risks, employer contribution (3 % up to 80 000 BIF a month)", "INSS pensions, employer contribution (6 % up to 450 000 BIF a month)", "Taxe sur la valeur ajoutée", "Taxe de consommation (alcool et autres boissons, 22 08)", "Taxe de consommation (autres vins)", "Taxe de consommation (bière)", "Taxe de consommation (carburant)", "Taxe de consommation (cigarettes)", "Taxe de consommation (limonades, sodas, jus)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
+    fun t => s!"{t}: 2026 not modelled (incomplete)"
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "5123 customs import duties" => .replace ((BiGlobal.model.families.filter (·.name == "5123 customs import duties")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impôt sur les plus-values", "Impôt sur les revenus du capital (dividendes)", "Impôt sur les revenus du capital (intérêts)", "Retenue à la source (art. 122)", "Impôt sur les revenus des sociétés", "INSS occupational risks, employer contribution (3 % up to 80 000 BIF a month)", "INSS pensions, employer contribution (6 % up to 450 000 BIF a month)", "Taxe sur la valeur ajoutée", "Taxe de consommation (alcool et autres boissons, 22 08)", "Taxe de consommation (autres vins)", "Taxe de consommation (bière)", "Taxe de consommation (carburant)", "Taxe de consommation (cigarettes)", "Taxe de consommation (limonades, sodas, jus)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C108) read --year 2026 (cache customs/cache/idb/C108_2026, 74 requests) for the 22 HS6 of customs/packs/bi.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C108): 51 ..." } })
+  | "5121 Taxe de consommation" =>
+    .same "both finance laws in force in 2026 read (OCR of the official scans on finances.gov.bi; tax titles screened article by article): the LF 2025/2026 modifiee (December 2025, January-June 2026) and the LF 2026/2027 (from 1.7.2026); finances.gov.bi lists no other finance law after June 2025."
+  | "1200 Impôt sur les revenus des sociétés" =>
+    .same "both finance laws in force in 2026 read (OCR of the official scans on finances.gov.bi; tax titles screened article by article): the LF 2025/2026 modifiee (December 2025, Januar ...; Art. 122 as restated by the LF 2025/2026 modifiee and the LF 2026/2027 art. 156: 15 % retenue on payments for services of non-residents without a PE and on fees for study, head ..."
+  | "1100 Impôt sur les revenus du capital (dividendes)" =>
+    .same "Art. 122 1 as restated (LF 2026/2027 art. 156): 15 % on dividends paid by resident companies, unchanged.; both finance laws in force in 2026 read (OCR of the official scans on finances.gov.bi; tax titles screened article by article): the LF 2025/2026 modifiee (December 2025, Januar ..."
+  | "1100 Impôt sur les revenus du capital (intérêts)" =>
+    .same "Art. 122 1 as restated (LF 2026/2027 art. 156): 15 % on dividends paid by resident companies, unchanged.; both finance laws in force in 2026 read (OCR of the official scans on finances.gov.bi; tax titles screened article by article): the LF 2025/2026 modifiee (December 2025, Januar ..."
+  | "1100 Impôt sur les plus-values" =>
+    .same "both finance laws in force in 2026 read (OCR of the official scans on finances.gov.bi; tax titles screened article by article): the LF 2025/2026 modifiee (December 2025, January-June 2026) and the LF 2026/2027 (from 1.7.2026); finances.gov.bi lists no other finance law after June 2025."
+  | "5111 Taxe sur la valeur ajoutée" =>
+    .replace [BiGlobal.Y2026.vat26]
+  | "2200 INSS pensions, employer contribution (6 % up to 450 000 BIF a month)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | "2200 INSS occupational risks, employer contribution (3 % up to 80 000 BIF a month)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .same "Neither law derogates from arts. 21 (scale 0 % to 1.8 M, 20 % to 3.6 M, 30 % above) or 33 (deductions: employee contributions, transport 15 %, housing 60 %) of Loi n 1/14 du 24.12.2020; both restate art. 30 as the LF 2025/2026 art. 138 did (LF 2026/2027 art. 155; pensions as in 2025, FINDINGS F2).",
+    families := familyYear,
+    absent := [],
+    notes := ["BI 2026: kernel 2.10.0 dated model; family statuses in BiGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => [] ++ droppedNotes args g ++ (BiGlobal.Y2026.vatNotes26 g) }
+
+def model : GlobalModel := BiGlobal.model.forYear plan
+
+#guard (BiGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end BiGlobal.Y2026
+
+namespace BiGlobal
+open TaxKernel TaxKernel.Global
+
+/-- BI with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end BiGlobal

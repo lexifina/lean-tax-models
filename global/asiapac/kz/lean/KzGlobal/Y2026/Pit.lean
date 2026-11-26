@@ -1,0 +1,71 @@
+import KzTax.Basic
+
+/-! # Kazakhstan 2026: individual income tax (Tax Code 2025, in force 1 January 2026)
+
+363 (1) 10 % to 8 500 MRP of the
+year's taxable income, 15 % above; art. 363 (3) dividends 5 % to 230 000 MRP, 15 % above; art. 403 basic deduction
+30 MRP a month, at most 360 MRP a year (replaces the 14 MRP standard deduction); MRP 4 325, MZP 85 000 (budget law
+No. 239-VIII art. 7). Not read for 2026 and kept from 2025, flagged: OPV 10 % (cap 50 MZP) and VOSMS 2 % (cap 10 MZP);
+the dividend exemptions (none applied); the tax on rent and gains (10 %, the first band). The large-family deduction of
+the 2017 code (art. 347) was not found in the 2025 code's art. 404 as read: not applied, flagged. -/
+
+namespace KzGlobal.Y2026.Pit
+open TaxKernel
+
+def mrp : Int := 4325
+/-- art. 363 (1): 10 % to 8 500 MRP, 15 % above. -/
+def sched : Schedule := Schedule.ofList [(0, 1000), (8500 * mrp, 1500)]
+/-- art. 403: 30 MRP a month, at most 360 MRP a year. -/
+def basicYear : Int := min (12 * 30 * mrp) (360 * mrp)
+/-- art. 363 (3): dividends 5 % to 230 000 MRP, 15 % above. -/
+def divSched : Schedule := Schedule.ofList [(0, 500), (230000 * mrp, 1500)]
+
+def adultRow (a : Adult) : Int × Int × Int :=
+  let w := pos a.wages
+  let opv := KzTax.pct KzTax.opvRate (min w KzTax.opvCapYear)
+  let vosms := KzTax.pct KzTax.vosmsRate (min w KzTax.vosmsCapYear)
+  let base := pos (w + pos a.selfEmployment - opv - vosms - basicYear)
+  (sched.tax Rule.unitHalfUp base, opv + vosms, base)
+
+def out26 (c : Canon) : Out :=
+  let large := c.childrenUnder 18 ≥ 4
+  let rows := c.adults.map adultRow
+  let earnTax := sumInts (rows.map (·.1))
+  let soc := sumInts (rows.map (·.2.1))
+  let divTax := divSched.tax Rule.unitHalfUp (pos c.dividends)
+  let rentTax := KzTax.pct KzTax.rate (pos c.rentalIncome)
+  let cgTax := KzTax.pct KzTax.rate (pos c.capitalGains)
+  Out.make c "KZ" "KZT" (earnTax + divTax + rentTax + cgTax) (employeeSocial := soc)
+    (detail := [Out.d "taxableIncome" (sumInts (rows.map (·.2.2))), Out.d "earningsTax" earnTax,
+      Out.d "opvAndVosms" soc, Out.d "dividendTax" divTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
+      Out.dStr "note" "2026: 10 % to 8 500 MRP, 15 % above (Tax Code 2025 art. 363); base less OPV 10 %, VOSMS 2 % and the basic deduction 30 MRP a month (art. 403); dividends 5 % / 15 %; MRP 4 325, MZP 85 000 (budget law 2026 art. 7)"])
+    (unsupported := (if large then ["2026: large-family deduction not found in Tax Code 2025 art. 404 as read: not applied"] else []) ++
+      ["OPV for people of pension age and the deduction at a second employer not modelled (one employer, under pension age)",
+       "self-employment taxed on the scale on the given profit; private practice (9 %), special regimes and IP contributions not modelled",
+       "interest assumed bank-deposit interest: excluded",
+       "pensions assumed age pensions: excluded",
+       "2026: OPV and VOSMS rates and caps not re-read (2025 kept); dividend exemptions not read (none applied); rent and gains taxed at 10 % (first band, not aggregated)"])
+
+def k26 : Country :=
+  { KzTax.country with
+    name := "Kazakhstan 2026 (IIT + OPV + VOSMS)", year := "2026", compute := out26
+    computeWith := fun _ c => out26 c }
+
+def evidence : String :=
+  "Tax Code 2025 (in force 2026-01-01) art. 363 (1) 10 % to 8 500 MRP, 15 % above; art. 363 (3) dividends 5 % / 15 % above 230 000 MRP; art. 403 basic deduction 30 MRP a month (max 360 MRP); MRP 4 325, MZP 85 000 (budget law No. 239-VIII art. 7) (pit, errata 2026-11-22); OPV, VOSMS, dividend exemptions and the large-family deduction not read"
+
+/- 300 000 a month: base 3 600 000 - 432 000 - 1 557 000 = 1 611 000, tax 161 100 (2025: 250 742). -/
+def h1 : Canon := { id := "k", adults := [{ wages := 3600000 }] }
+#guard (k26.computeWith [] h1).incomeTax = 161100 ∧ (KzTax.country.computeWith [] h1).incomeTax = 250742
+/- 50 m a year: base 43 239 000; 3 676 250 + 15 % x 6 476 500 = 4 647 725 (2025: 4 413 542). -/
+def h2 : Canon := { id := "k", adults := [{ wages := 50000000 }] }
+#guard (k26.computeWith [] h2).incomeTax = 4647725 ∧ (KzTax.country.computeWith [] h2).incomeTax = 4413542
+/- Band edge: 8 500 MRP = 36 762 500 taxed at 10 %; one tenge more at 15 %. -/
+#guard sched.tax Rule.unitHalfUp 36762500 = 3676250 ∧ sched.tax Rule.unitHalfUp 36762510 = 3676252
+/- Dividends 1 m: 50 000 in 2026 (2025: exempt within 30 000 MRP). -/
+def h3 : Canon := { id := "k", adults := [{ age := 40 }], dividends := 1000000 }
+#guard (k26.computeWith [] h3).incomeTax = 50000 ∧ (KzTax.country.computeWith [] h3).incomeTax = 0
+/- OPV and VOSMS unchanged. -/
+#guard (k26.computeWith [] h1).employeeSocial = (KzTax.country.computeWith [] h1).employeeSocial
+
+end KzGlobal.Y2026.Pit

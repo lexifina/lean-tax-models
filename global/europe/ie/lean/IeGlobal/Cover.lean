@@ -1,0 +1,142 @@
+import IeGlobal.Y2026.Model
+
+/-!
+# Ireland: optional inputs read on top of the released model (2025 and 2026 keys)
+
+Without the keys below every family and the PIT line are the released ones (`unlessF_off`); the added family returns
+nothing. Statute (irishstatutebook.ie / Revenue consolidated TCA 1997, texts in force 2025 and 2026):
+* **Specified intangible assets.** TCA 1997 s. 291A: capital allowances on capital expenditure on specified
+  intangible assets (the amortisation charged, or 7 % a year on election), together with related interest limited
+  to 80 % of the trading income from the relevant trade (s. 291A (6)-(7), 80 % restored by FA 2017 for expenditure
+  from 11 October 2017; 100 % for 2015-2017); the excess is carried forward.
+* **Section 110 companies.** TCA 1997 s. 110: a qualifying company is charged under Case I at 25 % (s. 21A) and
+  deducts interest on profit-participating notes; from 6 September 2016 the interest is not deductible to the extent
+  it relates to specified mortgages and other Irish property assets (s. 110 (5A), FA 2016 s. 24).
+* **PRSA.** TCA 1997 s. 118 (5) (no benefit in kind on employer contributions to a PRSA), as amended by FA 2024:
+  from 1 January 2025 only up to 100 % of the employee's emoluments from that employer; the excess is a benefit in
+  kind charged to income tax, USC and PRSI.
+* **Medical card.** Health Act 1970 s. 45: full eligibility for a person unable without undue hardship to arrange GP
+  services; HSE income guidelines (weekly income after tax, USC and PRSI: 184 € single, 266,50 € couple under 66,
+  plus 38 € a child under 16 and outgoings on rent or mortgage and childcare). The card's value is the household's
+  medical costs it covers.
+-/
+
+namespace IeGlobal.Cover
+open TaxKernel TaxKernel.Global Lean
+
+def jv (j : Json) (k : String) : Json := j.getObjValD k
+def has (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok Json.null => false | .ok _ => true | .error _ => false
+def num (j : Json) (k : String) : Int := intField j k
+def flag (j : Json) (k : String) : Bool := boolField j k
+def arr (j : Json) (k : String) : List Json := (arrField j k).toList
+def setI (j : Json) (k : String) (v : Int) : Json := j.setObjVal! k (toJson v)
+def addI (j : Json) (k : String) (d : Int) : Json := if d == 0 then j else setI j k (num j k + d)
+def mapAdults (h : Json) (f : Nat → Json → Json) : Json :=
+  h.setObjVal! "adults" (Json.arr ((arr h "adults").zipIdx.map (fun (a, i) => f i a)).toArray)
+def bp (x r : Int) : Int := x * r / 10000
+def anyKey (j : Json) (ks : List String) : Bool := ks.any (has j)
+abbrev Line := List String → Json → Json
+def hh (g : CanonGlobal) : Json := g.household.raw
+def coJ (g : CanonGlobal) : Json := jv g.raw "company"
+def taxAll (pj : Json) : Int := jsonIncomeTax pj + num pj "employeeSocial"
+def lineOf (m : GlobalModel) : Line := fun args j => match parseCanon j with | .ok c => m.pit args c | .error _ => Json.null
+def pence (j : Json) (k : String) : Int :=
+  match j.getObjVal? k with
+  | .ok (.num n) => let d : Int := (10 : Int) ^ n.exponent; (2 * n.mantissa * 100 + d) / (2 * d)
+  | _ => 0
+
+structure Yr where
+  y : Nat
+  pit : Line
+
+/-! ## Corporation tax: s. 291A, s. 110 -/
+def ctKeys : List String := ["specifiedIntangibleAllowance", "section110Company"]
+def ctOverride (g : CanonGlobal) : Bool := g.entity == .company && anyKey (coJ g) ctKeys
+
+/-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company (absent: the law of the tax year) -/
+def lawAsOf (g : CanonGlobal) : String :=
+  strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" "9999-12-31"))
+def lawBeforeD (g : CanonGlobal) (d : String) : Bool := decide (lawAsOf g < d)
+def s291A (g : CanonGlobal) : Int :=
+  let j := coJ g
+  let claimed := pos (num j "specifiedIntangibleAllowance")
+  let income := if has j "relevantTradeIncome" then pos (num j "relevantTradeIncome") else pos g.company.profit
+  min claimed (if flag j "pre2017IntangibleCap" || lawBeforeD g "2017-10-11" then income else bp income 8000)
+
+def ctG (g : CanonGlobal) : CanonGlobal :=
+  { g with company := { g.company with profit := g.company.profit - s291A g } }
+
+def s110Charge (g : CanonGlobal) : Charge :=
+  let j := coJ g
+  let ppn := pos (num j "ppnInterest")
+  let spec := min 10000 (pos (num j "specifiedMortgageShareBp"))
+  let denied := if flag j "pre2016Section110Rule" then 0 else bp ppn spec
+  let taxable := pos (g.company.profit - ppn + denied)
+  flatCharge .cit "Corporation tax (section 110 company, Case I at 25 %)" (bp taxable 2500) (base := g.company.profit)
+    (statute := "TCA 1997 s. 110 (4), (5A) (interest on profit-participating notes not deductible so far as it relates to specified mortgages, FA 2016), s. 21A (25 %)")
+
+/-! ## PRSA employer contributions; medical card -/
+def prsaCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
+  let h := hh g
+  let xs := (arr h "adults").zipIdx.filter (fun (a, _) => has a "employerPrsaContribution")
+  if xs.isEmpty then [] else
+  let excess (a : Json) : Int := if flag a "pre2025PrsaRule" then 0 else pos (num a "employerPrsaContribution" - num a "wages")
+  let h' := mapAdults h (fun i a => match xs.find? (fun (_, k) => k == i) with
+    | some _ => addI a "wages" (excess a) | none => a)
+  [flatCharge .pit "Income tax, USC and PRSI on employer PRSA contributions above emoluments" (taxAll (Y.pit args h') - taxAll (Y.pit args h))
+     (base := isum (xs.map (fun (a, _) => num a "employerPrsaContribution")))
+     (statute := "TCA 1997 s. 118 (5), (5H) as amended by FA 2024 (no BIK up to 100 % of the emoluments from that employer)")]
+  ++ (let prsi := if Y.y ≥ 2026 then IeGlobal.Y2026.Social.prsiEmployer else IeGlobal.Social.prsiEmployer
+      let er := isum (xs.map (fun (a, _) => prsi (num a "wages" + excess a) - prsi (num a "wages")))
+      if er == 0 then [] else
+      [flatCharge .sscEmployer "Employer PRSI on employer PRSA contributions above emoluments" er
+        (bearer := .employer) (level := .social) (base := isum (xs.map (fun (a, _) => excess a)))
+        (statute := "Social Welfare Consolidation Act 2005 ss.13-14; TCA 1997 s.118(5H): taxable benefits in kind enter Class A reckonable earnings")])
+
+def medicalCard (pj : Json) (h : Json) : Int :=
+  if !has h "medicalCareCosts" then 0 else
+  let as := arr h "adults"
+  let gross := isum (as.map (fun a => num a "wages" + num a "selfEmployment" + num a "pension"))
+  let net := gross - jsonIncomeTax pj - num pj "employeeSocial"
+  let kids := ((arr h "children").filter (fun c => num c "age" < 16)).length
+  let limitW100 : Int := (if as.length ≥ 2 then 26650 else 18400) + 3800 * kids + pos (num h "medicalCardOutgoingsWeekly") * 100
+  if net * 100 / 52 ≤ limitW100 then pos (num h "medicalCareCosts") else 0
+
+def withBenefits (pj : Json) (h : Json) : Json :=
+  if !has h "medicalCareCosts" then pj else
+  let v := medicalCard pj h
+  (pj.setObjVal! "benefits" (Json.num { mantissa := pence pj "benefits" + v * 100, exponent := 2 })).setObjVal! "benefitsAdded"
+    (Json.mkObj [("medicalCard", toJson v), ("statute", Json.str "Health Act 1970 s. 45; HSE income guidelines")])
+
+/-! ## Assembly -/
+def unlessF (f : Family) (p : CanonGlobal → Bool) (alt : List String → CanonGlobal → List Charge → List Charge) : Family :=
+  { f with run := fun args g prev => if p g then alt args g prev else f.run args g prev }
+
+theorem unlessF_off (f : Family) (p : CanonGlobal → Bool)
+    (alt : List String → CanonGlobal → List Charge → List Charge) (args : List String) (g : CanonGlobal)
+    (prev : List Charge) (h : p g = false) : (unlessF f p alt).run args g prev = f.run args g prev := by
+  simp [unlessF, h]
+
+def overrideF (f : Family) : Family :=
+  if f.name == "1200 Corporation tax" then
+    unlessF f ctOverride (fun args g prev =>
+      if flag (coJ g) "section110Company" then [s110Charge g]
+      else (f.run args (ctG g) prev).map (fun c => { c with statute := c.statute ++ "; TCA 1997 s. 291A (80 % cap)" }))
+  else f
+
+def extraFamily (Y : Yr) : Family :=
+  { name := "optional inputs (PRSA)", covers := [],
+    run := fun args g _ => if g.entity == .company then [] else prsaCharges Y args g }
+
+def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
+  { m with pit := fun args c => withBenefits (m.pit args c) c.raw,
+           families := m.families.map overrideF ++ [extraFamily Y] }
+
+def y25 : Yr := { y := 2025, pit := lineOf IeGlobal.model }
+def y26 : Yr := { y := 2026, pit := lineOf IeGlobal.Y2026.model }
+def model25 : GlobalModel := wrap y25 IeGlobal.model
+def model26 : GlobalModel := wrap y26 IeGlobal.Y2026.model
+def dated : DatedModel := { base := model25, years := [model26] }
+
+end IeGlobal.Cover

@@ -1,0 +1,70 @@
+import LkGlobal.Model
+import LkGlobal.Y2026.Pit
+import LkGlobal.Y2026.Customs
+
+/-!
+# Sri Lanka: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+11 of 2026; VAT (Amendment) Act No. 14 of 2026; SSCL Amendment Acts).
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | changed: YA 2026/27, investment-asset gains 15 % from 2026-06-03 | `Y2026.Pit` |
+| 1100 capital gains | changed: 10 % / 15 % by event date | `Y2026.Pit.gains26` |
+| 5111 VAT (+ SSCL) | unchanged |
+| corporate, dividends, customs | unknown |
+-/
+
+namespace LkGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "5111 Value added tax" =>
+    .same "VAT (Amendment) Act No. 14 of 2026 read: the general 18 % rate untouched (it moves non-resident digital services to 1 July 2026 and VAT on financial services s. 25C, not modelled); SSCL rate 2.5 % untouched by Acts No. 24 of 2025 and No. 10 of 2026 (threshold effect not worked through: B)"
+  | "1100 capital gains" => .replace LkGlobal.Y2026.Pit.capitalFamilies26
+  | "1200 corporate income tax and withholding" =>
+    .same "First Schedule para. 4 (1) (company rate 30 %) not amended; s. 84 (1) (a) (i), s. 85 (1) (b) and para. 10 (non-resident withholding rates) not amended: Inland Revenue (Amendment) Act No. 11 of 2026, the only IRA amendment after Act No. 2 of 2025 (IRD Acts page, 22.11.2026; text), amends s. 84 (2), 84 (3) (f), 85 (1C) (c), 86, 87 and First Schedule paras 1, 2, 3, 5, 7, 4 (2B) (b)"
+  | "1100 capital income (final/schedular)" =>
+    .same "s. 84A and First Schedule para. 10 (dividend withholding 15 %) not amended: Inland Revenue (Amendment) Act No. 11 of 2026, the only IRA amendment after Act No. 2 of 2025 (IRD Acts page, 22.11.2026; text), amends s. 84 (2), 84 (3) (f), 85 (1C) (c), 86, 87 and First Schedule paras 1, 2, 3, 5, 7, 4 (2B) (b)"
+  | "5121 Excise duty" => .same "ESPA Order 2418/43 (cigarettes, petrol, diesel) unchanged: Order 2478/06 of 3.3.2026 recites 2418/43 as last amended by 2434/04 of 28.4.2025 (2421/42 and 2434/04 amend HS 87.03 vehicles only; 2478/06 adds washing machines from 1.4.2026), and the Customs tariff guide of 3.11.2026 shows the same rates; Excise Notification 01/2025 (liquor) not superseded in the MoF fiscal-policy gazette lists 2025-2026"
+  | "5123 customs import duty (WTO IDB 2025)" => .replace [LkGlobal.Y2026.customs26]
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => (Pit.k26.computeWith args c).toJson) Pit.evidence,
+    families := familyYear,
+    absent := [{ oecd := .payroll, why := "Not levied in 2026: not levied in 2026: sri-lanka-law catalogue (625 acts, in force to 2026-10-06; 135 tax acts): the 2025-26 tax acts are IRA (Amendment) No. 2 of 2025 and No. 11 of 2026, VAT (Amendment) No. 4 of 2025 and No. 14 of 2026, SSCL (Amendment) No. 24 of 2025 and No. 1" },
+               { oecd := .wealth, why := "Not levied in 2026: not levied in 2026: sri-lanka-law catalogue (625 acts, in force to 2026-10-06; 135 tax acts): the 2025-26 tax acts are IRA (Amendment) No. 2 of 2025 and No. 11 of 2026, VAT (Amendment) No. 4 of 2025 and No. 14 of 2026, SSCL (Amendment) No. 24 of 2025 and No. 1" },
+               { oecd := .estate, why := "Not levied in 2026: not levied in 2026: sri-lanka-law catalogue (625 acts, in force to 2026-10-06; 135 tax acts): the 2025-26 tax acts are IRA (Amendment) No. 2 of 2025 and No. 11 of 2026, VAT (Amendment) No. 4 of 2025 and No. 14 of 2026, SSCL (Amendment) No. 24 of 2025 and No. 1" }],
+    notes := ["Sri Lanka 2026: kernel 2.10.0 dated model; family statuses in LkGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => LkGlobal.Excise.unsupported g ++ LkGlobal.Corporate.unsupported args g }
+
+def model : GlobalModel := LkGlobal.model.forYear plan
+
+#guard (LkGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end LkGlobal.Y2026
+
+namespace LkGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Sri Lanka with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end LkGlobal

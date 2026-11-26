@@ -1,0 +1,114 @@
+import ItGlobal.Consumption
+
+/-!
+# Italy 2026: 5111 IVA, 5121 accise
+
+Sources: (italy-law, L. 30 dicembre 2025 n. 199, legge di bilancio 2026, testo vigente,
+commit c3e649d92c7a, read in full by keyword).
+* **Accise sui carburanti** (D.Lgs. 504/1995 All. I as redetermined by L. 199/2025): benzina and gasolio usato come
+  carburante both 672,90 EUR / 1 000 l from 1 January 2026 (2025 from 15.5.2025: 713,40 and 632,40).
+* **IVA** (DPR 633/1972 art. 16), **birra** (2,99 EUR per hl and degree Plato), **alcole etilico**: L. 199/2025 does
+  not amend them (as the research).
+* **Sigarette**: changed by L. 199/2025 (art. 39-octies c. 3 a) 32,00 EUR, c. 6 minimum 216 EUR / 1 000), but the
+  research's minimum does not match the 2025 rule's minimum (90 EUR / 1 000):, incomplete for 2026.
+-/
+
+namespace ItGlobal.Y2026.Consumption
+open TaxKernel TaxKernel.Global ItGlobal.Consumption
+
+-- Y2026: L. 199/2025 (legge di bilancio 2026): benzina 672,90 EUR / 1 000 l from 1.1.2026
+def petrol : ExciseRule := { petrolFrom with perUnitNum := 67290, validFrom := "", statute := "D.Lgs. 504/1995 All. I as redetermined by L. 199/2025 (benzina 672,90 EUR / 1 000 l from 1.1.2026)" }
+-- Y2026: L. 199/2025: gasolio usato come carburante 672,90 EUR / 1 000 l from 1.1.2026
+def diesel : ExciseRule := { dieselFrom with perUnitNum := 67290, validFrom := "", statute := "D.Lgs. 504/1995 All. I as redetermined by L. 199/2025 (gasolio carburante 672,90 EUR / 1 000 l from 1.1.2026)" }
+def beer26 : ExciseRule := { beer with statute := beer.statute ++ "; 2026: not amended by L. 199/2025" }
+/-- Current2026 TUA39-octies3(a): "per l’anno2026,in32euro per1.000sigarette";
+AllI Tabacchi lavorati(c): "sigarette49,23per cento per l’anno2026".
+Current2026 AnnexI read through public linked navigation26Nov2026; §39-octies6
+overallminimum216 includes retailVAT, and §10 absoluteexcise minimum90 remains.
+URLs, exact operative extracts and hashes: audit/PARITY_FIXES/LAW2026.jsonl. -/
+def cigarettes26 : ExciseRule :=
+  { cigarettes with
+    perUnitNum := 3200
+    adValoremBp := 4923
+    statute := cigarettes.statute ++ "; 2026: c. 3 a) 32,00 EUR / 1 000 (L. 199/2025), c. 10 minimum 90 EUR unchanged" }
+/-- ADM2026 datednationaltables: temporary motorfuel rates and explicit statutory
+effective dates, page2. Original quotes/hashes are in Y26C/work/IT/official_fuel_periods.json.
+Petrol represents ordinary petrol; diesel represents mineral motor gasoil. HVO/biodiesel,
+commercial/agricultural refunds, regional measures and other special uses require facts.
+Undated annual quantities retain kernel calendar-day apportionment and wholeEUR
+component rounding; dated events select their effective period. -/
+def fuel26 : List ExciseRule :=
+ [
+  { petrol with perUnitNum := 67290, validFrom := "2026-01-01", validTo := "2026-03-19", statute := "ADM Aliquote nazionali2026 page2, Aliquote nazionali aggiornamento al 1 gennaio 2026: petrol 672,90EUR per mille litri; effective[2026-01-01,2026-03-19); sourceIT_DATED2026_ARCHIVE_22. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." },
+  { petrol with perUnitNum := 47290, validFrom := "2026-03-19", validTo := "2026-05-02", statute := "ADM Aliquote nazionali2026 page2, Aliquote nazionali - Aggiornamento al 8 aprile 2026: petrol 472,90EUR per mille litri; effective[2026-03-19,2026-05-02); sourceIT_DATED2026_ARCHIVE_19. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." },
+  { petrol with perUnitNum := 62290, validFrom := "2026-05-02", validTo := "2026-07-04", statute := "ADM Aliquote nazionali2026 page2, Aliquote nazionali - Aggiornamento 07 giugno 2026.pdf: petrol 622,90EUR per mille litri; effective[2026-05-02,2026-07-04); sourceIT_DATED2026_ARCHIVE_15. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." },
+  { petrol with perUnitNum := 67290, validFrom := "2026-07-04", validTo := "2027-01-01", statute := "ADM Aliquote nazionali2026 page2, Aliquote nazionali - Aggiornamento al 04 luglio 2026: petrol 672,90EUR per mille litri; effective[2026-07-04,2027-01-01); sourceIT_DATED2026_ARCHIVE_14. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." },
+  { diesel with perUnitNum := 67290, validFrom := "2026-01-01", validTo := "2026-03-19", statute := "ADM Aliquote nazionali2026 page2, Aliquote nazionali aggiornamento al 1 gennaio 2026: diesel 672,90EUR per mille litri; effective[2026-01-01,2026-03-19); sourceIT_DATED2026_ARCHIVE_22. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." },
+  { diesel with perUnitNum := 47290, validFrom := "2026-03-19", validTo := "2026-05-23", statute := "ADM Aliquote nazionali2026 page2, Aliquote nazionali - Aggiornamento al 11 maggio 2026: diesel 472,90EUR per mille litri; effective[2026-03-19,2026-05-23); sourceIT_DATED2026_ARCHIVE_17. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." },
+  { diesel with perUnitNum := 57290, validFrom := "2026-05-23", validTo := "2026-06-07", statute := "ADM Aliquote nazionali2026 page2, Aliquote nazionali - Aggiornamento al 23 maggio 2026: diesel 572,90EUR per mille litri; effective[2026-05-23,2026-06-07); sourceIT_DATED2026_ARCHIVE_16. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." },
+  { diesel with perUnitNum := 62290, validFrom := "2026-06-07", validTo := "2026-07-04", statute := "ADM Aliquote nazionali2026 page2, Aliquote nazionali - Aggiornamento 07 giugno 2026.pdf: diesel 622,90EUR per mille litri; effective[2026-06-07,2026-07-04); sourceIT_DATED2026_ARCHIVE_15. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." },
+  { diesel with perUnitNum := 67290, validFrom := "2026-07-04", validTo := "2026-07-28", statute := "ADM Aliquote nazionali2026 page2, Aliquote nazionali - Aggiornamento al 04 luglio 2026: diesel 672,90EUR per mille litri; effective[2026-07-04,2026-07-28); sourceIT_DATED2026_ARCHIVE_14. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." },
+  { diesel with perUnitNum := 53290, validFrom := "2026-07-28", validTo := "2026-09-18", statute := "ADM Aliquote nazionali2026 page2, Aliquote nazionali - Aggiornamento al 11 settembre 2026: diesel 532,90EUR per mille litri; effective[2026-07-28,2026-09-18); sourceIT_DATED2026_ARCHIVE_7. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." },
+  { diesel with perUnitNum := 57290, validFrom := "2026-09-18", validTo := "2026-09-26", statute := "ADM Aliquote nazionali2026 page2, Aliquote nazionali - Aggiornamento al 18 settembre 2026: diesel 572,90EUR per mille litri; effective[2026-09-18,2026-09-26); sourceIT_DATED2026_ARCHIVE_6. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." },
+  { diesel with perUnitNum := 62290, validFrom := "2026-09-26", validTo := "2026-10-06", statute := "ADM Aliquote nazionali2026 page2, Aliquote nazionali - Aggiornamento al 26 settembre 2026.pdf: diesel 622,90EUR per mille litri; effective[2026-09-26,2026-10-06); sourceIT_DATED2026_ARCHIVE_5. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." },
+  { diesel with perUnitNum := 67290, validFrom := "2026-10-06", validTo := "2026-10-28", statute := "ADM Aliquote nazionali2026 page2, Aliquote nazionali – Aggiornamento al 6 ottobre 2026.pdf: diesel 672,90EUR per mille litri; effective[2026-10-06,2026-10-28); sourceIT_DATED2026_ARCHIVE_4. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." },
+  { diesel with perUnitNum := 63290, validFrom := "2026-10-28", validTo := "2026-11-08", statute := "ADM Aliquote nazionali2026 page2, Aliquote nazionali – Aggiornamento al 28 ottobre 2026: diesel 632,90EUR per mille litri; effective[2026-10-28,2026-11-08); sourceIT_DATED2026_ARCHIVE_3. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." },
+  { diesel with perUnitNum := 67290, validFrom := "2026-11-08", validTo := "2026-11-10", statute := "ADM Aliquote nazionali2026 page2, Aliquote nazionali – Aggiornamento al 8 novembre 2026: diesel 672,90EUR per mille litri; effective[2026-11-08,2026-11-10); sourceIT_DATED2026_ARCHIVE_2. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." },
+  { diesel with perUnitNum := 63290, validFrom := "2026-11-10", validTo := "2026-11-24", statute := "ADM Aliquote nazionali2026 page2, Aliquote nazionali – Aggiornamento al 10 novembre 2026: diesel 632,90EUR per mille litri; effective[2026-11-10,2026-11-24); sourceIT_DATED2026_ARCHIVE_1. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." },
+  { diesel with perUnitNum := 67290, validFrom := "2026-11-24", validTo := "2027-01-01", statute := "ADM Aliquote nazionali2026 page2, 24November2026: diesel 672,90EUR per mille litri; effective[2026-11-24,2027-01-01); sourceIT_DATED2026_NATIONAL_1. TUAAnnexI / measures explicitly cited in authoritytable; normal motorfuel, reliefs separate." }]
+
+def rules : List ExciseRule := fuel26 ++ [cigarettes26, beer26]
+
+/-- TUA39-octies3,6-10 current2026 text: minimum216EUR/1000 includes retailVAT.
+Specific32EUR/1000 appears in L199/2025 amendment note(133); AllI2026: "c) sigarette49,23 per cento per l’anno2026"; original2026 annex independently read26Nov2026.
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1995-10-26;504~art39octies!vig=2026-11-22 -/
+def cigaretteDue26 (s : Spend) : Int :=
+  let q := pos s.quantity
+  let p := pos s.amount
+  let ordinary := q * 3200 * 122 + p * 4923 * 10000 * 122
+  let overall := q * 21600 * 122 - p * 22 * 100000000
+  let absolute := q * 9000 * 122
+  divR .down (max ordinary (max overall absolute)) (122 * 100000000)
+
+def cigaretteCharges26 (g : CanonGlobal) : List Charge :=
+  ((consumptionX g).filter (fun (s, _) => s.good == .cigarettes)).map fun (s, _) =>
+    charge .excise cigarettes26.name s.quantity id (fun _ => cigaretteDue26 s)
+      (event := "cigarettes") (bearer := .consumer)
+      (statute := "TUA39-octies3,6-10 current2026:32EURspecific/1000+49.23%retail;216EURoverallminimum/1000less22/122retailVAT;absolute90EUR/1000; https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1995-10-26;504~art39octies!vig=2026-11-22")
+
+#guard cigaretteDue26 { good := .cigarettes, amount := 100, quantity := 1000000 } == 197
+#guard cigaretteDue26 { good := .cigarettes, amount := 400, quantity := 1000000 } == 228
+
+def vatStatute26 : String := vatStatute ++ "; 2026: not amended by L. 199/2025"
+
+set_option linter.unusedVariables false in
+def baseFamilies : List Family :=
+  [{ name := "5111 IVA, 5121 accise", covers := [.vat, .excise, .excise],
+     run := fun args g prev =>
+       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute26])
+       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute26] else [])
+       ++ excise.charges g.consumption
+       ++ exciseRuleCharges (rules.filter (fun r => r.good != .cigarettes)) g ++ cigaretteCharges26 g }]
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  baseFamilies ++ [exciseRuleFamily "Carried heatingoil" [{ ItGlobal.Consumption.heatingOil with
+    statute := ItGlobal.Consumption.heatingOil.statute ++ "; 2026 rate confirmed: ADM Aliquote di imposta vigenti,1January/19March/24November2026 page2, Oli da gas o gasolio / Uso riscaldamento: €403,21391 per mille litri, DPCM15/01/1999. Ordinary nationally taxed heating gasoil; regional and special-use reliefs require separate facts. https://www.adm.gov.it/portale/aliquote-accisa-nazionali" }]]
+
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (ItGlobal.Consumption.unsupported args g).filter (fun n => !(n.startsWith "fuel:"))
+  ++ (if g.consumption.any (fun x => x.good == .petrol || x.good == .diesel) then
+      ["2026 fuel: ordinary petrol/mineral motor diesel at ADM published effective-period rates; release date selects the interval. An undated annual quantity uses calendar-day apportionment with whole-EUR component rounding, which is a reporting convention. HVO/biodiesel, commercial/agricultural reimbursements, regional surcharges, tax suspension and other special uses require separate facts."] else [])
+
+
+-- 1 000 l: 672,90 EUR both (2025 from 15.5.2025: 713,40 and 632,40)
+#guard petrol.dutyOn { good := .petrol, amount := 1800, quantity := 1000000 } {} == 672
+-- cigarettes, 1 000 at 400 EUR: 32,00 + 198,00 = 230 (2025: 227); at 100 EUR: 32 + 49,50 = 81 < 90 (c. 10 binds both years)
+#guard cigarettes26.dutyOn { good := .cigarettes, amount := 400, quantity := 1000000 } {} == 228
+#guard cigarettes.dutyOn { good := .cigarettes, amount := 400, quantity := 1000000 } {} == 227
+#guard cigarettes26.dutyOn { good := .cigarettes, amount := 100, quantity := 1000000 } {} == 90
+#guard diesel.dutyOn { good := .diesel, amount := 1700, quantity := 1000000 } {} == 672
+#guard petrolFrom.dutyOn { good := .petrol, amount := 1800, quantity := 1000000 } {} == 713
+#guard dieselFrom.dutyOn { good := .diesel, amount := 1700, quantity := 1000000 } {} == 632
+
+end ItGlobal.Y2026.Consumption

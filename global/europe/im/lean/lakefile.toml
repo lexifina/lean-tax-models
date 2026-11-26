@@ -1,0 +1,15 @@
+name = "ImGlobal"
+version = "0.1.0"
+defaultTargets = ["ImGlobal", "imglobal"]
+
+# kernel-2.0 project written by WA (cover, 2026-11-24): no 1.x model existed; the 1.x line is ImGlobal.Pit.country
+[[require]]
+name = "TaxKernel"
+path = "../../../../kernel"
+
+[[lean_lib]]
+name = "ImGlobal"
+
+[[lean_exe]]
+name = "imglobal"
+root = "ImGlobal.Main"

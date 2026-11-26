@@ -1,0 +1,141 @@
+import LvGlobal.Pit
+import TaxKernel.Global2
+
+/-!
+# Latvia 2025: pievienotās vērtības nodoklis (5111) and akcīzes nodoklis (5121)
+
+Sources: likumi.lv (official publisher Latvijas Vēstnesis), "Redakcija uz" 01.07.2025 (
+the current versions `pvn.html`, `akcizes.html` saved beside them show the later
+rates, e.g. spirits 2276 instead of 2115 euro).
+* **PVN likums 41. pants (1)**: "1) nodokļa standartlikmi 21 procenta apmērā ... 2) nodokļa samazināto likmi saskaņā ar
+  šā likuma 42. pantu: a) 12 procentu apmērā, b) piecu procentu apmērā"; **42. pants**: 12 % (1) medicines, (4)
+  "pasažieru un to bagāžas regulāro pārvadājumu pakalpojumiem iekšzemē", (10) "izmitināšanas pakalpojumiem tūristu
+  mītnēs"; 5 % (5) books, (7) press. **59. pants (1)**: no registration while supplies in the calendar year have "nav
+  pārsniegusi 50 000" euro.
+* **Likums "Par akcīzes nodokli" 12. pants (1)** (2025-07-01): "1) alum (par 100 litriem) — 11,3 euro par katru
+  absolūtā spirta tilpumprocentu ..., bet ne mazāk kā 22,5 euro par 100 litriem alus"; "3) raudzētajiem dzērieniem (par
+  100 litriem): a) ... līdz 6 tilpumprocentiem (ieskaitot) — 89 euro, b) ... virs 6 tilpumprocentiem — 155 euro";
+  "5) pārējiem alkoholiskajiem dzērieniem (par 100 litriem absolūtā spirta) — 2115 euro". **13. pants**: cigarettes
+  "a) 159,3 euro par 1000 cigaretēm, b) 15 procenti no maksimālās mazumtirdzniecības cenas"; (1¹) not less than "208
+  euro par 1000 cigaretēm". **14. pants (1)**: "1) svinu nesaturošam benzīnam ... (par 1000 litriem) — 555 euro";
+  "4) dīzeļdegvielai (gāzeļļai) ... (par 1000 litriem) — 467 euro".
+
+## FT review (2026-11-21): fuel rates for 2025 (pārejas noteikumi)
+Same likumi.lv version at 2025-07-01. The 14. pants (1) rates the model used (555,
+467 euro) apply from 2026-01-01; for 2025 the transitional provisions set lower rates:
+* **p. 174**: unleaded petrol "no 2025. gada 1. janvāra līdz 2025. gada 31. decembrim apliek ar nodokli — 532 euro par
+  1000 litriem" (p. 173: the 14. pants (1) 1) rate applies from 2026-01-01).
+* **p. 180**: diesel (gāzeļļa) "no 2025. gada 1. janvāra līdz 2025. gada 31. decembrim apliek ar nodokli — 440,5 euro"
+  per 1000 litres (p. 179: the 467 euro of 14. pants (1) 4) and 6) from 2026-01-01).
+* **14. pants (2³)** marked (iezīmēti) oil products of (1) 3), 4), 6): 324 euro per 1000 litres, applied from 2026-01-01
+  (p. 168); **p. 169 2)**: "no 2025. gada 1. janvāra līdz 2025. gada 31. decembrim — 236 euro par 1000 litriem". The
+  household's `heatingOil` is read as marked gas oil under (2³).
+-/
+
+namespace LvGlobal.Consumption
+open TaxKernel TaxKernel.Global
+
+def vat : Vat :=
+  { name := "Pievienotās vērtības nodoklis", standard := 2100, reduced := 1200, superReduced := 500, threshold := 50000,
+    classOf := fun gd => match gd with
+      | .medicines | .transport | .hotels => .reduced
+      | .books | .newspapers => .superReduced
+      | .health | .education | .insurance | .financial | .rent => .exempt
+      | _ => .standard }
+
+def vatStatute : String := "PVN likums 41. pants (1) (21 %, 12 %, 5 %), 42. pants (1), (4), (5), (7), (10); 52. pants (exempt); 59. pants (1) (50 000 euro)"
+
+def excise : Excise :=
+  { rates := [
+      { good := .petrol, name := "Akcīzes nodoklis (benzīns)", perUnitNum := 532, perUnitDen := 1000, statute := "Par akcīzes nodokli pārejas noteikumi 174. punkts (2025): 532 euro / 1000 l (14. pants (1) 1) 555 euro from 2026)" },
+      { good := .diesel, name := "Akcīzes nodoklis (dīzeļdegviela)", perUnitNum := 4405, perUnitDen := 10000, statute := "Par akcīzes nodokli pārejas noteikumi 180. punkts (2025): 440,5 euro / 1000 l (14. pants (1) 4) 467 euro from 2026)" },
+      { good := .cigarettes, name := "Akcīzes nodoklis (cigaretes)", perUnitNum := 1316, perUnitDen := 10000, adValoremBp := 1500, minNum := 1719, minDen := 10000, statute := "Par akcīzes nodokli pārejas noteikumi 159 2) (1. 1. - 31. 12. 2025): 131,6 euro / 1000 + 15 % of the maximum retail price, at least 171,9 euro / 1000 (13. pants (1) 2), (1¹) 159,3 / 208 euro from 2027, p. 158)" },
+      { good := .beer, name := "Akcīzes nodoklis (alus)", perUnitNum := 98, perUnitDen := 10, onPureAlcohol := true, minNum := 181, minDen := 1000, statute := "Par akcīzes nodokli pārejas noteikumi 147 2) (1. 3. 2025 - 28. 2. 2026): 9,8 euro per % vol per 100 l, at least 18,1 euro / 100 l (12. pants (1) 1) 11,3 / 22,5 euro from 1. 3. 2027, p. 146)" },
+      { good := .wine, name := "Akcīzes nodoklis (raudzētie dzērieni)", perUnitNum := 134, perUnitDen := 100, statute := "Par akcīzes nodokli pārejas noteikumi 149 2), 151 2) b) (1. 3. 2025 - 28. 2. 2026): 134 euro / 100 l (12. pants (1) 2), 3) b) 155 euro from 1. 3. 2027, p. 148, 150)" },
+      { good := .spirits, name := "Akcīzes nodoklis (pārējie alkoholiskie dzērieni)", perUnitNum := 1955, perUnitDen := 100, onPureAlcohol := true, statute := "Par akcīzes nodokli pārejas noteikumi 155 2) (1. 3. 2025 - 28. 2. 2026): 1955 euro / 100 l absolūtā spirta (12. pants (1) 5) 2115 euro from 1. 3. 2027, p. 154)" },
+      { good := .heatingOil, name := "Akcīzes nodoklis (iezīmēta gāzeļļa apkurei)", perUnitNum := 236, perUnitDen := 1000, statute := "Par akcīzes nodokli 14. pants (2³); pārejas noteikumi 169. punkts 2) (2025): 236 euro / 1000 l" }] }
+
+/-- 2025 fix (2026-11-22, found by the 2026 work, FIXES_2025.md lv): the alcohol rates to 28. 2. 2025, pārejas noteikumi
+147 1) (beer 9 euro per % vol, at least 16,7 euro / 100 l), 149 1), 151 1) b) (wine 122 euro / 100 l), 155 1) (spirits
+1862 euro / 100 l absolūtā spirta), periods "no 2024. gada 1. marta līdz 2025. gada 28. februārim"; cigarettes and fuels
+as in `excise` (whole 2025). -/
+def exciseJanFeb : Excise :=
+  { rates := excise.rates.map fun r => match r.good with
+      | .beer => { r with perUnitNum := 9, perUnitDen := 1, minNum := 167, minDen := 1000, statute := "Par akcīzes nodokli pārejas noteikumi 147 1) (1. 3. 2024 - 28. 2. 2025): 9 euro per % vol per 100 l, at least 16,7 euro / 100 l" }
+      | .wine => { r with perUnitNum := 122, perUnitDen := 100, statute := "Par akcīzes nodokli pārejas noteikumi 149 1), 151 1) b) (1. 3. 2024 - 28. 2. 2025): 122 euro / 100 l" }
+      | .spirits => { r with perUnitNum := 1862, perUnitDen := 100, statute := "Par akcīzes nodokli pārejas noteikumi 155 1) (1. 3. 2024 - 28. 2. 2025): 1862 euro / 100 l absolūtā spirta" }
+      | _ => r }
+
+/-- Par akcizes nodokli transitionalprovision159(2),2025 wording: sum131.6EUR/1000 and15%maximumretail,minimum171.9EUR/1000; read officialLikumi text as at1July2025
+https://likumi.lv/ta/id/81066-par-akcizes-nodokli
+The specific and retail components are combined before final whole-currency reporting. -/
+def cigaretteDue2025 (s : Spend) : Int :=
+  let ordinary := divR .down (pos s.quantity * 1316 * 10000 + pos s.amount * 1500 * 10000 * 1000) (10000 * 1000 * 10000)
+  let minimum := divR .down (pos s.quantity * 1719) (10000 * 1000)
+  max ordinary minimum
+
+def cigaretteCharges (g : CanonGlobal) : List Charge :=
+  let lines := g.consumption.filter (fun s => s.good == .cigarettes)
+  if g.year != 2025 then excise.charges lines else
+  lines.map fun s => charge .excise "Akcīzes nodoklis (cigaretes)" s.quantity id
+    (fun _ => cigaretteDue2025 s) (event := "cigarettes") (bearer := .consumer)
+    (statute := "Par akcizes nodokli transitionalprovision159(2),2025 wording: sum131.6EUR/1000 and15%maximumretail,minimum171.9EUR/1000; read officialLikumi text as at1July2025; https://likumi.lv/ta/id/81066-par-akcizes-nodokli")
+
+set_option linter.unusedVariables false in
+def fam (e : Excise) : Family :=
+  { name := "5111 PVN, 5121 akcīzes nodoklis", covers := [.vat, .excise],
+     run := fun args g prev =>
+       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
+       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
+       ++ e.charges (g.consumption.filter (fun s => s.good != .cigarettes))
+       ++ cigaretteCharges g }
+
+/-- 2025 fix (2026-11-22): the pārejas noteikumi rates by the line's event date ("date", else 1 July): a well-formed
+date before 1. 3. 2025 takes `exciseJanFeb` (the 1. 3. 2024 - 28. 2. 2025 alcohol period), any other `excise`
+(a malformed date keeps the 1 July rates, as before the fix). -/
+def exciseOn (d : String) : Excise :=
+  if (dateKey? d).isSome && decide (d < "2025-03-01") then exciseJanFeb else excise
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  [{ name := "5111 PVN, 5121 akcīzes nodoklis", covers := [.vat, .excise],
+     run := fun args g prev => (fam (exciseOn (eventDate g))).run args g prev }]
+
+#guard (exciseOn "2025-02-28").duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 744
+#guard (exciseOn "2025-03-01").duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 782
+#guard (exciseOn "2025-13-40").duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 782
+#guard (exciseOn "garbage").duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 782
+
+def absent : List Absent :=
+  []
+
+def notes : List String := ["LV 5111/5121: likumi.lv versions at 2025-07-01"]
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if g.consumption.any (fun s => s.good == .food) then ["food at 21 %; fresh fruit, berries and vegetables are 5 % (42. pants) and infant food 12 %: not separated"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .wine) then ["wine taken as a fermented beverage over 6 % vol (≤ 6 % vol: the lower rate of 12. pants (1) 3) a), pārejas noteikumi 151 a))"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies (52. pants) taken from the act's structure, not quoted item by item"] else [])
+
+#guard vat.embedded { good := .clothing, amount := 121 } == 21
+#guard vat.embedded { good := .hotels, amount := 112 } == 12
+#guard vat.embedded { good := .books, amount := 105 } == 5
+#guard vat.net { turnover := 50000, sales := [{ good := .other, net := 50000 }] } == 0
+-- 2025 fix (2026-11-22): pārejas noteikumi 2025 rates (were the 12., 13. pants main-text rates, in force from 2027)
+#guard excise.duty { good := .cigarettes, amount := 200, quantity := 1000000 } == 171
+#guard excise.duty { good := .cigarettes, amount := 400, quantity := 1000000 } == 131 + 60
+#guard excise.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 49
+#guard excise.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 100 } == 18
+#guard excise.duty { good := .wine, amount := 800, quantity := 100000, abvBp := 1200 } == 134
+#guard excise.duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 782
+#guard exciseJanFeb.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 45
+#guard exciseJanFeb.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 100 } == 16
+#guard exciseJanFeb.duty { good := .wine, amount := 800, quantity := 100000, abvBp := 1200 } == 122
+#guard exciseJanFeb.duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 744
+#guard exciseJanFeb.duty { good := .cigarettes, amount := 400, quantity := 1000000 } == excise.duty { good := .cigarettes, amount := 400, quantity := 1000000 }
+#guard exciseJanFeb.duty { good := .petrol, amount := 1700, quantity := 1000000 } == 532
+#guard excise.duty { good := .petrol, amount := 1700, quantity := 1000000 } == 532
+#guard excise.duty { good := .diesel, amount := 1600, quantity := 1000000 } == 440
+#guard excise.duty { good := .heatingOil, amount := 1000, quantity := 1000000 } == 236
+
+end LvGlobal.Consumption

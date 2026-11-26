@@ -1,0 +1,72 @@
+import EcGlobal.Model
+import TaxKernel.Global2
+import EcGlobal.Y2026.Consumption
+import EcGlobal.Y2026.PitLine
+import EcGlobal.Y2026.Capital
+
+/-!
+# Ecuador: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT | changed | copy |
+-/
+
+namespace EcGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "5121 ICE (tarifas especificas: cigarrillos, alcohol, cerveza)" => .replace EcGlobal.Y2026.Consumption.families
+  | "Impuesto al Valor Agregado" =>
+    .same "art. 65 text unchanged (13 %, President may set 13-15 %; quoted in D.E. 465 recitals, R.O. 5S 341 of 5.8.2026)."
+  | "1200 Impuesto a la renta (sociedades)" =>
+    .same "SRI codification (última reforma 24.10.2025) text read; 2026 amendments screened: laws 19-44 of the Asamblea 2025-2029 (R.O. 11.2.2026-11.11.2026; none between 24.10.2025, the ...; 2026 amendments screened: laws 19-44 of the Asamblea 2025-2029 (R.O. 11.2.2026-11.11.2026; none between 24.10.2025, the SRI codification date, and 11.2.2026; no decree-laws) re ..."
+  | "1100 impuesto a la renta único: utilidad en la enajenación de acciones (LRTI)" =>
+    .same "SRI codification (última reforma 24.10.2025) text read; 2026 amendments screened: laws 19-44 of the Asamblea 2025-2029 (R.O. 11.2.2026-11.11.2026; none between 24.10.2025, the SRI codification date, and 11.2.2026; no decree-laws) read in the R.O."
+  | "2200 IESS employer contribution" =>
+    .same "Laws 19-44 of 2026: no amendment of the Ley de Seguridad Social rates (law 25 amends the ISSPOL/ISSFA laws only)."
+  | "1100 capital income and gains stacked on the 1.x model" => .replace [EcGlobal.Y2026.Capital.capF26]
+  | "4300 Impuesto a la renta sobre herencias, legados y donaciones (F2)" => .replace [EcGlobal.F2Gifts15.family26]
+  | "2300 Aporte al IESS de afiliados voluntarios y autónomos (F3)" => .replace [EcGlobal.F3Wages7.family26]
+  | "5200 Impuesto a la propiedad de vehiculos motorizados (X4)" => .same "unchanged in 2026: the same SRI table for the 2026 fiscal year; the legal base was last reformed on 14.7.2025, before it"
+  | "5200 Impuesto a la compra de vehiculos usados (1 %) (K3)" => .same "unchanged in 2026: the same SRI page and law"
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) "LRTI art. 36 a) Tabla 2026 (Res. NAC-DGERCGC25-00000043, R.O. 2.º Supl. 194, 30.12.2025; pit), fracción básica column derived (B); 2026-only copy EcGlobal/Y2026/Pit, 4 guards + 3 copied",
+    families := familyYear,
+    absent := [{ oecd := .salesTax, why := "bulk-touches: repo ecuador-law constitucion: the only version in the window (2025-11-16, commit 9c8a33a3cdb6, 'CRE: 4 provisions, wording unchanged', referéndum) changes no file, so art. 301 reads ..." }],
+    notes := ["Ecuador 2026: kernel 2.10.0 dated model; family statuses in EcGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => EcGlobal.K3UsedVehicles13.notes26 g ++ EcGlobal.X4Vehicles13.notes26 g ++ EcGlobal.F3Wages7.notes26 g ++ EcGlobal.F2Gifts15.notes26 g ++ EcGlobal.Consumption.iceNotes g ++ EcGlobal.Y2026.Capital.unsupported26 args g }
+
+def model : GlobalModel := EcGlobal.model.forYear plan
+
+#guard EcGlobal.model.families.all (fun f => !plan.isUnknown f)
+#guard model.year == "2026"
+
+end EcGlobal.Y2026
+
+namespace EcGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Ecuador with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end EcGlobal

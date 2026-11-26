@@ -1,0 +1,60 @@
+import HuGlobal.Pit
+import HuGlobal.Y2026.Pit.Household
+
+/-! # Hungary 2026: the PIT line (the 1.x model into; 2026 patched there
+)
+
+`origLine` is the 1.x line (`HuTax.country`); `copyLine` the copy with the year the line gives (for every year but
+2026 byte-identical to `origLine`); `pitLine26` the 2026 model's PIT (tax year 2026 whatever the line says). -/
+
+namespace HuGlobal.Y2026
+open TaxKernel TaxKernel.Global Lean
+
+def origLine (args : List String) (j : Json) : Json :=
+  match parseCanon j with
+  | .error e => Json.mkObj [("error", Json.str e)]
+  | .ok c => (HuTax.country.computeWith args c).toJson
+
+def copyLine (args : List String) (j : Json) : Json :=
+  match parseCanon j with
+  | .error e => Json.mkObj [("error", Json.str e)]
+  | .ok c => (HuTax26.country.computeWith args c).toJson
+
+/-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
+passed on unchanged (`setObjVal!` panicked on it; the panic's value was
+that same `null`, so no output changes). -/
+def at2026 (j : Json) : Json :=
+  match j with
+  | .obj _ => j.setObjVal! "year" (toJson (2026 : Int))
+  | _ => j
+#guard at2026 Json.null == Json.null
+#guard (at2026 (Json.mkObj [("id", "a")])).getObjValD "year" == toJson (2026 : Int)
+
+def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
+
+/-! Guards (PATTERN.md § 7), 2026 (`pitLine26`) against 2025 (`origLine`): (income tax incl. szocho/kata, TB járulék). -/
+def P (s : String) : Json := (Json.parse s).toOption.getD Json.null
+def both (s : String) : (Int × Json) × (Int × Json) :=
+  ((jsonIncomeTax (pitLine26 [] (P s)), (pitLine26 [] (P s)).getObjValD "employeeSocial"),
+   (jsonIncomeTax (origLine [] (P s)), (origLine [] (P s)).getObjValD "employeeSocial"))
+#guard HuTax26.minWageFor 2026 == 322800 && HuTax26.minWageFor 2025 == 290800
+#guard HuTax26.guaranteedMinWageFor 2026 == 373200 && HuTax26.youthCapFor 2026 == 715765 && HuTax26.youthCapFor 2025 == 656785
+#guard HuTax26.szochoMinMonthlyFor 2026 == 363150 && HuTax26.szochoMinMonthlySkilledFor 2026 == 419850 && HuTax26.personalMonthlyFor 2026 == 107600
+-- family allowance: couple, two children, 10 000 000: 2026 frame 266 660 x 2 x 12 = 6 399 840 (2025: 3 999 960)
+#guard both "{\"id\":\"f\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":7000000},{\"age\":38,\"wages\":3000000}],\"married\":true,\"children\":[{\"age\":4},{\"age\":8}]}" == ((540024, toJson (1850000 : Int)), (900006, toJson (1850000 : Int)))
+-- under 25 all year, 9 600 000: cap 12 x 715 765 = 8 589 180 (2025: 12 x 656 785)
+#guard both "{\"id\":\"y\",\"year\":2025,\"adults\":[{\"age\":22,\"wages\":9600000,\"huBirthMonth\":7}],\"married\":false,\"children\":[]}" == ((151623, toJson (1776000 : Int)), (257787, toJson (1776000 : Int)))
+-- under-30 mother, 12 000 000, one child: no cap in 2026 (2025: 12 x 656 785)
+#guard both "{\"id\":\"u\",\"year\":2025,\"adults\":[{\"age\":27,\"wages\":12000000,\"huU30Months\":12}],\"married\":false,\"children\":[{\"age\":1}]}" == ((0, toJson (1979988 : Int)), (467784, toJson (2220000 : Int)))
+-- mother of three, 6 000 000: all of 2026 exempt (2025: the October-December quarter)
+#guard both "{\"id\":\"m\",\"year\":2025,\"adults\":[{\"age\":35,\"wages\":6000000,\"huMother3\":true}],\"married\":false,\"children\":[{\"age\":3},{\"age\":6},{\"age\":9}]}" == ((0, toJson (0 : Int)), (0, toJson (300000 : Int)))
+-- disabled, 4 000 000: personal allowance 12 x 107 600 (2025: 12 x 96 900)
+#guard (both "{\"id\":\"d\",\"year\":2025,\"adults\":[{\"age\":50,\"wages\":4000000,\"huDisabled\":true}],\"married\":false,\"children\":[]}").1.1 == 406320
+-- átalány 5 000 000: TB minimum base 12 x 322 800 x 18,5 % = 716 616 (2025: 645 576)
+#guard (both "{\"id\":\"s\",\"year\":2025,\"adults\":[{\"age\":45,\"wages\":0,\"selfEmployment\":5000000}],\"married\":false,\"children\":[]}") == ((1025994, toJson (716616 : Int)), (998634, toJson (645576 : Int)))
+-- capital szocho ceiling 24 x 322 800: + 13 % x 768 000 = 99 840
+#guard (both "{\"id\":\"c\",\"year\":2025,\"adults\":[{\"age\":45,\"wages\":3000000}],\"married\":false,\"children\":[],\"interest\":2000000,\"dividends\":5000000}").1.1 == 2377136
+-- nothing changed: single employee, 6 000 000, no children
+#guard (both "{\"id\":\"e\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":6000000}],\"married\":false,\"children\":[]}") == ((900000, toJson (1110000 : Int)), (900000, toJson (1110000 : Int)))
+
+end HuGlobal.Y2026

@@ -1,0 +1,78 @@
+import DkGlobal.Pit
+
+/-!
+# DK 2025: Wealth family not reached (incomplete)
+
+* 4300 Inheritance and gift tax (Boafgiftsloven (15 % / 25 %)): tried not read; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
+* 4200 Net wealth tax (none recorded): tried not read; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
+
+* **4200 not levied (cited)**: PwC Worldwide Tax Summaries, Denmark, Individual - Other taxes, accessed 2025-05-27 (archived copy): formueskat: abolished from 1997 (PwC WWTS Individual - Other taxes, 2025-05-27 (archived copy))
+
+
+## 4300 Boafgift og tillægsboafgift
+Source: PwC Worldwide Tax Summaries, Denmark, Individual - Other taxes, accessed 2025-05-27 (archived copy).
+* boafgift 15 %: children and their descendants, stepchildren, parents, 2-year cohabitant; spouse exempt
+* tillægsboafgift 25 % on the remainder for other heirs: 15 % + 25 % x 85 % = 36,25 %
+* bundfradrag DKK 346 000 (2025, per estate)
+-/
+
+namespace DkGlobal.Wealth
+open TaxKernel TaxKernel.Global
+
+/-- boafgiftsloven: boafgift 15 %, tillægsboafgift 25 % of the remainder for other heirs; bundfradrag DKK 346 000 (2025) -/
+def p6boClass : Relation → Nat
+  | .child => 0
+  | .grandchild => 0
+  | .parent => 0
+  | _ => 1
+def p6bo : InheritanceTax :=
+  { name := "Boafgift og tillægsboafgift", classOf := p6boClass,   classes := [{ allowance := 346000, sched := Schedule.flat 1500 },   { allowance := 346000, sched := Schedule.flat 3625 }],   exemptRelations := [.spouse], lookbackYears := 0,   exemptValue := fun t => if t.kind == .gift then pos t.statutoryValue else 0 }
+
+/- Boafgiftsloven §§ 22–23, 2025 annual gift allowance and tariff. Official statute:
+https://www.retsinformation.dk/eli/lta/1995/426 and Skattestyrelsen dated table:
+https://skat.dk/borger/gaver-gevinster-og-legater/gaver-saa-meget-maa-du-give (read 2026-11-26).
+Only relationships unambiguously within § 22 are charged here. Other gifts need PIT facts. -/
+def p6gift : InheritanceTax :=
+  { name := "Gaveafgift", classOf := fun _ => 0, classes := [{ allowance := 76900, sched := Schedule.flat 1500 }],
+    exemptRelations := [.spouse] }
+
+def giftCharges25 (g : CanonGlobal) : List Charge :=
+  p6gift.charges (g.transfers.filter fun t => t.kind == .gift &&
+    ([Relation.spouse, .child, .grandchild, .parent].contains t.relation))
+    "Boafgiftsloven §§ 22–23; 2025 annual allowance DKK 76 900; spouse exempt"
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  [{ name := "4300 Boafgift og tillægsboafgift", covers := [.estate],
+     run := fun args g prev =>
+       p6bo.charges (g.transfers.filter (·.kind == .inheritance)) "boafgiftsloven: boafgift 15 %, tillægsboafgift 25 % of the remainder for other heirs; bundfradrag DKK 346 000 (2025)" ++ giftCharges25 g }]
+
+def absent : List Absent :=
+  [{ oecd := .wealth, why := "formueskat: abolished from 1997" }]
+
+def notes : List String := ["DK 4300 Boafgift og tillægsboafgift: PwC WWTS Individual - Other taxes, 2025-05-27 (archived copy)"]
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if g.transfers.any (·.kind == .inheritance) then ["4300 the DKK 346 000 bundfradrag belongs to the estate; it is applied per recipient here; charities and the cohabitant rule not modelled"] else [])
+  ++ (if g.transfers.any (fun t => t.kind == .gift && !([Relation.spouse, .child, .grandchild, .parent].contains t.relation))
+    then ["4300 gifts outside the priced close-family classes need kinship/cohabitation or ordinary income-tax facts"] else [])
+  ++ (if g.transfers.any (fun t => t.kind == .gift && !t.prior.isEmpty)
+    then ["4300 same-calendar-year gifts and earlier paid duty must be aggregated by donor and recipient"] else [])
+
+#guard p6bo.tax { kind := .inheritance, value := 100000, relation := .spouse } == 0
+#guard p6bo.tax { kind := .inheritance, value := 1000000, relation := .spouse } == 0
+#guard p6bo.tax { kind := .inheritance, value := 100000, relation := .child } == 0
+#guard p6bo.tax { kind := .inheritance, value := 1000000, relation := .child } == 98100
+#guard p6bo.tax { kind := .inheritance, value := 100000, relation := .sibling } == 0
+#guard p6bo.tax { kind := .inheritance, value := 1000000, relation := .sibling } == 237075
+#guard p6bo.tax { kind := .inheritance, value := 100000, relation := .unrelated } == 0
+#guard p6bo.tax { kind := .inheritance, value := 1000000, relation := .unrelated } == 237075
+#guard p6bo.tax { kind := .gift, value := 1000000, relation := .unrelated } == 0
+
+-- Skattestyrelsen 2025 worked examples: (100 000 - 76 900) × 15% = 3 465;
+-- (500 000 - 76 900) × 15% = 63 465. Full exemption for spouses (§ 22(3)).
+#guard p6gift.tax { kind := .gift, value := 100000, relation := .child } == 3465
+#guard p6gift.tax { kind := .gift, value := 500000, relation := .child } == 63465
+#guard p6gift.tax { kind := .gift, value := 1000000, relation := .spouse } == 0
+end DkGlobal.Wealth

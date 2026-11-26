@@ -1,0 +1,73 @@
+import UaGlobal.Model
+import TaxKernel.Global2
+import UaGlobal.Y2026.PitLine
+import UaGlobal.Y2026.Other
+
+/-!
+# Ukraine: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT | changed (ПМ 3 328) | Y2026/PitLine.lean, Y2026/Pit/ |
+| ЄСВ employer | unchanged | |
+| others | unknown | |
+-/
+
+namespace UaGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "2200/3000 employer contributions" =>
+    .same "DPS key indicators 2026 (official): ЄСВ 22 % unchanged; the minimum (8 647 x 22 %) and the cap (20 x МЗП = 172 940 a month) are not modelled, as in 2025"
+  | "5121 Акцизний податок (пиво, електроенергія)" => .same "ПКУ ст. 215.3.1 (пиво 59,82 грн) and ст. 215.3.9 (3,2 %) identical in the редакція від 17.09.2026 (IA 20261012050950 of zakon.rada.gov.ua/laws/show/2755-17/print)"
+  | "5111 Податок на додану вартість" =>
+    .same "ПКУ редакція від 17.09.2026 (zakon.rada.gov.ua via IA 2026-10-12, europe/ua/law) vs 15.06.2025: п. 193.1 (20 / 7 / 14 / 0 %) identical"
+  | "1200 Податок на прибуток підприємств" =>
+    .same "ПКУ редакція від 17.09.2026 (zakon.rada.gov.ua via IA 2026-10-12, europe/ua/law) vs 15.06.2025: п. 136.1 (18 %) and п.п. 141.4.2 (15 % on non-residents) identical"
+  | "1200 Податок на доходи нерезидентів (послуги) (8)" =>
+    .same "ПКУ редакція від 17.09.2026 (zakon.rada.gov.ua via IA 2026-10-12, europe/ua/law) vs 15.06.2025: п.п. 141.4.1-141.4.2 identical"
+  | "5200 Транспортний податок (11)" => .replace UaGlobal.Y2026.Other.families
+  | "4400 Державне мито (real estate sales)" =>
+    .same "Декрет КМУ 7-93 про державне мито: zakon.rada.gov.ua card (IA 2026-10-04): current edition 19.11.2022 (2010-IX), the 3585-IX edition pending; 1 % not re-read"
+  | "1100 Податок на доходи фізичних осіб і військовий збір від продажу нерухомості (G3)" => .same "PwC Ukraine 30.6.2026: real estate sold by a resident: the first sale in a calendar year is exempt if held over three years, otherwise 5 % PIT; movable property 5 % (one car sale a year exempt, third and later sales 18 %); non-residents 18 %; plus 5 % military levy (Law 4015-IX, from 1.12.2024, so the same in 2025 and 2026). Deloitte Ukraine 2025 and 2026: capital gains of individuals depend on the source of the gains; transfer of real estate carries no transfer tax but state duty and pension-fund contributions (1 % of the price of real estate purchases)."
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) "Закон про Держбюджет 2026 № 4695-IX / DPS key indicators 2026 (official): ПМ 3 328, ПСП 1 664, limit 4 660; ПДФО 18 %, військовий збір 5 % unchanged; 1.x copy UaGlobal/Y2026/Pit",
+    families := familyYear,
+    absent := [{ oecd := .wealth, why := "Податковий кодекс України ст. 9 (п. 9.1 national taxes: profit, PIT, VAT, excise, ecological, rent, customs duty; п. 9.4) and ст. 10 (п. 10.1 local taxes: property tax, single tax; п. 10.2 fees: parking, tourist; п. 10.4); п. 7.3: \"Установлення загальнодержавних податків та зборів, не передбачених цим Кодексом, забороняється. ... Установлення місцевих податків та зборів, не передбачених цим Кодексом, забороняється.\" (zakon.rada.gov.ua/laws/show/2755-17, archived copy: redaction 15.06.2025 (capture 20250624110415) and redaction 17.09.2026 (capture 20261013204133); arts 7.3, 9, 10 identical; A, 2026)" },
+               { oecd := .estate, why := "Податковий кодекс України ст. 9 (п. 9.1 national taxes: profit, PIT, VAT, excise, ecological, rent, customs duty; п. 9.4) and ст. 10 (п. 10.1 local taxes: property tax, single tax; п. 10.2 fees: parking, tourist; п. 10.4); п. 7.3: \"Установлення загальнодержавних податків та зборів, не передбачених цим Кодексом, забороняється. ... Установлення місцевих податків та зборів, не передбачених цим Кодексом, забороняється.\" (zakon.rada.gov.ua/laws/show/2755-17, archived copy: redaction 15.06.2025 (capture 20250624110415) and redaction 17.09.2026 (capture 20261013204133); arts 7.3, 9, 10 identical; A, 2026)" }],
+    notes := ["Ukraine 2026: kernel 2.10.0 dated model; family statuses in UaGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => UaGlobal.G3Gains0.notes26 g ++ UaGlobal.Consumption.excNotes g ++ UaGlobal.Y2026.Other.notes26 g }
+
+def model : GlobalModel := UaGlobal.model.forYear plan
+
+#guard UaGlobal.model.families.all (fun f => !plan.isUnknown f)
+#guard model.year == "2026"
+
+end UaGlobal.Y2026
+
+namespace UaGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Ukraine with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end UaGlobal

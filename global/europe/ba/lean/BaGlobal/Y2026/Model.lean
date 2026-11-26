@@ -1,0 +1,69 @@
+import TaxKernel.Global2
+import BaGlobal.Model
+import BaGlobal.Y2026.Social
+
+/-!
+# BA: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+
+-/
+
+namespace BaGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1200 Porez na dobit (Federacija BiH)" =>
+    .same "state, FBiH and RS law-repo act lists 2025-26 screened (state: only the VAT supplement 20/25 and its rulebook 45/26 touch tax rates or bases;; state, FBiH and RS law-repo act lists 2025-26 screened (state: only the VAT supplement 20/25 and its rulebook 45/26 touch tax rates or bases"
+  | "1200 Porez po odbitku (usluge, FBiH) (9)" =>
+    .same "FBiH CIT law not amended 2025-26."
+  | "5121 Akcize (Zakon o akcizama u BiH) (F1)" => .same "unchanged in 2026: no amendment of the Zakon o akcizama u BiH in the state lists 2025-26; PwC 23.9.2026 \"no significant changes to tax rates or base calculation rules\""
+  | "2200 employer contributions (gap)" =>
+    .replace [BaGlobal.Y2026.Social.family26]
+  | "5111 Porez na dodanu vrijednost" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .same "FBiH PIT unchanged B: 10 % and 3 600 KM (no amending law after 65/13 per the 2025 model record to 2026-11); employee contributions unchanged (33/25 changes employer rates only) | Brief pass (A, 2026-11-22): Not reached (entity-level FBiH / RS / BD laws). Unlock: UIO (VAT 17 %, uino.gov.ba) and FBiH / RS 2026 PIT and contribution laws.",
+    families := familyYear,
+    absent := [] ++ [{ oecd := .wealth, why := "4200: not levied in 2025 and 2026: Not levied in 2025 and 2026: Deloitte Bosnia and Herzegovina Highlights 2026 (updated January 2026, so stating the law at the start of 2026, after all 2025 acts), Other taxes; R15 screened the state, FBiH and RS act lists for 2025-26 (no wealth tax act at any level), so 2025 had none either." }],
+    notes := ["BA 2026: kernel 2.10.0 dated model; family statuses in BaGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => BaGlobal.F1Excise2.notes26 g ++ [] ++ (BaGlobal.Y2026.Social.notes26 g) }
+
+def model : GlobalModel := BaGlobal.model.forYear plan
+
+#guard (BaGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+-- BA 6: services of a non-resident individual: the .same withholding family books the cited 0 in 2026
+def ba6Line : CanonGlobal := { id := "c", household := { id := "c" }, entity := .company, company := { paymentsAbroad := [{ kind := .services, amount := 1000000, toCompany := false }] } }
+#guard ((model.families.filter (·.name == "1200 Porez po odbitku (usluge, FBiH) (9)")).flatMap fun f => f.run [] ba6Line []).map (·.due) == [0]
+#guard ((model.families.filter (·.name == "1200 Porez po odbitku (usluge, FBiH) (9)")).flatMap fun f => f.run [] ba6Line []).all fun ch => (ch.statute.splitOn "2026").length > 1
+
+end BaGlobal.Y2026
+
+namespace BaGlobal
+open TaxKernel TaxKernel.Global
+
+/-- BA with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end BaGlobal

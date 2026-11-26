@@ -1,0 +1,65 @@
+import CyGlobal.Model
+import CyGlobal.Y2026.Families
+import CyGlobal.Y2026.Consumption
+
+/-!
+# Cyprus: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | changed: 2026 scale (para 1 (γ)), SDC dividends 5 % (copy CYTax26) | `Y2026.PitLine` |
+| 1200 corporate | changed: 15 %; withholding C | `Y2026.Families` |
+| 1100 SDC, CGT | changed: SDC dividends 5 %; SDC interest/rent and CGT C | `Y2026.Families` |
+| VAT + excise, employer, stamp duty | unknown |
+-/
+
+namespace CyGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1200 εταιρικός φόρος" => .replace CyGlobal.Y2026.families26
+  | "1100 έκτακτη εισφορά για την άμυνα, φόρος κεφαλαιουχικών κερδών" => .replace CyGlobal.Y2026.capitalFamilies26
+  | "2200 εισφορές εργοδότη" => .replace [CyGlobal.Y2026.social26]
+  | "5111 ΦΠΑ, 5121 ειδικοί φόροι κατανάλωσης" => .replace [CyGlobal.Y2026.Consumption.consumption26]
+  | "4400 χαρτόσημο" =>
+    .same "carried forward, 2026 unverified; repealing statute unread. Official Tax Department lead returned403. The 2025 stamp schedule is retained pending primary repeal text."
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => CyGlobal.Y2026.pitLine26 args c.raw) CyGlobal.Y2026.evidence,
+    families := familyYear,
+    absent := [],
+    notes := ["Stamp duty: carried forward, 2026 unverified (primary repeal text unread)", "Cyprus 2026: kernel 2.10.0 dated model; family statuses in CyGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => CyGlobal.Y2026.unsupported26 g ++ CyGlobal.socialUnsupported g ++ CyGlobal.Y2026.Consumption.unsupported26 g }
+
+def model : GlobalModel := CyGlobal.model.forYear plan
+
+#guard (CyGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end CyGlobal.Y2026
+
+namespace CyGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Cyprus with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end CyGlobal

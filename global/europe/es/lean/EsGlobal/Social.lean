@@ -1,0 +1,103 @@
+import EsGlobal.Pit
+
+/-!
+# ES 2025: employer social contributions (2200) and payroll taxes (3000)
+
+Source: the dated statute quotes carried by the 1.x model's parameters (`lean/ESTax/Params.lean`, vendored, sha256 in VENDORED.sha256): Orden PJC/178/2025 (cotización 2025).
+* ESTax.Params `ssEmployer`: "Employer shares ...: CC 23,60 %, desempleo 5,50 %, FP 0,60 %, MEI 0,67 % (same Orden)"
+* `baseMaxima`: Orden PJC/178/2025 arts. 1-2 "tope máximo 4.909,50 euros mensuales" (annual 58 914 €)
+-/
+
+namespace EsGlobal.Social
+open TaxKernel TaxKernel.Global
+
+def c0 : Contribution := { name := "Contingencias comunes (empresa)", sched := Schedule.flat 2360, ceiling := 58914 }
+def c1 : Contribution := { name := "Desempleo (empresa)", sched := Schedule.flat 550, ceiling := 58914 }
+def c2 : Contribution := { name := "Formación profesional (empresa)", sched := Schedule.flat 60, ceiling := 58914 }
+def c3 : Contribution := { name := "MEI (empresa)", sched := Schedule.flat 67, ceiling := 58914 }
+
+def contribs : List (Contribution × Oecd × String) :=
+  [(c0, .sscEmployer, "Orden PJC/178/2025: CC 23,60 % empresa; tope 4.909,50 €/mes"),
+   (c1, .sscEmployer, "Orden PJC/178/2025: desempleo 5,50 % empresa"),
+   (c2, .sscEmployer, "Orden PJC/178/2025: FP 0,60 % empresa"),
+   (c3, .sscEmployer, "Orden PJC/178/2025 art. 17 bis: MEI 0,67 % empresa")]
+
+/-- Orden PJC/178/2025 arts.1-4,16,17,33:
+https://www.boe.es/eli/es/o/2025/02/25/pjc178
+Ordinary monthly General Regime, annual earnings including prorated extra payments,
+no overtime. Explicit full-year/full-time facts enable monthly contribution floors.
+Groups1-7 are monthly occupational categories; special systems require separate facts. -/
+def commonFloorCents (group : Nat) : Int :=
+  if group == 1 then 2314800 else if group == 2 then 1919520
+  else if group == 3 then 1670040 else if group >= 4 && group <= 7 then 1657440 else 0
+
+def ordinaryEmployer2025 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Bearer) : List Charge :=
+  let full := (g.raw.getObjValAs? Bool "esFullYearFullTime").toOption.getD false
+  let group := (g.raw.getObjValAs? Nat "esContributionGroup").toOption.getD 0
+  let floor := if full then commonFloorCents group else 0
+  let common := min (5891400 * n) (max (pos w * 100) (floor * n))
+  let professional := min (5891400 * n) (max (pos w * 100) (if floor > 0 then 1657440 * n else 0))
+  let temporary := (g.raw.getObjValAs? Bool "esEmployerTemporaryStandard").toOption.getD false
+  let band1 := pos (min (pos w * 100) (6480540 * n) - 5891400 * n)
+  let band2 := pos (min (pos w * 100) (8837100 * n) - 6480540 * n)
+  let band3 := pos (pos w * 100 - 8837100 * n)
+  let mk := fun (name : String) (cents bp : Int) (st : String) =>
+    charge .sscEmployer name w id (fun _ => divR .down (bp * cents) 1000000)
+      (event := ev) (level := .social) (bearer := payer) (statute := st)
+  [mk "Contingencias comunes (empresa)" common 2360 "PJC/178/2025 arts.1-4: employer23.60%, monthly group base",
+   mk "Desempleo (empresa)" professional (if temporary then 670 else 550)
+     "PJC/178/2025 art.33(2)(a): employer5.50%; declared ordinary fixed-term6.70%, excluding listed reduced-rate categories",
+   mk "Formacion profesional (empresa)" professional 60 "PJC/178/2025 art.33(2)(c): employer0.60%",
+   mk "MEI (empresa)" common 67 "PJC/178/2025 art.16: employer0.67% on common-contingency base",
+   mk "FOGASA (empresa)" professional 20 "PJC/178/2025 art.33(2)(b): employer0.20%, ordinary General Regime",
+   flatCharge .sscEmployer "Cotizacion adicional de solidaridad (empresa)"
+     (divR .down (77 * band1 + 83 * band2 + 98 * band3) 1000000)
+     (event := ev) (level := .social) (bearer := payer)
+     (statute := "PJC/178/2025 art.17(1): employer0.77/0.83/0.98% above monthly4909.50/5400.45/7364.25; annual steady earnings")]
+
+/-- On the household's wages: each adult, each contribution (borne by the employer). -/
+def householdCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+    if g.year == 2025 then ordinaryEmployer2025 g a.wages 1 s!"adult {i + 1}" .employer else
+    contribs.map fun (c, o, st) =>
+      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+        (bearer := .employer) (statute := st)
+
+/-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
+def companyCharges (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.company.payroll ≤ 0 then [] else
+  let n : Int := max 1 (g.company.employees : Int)
+  let avg := g.company.payroll / n
+  if g.year == 2025 then ordinaryEmployer2025 g g.company.payroll n "payroll" .entity else
+  contribs.map fun (c, o, st) =>
+    charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
+      (statute := st)
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
+     run := fun args g prev =>
+       householdCharges g ++ companyCharges g }]
+
+def absent : List Absent :=
+  []
+
+def notes : List String := ["ES 2200/3000: Orden PJC/178/2025 (2025)"]
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if g.year == 2025 then ["Ordinary General Regime: accident tariffs, special systems, overtime and individual contribution incentives remain uncomputed. Floors require esFullYearFullTime and esContributionGroup1-7; other inputs are assessed earnings. esEmployerTemporaryStandard means the6.70% category with all art33 reduced-rate exceptions excluded. Company employees share these facts and equal pay; absent headcount retains the legacy one-worker convention."]
+   else if g.entity == .household then ["accidentes de trabajo (tarifa by activity), FOGASA 0,20 % and the base mínima not modelled; monthly tope taken as 12 × 4 909,50 €"] else [])
+  ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
+
+#guard c0.amount 50000 == 11800
+#guard c0.amount 200000 == 13903
+#guard c1.amount 50000 == 2750
+#guard c1.amount 200000 == 3240
+#guard c2.amount 50000 == 300
+#guard c2.amount 200000 == 353
+#guard c3.amount 50000 == 335
+#guard c3.amount 200000 == 394
+
+end EsGlobal.Social

@@ -1,0 +1,474 @@
+import CaGlobal.Capital
+import CaGlobal.Corporate
+import CaGlobal.Y2026.Pit.Household
+
+/-!
+# Canada: optional inputs read by the 2025 model and the 2026 key (absent by default)
+
+Income-tax effects are computed on the 1.x household code itself (`hh25`/`hh26`: `CaTax.household` and its 2026 copy,
+line for line, with each adult's `Person` adjusted) and booked as the difference to the unadjusted household; benefit
+effects are added to the line's `benefits`. A line without the keys below gives the same output as before
+
+
+| Key | Provision |
+|---|---|
+| adult `stockOptionBenefit`, `stockOptionPriceAtFmv`, `stockOptionNonQualified`, `stockOptionCcpc`, `stockOptionSharesSold`, `stockOptionHeldMonths` | ITA s. 7 (1), (1.1), s. 110 (1) (d), (d.1), s. 110.11 |
+| adult `fhsaContribution`, `fhsaCarryForward`, `fhsaLifetimeUsed`, `rrspWithdrawal`, `hbpWithdrawal` | ITA s. 146.6 (FHSA: $8,000 a year, $8,000 carry-forward, $40,000 lifetime), s. 146 (8), s. 146.01 |
+| adult `flowThroughCee`, `flowThroughMiningExpenditure` | ITA s. 66 (12.6), s. 66.1 (3), s. 127 (5), (9) "flow-through mining expenditure" (15 %) |
+| adult `oasPension`, `gisEligible` | ITA s. 56 (1) (a) (i), s. 180.2 (15 % above the threshold); Old Age Security Act ss. 11-13 |
+| adult `tfsaIncome` {amount, business}, `tfsaAdvantage`, `rrspNonQualifiedInvestment`, `rrspAdvantage` | ITA s. 146.2 (6), s. 122 (1), s. 207.04, s. 207.05 |
+| household `spousalLoan` {income, loanInterest, rateBp, prescribedRateBp, interestPaid} | ITA s. 74.1 (1), s. 74.5 (2), Reg. 4301 (c) |
+| household `provinceDec31` ("AB") | Income Tax Regulations s. 2601; Alberta Personal Income Tax Act s. 4 (2025: 8 % to $60,000) |
+| household `nonResidentSpouseIncome`, `spouseIncomeReported`; assets[] `region` "BC" | ITA s. 122.6 "adjusted income", s. 122.5; Speculation and Vacancy Tax Act (B.C.) s. 1 "satellite family", s. 4 (3 %) |
+| disposals[] `heldDays`, `lifeEvent`, `derivativeForwardAgreement`, `straddleUnrealisedGain`, `fundClassSwitch`, `sameClassSeries`, `newHomeAssignment`, `assignmentConsideration` | ITA s. 12 (12)-(14), s. 40 (2) (b), s. 12 (1) (z.7) and s. 248 (1) "derivative forward agreement", s. 18 (17)-(23), s. 131 (4.1); ETA s. 123 (1), s. 165 (Budget 2022 assignment rule) |
+| company `specifiedPartnershipIncome`, `tenEightPolicyInterest`, `interCorporateDividends`, `forgivenDebt`; company line `entityKind` "trust" with `trustDeemedDisposition`, `distributedToBeneficiaries` | ITA s. 125 (1), (7); s. 20 (2.01), s. 248 (1) "10/8 policy"; s. 112 (1), (2.01), (2.3); s. 80 (1), (13); s. 104 (4), (6), s. 122 (1) |
+| company.paymentsAbroad[] `armsLength`, `couponStrippingArrangement`, `relatedLenderRateBp` | ITA s. 212 (1) (b), s. 212 (3.94) |
+-/
+
+namespace CaGlobal.Cover
+open TaxKernel TaxKernel.Global AmerCommon CaGlobal Lean
+
+def arr (j : Json) : List Json := match j with | .arr a => a.toList | _ => []
+def has (j : Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok .null => false | .ok _ => true | .error _ => false
+def co (g : CanonGlobal) : Json := g.raw.getObjValD "company"
+def bp (x r : Int) : Int := divR .down (x * r) BP
+def nthD (l : List Int) (i : Nat) : Int := l.getD i 0
+
+structure Res where
+  tax : Int := 0
+  ben : Int := 0
+  social : Int := 0
+  employerCpp : Int := 0
+  nets : List Int := []
+  taxables : List Int := []
+  fedBasic : List Int := []
+  onPlus : List Int := []
+  credits : List Int := []
+  deriving Inhabited
+
+/-- The 1.x household computation of `NS` (`CaTax.household`, the same code line for line) with each adult's `Person`
+adjusted by `adj` before the computation and, for benefits, a non-resident cohabiting spouse's income `spouseInc`
+(cents) counted in the family's adjusted income (ITA s. 122.6 "adjusted income", s. 122.5). -/
+def hh25 (c : Canon) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc : Int) : CaTax.HouseholdOut :=
+  let o : CaTax.Options := {}
+  let y := CaTax.ypFor c.year
+  let yb := CaTax.benefitParams c.year
+  let ps := (CaTax.toPersons c o).zipIdx.map fun (p, i) => adj i p
+  let incs := ps.map fun p => CaTax.income p y
+  let spouses := CaTax.isSpouses c
+  let ks := CaTax.kids c
+  let nk := ks.length
+  let nets := incs.map (·.net)
+  let familyNet := if spouses then sumInts nets else nets.headD 0
+  let hiIdx : Nat := if spouses && (nets.getD 1 0) > (nets.headD 0) then 1 else 0
+  let fams : List CaTax.Family := (List.range ps.length).map fun i =>
+    { spouseNet := if spouses then some (nets.getD (1 - i) 0) else none
+      eligibleDependant := !spouses && i = 0 && nk > 0
+      onDependants := if i = hiIdx then nk else 0
+      familyNet := if spouses then familyNet else nets.getD i 0
+      gifts := if i = hiIdx then CaTax.dol c.charitable else 0 }
+  let rows := ((ps.zip incs).zip fams).map fun ((p, inc), f) =>
+    ({ p, inc, fed := CaTax.fedTax p inc f y, on := CaTax.onTax p inc f y } : CaTax.PersonOut)
+  let afni := (if spouses then familyNet else nets.headD 0) + spouseInc
+  let couple := spouses || spouseInc != 0
+  let ccbV := CaTax.ccb ks afni yb
+  let ocbV := if nk > 0 then CaTax.ocb nk afni yb else 0
+  let gstV := if couple then CaTax.gstCredit false nk 0 afni yb
+    else sumInts ((List.range ps.length).map fun i =>
+      CaTax.gstCredit true (if i = 0 then nk else 0) (nets.getD i 0) (nets.getD i 0) yb)
+  let ostcV := if couple then CaTax.ostc (2 + nk) false afni yb
+    else sumInts ((List.range ps.length).map fun i =>
+      let k := if i = 0 then nk else 0
+      CaTax.ostc (1 + k) (k = 0) (nets.getD i 0) yb)
+  let wis := ps.map fun p => pos p.wages + p.se
+  let elig : List Bool := ps.map fun p => decide (19 ≤ p.age)
+  let cwbV := if spouses then CaTax.cwb true wis nets y
+    else sumInts ((List.range ps.length).map fun i =>
+      if elig.getD i true then CaTax.cwb (i = 0 && nk > 0) [wis.getD i 0] [nets.getD i 0] y else 0)
+  { persons := rows, fedTax := sumInts (rows.map (·.fed.tax)), cwb := cwbV,
+    onTax := sumInts (rows.map (·.on.tax)), ohp := sumInts (rows.map (·.on.ohp)),
+    social := sumInts (incs.map (·.social.total)), ccb := ccbV, ocb := ocbV, gst := gstV, ostc := ostcV, afni }
+
+/-- Income tax (federal less CWB, Ontario, health premium) and benefits in dollars, each as the 1.x `out` rounds them;
+each person's net income, taxable income, basic federal tax and Ontario tax + premium (cents). -/
+def res25 (c : Canon) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc : Int) : Res :=
+  let h := hh25 c adj spouseInc
+  { tax := CaTax.toDollars (h.fedTax - h.cwb) + CaTax.toDollars h.onTax + CaTax.toDollars h.ohp,
+    ben := CaTax.toDollars (h.ccb + h.ocb + h.gst + h.ostc),
+    social := CaTax.toDollars h.social,
+    employerCpp := CaTax.toDollars (sumInts (h.persons.map (fun p => p.inc.social.base + p.inc.social.enhanced))),
+    nets := h.persons.map (·.inc.net), taxables := h.persons.map (·.inc.taxable),
+    fedBasic := h.persons.map (·.fed.tax), onPlus := h.persons.map (fun r => r.on.tax + r.on.ohp),
+    credits := h.persons.map (fun r => r.inc.social.creditBase) }
+
+/-- The 1.x household computation of `NS` (`CaTax26.household`, the same code line for line) with each adult's `Person`
+adjusted by `adj` before the computation and, for benefits, a non-resident cohabiting spouse's income `spouseInc`
+(cents) counted in the family's adjusted income (ITA s. 122.6 "adjusted income", s. 122.5). -/
+def hh26 (c : Canon) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseInc : Int) : CaTax26.HouseholdOut :=
+  let o : CaTax26.Options := {}
+  let y := CaTax26.ypFor c.year
+  let yb := CaTax26.benefitParams c.year
+  let ps := (CaTax26.toPersons c o).zipIdx.map fun (p, i) => adj i p
+  let incs := ps.map fun p => CaTax26.income p y
+  let spouses := CaTax26.isSpouses c
+  let ks := CaTax26.kids c
+  let nk := ks.length
+  let nets := incs.map (·.net)
+  let familyNet := if spouses then sumInts nets else nets.headD 0
+  let hiIdx : Nat := if spouses && (nets.getD 1 0) > (nets.headD 0) then 1 else 0
+  let fams : List CaTax26.Family := (List.range ps.length).map fun i =>
+    { spouseNet := if spouses then some (nets.getD (1 - i) 0) else none
+      eligibleDependant := !spouses && i = 0 && nk > 0
+      onDependants := if i = hiIdx then nk else 0
+      familyNet := if spouses then familyNet else nets.getD i 0
+      gifts := if i = hiIdx then CaTax26.dol c.charitable else 0 }
+  let rows := ((ps.zip incs).zip fams).map fun ((p, inc), f) =>
+    ({ p, inc, fed := CaTax26.fedTax p inc f y, on := CaTax26.onTax p inc f y } : CaTax26.PersonOut)
+  let afni := (if spouses then familyNet else nets.headD 0) + spouseInc
+  let couple := spouses || spouseInc != 0
+  let ccbV := CaTax26.ccb ks afni yb
+  let ocbV := if nk > 0 then CaTax26.ocb nk afni yb else 0
+  let gstV := if couple then CaTax26.gstCredit false nk 0 afni yb
+    else sumInts ((List.range ps.length).map fun i =>
+      CaTax26.gstCredit true (if i = 0 then nk else 0) (nets.getD i 0) (nets.getD i 0) yb)
+  let ostcV := if couple then CaTax26.ostc (2 + nk) false afni yb
+    else sumInts ((List.range ps.length).map fun i =>
+      let k := if i = 0 then nk else 0
+      CaTax26.ostc (1 + k) (k = 0) (nets.getD i 0) yb)
+  let wis := ps.map fun p => pos p.wages + p.se
+  let elig : List Bool := ps.map fun p => decide (19 ≤ p.age)
+  let cwbV := if spouses then CaTax26.cwb true wis nets y
+    else sumInts ((List.range ps.length).map fun i =>
+      if elig.getD i true then CaTax26.cwb (i = 0 && nk > 0) [wis.getD i 0] [nets.getD i 0] y else 0)
+  { persons := rows, fedTax := sumInts (rows.map (·.fed.tax)), cwb := cwbV,
+    onTax := sumInts (rows.map (·.on.tax)), ohp := sumInts (rows.map (·.on.ohp)),
+    social := sumInts (incs.map (·.social.total)), ccb := ccbV, ocb := ocbV, gst := gstV, ostc := ostcV, afni }
+
+/-- Income tax (federal less CWB, Ontario, health premium) and benefits in dollars, each as the 1.x `out` rounds them;
+each person's net income, taxable income, basic federal tax and Ontario tax + premium (cents). -/
+def res26 (c : Canon) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseInc : Int) : Res :=
+  let h := hh26 c adj spouseInc
+  { tax := CaTax26.toDollars (h.fedTax - h.cwb) + CaTax26.toDollars h.onTax + CaTax26.toDollars h.ohp,
+    ben := CaTax26.toDollars (h.ccb + h.ocb + h.gst + h.ostc),
+    social := CaTax26.toDollars h.social,
+    employerCpp := CaTax26.toDollars (sumInts (h.persons.map (fun p => p.inc.social.base + p.inc.social.enhanced))),
+    nets := h.persons.map (·.inc.net), taxables := h.persons.map (·.inc.taxable),
+    fedBasic := h.persons.map (·.fed.tax), onPlus := h.persons.map (fun r => r.on.tax + r.on.ohp),
+    credits := h.persons.map (fun r => r.inc.social.creditBase) }
+
+/-! ## Inputs of one adult -/
+
+def adultsOf (c : Canon) : List Json := arr (c.raw.getObjValD "adults")
+/-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company (absent: the law of the tax year) -/
+def lawAsOf (g : CanonGlobal) : String :=
+  strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" "9999-12-31"))
+def lawBeforeD (g : CanonGlobal) (d : String) : Bool := decide (lawAsOf g < d)
+/-- a record carries the line's `lawAsOf` (only when the line gives one) -/
+def withLaw (g : CanonGlobal) (r : Json) : Json :=
+  if lawAsOf g == "9999-12-31" then r else match r with | .obj _ => r.setObjVal! "lawAsOf" (Json.str (lawAsOf g)) | _ => r
+def recBefore (r : Json) (x : String) : Bool := decide (strField r "lawAsOf" "9999-12-31" < x)
+def disposalsJ (g : CanonGlobal) : List Json := (arr (g.raw.getObjValD "disposals")).map (withLaw g)
+
+/-- ITA s. 7 (1) benefit and the s. 110 (1) (d) / (d.1) deduction (one half): the exercise price not below the share's
+value at grant (d) (ii), or CCPC shares held two years (d.1); s. 110.11: no deduction on the benefit from securities
+above the $200,000 vesting limit of a large non-CCPC employer (`stockOptionNonQualified`); s. 7 (1.1): CCPC options taxed
+when the shares are sold. Returns (inclusion, deduction) in dollars. -/
+def stockOption (a : Json) : Int × Int :=
+  let b := pos (intField a "stockOptionBenefit")
+  let ccpc := boolField a "stockOptionCcpc"
+  let incl := if ccpc && !boolField a "stockOptionSharesSold" then 0 else b
+  let nq := min incl (pos (intField a "stockOptionNonQualified"))
+  let ok := boolField a "stockOptionPriceAtFmv" true || (ccpc && intField a "stockOptionHeldMonths" 0 ≥ 24)
+  (incl, if ok then divR .down (incl - nq) 2 else 0)
+
+/-- ITA s. 146.6: FHSA contributions deductible up to the participation room ($8,000 a year plus up to $8,000 carried
+forward) and $40,000 over the lifetime. -/
+def fhsaDeduction (a : Json) : Int :=
+  min (pos (intField a "fhsaContribution"))
+    (min (8000 + min 8000 (pos (intField a "fhsaCarryForward"))) (pos (40000 - intField a "fhsaLifetimeUsed")))
+
+/-- Ordinary income added to an adult (dollars; negative: a deduction). -/
+def ordinary (a : Json) : Int :=
+  let (incl, ded) := stockOption a
+  incl - fhsaDeduction a + pos (intField a "rrspWithdrawal") - pos (intField a "flowThroughCee")
+  + pos (intField a "oasPension")
+
+/-- s. 127 (5), (9): 15 % of flow-through mining expenditure renounced to the investor, a federal credit (cents). -/
+def metc (a : Json) : Int := 15 * pos (intField a "flowThroughMiningExpenditure")
+
+/-! ## Disposals read by the optional inputs -/
+
+def housingKind (d : Json) : Bool := ["home", "realEstate", "land"].contains (strField d "kind")
+def gainOf (d : Json) : Int := intField d "proceeds" - intField d "cost" - intField d "costs"
+/-- s. 12 (12)-(14): a housing unit (or the right to acquire one) held less than 365 days is business inventory, its
+gain fully taxable and not a principal residence, unless a life event of s. 12 (14) occurred. -/
+def flipped (d : Json) : Bool :=
+  has d "heldDays" && intField d "heldDays" < 365 && (housingKind d || boolField d "newHomeAssignment") && !has d "lifeEvent"
+  && !boolField d "flippingRuleBefore2023" && !boolField d "assignmentRuleBefore2022"
+/-- s. 12 (1) (z.7), s. 248 (1) "derivative forward agreement": the return is ordinary income. -/
+def dfa (d : Json) : Bool := boolField d "derivativeForwardAgreement" && !(boolField d "dfaRuleBefore2013" || recBefore d "2013-03-21")
+/-- s. 131 (4.1): a switch between classes of a mutual fund corporation is a disposition at fair market value, except
+between series of the same class. -/
+def rollover (d : Json) : Bool := boolField d "fundClassSwitch" && (boolField d "sameClassSeries" || boolField d "fundSwitchRuleBefore2017" || recBefore d "2017-01-01")
+def handled (d : Json) : Bool := flipped d || dfa d || rollover d
+
+/-- Ordinary income from disposals for adult `i` (dollars). -/
+def dispOrdinary (g : CanonGlobal) (i : Nat) : Int :=
+  isum (((disposalsJ g).filter fun d => (flipped d || dfa d) && intField d "person" 0 == (i : Int)).map gainOf)
+
+/-- The capital-gains family runs on the disposals not handled here; a straddle loss is deferred to the extent of the
+unrecognised gain on the offsetting position (s. 18 (17)-(23)). -/
+def forCapital (g : CanonGlobal) : CanonGlobal :=
+  let ds := disposalsJ g
+  if ds.length != g.disposals.length || !(ds.any fun d => handled d || has d "straddleUnrealisedGain") then g else
+  { g with disposals := ((g.disposals.zip ds).filter (fun (_, d) => !handled d)).map fun (x, d) =>
+      if has d "straddleUnrealisedGain" && !(boolField d "straddleRuleBefore2017" || recBefore d "2017-03-22") && x.gain < 0 then
+        { x with cost := x.cost - min (-x.gain) (pos (intField d "straddleUnrealisedGain")) } else x }
+
+/-! ## The adjusted household -/
+
+def spousalShift (c : Canon) : Int × Int :=
+  let s := c.raw.getObjValD "spousalLoan"
+  if !has c.raw "spousalLoan" then (0, 0) else
+  let valid := intField s "rateBp" ≥ intField s "prescribedRateBp" && boolField s "interestPaid"
+  let moved := if valid then pos (intField s "loanInterest") else pos (intField s "income")
+  (moved * 100, intField s "lender" 0)
+
+def spouseIncome (c : Canon) : Int := 100 * pos (intField c.raw "nonResidentSpouseIncome")
+
+def keyedC (c : Canon) : Bool :=
+  (adultsOf c).any (fun a => ["stockOptionBenefit", "fhsaContribution", "rrspWithdrawal", "hbpWithdrawal", "flowThroughCee",
+    "oasPension", "gisEligible", "tfsaIncome", "tfsaAdvantage", "rrspNonQualifiedInvestment", "rrspAdvantage"].any (has a ·))
+  || has c.raw "spousalLoan" || has c.raw "provinceDec31" || has c.raw "nonResidentSpouseIncome" || has c.raw "inclusionRateProposal2024"
+
+def keyed (g : CanonGlobal) : Bool :=
+  keyedC g.household || (disposalsJ g).any (fun d => handled d || has d "straddleUnrealisedGain" || boolField d "newHomeAssignment")
+  || (g.entity == .company && (["specifiedPartnershipIncome", "tenEightPolicyInterest", "interCorporateDividends", "forgivenDebt",
+       "trustDeemedDisposition"].any (has (co g) ·) || strField g.raw "entityKind" == "trust"
+       || (arr ((co g).getObjValD "paymentsAbroad")).any (fun p => has p "armsLength" || has p "couponStrippingArrangement")))
+
+/-- `inclusionRateProposal2024`: the inclusion rate of two thirds on an individual's capital gains above $250,000 proposed
+in the Notice of Ways and Means Motion of 10 June 2024 (cancelled on 21 March 2025, never in force): the extra sixth of
+the gain above $250,000 is added as income. -/
+def propExtra (c : Canon) (cg : Int) : Int :=
+  if boolField c.raw "inclusionRateProposal2024" then divR .down (pos (cg - 25000000)) 6 else 0
+
+def resOf (y : Nat) (c : Canon) (adj : Nat → Int → Int → Int) (spouseInc : Int) (prop : Bool := false) (recovery : List Int := []) : Res :=
+  let ex (cg : Int) : Int := if prop then propExtra c cg else 0
+  if y ≥ 2026 then
+    res26 { c with year := 2026 } (fun i p =>
+      let so := if prop then stockOption ((adultsOf c).getD i Json.null) else (0, 0)
+      { p with rent := adj i p.rent 0 + ex p.capitalGains, interest := adj i p.interest 1,
+               employmentBenefit := 100 * so.1, divisionCDeduction := 100 * so.2,
+               netIncomeDeduction := 100 * recovery.getD i 0 }) spouseInc
+  else res25 c (fun i p =>
+      let so := if prop then stockOption ((adultsOf c).getD i Json.null) else (0, 0)
+      { p with rent := adj i p.rent 0 + ex p.capitalGains, interest := adj i p.interest 1,
+               employmentBenefit := 100 * so.1, divisionCDeduction := 100 * so.2,
+               netIncomeDeduction := 100 * recovery.getD i 0 }) spouseInc
+
+/-- The adjustment: field 0 (rent, ordinary income) and field 1 (interest), cents. -/
+def adjOf (g : CanonGlobal) : Nat → Int → Int → Int := fun i x f =>
+  let c := g.household
+  let a := (adultsOf c).getD i Json.null
+  if f == 0 then x + 100 * (ordinary a + dispOrdinary g i)
+  else
+    let (m, lender) := spousalShift c
+    if m == 0 || c.adults.length != 2 then x else if (i : Int) == lender then x + m else x - m
+
+def plainAdj : Nat → Int → Int → Int := fun _ x _ => x
+
+/-! ## Alberta (residence on 31 December, Reg. 2601) -/
+
+def abSched (y : Nat) : Schedule :=
+  if y ≥ 2026 then Schedule.ofList [(0, 800), (6120000, 1000), (15425900, 1200), (18511100, 1300), (24681300, 1400), (37022000, 1500)]
+  else Schedule.ofList [(0, 800), (6000000, 1000), (15123400, 1200), (18148100, 1300), (24197400, 1400), (36296100, 1500)]
+/-- Alberta tax of one person (cents): the 2025-2026 tariff less 8 % of the basic personal amount ($22,323; 2026 $22,769)
+and the CPP/EI credit base, plus the 2 % supplemental credit on credit amounts above $60,000. -/
+def abTax (y : Nat) (taxable creditBase : Int) : Int :=
+  let amt := (if y ≥ 2026 then 2276900 else 2232300) + creditBase
+  pos ((abSched y).tax {} (pos taxable) - bp amt 800 - bp (pos (amt - 6000000)) 200)
+
+/-! ## The family -/
+
+def oasThreshold (y : Nat) : Int := if y ≥ 2026 then 95323 else 93454
+
+/-- OAS Act ss. 11-13 (single, not a couple): GIS for the July 2026 - June 2027 period (base year 2025: $1,138.90 a
+month, nil from $23,112): the basic part reduced by $1 for each $2 of income and the top-up by $1 for each $4 of income
+above $2,000; income excludes the OAS pension and the employment exemption (the first $5,000 and half of the next
+$10,000 of employment income). -/
+def gis (netDollars oas wages : Int) : Int :=
+  let ex := min (pos wages) 5000 + divR .down (min (pos (wages - 5000)) 10000) 2
+  let i := pos (netDollars - oas - ex)
+  pos (11556 - divR .down i 2) + pos (2111 - divR .down (pos (i - 2000)) 4)
+
+def citTotal (co : Company) (dp : Int) : Int :=
+  let c := { co with profit := co.profit + dp }
+  (Corporate.federal c).citTax c + (Corporate.ontario c).citTax c
+
+/-- Trust tax: s. 122 (1) 33 % federal; Ontario at the top rate (13.16 %) with its surtax (20 % and 36 % of the basic tax
+above $5,710 and $7,307). -/
+def trustTax (ti : Int) : Int :=
+  let on := bp ti 1316
+  bp ti 3300 + on + bp (pos (on - 5710)) 2000 + bp (pos (on - 7307)) 3600
+
+def companyCharges (y : Nat) (g : CanonGlobal) : List Charge :=
+  let c := co g
+  let cp := g.company
+  let ccpc := Corporate.isCcpc cp
+  let sbd := if !ccpc || !has c "specifiedPartnershipIncome" || boolField c "sbdRulesBefore2016" || lawBeforeD g "2016-03-22" then 0 else
+    let s := c.getObjValD "specifiedPartnershipIncome"
+    let allowed := min 500000 (pos (cp.profit - intField s "income") + pos (intField s "businessLimitShare"))
+    bp (pos (min cp.profit 500000 - allowed)) 1430
+  let addBack := if boolField c "tenEightRuleBefore2014" || lawBeforeD g "2014-01-01" then 0 else pos (intField c "tenEightPolicyInterest")
+  let icd := c.getObjValD "interCorporateDividends"
+  let old := boolField c "dividendRulesBefore2019" || lawBeforeD g "2019-05-01"
+  let ded := if !has c "interCorporateDividends" || (!old && (boolField icd "syntheticEquity" || (boolField icd "markToMarket" && y ≥ 2024 && !lawBeforeD g "2024-01-01"))) then 0
+             else pos (intField icd "amount")
+  let fd := c.getObjValD "forgivenDebt"
+  let incl := if !has c "forgivenDebt" || boolField fd "inBankruptcy" then 0
+              else divR .down (pos (intField fd "amount" - intField fd "attributesReduced")) 2
+  let d := citTotal cp (addBack + incl - ded) - citTotal cp 0
+  (if sbd == 0 then [] else [flatCharge .cit "Federal and Ontario CIT: small business deduction on specified partnership income" sbd
+      (statute := "ITA s. 125 (1) (a) (i), (7) 'specified partnership income', 'specified partnership business limit': the partner's share of the partnership's $500,000 only (federal 15 % - 9 %, Ontario 11.5 % - 3.2 %)")])
+  ++ (if d == 0 then [] else [flatCharge .cit "Federal and Ontario CIT on the optional inputs" d (base := addBack + incl - ded)
+      (statute := s!"ITA s. 20 (2.01) and s. 248 (1) '10/8 policy' (interest {addBack} not deductible); s. 112 (1) deduction {ded} (denied by s. 112 (2.3) synthetic equity / dividend rental arrangements and s. 112 (2.01) mark-to-market property after 2023); s. 80 (13) one half of the forgiven amount {incl} (s. 80 (1): nil in bankruptcy)")])
+
+def trustCharges (g : CanonGlobal) : List Charge :=
+  let c := co g
+  let dd := c.getObjValD "trustDeemedDisposition"
+  let gain := if has c "trustDeemedDisposition" then divR .down (pos (intField dd "fmv" - intField dd "cost")) 2 else 0
+  let ti := pos (g.company.profit - pos (intField c "distributedToBeneficiaries")) + gain
+  [flatCharge .pit "Income tax of a trust (federal + Ontario)" (trustTax ti) (base := ti)
+    (statute := "ITA s. 104 (2), (6) (amounts paid to beneficiaries deducted), s. 104 (4) (deemed disposition at fair market value on each 21st anniversary; 1/2 inclusion, s. 38 (a)), s. 122 (1) (33 %); Taxation Act, 2007 (Ont.) trust rate 13.16 % and surtax")]
+
+def whtCharges (g : CanonGlobal) : List Charge :=
+  (arr ((co g).getObjValD "paymentsAbroad")).zipIdx.map fun (p, i) =>
+    let amt := pos (intField p "amount")
+    let kind := strField p "kind"
+    let r := if kind == "interest" then
+        (if boolField p "couponStrippingArrangement" && !(boolField p "couponRuleBefore2022" || lawBeforeD g "2022-04-07") then intField p "relatedLenderRateBp" 2500
+         else if boolField p "armsLength" then 0 else 2500)
+      else if kind == "services" && boolField p "armsLength" then 0 else 2500
+    charge .incomeOther "Part XIII tax" amt id (fun x => bp x r) (event := s!"payment {i + 1} ({kind})") (bearer := .withheld)
+      (statute := "ITA s. 212 (1) (b): interest to an arm's-length non-resident exempt unless participating; s. 212 (3.94): interest on a coupon stripping arrangement taxed as if paid to the non-arm's-length lender; s. 212 (1) (a), (2), (4): 25 %")
+
+def hstAssignment (g : CanonGlobal) : List Charge :=
+  ((disposalsJ g).zipIdx.filter fun (d, _) => boolField d "newHomeAssignment" && !boolField d "assignmentRuleBefore2022").map fun (d, i) =>
+    let x := pos (intField d "assignmentConsideration" (gainOf d))
+    charge .vat "HST on the assignment of a new-home purchase agreement" x id (fun b => bp b 1300) (event := s!"disposal {i + 1}")
+      (statute := "ETA s. 123 (1) 'residential complex', 'builder' as amended (Budget 2022, from 7 May 2022): the assignment of an agreement of purchase and sale of a new home is a taxable supply; s. 165 (1)-(2), Sch. VIII (13 % in Ontario)")
+
+def svt (g : CanonGlobal) (r : Res) : List Charge :=
+  let c := g.household
+  if !has c.raw "nonResidentSpouseIncome" || boolField c.raw "spouseIncomeReported" then [] else
+  let reported := isum r.nets
+  let satellite := spouseIncome c > reported
+  if !satellite then [] else
+  ((arr (g.raw.getObjValD "assets")).zipIdx.filter fun (a, _) => (strField a "region").startsWith "BC" && strField a "kind" == "home").map fun (a, i) =>
+    let v := pos (intField a "assessed" (intField a "value"))
+    charge .propertyRecurrent "Speculation and vacancy tax (B.C.)" v id (fun b => bp b 300) (event := s!"asset {i + 1}") (level := .state)
+      (statute := "Speculation and Vacancy Tax Act (B.C.) s. 1 'satellite family' (most of the spouses' worldwide income not reported in Canada), s. 4 (3 % from 2023 for foreign owners and satellite families)")
+
+def oasRecovery (y : Nat) (c : Canon) (r : Res) : List Int :=
+  (adultsOf c).zipIdx.map fun (a, i) =>
+    min (pos (intField a "oasPension")) (bp (pos (divR .down (nthD r.nets i) 100 - oasThreshold y)) 1500)
+
+def pitCharges (y : Nat) (args : List String) (g : CanonGlobal) : List Charge :=
+  let c := g.household
+  let si := spouseIncome c
+  let r0 := resOf y c plainAdj 0
+  let rGross := resOf y c (adjOf g) si true
+  let recovery := oasRecovery y c rGross
+  let r1 := resOf y c (adjOf g) si true recovery
+  let ads := adultsOf c
+  let metcC := isum (ads.zipIdx.map fun (a, i) => min (metc a) (nthD r1.fedBasic i))
+  let dTax := r1.tax - r0.tax - divR .halfUp metcC 100
+  let ab := if strField c.raw "provinceDec31" == "AB" then divR .halfUp
+      (isum ((List.range r1.taxables.length).map fun i => abTax y (nthD r1.taxables i) (nthD r1.credits i) - nthD r1.onPlus i)) 100 else 0
+  let oas := ads.zipIdx.filterMap fun (a, i) =>
+    if !has a "oasPension" then none else
+    let o := pos (intField a "oasPension")
+    some (charge .pit "OAS recovery tax" o id (fun _ => recovery.getD i 0)
+      (event := s!"adult {i + 1}") (statute := s!"ITA s. 180.2: 15 % of net income above ${oasThreshold y} (2025 threshold; 2026 indexed by 2.0 %), at most the OAS pension"))
+  let tfsa := ads.zipIdx.flatMap fun (a, i) =>
+    let t := a.getObjValD "tfsaIncome"
+    (if has a "tfsaIncome" && boolField t "business" then
+      [flatCharge .pit "Tax on a TFSA's business income" (trustTax (pos (intField t "amount"))) (event := s!"adult {i + 1}")
+        (statute := "ITA s. 146.2 (6): a TFSA trust is taxable on income from a business it carries on (s. 122 (1) trust rate)")] else [])
+    ++ (if (has a "tfsaAdvantage" || has a "rrspAdvantage") && !boolField a "registeredPlanRulesBefore2011" then
+      [flatCharge .pit "Tax on an advantage (registered plan)" (pos (intField a "tfsaAdvantage") + pos (intField a "rrspAdvantage")) (event := s!"adult {i + 1}")
+        (statute := "ITA s. 207.05: 100 % of the fair market value of an advantage (swap transactions, deliberate overcontributions, extraction of plan property)")] else [])
+    ++ (if has a "rrspNonQualifiedInvestment" && !boolField a "registeredPlanRulesBefore2011" then
+      [flatCharge .pit "Tax on a non-qualified or prohibited RRSP investment" (bp (pos (intField a "rrspNonQualifiedInvestment")) 5000) (event := s!"adult {i + 1}")
+        (statute := "ITA s. 207.04 (1), (4): 50 % of the fair market value of the investment when acquired")] else [])
+  (if dTax == 0 then [] else
+    [flatCharge .pit "Income tax (federal + Ontario) on the optional inputs (1.x household code, stacked)" dTax
+      (statute := "ITA s. 7 (1), (1.1), s. 110 (1) (d), (d.1), s. 110.11; s. 146.6, s. 146 (8), s. 146.01; s. 66 (12.6), s. 66.1 (3), s. 127 (9); s. 56 (1) (a) (i); s. 74.1, s. 74.5 (2); s. 12 (12)-(14), s. 12 (1) (z.7); computed with the 1.x household code (CaTax.household, 2026 copy)")])
+  ++ (if ab == 0 then [] else [flatCharge .pit "Alberta income tax in place of Ontario (residence on 31 December)" ab (level := .state)
+      (statute := "Income Tax Regulations s. 2601 (1) (residence on the last day of the year); Alberta Personal Income Tax Act s. 4 (8 % to $60,000 / $61,200; 10, 12, 13, 14, 15 %), BPA $22,323 / $22,769, supplemental credit; Ontario tax and health premium removed")])
+  ++ (if r1.social == r0.social then [] else
+      [flatCharge .sscEmployee "CPP on employment option benefits" (r1.social - r0.social) (level := .social)
+        (statute := "Canada Pension Plan ss.8,12; ITA s.7; stock option benefits are not EI insurable earnings")])
+  ++ (if r1.employerCpp == r0.employerCpp then [] else
+      [flatCharge .sscEmployer "Employer CPP on employment option benefits" (r1.employerCpp - r0.employerCpp)
+        (bearer := .employer) (level := .social) (statute := "Canada Pension Plan s.9; ITA s.7 employment benefits")])
+  ++ oas ++ tfsa ++ svt g r1
+
+def coverF (y : Nat) : Family :=
+  { name := "1100 optional inputs (stock options, registered plans, attribution, residence, trusts, Part XIII)", covers := [],
+    run := fun args g _ =>
+      if !keyed g then [] else
+      if g.entity == .company then
+        (if strField g.raw "entityKind" == "trust" then trustCharges g else companyCharges y g)
+        ++ (if (arr ((co g).getObjValD "paymentsAbroad")).any (fun p => has p "armsLength" || has p "couponStrippingArrangement") then whtCharges g else [])
+      else pitCharges y args g ++ hstAssignment g }
+
+/-- Benefits of a keyed household: the 1.x benefits recomputed with the adjusted persons and the non-resident spouse's
+income, plus the GIS (single seniors). -/
+def benefitsDelta (y : Nat) (c : Canon) (dg : List Json) : Int :=
+  let g : CanonGlobal := { id := c.id, household := c, raw := Json.mkObj [("household", c.raw), ("disposals", Json.arr dg.toArray)] }
+  let r0 := resOf y c plainAdj 0
+  let rGross := resOf y c (adjOf g) (spouseIncome c) true
+  let r1 := resOf y c (adjOf g) (spouseIncome c) true (oasRecovery y c rGross)
+  let single := c.adults.length == 1
+  let gisV := isum ((adultsOf c).zipIdx.map fun (a, i) =>
+    if single && boolField a "gisEligible" then gis (divR .down (nthD r1.nets i) 100) (pos (intField a "oasPension")) ((c.adults.getD i default).wages) else 0)
+  r1.ben - r0.ben + gisV
+
+def wrapFam (f : Family) : Family :=
+  if f.name == "1100 capital income and gains (all disposals) stacked on the 1.x model" then
+    { f with run := fun a g p => if !keyed g then f.run a g p else f.run a (forCapital g) p }
+  else if f.name == "1200 federal and Ontario CIT, Part XIII" then
+    { f with run := fun a g p =>
+        if !keyed g then f.run a g p else
+        let cs := f.run a g p
+        let cs := if strField g.raw "entityKind" == "trust" then cs.filter (fun ch => ch.tax == "Part XIII tax") else cs
+        if (arr ((co g).getObjValD "paymentsAbroad")).any (fun q => has q "armsLength" || has q "couponStrippingArrangement")
+        then cs.filter (fun ch => ch.tax != "Part XIII tax") else cs }
+  else f
+
+def unsupported (g : CanonGlobal) : List String :=
+  if !keyed g then [] else
+  []
+  ++ when (g.household.adults.length != 1 && (adultsOf g.household).any (fun a => boolField a "gisEligible")) "GIS for couples not modelled (incomplete)"
+  ++ when (strField g.raw "entityKind" == "trust") "trust: graduated rates of a graduated rate estate, the s. 104 (13) designations and the s. 107 (2) roll-out are not modelled; distributions read from distributedToBeneficiaries"
+
+def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
+  { m with
+    pit := fun args c =>
+      let j := m.pit args c
+      if !keyedC c then j else
+      match j with
+      | .obj _ => j.setObjVal! "benefits" (toJson ((intField j "benefits") + benefitsDelta y c []))
+      | _ => j,
+    families := m.families.map wrapFam ++ [coverF y],
+    unsupported := fun a g => m.unsupported a g ++ unsupported g }
+
+#guard trustTax 1000000 == 330000 + 131600 + bp (131600 - 5710) 2000 + bp (131600 - 7307) 3600
+#guard gis 0 0 0 == 13667
+#guard gis 23112 0 0 == 0
+#guard fhsaDeduction (Json.mkObj [("fhsaContribution", toJson (20000 : Int)), ("fhsaCarryForward", toJson (8000 : Int))]) == 16000
+
+end CaGlobal.Cover

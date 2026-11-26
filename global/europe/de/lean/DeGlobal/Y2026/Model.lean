@@ -1,0 +1,110 @@
+import DeGlobal.Model
+import DeGlobal.Y2026.Consumption
+import DeGlobal.Y2026.Social
+import DeGlobal.Y2026.Gains
+
+/-!
+# Germany: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+Ledger: (cc de).
+
+| 2025 family | 2026 | evidence |
+|---|---|---|
+| PIT (1.x `detax`) | changed | 1.x copy, `y2026` (tariff, Kinderfreibetrag, Kindergeld, SolZ, SV 2026) |
+| 1200 KSt, SolZ, GewSt | unchanged | KStG § 23 (1) 15 %, SolZG § 4, GewStG § 16 (4) 200 % (280 % from 2027) |
+| 1100 Veräußerungsgewinne | changed (stacked on the 2026 PIT) | `Y2026.Gains` |
+| 5111 USt, 5121 EnergieSt | changed: restaurants 7 % | `Y2026.Consumption` |
+| 4300 ErbSt | unchanged | ErbStG §§ 16, 19 in the 2026 text |
+| 4400 GrESt | unchanged | GrEStG § 11 untouched; Land rate by input |
+| 5121 TabSt, AlkSt | changed: TabSt lit. e 2026; AlkSt unchanged | `Y2026.Consumption.tobaccoAlcohol` |
+| 1200 Kapitalertragsteuer / Abzugsteuer (§ 50a) | unchanged | EStG §§ 32d, 43a, 50a not amended 2025-26 |
+| 1200 Solidaritätszuschlag on withholding | unchanged | SolZG § 4 5,5 % |
+| 2200/3000 employer contributions | changed: BBG 101 400 / 69 750, minijob 603 € | `Y2026.Social` |
+| 4100 Grundsteuer (Berlin) | unchanged | HG 26/27 § 4 (1) Nr. 2: 470 % |
+| 5200 Kraftfahrzeugsteuer | unchanged | § 9 unchanged (research errata); § 3d extension |
+-/
+
+namespace DeGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+def ev (s : String) : String := s ++ " (germany-law bund/gesetze, consolidated text HEAD 2026-11)"
+
+/-- 2026 PIT evidence (appended to the line). -/
+def pitEvidence : String :=
+  "EStG § 32a (1) ab VZ 2026, § 32 (6) 3 414, § 66 (1) 259, SolZG § 3 (3) 20 350 / 40 700 (germany-law estg/solzg at HEAD; pit); SVBezGrV 2026 §§ 1, 4 (germany-law svbezgrv_2026); KV Zusatzbeitrag 2,9 % (BMG 7.11.2025, errata A); RV 18,6 % (SGB VI § 158)"
+
+/-- A household line for the guards. -/
+def hhJ (s : String) : Lean.Json := (Lean.Json.parse s).toOption.getD Lean.Json.null
+def has (j : Lean.Json) (sub : String) : Bool := (j.compress.splitOn sub).length > 1
+
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "4100 Grundsteuer (Berlin)" =>
+    .same "Haushaltsgesetz 2026/2027 § 4 (1) Nr. 2 (GVBl. 2025 S. 671): Hebesatz 470 % for 2026 and 2027, as 2025; GrStG §§ 13, 25 and BlnGrStMG § 1 (1) Messzahlen not re-read in a 2026 version"
+  | "1200 KSt, SolZ, GewSt" =>
+    .same (ev "KStG § 23 (1) 15 % (as amended by G v. 14.7.2025, BGBl. 2025 I Nr. 161: cut only from 2028); SolZG § 4 5,5 %; GewStG § 11 (2) 3,5 %, § 16 (4) Mindesthebesatz 200 % for 2026 (280 % from 2027, § 36 (5b)): unchanged")
+  | "5111 USt, 5121 EnergieSt" => .replace [Consumption.consumption]
+  | "4300 ErbSt" =>
+    .same (ev "ErbStG § 16 Freibeträge (500 000 / 400 000 / 200 000 / 100 000 / 20 000 €) and § 19 Steuersätze in the 2026 text: unchanged")
+  | "5121 TabSt, AlkSt" => .replace [Consumption.tobaccoAlcohol]
+  | "1200 Kapitalertragsteuer / Abzugsteuer (§ 50a) (8)" =>
+    .same (ev "EStG § 32d (1) 25 %, § 43a, § 50a: no 2025-26 amendment of the rates (§ 43a not re-read)")
+  | "1200 Solidaritätszuschlag on withholding (8)" =>
+    .same (ev "SolZG §§ 3, 4 (5,5 % of the withheld tax) in the 2026 text: unchanged")
+  | "2200/3000 employer contributions" => .replace Social.families
+  | "5200 Kraftfahrzeugsteuer (9)" =>
+    .same (ev "KraftStG § 9 rates unchanged for 2026 (germany-law kraftstg, research errata 2026-11-22); § 3d EV exemption extended (first registration to 31.12.2030, exemption to 31.12.2035): the model's 2025 rule already exempts EVs registered in 2025-2026")
+  | "1100 Veräußerungsgewinne" => .replace [DeGlobal.Y2026.capitalGains]
+  | "4400 GrESt" =>
+    .same "GrEStG § 11 (3,5 %) untouched in the 2026 text; a Land's own rate by input deGrEStRateBp as in 2025"
+  | _ => .unknown
+
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) pitEvidence,
+    families := familyYear,
+    absent := [{ oecd := .wealth, why := "Vermögensteuer not levied: no 2025-26 act revives it (germany-law amending commits listed)" }],
+    notes := ["DE 2026: kernel 2.10.0 dated model; family statuses in DeGlobal/Y2026/Model.lean; 2026 PIT: the 1.x model copied, VZ 2026 parameters patched (Y2026/Pit/Years.lean)"],
+    keepUnsupported := false,
+    unsupported := fun args g =>
+      Consumption.unsupported args g ++ DeGlobal.Corporate.unsupported args g ++ DeGlobal.Social.unsupported args g
+      ++ (if args.any (·.startsWith "--kist=") then ["6000 Kirchensteuer: 2026 rate not read (incomplete); the PIT line applies the --kist rate as in 2025"] else [])
+      ++ ["1100 ESt 2026: Entfernungspauschale (0,38 € from km 1) not modelled (no commuting input); § 22 / § 24a cohort tables as in 2025"] }
+
+def model : GlobalModel := DeGlobal.fullModel.forYear plan
+
+#guard (DeGlobal.fullModel.families.filter plan.isUnknown).map (·.name)
+  == []
+#guard model.year == "2026"
+-- PIT 2026: employee 60 000: tariff 2026 and KV Zusatzbeitrag 2,9 % (2025: 9 570, KV 5 130)
+#guard jsonIncomeTax (pitLine26 [] (hhJ "{\"id\":\"a\",\"adults\":[{\"age\":40,\"wages\":60000}]}")) == 9399
+#guard jsonIncomeTax (origLine [] (hhJ "{\"id\":\"a\",\"adults\":[{\"age\":40,\"wages\":60000}]}")) == 9570
+#guard has (pitLine26 [] (hhJ "{\"id\":\"a\",\"adults\":[{\"age\":40,\"wages\":60000}]}")) "\"KV\":5250"
+-- KV ceiling 69 750 (2025: 66 150): 8,75 % x 69 750 = 6 103,13
+#guard has (pitLine26 [] (hhJ "{\"id\":\"a\",\"adults\":[{\"age\":40,\"wages\":90000}]}")) "\"KV\":6103.13"
+-- Minijob 7 200 a year: within 12 x 603 in 2026 (no employee contributions), above 12 x 556 in 2025
+#guard has (pitLine26 [] (hhJ "{\"id\":\"a\",\"adults\":[{\"age\":40,\"wages\":7200}]}")) "\"KV\":0,"
+#guard !has (origLine [] (hhJ "{\"id\":\"a\",\"adults\":[{\"age\":40,\"wages\":7200}]}")) "\"KV\":0,"
+-- Kindergeld 259 a month: two children, 12 x 2 x 259 = 6 216
+#guard has (pitLine26 [] (hhJ "{\"id\":\"a\",\"married\":true,\"adults\":[{\"age\":40,\"wages\":40000},{\"age\":40,\"wages\":0}],\"children\":[{\"age\":5},{\"age\":8}]}")) "\"kindergeldPaid\":6216"
+-- nothing changed: a household with no income pays nothing in either year
+#guard jsonIncomeTax (pitLine26 [] (hhJ "{\"id\":\"a\",\"adults\":[{\"age\":40,\"wages\":0}]}")) == jsonIncomeTax (origLine [] (hhJ "{\"id\":\"a\",\"adults\":[{\"age\":40,\"wages\":0}]}"))
+
+end DeGlobal.Y2026
+
+namespace DeGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Germany with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := fullModel, years := [Y2026.model] }
+
+theorem dated_base : dated.base = fullModel := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 fullModel args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end DeGlobal

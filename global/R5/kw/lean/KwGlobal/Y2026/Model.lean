@@ -1,0 +1,81 @@
+import KwGlobal.Model
+
+/-!
+# Kuwait: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | unknown (incomplete) |
+| 1200 NLST (Law 19/2000) | same: MoF rules served unchanged 22.11.2026 |
+| all other families | unknown (incomplete): research/kw.json read nothing for 2026 |
+-/
+
+namespace KwGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+set_option linter.unusedVariables false in
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
+  (((KwGlobal.model.families.filter fun f => ["1200 ضريبة دعم العمالة الوطنية"].contains f.name).flatMap fun f => f.run args g []).filter
+    fun ch => ["الزكاة ومساهمة الشركات (القانون 46 لسنة 2006)", "ضريبة الدخل", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
+    fun t => s!"{t}: 2026 not modelled (incomplete)"
+
+set_option linter.unusedVariables false in
+def y26StaticRaw (j : Lean.Json) : Lean.Json :=
+  match Lean.Json.parse ((j.compress.replace "\"year\":2026" "\"year\":2025").replace "\"date\":\"2026-" "\"date\":\"2025-") with
+  | .ok r => r
+  | .error _ => j
+
+def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
+  { g with year := 2025, raw := y26StaticRaw g.raw, household := { g.household with year := 2025, raw := y26StaticRaw g.household.raw } }
+
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1200 ضريبة دعم العمالة الوطنية" => .replace ((KwGlobal.model.families.filter (·.name == "1200 ضريبة دعم العمالة الوطنية")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["الزكاة ومساهمة الشركات (القانون 46 لسنة 2006)", "ضريبة الدخل", "Customs import duty (applied tariff, WTO IDB 2025)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: MoF executive rules of Law 19/2000 served unchanged on 22.11.2026 (sha256 identical to the 25.6.2025 copy), no amending act found; DL 157/2024 DMTT carve-out unchanged (entry 3)" } })
+  | "1200 الزكاة ومساهمة الشركات المساهمة" =>
+    .same "PwC Kuwait (Last reviewed 22.7.2026) taxes on corporate income: zakat on all publicly traded and closed Kuwaiti shareholding companies at 1 % of net profits (Law 46/2006)."
+  | "1200 ضريبة الدخل على الهيئات المؤسسة" =>
+    .same "PwC Kuwait (Last reviewed 22.7.2026) taxes on corporate income: CIT only on foreign corporate bodies, current flat rate 15 %; corporate significant developments list only the DMTT (from 1.1.2025, executive regulations MR 55/2025). (hand tie: family charge \"ضريبة الدخل\" = Income Tax Decree 3/1955 art. 1, 3, 7 as replaced by Law 2/2008, the statute of entry 1)"
+  | "2200 PIFSS employer contributions" =>
+    .same "PwC Kuwait other taxes (last reviewed 22.7.2026) and Deloitte Kuwait 2026: employer 11.5 % of the monthly salary up to KWD 2,750, the same text as for 2025; no 2026 change listed (secondary; B)"
+  | "5123 customs import duty (WTO IDB 2025)" => .replace ((KwGlobal.model.families.filter (·.name == "5123 customs import duty (WTO IDB 2025)")).map fun f =>
+      { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
+          { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .same "No personal income tax; the employee PIFSS components of the 1.x model (5 + 2.5 + 2.5 % to KD 1 500, 5 % on the next KD 1 250, 0.5 % to KD 2 750) match PwC Kuwait other taxes (last reviewed 22.7.2026, secondary), which lists no 2025-26 change; the official 2026 text was not read (kw pit, B)",
+    families := familyYear,
+    absent := [] ++ [{ oecd := .transactions, why := "4400: no tax on transfers of immovable property and no stamp duty in 2026: PwC Kuwait (last reviewed 22.7.2026) 'There are no transfer taxes (e.g. stamp duty, real estate) in Kuwait'; no 2026 law levies one" }],
+    notes := ["Kuwait 2026: kernel 2.10.0 dated model; family statuses in KwGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => [] ++ droppedNotes args g }
+
+def model : GlobalModel := KwGlobal.model.forYear plan
+
+#guard (KwGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end KwGlobal.Y2026
+
+namespace KwGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Kuwait with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end KwGlobal

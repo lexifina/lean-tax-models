@@ -1,0 +1,85 @@
+import FiGlobal.Pit
+import TaxKernel.Global2
+
+/-!
+# FI 2025: Other family not reached (incomplete)
+
+* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
+* 6000 Other taxes (none recorded by the registry): tried registry row: no other notable tax; no provision read; would unlock: a statement in the statute or the tax authority's list of taxes for 2025
+
+* **5200 triage**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed; national vs municipal frame to be recorded with the act
+
+* **6000 triage**: minor: no other national tax recorded by the registry; to confirm against the country's list of taxes
+
+* **6000 not levied (cited)**: European Commission TEDB, FI: list of the taxes in force on 1.7.2025 (types other direct and other indirect; taxIds 241, 242, 262, 623, 625, 2901, 246, 251, 252, 253, 264, 621, 2001, 5066) read against the OECD Revenue Statistics Interpretative Guide (Revenue Statistics 2021 edition, copy of 2022-12-15) § 85 (6000: taxes on bases other than those of headings 1000-5000): none of the taxes the TEDB lists for 2025 is levied on a base outside headings 1000-5000: gift and inheritance taxes 4300; real property tax 4100; non-residents' income and interest withholding 1100 / 1200; public broadcasting tax 1100 (levied on taxable income); beverage-package, soft-drink and waste taxes 5128; insurance premium tax 5126; car registration tax 5200 (§ 83); transfer tax 4400; vehicle tax 5200; pharmacy tax 5126 (§ 72) (TEDB searches for the situation on 1.7.2025)
+
+
+## 6000 Kirkollisvero (evankelis-luterilainen ja ortodoksinen kirkko): not a tax (OECD guide § 6) (incomplete)
+Source: Tuloverolaki (1535/1992) 124 § (deductions shared among municipal tax, health-care contribution and church tax); Statistics Finland, Taxes and tax-like payments: documentation of statistics (stat.fi/en/statistics/documentation/vermak, fetched 2026-11-22).
+* OECD Revenue Statistics Interpretative Guide (Revenue Statistics 2021 edition, copy of 2022-12-15) § 6: church taxes are included only in countries where the church forms part of general government; levies paid to non-government bodies are excluded even where compulsory, unless the government is more than an agent
+* not a tax (OECD guide § 6, as decided for the Nordic church taxes): levied by the parishes, collected by Verohallinto with the municipal tax; the 1.x model charges it only with `churchRateBp` (default 0). The OECD Revenue Statistics table for Finland (DSD_REV_OECD@DF_REVFIN) has one church line, 1210 Church tax, at 0 in 2021-2024, and its 1100 lines (communal tax, tax on income, final withholding tax on interest) name no church tax: the individuals' church tax is outside the general-government figures
+
+* **6000: absence withdrawn**: the cited absence (TEDB list read against the guide) is withdrawn: OECD Revenue Statistics detailed table (sdmx.oecd.org, OECD.CTP.TPS DSD_REV_OECD@DF_REVFIN v2.0, fetched 2026-11-22, copy, general government S13; 2025 not yet published) books revenue under heading 6000: 6200 total 108, 87, 79, 103 million EUR in 2021-2024 (unnamed); the national taxes behind it not read
+-/
+
+namespace FiGlobal.Other
+open TaxKernel TaxKernel.Global
+
+
+
+/-! 2025 fix (research entry 6): ajoneuvovero, käyttövoimavero (Ajoneuvoverolaki 1281/2003
+11 §, finland-law commit 1eebc1452997, text in force 1.1.2025), a day's tax per started 100 kg of kokonaismassa (read
+from the vehicle's massKg), for a vehicle driven by anything other than motor petrol; a whole year = 365 days, by days held:
+* 11 § 1 mom. 1 kohta: henkilöauto (M1) 5,5 c (diesel, LPG, hydrogen);
+* 2 kohta: electric 1,9 c; electricity and petrol 0,95 c (a plug-in hybrid is read as petrol-electric: B); methane 3,1 c.
+* 3 kohta (pakettiauto N1): 0,9 c in the text of 815/2024, whose voimaantulosäännös computes the day's tax by the earlier
+  text (943/2018, not read) until 31.12.2025: vans not computed in 2025.
+Not modelled: perusvero (6-10 §, the CO2 tables of the liite), full hybrids and fuel "other", lorries, kaksikäyttöauto
+(an N1 with extra seats, taxed as a car), the M1 motorhome 7 500 kg cap (11 § 4 mom., from 2026). -/
+def kvNm : String := "Ajoneuvovero (käyttövoimavero)"
+def kvRule (kinds : List String) (fuels : List VehicleFuel) (num : Int) (st : String) : VehicleTax :=
+  { name := kvNm, kinds := kinds, fuels := fuels, parts := [(.massKg, { step := 100, steps := [(0, num)], den := 1000000 })],
+    proRataDays := true, statute := st }
+def kv25 : List VehicleTax :=
+  [kvRule ["car"] [.diesel, .lpg, .hydrogen] 200750 "Ajoneuvoverolaki 11 § 1 mom. 1 kohta: 5,5 senttiä a day per started 100 kg of kokonaismassa (x 365)",
+   kvRule ["car"] [.electric] 69350 "Ajoneuvoverolaki 11 § 1 mom. 2 kohta a: electric, 1,9 senttiä a day per started 100 kg (x 365)",
+   kvRule ["car"] [.pluginHybrid] 34675 "Ajoneuvoverolaki 11 § 1 mom. 2 kohta b: electricity and motor petrol, 0,95 senttiä a day per started 100 kg (x 365; a plug-in hybrid read as petrol-electric)",
+   kvRule ["car"] [.cng] 113150 "Ajoneuvoverolaki 11 § 1 mom. 2 kohta d: methane, 3,1 senttiä a day per started 100 kg (x 365)"]
+def kvF (rules : List VehicleTax) : Family :=
+  { name := "5200 Ajoneuvovero (käyttövoimavero)", covers := [.useOfGoods], run := fun _ g _ => vehicleTaxCharges rules g }
+/-- the 5200 lines: the 2025 line as it was when the entity has no vehicle -/
+def kvNotes (noVeh : List String) (vans : Bool) (rules : List VehicleTax) (g : CanonGlobal) : List String :=
+  if g.vehicles.isEmpty then noVeh else
+  ["5200 ajoneuvovero: perusvero (ajoneuvoverolaki 6-10 §, CO2 tables of the liite) not computed (incomplete); käyttövoimavero (11 §) computed for cars"]
+  ++ vehicleTaxUnknown kvNm rules g
+  ++ (if vans && g.vehicles.any (fun v => v.kind == "van") then ["5200 käyttövoimavero on vans in 2025 (11 § 1 mom. 3 kohta as in 943/2018, applied until 31.12.2025 by 815/2024): not read, not computed (incomplete)"] else [])
+  ++ (if g.vehicles.any (fun v => v.fuel == .hybrid || v.fuel == .other) then ["5200 käyttövoimavero: a full hybrid or fuel 'other' is not matched to an 11 § item (incomplete)"] else [])
+/-- guards: the sum over the rules that compute vehicle `v` in year `y` -/
+def kvSum (ts : List VehicleTax) (y : Nat) (v : Vehicle) : Int :=
+  (ts.filter (·.computes y v)).foldl (fun a t => a + t.amount y v) 0
+
+def families : List Family := [kvF kv25]
+
+def absent : List Absent :=
+  []
+
+def notes : List String := ["FI: Kirkollisvero (evankelis-luterilainen ja ortodoksinen kirkko)", "FI 6000: cited absence withdrawn (OECD Revenue Statistics book revenue under 6000)"]
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  kvNotes ["5200 Taxes on use of goods (motor vehicle taxes): not modelled (incomplete: not read)"] true kv25 g
+  ++ (if true then ["6000 Other taxes (6000): not modelled (incomplete:, OECD Revenue Statistics book revenue under 6000)"] else [])
+
+
+-- 2025 fix guards: diesel car 1 500 kg: 15 x 5,5 c x 365 = 301,125 -> 301; 1 501 kg: 16 started 100 kg -> 321;
+-- electric 2 000 kg: 20 x 1,9 c x 365 = 138,7 -> 138; plug-in hybrid 1 800 kg: 18 x 0,95 c x 365 = 62,4 -> 62;
+-- methane 1 600 kg: 16 x 3,1 c x 365 = 181,04 -> 181; petrol car: no käyttövoimavero; van: not computed in 2025
+#guard kvSum kv25 2025 { kind := "car", fuel := .diesel, massKg := 1500 } == 301
+#guard kvSum kv25 2025 { kind := "car", fuel := .diesel, massKg := 1501 } == 321
+#guard kvSum kv25 2025 { kind := "car", fuel := .electric, massKg := 2000 } == 138
+#guard kvSum kv25 2025 { kind := "car", fuel := .pluginHybrid, massKg := 1800 } == 62
+#guard kvSum kv25 2025 { kind := "car", fuel := .cng, massKg := 1600 } == 181
+#guard kvSum kv25 2025 { kind := "car", fuel := .petrol, massKg := 1500 } == 0
+#guard kvSum kv25 2025 { kind := "van", fuel := .diesel, massKg := 2500 } == 0
+
+end FiGlobal.Other

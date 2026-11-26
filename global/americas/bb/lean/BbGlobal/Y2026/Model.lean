@@ -1,0 +1,82 @@
+import BbGlobal.Model
+import BbGlobal.Y2026.Social
+import TaxKernel.Global2
+import BbGlobal.Y2026.PitLine
+
+/-!
+# Barbados: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT | changed (BRA policy note) | Y2026/PitLine.lean, Y2026/Pit/ |
+| CIT | unchanged | |
+| VAT | C (threshold $350,000 from 1.10.2026 not dated) | |
+| others | unknown | |
+-/
+
+namespace BbGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+set_option linter.unusedVariables false in
+/-- Charges the 2025 code of a filtered family books for taxes not read for 2026: listed incomplete. -/
+def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
+  (((BbGlobal.model.families.filter fun f => ["1200 Corporation tax"].contains f.name).flatMap fun f => f.run args g []).filter
+    fun ch => ["NIS, levies and Health Service Contribution (employer)"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
+    fun t => s!"{t}: 2026 not modelled (incomplete)"
+
+open AmerCommon in
+/-- BB 0: the 2025 withStack family rebuilt on the 2026 PIT (PATTERN 2): charge = the 2026 income tax with the stacked income less without it. -/
+def capF26 : Family :=
+  stackFamily (fun args c => jsonIncomeTax ((BbTax26.country.computeWith args c).toJson))
+    "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax); 2026: Income Tax Act Cap. 73 rates 11.5 % / 27.5 % from the income year 2026 (BRA policy note): the stacked tax follows the 2026 PIT"
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1200 Corporation tax" => .replace ((BbGlobal.model.families.filter (·.name == "1200 Corporation tax")).map fun f =>
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["NIS, levies and Health Service Contribution (employer)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Withholding tax (non-residents)" then "; 2026: List of 2026 budget measures (secondary): EY \"Key Measures\" of the Budgetary Proposals 16.3.2026: PIT 12.5/28.5 % -> 11.5/27.5 % for income year 2026; pensioner allowance $75,000, reverse tax credit $1,700 and CIC limit $50,000 from income year 2025; EV battery deduction" else "; 2026: Income Tax (Amendment and Validation) Act 2024-15 s. 6 (read for the 2025 model from bra.gov.bb, 2026-11-21): 9 % for income years from 2024; 9 % in 2026") } })
+  | "4400 Property transfer tax and stamp duty on the sale of real property (Y2)" => .same "RW2: the seller (vendor) pays the property transfer tax and the stamp duty (Withers, reviewed 1.2.2022: \"Transfer taxes and stamp duty are paid by the seller\"; Property Transfer Tax Act Cap. 84A taxes the transferor). Rates 2.5 % over BBD 150,000 with a building; stamp duty 1 %. No 2026 measure (Budget 2026 lists screened). Model: transfers[].price with payer = seller; buyer owes nothing under these two taxes. (secondary, 2022)."
+  | "2300 Self-employed National Insurance, levies and Health Service Contribution (Y2)" => .replace [BbGlobal.Y2Wages5.family26]
+  | "2200 NIS employer (private sector R)" =>
+    .replace [BbGlobal.Y2026.Social.sscF26]
+  | "4100 Land tax (improved value) (Z3)" => .replace [BbGlobal.Z3Property7.family26]
+  | "1100 capital income and gains stacked on the 1.x model" => .replace [capF26]
+  | "Value Added Tax" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) "BRA policy note (official, not the enacting Act): income year 2026 rates 11.5 % / 27.5 % (12.5 / 28.5 % before), bands and the $25,000 allowance unchanged; 1.x copy BbGlobal/Y2026/Pit; NIS employee rates and ceiling 2026 not read",
+    families := familyYear,
+    absent := [{ oecd := .estate, why := "List of 2026 budget measures (secondary): EY \"Key Measures\" of the Budgetary Proposals 16.3.2026: PIT 12.5/28.5 % -> 11.5/27.5 % for income year 2026; pensioner allowance $75,000, revers ..." }],
+    notes := ["Barbados 2026: kernel 2.10.0 dated model; family statuses in BbGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => BbGlobal.Z3Property7.notes26 g ++ BbGlobal.Y2Wages5.notes26 g ++ BbGlobal.Y2Property16.notes26 g ++ [] ++ droppedNotes args g ++ (BbGlobal.Y2026.Social.notes26 g) }
+
+def model : GlobalModel := BbGlobal.model.forYear plan
+
+#guard (BbGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard ((BbGlobal.model.families.filter (·.name == "1100 capital income and gains stacked on the 1.x model")).map (·.name)) == [capF26.name]
+#guard model.year == "2026"
+
+end BbGlobal.Y2026
+
+namespace BbGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Barbados with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end BbGlobal

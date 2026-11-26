@@ -1,0 +1,22 @@
+name = "AmGlobal"
+version = "0.1.0"
+defaultTargets = ["AmGlobal", "amglobal"]
+
+# kernel-2.0 project (global/DESIGN.md §6); AmTax = the 1.x model, vendored
+[[require]]
+name = "TaxKernel"
+path = "../../../../kernel"
+
+[[lean_lib]]
+name = "AmTax"
+
+[[lean_lib]]
+name = "AmGlobal"
+
+[[lean_exe]]
+name = "amglobal"
+root = "AmGlobal.Main"
+
+[[require]]
+name = "R5Common"
+path = "../../common"

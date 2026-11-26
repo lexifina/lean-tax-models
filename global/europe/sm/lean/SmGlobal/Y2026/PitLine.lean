@@ -1,0 +1,54 @@
+import SmGlobal.Pit
+import SmGlobal.Y2026.Pit.Legacy
+
+/-! # San Marino 2026: the PIT line (the 1.x model; 2026 patched
+from Legge 166/2013 as amended by Legge 141/2025, testo coordinato 22.12.2025)
+
+`origLine` is the 1.x line (`SmTax.country`); `copyLine` the copy with the year the line gives (for every year but
+2026 byte-identical to `origLine`); `pitLine26` the 2026 model's PIT (tax year 2026 whatever the line says). -/
+
+namespace SmGlobal.Y2026
+open TaxKernel TaxKernel.Global Lean
+
+def origLine (args : List String) (j : Json) : Json :=
+  match parseCanon j with
+  | .error e => Json.mkObj [("error", Json.str e)]
+  | .ok c => (SmTax.country.computeWith args c).toJson
+
+def copyLine (args : List String) (j : Json) : Json :=
+  match parseCanon j with
+  | .error e => Json.mkObj [("error", Json.str e)]
+  | .ok c => (SmTax26.country.computeWith args c).toJson
+
+/-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
+passed on unchanged (`setObjVal!` panicked on it; the panic's value was
+that same `null`, so no output changes). -/
+def at2026 (j : Json) : Json :=
+  match j with
+  | .obj _ => j.setObjVal! "year" (toJson (2026 : Int))
+  | _ => j
+#guard at2026 Json.null == Json.null
+#guard (at2026 (Json.mkObj [("id", "a")])).getObjValD "year" == toJson (2026 : Int)
+
+def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
+
+/-! Guards (PATTERN.md § 7): employees aged 40 by annual wages (7 % abatement, max 2 800), 2026 against 2025. -/
+def ad (w : Nat) : Json := Json.mkObj [("age", (40 : Nat)), ("wages", w)]
+def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[ad w])]
+def hhs (w s : Nat) : Json := Json.mkObj [("id", "s"), ("sm_smacSpending", s), ("adults", Json.arr #[ad w])]
+-- 9000: taxable8370, E3(2)no-SMaC751.50;753.30-751.50=1.80,wholeEUR2; 2025: C1 c. 3 deduction 0 tax.
+-- 15 000: 2026 no art. 16 c. 9 credit (2025: 100 EUR up to 15 000). 30 000: C1 c. 3 gone (2025: 3 512,70 deducted)
+#guard [8000, 9000, 12000, 15000, 30000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [0, 2, 550, 1164, 3623]
+#guard [8000, 9000, 12000, 15000, 30000].map (fun w => jsonIncomeTax (origLine [] (hh w))) == [0, 0, 151, 475, 3026]
+-- E3 at10000EUR:no-SMaC604.80read. ExistingdocumentedSMaCbandcomponent360.68retainedunverified;sum965.48, notanindependentlegalcontrol.
+#guard SmTax26.e3Credit 1000000 112500 == 96548
+-- Undocumentedquota iscontinuousat8360; existingdocumentedSMaCtopband retained.
+#guard (SmTax26.e3Credit 836000 0, SmTax26.e3Credit 836001 0, SmTax26.e3Credit 4250001 2000000) == (75240, 75240, 190000)
+-- SMaC spending 10 000 at 50 000: 2026 credit 1 900 (6 140); 2025 art. 14 deduction 9 000 (5 790)
+#guard (jsonIncomeTax (pitLine26 [] (hhs 50000 10000)), jsonIncomeTax (origLine [] (hhs 50000 10000))) == (6140, 5790)
+-- unchanged above 42 500 without spending (tariff, abatement as in 2025)
+#guard jsonIncomeTax (pitLine26 [] (hh 60000)) == jsonIncomeTax (origLine [] (hh 60000))
+-- 2025 lines through the copy are the 1.x lines
+#guard copyLine [] (hh 12000) == origLine [] (hh 12000)
+
+end SmGlobal.Y2026

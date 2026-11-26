@@ -1,0 +1,90 @@
+import BoTax.Legacy
+import TaxKernel.Global
+import AmerCommon
+
+/-! 2025 fix (2026-11-22, found by the 2026 work, FIXES_2025.md bo). D.S. 5383 (1.5.2025), Disposición adicional única,
+rewrites D.S. 21531 art. 8 c) 2: the pago a cuenta is the IVA rate "aplicada sobre el monto de un (1) Salario Mínimo
+Nacional" (two before). Its retroactivity (Disposición final primera I) covers only the wage increase and the SMN, so
+the 1 SMN credit applies from the RC-IVA period of May 2025 (the decree's date; on the month): January-April
+2 SMN, May-December 1 SMN. The vendored 1.x code is not edited: `out25` is the 1.x `out` (BoTax/Basic.lean, copied)
+with `person25` in place of `person`; legacy mode (no `--global`) is the 1.x program and keeps 2 SMN all year. -/
+namespace BoGlobal
+open TaxKernel BoTax
+
+/-- The monthly credit of n SMN (D.S. 21531 art. 8 c) 2), rounded as the 1.x does. -/
+def creditMonth (n : Int) : Int := divR .halfUp (n * smn * rcivaRate) BP
+
+/-- BoTax.person with the 2025 credit: 4 months of 2 SMN and 8 months of 1 SMN. -/
+def person25 (wage se rent contrib invoices : Int) : Person :=
+  let p := BoTax.person wage se rent contrib invoices
+  let cr := if wage > 0 then 4 * creditMonth 2 + 8 * creditMonth 1 else 0
+  { p with creditSMN := cr, wageTax := pos (p.taxBeforeCredits - cr - p.creditInvoices) }
+
+def noteSMN : String :=
+  "credit D.S. 21531 art. 8 c) 2: 13 % of 2 SMN a month January-April 2025, of 1 SMN from May 2025 (D.S. 5383 disposicion adicional unica)"
+
+def out25 (c : Canon) : Out :=
+  let n := c.adults.length
+  let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
+  /- W5 (sweep P2-6): the household-total employee contribution is allotted to the adults in
+  proportion to their wages (each person's own contribution is deducted from that person's income); it was halved, which
+  gave a one-earner couple half its deduction. Halves only when nobody has wages. -/
+  let socW : List Int := c.adults.map (fun a => pos a.wages)
+  let wsumS := sumInts socW
+  let socBy (x : Int) (i : Nat) : Int :=
+    if n ≤ 1 then x else if wsumS = 0 then (if i = 0 then half1 x else half2 x)
+    else if i = 0 then x - divR .down (x * socW.getD 1 0) wsumS else divR .down (x * socW.getD 1 0) wsumS
+  let shW := fun (x : Int) => if n == 2 then [socBy x 0, socBy x 1] else [x]
+  let w5 := (c.bool? "w5Contrib").getD true
+  let given := c.int? "boEmployeeContrib"
+  let statC : List Int := c.adults.map fun a => if a.wages > 0 then 12 * sipMonthly (pos a.wages / 12) a.age else 0
+  let contrib := match given with
+    | some x => x
+    | none => if w5 then sumInts statC else 0
+  let contribBy : List Int := match given with
+    | some x => shW x
+    | none => if w5 then statC else shW 0
+  let inv := (c.int? "boInvoices").getD 0
+  let rows := (((c.adults.zip (sh c.rentalIncome)).zip contribBy).zip (sh inv))
+  let ps := rows.map fun (((a, r), k), i) => person25 a.wages a.selfEmployment r k i
+  let unsup :=
+    (if given.isNone && w5 then ["SIP contributions computed (Ley 065, D.S. 778): monthly wage = annual / 12; ANS thresholds as printed in 2019"] else
+     ["employee contributions to the Sistema Integral de Pensiones (Ley 065) not reached: pass boEmployeeContrib (annual household total) or the base is overstated; employeeSocial = that input"]) ++ [
+     "invoice credit (D.S. 21531 art. 8 c) 1, plus the 20 % extra for Bolivian-made goods of D.S. 5503 from December 2025) needs boInvoices; taken as 0",
+     noteSMN,
+     "balance in favour at the year end carries to the next year (not refunded); UFV maintenance of value ignored"] ++
+    (if c.interest != 0 then ["interest: art. 19 c) excludes term deposits over 30 days (national currency) and others; not taxed"] else []) ++
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: RC-IVA 13 % on gross fees (art. 19 g); IVA and IT on the fees and the invoice credit not modelled"] else []) ++
+    (if c.rentalIncome != 0 then ["rent: RC-IVA 13 % on gross rent (art. 19 a), quarterly filing; IVA/IT not modelled"] else []) ++
+    (if c.capitalGains != 0 then ["capitalGains: not modelled"] else [])
+  Out.make c "BO" "BOB" (sumInts (ps.map fun p => p.wageTax + p.indepTax))
+    (employeeSocial := pos contrib)
+    (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.baseYear))),
+                Out.d "taxBeforeCredits" (sumInts (ps.map (·.taxBeforeCredits))),
+                Out.d "credit13pct2SMN" (sumInts (ps.map (·.creditSMN))),
+                Out.d "creditInvoices" (sumInts (ps.map (·.creditInvoices))),
+                Out.dStr "dividends" "not object of the RC-IVA (Ley 843 art. 19 c: 'No estan incluidos los dividendos')",
+                Out.dStr "pensions" "not taxed (Ley 065 art. 66)", Out.d "smn" smn])
+    (unsupported := unsup)
+
+/-- The 1.x country with the 2025 SMN credit (2025 fix). -/
+def country25 : Country := { BoTax.country with compute := out25, computeWith := fun _ c => out25 c }
+
+-- 2025 fix guards: 4 SMN a month (Bs 11 000) paid nothing at 2 SMN; now 12 x 715 - (4 x 715 + 8 x 358) = 2 856
+#guard (BoTax.person (12 * 11000) 0 0 0 0).wageTax == 0
+#guard (person25 (12 * 11000) 0 0 0 0).wageTax == 2856
+#guard (person25 (12 * 11000) 0 0 0 0).creditSMN == 5724
+-- no wage: unchanged
+#guard ((person25 0 1000 0 0 0).wageTax, (person25 0 1000 0 0 0).indepTax) == ((BoTax.person 0 1000 0 0 0).wageTax, (BoTax.person 0 1000 0 0 0).indepTax)
+end BoGlobal
+
+namespace BoGlobal
+open TaxKernel TaxKernel.Global Lean
+
+/-- The 1.x model with the 2025 SMN credit (`ofCountry`; 2025 fix 2026-11-22). -/
+def base : GlobalModel := GlobalModel.ofCountry country25
+
+/-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
+def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)
+
+end BoGlobal

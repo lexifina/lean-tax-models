@@ -1,0 +1,77 @@
+import InGlobal.Model
+import InGlobal.Y2026.Consumption
+import InGlobal.Y2026.Social
+
+/-!
+# India: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | unchanged (ITA 2025, errata C2) |
+| 4400 securities transaction tax | unchanged (equity delivery; B) |
+| 1200 corporate income tax and withholding | unchanged (ITA 2025 ss. 200, 207) |
+| 4400 transfer duties on property | unchanged (Sch. I art. 25 (b)) |
+| 5111 GST | changed: tobacco 40 % from 1.2.2026 (Y2026/Consumption.lean) |
+| 5121 central excise | changed: SAED cut from 27.3.2026 (Y2026/Consumption.lean) |
+| all other families | unknown |
+| 1100 listed-equity gains | unchanged (Income-tax Act 2025 ss. 196, 198) |
+-/
+
+namespace InGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "4400 securities transaction tax" =>
+    .same "STT on the sale of equity shares in delivery (0.1 %) not touched by the Finance Bill 2026 (cl. 143 raises only the derivative rates from 2026-04-01); enacted Act not read"
+  | "1100 capital gains on listed equity (s. 111A, 112A)" =>
+    .same "Income-tax Act 2025 (india-law tag income-tax-act/2026-04-01) s. 196 STT-paid short-term equity gains 20 %, s. 198 long-term equity gains above Rs 1,25,000 12.5 %: equal to ss. 111A, 112A (B: FA 2026 amendments to ss. 196-198 not checked; cess 4 % per the Finance Bill 2026 First Schedule)"
+  | "1200 corporate income tax and withholding" =>
+    .same "Income-tax Act 2025 s. 207 (20 % on non-residents) and s. 200 (22 % domestic companies) as in force 1.4.2026, equal to the 2025 rules (A for the sections); surcharge and cess from the Finance Bill 2026, enacted text not read"
+  | "4400 transfer duties on property" =>
+    .same "Maharashtra Stamp Act Sch. I art. 25 (b) not touched by the Maharashtra Stamp amending acts 13, 16, 29, 42 of 2026 (india-law mirror incomplete)"
+  | "5111 GST (two periods)" => .replace InGlobal.Y2026.Consumption.gstFamilies
+  | "5121 central excise on petrol and diesel" => .replace InGlobal.Y2026.Consumption.exciseFamilies
+  | "2200 employer social contributions" => .replace [InGlobal.Y2026.eps26]
+  | "5123 customs import duty (WTO IDB 2025)" =>
+    .same "Finance Act 2026 tariff schedules, Budget 2026 customs notifications (G.S.R. 82-84(E)) and the 2026 customs notifications on IA touch none of the 22 modelled subheadings; imported cigarettes also bear the central excise from 1.2.2026 as additional duty, outside the IDB rate (not modelled)"
+  | "2200 ESI (employer 3.25 %)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .same "tax year 2026-27 (key 2026; 2025 = FY 2025-26): Income-tax Act 2025 as enacted (india-law tag income-tax-act/2026-04-01): s. 202 new-regime table, s. 156 rebates 60,000 (to 12 lakh, marginal relief) / 12,500, s. 19 standard deduction 75,000 / 50,000, s. 123 cap 150,000, all equal to the 1.x (A); old-regime tables unchanged and cess 4 % per Finance Bill 2026 Part I (enacted Act not in the repo); surcharge not re-read; s. 19 settles the 1.x --sd-literal doubt at 75,000",
+    families := familyYear,
+    absent := [{ oecd := .estate, why := "PwC Worldwide Tax Summaries india, last reviewed 12 May 2026 (research/src/in/r14/pwc_*.html), individual other taxes: \"There is no inheritance tax in India.\" and no gift tax on the donor (gifts a ..." }, { oecd := .wealth, why := "PwC Worldwide Tax Summaries india, last reviewed 12 May 2026 (research/src/in/r14/pwc_*.html), individual other taxes: \"There are no wealth taxes in India.\"." }],
+    notes := ["India 2026: kernel 2.10.0 dated model; family statuses in InGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => InGlobal.Y2026.Consumption.unsupported args g ++ (if g.entity == .company || g.household.adults.any (fun a => a.wages > 0) then ["2026employer pension: representativeuniformmonthlywages, readrate/date andmonthlyceiling; June/September dayallocation, membership androunding carried forward, 2026 unverified. PrincipalG.S.R.527(E) notread; companypayrollcontributionsnotcomputed."] else []) }
+
+def model : GlobalModel := InGlobal.model.forYear plan
+
+#guard (InGlobal.model.families.filter plan.isUnknown).map (fun f => f.name) == []
+#guard model.year == "2026"
+
+end InGlobal.Y2026
+
+namespace InGlobal
+open TaxKernel TaxKernel.Global
+
+/-- India with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end InGlobal

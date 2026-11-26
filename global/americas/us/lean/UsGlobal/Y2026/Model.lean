@@ -1,0 +1,158 @@
+import UsGlobal.Model
+import UsGlobal.Y2026.PitLine
+import UsGlobal.Y2026.Consumption
+import UsGlobal.Y2026.Social
+import UsGlobal.Y2026.Property
+import UsGlobal.Y2026.Capital
+import UsGlobal.Y2026.Transfers
+
+/-!
+# United States: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+Proc. 2025-32, Notice 2025-67 and the US Code from the lexifina repositories;
+CDTFA and SSA pages). Ledger rows: (cc US).
+
+| 2025 family | 2026 | evidence |
+|---|---|---|
+| PIT (1.x Form 1040, `ofLine`) | changed: `pitLine26` (the 1.x copy with 2026 parameters) | `pitEvidence` |
+| 5112 California sales and use tax | changed | 9.750 % to 30.9.2026, 10.250 % from 1.10.2026 (LA County 0.50 % tax, CDTFA-823 rev. 10-26) |
+| 5121 federal and California excises | changed: `Y2026.Consumption` (CA fuel, dated 1.7.2026) | CDTFA tables (B) |
+| 5123 customs import duties (HTSUS) | unchanged | HTS 2026 Basic + current release: the 21 modelled lines as in 2025HTSRev32 |
+| 1200 Federal corporate income tax (+ withholding) | unchanged | §§ 11, 881, 1442 not amended |
+| 1100 capital income and gains (stacked) | changed: stacked on the 2026 PIT | `Y2026.Capital` |
+| 2200 employer FICA and FUTA | changed: base $184,500 | `Y2026.Social` |
+| 3000 California Employment Training Tax | unchanged | UIC §§ 930, 976, 976.6 not amended |
+| 4300 federal estate and gift tax | changed: BEA $15,000,000 | `Y2026.Property` |
+| 5200 California vehicle license fee | unchanged | R&TC §§ 10751-10753.2 not amended |
+| 4100 property tax (Los Angeles) | unchanged | 1 % general levy; voter debt rates not modelled |
+| 4400 documentary transfer taxes | changed: county DTT only; City RPTT and ULA incomplete | `Y2026.Transfers` |
+-/
+
+namespace UsGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+def pitEvidence : String :=
+  "Form 1040 for 2026: § 1 (j) brackets, § 63 (c) standard deduction ($16,100 / $32,200 / $24,150), § 63 (f) ($1,650 / $2,050), § 1 (j) (5) (B) amounts, § 55 (d) (exemption 90,100 / 140,200 / 70,100; phase-out from 500,000 / 1,000,000 at 50 %), § 55 (b) (244,500), § 32 (Rev. Proc. 2025-32 § 4.06), § 199A (e) (2) (201,750 / 403,500), (b) (3) ranges 75,000 / 150,000 and (i) $400 minimum: Rev. Proc. 2025-32 §§ 4.01-4.26 and Pub. L. 119-21 §§ 70105, 70107; § 170 (p) ($1,000 / $2,000 for non-itemizers), § 170 (b) (1) (I) (0.5 % floor), § 68 (2/37): Pub. L. 119-21 §§ 70424, 70425, 70111 (united-states-law title-26); § 219 (b) (5) $7,500 + $1,100, § 25B (b) $48,500 / $52,500 / $80,500: Notice 2025-67; OASDI base $184,500 (SSA, FR 2025-19763); § 24 ($2,200, refundable $1,700), § 151 (d) (5) (C) ($6,000), § 1411, § 3101 (b) (2) unchanged"
+
+def ev (s : String) : String := s ++ " (united-states-law / united-states-california-law versions to 2026-11)"
+
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "5121 federal and California excises" => .replace (UsGlobal.States.wrapConsumption Consumption.families)
+  | "1200 Federal corporate income tax" =>
+    .same (ev "26 U.S.C. §§ 11 (b) (21 %), 881 (a), 1442 not amended 2025-01-01..2026-11-22 (the Title 26 amending acts are Pub. L. 119-21 and six procedural acts; none touches them)")
+  | "1100 capital income and gains (all disposals) stacked on the 1.x model" => .replace Capital.families
+  | "2200 employer FICA and FUTA" => .replace (Social.families.map UsGlobal.SocialX.wrap)
+  | "3000 California Employment Training Tax" =>
+    .same (ev "Cal. UIC §§ 930, 976, 976.6 (0.1 % on the first $7,000) not amended (no chaptered statute of 2025-26 touches them)")
+  | "1200 California corporation franchise tax" =>
+    .same (ev "Cal. R&TC § 23151 (last amended Stats. 2015 ch. 303), § 23153 and § 24416.24 (NOL suspension, taxable years 2024 to 2026) not amended 2024-06-01..2026-11-22 (I, entry 7)")
+  | "2200 California UI (employer)" =>
+    .same (ev "Cal. UIC §§ 930, 977, 977.5, 982 not amended 2024-06-01..2026-11-22 (I, entry 17)")
+  | "4300 federal estate and gift tax" => .replace (UsGlobal.States.wrapProperty (Property.families.map UsGlobal.TransferX.wrapEstate))
+  | "5200 California vehicle license fee" =>
+    .same (ev "Cal. R&TC §§ 10751, 10752, 10752.1, 10753, 10753.2 not amended (no chaptered statute of 2025-26 touches them)")
+  | "4400 documentary transfer taxes (LA County, City of LA, Measure ULA)" => .replace (UsGlobal.States.wrapProperty (UsGlobal.NjRtf.wrapLa Transfers.families))
+  | "4400 New Jersey deed realty transfer fee" => .same "N.J.A.C. 18:16-4.2(a),(b),(e): base RTF schedule retained in NJ Treasury current schedule updated 2026-11-13; separate graduated percent fee excluded; explicit category eligibility supplied"
+  | "4400 Washington state real estate excise tax" => .same "RCW 82.45.060(1)(b), (2)(a)-(d) (https://app.leg.wa.gov/RCW/default.aspx?cite=82.45.060); Washington DOR 2023 thresholds (https://dor.wa.gov/taxes-rates/other-taxes/real-estate-excise-tax)"
+  | "5112 California sales and use tax" => .replace (UsGlobal.States.wrapConsumption Consumption.salesFamilies)
+  | "5123 customs import duties (HTSUS)" =>
+    .same (ev "USITC HTS 2026 Basic and the current release (read 2026-11-22): every modelled line (21 lines) has the same general and special columns as 2025HTSRev32; Chapter 99 additional duties stay unsupported")
+  | "4100 property tax (Los Angeles)" =>
+    .same "Cal. Const. art. XIII A § 1 (a), 1 % general levy: california-law shows no amendment of art. XIII A from 1.1.2025 to 22.11.2026, only art. XXI § 4; voter-approved debt rates not modelled"
+  | "1100 state income tax (as given)" => .same "input-driven: the state income tax the line states, less elective-tax credits (UsGlobal/CorpX.lean)"
+  | n => if UsGlobal.States.names.contains n then .same "state and local families (UsGlobal/States.lean) read g.year" else .unknown
+
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) pitEvidence,
+    families := familyYear,
+    absent := [{ oecd := .vat, why := "no federal value added or general sales tax: none of the Title 26 amending acts of 2025-01-01..2026-11-22 creates one (united-states-law; general sales taxes are state taxes, 5112)" },
+               { oecd := .wealth, why := "no federal or California net wealth tax: none of the 2025-26 Title 26 amendments or California chaptered statutes creates one" }],
+    notes := ["US 2026: kernel 2.10.0 dated model; family statuses in UsGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g =>
+      Consumption.unsupported args g ++ UsGlobal.Corporate.unsupported args g ++ UsGlobal.Capital.unsupported args g
+      ++ Social.unsupported args g ++ UsGlobal.Property.unsupported args g ++ Transfers.unsupported args g
+      ++ UsGlobal.CorpX.unsupported args g ++ UsGlobal.States.unsupported args g ++ UsGlobal.NjRtf.unsupported g }
+
+def model : GlobalModel := UsGlobal.model.forYear plan
+
+-- families without a 2026 reading (incomplete): LA property tax (sales tax and customs read)
+#guard (UsGlobal.model.families.filter plan.isUnknown).map (·.name)
+  == []
+#guard model.year == "2026"
+
+/-! ## PIT 2026 guards (Rev. Proc. 2025-32 values and the year boundary) -/
+
+def hhLine (s : String) : Lean.Json := match Lean.Json.parse s with | .ok j => j | .error _ => Lean.Json.null
+def f26 (s : String) (k : String) : Int := intField (pitLine26 [] (hhLine s)) k
+def f25 (s : String) (k : String) : Int := intField (UsGlobal.pitLine [] (hhLine s)) k
+
+def single80 : String := "{\"id\":\"a\",\"adults\":[{\"age\":40,\"wages\":80000}]}"
+-- single, $80,000: TI 63,900 (std 16,100); Tax Table midpoint 63,925: 1,240 + 12 % × 38,000 + 22 % × 13,525 = 8,775.50
+#guard f26 single80 "incomeTax" == 8776
+-- 2025: TI 64,250, midpoint 64,275: 1,192.50 + 4,386 + 22 % × 15,800 = 9,054.50
+#guard f25 single80 "incomeTax" == 9055
+-- $200,000: OASDI 6.2 % × 184,500 = 11,439 + HI 2,900 (2025: 10,918 + 2,900); regular tax 17,966 + 24 % × 78,200
+#guard f26 "{\"id\":\"b\",\"adults\":[{\"age\":40,\"wages\":200000}]}" "employeeSocial" == 14339
+#guard f25 "{\"id\":\"b\",\"adults\":[{\"age\":40,\"wages\":200000}]}" "employeeSocial" == 13818
+#guard f26 "{\"id\":\"b\",\"adults\":[{\"age\":40,\"wages\":200000}]}" "incomeTax" == 36734
+-- § 170 (p): $1,500 of cash gifts, non-itemizer: $1,000 deducted (TI 42,900, midpoint 42,925: 1,240 + 12 % × 30,525)
+#guard f26 "{\"id\":\"d\",\"adults\":[{\"age\":40,\"wages\":60000}],\"charitable\":1500}" "incomeTax" == 4903
+-- 170(p) without the (b)(1)(I) floor (RESEARCH_ERRATA 2026-11-22): $800 of gifts on AGI $60,000 deduct 800 (12 %: -96;
+-- with the floor it would be 500, -60); $1,100 deduct the $1,000 cap (-120)
+#guard f26 "{\"id\":\"d\",\"adults\":[{\"age\":40,\"wages\":60000}],\"charitable\":800}" "incomeTax" + 96 == f26 "{\"id\":\"d\",\"adults\":[{\"age\":40,\"wages\":60000}]}" "incomeTax"
+#guard f26 "{\"id\":\"d\",\"adults\":[{\"age\":40,\"wages\":60000}],\"charitable\":1100}" "incomeTax" + 120 == f26 "{\"id\":\"d\",\"adults\":[{\"age\":40,\"wages\":60000}]}" "incomeTax"
+#guard f26 "{\"id\":\"d\",\"adults\":[{\"age\":40,\"wages\":60000}]}" "incomeTax" == 5023
+#guard f25 "{\"id\":\"d\",\"adults\":[{\"age\":40,\"wages\":60000}],\"charitable\":1500}"  "incomeTax"
+  == f25 "{\"id\":\"d\",\"adults\":[{\"age\":40,\"wages\":60000}]}" "incomeTax"
+-- married, $200,000 wages + $100,000 long-term gains: ordinary TI 167,800: 11,600 + 22 % × 67,000 = 26,340; gains
+-- above the 98,900 zero band at 15 %: 15,000
+#guard f26 "{\"id\":\"e\",\"adults\":[{\"age\":40,\"wages\":100000},{\"age\":40,\"wages\":100000}],\"married\":true,\"capitalGains\":100000}" "incomeTax" == 41340
+-- head of household, $30,000, one child: EIC (table rule, 2026 parameters) 3,447, ACTC 1,612, tax 588
+#guard f26 "{\"id\":\"c\",\"adults\":[{\"age\":40,\"wages\":30000}],\"children\":[{\"age\":5}]}" "incomeTax" == -5059
+#guard f25 "{\"id\":\"c\",\"adults\":[{\"age\":40,\"wages\":30000}],\"children\":[{\"age\":5}]}" "incomeTax" == -4823
+-- unchanged: no income
+#guard f26 "{\"id\":\"z\",\"adults\":[{\"age\":40}]}" "incomeTax" == f25 "{\"id\":\"z\",\"adults\":[{\"age\":40}]}" "incomeTax"
+-- the line says 2026 whatever its own year
+#guard ((pitLine26 [] (hhLine single80)).getObjValD "detail" |>.getObjValD "taxYear") == Lean.Json.num 2026
+
+-- AMT parameters (in the copy): zero point 500,000 + 90,100 / 50 % = 680,200 (2025: 626,350 + 4 × 88,100 = 978,750)
+#guard TaxCode26.Individual.C.amtZeroPoint .single == 680200
+#guard TaxCode.Individual.C.amtZeroPoint .single == 978750
+-- § 199A (i): $400 minimum with QBI ≥ 1,000
+#guard TaxCode26.Individual.B.qbiDeduction { filing := .single, head := { age := 40 }, qbi := 1500 } 50000 0 == 400
+#guard TaxCode.Individual.B.qbiDeduction { filing := .single, head := { age := 40 }, qbi := 1500 } 50000 0 == 300
+-- schedules: well-formed tables (each base is the tax at the previous end)
+#guard (TaxCode26.Individual.C.sched .single).Ok ∧ (TaxCode26.Individual.C.sched .mfj).Ok ∧
+  (TaxCode26.Individual.C.sched .mfs).Ok ∧ (TaxCode26.Individual.C.sched .hoh).Ok
+
+/-! ## Capital family on the 2026 PIT: $50,000 long-term gain on $30,000 wages (single) -/
+def capG : CanonGlobal :=
+  match parseGlobal (hhLine "{\"id\":\"k\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"k\",\"adults\":[{\"age\":40,\"wages\":30000}]},\"disposals\":[{\"kind\":\"listedShares\",\"proceeds\":70000,\"cost\":20000,\"heldMonths\":30}]}") with
+  | .ok g => g | .error _ => default
+def capTax (fs : List Family) : Int := ((fs.flatMap fun f => f.run [] capG []).map (·.due)).foldl (· + ·) 0
+-- 2026: TI 13,900 + 50,000; 35,550 in the 0 % band (to 49,450), 14,450 × 15 % = 2,167.50
+#guard capTax Capital.families == 2168
+-- 2025: TI 14,250; 34,100 at 0 % (to 48,350), 15,900 × 15 % = 2,385
+#guard capTax UsGlobal.Capital.families == 2385
+
+end UsGlobal.Y2026
+
+namespace UsGlobal
+open TaxKernel TaxKernel.Global
+
+/-- The United States with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end UsGlobal

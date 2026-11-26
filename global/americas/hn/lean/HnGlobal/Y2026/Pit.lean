@@ -1,0 +1,61 @@
+import HnGlobal.Model
+
+/-! # Honduras 2026: Impuesto Sobre la Renta of a resident individual (hn pit)
+
+Written for fiscal year 2026 from the 1.x model `HnTax` (vendored, not edited), reusing `HnTax.art13Deduction`,
+`HnTax.art13DeductionOver65` and the 1.x output shape, with the 2026 scale:
+* Acuerdo SAR-01-2026 (La Gaceta No. 37,051, 23 January 2026; sar.gob.hn download page) raises the LISR art. 22 b)
+  scale by 4.98 % from fiscal year 2026: TABLA PROGRESIVA 2026 "Exentos L 0.01 - L228,324.32; 15% L228,324.33 -
+  L348,154.10; 20% L348,154.11 - L809,660.75; 25% L809,660.76 en adelante". Rates unchanged.
+* LISR art. 13 a) deductions (L 40,000; L 80,000 over 65) kept from the 2025 reading: not re-read for 2026. -/
+namespace HnGlobal.Y2026
+open TaxKernel TaxKernel.Global Lean
+
+/-- Acuerdo SAR-01-2026 / LISR art. 22 b): marginal bands in centavos ("Desde" of each taxed band less one centavo). -/
+def tabla2026 : Schedule := Schedule.ofList [(0, 0), (22832432, 1500), (34815410, 2000), (80966075, 2500)]
+
+/-- As `HnTax.person`, on the 2026 scale. -/
+def person26 (wage se rent : Int) (age : Nat) : HnTax.Person :=
+  let gross := pos wage + pos se + pos rent
+  let ded := if age > 65 then HnTax.art13DeductionOver65 else HnTax.art13Deduction
+  let base := pos (gross - ded)
+  { base, tax := divR .halfUp (tabla2026.ticks (base * 100)) (BP * 100) }
+
+/-- As `HnTax.out`, on the 2026 scale (same unsupported texts, plus the deduction note). -/
+def out26 (c : Canon) : Out :=
+  let n := c.adults.length
+  let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
+  let ps := (c.adults.zip (sh c.rentalIncome)).map fun (a, r) => person26 a.wages a.selfEmployment r a.age
+  let unsup :=
+    ["employee contributions (IHSS, RAP): the laws were not reached; employeeSocial = 0",
+     "the 13th and 14th month salaries are taxed with the rest of the wage (their exemptions, Codigo del Trabajo / LISR art. 10, not modelled)",
+     "2026: LISR art. 13 a) deductions (L 40,000; L 80,000 over 65) as read for 2025, not re-read for 2026"] ++
+    (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then ["interest, dividends and capital gains: final withholding regimes (10 %) not read; ignored"] else []) ++
+    (if c.rentalIncome != 0 then ["rent: taxed in the global base; the cedular tax on residential rent (Codigo 106) not modelled"] else []) ++
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: gross taxed; art. 13 b) expenses not modelled"] else []) ++
+    (if c.adults.any (·.pension != 0) then ["pensions: not modelled"] else [])
+  Out.make c "HN" "HNL" (sumInts (ps.map (·.tax)))
+    (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base)))])
+    (unsupported := unsup)
+
+def k26 : Country := { HnTax.country with year := "2026", compute := out26, computeWith := fun _ c => out26 c }
+
+def pitEvidence : String :=
+  "Acuerdo SAR-01-2026 (La Gaceta 37,051, 23.1.2026): LISR art. 22 b) TABLA PROGRESIVA 2026 exempt to L228,324.32, 15 % to L348,154.10, 20 % to L809,660.75, 25 % above (+4.98 %); art. 13 a) deductions not re-read (hn pit)"
+
+/-! Guards (PATTERN.md section 7), one resident aged 40 (deduction L 40,000): every moved threshold on both sides in
+both years. Base 228,324: 2026 exempt, 2025 15 % x 10,830.84 = 1,624.63 -> 1,625. Base 348,154: 2026 15 % x
+119,829.68 = 17,974.45 -> 17,974; 2025 17,121.80 + 20 % x 16,515.50 = 20,424.90 -> 20,425. Base 1,000,000: 2026
+17,974.47 + 92,301.33 + 25 % x 190,339.25 = 157,860.61 -> 157,861; 2025 162,231.48 -> 162,231. Base 200,000 (no
+threshold moved below it): 0 in both years. -/
+#guard (person26 268324 0 0 40).tax == 0
+#guard (HnTax.person 268324 0 0 40).tax == 1625
+#guard (person26 278324 0 0 40).tax == 1500
+#guard (person26 388154 0 0 40).tax == 17974
+#guard (HnTax.person 388154 0 0 40).tax == 20425
+#guard (person26 1040000 0 0 40).tax == 157861
+#guard (HnTax.person 1040000 0 0 40).tax == 162231
+#guard (person26 240000 0 0 40).tax == (HnTax.person 240000 0 0 40).tax
+#guard divR .halfUp (tabla2026.ticks 34815410) (BP * 100) == 17974
+
+end HnGlobal.Y2026

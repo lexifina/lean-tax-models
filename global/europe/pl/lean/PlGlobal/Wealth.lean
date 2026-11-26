@@ -1,0 +1,81 @@
+import PlGlobal.Pit
+
+/-!
+# PL 2025: Wealth family not reached (incomplete)
+
+* 4300 Inheritance and gift tax (ustawa o podatku od spadków i darowizn (grupy I-III)): tried not read; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
+* 4200 Net wealth tax (none recorded): tried not read; would unlock: the act's 2025 rates and allowances (or a provision showing no wealth tax is levied)
+
+
+## 4300 Podatek od spadków i darowizn
+Source: ustawa z dnia 28 lipca 1983 r. o podatku od spadków i darowizn, tekst jednolity Dz.U. 2024 poz. 1837 (Sejm ELI API); amending act Dz.U. 2025 poz. 1064 read (arts. 4a, 6, 12, 13, 18-19, procedure and valuation only).
+* art. 4a ust. 1: "Zwalnia się od podatku nabycie własności rzeczy lub praw majątkowych przez małżonka, zstępnych, wstępnych, pasierba, rodzeństwo, ojczyma i macochę, jeżeli" reported within 6 months
+* art. 9 ust. 1: tax-free amounts "36 120 zł" (grupa I), "27 090 zł" (II), "5733 zł" (III); ust. 2: acquisitions from the same person in the year and the 5 preceding years are added, less the tax on the earlier ones
+* art. 14 ust. 3: grupa I spouse, descendants, ascendants, stepchild, children-in-law, siblings, step-parents, parents-in-law; II descendants of siblings, siblings of parents, ...; III others
+* art. 15 ust. 1: I 3 % to 10 278 zł, 308,30 zł + 5 % to 20 556 zł, 822,20 zł + 7 % above; II 7 % / 719,50 + 9 % / 1644,50 + 12 %; III 12 % / 1233,40 + 16 % / 2877,90 + 20 %
+
+* **4200 not levied (cited)**: European Commission TEDB, PL: list of the taxes in force on 1.7.2025 (types other direct and other indirect; taxIds 461, 687, 458, 460, 2983, 6060, 4090, 452, 878, 879): the TEDB lists Poland's taxes in force on 1.7.2025 (real estate tax, tax on civil law transactions, transport vehicles tax, stamp duty, agricultural tax, retail sales tax, tax on assets of financial institutions, excise duty, payments to the disabled persons fund, tax on games); none is levied on an individual's net wealth (OECD Interpretative Guide § 51: 4200 covers taxes levied regularly on net wealth, i.e. on a wide range of assets net of debt) (TEDB searches for the situation on 1.7.2025)
+-/
+
+namespace PlGlobal.Wealth
+open TaxKernel TaxKernel.Global
+
+/-- ustawa o podatku od spadków i darowizn art. 4a ust. 1, art. 9 ust. 1-2, art. 14 ust. 3, art. 15 ust. 1 -/
+def p6sdClass : Relation → Nat
+  | .nieceNephew => 1
+  | .otherRelative => 1
+  | _ => 2
+def p6sd : InheritanceTax :=
+  { name := "Podatek od spadków i darowizn", classOf := p6sdClass,   classes := [{ allowance := 36120, sched := Schedule.ofList [(0, 300), (11833, 500), (23665, 700)] },   { allowance := 27090, sched := Schedule.ofList [(0, 700), (11833, 900), (23665, 1200)] },   { allowance := 5733, sched := Schedule.ofList [(0, 1200), (11833, 1600), (23665, 2000)] }],   exemptRelations := [.spouse, .child, .grandchild, .parent, .sibling], lookbackYears := 6 }
+
+/- Regulation Dz.U.2023 poz.1226 §2 prints the fixed amounts in grosz. Ordynacja
+podatkowa art.63 §1 rounds the resulting tax once to whole PLN, half upwards:
+https://api.sejm.gov.pl/eli/acts/DU/2025/111/text.pdf (read 2026-11-26). -/
+def sdCents (cls : Nat) (b : Int) : Int :=
+  let b := pos b
+  if cls == 0 then
+    if b ≤ 11833 then b * 3 else if b ≤ 23665 then 35500 + (b - 11833) * 5
+    else 94660 + (b - 23665) * 7
+  else if cls == 1 then
+    if b ≤ 11833 then b * 7 else if b ≤ 23665 then 82840 + (b - 11833) * 9
+    else 189330 + (b - 23665) * 12
+  else
+    if b ≤ 11833 then b * 12 else if b ≤ 23665 then 142000 + (b - 11833) * 16
+    else 331320 + (b - 23665) * 20
+
+def sdGrossRounded (t : Transfer) (v : Int) : Int :=
+  (sdCents (p6sdClass t.relation) (p6sd.taxableOf t v) + 50) / 100
+
+def sdTaxRounded (t : Transfer) : Int :=
+  if p6sd.exemptRelations.contains t.relation then 0
+  else pos (withLookback (sdGrossRounded t) (p6sd.priorWithin t) t.statutoryValue)
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  [{ name := "4300 Podatek od spadków i darowizn", covers := [.estate],
+     run := fun args g prev =>
+       (p6sd.charges g.transfers "ustawa o podatku od spadków i darowizn art. 4a ust. 1, art. 9 ust. 1-2, art. 14 ust. 3, art. 15 ust. 1").zip g.transfers |>.map (fun (c, t) => { c with due := sdTaxRounded t }) }]
+
+def absent : List Absent :=
+  [{ oecd := .wealth, why := "the TEDB lists Poland's taxes in force on 1.7.2025 (real estate tax, tax on civil law transactions, transport vehicles tax, stamp duty, agricultural tax, retail sales tax, tax on assets of financial institutions, excise duty, payments to the disabled persons fund, tax on games); none is levied on an individual's net wealth (OECD Interpretative Guide § 51: 4200 covers taxes levied regularly on net wealth, i.e. on a wide range of assets net of debt)" }]
+
+def notes : List String := ["PL 4300 Podatek od spadków i darowizn: t.j. Dz.U. 2024 poz. 1837 (amended by Dz.U. 2025 poz. 769, 1064: not the rates or allowances)", "PL 4200: not levied (cited)"]
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if !g.transfers.isEmpty then ["4300 art. 4a exemption assumes the 6-month report is made; otherwise grupa I; otherRelative taken as grupa II (in-laws are I, cousins III); the scale's fixed amounts are rounded (308,30 zł vs 3 % of 10 278 = 308,34); look-back taken as 6 years"] else [])
+
+#guard p6sd.tax { kind := .inheritance, value := 100000, relation := .spouse } == 0
+#guard p6sd.tax { kind := .inheritance, value := 1000000, relation := .spouse } == 0
+#guard p6sd.tax { kind := .inheritance, value := 100000, relation := .child } == 0
+#guard p6sd.tax { kind := .inheritance, value := 1000000, relation := .child } == 0
+#guard p6sd.tax { kind := .inheritance, value := 100000, relation := .sibling } == 0
+#guard p6sd.tax { kind := .inheritance, value := 1000000, relation := .sibling } == 0
+#guard p6sd.tax { kind := .inheritance, value := 100000, relation := .unrelated } == 17433
+#guard p6sd.tax { kind := .inheritance, value := 1000000, relation := .unrelated } == 197433
+
+#guard sdCents 1 23665 == 189328
+#guard sdCents 2 23665 == 331312
+#guard sdTaxRounded { kind := .inheritance, value := 100000, relation := .unrelated } == 17434
+#guard sdTaxRounded { kind := .inheritance, value := 1000000, relation := .unrelated } == 197434
+end PlGlobal.Wealth

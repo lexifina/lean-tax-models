@@ -1,0 +1,45 @@
+import TmGlobal.Pit
+
+/-!
+# Turkmenistan 2025: other taxes and cited absences (P7)
+
+Generated from the R3 registry for every P3-P7 heading that no other family file models, cites or
+lists: a cited absence where the registry records the tax as not levied, a C entry (not modelled) where it is levied.
+-/
+
+namespace TmGlobal.Other
+open TaxKernel TaxKernel.Global
+
+/-- 6000 target fee for the improvement of towns and villages (Tax Code arts. 207-208, last worded by the Law of 1.12.2018;
+errata "tm 6, gaps", A, unchanged 2025-26): "для других физических лиц - 5 манатов в месяц", payable by
+resident individuals working under an employment contract (art. 207 (1) a), withheld by the employer (art. 209 (2)).
+TMT 60 a year per adult with wages; (TM 2025-FIX-B17). -/
+def feeMonthly : Int := 5
+
+def targetFee : Family :=
+  { name := "6000 target fee for improvement of towns and villages (Tax Code arts. 207-208)", covers := [.other],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
+        charge .other "Целевой сбор на обустройство территории городов, поселков и сельских населенных пунктов" a.wages (fun w => pos w)
+          (fun _ => 12 * feeMonthly) (event := s!"adult {i + 1}")
+          (statute := "Налоговый кодекс ст. 207 п. 1 а), ст. 208 (5 манатов в месяц для других физических лиц), ст. 209 п. 2 (удерживает налоговый агент)") }
+
+#guard 12 * feeMonthly == 60
+
+def families : List Family := [targetFee]
+
+def absent : List Absent :=
+  [{ oecd := .payroll, why := "Payroll taxes: not levied in 2025 (R3 registry, registry/ASIA_PACIFIC.json: none); no statute text read for the negative" },
+   { oecd := .wealth, why := "Net wealth tax: not levied in 2025 (R3 registry, registry/ASIA_PACIFIC.json: none); no statute text read for the negative" },
+   { oecd := .estate, why := "Inheritance, estate and gift taxes: not levied in 2025 (R3 registry, registry/ASIA_PACIFIC.json: none); no statute text read for the negative" }]
+
+def notes : List String := ["TM P7: 3 cited absences, 4 levied taxes not modelled; TM 2025-FIX-B17: target fee on employed individuals modelled"]
+
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
+  ["fee on owners of motor vehicles (Tax Code arts. 220-226, multiples of the base amount per vehicle) not computed: the base amount for taxes and fees is set outside the Code and was not reached; fee of individual entrepreneurs (0,3 % of gross receipts, art. 208) and of legal persons (1,5 % of profit) not computed"]
+
+#guard absent.length == 3
+
+end TmGlobal.Other

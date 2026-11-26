@@ -1,0 +1,55 @@
+import SzGlobal.Social
+import SzGlobal.Y2026.PitLine
+
+/-!
+# Eswatini 2026: ENPF employer contribution (2200) and the PIT guards, (6 and pit)
+
+ENPF (Statutory Contributions) Regulations 2025 (Legal Notice No. 5 of 2025, made under the Swaziland National Provident
+Fund Order 1974 ss. 14-15) reg. 2 (1), as reproduced by the Fund: "(a) Four
+Thousand Emalangeni (E4,000.00) or less during any calendar month for 2025; (b) Four Thousand Three Hundred Emalangeni
+(E4,300.00) or less during any calendar month for 2026"; Fund notice: "with effect from 1st January 2026, the maximum
+contribution per employee will increase from E400.00 to E430.00 per month" (215:215). The 2025 family reads key 2025 as
+calendar 2025 (E4,000 x 12 = E48,000 a year); key 2026 is read the same way: E4,300 x 12 = E51,600 a year, 5 % unchanged.
+The family and its charge keep the 2025 names (the summary entry's), the 2026 ceiling is in the statute.
+-/
+
+namespace SzGlobal.Y2026.Social
+open TaxKernel TaxKernel.Global
+
+def enpf26 : Family :=
+  R4.payrollCapFamily .sscEmployer "Eswatini National Provident Fund, employer contribution (5 % of wages up to E4 000 a month)" 500 (51600) "Eswatini National Provident Fund Order 1974; ENPF (Statutory Contributions) Regulations, Legal Notice No. 5 of 2025 reg. 2 (1) (b) (as reproduced by the Fund): wages of E4,300 or less during any calendar month for 2026, 5 % employer (Fund notice: maximum contribution E430 a month, 215:215, from 1.1.2026): 5 % of wages up to E51,600 a year, key 2026 read as calendar 2026 as the 2025 family reads 2025 (B)" (level := .social)
+
+def families : List Family := [enpf26]
+
+def co (payroll : Int) (n : Nat) : CanonGlobal :=
+  { id := "c", entity := .company, household := { id := "c" }, company := { payroll, employees := n } }
+def due (f : Family) (g : CanonGlobal) : List Int := (f.run [] g []).map (·.due)
+
+-- E96,000 of payroll for one employee: 5 % of E51,600 in 2026 (2 580), of E48,000 in 2025 (2 400)
+#guard due enpf26 (co 96000 1) == [2580]
+#guard due SzGlobal.enpf (co 96000 1) == [2400]
+-- the boundary: E51,600 for one employee is all counted in 2026, capped at E48,000 in 2025
+#guard due enpf26 (co 51600 1) == [2580]
+#guard due SzGlobal.enpf (co 51600 1) == [2400]
+-- below both ceilings: equal
+#guard due enpf26 (co 30000 1) == due SzGlobal.enpf (co 30000 1)
+#guard due enpf26 (co 30000 1) == [1500]
+
+/-! The 2026/27 PIT line (`pitLine26`, the patched copy) against the 1.x line (2025/26). -/
+def hh (w : Nat) : Lean.Json :=
+  Lean.Json.mkObj [("id", "a"), ("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
+def it (j : Lean.Json) : Int := jsonIncomeTax j
+def es (j : Lean.Json) : Lean.Json := j.getObjValD "employeeSocial"
+
+-- wages E120,000: ENPF employee E2,670 in 2026/27 (6 x 215 + 6 x 230), E2,490 in 2025/26; income tax 16 132 / 16 177
+#guard [es (pitLine26 [] (hh 120000)), es (origLine [] (hh 120000))] == [2670, 2490]
+#guard [it (pitLine26 [] (hh 120000)), it (origLine [] (hh 120000))] == [16132, 16177]
+-- E53,400 (the 2026/27 annual ceiling), month by month: 2 625 against 2 490; income tax 1 955 / 1 982
+#guard [es (pitLine26 [] (hh 53400)), es (origLine [] (hh 53400))] == [2625, 2490]
+#guard [it (pitLine26 [] (hh 53400)), it (origLine [] (hh 53400))] == [1955, 1982]
+-- E45,000, below every ceiling: the same in both years (ENPF 2 250, tax 350)
+#guard pitLine26 [] (hh 45000) == (origLine [] (hh 45000)).setObjVal! "year" (Lean.toJson (2026 : Int)) ||
+  (it (pitLine26 [] (hh 45000)) == it (origLine [] (hh 45000)) && es (pitLine26 [] (hh 45000)) == es (origLine [] (hh 45000)))
+#guard [it (pitLine26 [] (hh 45000)), it (origLine [] (hh 45000))] == [350, 350]
+
+end SzGlobal.Y2026.Social

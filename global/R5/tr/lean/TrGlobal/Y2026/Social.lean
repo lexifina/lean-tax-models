@@ -1,0 +1,43 @@
+import TrGlobal.Social
+
+/-! # Türkiye 2026: employer social security premiums (2200)
+
+5510 s. 81 (1) (a) as amended by Kanun 7566 md. 23 (RG 19.12.2025, in force at the start of January 2026): MYÖ premium
+21 %, employer share 12 % ("“%11’i” ibaresi “%12’si”"); GSS 12,5 % with the employer's 7,5 % not amended by 7566 (other
+acts not checked). Ceiling 5510 s. 82 (1) as amended by 7566 md. 24: 9 x the 2026 minimum wage 33 030 TL = 297 270 TL a
+month. The ordinary company/household branches are implemented below from read2026 statutory rates and wage/base provisions. Treasury incentives and special-sector eligibility exceptions remain uncomputed; sgkFullYear declares360insured days. -/
+
+namespace TrGlobal.Y2026
+open TaxKernel TaxKernel.Global R5Common
+
+def annualCeiling26 : Int := 12 * (3303000 * 18 / 2) / 100
+#guard annualCeiling26 = 3567240
+
+def sgkPart26 (name statute : String) (bp : Int) (g : CanonGlobal) (gapOnly : Bool := false) : List Charge :=
+  let full := (g.raw.getObjValAs? Bool "sgkFullYear").toOption.getD false
+  let amountBase := fun (w n : Int) =>
+    if gapOnly then (if full then pos (396360 * n - w) else 0) else
+    min (annualCeiling26 * n) (if full then max (396360 * n) (pos w) else pos w)
+  if g.entity == .company then
+    let n := pos g.company.employees
+    if n == 0 || (g.company.payroll <= 0 && !full) then [] else
+    [charge .sscEmployer name g.company.payroll (fun w => amountBase w n)
+      (fun b => divR .down (bp * b) BP) (level := .social) (bearer := .entity) (statute := statute)]
+  else (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0 || full).map fun (a, k) =>
+    charge .sscEmployer name a.wages (fun w => amountBase w 1)
+      (fun b => divR .down (bp * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := statute)
+
+def social26 : Family :=
+  { TrGlobal.social with
+    run := fun _ g _ =>
+      sgkPart26 "MYÖ primi (işveren)" "5510art81(a),7566art23/38(c), read:12% employer fromJan2026; art82/7566art24/38(b):9times minimum; wageCommission2025/1 daily1101TL all2026" 1200 g
+      ++ sgkPart26 "GSS primi (işveren)" "5510art81(f)/82, officialconsolidated2026 text read:7.5% employer, assessed contribution base" 750 g
+      ++ sgkPart26 "Kısa vadeli sigorta kolları (işveren)" "5510art81(c)/82, officialconsolidated2026 text read:employer2.25%; special adjustments and incentives uncomputed" 225 g
+      ++ sgkPart26 "İşsizlik sigortası (işveren)" "4447art49, officialconsolidated2026 text read:2% employer on5510art80/82 contribution base; 2026 change affects State share" 200 g
+      ++ sgkPart26 "SGK lower-base employee-share adjustment" "5510art82 paragraphs2/3 and4447art49, read:employer pays all premiums on shortfall below statutory lower base, including employee9+5+1=15%; sgkFullYear declares360insured days; all2026 dailyminimum1101TL" 1500 g true }
+
+#guard (social26.run [] { id := "company-check", entity := .company, household := { id := "company-check" }, company := { payroll := 1000000, employees := 10 } } []).map (·.due) == [120000, 75000, 22500, 20000, 0]
+
+def socialFamilies26 : List Family := [social26]
+
+end TrGlobal.Y2026

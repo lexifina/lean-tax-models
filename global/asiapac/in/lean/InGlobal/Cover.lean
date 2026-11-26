@@ -1,0 +1,179 @@
+import InGlobal.Y2026.Model
+import TaxKernel.Global2
+
+/-!
+# India: optional statutory inputs (absent by default)
+
+A line without these keys computes exactly as before. 2025 key = FY 2025-26; 2026 key = tax year 2026-27 (Income-tax
+Act 2025, same slabs and rules for what is modelled here).
+
+* **Slabs** (s. 115BAC (1A), new regime): 0-4 lakh nil, 5 % to 8, 10 % to 12, 15 % to 16, 20 % to 20, 25 % to 24, 30 %
+  above; rebate s. 87A (resident individuals, total income to 12 lakh, up to 60,000); health and education cess 4 %.
+* **Agricultural income** (s. 10 (1) exempt; Finance Act 2025 s. 2 partial integration when agricultural income exceeds
+  5,000 and other income exceeds the exemption limit): tax on (other + agricultural) less tax on (agricultural + 4 lakh).
+  Adult key `agriculturalIncome`.
+* **Income from other sources at the slab** (stacked on the 1.x tax through `interest`): s. 10 (10D) and s. 56 (2)
+  (xiii): proceeds of a life policy beyond the premiums are taxable when the annual premium exceeds 2.5 lakh (ULIP issued
+  from 1 Feb 2021) or 5 lakh (other policies issued from 1 April 2023) (`incomes[]` kind `lifePolicyMaturity`:
+  `premiumsPaid`, `annualPremium`, `ulip`, `issuedFrom2023`); s. 10 (11), (12) and rule 9D: interest on the part of the
+  year's own provident-fund contribution above 2.5 lakh (5 lakh without employer contribution) is taxable (adult keys
+  `pfContribution`, `pfInterest`, `pfNoEmployer`); s. 50AA: gains on specified mutual funds are short-term at the slab
+  (`disposals[]` with `specifiedMutualFund`); s. 56 (2) (xii): business-trust distributions as repayment of debt beyond
+  the issue price (`incomes[]` kind `reitDistribution`: `component`, `issuePrice`, `earlierRepayments`).
+* **Gains on a residential house** (`disposals[]` of home/realEstate/land with `reinvestedInHouse`): s. 112 (12.5 %
+  from 23 July 2024, held over 24 months, s. 2 (42A)); s. 54 / 54F: exempt up to the cost of the new house, at most
+  10 crore (from FY 2023-24); short-term gains at the slab.
+* **Entities** (`"entityKind"` on a company line): `huf` (s. 2 (31): slab rates of an individual, no s. 87A rebate,
+  surcharge 10 / 15 / 25 % above 50 lakh / 1 / 2 crore, cess 4 %); `llp` or `firm` (Finance Act 2025 Sch. I Part I
+  para B: 30 %, surcharge 12 % above 1 crore, cess 4 %; the partner's share of profit exempt, s. 10 (2A));
+  `charitableTrust` (s. 11 (1) (a): income applied plus 15 % set apart is exempt; donations to other trusts count at
+  85 % (Explanation to s. 11 (1), FY 2023-24); the rest at 30 % (s. 115BBI) plus cess; `applied`,
+  `donatedToTrusts`). The company income-tax family is not run for these kinds.
+-/
+
+namespace InGlobal.Cover
+open TaxKernel TaxKernel.Global Lean
+
+def jArr (j : Json) (k : String) : List Json := (arrField j k).toList
+def has (j : Json) (k : String) : Bool := match j.getObjVal? k with | .ok _ => true | _ => false
+def incomesOf (g : CanonGlobal) (k : String) : List Json := (jArr g.raw "incomes").filter (strField · "kind" == k)
+def sumI (l : List Json) (f : Json → Int) : Int := l.foldl (fun a x => a + f x) 0
+def coRaw (g : CanonGlobal) : Json := match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null
+def kind (g : CanonGlobal) : String := strField g.raw "entityKind" ""
+/-- concept `lawAsOf` (CXX): the date whose law applies, read on the line, the household or the company; `lawDate` is its alias -/
+def lawDate (g : CanonGlobal) : String :=
+  strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" (strField g.raw "lawDate" "9999-12-31")))
+
+def slab (x : Int) : Int :=
+  let b : List (Int × Int) := [(400000, 0), (800000, 5), (1200000, 10), (1600000, 15), (2000000, 20), (2400000, 25)]
+  let rec go (lo : Int) (l : List (Int × Int)) : Int :=
+    match l with
+    | [] => pos (x - lo) * 30 / 100
+    | (hi, r) :: t => pos (min x hi - lo) * r / 100 + (if x > hi then go hi t else 0)
+  go 0 b
+def cess (t : Int) : Int := t + t * 4 / 100
+def surchargeHuf (x t : Int) : Int := if x > 20000000 then t * 25 / 100 else if x > 10000000 then t * 15 / 100 else if x > 5000000 then t / 10 else 0
+
+/-! ## Individuals -/
+
+/-- s. 50AA applies to units bought from 1 April 2023 (line key `lawDate`: before, units held over 36 months gave
+long-term gains at 20 % with indexation, s. 112 (1), s. 48) -/
+def preFund (g : CanonGlobal) (d : Disposal) : Bool := lawDate g < "2023-04-01" && d.heldMonths > 36
+
+def preFundCharges (g : CanonGlobal) : List Charge :=
+  let rs := jArr g.raw "disposals"
+  (g.disposals.zipIdx.filter fun (d, i) => boolField (rs.getD i Json.null) "specifiedMutualFund" && preFund g d).map fun (d, i) =>
+    let gain := pos (d.proceeds - d.cost * d.indexBp / 10000 - d.costs)
+    flatCharge .pit s!"Long-term capital gain, mutual fund units (disposal {i + 1})" (cess (gain * 20 / 100)) (base := gain)
+      (statute := "Income-tax Act s. 48 (indexed cost), s. 112 (1) (20 %), law before s. 50AA (1 April 2023); cess 4 %")
+
+/-- dividends before 1 April 2020: exempt for the shareholder (s. 10 (34)) save s. 115BBDA (10 % above 10 lakh); the
+company paid dividend distribution tax (s. 115-O: 15 % grossed up, surcharge 12 %, cess 4 %) -/
+def preDdt (g : CanonGlobal) : Bool := lawDate g < "2020-04-01"
+
+def otherIncome (g : CanonGlobal) : Int :=
+  let pol := sumI (incomesOf g "lifePolicyMaturity") fun j =>
+    let gain := pos (intField j "amount" - intField j "premiumsPaid")
+    let ap := intField j "annualPremium"
+    if (boolField j "ulip" && ap > 250000) || (!(boolField j "ulip") && boolField j "issuedFrom2023" true && ap > 500000) then gain else 0
+  let pf := sumI (jArr g.household.raw "adults") fun a =>
+    if !(has a "pfContribution") then 0 else
+    let c := pos (intField a "pfContribution")
+    let lim := if boolField a "pfNoEmployer" then 500000 else 250000
+    if c ≤ lim then 0 else pos (intField a "pfInterest") * (c - lim) / max 1 c
+  let reit := sumI (incomesOf g "reitDistribution") fun j =>
+    match strField j "component" "repayment" with
+    | "interest" => pos (intField j "amount")
+    | "repayment" => pos (intField j "amount" + intField j "earlierRepayments" - intField j "issuePrice") - pos (intField j "earlierRepayments" - intField j "issuePrice")
+    | _ => 0
+  let rs := jArr g.raw "disposals"
+  let funds := (g.disposals.zipIdx.filter fun (d, i) => boolField (rs.getD i Json.null) "specifiedMutualFund" && !(preFund g d)).foldl (fun s (d, _) => s + (d.proceeds - d.cost - d.costs)) 0
+  pol + pf + reit + funds
+
+def withInterest (c : Canon) (d : Int) : Canon := addToRaw c { interest := d }
+
+def agriCharge (g : CanonGlobal) : List Charge :=
+  (jArr g.household.raw "adults").zipIdx.filterMap fun (a, i) =>
+    if !(has a "agriculturalIncome") then none else
+    let ag := pos (intField a "agriculturalIncome")
+    let n := pos (intField a "wages" - 75000) + intField a "selfEmployment" + intField a "pension"
+    if ag ≤ 5000 || n ≤ 400000 then some (flatCharge .pit s!"Agricultural income (adult {i + 1}): exempt" 0 (statute := "s. 10 (1); Finance Act s. 2 (no partial integration)")) else
+    let t1 := pos (slab (n + ag) - slab (ag + 400000))
+    let r1 := if n ≤ 1200000 then min t1 60000 else 0
+    let r0 := if n ≤ 1200000 then min (slab n) 60000 else 0
+    some (flatCharge .pit s!"Income-tax: partial integration of agricultural income (adult {i + 1})" (cess (t1 - r1) - cess (slab n - r0)) (base := ag)
+      (statute := "Income-tax Act s. 10 (1); Finance Act 2025 s. 2 (partial integration); s. 115BAC (1A), s. 87A; cess 4 %"))
+
+def propGain (g : CanonGlobal) : List Charge :=
+  let rs := jArr g.raw "disposals"
+  g.disposals.zipIdx.filterMap fun (d, i) =>
+    let j := rs.getD i Json.null
+    if !(has j "reinvestedInHouse") then none else
+    let gain := pos (d.proceeds - d.cost - d.costs)
+    let ex := min gain (min (pos (intField j "reinvestedInHouse")) 100000000)
+    let t := if d.heldMonths > 24 then cess (pos (gain - ex) * 125 / 1000) else cess (slab (gain - ex))
+    some (flatCharge .pit s!"Capital gains: house (disposal {i + 1})" t (base := gain)
+      (event := s!"disposal {i + 1}") (statute := "Income-tax Act s. 2 (42A), s. 112 (12.5 %), s. 54, s. 54F (10 crore cap); cess 4 %"))
+
+/-! ## Entities -/
+
+def entityCharges (g : CanonGlobal) : List Charge :=
+  if g.entity != .company then [] else
+  let p := g.company.profit
+  match kind g with
+  | "huf" =>
+    let t := slab (pos p)
+    [flatCharge .pit "Income-tax of a Hindu undivided family" (cess (t + surchargeHuf p t)) (base := p)
+      (statute := "Income-tax Act s. 2 (31), s. 115BAC (1A) slabs (no s. 87A rebate); surcharge Finance Act 2025 Sch. I; cess 4 %")]
+  | "llp" | "firm" =>
+    let t := pos p * 30 / 100
+    [flatCharge .cit "Income-tax of a firm" (cess (t + (if p > 10000000 then t * 12 / 100 else 0))) (base := p)
+      (statute := "Finance Act 2025 Sch. I Part I para B (30 %, surcharge 12 % above 1 crore); cess 4 %; partners' share exempt, s. 10 (2A)")]
+  | "charitableTrust" =>
+    let c := coRaw g
+    let applied := pos (intField c "applied") + pos (intField c "donatedToTrusts") * (if lawDate g < "2023-04-01" then 100 else 85) / 100
+    let taxable := pos (p - applied - p * 15 / 100)
+    [flatCharge .cit "Income-tax of a charitable trust (income not applied)" (cess (taxable * 30 / 100)) (base := taxable)
+      (statute := "Income-tax Act s. 11 (1) (a) (85 % application, Explanation: inter-trust donations at 85 %), s. 115BBI (30 %); cess 4 %")]
+  | _ => if preDdt g && g.company.dividendsPaid > 0 then
+      [flatCharge .cit "Dividend distribution tax" (g.company.dividendsPaid * 20556 / 100000) (base := g.company.dividendsPaid)
+        (statute := "Income-tax Act s. 115-O (law before 1 April 2020: 15 % grossed up, surcharge 12 %, cess 4 %)")] else []
+
+def entityKinds : List String := ["huf", "llp", "firm", "charitableTrust"]
+
+/-- s. 50AA: a gain on units of a specified mutual fund is a short-term gain charged at the slab rates (`family`), or
+before 1 April 2023 under s. 112 (`preFundCharges`); such units are not also charged as listed equity under s. 111A or
+s. 112A -/
+def withoutFunds (g : CanonGlobal) : CanonGlobal :=
+  let rs := jArr g.raw "disposals"
+  { g with disposals := (g.disposals.zipIdx.filter fun (_, i) => !(boolField (rs.getD i Json.null) "specifiedMutualFund")).map (·.1) }
+
+def wrap (f : Family) : Family :=
+  if f.name == "1200 corporate income tax and withholding" then
+    { f with run := fun a g p => if g.entity == .company && entityKinds.contains (kind g) then [] else f.run a g p }
+  else if f.name == "1100 capital gains on listed equity (s. 111A, 112A)" then
+    { f with run := fun a g p => f.run a (withoutFunds g) p }
+  else f
+
+def family (pit : List String → Canon → Json) : Family :=
+  { name := "optional statutory inputs (IN)", covers := [],
+    run := fun args g _ =>
+      let o := if g.companyOnly then 0 else otherIncome g
+      (if o != 0 then [flatCharge .pit "Income-tax: income from other sources (optional inputs)"
+          (jsonIncomeTax (pit args (withInterest g.household o)) - jsonIncomeTax (pit args g.household))
+          (statute := "Income-tax Act s. 10 (10D), s. 56 (2) (xii), (xiii), s. 10 (11)-(12) with rule 9D, s. 50AA; rates: 1.x model")] else [])
+      ++ (if g.companyOnly then [] else agriCharge g ++ propGain g ++ preFundCharges g) ++ entityCharges g
+      ++ (if g.companyOnly || !(preDdt g) || g.household.dividends == 0 then [] else
+          let c0 : Canon := { g.household with dividends := 0, raw := g.household.raw.setObjVal! "dividends" (toJson (0 : Int)) }
+          [flatCharge .pit "Dividends exempt (s. 10 (34)) with s. 115BBDA" (jsonIncomeTax (pit args c0) - jsonIncomeTax (pit args g.household) + cess (pos (g.household.dividends - 1000000) / 10))
+            (statute := "Income-tax Act s. 10 (34), s. 115BBDA (law before 1 April 2020)")]) }
+
+def withCover (m : GlobalModel) : GlobalModel := { m with families := m.families.map wrap ++ [family m.pit] }
+
+def dated : DatedModel := { InGlobal.dated with base := withCover InGlobal.dated.base, years := InGlobal.dated.years.map withCover }
+
+#guard slab 1200000 == 60000
+#guard slab 2500000 == 330000
+#guard cess 100 == 104
+
+end InGlobal.Cover

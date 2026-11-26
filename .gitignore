@@ -1,0 +1,34 @@
+# Only the models are tracked. The snapshot job adds files from an allowlist; this file states the same rule for
+# anyone working in a checkout.
+/*
+!/.gitignore
+!/README.md
+!/API.md
+!/TESTING.md
+!/kernel/
+!/global/
+/global/*
+!/global/FT_TESTING.md
+!/global/R4/
+!/global/R5/
+!/global/europe/
+!/global/asiapac/
+!/global/americas/
+!/global/loopholes/
+/global/loopholes/*
+!/global/loopholes/cover/
+# build output, backups, scratch, tooling, law texts, results, worker notes
+.lake/
+bak/
+backup/
+work/
+logs/
+evidence/
+compat/
+tools/
+law/
+results/
+*.pre*
+*.bak*
+*.lock
+BRIEF*.md

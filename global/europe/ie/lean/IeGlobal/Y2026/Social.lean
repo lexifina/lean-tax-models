@@ -1,0 +1,64 @@
+import IeGlobal.Social
+
+/-! # IE 2026: employer PRSI Class A (2200)
+
+DSP PRSI advance notices (A; assets.gov.ie 20251008_Advance_Notice_2026_Final.pdf): the
+weekly threshold of the lower employer rate rises from EUR 527 to EUR 552 from 1 January 2026; the Class A employer rates
+9.00 % / 11.25 % rise to 9.15 % / 11.40 % from 1 October 2026 (PRSI Roadmap, SW(MP)A 2024 Table). The DSP rates include
+the 1 % National Training Fund levy, which the 2025 family does not charge (its SWCA rates are 7.9 / 10.15 % and 8 /
+10.25 % where DSP prints 8.9 / 11.15 % and 9.0 / 11.25 %): so the SWCA rates here are 8 % / 10.25 % to 30.9.2026 and
+8.15 % / 10.40 % from 1.10.2026 (interpretation). Year convention as the 2025 family: 52 equal weekly
+payments, the first 39 at the January-September rate. -/
+
+namespace IeGlobal.Y2026.Social
+open TaxKernel TaxKernel.Global
+
+def prsiThresholdYear : Int := 52 * 552
+
+def prsiEmployer (w : Int) : Int :=
+  if w ≤ 0 then 0 else
+  let low := decide (w ≤ prsiThresholdYear)
+  let w1 := w * 39 / 52
+  let w2 := w - w1
+  (w1 * (if low then 800 else 1025) + w2 * (if low then 815 else 1040)) / 10000
+
+def statute : String :=
+  "Social Welfare Consolidation Act 2005 s. 13 (2) (d) (i)-(ii) as amended for 2026 (DSP PRSI advance notice Oct 2025: threshold EUR 552 a week from 1.1.2026; rates +0,15 points from 1.10.2026): 8 % / 10.25 % to 30.9.2026, 8.15 % / 10.40 % from 1.10.2026 (DSP totals 9.00 / 11.25 and 9.15 / 11.40 % include the 1 % NTF levy, not charged here), the whole week's pay at one rate"
+
+def contribs : List (String × (Int → Int) × Oecd × String) :=
+  [("Employer PRSI (Class A)", prsiEmployer, .sscEmployer, statute)]
+
+def householdCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+    contribs.map fun (nm, f, o, st) =>
+      charge o nm a.wages id (fun x => f x) (event := s!"adult {i + 1}") (level := .social)
+        (bearer := .employer) (statute := st)
+
+def companyCharges (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.company.payroll ≤ 0 then [] else
+  let n : Int := max 1 (g.company.employees : Int)
+  let avg := g.company.payroll / n
+  contribs.map fun (nm, f, o, st) =>
+    charge o nm g.company.payroll id (fun _ => n * f avg) (event := "payroll") (level := .social)
+      (statute := st)
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
+     run := fun args g prev => householdCharges g ++ companyCharges g }]
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if g.household.adults.any (fun a => 0 < a.wages) then ["National Training Fund levy (1 %, collected with employer PRSI) not charged; 2026 pay taken as 52 equal weekly payments, 39 before 1 October"] else [])
+  ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees"] else [])
+
+-- 20 000 (low rate both parts): 15 000 x 8 % + 5 000 x 8,15 % = 1 200 + 407,50 -> 1 607 (2025: 1 585)
+#guard prsiEmployer 20000 == 1607 && IeGlobal.Social.prsiEmployer 20000 == 1585
+-- year boundary of the threshold: 28 000 a year (538,46 a week) is above 527 (2025: higher rate) and below 552 (2026)
+#guard prsiEmployer 28000 == 2250 && IeGlobal.Social.prsiEmployer 28000 == 2849
+#guard prsiEmployer 28704 == 2307 && prsiEmployer 28705 == 2953
+-- 60 000: 45 000 x 10,25 % + 15 000 x 10,40 % = 4 612,50 + 1 560 -> 6 172 (2025: 6 105)
+#guard prsiEmployer 60000 == 6172 && IeGlobal.Social.prsiEmployer 60000 == 6105
+
+end IeGlobal.Y2026.Social

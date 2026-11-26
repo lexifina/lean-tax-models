@@ -1,0 +1,85 @@
+import UkGlobal.Consumption
+import TaxKernel.Global2.Dated
+
+/-!
+# United Kingdom 2026: 5111 VAT, 5121 tobacco products duty and alcohol duty
+
+Sources: (united-kingdom-law: Finance Act 2026, ukpga/2026/11, as enacted 2026-03-18; tables
+read on legislation.gov.uk).
+* **VAT**: VATA 1994 s. 2 (20 %), Sch. 1 para. 1 (£90,000) in the text current at 2026-10-01; FA 2026 ss. 80-84 touch
+  only zero-rating of disability vehicle leases and taxis: unchanged (same `vat` as 2025).
+* **Tobacco products duty**, TPDA 1979 Sch. 1 as substituted by FA 2026 s. 90 (in force 6 pm 26 November 2025):
+  cigarettes £353.50 per 1,000 + 16.5 % of the retail price, minimum £471.93; by FA 2026 s. 91 from 1 October 2026:
+  £394.09 + 16.5 %, minimum £518.75.
+* **Alcohol duty**, F(No.2)A 2023 Sch. 7 as substituted by FA 2026 s. 89 from 1 February 2026 (pence per litre of
+  alcohol): below 3.5 % 996; 3.5-8.5 % beer 2258, other 2661; 8.5-22 % 3062; above 22 % 3399. Up to 31 January 2026
+  the Sch. 7 rates from 1 February 2025 (the 2025 model's `alcoholPence`).
+Dated by the line's event date (`Family.dated`): 1.1.2026, 1.2.2026, 1.10.2026.
+-/
+
+namespace UkGlobal.Y2026.Consumption
+open TaxKernel TaxKernel.Global UkGlobal.Consumption
+
+/-- Cigarettes: £`spec` per 1,000 (in 1/100 pence per stick: `spec` × 100) + 16.5 %, minimum £`mn` per 1,000. -/
+def tobacco (spec mn : Int) (st : String) : Excise :=
+  { rates := [{ good := .cigarettes, name := "Tobacco products duty (cigarettes)", perUnitNum := spec, perUnitDen := 100000,
+                adValoremBp := 1650, minNum := mn, minDen := 100000, statute := st }] }
+
+-- Y2026: FA 2026 s. 90 (from 6 pm 26.11.2025): £353.50 + 16.5 %, minimum £471.93 per 1,000
+def tobaccoNov25 : Excise := tobacco 35350 47193 "TPDA 1979 Sch. 1 as substituted by FA 2026 s. 90 (from 26.11.2025): higher of 16.5 % of retail price + £353.50 / 1 000 and £471.93 / 1 000"
+-- Y2026: FA 2026 s. 91 (from 1.10.2026): £394.09 + 16.5 %, minimum £518.75 per 1,000
+def tobaccoOct26 : Excise := tobacco 39409 51875 "TPDA 1979 Sch. 1 as substituted by FA 2026 s. 91 (from 1.10.2026): higher of 16.5 % of retail price + £394.09 / 1 000 and £518.75 / 1 000"
+
+/-- Y2026: F(No.2)A 2023 Sch. 7 as substituted by FA 2026 s. 89 (from 1.2.2026), pence per litre of alcohol. -/
+def alcoholPence26 (g : Good) (abvBp : Int) : Int :=
+  if abvBp < 350 then 996
+  else if abvBp < 850 then (if g == .beer then 2258 else 2661)
+  else if abvBp ≤ 2200 then 3062 else 3399
+
+def alcoholDuty26 (s : Spend) : Int := divR .down (s.quantity * s.abvBp * alcoholPence26 s.good s.abvBp) (BP * 1000 * 100)
+
+def alcoholCharges26 (xs : List Spend) : List Charge :=
+  (xs.filter fun s => s.good == .beer || s.good == .wine || s.good == .spirits).map fun s =>
+    charge .excise "Alcohol duty" s.quantity id (fun _ => alcoholDuty26 s) (event := s.good.name) (bearer := .consumer)
+      (statute := "F(No.2)A 2023 s. 48, Sch. 7 as substituted by FA 2026 s. 89 (rates from 1.2.2026)")
+
+def vatStatute26 : String := vatStatute ++ "; 2026: unchanged (VATA 1994 s. 2, Sch. 1 para. 1 as current at 2026-10-01)"
+
+set_option linter.unusedVariables false in
+def fam (tob : Excise) (alc : List Spend → List Charge) : Family :=
+  { name := "5111 VAT, 5121 tobacco and alcohol duty", covers := [.vat, .excise],
+    run := fun args g prev =>
+      (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute26])
+      ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute26] else [])
+      ++ tob.charges g.consumption
+      ++ alc g.consumption }
+
+def families : List Family :=
+  [Family.dated "5111 VAT, 5121 tobacco and alcohol duty" [.vat, .excise]
+    (versions [("2026-01-01", fam tobaccoNov25 alcoholCharges),
+               ("2026-02-01", fam tobaccoNov25 alcoholCharges26),
+               ("2026-10-01", fam tobaccoOct26 alcoholCharges26)])]
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  ((UkGlobal.Consumption.unsupported args g).filter fun s => !s.startsWith "alcohol duty at the rates" && !s.startsWith "fuel duty")
+  ++ (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits) then ["alcohol duty by the event date (Sch. 7 rates from 1 February 2025 to 31 January 2026, FA 2026 s. 89 rates from 1 February 2026); draught relief (s. 50), small producer relief and the cider rates not modelled"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .cigarettes) then ["vaping products duty (FA 2026, from 1 October 2026) not modelled"] else [])
+
+-- 2026 values and the year boundary
+def cig (amt : Int) : Spend := { good := .cigarettes, amount := amt, quantity := 1000000 }
+-- 1,000 cigarettes at £700: 353.50 + 115.50 = 469 < minimum 471.93 (2025 rule: 334.58 + 115.50 = 450.08 ≥ 446.67, each part rounded down: 449)
+#guard (tobaccoNov25.charges [cig 700]).map (·.due) == [471]
+#guard (UkGlobal.Consumption.excise.charges [cig 700]).map (·.due) == [449]
+-- at £800: 394.09 + 132 = 526.09 (from 1.10.2026)
+#guard (tobaccoOct26.charges [cig 800]).map (·.due) == [526]
+-- 10 litres of wine at 12 %: 1.2 l of alcohol x £30.62 = 36.74 (2025 rate £29.54: 35.44)
+#guard alcoholDuty26 { good := .wine, amount := 100, quantity := 10000, abvBp := 1200 } == 36
+#guard alcoholDuty { good := .wine, amount := 100, quantity := 10000, abvBp := 1200 } == 35
+-- 1 litre of spirits at 40 %: 0.4 l x £33.99 = 13.59 (2025: 13.11)
+#guard alcoholDuty26 { good := .spirits, amount := 30, quantity := 1000, abvBp := 4000 } == 13
+-- beer 10 litres at 5 %: 0.5 l x £22.58 = 11.29 (2025: 10.89)
+#guard alcoholDuty26 { good := .beer, amount := 40, quantity := 10000, abvBp := 500 } == 11
+#guard alcoholDuty { good := .beer, amount := 40, quantity := 10000, abvBp := 500 } == 10
+
+end UkGlobal.Y2026.Consumption

@@ -1,0 +1,107 @@
+import FrGlobal.Model
+import FrGlobal.Y2026.PitLine
+import FrGlobal.Y2026.Consumption
+import FrGlobal.Y2026.Other
+import FrGlobal.Y2026.RegionalRegistration
+import FrGlobal.Y2026.Social
+
+/-!
+# France: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+No 2026 value is encoded: every family is either reused with the research's evidence or left incomplete.
+
+| 2025 family | 2026 | evidence |
+|---|---|---|
+| PIT (1.x) | changed | 1.x copy `Y2026/Pit`: barème of loi 2026-103 for 2026 income, PASS 48 060, CSG 10,6 % on placements, CDHR (art. 224) 2026 |
+| 5111 TVA (+ excises) | changed: excises dropped (C) | `Y2026.Consumption`: waste item 5,5 % from 1.3.2026, not a modelled good |
+| 1200 Impôt sur les sociétés | unchanged | CGI art. 219 I, I b (25 %, 15 % to 42 500 €) |
+| 1200 Retenue à la source (art. 182 B) | unchanged | art. 182 B, NOTA cites only loi 2017-1837 |
+| 1200 Retenue / prélèvement (dividendes, intérêts) | unchanged | art. 187 without a 2025-26 NOTA (B) |
+| 2200/3000 employer contributions | unknown (incomplete) | PASS 2026 and most rates not read |
+| 4100 taxe foncière (Paris) | unknown (incomplete) | 2026 rate not read |
+| 4400 DMTO | unchanged | art. 1594 D (3,80 %, plafond 4,50 %; 5 % option to 31.3.2028) |
+| 4300 DMTG | unchanged | art. 777, 779 without a 2025-26 NOTA |
+| 4200 IFI | unchanged | art. 977 tariff and décote |
+| 5200 malus CO2 | changed | `Y2026.Other`: L. 421-62 barème 2026 (108 g/km ... 80 000 €) |
+| 5200 taxe fixe (certificats d'immatriculation) | unknown (incomplete) | not read |
+-/
+
+namespace FrGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+def ev (s : String) : String := s ++ " (france-law codes/, Légifrance LEGI consolidated text with NOTA, HEAD 2026-11)"
+
+/-- 2026 PIT evidence. -/
+def pitEvidence : String :=
+  "CGI art. 197 as written by loi 2026-103 art. 4 (income 2025 and following; LF 2027 not enacted by 2026-11-22); PASS 2026 48 060 (arrêté 22.12.2025); CSG 10,6 % on revenus de placement (CSS L. 136-8, loi 2026-534); CGI 224 CDHR applies to 2026 income (loi 2026-103 art. 2 III), gift reduction added back (IV A 2°, A); employee rates as 2025"
+
+/-- A household line for the guards. -/
+def hh (w : Int) : Lean.Json := (Lean.Json.parse s!"\{\"id\":\"x\",\"adults\":[\{\"age\":40,\"wages\":{w}}]}").toOption.getD Lean.Json.null
+
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1200 Impôt sur les sociétés" =>
+    .same (ev "CGI art. 219 I, I b: 25 %, 15 % up to 42 500 € (CA < 10 M€); loi 2026-103 art. 15 amends other parts of art. 219: unchanged")
+  | "1200 Retenue à la source (art. 182 B) (8)" =>
+    .same (ev "CGI art. 182 B: NOTA cites only loi 2017-1837, no 2025-26 amendment: unchanged")
+  | "1200 Retenue / prélèvement (dividendes, intérêts) (8)" =>
+    .same (ev "CGI art. 187 without a 2025-26 NOTA (art. 119 bis, 125 A not re-read): unchanged")
+  | "4400 Droits de mutation à titre onéreux (immeubles)" =>
+    .same (ev "CGI art. 1594 D (3,80 %, plafond 4,50 %; the 5 % option of loi 2025-127 runs 1.4.2025-31.3.2028): unchanged")
+  | "4300 droits de mutation à titre gratuit" =>
+    .same (ev "CGI art. 777 tariffs (8 072 / 12 109 / 15 932 / 552 324 / 902 838 / 1 805 677 €) and art. 779 (100 000 €) without a 2025-26 NOTA: unchanged")
+  | "4200 IFI" =>
+    .same (ev "CGI art. 977 tariff (800 000 / 1 300 000 / 2 570 000 / 5 000 000 / 10 000 000 €; 0,50-1,50 %; décote 17 500 € - 1,25 % P): unchanged")
+  | "5111 TVA" => .replace [Consumption.tva, Consumption.excise26F]
+  | "5121 accise sur les énergies (carburants, fioul domestique)" => .replace [Consumption.fuelF26]
+  | "2200/3000 employer contributions" => .replace Social.families
+  | "2300 micro-social contributions" => .replace []
+  | "5200 Taxe sur les émissions de CO2 des véhicules de tourisme (malus) (10)" => .replace Other.families
+  | "5200 Taxe sur la masse en ordre de marche (malus au poids)" => .replace [Other.masseF26]
+  | "5200 Taxe fixe sur les certificats d'immatriculation (10)" => .same "CIBS L. 421-30 1°, L. 421-38 (11 €), L. 421-39, L. 421-40 at france-law HEAD (LEGI consolidated, L. 421-30 NOTA: loi 2025-127 art. 29 II changes only 2° to 4° from 1.1.2026): unchanged; the family has no date window (fixed 11 € per registration)"
+  | "1100 Plus-values mobilières (PFU + prélèvements sociaux) (F2)" => .replace [FrGlobal.F2Gains0.family26]
+  | "4100 taxe foncière (Paris)" =>
+    .same "2026-11-23: Paris communal taux of the taxe fonciere sur les proprietes baties: 20,50 % (paris.fr tax page: voted for 2023, 20.5 %; Paris budget 2025 page: \"20,50 % le taux de taxe fonciere de la Ville de Paris en 2025\""
+  | _ => .unknown
+
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => pitLine26 args c.raw) pitEvidence,
+    families := familyYear,
+    notes := ["FR 2026: kernel 2.10.0 dated model; family statuses in FrGlobal/Y2026/Model.lean; PIT 2026: the 1.x model copied, income-2026 parameters patched (Y2026/Pit)"],
+    keepUnsupported := false,
+    unsupported := fun args g => FrGlobal.F2Gains0.notes26 g ++
+      FrGlobal.Corporate.unsupported args g ++ FrGlobal.Property.unsupported args g ++ FrGlobal.Transfers.unsupported args g
+      ++ FrGlobal.Wealth.unsupported args g ++ Consumption.unsupported args g ++ Other.unsupported args g
+      ++ Social.unsupported26 args g
+      ++ ["1100 IR 2026: CDHR (CGI 224 as rewritten by loi 2026-103 art. 2): the art. 200 gift reduction is added back; the other credits of IV A 2° not modelled; allocations familiales 2026: BMAF 478,16 from 1.4.2026 (DSS/2B/2026/46), ceilings of 1.1.2026 (DSS/2B/2025/177)"] }
+
+def model : GlobalModel := (FrGlobal.model.forYear plan).withFamily RegionalRegistration.family
+
+#guard (FrGlobal.model.families.filter plan.isUnknown).map (·.name)
+  == []
+#guard model.year == "2026"
+-- PIT 2026: 50 000 € of pay: PASS 48 060 moves the contributions (2025: 4 166)
+#guard jsonIncomeTax (pitLine26 [] (hh 50000)) == 4162
+#guard jsonIncomeTax (FrGlobal.pitLine [] (hh 50000)) == 4166
+#guard jsonIncomeTax (pitLine26 [] (hh 20000)) == jsonIncomeTax (FrGlobal.pitLine [] (hh 20000))
+
+end FrGlobal.Y2026
+
+namespace FrGlobal
+open TaxKernel TaxKernel.Global
+
+/-- France with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end FrGlobal

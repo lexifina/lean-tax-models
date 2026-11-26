@@ -1,0 +1,88 @@
+import JpGlobal.Model
+import JpGlobal.Y2026.Consumption
+import JpGlobal.Y2026.Corporate
+import JpGlobal.Y2026.PitLine
+import JpGlobal.Y2026.Social
+import JpGlobal.Y2026.TokyoProperty
+
+/-!
+# Japan: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | unknown (incomplete): (介護保険料率 FY2026, 別表第五 2026 not in the research) |
+| 1200 corporate income tax and withholding | changed: 防衛特別法人税 4 %; withholding unchanged A |
+| 1100 capital income, capital gains | unchanged |
+| 2200 employer social contributions | unknown (介護 rate not read) |
+| 3000 事業所税 | unchanged |
+| 4100 固定資産税・都市計画税 | unknown (都市計画税 not compared) |
+| 4400 transfer duties, 印紙税 | unchanged |
+| 4300 相続税・贈与税 | unchanged |
+| 5111/5121 | changed: 揮発油税 24 300, 地方揮発油税 4 400; 軽油引取税, local tobacco, vehicle taxes C |
+| PIT (1.x) | changed: 1.x copy JpTax26 + b3/jp_patch26.py (基礎控除, 給与所得控除 / 別表第五 2026, 2026 premiums) | `Y2026.PitLine` |
+| 2200 employer social contributions | changed: health 9.85 %, 介護 1.62 %, 支援金 0.23 %, 雇用 8.5/1000 (B); 厚生年金, 拠出金 C | `Y2026.Social` |
+| 4100 固定資産税・都市計画税 | unchanged (fifth session) |
+| 5200 自動車税・軽自動車税 | unchanged amounts, renumbered 154 / 448 (in the replaced consumption family) |
+-/
+
+namespace JpGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "1100 capital income (final/schedular)" =>
+    .same "租税特別措置法 3, 8の4 compared as of 2025-07-01 and 2026-07-01 (e-Gov): only scope edits, 15.315 % / 5 % untouched"
+  | "1100 capital gains" =>
+    .same "租税特別措置法 37の10, 37の11 compared as of 2025-07-01 and 2026-07-01 (e-Gov): only scope edits, 15 % untouched"
+  | "3000 事業所税 従業者割" =>
+    .same "地方税法 701の42 (従業者割 0.25 %) identical as of 2025-07-01 and 2026-07-01 (e-Gov)"
+  | "4400 transfer duties on property" =>
+    .same "地方税法 73の15 (4 %) and 租税特別措置法 73 identical; 措置法 72 reduced registration rate extended to 2029-03-31 with the same text (e-Gov)"
+  | "4400 印紙税 (不動産譲渡契約書)" =>
+    .same "租税特別措置法 91 (reduced 印紙税, to 2027-03-31) identical as of 2025-07-01 and 2026-07-01 (e-Gov)"
+  | "4300 相続税・贈与税" =>
+    .same "相続税法 15, 16, 21の5, 21の7 and 租税特別措置法 70の2の4, 70の2の5 identical as of 2025-07-01 and 2026-07-01 (e-Gov)"
+  | "4100 recurrent taxes on immovable property" => .replace [TokyoProperty.fam0]
+  | "1200 corporate income tax and withholding" => .replace Corporate.families
+  | "5111 消費税・地方消費税, 5121 揮発油税・地方揮発油税・軽油引取税・たばこ税・酒税" => .replace Consumption.families
+  | "2300 National pension CategoryI self-employed" => .replace []
+  | "2200 employer social contributions" => .replace [Social.fam0]
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => JpGlobal.Y2026.pitLine26 args c.raw) JpGlobal.Y2026.evidence,
+    families := familyYear,
+    absent := [{ oecd := .wealth, why := "PwC Worldwide Tax Summaries japan, last reviewed 7 August 2026 (research/src/jp/r14/pwc_*.html), individual other taxes: \"There are currently no net wealth/worth taxes in Japan.\"." }],
+    notes := ["Japan 2026: kernel 2.10.0 dated model; family statuses in JpGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => Consumption.unsupported args g ++ Corporate.unsupported args g ++ JpGlobal.Capital.unsupported args g ++ JpGlobal.Transfers.unsupported args g ++ Social.unsupported g }
+
+def model : GlobalModel := JpGlobal.model.forYear plan
+
+#guard (JpGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end JpGlobal.Y2026
+
+namespace JpGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Japan with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end JpGlobal

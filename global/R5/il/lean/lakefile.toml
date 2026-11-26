@@ -1,0 +1,22 @@
+name = "IlGlobal"
+version = "0.1.0"
+defaultTargets = ["IlGlobal", "ilglobal"]
+
+# kernel-2.0 project (global/DESIGN.md §6); IlTax = the 1.x model, vendored
+[[require]]
+name = "TaxKernel"
+path = "../../../../kernel"
+
+[[lean_lib]]
+name = "IlTax"
+
+[[lean_lib]]
+name = "IlGlobal"
+
+[[lean_exe]]
+name = "ilglobal"
+root = "IlGlobal.Main"
+
+[[require]]
+name = "R5Common"
+path = "../../common"

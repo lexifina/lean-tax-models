@@ -1,0 +1,95 @@
+import MuGlobal.Model
+import MuGlobal.Y2026.Fsc
+import MuGlobal.Y2026.PitLine
+import MuGlobal.Y2026.Customs
+
+/-!
+# Mauritius: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | changed: income year 2026-27 First Schedule 0/10/20/35 %, no individual FSC (copy MuTax26) | `Y2026.PitLine` |
+| VAT, CSG employer | unchanged |
+| every other family | unknown |
+-/
+
+namespace MuGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def y26StaticRaw (j : Lean.Json) : Lean.Json :=
+  match Lean.Json.parse ((j.compress.replace "\"year\":2026" "\"year\":2025").replace "\"date\":\"2026-" "\"date\":\"2025-") with
+  | .ok r => r
+  | .error _ => j
+
+def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
+  { g with year := 2025, raw := y26StaticRaw g.raw, household := { g.household with year := 2025, raw := y26StaticRaw g.household.raw } }
+
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "5121 excise duty (Excise Act 1994, First Schedule)" =>
+    .same "Excise Act First Schedule Part I rates unchanged for beer, spirits, cigarettes, gas oil and Mogas (Rs 9.87 since 14.12.2024); Finance Act 2026 (Act 14 of 2026) Fourth Schedule adds plastic bottles 3923.30.10 Rs 2 a unit from 1.10.2026, not modelled (container not an input), listed. (A)"
+  | "5111 Value Added Tax" =>
+    .same "FA 2026 s. 25 amends the VAT Act (procedures, schedule items) with no rate amendment: 15 % (schedule items not compared)"
+  | "2200 Contribution Sociale Généralisée (employer)" =>
+    .same "FA 2026 s. 18 only inserts s. 30AA in the Social Contribution and Social Benefits Act 2021: CSG rates untouched"
+  | "5123 customs import duties" => .replace [MuGlobal.Y2026.customs26]
+  | "2200 National Savings Fund, employer contribution (2,5 % of the basic wage up to Rs 18 740 a month)" =>
+    .same "FA 2026 s. 12 amends only the NPA Second, Tenth, Eleventh and Twelfth Schedules (the Fifth Schedule Rs 18,740 is untouched) and does not amend the NSF Act."
+  | "3000 Training levy (Human Resource Development Act, 1,5 % of the basic wage)" =>
+    .same "MRA consolidated HRD Act 2003 (fetched 23.11.2026), last amended by Act 12 of 2023: s. 18 and First Schedule 1.5 % unchanged; FA 2025 and FA 2026 (arrangements of sections read) do not amend the HRD Act."
+  | "2200 Portable Retirement Gratuity Fund, employer contribution (4,5 % of monthly remuneration; workers above Rs 200 000 a month not covered)" =>
+    .same "Workers Rights (PRGF) Regulations 2020 GN 39 of 2020 (MRA text, fetched 23.11.2026): employer contribution 4.5 % of monthly remuneration; MRA consolidated Workers Rights Act to Act 13 of 2026 and FA 2026 (does not amend the WRA): no change to ss. 87, 90, 94."
+  | "4400 Registration duty on the transfer of immovable property (5 %)" =>
+    .same "Finance Act 2026 (Act 14 of 2026, read in full for these Acts) s. 16 amends the Registration Duty Act ss. 2B, 3(1G) (repealed), 27 (Rs 125,000 -> 150,000 and Rs 250,000 -> 300,000 thresholds, agricultural land excluded), First Schedule Part I para K repealed (non-citizen schemes, outside the 202 ..."
+  | "4400 stamp duty on the transfer of property (Stamp Duty Act 1990)" => .same "MRA consolidated Stamp Duty Act 1990: Schedule last amended by Act 10 of 2017; the Finance Act 2026 (Act 14 of 2026) does not amend it (kernel maintainer K2b)"
+  | "1200 income tax (companies)" =>
+    .replace ((MuGlobal.model.families.filter (·.name == "1200 income tax (companies)")).map fun f =>
+      { f with run := fun a g p => (f.run a g p).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Tax deduction at source" then "; 2026: Finance Act 2026 s. 7 (o), (p), (y) from 13.8.2026: two new TDS items (Sixth Schedule items 15 and 16: ICT services 1 %, social-media advertising 5 %), not payment kinds of the model and listed; the modelled items (interest, royalties, services) not amended (A)" else "; 2026: Finance Act 2026 (Act 14 of 2026, read in full) s. 7 (v) replaces only ITA First Schedule Part I (individuals); Part IV (companies, 15 %) not amended, as the ITA consolidation up to FA 2026 shows; the CCR levy changes (s. 161A (76)) are not modelled in either year") } })
+  | "1200 Fair share contribution on companies (5 % of chargeable income where supplies and chargeable income exceed Rs 24 million)" =>
+    .replace MuGlobal.Y2026.Fsc.families
+  | "4400 Land transfer tax on the transfer of immovable property (5 %, paid by the transferor)" => .replace ((MuGlobal.model.families.filter (·.name == "4400 Land transfer tax on the transfer of immovable property (5 %, paid by the transferor)")).map fun f =>
+      { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
+          { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
+  | _ => .unknown
+
+/-- Plastic bottles (Excise Act s. 3AA, First Schedule 3923.30.10, FA 2026 Fourth Schedule): Rs 2 a unit from 1.10.2026; the container is not an input. -/
+def bottleNote26 (g : CanonGlobal) : List String :=
+  if g.consumption.any (fun c => c.good == .nonAlcoholic) then ["Excise Act s. 3AA and First Schedule 3923.30.10 (FA 2026): Rs 2 per plastic bottle containing goods from 1.10.2026 not computed (the container is not an input)"] else []
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => (MuGlobal.Y2026.k26.computeWith args c).toJson) MuGlobal.Y2026.evidence,
+    families := familyYear,
+    absent := [],
+    notes := ["Mauritius 2026: kernel 2.10.0 dated model; family statuses in MuGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => MuGlobal.RealProperty.notes g ++ MuGlobal.Y2026.customsUnsupported26 g ++ (MuGlobal.Y2026.Fsc.tdsNotes26 g) ++ MuGlobal.Y2026.bottleNote26 g ++ MuGlobal.consumptionNotes g }
+
+def model : GlobalModel := MuGlobal.model.forYear plan
+
+#guard (MuGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+
+end MuGlobal.Y2026
+
+namespace MuGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Mauritius with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end MuGlobal

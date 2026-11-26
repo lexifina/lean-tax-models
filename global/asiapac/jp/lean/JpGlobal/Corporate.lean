@@ -1,0 +1,227 @@
+import JpGlobal.Pit
+
+/-!
+# Japan 2025: corporation tax, local corporation tax, withholding on non-residents (1200)
+
+Sources: e-Gov API v2, asof 2025-07-01 (`chihohojinzei_…`, `shotokuzei_…`, `fukko_…`).
+* **法人税法 art. 66 (1)**: ordinary corporations "百分の二十三・二の税率"; **(2)**: capital ≤ 1億円, the first 8 m yen of
+  income "百分の十九"; **租特 art. 42-3-2**: that 19 % read as 15 % for years beginning by 2027-03-31 (flag `sme`).
+* **地方法人税法 art. 10 (1)**: "課税標準法人税額に百分の十・三の税率" (10.3 % of the corporation tax).
+* **所得税法 arts. 212 (1), 213 (1) 1**: 20 % on domestic-source income paid to non-residents and foreign corporations;
+  **復興財源確保法 art. 28**: special reconstruction income tax 2.1 % of that tax (to 2037): 20.42 %.
+## FT review (2026-11-21): truncation of the base and of the tax
+e-Gov API v2, 国税通則法 (昭和37年法律第66号) asof 2025-07-01:
+* **art. 118 (1)**: "国税（印紙税及び附帯税を除く。…）の課税標準 … を計算する場合において、その額に千円未満の端数があるとき、
+  又はその全額が千円未満であるときは、その端数金額又はその全額を切り捨てる" (the base to 1,000 yen);
+* **art. 119 (1)**: "国税（自動車重量税、印紙税及び附帯税を除く。…）の確定金額に百円未満の端数があるとき、又はその全額が百円未満
+  であるときは、その端数金額又はその全額を切り捨てる" (the tax to 100 yen).
+法人税 (base: 所得の金額) and 地方法人税 (base: 課税標準法人税額, art. 9 of its act) are both 国税 under these articles.
+The withholding charges keep 1-yen amounts (art. 119 (2) with 施行令 art. 40: not changed here).
+-/
+
+namespace JpGlobal.Corporate
+open TaxKernel TaxKernel.Global
+
+def wht : Wht :=
+  { name := "Withholding tax on payments to non-residents", rules := [
+      { kind := .dividend, rateBp := 2042, statute := "所得税法 213 (1) 1 (20 %) + 復興財源確保法 28 (2.1 % of it)" },
+      { kind := .royalty, rateBp := 2042, statute := "所得税法 161 (1) 11, 213 (1) 1 + 復興 28" },
+      { kind := .services, rateBp := 2042, statute := "所得税法 161 (1) 6, 213 (1) 1 + 復興 28" },
+      { kind := .interest, rateBp := 2042, statute := "所得税法 161 (1) 10 (loan interest), 213 (1) 1 (20 %) + 復興財源確保法 28 (2.1 % of it)" }] }
+
+def cit : CorpRegime := { name := "法人税 (corporation tax)", sched := Schedule.flat 2320 }
+def citSme : CorpRegime := { name := "法人税 (中小法人)", sched := Schedule.ofList [(0, 1500), (8000000, 2320)] }
+/-- 法人税法66(4), 租特42-3-2(3): prorate the reduced band for a short business year. -/
+def corporateMonths (co : Company) : Int :=
+  (co.flags.findSome? fun f => if f.startsWith "corporatePeriodMonths:" then
+    (f.drop 22).toString.toInt? else none).getD 12
+
+def citOf (co : Company) : CorpRegime :=
+  if !co.flags.contains "sme" || co.flags.contains "nationalSmallExcluded" then cit else
+  let rate := if co.flags.contains "reducedRateIneligible" then 1900
+    else if co.flags.contains "reducedRateHighIncome" then 1700 else 1500
+  { citSme with sched := Schedule.ofList [(0, rate), (8000000 * corporateMonths co / 12, 2320)] }
+
+def citStatute : String := "法人税法 (昭和40年法律第34号) art. 66 (1)-(2) (e-Gov revision 20250620, asof 2025-07-01); 租税特別措置法 art. 42-3-2 (15 % on the first 8 m yen, years beginning by 2027-03-31)"
+/-- 国税通則法 art. 118 (1): a national tax's base is truncated to 1,000 yen; art. 119 (1): the tax to 100 yen. -/
+def base1000 (x : Int) : Int := (Rule.downTo 1000).apply x
+def citTaxJ (co : Company) : Int := (citOf co).sched.tax (Rule.downTo 100) (base1000 ((citOf co).taxableProfit co))
+def citChargeJ (co : Company) : Charge :=
+  charge .cit (citOf co).name ((citOf co).beforeLosses co) (fun _ => base1000 ((citOf co).taxableProfit co)) (fun _ => citTaxJ co)
+    (statute := citStatute ++ "; 国税通則法 art. 118 (1) (base: 1,000 円未満切捨て), 119 (1) (tax: 100 円未満切捨て)")
+/-- 地方法人税法 art. 10 (1): 10.3 % of the corporation tax (base and tax truncated, 国税通則法 118 (1), 119 (1)). -/
+def localCorp (co : Company) : Charge :=
+  let n := citTaxJ co
+  charge .cit "地方法人税 (local corporation tax)" n base1000 (fun x => (Rule.downTo 100).apply (divR .down (1030 * x) BP)) (statute := "地方法人税法 art. 10 (1) (asof 2025-07-01); 国税通則法 art. 118 (1), 119 (1)")
+
+
+/-!
+## 事業税 (enterprise tax) and 特別法人事業税 (special local corporate business tax)
+
+地方税法第72条の24の7第1項第3号 (ordinary corporations, not 外形標準課税):
+* income ≤ 4M yen: 3.5 %
+* income > 4M to ≤ 8M yen: 5.3 %
+* income > 8M yen: 7.0 %
+
+特別法人事業税 (特別法人事業税及び特別法人事業譲与税に関する法律 art. 7 (3)): 37 % of enterprise tax.
+地方税法第20条の4の2: base truncated to 1,000 yen, tax to 100 yen.
+-/
+
+/-- Enterprise tax schedule: 地方税法第72条の24の7第1項第3号. -/
+def jigyozeiSched : Schedule := Schedule.ofList [(0, 350), (4000000, 530), (8000000, 700)]
+
+/-- f29 correction (2026-11-26): the three-step schedule is 地方税法 72条の24の7 第1項第3号 ("その他の法人") only.
+72条の2 第1項第1号: イ "ロに掲げる法人以外の法人 付加価値割額、資本割額及び所得割額の合算額"; ロ ... "資本金の額若しくは出資金の額が
+一億円以下のもの ... 所得割額". 72条の24の7 第1項第1号 (the イ companies): "イ 各事業年度の付加価値額に百分の一・二 ... ロ 各事業年度の
+資本金等の額に百分の〇・五 ... ハ 各事業年度の所得に百分の一の標準税率". 特別法人事業税法 7条: 第1号 (the size-based companies)
+"基準法人所得割額に百分の二百六十", 第3号 (other companies) "百分の三十七". Official text: e-Gov API,
+laws.e-gov.go.jp/api/1/articles;lawId=325AC0000000226 (arts. 72条の2, 72条の24の7) and lawId=431AC0000000004 (art. 7),
+fetched 2026-11-26 (current text; the held 2025-07-01 copy has the article without its sub-items and tables).
+The size test uses the line's `sme` flag, as the corporation tax of this file does (法人税法 66 (2): capital of 1億円 or
+less). A company without the flag is under the size-based regime: income levy 1.0 %, special tax 260 % of it; its
+value-added levy (1.2 %) and capital levy (0.5 %) need amounts the line does not carry and are not charged. -/
+def sizeBased (co : Company) : Bool := !co.flags.contains "sme"
+
+/-- Local Tax Act 72-2(1)(1)(ro), current e-Gov text fetched 2026-11-26:
+資本金の額若しくは出資金の額が一億円以下 or 資本若しくは出資を有しない.
+An explicit capital amount at year end takes precedence over the size flag.
+An absent amount is not zero capital: the existing flag is the supplied classification.
+Without either fact the residual size-based category remains an input convention,
+not a statutory presumption of capital above JPY100m; report that uncertainty. -/
+def enterpriseFacts (g : CanonGlobal) : Company :=
+  let j := g.raw.getObjValD "company"
+  let cap := intField j "capital" (intField j "paidUpCapital" (-1))
+  let small := if cap < 0 then g.company.flags.contains "sme" else cap ≤ 100000000
+  { g.company with flags := (g.company.flags.filter (· != "sme")) ++ (if small then ["sme"] else []) }
+
+
+/-- Enterprise tax (事業税), income levy: 3.5 / 5.3 / 7 % (capital up to 1億円) or 1.0 % (size-based regime). -/
+def jigyozei (co : Company) : Int :=
+  let b := base1000 ((citOf co).taxableProfit co)
+  if sizeBased co then (Rule.downTo 100).apply (divR .down (100 * b) BP) else jigyozeiSched.tax (Rule.downTo 100) b
+
+/-- 特別法人事業税: 37 % of the income levy (法律 art. 7 第3号), 260 % for size-based companies (第1号). -/
+def tokubetsuJigyozei (co : Company) : Int :=
+  (Rule.downTo 100).apply (divR .down ((if sizeBased co then 26000 else 3700) * jigyozei co) BP)
+
+def jigyozeiCharge (co : Company) : Charge :=
+  charge .cit "事業税 (enterprise tax)" ((citOf co).beforeLosses co) (fun _ => base1000 ((citOf co).taxableProfit co)) (fun _ => jigyozei co)
+    (level := .local) (statute := if sizeBased co then "地方税法第72条の2第1項第1号イ, 第72条の24の7第1項第1号ハ (所得割 1 %; 付加価値割 1.2 % and 資本割 0.5 % not charged: no amounts on the line); 地方税法第20条の4の2 (rounding)" else "地方税法第72条の24の7第1項第3号 (3.5 %/5.3 %/7 %); 地方税法第20条の4の2 (rounding)")
+
+def tokubetsuJigyozeiCharge (co : Company) : Charge :=
+  charge .cit "特別法人事業税 (special local corporate business tax)" (jigyozei co) id (fun _ => tokubetsuJigyozei co)
+    (level := .local) (statute := if sizeBased co then "特別法人事業税及び特別法人事業譲与税に関する法律 art. 7 第1号 (260 % of the income levy, size-based companies)" else "特別法人事業税及び特別法人事業譲与税に関する法律 art. 7 第3号 (37 % of enterprise tax)")
+
+/-- Corporate inhabitants income levies at the statutory standard local rates.
+Local Tax Act 51 (prefecture: 1 %) and 314-4 (municipality: 6 %);
+20-4-2 (base to 1,000 yen and each levy to 100 yen), read for both2025 and2026. -/
+def inhabitantsCharge (co : Company) (rate : Int) (name statute : String) : Charge :=
+  charge .cit name (citTaxJ co) base1000
+    (fun x => (Rule.downTo 100).apply (divR .down (rate * x) BP))
+    (level := .local) (statute := statute ++ "; 地方税法第20条の4の2 (base to 1,000 yen; levy to 100 yen)")
+
+def prefecturalInhabitants (co : Company) : Charge :=
+  inhabitantsCharge co 100 "道府県民税 (corporate inhabitants income levy)"
+    "地方税法第24条第1項第3号, 第51条 (statutory standard rate: 1 % of corporation tax)"
+
+def municipalInhabitants (co : Company) : Charge :=
+  inhabitantsCharge co 600 "市町村民税 (corporate inhabitants income levy)"
+    "地方税法第294条第1項第3号, 第314条の4 (statutory standard rate: 6 % of corporation tax)"
+
+/-!
+Eligibility, both year keys: official 法人税法66(2),(5), 租特42-3-2 and
+NTA No.5759 (令和8年4月1日現在法令等); fetched texts/hashes in XK1/sources.
+"資本金の額若しくは出資金の額が一億円以下" (JPY100m);
+"年八百万円以下" (JPY8m); "百分の十五 ... 年十億円を超える ... 百分の十七".
+66(5)(2): "大法人 ... 完全支配関係"; large parent: "五億円以上" (JPY500m).
+The sme/small flags, small=true or smallCorporationConditionsMet=true certify the
+ordinary-company eligibility including all66(5) exclusions, the42-3-2 group
+exclusion and the42-4(19)(8) adjusted reference-income classification. Capital alone
+does not establish those conditions. Explicit contrary facts override certification.
+noShareCapital certifies only the statutory no-capital category. largeParentControlled represents
+66(5)(2)-(3), including multiple large parents. reducedRateIneligible represents
+the preceding-three-year average income test (>JPY1.5bn; 租特42-4(19)(8)).
+National exclusions do not by themselves change the separate enterprise-tax size
+classification. Group aggregation and sector-specific rates remain outside this
+ordinary-company rule (groupConsolidated/nationalSmallExcluded).
+-/
+/-- 租特42-3-2(1): "平成二十四年四月一日から令和九年三月三十一日".
+NTA5759 [令和8年4月1日現在法令等], start-year table: "令7.4.1以後";
+"所得の金額が年10億円を超える事業年度については、17％".
+The explicit ISO start date overrides the usual April-start convention of a year key.
+租特42-4(19)(8): "各基準年度の月数の合計数で除し、これに十二を乗じて";
+"十五億円を超える法人". Reference annual income is the statutory adjusted amount,
+not an unadjusted arithmetic average; new companies/reorganisations/group cases
+must supply the adjusted amount or reducedRateIneligible certification.
+-/
+def businessYearStart (g : CanonGlobal) : Int :=
+  let j := g.raw.getObjValD "company"
+  match j.getObjVal? "businessYearStart" with
+  | .error _ => intField g.raw "year" 2025 * 10000 + 401
+  | .ok _ =>
+    let xs := (strField j "businessYearStart").splitOn "-"
+    let y := ((xs[0]?).getD "").toNat?.getD 0
+    let m := ((xs[1]?).getD "").toNat?.getD 0
+    let d := ((xs[2]?).getD "").toNat?.getD 0
+    let days := if m == 2 then (if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) then 29 else 28)
+      else if [4,6,9,11].contains m then 30 else 31
+    if xs.length != 3 || m < 1 || m > 12 || d < 1 || d > days then 0
+    else Int.ofNat (y * 10000 + m * 100 + d)
+
+def corporationFacts (g : CanonGlobal) : Company :=
+  let j := g.raw.getObjValD "company"
+  let attested := g.company.flags.contains "sme" || g.company.flags.contains "small" || boolField j "small"
+    || boolField j "smallCorporationConditionsMet"
+  let cap := intField j "paidUpCapital" (intField j "capital" (-1))
+  let small := attested && ((cap ≥ 0 && cap ≤ 100000000) || cap < 0)
+  let flags := (g.company.flags.filter (fun f => f != "sme" && f != "reducedRateHighIncome")) ++ (if small then ["sme"] else [])
+  let excluded := boolField j "largeParentControlled" || boolField j "largeParentExcluded"
+    || (intField j "parentCapital" ≥ 500000000 && intField j "parentOwnershipBp" ≥ 10000)
+    || boolField j "nationalSmallExcluded" || boolField j "groupConsolidated"
+  let months := min 12 (max 1 (intField j "accountingPeriodMonths" 12))
+  let start := businessYearStart g
+  let flags := flags ++ (if excluded then ["nationalSmallExcluded"] else [])
+    ++ (if boolField j "reducedRateIneligible" || intField j "reducedRateReferenceAnnualIncome" (-1) > 1500000000
+      || start < 20120401 || start > 20270331 then ["reducedRateIneligible"] else [])
+    ++ (if start ≥ 20250401 && (cit.taxableProfit g.company) > 1000000000 * months / 12 then ["reducedRateHighIncome"] else [])
+  { g.company with flags := flags ++ [s!"corporatePeriodMonths:{months}"] }
+
+def families : List Family :=
+  [{ name := "1200 corporate income tax and withholding", covers := [.cit],
+     run := fun _ g _ => if g.entity != .company then [] else
+       let enterpriseCo := enterpriseFacts g
+       wht.charges g.company
+       ++ [citChargeJ g.company, localCorp g.company, jigyozeiCharge enterpriseCo, tokubetsuJigyozeiCharge enterpriseCo, prefecturalInhabitants g.company, municipalInhabitants g.company] }]
+
+def absent : List Absent :=
+  []
+
+def notes : List String := []
+
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  if g.entity != .company then [] else
+  (if sizeBased (enterpriseFacts g) then ["事業税 (enterprise tax): capital above 1億円 is supplied, or no capital/SME classification is supplied and the residual 外形標準課税 category is used as an input convention (the statute supplies no default for missing capital): income levy 1.0 % and 特別法人事業税 260 % charged; the value-added levy (1.2 %) and capital levy (0.5 %) are not charged (no 付加価値額 / 資本金等の額 on the line): lower bound. The extensions of 72条の2第1項第1号ロ(1)-(2) (subsidiaries of companies with paid-in capital over 50億円) and 附則8条の3の3 are not tested"] else ["事業税 (enterprise tax): standard rates (地方税法第72条の24の7第1項第3号); excess rates of a prefecture and the light-rate condition of 第5項 (three or more prefectures, capital of 1,000万円 or more: flat 7 %) not modelled"])
+  ++ ["Corporate inhabitants tax uses the statutory standard prefectural 1 % and municipal 6 % corporation-tax income levies. Local ordinance excess rates, office apportionment and per-capita levies require location, employee and capital facts; those additional amounts are not computed."]
+  ++ (if !g.company.paymentsAbroad.isEmpty then ["15.315 % on bond and deposit interest (所得税法 161 (1) 8, 213 (1) 3) and listed dividends (租特 9-3) not distinguished: interest is taken as loan interest (161 (1) 10, 20.42 %); treaty rates not applied"] else [])
+
+#guard citSme.citTax { profit := 10000000, flags := ["sme"] } == 1664000
+#guard cit.citTax { profit := 1000000 } == 232000
+#guard (localCorp { profit := 1000000 }).due == 23800
+#guard citTaxJ { profit := 1000999 } == 232000
+-- 1,003,999 yen: base 1,003,000 x 23.2 % = 232,696 -> 232,600; local: 232,000 x 10.3 % = 23,896 -> 23,800
+#guard citTaxJ { profit := 1003999 } == 232600
+#guard (localCorp { profit := 1003999 }).due == 23800
+#guard wht.amount { kind := .interest, amount := 10000 } == 2042
+
+
+-- Enterprise tax: 10 M yen income: 4M × 3.5% + 4M × 5.3% + 2M × 7% = 140K + 212K + 140K = 492K -> 492000
+#guard jigyozei { profit := 10000000, flags := ["sme"] } == 492000
+-- size-based (no `sme` flag): 10 M x 1 % = 100000; special 260 % = 260000
+#guard jigyozei { profit := 10000000 } == 100000
+#guard tokubetsuJigyozei { profit := 10000000 } == 260000
+-- Special: 492000 × 37% = 182040 -> 182000
+#guard tokubetsuJigyozei { profit := 10000000, flags := ["sme"] } == 182000
+-- 5 M yen: 4M × 3.5% + 1M × 5.3% = 140K + 53K = 193000
+#guard jigyozei { profit := 5000000, flags := ["sme"] } == 193000
+
+end JpGlobal.Corporate

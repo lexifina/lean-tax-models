@@ -1,0 +1,548 @@
+{
+ "about": "Residence tests read by the composer. company: list of rules, the first in force on the scenario's residenceDate (default 31 December of the year) applies; test lists the facts that make a company resident: incorporation (incorporated, or continued, under the country's law) and/or management (central management and control or place of effective management in the country). incorporatedBefore limits a rule to companies incorporated before that date (entity 'incorporated'). remittanceBasis: 'notIncorporated' = a resident company not incorporated in the country is taxed on its foreign income only as remitted. Countries not listed: incorporation or management. individual: days = days of presence that make an individual resident; home = a permanent home makes one resident; citizens = citizens are resident; deemedIfNowhere = citizens resident nowhere else with income above incomeMin are resident.",
+ "IE": {
+  "company": [
+   {
+    "from": "2015-01-01",
+    "until": "2020-12-31",
+    "incorporatedBefore": "2015-01-01",
+    "test": [
+     "management"
+    ],
+    "statute": "TCA 1997 s. 23A as substituted by Finance Act 2014 s. 43: companies incorporated before 1 January 2015 keep the earlier rule until 31 December 2020"
+   },
+   {
+    "from": "2015-01-01",
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "TCA 1997 s. 23A (1) as substituted by Finance Act 2014 s. 43: a company incorporated in the State is resident there; central management and control"
+   },
+   {
+    "until": "2014-12-31",
+    "test": [
+     "management"
+    ],
+    "statute": "TCA 1997 s. 23A (before Finance Act 2014): an Irish-incorporated company related to a trading company in an EU or treaty state was not resident when centrally managed and controlled abroad"
+   }
+  ],
+  "individual": {
+   "days": 183,
+   "statute": "TCA 1997 s. 819 (183 days, or 280 over two years)"
+  }
+ },
+ "MT": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "remittanceBasis": "notIncorporated",
+    "statute": "Income Tax Act (Cap. 123) art. 2 (1) 'resident in Malta' (incorporated in Malta, or management and control exercised in Malta); art. 4 (1): a company resident but not domiciled (not incorporated) in Malta is taxed on foreign income received in Malta"
+   }
+  ]
+ },
+ "UK": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "CTA 2009 s. 14 (incorporation); central management and control (De Beers Consolidated Mines v Howe [1906] AC 455)"
+   }
+  ],
+  "individual": {
+   "days": 183,
+   "home": true,
+   "statute": "Finance Act 2013 Sch. 45 (statutory residence test: 183 days; home test)"
+  }
+ },
+ "US": {
+  "company": [
+   {
+    "test": [
+     "incorporation"
+    ],
+    "statute": "IRC s. 7701 (a) (4): a domestic corporation is one created or organized in the United States"
+   }
+  ],
+  "individual": {
+   "days": 183,
+   "citizens": true,
+   "statute": "IRC s. 1 and s. 7701 (b) (citizens taxed on worldwide income; substantial presence test 183 days)"
+  }
+ },
+ "NL": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "Wet Vpb 1969 art. 2 (4) (incorporated under Dutch law deemed resident); AWR art. 4 (place of effective management)"
+   }
+  ],
+  "individual": {
+   "days": 9999,
+   "home": true,
+   "statute": "Algemene wet inzake rijksbelastingen art. 4 (residence by the circumstances: a permanent home and ties; no day test)"
+  }
+ },
+ "LU": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "LIR art. 159 (statutory seat or central administration in Luxembourg)"
+   }
+  ]
+ },
+ "DE": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "KStG s. 1 (1) (Sitz or Geschaeftsleitung in Germany)"
+   }
+  ],
+  "individual": {
+   "days": 183,
+   "home": true,
+   "statute": "AO ss. 8, 9 (Wohnsitz; gewoehnlicher Aufenthalt over six months)"
+  }
+ },
+ "CH": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "DBG art. 50 (seat or actual management in Switzerland)"
+   }
+  ]
+ },
+ "CY": {
+  "company": [
+   {
+    "test": [
+     "management"
+    ],
+    "statute": "Income Tax Law 118(I)/2002 s. 2 ('resident in the Republic': management and control in the Republic; incorporation test added from 31 December 2022 for companies not resident elsewhere)"
+   }
+  ],
+  "individual": {
+   "days": 183,
+   "statute": "Income Tax Law s. 2 (183 days, or the 60-day rule)"
+  }
+ },
+ "CA": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "ITA s. 250 (4) (incorporated in Canada after 26 April 1965); central management and control; s. 250 (5.1): a corporation continued elsewhere is deemed incorporated there"
+   }
+  ],
+  "individual": {
+   "days": 183,
+   "statute": "ITA s. 250 (1) (a) (sojourning 183 days); common-law residence"
+  },
+  "ccpc": [
+   {
+    "until": "2022-04-06",
+    "statute": "ITA s. 125 (7) 'Canadian-controlled private corporation' (a Canadian corporation, i.e. incorporated in Canada, not controlled by non-residents or public corporations); a corporation continued abroad ceased to be one"
+   },
+   {
+    "from": "2022-04-07",
+    "substantive": true,
+    "statute": "ITA s. 248 (1) 'substantive CCPC' and s. 123.3 as amended by Budget 2022 (taxation years ending after 6 April 2022): taxed like a CCPC on investment income"
+   }
+  ]
+ },
+ "IN": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "Income-tax Act 1961 s. 6 (3) (an Indian company, or place of effective management in India from AY 2017-18)"
+   }
+  ],
+  "individual": {
+   "days": 182,
+   "deemedIfNowhere": {
+    "incomeMin": 1500000
+   },
+   "statute": "Income-tax Act 1961 s. 6 (1) (a) (182 days); s. 6 (1A) (Finance Act 2020): a citizen not liable to tax in any other country with total income other than foreign-source income above 15 lakh rupees is deemed resident"
+  }
+ },
+ "TH": {
+  "individual": {
+   "days": 180,
+   "statute": "Revenue Code s. 41 para. 3 (180 days in a tax year)"
+  }
+ },
+ "AU": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "ITAA 1936 s. 6 (1) 'resident of Australia' (incorporated in Australia, or carrying on business with central management and control there)"
+   }
+  ],
+  "individual": {
+   "days": 183,
+   "home": true,
+   "statute": "ITAA 1936 s. 6 (1) (domicile, 183-day test)"
+  }
+ },
+ "SG": {
+  "company": [
+   {
+    "test": [
+     "management"
+    ],
+    "statute": "Income Tax Act 1947 s. 2 (1) 'resident in Singapore' (control and management exercised in Singapore)"
+   }
+  ],
+  "individual": {
+   "days": 183,
+   "statute": "Income Tax Act 1947 s. 2 (1) (183 days)"
+  }
+ },
+ "CN-HK": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "Inland Revenue Ordinance (Cap. 112) territorial source basis; residence for treaty purposes: incorporated in Hong Kong or normally managed or controlled there"
+   }
+  ]
+ },
+ "CN": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "Enterprise Income Tax Law art. 2 (established in China, or de facto management body in China)"
+   }
+  ],
+  "individual": {
+   "days": 183,
+   "home": true,
+   "statute": "Individual Income Tax Law art. 1 (domicile, or 183 days)"
+  }
+ },
+ "MU": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "Income Tax Act 1995 s. 2 'resident' (incorporated in Mauritius, or central management and control there)"
+   }
+  ]
+ },
+ "JP": {
+  "company": [
+   {
+    "test": [
+     "incorporation"
+    ],
+    "statute": "Corporation Tax Act art. 2 (iii) (head or principal office in Japan)"
+   }
+  ]
+ },
+ "FR": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "CGI art. 209 I (territorial: profits of enterprises operated in France); siege social or siege de direction effective"
+   }
+  ]
+ },
+ "AE": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "Federal Decree-Law No. 47 of 2022 art. 11 (3) (incorporated in the State, or effectively managed and controlled there)"
+   }
+  ]
+ },
+ "SE": {
+  "company": [
+   {
+    "test": [
+     "incorporation"
+    ],
+    "statute": "Inkomstskattelagen 6 kap. 3 § (a Swedish legal person: registered in Sweden; no management test)"
+   }
+  ],
+  "individual": {
+   "days": 183,
+   "home": true,
+   "statute": "Inkomstskattelagen 3 kap. 3 § (bosatt i Sverige, or stadigvarande vistelse: six months)"
+  }
+ },
+ "BR": {
+  "company": [
+   {
+    "test": [
+     "incorporation"
+    ],
+    "statute": "Decreto 9.580/2018 (RIR) art. 159 (legal persons domiciled in Brazil: incorporated under Brazilian law)"
+   }
+  ],
+  "individual": {
+   "days": 184,
+   "statute": "Lei 9.718/1998 art. 12; IN SRF 208/2002 art. 2 (presence for more than 183 days in 12 months)"
+  }
+ },
+ "PH": {
+  "company": [
+   {
+    "test": [
+     "incorporation"
+    ],
+    "statute": "NIRC s. 22 (C) (domestic corporation: created or organized in the Philippines)"
+   }
+  ]
+ },
+ "FI": {
+  "company": [
+   {
+    "until": "2020-12-31",
+    "test": [
+     "incorporation"
+    ],
+    "statute": "Tuloverolaki 9 § (domestic corporation) before the 2021 amendment"
+   },
+   {
+    "from": "2021-01-01",
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "Tuloverolaki 9 § 2 mom. (Laki 1238/2020: a foreign entity effectively managed in Finland is resident from 1 January 2021)"
+   }
+  ],
+  "individual": {
+   "days": 183,
+   "home": true,
+   "statute": "Tuloverolaki 11 § (main abode and home in Finland, or a continuous stay of more than six months)"
+  }
+ },
+ "RU": {
+  "company": [
+   {
+    "until": "2014-12-31",
+    "test": [
+     "incorporation"
+    ],
+    "statute": "NK RF art. 246 (Russian organisations) before Federal Law 376-FZ"
+   },
+   {
+    "from": "2015-01-01",
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "NK RF art. 246.2 (Federal Law 376-FZ of 24 November 2014: foreign organisations managed from Russia are resident)"
+   }
+  ],
+  "individual": {
+   "days": 183,
+   "statute": "NK RF art. 207 (2) (at least 183 days in 12 consecutive months)"
+  }
+ },
+ "MY": {
+  "company": [
+   {
+    "test": [
+     "management"
+    ],
+    "statute": "Income Tax Act 1967 s. 8 (1) (b) (management and control exercised in Malaysia)"
+   }
+  ],
+  "individual": {
+   "days": 182,
+   "statute": "Income Tax Act 1967 s. 7 (1) (a) (182 days in the basis year)"
+  }
+ },
+ "MX": {
+  "company": [
+   {
+    "test": [
+     "management"
+    ],
+    "statute": "Código Fiscal de la Federación art. 9 fr. II (principal administration of the business or seat of effective management in Mexico)"
+   }
+  ],
+  "individual": {
+   "days": 9999,
+   "home": true,
+   "statute": "Código Fiscal de la Federación art. 9 fr. I (casa habitación in Mexico; centre of vital interests; no day test)"
+  }
+ },
+ "CL": {
+  "company": [
+   {
+    "test": [
+     "incorporation"
+    ],
+    "statute": "Ley sobre Impuesto a la Renta art. 8 N° 8 and art. 41 (companies constituted in Chile)"
+   }
+  ]
+ },
+ "AR": {
+  "company": [
+   {
+    "test": [
+     "incorporation"
+    ],
+    "statute": "Ley de Impuesto a las Ganancias (t.o. 2019) art. 73 (companies constituted in the country)"
+   }
+  ]
+ },
+ "NZ": {
+  "individual": {
+   "days": 184,
+   "home": true,
+   "statute": "Income Tax Act 2007 s. YD 1 (2), (3) (permanent place of abode; more than 183 days in 12 months)"
+  }
+ },
+ "ES": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "Ley 27/2014 (LIS) art. 8.1 (incorporated under Spanish law, registered office or effective management in Spain)"
+   }
+  ],
+  "individual": {
+   "days": 184,
+   "home": true,
+   "statute": "LIRPF art. 9.1 (more than 183 days in the calendar year, or the main centre of economic interests in Spain)"
+  }
+ },
+ "IT": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "TUIR art. 73 c. 3 (as amended by D.Lgs. 209/2023: legal seat, place of effective management or main business in Italy for most of the tax period)"
+   }
+  ],
+  "individual": {
+   "days": 183,
+   "home": true,
+   "statute": "TUIR art. 2 c. 2 (as amended by D.Lgs. 209/2023: domicile, residence or physical presence in Italy for most of the tax period)"
+  }
+ },
+ "PT": {
+  "company": [
+   {
+    "test": [
+     "incorporation",
+     "management"
+    ],
+    "statute": "CIRC art. 2.º n.º 3 (registered seat or place of effective management in Portugal)"
+   }
+  ],
+  "individual": {
+   "days": 184,
+   "home": true,
+   "statute": "CIRS art. 16.º n.º 1 (more than 183 days in 12 months, or a dwelling held as habitual residence)"
+  }
+ },
+ "AT": {
+  "individual": {
+   "days": 183,
+   "home": true,
+   "statute": "BAO § 26 (Wohnsitz; gewöhnlicher Aufenthalt over six months); EStG § 1 Abs. 2"
+  }
+ },
+ "BE": {
+  "individual": {
+   "days": 9999,
+   "home": true,
+   "statute": "CIR 92 art. 2 § 1 1° (domicile or seat of wealth in Belgium; no day test)"
+  }
+ },
+ "KR": {
+  "individual": {
+   "days": 183,
+   "home": true,
+   "statute": "소득세법 1조의2 1항 1호 (domicile, or residence of 183 days or more)"
+  }
+ },
+ "ID": {
+  "individual": {
+   "days": 184,
+   "statute": "UU PPh art. 2 (3) (a) (more than 183 days in 12 months)"
+  }
+ },
+ "IL": {
+  "individual": {
+   "days": 183,
+   "home": true,
+   "statute": "Income Tax Ordinance s. 1 'resident' (centre of life in Israel; presumption of 183 days in the tax year)"
+  }
+ },
+ "TR": {
+  "individual": {
+   "days": 184,
+   "home": true,
+   "statute": "Gelir Vergisi Kanunu art. 4 (domicile in Turkey, or a continuous stay of more than six months in a calendar year)"
+  }
+ },
+ "PL": {
+  "individual": {
+   "days": 184,
+   "home": true,
+   "statute": "Ustawa o PIT art. 3 ust. 1a (centre of personal or economic interests, or more than 183 days in a tax year)"
+  }
+ },
+ "CZ": {
+  "individual": {
+   "days": 183,
+   "home": true,
+   "statute": "Zákon o daních z příjmů § 2 odst. 4 (domicile, or at least 183 days in the calendar year)"
+  }
+ },
+ "DK": {
+  "individual": {
+   "days": 183,
+   "home": true,
+   "statute": "Kildeskatteloven § 1 stk. 1 nr. 1-2 (residence in Denmark, or a stay of at least six months)"
+  }
+ }
+}

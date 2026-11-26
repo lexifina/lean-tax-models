@@ -1,0 +1,59 @@
+import UyGlobal.Model
+import UyGlobal.Y2026.Pit.Basic
+
+/-! # Uruguay 2026: the PIT line (the 1.x model into, namespace
+`UyTax26`; 2026 patched)
+
+`origLine` is the 1.x line (`UyTax.country`); `copyLine` the copy with the year the line gives (for every year but
+2026 byte-identical to `origLine`); `pitLine26` the 2026 model's PIT (tax year 2026 whatever the line says). -/
+
+namespace UyGlobal.Y2026
+open TaxKernel TaxKernel.Global Lean
+
+def origLine (args : List String) (j : Json) : Json :=
+  match parseCanon j with
+  | .error e => Json.mkObj [("error", Json.str e)]
+  | .ok c => (UyTax.country.computeWith args c).toJson
+
+/-- The patched copy (2026 amounts, whatever the line's year). -/
+def copy26 (args : List String) (j : Json) : Json :=
+  match parseCanon j with
+  | .error e => Json.mkObj [("error", Json.str e)]
+  | .ok c => (UyTax26.country.computeWith args c).toJson
+
+/-- The copy is a 2026-only module (year-less constants in the 1.x): 2026 lines to it, every other year to the 1.x. -/
+def copyLine (args : List String) (j : Json) : Json :=
+  match parseCanon j with
+  | .error e => Json.mkObj [("error", Json.str e)]
+  | .ok c => if c.year == 2026 then copy26 args j else origLine args j
+
+/-- The line as of tax year 2026; a non-object (a company line without a household) is passed on unchanged. -/
+def at2026 (j : Json) : Json :=
+  match j with
+  | .obj _ => j.setObjVal! "year" (toJson (2026 : Int))
+  | _ => j
+#guard at2026 Json.null == Json.null
+#guard (at2026 (Json.mkObj [("id", "a")])).getObjValD "year" == toJson (2026 : Int)
+
+def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
+
+def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
+/-! Guards: employee aged 40 by annual wage. Every peso bracket, the FONASA 2,5 BPC limit, the 20 BPC child
+deduction and the 180 BPC deduction-rate limit move with the BPC (6.576 -> 6.864). -/
+-- scale: 1 200 000 a year pays 48 230 in 2026 (67 958 in 2025); 4 000 000: 702 531 (713 469)
+#guard [1200000, 4000000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [48230, 702531]
+#guard [1200000, 4000000].map (fun w => jsonIncomeTax (origLine [] (hh w))) == [67958, 713469]
+-- FONASA: 200 000 a year (16 666 a month) is above 2,5 BPC in 2025 (16 440: 4,5 %), at most 2,5 BPC in 2026 (17 160: 3 %)
+#guard (pitLine26 [] (hh 200000)).getObjValD "employeeSocial" == toJson (36200 : Int)
+#guard (origLine [] (hh 200000)).getObjValD "employeeSocial" == toJson (39200 : Int)
+-- child deduction (20 BPC per child): 1 500 000 with two children: 102 677 in 2026, 112 411 in 2025
+def kid : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", (1500000 : Nat))]]),
+  ("children", Json.arr #[Json.mkObj [("age", (5 : Nat))], Json.mkObj [("age", (8 : Nat))]])]
+#guard (jsonIncomeTax (pitLine26 [] kid), jsonIncomeTax (origLine [] kid)) == (102677, 112411)
+-- nothing changed: dividends 7 % (art. 37 B) in both years
+def dv : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat))]]), ("dividends", (1000000 : Nat))]
+#guard jsonIncomeTax (pitLine26 [] dv) == 70000 && jsonIncomeTax (origLine [] dv) == 70000
+-- the copy answers every other year as the 1.x
+#guard copyLine [] (hh 1200000) == origLine [] (hh 1200000)
+
+end UyGlobal.Y2026

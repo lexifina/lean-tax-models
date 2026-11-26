@@ -1,0 +1,87 @@
+import KzGlobal.Model
+import KzGlobal.Y2026.Capital
+import KzGlobal.Y2026.Consumption
+import KzGlobal.Y2026.Pit
+import KzGlobal.Y2026.Social
+
+/-!
+# Kazakhstan: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
+
+214-VIII, in force 2026-01-01).
+
+| 2025 family | 2026 |
+|---|---|
+| PIT (1.x) | unknown (incomplete): standard deduction and МРП 2026 not read |
+| 5111 НДС, 5121 акцизы | changed: 16 %, medicines 5 %; business VAT and excises C |
+| 1200 corporate | changed family: КПН 20 % kept; 25 % list and withholding C |
+| all other families | unknown (incomplete) |
+| PIT (1.x) | changed: Tax Code 2025 art. 363, 403; MRP 4 325 (OPV/VOSMS, dividend exemptions not read) | `Y2026.Pit` |
+| 1100 dividends | changed: 5 % to 230 000 МРП (994 750 000), 15 % above | `Y2026.Capital` |
+| 5121 акцизы | changed: ст. 537 п. 6 spirits 2 805, wine 38, beer 99, filter cigarettes 18 051 per 1000 | `Y2026.Consumption` |
+| 1200 withholding | changed: ст. 682 п. 1 interest 10 %, dividends to >= 25 % holders 5 % to 230 000 МРП | `Y2026.Consumption` |
+| 2200 employer contributions | changed: ОПВР 3.5 % (Social Code art. 251), СО and ОСМС unchanged | `Y2026.Social` |
+-/
+
+namespace KzGlobal.Y2026
+open TaxKernel TaxKernel.Global
+
+
+set_option linter.unusedVariables false in
+def y26StaticRaw (j : Lean.Json) : Lean.Json :=
+  match Lean.Json.parse ((j.compress.replace "\"year\":2026" "\"year\":2025").replace "\"date\":\"2026-" "\"date\":\"2025-") with
+  | .ok r => r
+  | .error _ => j
+
+def y26StaticInput (g : CanonGlobal) : CanonGlobal :=
+  { g with year := 2025, raw := y26StaticRaw g.raw, household := { g.household with year := 2025, raw := y26StaticRaw g.household.raw } }
+
+def familyYear (n : String) : FamilyYear :=
+  match n with
+  | "5111 НДС, 5121 акцизы" => .replace Consumption.families
+  | "1200 corporate income tax and withholding" => .replace Consumption.corpFamilies
+  | "1100 capital income (final/schedular)" => .replace KzGlobal.Y2026.capitalFamilies26
+  | "2200 employer social contributions" => .replace KzGlobal.Y2026.Social.families26
+  | "3000 social tax" => .replace [KzGlobal.Y2026.Social.socTaxF26]
+  | "4100 recurrent taxes on immovable property" =>
+    .same "Tax Code of 18.07.2025 No. 214-VIII (in force 1.1.2026) art. 602 (1): the same 16-band schedule as Tax Code 2017 art. 531 (1) (0.05 % to 2 m ... 0.75 % to 450 m, 2 946 600 + 2 % above 450 m) (old.adilet text)"
+  | "5123 customs import duty (WTO IDB 2025)" => .replace ((KzGlobal.model.families.filter (·.name == "5123 customs import duty (WTO IDB 2025)")).map fun f =>
+      { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
+          { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
+  | _ => .unknown
+
+set_option linter.unusedVariables false in
+def plan : YearPlan :=
+  { year := 2026,
+    pit := .line (fun args c => (Pit.k26.computeWith args c).toJson) Pit.evidence,
+    families := familyYear,
+    absent := [{ oecd := .wealth, why := "Not levied in 2026: not levied in 2026: Tax Code of 18 July 2025 No. 214-VIII (in force 1 Jan 2026; old.adilet.zan.kz text) art. 201 lists every tax: corporate and individual income tax, VAT, excise, rent tax on exports, subsoil taxes, social tax" },
+               { oecd := .estate, why := "Not levied in 2026: not levied in 2026: Tax Code of 18 July 2025 No. 214-VIII (in force 1 Jan 2026; old.adilet.zan.kz text) art. 201 lists every tax: corporate and individual income tax, VAT, excise, rent tax on exports, subsoil taxes, social tax" },
+               { oecd := .transactions, why := "Taxes on property transfers: not levied in 2026: Налоговый кодекс РК (2025) ст. 22 п. 2 and ст. 201 п. 1 (taxes: CIT, PIT, VAT, excise, export rent tax, subsoil-user taxes, social, vehicle, land, property, gambling business). The state duty for notarising contracts alienating real estate or vehicles (Tax Code 2025 art. 667 (1) 1)-3), e.g. \"другим лицам – 7 МРП;\") and the registration fees (art. 615 (1): \"Ставки регистрационных сборов определяются в размере, кратном месячному расчетному показателю (далее по тексту настоящей главы – МРП)\") are fixed amounts in MRP per act, not set by the transaction value (one step at a value of 30 MRP): charges for a service, not taxes in the OECD sense (a fee is a tax only when clearly out of proportion to the service), so heading 4400 holds no tax (old.adilet.zan.kz text)" }],
+    notes := ["Kazakhstan 2026: kernel 2.10.0 dated model; family statuses in KzGlobal/Y2026/Model.lean"],
+    keepUnsupported := false,
+    unsupported := fun args g => Consumption.unsupported args g ++ KzGlobal.Y2026.Social.notes26 g }
+
+def model : GlobalModel := KzGlobal.model.forYear plan
+
+#guard (KzGlobal.model.families.filter plan.isUnknown).map (·.name) == []
+#guard model.year == "2026"
+#guard plan.absent.length == 3
+
+end KzGlobal.Y2026
+
+namespace KzGlobal
+open TaxKernel TaxKernel.Global
+
+/-- Kazakhstan with its tax years: 2025 (the released model, unchanged) and 2026. -/
+def dated : DatedModel := { base := model, years := [Y2026.model] }
+
+theorem dated_base : dated.base = model := rfl
+
+/-- For every 2025 line the dated exe prints the 2025 model's line, byte for byte. -/
+theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line) :
+    yearsLine dated.base dated.forYear args none line = globalLineV29 model args line :=
+  DatedModel.line_2025 dated args line h
+
+#guard modelledYears dated.forYear == [2025, 2026]
+
+end KzGlobal

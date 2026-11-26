@@ -1,0 +1,72 @@
+import BdTax.Legacy
+
+/-! # Bangladesh, key 2026 = income year 2026-27 (1 July 2026 - 30 June 2027)
+
+The 2025 model is income year 2025-26 (`BdTax.country`, FA 2026 Schedule 2 Part 1 para (ক)); key 2026 is the next
+fiscal year, the one in force on 2026-11-22 (PLAN.md fiscal-year rule). Para (ক) covers "২০২৬-২০২৭ এবং ২০২৭-২০২৮
+করবর্ষ" (pit), so the rates, exempt limits and minimum tax are the 2025 model's. The one change
+(Finance Act 2026, Act No. 96 of 2026, s. 61, in force 1 July 2026): ITA 2023 s. 78 investment rebate = the least of
+3 % of income, 10 % (was 15 %) of eligible investment and Tk 7.50 lakh (was 10 lakh). The Part 2 surcharge is
+unchanged (FO 2025 per the 1.x note). -/
+
+namespace BdGlobal.Y2026.Pit
+open TaxKernel BdTax
+
+def rebate26 (incomeK investmentKh : Int) : Int :=
+  min (min (divR .halfUp (300 * pos incomeK) BP) (divR .halfUp (1000 * pos investmentKh) BP)) 750000
+
+def person26 (c : Canon) (i : Nat) (a : Adult) (other investment : Int) : PersonOut :=
+  let female := (c.str? (if i = 0 then "bdSex1" else "bdSex2")) == some "female"
+  let flagB (k : String) := (c.bool? k).getD false
+  let lim := exemptLimit a.age female (flagB (if i = 0 then "bdDisabled1" else "bdDisabled2"))
+    (flagB (if i = 0 then "bdWarrior1" else "bdWarrior2"))
+    (if i = 0 then ((c.int? "bdDisabledChildren").getD 0).toNat else 0)
+  let sal := a.wages + a.pension
+  let ti := pos (sal - salaryExempt sal) + a.selfEmployment + other
+  let t := (schedFor lim).tax r331 ti
+  let reb := min t (rebate26 ti investment)
+  let afterReb := t - reb
+  let tax := if ti > lim then max afterReb (minTax (flagB "bdNewTaxpayer")) else afterReb
+  let nw := if i = 0 then (c.int? "bdNetWealth").getD 0 else (c.int? "bdNetWealth2").getD 0
+  let cars := if i = 0 then ((c.int? "bdCars").getD 0).toNat else 0
+  let sur := divR .halfUp (surchargeRate nw cars false * t) BP
+  { ti, taxRates := t, reb, tax, surcharge := sur, limit := lim }
+
+def compute26 (c : Canon) : Out :=
+  let n := c.adults.length
+  let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
+  let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
+    person26 c i a (share (c.interest + c.dividends + c.rentalIncome + c.capitalGains) i)
+      (if i = 0 then c.pensionContributions else 0)
+  let s (f : PersonOut → Int) := sumInts (rs.map f)
+  Out.make c "BD" "BDT" (s (·.tax))
+    (surtaxes := [("netWealthSurcharge", s (·.surcharge))])
+    (detail := [Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeRebate" (s (·.taxRates)), Out.d "rebate78" (s (·.reb)),
+      Out.dStr "exemptLimit" (String.intercalate "," (rs.map fun r => toString r.limit))])
+    (unsupported := ["interest, dividends, rent and gains taxed at the regular rates as total income; withholding as minimum tax (s. 163 (2)), house-property allowances and the capital-gains rates of the Sixth Schedule not modelled",
+      "pensionContributions read as the eligible investment 'খ' of s. 78 (Sixth Schedule Part 3 limits not applied)",
+      "no statutory employee social contribution modelled (none located; not searched further)",
+      "environmental surcharge (Schedule 2 Part 3, per extra car) not modelled"])
+
+def k26 : Country :=
+  { BdTax.country with
+    year := "2026-27"
+    compute := compute26
+    computeWith := fun _ c => compute26 c }
+
+def evidence : String :=
+  "income year 2026-27 (key 2026): FA 2026 Schedule 2 Part 1 para (ক) (tax years 2026-27 and 2027-28) as in the 2025 model; ITA 2023 s. 78 rebate as amended by FA 2026 s. 61 from 1 July 2026 (10 % of investment, cap Tk 7.50 lakh); Y2026/Pit.lean"
+
+/- Guards. Income 3 000 000 and investment 2 000 000: 2025-26 rebate min (90 000, 300 000, 1 000 000) = 90 000 in both
+years (3 % binds). Investment 500 000: 2025-26 15 % = 75 000, 2026-27 10 % = 50 000. Income 40 000 000 and investment
+10 000 000: 2025-26 min (1 200 000, 1 500 000, 1 000 000) = 1 000 000; 2026-27 min (1 200 000, 1 000 000, 750 000) =
+750 000. -/
+#guard rebate 3000000 2000000 = 90000 ∧ rebate26 3000000 2000000 = 90000
+#guard rebate 3000000 500000 = 75000 ∧ rebate26 3000000 500000 = 50000
+#guard rebate 40000000 10000000 = 1000000 ∧ rebate26 40000000 10000000 = 750000
+def h1 : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 3000000 }], pensionContributions := 500000 }
+#guard (k26.computeWith [] h1).incomeTax = (BdTax.country.computeWith [] h1).incomeTax + 25000
+def h0 : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 3000000 }] }
+#guard (k26.computeWith [] h0).incomeTax = (BdTax.country.computeWith [] h0).incomeTax
+
+end BdGlobal.Y2026.Pit

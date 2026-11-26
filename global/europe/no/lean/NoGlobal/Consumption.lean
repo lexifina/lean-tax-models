@@ -1,0 +1,227 @@
+import NoGlobal.Pit
+import TaxKernel.Global2
+
+/-!
+# NO 2025: Merverdiavgift (5111); excises not modelled
+
+Source: Stortingsvedtak om merverdiavgift for 2025, Lovtidend (LTI/forskrift/2024-12-13-3208, lovdata.no); merverdiavgiftsloven (lov 19. juni 2009 nr. 58, lovdata.no current text).
+* § 1: "Fra 1. januar 2025 beregnes merverdiavgift etter satsene i dette vedtaket"; § 2: "Merverdiavgift beregnes med 25 pst. av avgiftspliktig omsetning ..."
+* § 3: "15 pst. av omsetning, uttak og innførsel av næringsmidler som nevnt i merverdiavgiftsloven § 5-2"; § 4: "12 pst. ... a. persontransport mv. ... c. utleie av rom i hotellvirksomhet mv. ..."; § 5: 11,11 pst. viltlevende marine ressurser
+* merverdiavgiftsloven § 2-1 (1): registration when turnover "har oversteget 50.000 kroner i en periode på tolv måneder"
+-/
+
+namespace NoGlobal.Consumption
+open TaxKernel TaxKernel.Global
+
+def vat : Vat :=
+  { name := "Merverdiavgift", standard := 2500, reduced := 1500, reduced2 := 1200, threshold := 50000,
+    classOf := fun gd => match gd with
+      | .health | .education | .financial | .insurance | .rent => .exempt
+      | .food | .nonAlcoholic => .reduced
+      | .transport | .hotels => .reduced2
+      | _ => .standard }
+
+def vatStatute : String := "Stortingsvedtak om merverdiavgift for 2025 (FOR-2024-12-13-3208) §§ 2-5; merverdiavgiftsloven § 2-1 (1) (50 000 kroner), § 5-2, kap. 3 (unntak)"
+
+/-- 2025 fix (I entry 2): særavgifter on alcohol, cigarettes and road use, from
+the Lovdata texts of the Stortingsvedtak for 2025 (no amendment listed; 'Ikrafttredelse Budsjettåret 2025'):
+FOR-2024-12-13-3209 § 1 (alkohol: brennevinsbasert over 0,7 vol % 9,03 per volumprosent per liter; annen over 0,7
+t.o.m. 2,7 3,64, over 2,7 t.o.m. 3,7 13,68, over 3,7 t.o.m. 4,7 23,68 per liter, over 4,7 t.o.m. 22 5,29 per
+volumprosent per liter), FOR-2024-12-13-3210 § 1 (sigaretter 3,24 per stk.), FOR-2024-12-13-3215 § 1 a, b
+(veibruksavgift: bensin 4,16, autodiesel 2,69 per liter). Per volumprosent per liter = per litre of pure alcohol x 100
+(`onPureAlcohol`, 903 / 529); amounts rounded down to whole kroner. Beer and wine are "annen"; spirits "brennevinsbasert". -/
+def alkStatute : String := "Stortingsvedtak om avgift på alkohol for 2025 (FOR-2024-12-13-3209) § 1"
+def saerRules25 : List ExciseRule :=
+  [{ good := .spirits, name := "Avgift på alkoholholdig drikk", perUnitNum := 903, onPureAlcohol := true, minAbvBp := 70, statute := alkStatute ++ ": brennevinsbasert over 0,7 vol %: 9,03 per volumprosent per liter" },
+   { good := .beer, name := "Avgift på alkoholholdig drikk", perUnitNum := 364, perUnitDen := 100, minAbvBp := 70, maxAbvBp := 270, statute := alkStatute ++ ": annen over 0,7 t.o.m. 2,7 vol %: 3,64 per liter" },
+   { good := .beer, name := "Avgift på alkoholholdig drikk", perUnitNum := 1368, perUnitDen := 100, minAbvBp := 270, maxAbvBp := 370, statute := alkStatute ++ ": annen over 2,7 t.o.m. 3,7 vol %: 13,68 per liter" },
+   { good := .beer, name := "Avgift på alkoholholdig drikk", perUnitNum := 2368, perUnitDen := 100, minAbvBp := 370, maxAbvBp := 470, statute := alkStatute ++ ": annen over 3,7 t.o.m. 4,7 vol %: 23,68 per liter" },
+   { good := .beer, name := "Avgift på alkoholholdig drikk", perUnitNum := 529, onPureAlcohol := true, minAbvBp := 470, maxAbvBp := 2200, statute := alkStatute ++ ": annen over 4,7 t.o.m. 22 vol %: 5,29 per volumprosent per liter" },
+   { good := .wine, name := "Avgift på alkoholholdig drikk", perUnitNum := 364, perUnitDen := 100, minAbvBp := 70, maxAbvBp := 270, statute := alkStatute ++ ": annen over 0,7 t.o.m. 2,7 vol %: 3,64 per liter" },
+   { good := .wine, name := "Avgift på alkoholholdig drikk", perUnitNum := 1368, perUnitDen := 100, minAbvBp := 270, maxAbvBp := 370, statute := alkStatute ++ ": annen over 2,7 t.o.m. 3,7 vol %: 13,68 per liter" },
+   { good := .wine, name := "Avgift på alkoholholdig drikk", perUnitNum := 2368, perUnitDen := 100, minAbvBp := 370, maxAbvBp := 470, statute := alkStatute ++ ": annen over 3,7 t.o.m. 4,7 vol %: 23,68 per liter" },
+   { good := .wine, name := "Avgift på alkoholholdig drikk", perUnitNum := 529, onPureAlcohol := true, minAbvBp := 470, maxAbvBp := 2200, statute := alkStatute ++ ": annen over 4,7 t.o.m. 22 vol %: 5,29 per volumprosent per liter" },
+   { good := .cigarettes, name := "Avgift på tobakksvarer (sigaretter)", perUnitNum := 324, perUnitDen := 100, statute := "Stortingsvedtak om avgift på tobakksvarer mv. for 2025 (FOR-2024-12-13-3210) § 1: sigaretter 3,24 per stk." },
+   { good := .petrol, name := "Veibruksavgift på drivstoff (bensin)", perUnitNum := 416, perUnitDen := 100, statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2025 (FOR-2024-12-13-3215) § 1 a: bensin per liter kr 4,16" },
+   { good := .diesel, name := "Veibruksavgift på drivstoff (autodiesel)", perUnitNum := 269, perUnitDen := 100, statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2025 (FOR-2024-12-13-3215) § 1 b: autodiesel per liter kr 2,69" }]
+
+/-- Stortingsvedtak FOR-2024-12-13-3219 §1(a),(b), effective1January2025:
+general mineral oil3.79NOK/L and petrol3.25NOK/L, additional to road-use duty.
+https://lovdata.no/dokument/LTI/forskrift/2024-12-13-3219
+Explicit fossilRoadFuel declares ordinary fossil road use without blended biofuel,
+special use or exemption. This read original-text window covers January2025 only;
+later dates and undated baskets require a checked consolidation. Sulfur is separate. -/
+def carbonRules25 : List ExciseRule :=
+  [{ good := .petrol, sub := "fossilRoadFuel", name := "CO2-avgift (bensin)", perUnitNum := 325, perUnitDen := 100,
+     statute := "FOR-2024-12-13-3219 §1(b):ordinary fossil petrol3.25NOK/L; January2025; https://lovdata.no/dokument/LTI/forskrift/2024-12-13-3219" },
+   { good := .diesel, sub := "fossilRoadFuel", name := "CO2-avgift (mineralolje)", perUnitNum := 379, perUnitDen := 100,
+     statute := "FOR-2024-12-13-3219 §1(a):ordinary fossil mineral oil3.79NOK/L; January2025; https://lovdata.no/dokument/LTI/forskrift/2024-12-13-3219" }]
+
+def carbonCharges25 (g : CanonGlobal) : List Charge :=
+  (consumptionX g).flatMap fun (s, x) =>
+    if g.year == 2025 && (dateKey? x.date).isSome
+        && decide (x.date >= "2025-01-01") && decide (x.date < "2025-02-01") then
+      (carbonRules25.filter (·.appliesTo g.year s x)).map (·.toCharge g.year s x)
+    else []
+
+def saerF : Family :=
+  { name := "5121 Særavgifter (alkohol, tobakk, veibruksavgift)", covers := [.excise],
+    run := fun _ g _ => exciseRuleCharges saerRules25 g ++ carbonCharges25 g }
+
+/-- Official 2025 rateorder and MVAL/VATReg selected provisions; URLs below.
+Restaurant consumption on premises is 25%, retail food 15%; passenger/hotelroom
+12%. Medical excludes nonmedically justified cosmetics. Books require final
+retail stage, no bundled unrelated goods and no VATReg6-4-2 excluded publication.
+Newspapers require editorial weekly-or-more news/currentaffairs primarily text
+and stillimages. Residential rent has no voluntaryregistration. Financialleasing
+is expressly outside the financial exemption. Status requires established facts;
+charity is the statutory qualifying category, not inferred from a company name.
+Water/sewage: actual delivery period wholly before/after 1July2025; period dates,
+not invoice date, select 25/15. Optional equal-half transition election in
+FOR2025-06-20-1148 II and straddling periods need separate allocation. -/
+def noDate (date : String) : Bool :=
+  match date.splitOn "-" with
+  | [ys, ms, ds] =>
+    let month := ms.toNat?.getD 0
+    let day := ds.toNat?.getD 0
+    let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
+    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    && day >= 1 && day <= (days[month-1]?).getD 0
+  | _ => false
+
+def noLineDate (raw : Lean.Json) (g : CanonGlobal) : String :=
+  let date := strField raw "date"
+  if date == "" then strField g.raw "date" else date
+
+def noRate (good : Good) (sub : String) : Option Int :=
+  match good, sub with
+  | .other, "noOrdinaryDomestic" | .food, "noRestaurantMeal"
+  | .health, "noNonMedicalCosmetic" | .financial, "noFinancialLeasing"
+  | .rent, "noCommercialParking" | .transport, "noDomesticFreight" => some 2500
+  | .food, "noFoodRetail" => some 1500
+  | .transport, "noDomesticPassenger" | .hotels, "noHotelRoomOnly" => some 1200
+  | .health, "noLicensedNonCosmeticMedical" | .financial, "noFinancialService"
+  | .rent, "noUnregisteredResidentialLease" | .books, "noRetailQualifyingPrintedBook"
+  | .newspapers, "noQualifyingNewspaper" => some 0
+  | _, _ => none
+
+def noDue (good : Good) (raw : Lean.Json) (date : String) (value : Int) (inclusive : Bool) : Option Int :=
+  if !noDate date || value < 0 then none else
+  if (good == .water && strField raw "sub" == "noWaterworksActualPeriod")
+      || (good == .other && strField raw "sub" == "noSanitarySewageActualPeriod") then
+    let start := strField raw "periodStart"
+    let finish := strField raw "periodEnd"
+    if !noDate start || !noDate finish || decide (start > finish)
+        || (decide (start < "2025-07-01") != decide (finish < "2025-07-01")) then none else
+    let bp := if decide (finish < "2025-07-01") then 2500 else 1500
+    some (divR .down (value*bp) (if inclusive then BP+bp else BP))
+  else
+  do
+    let bp ← noRate good (strField raw "sub")
+    some (divR .down (value*bp) (if inclusive then BP+bp else BP))
+
+def noScopedStatute : String := "MVAL2-1/3-2/3-6/3-11/5-2/5-3/5-5/5-12/6-1/6-4;VATReg5-2/5-12/6-1/6-4;FOR2024-12-13-3208ss2-4;FOR2025-06-17-1036/1037;FOR2025-06-20-1148; https://lovdata.no/dokument/NL/lov/2009-06-19-58 ; https://lovdata.no/STVO/forskrift/2024-12-13-3208"
+
+def noBasketActive (g : CanonGlobal) : Bool :=
+  (consumptionX g).any fun (_,x) => x.sub.startsWith "no"
+
+def noBasketAmounts (g : CanonGlobal) : List (Option Int) :=
+  let raw := arrField g.raw "consumption"
+  g.consumption.zipIdx.map fun (s,i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    noDue s.good line (noLineDate line g) s.amount true
+
+def noBasketReady (g : CanonGlobal) : Bool :=
+  g.year == 2025 && noDate (strField g.raw "date")
+  && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported)
+  && (noBasketAmounts g).all (·.isSome)
+
+def noBasket (g : CanonGlobal) : List Charge :=
+  if g.consumption.isEmpty then [] else
+  if !noBasketActive g then
+    [vat.basketCharge g.consumption vatStatute]
+  else if !noBasketReady g then [] else
+    [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
+      (fun _ => isum ((noBasketAmounts g).map (·.getD 0)))
+      (event := "basket") (bearer := .consumer) (statute := noScopedStatute)]
+
+def noRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
+def noBusinessActive (g : CanonGlobal) : Bool := (noRegime g).startsWith "no"
+
+def noBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
+  let raw := arrField (g.raw.getObjValD "company") "sales"
+  g.company.sales.zipIdx.map fun (s,i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    noDue s.good line (noLineDate line g) s.net false
+
+def noStatusReady (g : CanonGlobal) : Bool :=
+  if noRegime g == "noRegistered2025" then true else
+  if noRegime g != "noUnregistered2025" then false else
+  let co := g.raw.getObjValD "company"
+  let cls := strField co "vatStatusClass"
+  let total := intField co "vatRolling12MonthTotal" (-1)
+  let limit := if cls == "qualifyingCharity" then 140000 else 50000
+  (cls == "ordinary" || cls == "qualifyingCharity") && total >= 0 && total <= limit
+  && total >= isum (g.company.sales.map (·.net))
+  && boolField co "vatNoPriorRegistrationLiability" false
+
+def noBusinessReady (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  g.year == 2025 && noDate (strField g.raw "date") && noStatusReady g
+  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
+  && (noBusinessAmounts g).all (·.isSome)
+
+def noBusiness (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.company.sales.isEmpty then [] else
+  if !noBusinessActive g then [vat.businessCharge g.company vatStatute] else
+  if !noBusinessReady g then [] else
+  [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
+    (fun _ => if noRegime g == "noUnregistered2025" then 0 else isum ((noBusinessAmounts g).map (·.getD 0)))
+    (event := "supplies") (bearer := .consumer) (statute := noScopedStatute)]
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  [{ name := "5111 Merverdiavgift", covers := [.vat],
+     run := fun args g prev =>
+       noBasket g
+       ++ noBusiness g },
+   saerF]
+
+def absent : List Absent :=
+  []
+
+def notes : List String := ["NO 5111: Stortingsvedtak for budsjettåret 2025"]
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if noBasketActive g && !g.consumption.isEmpty && !noBasketReady g then
+    ["5111 incomplete: explicit2025qualifieddomesticproducts and validdate required; water/sewage needs actualperiodwhollyonehalfof2025; imports and unknown/mixed facts unpriced"] else []) ++
+  (if noBusinessActive g && g.entity == .company && !g.company.sales.isEmpty && !noBusinessReady g then
+    ["5111 incomplete: explicit2025registered/nonregistered domesticstatus and qualifiedsupplies required; inputs,exports,unknownstatus,crossingperiods and invaliddates unpriced"] else []) ++
+  (if !noBasketActive g && g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies taken from the act's structure (EU/EEA standard exemptions), not quoted item by item"] else [])
+  ++ (if !noBasketActive g && g.consumption.any (fun s => s.good == .water) then ["water from waterworks at 25 % (the 15 % in vedtak II applies from a date the ministry sets)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil || s.good == .gas) then ["5121 CO2-avgift: explicit fossilRoadFuel datedJanuary2025 petrol/diesel at ordinary rates; other dates, undated lines, blendedfuel and special-use reductions/exemptions unpriced. Sulfur levy requires sulfur facts and is not modelled (incomplete)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .tobaccoOther) then ["5121 avgift på tobakksvarer other than cigarettes (snus, røyketobakk per gram) not modelled (incomplete)"] else [])
+  ++ (if g.consumption.any (fun s => (s.good == .beer || s.good == .wine) && s.abvBp > 2200) then ["5121 avgift på alkohol: beer or wine above 22 vol % not charged (incomplete)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .beer) then ["5121 avgift på alkohol: the reduced rates for small breweries (gjæret fra små bryggerier) are not applied"] else [])
+
+#guard vat.embedded { good := .clothing, amount := 12500 } == 2500
+#guard vat.embedded { good := .food, amount := 11500 } == 1500
+#guard vat.embedded { good := .transport, amount := 11200 } == 1200
+#guard vat.net { turnover := 50000, sales := [{ good := .other, net := 50000 }] } == 0
+
+-- 2025 fix guards: 1 l of spirits at 40 %: 40 x 9,03 = 361,20; 10 l of beer at 4,5 %: 236,80; 10 l of
+-- beer at 2,5 %: 36,40; 1 l of wine at 12 %: 63,48; 200 cigarettes: 648; 100 l of petrol 416, of diesel 269
+#guard (saerRules25.filter (·.appliesTo 2025 { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } {})).map (·.dutyOn { good := .spirits, amount := 0, quantity := 1000, abvBp := 4000 } {}) == [361]
+#guard (saerRules25.filter (·.appliesTo 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 450 } {})).map (·.dutyOn { good := .beer, amount := 0, quantity := 10000, abvBp := 450 } {}) == [236]
+#guard (saerRules25.filter (·.appliesTo 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 250 } {})).map (·.dutyOn { good := .beer, amount := 0, quantity := 10000, abvBp := 250 } {}) == [36]
+#guard (saerRules25.filter (·.appliesTo 2025 { good := .wine, amount := 0, quantity := 1000, abvBp := 1200 } {})).map (·.dutyOn { good := .wine, amount := 0, quantity := 1000, abvBp := 1200 } {}) == [63]
+#guard (saerRules25.filter (·.appliesTo 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 470 } {})).map (·.perUnitNum) == [2368]
+#guard (saerRules25.filter (·.appliesTo 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 471 } {})).map (·.perUnitNum) == [529]
+#guard (saerRules25.filter (·.appliesTo 2025 { good := .beer, amount := 0, quantity := 10000, abvBp := 70 } {})).isEmpty
+#guard (saerRules25.filter (·.appliesTo 2025 { good := .cigarettes, amount := 0, quantity := 200000 } {})).map (·.dutyOn { good := .cigarettes, amount := 0, quantity := 200000 } {}) == [648]
+#guard (saerRules25.filter (·.appliesTo 2025 { good := .petrol, amount := 0, quantity := 100000 } {})).map (·.dutyOn { good := .petrol, amount := 0, quantity := 100000 } {}) == [416]
+#guard (saerRules25.filter (·.appliesTo 2025 { good := .diesel, amount := 0, quantity := 100000 } {})).map (·.dutyOn { good := .diesel, amount := 0, quantity := 100000 } {}) == [269]
+
+end NoGlobal.Consumption

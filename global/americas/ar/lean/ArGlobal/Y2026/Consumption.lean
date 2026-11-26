@@ -1,0 +1,22 @@
+import ArGlobal.Consumption
+
+/-! # Argentina 2026: impuesto interno sobre seguros (entry 11)
+
+Ley 27.802 art. 195 repeals Ley 24.674 Tít. II Cap. V (seguros); art. 217: in force on publication (6.3.2026), the
+repeal effective for premiums from 1.4.2026 (research: "repealed (0) from 2026-04-01; Jan-Mar 2026 the 2025 rates").
+So the 2025 rules apply to purchases dated before 1.4.2026 (validTo exclusive), none after. -/
+
+namespace ArGlobal.Y2026.Consumption
+open TaxKernel TaxKernel.Global ArGlobal.Consumption
+
+def segRules26 : List ExciseRule := segRules "2026-04-01"
+def segF26 : Family := segFor segRules26
+
+def segDue (y : Nat) (s : Spend) (x : SpendX) : List Int :=
+  ((segRules26.filter (·.appliesTo y s x)).take 1).map (·.dutyOn s x)
+
+#guard segDue 2026 { good := .insurance, amount := 10010 } { date := "2026-03-31" } == [10]
+#guard segDue 2026 { good := .insurance, amount := 10010 } { date := "2026-04-01" } == []
+#guard segDue 2026 { good := .insurance, amount := 12300 } { date := "2026-02-01", imported := true } == [2300]
+
+end ArGlobal.Y2026.Consumption

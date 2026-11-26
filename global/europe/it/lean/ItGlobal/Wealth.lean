@@ -1,0 +1,175 @@
+import ItGlobal.Pit
+import TaxKernel.Global2
+
+/-!
+# IT 2025: IVIE headline model (wealth family)
+
+* 4300 Inheritance and gift tax (D.Lgs. 346/1990 art. 7 (4 %, 6 %, 8 %) (fetched; rates not extracted)): tried not read; would unlock: the act's 2025 classes, allowances and tariff (or a provision showing the tax is not levied)
+* 4200 IVIE on foreign immovable property: 2025 statutory headline model added below (DL 201/2011 art. 19 cc. 13–16; L. 228/2012 art. 1 c. 518; L. 213/2023 art. 1 c. 91).
+
+* IVAFE on foreign financial assets (DL 201/2011 art. 19 cc. 18 onward): not read or modelled.
+
+
+## 4300 Imposta sulle successioni e donazioni
+Source: D.Lgs. 346/1990 (TUS successioni e donazioni) art. 7, normattiva vigente al 2025-07-01 (testo in vigore dal 3-10-2024, effect from 1.1.2025 by D.Lgs. 139/2024 art. 9 c. 3), art. 56-bis c. 2 refers to the gift rate of art. 56 c. 1 lett. d).
+* art. 7 c. 1 (rates by relationship, each on the beneficiary's net share): a) spouse and lineal relatives 4 % on the part above EUR 1 000 000; b) brothers and sisters 6 % above EUR 100 000; c) other relatives to the fourth degree, lineal in-laws and collateral in-laws to the third degree 6 % with no franchigia; d) everyone else 8 %
+* art. 7 c. 2: a disabled beneficiary (L. 104/1992 art. 3 c. 3) is taxed only above EUR 1 500 000 (not modelled)
+-/
+
+namespace ItGlobal.Wealth
+open TaxKernel TaxKernel.Global
+
+/-- D.Lgs. 346/1990 art. 7 c. 1 lett. a)-d) (4 % above EUR 1 000 000 per beneficiary; 6 % above EUR 100 000; 6 %; 8 %) -/
+def p6succClass : Relation → Nat
+  | .spouse => 0
+  | .child => 0
+  | .grandchild => 0
+  | .parent => 0
+  | .sibling => 1
+  | .nieceNephew => 2
+  | .otherRelative => 2
+  | _ => 3
+def p6succ : InheritanceTax :=
+  { name := "Imposta sulle successioni e donazioni", classOf := p6succClass,   classes := [{ allowance := 1000000, sched := Schedule.flat 400 },   { allowance := 100000, sched := Schedule.flat 600 },   { allowance := 0, sched := Schedule.flat 600 },   { allowance := 0, sched := Schedule.flat 800 }],   exemptRelations := [], lookbackYears := 0 }
+
+/-- art. 7 c. 1: the franchigia applies to the beneficiary's whole share (the net value of what passes to that heir or
+donee), not to each asset or record: transfers to the same person of the same kind and relationship are added up -/
+def sameHeir (a b : Transfer) : Bool := a.person == b.person && a.relation == b.relation && a.kind == b.kind
+def perHeir (ts : List Transfer) : List Transfer :=
+  ts.foldl (fun acc t =>
+    if acc.any (sameHeir · t) then
+      acc.map fun u => if sameHeir u t then
+        { u with value := u.statutoryValue + t.statutoryValue, assessed := -1, prior := u.prior ++ t.prior,
+                 homeValue := u.homeValue + t.homeValue, businessValue := u.businessValue + t.businessValue } else u
+    else acc ++ [t]) []
+
+/-- TUS 346/1990 arts. 7 (2), 56 (2), effective 1 January 2025
+under D.Lgs. 139/2024 art. 9 (3): EUR 1,500,000 allowance for a
+beneficiary whose severe disability is recognised under L. 104/1992 art. 3 (3).
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1990-10-31;346!vig=2025-07-01
+Art. 7 held dated text; art. 56 proper body, version 6, read 26 November 2026.
+Only one fully stated domestic cash transfer, without prior gifts or other
+reliefs. Legal recognition and relationship class are supplied facts;
+eligibility, multiple donors and asset valuation are outside this branch. -/
+def severeCashEnabled (g : CanonGlobal) : Bool :=
+  g.year == 2025 && (eventDate g).startsWith "2025" && g.transfers.length == 1 &&
+    g.assets.isEmpty && g.purchases.isEmpty &&
+    boolField g.raw "itTransferCompleteFacts" &&
+    boolField g.raw "itCashOnlyNoOtherReliefs" &&
+    boolField g.raw "itNoPriorTaxableGifts" &&
+    boolField g.raw "itBeneficiarySevereDisabilityConfirmed" &&
+    boolField g.raw "itResidentTaxableDomesticCash" &&
+    boolField g.raw "itRelatedClassConfirmed" &&
+    g.transfers.all (fun t => t.prior.isEmpty && t.homeValue == 0 &&
+      t.businessValue == 0 && (t.kind == .inheritance ||
+        (t.kind == .gift && boolField g.raw "itFormalGift")))
+
+def severeCashTax : InheritanceTax :=
+  { p6succ with classes := p6succ.classes.map (fun c => { c with allowance := 1500000 }) }
+
+/-- TUS D.Lgs. 346/1990 art. 3 (4-ter), version 8 dated 3 October 2024,
+effective 1 January 2025 under D.Lgs. 139/2024 art. 9 (3).
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1990-10-31;346!vig=2025-07-01
+One complete domestic business or company-interest transfer to a descendant
+or spouse. Statutory company classification and control are supplied facts.
+Business activity, capital-company control or other-company ownership must
+be retained for five years, with the contemporaneous statutory undertaking.
+No subsequent breach, penalty, interest or recapture event is represented. -/
+def businessTransferExempt25 (g : CanonGlobal) : Bool :=
+  let category := strField g.raw "itBusinessAssetCategory"
+  let statutoryCategory := category == "business" || category == "capitalCompany" ||
+    category == "otherCompany"
+  g.year == 2025 && (eventDate g).startsWith "2025" && (strField g.raw "eventDate").startsWith "2025" && g.transfers.length == 1 &&
+  g.assets.isEmpty && g.purchases.isEmpty && statutoryCategory &&
+  boolField g.raw "itBusinessTransferCompleteFacts" &&
+  boolField g.raw "itOneDomesticWholeBusinessInterest" &&
+  boolField g.raw "itNoOtherReliefsOrPriorGifts" &&
+  boolField g.raw "itBusinessFiveYearUndertakingMadeWithReturnOrDeed" &&
+  boolField g.raw "itBusinessRequiredFiveYearConditionConfirmed" &&
+  (category != "capitalCompany" ||
+    boolField g.raw "itCapitalCompanyControlAcquiredOrIntegratedConfirmed") &&
+  boolField g.raw "itNoSubsequentBreachOrRecaptureEvent" &&
+  boolField g.raw "itAllValuesStatutoryNetTaxableShare" &&
+  boolField g.raw "itBeneficiaryRelationshipConfirmed" &&
+  g.transfers.all (fun t => t.statutoryValue > 0 && t.businessValue == t.statutoryValue &&
+    t.homeValue == 0 && t.prior.isEmpty &&
+    (t.relation == .child || t.relation == .grandchild || t.relation == .spouse) &&
+    (t.kind == .inheritance || (t.kind == .gift && boolField g.raw "itFormalGift")))
+
+def businessTransferTax25 : InheritanceTax :=
+  { p6succ with exemptRelations := [.child, .grandchild, .spouse] }
+
+/-- DL 201/2011 art. 19 cc. 13–16, as converted by L. 214/2011; L. 228/2012 art. 1 c. 518 adds the EUR 200
+non-liability threshold and c. 15-bis the 0.4% main-home rate and EUR 200 deduction; L. 213/2023 art. 1 c. 91
+sets the standard rate to 1.06% from 2024. Official texts:
+https://www.gazzettaufficiale.it/eli/gu/2011/12/27/300/so/276/sg/pdf
+https://www.gazzettaufficiale.it/eli/gu/2012/12/29/302/so/212/sg/pdf
+https://www.gazzettaufficiale.it/eli/gu/2023/12/30/303/so/40/sg/pdf -/
+def ivieForeign (a : Asset) : Bool := a.region.startsWith "FOREIGN:"
+def ivieAsset (a : Asset) : Bool := ivieForeign a && a.kind.isRealEstate
+def ivieOwnerAssets (as : List Asset) (owner : Nat) : List Asset :=
+  as.filter fun a => ivieAsset a && a.person == owner
+def ivieOwners (as : List Asset) : List Nat :=
+  as.foldl (fun owners a =>
+    if ivieAsset a then
+      if owners.contains a.person then owners else owners ++ [a.person]
+    else owners) []
+def ivieBase (as : List Asset) (owner : Nat) : Int :=
+  (ivieOwnerAssets as owner).foldl (fun total a => total + pos a.statutoryValue) 0
+def ivieGross (as : List Asset) (owner : Nat) : Int :=
+  let ticks := (ivieOwnerAssets as owner).foldl (fun total a =>
+    total + pos a.statutoryValue * (if a.kind == .home then 40 else 106)) 0
+  divR .down ticks 10000
+def ivieDue (as : List Asset) (owner : Nat) : Int :=
+  let gross := ivieGross as owner
+  let mainHome := (ivieOwnerAssets as owner).any fun a => a.kind == .home
+  let afterThreshold := if gross <= 200 then 0 else gross
+  pos (afterThreshold - (if mainHome then 200 else 0))
+def ivieCharges (as : List Asset) : List Charge :=
+  (ivieOwners as).map fun owner =>
+    charge .wealth "IVIE (immobili situati all'estero)" (ivieBase as owner) id (fun _ => ivieDue as owner)
+      (event := s!"owner {owner + 1}")
+      (statute := "DL 201/2011 art. 19 cc. 13–16; L. 214/2011; L. 228/2012 art. 1 c. 518 and c. 15-bis; L. 213/2023 art. 1 c. 91")
+
+set_option linter.unusedVariables false in
+def families : List Family :=
+  [{ name := "4300 Imposta sulle successioni e donazioni", covers := [.estate],
+     run := fun args g prev =>
+       if businessTransferExempt25 g then
+         businessTransferTax25.charges g.transfers "D.Lgs. 346/1990 art. 3 (4-ter); D.Lgs. 139/2024 art. 9 (3); one complete 2025 domestic business/company transfer to descendant or spouse, statutory five-year condition and contemporaneous undertaking confirmed; no subsequent recapture event"
+       else if severeCashEnabled g then
+         severeCashTax.charges g.transfers "D.Lgs. 346/1990 arts. 7 (1)-(2), 56 (1)-(2), 57; D.Lgs. 139/2024 art. 9 (3); confirmed L. 104/1992 art. 3 (3); EUR 1500000 allowance, one complete cash beneficiary"
+       else p6succ.charges (perHeir g.transfers) "D.Lgs. 346/1990 art. 7 c. 1 lett. a)-d) (4 % above EUR 1 000 000 per beneficiary; 6 % above EUR 100 000; 6 %; 8 %); the franchigia on each beneficiary's whole share" },
+   { name := "4200 IVIE (immobili all'estero)", covers := [.wealth],
+     run := fun args g prev => ivieCharges g.assets }]
+
+#guard (p6succ.charges (perHeir [{ kind := .inheritance, value := 800000, relation := .child }, { kind := .inheritance, value := 700000, relation := .child }]) "").map (·.due) == [20000]
+#guard (p6succ.charges (perHeir [{ kind := .inheritance, value := 800000, relation := .child }, { kind := .inheritance, value := 700000, relation := .child, person := 1 }]) "").map (·.due) == [0, 0]
+
+def absent : List Absent := []
+
+def notes : List String := ["IT 4200 IVIE: DL 201/2011 art. 19 cc. 13–16; L. 214/2011; L. 228/2012 art. 1 c. 518 and c. 15-bis; L. 213/2023 art. 1 c. 91 (official Gazzetta PDFs cited above; for the headline provisions)", "IT 4300 Imposta sulle successioni e donazioni: normattiva, art. 7 testo in vigore dal 3-10-2024 (applies to successions from 1.1.2025)"]
+
+set_option linter.unusedVariables false in
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if g.transfers.any (·.kind == .gift) && !severeCashEnabled g && !businessTransferExempt25 g then ["4300 gifts: art. 56 (same letters a)-d), cited through art. 56-bis c. 2) not read; the art. 7 rates and franchigie are applied; the coacervo of earlier gifts (art. 57) is not applied"] else [])
+  ++ (if !g.transfers.isEmpty && !severeCashEnabled g && !businessTransferExempt25 g then ["4300 imposte ipotecaria e catastale (2 % + 1 %) on inherited real estate, the disabled-beneficiary franchigia (art. 7 c. 2), exempt beneficiaries (art. 3: public bodies, ONLUS) and reductions (arts. 25-26) not modelled"] else [])
+  ++ (if g.assets.any ivieAsset then ["4200 IVIE: ownership share and months of possession are assumed full-year/full-share; the L. 228/2012 art. 1 c. 518 foreign-property-tax credit under c. 16 is not represented by Asset; where no statutory assessed value is supplied, market value stands in for acquisition cost or local cadastral value"] else [])
+  ++ (if g.assets.any (fun a => ivieForeign a && (a.kind == .listedShares || a.kind == .unlistedShares || a.kind == .bonds || a.kind == .deposits || a.kind == .business || a.kind == .pensionFund)) then ["4200 IVAFE on foreign financial assets: DL 201/2011 art. 19 cc. 18 onward not read or modelled"] else [])
+
+#guard p6succ.tax { kind := .inheritance, value := 100000, relation := .spouse } == 0
+#guard p6succ.tax { kind := .inheritance, value := 1000000, relation := .spouse } == 0
+#guard p6succ.tax { kind := .inheritance, value := 100000, relation := .child } == 0
+#guard p6succ.tax { kind := .inheritance, value := 1000000, relation := .child } == 0
+#guard p6succ.tax { kind := .inheritance, value := 100000, relation := .sibling } == 0
+#guard p6succ.tax { kind := .inheritance, value := 1000000, relation := .sibling } == 54000
+#guard p6succ.tax { kind := .inheritance, value := 100000, relation := .unrelated } == 8000
+#guard p6succ.tax { kind := .inheritance, value := 1000000, relation := .unrelated } == 80000
+
+#guard ivieDue [{ kind := .realEstate, value := 10000, region := "FOREIGN:FR" }] 0 == 0
+#guard ivieDue [{ kind := .realEstate, value := 10000, region := "FOREIGN:FR" }, { kind := .realEstate, value := 10000, region := "FOREIGN:FR" }] 0 == 212
+#guard ivieGross [{ kind := .home, value := 100000, region := "FOREIGN:FR" }] 0 == 400
+#guard ivieDue [{ kind := .home, value := 100000, region := "FOREIGN:FR" }] 0 == 200
+#guard ivieAsset { kind := .realEstate, value := 10000, region := "FR" } == false
+
+end ItGlobal.Wealth

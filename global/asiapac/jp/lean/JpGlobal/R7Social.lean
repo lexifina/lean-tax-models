@@ -1,0 +1,67 @@
+import JpTax.Social
+import TaxKernel.Global
+
+/-!
+Ordinarily insured employees: constant monthly R7 premiums from March2025, no bonuses.
+Health Insurance Act arts.40,160,161,167; Employees Pension Act arts.20,81,82;
+Cabinet Order2020No246 art.1; Long-term Care Insurance Act art.9.
+https://laws.e-gov.go.jp/law/211AC0000000070
+https://laws.e-gov.go.jp/law/329AC0000000115
+https://laws.e-gov.go.jp/law/502CO0000000246
+https://laws.e-gov.go.jp/law/409AC0000000123
+General rates read from official R7 table17, separately from premium answer rows:
+https://www.kyoukaikenpo.or.jp/about/business/insurance_rate/001/
+Care rate1.59% (ages40 through64), official effective March2025 publication:
+https://www.kyoukaikenpo.or.jp/about/business/insurance_rate/002
+Payroll withholding uses the official premium-table note:50sen orless down.
+https://www.kyoukaikenpo.or.jp/assets/01hokkaido_7.pdf
+The integer charge interface cannot retain an exact fractional employer half.
+Such an amount is uncomputed, with an explicit coverage note. No inferred rate
+from authority premium amounts is used. PIT retains its calendar-year computation;
+its legacy health/pension summary is replaced by these explicit charges only
+when the monthly-period input contract is supplied. Employment remains legacy.
+-/
+namespace JpGlobal.R7Social
+open TaxKernel TaxKernel.Global Lean
+
+def enabled (j : Json) : Bool :=
+  strField j "jpContributionBasis" == "monthly2025March" &&
+  intField j "year" == 2025 && intField j "jpPrefectureIndex" >= 0 && intField j "jpPrefectureIndex" < 47
+
+def generalRates : List Int := [1031, 985, 962, 1011, 1001, 975, 962, 967, 982, 977, 976, 979, 991, 992, 955, 965, 988, 994, 989, 969, 993, 980, 1003, 999, 997, 1003, 1024, 1016, 1002, 1019, 993, 994, 1017, 997, 1036, 1047, 1021, 1018, 1013, 1031, 1078, 1041, 1012, 1025, 1009, 1031, 944]
+
+def rate (g : CanonGlobal) (age : Int) : Int :=
+  generalRates.getD (intField g.raw "jpPrefectureIndex").toNat 0 +
+    (if age >= 40 && age < 65 then 159 else 0)
+
+def monthlyWithheld (standard bp : Int) : Int :=
+  divR .down (standard * bp + 9999) 20000
+
+def charges (g : CanonGlobal) : List Charge :=
+  (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0 && a.age < 70).flatMap fun (a, k) =>
+    let hb := 12 * JpTax.kenpoStd a.wages
+    let pb := 12 * JpTax.kouseiStd a.wages
+    let bp := rate g a.age
+    [charge .sscEmployee "健康保険料 (R7 prefecture, employee; care ages40-64)" a.wages
+       (fun _ => hb) (fun b => 12 * monthlyWithheld (b / 12) bp)
+       (event := s!"adult {k+1}") (level := .social) (bearer := .entity)
+       (statute := "健康保険法 arts.40,160,161,167; 協会けんぽR7 table17; care法art.9; payroll rounding table note1"),
+     charge .sscEmployee "厚生年金保険料 (R7 employee, half18.3%)" a.wages
+       (fun _ => pb) (fun b => 12 * monthlyWithheld (b / 12) 1830)
+       (event := s!"adult {k+1}") (level := .social) (bearer := .entity)
+       (statute := "厚生年金保険法 arts.20,81,82; 令和2年政令246号art.1"),
+     charge .sscEmployer "厚生年金保険料 (R7 employer, half18.3%)" a.wages
+       (fun _ => pb) (fun b => divR .down (b * 1830) 20000)
+       (event := s!"adult {k+1}") (level := .social) (bearer := .employer)
+       (statute := "厚生年金保険法 arts.20,81,82; 令和2年政令246号art.1")]
+    ++ (if (hb * bp) % 20000 != 0 then [] else
+      [charge .sscEmployer "健康保険料 (R7 prefecture, employer; care ages40-64)" a.wages
+        (fun _ => hb) (fun b => divR .down (b * bp) 20000)
+        (event := s!"adult {k+1}") (level := .social) (bearer := .employer)
+        (statute := "健康保険法 arts.40,160,161; 協会けんぽR7 table17; care法art.9")])
+
+def unsupported (g : CanonGlobal) : List String :=
+  (if g.household.adults.any (fun a => (12 * JpTax.kenpoStd a.wages * rate g a.age) % 20000 != 0) then
+    ["2200 健康保険料 incomplete: exact fractional employer half is not representable in integer XDC"] else [])
+  ++ ["R7 monthly-period assessment: ordinary insured status and constant pay, no bonuses; annualised12. PIT and employment retain calendar-year treatment. Employer invoice aggregate rounding and special payroll agreements require separate facts."]
+end JpGlobal.R7Social

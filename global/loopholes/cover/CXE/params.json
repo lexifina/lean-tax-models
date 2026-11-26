@@ -1,0 +1,3412 @@
+{
+  "NL": {
+    "div": {
+      "tiers": [
+        [
+          500,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Wet Vpb 1969 art. 13 lid 1-2 (deelnemingsvrijstelling: deelneming van ten minste 5 % van het nominaal gestorte kapitaal; geen bezitsduur)"
+    },
+    "gain": {
+      "tiers": [
+        [
+          500,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Wet Vpb 1969 art. 13 lid 1-2 (deelnemingsvrijstelling, ook voor vervreemdingsvoordelen; deelneming van ten minste 5 %)"
+    },
+    "ip": {
+      "tiers": [
+        [
+          -1,
+          6511
+        ]
+      ],
+      "statute": "Wet Vpb 1969 art. 12b (innovatiebox: voordelen slechts in aanmerking genomen tot 9/25,8 deel; tarief art. 22 lid 1 25,8 %); art. 12ba-12bb (nexus: kwalificerende voortbrengingskosten x 1,3 / totale voortbrengingskosten)"
+    },
+    "ton": {
+      "bands": [
+        [
+          1000,
+          908
+        ],
+        [
+          10000,
+          681
+        ],
+        [
+          25000,
+          454
+        ],
+        [
+          50000,
+          227
+        ],
+        [
+          -1,
+          50
+        ]
+      ],
+      "perTons": 1000,
+      "statute": "Wet Vpb 1969 art. 8 lid 1 with Wet IB 2001 art. 3.22-3.23 (winst uit zeescheepvaart per dag per 1000 nettoton: EUR 9,08 tot 1000; 6,81 tot 10 000; 4,54 tot 25 000; 2,27 tot 50 000; 0,50 daarboven)"
+    },
+    "grp": {
+      "minStakeBp": 9500,
+      "statute": "Wet Vpb 1969 art. 15 lid 1 (fiscale eenheid: ten minste 95 % van de aandelen)"
+    },
+    "reit": {
+      "minDistBp": 10000,
+      "statute": "Wet Vpb 1969 art. 28 (fiscale beleggingsinstelling: tarief 0 %; lid 2 onderdeel a: het lichaam belegt niet in in Nederland gelegen onroerende zaken (art. 17a onderdeel a), from 1 January 2025; onderdeel c: de voor uitdeling beschikbare winst binnen acht maanden uitgedeeld)",
+      "noDomesticProperty": true
+    },
+    "don": {
+      "capProfitBp": 5000,
+      "capAbs": 100000,
+      "statute": "Wet Vpb 1969 art. 16 (giften aan ANBI's: ten hoogste 50 % van de winst en EUR 100 000)"
+    },
+    "amort": {
+      "den": 10,
+      "statute": "Wet IB 2001 art. 3.30 lid 2 met Wet Vpb 1969 art. 8 lid 1 (afschrijving op goodwill ten hoogste 10 % van de aanschaffingskosten per jaar)"
+    },
+    "liq": {
+      "tiers": [
+        [
+          500,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Wet Vpb 1969 art. 13 lid 1 (voordelen uit hoofde van een deelneming blijven buiten aanmerking: deelnemingsvrijstelling), lid 2 (ten minste 5 % van het nominaal gestorte kapitaal); a liquidation distribution above the cost of the holding is such a benefit (liquidation losses: art. 13d, not modelled)"
+    }
+  },
+  "LU": {
+    "div": {
+      "tiers": [
+        [
+          1000,
+          1200000,
+          365,
+          10000
+        ]
+      ],
+      "statute": "LIR art. 166 (1)-(2) (participation of at least 10 % or acquisition price of at least EUR 1.2 million, held at least 12 months)"
+    },
+    "gain": {
+      "tiers": [
+        [
+          1000,
+          6000000,
+          365,
+          10000
+        ]
+      ],
+      "statute": "LIR art. 166 (9) and Grand-Ducal Regulation of 21 December 2001 art. 1 (gains on a participation of at least 10 % or acquisition price of at least EUR 6 million, held at least 12 months)"
+    },
+    "ip": {
+      "tiers": [
+        [
+          -1,
+          8000
+        ]
+      ],
+      "statute": "LIR art. 50ter (80 % of the net income from qualifying IP assets, times the nexus ratio, exempt)"
+    },
+    "grp": {
+      "minStakeBp": 9500,
+      "statute": "LIR art. 164bis (intégration fiscale: at least 95 % of the capital)"
+    },
+    "don": {
+      "capProfitBp": 2000,
+      "capAbs": 1000000,
+      "statute": "LIR art. 109 (1) 3 and art. 112, applied by art. 162 (gifts at most 20 % of the total net income and EUR 1 million)"
+    },
+    "liq": {
+      "tiers": [
+        [
+          1000,
+          1200000,
+          365,
+          10000
+        ]
+      ],
+      "statute": "LIR art. 166 (4) (le produit du partage au sens de l'article 101 est considéré comme revenu pour l'application de l'alinéa 1er) with art. 166 (1)-(2) (participation of at least 10 % or acquisition price of at least EUR 1.2 million, held at least 12 months)"
+    }
+  },
+  "BE": {
+    "div": {
+      "tiers": [
+        [
+          1000,
+          2500000,
+          365,
+          10000
+        ]
+      ],
+      "statute": "CIR 92 art. 202 § 1-2 and art. 203 (revenus définitivement taxés: at least 10 % or acquisition value of at least EUR 2.5 million, held at least one year in full ownership; 100 % deduction)"
+    },
+    "gain": {
+      "tiers": [
+        [
+          1000,
+          2500000,
+          365,
+          10000
+        ]
+      ],
+      "statute": "CIR 92 art. 192 § 1 (gains on shares exempt when the art. 202 § 2 participation and one-year holding conditions are met)"
+    },
+    "ip": {
+      "tiers": [
+        [
+          -1,
+          8500
+        ]
+      ],
+      "statute": "CIR 92 art. 205/1-205/4 (déduction pour revenus d'innovation: 85 % of the net innovation income times the nexus fraction)"
+    },
+    "grp": {
+      "minStakeBp": 9000,
+      "statute": "CIR 92 art. 205/5 (contribution de groupe: at least 90 % held without interruption for five years)"
+    },
+    "don": {
+      "capProfitBp": 500,
+      "capAbs": 500000,
+      "statute": "CIR 92 art. 200 (libéralités: at most 5 % of the taxable profit and EUR 500 000)"
+    }
+  },
+  "FR": {
+    "div": {
+      "tiers": [
+        [
+          500,
+          -1,
+          730,
+          9500
+        ]
+      ],
+      "statute": "CGI art. 145 (régime mère-fille: at least 5 % held at least two years) and art. 216 I (quote-part de frais et charges 5 %)"
+    },
+    "gain": {
+      "tiers": [
+        [
+          500,
+          -1,
+          730,
+          8800
+        ]
+      ],
+      "statute": "CGI art. 219 I a quinquies (titres de participation held at least two years: net gain taxed at 0 %, a quote-part of 12 % of the gross gain taxed)",
+      "noPropertyRich": true
+    },
+    "ip": {
+      "tiers": [
+        [
+          -1,
+          6000
+        ]
+      ],
+      "statute": "CGI art. 238 (net income from patents and software taxed at 10 % instead of the 25 % rate of art. 219 I, times the nexus ratio)"
+    },
+    "ton": {
+      "bands": [
+        [
+          1000,
+          93
+        ],
+        [
+          10000,
+          71
+        ],
+        [
+          25000,
+          47
+        ],
+        [
+          -1,
+          24
+        ]
+      ],
+      "statute": "CGI art. 209-0 B II; BOI-IS-BASE-60-40-30-10 (daily taxable income per 100 net tonnes: EUR 0.93 to 1000; 0.71 to 10000; 0.47 to 25000; 0.24 above)"
+    },
+    "grp": {
+      "minStakeBp": 9500,
+      "statute": "CGI art. 223 A (intégration fiscale: at least 95 % of the capital)"
+    },
+    "reit": {
+      "minDistBp": 9500,
+      "statute": "CGI art. 208 C (SIIC: rental profit exempt; II: at least 95 % of the rental profit distributed)"
+    },
+    "rd": {
+      "creditBp": 3000,
+      "creditBaseCap": 100000000,
+      "refundable": true,
+      "tax": "Crédit d'impôt recherche",
+      "statute": "CGI art. 244 quater B I (30 % of research expenditure up to EUR 100 million; 5 % above not modelled); art. 199 ter B (set off and refunded)"
+    },
+    "coop": {
+      "statute": "CGI art. 214, 1, 1°, 2° et 5° (qualifying cooperative refunds to members deducted)"
+    },
+    "don": {
+      "deductible": false,
+      "creditBp": 6000,
+      "creditCapTurnoverBp": 30,
+      "creditCapAbs": 12000,
+      "creditEither": true,
+      "tax": "Réduction d'impôt mécénat",
+      "statute": "CGI art. 238 bis 1 et 2 (réduction d'impôt de 60 % de la fraction des versements jusqu'à EUR 2 millions et 40 % au-delà; versements retenus dans la limite de EUR 20 000 ou 5 pour mille du chiffre d'affaires lorsque ce montant est plus élevé; dons non déduits; the 60 % rate kept above EUR 2 million for bodies giving free meals, care or housing to persons in difficulty and the five-year carry-forward of the excess are not modelled)",
+      "creditTiers": [
+        [
+          2000000,
+          6000
+        ],
+        [
+          -1,
+          4000
+        ]
+      ],
+      "creditBaseCapTurnoverBp": 50,
+      "creditBaseCapAbs": 20000
+    }
+  },
+  "DE": {
+    "gain": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          9500
+        ]
+      ],
+      "statute": "KStG § 8b (2), (3) S. 1 (gains on shares exempt; 5 % treated as non-deductible expenses)"
+    },
+    "ton": {
+      "bands": [
+        [
+          1000,
+          92
+        ],
+        [
+          10000,
+          69
+        ],
+        [
+          25000,
+          46
+        ],
+        [
+          -1,
+          23
+        ]
+      ],
+      "statute": "EStG § 5a (1) with KStG § 8 (1) (Gewinn je 100 Nettotonnen und Tag: EUR 0,92 bis 1 000; 0,69 bis 10 000; 0,46 bis 25 000; 0,23 darüber)"
+    },
+    "grp": {
+      "minStakeBp": 5001,
+      "statute": "KStG § 14 (1) Nr. 1, 3 (Organschaft: majority of the voting rights from the start of the year; profit transfer agreement for five years)"
+    },
+    "reit": {
+      "minDistBp": 9000,
+      "statute": "REITG § 16 (1) (REIT-AG exempt from KSt and GewSt) and § 13 (1) (at least 90 % of the profit distributed)"
+    },
+    "rd": {
+      "creditBp": 2500,
+      "creditBaseCap": 10000000,
+      "refundable": true,
+      "tax": "Forschungszulage",
+      "statute": "FZulG § 3 (5) Nr. 3 (base at most EUR 10 million for expenses after 27 March 2024 and before 1 January 2026), § 4 (1) (25 %; SME increase of 10 points not modelled), § 10 (set off against the tax and paid out)"
+    },
+    "coop": {
+      "statute": "KStG § 22 (genossenschaftliche Rückvergütungen from business with members deducted)"
+    },
+    "don": {
+      "capProfitBp": 2000,
+      "capTurnoverBp": 40,
+      "withPayroll": true,
+      "either": true,
+      "statute": "KStG § 9 (1) Nr. 2 (donations at most 20 % of the income or 4 per mille of turnover plus wages and salaries)"
+    },
+    "y2026": {
+      "rd": {
+        "creditBp": 2500,
+        "creditBaseCap": 12000000,
+        "refundable": true,
+        "tax": "Forschungszulage",
+        "statute": "FZulG § 3 (5) Nr. 4 (base at most EUR 12 million for expenses after 31 December 2025), § 4 (1) (25 %; SME increase of 10 points not modelled), § 10 (set off against the tax and paid out)"
+      }
+    },
+    "amort": {
+      "den": 15,
+      "statute": "EStG § 7 (1) Satz 3 mit KStG § 8 (1) (Geschäfts- oder Firmenwert eines Gewerbebetriebs: betriebsgewöhnliche Nutzungsdauer 15 Jahre, lineare Absetzung)"
+    },
+    "liq": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          9500
+        ]
+      ],
+      "statute": "KStG § 8b (2) S. 3 (Satz 1 gilt entsprechend für Gewinne aus der Auflösung oder der Herabsetzung des Nennkapitals), (3) S. 1 (5 % gelten als nicht abziehbare Betriebsausgaben)"
+    }
+  },
+  "IT": {
+    "gain": {
+      "tiers": [
+        [
+          0,
+          -1,
+          365,
+          9500
+        ]
+      ],
+      "statute": "TUIR art. 87 c. 1 (plusvalenze esenti nella misura del 95 per cento: ininterrotto possesso dal primo giorno del dodicesimo mese precedente, immobilizzazioni finanziarie, lett. d) esercizio di un'impresa commerciale; il requisito non sussiste per le società il cui patrimonio è prevalentemente costituito da beni immobili diversi da quelli dell'attività)",
+      "noPropertyRich": true
+    },
+    "ton": {
+      "bands": [
+        [
+          1000,
+          90
+        ],
+        [
+          10000,
+          70
+        ],
+        [
+          25000,
+          40
+        ],
+        [
+          -1,
+          20
+        ]
+      ],
+      "statute": "TUIR art. 155-156 (reddito giornaliero per tonnellata di stazza netta: EUR 0,0090 fino a 1 000; 0,0070 fino a 10 000; 0,0040 fino a 25 000; 0,0020 oltre)"
+    },
+    "grp": {
+      "minStakeBp": 5001,
+      "statute": "TUIR art. 117 (consolidato nazionale: control of more than 50 %)"
+    },
+    "reit": {
+      "minDistBp": 7000,
+      "statute": "Legge 296/2006 art. 1 c. 119-123 (SIIQ: rental income exempt from IRES and IRAP; c. 123: at least 70 % of the rental profit distributed)"
+    },
+    "rd": {
+      "creditBp": 1000,
+      "creditCap": 5000000,
+      "refundable": false,
+      "tax": "Credito d'imposta ricerca e sviluppo",
+      "statute": "Legge 160/2019 art. 1 c. 203-bis (10 % of R&D expenditure, at most EUR 5 million), c. 204 (used only to offset taxes and contributions due, D.Lgs. 241/1997 art. 17, in three yearly instalments from the next period: not paid out; booked up to the IRES of the line)"
+    },
+    "coop": {
+      "statute": "DPR 601/1973 art. 12 (ristorni to members of cooperatives deducted)"
+    },
+    "don": {
+      "capProfitBp": 1000,
+      "statute": "D.Lgs. 117/2017 art. 83 c. 2 (donations to third-sector bodies deductible up to 10 % of the total income declared)"
+    },
+    "amort": {
+      "den": 18,
+      "statute": "TUIR art. 103 c. 3 (quote di ammortamento del valore di avviamento iscritto nell'attivo deducibili in misura non superiore a un diciottesimo)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          9500
+        ]
+      ],
+      "antiHybrid": true,
+      "statute": "TUIR art. 89 c. 2 (gli utili distribuiti non concorrono a formare il reddito per il 95 per cento del loro ammontare), c. 3 (utili di soggetti non residenti: alla condizione dell'art. 44 c. 2 lett. a), remunerazione non dedotta dal soggetto erogante)"
+    },
+    "fdiv": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          9500
+        ]
+      ],
+      "antiHybrid": true,
+      "statute": "TUIR art. 89 c. 3 (utili provenienti da soggetti di cui all'art. 73 c. 1 lett. d): 95% exempt with art. 44 c. 2 lett. a) condition; 50% if tax-haven without substance)"
+    }
+  },
+  "ES": {
+    "div": {
+      "tiers": [
+        [
+          500,
+          -1,
+          365,
+          9500
+        ]
+      ],
+      "statute": "LIS art. 21.1 (at least 5 % held at least one year); art. 21.10 (5 % of the dividend taxed as management expenses)"
+    },
+    "gain": {
+      "tiers": [
+        [
+          500,
+          -1,
+          365,
+          9500
+        ]
+      ],
+      "statute": "LIS art. 21.3 and 21.10 (gains on holdings meeting art. 21.1: 95 % exempt)"
+    },
+    "ip": {
+      "tiers": [
+        [
+          -1,
+          6000
+        ]
+      ],
+      "statute": "LIS art. 23 (income from patents and software reduced by 60 %, times the nexus ratio)"
+    },
+    "ton": {
+      "bands": [
+        [
+          1000,
+          90
+        ],
+        [
+          10000,
+          70
+        ],
+        [
+          25000,
+          40
+        ],
+        [
+          -1,
+          20
+        ]
+      ],
+      "statute": "LIS art. 114.1 (importe diario por cada 100 toneladas netas: EUR 0,90 hasta 1 000; 0,70 hasta 10 000; 0,40 hasta 25 000; 0,20 desde 25 001)"
+    },
+    "grp": {
+      "minStakeBp": 7500,
+      "statute": "LIS art. 58.2 (grupo fiscal: at least 75 % held; 70 % for listed companies)"
+    },
+    "rd": {
+      "creditBp": 2500,
+      "tax": "Deducción por I+D",
+      "statute": "LIS art. 35.1 (25 % of R&D expenses; 42 % on the excess over the two-year average not modelled); art. 39.1 (credit within the tax)"
+    },
+    "don": {
+      "deductible": false,
+      "creditBp": 4000,
+      "creditBaseCapProfitBp": 1500,
+      "tax": "Deducción por donativos",
+      "statute": "Ley 49/2002 art. 20.1 (40 % of donations; base at most 15 % of the taxable base; donations not deducted)"
+    },
+    "amort": {
+      "den": 20,
+      "statute": "LIS art. 12.2 (amortización del fondo de comercio deducible con el límite anual máximo de la veinteava parte de su importe)"
+    },
+    "liq": {
+      "tiers": [
+        [
+          500,
+          -1,
+          365,
+          9500
+        ]
+      ],
+      "statute": "LIS art. 21.3 (el mismo régimen se aplicará a la renta obtenida en los supuestos de liquidación de la entidad, separación del socio, reducción de capital) con art. 21.1 a) (al menos 5 %, un año) y art. 21.10 (5 % en concepto de gastos de gestión)"
+    },
+    "fdiv": {
+      "tiers": [
+        [
+          500,
+          -1,
+          365,
+          9500
+        ]
+      ],
+      "statute": "LIS art. 21.1 (a) (at least 5 % held at least one year), art. 21.1.b) (entity subject to comparable tax), art. 21.10 (5 % management expenses)"
+    }
+  },
+  "PT": {
+    "div": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "CIRC art. 51 (1) (dividends from a holding of at least 10 % held for one year excluded)"
+    },
+    "gain": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "CIRC art. 51-C (1) (gains on holdings meeting the art. 51 conditions not taxed)"
+    },
+    "ip": {
+      "tiers": [
+        [
+          -1,
+          8500
+        ]
+      ],
+      "statute": "CIRC art. 50-A (85 % of income from patents and other industrial property excluded, times the nexus ratio)"
+    },
+    "grp": {
+      "minStakeBp": 7500,
+      "statute": "CIRC art. 69 (regime especial de tributação dos grupos de sociedades: at least 75 % of the capital)"
+    },
+    "rd": {
+      "creditBp": 3250,
+      "tax": "SIFIDE II",
+      "statute": "Código Fiscal do Investimento art. 38 (32,5 % of R&D expenses; incremental 50 % not modelled)"
+    },
+    "don": {
+      "capTurnoverBp": 80,
+      "extraBp": 3000,
+      "statute": "EBF art. 62.º n.º 3 e 4 (donativos a IPSS, pessoas coletivas de utilidade pública com fins de solidariedade social, ONGD e outras: gastos até 8/1000 do volume de vendas ou serviços prestados, levados a gastos em 130 % do total; 140 % e 150 % for the measures of n.º 4 and 5, n.º 1-2 State donations without limit and n.º 6-8 not modelled)"
+    },
+    "y2026": {
+      "don": {
+        "capTurnoverBp": 100,
+        "extraBp": 3000,
+        "statute": "EBF art. 62.º n.º 3 e 4 as amended by Decreto-Lei n.º 167/2026 (in force 18 August 2026): limit 1 % of the volume de vendas ou serviços prestados, 130 % of the total; other cases not modelled"
+      }
+    },
+    "ton": {
+      "bands": [
+        [
+          1000,
+          75
+        ],
+        [
+          10000,
+          60
+        ],
+        [
+          25000,
+          40
+        ],
+        [
+          -1,
+          20
+        ]
+      ],
+      "statute": "Decreto-Lei n.º 92/2018, anexo art. 5.º n.º 1-2 (matéria coletável diária por cada 100 toneladas líquidas: EUR 0,75 até 1000; 0,60 entre 1001 e 10 000; 0,40 entre 10 001 e 25 000; 0,20 acima, por escalões) e art. 3.º (opção; taxa normal do IRC); the 50 %/25 % start-up reductions (n.º 4) and the Portaria n.º 72-B/2019 reductions above 50 000 t not modelled"
+    }
+  },
+  "UK": {
+    "gain": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "TCGA 1992 Sch. 7AC paras 1, 7, 8 (substantial shareholding of at least 10 % held for a continuous 12 months in the six years before the disposal)"
+    },
+    "ip": {
+      "tiers": [
+        [
+          -1,
+          6000
+        ]
+      ],
+      "statute": "CTA 2010 Part 8A s. 357A (patent box: deduction of relevant IP profits x (main rate 25 % - 10 %)/main rate; nexus fraction s. 357BLB)"
+    },
+    "ton": {
+      "bands": [
+        [
+          1000,
+          60
+        ],
+        [
+          10000,
+          45
+        ],
+        [
+          25000,
+          30
+        ],
+        [
+          -1,
+          15
+        ]
+      ],
+      "statute": "FA 2000 Sch. 22 para. 4 (Step One: daily profit per 100 net tons of an operated ship: GBP 0.60 to 1 000; 0.45 to 10 000; 0.30 to 25 000; 0.15 above)"
+    },
+    "grp": {
+      "minStakeBp": 7500,
+      "statute": "CTA 2010 ss. 99, 131, 151 (group relief between a company and its 75 % subsidiary)"
+    },
+    "reit": {
+      "minDistBp": 9000,
+      "statute": "CTA 2010 s. 534 (profits of the property rental business exempt) and s. 530 (1) (at least 90 % distributed)"
+    },
+    "rd": {
+      "extra": [
+        [
+          -1,
+          -2000
+        ]
+      ],
+      "creditBp": 2000,
+      "refundable": true,
+      "tax": "Research and development expenditure credit",
+      "statute": "CTA 2009 Part 13 Ch. 1A ss. 1042A-1042G (merged scheme: credit of 20 % of qualifying expenditure, s. 1042G (1) (b); taxable as a receipt, payable)"
+    },
+    "loan": {
+      "chargeBp": 3375,
+      "tax": "Tax on loans to participators",
+      "statute": "CTA 2010 s. 455 (2) (tax at the dividend upper rate of ITA 2007 s. 8 (2), 33.75 % for 2025-26, on a loan by a close company to a participator outstanding nine months after the year end; repaid: s. 458)"
+    },
+    "don": {
+      "capProfitBp": 10000,
+      "statute": "CTA 2010 Part 6 s. 189 (qualifying charitable donations deducted from total profits)"
+    },
+    "y2026": {
+      "loan": {
+        "chargeBp": 3575,
+        "tax": "Tax on loans to participators",
+        "statute": "CTA 2010 s. 455 (2) with ITA 2007 s. 8 (2) as amended by FA 2026 (dividend upper rate 35.75 % for 2026-27) (tax on a loan by a close company to a participator outstanding nine months after the year end; repaid: s. 458)"
+      }
+    },
+    "assoc": {
+      "bands": [
+        [
+          50000,
+          1900
+        ],
+        [
+          250000,
+          2650
+        ],
+        [
+          -1,
+          2500
+        ]
+      ],
+      "tax": "Small profits limits shared with associated companies",
+      "statute": "CTA 2010 ss. 18A-18D (small profits rate 19 % up to the lower limit, marginal relief to the upper limit, main rate 25 %: marginal rates 19 %, 26.5 %, 25 %; s. 18D: lower limit GBP 50,000 and upper limit GBP 250,000, divided by one plus the number of associated companies in the accounting period)"
+    },
+    "liq": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "TCGA 1992 s. 122 (1), (5) (b) (a capital distribution, including a distribution in the course of dissolving or winding up the company, is treated as a disposal of an interest in the shares) with Sch. 7AC paras 1, 7, 8 (not a chargeable gain where not less than 10 % was held throughout a twelve-month period beginning not more than six years before the disposal)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "CTA 2009 Part 9A s. 931D (exempt if falls into an exempt class), s. 931F (distributions in respect of non-redeemable ordinary shares are an exempt class); applies to companies that are not small"
+    }
+  },
+  "IE": {
+    "gain": {
+      "tiers": [
+        [
+          500,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "TCA 1997 s. 626B (holding of at least 5 % held for 12 months in the two years before the disposal)"
+    },
+    "ip": {
+      "tiers": [
+        [
+          -1,
+          2000
+        ]
+      ],
+      "statute": "TCA 1997 s. 769I (knowledge development box: 20 % of the qualifying profits deducted, an effective 10 %)"
+    },
+    "ton": {
+      "bands": [
+        [
+          1000,
+          100
+        ],
+        [
+          10000,
+          75
+        ],
+        [
+          25000,
+          50
+        ],
+        [
+          -1,
+          25
+        ]
+      ],
+      "statute": "TCA 1997 s. 697C (EUR 1.00 per 100 net tons a day to 1 000; 0.75 to 10 000; 0.50 to 25 000; 0.25 above)"
+    },
+    "grp": {
+      "minStakeBp": 7500,
+      "statute": "TCA 1997 ss. 411, 420A (group relief: 75 % subsidiary)"
+    },
+    "reit": {
+      "minDistBp": 8500,
+      "statute": "TCA 1997 Part 25A ss. 705A-705R (REIT: property income exempt; at least 85 % of the property income distributed)"
+    },
+    "rd": {
+      "creditBp": 3000,
+      "refundable": true,
+      "tax": "Research and development tax credit",
+      "statute": "TCA 1997 s. 766C (qualifying R&D credit 30 % for accounting periods commencing on or after 1 January 2024; payable in statutory instalments)"
+    },
+    "loan": {
+      "chargeBp": 2500,
+      "tax": "Tax on loans to participators",
+      "statute": "TCA 1997 s. 438 (loan by a close company to a participator: tax on the grossed-up amount at the standard rate 20 %, 25 % of the loan)"
+    },
+    "don": {
+      "capProfitBp": 10000,
+      "statute": "TCA 1997 s. 848A (relevant donations deducted as a trading expense)"
+    },
+    "amort": {
+      "num": 7,
+      "den": 100,
+      "capProfitBp": 8000,
+      "statute": "TCA 1997 s. 291A (4) (a) election (writing-down allowance of 7 % of the expenditure a year for 14 years and 2 % in the fifteenth) and s. 291A (6) (a) (allowances at most 80 % of the trading income of the relevant trade, expenditure from 11 October 2017; the company's income before the allowance is taken as that income)"
+    },
+    "y2026": {
+      "rd": {
+        "creditBp": 3500,
+        "refundable": true,
+        "tax": "Research and development tax credit",
+        "statute": "TCA 1997 s. 766C as amended by Finance Act 2025 (35 % for accounting periods with specified return date on or after 23 September 2027; applies to the full calendar 2026 accounting period; payable in statutory instalments)"
+      }
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "TCA 1997 s. 129 (corporation tax shall not be chargeable on dividends and other distributions of a company resident in the State; no stake or holding conditions)"
+    }
+  },
+  "NO": {
+    "gain": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "sktl. § 2-38 (1) a, (2) a (fritaksmetoden: gains on shares exempt)"
+    },
+    "grp": {
+      "minStakeBp": 9001,
+      "statute": "sktl. §§ 10-2 til 10-4 (konsernbidrag: more than 90 % of the shares and votes)"
+    },
+    "rd": {
+      "creditBp": 1900,
+      "creditBaseCap": 25000000,
+      "refundable": true,
+      "tax": "SkatteFUNN",
+      "statute": "sktl. § 16-40 (19 % of eligible costs; cost base at most NOK 25 million; paid out above the tax)"
+    },
+    "coop": {
+      "statute": "sktl. § 10-50 (1) (samvirkeforetak: etterbetaling to members deducted)"
+    },
+    "don": {
+      "capAbs": 25000,
+      "statute": "sktl. § 6-50 (gifts to voluntary organisations: at most NOK 25 000)"
+    }
+  },
+  "SE": {
+    "gain": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "IL 25 a kap. 5-6 §§ with 24 kap. 32-33 §§ (näringsbetingade andelar held as capital assets: an unlisted share at any stake, a listed share with at least 10 % of the votes; the gain on a listed share is exempt only if it was näringsbetingad for one year before the sale; gains exempt; the business-related holding of 33 § 3 not modelled)",
+      "listedTiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "unlistedTiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ]
+    },
+    "grp": {
+      "minStakeBp": 9001,
+      "statute": "IL 35 kap. 2-3 §§ (koncernbidrag: subsidiary owned more than 90 %)"
+    },
+    "coop": {
+      "statute": "IL 39 kap. 22 § (ekonomisk förening: utdelning i förhållande till varuköp deducted)"
+    },
+    "don": {
+      "capAbs": 0,
+      "statute": "IL 9 kap. 2 § (gifts not deductible)"
+    },
+    "ton": {
+      "bands": [
+        [
+          1000,
+          12583
+        ],
+        [
+          10000,
+          9349
+        ],
+        [
+          25000,
+          6056
+        ],
+        [
+          -1,
+          3234
+        ]
+      ],
+      "perTons": 1000,
+      "statute": "Inkomstskattelagen 39 b kap. 8-10 §§ (tonnageinkomst per påbörjat dygn: nettodräktigheten x 0,000214 procent av prisbasbeloppet upp till 1 000; 0,000159 procent till 10 000; 0,000103 procent till 25 000; 0,000055 procent därutöver; prisbasbelopp 58 800 kr för 2025, rates per 1 000 nettoton in öre); företag godkända enligt 13 a kap. skatteförfarandelagen"
+    },
+    "y2026": {
+      "ton": {
+        "bands": [
+          [
+            1000,
+            12669
+          ],
+          [
+            10000,
+            9413
+          ],
+          [
+            25000,
+            6098
+          ],
+          [
+            -1,
+            3256
+          ]
+        ],
+        "perTons": 1000,
+        "statute": "Inkomstskattelagen 39 b kap. 8-10 §§ (as for 2025 with prisbasbelopp 59 200 kr for 2026, as the SE model's 2026 key)"
+      }
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "listedTiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "unlistedTiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "IL 24 kap. 32-33 §§ and 35 § (dividends on näringsbetingade andelar not taxed: an unlisted share held as a capital asset at any stake, a listed share with at least 10 % of the votes), 40 § (dividend on a listed share taxed if the share is disposed of within one year: held one year taken as the condition); the business-related holding of 33 § 3 not modelled"
+    }
+  },
+  "DK": {
+    "gain": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "ABL § 8 (1) with § 4 A (datterselskabsaktier: at least 10 %) and § 4 C (skattefri porteføljeaktier: shares not admitted to trading on a regulated market or a multilateral trading facility, held below 10 %); gains exempt (the 85 % listed-holdings test of § 4 C (4) not modelled)",
+      "listedTiers": [
+        [
+          1000,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "unlistedTiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ]
+    },
+    "grp": {
+      "minStakeBp": 5001,
+      "statute": "SEL § 31 (sambeskatning: control, more than 50 % of the votes)"
+    },
+    "div": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "listedTiers": [
+        [
+          1000,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "unlistedTiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "SEL § 13 stk. 1 nr. 2 (dividends on datterselskabsaktier and koncernselskabsaktier, ABL §§ 4 A-4 B: at least 10 %) and nr. 3 (dividends on skattefri porteføljeaktier, ABL § 4 C: not admitted to trading, below 10 %) not included"
+    },
+    "don": {
+      "capAbs": 19000,
+      "statute": "Ligningsloven § 8 A, stk. 1-2 (gaver til godkendte almenvelgørende eller almennyttige foreninger m.v. fradrages, højst grundbeløbet 14.500 kr. (2010-niveau) reguleret efter personskattelovens § 20: 19.000 kr. for 2025 (Den juridiske vejledning C.A.4.3.5.8)); companies through selskabsskatteloven § 8, stk. 1"
+    },
+    "rd": {
+      "extra": [
+        [
+          -1,
+          800
+        ]
+      ],
+      "statute": "Ligningsloven § 8 B, stk. 1 og 4 (udgifter til forsøgs- og forskningsvirksomhed fradrages for indkomstårene 2023-2025 med 108 pct.)"
+    },
+    "y2026": {
+      "don": {
+        "capAbs": 20000,
+        "statute": "Ligningsloven § 8 A, stk. 1-2 (grundbeløbet reguleret: 20.000 kr. for 2026, Den juridiske vejledning C.A.4.3.5.8); companies through selskabsskatteloven § 8, stk. 1"
+      },
+      "rd": {
+        "extra": [
+          [
+            -1,
+            1400
+          ]
+        ],
+        "statute": "Ligningsloven § 8 B, stk. 4, 3. pkt. (114 pct. for indkomståret 2026; the ceiling of 793 mio. kr. (2010-niveau) for the whole joint-taxed group, above which 110 pct., not modelled)"
+      },
+      "ton": {
+        "bands": [
+          [
+            1000,
+            1232
+          ],
+          [
+            10000,
+            885
+          ],
+          [
+            25000,
+            529
+          ],
+          [
+            -1,
+            348
+          ]
+        ],
+        "statute": "Tonnageskatteloven § 15, stk. 1 og 4 (2026: 12,32 / 8,85 / 5,29 / 3,48 kr. pr. 100 NT pr. påbegyndt døgn, Skatte- og Vækstministeriet, satser og beløbsgrænser)"
+      }
+    },
+    "ton": {
+      "bands": [
+        [
+          1000,
+          1176
+        ],
+        [
+          10000,
+          844
+        ],
+        [
+          25000,
+          505
+        ],
+        [
+          -1,
+          332
+        ]
+      ],
+      "statute": "Tonnageskatteloven (LBK nr 945 af 06/08/2015) § 15, stk. 1 og 4 (skattepligtig indkomst pr. skib pr. påbegyndt døgn pr. 100 NT: grundbeløb 8,97 / 6,44 / 3,85 / 2,53 kr. (2010-niveau) reguleret efter PSL § 20: 11,76 kr. til og med 1.000 NT, 8,44 kr. til 10.000, 5,05 kr. til 25.000, 3,32 kr. derover for 2025 (Skatteministeriet, satser og beløbsgrænser))"
+    }
+  },
+  "FI": {
+    "gain": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "EVL 6 b § (at least 10 % of the capital held at least one year as fixed assets; not shares in a real estate company)"
+    },
+    "grp": {
+      "minStakeBp": 9000,
+      "statute": "Konserniavustuslaki 825/1986 3 § (at least 90 % owned)"
+    },
+    "don": {
+      "capAbs": 250000,
+      "statute": "Tuloverolaki 57 § 1 mom. 1 kohta (yhteisön rahalahjoitus tieteen, taiteen tai kulttuuriperinteen edistämiseen ETA-valtiolle tai julkista rahoitusta saavalle yliopistolle tai korkeakoululle vähennetään, vähintään 850 ja enintään 250 000 euroa; the 850 euro minimum and the 50 000 euro limit of 2 kohta not modelled)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "EVL 6 a § (yhteisön toiselta osakeyhtiöltä saama osinko on verovapaata tuloa; pörssiyhtiöille erityissäännöt eivät mallinnettuja)"
+    },
+    "fdiv": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "EVL 6 a § 1 mom. 2-3 kohdat (osingot EU/ETA-valtioon tai verosopimusvaltioon sijoittautuneilta yhtiöiltä, jos vähintään 10 % omistus; ei-EU/ETA-valtioissa täysin veronalaisia ilman verosopimusta)"
+    }
+  },
+  "CH": {
+    "byProfit": true,
+    "div": {
+      "tiers": [
+        [
+          1000,
+          1000000,
+          0,
+          9500
+        ]
+      ],
+      "statute": "DBG art. 69-70 (Beteiligungsabzug: at least 10 % or a value of at least CHF 1 million; tax reduced in proportion to the net participation income, i.e. the dividends less 5 % administration costs, art. 70 (1)); art. 70 (2) (b) (no participation income where the payment is business expense of the paying company)",
+      "antiHybrid": true
+    },
+    "gain": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "DBG art. 70 (4) b (gains on at least 10 % held at least one year)"
+    },
+    "don": {
+      "capProfitBp": 2000,
+      "statute": "DBG art. 59 (1) c (donations at most 20 % of the net profit)"
+    }
+  },
+  "AT": {
+    "grp": {
+      "minStakeBp": 5001,
+      "foreignCapProfitBp": 7500,
+      "statute": "KStG § 9 (4), (6) Z 6, https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004569 (more than 50 % capital and votes; qualifying foreign member loss attributed up to 75 % of domestic group income)"
+    },
+    "rd": {
+      "creditBp": 1400,
+      "refundable": true,
+      "tax": "Forschungsprämie",
+      "statute": "EStG § 108c (1)-(2) (14 % of research expenses, paid out)"
+    },
+    "don": {
+      "capProfitBp": 1000,
+      "statute": "EStG § 4a (1) with KStG § 8 (1) (donations at most 10 % of the profit before the deduction)"
+    },
+    "amort": {
+      "den": 15,
+      "statute": "EStG § 8 (3) mit KStG § 7 (2) (Anschaffungskosten eines Firmenwertes bei Gewerbebetrieben gleichmäßig verteilt auf fünfzehn Jahre)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "KStG 1988 § 10 (1) Z 1-4 (Beteiligungserträge aus inländischen Kapitalgesellschaften und Genossenschaften sind von der Körperschaftsteuer befreit)"
+    },
+    "fdiv": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "KStG 1988 § 10 (1) Z 7 with (2) (internationale Schachtelbeteiligung: mindestens ein Zehntel während eines ununterbrochenen Zeitraumes von mindestens einem Jahr)"
+    },
+    "gain": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "KStG 1988 § 10 Abs. 2-3 (internationale Schachtelbeteiligung: mindestens zu einem Zehntel, während eines ununterbrochenen Zeitraumes von mindestens einem Jahr; Veräußerungsgewinne, Veräußerungsverluste und sonstige Wertänderungen außer Ansatz)"
+    }
+  },
+  "PL": {
+    "div": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          730,
+          10000
+        ]
+      ],
+      "statute": "ustawa o CIT art. 22 ust. 4 (dividends from a company in which the recipient holds at least 10 % for two years exempt)"
+    },
+    "ip": {
+      "tiers": [
+        [
+          -1,
+          7368
+        ]
+      ],
+      "statute": "ustawa o CIT art. 24d (IP box: 5 % instead of 19 % on qualified IP income, times the nexus ratio)"
+    },
+    "grp": {
+      "minStakeBp": 7500,
+      "statute": "ustawa o CIT art. 1a (podatkowa grupa kapitałowa: at least 75 %)"
+    },
+    "rd": {
+      "extra": [
+        [
+          -1,
+          10000
+        ]
+      ],
+      "statute": "ustawa o CIT art. 18d (ulga badawczo-rozwojowa: eligible costs deducted a second time, 100 %)"
+    },
+    "don": {
+      "capProfitBp": 1000,
+      "statute": "ustawa o CIT art. 18 ust. 1 pkt 1 (donations at most 10 % of income)"
+    },
+    "nid": {
+      "rateBp": 675,
+      "capAbs": 250000,
+      "statute": "ustawa o CIT art. 15cb (koszt uzyskania przychodów: stopa referencyjna NBP z ostatniego dnia roboczego roku poprzedzającego, powiększona o 1 punkt procentowy, od dopłat i zysku przekazanego na kapitał rezerwowy lub zapasowy, w roku wniesienia i w dwóch kolejnych latach; nie więcej niż 250 000 zł; 2025: 5,75 % + 1 = 6,75 %)"
+    },
+    "y2026": {
+      "nid": {
+        "rateBp": 500,
+        "capAbs": 250000,
+        "statute": "ustawa o CIT art. 15cb (as for 2025; stopa referencyjna NBP 4,00 % from 4 December 2025, uchwała RPP nr 12/2025 z 3 grudnia 2025: 4,00 % + 1 = 5,00 %; nie więcej niż 250 000 zł)"
+      }
+    },
+    "amort": {
+      "den": 5,
+      "statute": "ustawa o CIT art. 16b ust. 2 pkt 2 i art. 16m ust. 1 pkt 4 (wartość firmy powstała w wyniku nabycia przedsiębiorstwa: okres odpisów nie krótszy niż 60 miesięcy)"
+    },
+    "gain": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          730,
+          10000
+        ]
+      ],
+      "statute": "ustawa o CIT art. 24o ust. 1 z art. 24m (spółka holdingowa: gains from sale of subsidiary shares exempt if 10% held for 2 years; additional conditions: sale to unrelated party, 5-day advance notice, real economic activity, no >50% Polish real estate in subsidiary assets)"
+    }
+  },
+  "CZ": {
+    "div": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "ZDP § 19 (1) (ze), (3) (mateřská společnost: at least 10 % for at least 12 months)"
+    },
+    "gain": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "ZDP § 19 (1) (zi) (gains on a holding meeting the § 19 (3) conditions: at least 10 % for 12 months)"
+    },
+    "rd": {
+      "extra": [
+        [
+          -1,
+          10000
+        ]
+      ],
+      "statute": "ZDP § 34 (4), §§ 34a-34e (odpočet na podporu výzkumu a vývoje: 100 % of the expenses; 110 % on the increase not modelled)"
+    },
+    "don": {
+      "capProfitBp": 1000,
+      "statute": "ZDP § 20 (8) (gifts at most 10 % of the reduced base)"
+    },
+    "amort": {
+      "den": 15,
+      "statute": "ZDP § 23 odst. 15 (kladný oceňovací rozdíl při koupi obchodního závodu se zahrnuje do výdajů rovnoměrně během 180 měsíců)"
+    }
+  },
+  "SK": {
+    "gain": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          730,
+          10000
+        ]
+      ],
+      "statute": "ZDP § 13c (gains on shares of at least 10 % held at least 24 months exempt)"
+    },
+    "ip": {
+      "tiers": [
+        [
+          -1,
+          5000
+        ]
+      ],
+      "nexus": false,
+      "statute": "ZDP § 13a (50 % of income from patents, utility models and software exempt)"
+    },
+    "rd": {
+      "extra": [
+        [
+          -1,
+          10000
+        ]
+      ],
+      "statute": "ZDP § 30c ods. 1 (100 % of the R&D costs of a research and development project deducted from the tax base; the further 100 % of the rise over the previous periods, ods. 2, not modelled)"
+    },
+    "amort": {
+      "den": 7,
+      "statute": "zákon č. 595/2003 Z. z. § 17a ods. 5 (goodwill pri kúpe podniku ocenenom reálnou hodnotou: najdlhšie počas siedmich zdaňovacích období, najmenej jedna sedmina ročne; the minimum yearly part is taken)"
+    }
+  },
+  "RO": {
+    "grp": {
+      "minStakeBp": 7500,
+      "statute": "Codul fiscal art. 42^1 (grup fiscal: at least 75 % held for one year)"
+    },
+    "rd": {
+      "extra": [
+        [
+          -1,
+          5000
+        ]
+      ],
+      "statute": "Codul fiscal art. 20 (1) a (additional 50 % deduction of eligible R&D expenses)"
+    },
+    "don": {
+      "deductible": false,
+      "creditBp": 10000,
+      "creditCapTurnoverBp": 75,
+      "creditCapTaxBp": 2000,
+      "creditEither": false,
+      "tax": "Credit pentru sponsorizare",
+      "statute": "Codul fiscal art. 25 (4) i (sponsorship deducted from the profit tax up to the lower of 0,75 % of turnover and 20 % of the profit tax)"
+    },
+    "alias": [
+      [
+        "turnoverRegime",
+        "microEnterprise"
+      ]
+    ],
+    "gain": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "Codul fiscal art. 23 lit. i) (veniturile din vânzarea/cesionarea titlurilor de participare deținute la o persoană juridică română sau dintr-un stat cu convenție de evitare a dublei impuneri sunt neimpozabile dacă la data vânzării contribuabilul deține pe o perioadă neîntreruptă de un an minimum 10 % din capitalul social)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Codul fiscal art. 23 lit. a) (dividendele primite de la o persoană juridică română sunt neimpozabile)"
+    },
+    "fdiv": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "Codul fiscal art. 23 lit. a^1) (dividendele de la o persoană juridică dintr-un stat membru UE sau alt stat cu DEVI, minimum 10% deținut o perioadă neîntreruptă de cel puțin un an)"
+    },
+    "divAlways": true
+  },
+  "GR": {
+    "div": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          730,
+          10000
+        ]
+      ],
+      "statute": "ν. 4172/2013 art. 48 (1) (dividends from at least 10 % held at least 24 months exempt)"
+    },
+    "gain": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          730,
+          10000
+        ]
+      ],
+      "statute": "ν. 4172/2013 art. 48A (gains on at least 10 % held at least 24 months exempt)"
+    }
+  },
+  "LT": {
+    "div": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "Pelno mokesčio įstatymas 33 str. 2 d. (dividends from a holding of at least 10 % held at least 12 months not taxed)"
+    },
+    "rd": {
+      "extra": [
+        [
+          -1,
+          20000
+        ]
+      ],
+      "statute": "PMĮ 17¹ str. 1 d. (R&D costs other than depreciation and amortisation deducted three times in the period they are incurred)"
+    },
+    "don": {
+      "capProfitBp": 4000,
+      "extraBp": 10000,
+      "statute": "PMĮ 28 str. 2 d. (support given under the Law on Charity and Support deducted twice, the payments at most 40 % of the income after non-taxable income and allowable deductions, before support and losses carried forward; cash above 250 MGL per beneficiary not deductible, not modelled)"
+    },
+    "gain": {
+      "tiers": [
+        [
+          1001,
+          -1,
+          730,
+          10000
+        ]
+      ],
+      "statute": "PMĮ 12 str. 15 p. (capital gains on shares of an EEA or treaty-country entity paying profit tax are not taxed if the seller held more than 10 % of the voting shares without interruption for at least 2 years; 3 years after a reorganisation under art. 41 (2), not modelled)"
+    }
+  },
+  "CY": {
+    "gain": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Income Tax Law 2002 art. 8 (22) (gains on titles exempt)"
+    },
+    "ip": {
+      "tiers": [
+        [
+          -1,
+          8000
+        ]
+      ],
+      "statute": "Income Tax Law 2002 art. 9 (1) (l) (80 % of the qualifying profit times the nexus fraction deducted)"
+    },
+    "grp": {
+      "minStakeBp": 7500,
+      "statute": "Income Tax Law 2002 art. 13 (8)-(9) (group relief: 75 %)"
+    },
+    "don": {
+      "statute": "Ο περί Φορολογίας του Εισοδήματος Νόμος 118(I)/2002 άρθρο 9(1)(στ) (δωρεές ή συνεισφορές για εκπαιδευτικούς, μορφωτικούς ή φιλανθρωπικούς σκοπούς προς τη Δημοκρατία, Αρχή Τοπικής Διοίκησης ή εγκεκριμένο φιλανθρωπικό ίδρυμα εκπίπτουν χωρίς όριο; the proviso that a loss of the year up to the donation is not carried forward is not modelled)"
+    }
+  },
+  "MT": {
+    "gain": {
+      "tiers": [
+        [
+          500,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Income Tax Act art. 12 (1) (u) and art. 2 (participating holding of at least 5 %: gains exempt)"
+    },
+    "ip": {
+      "tiers": [
+        [
+          -1,
+          9500
+        ]
+      ],
+      "statute": "Patent Box Regime (Deduction) Rules 2019 (L.N. 208 of 2019) (95 % of the qualifying IP income times the nexus fraction deducted)"
+    },
+    "grp": {
+      "minStakeBp": 5001,
+      "statute": "Group Relief Rules made under the Income Tax Act (group companies: more than 50 % owned)"
+    },
+    "div": {
+      "tiers": [
+        [
+          500,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Income Tax Act (Cap. 123) art. 12 (1) (u) (1) (income derived by a company registered in Malta from a participating holding is exempt; for a dividend the body of persons must be resident in the European Union, or subject to foreign tax of at least 15 %, or have at most 50 % of its income from passive interest or royalties)"
+    },
+    "fdiv": {
+      "tiers": [
+        [
+          500,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "minSourceRateBp": 1500,
+      "statute": "Income Tax Act (Cap. 123) art. 12 (1) (u) (1) proviso (i) (2) (the body of persons is subject to foreign tax of at least 15 %)"
+    },
+    "divAlways": true
+  },
+  "SI": {
+    "gain": {
+      "tiers": [
+        [
+          800,
+          -1,
+          183,
+          5000
+        ]
+      ],
+      "statute": "ZDDPO-2 art. 25 (50 % of gains on holdings of at least 8 % held at least six months)"
+    },
+    "don": {
+      "capTurnoverBp": 100,
+      "statute": "ZDDPO-2 art. 59 (1), as amended by ZDDPO-2S from 2022 (ordinary qualifying donations up to 1 % of taxable revenue; category-specific increments and the combined relief ceiling are not represented)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          9500
+        ]
+      ],
+      "statute": "ZDDPO-2 art. 24 (dividende in drugi deleži iz dobička so 95 % izvzeti iz davčne osnove, če je izplačevalec rezident Slovenije ali primerljivega davka)"
+    }
+  },
+  "TR": {
+    "gain": {
+      "tiers": [
+        [
+          0,
+          -1,
+          730,
+          5000
+        ]
+      ],
+      "statute": "KVK art. 5 (1) (e); Presidential Decision 9160 arts. 1-2, Official Gazette 27 November 2024 (50 % of gains on qualifying participation shares held at least two years exempt)"
+    },
+    "ip": {
+      "tiers": [
+        [
+          -1,
+          5000
+        ]
+      ],
+      "statute": "KVK art. 5/B (50 % of income from qualifying inventions exempt)"
+    },
+    "rd": {
+      "extra": [
+        [
+          -1,
+          10000
+        ]
+      ],
+      "statute": "Law 5746 art. 3 (1) (R&D expenses deducted an additional 100 %)"
+    },
+    "don": {
+      "capProfitBp": 500,
+      "statute": "KVK art. 10 (1) (c) (donations at most 5 % of the income)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "5520 sayılı Kurumlar Vergisi Kanunu md. 5 (1) (a) 1) (kurumların tam mükellefiyete tabi başka bir kurumun sermayesine katılımlarından elde ettikleri kazançlar kurumlar vergisinden müstesnadır)"
+    },
+    "fdiv": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "minSourceRateBp": 1500,
+      "statute": "5520 sayılı Kurumlar Vergisi Kanunu md. 5 (1) (b) (yurt dışı iştirak kazançları: ödenmiş sermayenin en az % 10'u, kesintisiz en az bir yıl, en az % 15 oranında gelir ve kurumlar vergisi benzeri toplam vergi yükü, beyanname verme tarihine kadar Türkiye'ye transfer)"
+    },
+    "divAlways": true
+  },
+  "IL": {
+    "ip": {
+      "tiers": [
+        [
+          -1,
+          4782
+        ]
+      ],
+      "statute": "Law for the Encouragement of Capital Investments 1959 s. 51 (preferred technology income taxed at 12 % instead of 23 %)"
+    },
+    "don": {
+      "deductible": false,
+      "creditBp": 2300,
+      "creditBaseCapProfitBp": 3000,
+      "tax": "Credit for donations",
+      "statute": "Income Tax Ordinance s. 46 (a) (companies: credit at the s. 126 (a) rate, 23 %, on donations above NIS 207; base at most the lower of 30 % of taxable income and NIS 10,354,816 for 2024-2027, so the credit is at most NIS 2,381,607)",
+      "creditCapAbs": 2381607
+    },
+    "reit": {
+      "minDistBp": 9000,
+      "exempt": false,
+      "statute": "פקודת מס הכנסה סעיף 64א4(א) (ההכנסה החייבת של קרן להשקעות במקרקעין שהועברה לבעלי המניות תיחשב כהכנסתם החייבת) וסעיף 64א9(א)(1) (90% לפחות מההכנסה החייבת עד 30 באפריל בשנה שלאחר מכן); the 64א3 conditions and the 70% rate on exceptional income not modelled"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "פקודת מס הכנסה סעיף 126(ב) (בחישוב ההכנסה החייבת לא תיכלל הכנסה מחלוקת רווחים או מדיבידנד שמקורם בהכנסות שהופקו או שנצמחו בישראל שנתקבלו מחבר בני־אדם אחר החייב במס חברות); סעיף 126(ג) (דיבידנד שמקורו מחוץ לישראל נכלל)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "פקודת מס הכנסה סעיף 126(ב) (בחישוב ההכנסה החייבת לא תיכלל הכנסה מחלוקת רווחים או מדיבידנד שמקורם בהכנסות שהופקו או שנצמחו בישראל שנתקבלו מחבר בני־אדם אחר החייב במס חברות); סעיף 126(ג) (דיבידנד שמקורו מחוץ לישראל נכלל) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
+    }
+  },
+  "JP": {
+    "alias": [
+      [
+        "ipRegimeIncome",
+        "qualifyingIpIncome"
+      ],
+      [
+        "ipNexusBp",
+        "nexusBp"
+      ]
+    ],
+    "div": {
+      "tiers": [
+        [
+          10000,
+          -1,
+          365,
+          10000
+        ],
+        [
+          3334,
+          -1,
+          183,
+          10000
+        ],
+        [
+          501,
+          -1,
+          0,
+          5000
+        ],
+        [
+          0,
+          -1,
+          0,
+          2000
+        ]
+      ],
+      "statute": "法人税法23条 (1), (4)-(7) (完全子法人株式等 100 % all year: 100 %; 関連法人株式等 over one third held six months: 100 %; その他 50 %; 非支配目的株式等 at most 5 %: 20 %)"
+    },
+    "grp": {
+      "minStakeBp": 10000,
+      "statute": "法人税法64条の5 (グループ通算制度: 100 % group)"
+    },
+    "reit": {
+      "minDistBp": 9001,
+      "exempt": false,
+      "statute": "租税特別措置法67条の15 (投資法人: dividends deducted when more than 90 % of the distributable profit is paid)"
+    },
+    "coop": {
+      "statute": "法人税法60条の2 (協同組合等の事業分量配当 deducted)"
+    },
+    "don": {
+      "capProfitBp": 62,
+      "statute": "法人税法37条 (1), 法人税法施行令73条 (一般寄附金: (capital x 2.5/1000 + income x 2.5/100) x 1/4; the capital part not given)"
+    }
+  },
+  "KR": {
+    "div": {
+      "tiers": [
+        [
+          5000,
+          -1,
+          90,
+          10000
+        ],
+        [
+          2000,
+          -1,
+          90,
+          8000
+        ],
+        [
+          0,
+          -1,
+          90,
+          3000
+        ]
+      ],
+      "statute": "법인세법 18조의2 (1) (수입배당금 익금불산입: 50 % 이상 100 %, 20 % 이상 80 %, 미만 30 %), (2) (shares acquired within three months before the record date excluded)"
+    },
+    "ton": {
+      "bands": [
+        [
+          1000,
+          140000
+        ],
+        [
+          10000,
+          110000
+        ],
+        [
+          25000,
+          70000
+        ],
+        [
+          -1,
+          40000
+        ]
+      ],
+      "statute": "조세특례제한법 104조의10 (해운소득 과세표준: 톤당 운항일 1일당 1 000톤 이하 14원, 10 000톤 이하 11원, 25 000톤 이하 7원, 초과 4원)"
+    },
+    "grp": {
+      "minStakeBp": 9000,
+      "statute": "법인세법 2조 10호의2 (연결지배: 다른 내국법인의 발행주식총수 또는 출자총액의 100분의 90 이상 보유), 76조의8 (연결납세방식)"
+    },
+    "reit": {
+      "minDistBp": 9000,
+      "exempt": false,
+      "statute": "법인세법 51조의2 (1) (REIT: dividends of at least 90 % of the distributable income deducted)"
+    },
+    "loan": {
+      "deemedRateBp": 460,
+      "statute": "법인세법 52조, 시행령 89조 (3) (가지급금 인정이자 at the 당좌대출이자율 4.6 %)"
+    },
+    "don": {
+      "capProfitBp": 1000,
+      "statute": "법인세법 24조 (3) (일반기부금: 10 % of income)"
+    },
+    "fdiv": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          0,
+          9500
+        ]
+      ],
+      "statute": "법인세법 (CITL) 2022년 개정 - 외국자회사 수입배당금 익금불산입: 내국법인이 외국법인 의결권 10% 이상 보유 시 배당금의 95% 익금불산입 (effective 1 January 2023)"
+    }
+  },
+  "CN": {
+    "ip": {
+      "tiers": [
+        [
+          5000000,
+          10000
+        ],
+        [
+          -1,
+          5000
+        ]
+      ],
+      "nexus": false,
+      "statute": "企业所得税法 27条 (4), 实施条例 90条 (technology transfer income: first CNY 5 million exempt, the excess halved)"
+    },
+    "hol": {
+      "sched": [
+        [
+          1,
+          3,
+          10000
+        ],
+        [
+          4,
+          6,
+          5000
+        ]
+      ],
+      "statute": "企业所得税法 27条 (2), 实施条例 87条 (public infrastructure projects: three years exempt, three years halved, from the first year with operating income)"
+    },
+    "rd": {
+      "extra": [
+        [
+          -1,
+          10000
+        ]
+      ],
+      "statute": "企业所得税法 30条 (1), 实施条例 95条; 财政部 税务总局公告2023年第7号 (100 % additional deduction of R&D expenses)"
+    },
+    "don": {
+      "capProfitBp": 1200,
+      "statute": "企业所得税法 9条 (donations up to 12 % of the annual accounting profit)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "listedTiers": [
+        [
+          0,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "unlistedTiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "企业所得税法 第二十六条 (二) with 实施条例 第八十三条 (居民企业直接投资于其他居民企业取得的股息、红利等权益性投资收益为免税收入; 不包括连续持有居民企业公开发行并上市流通的股票不足12个月取得的投资收益)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "企业所得税法 第二十六条 (二) (the exemption covers dividends between resident enterprises; dividends from enterprises resident elsewhere stay in income, with the credit of 第二十三条 and 第二十四条)"
+    }
+  },
+  "CN-HK": {
+    "rd": {
+      "extra": [
+        [
+          2000000,
+          20000
+        ],
+        [
+          -1,
+          10000
+        ]
+      ],
+      "statute": "IRO s. 16B (enhanced deduction for domestic R&D, type B expenditure: 300 % of the first HKD 2 million and 200 % of the remainder)"
+    },
+    "don": {
+      "capProfitBp": 3500,
+      "statute": "IRO s. 16D (approved charitable donations up to 35 % of assessable profits)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Inland Revenue Ordinance (Cap. 112) s. 26 (a) (a dividend from a corporation chargeable to profits tax is not included in the profits of any other person)"
+    },
+    "fdiv": {
+      "tiers": [
+        [
+          500,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "minSourceRateBp": 1500,
+      "onlyFlag": "mneEntity",
+      "statute": "Inland Revenue Ordinance (Cap. 112) s. 15I (1), (3) (specified foreign-sourced income received in Hong Kong by an MNE entity is regarded as arising in Hong Kong), s. 15M (1)-(2) (not for a dividend where at least 5 % of the equity interests were held continuously for 12 months), s. 15N (2), (6) (b), (7) (only if the income or the underlying profits bore a similar tax at an applicable rate of at least 15 %)"
+    }
+  },
+  "SG": {
+    "gain": {
+      "tiers": [
+        [
+          2000,
+          -1,
+          730,
+          10000
+        ]
+      ],
+      "statute": "ITA 1947 s. 13W (gains on ordinary shares of at least 20 % held for at least 24 months not taxable)"
+    },
+    "ton": {
+      "bands": [],
+      "exemptBp": 10000,
+      "statute": "ITA 1947 s. 13A (income from the operation of Singapore-registered ships exempt)"
+    },
+    "grp": {
+      "minStakeBp": 7500,
+      "statute": "ITA 1947 s. 37C (group relief: 75 %)"
+    },
+    "don": {
+      "extraBp": 15000,
+      "statute": "ITA 1947 s. 37 (3) (b) (250 % deduction for donations to institutions of a public character)"
+    },
+    "terr": {
+      "statute": "Income Tax Act 1947 s. 10 (1) (tax is payable upon income accruing in or derived from Singapore or received in Singapore from outside Singapore: profit from a source outside Singapore and not received there is not charged)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Income Tax Act 1947 s. 13 (1) (za) (any dividends paid on or after 1 January 2008 by any company resident in Singapore are exempt)"
+    },
+    "fdiv": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "minSourceRateBp": 1500,
+      "statute": "Income Tax Act 1947 s. 13 (8)-(9) (dividends received in Singapore from outside: exempt where the income is subject to tax in the territory it is received from and the highest rate of tax on a company's trade profits there is not less than 15 % when received)"
+    }
+  },
+  "MY": {
+    "ton": {
+      "bands": [],
+      "exemptBp": 7000,
+      "statute": "Income Tax Act 1967 s. 54A(1) (70% of statutory income from transporting passengers or cargo by sea on a Malaysian ship, or letting out a Malaysian ship owned by the resident on a voyage or time charter, is exempt)"
+    },
+    "grp": {
+      "minStakeBp": 7000,
+      "lossShareBp": 7000,
+      "statute": "ITA 1967 s. 44A (group relief: at least 70 % of the paid-up capital; up to 70 % of the adjusted loss surrendered)"
+    },
+    "hol": {
+      "sched": [
+        [
+          1,
+          5,
+          7000
+        ]
+      ],
+      "statute": "Promotion of Investments Act 1986 s. 7 (pioneer status: 70 % of the statutory income exempt for five years)"
+    },
+    "reit": {
+      "minDistBp": 9000,
+      "statute": "ITA 1967 s. 61A (1) (REIT exempt when at least 90 % of the total income is distributed)"
+    },
+    "don": {
+      "capProfitBp": 1000,
+      "statute": "Income Tax Act 1967 s. 44 (6) (money gifts to approved institutions, organisations or funds: at most 10 % of aggregate income; other donation categories and shared limits not independently represented)"
+    },
+    "terr": {
+      "statute": "Income Tax Act 1967 s. 3 (tax is charged upon income accruing in or derived from Malaysia or received in Malaysia from outside Malaysia: profit from a source outside Malaysia and not received there is not charged)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Income Tax Act 1967 Schedule 6 para. 12B (any dividend paid, credited or distributed to any person where the company paying such dividend is not entitled to deduct tax under this Act is exempt)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "Income Tax Act 1967 Schedule 6 para. 12B (any dividend paid, credited or distributed to any person where the company paying such dividend is not entitled to deduct tax under this Act is exempt) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
+    }
+  },
+  "TH": {
+    "div": {
+      "tiers": [
+        [
+          2500,
+          -1,
+          183,
+          10000
+        ],
+        [
+          0,
+          -1,
+          183,
+          5000
+        ]
+      ],
+      "statute": "Revenue Code s. 65 bis (10) (dividends from Thai companies: all exempt with at least 25 % held, half otherwise; shares held three months before and three months after)"
+    },
+    "hol": {
+      "sched": [
+        [
+          1,
+          8,
+          10000
+        ]
+      ],
+      "statute": "Investment Promotion Act B.E. 2520 s. 31 (corporate income tax exemption on net profit for up to eight years by category)"
+    },
+    "don": {
+      "capProfitBp": 200,
+      "statute": "Revenue Code s. 65 ter (3) (donations to public charities up to 2 % of net profit)"
+    }
+  },
+  "ID": {
+    "turn": {
+      "maxTurnover": 4800000000,
+      "bands": [
+        [
+          -1,
+          50
+        ]
+      ],
+      "tax": "PPh final UMKM",
+      "statute": "PP 55/2022 art. 56-60 (0,5 % final tax on gross turnover up to IDR 4,8 billion; companies for three tax years)"
+    },
+    "don": {
+      "capProfitBp": 500,
+      "statute": "PP 93/2010 art. 3 (donations up to 5 % of the prior year's net income)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "UU 7/2021 tentang Harmonisasi Peraturan Perpajakan Pasal 4 ayat (1) huruf f angka 1 huruf b (dividen yang berasal dari dalam negeri yang diterima atau diperoleh Wajib Pajak badan dalam negeri dikecualikan dari objek pajak)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "UU 7/2021 Pasal 4 ayat (1) huruf f angka 2-6 (dividen dari luar negeri exempt if invested in Indonesia within certain timeframe; complex reinvestment condition not modeled)"
+    },
+    "divAlways": true
+  },
+  "PH": {
+    "reit": {
+      "minDistBp": 9000,
+      "exempt": false,
+      "statute": "RA 9856 (REIT Act of 2009) s. 10 (dividends deducted when at least 90 % of the distributable income is distributed)"
+    },
+    "don": {
+      "capProfitBp": 500,
+      "statute": "NIRC s. 34 (H) (1) (corporations: donations up to 5 % of taxable income before the deduction)"
+    },
+    "hol": {
+      "sched": [
+        [
+          1,
+          7,
+          10000
+        ]
+      ],
+      "statute": "NIRC s. 294 (A) and s. 296 (A)-(B) as amended by RA 12066 ss. 17 and 20 (income tax holiday of four to seven years for a registered business enterprise, by location and industry priorities; the period granted bounds the years; the SCIT of 5 % on gross income or enhanced deductions that follow are not modelled)"
+    }
+  },
+  "VN": {
+    "hol": {
+      "sched": [
+        [
+          1,
+          4,
+          10000
+        ],
+        [
+          5,
+          13,
+          5000
+        ]
+      ],
+      "statute": "Law on Corporate Income Tax 67/2025/QH15 art. 14 (1) (exemption for up to four years and a 50 % reduction for up to nine following years, from the 2025 tax period; replaces Law 14/2008/QH12 art. 14 and Decree 218/2013 art. 16)"
+    },
+    "don": {
+      "statute": "Luật Thuế thu nhập doanh nghiệp số 67/2025/QH15 Điều 9 khoản 1 điểm b (b5) (khoản tài trợ cho giáo dục, y tế, văn hóa, phòng chống thiên tai, dịch bệnh, nhà tình nghĩa, nghiên cứu khoa học và chuyển đổi số được trừ khi xác định thu nhập chịu thuế; the Law sets no limit, records by Ministry of Finance rules)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Luật Thuế thu nhập doanh nghiệp 67/2025/QH15 Điều 4 khoản 7 (thu nhập được chia từ hoạt động góp vốn, mua cổ phần, liên doanh, liên kết với doanh nghiệp trong nước, sau khi đã nộp thuế thu nhập doanh nghiệp)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "Luật Thuế thu nhập doanh nghiệp 67/2025/QH15 Điều 4 khoản 7 (thu nhập được chia từ hoạt động góp vốn, mua cổ phần, liên doanh, liên kết với doanh nghiệp trong nước, sau khi đã nộp thuế thu nhập doanh nghiệp) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
+    },
+    "divAlways": true
+  },
+  "NG": {
+    "hol": {
+      "sched": [
+        [
+          1,
+          5,
+          10000
+        ]
+      ],
+      "statute": "Industrial Development (Income Tax Relief) Act 1971 ss. 10-11 (pioneer period of three years, extendable by two; profits exempt)"
+    },
+    "don": {
+      "capProfitBp": 1000,
+      "statute": "Companies Income Tax Act s. 25 (1), (3) (donations up to 10 % of total profits before the deduction)"
+    },
+    "y2026": {
+      "hol": null,
+      "don": {
+        "capProfitBp": 1000,
+        "statute": "Nigeria Tax Act 2025 s. 163 (1), (5) (donations to listed funds and institutions deducted up to 10 % of the profit before tax)"
+      }
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Nigeria Tax Act 2025: dividends received from Nigerian resident companies exempt from further CIT (WHT at source is final)"
+    },
+    "divAlways": true
+  },
+  "KE": {
+    "hol": {
+      "sched": [
+        [
+          1,
+          10,
+          10000
+        ]
+      ],
+      "statute": "Income Tax Act (Cap. 470) Third Schedule Head B paragraph 2(f), https://www.kra.go.ke/images/publications/Income-Tax-Act-2026.pdf (licensed export processing zone enterprise with no commercial activities: corporation tax exempt for the first ten years from production, sales or receipts)"
+    },
+    "turn": {
+      "minTurnover": 1000001,
+      "maxTurnover": 25000000,
+      "bands": [
+        [
+          -1,
+          150
+        ]
+      ],
+      "tax": "Turnover tax",
+      "statute": "Income Tax Act s. 12C (annual gross turnover strictly above KES 1 million and at most KES 25 million); Third Schedule Head B para. 9 (1.5 % of gross receipts); listed excluded activities and residence/election conditions assumed"
+    },
+    "don": {
+      "capProfitBp": 10000,
+      "statute": "Income Tax Act s. 15 (2) (w) (donations to registered charities deducted)"
+    }
+  },
+  "ZA": {
+    "turn": {
+      "maxTurnover": 1000000,
+      "bands": [
+        [
+          335000,
+          0
+        ],
+        [
+          500000,
+          100
+        ],
+        [
+          750000,
+          200
+        ],
+        [
+          -1,
+          300
+        ]
+      ],
+      "tax": "Turnover tax (micro businesses)",
+      "statute": "Income Tax Act s. 48-48C and Sixth Schedule (turnover up to R1 million: 0 % to R335 000, then 1 %, 2 %, 3 %)"
+    },
+    "ton": {
+      "bands": [],
+      "exemptBp": 10000,
+      "statute": "Income Tax Act s. 12Q (2) (income from international shipping of an international shipping company exempt)"
+    },
+    "reit": {
+      "minDistBp": 0,
+      "exempt": false,
+      "statute": "Income Tax Act s. 25BB (2) (qualifying distributions of a REIT deducted)"
+    },
+    "rd": {
+      "extra": [
+        [
+          -1,
+          5000
+        ]
+      ],
+      "statute": "Income Tax Act s. 11D (1) (additional 50 % deduction of R&D expenditure)"
+    },
+    "don": {
+      "capProfitBp": 1000,
+      "statute": "Income Tax Act s. 18A (1) (at most 10 % of taxable income before the deduction)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Income Tax Act 58 of 1962 s. 10(1)(k) (dividends received by a South African company are exempt from normal income tax; subject to dividends tax at 20% on declaration)"
+    },
+    "fdiv": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Income Tax Act 58 of 1962 s. 10B(2) (foreign dividend exempt if the company holds at least 10% of equity shares and voting rights in the foreign company)"
+    },
+    "divAlways": true
+  },
+  "BR": {
+    "flagAlias": [
+      [
+        "turnoverRegime",
+        "lucroPresumido"
+      ]
+    ],
+    "reit": {
+      "minDistBp": 9500,
+      "statute": "Lei 8.668/1993 art. 10 (FII: at least 95 % of profits distributed every six months; exempt)"
+    },
+    "rd": {
+      "extra": [
+        [
+          -1,
+          6000
+        ]
+      ],
+      "statute": "Lei 11.196/2005 art. 19 (60 % of R&D expenditure excluded from the IRPJ and CSLL bases)"
+    },
+    "don": {
+      "capProfitBp": 200,
+      "statute": "Lei 9.249/1995 art. 13 § 2 III (donations up to 2 % of the operating profit)"
+    }
+  },
+  "MX": {
+    "don": {
+      "capProfitBp": 700,
+      "statute": "LISR art. 27 I (donations up to 7 % of the prior year's taxable profit)"
+    },
+    "reit": {
+      "minDistBp": 9500,
+      "statute": "LISR art. 187 (fideicomisos dedicated to acquiring or building real estate for lease: at least 70 % of the patrimony invested in it, certificates placed with the public, at least 95 % of the prior year's fiscal result distributed by 15 March) and art. 188 (the result is taxed at the holders by withholding at the art. 9 rate; no tax at the trust)"
+    }
+  },
+  "AR": {
+    "don": {
+      "capProfitBp": 500,
+      "statute": "Ley de Impuesto a las Ganancias art. 85 c) (donations up to 5 % of net income)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Ley de Impuesto a las Ganancias (t.o. 2019) art. 68 (los dividendos no serán computables por sus beneficiarios para la determinación de su ganancia neta)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "Ley de Impuesto a las Ganancias (t.o. 2019) art. 68 (los dividendos no serán computables por sus beneficiarios para la determinación de su ganancia neta) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
+    }
+  },
+  "CO": {
+    "don": {
+      "deductible": false,
+      "creditBp": 2500,
+      "creditCapTaxBp": 2500,
+      "tax": "Descuento por donaciones",
+      "statute": "Estatuto Tributario art. 257, 258 (25 % of donations as a tax discount; discounts limited to 25 % of the tax)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Estatuto Tributario art. 48 (dividendos y participaciones percibidos por sociedades nacionales no constituyen renta ni ganancia ocasional, cuando correspondan a utilidades declaradas en cabeza de la sociedad), art. 49 (determinación de los dividendos no gravados)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "Estatuto Tributario art. 48 (dividendos y participaciones percibidos por sociedades nacionales no constituyen renta ni ganancia ocasional, cuando correspondan a utilidades declaradas en cabeza de la sociedad), art. 49 (determinación de los dividendos no gravados) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
+    },
+    "divAlways": true
+  },
+  "PE": {
+    "turn": {
+      "maxTurnover": 525000,
+      "bands": [
+        [
+          -1,
+          150
+        ]
+      ],
+      "tax": "Régimen Especial de Renta",
+      "statute": "Ley del Impuesto a la Renta art. 117-118, 120 (RER: 1,5 % of net income; income up to S/ 525 000 a year)"
+    },
+    "don": {
+      "capProfitBp": 1000,
+      "statute": "Ley del Impuesto a la Renta (TUO, D.S. 179-2004-EF) art. 37 inciso x) (donaciones a entidades del Sector Público Nacional y entidades sin fines de lucro calificadas por la SUNAT: deducción hasta el 10 % de la renta neta de tercera categoría, luego de compensar pérdidas)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Ley del Impuesto a la Renta (TUO, D.S. 179-2004-EF) art. 24-B (las personas jurídicas que perciban dividendos de otras personas jurídicas no las computarán para la determinación de su renta imponible)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "Ley del Impuesto a la Renta (TUO, D.S. 179-2004-EF) art. 24-B (las personas jurídicas que perciban dividendos de otras personas jurídicas no las computarán para la determinación de su renta imponible) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
+    },
+    "divAlways": true
+  },
+  "CL": {
+    "rd": {
+      "creditBp": 3500,
+      "tax": "Crédito I+D",
+      "statute": "Ley 20.241 art. 1 (35 % of certified R&D expenditure as a credit; 15 000 UTM limit not modelled)"
+    },
+    "don": {
+      "capProfitBp": 200,
+      "statute": "Ley sobre Impuesto a la Renta art. 31 N° 7 (donaciones para programas de instrucción básica, media, técnica, profesional o universitaria gratuitas en el país y a Bomberos, Fondo de Solidaridad Nacional y otros: gasto aceptado sólo en cuanto no excedan del 2 % de la renta líquida imponible; the alternative limit of 1,6 por mil of the capital propio and the donations of special laws not modelled)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Ley sobre Impuesto a la Renta art. 33 N° 2 letra a) (se deducirán de la renta líquida los dividendos percibidos y las utilidades sociales percibidas o devengadas por el contribuyente, en tanto no provengan de sociedades o empresas constituidas fuera del país)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "Ley sobre Impuesto a la Renta art. 33 N° 2 letra a) (se deducirán de la renta líquida los dividendos percibidos y las utilidades sociales percibidas o devengadas por el contribuyente, en tanto no provengan de sociedades o empresas constituidas fuera del país) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
+    },
+    "gain": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Ley sobre Impuesto a la Renta art. 107 (ganancias de capital de acciones de sociedades anónimas abiertas con presencia bursátil son ingreso no renta; Law 21.850 restored this regime); art. 17 N° 8 letra a) (exención de impuesto por mayor valor en acciones)"
+    }
+  },
+  "CA": {
+    "gain": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          5000
+        ]
+      ],
+      "statute": "ITA s. 38 (a) (taxable capital gain: one half of the gain)"
+    },
+    "rd": {
+      "creditBp": 1500,
+      "tax": "SR&ED investment tax credit",
+      "statute": "ITA s. 127 (5), (9) (SR&ED investment tax credit 15 %; 35 % refundable for CCPCs not modelled)"
+    },
+    "coop": {
+      "statute": "ITA s. 135 (1) (patronage payments deducted)"
+    },
+    "don": {
+      "capProfitBp": 7500,
+      "statute": "ITA s. 110.1 (1) (a) (gifts up to 75 % of net income)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Income Tax Act (R.S.C. 1985, c. 1 (5th Supp.)) s. 112 (1) (a taxable dividend received by a corporation from a taxable Canadian corporation, or from a corporation resident in Canada and controlled by it, may be deducted in computing taxable income); payer class is required by s.112(1)(a)-(b); deduction denied by s.112(2.1), (2.2), (2.3), (2.4) when the resolved condition is true (including applicable exceptions/qualifications in (2.21), (2.5), (2.6)); current Act to 2026-10-29, amended 2026-06-18; The ordinary domestic taxable-dividend input bucket denotes a taxable Canadian corporation when payer class is unstated; this is an input convention, not a statutory presumption. A stated ineligible payer class or any resolved statutory denial leaves ordinary corporate tax on.",
+      "denyFlags": [
+        "dividendTermPreferredDenied112",
+        "dividendGuaranteeDenied112",
+        "dividendRentalDenied112",
+        "dividendCollateralDenied112"
+      ],
+      "requiredValues": [
+        [
+          "dividendPayerClass112",
+          [
+            "taxableCanadianCorporation",
+            "controlledResidentTaxableCorporation",
+            ""
+          ]
+        ]
+      ]
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "Income Tax Act (R.S.C. 1985, c. 1 (5th Supp.)) s. 112 (1) (a taxable dividend received by a corporation from a taxable Canadian corporation, or from a corporation resident in Canada and controlled by it, may be deducted in computing taxable income) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
+    },
+    "liq": {
+      "tiers": [
+        [
+          9000,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Income Tax Act (R.S.C. 1985, c. 1 (5th Supp.)) s. 88 (1) (where at least 90 % of the issued shares of each class were owned by another taxable Canadian corporation, property distributed in the winding-up is deemed disposed of for cost amount; no gain)"
+    },
+    "divAlways": true
+  },
+  "US": {
+    "ton": {
+      "bands": [
+        [
+          25000,
+          40
+        ],
+        [
+          -1,
+          20
+        ]
+      ],
+      "statute": "IRC §§ 1352-1353 (notional shipping income: 40 cents per 100 net tons a day up to 25 000, 20 cents above)"
+    },
+    "grp": {
+      "minStakeBp": 8000,
+      "statute": "IRC § 1504 (a) (2) (affiliated group: 80 % of vote and value); § 1501 (consolidated return)"
+    },
+    "coop": {
+      "statute": "IRC § 1382 (b) (1) (patronage dividends deducted)"
+    },
+    "don": {
+      "capProfitBp": 1000,
+      "statute": "IRC § 170 (b) (2) (A) (corporations: 10 % of taxable income before the deduction)"
+    },
+    "y2026": {
+      "don": {
+        "capProfitBp": 1000,
+        "floorProfitBp": 100,
+        "statute": "IRC § 170 (b) (2) (A) as amended by P.L. 119-21 § 70426 (corporations: contributions allowed only to the extent they exceed 1 % and do not exceed 10 % of taxable income before the deduction; taxable years beginning after 31 December 2025)"
+      }
+    },
+    "reit": {
+      "minDistBp": 9000,
+      "exempt": false,
+      "statute": "26 U.S.C. § 857 (a) (1) (part II applies only if the dividends paid deduction is at least 90 % of the REIT taxable income) and (b) (1)-(2) (tax under § 11 on the REIT taxable income, computed with the deduction for dividends paid, § 857 (b) (2) (B)); asset and income tests of § 856 not expressible"
+    },
+    "alias": [
+      [
+        "acquiredIntangiblesCost",
+        "amortizableIntangiblesCost"
+      ]
+    ],
+    "liq": {
+      "tiers": [
+        [
+          8000,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "26 U.S.C. § 332 (a) (no gain or loss on the receipt by a corporation of property distributed in complete liquidation of another corporation), (b) (1) (the recipient owns stock meeting § 1504 (a) (2): at least 80 % of voting power and value, from the plan's adoption until the receipt)"
+    },
+    "div": {
+      "tiers": [
+        [
+          8000,
+          -1,
+          0,
+          10000
+        ],
+        [
+          2000,
+          -1,
+          0,
+          6500
+        ],
+        [
+          0,
+          -1,
+          0,
+          5000
+        ]
+      ],
+      "statute": "26 U.S.C. § 243 (a) (1) (50 % of dividends from domestic corporations; (a) (3) 100 % for qualifying dividends in an affiliated group); (c) (1) (65 % from 20-percent owned corporations)"
+    },
+    "fdiv": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "26 U.S.C. § 245A (a) (100 % deduction for the foreign-source portion of dividends from specified 10-percent owned foreign corporations)"
+    }
+  },
+  "AU": {
+    "alias": [
+      [
+        "rdSpend",
+        "rdExpenditure"
+      ]
+    ],
+    "grp": {
+      "minStakeBp": 10000,
+      "statute": "ITAA 1997 s. 703-15 (consolidated group: 100 % owned)"
+    },
+    "coop": {
+      "statute": "ITAA 1936 s. 120 (1) (co-operative company: rebates to shareholders deducted)"
+    },
+    "don": {
+      "capProfitBp": 10000,
+      "statute": "ITAA 1997 s. 30-15 and s. 26-55 (gifts deductible, not creating a loss)"
+    }
+  },
+  "NZ": {
+    "grp": {
+      "minStakeBp": 6600,
+      "statute": "Income Tax Act 2007 s. IC 5 (loss offset: 66 % common ownership)"
+    },
+    "rd": {
+      "creditBp": 1500,
+      "tax": "R&D tax incentive",
+      "statute": "Income Tax Act 2007 subpart LY (RDTI: 15 % of eligible expenditure)"
+    },
+    "don": {
+      "capProfitBp": 10000,
+      "statute": "Income Tax Act 2007 s. DB 41 (2) (up to the net income)"
+    }
+  },
+  "IN": {
+    "ton": {
+      "bands": [
+        [
+          1000,
+          7000
+        ],
+        [
+          10000,
+          4600
+        ],
+        [
+          25000,
+          3200
+        ],
+        [
+          -1,
+          1800
+        ]
+      ],
+      "statute": "Income-tax Act 1961 s. 115VG (3) (Rs 70 per 100 tons a day to 1 000; 46 to 10 000; 32 to 25 000; 18 above)"
+    }
+  },
+  "UA": {
+    "turn": {
+      "maxTurnover": 9336000,
+      "bands": [
+        [
+          -1,
+          500
+        ]
+      ],
+      "tax": "Єдиний податок (3 група)",
+      "statute": "ПКУ ст. 291.4 (3 група: дохід до 1167 мінімальних заробітних плат, 2025: 9 336 000 грн), ст. 293.3 (5 %)"
+    },
+    "don": {
+      "capProfitBp": 400,
+      "statute": "ПКУ пп. 140.5.9 (donations to non-profit organisations above 4 % of the prior year's taxable profit added back)"
+    },
+    "y2026": {
+      "turn": {
+        "maxTurnover": 10091049,
+        "bands": [
+          [
+            -1,
+            500
+          ]
+        ],
+        "tax": "Єдиний податок (3 група)",
+        "statute": "ПКУ ст. 291.4 (3 група: дохід до 1167 мінімальних заробітних плат, 2026: 10 091 049 грн), ст. 293.3 (5 %)"
+      }
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Податковий кодекс України пп. 140.4.1 (фінансовий результат зменшується на суму нарахованих доходів у вигляді дивідендів, що підлягають виплаті на його користь від інших платників податку на прибуток, крім інститутів спільного інвестування та платників, прибуток яких звільняється від оподаткування)"
+    },
+    "fdiv": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Податковий кодекс України пп. 140.4.1 (фінансовий результат зменшується на суму нарахованих доходів у вигляді дивідендів... від інших платників податку на прибуток); PWC WWTS Ukraine June 2026 confirms: \"Dividends received by a Ukrainian entity from a non-resident are exempt from CIT only if: The Ukrainian entity owns at least a 10% share in equity of such non-resident during the calendar year\""
+    },
+    "divAlways": true
+  },
+  "RU": {
+    "div": {
+      "tiers": [
+        [
+          5000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "НК РФ ст. 284 п. 3 пп. 1 (0 % on dividends from at least 50 % held at least 365 days)"
+    },
+    "don": {
+      "capAbs": 0,
+      "statute": "НК РФ ст. 270 п. 34 (donations not deducted)"
+    }
+  },
+  "AE": {
+    "div": {
+      "tiers": [
+        [
+          500,
+          4000000,
+          365,
+          10000
+        ]
+      ],
+      "statute": "Federal Decree-Law 47/2022 art. 23 (participation exemption: at least 5 % or acquisition cost of at least AED 4 million, held at least 12 months)"
+    },
+    "gain": {
+      "tiers": [
+        [
+          500,
+          4000000,
+          365,
+          10000
+        ]
+      ],
+      "statute": "Federal Decree-Law 47/2022 art. 23 (gains on a participating interest of at least 5 % or AED 4 million held 12 months)"
+    },
+    "don": {
+      "statute": "Federal Decree-Law No. 47 of 2022 art. 33 (1) (donations, grants or gifts are deductible only when made to a Qualifying Public Benefit Entity, art. 9; no limit)"
+    }
+  },
+  "GH": {
+    "alias": [
+      [
+        "ringFencedLoss",
+        "otherAreaLoss"
+      ]
+    ],
+    "legacyDated": [
+      "GhGlobal.Cover",
+      "GhGlobal.Cover.dated"
+    ]
+  },
+  "EG": {
+    "don": {
+      "capProfitBp": 1000,
+      "statute": "Income Tax Law 91/2005 art. 23 (8) (donations up to 10 % of the annual net profit)"
+    },
+    "div": {
+      "tiers": [
+        [
+          2500,
+          -1,
+          730,
+          9000
+        ]
+      ],
+      "statute": "Income Tax Law 91/2005 as amended by Law 30/2023 art. 50(10): توزيعات الأرباح من الشركات التابعة exempt with 10% add-back (بعد إضافة نسبة 10% من قيمة التوزيعات إلى الوعاء); 25% stake, 2yr holding"
+    }
+  },
+  "MA": {
+    "don": {
+      "capTurnoverBp": 20,
+      "statute": "CGI art. 10-I-B-2° (donations up to 2 per mille of turnover)"
+    },
+    "reit": {
+      "minDistBp": 8500,
+      "statute": "CGI art. 6-I-A-31° (organismes de placement collectif immobilier exonérés de l'IS) et art. 7-XI (conditions: distribuer au moins 85 % du résultat afférent à la location des immeubles construits à usage professionnel; 100 % des dividendes et 60 % des plus-values, conservation des apports dix ans, not modelled)"
+    }
+  },
+  "TW": {
+    "grp": {
+      "minStakeBp": 9000,
+      "statute": "Business Mergers and Acquisitions Act art. 45 (combined return: at least 90 % held throughout twelve months of the taxable year; qualifying reorganisation and domestic-subsidiary conditions apply)"
+    },
+    "don": {
+      "capProfitBp": 1000,
+      "statute": "所得稅法 第36條第2款 (營利事業對合於第十一條第四項規定之機關、團體之捐贈，以不超過所得額百分之十為限；第1款 donations to the government, for national defence and specially approved ones without limit, not modelled)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "所得稅法 第 42 條 (公司、合作社及其他法人之營利事業，因投資於國內其他營利事業，所獲配之股利或盈餘，不計入所得額課稅)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "所得稅法 第 42 條 (公司、合作社及其他法人之營利事業，因投資於國內其他營利事業，所獲配之股利或盈餘，不計入所得額課稅) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
+    },
+    "gain": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "所得稅法 第 4-1 條 (自中華民國七十九年一月一日起，證券交易所得停止課徵所得稅，證券交易損失亦不得自所得額中減除)"
+    }
+  },
+  "BG": {
+    "reit": {
+      "minDistBp": 9000,
+      "statute": "ЗКПО чл. 175 (special purpose investment companies not taxed); ЗДСИЦ чл. 29 (at least 90 % distributed)"
+    },
+    "don": {
+      "capProfitBp": 1000,
+      "statute": "ЗКПО чл. 31 (1) (donations deductible up to 10 % of the positive accounting financial result)"
+    },
+    "ton": {
+      "bands": [
+        [
+          1000,
+          350
+        ],
+        [
+          10000,
+          300
+        ],
+        [
+          25000,
+          250
+        ],
+        [
+          -1,
+          100
+        ]
+      ],
+      "statute": "ЗКПО чл. 257 ал. 1-3 (данъчна основа на кораб за ден: 3,50 лв. за всеки започнати 100 тона нетен тонаж до 1000 т; 3,00 лв. до 10 000 т; 2,50 лв. до 25 000 т; 1,00 лв. над 25 000 т; per day in operation), чл. 258 (10 на сто), чл. 259 (election)"
+    },
+    "y2026": {
+      "ton": {
+        "bands": [
+          [
+            1000,
+            179
+          ],
+          [
+            10000,
+            153
+          ],
+          [
+            25000,
+            128
+          ],
+          [
+            -1,
+            51
+          ]
+        ],
+        "statute": "ЗКПО чл. 257 ал. 1-3 and чл. 258 (amounts converted to EUR at 1,95583 by ЗВЕРБ чл. 13, as the model's 2026 key: EUR 1,79, 1,53, 1,28 and 0,51 per started 100 net tons a day)"
+      }
+    }
+  },
+  "HR": {
+    "don": {
+      "capTurnoverBp": 200,
+      "statute": "Zakon o porezu na dobit čl. 7 (1) 12. (donations deductible up to 2 % of the prior year's revenue)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "CIT Law: dividend and profit share payments made to resident companies are not taxable"
+    }
+  },
+  "RS": {
+    "don": {
+      "capTurnoverBp": 500,
+      "statute": "Zakon o porezu na dobit pravnih lica čl. 15 (1) (donations deductible up to 5 % of total revenue)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Zakon o porezu na dobit pravnih lica član 25 stav 1 (prihod koji rezidentni obveznik ostvari po osnovu dividendi i udela u dobiti od drugog rezidentnog obveznika ne ulazi u poresku osnovicu)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "Zakon o porezu na dobit pravnih lica član 25 stav 1 (prihod koji rezidentni obveznik ostvari po osnovu dividendi i udela u dobiti od drugog rezidentnog obveznika ne ulazi u poresku osnovicu) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
+    },
+    "divAlways": true
+  },
+  "LI": {
+    "alias": [
+      [
+        "qualifyingEquity",
+        "modifiedEquity"
+      ]
+    ]
+  },
+  "HU": {
+    "gain": {
+      "tiers": [
+        [
+          0,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "Tao. tv. 7. § (1) dz) (gain on a bejelentett részesedés, any stake notified to the tax authority within 75 days of acquisition (4. § 3.), held without interruption for at least one year, deducted in full)"
+    },
+    "ip": {
+      "tiers": [
+        [
+          -1,
+          5000
+        ]
+      ],
+      "statute": "Tao. tv. 7. § (1) s) (50 % of the profit from royalties deducted) with 7. § (22) (limited by the ratio of the taxpayer's own direct R&D costs to all R&D costs of the asset)"
+    },
+    "rd": {
+      "extra": [
+        [
+          -1,
+          10000
+        ]
+      ],
+      "statute": "Tao. tv. 7. § (1) t) (direct cost of basic research, applied research and experimental development in the taxpayer's own activity deducted again; three times, at most HUF 150 million, for joint research with a university, 7. § (18), not modelled)"
+    },
+    "don": {
+      "extraBp": 2000,
+      "statute": "Tao. tv. 7. § (1) z) za) (additional deduction of 20 % of support to a public-benefit organisation, 40 % under a long-term donation contract (not modelled); together at most the profit before tax)"
+    },
+    "amort": {
+      "den": 10,
+      "statute": "Tao. tv. 2. számú melléklet IV. fejezet 5/b. pont (üzleti vagy cégérték után 10 százalék értékcsökkenési leírás, az adóbevallásban tett nyilatkozattal)"
+    }
+  },
+  "SA": {
+    "don": {
+      "statute": "Income Tax Law art. 11 (donations paid in the tax year to public bodies or licensed non-profit charities in the Kingdom deducted; the Law sets no limit)"
+    },
+    "div": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          365,
+          10000
+        ]
+      ],
+      "statute": "Income Tax Regulations (اللائحة التنفيذية لنظام ضريبة الدخل) Art. 7(3): cash and in-kind distributions from investments in resident or non-resident companies are exempt if (a) ownership of at least 10% during the years for which the distribution is made, and (b) this 10% minimum ownership continues for one year or more (أن تكون استثمارات شركة الأموال المقيمة في رأسمال الشركة المستثمر فيها ١٠٪ أو أكثر... أن تستمر ملكية هذه الاستثمارات والمحدد نسبتها بـ ١٠٪ كحد أدنى لمدة سنة أو أكثر)"
+    }
+  },
+  "PK": {
+    "don": {
+      "deductible": false,
+      "creditBp": 2900,
+      "creditBaseCapProfitBp": 2000,
+      "tax": "tax credit for charitable donations",
+      "statute": "Income Tax Ordinance 2001 s. 61 (credit = average rate of tax x the lesser of the donations and 20 % of a company's taxable income; average rate taken as the 29 % rate of the First Schedule Division II for companies; super tax and other rates not modelled)"
+    },
+    "grp": {
+      "minStakeBp": 10000,
+      "statute": "Income Tax Ordinance 2001 s. 59AA (holding and subsidiary companies of a 100 % owned group may opt to be taxed as one fiscal unit, designated under SECP rules; s. 59B surrender of the holding share of a loss at 55 % listed / 75 % unlisted not modelled)"
+    }
+  },
+  "LK": {
+    "don": {
+      "capProfitBp": 2000,
+      "capAbs": 500000,
+      "statute": "Inland Revenue Act No. 24 of 2017 s. 52 and Fifth Schedule para. 1 (a) (donation in money to an approved charitable institution: an entity deducts at most one-fifth of its taxable income or Rs 500,000, whichever is less; donations to the Government and listed funds, para. 1 (b), not modelled)"
+    }
+  },
+  "DO": {
+    "terr": {
+      "statute": "Código Tributario (Ley 11-92) art. 269 (resident companies: Dominican-source income and foreign-source investment and financial gains; foreign-source business profit other than those financial items is outside the charge)"
+    },
+    "don": {
+      "capProfitBp": 500,
+      "statute": "Código Tributario (Ley 11-92) art. 287 lit. i) (donaciones a instituciones de bien público deducibles hasta el 5 % de la renta neta imponible del ejercicio, después de compensar pérdidas de ejercicios anteriores)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Código Tributario (Ley 11-92) art. 299 literal ñ) (no están sujetos los dividendos pagados en efectivo provenientes de una sociedad de capital a sus accionistas, siempre que se haya efectuado la retención del art. 308) y art. 308 (retención del 10 % como pago único y definitivo)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "Código Tributario (Ley 11-92) art. 299 literal ñ) (no están sujetos los dividendos pagados en efectivo provenientes de una sociedad de capital a sus accionistas, siempre que se haya efectuado la retención del art. 308) y art. 308 (retención del 10 % como pago único y definitivo) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
+    },
+    "divAlways": true
+  },
+  "BY": {
+    "don": {
+      "capProfitBp": 1000,
+      "statute": "Налоговый кодекс Республики Беларусь (Особенная часть) ст. 181 п. 1 (прибыль, переданная бюджетным организациям здравоохранения, образования, культуры, спорта, религиозным организациям и др., освобождается в размере не более 10 процентов валовой прибыли)"
+    },
+    "rd": {
+      "extra": [
+        [
+          -1,
+          5000
+        ]
+      ],
+      "statute": "Налоговый кодекс Республики Беларусь (Особенная часть) ст. 170 п. 2.3 (расходы на зарегистрированные НИОКР и опытно-технологические работы относятся на затраты с повышающим коэффициентом до 1,5 включительно)"
+    }
+  },
+  "YE": {
+    "don": {
+      "capProfitBp": 500,
+      "statute": "Income Tax Law No. 17 of 2010 art. 13 (a) 5 (donations and subsidies to registered non-governmental organisations and associations deductible up to 5 % of the net profit; donations to the government and listed public projects deemed costs without limit, not modelled)"
+    }
+  },
+  "SD": {
+    "don": {
+      "capProfitBp": 1000,
+      "capAbs": 200,
+      "either": true,
+      "statute": "Income Tax Act 1986 s. 18 (1) (c) (i) (monetary donations for the public interest and gifts to government bodies and training and research centres deductible up to 10 % of the net profits or 200 pounds, whichever is the greater; donations called for by the Government without limit and donations in kind, (c) (ii), not modelled)"
+    }
+  },
+  "BB": {
+    "ip": {
+      "tiers": [
+        [
+          -1,
+          5000
+        ]
+      ],
+      "statute": "Income Tax Act Cap. 73 s. 43B (as inserted by Act 2024-15: on election, 4.5 % on income from qualifying intellectual property instead of the 9 % of s. 43 (8), i.e. half of it left out of the base) with s. 22A (income from qualifying IP = overall IP profit x nexus ratio, qualifying expenditure uplifted by 30 % up to the non-qualifying expenditure)"
+    }
+  },
+  "AM": {
+    "don": {
+      "capTurnoverBp": 25,
+      "statute": "Tax Code of the Republic of Armenia art. 123 (1) (5) (assets, works and services given to libraries, museums, schools, boarding houses, nursing homes, orphanages, medical institutions and non-profit organisations deducted up to 0.25 % of the gross income of the tax year, read as turnover; 2.5 % for state or community education organisations and listed foundations, point 5.1, not modelled)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Tax Code of the Republic of Armenia, deductions from the gross income of a resident profit taxpayer: (1) dividends received (Section 6, profit tax; arlis.am English text)"
+    },
+    "divAlways": true,
+    "gain": {
+      "tiers": [
+        [
+          0,
+          -1,
+          1095,
+          10000
+        ]
+      ],
+      "statute": "Tax Code: capital gains on securities held more than 3 years not subject to taxation"
+    }
+  },
+  "PS": {
+    "don": {
+      "capProfitBp": 2000,
+      "statute": "Decree-Law No. 8 of 2011 on Income Tax art. 11 (donations to zakat funds, charities and non-profit associations registered in Palestine and to National Authority institutions deducted, at most 20 % of the taxable income of the period; read on the income before donations)"
+    }
+  },
+  "OM": {
+    "don": {
+      "capTurnoverBp": 500,
+      "statute": "Income Tax Law (Royal Decree 28/2009) art. 55 (10) (donations paid in the tax year to bodies approved by the Council of Financial Affairs and Energy Resources deducted, in total at most 5 % of the taxpayer's gross income of the year, read as turnover)"
+    },
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "قانون ضريبة الدخل (المرسوم السلطاني 28/2009) المادة 115 بند 1 (توزيعات الأرباح التي تحصل عليها المؤسسة أو الشركة العمانية أو المنشأة المستقرة عما تملكه من أسهم أو حصص في رأس مال أية شركة عمانية تعفى من الضريبة)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "قانون ضريبة الدخل (المرسوم السلطاني 28/2009) المادة 115 بند 1 (توزيعات الأرباح التي تحصل عليها المؤسسة أو الشركة العمانية أو المنشأة المستقرة عما تملكه من أسهم أو حصص في رأس مال أية شركة عمانية تعفى من الضريبة) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
+    },
+    "gain": {
+      "tiers": [],
+      "listedTiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "unlistedTiers": [],
+      "statute": "قانون ضريبة الدخل المادة 115 بند 2 (الأرباح أو المكاسب من التصرف في الأوراق المالية المقيدة في سوق مسقط للأوراق المالية تعفى من الضريبة)"
+    },
+    "divAlways": true
+  },
+  "IQ": {
+    "don": {
+      "statute": "Income Tax Law No. 113 of 1982 art. 8 (8) (donations paid in Iraq to state departments and to scientific, educational, charitable and religious bodies recognised by law, listed by the Minister of Finance, deducted; the Law sets no limit)"
+    }
+  },
+  "IS": {
+    "don": {
+      "capTurnoverBp": 150,
+      "statute": "Lög um tekjuskatt nr. 90/2003, 31. gr. 2. tölul. (gjafir og framlög til lögaðila á almannaheillaskrá, skv. 9. tölul. 4. gr., dragast frá, þó ekki yfir 1,5 % af tekjum skv. B-lið 7. gr., read as turnover)"
+    },
+    "gain": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Lög um tekjuskatt nr. 90/2003, 31. gr. 9. a. tölul. (hagnaður hlutafélaga af sölu hlutabréfa í félögum skv. 1. tölul. 1. mgr. 2. gr. dregst frá; no stake or holding condition; foreign shares only where taxed comparably, not modelled)"
+    },
+    "grp": {
+      "minStakeBp": 9000,
+      "statute": "Lög um tekjuskatt nr. 90/2003, 55. gr. (samsköttun: eigi minna en 90 % hlutafjár í dótturfélögum í eigu móðurfélags, sama reikningsár, eignarhald allt árið, að lágmarki fimm ár)"
+    }
+  },
+  "NA": {
+    "terr": {
+      "statute": "Income Tax Act 24 of 1981 s. 1, definition of gross income (amounts received or accrued from a source within or deemed to be within Namibia), with s. 5 (1)"
+    }
+  },
+  "SV": {
+    "terr": {
+      "statute": "Ley de Impuesto sobre la Renta arts. 1, 16 (rentas obtenidas en El Salvador: las que provengan de bienes situados en el país, de actividades efectuadas o de capitales invertidos en el mismo)"
+    }
+  },
+  "GT": {
+    "terr": {
+      "statute": "Decreto 10-2012, Libro I, arts. 3-4 (quedan afectas las rentas obtenidas en todo el territorio nacional; rentas de fuente guatemalteca)"
+    }
+  },
+  "QA": {
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "قانون ضريبة الدخل رقم 24 لسنة 2018 المادة 4 بند 8 (أرباح الأسهم إذا كانت المبالغ الموزعة مستقطعة من أرباح تم إخضاعها للضريبة بموجب هذا القانون أو من أرباح شركة معفاة بموجب هذا القانون أو قوانين أخرى)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "قانون ضريبة الدخل رقم 24 لسنة 2018 المادة 4 بند 8 (أرباح الأسهم إذا كانت المبالغ الموزعة مستقطعة من أرباح تم إخضاعها للضريبة بموجب هذا القانون أو من أرباح شركة معفاة بموجب هذا القانون أو قوانين أخرى) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
+    },
+    "divAlways": true
+  },
+  "AZ": {
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Vergi Məcəlləsi maddə 122.1 (rezident müəssisə tərəfindən ödənilən dividenddən ödəmə mənbəyində 5 faiz vergi tutulur), 122.2 (vergi tutulmuşdursa, dividendi alan fiziki və hüquqi şəxslərin həmin gəlirindən bir daha vergi tutulmur)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "Vergi Məcəlləsi maddə 122.1 (rezident müəssisə tərəfindən ödənilən dividenddən ödəmə mənbəyində 5 faiz vergi tutulur), 122.2 (vergi tutulmuşdursa, dividendi alan fiziki və hüquqi şəxslərin həmin gəlirindən bir daha vergi tutulmur) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
+    },
+    "divAlways": true
+  },
+  "JO": {
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Income Tax Law No. 34 of 2014 art. 4 (a) (8) (dividends from stocks and shares of limited liability companies, partnerships and shareholding companies residing in the Kingdom are exempt, except those received by banks, main telecommunication, basic mining, insurance, reinsurance, financial intermediary, financial and financial leasing companies)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "Income Tax Law No. 34 of 2014 art. 4 (a) (8) (dividends from stocks and shares of limited liability companies, partnerships and shareholding companies residing in the Kingdom are exempt, except those received by banks, main telecommunication, basic mining, insurance, reinsurance, financial intermediary, financial and financial leasing companies) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
+    },
+    "divAlways": true
+  },
+  "HN": {
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Ley del Impuesto Sobre la Renta art. 25 (los ingresos en concepto de dividendos o cualquiera otra forma de participación de utilidades de reservas, de personas naturales y jurídicas residentes, están gravados con un impuesto del 10 % retenido por la sociedad; estos ingresos están excluidos del gravamen del artículo 22; los dividendos ya gravados no estarán afectos nuevamente)"
+    },
+    "fdiv": {
+      "tiers": [],
+      "statute": "Ley del Impuesto Sobre la Renta art. 25 (los ingresos en concepto de dividendos o cualquiera otra forma de participación de utilidades de reservas, de personas naturales y jurídicas residentes, están gravados con un impuesto del 10 % retenido por la sociedad; estos ingresos están excluidos del gravamen del artículo 22; los dividendos ya gravados no estarán afectos nuevamente) (the rule covers dividends from resident companies only; dividends from companies resident elsewhere stay in income)"
+    },
+    "divAlways": true
+  },
+  "KZ": {
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Tax Code of Kazakhstan Art. 241(1)(14): dividends received by resident companies from other resident companies are excluded from aggregate annual income"
+    },
+    "fdiv": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Tax Code of Kazakhstan Art. 241(1)(14): dividends received by resident companies from non-resident companies are excluded from aggregate annual income"
+    }
+  },
+  "MM": {
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Myanmar Income Tax Law: one-tier corporate tax system exempts dividends received by Myanmar taxpayers from associations of persons"
+    },
+    "divAlways": true
+  },
+  "SN": {
+    "div": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          0,
+          9500
+        ],
+        [
+          0,
+          -1,
+          0,
+          6000
+        ]
+      ],
+      "statute": "CGI (loi 2012-31, DGID edition \"mis à jour janvier 2025\", held audit/CORRECTIONS2/law/sn_cgi_2025_dgid.pdf) art. 21 (produits bruts des participations d'une société mère retranchés du bénéfice net, less a quote-part de frais et charges of 5 %), art. 22 (both companies liable to IS, parent seated in Senegal, at least 10 % of the capital, shares subscribed at issue or kept two years: the last three taken as met with the 10 % holding), art. 25 (produits de participations not eligible to that regime: taxed only on \"une quote-part représentative de 40 % du produit brut des participations\"); 2026: the January 2025 edition is the latest read"
+    },
+    "divAlways": true
+  },
+  "UY": {
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "CIT Law: dividends received from local subsidiaries are exempt"
+    },
+    "divAlways": true
+  },
+  "EC": {
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "LORTI art. 9 num. 1 (SRI consolidation, última reforma 24 October 2025): exentos \"los dividendos y utilidades, calculados después del pago del impuesto a la renta, distribuidos por sociedades residentes nacionales o extranjeras residentes en el Ecuador, a favor de otras sociedades nacionales\"; art. 39.2 num. 1 (the 12 % single tax does not fall on a distribution to a resident company)"
+    },
+    "divAlways": true,
+    "fdiv": {
+      "tiers": [],
+      "statute": "LORTI art. 39.2 num. 8 (as substituted by the Ley Orgánica de Transparencia Social, R.O. 112 Tercer Suplemento, 28 August 2025): \"los dividendos percibidos desde el exterior, por personas naturales o por sociedades residentes en el Ecuador ... se consolidarán con la renta global y serán sometidos a imposición de conformidad con la tabla progresiva o con la tarifa correspondiente\", with the tax paid abroad as a credit up to the Ecuadorian tax; before that date art. 49 (credit for foreign tax, in force since R.O. 587 S of 29 November 2021) and art. 9 num. 1, which exempts only dividends distributed by companies resident in Ecuador: dividends from companies resident elsewhere stay in income (the credit is the composer's relief, not applied on the line)"
+    }
+  },
+  "CR": {
+    "div": {
+      "tiers": [
+        [
+          0,
+          -1,
+          0,
+          10000
+        ]
+      ],
+      "statute": "Ley del Impuesto sobre la Renta No. 7092 - distribución de dividendos exenta cuando la sociedad matriz es otra sociedad de capital domiciliada en Costa Rica que desarrolla una actividad económica sujeta al impuesto sobre la renta"
+    },
+    "divAlways": true
+  },
+  "AL": {
+    "div": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          730,
+          10000
+        ]
+      ],
+      "statute": "Law 29/2023 on Income Tax art. 29 (dividends and profit distributions from resident or non-resident entities not subject to CIT if shareholding >10% held continuously for at least 24 months)"
+    },
+    "fdiv": {
+      "tiers": [
+        [
+          1000,
+          -1,
+          730,
+          10000
+        ]
+      ],
+      "statute": "Law 29/2023 on Income Tax art. 29 (applies equally to foreign dividends)"
+    }
+  },
+  "CD": {
+    "div": {
+      "tiers": [
+        [
+          2500,
+          -1,
+          0,
+          9000
+        ]
+      ],
+      "statute": "Ordonnance-loi 69/009 arts 59-61 (régime mère-fille: participation ≥25%, siège au Congo; déduction de 90% pour éviter double imposition)"
+    },
+    "divAlways": true
+  }
+}

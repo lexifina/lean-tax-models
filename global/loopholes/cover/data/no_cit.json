@@ -1,0 +1,13 @@
+{
+ "about": "Jurisdictions without a country model whose corporate income tax rate on an entity resident there is nil (or a flat rate on a stated scope), so the composer can place an entity there. A jurisdiction not listed here and without a model is reported as not taxed in the notes. Amounts of such an entity are read in its currency (BMD and BSD are at par with USD).",
+ "BM": [{"until": "2024-12-31", "rateBp": 0, "currency": "USD", "statute": "Bermuda levies no tax on income or profits (Exempted Undertakings Tax Protection Act 1966: assurance against any future tax to 2035)"},
+        {"from": "2025-01-01", "groupRevenueEurMin": 750000000, "rateBp": 1500, "currency": "USD", "statute": "Corporate Income Tax Act 2023 (fiscal years from 1 January 2025): 15 % on Bermuda constituent entities of multinational groups with annual revenue of EUR 750 million or more"},
+        {"from": "2025-01-01", "rateBp": 0, "currency": "USD", "statute": "Corporate Income Tax Act 2023 applies only to groups with revenue of EUR 750 million or more; other entities bear no income tax"}],
+ "KY": {"rateBp": 0, "currency": "USD", "statute": "Cayman Islands levies no income, profits or capital gains tax (Tax Concessions Act (2018 Revision) s. 6: undertaking against future taxes)"},
+ "VG": {"rateBp": 0, "currency": "USD", "statute": "Income Tax Act (Cap. 206) as amended by the Income Tax (Amendment) Act 2004: rate nil from 1 January 2005"},
+ "JE": {"rateBp": 0, "currency": "GBP", "statute": "Income Tax (Jersey) Law 1961 art. 123C: 0 % for companies other than financial services (10 %) and utility (20 %) companies"},
+ "GG": {"rateBp": 0, "currency": "GBP", "statute": "Income Tax (Guernsey) Law 1975 (as amended 2008): company standard rate 0 % (10 % on certain banking and fiduciary income, 20 % on utilities and Guernsey property income)"},
+ "IM": {"rateBp": 0, "currency": "GBP", "statute": "Income Tax Act 1970 (Isle of Man) as amended 2006: company standard rate 0 % (10 % banking, 20 % land and property income)"},
+ "TC": {"rateBp": 0, "currency": "USD", "statute": "Turks and Caicos Islands levy no income tax"},
+ "AI": {"rateBp": 0, "currency": "USD", "statute": "Anguilla levies no income or corporation tax"}
+}

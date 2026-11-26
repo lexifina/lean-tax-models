@@ -1,0 +1,166 @@
+import FrGlobal.Social
+
+/-!
+# FR 2026: employer social contributions (2200) and payroll taxes (3000) (y2026 S3)
+
+-24 and RESEARCH_ERRATA 2026-11-22 (fr 2200 RGDU, SMIC; fr 13 maladie, 14
+famille), PASS 2026 48 060 € (arrêté du 22.12.2025, errata fr pit):
+* maladie 13 % and allocations familiales 5,25 % on all pay: the taux réduits (CSS L. 241-2-1, L. 241-6-1) are gone
+  from 2026, folded into the RGDU (D. 242-3; D. 241-3-1 as written by décret 2025-887) (A);
+* CSA 0,3 % (CASF L. 14-10-4), vieillesse plafonnée 8,55 % within the PASS 2026, déplafonnée 2,11 % (D. 242-4) (A);
+* RGDU, CSS L. 241-13 and D. 241-7 (décret 2025-887): C = Tmin + Tdelta × [(1/2) × (3 × SMIC annuel / rémunération
+  annuelle brute − 1)]^P, Tmin 0,0200, Tdelta 0,3781 (FNAL 0,10 %, < 50 salariés) or 0,3821 (FNAL 0,50 %), P 1,75,
+  rounded to 4 decimals, at most Tmin + Tdelta, nil from 3 SMIC; SMIC annuel retenu for all of 2026 = 1 820 × 12,02 =
+  21 876,40 € (décret 2026-509; the 1.6.2026 SMIC is not used) (A). The power 1,75 is computed as u × √u × ⁴√u on
+  integers scaled by 10²⁴ (Nat.sqrt), far below the 4-decimal rounding;
+* FNAL 0,10 % within the PASS / 0,50 % (CCH L. 813-5; the rates D. 241-7 III's Tdelta is built on) (B);
+* formation professionnelle 0,55 % / 1 %, taxe d'apprentissage 0,68 % unchanged.
+AT/MP at the taux net moyen national 2026, 2,08 % (arrêté du 30 décembre 2025 relatif à la tarification des risques
+AT/MP pour 2026, art. 2; Assurance Maladie, rapport annuel risques professionnels), as declared convention, the
+establishment's own rate being unknown, and the contribution au dialogue social 0,016 % (Code du travail D. 2135-34),
+charged as for 2025 (MF5; before, not charged: the RGDU at its maximum then exceeded the contributions it is imputed
+on, CSS L. 241-13 I). Chômage, AGS, Agirc-Arrco and CET: CLEISS 1.1.2026 (below). The 2025 family's name is
+kept.
+-/
+
+namespace FrGlobal.Y2026.Social
+open TaxKernel TaxKernel.Global FrGlobal.Social
+
+/-- Plafond annuel de la sécurité sociale 2026 (arrêté du 22.12.2025): 48 060 €. -/
+def pss26 : Int := 48060
+/-- D. 241-7 II, décret 2026-509: SMIC annuel retenu = 1 820 × 12,02 € (cents). -/
+def smicAn26Cents : Int := 1820 * 1202
+
+def maladie26 (w : Int) : Int := w * 1300 / 10000
+def famille26 (w : Int) : Int := w * 525 / 10000
+def viePlaf26 (w : Int) : Int := min w pss26 * 855 / 10000
+def vieDeplaf26 (w : Int) : Int := w * 211 / 10000
+def fnal26 (big : Bool) (w : Int) : Int := if big then w * 50 / 10000 else min w pss26 * 10 / 10000
+
+/-- 10²⁴: the scale of the RGDU power. -/
+def K : Nat := 10 ^ 24
+
+/-- u^1,75 × 10²⁴ for u = num / den in [0, 1] (u × √u × ⁴√u, each root by `Nat.sqrt` at scale 10²⁴). -/
+def pow175 (num den : Nat) : Nat :=
+  let u := min K (num * K / den)
+  let s := Nat.sqrt (u * K)
+  let q := Nat.sqrt (s * K)
+  u * s * q / (K * K)
+
+/-- D. 241-7 I-III (2026): the RGDU coefficient in ten-thousandths for a year's pay `w` (euros); `tDelta` 3781 / 3821. -/
+def rgduCoef (tDelta w : Int) : Int :=
+  if w ≤ 0 then 0 else
+  let num := 3 * smicAn26Cents - 100 * w
+  if num ≤ 0 then 0 else
+  let v : Int := pow175 num.toNat (200 * w).toNat
+  200 + (2 * tDelta * v + (K : Int)) / (2 * (K : Int))
+
+/-- CSS L. 241-13 III: the réduction = the coefficient × the year's gross pay, to the nearest euro. -/
+def rgdu (tDelta w : Int) : Int := (2 * rgduCoef tDelta w * w + 10000) / 20000
+
+/-- AT/MP at the taux net moyen national 2026 (arrêté du 30 décembre 2025, art. 2: 2,08 %): declared convention. -/
+def frAtmp26 (w : Int) : Int := w * 208 / 10000
+
+def sized26 (n : Int) : List (String × (Int → Int) × Oecd × String) :=
+  [("FNAL (contribution au Fonds national d'aide au logement)", fnal26 (50 ≤ n), .sscEmployer, "CCH art. L. 813-5: 0,1 % within the PASS 2026 (48 060 €) under 50 employees, 0,5 % on all pay from 50 (rates as in D. 241-7 III 2026; B)"),
+   ("Accidents du travail et maladies professionnelles", frAtmp26, .sscEmployer, "CSS L. 242-5; declared convention: taux net moyen national 2,08 % (arrêté du 30 décembre 2025 relatif à la tarification AT/MP pour 2026, art. 2), the establishment's rate being unknown"),
+   ("Contribution au dialogue social", frDialogue, .sscEmployer, "Code du travail L. 2135-10 II, D. 2135-34: 0,016 % (unchanged 2026)"),
+   ("Réduction générale dégressive unique des cotisations patronales (RGDU)", (fun w => - rgdu (if 50 ≤ n then 3821 else 3781) w), .sscEmployer, "CSS L. 241-13; D. 241-7 (décret 2025-887): Tmin 0,0200 + Tdelta 0,3781 / 0,3821 × [(1/2)(3 × 21 876,40 / pay − 1)]^1,75, 4 decimals, nil from 3 SMIC (SMIC 1.1.2026, décret 2026-509)"),
+   ("Contribution à la formation professionnelle", frCfp (11 ≤ n), .payroll, "Code du travail L. 6331-1: 0,55 % (fewer than eleven employees), L. 6331-3: 1 % (unchanged 2026)"),
+   ("Taxe d'apprentissage", frTa, .payroll, "Code du travail L. 6241-1, L. 6241-1-1 II: 0,68 % (unchanged 2026)")]
+
+/-! Assurance chômage, AGS, Agirc-Arrco T1 / T2 + CEG and CET for 2026: CLEISS
+table au 1er janvier 2026: chômage 4 % (the rate from 1.5.2025, all of 2026), AGS 0,25 % (both to 4 PASS), T1 4,72 % +
+CEG 1,29 % to one PASS, T2 12,95 % + CEG 1,62 % from one to eight PASS, CET 0,21 % where the pay exceeds the PASS, to
+eight PASS; the limits on the PASS 2026 (48 060 EUR). -/
+def chomage26 (w : Int) : Int := min w (4 * pss26) * 400 / 10000
+def ags26 (w : Int) : Int := min w (4 * pss26) * 25 / 10000
+def t1_26 (w : Int) : Int := min w pss26 * 601 / 10000
+def t2_26 (w : Int) : Int := if w > pss26 then (min w (8 * pss26) - pss26) * 1457 / 10000 else 0
+def cet26 (w : Int) : Int := if w > pss26 then min w (8 * pss26) * 21 / 10000 else 0
+
+def contribs26 : List (String × (Int → Int) × Oecd × String) :=
+  [("Assurance maladie, maternité, invalidité, décès (part patronale)", maladie26, .sscEmployer, "CSS art. D. 242-3: 13 % on all pay; taux réduit of L. 241-2-1 gone from 2026 (folded into the RGDU)"),
+   ("Allocations familiales (part patronale)", famille26, .sscEmployer, "CSS art. D. 241-3-1 (décret 2025-887, periods from 1.1.2026): 5,25 % on all pay; L. 241-6-1 gone"),
+   ("Contribution solidarité autonomie", frCsa, .sscEmployer, "CASF art. L. 14-10-4: 0,3 % (unchanged 2026)"),
+   ("Assurance vieillesse plafonnée (part patronale)", viePlaf26, .sscEmployer, "CSS art. D. 242-4: 8,55 % within the PASS 2026 (48 060 €)"),
+   ("Assurance vieillesse déplafonnée (part patronale)", vieDeplaf26, .sscEmployer, "CSS art. D. 242-4: 2,11 % on all pay (2026)"),
+   ("Assurance chômage", chomage26, .sscEmployer, "Convention d'assurance chômage: 4 % (from 1 May 2025, all of 2026), limit 4 plafonds (CLEISS au 1er janvier 2026, PASS 48 060)"),
+   ("AGS (garantie des salaires)", ags26, .sscEmployer, "Code du travail art. L. 3253-18: 0,25 %, limit 4 plafonds (CLEISS au 1er janvier 2026, PASS 48 060)"),
+   ("Retraite complémentaire Agirc-Arrco tranche 1 + CEG (part patronale)", t1_26, .sscEmployer, "ANI Agirc-Arrco: 4,72 % + CEG 1,29 % to one plafond (CLEISS au 1er janvier 2026, PASS 48 060)"),
+   ("Retraite complémentaire Agirc-Arrco tranche 2 + CEG (part patronale)", t2_26, .sscEmployer, "ANI Agirc-Arrco: 12,95 % + CEG 1,62 % from one to eight plafonds (CLEISS au 1er janvier 2026, PASS 48 060)"),
+   ("Contribution d'équilibre technique (part patronale)", cet26, .sscEmployer, "ANI Agirc-Arrco: CET 0,21 % where the pay exceeds the plafond, to eight plafonds (CLEISS au 1er janvier 2026, PASS 48 060)")]
+
+def householdCharges26 (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+    (contribs26 ++ sized26 1).map fun (nm, f, o, st) =>
+      charge o nm a.wages id (fun x => f x) (event := s!"adult {i + 1}") (level := .social)
+        (bearer := .employer) (statute := st)
+
+def companyCharges26 (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.company.payroll ≤ 0 then [] else
+  let n : Int := max 1 (g.company.employees : Int)
+  let avg := g.company.payroll / n
+  (contribs26 ++ sized26 n).map fun (nm, f, o, st) =>
+    charge o nm g.company.payroll id (fun _ => n * f avg) (event := "payroll") (level := .social)
+      (statute := st)
+
+set_option linter.unusedVariables false in
+/-- DGFiP2502-NOT-SD2026 (wages2026, balance15Jan2027), CGI231/1679/1679A:
+"comprise entre9 229EUR et18 423EUR"; normal4.25%, majorations4.25/9.35%;
+"franchise(1 200EUR) ...abattement ...24 256EUR". Prior-yearVAT facts declared byexistingflags. -/
+def salaryTax26 (payroll : Int) (employees : Nat) (region : String) (nonprofit : Bool) : Int :=
+  if employees == 0 then 0 else
+  let n : Int := Int.ofNat employees
+  let w := pos payroll
+  let ticks :=
+    if ["guadeloupe", "martinique", "reunion"].contains region then 295 * w
+    else if ["guyane", "mayotte"].contains region then 255 * w
+    else 425 * min w (9229 * n) + 850 * pos (min w (18423 * n) - 9229 * n)
+      + 1360 * pos (w - 18423 * n)
+  let relieved := if ticks <= 1200 * BP then 0 else
+    if ticks <= 2040 * BP then ticks - 3 * (2040 * BP - ticks) / 4 else ticks
+  divR .halfUp (pos (relieved - (if nonprofit then 24256 * BP else 0))) BP
+def salaryF26 : Family :=
+  { name := "3000 taxe sur les salaires", covers := [.payroll],
+    run := fun _ g _ =>
+      if g.entity != .company || g.company.employees == 0 ||
+        !g.company.flags.contains "salaryTaxFullyLiable" then [] else
+      let due := if g.company.flags.contains "salaryTaxExemptEmployer" then 0 else
+        salaryTax26 g.company.payroll g.company.employees g.company.region
+          (g.company.flags.contains "salaryTaxNonprofitAbatement")
+      [flatCharge .payroll "Taxe sur les salaires" due (event := "payroll") (level := .central)
+        (statute := "CGI231,1679,1679A; DGFiP2502-NOT-SD2026 annualwages2026:4.25/8.5/13.6%, bands9229/18423; qualifyingDOM2.95/2.55%; franchise1200,decote to2040,qualifyingnonprofitabatement24256; independently read26Nov2026")] }
+
+def families : List Family :=
+  [{ name := "2200/3000 employer contributions", covers := [.payroll, .sscEmployer],
+     run := fun args g prev => householdCharges26 g ++ companyCharges26 g ++ salaryF26.run args g prev }]
+
+set_option linter.unusedVariables false in
+def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
+  FrGlobal.Social.unsupported args g
+
+-- Guards (PATTERN.md § 7). RGDU at the SMIC: u = 1, C = 0,0200 + 0,3781 = 0,3981 (the 2026 maximum); 0,4021 from 50
+#guard rgduCoef 3781 21876 == 3981 && rgduCoef 3821 21876 == 4021
+-- 2 SMIC (43 752,80 €): u = (1/2)(3/2 − 1) = 0,25, 0,25^1,75 = 0,088388; C = 0,0200 + 0,3781 × 0,088388 = 0,0534
+#guard rgduCoef 3781 43753 == 534
+-- nil from 3 SMIC (65 629,20 €): just below, about Tmin; at and above, 0
+#guard rgduCoef 3781 65629 == 200 && rgduCoef 3781 65630 == 0
+-- 2025 réduction générale at 43 243 € was nil (above 1,6 SMIC 2025); the 2026 RGDU is not: the year boundary
+#guard frReduction 3194 43243 == 0 && rgdu 3781 43243 > 0
+-- maladie 13 % from the first euro (2025: 7 % up to 2,25 SMIC): 30 000 € -> 3 900 (2025: 2 100)
+#guard maladie26 30000 == 3900 && frMaladie 30000 == 2100
+-- famille 5,25 % (2025: 3,45 % up to 3,3 SMIC): 30 000 € -> 1 575 (2025: 1 035)
+#guard famille26 30000 == 1575 && frFamille 30000 == 1035
+-- PASS 47 100 -> 48 060: vieillesse plafonnée on 60 000 € = 4 109 (2025: 4 027); déplafonnée 2,02 -> 2,11 %
+#guard viePlaf26 60000 == 4109 && frViePlaf 60000 == 4027 && vieDeplaf26 60000 == 1266 && frVieDeplaf 60000 == 1212
+
+-- chômage 4 % / AGS / Agirc-Arrco on 60 000 EUR with the PASS 2026 48 060 (2025: PASS 47 100, chômage 4,05/4 % blend)
+#guard chomage26 60000 == 2400 && frChomage 60000 == 2410
+#guard ags26 60000 == 150 && t1_26 60000 == 2888 && frT1 60000 == 2830
+#guard t2_26 60000 == 1739 && frT2 60000 == 1879 && cet26 60000 == 126 && cet26 48060 == 0
+-- top limits: 4 PASS = 192 240 and 8 PASS = 384 480
+#guard chomage26 500000 == 7689 && t2_26 500000 == (384480 - 48060) * 1457 / 10000
+
+end FrGlobal.Y2026.Social

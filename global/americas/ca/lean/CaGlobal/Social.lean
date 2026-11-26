@@ -1,0 +1,124 @@
+import CaGlobal.Pit
+
+/-!
+# Canada 2025 (Ontario): employer CPP and EI (2200), Ontario Employer Health Tax (3000)
+
+Sources (Justice Laws, current consolidations; Ontario e-Laws): Canada Pension Plan (C-8), Employment Insurance Act
+(E-5.6), Employer Health Tax Act R.S.O. 1990 c. E.11 (consolidation from 2025-11-27 with dated provisions).
+* **CPP s. 9 (1)**: the employer's base contribution is "the contribution rate for employers for the year" times the
+  same earnings as the employee's (s. 8), the employer and employee rates being equal; s. 9 (1.1), (1.2) the first and
+  second additional contributions likewise. The 1.x model computes each employee's CPP (`cppBaseCents`,
+  `cppEnhancedCents`): the employer pays the same amounts.
+* **EI Act s. 68**: "an employer shall pay a premium equal to 1.4 times the employees' premiums" (1.x `eiCents`).
+* **EHT Act s. 2 (2) (c)**: "a rate of 1.95 per cent" where Ontario remuneration exceeds $400,000; the exemption of an
+  eligible employer is "$1,000,000 for a year in the nine-year period consisting of 2020 to 2028" (eligible: payroll
+  up to $5,000,000). Below $1,000,000 nothing is due, so for a company the tax is 1.95 % × (payroll − exemption).
+  For a household's wages the employer's payroll is unknown: not charged (listed).
+-/
+
+namespace CaGlobal.Social
+open TaxKernel TaxKernel.Global AmerCommon CaGlobal
+
+/-- Employer CPP and EI per adult, from the 1.x model's own per-person lines (cents → dollars, down). -/
+def employerOf (p : Lean.Json) : Int × Int :=
+  (divR .down (intField p "cppBaseCents" + intField p "cppEnhancedCents") 100, divR .down (14 * intField p "eiCents") 1000)
+
+def personsOf (j : Lean.Json) : List Lean.Json :=
+  match j.getObjVal? "detail" with
+  | .ok d => (arrField d "persons").toList
+  | _ => []
+
+/-- Company headline calculation for 2025: equally paid, ordinarily insured employees.
+CPP Act s. 9 (1), (1.1), (1.2); EI Act s. 68. CRA 2025 annual tables:
+https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/payroll-deductions-contributions/canada-pension-plan-cpp/cpp-contribution-rates-maximums-exemptions.html
+https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/calculating-deductions/making-deductions/second-additional-cpp-contribution-rates-maximums.html
+https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/payroll-deductions-contributions/employment-insurance-ei/ei-premium-rates-maximums.html
+The exemption and ceilings are per employee; wages are assumed equal over the full year.
+Amounts aggregate before the global interface's whole-dollar rounding. -/
+def companyEmployer2025 (payroll : Int) (employees : Nat) : Int × Int :=
+  if employees == 0 then (0, 0) else
+  let n : Int := Int.ofNat employees
+  let w := pos payroll
+  let first := pos (min w (71300 * n) - 3500 * n)
+  let second := pos (min w (81200 * n) - 71300 * n)
+  (divR .down (595 * first + 400 * second) BP,
+   divR .down (164 * 14 * min w (65700 * n)) (10 * BP))
+
+def sscF : Family :=
+  { name := "2200 employer CPP and EI", covers := [.sscEmployer],
+    run := fun args g _ =>
+      if g.entity == .company then
+        if g.year != 2025 || g.company.employees == 0 then [] else
+        let amounts := companyEmployer2025 g.company.payroll g.company.employees
+        [flatCharge .sscEmployer "CPP employer contribution" amounts.1 (event := "payroll") (level := .social)
+           (statute := "Canada Pension Plan s. 9; CRA 2025: 5.95% above 3500 to 71300 and CPP2 4% to 81200 per employee"),
+         flatCharge .sscEmployer "EI employer premium" amounts.2 (event := "payroll") (level := .social)
+           (statute := "Employment Insurance Act s. 68; CRA 2025: 1.4 times 1.64% to 65700 per employee")]
+      else
+      let ps := personsOf (base.pit args g.household)
+      (ps.zipIdx.filter fun (p, _) => (employerOf p).1 + (employerOf p).2 > 0).flatMap fun (p, i) =>
+        [flatCharge .sscEmployer "CPP employer contribution" (employerOf p).1 (event := s!"adult {i + 1}") (level := .social)
+           (bearer := .employer) (statute := "Canada Pension Plan s. 9 (1), (1.1), (1.2): equal to the employee's (1.x model)"),
+         flatCharge .sscEmployer "EI employer premium" (employerOf p).2 (event := s!"adult {i + 1}") (level := .social)
+           (bearer := .employer) (statute := "Employment Insurance Act s. 68: 1.4 × the employee's premium (1.x model)")] }
+
+/-- EHT on a company's Ontario payroll: 1.95 % above the $1,000,000 exemption of an eligible employer (payroll up to
+$5,000,000); a larger employer has no exemption. -/
+def eht (payroll : Int) : Int :=
+  divR .down (195 * pos (payroll - (if payroll ≤ 5000000 then 1000000 else 0))) BP
+
+def ehtF : Family :=
+  { name := "3000 Ontario Employer Health Tax", covers := [.payroll],
+    run := fun _ g _ => if g.entity != .company then [] else
+      [charge .payroll "Employer Health Tax (Ontario)" g.company.payroll id eht (event := "payroll") (level := .state)
+        (statute := "EHT Act s. 2 (2) (c) 1.95 %; exemption $1,000,000 (2020-2028)")] }
+
+/-- 2025 fix (I entry 18): WSIB premiums (Workplace Safety and Insurance Act,
+1997 s. 81: the Board sets the premium rates). wsib.ca 2025 premium rates (secondary): the average premium
+rate "$1.25 per $100 of insurable payroll", on each insurable earnings up to the maximum insurable earnings
+"$117,000"; for a household's wages the employer's class (A to P, 0.18 to 3.52 per $100) is not an input, so the
+average rate is charged, without experience adjustment. Rounded down to whole dollars. -/
+def wsib (rateBp cap w : Int) : Int := divR .down (rateBp * min (pos w) cap) BP
+
+def wsibFor (rateBp cap : Int) (st : String) : Family :=
+  { name := "2200 WSIB premiums", covers := [.sscEmployer],
+    run := fun _ g _ => if g.entity == .company then [] else
+      (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
+        flatCharge .sscEmployer "WSIB premium (Ontario)" (wsib rateBp cap a.wages) (event := s!"adult {i + 1}") (level := .social)
+          (bearer := .employer) (statute := st) (base := min (pos a.wages) cap) }
+
+def wsibF : Family := wsibFor 125 117000 "WSIA 1997 s. 81; WSIB 2025 premium rates: average $1.25 per $100 of insurable earnings to $117,000 (secondary)"
+
+def wsibNote (y : String) (g : CanonGlobal) : List String :=
+  when (g.entity != .company && g.household.adults.any (·.wages > 0)) s!"2200 WSIB premiums {y}: the average rate is charged (the employer's class and experience adjustment are not inputs; employers outside Schedule 1 or 2 pay none)"
+
+def families : List Family := [sscF, ehtF, wsibF]
+
+def absent : List Absent :=
+  []
+
+def notes : List String := []
+
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  when (g.entity == .company && g.company.payroll > 0 && (g.year != 2025 || g.company.employees == 0)) "company: employer CPP/EI on its payroll need per-employee earnings: not computed (household lines carry them)"
+  ++ when (g.year == 2025 && g.entity == .company && g.company.payroll > 0 && g.company.employees > 0) "company CPP/EI: equal annual earnings per employee; all full-year ordinarily insured adults aged 18-64 in Ontario. Unequal pay, pension elections, partial years, exempt employment and reduced EI premium plans are not represented; WSIB is not computed for companies."
+  ++ when (g.entity != .company && g.household.adults.any (·.wages > 0)) "Ontario EHT on a household's wages: the employer's total payroll is not known: not charged"
+  ++ wsibNote "2025" g
+
+#guard eht 900000 == 0
+#guard eht 3000000 == 39000
+#guard eht 6000000 == 117000
+#guard employerOf (Lean.Json.mkObj [("cppBaseCents", Lean.toJson (335610 : Int)), ("cppEnhancedCents", Lean.toJson (102600 : Int)), ("eiCents", Lean.toJson (107748 : Int))]) == (4382, 1508)
+
+-- 2025 fix guards: WSIB 1.25 % to $117,000: 60,000 -> 750; 117,000 -> 1,462; 150,000 -> 1,462
+#guard wsib 125 117000 60000 == 750
+#guard wsib 125 117000 117000 == 1462
+#guard wsib 125 117000 150000 == 1462
+#guard wsib 125 117000 0 == 0
+
+#guard companyEmployer2025 120000 2 == (6723, 2755)
+#guard companyEmployer2025 200000 2 == (8860, 3016)
+#guard companyEmployer2025 3500 1 == (0, 80)
+#guard companyEmployer2025 50000 0 == (0, 0)
+
+end CaGlobal.Social

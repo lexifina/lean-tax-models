@@ -1,0 +1,109 @@
+import TzGlobal.Model
+import TzGlobal.Y2026.Model
+import TaxKernel.Global2
+
+/-!
+# TZ: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
+
+Tanzania, Income Tax Act Cap. 332 (R.E. 2023 as amended; `The_Income_Tax_Act.txt`).
+
+* Household `interest`, `dividends`: final withholding payments of resident individuals, s. 82, 86, First Schedule para 4 (10 %): the model's own `incomes` families, run on the aggregate.
+* Household `rentalIncome`: rent paid to a resident individual bears 10 % withholding, a final withholding payment (s. 82, 86, First Schedule para 4).
+* Adults' `selfEmployment`: business income of a resident individual is chargeable income taxed at the First Schedule para 1 (2) rates with employment income.
+* Company `dividendsReceived`: s. 54 (2): a dividend from a resident corporation to a resident corporation holding and controlling 25 % or more is taxed at the First Schedule rate of 5 % instead of the corporate rate.
+
+Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
+with it. Lines without the heads named below compute exactly as before.
+-/
+
+namespace TzGlobal.MF
+open TaxKernel TaxKernel.Global Lean
+
+def pct (bp x : Int) : Int := divR .down (bp * x) BP
+
+/-- An adult's wages raised by `d` (the year's own PIT then taxes the amount at its scale). -/
+def addWages (c : Canon) (i : Nat) (d : Int) : Canon :=
+  { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
+           raw := let as := arrField c.raw "adults"
+                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
+
+/-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' wages, less with
+`prev` alone: the amounts taxed at the scale on top of the income already there. -/
+def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (prev adds : List (Nat × Int)) : Int :=
+  if adds.all (·.2 == 0) then 0 else
+  let c := m.route g
+  let c0 := prev.foldl (fun c (i, d) => addWages c i d) c
+  jsonIncomeTax (m.pit args (adds.foldl (fun c (i, d) => addWages c i d) c0)) - jsonIncomeTax (m.pit args c0)
+
+/-- A household total split between the adults as the kernel splits investment income (half each for a couple). -/
+def split (g : CanonGlobal) (x : Int) : List (Nat × Int) :=
+  if 2 ≤ g.household.adults.length then [(0, half1 (pos x)), (1, half2 (pos x))] else [(0, pos x)]
+
+/-- Each adult's self-employment income. -/
+def seOf (g : CanonGlobal) : List (Nat × Int) := g.household.adults.zipIdx.map fun (a, i) => (i, pos a.selfEmployment)
+
+/-- Who pays a household aggregate (`incomePayers.<k>.payer`: bank, company, government, fund, individual, other;
+"" when not given). -/
+def payerOf (g : CanonGlobal) (k : String) : String :=
+  match g.raw.getObjVal? "incomePayers" with
+  | .ok o => (match o.getObjVal? k with
+      | .ok f => (match f.getObjVal? "payer" with | .ok (.str s) => s | _ => "")
+      | _ => "")
+  | _ => ""
+
+/-- The year's own family of that name run on a household aggregate as one more `incomes` record of the kind: the
+charges of that record (rates, bands and dates as the family applies them), booked under `event`. -/
+def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : String) (k : IncomeKind) (x : Int)
+    (event : String) : List Charge :=
+  if x ≤ 0 then [] else
+  match m.families.find? (·.name == name) with
+  | none => []
+  | some f =>
+    let n := g.incomes.length
+    let g' : CanonGlobal := { g with incomes := g.incomes ++ [{ kind := k, amount := x }] }
+    let ev := s!"income {n + 1}"
+    ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
+
+set_option linter.unusedVariables false in
+def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
+  if g.companyOnly then [] else
+  let h := g.household
+  (if (m.year == "2025" || m.year == "2026") && (true) then viaRecord m args g "1100 Final withholding tax on interest to resident individuals (10 %)" .interest (h.interest) "household interest" else [])
+  ++ (if (m.year == "2025" || m.year == "2026") && (true) then viaRecord m args g "1100 Final withholding tax on dividends to resident individuals (10 %)" .dividend (h.dividends) "household dividends" else [])
+  ++ (if (m.year == "2025" || m.year == "2026") then (let a := seOf g; if a.any (0 < ·.2) then [flatCharge .pit "Income tax on business income" (stackedFrom m args g ([]) a) (event := "business income") (statute := "ITA Cap. 332 s. 4, First Schedule para 1 (2) (resident individual rates, with employment income)") (base := sumInts (a.map (·.2)))] else []) else [])
+  ++ (if (m.year == "2025" || m.year == "2026") then (let x := h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)); if 0 < x then [charge .pit "Final withholding tax on rent to resident individuals (10 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (event := "household rent") (statute := "ITA Cap. 332 s. 82, 86, First Schedule para 4 (10 %)")] else []) else [])
+
+/-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
+dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
+non-resident companies, outside the domestic rule (absent: 0). -/
+def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
+  let co := g.company
+  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
+  min (pos co.dividendsReceived) ((if (m.year == "2025" || m.year == "2026") && decide (2500 ≤ g.company.participationBp) then pct 10000 dom else 0))
+
+def dropDivs (g : CanonGlobal) (ex : Int) : CanonGlobal :=
+  let co := g.company
+  let co' : Company := { co with profit := co.profit - ex, dividendsReceived := co.dividendsReceived - ex }
+  { g with company := co' }
+
+/-- The corporate income tax families see the company with the exempt dividends taken out of profit. -/
+def wrapCit (m : GlobalModel) (f : Family) : Family :=
+  if f.covers.any (· == .cit) then
+    { f with run := fun a g p =>
+        let ex := if g.entity == .company then exemptDivs m g else 0
+        if ex ≤ 0 then f.run a g p else f.run a (dropDivs g ex) p }
+  else f
+
+set_option linter.unusedVariables false in
+def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then ((if (m.year == "2025" || m.year == "2026") && g.entity == .company && decide (2500 ≤ g.company.participationBp) then (let x := exemptDivs m g; if 0 < x then [charge .cit "Income tax on dividends from a resident corporation held 25 % or more (5 %)" x id (fun y => pct 500 y) (event := "dividends received") (statute := "ITA Cap. 332 s. 54 (2); First Schedule para 4 (5 %)")] else []) else [])) else []
+
+def family (m : GlobalModel) : Family :=
+  { name := "statutory corrections (household heads)", covers := [],
+     run := fun args g _ => charges m args g ++ coCharges m args g }
+
+def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families.map (wrapCit m) ++ [family m] }
+
+def dated : DatedModel := { TzGlobal.dated with base := withMF TzGlobal.dated.base, years := TzGlobal.dated.years.map withMF }
+
+end TzGlobal.MF
