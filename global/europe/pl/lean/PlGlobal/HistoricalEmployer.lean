@@ -71,34 +71,32 @@ These employer shares are in force2022/2023/2024 in the separately read SUS
 consolidations2021/423,2022/1009,2023/1230,2024/497 and original amendment audit.
 SUS2021/2105 Art2: undocumented/underdeclared employment is excluded here.
 AccidentAct28(1): "nie więcej niż 9 ubezpieczonych wynosi 50% najwyższej
-stopy procentowej". Statutory count28(3)/(4) must be confirmed for all periods.
+stopy procentowej". Statutory count28(3)/(4) overrides the stated small-payer assumption when supplied.
 Regulation6(2): "zaokrągla się zgodnie z zasadą matematyczną, z dokładnością
-do takiej samej liczby miejsc po przecinku, jaka jest przyjęta w załącznikach".
+przyjętą odpowiednio w załącznikach nr 1–3 do rozporządzenia".
 Annex2021/489 (April2021) and2024/451 (April2024) maximum "3,33", two
 decimal places: one half rounds to1.67%, including all2022-2024 periods.
 FP104(1): "bez stosowania ograniczenia ... art. 19 ust. 1" and "w przeliczeniu
 na okres miesiąca, co najmniej minimalne wynagrodzenie za pracę";104(3)/(4)
 aggregate bases, so the profile excludes other pension sources.
-FP104a/b/c,105 and FGSP9a/b/c exemptions are excluded by profile; wage-earners
-aged55+ are outside this common profile (FP104b(2):55women/60men).
+FP104a/b/c,105 and FGSP9a/b/c exemptions affect the relevant funds only;
+FP104b(2)/FGSP9b(2):55women/60men, without removing ordinary pension/disability.
 FS4(1): "stosuje się odpowiednio przepisy dotyczące obowiązkowych składek
 na Fundusz Pracy";4(2) rate from annual budget. FGSP9/10 private covered
 employer/ordinary worker;29 uncapped pension base, no FP minimum.
 FEP35 requires special work/status; qualifying work is excluded, not computed.
 
-Required flags declare facts only, never a rate or expected output:
-plEmployerOrdinaryAnnualBase: final common domestic ordinary employee base,
-one pension payer, no other base/exempt remuneration/irregular employment/
-special category/relief/refund/FEP qualifying work/PPK payment/penalty;
-full-year employment and constant age/status.
-plEmployerUniformMonthlyBase:12 equal integer monthly bases.
-plEmployerSmallPayerConfirmed: actual statutory insured-count criterion in
-each relevant contribution-year period, not current employee headcount.
-plEmployerPrivateCoveredEmployer: FGSP9/10 covered employer/worker, not a
-domestic-help or special exempt profile. Known contrary facts remain gradeC.
-Companies, variable/partial months, reliefs, multiple payers, other historical
-global families/PIT stay unread.2025/2026 implementations are unchanged;
-same boundaries in both keys are checked against the saved executable.
+Quality C5 correction: ordinary wage contributions do not require confirmation
+flags. Unknown payer facts default to the historical small-payer rate, with an
+explicit assumption in unsupported; a known large payer needs its assessed rate.
+Fund age, temporary relief, disability and coverage facts affect only the relevant
+funds, not the ordinary pension/disability contribution. Annual wages are treated
+as a uniform full-year ordinary base unless contrary facts are given; fractional
+monthly amounts do not remove the ordinary contribution. Special FEP/PPK/refund,
+foreign/nonordinary remuneration and multiple-base profiles remain unread.
+Sources, operative words, years and conditions: and
+work/auditC5_law_manifest.json. This module changes only 2022–2024; both modern
+year keys are compared unchanged against the actual pre-change executable.
 Whole-unit annual rounding uses the existing kernel convention; monthly
 settlement in grosze is not claimed to have been modelled.
 -/
@@ -111,39 +109,44 @@ def annualCap (y : Nat) : Int :=
   else 234720 -- MP2023/1342: "w roku 2024 wynosi 234 720 zł"; only2024 plan.
 
 def fundBase (y : Nat) (w : Int) : Int :=
-  let monthly := w / 12 -- Explicit12-equal-integer-month base profile.
+  -- Uniform full-year annual base; compare before integer monthly division.
   if y == 2022 then
-    if monthly >= 3010 then w else 0 -- DU2021/1690§1: "Od dnia 1 stycznia 2022 r. ... 3010 zł".
+    if w >= 12 * 3010 then w else 0 -- DU2021/1690§1: "3010 zł", January 2022.
   else if y == 2023 then
-    (if monthly >= 3490 then 6 * monthly else 0) + -- DU2022/1952§1: "Od dnia 1 stycznia 2023 r. ... 3490 zł".
-    (if monthly >= 3600 then 6 * monthly else 0) -- DU2022/1952§3: "Od dnia 1 lipca 2023 r. ... 3600 zł".
+    (if w >= 12 * 3490 then w / 2 else 0) + -- DU2022/1952§1: "3490 zł", January 2023.
+    (if w >= 12 * 3600 then w - w / 2 else 0) -- DU2022/1952§3: "3600 zł", July 2023.
   else
-    (if monthly >= 4242 then 6 * monthly else 0) + -- DU2023/1893§1: "Od dnia 1 stycznia 2024 r. ... 4242 zł".
-    (if monthly >= 4300 then 6 * monthly else 0) -- DU2023/1893§3: "Od dnia 1 lipca 2024 r. ... 4300 zł".
+    (if w >= 12 * 4242 then w / 2 else 0) + -- DU2023/1893§1: "4242 zł", January 2024.
+    (if w >= 12 * 4300 then w - w / 2 else 0) -- DU2023/1893§3: "4300 zł", July 2024.
 
-def required : List String :=
-  ["plEmployerOrdinaryAnnualBase", "plEmployerUniformMonthlyBase",
-   "plEmployerSmallPayerConfirmed", "plEmployerPrivateCoveredEmployer"]
+def fact (g : CanonGlobal) (k : String) (fallback : Bool := false) : Bool :=
+  match (g.raw.getObjValAs? Bool k).toOption with
+  | some b => b
+  | none => (g.household.bool? k).getD fallback
 
 def excluded : List String :=
   ["plEmployerForeignInsurance", "plEmployerRelief", "plEmployerIrregularRemuneration",
    "plEmployerFepEligible", "plEmployerOtherPensionBase", "plEmployerNonOrdinaryContract",
-   "plEmployerPpkPayment", "plEmployerAccidentPenalty", "plFundsTemporaryExemption",
-   "plFpDisabledEmployerExemption"]
+   "plEmployerPpkPayment", "plEmployerAccidentPenalty"]
 
 def outsideProfile (g : CanonGlobal) : Bool :=
   g.entity == .company ||
-  required.any (fun k => !(g.household.bool? k).getD false) ||
-  excluded.any (fun k => (g.household.bool? k).getD false) ||
-  (g.household.bool? "plFgspCoveredEmployer") == some false ||
-  ((g.raw.getObjValAs? Nat "plAccidentInsuredCount").toOption.getD 0) > 9 ||
-  g.household.adults.any (fun a => a.wages < 0 || a.wages % 12 != 0 ||
-    a.selfEmployment > 0 || a.pension > 0 || (a.wages > 0 && a.age >= 55))
+  excluded.any (fun k => fact g k) ||
+  g.household.adults.any (fun a => a.wages < 0)
+
+def accidentRate (g : CanonGlobal) : Option Int :=
+  let count := (g.raw.getObjValAs? Nat "plAccidentInsuredCount").toOption
+  let assessed := (g.raw.getObjValAs? Int "plAssessedAccidentRateBp").toOption
+  if fact g "plAccidentRegonExempt" ||
+     (count.isSome && count.getD 0 <= 9) then some 167 else
+  match assessed with
+  | some r => if 40 <= r && r <= 812 then some r else none
+  | none => if count.isSome && count.getD 0 > 9 then none else some 167
 
 def charges (y : Nat) (g : CanonGlobal) : List Charge :=
   if outsideProfile g then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    let st := s!"{y}: final common ordinary employee base, equal monthly bases, statutory small payer and covered private employer declared"
+    let st := s!"{y}: ordinary annual wage base; uniform full-year remuneration and covered employment assumed unless contrary facts are given"
     let mk := fun (o : Oecd) (name : String) (r : Int) (cap : Int) (basis : Int) (cite : String) =>
       let c : Contribution := { name := name, sched := Schedule.flat r, ceiling := cap }
       charge o name a.wages (fun _ => basis) c.amount
@@ -153,18 +156,23 @@ def charges (y : Nat) (g : CanonGlobal) : List Charge :=
       [mk .sscEmployer "Składka na ubezpieczenie emerytalne (płatnik)" 976 (annualCap y) a.wages
           "SUS16(1): w równych częściach;22(1)(1):19,52 %;19(1)/(10), annual MP cap for this year",
        mk .sscEmployer "Składka na ubezpieczenia rentowe (płatnik)" 650 (annualCap y) a.wages
-          "SUS16(1b):w wysokości6,5 % ... płatnicy składek;19(1)/(10), annual MP cap for this year",
-       mk .sscEmployer "Składka na ubezpieczenie wypadkowe (płatnik)" 167 (-1) a.wages
-          "SUS16(3),20(1)-(2):payer, uncapped; AccidentAct28(1)/(3)/(4); Regulation6(2), Annex2021/489 and2024/451:50% of3,33 rounded to1,67",
-       mk .sscEmployer "Fundusz Gwarantowanych Świadczeń Pracowniczych" 10 (-1) a.wages
-          "FGSP9/10,29:covered private employer/worker, uncapped, no minimum; Budget2022/2023/2024art28:0,10% podstawy wymiaru składek na ubezpieczenia emerytalne i rentowe"]
-    let fb := fundBase y a.wages
-    let funds := if fb <= 0 then [] else
+          "SUS16(1b):w wysokości6,5 % ... płatnicy składek;19(1)/(10), annual MP cap for this year"]
+    let accident := match accidentRate g with
+      | none => []
+      | some r => [mk .sscEmployer "Składka na ubezpieczenie wypadkowe (płatnik)" r (-1) a.wages
+          "SUS16(3),20(1)-(2): payer, uncapped; AccidentAct28/33; assessed payer rate or default 1.67% (50% of 3.33%, regulation6(2), annex2021/489 and2024/451)"]
+    let ageLimit : Nat := if fact g "plFundsFemale" then 55 else 60
+    let fundExempt := a.age >= ageLimit || fact g "plFundsTemporaryExemption"
+    let fgsp := if fundExempt || !(fact g "plFgspCoveredEmployer" true) then [] else
+      [mk .sscEmployer "Fundusz Gwarantowanych Świadczeń Pracowniczych" 10 (-1) a.wages
+          "FGSP9/10,9b(2),29: covered employer/worker, age/temporary relief, uncapped, no minimum; Budget2022/2023/2024art28:0,10% podstawy wymiaru składek na ubezpieczenia emerytalne i rentowe"]
+    let fb := if fact g "plFpAggregateMinimumMet" then a.wages else fundBase y a.wages
+    let funds := if fb <= 0 || fundExempt || fact g "plFpDisabledEmployerExemption" then [] else
       [mk .sscEmployer "Fundusz Pracy" 100 (-1) fb
           "FP104:monthly minimum, uncapped; Budget2022/2023/2024art26:1,0% podstawy wymiaru składek na ubezpieczenia emerytalne i rentowe",
        mk .payroll "Fundusz Solidarnościowy" 145 (-1) fb
           "FS4:FP base/conditions; Budget2022/2023/2024art27:1,45% podstawy wymiaru składek na ubezpieczenia emerytalne i rentowe"]
-    core ++ funds
+    core ++ accident ++ fgsp ++ funds
 
 def family (y : Nat) : Family :=
   { name := "2200/3000 ordinary employer contributions", covers := [.sscEmployer, .payroll],
@@ -172,9 +180,15 @@ def family (y : Nat) : Family :=
 
 def profileNotes (g : CanonGlobal) : List String :=
   if outsideProfile g then
-    ["2200/3000 employer contributions: historical ordinary final-base/monthly/small-payer/private-employer facts absent or contrary age/status/base/relief condition (incomplete)"]
+    ["2200/3000 employer contributions: explicit nonordinary/foreign/multiple-base/FEP/PPK/refund profile or company payroll remains unread (incomplete)"]
   else
-    ["Historical employer contributions: ordinary final common base, twelve equal integer months, statutory small payer and private covered employer declared; monthly settlement, special profiles and other historical quantities not modelled"]
+    ["Historical employer contributions: ordinary domestic final wage base, uniform full-year remuneration and covered employment assumed unless contrary facts are stated; male fund age if sex absent; monthly settlement and special profiles not modelled"] ++
+    (if (g.raw.getObjValAs? Nat "plAccidentInsuredCount").toOption.isNone &&
+        (g.raw.getObjValAs? Int "plAssessedAccidentRateBp").toOption.isNone &&
+        !(fact g "plAccidentRegonExempt") then
+      ["Accident insurance: payer facts absent; historical small-payer 1.67% flat rate assumed"] else []) ++
+    (if (accidentRate g).isNone then
+      ["Accident insurance only: known large payer without assessed rate, or invalid assessment; amount unread (incomplete); ordinary pension/disability and relevant funds remain computed"] else [])
 
 def plan (y : Nat) : YearPlan :=
   { year := y,
