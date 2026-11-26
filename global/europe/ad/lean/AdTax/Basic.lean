@@ -4,8 +4,8 @@ import AdTax.Params
 # Andorra 2025: IRPF (10 % with a 24 000 € personal minimum and a 50 % bonus up to 40 000 €), CASS contributions
 
 Unit: the individual (each obligat tributari); a spouse with no income lets the other use up to 40 000 € (art. 35.1;
-when the spouse has some income, the unused part of the spouse's 24 000 € passes to the other up to 16 000 €: reading
-of the third paragraph of art. 35.1). Child reductions shared equally between parents with income (art. 35.3).
+when the spouse has some general income, any transfer is limited so the two applied personal reductions do not
+exceed 40 000 €: art. 35.1 third paragraph, redacció Llei 42/2014 art. 3; both 2025 and 2026). Child reductions shared equally between parents with income (art. 35.3).
 Work income: gross pay less the employee's CASS contributions and 3 % other expenses (max 2 500 €) (art. 13).
 Savings income (interest, dividends, capital gains) forms the savings base, less 3 000 € (art. 39), at 10 %; the
 household's savings income is split equally between two adults (reading).
@@ -46,6 +46,18 @@ def person (general reductions savings : Int) : Person :=
   { general, reductions, quota := divR .halfUp quotaC 100, bonus := divR .halfUp bonusC 100,
     savingsTax := divR .halfUp stC 100, tax := pos (quotaC - bonusC) + stC }
 
+/-- Llei 5/2014 art. 35.1 (Llei 42/2014 art. 3): "sense que l'import conjunt de la reducció
+ aplicable per tots dos cònjuges ... pugui excedir ... 40.000 euros". The recipient already has
+ 24 000 euros; the other spouse uses its own general income against its personal minimum first.
+ National rule, 2025/2026; official enactment and source hash in owners/AD/FIXES.md. -/
+def spouseTransfer (otherGeneral : Int) : Int :=
+  pos (couplePersonalMin - personalMin - pos otherGeneral)
+
+#guard spouseTransfer 0 == 16000
+#guard spouseTransfer 10000 == 6000
+#guard spouseTransfer 16000 == 0
+#guard spouseTransfer 24000 == 0
+
 def out (c : Canon) : Out :=
   let as := c.adults
   let old := (c.bool? "adCassGeneral2014").getD false
@@ -57,7 +69,7 @@ def out (c : Canon) : Out :=
   let red := fun (i : Nat) =>
     let own := gens.getD i 0
     let other := gens.getD (1 - i) 0
-    let transfer := if c.married && n == 2 && own > 0 then min (couplePersonalMin - personalMin) (pos (personalMin - other)) else 0
+    let transfer := if c.married && n == 2 && own > 0 then spouseTransfer other else 0
     let kidRed := if own ≤ 0 then 0 else if earners == 2 then (if i == 0 then half1 (kids * childReduction) else half2 (kids * childReduction)) else kids * childReduction
     personalMin + transfer + kidRed
   let ps := (gens.zipIdx).map fun (g, i) =>

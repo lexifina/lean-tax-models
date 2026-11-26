@@ -6,22 +6,26 @@ import AdGlobal.Pit
 * 2200 Employer social contributions and payroll taxes (Llei 17/2008 de la seguretat social (CASS, empresa)): tried not read (no dated employer rates with quotes in the 1.x model or fetched texts); would unlock: the act's 2025 employer rates and ceilings (official consolidation or the 1.x model's parameters with quotes)
 
 
-## 2200 Cotitzacions a la CASS a càrrec de l'empresa (6 % + 8,5 %)
+## 2200 Cotitzacions a la CASS a càrrec de l'empresa (7 % + 8,5 %)
 Source: Butlletí Oficial del Principat d'Andorra (BOPA); read from lexifina/andorra-law `lleis/2008-017, lleis/2014-018, lleis/2025-004` (commit 8b4b564, b76bc83, e300169, in force 2008 / 26.8.2014 / 19.2.2025).
-* art. 100: general branch, employer 6 %, employee 2 %
+* art. 100, redacció Llei 2/2016 DF sisena: "Part empresarial 7%", "Part assalariada 3%"; 2025 and 2026
 * art. 103: pension branch, employer 8,5 %, employee 3,5 %
+* Rate correction:; BOPA 20/2016 DF sisena, fetched original SHA256
+  2b40ff0c9501dddfff297565d573492842a2392abd824353eef96f731040bcf6.
+* CASS authority table updated 30.10.2026 confirms 7 % general + 8,5 % retirement;
+  Llei 4/2025 DF tercera and Llei 1/2026 DF quarta do not amend these rates.
 * no contribution ceiling found; Llei 4/2025 DF3 amends Llei 17/2008 without changing these rates
-* Hand check: wages 40 000 EUR: 2 400 + 3 400 = 5 800
+* Hand check: wages 40 000 EUR: 2 800 + 3 400 = 6 200
 -/
 
 namespace AdGlobal.Social
 open TaxKernel TaxKernel.Global
 
-def gxc0 : Contribution := { name := "Cotització CASS, branca general (empresa)", sched := Schedule.flat 600 }
+def gxc0 : Contribution := { name := "Cotització CASS, branca general (empresa)", sched := Schedule.flat 700 }
 def gxc1 : Contribution := { name := "Cotització CASS, branca jubilació (empresa)", sched := Schedule.flat 850 }
 
 def gxContribs : List (Contribution × Oecd × String) :=
-  [(gxc0, .sscEmployer, "Llei 17/2008 art. 100 (redacció Llei 18/2014): 6 % a càrrec de l'empresa"),  (gxc1, .sscEmployer, "Llei 17/2008 art. 103 (redacció Llei 18/2014): 8,5 % a càrrec de l'empresa")]
+  [(gxc0, .sscEmployer, "Llei 17/2008 art. 100 (redacció Llei 2/2016 DF sisena): 7 % a càrrec de l'empresa; 2025 i 2026"),  (gxc1, .sscEmployer, "Llei 17/2008 art. 103 (redacció Llei 18/2014): 8,5 % a càrrec de l'empresa")]
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def gxHouseholdCharges (g : CanonGlobal) : List Charge :=
@@ -49,14 +53,14 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["AD 2200: Cotitzacions a la CASS a càrrec de l'empresa (6 % + 8,5 %) (laws as enacted with the amending laws in force in 2025 applied (BOPA via lexifina/andorra-law))"]
+def notes : List String := ["AD 2200: Cotitzacions a la CASS a càrrec de l'empresa (7 % + 8,5 %) (laws as enacted with the amending laws in force in 2025 applied (BOPA via lexifina/andorra-law))"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.payroll > 0 then ["2200: company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
-#guard gxc0.amount 40000 == 2400
-#guard gxc0.amount 200000 == 12000
+#guard gxc0.amount 40000 == 2800
+#guard gxc0.amount 200000 == 14000
 #guard gxc1.amount 40000 == 3400
 #guard gxc1.amount 200000 == 17000
 

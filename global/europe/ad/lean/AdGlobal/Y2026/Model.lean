@@ -6,6 +6,7 @@ import TaxKernel.Global2
 # AD: tax year 2026 (kernel 2.10.0 `GlobalModel.forYear`) and the dated model (2025 + 2026)
 
 
+Employer contribution evidence refreshed.
 
 | 2025 family | 2026 |
 |---|---|
@@ -33,7 +34,7 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 Impost sobre societats (9)" => .replace ((AdGlobal.model.families.filter (·.name == "1200 Impost sobre societats (9)")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impost sobre els carburants (gasoil de calefacció)", "Impost sobre els carburants (gasoil)", "Impost sobre els carburants (gasolina 95-98)", "Impost sobre l'alcohol", "Impost sobre l'alcohol (cervesa)", "Impost sobre l'alcohol (vi)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: IS 10 % and 30 % minimum (Llei 95/2010 art. 41.1, 43.2) unchanged for 2026: Llei 1/2026 amends only art. 8 (exemptions)" } })
   | "2200 employer contributions (gap)" => .replace ((AdGlobal.model.families.filter (·.name == "2200 employer contributions (gap)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impost sobre els carburants (gasoil de calefacció)", "Impost sobre els carburants (gasoil)", "Impost sobre els carburants (gasolina 95-98)", "Impost sobre l'alcohol", "Impost sobre l'alcohol (cervesa)", "Impost sobre l'alcohol (vi)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: CASS employer 6 % + 8,5 % (Llei 17/2008 art. 100, 103) unchanged for 2026: Llei 1/2026 DF 4a and Llei 6/2026 touch benefits and leave, not the rates" } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Impost sobre els carburants (gasoil de calefacció)", "Impost sobre els carburants (gasoil)", "Impost sobre els carburants (gasolina 95-98)", "Impost sobre l'alcohol", "Impost sobre l'alcohol (cervesa)", "Impost sobre l'alcohol (vi)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: CASS employer 7 % + 8,5 % in 2026: Llei 17/2008 arts. 100 (Llei 2/2016 DF sisena), 103; Llei 1/2026 DF quarta does not change these rates; CASS table updated 30.10.2026; owners/AD/FIXES.md" } })
   | _ => .unknown
 
 set_option linter.unusedVariables false in
