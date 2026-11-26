@@ -14,8 +14,8 @@ Source: PwC Worldwide Tax Summaries, Slovenia, Individual - Income determination
 namespace SiGlobal.Capital
 open TaxKernel TaxKernel.Global
 
-/-- ZDoh-2 97. člen (25 % to 5 years, 20 %, 15 %, 0 % after 15 years) -/
-def p6cgSecSel (d : Disposal) : Bool := (d.kind.isShares || d.kind == .bonds) && d.heldMonths < 180
+/-- ZDoh-2 96. člen (1) (>15 years exempt), 96. člen (2) 4. točka ("odsvojitvi dolžniških vrednostnih papirjev" — debt securities/bonds exempt; ZDoh-2 NPB 35 & NPB 36, SHA256 c89a272c... / 173eaefc...), 97. & 132. člen (25 % to 5 years, 20 %, 15 %, 0 % after 15 years): shares only. -/
+def p6cgSecSel (d : Disposal) : Bool := d.kind.isShares && d.heldMonths < 180
 def p6cgSecBase (ds : List Disposal) : Int := divR .down (10000 * pos (isum ((ds.filter p6cgSecSel).map (·.gain)))) BP
 def p6cgSecRate (m : Nat) : Int := if m < 60 then 2500 else if m < 120 then 2000 else if m < 180 then 1500 else 0
 def p6cgSecTaxD (ds : List Disposal) : Int :=
@@ -28,7 +28,8 @@ def p6cgReTaxD (ds : List Disposal) : Int :=
   let t := isum ((ds.filter p6cgReSel).map fun d => p6cgReRate d.heldMonths * d.gain)
   if t > 0 then divR .down t BP else 0
 def p6cgCharges (g : CanonGlobal) : List Charge :=
-  if g.disposals.isEmpty then [] else
+  -- ZDoh-2 4. člen: "Zavezanec in zavezanka za dohodnino je fizična oseba" (companies are subject to DDPO, not dohodnina)
+  if g.entity == .company || g.disposals.isEmpty then [] else
   [charge .pit "Dohodnina od dobička iz kapitala (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTaxD g.disposals) (event := "disposals 2025") (statute := "ZDoh-2 97. člen (25 % to 5 years, 20 %, 15 %, 0 % after 15 years)"),  charge .pit "Dohodnina od dobička iz kapitala (real estate)" (isum ((g.disposals.filter p6cgReSel).map (·.gain))) (fun _ => p6cgReBase g.disposals) (fun _ => p6cgReTaxD g.disposals) (event := "disposals 2025") (statute := "ZDoh-2 97. člen (25 % to 5 years, 20 %, 15 %, 0 % after 15 years)")]
 
 set_option linter.unusedVariables false in
