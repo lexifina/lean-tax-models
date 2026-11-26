@@ -27,8 +27,22 @@ private def location (household : Canon) : String :=
   let named := fieldPlace household "municipality"
   if named.isEmpty then fieldPlace household "region" else named
 
+private def outsideOrdinaryResidence (raw : Json) : Bool :=
+  raw.getObjValD "nonResident" == .bool true ||
+    ["resident", "taxResident"].any (fun key => raw.getObjValD key == .bool false) ||
+    ["residence", "residenceCountry"].any (fun key =>
+      let country := (strField raw key).trimAscii.toString.toUpper
+      !country.isEmpty && country != "LI")
+
+def limitedResidence (entity : CanonGlobal) (household : Canon) : Bool :=
+  entity.entity == .household &&
+    (entity.raw :: household.raw :: (arrField household.raw "adults").toList).any outsideOrdinaryResidence
+
 private def route (model : GlobalModel) (entity : CanonGlobal) : Canon :=
   let household := model.route entity
+  let limited := limitedResidence entity household
+  let household := if limited || present household.raw "_liMunicipalLimited" then
+    { household with raw := household.raw.setObjVal! "_liMunicipalLimited" (.bool limited) } else household
   let town := location household
   if !town.isEmpty && entity.assets.any (fun asset => asset.kind.isRealEstate && place asset.region != town) then
     { household with raw := household.raw.setObjVal! "municipalAllocation" (.str "property situs") }
@@ -41,7 +55,7 @@ def decideFor (year : String) (household : Canon) : Decision :=
   let business := fieldPlace household "businessMunicipality"
   let mode := (household.str? "municipalAssessment").getD ""
   if mode == "sourceOnly" then .sourceOnly
-  else if mode == "limited" || boolField raw "nonResident" then
+  else if mode == "limited" || boolField raw "nonResident" || boolField raw "_liMunicipalLimited" then
     .unsupported "limited assessment: qualifying domestic income and competent municipality not determined (SteG Art. 75, 76, 101)"
   else if mode != "" && mode != "ordinary" then .unsupported "municipal assessment class not priced (SteG Art. 75-77)"
   else if present raw "municipalAllocation" || (!business.isEmpty && business != town) || (!region.isEmpty && region != town) then
@@ -50,6 +64,8 @@ def decideFor (year : String) (household : Canon) : Decision :=
       present raw key && (household.str? key).isNone) then .unsupported "invalid municipal assessment or place (SteG Art. 75-77)"
   else match year, town with
     | _, "" => .legacy
+    | "2025", "ruggell" => .assessed 160 "Ruggell GR 15/25, Gemeindefinanzen, 25.11.2025, Steuerjahr 2025"
+    | "2025", "balzers" => .assessed 150 "Balzers GR 45/25 Traktandum 4, 26.11.2025, Steuerjahr 2025"
     | "2025", "eschen" => .assessed 160 "Eschen GR 16/25, 12.11.2025, Veranlagungsjahr 2025"
     | "2025", "vaduz" => .assessed 150 "Vaduz Voranschlag 2025, 06.11.2024"
     | "2026", "vaduz" => .assessed 150 "Vaduz Voranschlag 2026, 26.11.2025"

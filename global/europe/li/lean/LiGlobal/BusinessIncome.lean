@@ -11,8 +11,23 @@ private def domestic (raw : Json) : Bool :=
   ["foreign", "nonResident", "foreignPermanentEstablishment"].all (fun key => raw.getObjValD key == .null || raw.getObjValD key == .bool false) &&
   ["sourceCountry", "residenceCountry"].all (fun key => raw.getObjValD key == .null || raw.getObjValD key == .str "LI")
 
+private def limitedProvision := "SteG Art. 6 Abs. 1-2, 4-5, Art. 16, 23 Abs. 1-5, Art. 75-77"
+private def limitedReason := "the aggregate does not establish the Liechtenstein permanent-establishment profit, simplified or ordinary assessment, deductions and worldwide rate basis"
+
+private def soleLimitedTrade (entity : CanonGlobal) : Bool :=
+  let household := entity.household
+  match household.adults with
+  | [adult] =>
+    adult.selfEmployment > 0 && adult.wages == 0 && adult.pension == 0 &&
+    [household.interest, household.dividends, household.rentalIncome, household.capitalGains].all (· == 0) &&
+    entity.incomes.isEmpty && entity.assets.isEmpty && entity.disposals.isEmpty && entity.transfers.isEmpty &&
+    entity.raw.getObjValD "netWealth" == .null && (Municipal.limitedResidence entity household ||
+      [entity.raw, household.raw].any fun raw => strField raw "municipalAssessment" == "limited")
+  | _ => false
+
 private def allocate (entity : CanonGlobal) : Except String (List (Nat × Nat)) := do
   if entity.entity != .household then return []
+  if soleLimitedTrade entity then throw limitedReason
   let mut allocations := []
   for (item, raw) in entity.incomes.zip (arrField entity.raw "incomes").toList do
     if item.kind != .selfEmployment || raw.getObjValD "amount" == toJson (0 : Nat) then continue
@@ -41,7 +56,9 @@ private def route (model : GlobalModel) (entity : CanonGlobal) : Canon := Id.run
       { adult with selfEmployment := adult.selfEmployment + net }
     return { household with adults := adults, raw := household.raw.setObjVal! marker (.bool true) }
 
-private def diagnostic (reason : String) := "Additional business income and dependent income taxes: " ++ reason ++ " (" ++ provision ++ ")"
+private def diagnostic (reason : String) :=
+  if reason == limitedReason then "1100 Nonresident business-income assessment: " ++ reason ++ " (" ++ limitedProvision ++ ")"
+  else "Additional business income and dependent income taxes: " ++ reason ++ " (" ++ provision ++ ")"
 
 def wrap (model : GlobalModel) : GlobalModel :=
   { model with
@@ -50,7 +67,8 @@ def wrap (model : GlobalModel) : GlobalModel :=
       let result := model.pit args household
       let status := household.raw.getObjValD marker
       if status == .null then return result
-      let detail := (result.getObjValD "detail").setObjVal! "businessIncomeSource" (.str provision)
+      let source := if status == .str limitedReason then limitedProvision else provision
+      let detail := (result.getObjValD "detail").setObjVal! "businessIncomeSource" (.str source)
       if status == .bool true then return result.setObjVal! "detail" detail
       let detail := (detail.setObjVal! "businessIncomeUnpriced" (.bool true)).setObjVal! "taxableIncome" .null
       let reason := diagnostic (status.getStr?.toOption.getD "income basis not established")
