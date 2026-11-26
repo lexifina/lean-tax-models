@@ -79,12 +79,20 @@ def routeRecordOwners (g : CanonGlobal) : Canon :=
                       (Json.arr (as.modify r.person fun a => a.setObjVal! "wages" (toJson (intField a "wages" + r.amount))))
                     else c.raw }) c
 
+/-- Report individual income-record kinds not read by the current household income route. -/
+def unreadIncomeRecords (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  g.incomes.zipIdx.flatMap fun (r, i) =>
+    if r.amount != 0 && [IncomeKind.wages, .selfEmployment, .pension, .royalty, .services, .other].contains r.kind then
+      [s!"income {i + 1}: {r.kind.name} record not modelled in individual income tax"]
+    else []
+
 def model : GlobalModel :=
   { base with
     route := routeRecordOwners,
     families := [citF 2025],
     notes := ["Guernsey: no capital gains tax; company rate 0 % unless the company's flags or propertyIncome bring it in the 10 % or 20 % bands"],
-    unsupported := fun _ g => if g.entity == .company && (g.company.flags.isEmpty) then [] else [] }
+    unsupported := fun _ g => unreadIncomeRecords g }
 
 def plan : YearPlan :=
   { year := 2026, pit := .line (fun args c => (country26.computeWith args c).toJson) "gov.gg Budget 2026: personal allowance GBP 15,200, withdrawal above GBP 85,000 at GBP 1 per GBP 5, worldwide cap GBP 320,000; rate 20 %; company rates unchanged",
