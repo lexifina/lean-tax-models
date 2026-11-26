@@ -67,7 +67,9 @@ recipient every fifteen years, donor under eighty, recipient adult or emancipate
 declaration/registration within one month; cumulative with the ordinary allowance.
 The exempt sums are outside CGI 784 ordinary-gift aggregation. This branch needs
 the cash qualification and separate exemption-history facts, and covers a sole
-parent-to-child gift without other exemptions or ordinary prior acquisitions.
+lineal gift to a child or grandchild without other exemptions or ordinary prior acquisitions.
+CGI790G I: "enfant, ... petit-enfant"; the legacy SingleParentDonor key supplies
+the sole-donor fact, while transfers[].relation supplies the generation.
 2025 and2026 ordinary family cash-gift allowance: BOI-ENR-DMTG-20-20-20,
 I-A/I-B paragraphs90-280, published04Sep2025, explicitly current to today on26Nov2026.
 "31 865 €" applies from01Jan2012; "tous les quinze ans";
@@ -80,7 +82,7 @@ https://bofip.impots.gouv.fr/bofip/3362-PGP.html/identifiant=BOI-ENR-DMTG-20-20-
 https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000048838931/2023-12-31 -/
 def childCashFacts25 (g : CanonGlobal) (t : Transfer) : Bool :=
   let j := ((arrField g.raw "transfers").toList).getD 0 Lean.Json.null
-  (g.year == 2025 || g.year == 2026) && g.transfers.length == 1 && t.kind == .gift && t.relation == .child
+  (g.year == 2025 || g.year == 2026) && g.transfers.length == 1 && t.kind == .gift && (t.relation == .child || t.relation == .grandchild)
     && t.prior.isEmpty && t.homeValue == 0 && t.businessValue == 0
     && boolField g.raw "frCashGiftFactsComplete"
     && boolField g.raw "frGiftSingleParentDonorConfirmed"
@@ -112,7 +114,9 @@ This initial principal assessment is conditional on future continued compliance;
 recapture and interest require a later dated event. No energy works, usufruct,
 indivision, ordinary prior gifts, other exemptions or multiple current donors.
 The exempt part is outside ordinary gift aggregation and cumulates with the
-normal child allowance (BOI980). Donor and recipient age restrictions of790G
+normal child or grandchild allowance (CGI790B; BOI980).
+CGI790A bis I: "un enfant, un petit-enfant"; the legacy SingleParentDonor key
+supplies the sole-donor fact, with the generation read from transfers[].relation. Donor and recipient age restrictions of790G
 are not conditions of790A bis. Source read2026-11-26:
 https://bofip.impots.gouv.fr/bofip/3362-PGP.html/identifiant=BOI-ENR-DMTG-20-20-20-20250904
 Held exact CGI790-A-bis article, I-III; BOI730-1000.
@@ -123,7 +127,7 @@ The five-year use conditions remain input undertakings; recapture is not this in
 Source SHA256 fbddc40fd6c5ccf31366fb1f0d4cc02563002ff503725c8063ed21848185d4de. -/
 def housingCashFacts25 (g : CanonGlobal) (t : Transfer) : Bool :=
   let j := (arrField g.raw "transfers").getD 0 Lean.Json.null
-  (g.year == 2025 || g.year == 2026) && g.transfers.length == 1 && t.kind == .gift && t.relation == .child
+  (g.year == 2025 || g.year == 2026) && g.transfers.length == 1 && t.kind == .gift && (t.relation == .child || t.relation == .grandchild)
     && t.prior.isEmpty && t.homeValue == 0 && t.businessValue == 0
     && boolField g.raw "frHousingCashFactsComplete"
     && boolField g.raw "frHousingSingleParentDonorConfirmed"
@@ -180,7 +184,11 @@ def charges (g : CanonGlobal) : List Charge :=
       { ordinary with exemptValue := fun _ => childCashExemption25 g t } else ordinary
     charge .estate it.name t.statutoryValue (fun v => if it.exemptRelations.contains t.relation then 0 else it.taxableOf t (it.priorWithin t + v))
       (fun _ => it.tax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}")
-      (statute := if housingCashFacts25 g t then "CGI art.777 TableauI,779I,790A bis I-III (2025/2026 qualified new-housing cashgift; conditional5yearuse)"
+      (statute := if housingCashFacts25 g t && t.relation == .grandchild then
+          "CGI art.777 TableauI,790B,790A bis I-III (2025/2026 qualified grandchild new-housing cashgift; conditional5yearuse)"
+        else if childCashFacts25 g t && t.relation == .grandchild then
+          "CGI art.777 TableauI,790B,790G I-IV (2025/2026 qualified grandchild cashgift)"
+        else if housingCashFacts25 g t then "CGI art.777 TableauI,779I,790A bis I-III (2025/2026 qualified new-housing cashgift; conditional5yearuse)"
         else if childCashFacts25 g t then "CGI art. 777 Tableau I, 779 I, 790 G I-IV (2025/2026 qualified child cashgift)"
         else "CGI art. 777 (Tableaux I-III), 779, 784, 788 IV, 790 B, 790 E, 796-0 bis")
 
@@ -199,7 +207,7 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.transfers.any (·.relation == .charity) then ["gifts and legacies to charities (art. 794-795) not charged"] else [])
   ++ (if g.transfers.any (fun t => t.homeValue ≠ 0 || t.businessValue ≠ 0) then ["Dutreil (art. 787 B) and main-home (art. 764 bis) reliefs not modelled"] else [])
-  ++ (if g.transfers.any (·.relation == .grandchild) then ["grandchildren inheriting by representation (art. 779 I) not modelled: 1 594 € (art. 788 IV) applied"] else [])
+  ++ (if g.transfers.any (fun t => t.kind == .inheritance && t.relation == .grandchild) then ["grandchildren inheriting by representation (art. 779 I) not modelled: 1 594 € (art. 788 IV) applied"] else [])
 
 #guard (dmtg true).tax { kind := .inheritance, value := 300000, relation := .child } == 38194
 #guard (dmtg true).tax { kind := .inheritance, value := 300000, relation := .spouse } == 0

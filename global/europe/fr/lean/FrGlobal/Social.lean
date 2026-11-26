@@ -237,7 +237,9 @@ Eligibility, activity and full-year ACRE entitlement are final supplied facts.
 Turnover belongs to one micro-enterprise and is separate from legacy PIT income.
 ACRE uses half the rate with the L613-7 retained CSG/CRDS/complementary-pension floor (D613-6), rounded upward to0.1percentagepoint, limited to turnover
 corresponding to one2025PASS (47100EUR; CLEISS dated2025 ceiling3925monthly).
-Monthly/quarterly declarations are represented by one annual wholeEUR down-rounding. -/
+CSSL133-10 (2015onward): declared contributions round to nearestEUR, 0.50 up.
+Monthly/quarterly timing is represented by one annual aggregate, including ACRE.
+D131-6-3 II retains the PASS-equivalent turnover cap; excess receipts use the ordinary rate. -/
 def microSocial2025 (turnover : Int) (activity : String) (acre : Bool) : Int :=
   let rate : Int := if activity == "sales" then 1230 else
     if activity == "bic_services" then 2120 else
@@ -245,7 +247,7 @@ def microSocial2025 (turnover : Int) (activity : String) (acre : Bool) : Int :=
   let incomePercent : Int := if activity == "sales" then 29 else
     if activity == "bic_services" then 50 else 66
   let ca := pos turnover
-  if !acre then divR .down (ca * rate) BP else
+  if !acre then divR .halfUp (ca * rate) BP else
   -- L613-7 keeps CSG/CRDS and complementary pension in the global rate.
   -- D613-6 allocation shares: a/d29.7+16.5%, b34+25.6%, e32.5+13%.
   -- D131-6-3 rounds the resulting minimum upward to0.1percentagepoint.
@@ -254,7 +256,7 @@ def microSocial2025 (turnover : Int) (activity : String) (acre : Bool) : Int :=
   let retainedRate := ((rate * retainedBp + 99999) / 100000) * 10
   let reduced := max (((rate + 19) / 20) * 10) retainedRate
   let reducedBase := min (ca * incomePercent) (47100 * 100)
-  divR .down (ca * rate * incomePercent - (rate - reduced) * reducedBase) (BP * incomePercent)
+  divR .halfUp (ca * rate * incomePercent - (rate - reduced) * reducedBase) (BP * incomePercent)
 
 def microSocialF : Family :=
   { name := "2300 micro-social contributions", covers := [.sscSelf],
@@ -267,7 +269,7 @@ def microSocialF : Family :=
       let acre := (g.raw.getObjValAs? Bool "frMicroAcre").toOption.getD false
       [charge .sscSelf "Micro-social contributions (including CSG/CRDS)" ca pos
         (fun b => microSocial2025 b activity acre) (level := .social) (bearer := .entity)
-        (statute := "CSSL613-7,D613-4version2025;L131-6-4,D131-6-3:12.3/21.2/24.6/23.2%; grantedfull-yearACRE50% withL613-7/D613-6retainedcomponents,roundedup0.1point withinPASS-equivalentturnover; legacyPITseparate")] }
+        (statute := if !acre then "CSSL613-7,D613-4version2025:12.3/21.2/24.6/23.2%; ordinary metropolitan micro-social; CSSL133-10 nearestEUR on supplied annual aggregate; monthly/quarterly timing and legacyPIT separate" else "CSSL613-7,D613-4version2025;L131-6-4,D131-6-3:12.3/21.2/24.6/23.2%; grantedfull-yearACRE50% withL613-7/D613-6retainedcomponents,roundedup0.1point withinPASS-equivalentturnover; CSSL133-10 nearestEUR on supplied annual aggregate; legacyPITseparate")] }
 
 set_option linter.unusedVariables false in
 def families : List Family :=

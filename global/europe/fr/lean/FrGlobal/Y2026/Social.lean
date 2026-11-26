@@ -196,6 +196,36 @@ def salaryF26 : Family :=
       [flatCharge .payroll "Taxe sur les salaires" due (event := "payroll") (level := .central)
         (statute := "CGI231,1679,1679A; DGFiP2502-NOT-SD2026 annualwages2026:4.25/8.5/13.6%, bands9229/18423; qualifyingDOM2.95/2.55%; franchise1200,decote to2040,qualifyingnonprofitabatement24256; independently read26Nov2026")] }
 
+/-- Metropolitan ordinary micro-social regime, CSSL613-7/D613-4.
+DILA LEGIARTI000052218738, effective2026-01-01, decret2025-943 art2:
+a "12,3 %", b "23,2 %", d "21,2 %", e "25,6 %".
+https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000052218738
+SHA256 e5b689e3acfb05db1c464852f689945607936f1529ed543c4f0fac5616301cb8.
+The replaced prospective26.1% text never governed2026.
+CSSL133-10 (2015onward): "arrondi a l'euro le plus proche"; "0,50 ... pour1".
+The existing annual aggregate represents one declaration; actual monthly/quarterly
+payment totals require period receipts. Eligibility/activity are existing supplied
+facts; legacy net-profit PIT remains separate. ACRE needs dated period facts:
+D131-6-3 changes for creations/reprises from2026-07-01, so it is not inferred here. -/
+def microSocialRate26 (activity : String) : Int :=
+  if activity == "sales" then 1230 else
+  if activity == "bic_services" then 2120 else
+  if activity == "bnc_general" then 2560 else
+  if activity == "bnc_cipav" then 2320 else 0
+
+def microSocialF26 : Family :=
+  { name := "2300 micro-social contributions", covers := [.sscSelf],
+    run := fun _ g _ =>
+      if g.year != 2026 || g.entity == .company ||
+        !boolField g.raw "frMicroEligible" || boolField g.raw "frMicroAcre" then [] else
+      let activity := strField g.raw "frMicroActivity"
+      if !(["sales", "bic_services", "bnc_general", "bnc_cipav"].contains activity) then [] else
+      let ca := intField g.raw "frMicroTurnover"
+      [charge .sscSelf "Micro-social contributions (including CSG/CRDS)" ca pos
+        (fun b => divR .halfUp (pos b * microSocialRate26 activity) BP)
+        (level := .social) (bearer := .entity)
+        (statute := "CSSL613-7,D613-4version2026-01-01(decret2025-943):12.3/21.2/25.6/23.2%; ordinary metropolitan micro-social, noACRE; CSSL133-10 nearestEUR on supplied annual aggregate; monthly/quarterly timing and legacyPIT separate")] }
+
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.payroll, .sscEmployer],
      run := fun args g prev => householdCharges26 g ++ companyCharges26 g ++ salaryF26.run args g prev }]
@@ -203,6 +233,10 @@ def families : List Family :=
 set_option linter.unusedVariables false in
 def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
   FrGlobal.Social.unsupported args g
+  ++ (if g.entity != .company && boolField g.raw "frMicroEligible" then
+    ["FR2300 micro-social: final eligibility and activity inputs describe one metropolitan enterprise without the minimum-contribution election; annual turnover is aggregated once, actual monthly/quarterly receipts and mixed/special activities are not represented; legacy PIT profit is a separate input"] ++
+    (if boolField g.raw "frMicroAcre" then
+      ["FR2300 ACRE2026 unassessed: creation/reprise date and qualifying-period receipts are required; D131-6-3 changes the payable fraction for creations/reprises from1July2026"] else []) else [])
 
 -- Guards (PATTERN.md § 7). RGDU at the SMIC: u = 1, C = 0,0200 + 0,3781 = 0,3981 (the 2026 maximum); 0,4021 from 50
 #guard rgduCoef 3781 21876 == 3981 && rgduCoef 3821 21876 == 4021
