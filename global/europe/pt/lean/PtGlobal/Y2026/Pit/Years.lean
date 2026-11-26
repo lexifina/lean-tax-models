@@ -24,12 +24,13 @@ Tributária's "Redações anteriores" pages (info.portaldasfinancas.gov.pt/.../c
   24-D/2022, from 2023: + 300 for the second and later dependents up to six years).
 * IAS: 443,20 € (2022, Portaria n.º 294/2021, de 13 de dezembro), 480,43 € (2023, Portaria n.º 298/2022, de 16 de
   dezembro), 509,26 € (2024, Portaria n.º 421/2023, de 11 de dezembro).
-* Retribuição mínima mensal garantida: 705 € (2022, Decreto-Lei n.º 109-A/2021, de 7 de dezembro), 760 € (2023,
+* Retribuição mínima mensal garantida: 705 € (2022, Decreto-Lei n.º 109-B/2021, arts. 2, 3, 11, de 7 de dezembro), 760 € (2023,
   Decreto-Lei n.º 85-A/2022, de 22 de dezembro).
 * Unchanged 2022-2025: art. 68-A (2,5 % / 5 %), art. 69, art. 78-B n.º 1 (250 € per taxpayer), the 11 % employee
   contribution (Código Contributivo art. 53).
 * Abono de família 2023: Portaria 34/2023 arts. 2-4, effective 1 January 2023 (art. 7); 2024: Portaria 422/2023.
-  The 2022 amounts, garantia para a infância, and separate extraordinary supports are not modelled.
+  Abono 2022 uses the January-June and July-December schedules (Portarias 276/2019 and 224/2022).
+  Garantia para a infância and separate extraordinary supports are not modelled.
   IRS Jovem before 2025 is not modelled (art. 12-B had other percentages and caps before Lei 45-A/2024).
 -/
 
@@ -61,6 +62,7 @@ structure YP where
   abonoMajN : List Int := abonoMajMore
   abonoMonoFirstBps : Int := 100 * abonoMonoPct
   abonoMonoOtherBps : Int := 100 * abonoMonoPct
+  abonoIncomeLimitsTenths : List Int := abonoLimitsTenths
 
 def y2025 : YP :=
   { year := 2025, rows := art68Rows, firstRate := art68FirstRate, lim1 := lim1, bands := art68Bands, ias := ias,
@@ -119,8 +121,30 @@ def y2022 : YP :=
       (2507600, 3700), (3675700, 4350), (4803300, 4500), (7500900, 4800)],
     ias := 44320, dedEsp := eur 4104,
     meNew := false, meRef := max (15 * 14 * 44320 / 10) (14 * eur 705), meBnum := 0, meLdiv := 100, meCnum := 0,
-    famEx34 := eur 11320, famEx5 := eur 15560, depSecUnder3 := eur 300, depSec4to6 := eur 150, abono := false,
-    jovem := false }
+    famEx34 := eur 11320, famEx5 := eur 15560, depSecUnder3 := eur 300, depSec4to6 := eur 150, abono := true,
+    jovem := false,
+    -- July-December 2022: Portaria 224/2022 arts. 2-3, "a partir de 1 de julho de 2022".
+    -- Art. 2(1)(a)-(b): "€ 149,85" / "€ 50" / "€ 41"; "€ 123,69" / "€ 50" / "€ 41".
+    -- (c)-(d): "€ 97,31" / "€ 32,44" / "€ 28"; "€ 58,39" / "€ 19,46" (no amount above 72 months).
+    abonoM := [(14985, 5000, 4100), (12369, 5000, 4100), (9731, 3244, 2800), (5839, 1946, 0)],
+    -- Portaria 276/2019 art. 3(a), "dois titulares": "€ 37,46" / "€ 30,93" / "€ 28,00" / "€ 14,60";
+    -- art. 3(b), "mais de dois titulares": "€ 74,92" / "€ 61,86" / "€ 56,00" / "€ 29,20".
+    -- These provisions are unchanged by Portaria 224/2022 (which changes only art. 2).
+    abonoMaj2 := [3746, 3093, 2800, 1460], abonoMajN := [7492, 6186, 5600, 2920],
+    -- Portaria 276/2019 art. 4(1): monoparental "35 %" throughout 2022.
+    abonoMonoFirstBps := 3500, abonoMonoOtherBps := 3500 }
+
+/-- January-June 2022, before Portaria 224/2022 and DL 56/2022 take effect.
+The nominal amounts are the continuing Portaria 276/2019 art. 2 schedule, not an inferred annual indexation.
+Both 2022 instruments give their new rules effect from "1 de julho de 2022". -/
+def y2022FirstHalf : YP :=
+  { y2022 with
+    -- Portaria 276/2019 art. 2(1)(a)(v)-(vi): "€ 49,95" / "€ 37,46";
+    -- (b)(v)-(vi): "€ 41,23" / "€ 30,93". Other age/class amounts are unchanged by the July amendment.
+    abonoM := [(14985, 4995, 3746), (12369, 4123, 3093), (9731, 3244, 2800), (5839, 1946, 0)],
+    -- Lei 42/2016 art. 251, DL 176/2003 art. 14(2): "0,5" / "1" / "1,5" / "2,5".
+    -- DL 56/2022 arts. 2 and 4 changes the third bound to "1,7" with effects from July.
+    abonoIncomeLimitsTenths := [5, 10, 15, 25] }
 
 /-- Round 10: the art. 68 table **in force at the start of 2025** (AT "Redações anteriores", wording in force until July
 2025): limits "(Redação da Lei n.º 45-A/2024, de 31 de dezembro)" 8 059 ... 83 696 and
