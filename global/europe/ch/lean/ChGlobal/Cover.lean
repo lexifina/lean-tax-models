@@ -141,14 +141,120 @@ def insuranceIssuerLevies25 : List RecordLevy :=
 def insuranceFamily25 : Family :=
   recordLevyFamily "4400 Versicherungsprämienabgabe" (insuranceLevies25 ++ insuranceIssuerLevies25)
 
+
+/-- Ordinary assessed cantonal income, tax year2026. The caller certifies a full-year
+resident assessment with the final taxable income and tariff already resolved.
+LU StG620 §57 and annual tariff table17September2025; §§230-232 personal tax.
+BE StG661.11 art.42, version1January2026. OW StG641.4 arts.38,56,67.
+Annual multipliers: LU state1.45, Luzern1.45/Horw1.40; BE state2.975,
+Bern1.54; OW state3.25, Sarnen3.86 including GDB740.2 art.8 supplements.
+Original quotations, source hashes, limits and year controls: Y26D/FIXES.md.
+No deduction or valuation is inferred from wages. Church tax, partial-year,
+cross-jurisdiction rates and special receipts are outside this profile. -/
+def incomeAssessment26 (y : Nat) (args : List String) (c : Canon) : Bool :=
+  let cc := strField c.raw "chIncomeCanton"
+  let city := strField c.raw "chIncomeMunicipality"
+  let tariff := strField c.raw "chIncomeTariff"
+  y == 2026 && args.isEmpty && boolField c.raw "chIncomeAssessmentConfirmed" &&
+  (c.int? "chIncomeTaxable").isSome && intField c.raw "chIncomeTaxable" >= 0 &&
+  c.children.isEmpty && c.adults.all (fun a => a.age >= 18 && a.age < 64 &&
+    a.selfEmployment == 0 && a.pension == 0) &&
+  ((c.adults.length == 1 && !c.married && tariff == "single") ||
+   (c.adults.length == 2 && c.married && tariff == "joint")) &&
+  intField c.raw "capitalWithdrawal" == 0 &&
+  c.interest == 0 && c.dividends == 0 && c.rentalIncome == 0 && c.capitalGains == 0 &&
+  (strField c.raw "church" == "" || strField c.raw "church" == "none") &&
+  ((cc == "LU" && (city == "1061" || city == "1058") &&
+    boolField c.raw "chPersonalTaxLiableConfirmed") ||
+   (cc == "BE" && city == "351") ||
+   (cc == "SZ" && city == "1372" && !c.married) ||
+   (cc == "OW" && city == "1407" && boolField c.raw "chOrdinaryTaxNotReplacedConfirmed"))
+
+def luIncomeTicks26 (joint : Bool) (b : Int) : Int :=
+  if joint then
+    if b > 1425500 then b * 560 else
+      (Schedule.ofList [(0,0),(19900,50),(24000,150),(25000,250),
+        (26200,300),(28300,350),(32500,450),(99200,500),
+        (138100,550),(159200,580)]).ticks b
+  else if b > 2096800 then b * 570 else
+    (Schedule.ofList [(0,0),(9900,50),(12300,100),(15500,200),
+      (16700,300),(17900,400),(20800,450),(25100,500),
+      (110100,525),(163900,550),(190100,580)]).ticks b
+
+def beIncomeTicks26 (joint : Bool) (b : Int) : Int :=
+  (if joint then
+    Schedule.ofList [(0,155),(3300,165),(6600,285),(16400,365),
+      (32500,380),(59400,430),(86300,485),(113200,520),
+      (140100,570),(181800,585),(236100,595),(290400,620),
+      (344700,640),(486000,650)]
+   else
+    Schedule.ofList [(0,195),(3300,290),(6600,360),(16400,415),
+      (32500,445),(59400,500),(86300,560),(113200,575),
+      (140100,590),(167000,605),(193900,615),(231600,630),
+      (318500,640),(470600,650)]).ticks b
+
+def szIncomeTicks26 (state : Bool) (b : Int) : Int :=
+  if state && b > 433500 then b * 500
+  else if !state && b > 258800 then b * 365 else
+    (Schedule.ofList [(0,25),(1500,50),(2800,75),(3900,100),
+      (4900,125),(5900,150),(7000,175),(8300,200),(10100,225),
+      (12500,250),(16100,275),(22000,300),(30200,325),(40700,350),
+      (52300,365),(61600,390),(258800,700)]).ticks b
+
+def regionalIncomeStatute26 (cc : String) : String :=
+  if cc == "LU" then "LU StG620 §§57,62,230-232; official2026 tariff17September2025 and definitive state/municipal units; Luzern1061/Horw1058; final assessed taxable income and personal-tax liability confirmed"
+  else if cc == "BE" then "BE StG661.11 art.42 version2026; state2.975 and CityBern351 1.54 units; final ordinary assessed taxable income"
+  else if cc == "SZ" then "SZ StG172.200 §§36,36a,250j; SRSZ1February2026; ordinary single assessment, state110%/Schwyz1372 city175% official2026 annual rate table; no church"
+  else "OW StG GDB641.4 arts.38,56,67; GDB740.2 art.8; official2026 units12January2026 state3.25/Sarnen1407 3.86; ordinary-tax non-replacement confirmed"
+
+def regionalIncome26 (y : Nat) (args : List String) (c : Canon) (j : Json) : Json :=
+  if !incomeAssessment26 y args c then j else
+  let cc := strField c.raw "chIncomeCanton"
+  let city := strField c.raw "chIncomeMunicipality"
+  let b := toMultiple .down 100 (pos (intField c.raw "chIncomeTaxable"))
+  let ticks := if cc == "LU" then luIncomeTicks26 c.married b
+    else if cc == "BE" then beIncomeTicks26 c.married b
+    else if cc == "SZ" then szIncomeTicks26 true b else b * 180
+  let cityTicks := if cc == "SZ" then szIncomeTicks26 false b else ticks
+  let state : Int := if cc == "LU" then 14500 else if cc == "BE" then 29750 else if cc == "SZ" then 11000 else 32500
+  let cityUnits : Int := if cc == "LU" then (if city == "1061" then 14500 else 14000)
+    else if cc == "BE" then 15400 else if cc == "SZ" then 17500 else 38600
+  let personal : Int := if cc == "LU" then 50 else 0
+  let due := divR .halfUp (ticks * state + cityTicks * cityUnits) 100000000 + personal
+  let detail := match j.getObjValD "detail" with
+    | .obj xs => Json.mkObj (xs.toList.filter fun (k, _) =>
+        !( ["zhTaxable", "zhSimpleTaxRp", "cantonTaxRp", "cityTaxRp", "churchTaxRp", "personalTax"].contains k))
+    | _ => Json.mkObj []
+  let detail := detail.setObjVal! "regionalIncome26" (toJson true)
+    |>.setObjVal! "incomeCanton" (toJson cc)
+    |>.setObjVal! "incomeMunicipality" (toJson city)
+    |>.setObjVal! "cantonalTaxableIncome" (toJson b)
+    |>.setObjVal! "cantonalSimpleTaxTicks" (toJson ticks)
+    |>.setObjVal! "cantonTaxRp" (toJson (divR .halfUp (ticks * state) 1000000))
+    |>.setObjVal! "cityTaxRp" (toJson (divR .halfUp (cityTicks * cityUnits) 1000000))
+    |>.setObjVal! "churchTaxRp" (toJson (0 : Int))
+    |>.setObjVal! "personalTax" (toJson personal)
+    |>.setObjVal! "regionalIncomeStatute" (toJson (regionalIncomeStatute26 cc))
+  let detail := if cc == "SZ" then detail.setObjVal! "citySimpleTaxTicks" (toJson cityTicks) else detail
+  let notes := (arr (j.getObjValD "unsupported")) ++
+    [toJson "Regional2026 income profile: declared final full-year ordinary taxable income; single/joint tariff eligibility certified, no children or other dependants, church tax, special receipts or cross-cantonal allocation; federal assessment and social contributions retain their existing scope. CHF100 truncation; combined state/municipal income tax rounded half up to contract wholeCHF. Deductions not recomputed."]
+  j.setObjVal! "localIncomeTax" (toJson due) |>.setObjVal! "detail" detail
+    |>.setObjVal! "unsupported" (Json.arr notes.toArray)
+
 def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
   { m with
     pit := fun args c =>
-      let j := m.pit args c
+      let j := regionalIncome26 y args c (m.pit args c)
       if !has c.raw "premiumSubsidy" then j else
       match j with
       | .obj _ => j.setObjVal! "benefits" (toJson (intField j "benefits" + subsidy c))
       | _ => j,
+    pitCharges := fun j =>
+      let detail := j.getObjValD "detail"
+      (m.pitCharges j).map fun ch =>
+        if boolField detail "regionalIncome26" && ch.tax == "localIncomeTax" then
+          { ch with statute := strField detail "regionalIncomeStatute" }
+        else ch,
     families := m.families.map wrapFam ++ (if y == 2025 then [insuranceFamily25] else []),
     unsupported := fun a g => m.unsupported a g ++ (if y == 2025 && has g.raw "documents" then recordLevyNotes (insuranceLevies25 ++ insuranceIssuerLevies25) g else []) ++ (if keyed g then ["optional inputs: patent box and R&D relief on the cantonal and municipal profit tax only (Zurich), within the 70 % limit; premium subsidy paid as given when the household's gross income is within the limit"] else []) }
 
