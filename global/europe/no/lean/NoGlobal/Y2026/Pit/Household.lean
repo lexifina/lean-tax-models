@@ -106,8 +106,12 @@ def out (oecd : Bool) (c : Canon) : Out :=
   let bt := if yq.isSome && c.year != 2026 then barnetrygdY c else barnetrygd c
   let ut := if yq.isSome && c.year != 2026 then utvidetY c else utvidet c
   let det := (ps.zip (List.range ps.length)).foldl (fun acc (p, i) => acc ++ personDetail s!"p{i+1}_" p) []
+  let taxableIncome := sumInts (ps.map (match yq with
+      | some q => fun p => grunnlagY q
+          (if single then { p with foreldre := p.foreldre + saerfradragEnslig c.year } else p)
+      | none => grunnlag))
   Out.make c "NO" "NOK" central (localIncomeTax := local_) (employeeSocial := social) (benefits := bt + ut)
-    (detail := [Out.d "cgtc" (sumInts (ps.map (match yq with | some q => grunnlagY q | none => grunnlag))),
+    (detail := [Out.d "cgtc" taxableIncome, Out.d "taxableIncome" taxableIncome,
       Out.d "taxYear" (c.year : Int), Out.d "barnetrygd" bt, Out.d "utvidetBarnetrygd" ut,
       Out.dStr "region" "Oslo (municipal 12.75 % + county 2.65 % at the maxima)",
       Out.dStr "convention" (if oecd then "OECD Taxing Wages (--oecd): lines unrounded, rounded once half up"
