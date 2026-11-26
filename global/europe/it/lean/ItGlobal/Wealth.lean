@@ -77,12 +77,20 @@ One complete domestic business or company-interest transfer to a descendant
 or spouse. Statutory company classification and control are supplied facts.
 Business activity, capital-company control or other-company ownership must
 be retained for five years, with the contemporaneous statutory undertaking.
-No subsequent breach, penalty, interest or recapture event is represented. -/
+No subsequent breach, penalty, interest or recapture event is represented.
+Both 2025/2026 official act indexes select article version 8; the fetched body
+is in force 3 October 2024 through 31 December 2026. Operative words:
+"a favore dei discendenti e del coniuge ... non sono soggetti all’imposta";
+"per un periodo non inferiore a cinque anni"; "apposita dichiarazione di impegno".
+The 2025 start is D.Lgs.139/2024 art.9(3), quoted in the article update note.
+Body/hash and full conditions-/
 def businessTransferExempt25 (g : CanonGlobal) : Bool :=
   let category := strField g.raw "itBusinessAssetCategory"
   let statutoryCategory := category == "business" || category == "capitalCompany" ||
     category == "otherCompany"
-  g.year == 2025 && (eventDate g).startsWith "2025" && (strField g.raw "eventDate").startsWith "2025" && g.transfers.length == 1 &&
+  (g.year == 2025 || g.year == 2026) &&
+  (eventDate g).startsWith (toString g.year) &&
+  (strField g.raw "eventDate").startsWith (toString g.year) && g.transfers.length == 1 &&
   g.assets.isEmpty && g.purchases.isEmpty && statutoryCategory &&
   boolField g.raw "itBusinessTransferCompleteFacts" &&
   boolField g.raw "itOneDomesticWholeBusinessInterest" &&
@@ -145,7 +153,7 @@ def families : List Family :=
   [{ name := "4300 Imposta sulle successioni e donazioni", covers := [.estate],
      run := fun args g prev =>
        if businessTransferExempt25 g then
-         businessTransferTax25.charges g.transfers "D.Lgs. 346/1990 art. 3 (4-ter); D.Lgs. 139/2024 art. 9 (3); one complete 2025 domestic business/company transfer to descendant or spouse, statutory five-year condition and contemporaneous undertaking confirmed; no subsequent recapture event"
+         businessTransferTax25.charges g.transfers ("D.Lgs. 346/1990 art. 3 (4-ter); D.Lgs. 139/2024 art. 9 (3); one complete " ++ toString g.year ++ " domestic business/company transfer to descendant or spouse, statutory five-year condition and contemporaneous undertaking confirmed; no subsequent recapture event")
        else if severeCashEnabled g then
          severeCashTax.charges g.transfers "D.Lgs. 346/1990 arts. 7 (1)-(2), 56 (1)-(2), 57; D.Lgs. 139/2024 art. 9 (3); confirmed L. 104/1992 art. 3 (3); EUR 1500000 allowance, one complete cash beneficiary"
        else p6succ.charges (perHeir g.transfers) "D.Lgs. 346/1990 art. 7 c. 1 lett. a)-d) (4 % above EUR 1 000 000 per beneficiary; 6 % above EUR 100 000; 6 %; 8 %); the franchigia on each beneficiary's whole share" },
