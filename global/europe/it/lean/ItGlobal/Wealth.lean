@@ -47,12 +47,15 @@ def perHeir (ts : List Transfer) : List Transfer :=
 under D.Lgs. 139/2024 art. 9 (3): EUR 1,500,000 allowance for a
 beneficiary whose severe disability is recognised under L. 104/1992 art. 3 (3).
 https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:1990-10-31;346!vig=2025-07-01
-Art. 7 held dated text; art. 56 proper body, version 6, read 26 November 2026.
+Arts. 7 (version 4) and 56 (version 6): official bodies in force
+from 3 October 2024 through 31 December 2026, read 26 November 2026.
+The allowance therefore applies in both 2025 and 2026.
 Only one fully stated domestic cash transfer, without prior gifts or other
 reliefs. Legal recognition and relationship class are supplied facts;
 eligibility, multiple donors and asset valuation are outside this branch. -/
 def severeCashEnabled (g : CanonGlobal) : Bool :=
-  g.year == 2025 && (eventDate g).startsWith "2025" && g.transfers.length == 1 &&
+  (g.year == 2025 || g.year == 2026) &&
+    (eventDate g).startsWith (toString g.year) && g.transfers.length == 1 &&
     g.assets.isEmpty && g.purchases.isEmpty &&
     boolField g.raw "itTransferCompleteFacts" &&
     boolField g.raw "itCashOnlyNoOtherReliefs" &&
