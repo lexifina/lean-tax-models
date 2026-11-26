@@ -92,12 +92,39 @@ def capital26 (f : Family) (dividend : Bool) : Family :=
         (fun b => divR .down (b * 2000) 10000)
         (event := ch.event) (level := ch.level) (bearer := ch.bearer) (statute := primary26) }
 
+/-- DGI CDI-LFI2026 art.02.03.25: ordinary gifts and suspended ordinary inheritance collection. -/
+def ordinaryTransfers26 : Family :=
+  { MgGlobal.mutGratuit with
+    run := fun _ g _ => g.transfers.zipIdx.map fun (t, i) =>
+      let descendantGift := t.kind == .gift && ([Relation.child, .grandchild].contains t.relation)
+      charge .estate "Droits de mutation à titre gratuit" t.statutoryValue id
+        (fun v => if descendantGift then 40000 else
+          if t.kind == .gift then divR .down (500 * pos v) BP else 0)
+        (event := s!"transfer {i + 1} ({if t.kind == .gift then "gift" else "inheritance"})")
+        (statute := "DGI CDI-LFI2026 art02.03.25I/II read: ordinary inheritance collection suspended; ordinary inter-vivos gifts5%, direct-descendant gifts fixedMGA40000 per donee. Same rule read in CDI2025. Signed LFR2026 registration amendments concern visa tariffs, no02.03.25 substitution read. Declared natural-person relationship and ordinary domestic transfer assumed; whole-enterprise succession, charitable exemptions, adoption/legal attribution and territorial scope require separate facts.") }
+
+/-- Read2026 rate evidence does not supply missing valuation and exemption facts. -/
+def propertyBasisNotes26 (g : CanonGlobal) : List String :=
+  (if g.assets.any (fun a => a.kind == .home || a.kind == .realEstate) then
+    ["DGI CDI-LFI2026 arts10.02.01-10: IFPB5% on taxable rental value; minimumMGA5000 per building. Current legacy annualValue selection and unapplied minimum are retained; principal-residence30% base, voted commission valuation/floor, five-year/exempt/forfait facts are not computed. These scope/base implementations carried forward, 2026 unverified; no general property-tax saving certified. Same2025 minimum/base limitations need independent legal reference."]
+   else []) ++
+  (if g.purchases.any (fun a => a.kind == .home || a.kind == .realEstate || a.kind == .land) then
+    ["DGI CDI-LFI2026 art02.02.39(1): ordinary immovable transfer5% on expressed price plus capital charges and transferor indemnities. Current max(price,assessed) base retained; missing capital charges, judicial acquisition, corporate-property-share transfers and exemptions require separate facts. No 2026 rate change from this source."]
+   else [])
+
+def ordinaryTransfersNotes26 (g : CanonGlobal) : List String :=
+  if g.transfers.isEmpty then [] else
+    ["DGI CDI-LFI2026 art02.03.25I/II: ordinary inheritance collection suspended, gifts5%, direct descendants fixed40000 per declared donee. No 2026 rate reduction from the same2025 rule. Whole-enterprise inheritance/continuation undertaking, charity, adoption/territorial and recipient-attribution facts remain qualified."]
+
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "2200 CNaPS employer contributions (pensions, work accidents, family benefits: 13 %)" => .replace [cnapsEmployer26]
   | "1100 Impôt sur les revenus des capitaux mobiliers (dividendes)" => .replace [capital26 MgGlobal.ircmDiv true]
   | "1100 Impôt sur les revenus des capitaux mobiliers (intérêts)" => .replace [capital26 MgGlobal.ircmInt false]
+  | "4100 Impôt foncier sur la propriété bâtie" => .same "DGI CDI-LFI2026 arts10.02.06/10 read:5%taxable rental value, minimum5000. Current annualValue base and unapplied minimum/exemption/valuation facts remain qualified; source verifies rate only, not full assessment."
+  | "4400 Droit de vente d'immeubles" => .same "DGI CDI-LFI2026 art02.02.39(1)read:ordinary immovable transfer5%; pricepluscapitalcharges/indemnities. Currentmax(price,assessed)and omitted basis/exemption facts qualified; no rate change read."
+  | "4300 Droits de mutation à titre gratuit" => .replace [ordinaryTransfers26]
   | "4400 Taxe sur les contrats d'assurance (W1)" => .replace [MgGlobal.K4Records12.family26]
   | _ => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
 
@@ -126,7 +153,7 @@ def plan : YearPlan :=
     absent := [],
     notes := ["MG 2026: kernel 2.10.0 dated model; family statuses in MgGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => ordinaryComparisonNotes26 g ++ shareGainsNotes26 g ++ MgGlobal.K4Records12.notes26 g ++ [] ++ droppedNotes args g ++ ([]) }
+    unsupported := fun args g => propertyBasisNotes26 g ++ ordinaryTransfersNotes26 g ++ ordinaryComparisonNotes26 g ++ shareGainsNotes26 g ++ MgGlobal.K4Records12.notes26 g ++ [] ++ droppedNotes args g ++ ([]) }
 
 def model : GlobalModel := MgGlobal.model.forYear plan
 
