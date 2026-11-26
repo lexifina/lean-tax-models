@@ -456,6 +456,22 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Netherlands (Wet IB 2001, Wet LB 1964; wetten.overheid.nl) -/
 
+/-! Own-company Box 2 component, national Netherlands. Wet IB 2001 art.4.12:
+"het gezamenlijke bedrag" of regular benefits and disposal benefits; art.4.19:
+"overdrachtsprijs verminderd met de verkrijgingsprijs"; art.4.47 treats a negative
+annual total as a Box 2 loss. Current-year aggregation only; loss carry is not computed.
+The registered dividend amount is gross before tax; deductible regular costs,
+personal deductions and allocation between partners are not supplied by these keys.
+Art.2.12, 2025: "€ 67.804", "€ 16.611", "24,5%" / "31%";
+2026: "€ 68.843", "€ 16.866", "24,5%" / "31%". Each first-band floor reproduces
+that year's printed fixed base at this whole-euro output precision.
+https://wetten.overheid.nl/BWBR0011353/2025-07-01
+https://wetten.overheid.nl/BWBR0011353/2026-01-01 -/
+def ownCompanyBox2Total (a : Json) : Int :=
+  if has a "ownCompanyStakeBp" && num a "ownCompanyStakeBp" < 500 then 0
+  else pos (pos (num a "ownCompanyDividends") + num a "ownCompanyShareGain" +
+    num a "ownCompanyLiquidationGain")
+
 def rules25 : List Rule := [
   { key := "farmIncome", who := .adult, name := "Winst uit landbouwonderneming",
     statute := "Wet IB 2001 art. 3.2, 3.8 (winst uit onderneming), art. 3.12 (landbouwvrijstelling voor waardeveranderingen van landbouwgrond)",
@@ -487,23 +503,26 @@ def rules25 : List Rule := [
   { key := "employerHousingValue", who := .adult, name := "Huisvesting door de werkgever",
     statute := "Wet LB 1964 art. 13 (loon in natura: waarde in het economisch verkeer), art. 31a (vrije ruimte werkkostenregeling)",
     taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
-  { key := "ownCompanyDividends", who := .adult, name := "Inkomen uit aanmerkelijk belang (reguliere voordelen)",
-    statute := "Wet IB 2001 art. 4.6 (aanmerkelijk belang: ten minste 5 % van het geplaatste kapitaal), art. 4.12 onderdeel a (reguliere voordelen: dividenden en uitkeringen uit een aanmerkelijk belang), art. 4.13 (tot de reguliere voordelen behoort het voordeel dat wordt getrokken uit de aandelen of winstbewijzen), art. 2.12 (box 2: 24,5 % tot EUR 67.804, 31 % daarboven; tabel 2025)",
-    taxable := fun a _ => if has a "ownCompanyStakeBp" && num a "ownCompanyStakeBp" < 500 then 0
-      else pos (num a "ownCompanyDividends"),
+  { key := "ownCompanyDividends", who := .adult, name := "Inkomen uit aanmerkelijk belang (gezamenlijke voordelen)",
+    statute := "Wet IB 2001 arts.4.6/4.12/4.19/4.47; art.2.12, 2025: gezamenlijke voordelen, 24,5% tot EUR67.804, vaste voet EUR16.611, daarna31%; actuele verliesverrekening, geen verliesoverdracht; https://wetten.overheid.nl/BWBR0011353/2025-07-01",
+    taxable := fun a _ => if 0 < num a "ownCompanyDividends" then ownCompanyBox2Total a else 0,
     acts := [.scale "Inkomstenbelasting box 2 (aanmerkelijk belang)" [(0, 2450), (67804, 3100)] 10000] },
-  { key := "ownCompanyShareGain", who := .adult, name := "Inkomen uit aanmerkelijk belang (vervreemdingsvoordeel)",
-    statute := "Wet IB 2001 art. 4.6 (aanmerkelijk belang: ten minste 5 % van het geplaatste kapitaal), art. 4.12 onderdeel b (vervreemdingsvoordelen), art. 4.16 lid 1 onderdelen a en c (het inkopen van aandelen en het betaalbaar stellen van liquidatie-uitkeringen gelden als vervreemding), art. 2.12 (box 2: 24,5 % tot EUR 67.804, 31 % daarboven; tabel 2025)",
-    taxable := fun a _ => if has a "ownCompanyStakeBp" && num a "ownCompanyStakeBp" < 500 then 0
-      else pos (num a "ownCompanyShareGain") + pos (num a "ownCompanyLiquidationGain"),
+  { key := "ownCompanyShareGain", who := .adult, name := "Inkomen uit aanmerkelijk belang (gezamenlijke voordelen)",
+    statute := "Wet IB 2001 arts.4.6/4.12/4.19/4.47; art.2.12, 2025: gezamenlijke voordelen, 24,5% tot EUR67.804, vaste voet EUR16.611, daarna31%; actuele verliesverrekening, geen verliesoverdracht; https://wetten.overheid.nl/BWBR0011353/2025-07-01",
+    taxable := fun a _ => if 0 < num a "ownCompanyDividends" || num a "ownCompanyShareGain" == 0 then 0
+      else ownCompanyBox2Total a,
     acts := [.scale "Inkomstenbelasting box 2 (aanmerkelijk belang)" [(0, 2450), (67804, 3100)] 10000] },
-  { key := "ownCompanyLiquidationGain", who := .adult, name := "Inkomen uit aanmerkelijk belang (liquidatie-uitkering)",
-    statute := "Wet IB 2001 art. 4.6 (aanmerkelijk belang: ten minste 5 % van het geplaatste kapitaal), art. 4.12 onderdeel b (vervreemdingsvoordelen), art. 4.16 lid 1 onderdelen a en c (het inkopen van aandelen en het betaalbaar stellen van liquidatie-uitkeringen gelden als vervreemding), art. 2.12 (box 2: 24,5 % tot EUR 67.804, 31 % daarboven; tabel 2025)",
-    taxable := fun a _ => if has a "ownCompanyShareGain" || (has a "ownCompanyStakeBp" && num a "ownCompanyStakeBp" < 500) then 0
-      else pos (num a "ownCompanyLiquidationGain"),
+  { key := "ownCompanyLiquidationGain", who := .adult, name := "Inkomen uit aanmerkelijk belang (gezamenlijke voordelen)",
+    statute := "Wet IB 2001 arts.4.6/4.12/4.19/4.47; art.2.12, 2025: gezamenlijke voordelen, 24,5% tot EUR67.804, vaste voet EUR16.611, daarna31%; actuele verliesverrekening, geen verliesoverdracht; https://wetten.overheid.nl/BWBR0011353/2025-07-01",
+    taxable := fun a _ => if 0 < num a "ownCompanyDividends" || num a "ownCompanyShareGain" != 0 then 0
+      else ownCompanyBox2Total a,
     acts := [.scale "Inkomstenbelasting box 2 (aanmerkelijk belang)" [(0, 2450), (67804, 3100)] 10000] } ]
 
-def rules26 : List Rule := rules25
+def rules26 : List Rule := rules25.map fun r =>
+  if ["ownCompanyDividends", "ownCompanyShareGain", "ownCompanyLiquidationGain"].contains r.key then
+    { r with statute := "Wet IB 2001 arts.4.6/4.12/4.19/4.47; art.2.12, 2026: gezamenlijke voordelen, 24,5% tot EUR68.843, vaste voet EUR16.866, daarna31%; actuele verliesverrekening, geen verliesoverdracht; https://wetten.overheid.nl/BWBR0011353/2026-01-01",
+             acts := [.scale "Inkomstenbelasting box 2 (aanmerkelijk belang)" [(0, 2450), (68843, 3100)] 10000] }
+  else r
 
 def disp25 : List DispRule := [
   { key := "donatedToCharity", name := "Gift aan een ANBI",
