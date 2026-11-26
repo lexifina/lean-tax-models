@@ -11,9 +11,15 @@ art.33(5)a: elected one-time parental gift "€ 32.195" / "€ 33.129";
 art.24: first band "€ 154.197" / "€ 158.669", "10%" then "20%".
 One ordinary cash recipient; declared residence, relationship, relevant qualification,
 prior-gift history and qualifying pension valuation. Valuation itself is not computed.
-General assertions about reading the law are not eligibility conditions. The existing
-2025 study profile is preserved; its delegated conditions have not been read for 2026,
-so the 2026 study election retains ordinary taxation and its limitation. Other reliefs,
+Study gifts: art.33(5)b "€ 67.064" in 2025 and "€ 69.009" in 2026.
+Uitvoeringsregeling schenk- en erfbelasting art.6, both dated January versions:
+"exclusief kosten voor levensonderhoud, ten minste € 20 000 per jaar";
+notarial deed, cancellation condition, documented payment and timely study use,
+and no repayment of study debt are declared by the existing study-conditions input.
+https://wetten.overheid.nl/BWBR0027018/2025-01-01
+https://wetten.overheid.nl/BWBR0027018/2026-01-01
+The existing eligibility/election input declares statutory age and prior-election facts.
+General assertions about reading the law are not eligibility conditions. Other reliefs,
 multi-recipient aggregation and final statutory payment rounding are not computed here.
 -/
 namespace NlGlobal.CashReliefs
@@ -41,15 +47,15 @@ def enabled (g : CanonGlobal) : Bool :=
         ((t.relation == .spouse && boolField g.raw "nlPartnerStatusUnderArticle1aConfirmed" &&
           0 < intField g.raw "nlPartnerPensionValueForAllowanceConfirmed") ||
          (t.relation == .child && boolField g.raw "nlDependentImpairedChildUnderArticle32Confirmed"))) ||
-       (raisedGift g t && (strField g.raw "nlGiftAllowanceClassConfirmed" != "one_time_study" ||
-         (g.year == 2025 && decide ("2025-07-01" <= d && d <= "2025-12-31"))))))
+       raisedGift g t))
 
 def allowanceTwice (year : Nat) (g : CanonGlobal) : Int :=
   match g.transfers.head? with
   | none => 0
   | some t =>
     if t.kind == .gift then
-      if strField g.raw "nlGiftAllowanceClassConfirmed" == "one_time_study" then 134128
+      if strField g.raw "nlGiftAllowanceClassConfirmed" == "one_time_study" then
+        2 * (if year == 2026 then 69009 else 67064)
       else 2 * (if year == 2026 then 33129 else 32195)
     else if t.relation == .spouse then
       max (2 * (if year == 2026 then 213915 else 207886))
@@ -75,7 +81,10 @@ def family (year : Nat) (f : Family) : Family :=
           gross := amount year g
           credit := 0
           due := amount year g
-          statute := if year == 2025 then
+          statute := if strField g.raw "nlGiftAllowanceClassConfirmed" == "one_time_study" &&
+            (g.transfers.head?.map (fun t => t.kind == .gift)).getD false then
+            s!"Successiewet 1956 arts.24/33(5)b; Uitvoeringsregeling schenk- en erfbelasting art.6; {year} cash study gift, declared age/election and study conditions; https://wetten.overheid.nl/BWBR0027018/{year}-01-01"
+          else if year == 2025 then
           "Successiewet1956articles1/1a/24/26/32(1)4b/(2)/33(5)a/b;confirmed2025cash/eligibility/pensionvalue; https://wetten.overheid.nl/jci1.3:c:BWBR0002226&g=2025-07-01"
         else
           "Successiewet1956 arts.1/1a/24/26/32(1)4b/(2)/33(5)a;2026 cash, declared qualification and qualifying pension value; valuation and other reliefs not computed; https://wetten.overheid.nl/BWBR0002226/2026-01-01" }
