@@ -83,21 +83,24 @@ theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line)
 
 def municipalPit (prior : GlobalModel) (args : List String) (household : Canon) : Lean.Json := Id.run do
   let output := prior.pit args household
+  if !MeGlobal.Social.knownLocality household then
+    return output.setObjVal! "localIncomeTax" (Lean.toJson (0 : Int))
   if household.capitalGains ≤ 0 then return output
   let other := { household with capitalGains := 0, raw := household.raw.setObjVal! "capitalGains" (Lean.toJson (0 : Int)) }
-  let covered := MeGlobal.Social.knownLocality household
-  let municipal := if covered then intField (prior.pit args other) "localIncomeTax" else 0
-  return output.setObjVal! "localIncomeTax" (Lean.toJson municipal)
+  return output.setObjVal! "localIncomeTax" (Lean.toJson (intField (prior.pit args other) "localIncomeTax"))
 
-def municipalGainNotes (context : CanonGlobal) : List String :=
-  if !context.companyOnly && context.household.capitalGains > 0 && !MeGlobal.Social.knownLocality context.household &&
-      (context.household.adults.any (fun adult => adult.wages > 0 || adult.selfEmployment > 0) ||
-       context.household.interest > 0 || context.household.dividends > 0 || context.household.rentalIncome > 0 ||
-       context.incomes.any (fun item => [.interest, .dividend, .rent].contains item.kind && item.amount > 0)) then
-    ["1100 municipal surtax on other income not computed for the stated municipality; net realized gains excluded by Zakon o finansiranju lokalne samouprave čl. 8(3)"] else []
+def municipalNotes (context : CanonGlobal) (notes : List String) : List String :=
+  if context.companyOnly || MeGlobal.Social.knownLocality context.household ||
+      notes.any (·.startsWith "1100 municipal surtax") then notes else
+  let household := context.household
+  if household.adults.any (fun adult => MeTax.wageTaxC adult.wages > 0 || adult.selfEmployment > 0) ||
+      household.interest > 0 || household.dividends > 0 || household.rentalIncome > 0 || household.capitalGains > 0 ||
+      context.incomes.any (fun item => [.interest, .dividend, .rent].contains item.kind && item.amount > 0) ||
+      context.disposals.any (fun sale => sale.proceeds > sale.cost + sale.costs) then
+    notes ++ ["1100 municipal surtax: not computed for the stated municipality or combination of municipalities; the Žabljak decision applies only within its territory (čl. 1, 3)"] else notes
 
 def localGainScope (prior : GlobalModel) : GlobalModel :=
-  { prior with pit := municipalPit prior, unsupported := fun args context => prior.unsupported args context ++ municipalGainNotes context }
+  { prior with pit := municipalPit prior, unsupported := fun args context => municipalNotes context (prior.unsupported args context) }
 
 def municipalDated : DatedModel := { dated with base := localGainScope dated.base, years := dated.years.map localGainScope }
 

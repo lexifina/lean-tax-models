@@ -6,6 +6,8 @@ import MeGlobal.Pit
 Source: PwC Worldwide Tax Summaries, Montenegro, Corporate - Other taxes, accessed 2025-07-18 (archived copy).
 * VAT 21 %; 15 %: books, publications, some hospitality and accommodation; 7 %: bread, flour, milk and dairy, schoolbooks, medicines, orthopaedic / prosthetic devices, public transport
 * registration: turnover > EUR 30 000 in the last 12 months (PwC page reviewed 15 July 2025)
+
+Business registration in 2025 and 2026: Zakon o porezu na dodatu vrijednost čl. 42(3), 55, 56. Even below the small-supplier ceiling: ‘Poreski organ, na osnovu pismenog zahtjeva, donosi rješenje o upisu u registar za plaćanje PDV za period koji ne može biti kraći od tri godine.’ Effective status, not a pending application. Sources and dated amendments
 -/
 
 namespace MeGlobal.Consumption
@@ -21,12 +23,20 @@ def vat : Vat :=
 
 def vatStatute : String := "Zakon o porezu na dodatu vrijednost (21 %, 15 %, 7 %; registration above 30 000 EUR)"
 
+def businessVat (company : Company) (registered : Bool) : Charge :=
+  if registered && company.turnover ≤ vat.threshold then
+    let deductible := divR .down (vat.inputTax company.inputs * vat.proRataBp company.sales) BP
+    charge .vat vat.name (isum (company.sales.map (·.net))) id (fun _ => vat.outputTax company.sales - deductible)
+      (event := "supplies") (bearer := .consumer)
+      (statute := "Zakon o porezu na dodatu vrijednost čl. 24, 24a, 37–38, 42(3), 55, 56: effective VAT registration for the supplies")
+  else vat.businessCharge company vatStatute
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Porez na dodatu vrijednost", covers := [.vat],
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
-       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else []) }]
+       ++ (if g.entity == .company && !g.company.sales.isEmpty then [businessVat g.company (boolField (g.raw.getObjValD "company") "vatRegistered")] else []) }]
 
 def absent : List Absent :=
   []
