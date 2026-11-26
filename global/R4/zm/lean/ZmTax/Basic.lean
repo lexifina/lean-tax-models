@@ -53,6 +53,27 @@ def personTax (ti : Int) : Int := sched.tax Rule.unitDown (pos ti)
 
 #guard personTax 61200 = 0 ∧ personTax 85200 = 4800 ∧ personTax 110400 = 4800 + 7560
 
+/-- Employee NHIMA, national ordinary insured employment,2025/2026.
+National Health Insurance General Regulations2019 (SI63), reg3: eligible citizen/established resident;
+reg9: contributions at ThirdSchedule rates. Held text,
+SHA25687fd26fae58e7b62550d9480d4292d69b7fb2501ddb91a85072bbf48de2767af.
+Official NHIMA registration page reproduces ThirdSchedule:
+"Employee Payroll Based 1% of Basic Salary Monthly"; employee registration fields
+"Basic Pay 1% Employee Contribution 1% Employer Contribution".
+Held official,
+SHA256bb4f529e7aa647a5e640bef496011faee13383f682a034120296f2ca275889e9.
+Original full regulation PDF is truncated; the operative employee rate is read from the official page,
+not assumed. Fixed2019 rate carried2025/2026, not annually indexed; source/conditions in hw1/FIXES.md.
+Each zmNHIMA1/2 declares actual eligible membership; zmBasicSalary1/2 supplies annual basic remuneration.
+Missing facts leave this component uncomputed; no gross-salary fraction is inferred. -/
+def nhimaEmployee (c : Canon) (i : Nat) (a : Adult) : Int :=
+  let eligible := (c.bool? (if i = 0 then "zmNHIMA1" else "zmNHIMA2")).getD false
+  if eligible && a.wages > 0 then
+    match c.int? (if i = 0 then "zmBasicSalary1" else "zmBasicSalary2") with
+    | some basic => divR .down (100 * min (pos basic) (pos a.wages)) 10000
+    | none => 0
+  else 0
+
 def out (c : Canon) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -61,14 +82,16 @@ def out (c : Canon) : Out :=
   let it := sumInts (tis.map personTax)
   let w5 := (c.bool? "w5Contrib").getD true
   let np := if w5 then sumInts (c.adults.map fun a => napsa.amount a.wages) else 0
-  Out.make c "ZM" "ZMW" it (employeeSocial := np)
-    (detail := [Out.d "napsa" np, Out.d "taxableIncome" (sumInts tis), Out.d "taxBeforeCredits" it,
+  let health := sumInts ((c.adults.zipIdx).map fun (a, i) => nhimaEmployee c i a)
+  Out.make c "ZM" "ZMW" it (employeeSocial := np + health)
+    (detail := [Out.d "napsa" np, Out.d "nhima" health, Out.d "taxableIncome" (sumInts tis), Out.d "taxBeforeCredits" it,
       Out.dStr "note" "Charging Schedule para 2 (1) (c)-(f) as amended by Act 22 of 2023 (unchanged for 2025 by Acts 22/2024 and 10/2025)"])
     (unsupported := (if c.interest ≠ 0 ∨ c.dividends ≠ 0 then ["interest and dividends: withholding rates and Second Schedule exemptions in the consolidated Act were not reached"] else []) ++
       (if c.capitalGains ≠ 0 then ["capital gains: property transfer tax regime not modelled"] else []) ++
       (if c.pensionContributions ≠ 0 then ["approved fund deduction (s. 37) amount not reached"] else []) ++
       (if c.rentalIncome ≠ 0 then ["rental income is charged by turnover tax (para 5 (e): 0 % to K12 000, 4 % to K800 000, 16 % above, Act 22/2024); the model puts it in the income bands"] else []) ++
-      ["NHIMA health contribution: rate in SI 63 of 2019 not reached; NAPSA's income-tax deductibility (ITA s. 37) not reached (no deduction)",
+      ["NHIMA employee1% of explicit zmBasicSalary1/2 when corresponding zmNHIMA1/2 declares eligible membership (Reg9/ThirdSchedule reproduced official NHIMA page); missing basic salary uncomputed; employer contribution not included here",
+       "NAPSA contributions do not reduce employment chargeable income: official ZRA PAYE guidance states pension deduction ceased1January2018; no deduction applied",
        "Charging Schedule para 2 (1) items (a)-(b) not read (consolidated Act not reached)"])
 
 def country : Country := { code := "ZM", name := "Zambia (charge year 2025)", currency := "ZMW", year := "2025", compute := out }

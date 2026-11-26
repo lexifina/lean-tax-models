@@ -5,7 +5,7 @@ import ZmGlobal.Model
 The income-tax bands are unchanged for 2026 (the key's former `.same` evidence, kept in `evidence`). The employee NAPSA
 share (5 %, the 1.x `ZmTax.napsa`, capped at the 2025 ceiling K34 164 a month) takes the 2026 ceiling K37 236 a month
 (B: PaySpace, Sage, PwC agree on K1 861.80 a side; secondary). NAPSA is not deducted from the income-tax
-base in the 1.x (ITA s. 37 not reached), so only `employeeSocial` and the `napsa` detail change. -/
+base in the 1.x (official ZRA PAYE guidance: deduction ceased1January2018), so only `employeeSocial` and the `napsa` detail change. BuilderB6; hw1 preserves employee NHIMA from ZmTax.out when replacing NAPSA (Reg9/ThirdSchedule, official NHIMA registration guidance). -/
 
 namespace ZmGlobal.Y2026.Pit
 open TaxKernel
@@ -17,7 +17,7 @@ def out26 (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let np := if w5 then sumInts (c.adults.map fun a => napsa26.amount a.wages) else 0
   { o with
-    employeeSocial := np
+    employeeSocial := o.employeeSocial - (if w5 then sumInts (c.adults.map fun a => ZmTax.napsa.amount a.wages) else 0) + np
     detail := o.detail.map fun (k, v) => if k == "napsa" then (k, Lean.toJson np) else (k, v)
     unsupported := o.unsupported ++
       ["2026: NAPSA ceiling K37 236 a month from 1.1.2026 (PaySpace, Sage, PwC: secondary, B; the NAPSA notice not reached; the National Pension Scheme Act 2026 commencement not read)"] }
