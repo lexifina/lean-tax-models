@@ -12,6 +12,7 @@ import RoGlobal.Y2026.Property
 Annual securities correction:, rendered by
 from the recovered single-file template.
 Monthly wage correction: (same recovered generator).
+Personal immovable sales: via generate_immovable_year.py.
 
 | 2025 family | 2026 |
 |---|---|
@@ -19,6 +20,7 @@ Monthly wage correction: (same recovered generator).
 | TVA | unchanged 21/11 % all year (B) | Y2026/Consumption.lean |
 | CIT | unchanged | |
 | 1100 securities gains | annual assessment 16 %, Code art. 123 (1^2), Law 239/2025 XII(16), XIII(2)(b); intermediary regime not selected by disposal inputs | .replace |
+| 1100 personal immovable sales | same ordinary-sale rates/base, both official year versions read | .same |
 | 4100 residential buildings | rate range unchanged; taxable value (input) table replaced | .same |
 | high-value residential buildings/cars | read: 0.9% above statutory thresholds from1Jan2026 | Y2026/Property.lean |
 | others | status by family | |
@@ -41,6 +43,8 @@ def familyYear (n : String) : FamilyYear :=
   | "1100 Impozit pe câștigul din transferul titlurilor de valoare" =>
     .replace [{ name := "1100 Impozit pe câștigul din transferul titlurilor de valoare",
                 covers := [], run := fun _ g _ => RoGlobal.Capital.p6cgCharges g 2026 }]
+  | "1100 Impozit pe transferul proprietăților imobiliare" =>
+    .same "Codul fiscal art.111(1),(4),(4^1)(a): ordinary personal ownership sales retain the same rates and minimum-value rule in2026; inheritance extensions are outside this family."
   | "4100 Impozit pe clădiri rezidențiale (local rate input, framework pass)" =>
     .same "Codul fiscal art. 457 (1) 0,08-0,2 % unchanged in the consolidated form 18.10.2026 (Portal Legislativ); (1^1) rate not below the 2025 rate, (2) table replaced, (7)-(9) repealed (Legea 239/2025 art. XII pct. 27-29, from 1.1.2026), (6^1) age reductions (OUG 9/2026, from 27.2.2026) set the taxable value and the local rate, inputs here"
   | "1200 Impozit pe veniturile obținute din România de nerezidenți (9)" =>
@@ -52,7 +56,7 @@ set_option linter.unusedVariables false in
 /-- 2026 annual securities assumptions and unchanged building-input limitations. -/
 def capProp26 (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity != .company && g.disposals.any (fun d => d.kind.isShares || d.kind == .bonds) then ["1100 2026: the ordinary annual-assessment regime applies at 16% to the supplied positive net securities gain (Codul fiscal art. 96, 119, 123 (1^2); Law 239/2025 XII(16), XIII(2)(b)). Assumptions: ordinary taxable disposals outside art. 96^1 intermediaries, no art. 93 exemption, no prior losses or foreign-country adjustments. These facts are not represented by disposal inputs. The separate art. 97 (8^1) intermediary regime is not computed by this family."] else [])
-  ++ (if g.disposals.any (·.kind.isRealEstate) then ["1100 the tax on real estate transfers (Codul fiscal art. 111) is not modelled"] else [])
+  ++ RoGlobal.Capital.immovableNotes g
   ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate)) then ["1100 gains on other assets (business, vehicles, other) not modelled"] else [])
   ++ RoGlobal.Property.hvNotes g
   ++ RoGlobal.Property.lfw4100P0.unknown g
