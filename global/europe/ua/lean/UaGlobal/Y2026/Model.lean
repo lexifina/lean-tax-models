@@ -13,7 +13,7 @@ import UaGlobal.Y2026.Other
 | 2025 family | 2026 |
 |---|---|
 | PIT | changed (ПМ 3 328) | Y2026/PitLine.lean, Y2026/Pit/ |
-| ЄСВ employer | unchanged | |
+| ЄСВ employer | monthly ceiling updated for 2026 | Social.lean; owner ssc_metadata_config.json |
 | others | unknown | |
 -/
 
@@ -36,7 +36,7 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "2200/3000 employer contributions" =>
-    .same "DPS key indicators 2026 (official): ЄСВ 22 % unchanged; the minimum (8 647 x 22 %) and the cap (20 x МЗП = 172 940 a month) are not modelled, as in 2025"
+    .same "Budget4695-IX art8/32 (edition24June2026): ordinary monthly base capped at 20 x 8647 = 172940; Law2464-VI art7(3),8(5), DPS2026 general22%; Social family selects the year, twelve equal months; special service compensation excluded"
   | "5121 Акцизний податок (пиво, електроенергія)" => .replace [alcoholFamily26]
   | "5111 Податок на додану вартість" =>
     .same "ПКУ редакція від 17.09.2026 (zakon.rada.gov.ua via IA 2026-10-12, europe/ua/law) vs 15.06.2025: п. 193.1 (20 / 7 / 14 / 0 %) identical"
@@ -59,7 +59,7 @@ def plan : YearPlan :=
                { oecd := .estate, why := "Податковий кодекс України ст. 9 (п. 9.1 national taxes: profit, PIT, VAT, excise, ecological, rent, customs duty; п. 9.4) and ст. 10 (п. 10.1 local taxes: property tax, single tax; п. 10.2 fees: parking, tourist; п. 10.4); п. 7.3: \"Установлення загальнодержавних податків та зборів, не передбачених цим Кодексом, забороняється. ... Установлення місцевих податків та зборів, не передбачених цим Кодексом, забороняється.\" (zakon.rada.gov.ua/laws/show/2755-17, archived copy: redaction 15.06.2025 (capture 20250624110415) and redaction 17.09.2026 (capture 20261013204133); arts 7.3, 9, 10 identical; A, 2026)" }],
     notes := ["Ukraine 2026: kernel 2.10.0 dated model; family statuses in UaGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => UaGlobal.G3Gains0.notes26 g ++ UaGlobal.Consumption.excNotes g ++ UaGlobal.Y2026.Other.notes26 g }
+    unsupported := fun args g => UaGlobal.G3Gains0.notes26 g ++ UaGlobal.Consumption.excNotes g ++ UaGlobal.Y2026.Other.notes26 g ++ UaGlobal.Social.unsupported args g }
 
 def model : GlobalModel := UaGlobal.model.forYear plan
 
