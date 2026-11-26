@@ -31,6 +31,28 @@ def wht : Wht :=
 
 def citStatute : String := "Ligji Nr. 06/L-105, nenet 7 dhe 8.1.8 (10 %; dividendat e pranuara janë të liruara)"
 
+private def bookedOrdinaryDonations (scenario : CanonGlobal) : Int :=
+  let companyRecord := (scenario.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  pos (intField companyRecord "charitableDonations")
+
+private def ordinaryDonationEligible (company : Company) : Bool :=
+  company.turnover > 30000 && company.lossesForward <= 0
+
+private def companyIncomeCharge (scenario : CanonGlobal) : Charge :=
+  let company := scenario.company
+  let donations := bookedOrdinaryDonations scenario
+  if donations == 0 || !ordinaryDonationEligible company then cit.citCharge company citStatute else
+    let beforeDonation := cit.beforeLosses company + donations
+    let cap := divR .down (pos beforeDonation * 1000) BP
+    let disallowed := pos (donations - cap)
+    if disallowed == 0 then cit.citCharge company citStatute else
+      cit.citCharge { company with addBacks := company.addBacks + disallowed }
+        (citStatute ++ "; neni 11(1): kontributet e zakonshme për interes publik")
+
+def ordinaryDonationNotes (scenario : CanonGlobal) : List String :=
+  if scenario.entity != .company || bookedOrdinaryDonations scenario == 0 || ordinaryDonationEligible scenario.company then []
+  else ["1200: public-interest donation cap not assessed on this input; accounts regime or prior losses require review (Law 06/L-105 arts. 11 and 35)"]
+
 /-- Ligji për tatimin në të ardhurat e korporatave (withholding on non-residents) -/
 def p8wht2 : Wht :=
   { name := "Withholding tax (dividends, services)", rules := [
@@ -40,7 +62,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Tatimi në të ardhurat e korporatave", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then [cit.citCharge g.company citStatute] else [])
+       (if g.entity == .company then [companyIncomeCharge g] else [])
        ++ (if g.entity == .company then wht.charges g.company else []) },
    { name := "1200 Withholding tax (dividends, services) (8)", covers := [.cit],
      run := fun args g prev =>
@@ -53,8 +75,7 @@ def notes : List String := ["XK 1200: PwC, last reviewed 22 January 2025", "XK 1
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
-  ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
+  if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else []
 
 #guard cit.citTax { profit := 100000, turnover := 10000000 } == 10000
 #guard cit.citTax { profit := 1000000, turnover := 10000000 } == 100000
