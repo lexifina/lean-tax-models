@@ -53,13 +53,14 @@ structure PersonResult where
   deriving Repr, Inhabited
 
 /-- One adult. `kap` = this adult's capital surplus (negative: underskott); `gifts` = this adult's gifts. -/
-def person (p : Params) (stateFirst : Bool) (age : Nat) (wages selfEmp pension kap gifts : Int) : PersonResult :=
+def person (p : Params) (stateFirst : Bool) (age : Nat) (wages selfEmp pension kap gifts : Int)
+    (fullYearGeneralPension : Bool := false) : PersonResult :=
   let old := age ≥ p.oldAge
   -- SAL (2000:980) transition 6; Lag (1994:1744), transition 1998:680 point 3.
   -- SKV 433 2025/2026 section 7.4: "födda 1937 eller tidigare" pay no pension fee.
   -- Age is attained during the year; source versions and hashes: owners/SE/sources/COHORT_1937.md.
   let exemptCohort := (p.year == 2025 || p.year == 2026) && p.year ≤ age + 1937
-  let eg := if exemptCohort then 0 else egenavgifter age selfEmp
+  let eg := if exemptCohort then 0 else egenavgifter age selfEmp fullYearGeneralPension
   let naring := pos selfEmp - eg
   let tjanst := pos wages + pos pension
   let f := ffi (tjanst + naring)
@@ -115,6 +116,16 @@ def perAdult (c : Canon) (k : String) (i : Nat) : Option Int :=
     | _ => none
   | _ => none
 
+/-- Per-adult receipt of full general pension under SFB for the entire income year.
+The explicit boolean fact is separate from the amount/type of generic pension income.
+See owners/SE/sources/FULL_YEAR_PENSION.md for SAL 3:16 and both year pages. -/
+def fullYearGeneralPensionAt (c : Canon) (i : Nat) : Bool :=
+  match c.raw.getObjVal? "seFullYearGeneralPension" with
+  | .ok (.arr a) => match a[i]? with
+    | some (.bool b) => b
+    | _ => false
+  | _ => false
+
 def household (p : Params) (stateFirst : Bool) (c : Canon) : HouseResult :=
   let kap := capitalSurplus c
   let gifts := pos c.charitable
@@ -124,7 +135,9 @@ def household (p : Params) (stateFirst : Bool) (c : Canon) : HouseResult :=
     let g0 := if n = 2 then (if i = 0 then half1 gifts else half2 gifts) else gifts
     let k := (perAdult c "seKapital" i).getD k0
     let g := (perAdult c "seGifts" i).getD g0
-    person p stateFirst a.age a.wages a.selfEmployment a.pension k g
+    let fullPension := (p.year == 2025 || p.year == 2026) && a.pension > 0
+      && fullYearGeneralPensionAt c i
+    person p stateFirst a.age a.wages a.selfEmployment a.pension k g fullPension
   { persons := (c.adults.zipIdx).map fun (a, i) => one i a,
     barnbidrag := barnbidragYear (c.childrenUnder 16) }
 

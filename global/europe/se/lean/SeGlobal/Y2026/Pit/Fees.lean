@@ -39,8 +39,10 @@ def begravningsavgift (p : Params) (b : Int) : Int :=
   | none => p.begravning * pos b / BP
 
 /-- Egenavgifter in the steady state, `r·P/(1+r)`, öretal dropped. -/
-def egenavgifter (age : Nat) (profit : Int) (year : Nat := 2025) : Int :=
-  let r := egenavgiftRate age year
+def egenavgifter (age : Nat) (profit : Int) (year : Nat := 2025) (fullYearGeneralPension : Bool := false) : Int :=
+  -- SAL 3:16: "hel allmän ålderspension ... hela beskattningsåret".
+  -- SKV 2025/2026: "ålderspensionsavgift med 10,21 procent"; sources/FULL_YEAR_PENSION.md.
+  let r := if fullYearGeneralPension then 1021 else egenavgiftRate age year
   r * pos profit / (BP + r)
 
 end SETax26
