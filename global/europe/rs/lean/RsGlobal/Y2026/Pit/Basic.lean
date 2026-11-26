@@ -3,18 +3,18 @@ import RsGlobal.Y2026.Pit.Params
 -- Copied from the vendored 1.x `RsTax/Basic.lean` (namespace RsTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
-# Serbia 2025: salary tax (schedular, monthly), capital income tax, employee contributions; the annual tax as a
+# Serbia 2026: salary tax (schedular, monthly), capital income tax, employee contributions; the annual tax as a
 function of the average annual salary
 
-Serbia taxes each kind of income on its own (ЗПДГ чл. 3-4: by withholding, assessment or self-assessment) and then
-levies an annual tax (чл. 87-89) on the sum of some kinds above three average annual salaries: a schedular system with
-an overlay **without credit** (kernel `overlayTax`, World). The overlay needs the 2025 average annual salary, which
-the model could not cite; it is computed only when the household line gives `"rs_avgAnnualSalary"` (an input field,
-default absent) and is otherwise listed in `unsupported`.
-
-Salary tax: 12 equal monthly wages; each month 10 % of (wage − 28 423) (чл. 15а, 16), not below 0. Contributions:
-19,9 % of the wage (чл. 44); the minimum and maximum monthly bases (чл. 37-42: 35 % and 5 × the average monthly wage,
-published by the minister) were not reached and are not applied (unsupported).
+Salary tax: 12 equal monthly wages; each month 10 % of (wage − 34 221) (ЗПДГ чл. 15а, 16; Сл. гласник РС 109/2025),
+not below 0. Employee contributions: 19,9 % (Закон о доприносима чл. 44).
+* Maximum monthly base (чл. 41-42; 732 820 RSD in 2026, Сл. гласник РС 112/2025): applies unconditionally, including
+  part-month and part-time work (чл. 41 ст. 3).
+* Minimum monthly base (чл. 36-37, 39-40; 51 297 RSD in 2026, Сл. гласник РС 112/2025): pro-rated for part-month /
+  disability reduced hours (чл. 39 ст. 1-3) and multi-employer part-time work (чл. 40 ст. 2-3); full minimum base for
+  full-time / single-employer full-month work (чл. 36, чл. 40 ст. 1). Applied only when `"rs_fullTime": true` or
+  `"rs_workingTimeBp"` (0..10000) is stated; otherwise actual wage is charged up to `maxMonthlyBase` with an
+  `unsupported` line when below `minMonthlyBase`.
 -/
 
 namespace RsTax26
@@ -26,11 +26,25 @@ def monthOf (annual : Int) (m : Int) : Int := annual * m / 12 - annual * (m - 1)
 def salaryTaxMonth (g : Int) : Int := divR .halfUp (pos (g - monthlyNonTaxable) * wageRate) BP
 def salaryTax (w : Int) : Int := if w ≤ 0 then 0 else sumInts (months.map fun m => salaryTaxMonth (monthOf w m))
 
-def contribBaseMonth (g : Int) : Int := min maxMonthlyBase (max minMonthlyBase g)
-def contribMonth (g : Int) : Int :=
-  let b := contribBaseMonth g
+def workingTimeBp? (c : Canon) : Option Int :=
+  match c.int? "rs_workingTimeBp" with
+  | some bp => some (min BP (max 0 bp))
+  | none => if c.bool? "rs_fullTime" == some true then some BP else none
+
+def contribBaseMonth (floorBp? : Option Int) (g : Int) : Int :=
+  match floorBp? with
+  | some bp => min maxMonthlyBase (max (divR .halfUp (minMonthlyBase * bp) BP) g)
+  | none => min maxMonthlyBase g
+
+def contribMonth (floorBp? : Option Int) (g : Int) : Int :=
+  let b := contribBaseMonth floorBp? g
   divR .halfUp (b * pioEmployee) BP + divR .halfUp (b * healthEmployee) BP + divR .halfUp (b * unemploymentEmployee) BP
-def contrib (w : Int) : Int := if w ≤ 0 then 0 else sumInts (months.map fun m => contribMonth (monthOf w m))
+
+def contrib (floorBp? : Option Int) (w : Int) : Int :=
+  if w ≤ 0 then 0 else sumInts (months.map fun m => contribMonth floorBp? (monthOf w m))
+
+def belowFloor (w : Int) : Bool :=
+  0 < w && months.any (fun m => monthOf w m < minMonthlyBase)
 
 /-- The annual tax (чл. 87-89) for one person given the average annual salary `A`, the person's yearly net salary
 and self-employment income (after tax and contributions, чл. 87 ст. 3), age under 40 (чл. 87 ст. 4) and number of
@@ -45,19 +59,21 @@ def annualTax (A netInc : Int) (under40 : Bool) (deps : Int) : Int :=
 
 def out (c : Canon) : Out :=
   let ws := c.adults.map (·.wages)
+  let floorBp? := workingTimeBp? c
   let sal := sumInts (ws.map salaryTax)
-  let soc := sumInts (ws.map contrib)
+  let soc := sumInts (ws.map (contrib floorBp?))
   let selfT := sumInts (c.adults.map fun a => divR .halfUp (pos a.selfEmployment * selfRate) BP)
   let capT := divR .halfUp ((pos c.interest + pos c.dividends + pos c.capitalGains) * capitalRate) BP
   let rentT := divR .halfUp (pos c.rentalIncome * (BP - rentCosts) * rentRate) (BP * BP)
   let deps : Int := c.nChildren
   let annual := match c.int? "rs_avgAnnualSalary" with
     | some A => sumInts ((c.adults.zipIdx).map fun (a, i) =>
-        annualTax A (a.wages - salaryTax a.wages - contrib a.wages + pos a.selfEmployment)
+        annualTax A (a.wages - salaryTax a.wages - contrib floorBp? a.wages + pos a.selfEmployment)
           (a.age < 40) (if i == 0 then deps else 0))
     | none => 0
   let unsup :=
     (if (c.int? "rs_avgAnnualSalary").isNone then ["annual citizens' income tax (ZPDG art. 87-89): the 2026 average annual salary is not cited; not computed (supply rs_avgAnnualSalary to compute it)"] else []) ++
+    (if floorBp?.isNone && ws.any belowFloor then ["lowest monthly base not applied: working time not stated"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taxed at 10 % on the amount given as taxable income (art. 33, 38); lump-sum regime and contributions not modelled"] else []) ++
     (if c.interest != 0 then ["interest: taxed at 15 %; interest on dinar deposits and state bonds is exempt (art. 65): not distinguished"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: compulsory-insurance pensions are exempt (art. 9 (1) 17); others not modelled"] else [])
@@ -71,5 +87,12 @@ def out (c : Canon) : Out :=
 def country : Country :=
   { code := "RS", name := "Serbia (porez na zarade, porez na prihode od kapitala, doprinosi; godišnji porez)",
     currency := "RSD", year := "2025", compute := out }
+
+-- 2026 employee SSC guards: unstated working time charges actual wage below floor, ceiling stays general; stated working time applies/pro-rates floor
+#guard contrib none 10000 == 1992
+#guard contrib none 360000 == 71640
+#guard contrib (some BP) 360000 == 122508
+#guard contrib (some 5000) 120000 == 61248
+#guard contrib none 10000000 == 1749972
 
 end RsTax26

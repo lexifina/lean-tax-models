@@ -19,7 +19,7 @@ open TaxKernel TaxKernel.Global
 
 /-- The 2026 employer-contribution notes (2026 monthly bases 51 297–732 820 applied in Social.family26). -/
 def socialNotes26 (args : List String) (g : CanonGlobal) : List String :=
-  RsGlobal.Social.unsupported args g
+  RsGlobal.Social.unsupported26 args g
 
 
 set_option linter.unusedVariables false in
@@ -55,7 +55,9 @@ def model : GlobalModel := RsGlobal.model.forYear plan
 
 #guard (RsGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"
-#guard (RsGlobal.Social.family26.run [] { id := "g", year := 2026, household := { id := "g", adults := [{ wages := 360000 }] } } []).map (·.due) == [61560, 31704]
+#guard (RsGlobal.Social.family26.run [] { id := "g", year := 2026, household := { id := "g", adults := [{ wages := 360000 }] } } []).map (·.due) == [36000, 18540]
+#guard (RsGlobal.Social.family26.run [] { id := "g", year := 2026, household := { id := "g", adults := [{ wages := 360000 }], raw := Lean.Json.mkObj [("rs_fullTime", Lean.Json.bool true)] } } []).map (·.due) == [61560, 31704]
+#guard (RsGlobal.Social.family26.run [] { id := "g", year := 2026, household := { id := "g", adults := [{ wages := 10000000 }] } } []).map (·.due) == [879384, 452880]
 
 end RsGlobal.Y2026
 
