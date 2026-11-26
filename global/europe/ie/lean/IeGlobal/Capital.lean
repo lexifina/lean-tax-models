@@ -19,9 +19,26 @@ open TaxKernel TaxKernel.Global
 def p6cgSecSel (d : Disposal) : Bool := (d.kind.isShares || d.kind == .bonds)
 def p6cgSecBase (ds : List Disposal) : Int := divR .down (10000 * pos (isum ((ds.filter p6cgSecSel).map (·.gain)))) BP
 def p6cgSecTax (b : Int) : Int := (Schedule.flat 3300).tax {} b
+
+/-- TCA 1997 s.601: Revenue Part19, Finance Act2025 edition, s.601(1)-(2):
+"only the amount of net chargeable gains over €1,270 is to be chargeable".
+The fixed €1,270 is also published by Revenue on7October2026.
+Ordinary disposals of person0 share one exemption with the existing land charge.
+An explicit grant under s.598/599 excludes s.601 relief (s.601(5)).
+Concurrent household aggregate gains and other owners need joint allocation. -/
+def p6cgSecAllowance (g : CanonGlobal) : Int :=
+  if g.entity == .company || g.household.capitalGains != 0 ||
+      g.disposals.any (fun d => d.person != 0) ||
+      (g.raw.getObjValAs? Bool "ieCgtRetirementReliefGranted").toOption.getD false then 0 else
+  let land := pos (isum ((g.disposals.filter fun d =>
+    d.kind.isRealEstate && !(d.kind == .home && d.mainHome)).map (·.gain)))
+  pos (1270 - land)
+
+def p6cgSecTaxable (g : CanonGlobal) : Int :=
+  pos (p6cgSecBase g.disposals - p6cgSecAllowance g)
 def p6cgCharges (g : CanonGlobal) : List Charge :=
   if g.disposals.isEmpty then [] else
-  [charge .pit "Capital gains tax (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (statute := "Taxes Consolidation Act 1997 s. 28 (33 %), s. 601 (annual exemption EUR 1 270)")]
+  [charge .pit "Capital gains tax (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecTaxable g) (fun _ => p6cgSecTax (p6cgSecTaxable g)) (event := s!"disposals {g.year}") (statute := "Taxes Consolidation Act 1997 s. 28 (33 %), s. 601 (annual exemption EUR 1 270)")]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -32,11 +49,11 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["IE 1100 Capital gains tax: PwC WWTS Individual - Income determination, 2025-06-13 (archived copy)"]
+def notes : List String := ["IE annual individual CGT exemption: TCA1997 s.601; Revenue Notes for Guidance Part19, Finance Act2025 edition; Revenue CGT calculation guidance published7October2026: EUR1270 each year."]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !g.disposals.isEmpty then ["1100 the EUR 1 270 annual exemption is not deducted"] else [])
+  (if !g.disposals.isEmpty then ["1100 securities disposals of person0 use the EUR1270 annual exemption remaining after the existing land charge; simultaneous household capitalGains or other disposal owners require joint allocation and receive no additional securities exemption here. ieCgtRetirementReliefGranted=true records a grant under TCA1997 s.598/599 and excludes the securities exemption. Cross-category losses and losses brought forward are not set off by this layer. The existing 33% rate is retained; Revenue reports31% for most disposals from7October2026 but its amending provision has not been verified."] else [])
   ++ (if g.disposals.any (·.kind.isRealEstate) then ["1100 land and buildings (33 %, principal private residence relief) not modelled: the relief's conditions are not in the B source"] else [])
   ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate)) then ["1100 gains on other assets (business, vehicles, other) not modelled"] else [])
 
