@@ -66,15 +66,64 @@ def pit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
     | .error _ => full
   | .error _ => full
 
-def pitCharges (m : GlobalModel) (j : Json) : List Charge :=
-  match j.getObjVal? allocationKey with
-  | .ok base =>
-    (m.pitCharges base).filter (fun c => c.oecd == .pit) ++
-      (m.pitCharges j).filter (fun c => c.oecd != .pit)
-  | .error _ => m.pitCharges j
+/-- Keep the decimal amounts supplied by the unchanged annual assessment. -/
+def pitNumbers (j : Json) : Option (List JsonNumber) := do
+  let .ok (.num income) := j.getObjVal? "incomeTax" | none
+  let .ok (.num municipal) := j.getObjVal? "localIncomeTax" | none
+  let .ok (.obj surtaxes) := j.getObjVal? "surtaxes" | none
+  let surts ← surtaxes.toList.mapM fun (_, v) =>
+    match v with
+    | .num n => some n
+    | _ => none
+  pure (income :: municipal :: surts)
+
+def decimalTotal (numbers : List JsonNumber) (exponent : Nat) : Int :=
+  isum (numbers.map fun n => n.mantissa * (10 : Int) ^ (exponent - n.exponent))
+
+/-- Align the exact JSON decimals, subtract, then use the existing whole-unit
+ledger convention once. This is an allocation convention, not a statutory rate
+or a change to the annual assessment's rounding. -/
+def preciseDifference (full base : Json) : Option Int := do
+  let f ← pitNumbers full
+  let b ← pitNumbers base
+  let exponent := (f ++ b).foldl (fun e n => max e n.exponent) 0
+  let difference := decimalTotal f exponent - decimalTotal b exponent
+  pure (numToInt (JsonNumber.mk difference exponent))
 
 def pitTotal (m : GlobalModel) (j : Json) : Int :=
   isum (((m.pitCharges j).filter (fun c => c.oecd == .pit)).map (·.due))
+
+/-- The rounding residual belongs to the household allocation. Preserve the
+previous allocation if the ordinary flat income-tax line cannot receive it
+without becoming negative, or if the decimal assessment is unavailable. -/
+def recordDue (m : GlobalModel) (full base : Json) : Int :=
+  let previous := pitTotal m full - pitTotal m base
+  match preciseDifference full base with
+  | none => previous
+  | some amount =>
+    let residual := previous - amount
+    match (m.pitCharges base).filter (fun c => c.oecd == .pit) with
+    | c :: _ =>
+      if c.tax == "incomeTax" && c.level == .central && c.bearer == .entity && c.due > 0 &&
+        c.credit == 0 && c.base == c.due && c.relieved == c.due &&
+        c.gross == c.due && c.due + residual >= 0 &&
+        pitTotal m full == jsonIncomeTax full && pitTotal m base == jsonIncomeTax base then amount else previous
+    | [] => previous
+
+def pitCharges (m : GlobalModel) (j : Json) : List Charge :=
+  match j.getObjVal? allocationKey with
+  | .ok base =>
+    let ordinary := (m.pitCharges base).filter (fun c => c.oecd == .pit)
+    let residual := pitTotal m j - pitTotal m base - recordDue m j base
+    -- Retain the legacy line identity used by the existing charge contract.
+    let allocated := match ordinary with
+      | [] => []
+      | c :: cs =>
+        if residual == 0 then ordinary else
+          { c with base := c.base + residual, relieved := c.relieved + residual,
+                   gross := c.gross + residual, due := c.due + residual } :: cs
+    allocated ++ (m.pitCharges j).filter (fun c => c.oecd != .pit)
+  | .error _ => m.pitCharges j
 
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if !active g then [] else
@@ -83,12 +132,12 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
     match parseCanon base.raw with
     | .error _ => []
     | .ok _ =>
-      let fullTax := pitTotal m (m.pit args (m.route g))
-      let baseTax := pitTotal m (m.pit args base)
+      let full := m.pit args (m.route g)
+      let baseline := m.pit args base
       let amount := isum (kinds.map (recordAmount g))
       [charge .pit "Einkommensteuer und Zuschläge auf zusätzliche Kapitaleinkünfte"
-        amount id (fun _ => fullTax - baseTax) (event := "income records")
-        (statute := "EStG §§2,20,21,32d; SolZG §§3,4: unchanged annual assessment, additional income records allocated as full household tax less household tax without those records")]
+        amount id (fun _ => recordDue m full baseline) (event := "income records")
+        (statute := "EStG §§2,20,21,32d; SolZG §§3,4: unchanged annual assessment; exact decimal additional-record increment rounded once to whole ledger units, with residual allocated to household income tax")]
 
 def family (m : GlobalModel) : Family :=
   { name := "1100 separately stated capital-income records", covers := [.pit], run := fun args g _ => charges m args g }
