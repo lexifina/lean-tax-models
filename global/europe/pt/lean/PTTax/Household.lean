@@ -71,7 +71,9 @@ def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
   let bTax := pctOf coefProfessional (pos p.selfEmp)              -- art. 31 n.º 1 b)
   -- art. 12-B: exemption on A and B income, capped at 55 × IAS
   let pct := if y.jovem && decide (p.age ≤ jovemMaxAge) then jovemPct p.jovemYear else 0
-  let exTotal := min (pctOf pct (pos p.wages + bTax)) jovemCap
+  -- CIRS art. 12-B(5): "com o limite de 55 vezes o valor do IAS", for the assessment year.
+  -- Annual IAS orders and operative text: owners/PT/FIXES.md (2025 and 2026, read 2026-11-26).
+  let exTotal := min (pctOf pct (pos p.wages + bTax)) (55 * y.ias)
   let exA := min exTotal (pos p.wages)
   let exB := exTotal - exA
   let wA := pos p.wages - exA
