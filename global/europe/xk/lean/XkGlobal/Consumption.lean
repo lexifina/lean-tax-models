@@ -37,6 +37,18 @@ def companyCharge (g : CanonGlobal) : Charge :=
       (fun _ => vat.outputTax company.sales - divR .down (vat.inputTax company.inputs * deductiblePercent) 100)
       (event := "supplies") (bearer := .consumer) (statute := statute)
 
+def companyCreditNotes (g : CanonGlobal) : List String :=
+  if g.entity == .company && !g.company.sales.isEmpty && (companyCharge g).due < 0 then
+    ["5111 XK: the annual company VAT credit does not establish a cash refund; carry-forward and refund claims by tax period are not computed (Law 05/L-037 art. 40)"]
+  else []
+
+def exciseBasketNotes (g : CanonGlobal) : List String :=
+  if g.consumption.any (fun spend => match spend.good with
+      | .petrol | .diesel | .cigarettes | .tobaccoOther | .beer | .wine | .spirits => true
+      | _ => false) then
+    ["5121 XK: basket excise is not computed; tariff classification and release for consumption are not determined (Code 08/L-247 arts. 198 and 201)"]
+  else []
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Tatimi mbi vlerën e shtuar", covers := [.vat],
@@ -51,10 +63,11 @@ def notes : List String := ["XK 5111: PwC, last reviewed 22 January 2025", "XK 5
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies taken from the EU-style structure the source describes (health, education, finance, insurance, residential rent), not quoted item by item"] else [])
+  companyCreditNotes g
+  ++ (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies taken from the EU-style structure the source describes (health, education, finance, insurance, residential rent), not quoted item by item"] else [])
   ++ (if g.consumption.any (fun s => s.good == .food) then ["food at the standard rate: the reduced rate covers only grain products, oils, dairy, salt and eggs (8 %) (not separable in the basket's food line)"] else [])
   ++ (if g.consumption.any (·.good == .newspapers) then ["newspapers represents printed newspapers (05/L-037 neni 27.1.18; UA MF 03/2015 neni 41); digital publications and excluded materials are not covered by this category"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Ligji për akcizat (not read)) not modelled"] else [])
+  ++ exciseBasketNotes g
 
 #guard vat.embedded { good := .clothing, amount := 11800 } == 1800
 #guard vat.embedded { good := .water, amount := 10800 } == 800
