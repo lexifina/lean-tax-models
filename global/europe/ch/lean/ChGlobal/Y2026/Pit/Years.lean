@@ -262,8 +262,9 @@ def fed2022 : FedYear :=
 * StG ZH § 35 (VO über den Ausgleich der kalten Progression ab 1.1.2026, OS 80 273): Grundtarif 0 % first 7 000 ...
   13 % over 266 700; Verheiratetentarif 0 % first 14 100 ... 13 % over 370 600; § 34 Kinderabzug 9 400; § 31 Abs. 2
   Zweiverdienerabzug 6 200; Steuerfuss Kanton 95 % (A).
-Kept at 2025 values, not read for 2026: DBG Art. 36 Abs. 2 now 2026 (top-up below; Abs. 2bis
-263 unchanged); City of Zürich Steuerfuss (119 %); BVG, family allowances. -/
+DBG Art. 36 Abs. 2 now 2026 (top-up below; Abs. 2bis 263 unchanged).
+City of Zürich Steuerfuss is independently established for 2026 below.
+BVG and family allowances remain at 2025 values, not read for 2026. -/
 def fedSingleRows2026 : List TRow :=
   [⟨15200, 0, 77⟩, ⟨33200, 13860, 88⟩, ⟨43500, 22920, 264⟩, ⟨58000, 61200, 297⟩, ⟨76200, 115250, 594⟩, ⟨82100, 150295, 660⟩, ⟨108900, 327175, 880⟩, ⟨141500, 614055, 1100⟩, ⟨185100, 1093655, 1320⟩, ⟨794000, 9131000, 1150⟩]
 
@@ -289,6 +290,15 @@ def fedMarriedRows2026 : List TRow :=
 /-- The same as a band sum (step 941 300 - 941 400: 108 261.00 - 108 249.00 = 12.00). -/
 def fedMarriedSched2026 : Schedule :=
   Schedule.ofList [(0, 0), (29700, 100), (53400, 200), (61300, 300), (79100, 400), (94900, 500), (108700, 600), (120600, 700), (130500, 800), (138400, 900), (144300, 1000), (148300, 1100), (150400, 1200), (152400, 1300), (941300, 1200), (941400, 1150)]
+
+-- Y2026 municipal input: Y26D/generator_inputs/ch_zh_city2026.json
+/-- City of Zürich, GR 2025/391, Beschluss des Gemeinderats vom 11. Dezember 2025,
+Ziffer 3 (Budget2026 PDF12/printed10): "Die ordentlichen Gemeindesteuern für das Jahr 2026 werden auf 119 Prozent der einfachen Staatssteuer festgesetzt."
+Year2026 only; ordinary municipal tax as a percentage of the simple Staatssteuer.
+Source SHA256 ed2ed2a6613e49867c8b6e246076f61235e98b16453499f62dbe8ab405e19689.
+https://www.stadt-zuerich.ch/content/dam/web/de/aktuell/publikationen/2025/budget/budget-2026-beschluss-gemeinderat.pdf
+Generated; other eligibility and rounding unchanged. -/
+def zhCity2026 : Multiplier := { name := "cityZurich", rate := 11900 }
 
 def fed2026 : FedYear :=
   { fed2025 with

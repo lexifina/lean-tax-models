@@ -152,7 +152,7 @@ def assess (o : Opts) (cv : Conv) (church : Option String) (r : Ret) : Result :=
   let zti := taxable cv (zhLayerY (fedFor r.yr)) r
   let simple := zhSimpleRp r zti
   let canton := multRp (fedFor r.yr).zhCanton simple
-  let city := if o.cantonOnly then 0 else multRp zhCityMult simple
+  let city := if o.cantonOnly then 0 else multRp (if r.yr == 2026 then zhCity2026 else zhCityMult) simple
   let ch := match churchMult church with | some m => multRp m simple | none => 0
   let pers := if o.cantonOnly then 0 else zhPersonalTax * r.persons.length
   { fedRp := fed, fedBeforeRp := before, fedTaxable := fti, zhTaxable := zti, zhSimpleRp := simple,
@@ -208,7 +208,7 @@ def out (o : Opts) (c : Canon) : Out :=
   let cap := (c.int? "capitalWithdrawal").getD 0
   let capFedRp := fedCapitalRp c.married cap c.year
   let capSimple := zhCapitalSimpleRp c.married cap c.year
-  let capLocalRp := multRp (fedFor c.year).zhCanton capSimple + (if o.cantonOnly then 0 else multRp zhCityMult capSimple)
+  let capLocalRp := multRp (fedFor c.year).zhCanton capSimple + (if o.cantonOnly then 0 else multRp (if c.year == 2026 then zhCity2026 else zhCityMult) capSimple)
     + (match churchMult church with | some m => multRp m capSimple | none => 0)
   let fedRp := s (·.fedRp) + capFedRp
   let localRp := s (·.cantonRp) + s (·.cityRp) + s (·.churchRp) + 100 * s (·.personal) + capLocalRp
@@ -219,7 +219,7 @@ def out (o : Opts) (c : Canon) : Out :=
     ++ (if !earner && n > 0 then ["family allowances as a non-employed household (FamZG Art. 19): no EL assumed; income test on federal taxable income"] else [])
     ++ (if yearSupported c.year then [] else [s!"tax year {c.year} not implemented: 2025 law applied"])
     -- Y2026
-    ++ (if c.year = 2026 then ["Steuerperiode 2026: DBG married tariff 2026 (Art. 36 Abs. 2 at switzerland-law HEAD), Elternabzug 263 as 2025; City of Zürich Steuerfuss, BVG and family allowances are the 2025 values (2026 not read)"] else [])
+    ++ (if c.year = 2026 then ["Steuerperiode 2026: DBG married tariff 2026 (Art. 36 Abs. 2 at switzerland-law HEAD), Elternabzug 263 as 2025; City of Zürich Steuerfuss 119% confirmed for 2026 (GR 2025/391, council decision 11 December 2025, Ziffer 3); BVG and family allowances remain the 2025 values (2026 not read)"] else [])
     ++ ["wealth tax not modelled", "Fahrkosten/Verpflegung (DBG Art. 26 lit. a/b) not claimed", "BVG risk premiums not included"]
   Out.make c "CH" "CHF" (rpToChf fedRp) (localIncomeTax := rpToChf localRp) (employeeSocial := social)
     (benefits := allow)
