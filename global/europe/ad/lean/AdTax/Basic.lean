@@ -39,19 +39,19 @@ structure Person where
 in the law) and the household's tax is rounded half-up to the euro once, at the end (round 2 fix of FINDINGS F4). -/
 def tenPctC (x : Int) : Int := divR .halfUp (pos x * 100 * rate) BP
 
-def person (general reductions savings : Int) : Person :=
+def person (general reductions savings : Int) (minimum : Int := personalMin) : Person :=
   let quotaC := tenPctC (general - reductions)
-  let bonusC := min (bonusCap * 100) (divR .halfUp (pos (general - personalMin) * 100 * rate * bonusShare) (BP * BP))
+  let bonusC := min (bonusCap * 100) (divR .halfUp (pos (general - minimum) * 100 * rate * bonusShare) (BP * BP))
   let stC := tenPctC (savings - savingsMin)
   { general, reductions, quota := divR .halfUp quotaC 100, bonus := divR .halfUp bonusC 100,
     savingsTax := divR .halfUp stC 100, tax := pos (quotaC - bonusC) + stC }
 
 /-- Llei 5/2014 art. 35.1 (Llei 42/2014 art. 3): "sense que l'import conjunt de la reducció
  aplicable per tots dos cònjuges ... pugui excedir ... 40.000 euros". The recipient already has
- 24 000 euros; the other spouse uses its own general income against its personal minimum first.
+ the applicable personal minimum; the other spouse uses its own general income first.
  National rule, 2025/2026; official enactment and source hash in owners/AD/FIXES.md. -/
-def spouseTransfer (otherGeneral : Int) : Int :=
-  pos (couplePersonalMin - personalMin - pos otherGeneral)
+def spouseTransfer (otherGeneral : Int) (minimum : Int := personalMin) : Int :=
+  pos (couplePersonalMin - minimum - pos otherGeneral)
 
 #guard spouseTransfer 0 == 16000
 #guard spouseTransfer 10000 == 6000
@@ -66,9 +66,32 @@ publishes17367.96 euros as the2025 annual income ceiling. The2026 ceiling for po
 Source URL/hash and all conditions: owners/AD/FAMILY_REVIEW.md. -/
 def familyCurrent (c : Canon) : Bool := c.year == 2025 || c.year == 2026
 
+/-- IRPF35(1)/46, Llei42/2014arts3/5, unchanged2025/2026:
+"s'incrementa a30.000euros ... situacio d'incapacitat". The same personal amount
+is used for art46; spouse/family additions do not enlarge the bonus reduction.
+Adult adConavaDisability means competent CONAVA recognition, not disability age
+or a generic impairment percentage. Full-calendar resident input convention.
+Sources/conditions and independent2025guide example3: owners/AD/DISABILITY_REVIEW.md. -/
+def personalMinimum (c : Canon) (i : Nat) : Int :=
+  let j := (arrField c.raw "adults").getD i Lean.Json.null
+  if familyCurrent c && boolField j "adConavaDisability" && boolField j "taxResident" true
+  then 30000 else personalMin
+
+
 def childAnnualCents (j : Lean.Json) : Int :=
   intField j "adAnnualIncomeCents"
     (100 * intField j "adAnnualIncome" (intField j "childEarnings" + intField j "childInvestmentIncome"))
+
+/-- IRPF7/35(3): only entitled resident taxpayers share a family reduction.
+The government2025guide p27 gives the resident parent the whole reduction when
+its other parent is nonresident. The stated external count already includes only
+legally entitled taxpayers. Ordinary household parents remain resident by default. -/
+def familyEntitledHere (c : Canon) (selected i : Nat) : Bool :=
+  (selected == 0 || selected == i + 1) &&
+    boolField ((arrField c.raw "adults").getD i Lean.Json.null) "taxResident" true
+
+def familyEntitledInside (c : Canon) (selected : Nat) : Nat :=
+  (c.adults.zipIdx.filter fun (_,i) => familyEntitledHere c selected i).length
 
 def familyReduction (c : Canon) (i : Nat) : Int :=
   sumInts (c.children.zipIdx.map fun (child, index) =>
@@ -78,9 +101,9 @@ def familyReduction (c : Canon) (i : Nat) : Int :=
     let incomeCents := childAnnualCents j
     let incomeOk := if c.year == 2025 then decide (incomeCents ≤ 1736796) else decide (incomeCents ≤ 0)
     let selected := natField j "adClaimantAdult"
-    let inside := if selected == 0 then c.adults.length else if selected ≤ c.adults.length then 1 else 0
+    let inside := familyEntitledInside c selected
     let claimants := inside + natField j "adOtherEntitledClaimants"
-    let thisClaimant := selected == 0 || selected == i + 1
+    let thisClaimant := familyEntitledHere c selected i
     let annualAmount : Int := if disability then 1500 else 1000
     let days : Int := if boolField j "adChildDiedDuringYear" then min 365 (pos (intField j "adDaysBeforeDeath")) else 365
     let amount := divR .halfUp (annualAmount * days) 365
@@ -96,6 +119,195 @@ def familyUnknown (c : Canon) : List String :=
     ["IRPF art36(2): eligible days before child death not supplied; that child reduction is not computed"] else []) ++
   (if js.any (fun j => decide (c.adults.length < natField j "adClaimantAdult")) then
     ["IRPF art35: child claimant adult index is outside this household"] else [])
+
+/-- IRPF35(2)(d), Llei5/2025art79(3): "un maxim de300euros per les matricules
+... formacions d'ensenyament superior", descendantunder25 andqualifyingannualincome.
+The300cap is shared equally by entitled payers, not multiplied by parent count.
+Formal higher-education enrolment fees are supplied separately from generic school
+spending; both2025/2026, full-calendarperiod. Sources and complete conditions:
+owners/AD/TUITION_REVIEW.md. Recogniseddisability does not waive the age test in(d). -/
+def tuitionFeesKnown (j : Lean.Json) : Bool :=
+  match j.getObjVal? "adHigherEducationFees" with
+  | .error _ => true
+  | .ok (.num n) => decide (n.mantissa >= 0 ∧ n.mantissa % ((10 : Int) ^ n.exponent) = 0)
+  | _ => false
+
+def tuitionSelected (j : Lean.Json) : Nat := natField j "adTuitionClaimantAdult" (natField j "adClaimantAdult")
+def tuitionExternal (j : Lean.Json) : Nat := natField j "adTuitionOtherEntitledClaimants" (natField j "adOtherEntitledClaimants")
+
+def tuitionReduction (c : Canon) (i : Nat) : Int :=
+  if !familyCurrent c then 0 else
+  sumInts (c.children.zipIdx.map fun (child,index) =>
+    let j := (arrField c.raw "children").getD index Lean.Json.null
+    let fees := min 300 (pos (intField j "adHigherEducationFees"))
+    let selected := tuitionSelected j
+    let claimants := familyEntitledInside c selected + tuitionExternal j
+    let relationship := !(boolField j "adLivesSeparately" && boolField j "adNotDependent") && !boolField j "adAffinityOnly"
+    let incomeOk := if c.year == 2025 then decide (childAnnualCents j ≤ 1736796) else decide (childAnnualCents j ≤ 0)
+    if child.age < 25 && relationship && incomeOk && tuitionFeesKnown j &&
+       !boolField j "adTuitionUnresolved" && !boolField j "adChildDiedDuringYear" &&
+       familyEntitledHere c selected i && claimants > 0
+    then divR .halfUp fees (Int.ofNat claimants) else 0)
+
+def tuitionUnknown (c : Canon) : List String :=
+  if !familyCurrent c then [] else
+  let js := arrField c.raw "children"
+  (if intField c.raw "tuitionPaid" > 0 then
+    ["IRPF35(2)(d): aggregate school/university spending does not identify qualified descendant enrolment fees and payers; only separately stated child fees are computed"] else []) ++
+  (if js.any (fun j => !tuitionFeesKnown j || boolField j "adTuitionUnresolved") then
+    ["IRPF35(2)(d): malformed, fractional, negative or unresolved higher-education fees are not computed"] else []) ++
+  (if js.any (fun j => intField j "adHigherEducationFees" > 0 && boolField j "adChildDiedDuringYear") then
+    ["IRPF35/36: tuition relief in a descendant-death period is not computed"] else []) ++
+  (if js.any (fun j => tuitionSelected j > c.adults.length) then
+    ["IRPF35(2)(d): tuition claimant index outside household; no represented claimant receives that share"] else []) ++
+  (if !c.children.isEmpty && (arrField c.raw "adults").any (fun j => !boolField j "taxResident" true) then
+    ["IRPF7/35: nonresident parents excluded from family and tuition entitlements; separate IRNR taxation is not computed by this correction"] else [])
+
+/-- IRPF35(2)(b)/(c),35(3), Llei5/2025art79(3),2025/2026:
+"1.000euros per cada ascendent ... major de65anys"; sameamountforlegalguardianship
+or fostercare. "coeficient d'1,5" requires CONAVA/COVASS; anascendantnotassessed
+before65 needsrecogniseddependency. Completefacts/quotes/versionhashes:
+Actualincome andrepresentedlegalclaimants are required;
+a spouse is not presumed entitled to a partner's parent. -/
+def relativeKind (j : Lean.Json) : String :=
+  match j.getObjVal? "kind" with
+  | .ok (.str value) => value
+  | _ => ""
+
+def relativeWhole (j : Lean.Json) (k : String) (nonnegative : Bool := false) : Bool :=
+  match j.getObjVal? k with
+  | .ok (.num n) => decide (n.mantissa % ((10 : Int) ^ n.exponent) = 0) && (!nonnegative || n.mantissa >= 0)
+  | _ => false
+
+def relativeIncomeKnown (j : Lean.Json) : Bool :=
+  match j.getObjVal? "adAnnualIncomeCents" with
+  | .error _ => relativeWhole j "adAnnualIncome"
+  | _ => relativeWhole j "adAnnualIncomeCents"
+
+def relativeIncomeCents (j : Lean.Json) : Int := intField j "adAnnualIncomeCents" (100 * intField j "adAnnualIncome")
+
+def relativeSelected (c : Canon) (j : Lean.Json) : Option Nat :=
+  match j.getObjVal? "adRelativeClaimantAdult" with
+  | .error _ => if c.adults.length == 1 then some 1 else none
+  | _ =>
+    let sel := natField j "adRelativeClaimantAdult"
+    if relativeWhole j "adRelativeClaimantAdult" true && sel <= c.adults.length then some sel else none
+
+def relativeExternalKnown (j : Lean.Json) : Bool :=
+  match j.getObjVal? "adOtherEntitledClaimants" with
+  | .error _ => true
+  | _ => relativeWhole j "adOtherEntitledClaimants" true
+
+def relativeEnhanced (j : Lean.Json) : Bool :=
+  boolField j "adCovassDependency" ||
+    (boolField j "adConavaDisability" &&
+      (relativeKind j != "ascendant" || boolField j "adConavaBefore65" ||
+        (relativeWhole j "age" true && intField j "age" < 65)))
+
+def relativeKnown (c : Canon) (j : Lean.Json) : Bool :=
+  ["ascendant", "tutored", "foster"].contains (relativeKind j) &&
+  relativeIncomeKnown j && (relativeSelected c j).isSome && relativeExternalKnown j &&
+  !boolField j "adDependentPeriodUnresolved" &&
+  (relativeKind j != "ascendant" || relativeEnhanced j || relativeWhole j "age" true)
+
+def relativeReduction (c : Canon) (i : Nat) : Int :=
+  if !familyCurrent c then 0 else
+  sumInts ((arrField c.raw "adDependentRelatives").toList.map fun j =>
+    let enhanced := relativeEnhanced j
+    let ageOk := relativeKind j != "ascendant" || enhanced || intField j "age" > 65
+    let relation := !(boolField j "adLivesSeparately" && boolField j "adNotDependent") &&
+      (relativeKind j != "ascendant" || !boolField j "adAffinityOnly")
+    let incomeOk := if c.year == 2025 then decide (relativeIncomeCents j <= 1736796) else decide (relativeIncomeCents j <= 0)
+    let selected := (relativeSelected c j).getD 0
+    let claimants := familyEntitledInside c selected + natField j "adOtherEntitledClaimants"
+    if relativeKnown c j && ageOk && relation && incomeOk && familyEntitledHere c selected i && claimants > 0
+    then divR .halfUp (if enhanced then 1500 else 1000) (Int.ofNat claimants) else 0)
+
+def relativesUnknown (c : Canon) : List String :=
+  if !familyCurrent c then [] else
+  (match c.raw.getObjVal? "adDependentRelatives" with
+   | .error _ => []
+   | .ok (.arr _) => []
+   | _ => ["IRPF35 dependent-relative list is malformed; reductions not computed"]) ++
+  ((arrField c.raw "adDependentRelatives").toList.zipIdx.flatMap fun (j,k) =>
+    (if !relativeKnown c j then [s!"IRPF35 dependent relative {k+1}: relationship class, income, age/recognition, claimant allocation or period facts unresolved; reduction not computed"] else []) ++
+    (if c.year == 2026 && relativeIncomeKnown j && relativeIncomeCents j > 0 then
+      [s!"IRPF35 dependent relative {k+1}:2026 positive-income ceiling not read; reduction not computed"] else []) ++
+    (if relativeKind j == "ascendant" && boolField j "adConavaDisability" && !relativeEnhanced j then
+      [s!"IRPF35 dependent relative {k+1}: enhancement requires CONAVA assessment before65 or recognised COVASS dependency; only any ordinary age-qualified amount is computed"] else []))
+
+/-- IRPF38(1)-(4), Llei5/2025art79(4), Llei5/2023art39, 2025/2026:
+"50% de les quantitats satisfetes ... per a l'adquisicio"; "5.000 euros anuals".
+Actual payments per taxpayer, qualified main home and co-acquired annexes. Census
+within twelve months; prior exempt reinvested gain restricts the new home's base.
+Sources, original words, versions and input conditions: owners/AD/HOME_INVESTMENT_REVIEW.md. -/
+def homeValueKnown (j : Lean.Json) (k : String) : Bool :=
+  match j.getObjVal? k with
+  | .error _ => true
+  | _ => relativeWhole j k true
+
+def homeKnown (j : Lean.Json) : Bool :=
+  ["adHomeAcquisitionPaid", "adHomeReinvestmentExemptGain", "adHomePriorInvestment"].all (homeValueKnown j) &&
+  (intField j "adHomeReinvestmentExemptGain" <= 0 || relativeWhole j "adHomePriorInvestment" true) &&
+  !boolField j "adHomeConditionsUnresolved"
+
+def homeActive (j : Lean.Json) : Bool :=
+  intField j "adHomeAcquisitionPaid" != 0 || intField j "adHomeReinvestmentExemptGain" != 0 ||
+  !(["adHomeAcquisitionPaid", "adHomeReinvestmentExemptGain", "adHomePriorInvestment"].all (homeValueKnown j))
+
+def homeReduction (c : Canon) (i : Nat) : Int :=
+  let j := (arrField c.raw "adults").getD i Lean.Json.null
+  if !familyCurrent c || !homeKnown j || !boolField j "taxResident" true ||
+    boolField j "adHomeUseIneligible" || boolField j "adHomeCensusRequirementFailed" then 0 else
+  let unconsumed := pos (intField j "adHomeReinvestmentExemptGain" - intField j "adHomePriorInvestment")
+  let eligible := pos (intField j "adHomeAcquisitionPaid" - unconsumed)
+  min 5000 (divR .halfUp eligible 2)
+
+def homeUnknown (c : Canon) : List String :=
+  if !familyCurrent c then [] else
+  (if ["homeLoanInterest", "mortgageInterest", "ownHomeMortgageInterest"].any (fun k => intField c.raw k > 0) then
+    ["IRPF38 aggregate home-loan interest does not resolve acquisition class and actual payer facts; only supplied per-adult acquisition costs are computed, without adding the aggregate again"] else []) ++
+  ((arrField c.raw "adults").toList.zipIdx.flatMap fun (j,i) =>
+    if !homeActive j then [] else
+    (if !homeKnown j then [s!"IRPF38 adult {i+1}: current payment, exempt-gain history or acquisition/period facts unresolved; home reduction not computed"] else []) ++
+    (if boolField j "adHomeCensusRequirementFailed" then
+      [s!"IRPF38 adult {i+1}: census deadline failed; current home reduction excluded, prior reduction and interest recapture not computed"] else []) ++
+    (if boolField j "adHomeUseIneligible" then
+      [s!"IRPF38 adult {i+1}: declared costs do not meet main-home acquisition conditions; home reduction excluded"] else []) ++
+    (if !boolField j "taxResident" true then
+      [s!"IRPF38 adult {i+1}: nonresident income assessment outside this IRPF reduction"] else []))
+
+/-- IRPF39(2), Llei5/2023art40, national2025/2026:
+"pensions compensatories satisfetes a favor del conjuge i les anualitats per aliments,
+a excepcio de les satisfetes als fills". Actual legally required payments under
+civil law, judgment or court-approved/notarised agreement. No pension-plan cap
+applies to these payments; article33 limits use to remaining positive general base.
+Sources/conditions: owners/AD/MAINTENANCE_REVIEW.md. Recipient income is separate. -/
+def maintenanceValuesKnown (j : Lean.Json) : Bool :=
+  ["adSpouseCompensationPaid", "adNonChildMaintenancePaid", "adChildMaintenancePaid"].all (homeValueKnown j)
+
+def maintenanceActive (j : Lean.Json) : Bool :=
+  !maintenanceValuesKnown j ||
+  ["adSpouseCompensationPaid", "adNonChildMaintenancePaid", "adChildMaintenancePaid"].any (fun k => intField j k != 0)
+
+def maintenanceReduction (c : Canon) (i : Nat) : Int :=
+  let j := (arrField c.raw "adults").getD i Lean.Json.null
+  if !familyCurrent c || !maintenanceValuesKnown j || !boolField j "taxResident" true ||
+    boolField j "adMaintenancePaymentIneligible" || boolField j "adMaintenanceConditionsUnresolved" then 0 else
+  intField j "adSpouseCompensationPaid" + intField j "adNonChildMaintenancePaid"
+
+def maintenanceUnknown (c : Canon) : List String :=
+  if !familyCurrent c then [] else
+  ((arrField c.raw "adults").toList.zipIdx.flatMap fun (j,i) =>
+    if !maintenanceActive j then [] else
+    (if !maintenanceValuesKnown j || boolField j "adMaintenanceConditionsUnresolved" then
+      [s!"IRPF39(2) adult {i+1}: maintenance amount, legal relationship or period facts unresolved; payment reduction not computed"] else []) ++
+    (if intField j "adChildMaintenancePaid" > 0 then
+      [s!"IRPF39(2) adult {i+1}: payments to the taxpayer's own children are excluded from the reduction, regardless of age"] else []) ++
+    (if boolField j "adMaintenancePaymentIneligible" then
+      [s!"IRPF39(2) adult {i+1}: declared payment fails the required civil/judicial/agreement conditions; reduction excluded"] else []) ++
+    (if !boolField j "taxResident" true then
+      [s!"IRPF39(2) adult {i+1}: nonresident income assessment outside this IRPF payment reduction"] else []))
 
 /-- National IRPF12(2)(c)-(e),13(2), DA4/DA5: ordinary pensions enter general income;
 no 3% employment-expense allowance applies. Llei42/2014 arts1,7,8, effective2015;
@@ -321,12 +533,13 @@ def out (c : Canon) : Out :=
   let red := fun (i : Nat) =>
     let own := gens.getD i 0
     let other := gens.getD (1 - i) 0
-    let transfer := if c.married && n == 2 && own > 0 then spouseTransfer other else 0
+    let minimum := personalMinimum c i
+    let transfer := if c.married && n == 2 && own > 0 then spouseTransfer other minimum else 0
     let kidRed := if familyCurrent c then familyReduction c i else if own ≤ 0 then 0 else if earners == 2 then (if i == 0 then half1 (kids * childReduction) else half2 (kids * childReduction)) else kids * childReduction
-    let personal := personalMin + transfer + kidRed
-    personal + min (pos (own - personal)) (contributionReduction c i)
+    let personal := minimum + transfer + kidRed + tuitionReduction c i + relativeReduction c i
+    personal + min (pos (own - personal)) (homeReduction c i + contributionReduction c i + maintenanceReduction c i)
   let initialPs := (gens.zipIdx).map fun (g, i) =>
-    person g (red i) (if n == 2 then (if i == 0 then half1 savings else half2 savings) else savings)
+    person g (red i) (if n == 2 then (if i == 0 then half1 savings else half2 savings) else savings) (personalMinimum c i)
   let creditUsedC := sumInts (initialPs.zipIdx.map fun (p, i) => min p.tax (internalCreditClaim c i * 100))
   let creditUnusedC := sumInts (initialPs.zipIdx.map fun (p, i) => pos (internalCreditClaim c i * 100 - p.tax))
   let municipalPs := initialPs.zipIdx.map fun (p, i) => { p with tax := pos (p.tax - internalCreditClaim c i * 100) }
@@ -336,7 +549,7 @@ def out (c : Canon) : Out :=
   let giftUnusedC := sumInts (municipalPs.zipIdx.map fun (p, i) => pos (giftsC.getD i 0 - p.tax))
   let ps := municipalPs.zipIdx.map fun (p, i) => { p with tax := pos (p.tax - giftsC.getD i 0) }
   let tax := divR .halfUp (sumInts (ps.map (·.tax))) 100
-  let unsup := familyUnknown c ++ pensionUnknown c ++ internalCreditUnknown c ++
+  let unsup := familyUnknown c ++ tuitionUnknown c ++ relativesUnknown c ++ homeUnknown c ++ maintenanceUnknown c ++ pensionUnknown c ++ internalCreditUnknown c ++
     (if creditUnusedC > 0 then ["IRPF art47(2): unused current municipal credit reported; carry-forward into the next three tax years is not automatically tracked"] else []) ++
     rentalUnknown c ++
     (if c.dividends != 0 then ["dividends: put in the savings base; the exemptions of art. 5 for some dividends were not checked"] else []) ++
@@ -352,7 +565,7 @@ def out (c : Canon) : Out :=
       [Out.d "internalMunicipalCreditUsedCents" creditUsedC, Out.d "internalMunicipalCreditUnusedCents" creditUnusedC]) ++ (let due := sumInts (as.zipIdx.map fun (a, i) => pensionSocial c i a.pension); if due == 0 then [] else [Out.d "pensionSocial" due]) ++ [Out.d "taxableIncome" (sumInts (ps.map fun p => pos (p.general - p.reductions))),
                 Out.d "quotaGeneral" (sumInts (ps.map (·.quota))), Out.d "bonusArt46" (sumInts (ps.map (·.bonus))),
                 Out.d "savingsTax" (sumInts (ps.map (·.savingsTax))),
-                Out.dStr "note" "IRPF Llei 5/2014: 10 % above 24 000 € (40 000 € with a spouse without income), 50 % bonus up to 800 €; CASS 3 % + 3,5 % (Llei 17/2008 arts. 100, 103 as replaced by Llei 2/2016 DF 6a and Llei 18/2014 art. 29)"])
+                Out.dStr "note" ("IRPF Llei 5/2014: 10 % above 24 000 € (40 000 € with a spouse without income), 50 % bonus up to 800 €; CASS 3 % + 3,5 % (Llei 17/2008 arts. 100, 103 as replaced by Llei 2/2016 DF 6a and Llei 18/2014 art. 29)" ++ (if (as.zipIdx).any (fun (_, i) => personalMinimum c i == 30000) then "; recognised CONAVA adult: personal minimum and art46 bonus base use30000; spouse-transfer cap remains40000" else ""))])
     (unsupported := unsup)
 
 def country : Country :=
