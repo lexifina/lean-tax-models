@@ -275,6 +275,12 @@ def person (h : Household) (i : Nat) : PersonOut :=
       let seStateExempt := (h.year == 2025 || h.year == 2026) && a.stateInsured == some true
       let seHea := if seProfit ≠ 0 || seRec > 0 then
         (if seStateExempt then bpCeil (pos seProfit) (healthRate / 2)
+         else if h.year == 2025 || h.year == 2026 then
+           -- ZPVZP §§ 3a(1)-(2), 2(2): retain the half-base until final premium rounding.
+           -- Annual minimum: "dvanáctinásobek 50 % průměrné mzdy"; no monthly-base ceiling here.
+           -- Both-year sources and indexed average wages: owners/CZ/HEALTH_ROUNDING_LAW.md.
+           let twiceBase := if side then pos seProfit else max (pos seProfit) (12 * p.avgWage)
+           bpCeil twiceBase (healthRate / 2)
          else seHealthY h.year seProfit side) else 0
       (t.finalTax + dppFinal, eeSoc + seSoc, eeHea + seHea)
   -- ZPVZP § 3b: a person with no employment, no self-employment and not insured by the state pays 13,5 % of the

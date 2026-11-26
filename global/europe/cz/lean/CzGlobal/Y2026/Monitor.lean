@@ -49,8 +49,8 @@ def adult (fields : List (String × Json)) : Json :=
 -- cz-osvc-min-main: ZPSZ § 5b odst. 1, § 14 odst. 5, § 7 odst. 1 písm. e): max(55 % × 100 000 = 55 000, 12 × 17 139 = 205 668) × 29,2 % = 60 055.06 → 60 056
 #guard personInt (pitLine26 [] (adult [("selfEmployment", (100000 : Nat))])) "social_socialniPojisteni" == 60056
 #guard personInt (origLine [] (adult [("selfEmployment", (100000 : Nat))])) "social_socialniPojisteni" == 57098
--- cz-osvc-health-min: ZPVZP § 3a odst. 1, 2, § 2 odst. 1: max(50 % × 100 000, 12 × 24 484 = 293 808) × 13,5 % = 39 664.08 → 39 665
-#guard personInt (pitLine26 [] (adult [("selfEmployment", (100000 : Nat))])) "health_zdravotniPojisteni" == 39665
+-- cz-osvc-health-min: ZPVZP § 3a odst. 1, 2, § 2 odst. 1, 2: max(50 % × 100 000, 6 × 48 967 = 293 802) × 13,5 % = 39 663.27 → 39 664
+#guard personInt (pitLine26 [] (adult [("selfEmployment", (100000 : Nat))])) "health_zdravotniPojisteni" == 39664
 #guard personInt (origLine [] (adult [("selfEmployment", (100000 : Nat))])) "health_zdravotniPojisteni" == 37712
 -- cz-osvc-side-threshold: employee 7,1 % × 25 000 × 12 = 21 300; vedlejší OSVČ profit 115 000 < rozhodná částka 117 521 (zákon 155/1995 § 10 odst. 2) → OSVČ premium 0; total 21 300
 #guard personInt (pitLine26 [] (adult [("wages", (300000 : Nat)), ("selfEmployment", (115000 : Nat))])) "social_socialniPojisteni" == 21300
