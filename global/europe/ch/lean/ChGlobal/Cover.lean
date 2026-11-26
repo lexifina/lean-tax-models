@@ -142,6 +142,32 @@ def insuranceFamily25 : Family :=
   recordLevyFamily "4400 Versicherungsprämienabgabe" (insuranceLevies25 ++ insuranceIssuerLevies25)
 
 
+/-- StG (SR641.10) Art13(1), official consolidation1January2024, latest
+published version for2025 and2026: "sofern eine der Vertragsparteien oder
+einer der Vermittler Effektenhändler nach Absatz3 ist". The four explicit
+false flags attest that neither party nor any intermediary has that status;
+no status is inferred from an absent or unreadable flag. This branch books
+zero only for that stated profile. Dealer-present tariffs remain separate.
+Official source/version/hash and conditions: owners/CH/SECURITIES_ZERO_SOURCE.md. -/
+def securitiesNoDealerLevy : RecordLevy :=
+  { list := .securitiesTrades, oecd := .transactions,
+    tax := "Eidgenössische Umsatzabgabe",
+    conds := [.flag "dealer" false, .flag "buyerDealer" false,
+              .flag "sellerDealer" false, .flag "intermediaryDealer" false],
+    base := .field "value", rate := { bands := [{ rateNum := 0 }], rateDen := 1 },
+    statute := "StG (SR641.10) Art13(1),(3), consolidation1January2024 in force2025/2026: no party or intermediary is an Effektenhändler; explicit status flags" }
+
+def securitiesNoDealerFamily : Family :=
+  recordLevyFamily "4400 Eidgenössische Umsatzabgabe without dealer" [securitiesNoDealerLevy]
+
+def securitiesNoDealerNotes (g : CanonGlobal) : List String :=
+  if (arr (g.raw.getObjValD "securitiesTrades")).any (fun r =>
+      match r.getObjVal? "dealer" with
+      | .ok (.bool false) => true
+      | _ => false) then
+    recordLevyNotes [securitiesNoDealerLevy] g
+  else []
+
 /-- Ordinary assessed cantonal income, tax year2026. The caller certifies a full-year
 resident assessment with the final taxable income and tariff already resolved.
 LU StG620 §57 and annual tariff table17September2025; §§230-232 personal tax.
@@ -255,7 +281,7 @@ def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
         if boolField detail "regionalIncome26" && ch.tax == "localIncomeTax" then
           { ch with statute := strField detail "regionalIncomeStatute" }
         else ch,
-    families := m.families.map wrapFam ++ (if y == 2025 then [insuranceFamily25] else []),
-    unsupported := fun a g => m.unsupported a g ++ (if y == 2025 && has g.raw "documents" then recordLevyNotes (insuranceLevies25 ++ insuranceIssuerLevies25) g else []) ++ (if keyed g then ["optional inputs: patent box and R&D relief on the cantonal and municipal profit tax only (Zurich), within the 70 % limit; premium subsidy paid as given when the household's gross income is within the limit"] else []) }
+    families := m.families.map wrapFam ++ [securitiesNoDealerFamily] ++ (if y == 2025 then [insuranceFamily25] else []),
+    unsupported := fun a g => m.unsupported a g ++ securitiesNoDealerNotes g ++ (if y == 2025 && has g.raw "documents" then recordLevyNotes (insuranceLevies25 ++ insuranceIssuerLevies25) g else []) ++ (if keyed g then ["optional inputs: patent box and R&D relief on the cantonal and municipal profit tax only (Zurich), within the 70 % limit; premium subsidy paid as given when the household's gross income is within the limit"] else []) }
 
 end ChGlobal.Cover
