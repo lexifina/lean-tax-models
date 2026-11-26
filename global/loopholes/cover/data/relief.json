@@ -14,7 +14,9 @@
     "method": "exemption",
     "minStakeBp": 1000,
     "else": "credit",
-    "statute": "IRC s. 245A (100 % deduction for the foreign-source part of dividends from 10 %-owned foreign corporations, from 2018); s. 901 credit otherwise"
+    "statute": "IRC s. 245A (a) (100 % deduction for the foreign-source portion of dividends from specified 10-percent owned foreign corporations, from 2018); s. 246 (c) (1) (A) as applied by s. 246 (c) (5) (A): no deduction for stock held 365 days or less during the 731-day period; s. 901 credit otherwise",
+    "minHeldDays": 366,
+    "read11": "2026-11-26: s. 246 (c) (5) (A), (B) read in the U.S. Code text as reproduced at law.cornell.edu/uscode/text/26/246 (not an official page: re-read there): 'by substituting \"365 days\" for \"45 days\" each place it appears, and by substituting \"731-day period\" for \"91-day period\"'. Not in the row: s. 245A (e) hybrid dividends, s. 246 (c) (5) (B) status throughout the period. A flow with no stated holding is taken as meeting the period. Switch eng11d"
    }
   },
   "individual": {
