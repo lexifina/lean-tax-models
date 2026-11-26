@@ -1,4 +1,5 @@
 import RoGlobal.Pit
+import TaxKernel.Global2.Vehicle
 
 /-!
 # RO 2025: Capital family not reached (incomplete)
@@ -88,13 +89,69 @@ def immovableNotes (g : CanonGlobal) : List String :=
     | .ok _ => none
     | .error why => some s!"1100 immovable disposal {i + 1}: {why} (not computed)")
 
+
+/- Codul fiscal111(3): "finalizată în termen de 2 ani"; otherwise "un impozit de 1%".
+Law170/2026III: "până la data de 30 septembrie 2026 inclusiv" when the two-year deadline
+"se împlinește în perioada 14 iulie-30 septembrie 2026".
+Current2026norm33(3)(g): "numai activul net imobiliar declarat de succesibili".
+Sources, exact quotations, hashes,2025unreadbasecontext and allconditions:
+global/owners/RO/SUCCESSION_REVIEW.md. No taxable base is derived from gross transfer.value. -/
+def successionCandidate (j : Lean.Json) : Bool :=
+  strField j "kind" == "inheritance" && (AssetKind.ofString (strField j "assetKind")).isRealEstate
+
+def successionDate? (j : Lean.Json) (k : String) : Option Nat :=
+  match isoYmd? (strField j k) with
+  | some (y, m, d) => some (dayOrd y m d)
+  | none => none
+
+def successionAmount (g : CanonGlobal) (j : Lean.Json) : Except String (Int × Int) :=
+  let country := (strField j "country").toUpper
+  let right := strField j "roRight"
+  if g.year != 2026 then .error "2025 valuation/procedure version not read; inheritance liability not computed"
+  else if (country != "" && country != "RO") || boolField j "foreign" then .error "foreign immovable estate: domestic rule not applied"
+  else if boolField j "roBusinessProperty" then .error "business property: ordinary personal estate rule not applied"
+  else if boolField j "roSpecialTransfer" then .error "special succession, partition or supplemental certificate not modelled"
+  else if right != "" && right != "ownership" then .error "partial rights in estate: statutory valuation not modelled"
+  else
+    match successionDate? j "roSuccessionFinalised", successionDate? j "roSuccessionDeadline" with
+    | some finalised, some deadline =>
+      if finalised / 10000 != g.year then .error "finalisation date outside the model year"
+      else if finalised ≤ deadline || (deadline ≥ 20260714 && deadline ≤ 20260930 && finalised ≤ 20260930) then .ok (0, 0)
+      else
+        match immovableNat? j "roTaxableImmovableEstate" with
+        | none => .error "statutory net immovable-estate base must be supplied as roTaxableImmovableEstate"
+        | some base => if base % 100 != 0 then .error "whole-RON rounding rule unread: fractional inheritance result not priced"
+          else .ok (base, base / 100)
+    | _, _ => .error "valid roSuccessionFinalised and independently established roSuccessionDeadline dates required"
+
+def successionCharges (g : CanonGlobal) : List Charge :=
+  if g.entity == .company then [] else
+  (arrField g.raw "transfers").toList.zipIdx.filterMap fun (j, i) =>
+    if !successionCandidate j then none else
+    match successionAmount g j with
+    | .error _ => none
+    | .ok (base, due) => some (charge .pit "Impozit pe transferul proprietăților imobiliare prin moștenire" base id (fun _ => due)
+        (event := s!"inheritance {i + 1}, {g.year}")
+        (statute := "Codul fiscal111(3),(4),(4^1);norm33(3):2026ordinary immovable succession, supplied statutory net base,1%after two-year deadline;Law170/2026III temporary extension through30September for deadlines14July-30September"))
+
+def successionNotes (g : CanonGlobal) : List String :=
+  if g.entity == .company || !(arrField g.raw "transfers").toList.any successionCandidate then [] else
+  ["1100 immovable succession: ordinary individual inheritance of Romanian ownership assumed unless foreign/special/right facts are stated. roSuccessionDeadline is the independently established legal two-year deadline; roSuccessionFinalised is legal completion. roTaxableImmovableEstate supplies the correctly valued net immovable base for the relevant interest, including statutory valuations and estate-debt allocation. Calendar derivation, estate valuation, mixed-estate allocation, multiple heirs, vacant succession/partition, supplements, partial rights, court-specific bases, collection and rounding are not inferred.2025 valuation/procedure context remains unread."]
+  ++ (arrField g.raw "transfers").toList.zipIdx.filterMap (fun (j, i) =>
+    if !successionCandidate j then none else
+    match successionAmount g j with
+    | .ok _ => none
+    | .error why => some s!"1100 immovable inheritance {i + 1}: {why} (not computed)")
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1100 Impozit pe câștigul din transferul titlurilor de valoare", covers := [],
      run := fun args g prev =>
        p6cgCharges g },
    { name := "1100 Impozit pe transferul proprietăților imobiliare", covers := [],
-     run := fun _ g _ => immovableCharges g }]
+     run := fun _ g _ => immovableCharges g },
+   { name := "1100 Impozit pe transferul proprietăților imobiliare prin moștenire", covers := [],
+     run := fun _ g _ => successionCharges g }]
 
 def absent : List Absent :=
   []
@@ -103,7 +160,7 @@ def notes : List String := ["RO 1100 Impozit pe câștigul din transferul titlur
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  immovableNotes g
+  immovableNotes g ++ successionNotes g
   ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate)) then ["1100 gains on other assets (business, vehicles, other) not modelled"] else [])
 
 #guard p6cgSecTax (p6cgSecBase [{ kind := .listedShares, proceeds := 150000, cost := 50000, heldMonths := 12 }]) == 10000
