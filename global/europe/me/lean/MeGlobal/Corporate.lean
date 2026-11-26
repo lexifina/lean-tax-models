@@ -25,6 +25,8 @@ Source: Službeni list Crne Gore, Zakon o porezu na dobit pravnih lica čl. 28 (
 
 
 National company services withholding, 2025 and 2026: ordinary gross remuneration at payment under čl. 29(1)(2), (4); the actual service is classified under čl. 29b(4)–(6). An unclassified service has no computed charge. National law before treaty relief.
+
+National company rent withholding, 2025 and 2026, before treaty relief: čl. 29(1)(2) ‘naknada za zakup pokretne i nepokretne imovine ... nerezidentnom pravnom licu’; čl. 29(4) ‘u trenutku isplate prihoda, po stopi od 15% na osnovicu koju čini iznos bruto prihoda’. Distinct from a resident individual's rental expense deduction and from a nonresident branch's profit.
 -/
 
 namespace MeGlobal.Corporate
@@ -62,12 +64,35 @@ def serviceCharges (g : CanonGlobal) : List Charge :=
     | "teachingOnly" | "engineeringPlansOnly" | "architecturePlansOnly" => some (excludedService.chargeOf payment index)
     | _ => none
 
+def rentWithholding : Wht :=
+  { name := wht.name, rules := [
+    { kind := .rent, toCompany := some true, rateBp := 1500, statute := "Zakon o porezu na dobit pravnih lica čl. 4(6), 29(1)(2), (4): zakup pokretne i nepokretne imovine; u trenutku isplate prihoda, po stopi od 15% na osnovicu koju čini iznos bruto prihoda" }] }
+
+def corporatePaymentCharges (g : CanonGlobal) : List Charge :=
+  let company := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  let records := arrField company "paymentsAbroad"
+  g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
+    let other := wht.chargeOf payment index
+    if payment.kind != .rent || !payment.toCompany || payment.amount ≤ 0 then other else
+    let record := records[index]?.getD Lean.Json.null
+    let field := fun name => (record.getObjVal? name).toOption
+    let clear := fun name => (field name).isNone || field name == some (.bool false)
+    let source := field "sourceCountry"
+    let state := field "recipientState"
+    let stateCode := strField record "recipientState"
+    if (field "toCompany").isSome && field "toCompany" != some (.bool true) then other else
+    if source.isSome && strField record "sourceCountry" != "ME" then other else
+    if !clear "meRecipientPEIncome" || !clear "lowTax" || !clear "nonCooperative" then other else
+    if state.isSome && (stateCode.length != 2 || !stateCode.toList.all (fun ch => decide ('A' ≤ ch ∧ ch ≤ 'Z')) ||
+        stateCode == "ME" || stateCode == "XX" || field "lowTax" != some (.bool false) || field "nonCooperative" != some (.bool false)) then other else
+    rentWithholding.chargeOf payment index
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Porez na dobit pravnih lica", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then [cit.citCharge g.company citStatute] else [])
-       ++ (if g.entity == .company then wht.charges g.company else []) },
+       ++ (if g.entity == .company then corporatePaymentCharges g else []) },
    { name := "1200 Porez po odbitku (usluge) (9)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then serviceCharges g else []) }]

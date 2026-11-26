@@ -9,7 +9,7 @@ import TaxKernel.Global2
 | 2025 family | 2026 |
 |---|---|
 | CIT, withholding on services | unchanged (A/B) | same |
-| PIT | unchanged (A: 160/2025 and 2026 amendments touch only unmodelled income) | .same |
+| PIT | 160/2025: supplementary enterprise and qualifying Fund awards assessed separately | .line |
 | others | unknown | |
 -/
 
@@ -27,7 +27,7 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "1200 Porez na dobit pravnih lica" => .replace ((MeGlobal.model.families.filter (·.name == "1200 Porez na dobit pravnih lica")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Doprinos za Fond rada (poslodavac)", "Doprinos za osiguranje od nezaposlenosti (poslodavac)", "Porez na promet nepokretnosti", "Porez na dodatu vrijednost"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "withholding tax on payments abroad" then "; 2026: čl. 28 rates unchanged by the CIT amendment 104/2026 (montenegro-law; its new čl. 28a, WHT on loans to individuals above 5 000 EUR, not modelled)" else "") ++ "; 2026: Porez na dobit pravnih lica unchanged for 2026: the only 2025-26 amendment (montenegro-law 2026-07-17, 709c6ab8c386) touches cl. 27a-27f (reorganisations), no rate" } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Doprinos za Fond rada (poslodavac)", "Doprinos za osiguranje od nezaposlenosti (poslodavac)", "Porez na promet nepokretnosti", "Porez na dodatu vrijednost"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "withholding tax on payments abroad" then "; 2026: Zakon o porezu na dobit pravnih lica čl. 29(1), (4); individual loan payments and extensions are separate under čl. 28a (152/22 and 28/23)" else "; 2026: Zakon o porezu na dobit pravnih lica čl. 28, profit scale; 104/26 čl. 19 applies from 1 January 2027") } })
   | "1200 Porez po odbitku (usluge) (9)" => .replace ((MeGlobal.model.families.filter (·.name == "1200 Porez po odbitku (usluge) (9)")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["Doprinos za Fond rada (poslodavac)", "Doprinos za osiguranje od nezaposlenosti (poslodavac)", "Porez na promet nepokretnosti", "Porez na dodatu vrijednost"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.statute.startsWith "Zakon o porezu na dohodak fizičkih lica: services of a non-resident individual" then "; 2026: " ++ "PIT act (Zakon o porezu na dohodak fizičkih lica) amendments of 19.11.2025, 30.12.2025 and 21.5.2026 in montenegro-law read in full (arts. 5, 5a, 10, 12, 16, 20, 23, 37, 43, 48-50f, 53a, 60k): none touches the taxation of non-residents; services of a non-resident individual without a fixed base stay untaxed, as in 2025 (A)" else "; 2026: Porez po odbitku on services (Zakon o porezu na dobit pravnih lica) unchanged for 2026: the only 2025-26 amendment touches cl. 27a-27f (reorganisations); entry not itself researched (B)") } })
   | "2200 employer contributions (gap)" =>
@@ -44,8 +44,9 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "ZPDFL amending acts 2025-26 read in montenegro-law (A): 160/2025 (zakon/2025/389429, 12b05b00e80e, applies from 1.1.2026) restates čl. 10 with the wage scale 0 % to 700,00 / 9 % to 1.000,00 / 15 %, the self-employment scale 8.400 / 12.000 and 15 % on čl. 12 (2) 3-9 unchanged; the 2026 law (zakon/2026/394390, 6be89f1cc4f9) sets 12 % only on games-of-chance winnings (čl. 12 (2) 10) from 22.5.2026; contributions amendment (zakon/2025/389470) leaves the employee rates of čl. 15 and 18; no Žabljak prirez decision after 2018. Not modelled (as in 2025): winnings, čl. 5a exemptions (2.000 EUR, newborn payment), religious officials, supplementary entrepreneurs",
+    pit := .line MeGlobal.Social.assessedPit "ZPDFL amending acts 2025-26 read in montenegro-law (A): 160/2025 (zakon/2025/389429, 12b05b00e80e, applies from 1.1.2026) restates čl. 10 with the wage scale 0 % to 700,00 / 9 % to 1.000,00 / 15 %, the primary self-employment scale 8.400 / 12.000 and 15 % on čl. 12 (2) 3-9 unchanged; the 2026 law (zakon/2026/394390, 6be89f1cc4f9) sets 12 % only on games-of-chance winnings (čl. 12 (2) 10) from 22.5.2026; contributions amendment (zakon/2025/389470) leaves the employee rates of čl. 15 and 18; no Žabljak prirez decision after 2018. Not modelled (as in 2025): winnings, čl. 5a exemptions (2.000 EUR, newborn payment), religious officials. Supplementary enterprise: 15% on assessed profit under ZPDFL čl. 10(3), 12(2)(2), 16(4) and 17; separate PIO under Sl. list CG 160/25. Domestic own-right Officials’ Pay Act Fund pension: gross other receipt, ZPDFL čl. 37n(1)(1a),(3), 10(3), 46a; not municipal surtax income under local finance čl. 8(3)",
     families := familyYear,
+    extra := [MeGlobal.Social.enterpriseFamily],
     absent := [] ++ [{ oecd := .wealth, why := "4200: not levied in 2025 and 2026: Not levied in 2025 and 2026: montenegro-law ACTS.md at HEAD 16.11.2026, the complete list of acts (36,001, Sluzbeni list to 27.10.2026), screened by title: no act in force levies a net wealth tax; the only porezi na imovinu acts are 1994-1999 amendments of a Yugoslav-era law superseded by the Zakon o porezu na nepokretnosti (4100) and the Zakon o porezu na promet nepokretnosti (4400); R8 and R19 screens of 2024-26 found none." }],
     notes := ["ME 2026: kernel 2.10.0 dated model; family statuses in MeGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
@@ -79,5 +80,25 @@ theorem dated_line_2025 (args : List String) (line : String) (h : Line2025 line)
   DatedModel.line_2025 dated args line h
 
 #guard modelledYears dated.forYear == [2025, 2026]
+
+def municipalPit (prior : GlobalModel) (args : List String) (household : Canon) : Lean.Json := Id.run do
+  let output := prior.pit args household
+  if household.capitalGains ≤ 0 then return output
+  let other := { household with capitalGains := 0, raw := household.raw.setObjVal! "capitalGains" (Lean.toJson (0 : Int)) }
+  let covered := MeGlobal.Social.knownLocality household
+  let municipal := if covered then intField (prior.pit args other) "localIncomeTax" else 0
+  return output.setObjVal! "localIncomeTax" (Lean.toJson municipal)
+
+def municipalGainNotes (context : CanonGlobal) : List String :=
+  if !context.companyOnly && context.household.capitalGains > 0 && !MeGlobal.Social.knownLocality context.household &&
+      (context.household.adults.any (fun adult => adult.wages > 0 || adult.selfEmployment > 0) ||
+       context.household.interest > 0 || context.household.dividends > 0 || context.household.rentalIncome > 0 ||
+       context.incomes.any (fun item => [.interest, .dividend, .rent].contains item.kind && item.amount > 0)) then
+    ["1100 municipal surtax on other income not computed for the stated municipality; net realized gains excluded by Zakon o finansiranju lokalne samouprave čl. 8(3)"] else []
+
+def localGainScope (prior : GlobalModel) : GlobalModel :=
+  { prior with pit := municipalPit prior, unsupported := fun args context => prior.unsupported args context ++ municipalGainNotes context }
+
+def municipalDated : DatedModel := { dated with base := localGainScope dated.base, years := dated.years.map localGainScope }
 
 end MeGlobal
