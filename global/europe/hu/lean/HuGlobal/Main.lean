@@ -1,3 +1,4 @@
+import HuGlobal.HistoricalEmployer
 import HuGlobal.Model
 import HuGlobal.CxxConcepts
 import HuGlobal.Y2026.Model
@@ -11,4 +12,4 @@ import HuGlobal.TaxAllocationConcepts
 /-- `huglobal`: without `--global` exactly the 1.x exe; with `--global` kernel 2.0. -/
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain HuGlobal.model args
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (HuGlobal.TaxAllocationConcepts.dated (HuGlobal.HouseholdConcepts.dated (HuGlobal.CxxConcepts.wrap (HuGlobal.CxeConcepts.wrapD HuGlobal.MF.dated)))) args
+  TaxKernel.Global.datedMain legacyMain (HuGlobal.HistoricalEmployer.dated (HuGlobal.TaxAllocationConcepts.dated (HuGlobal.HouseholdConcepts.dated (HuGlobal.CxxConcepts.wrap (HuGlobal.CxeConcepts.wrapD HuGlobal.MF.dated))))) args
