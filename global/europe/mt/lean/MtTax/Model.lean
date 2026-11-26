@@ -12,14 +12,14 @@ import MtTax.Params
 * Unmarried adult: single table; with a child ≤ 18 the parent table; a lone parent who meets art. 56(1)(b)
   proviso (a)/(b) (sole custody, sole children's-allowance beneficiary, no maintenance from and not living with the
   other parent) qualifies for the special computation. For income 2022 through 2026 the ordinary parent table
-  applies unless `mtLoneParentConditions` is true. Two unmarried adults: parent table each if children.
+  applies unless `mtLoneParentConditions` is true. On the 2025 and 2026 keys the ordinary child test is per taxpayer.
 * In 2025 and 2026 ordinary interest enters the scale. Only identified art. 41 receipts use art. 33;
   an effective gross-payment election restores ordinary assessment (arts. 34–36). Dividends from listed Maltese
   shares carry 35 % company tax (art. 56(6), 59) and are not declared by default (no further tax); with
   `mtDividendsDeclared` the gross (net / 0.65) is charged and the 35 % credit set off and refunded (art. 31,
   ITMA art. 48; art. 12(1)(c)(iii) exemption does not apply to listed holdings under 0.5 %: its proviso).
   Gains on listed shares: not chargeable (art. 5(6)(b)). Rent: normal rates by default; `mtRentFinal` = 15 % of
-  gross, final (art. 31D).
+  eligible gross receipts, final (art. 31D), with any S.L.123.201 rebate confined to its own lease.
 * Part-time work (art. 90A, S.L. 123.39): field `mtPartTime1` / `mtPartTime2` = the part of that adult's wages
   that is registered part-time work; 10 % final up to €10,000, the rest at normal rates; only if the adult has
   other registered full-time employment or taxable pension income, or (2025/26) qualifying instruction or
@@ -76,7 +76,7 @@ custody: "unless that individual qualifies for a more beneficial tax rate in acc
 in accordance with the table set out in paragraph (a)(i)"; (iv) parent, one child 14,500 / 21,000 / 60,000, subtract
 2,175 / 4,275 / 10,270 (as printed: 5 euros less than continuity at 60,000); (v) parent, at least two children 18,500 /
 25,500 / 60,000, subtract 2,775 / 5,325 / 11,325. The nationality conditions of (a)(ii)(B), (iii)(B), (b)(iv)(B),
-(v)(B) (EU/EEA national or long-term resident) are taken as met. -/
+(v)(B) and the related birth/residence conditions are assessed separately from the ordinary parent test. -/
 def married1YA2027 : Int → Int := formulaCents 17500 26500 60000 2625 5275 11275
 def married2YA2027 : Int → Int := formulaCents 22500 32000 60000 3375 6575 12575
 def parent1F2027 : Int → Int := formulaCents 14500 21000 60000 2175 4275 10270
@@ -306,6 +306,56 @@ theorem caY_examples :
 /-- A child that makes a parent: "not over 18 years of age" (education to 23 not in the household contract). -/
 def qualifyingChildren (c : Canon) : Nat := (c.children.filter (·.age ≤ 18)).length
 
+structure FamilyScope where
+  ordinary : Bool := false
+  enhanced : Nat := 0
+  custody : Bool := false
+
+def FamilyScope.table (scope : FamilyScope) : Table :=
+  if scope.ordinary || scope.enhanced > 0 then .parent else .single
+
+def familyScope (c : Canon) (individual : Option Nat) : FamilyScope := Id.run do
+  if c.year != 2025 && c.year != 2026 then
+    let count := qualifyingChildren c
+    return ⟨count > 0, count, count > 0⟩
+  let adults := arrField c.raw "adults"
+  let relevant := if c.married && c.isCouple then adults.toList else
+    ((adults[individual.getD 0]?).toList)
+  let statuses := (relevant.filterMap (fun person => ((person.getObjVal? "mtArt56Status").bind Lean.Json.getStr?).toOption)).filter (· != "")
+  let parent := (adults[individual.getD 0]?).getD .null
+  let european := statuses.isEmpty || statuses.contains "euEeaNational"
+  let longTerm := statuses.contains "nonEuEeaLongTermResident"
+  let children := arrField c.raw "children"
+  return c.children.zipIdx.foldl (fun (scope : FamilyScope) (child, index) =>
+    let facts := (children[index]?).getD .null
+    let ofAge := child.age ≤ 18 || (child.age ≤ 23 && boolField facts "mtFullTimeEducation")
+    let roles := arrField facts "mtParentBasis"
+    let role := ((roles[individual.getD 0]?).bind (fun entry => entry.getStr?.toOption)).getD ""
+    let specialCustody := fun value => value == "ownChildCustody" || (c.isCouple &&
+      ((c.married && value == "spouseChildCustody") || (!c.married && value == "certifiedCohabitantChildCustody")))
+    let custody := fun value => ["ownChildCustody", "spouseChildCustody", "certifiedCohabitantChildCustody", "otherChildCustody"].contains value
+    let held := roles.isEmpty || (match individual with
+      | none => (roles.toList.take c.adults.length).any (fun entry => custody (entry.getStr?.toOption.getD ""))
+      | some _ => custody role)
+    let maintenance := individual.isSome && role == "ownChildMaintenance12t"
+    let basic := roles.isEmpty || role == "ownChildCustody" || maintenance || (held && boolField parent "mtIsParent")
+    let special := roles.isEmpty || (if individual.isNone then held else specialCustody role || maintenance)
+    let enhanced := c.year == 2026 && ofAge && special &&
+      (european || (longTerm && boolField facts "mtBornInMalta" && boolField facts "mtResidentInMalta"))
+    let soleAge := ofAge || (child.age ≤ 23 && boolField facts "mtQualifyingApprenticeship") || boolField facts "mtIncapacityForSelfMaintenance"
+    let incomeOk := match facts.getObjVal? "mtOwnIncomeCents" with
+      | .error _ => true
+      | .ok value => value.getNat?.toOption.any (· ≤ 340000)
+    { ordinary := scope.ordinary || (ofAge && basic), enhanced := scope.enhanced + (if enhanced then 1 else 0),
+      custody := scope.custody || (soleAge && held && incomeOk) }) {}
+
+def statedFamilyScope (c : Canon) : Bool :=
+  (c.year == 2025 || c.year == 2026) && ((arrField c.raw "adults").any (fun adult =>
+    ((adult.getObjVal? "mtArt56Status").bind Lean.Json.getStr?).toOption.any (· != "") || boolField adult "mtIsParent") ||
+    (arrField c.raw "children").any (fun child => !(arrField child "mtParentBasis").isEmpty ||
+       boolField child "mtFullTimeEducation" || boolField child "mtBornInMalta" || boolField child "mtResidentInMalta" ||
+       boolField child "mtQualifyingApprenticeship" || boolField child "mtIncapacityForSelfMaintenance" || intField child "mtOwnIncomeCents" > 0))
+
 structure Options where
   separate : Bool := false
   loneParent : Bool := false
@@ -354,13 +404,56 @@ def finalInterestBase (c : Canon) : Int :=
   if receipts.any (fun receipt => amount receipt < 0) || sumInts (receipts.map amount) > c.interest then 0
   else sumInts ((receipts.filter finalInterestSource).map amount)
 
+structure RentalCharge where
+  ordinary : Int := 0
+  finalCents : Int := 0
+  rebateCents : Int := 0
+
+def finalTenement (lease : Lean.Json) : Bool :=
+  let kind := ((lease.getObjVal? "kind").bind Lean.Json.getStr?).toOption.getD ""
+  if ["residentialDwelling", "registeredLongPrivateDwelling", "nonCommercialGarage"].contains kind then true
+  else if kind == "commercialTenement" || kind == "club" then
+    let tenant := ((lease.getObjVal? "tenant").bind Lean.Json.getStr?).toOption.getD ""
+    let within := fun key => ((lease.getObjVal? key).bind Lean.Json.getNat?).toOption.any (· ≤ 2500)
+    tenant == "individual" || (tenant == "body" && within "lessorOwnershipBp" && within "lessorControlBp")
+  else false
+
+def leaseRebateCentDays (year : Nat) (lease : Lean.Json) : Int :=
+  let kind := ((lease.getObjVal? "kind").bind Lean.Json.getStr?).toOption.getD ""
+  let months := intField lease "originalTermMonths"
+  let bedrooms := intField lease "contractBedrooms"
+  let days := intField lease "daysInForce"
+  let yearDays : Int := daysIn year
+  if kind != "registeredLongPrivateDwelling" || !boolField lease "claimFiledWithPayment" ||
+      months < 24 || bedrooms < 1 || days < 1 || days > yearDays then 0
+  else
+    let tier := (if months < 36 then 100 else 200) + 100 * min 3 bedrooms
+    min (intField lease "grossRent" * 15 * yearDays) (tier * 100 * days)
+
+def rentalCharge (c : Canon) (o : Options) : RentalCharge := Id.run do
+  if !o.rentFinal then return { ordinary := c.rentalIncome }
+  if c.year != 2025 && c.year != 2026 then return { finalCents := c.rentalIncome * rentFinalBp / 100 }
+  let gross := pos c.rentalIncome
+  let .ok itemized := c.raw.getObjVal? "mtRentalLeases" | return { finalCents := gross * 15 }
+  let .ok entries := itemized.getArr? | return { ordinary := gross }
+  let leases := entries.toList
+  let ordinals := leases.map fun lease => ((lease.getObjVal? "leaseNumber").bind Lean.Json.getNat?).toOption.getD 0
+  if ordinals.contains 0 || ordinals.eraseDups.length != ordinals.length ||
+      leases.any (fun lease => !((lease.getObjVal? "grossRent").bind Lean.Json.getNat?).isOk) ||
+      sumInts (leases.map (fun lease => intField lease "grossRent")) != gross then return { ordinary := gross }
+  let eligible := leases.filter finalTenement
+  let finalGross := sumInts (eligible.map (fun lease => intField lease "grossRent"))
+  let rebate := divR .halfUp (sumInts (eligible.map (leaseRebateCentDays c.year))) (daysIn c.year)
+  return { ordinary := gross - finalGross, finalCents := finalGross * 15 - rebate, rebateCents := rebate }
+
 def other (c : Canon) (o : Options) : Other :=
   let inScope := c.year == 2025 || c.year == 2026
   let finalBase := if o.interestDeclared then 0 else if inScope then finalInterestBase c else c.interest
   let iDecl := (if inScope then pos c.interest else c.interest) - finalBase
   let iWht := finalBase * interestWhtBp / 100
-  let rDecl := if o.rentFinal then 0 else c.rentalIncome
-  let rFin := if o.rentFinal then c.rentalIncome * rentFinalBp / 100 else 0
+  let rent := rentalCharge c o
+  let rDecl := rent.ordinary
+  let rFin := rent.finalCents
   -- gross dividend = net / (1 − 35 %), to the euro; credit = gross − net (art. 31: dividend "to include tax")
   let dGross := if o.dividendsDeclared then divR .halfUp (c.dividends * 10000) (10000 - companyRateBp) else 0
   let dCred := dGross * 35  -- cents: 35 % of the gross (before the art. 12(1)(c)(iii) split)
@@ -419,6 +512,7 @@ structure Result where
   assessedDivCredit : Option Int := none
   pensionRebateUsed : Int := 0
   employmentDeduction : Int := 0
+  educationFees : Int := 0
   deriving Repr
 
 def pensionInBase (year : Nat) (a : Adult) : Int :=
@@ -447,12 +541,95 @@ def employmentDeduction (c : Canon) (o : Options) (index : Nat) (adult : Adult) 
   let ordinaryInterest := c.interest != 0 && (o.interestDeclared || c.year < 2025 || c.interest != finalInterestBase c)
   if adult.wages > ceiling || adult.wages ≤ base || fees != 0 || partTimeFinal != 0 ||
      adult.selfEmployment != 0 || pensionInBase c.year adult != 0 || ordinaryInterest ||
-     (!o.rentFinal && c.rentalIncome != 0) || c.dividends != 0 then 0
+     (rentalCharge c o).ordinary != 0 || c.dividends != 0 then 0
   else adult.wages - base
+
+def directorFeesForAllocation (c : Canon) (index : Nat) (adult : Adult) (registered : Int) : Int :=
+  if c.year != 2025 && c.year != 2026 then 0 else
+    let person := ((arrField c.raw "adults")[index]?).getD .null
+    let fees := ((person.getObjVal? "mtDirectorFees").bind Lean.Json.getNat?).toOption.getD 0
+    if (fees : Int) ≤ adult.wages - clamp 0 adult.wages registered then fees else 0
+
+def responsibleSpouse (c : Canon) : Nat :=
+  ((c.raw.getObjVal? "mtResponsibleSpouse").bind Lean.Json.getNat?).toOption.getD 0
+
+def couplePartTime (c : Canon) (o : Options) (first second : Adult) : (Int × Int) × (Int × Int) :=
+  let facts1 := partTimeFacts c 0
+  let facts2 := partTimeFacts c 1
+  let qualifies := fun (adult : Adult) registered facts =>
+    adult.wages - clamp 0 adult.wages registered > 0 || adult.pension > 0 || partTimeEducation facts
+  (reportedPartTime o.partTime1 first facts1 (c.married && qualifies second o.partTime2 facts2),
+   reportedPartTime o.partTime2 second facts2 (c.married && qualifies first o.partTime1 facts1))
+
+def applicableComputation (c : Canon) (o : Options) : Options :=
+  if !o.separate || !c.married || (c.year != 2025 && c.year != 2026) then o else
+    match c.adults with
+    | [first, second] =>
+      let ((final1, _), (final2, _)) := couplePartTime c o first second
+      let possible := fun (index : Nat) (adult : Adult) (registered finalPay : Int) =>
+        adult.wages - finalPay > directorFeesForAllocation c index adult registered ||
+        adult.selfEmployment != 0 || pensionInBase c.year adult > 0
+      let firstEarns := possible 0 first o.partTime1 final1
+      let secondEarns := possible 1 second o.partTime2 final2
+      let eligible := match responsibleSpouse c with
+        | 1 => secondEarns
+        | 2 => firstEarns
+        | _ => firstEarns || secondEarns
+      { o with separate := eligible }
+    | _ => o
+
+def feeNat? (record : Lean.Json) (field : String) : Option Nat :=
+  ((record.getObjVal? field).bind Lean.Json.getNat?).toOption
+
+def namedFeeSchool (record : Lean.Json) : Bool :=
+  let school := ((record.getObjVal? "namedSchool").bind Lean.Json.getStr?).toOption.getD ""
+  ["Accelarated Christian Academy", "Anthony Lawrence Bartolo School", "Chiswick House", "Garendon",
+   "Little Angels", "Mariam Al Batool School", "Newark Junior School", "San Andrea School",
+   "San Anton School", "St. Edwards College", "St. Joseph School", "St. Catherine’s High School",
+   "St. Martin’s College", "St. Michael’s Foundation", "Thi Lakin", "Verdala International"].contains school
+
+def schoolFees? (year payer : Nat) (child : Lean.Json) : Option Nat := do
+  let claim ← (child.getObjVal? "mtSchoolFeeClaim").toOption
+  guard (feeNat? claim "incomeYear" == some year && feeNat? claim "claimant" == some payer &&
+    boolField claim "ministryConfirmed" && boolField claim "schoolReturnConfirmed")
+  let level ← ((claim.getObjVal? "level").bind Lean.Json.getStr?).toOption
+  let ceiling ← match level with
+    | "registeredPrivateKindergarten" => some 350000
+    | "licensedIndependentPrimary" => some 460000
+    | "licensedIndependentSecondary" => some 650000
+    | _ => none
+  let own ← feeNat? claim "certifiedPaidCents"
+  guard (own > 0)
+  let other ← if (claim.getObjVal? "otherSeparatedParentPaidCents").isOk then feeNat? claim "otherSeparatedParentPaidCents" else some 0
+  guard (other == 0 || namedFeeSchool claim)
+  let total := own + other
+  let school := (min ceiling total * own + 100 * total - 1) / (100 * total)
+  let facilitator := if other == 0 && namedFeeSchool claim && boolField claim "specialNeedsBoardAdvised" then
+    (min 932000 ((feeNat? claim "facilitatorPaidToSchoolCents").getD 0) + 99) / 100 else 0
+  return school + facilitator
+
+def childcareFees? (year payer : Nat) (child : Lean.Json) : Option Nat := do
+  let claim ← (child.getObjVal? "mtChildcareFeeClaim").toOption
+  guard (feeNat? claim "incomeYear" == some year && feeNat? claim "claimant" == some payer &&
+    boolField claim "centreApproved" && boolField claim "centreReturnConfirmed")
+  let endAge ← feeNat? child "age"
+  let age ← if (claim.getObjVal? "ageDuringCare").isOk then feeNat? claim "ageDuringCare" else some endAge
+  guard (age < 12 && age ≤ endAge && endAge ≤ age + 1)
+  let billed ← feeNat? claim "grossFeeCents"
+  let subsidy ← feeNat? claim "subsidiesAndRebatesCents"
+  let paid ← feeNat? claim "netReceiptedCents"
+  guard (paid > 0 && paid ≤ billed - subsidy)
+  return (min 200000 paid + 99) / 100
+
+def educationFees (c : Canon) (payer : Nat) : Int :=
+  if c.year != 2025 && c.year != 2026 then 0 else
+    Int.ofNat ((arrField c.raw "children").foldl (fun total child => total +
+      (schoolFees? c.year payer child).getD 0 + (childcareFees? c.year payer child).getD 0) 0)
+
+def feeAdjustedBase (amount fees : Int) : Int := if fees == 0 then amount else pos (amount - fees)
 
 def beforePensionRebate (c : Canon) (o : Options) : Result :=
   let oth := other c o
-  let kids := qualifyingChildren c
   let settle := (c.year == 2025 || c.year == 2026) && !(c.isCouple && c.married && o.separate)
   let assessed := fun cents => if settle then assessmentCents cents else cents
   -- S.L. 123.163 rr.4,8: “eighteen years of age or over” at payment; “twenty-five percent (25%)” of
@@ -463,63 +640,74 @@ def beforePensionRebate (c : Canon) (o : Options) : Result :=
     else prsCredit amount * 100
   match c.adults with
   | [a, b] =>
-    let facts1 := partTimeFacts c 0
-    let facts2 := partTimeFacts c 1
-    let aq := a.wages - clamp 0 a.wages o.partTime1 > 0 || a.pension > 0 || partTimeEducation facts1
-    let bq := b.wages - clamp 0 b.wages o.partTime2 > 0 || b.pension > 0 || partTimeEducation facts2
-    let (q1, t1) := reportedPartTime o.partTime1 a facts1 (c.married && bq)
-    let (q2, t2) := reportedPartTime o.partTime2 b facts2 (c.married && aq)
+    let ((q1, t1), (q2, t2)) := couplePartTime c o a b
     let e1 := earn c.year a q1
     let e2 := earn c.year b q2
     let pc1 := credit a (half1 c.pensionContributions)
     let pc2 := credit b (half2 c.pensionContributions)
     let ptc := t1 + t2
+    let education1 := educationFees c 1
+    let education2 := educationFees c 2
     if c.married && !o.separate then
       let ciX := e1 + e2 + oth.declared
-      let dt := divTaxable o.unlisted .married ciX oth.divGross
-      let ci := ciX + dt
-      let tx := assessed (taxCentsYK c.year true kids .married ci)
+      let dt := divTaxable o.unlisted .married (ciX - education1 - education2) oth.divGross
+      let ci := feeAdjustedBase (ciX + dt) (education1 + education2)
+      let tx := assessed (taxCentsYK c.year true (familyScope c none).enhanced .married ci)
       let dc := assessed (dt * 35)
       { incomeTaxCents := afterCredits tx (pc1 + pc2) dc + oth.flatCents + ptc,
         progressiveCents := tx, partTimeCents := ptc, chargeable := [ci], tables := [.married],
-        prsUsed := min (pos tx) (pc1 + pc2), divTaxable := dt, assessedDivCredit := some dc }
+        prsUsed := min (pos tx) (pc1 + pc2), divTaxable := dt, assessedDivCredit := some dc,
+        educationFees := education1 + education2 }
     else
       -- separate computation (art. 50) or two unmarried adults: each on 56(1)(b); other income with the higher
       -- earner (art. 50(1) proviso; for unmarried adults the contract's investment split would be equal, but the
       -- household totals are attributed the same way so that the two cases compare like with like)
-      let tb : Table := if kids > 0 then .parent else .single
-      let (cx1, cx2) := if e1 ≥ e2 then (e1 + oth.declared, e2) else (e1, e2 + oth.declared)
-      let dt := divTaxable o.unlisted tb (if e1 ≥ e2 then cx1 else cx2) oth.divGross
-      let relief1 := employmentDeduction c o 0 a tb q1
-      let relief2 := employmentDeduction c o 1 b tb q2
-      let (ci1, ci2) := if e1 ≥ e2 then (cx1 - relief1 + dt, cx2 - relief2) else (cx1 - relief1, cx2 - relief2 + dt)
-      let x1 := assessed (taxCentsYK c.year true kids tb ci1)
-      let x2 := assessed (taxCentsYK c.year true kids tb ci2)
+      let family1 := familyScope c (some 0)
+      let family2 := familyScope c (some 1)
+      let fees1 := if c.married then directorFeesForAllocation c 0 a o.partTime1 else 0
+      let fees2 := if c.married then directorFeesForAllocation c 1 b o.partTime2 else 0
+      let eligible1 := e1 - fees1
+      let eligible2 := e2 - fees2
+      let first := eligible1 > eligible2 || (eligible1 == eligible2 &&
+        !(c.married && (c.year == 2025 || c.year == 2026) && responsibleSpouse c == 2))
+      let shared := fees1 + fees2 + oth.declared
+      let (cx1, cx2) := if first then (eligible1 + shared, eligible2) else (eligible1, eligible2 + shared)
+      let dt := divTaxable o.unlisted (if first then family1.table else family2.table)
+        (if first then cx1 - education1 else cx2 - education2) oth.divGross
+      let relief1 := employmentDeduction c o 0 a family1.table q1
+      let relief2 := employmentDeduction c o 1 b family2.table q2
+      let ci1 := feeAdjustedBase (cx1 - relief1 + (if first then dt else 0)) education1
+      let ci2 := feeAdjustedBase (cx2 - relief2 + (if first then 0 else dt)) education2
+      let x1 := assessed (taxCentsYK c.year true family1.enhanced family1.table ci1)
+      let x2 := assessed (taxCentsYK c.year true family2.enhanced family2.table ci2)
       let dc := assessed (dt * 35)
-      let (d1, d2) := if e1 ≥ e2 then (dc, 0) else (0, dc)
+      let (d1, d2) := if first then (dc, 0) else (0, dc)
       let r1 := afterCredits x1 pc1 d1
       let r2 := afterCredits x2 pc2 d2
       { incomeTaxCents := r1 + r2 + oth.flatCents + ptc, progressiveCents := x1 + x2, partTimeCents := ptc,
-        chargeable := [ci1, ci2], tables := [tb, tb],
+        chargeable := [ci1, ci2], tables := [family1.table, family2.table],
         prsUsed := min (pos x1) pc1 + min (pos x2) pc2, divTaxable := dt, assessedDivCredit := some dc,
-        employmentDeduction := relief1 + relief2 }
+        employmentDeduction := relief1 + relief2, educationFees := education1 + education2 }
   | a :: _ =>
     let (q1, t1) := reportedPartTime o.partTime1 a (partTimeFacts c 0) false
-    let tb : Table := if kids > 0 then (if o.loneParent then .married else .parent) else .single
+    let family := familyScope c (some 0)
+    let tb : Table := if o.loneParent && family.custody then .married else family.table
     let relief := employmentDeduction c o 0 a tb q1
     let ciX := earn c.year a q1 + oth.declared - relief
-    let dt := divTaxable o.unlisted tb ciX oth.divGross
-    let ci := ciX + dt
-    let tx := assessed (taxCentsYK c.year false kids tb ci)
+    let education := educationFees c 1
+    let dt := divTaxable o.unlisted tb (ciX - education) oth.divGross
+    let ci := feeAdjustedBase (ciX + dt) education
+    let tx := assessed (taxCentsYK c.year false family.enhanced tb ci)
     let dc := assessed (dt * 35)
     let pc := credit a c.pensionContributions
     { incomeTaxCents := afterCredits tx pc dc + oth.flatCents + t1, progressiveCents := tx,
       partTimeCents := t1, chargeable := [ci], tables := [tb], prsUsed := min (pos tx) pc, divTaxable := dt,
-      assessedDivCredit := some dc, employmentDeduction := relief }
+      assessedDivCredit := some dc, employmentDeduction := relief, educationFees := education }
   | [] => { incomeTaxCents := 0, progressiveCents := 0, partTimeCents := 0, chargeable := [], tables := [],
             prsUsed := 0 }
 
 def compute (c : Canon) (o : Options) : Result :=
+  let o := applicableComputation c o
   let result := beforePensionRebate c o
   let recipients := c.adults.filter fun adult => decide (adult.age ≥ 61 ∧ adult.pension > 0)
   match recipients, result.tables, result.chargeable with
@@ -537,7 +725,7 @@ def compute (c : Canon) (o : Options) : Result :=
             let first := ratePart pension 15000 24600
             (first, min 54000 (pos ((chargeable - 15000) * 15 - first)))
           else (0, 0)
-      else if c.year == 2026 && joint && table == .married && qualifyingChildren c == 0 then
+      else if c.year == 2026 && joint && table == .married && (familyScope c none).enhanced == 0 then
         (0, ratePart chargeable 15000 54000)
       else (0, 0)
     if first == 0 && further == 0 then result else
@@ -607,15 +795,55 @@ def familyEventGrant? (household : Canon) (child : Lean.Json) : Option (Nat × N
   let amount : Int := (if year == 2025 then 500 else 1000) + (if order == 1 then 0 else if order == 2 then 500 else 1000)
   return (claimant, order, amount)
 
+def soleJobPayroll? (year : Nat) (household : Canon) (adult : Adult) (index : Nat) : Option (Int × Int) := do
+  guard ((year == 2025 || year == 2026) && adult.wages > 0 && adult.selfEmployment == 0 && adult.pension == 0)
+  let person ← (arrField household.raw "adults")[index]?
+  guard (intField person "mtDirectorFees" == 0)
+  let periods ← ((person.getObjVal? "mtSoleJobPayPeriods").bind Lean.Json.getArr?).toOption
+  guard (!periods.isEmpty)
+  let scalar := ((person.getObjVal? "mtSoleJobWeeklyMinutes").bind Lean.Json.getNat?).toOption
+  let elected := boolField person "mtInsurablePartTimeElection"
+  let schedule := class1Params year
+  let mut lastWeek : Nat := 0
+  let mut lastAge : Nat := 0
+  let mut gross : Int := 0
+  let mut employee : Int := 0
+  let mut employer : Int := 0
+  for period in periods do
+    let number := fun key => ((period.getObjVal? key).bind Lean.Json.getNat?).toOption
+    let count ← number "weeks"
+    let first ← number "firstWeek"
+    let minutes ← number "weeklyMinutes"
+    let pay ← number "weeklyBasicCents"
+    let age ← number "ageDuringWeeks"
+    guard (count > 0 && first > lastWeek && minutes > 0 && minutes ≤ 10080 && pay ≥ 10 &&
+      age ≥ lastAge && age ≤ adult.age && adult.age ≤ age + 1 && (scalar.getD 0 == 0 || scalar == some minutes))
+    lastWeek := first + count - 1
+    lastAge := age
+    let basic : Int := pay
+    gross := gross + count * basic
+    if age ≥ 16 && age < 65 && minutes ≥ 480 then
+      let capped := min (divR .halfUp basic 10) (if adult.age + 1961 ≥ year then schedule.maxOld else schedule.maxNew)
+      let charge := if basic ≤ schedule.lowWage then (if age < 18 then schedule.catA else schedule.catB) else capped
+      let reduced := elected && boolField period "partTimeContract" && age ≥ 18 && basic < schedule.lowWage
+      employee := employee + count * (if reduced then divR .halfUp basic 10 else charge)
+      employer := employer + count * charge
+  guard ((lastWeek : Int) ≤ contribWeeks year && toEuro gross == adult.wages)
+  return (toEuro employee, toEuro employer)
+
 def outWith (args : List String) (c : Canon) : Out :=
-  let o := if args.contains "--euromod" then euromodOptions c else options c
+  let o := applicableComputation c (if args.contains "--euromod" then euromodOptions c else options c)
   let r := compute c o
   let oth := other c o
   let ss := c.adults.map (projectedSocialY c.year)
   let ordinaryC1 := sumInts (ss.map (·.c1))
   let elections := (arrField c.raw "adults").map (fun person => boolField person "mtInsurablePartTimeElection")
+  let payrolls := c.adults.zipIdx.map fun (adult, index) => soleJobPayroll? c.year c adult index
+  let suppliedPayroll := (c.year == 2025 || c.year == 2026) && (arrField c.raw "adults").any (fun person => (person.getObjVal? "mtSoleJobPayPeriods").isOk && !(arrField person "mtSoleJobPayPeriods").isEmpty)
   let current := c.adults.zipIdx.map fun (adult, index) =>
-    if soleJobBelowEight c.year c index then
+    if let some (employee, _) := (payrolls[index]?).join then
+      { c1 := employee, c2 := 0 : Social }
+    else if soleJobBelowEight c.year c index then
       socialY c.year { adult with wages := 0 }
     else
       let ordinary := socialY c.year adult
@@ -632,6 +860,9 @@ def outWith (args : List String) (c : Canon) : Out :=
   let tJoint := incomeTax c { o with separate := false }
   let tSep := incomeTax c { o with separate := true }
   let children := (arrField c.raw "children").toList
+  let statedAllocation := isMarriedCouple && (c.year == 2025 || c.year == 2026) &&
+    (responsibleSpouse c == 1 || responsibleSpouse c == 2 ||
+     (arrField c.raw "adults").any (fun person => intField person "mtDirectorFees" > 0))
   let eventGrant := sumInts ((children.filterMap (familyEventGrant? c)).eraseDups.map (·.2.2))
   let couple : List (String × Lean.Json) :=
     if isMarriedCouple then [Out.d "taxJointComputation" tJoint, Out.d "taxSeparateComputation" tSep,
@@ -647,23 +878,38 @@ def outWith (args : List String) (c : Canon) : Out :=
                 Out.d "prsCreditUsed" (toEuro r.prsUsed),
                 Out.d "class1" c1, Out.d "class2" c2, Out.d "childrensAllowance" ca,
                 Out.dBool "separateComputation" (isMarriedCouple && o.separate)] ++ couple ++
+               (if r.educationFees > 0 then [Out.d "educationFeeDeduction" r.educationFees] else []) ++
+               (if suppliedPayroll then [Out.d "classOnePayrollsUsed" (Int.ofNat (payrolls.filterMap id).length)] else []) ++
+               (if (c.year == 2025 || c.year == 2026) && o.rentFinal && (c.raw.getObjVal? "mtRentalLeases").isOk then
+                 let rent := rentalCharge c o
+                 [Out.d "ordinaryRentalReceipts" rent.ordinary, Out.d "leaseRebateCents" rent.rebateCents] else []) ++
                (if eventGrant > 0 then [Out.d "birthAdoptionGrant" eventGrant] else []) ++
+               (if statedAllocation && o.separate then
+                 [Out.d "art50Chargeable1" (r.chargeable[0]?.getD 0), Out.d "art50Chargeable2" (r.chargeable[1]?.getD 0)] else []) ++
                (if r.pensionRebateUsed > 0 then [Out.d "pensionRebateUsed" (r.pensionRebateUsed / 100)] else []) ++
                (if r.employmentDeduction > 0 then [Out.d "employmentIncomeDeduction" r.employmentDeduction] else []))
     (unsupported := (if c.year < 2022 then ["years before 2022 are computed with the 2022 (YA 2023) parameters: not modelled"] else []) ++
       (if c.year < 2025 then ["income " ++ toString c.year ++ " = YA " ++ toString (c.year + 1) ++ ": art. 56(1) tables in force before Act IX of 2025; Tenth and Fourteenth Schedules of the year (L.N. 232 of 2023 for 2022, L.N. 257 of 2023 for 2023, L.N. 10 of 2025 for 2024); dividend thresholds, PRS and part-time rules as in the 2024-06-30 text"]
-       else (if c.year ≥ 2026 then ["income 2026 = YA 2027: art. 56(1) of Act III of 2026 (nationality conditions of the tables with children taken as met); dividend thresholds retained"] else []) ++
-         (if c.adults.zipIdx.any (fun (_, index) => soleJobBelowEight c.year c index) then
+       else (if c.year ≥ 2026 then [if statedFamilyScope c then "Income 2026 = YA 2027: Cap.123 art.56(1) as amended by Act III of 2026; the enhanced child schedules have additional conditions."
+                  else "income 2026 = YA 2027: art. 56(1) of Act III of 2026 (nationality conditions of the tables with children taken as met); dividend thresholds retained"] else []) ++
+         (if suppliedPayroll then ["Cap.318 arts.2,3,5,7,8 and Tenth Schedule I: complete ordinary sole-job payrolls use actual disjoint contribution weeks, effective age, hours and weekly basic pay. Employee and employer sums are rounded separately. Other adults and inconsistent records retain the annual estimate. Special categories, early retirement, concurrent employers and prior welfare means are not reconstructed."]
+          else if c.adults.zipIdx.any (fun (_, index) => soleJobBelowEight c.year c index) then
             ["Cap.318 art.5, First Schedule Part II item 3: mtSoleJobWeeklyMinutes is actual work for the sole employer in every calendar week. Under eight hours, no compulsory Class One applies, including when a reduced rate is elected. Class Two status on those wages, voluntary payments and prior means are not determined."]
           else if elections.any id then ["Class One assumes ordinary insurable work for the full year; special student rates are not modelled. Class Two and Children's Allowance use earlier schedules."] else ["Class One assumes ordinary insurable work for the full year; no special student rate or part-time election. Class Two and Children's Allowance use earlier schedules."])) ++
       (if (c.year == 2025 || c.year == 2026) && c.adults.any (fun adult => adult.wages > 0 && adult.selfEmployment > 0) then
         ["Cap.318 arts.3,7,10,14: during a full year in ordinary insurable employment, trading profits do not create a concurrent Class Two contribution. An approved substitution, non-overlapping weeks and the claimant's prior-period contributions are not determined. A reduced employee rate requires the actual article 7 election."]
+       else if elections.any id && suppliedPayroll then ["Cap.318 art.7(2)(a): for actual payroll periods the employee's election applies only to qualifying part-time employment; the employer pays the ordinary share."]
        else if elections.any id then ["Cap.318 art.7(2)(a): the stated employee election covers one otherwise insurable, full-year part-time job with uniform basic pay. Multiple jobs, concurrent self-employment and elections in prior means years are not modelled."] else []) ++ [
       "Children's Allowance supplement, in-work benefit, COLA additional benefit not modelled",
-      (if c.year == 2025 || c.year == 2026 then "Ordinary pension exemption is per recipient. Pensioner set-offs exclude separate computations, joint assessments with two eligible pension recipients, and sole-custody special rates. School and childcare fees, rent expenses and donations are not modelled."
+      (if c.year == 2025 || c.year == 2026 then "Ordinary pension exemption is per recipient. Pensioner set-offs exclude separate computations, joint assessments with two eligible pension recipients, and sole-custody special rates. Cap.123 arts.14B-14C: confirmed tuition and approved childcare receipts are assessed per payer and child. Jointly claimed facilitator costs, joint-name receipts, ordinary rent expenses and donations are not determined."
        else "deductions (school/childcare fees, rent expenses), donations, pension exemptions not modelled"),
       "capital gains on listed shares not chargeable (art. 5(6)(b))",
       "company tax on dividends (35 %) is not in incomeTax; declared dividends show the refundable credit"] ++
+      (if (c.year == 2025 || c.year == 2026) && o.rentFinal && (c.raw.getObjVal? "mtRentalLeases").isOk then
+        ["Cap.123 art.31D and S.L.123.201: one individual lessor, all current gross rents. Commercial tenements and clubs require an unrelated tenant. Only registered long private leases with contract terms and a filed claim receive a day-proportional rebate, limited to tax on that lease. Unclassified receipts and incomplete or duplicate schedules fall back to ordinary assessment. Ordinary expenses, multiple lessors and amended or disputed claims are not determined."] else []) ++
+      (if statedFamilyScope c then ["Cap.123 art.56(1): custody or art.12(1)(t) maintenance is assessed per adult; full-time education extends the ordinary age test through 23. Unstated relationships retain the domestic dependent-child assumption. From 2026 enhanced rates require EU/EEA nationality of the taxpayer or spouse, or qualifying long-term status and Malta birth and residence of each counted child. With no relevant status stated the domestic national profile is assumed. The separate sole-custody certificate must cover the same child, including income, maintenance and co-residence conditions. Custody, certified relationships and studies are not independently verified."] else []) ++
+      (if statedAllocation then
+        ["Cap.123 arts.49-50: a written separate computation excludes office directors' fees from each spouse's qualifying earnings. Included fees must not overlap registered part-time pay or exceed wages. Other assessable income goes to the higher qualifying earner, or on a tie to the elected responsible spouse (mtResponsibleSpouse, 1 or 2; first assumed on an unspecified tie). Neither passive income nor directors' fees alone establish qualifying income of the other spouse. Separate returns, benefit-only emoluments and pension source are not determined."] else []) ++
       (if (c.year == 2025 || c.year == 2026) && children.any (fun child =>
          ((child.getObjVal? "mtPublicRegistryEvent").bind Lean.Json.getObj?).toOption.any (fun record => !record.isEmpty)) then
         ["Cap.318 art.85(9): one national grant per reported registered birth or adoption, separate from the recurring allowance. Only same-year event, registration and claim with the identified parent's registered order, qualifying status and continuous ordinary residence immediately before claim are computed. Unresolved claims, cross-year events and international coordination are not determined."] else []) ++
