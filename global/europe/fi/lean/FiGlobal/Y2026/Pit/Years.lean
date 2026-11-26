@@ -27,8 +27,8 @@ which follows `Assess.stage` step by step with that year's parameters and the ea
   weighted average 2024: 7,47 % (Kuntaliitto, Kuntien veroprosentit 2025, table "2024 7,47").
 * Lapsilisä 2024 (lapsilisälaki 7 § [1299/2023]): base amounts as 2025; single-parent supplement "73,30 eurolla";
   under-3 increase (+26,00 €) "sovelletaan 1.4.2024 lähtien" (9 months).
-Not sourced for 2022-2024 (2025 rules used, stated in `unsupported`): the eläketulovähennys (each year's full
-national pension and the 2023-2024 / 2022 wordings of 100 §, 2022 also 101 §) and the deficit credit's first-home
+Not sourced for 2022 (2025 rules used, stated in `unsupported`): the separate state and municipal
+pension deductions (100-101 §). For 2022-2024 the deficit credit's first-home
 increase (131 § 3-5 mom, repealed from 2025). Capital income tax (124 § 2 mom, 785/2012) and the eläketulon lisävero
 (124 § 4 mom, 1510/2016) have the same wording in 2022-2025 (round 10). -/
 
@@ -173,9 +173,26 @@ def ansioDed (q : YP) (p : Person) : Int :=
   let gross := min (eur 3570) (pctOf 5100 (pos (min w (eur 7230) - eur 2500)) + pctOf 2800 (pos (w - eur 7230)))
   pos (gross - pctOf 450 (pos (netEarned p - eur 14000)))
 
+/-- TVL 100 [1123/2022], in force 2023-2024: "51 prosentilla" below
+22 500 euros, then "15 prosentilla". Vero annual decisions 3.2.1 (2023):
+"enintään 10 320 euroa"; 4.2.1 (2024): "enintään 10 920 euroa". -/
+def pensionDedHistorical (q : YP) (p : Person) : Int :=
+  let full := if q.year = 2023 then eur 10320 else eur 10920
+  if p.pension <= 0 then 0
+  else pos (min p.pension full -
+    (Schedule.ofList [(0, 0), (full, 5100), (eur 22500, 1500)]).tax Rule.unitHalfUp (netEarned p))
+
+def pensionDedY (q : YP) (p : Person) : Int :=
+  if q.year = 2023 || q.year = 2024 then pensionDedHistorical q p else if q.year = 2026 then pensionDed26 p else pensionDed p
+
+def pensionSurtaxY (q : YP) (p : Person) : Int :=
+  if q.year = 2023 || q.year = 2024 then
+    pctOf pensionSurtaxRate (pos (p.pension - pensionDedY q p - pensionSurtaxThreshold))
+  else if q.year = 2026 then pensionSurtax26 p else pensionSurtax p
+
 def beforeBasicY (q : YP) (p : Person) : Int :=
   -- Y2026
-  pos (netEarned p - contributionsY q p - (if q.year = 2026 then pensionDed26 p else pensionDed p) - ansioDed q p)
+  pos (netEarned p - contributionsY q p - pensionDedY q p - ansioDed q p)
 def basicDedY (q : YP) (inc : Int) : Int :=
   min (pos inc) (({ full := q.basicFull, start := q.basicFull, num := 18, den := 100 } : Taper).amount inc)
 def taxableY (q : YP) (p : Person) : Int := pos (beforeBasicY q p - basicDedY q (beforeBasicY q p))
@@ -196,15 +213,15 @@ def stageY (q : YP) (r : Rates) (p : Person) : Stage :=
   let tiS := if q.split then pos (netEarned p - contributionsY q p - pensionDed p) else ti
   let s0 := (if q.tab.isEmpty then q.sched.tax Rule.unitHalfUp tiS else tabTax q.tab tiS)
     -- Y2026
-    + (if q.year = 2026 then pensionSurtax26 p else pensionSurtax p)
+    + pensionSurtaxY q p
   let t0 : Taxes := { state := s0, municipal := municipalTax r ti, medical := medicalY q p ti,
                       church := if ti < municipalMinIncome then 0 else pctOf r.church ti }
   let w := workCreditY q p
   { netEarned := netEarned p, contributions := contributionsY q p, tyel := tyelY q p,
-    unemployment := unemploymentY q p, daily := dailyY q p, pensionDed := (if q.year = 2026 then pensionDed26 p else pensionDed p),
+    unemployment := unemploymentY q p, daily := dailyY q p, pensionDed := pensionDedY q p,
     basicDed := basicDedY q (beforeBasicY q p) + ansioDed q p, taxable := tiS, stateBefore := s0,
     -- Y2026: the 2026 pension deduction and lisavero (two lines up too)
-    pensionSurtax := (if q.year = 2026 then pensionSurtax26 p else pensionSurtax p), workCredit := w, afterWork := applyWorkCredit t0 w,
+    pensionSurtax := pensionSurtaxY q p, workCredit := w, afterWork := applyWorkCredit t0 w,
     capitalTax := capitalTax p, yle := yleY q p }
 
 end FiTax26
