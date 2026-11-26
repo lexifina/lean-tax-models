@@ -137,6 +137,11 @@ def socialDeclaration26 (nm : String) (n w fallback : Int) : Int :=
   -- CT D. 2135-34: "0,016 %"; L. 2135-15-1 II applies CSS collection rules.
   -- CSS L. 133-10: "arrondi à l'euro le plus proche", "0,50 ... pour 1".
   if nm == "Contribution au dialogue social" then divR .halfUp (pos w * 16) 100000 else
+  -- CCH L. 813-5 / L. 813-7 and CSS L. 133-10: ordinary FNAL declaration.
+  -- Retain existing non-agricultural employer scope and equal-pay annual base.
+  if nm == "FNAL (contribution au Fonds national d'aide au logement)" then
+    divR .halfUp (if n < 50 then min (pos w) (pss26 * n) * 10 else pos w * 50) BP
+  else
   let q := pos w / n
   let r := pos w % n
   match socialNumerator26 nm q, socialNumerator26 nm (q + 1) with
@@ -144,6 +149,9 @@ def socialDeclaration26 (nm : String) (n w fallback : Int) : Int :=
   | _, _ => fallback
 
 def socialDeclarationStatute26 (nm st : String) : String :=
+  if nm == "FNAL (contribution au Fonds national d'aide au logement)" then
+    st ++ "; CCH L. 813-7, CSS L. 133-10: annual declared contribution rounded to nearest EUR, 0.50 up; ordinary non-agricultural employer, equal-pay company base aggregated before rounding; monthly payments and threshold-crossing history not represented"
+  else
   if nm == "Assurance chômage" || nm == "AGS (garantie des salaires)" then
     st ++ "; CT L. 3253-18 / L. 5422-16, CSS L. 133-10: annual declared contribution rounded to nearest EUR, 0.50 up; equal-pay company base aggregated before rounding; monthly payments and special rates not represented"
   else
