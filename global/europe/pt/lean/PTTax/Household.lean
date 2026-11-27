@@ -49,8 +49,13 @@ def pctOf (p x : Int) : Int := divR .halfUp (p * x) 100
 
 /-- Employee contribution, Código Contributivo art. 53 (11 %, no ceiling). -/
 def ssEmployee (w : Int) : Int := bpOf tsuEmployee (pos w)
-/-- Independent contribution, Código Contributivo arts 162 n.º 1 a) and 168 n.º 1: 21,4 % of 70 % of services. -/
-def ssIndependent (s : Int) : Int := divR .halfUp (tsuIndependent * independentBasePct * pos s) 1000000
+/-- Annualised independent services contribution, Código Contributivo arts. 162(1)(a), 163(5), 168(1). -/
+def ssIndependent (receipts : Int) (y : YP) : Int :=
+  let scaledBase := independentBasePct * pos receipts
+  let cappedBase := if y.year == 2025 || y.year == 2026 then
+    min scaledBase (100 * 12 * (12 * y.ias))  -- Art. 163(5): “em cada mês tem como limite máximo 12 vezes o valor do IAS”.
+    else scaledBase
+  divR .halfUp (tsuIndependent * cappedBase) 1000000
 
 /-- One person's figures before the household is assembled. -/
 structure PersonCalc where
@@ -67,7 +72,7 @@ structure PersonCalc where
 
 def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
   let ssA := ssEmployee p.wages
-  let ss := ssA + ssIndependent p.selfEmp
+  let ss := ssA + ssIndependent p.selfEmp y
   let bTax := pctOf coefProfessional (pos p.selfEmp)              -- art. 31 n.º 1 b)
   -- art. 12-B: exemption on A and B income, capped at 55 × IAS
   let pct := if y.jovem && decide (p.age ≤ jovemMaxAge) then jovemPct p.jovemYear else 0
