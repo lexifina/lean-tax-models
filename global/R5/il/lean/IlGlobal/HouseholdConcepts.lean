@@ -30,12 +30,13 @@ def num (j : Json) (k : String) : Int := intField j k
 def flag (j : Json) (k : String) : Bool := boolField j k
 
 /-- ITO 102(c)(1)-(2), NI Law 344(a): the input is the employee share
-benefit at its statutory assessment time. For payroll, restrict the present
-calculation to ordinary working-age employees and exclude combinations with
-study-fund deposits, whose joint contribution base is not yet modelled. -/
-def sharePayrollEligible (a : Json) : Bool :=
+benefit at its statutory assessment time. The 2026 ordinary employee category
+also includes ages 60–61 (NII 2026 rate table). Study-fund combinations and,
+for the added ages, termination payments are outside this calculation. -/
+def sharePayrollEligible (a : Json) (is2026 : Bool) : Bool :=
   let age := natField a "age" 40
-  age >= 18 && age < 60 && num a "studyFundEmployer" == 0 && num a "employeeShareBenefit" > 0
+  age >= 18 && (age < 60 || (is2026 && age < 62 && num a "terminationPayment" == 0)) &&
+    num a "studyFundEmployer" == 0 && num a "employeeShareBenefit" > 0
 def str (j : Json) (k : String) : String := strField j k
 def arr (j : Json) (k : String) : List Json := (arrField j k).toList
 def setI (j : Json) (k : String) (v : Int) : Json := j.setObjVal! k (toJson v)
@@ -281,7 +282,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
                (if g.entity == .company then [] else
                 if (arr (hhJ g) "adults").any (fun a =>
                      num a "employeeShareBenefit" > 0 && !flag a "employeeShareScheme" &&
-                     !sharePayrollEligible a)
+                     !(sharePayrollEligible a (m.year == "2026")))
                 then ["Insurance on employee shares with other insured ages or study-fund payments is not modelled"] else []) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
@@ -332,16 +333,16 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Israel (Income Tax Ordinance [New Version] 5721-1961; gov.il) -/
 
-def rules25 : List Rule := [
+def rules (is2026 : Bool) : List Rule := [
   { key := "terminationPayment", who := .adult, name := "Severance pay above the exempt ceiling",
     statute := "Income Tax Ordinance s. 9 (7a) (severance pay on termination exempt up to 13,750 ILS for each year of service), s. 2 (2)",
     taxable := fun a _ => pos (num a "terminationPayment" - 13750 * num a "serviceYears"), acts := [.add "wages" .pit] },
   { key := "employeeShareBenefit", who := .adult, name := "Employee shares and options",
     statute := "Income Tax Ordinance s. 102(c)(1)-(2), s. 2(2); National Insurance Law s. 344(a): assessed employee benefit treated as employment income",
-    taxable := fun a _ => if flag a "employeeShareScheme" || !sharePayrollEligible a then 0 else num a "employeeShareBenefit", acts := [.add "wages" .income] },
+    taxable := fun a _ => if flag a "employeeShareScheme" || !(sharePayrollEligible a is2026) then 0 else num a "employeeShareBenefit", acts := [.add "wages" .income] },
   { key := "employeeShareBenefit", who := .adult, name := "Employee shares and options",
     statute := "Income Tax Ordinance s. 102(c)(1)-(2), s. 2(2): assessed employee benefit treated as employment income",
-    taxable := fun a _ => if flag a "employeeShareScheme" || sharePayrollEligible a then 0 else num a "employeeShareBenefit", acts := [.add "wages" .pit] },
+    taxable := fun a _ => if flag a "employeeShareScheme" || sharePayrollEligible a is2026 then 0 else num a "employeeShareBenefit", acts := [.add "wages" .pit] },
   { key := "employeeShareBenefit", who := .adult, name := "Tax on the capital gains track of section 102",
     statute := "Income Tax Ordinance s. 102 (b) (2) (25 % on the gain from shares held by a trustee for 24 months)",
     taxable := fun a _ => if flag a "employeeShareScheme" then num a "employeeShareBenefit" else 0, acts := [.flat "Tax on section 102 capital gains track" 2500] },
@@ -349,7 +350,8 @@ def rules25 : List Rule := [
     statute := "Income Tax Ordinance s. 2 (2), s. 121",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
 
-def rules26 : List Rule := rules25
+def rules25 : List Rule := rules false
+def rules26 : List Rule := rules true
 def disp25 : List DispRule := []
 def disp26 : List DispRule := []
 

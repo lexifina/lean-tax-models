@@ -54,7 +54,7 @@ def out (base : Params) (stateFirst : Bool) (oecd : Bool) (c : Canon) : Out :=
   let munNet := sumBy ps PersonResult.municipalNet
   let stNet := sumBy ps PersonResult.stateNet
   let psFee := sumBy ps (·.publicServiceFee)
-  let uns : List String := localityNotes c ++
+  let uns : List String := localityNotes c ++ (if oecd then [] else stockholmBurialSourceNotes c) ++
     (if c.pensionContributions ≠ 0 then ["pensionContributions: not deductible for employees with pension rights "
       ++ "(IL 59 kap. 3 §); ignored"] else [])
     ++ (if ps.any (fun r => r.naring > 0) then ["self-employment: egenavgifter in the steady state; nedsättning "
