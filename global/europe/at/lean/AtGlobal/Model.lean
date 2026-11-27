@@ -14,8 +14,18 @@ Consumption, Corporate, Capital, Social, Property, Wealth, Other) -/
 namespace AtGlobal
 open TaxKernel TaxKernel.Global
 
+/-- AlVG Art. I § 1 Abs. 2 lit. e: do not apply the dated birthday fact to
+conflicting global and household years. A 1.x household keeps its route. -/
+def avBirthdayRoute (g : CanonGlobal) : Canon :=
+  if g.raw == g.household.raw || Social.avAge63YearOk g then g.household else
+  let h := g.household
+  let adults := (arrField h.raw "adults").map fun a =>
+    if boolField a "atAvAge63BirthdayConfirmed" then a.setObjVal! "atAvAge63BirthdayConfirmed" (Lean.Json.bool false) else a
+  { h with raw := h.raw.setObjVal! "adults" (Lean.Json.arr adults) }
+
 def model0 : GlobalModel :=
   { base with
+    route := avBirthdayRoute,
     families := base.families ++ Consumption.families ++ Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Wealth.families ++ Other.families,
     absent := base.absent ++ Consumption.absent ++ Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Wealth.absent ++ Other.absent,
     notes := base.notes ++ Consumption.notes ++ Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Wealth.notes ++ Other.notes,
@@ -27,6 +37,7 @@ def model : GlobalModel := Cover.wrapModel 2025 model0
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
 theorem model_pit (args : List String) (c : Canon) :
     (model0.computeGlobal args (CanonGlobal.ofCanon c)).pit = (AtTax.country.computeWith args c).toJson :=
-  conservative_pit model0 AtTax.country (fun _ _ => rfl) (fun _ => rfl) args c
+  conservative_pit model0 AtTax.country (fun _ _ => rfl)
+    (fun c => by simp [model0, avBirthdayRoute, CanonGlobal.ofCanon]) args c
 
 end AtGlobal

@@ -78,7 +78,7 @@ def exemption (ex : String) (w : Int) : Int :=
 
 /-- SIL art. 5(1): employee contribution on insurable earnings up to the ceiling. -/
 def siEmployee (o : Opts) (w : Int) : Int :=
-  mulBp (min (pos w) (siCeilingFor o.year)) (siEmployeeRateFor o.year o.statuteSI)
+  mulBp (min (pos w) (siEmployeeCeilingFor o.year)) (siEmployeeRateFor o.year o.statuteSI)
 
 /-- SIL art. 12: self-employed contribution; base = profit up to what is left of the ceiling (simplification:
 the statute's notional minimum income per occupation is not modelled). -/

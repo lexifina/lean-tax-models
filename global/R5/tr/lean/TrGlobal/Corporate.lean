@@ -149,11 +149,13 @@ def corporate : Family :=
       let co := g.company
       let dividendComplete := ktDividendAdjustedComplete g
       let dividendAmount := if dividendComplete then ktDividendClaimedAmount g else 0
-      let firstThree := dividendComplete && co.flags.contains "trCITFirstThreeAccountingPeriodsConfirmed"
+      let firstThree := co.flags.contains "trCITFirstThreeAccountingPeriodsConfirmed" &&
+        !(co.flags.contains "trCITBeyondFirstThreeAccountingPeriodsConfirmed")
       (if ktProjectRatePeriodUnread co || ktDividendAdjustedUnread g then [] else
         [charge .cit "Kurumlar Vergisi" ((kv co).beforeLosses co) (fun _ => (kv co).taxableProfit co) (fun _ => kvDue co dividendAmount firstThree)
         (statute := s!"KVK art. 32(1) ({ktRate co / 100} %), art. 32/C (10 % minimum), art. 9 (losses), art. 5(1)(a)" ++
           (if ktProjectRateEligible co then "; Law 7524 arts. 35, 60(f): 30 % for a confirmed Law 3996/6428 contracting company in an eligible 2025-or-later tax period" else "") ++
+          (if firstThree then "; KVK art. 32/C(5): minimum not applied during the confirmed first three accounting periods" else "") ++
           (if dividendComplete then "; KVK arts. 5(1)(a)(1), 32/C(2)(a): confirmed full-taxpayer domestic participation income excluded from ordinary and minimum bases" else ""))])
       ++ nonResidentCharges g }
 

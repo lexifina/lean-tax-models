@@ -244,10 +244,21 @@ def avAge63Exempt (g : CanonGlobal) (a : Adult) (i : Nat) : Bool :=
   g.entity == .household && (g.year == 2025 || g.year == 2026) && a.age == 63 &&
     boolField raw "atAvAge63FullYearExempt" && intField raw "atAvAge63BirthdayMonth" == 0
 
+def explicitYear (j : Lean.Json) : Bool :=
+  match j.getObjVal? "year" with | .ok Lean.Json.null => false | .ok _ => true | .error _ => false
+
+/-- A dated fact is usable only when explicit global and household years agree. -/
+def avAge63YearOk (g : CanonGlobal) : Bool :=
+  let h := match g.raw.getObjVal? "household" with | .ok j => j | .error _ => g.raw
+  (g.year == 2025 || g.year == 2026) && g.household.year == g.year &&
+    (explicitYear g.raw || explicitYear h) &&
+    (!(explicitYear g.raw) || intField g.raw "year" == (g.year : Int)) &&
+    (!(explicitYear h) || intField h "year" == (g.year : Int))
+
 /-- AlVG Art. I § 1 Abs. 2 lit. e; IESG § 12 Abs. 2: month-based case. -/
 def avAge63BirthdayMonth (args : List String) (g : CanonGlobal) (a : Adult) (i : Nat) : Int :=
   let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
-  if g.entity == .household && g.household.year == g.year && a.age == 63 &&
+  if g.entity == .household && avAge63YearOk g && a.age == 63 &&
       AtTax.avAge63BirthdayEligible g.year (equalPayments args g) g.household.raw raw then
     intField raw "atAvAge63BirthdayMonth" else 0
 
