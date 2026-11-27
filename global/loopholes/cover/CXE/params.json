@@ -3023,7 +3023,8 @@
         ]
       ],
       "statute": "Income Tax Regulations (اللائحة التنفيذية لنظام ضريبة الدخل) Art. 7(3): cash and in-kind distributions from investments in resident or non-resident companies are exempt if (a) ownership of at least 10% during the years for which the distribution is made, and (b) this 10% minimum ownership continues for one year or more (أن تكون استثمارات شركة الأموال المقيمة في رأسمال الشركة المستثمر فيها ١٠٪ أو أكثر... أن تستمر ملكية هذه الاستثمارات والمحدد نسبتها بـ ١٠٪ كحد أدنى لمدة سنة أو أكثر)"
-    }
+    },
+    "divAlways": true
   },
   "PK": {
     "don": {

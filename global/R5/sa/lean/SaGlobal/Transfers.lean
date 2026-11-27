@@ -18,9 +18,29 @@ open TaxKernel TaxKernel.Global R5Common
 
 def rett : TransferDuty := { name := "ضريبة التصرفات العقارية", sched := Schedule.flat 500, higherOfAssessed := true }
 
+/- Q16 (2026-11-27): art. 3(a) of the RETT Law exempts in full, among others, a disposal on the division of an
+estate (item 1), a documented gift to the spouse or a relative up to the third degree (item 7) and a disposal carrying
+out a documented lawful will (item 8). The exemption is applied only when the input states the
+kind of disposal (`saRETTTransactionKind`) and, for items 7 and 8, that it is documented (`saRETTDocumented`), and for
+item 7 the spouse or the degree of kinship (`saRETTRecipientSpouse`, `saRETTRelativeDegree` 1..3). An input that states
+`saRETTArt3ConditionsConfirmed` false gets no exemption. The line is kept with tax 0. -/
+def rettArt3aExempt (g : CanonGlobal) : Bool :=
+  let kind := strField g.raw "saRETTTransactionKind"
+  let documented := boolField g.raw "saRETTDocumented"
+  let degree := intField g.raw "saRETTRelativeDegree"
+  boolField g.raw "saRETTArt3ConditionsConfirmed" true &&
+    (kind == "estate_division" ||
+     (kind == "documented_relative_gift" && documented &&
+        (boolField g.raw "saRETTRecipientSpouse" || (1 ≤ degree && degree ≤ 3))) ||
+     (kind == "documented_will" && documented))
+
+def rettExempt : TransferDuty := { rett with sched := Schedule.flat 0 }
+
 def transfers : Family :=
   { name := "4400 ضريبة التصرفات العقارية", covers := [.transactions],
-    run := fun _ g _ => rett.charges g.purchases "RETT Law (1446H) art. 2 (5 %)" }
+    run := fun _ g _ =>
+      if rettArt3aExempt g then rettExempt.charges g.purchases "RETT Law (1446H) art. 3(a) items 1, 7, 8 (exempt in full)"
+      else rett.charges g.purchases "RETT Law (1446H) art. 2 (5 %)" }
 
 def transfersUnsupported (g : CanonGlobal) : List String :=
   if g.purchases.any (·.firstHome) then ["first-home relief (state-borne tax, outside the Law) not modelled"] else []

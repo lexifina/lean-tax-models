@@ -71,7 +71,10 @@ def fam0 : Family :=
           "PIT law (2019) arts. 16.1.1, 21.2.4 (10 %)" "PIT law (2019) arts. 6.1, 16.1.1, 21.2.4 (10 % worldwide)" i k)
       ++ ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .royalty).flatMap fun (i, k) =>
         capItem "ХХОАТ эрхийн шимтгэл (10 %)" "ХХОАТ гадаадын эрхийн шимтгэл (10 %)"
-          "PIT law (2019) arts. 16.1.2, 21.2.4 (10 %)" "PIT law (2019) arts. 6.1, 16.1.2, 21.2.4 (10 % worldwide)" i k) }
+          "PIT law (2019) arts. 16.1.2, 21.2.4 (10 %)" "PIT law (2019) arts. 6.1, 16.1.2, 21.2.4 (10 % worldwide)" i k)
+      ++ ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .selfEmployment).flatMap fun (i, k) =>
+        capItem "ХХОАТ үйл ажиллагааны орлого (10 %)" "ХХОАТ гадаадын үйл ажиллагааны орлого (10 %)"
+          "PIT law (2019) arts. 8.1, 15.1, 21.2.4 (10 % of net business income)" "PIT law (2019) arts. 6.1, 8.1, 15.1, 21.2.4 (10 % worldwide)" i k) }
 
 def propF : Family :=
   { name := "1100 PIT on immovable property sales", covers := [.pit],
@@ -134,7 +137,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["PIT law arts. 10.1.1 vs 10.1.2: land ownership transfers are taxed at 2 % of gross proceeds (modelled), whereas land possession/use rights are taxed at 10 % of net gain under art. 17.1.2/17.2 (and family or ger-area redevelopment transfers may be exempt under arts. 22.1.6, 22.1.10)"] else [])
   ++ (if g.disposals.any (fun d => d.kind == .deposits || d.kind == .pensionFund) then
     ["disposals of deposits or pension funds (pensions exempt under PIT law art. 22.1.1) are not modelled as taxable asset sales"] else [])
-  ++ (if g.incomes.any (fun i => i.foreign && i.withheld > 0 && (i.kind == .dividend || i.kind == .interest || i.kind == .rent || i.kind == .royalty)) then
+  ++ (if g.incomes.any (fun i => i.foreign && i.withheld > 0 && (i.kind == .dividend || i.kind == .interest || i.kind == .rent || i.kind == .royalty || i.kind == .selfEmployment)) then
     ["foreign tax credit (PIT law arts. 24.1-24.3, CIT law art. 23): ordinary per-item credit capped at MN tax due is applied; EOI-partner jurisdiction list (CIT art. 23.8), tax-office certification (arts. 23.6-23.7), non-creditable penalties/refundable taxes (art. 23.2), and cross-item per-country pooling (art. 23.4) are not checked"] else [])
   ++ (if hasEmployerHousing g then
     ["employer housing (employerHousingValue): modelled as in-kind indirect income under PIT law arts. 11.1.2, 11.3, 18.1, 21.1 (10/15/20 % PIT only, no SI/HI, no art. 23.1 credit); cash housing allowances paid directly to the employee are also subject to social insurance under SIGL art. 19.1.3"] else [])
@@ -158,7 +161,14 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     ["mortgage interest (homeLoanInterest, PIT law arts. 23.3, 23.13): Mongolia has no general mortgage interest deduction; art. 23.3 grants a credit only for the interest-rate spread between the Government maximum mortgage rate and the subsidized mortgage rate on a citizen's first home (mutually exclusive with art. 23.4 6m MNT credit), which requires the rate-spread fact not carried on homeLoanInterest"] else [])
   ++ (if intField g.household.raw "investmentLoanInterest" > 0 then
     ["investment loan interest (investmentLoanInterest, PIT law art. 16.1): dividends, interest and royalties are taxed gross (arts. 16.1.2-16.1.4) with no interest deduction; documented rental expenses are deductible only against rental income (art. 16.1.1)"] else [])
-  ++ (if intField g.household.raw "tuitionPaid" > 0 then
+  ++ (let rawIncs := (arrField g.raw "incomes").toList
+      (if rawIncs.any (fun j => strField j "kind" == "other" && intField j "amount" > 0) then
+        ["other income (incomes kind=other, PIT law arts. 6.3, 7.1.5, 12.1.1-12.1.3, 21.1, 21.2.2-21.2.3, 21.4): Mongolia has a schedular PIT with no generic residual rate (art. 12.1.1 sports/artistic prizes 5 %, art. 12.1.2 lottery 40 %, art. 12.1.3 micro-trade patent set by local Khural, art. 7.1.5 awards/bonuses 10/15/20 %); unclassified other income requires category facts (incomplete)"] else [])
+      ++ (if rawIncs.any (fun j => strField j "kind" == "alimony" && intField j "amount" > 0) then
+        ["alimony (incomes kind=alimony): family maintenance is outside the 6 taxable income heads of PIT law art. 6.3 (0 tax booked)"] else [])
+      ++ (if g.incomes.any (fun i => i.kind == .pension && i.foreign && i.amount > 0) then
+        ["foreign pension (incomes kind=pension, foreign=true): PIT law art. 22.1.1 exempts pensions paid under Mongolian law; non-statutory or foreign pension taxability depends on statutory/treaty classification (0 booked, incomplete)"] else []))
+    ++ (if intField g.household.raw "tuitionPaid" > 0 then
     ["tuition tax credit (tuitionPaid, PIT law arts. 23.5, 23.6, 23.14, 28.1): 10 % non-refundable credit capped at household PIT due applied; Mongolian citizenship, first bachelor/diploma/TVET degree eligibility, receipt documentation, and interaction with >120m progressive brackets are not checked"] else [])
   ++ (match readRecs g.raw .gambling with
       | .absent => []

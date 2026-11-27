@@ -23,7 +23,7 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "5111 Value added tax" =>
-    .same "VAT (Amendment) Act No. 14 of 2026 read: the general 18 % rate untouched (it moves non-resident digital services to 1 July 2026 and VAT on financial services s. 25C, not modelled); SSCL rate 2.5 % untouched by Acts No. 24 of 2025 and No. 10 of 2026 (threshold effect not worked through: B)"
+    .same "VAT (Amendment) Act No. 14 of 2026 read: general 18 % rate (s. 2 (1) (ix)), Rs 60 million domestic registration threshold (s. 10 (1) (viii)) and modelled First Schedule Part III domestic items untouched; SSCL (Amendment) Act No. 10 of 2026 ss. 2 (2), 3 (3) read: 2.5 % rate untouched and registration threshold lowered from Rs 60 million to Rs 36 million on or after 2026-07-01 (ss. 4 (1) (d), 5 (1) (d), modelled in Consumption.ssclThreshold)"
   | "1100 capital gains" => .replace LkGlobal.Y2026.Pit.capitalFamilies26
   | "1200 corporate income tax and withholding" =>
     .same "First Schedule para. 4 (1) (company rate 30 %) not amended; s. 84 (1) (a) (i), s. 85 (1) (b) and para. 10 (non-resident withholding rates) not amended: Inland Revenue (Amendment) Act No. 11 of 2026, the only IRA amendment after Act No. 2 of 2025 (IRD Acts page, 22.11.2026; text), amends s. 84 (2), 84 (3) (f), 85 (1C) (c), 86, 87 and First Schedule paras 1, 2, 3, 5, 7, 4 (2B) (b)"
@@ -45,7 +45,7 @@ def plan : YearPlan :=
                { oecd := .estate, why := "Not levied in 2026: not levied in 2026: sri-lanka-law catalogue (625 acts, in force to 2026-10-06; 135 tax acts): the 2025-26 tax acts are IRA (Amendment) No. 2 of 2025 and No. 11 of 2026, VAT (Amendment) No. 4 of 2025 and No. 14 of 2026, SSCL (Amendment) No. 24 of 2025 and No. 1" }],
     notes := ["Sri Lanka 2026: kernel 2.10.0 dated model; family statuses in LkGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => LkGlobal.Excise.unsupported g ++ LkGlobal.Corporate.unsupported args g ++ LkGlobal.Property.unsupported args g }
+    unsupported := fun args g => LkGlobal.Excise.unsupported g ++ LkGlobal.Corporate.unsupported args g ++ LkGlobal.Property.unsupported args g ++ LkGlobal.Consumption.unsupported args g }
 
 def model : GlobalModel := LkGlobal.model.forYear plan
 

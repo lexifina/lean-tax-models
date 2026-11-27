@@ -25,7 +25,7 @@ older key, the concept key is passed to that key (`alias`). -/
 
 def cKeys : List String :=
   ["participationHeldDays", "participationCost", "shareGain", "ipRegimeIncome", "ipNexusBp", "shippingProfit",
-   "netTonnage", "groupLossClaimed", "groupStakeBp", "incentiveYear", "rdSpend", "ringFencedLoss",
+   "netTonnage", "groupLossClaimed", "groupStakeBp", "groupLossSource", "incentiveYear", "rdSpend", "ringFencedLoss",
    "turnoverRegime", "distributedBp", "patronageRefunds", "shareholderLoans", "shareholderLoanRateBp",
    "charitableDonations", "qualifyingEquity", "associatedCompanies", "acquiredIntangiblesCost", "foreignSourceProfit", "liquidationGain"]
 
@@ -48,6 +48,8 @@ structure Part where
   /-- dividends from a company resident elsewhere: the relief needs a tax rate on profits in the payer's country of
   at least this (`dividendSourceTaxRateBp`; 0 or absent: not given, the condition reads as met) -/
   minSourceRateBp : Int := 0
+  /-- enum facts that can establish an alternative treaty route when the stated foreign source rate is below the threshold -/
+  sourceRateOverrideValues : List (String × List String) := []
   /-- no relief for the part of the dividends that the payer deducted (`dividendsDeductibleAtSource`) -/
   antiHybrid : Bool := false
   /-- no relief for shares in a company whose assets are mainly immovable property (`participationPropertyRich`) -/
@@ -55,6 +57,10 @@ structure Part where
   /-- dividends from a company resident elsewhere are charged only for a company with this status (a boolean
   company key); for other companies they are outside the charge. Empty: every company -/
   onlyFlag : String := ""
+  /-- Any resolved denial fact blocks the relief for this homogeneous income bucket. -/
+  denyFlags : List String := []
+  /-- Each required enum fact must be supplied and belong to its permitted values. -/
+  requiredValues : List (String × List String) := []
 /-- IP regime: share of the qualifying income (times the nexus fraction) taken out of the base, by tiers of income -/
 structure Ip where
   tiers : List (Int × Int)
@@ -70,6 +76,8 @@ structure Ton where
 structure Grp where
   minStakeBp : Int
   lossShareBp : Int := 10000
+  /-- cap on foreign group loss as a share of the domestic group income represented by profit; -1: none -/
+  foreignCapProfitBp : Int := -1
   statute : String
 /-- statutory tax holiday: (first year, last year, share of the profit exempt) -/
 structure Hol where
@@ -203,14 +211,17 @@ def tiersFor (r : Part) (co : Json) : List (Int × Int × Int × Int) :=
   else r.tiers
 
 def partBp (r : Part) (co : Json) : Int :=
-  (tiersFor r co).foldl (fun best (t : Int × Int × Int × Int) =>
-    let ok := (decide (t.1 ≤ num co "participationBp") || (decide (0 ≤ t.2.1) && has co "participationCost"
-        && decide (t.2.1 ≤ num co "participationCost")))
-      && (decide (t.2.2.1 ≤ 0) || !has co "participationHeldDays" || decide (t.2.2.1 ≤ num co "participationHeldDays"))
-    if ok then max best t.2.2.2 else best) 0
+  if r.denyFlags.any (fun k => boolField co k) ||
+    !(r.requiredValues.all (fun (key, values) => values.contains (strField co key))) then 0 else
+    (tiersFor r co).foldl (fun best (t : Int × Int × Int × Int) =>
+      let ok := (decide (t.1 ≤ num co "participationBp") || (decide (0 ≤ t.2.1) && has co "participationCost"
+          && decide (t.2.1 ≤ num co "participationCost")))
+        && (decide (t.2.2.1 ≤ 0) || !has co "participationHeldDays" || decide (t.2.2.1 ≤ num co "participationHeldDays"))
+      if ok then max best t.2.2.2 else best) 0
 
 def srcOk (r : Part) (co : Json) : Bool :=
-  num co "dividendSourceTaxRateBp" == 0 || decide (r.minSourceRateBp ≤ num co "dividendSourceTaxRateBp")
+  !has co "dividendSourceTaxRateBp" || decide (r.minSourceRateBp ≤ num co "dividendSourceTaxRateBp") ||
+    (!r.sourceRateOverrideValues.isEmpty && r.sourceRateOverrideValues.all (fun (key, values) => values.contains (strField co key)))
 def propOk (r : Part) (co : Json) : Bool := !(r.noPropertyRich && boolField co "participationPropertyRich")
 def hybOf (r : Part) (co : Json) (x : Int) : Int :=
   if r.antiHybrid then pos (x - pos (num co "dividendsDeductibleAtSource")) else x
@@ -338,7 +349,11 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
   let e2 := e1 + eReit
   let eGrp := match p.grp with
     | some r => if has co "groupLossClaimed" && decide (r.minStakeBp ≤ num co "groupStakeBp") then
-        min (bpOf (pos (num co "groupLossClaimed")) r.lossShareBp) (leftOf base0 e2 a1) else 0
+        let claimed := bpOf (pos (num co "groupLossClaimed")) r.lossShareBp
+        let bounded := if r.foreignCapProfitBp >= 0 && strField co "groupLossSource" == "foreign" then
+          if has co "foreignGroupLosses" then 0 else min claimed (bpOf (pos (num co "profit")) r.foreignCapProfitBp)
+          else claimed
+        min bounded (leftOf base0 e2 a1) else 0
     | none => 0
   let e3 := e2 + eGrp
   let eHol := match p.hol with
@@ -452,12 +467,14 @@ theorem adj_off (p : P) (g : CanonGlobal) (h : actsOn p g = false) : adj p g = g
 
 /-- the 2025 model -/
 def params : P :=
-  { div := some { tiers := [(1000, (-1), 365, 10000)], statute := "Income Tax Regulations (اللائحة التنفيذية لنظام ضريبة الدخل) Art. 7(3): cash and in-kind distributions from investments in resident or non-resident companies are exempt if (a) ownership of at least 10% during the years for which the distribution is made, and (b) this 10% minimum ownership continues for one year or more (أن تكون استثمارات شركة الأموال المقيمة في رأسمال الشركة المستثمر فيها ١٠٪ أو أكثر... أن تستمر ملكية هذه الاستثمارات والمحدد نسبتها بـ ١٠٪ كحد أدنى لمدة سنة أو أكثر)" },
+  { divAlways := true,
+    div := some { tiers := [(1000, (-1), 365, 10000)], statute := "Income Tax Regulations (اللائحة التنفيذية لنظام ضريبة الدخل) Art. 7(3): cash and in-kind distributions from investments in resident or non-resident companies are exempt if (a) ownership of at least 10% during the years for which the distribution is made, and (b) this 10% minimum ownership continues for one year or more (أن تكون استثمارات شركة الأموال المقيمة في رأسمال الشركة المستثمر فيها ١٠٪ أو أكثر... أن تستمر ملكية هذه الاستثمارات والمحدد نسبتها بـ ١٠٪ كحد أدنى لمدة سنة أو أكثر)" },
     don := some { statute := "Income Tax Law art. 11 (donations paid in the tax year to public bodies or licensed non-profit charities in the Kingdom deducted; the Law sets no limit)" } }
 
 /-- the 2026 key -/
 def params26 : P :=
-  { div := some { tiers := [(1000, (-1), 365, 10000)], statute := "Income Tax Regulations (اللائحة التنفيذية لنظام ضريبة الدخل) Art. 7(3): cash and in-kind distributions from investments in resident or non-resident companies are exempt if (a) ownership of at least 10% during the years for which the distribution is made, and (b) this 10% minimum ownership continues for one year or more (أن تكون استثمارات شركة الأموال المقيمة في رأسمال الشركة المستثمر فيها ١٠٪ أو أكثر... أن تستمر ملكية هذه الاستثمارات والمحدد نسبتها بـ ١٠٪ كحد أدنى لمدة سنة أو أكثر)" },
+  { divAlways := true,
+    div := some { tiers := [(1000, (-1), 365, 10000)], statute := "Income Tax Regulations (اللائحة التنفيذية لنظام ضريبة الدخل) Art. 7(3): cash and in-kind distributions from investments in resident or non-resident companies are exempt if (a) ownership of at least 10% during the years for which the distribution is made, and (b) this 10% minimum ownership continues for one year or more (أن تكون استثمارات شركة الأموال المقيمة في رأسمال الشركة المستثمر فيها ١٠٪ أو أكثر... أن تستمر ملكية هذه الاستثمارات والمحدد نسبتها بـ ١٠٪ كحد أدنى لمدة سنة أو أكثر)" },
     don := some { statute := "Income Tax Law art. 11 (donations paid in the tax year to public bodies or licensed non-profit charities in the Kingdom deducted; the Law sets no limit)" } }
 
 def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years := d.years.map (wrap params26) }
@@ -465,5 +482,7 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":18750000,\"profit\":3750000,\"employees\":50,\"payroll\":3750000,\"dividendsReceived\":750000,\"participationBp\":2500,\"participationHeldDays\":800,\"participationCost\":112500000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 750000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":18750000,\"profit\":3750000,\"employees\":50,\"payroll\":3750000,\"dividendsReceived\":750000,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":18750000,\"profit\":3750000,\"employees\":50,\"payroll\":3750000,\"charitableDonations\":562500}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":18750000,\"profit\":3750000,\"employees\":50,\"payroll\":3750000,\"dividendsReceived\":750000,\"participationBp\":2500}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 750000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":18750000,\"profit\":3750000,\"employees\":50,\"payroll\":3750000,\"dividendsReceived\":750000,\"foreignDividendsReceived\":187500,\"participationBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 750000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 
 end SaGlobal.CxeConcepts
