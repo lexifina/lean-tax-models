@@ -15,13 +15,14 @@ Art. 532: regime "perçu au profit des budgets des collectivités territoriales"
 Art. 533-2: "les personnes physiques dont le chiffre d'affaires annuel est inférieur à 5 000 000 de francs CFA".
 Art. 536: "assise sur la recette annuelle estimée sur la base de la recette journalière";
 "activités exercées à demeure"; zone A: "Ouagadougou et Bobo-Dioulasso".
-Conditions: natural person and receipts threshold modelled; qualifying independent activity,
+Conditions: natural person and actual annual turnover threshold modelled; qualifying independent activity,
 no art. 534 CSE/liberal exclusion, no art. 535 effective RSI option and no exemption are
 caller-certified by bfCmeForfaitLiable. Fixed-place activity is bfCmeFixedPlace; city and
-estimated gross annual receipts are explicit inputs. Daily-to-annual estimation, ambulant
+actual gross annual turnover (bfCmeAnnualTurnover) and estimated gross annual receipts
+(bfCmeAnnualReceipts) are separate explicit inputs. Daily-to-annual estimation, ambulant
 activity, declarative regime and other zones are not modelled. Net business earnings do
 not establish gross receipts. Head 6000 is a provisional composite-tax mapping; 4300 is
-estate/gift tax and is inappropriate. Local level: Burkina Faso municipal budgets, zone A.
+estate/gift tax and is inappropriate. Local level mapping: collectivités territoriales; named cities in zone A. Precise beneficiary level unverified.
 -/
 
 namespace BfGlobal
@@ -33,10 +34,11 @@ private def cmeCitation : String :=
 private def cmePerson (i : Nat) (a : Lean.Json) : Option Charge := do
   let liable ← (a.getObjValAs? Bool "bfCmeForfaitLiable").toOption
   let fixed ← (a.getObjValAs? Bool "bfCmeFixedPlace").toOption
+  let turnover ← (a.getObjValAs? Int "bfCmeAnnualTurnover").toOption
   let receipts ← (a.getObjValAs? Int "bfCmeAnnualReceipts").toOption
   let city ← (a.getObjValAs? String "bfCmeCity").toOption
   -- Art. 533-2: "inférieur à 5 000 000 de francs CFA"; art. 536: zone A named cities.
-  if liable && fixed && receipts >= 0 && receipts < 5000000 &&
+  if liable && fixed && turnover >= 0 && turnover < 5000000 && receipts >= 0 && receipts < 5000000 &&
       (city == "Ouagadougou" || city == "Bobo-Dioulasso") then
     let due : Int :=
       if receipts <= 1500000 then 10000 -- Art. 536: classe 8, "0 à 1.500.000", zone A "10.000".
@@ -56,7 +58,7 @@ def cmeForfait : Family :=
 
 def cmeForfaitNotes (g : CanonGlobal) : List String :=
   if g.entity == .household && g.household.adults.any (·.selfEmployment != 0) then
-    ["CME forfait CGI arts. 533-2/534/535/536: zone A fixed-place activity only, requiring per-adult bfCmeForfaitLiable, bfCmeFixedPlace, bfCmeAnnualReceipts and bfCmeCity; other zones, ambulant/declarative regimes, daily receipt estimation and BIC/BNC not modelled; 2025 table carried from CGI 2023/2026, separate 2025 table unread"]
+    ["CME forfait CGI arts. 533-2/534/535/536: zone A fixed-place activity only, requiring per-adult bfCmeForfaitLiable, bfCmeFixedPlace, bfCmeAnnualTurnover, bfCmeAnnualReceipts and bfCmeCity; other zones, ambulant/declarative regimes, daily receipt estimation and BIC/BNC not modelled; 2025 table carried from CGI 2023/2026, separate 2025 table unread"]
   else []
 
 end BfGlobal

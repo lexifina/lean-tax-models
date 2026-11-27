@@ -158,7 +158,8 @@ def domesticDividendRentalLossInputs (g : CanonGlobal) : Option (Int × Int) :=
         g.incomes.all (fun item => item.person == 0 && decide (0 ≤ item.amount)) &&
         (incomeItems g .dividend).all (fun item =>
           (item.amount == 0 || boolField item.facts "regularDomesticCashDividend")) then
-      let gross := domesticDividendRecordGross g 0 loss (allowExemptSgkPension := true)
+      let allowBankDeposits := (incomeItems g .interest).all privateDomesticBankDepositItem
+      let gross := domesticDividendRecordGross g 0 loss allowBankDeposits (allowExemptSgkPension := true)
         (allowSeparatePrivateShareGain := true)
       if gross > 0 then some (gross, loss) else none
     else none
@@ -178,13 +179,14 @@ def positiveDomesticDividendWithholding (g : CanonGlobal) (dividendsOnly : Bool 
 
 def domesticDividendRentalLossFinal (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int) := do
   let (gross, _) ← domesticDividendRentalLossInputs g
-  if gross * TrTax.KR / 2 ≤ domesticDividendLimit m * TrTax.KR && !domesticDividendSettlementRequested g then
-    return (gross, ← positiveDomesticDividendWithholding g)
+  if (domesticDividendRentalLossBase m g).isNone &&
+      (gross * TrTax.KR / 2 > domesticDividendLimit m * TrTax.KR || !domesticDividendSettlementRequested g) then
+    return (gross, ← positiveDomesticDividendWithholding g true)
   else none
 
 def domesticDividendRentalLossProjectedGross (m : GlobalModel) (g : CanonGlobal) : Option Int := do
   let (gross, _) ← domesticDividendRentalLossInputs g
-  if gross * TrTax.KR / 2 ≤ domesticDividendLimit m * TrTax.KR &&
+  if (domesticDividendRentalLossBase m g).isNone &&
       projectDomesticCashDividendWithholding g then some gross
   else none
 
@@ -224,12 +226,12 @@ def domesticDividendRentalLossCharges (m : GlobalModel) (g : CanonGlobal) : List
   | some (gross, taxable) =>
     if projectDomesticCashDividendWithholding g then [] else
       domesticDividendSettlementCharges m g "Gelir vergisi: kâr payı ve kira zararı"
-        "GVK arts. 22(3), 74, 85, 86(1)(c), 88, 103" gross taxable (domesticDividendRecordedWithholding g)
+        "GVK arts. 22(3), 74, 85, 86(1)(c), 88, 103" gross taxable (domesticDividendRecordedWithholding g true)
   | none =>
     match domesticDividendRentalLossFinal m g with
     | some (gross, paid) =>
       [recordedDomesticDividendSourceCharge gross paid
-        "GVK arts. 22(3), 74, 85, 86(1)(c), 88, 94(6)(b)(i), 121; dividend excluded from annual return; no annual dividend withholding credit"]
+        "GVK arts. 22(3), 94(6)(b)(i), 96; documented source withholding, no annual settlement calculated"]
     | none => []
 
 def domesticDividendRentalLossNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
@@ -237,14 +239,19 @@ def domesticDividendRentalLossNotes (m : GlobalModel) (g : CanonGlobal) : List S
   else
     match domesticDividendRentalLossBase m g with
     | none =>
-      if (domesticDividendRentalLossFinal m g).isSome || (domesticDividendRentalLossProjectedGross m g).isSome then []
+      if (domesticDividendRentalLossFinal m g).isSome || (domesticDividendRentalLossProjectedGross m g).isSome then
+        if let some (gross, _) := domesticDividendRentalLossInputs g then
+          if gross * TrTax.KR / 2 > domesticDividendLimit m * TrTax.KR then
+            ["1100 rental expense loss: withholding is separate; applying the Art. 86 filing threshold when the Art. 88 loss moves income across it is not assessed"]
+          else []
+        else []
       else
-        ["1100 rental expense loss: needs eligible net loss and resident corporate dividends; either the post-loss base must exceed the Art. 86 limit, or the taxable dividend half before the loss must be at or below the limit with actual Turkish withholding or eligible for a statutory projection and no settlement request"]
+        ["1100 rental expense loss: requires eligible net loss and resident corporate dividends with no other reportable receipts; confirm actual withholding or the facts for a statutory projection"]
     | some (_, taxable) =>
       if projectDomesticCashDividendWithholding g then
         ["1100 rental expense loss: dividend withholding is projected; actual withholding and any Art. 121 refund are not determined"]
       else if !domesticDividendSettlementRequested g then [] else
-      match domesticDividendRecordedWithholding g with
+      match domesticDividendRecordedWithholding g true with
       | none =>
         ["1100 rental expense loss: annual assessment before withholding credit; Art. 121 settlement requires a confirmed declaration and documented actual tax withheld on each payment"]
       | some paid =>
@@ -608,6 +615,7 @@ def separateDepositDividendGross (model : GlobalModel) (scenario : CanonGlobal) 
   let deposits ← personalInterestRecords scenario allowRentalLoss .dividend
   let dividend := domesticDividendRecordGross scenario 0 rental true
   if dividend > 0 && standaloneDomesticCashDividendGross scenario == 0 &&
+      (domesticDividendRentalLossInputs scenario).isNone &&
       dividend ≤ 2 * domesticDividendLimit model && scenario.disposals.isEmpty &&
       !domesticDividendSettlementRequested scenario && deposits.all documentedBankDepositItem &&
       scenario.incomes.all (fun item => item.amount > 0 || item.withheld == 0) &&
@@ -632,6 +640,7 @@ def separateDepositDividendNotes (model : GlobalModel) (scenario : CanonGlobal) 
       (domesticDividendTradeLossBase model scenario).isNone &&
       (domesticDividendTradeLossFinal model scenario).isNone &&
       (domesticDividendTradeLossProjectedGross model scenario).isNone &&
+      (domesticDividendRentalLossInputs scenario).isNone &&
       (separateDepositDividendGross model scenario).isNone then
     ["1100 dividends with bank deposits: documented bank withholding is separate; the dividend and any loss are not assessed by this route"]
   else []

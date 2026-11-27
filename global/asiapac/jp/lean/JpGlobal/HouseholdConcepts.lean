@@ -579,9 +579,11 @@ private def monthlyShareCharges? (g : CanonGlobal) (adult : Json) (index : Nat) 
      flatCharge .sscEmployer (label ++ " (月例現物報酬, employer)") half event .social .employer statute (grade * months)]
 
 private def withShareInsurance (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [{ name := "social insurance on in-kind remuneration", covers := [],
+  let socialFamily : Family :=
+    { name := "social insurance on in-kind remuneration", covers := [],
       run := fun _ g _ => pensionAwardCharges g ++ (awardAdults g).zipIdx.flatMap fun (adult, index) =>
-        (monthlyShareCharges? g adult index).getD [] }],
+        (monthlyShareCharges? g adult index).getD [] }
+  { m with families := m.families ++ [socialFamily],
            unsupported := fun args g => m.unsupported args g ++
              (if (awardAdults g).any (fun adult => has adult "jpPensionShareBonus" && (pensionAward? adult).isNone) then
                ["Annual in-kind pension award uncomputed for an incomplete or conflicting record. Supply a single direct award for work, outside cash wages and the only bonus that month; ordinary nonexempt type-1 pension coverage for the payable month, no pension fund or multi-employer allocation, the final statutory in-kind value and month. For a half-yen split, ordinary cash settlement with no special agreement must be confirmed."] else []) ++

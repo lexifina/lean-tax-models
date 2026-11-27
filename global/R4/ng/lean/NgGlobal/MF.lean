@@ -73,14 +73,19 @@ def approvedForEx (j : Json) : Bool :=
 def jNonRes (j : Json) : Bool :=
   boolField j "ngNonResident" || (match j.getObjVal? "resident" with | .ok (.bool false) => true | _ => false)
 
+def addSelfEmp (c : Canon) (i : Nat) (d : Int) : Canon :=
+  { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with selfEmployment := a.selfEmployment + d } else a),
+           raw := let as := arrField c.raw "adults"
+                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "selfEmployment" (toJson (intField a "selfEmployment" + d)))) else c.raw }
+
 def stackedEnsureAdult (m : GlobalModel) (args : List String) (g : CanonGlobal) (prev adds : List (Nat × Int)) : Int :=
   if adds.all (·.2 == 0) then 0 else
   let cRouted := m.route g
   let c := if cRouted.adults.isEmpty then
-    { cRouted with adults := [NgTax.adultW 0], raw := cRouted.raw.setObjVal! "adults" (Json.arr #[Json.mkObj [("wages", toJson (0 : Int))]]) }
+    { cRouted with adults := [NgTax.adultW 0], raw := cRouted.raw.setObjVal! "adults" (Json.arr #[Json.mkObj [("wages", toJson (0 : Int)), ("selfEmployment", toJson (0 : Int))]]) }
   else cRouted
-  let c0 := prev.foldl (fun acc (i, d) => addWages acc i d) c
-  pos (jsonIncomeTax (m.pit args (adds.foldl (fun acc (i, d) => addWages acc i d) c0)) - jsonIncomeTax (m.pit args c0))
+  let c0 := prev.foldl (fun acc (i, d) => addSelfEmp acc i d) c
+  pos (jsonIncomeTax (m.pit args (adds.foldl (fun acc (i, d) => addSelfEmp acc i d) c0)) - jsonIncomeTax (m.pit args c0))
 
 def foreignPitStatute (yr : String) : String :=
   if yr == "2025" then

@@ -84,7 +84,7 @@ def plan : YearPlan :=
     absent := [],
     notes := ["Oman 2026: kernel 2.10.0 dated model; family statuses in OmGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g =>
+    unsupported := fun args g => OmGlobal.businessVat2026Notes g ++
       if g.purchases.any (fun p => p.kind.isRealEstate) then
         ["registration fee charged to the buyer (the regulation names no payer); transfers to own companies (flat OMR 40 from MD 2026/36), funds and Islamic-bank sales not distinguished: 3 % applied"] else [] }
 

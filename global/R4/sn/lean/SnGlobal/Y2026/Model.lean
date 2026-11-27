@@ -40,7 +40,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4300 Droits de mutation à titre gratuit (successions, donations)" =>
     .same "Loi 2025-17 (JO 7853, 2.10.2025) read in full amends only CGI arts. 413, 434, 439, 516 and inserts arts. 212 quater/quinquies, 220 ter, 394-399; the PLF 2026 changes no CGI article (art. 19 cashew export duty only); DGID rates page (2.11.2026) lists only Loi 2025-17 and LFI 2025 as recent measures; adopted LFI 2026 not read; CGI art. 472 I, II 7°, IV 5° not touched."
   | "5200 Contribution économique locale (CEL: rental value of premises + value added; replaced the patente in 2019)" =>
-    .same "Loi 2025-17 (JO 7853, 2.10.2025) read in full amends only CGI arts. 413, 434, 439, 516 and inserts arts. 212 quater/quinquies, 220 ter, 394-399; the PLF 2026 changes no CGI article (art. 19 cashew export duty only); DGID rates page (2.11.2026) lists only Loi 2025-17 and LFI 2025 as recent measures; adopted LFI 2026 not read; CGI arts. 320-321, 329-330, 336-337 not touched."
+    .same "CGI arts. 329–330, 335–338: the 2026 value-added assessment uses the preceding exercise (2025), not 2026 profit. Loi n° 2025-19, art. 3 (JO 7873 du 8 janvier 2026), continues collection of territorial taxes under the laws in force. The rate and cap are standing CGI provisions, not annual index amounts."
   | "5200 Taxe spéciale sur les voitures particulières des personnes morales (annual, by fiscal horsepower; companies only)" =>
     .same "Loi 2025-17 (JO 7853, 2.10.2025) read in full amends only CGI arts. 413, 434, 439, 516 and inserts arts. 212 quater/quinquies, 220 ter, 394-399; the PLF 2026 changes no CGI article (art. 19 cashew export duty only); DGID rates page (2.11.2026) lists only Loi 2025-17 and LFI 2025 as recent measures; adopted LFI 2026 not read; CGI arts. 550-554 not touched."
   | "5200 Droit de timbre on the registration certificate (carte grise) of a motor vehicle (2 000 F per fiscal horsepower)" =>
@@ -61,7 +61,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .wealth, why := "CGI (whole code) has no net wealth tax and Loi 2025-17 (JO 7853, 2.10.2025, read in full) creates only gambling and money-transfer levies; the PLF 2026 changes no CGI article; adopted LFI 2026 not read (apply_same)" }],
     notes := ["Senegal 2026: kernel 2.10.0 dated model; family statuses in SnGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => SnGlobal.K3Records13.notes26 g ++ SnGlobal.Flows.notes g ++ SnGlobal.Y2026.exciseNotes26 g }
+    unsupported := fun args g => SnGlobal.K3Records13.notes26 g ++ SnGlobal.Flows.notes g ++ SnGlobal.celNotes g ++ SnGlobal.Y2026.exciseNotes26 g }
 
 def model : GlobalModel := SnGlobal.model.forYear plan
 

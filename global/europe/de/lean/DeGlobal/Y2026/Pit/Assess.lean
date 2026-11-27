@@ -110,12 +110,14 @@ voluntary cover, with a confirmed total health rate and complete receipts.
 Business, rent and capital may be combined; capital alone needs verified history. -/
 def voluntaryGkvOther (h : Household) (a : Adult) : Option Int :=
   let capital := h.interest + h.dividends + h.capitalGains
+  -- GKV Selbstzahler §§3,5; BSG B 12 KR 20/01 R and B 12 P 2/06 R: only care includes the regular Minijob pay.
+  let wageCase := h.year == 2026 || (h.year == 2025 && capital > 0 && h.rentalIncome == 0 && a.voluntaryGkvPriorCapitalEqualsCurrent)
   if (h.year == 2025 || h.year == 2026) && h.adults.length == 1 &&
       a.voluntaryGkvNoSickPay && a.voluntaryGkvAssessedIncomeComplete &&
       a.voluntaryGkvEvenMonthlyIncome && a.voluntaryGkvFundSupplementKnown &&
       0 ≤ a.voluntaryGkvFundSupplementBp && a.voluntaryGkvFundSupplementBp < a.voluntaryGkvHealthBp &&
       a.voluntaryGkvHealthBp ≤ 10000 &&
-      (a.wages == 0 || (h.year == 2026 && a.voluntaryGkvSingleMinijob &&
+      (a.wages == 0 || (wageCase && a.voluntaryGkvSingleMinijob &&
         a.wages > 0 && a.wages ≤ 12 * (ypFor h.year).minijobMonat && a.selfEmployment == 0)) &&
       a.pension == 0 && a.selfEmployment ≥ 0 &&
       a.progressionIncome == 0 && a.tariffInterest == 0 &&

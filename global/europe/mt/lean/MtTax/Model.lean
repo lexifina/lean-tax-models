@@ -920,6 +920,17 @@ def article31Pension (household : Canon) (adult : Adult) (index : Nat) : Int :=
     let award := (feeNat? person "mtArticle31SurvivorPension").getD 0
     if (award : Int) ≤ adult.pension then award else 0
 
+/-- Cap. 318 arts. 2 and 10(1): ordinary residence for domestic Class Two is distinct from tax residence.
+An express affiliation decision takes precedence; an unstated status on a tax nonresident is unknown. -/
+def classTwoCoverage (household : Canon) (index : Nat) : Option Bool :=
+  if household.year != 2025 && household.year != 2026 then some true else
+    let person := ((arrField household.raw "adults")[index]?).getD .null
+    let fact := fun key => ((person.getObjVal? key).bind Lean.Json.getBool?).toOption
+    match fact "mtClassTwoCoverageDetermination", fact "ordinarilyResident" with
+    | some covered, _ => some covered
+    | none, some resident => some resident
+    | none, none => if fact "taxResident" == some false then none else some true
+
 def outWith (args : List String) (c : Canon) : Out :=
   let classified := c.adults.zipIdx.map fun (adult, index) => (adult, article31Pension c adult index)
   let exempt := sumInts (classified.map (·.2))
@@ -947,11 +958,13 @@ def outWith (args : List String) (c : Canon) : Out :=
       { ordinary with c1 := if belowWeeklyTable adult then 0 else
           ordinary.c1 - class1ElectionReduction c.year adult ((elections[index]?).getD false) }
   let c1 := sumInts (current.map (·.c1))
-  let c2 := sumInts (current.map (·.c2))
+  let coveredClassTwo := fun (amounts : List Social) => sumInts (amounts.zipIdx.map fun (social, index) =>
+    if classTwoCoverage c index == some true then social.c2 else 0)
+  let c2 := coveredClassTwo current
   let n16 := (c.children.filter (·.age < 16)).length
   let children := (arrField c.raw "children").toList
   let excludedWeeks := (children.map (article76ExcludedWeeks c.year)).sum
-  let caInc := c.gross - c.dividends + (if o.dividendsDeclared then oth.divGross else c.dividends) - ordinaryC1 - sumInts (ss.map (·.c2))
+  let caInc := c.gross - c.dividends + (if o.dividendsDeclared then oth.divGross else c.dividends) - ordinaryC1 - coveredClassTwo ss
   let basis := allowanceAssessment? c
   let (means, employment) := basis.getD (caInc * 100, sumInts (c.adults.map (·.wages)) * 100)
   let ca := if excludedWeeks == 0 then childrenAllowanceAssessedCents c.year n16 means employment else
@@ -1014,6 +1027,8 @@ def outWith (args : List String) (c : Canon) : Out :=
                (if r.pensionRebateUsed > 0 then [Out.d "pensionRebateUsed" (r.pensionRebateUsed / 100)] else []) ++
                (if r.employmentDeduction > 0 then [Out.d "employmentIncomeDeduction" r.employmentDeduction] else []))
     (unsupported := (if c.year < 2022 then ["years before 2022 are computed with the 2022 (YA 2023) parameters: not modelled"] else []) ++
+      (if current.zipIdx.any (fun (social, index) => social.c2 > 0 && (classTwoCoverage c index).isNone) then
+        ["Cap. 318 arts. 2 and 10(1): tax residence does not determine Class Two coverage. No Class Two estimate is included for the adult without ordinary residence or a stated affiliation decision; this is not an exemption."] else []) ++
       (if c.adults.zipIdx.any (fun (adult, index) => belowWeeklyTable adult && (payrolls[index]?).join.isNone &&
           !soleJobBelowEight c.year c index) then
         ["Cap. 318 art. 7(2)(a), Tenth Schedule I: annual wages project below the published weekly Class One table. No employee contribution estimate is included for that person without qualifying pay-period data; this is not an exemption."] else []) ++

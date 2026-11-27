@@ -246,6 +246,18 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
   ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && x.sub == "") then
     ["nonAlcoholic lines without sub (softDrinks/sweetenedDrinks/energyDrinks): no excise applied"] else [])
 
+/-- Decision53/2021 art.110: "ويكون تاريخ التسجيل الإلزامي هو اليوم الأول
+من الشهر التالي للشهر الذي أصبح فيه الشخص ملزما بالتسجيل، أو في أي تاريخ
+آخر يحدده الجهاز في شهادة التسجيل". Existing incomplete registration/supply
+inputs stay uncomputed. The full 2026 amendment chain remains unverified;
+no monetary rule changes here. Prior primary reading and conditions:
+Y26D/sources/om_registration110_read.json and om_status2026_20261127.json. -/
+def businessVat2026Notes (g : CanonGlobal) : List String :=
+  if g.year == 2026 && omBusinessActive g && g.entity == .company &&
+      !g.company.sales.isEmpty && !omBusinessReady g then
+    ["5111 Oman 2026 domestic supplies uncomputed: the present route requires applicable registration status and effective date, resident ordinary-supply facts and supported inputs. Undated mandatory liability, unsupported supply classes, input credits or other missing facts require separate treatment. A missing VAT charge is not an exemption or a zero liability. Decision53/2021 article110 distinguishes the effective registration date from the application deadline and retains the authority certificate override; the complete 2026 amendment chain remains unverified."]
+  else []
+
 #guard vat.embedded { good := .clothing, amount := 10500 } == 500
 #guard vat.embedded { good := .rent, amount := 10500 } == 0
 

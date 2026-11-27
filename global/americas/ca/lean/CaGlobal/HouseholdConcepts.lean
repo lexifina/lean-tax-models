@@ -544,12 +544,18 @@ def caRules (y26 : Bool) : List Rule := [
   { key := "employerHousingValue", who := .adult, name := "Board and lodging benefit",
     statute := "ITA s. 6 (1) (a) (value of board, lodging and other benefits included in employment income); CPP Act s. 12",
     taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
+  -- ITA ss. 12(1)(c), 146.2(6), 149(1)(u.2): interest outside the account remains taxable;
+  -- an account amount is deducted from reported interest/dividends only when those fields include it.
   { key := "taxFavouredAccountIncome", who := .household, name := "Income arising in a tax-free savings account (interest)",
-    statute := "Income Tax Act s. 146.2 (6) (no tax is payable under Part I by a trust governed by a TFSA on its taxable income), s. 149 (1) (u.2)",
-    taxable := fun h _ => 0 - min (pos (num h "taxFavouredAccountIncome")) (pos (num h "interest")), acts := [.add "interest" .income] },
+    statute := "ITA s. 12(1)(c) (interest outside the account taxable), ss. 146.2(6), 149(1)(u.2) (qualifying TFSA trust income exempt)",
+    taxable := fun h _ => if flag h "taxFavouredAccountIncomeIncludedInTaxableIncome"
+      then 0 - min (pos (num h "taxFavouredAccountIncome")) (pos (num h "interest")) else 0,
+    acts := [.add "interest" .income] },
   { key := "taxFavouredAccountIncome", who := .household, name := "Income arising in a tax-free savings account (dividends)",
-    statute := "Income Tax Act s. 146.2 (6) (no tax is payable under Part I by a trust governed by a TFSA on its taxable income), s. 149 (1) (u.2)",
-    taxable := fun h _ => 0 - min (pos (num h "taxFavouredAccountIncome" - pos (num h "interest"))) (pos (num h "dividends")), acts := [.add "dividends" .income] },
+    statute := "ITA s. 12(1)(c) (interest outside the account taxable), ss. 146.2(6), 149(1)(u.2) (qualifying TFSA trust income exempt)",
+    taxable := fun h _ => if flag h "taxFavouredAccountIncomeIncludedInTaxableIncome"
+      then 0 - min (pos (num h "taxFavouredAccountIncome" - pos (num h "interest"))) (pos (num h "dividends")) else 0,
+    acts := [.add "dividends" .income] },
   { key := "unusedContributionRoom", who := .adult, name := "Unused contribution room from preceding years",
     statute := "Income Tax Act s. 146.6 (1) (annual FHSA limit and FHSA carryforward definitions), (5) (deduction; annual limit and lifetime cap)",
     taxable := fun a _ => pos (num a "unusedContributionRoom"), acts := [.copy "fhsaCarryForward"] },

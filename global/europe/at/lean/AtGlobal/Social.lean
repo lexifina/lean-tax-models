@@ -145,7 +145,10 @@ def regularPayFor (args : List String) (g : CanonGlobal) (wages : Int) : Int :=
 /-- ASVG §§ 45, 54: a confirmed, separately assessed special share award does
 not increase the contribution ceiling on the twelve regular payments. -/
 def separateCeilingsApply (args : List String) (g : CanonGlobal) (raw : Lean.Json) : Bool :=
-  let regularRaw := if boolField raw "atPensionWageConversionTaxable" then
+  let confirmed := boolField raw "atPensionWageConversionTaxable" &&
+    (!(raw.getObjVal? "atPensionConvertedWages").isOk ||
+      (HouseholdConcepts.pensionSplitYearOk g && HouseholdConcepts.pensionSplitValid raw))
+  let regularRaw := if confirmed then
     raw.setObjVal! "employerPensionContribution" (Lean.toJson (0 : Int)) else raw
   AtTax.deferralUnmixed regularRaw || (g.entity == .household &&
     HouseholdConcepts.shareSpecialSchedule args g && HouseholdConcepts.shareSpecialEligible raw g.household.raw)
