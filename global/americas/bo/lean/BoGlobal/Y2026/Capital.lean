@@ -21,12 +21,14 @@ def hj (w : Nat) : Canon := match parseCanon (BoGlobal.Y2026.hh w) with | .ok c 
 def gi (w : Nat) : CanonGlobal :=
   { id := "g", household := hj w, incomes := [{ kind := .interest, amount := 50000 }, { kind := .rent, amount := 100000 }] }
 
--- 100 000 of rent (13 % on gross, art. 19 a)) and 50 000 of interest (not taxed): 13 000 on the 2026 PIT and on the
--- 2025 one, with and without 240 000 of wages
-#guard (capF26.run [] (gi 0) []).map (·.due) == [13000]
-#guard (capF.run [] (gi 0) []).map (·.due) == [13000]
-#guard (capF26.run [] (gi 240000) []).map (·.due) == [13000]
-#guard (capF.run [] (gi 240000) []).map (·.due) == [13000]
+-- Ley843 arts19(c),30: ordinary interest is included; "13% (trece por ciento)".
+-- D.S.21531 art9(c)(2): "dos (2) Salarios Mínimos Nacionales, por cada mes".
+-- Specified RC-IVA income150000, before19500; independent VAT/contribution/invoice inputs zero.
+-- Declarer credit10296 in2026 and8580 in2025; wage credits remain separate.
+#guard (capF26.run [] (gi 0) []).map (·.due) == [9204]
+#guard (capF.run [] (gi 0) []).map (·.due) == [10920]
+#guard (capF26.run [] (gi 240000) []).map (·.due) == [9204]
+#guard (capF.run [] (gi 240000) []).map (·.due) == [10920]
 #guard capF26.name == capF.name
 
 end BoGlobal.Y2026.Capital
