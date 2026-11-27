@@ -243,7 +243,8 @@ def taxableGiftReceiptsFor (c : Canon) (i : Nat) : Int :=
 
 /-- ITO ss.15A/56: this adult's documented eligible current-year net property head.
  Negative amounts are losses; attribution, allowable expenses and absence of duplication are declarations.
- Only positive business income is used here; other ordinary-head setoff and carry-forward are uncomputed. -/
+ Current property losses are applied to positive Business and ordinary Other Sources in person/person26;
+ capital-head adjustments and loss carry-forward are uncomputed. -/
 def netPropertyIncomeFor (c : Canon) (i : Nat) : Option Int :=
   let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
   let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]

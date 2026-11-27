@@ -12,7 +12,7 @@ Source: Zákon o daních z příjmů 586/1992 Sb., znění od 1. 7. 2025; kernel
 * § 4 odst. 1 písm. a): the sale of a family house or flat in which the seller lived for at least 2 years immediately before the sale is exempt
 * § 4 odst. 1 písm. b): other real estate is exempt where more than 10 years pass between acquisition and sale; písm. t): aggregate annual securities proceeds up to CZK 100,000; písm. u): securities where more than 3 years pass
 * § 10 odst. 1 písm. b), odst. 4: other gains are 'ostatní příjmy', proceeds less the acquisition price, in the general base taxed at 15 % / 23 % (§ 16)
-* the net gain enters the 1.x line as the seller's wage (`into := .wages`): the 1.x model taxes wages in full at the § 16 scale on the total base (employee contributions are not in its income tax); unlisted shares are left out (s.r.o. shares: 5-year test not separable)
+* the net gain enters the seller's § 10 partial base; a documented § 7 or § 9 loss can reduce it under § 5(3), but cannot reduce wages. Unlisted shares are not included.
 -/
 
 namespace CzGlobal.Capital
@@ -20,10 +20,10 @@ open TaxKernel TaxKernel.Global
 
 /-- ZDP § 10 odst. 1 písm. b) bod 2, odst. 4; § 4 odst. 1 písm. t), u): securities, subject to the aggregate-proceeds and holding-period exemptions. -/
 def p10czSec : StackRule :=
-  { name := "Daň z příjmů fyzických osob: prodej cenných papírů (§ 10)",   statute := "zákon 586/1992 Sb. § 10 odst. 1 písm. b), odst. 4; § 4 odst. 1 písm. t) (aggregate annual proceeds up to CZK 100,000), u) (exempt after 3 years); rates § 16 (1.x model)",   gainKinds := [.listedShares, .bonds], gainRule := { exemptAfterMonths := 37 }, into := .wages }
+  { name := "Daň z příjmů fyzických osob: prodej cenných papírů (§ 10)",   statute := "zákon 586/1992 Sb. § 5 odst. 3; § 10 odst. 1 písm. b), odst. 4; § 4 odst. 1 písm. t) (aggregate annual proceeds up to CZK 100,000), u) (exempt after 3 years); rates § 16 (1.x model)",   gainKinds := [.listedShares, .bonds], gainRule := { exemptAfterMonths := 37 }, into := .capitalGains }
 /-- ZDP § 10 odst. 1 písm. b) bod 1; § 4 odst. 1 písm. a) (2 years' residence), písm. b) (10 years) -/
 def p10czRe : StackRule :=
-  { name := "Daň z příjmů fyzických osob: prodej nemovitých věcí (§ 10)",   statute := "zákon 586/1992 Sb. § 10 odst. 1 písm. b), odst. 4; § 4 odst. 1 písm. a) (main home, 2 years' residence), písm. b) (exempt after 10 years); rates § 16 (1.x model)",   gainKinds := [.home, .realEstate, .land], gainRule := { exemptAfterMonths := 121, mainHomeExempt := true }, into := .wages }
+  { name := "Daň z příjmů fyzických osob: prodej nemovitých věcí (§ 10)",   statute := "zákon 586/1992 Sb. § 5 odst. 3; § 10 odst. 1 písm. b), odst. 4; § 4 odst. 1 písm. a) (main home, 2 years' residence), písm. b) (exempt after 10 years); rates § 16 (1.x model)",   gainKinds := [.home, .realEstate, .land], gainRule := { exemptAfterMonths := 121, mainHomeExempt := true }, into := .capitalGains }
 
 def p10czStack : List StackRule := [p10czSec, p10czRe]
 
@@ -44,18 +44,46 @@ Source: e-Sbírka /sb/1992/586/2025-10-01 and /2026-01-01, § 4 odst. 1 písm. t
 URL, hashes, operative words and conditions: global/owners/CZ/LAW.md. -/
 def applySecurityProceedsExemption (g : CanonGlobal) : CanonGlobal :=
   { g with disposals := g.disposals.zipIdx.map fun (d, i) =>
-      let businessExclusion := boolField ((arrField g.raw "disposals").toList.getD i Lean.Json.null)
-        "czSecurityBusinessExclusion"
-      if isSecurity d && businessExclusion then { d with heldMonths := 0 }
+      let facts := (arrField g.raw "disposals").toList.getD i Lean.Json.null
+      -- ZDP § 7a(1)(b)(1),(4): „příjmy od daně osvobozené“ are not counted as taxable receipts.
+      if boolField facts "incomeTaxExempt" then { d with proceeds := 0, cost := 0, costs := 0 }
+      else if isSecurity d && boolField facts "czSecurityBusinessExclusion" then { d with heldMonths := 0 }
       else if isSecurity d && securityProceedsFor g.disposals d.person ≤ 100000 then
-        { d with proceeds := d.cost + d.costs }
+        { d with proceeds := 0, cost := 0, costs := 0 }
       else d }
+
+def disposalSlices (model : GlobalModel) (rules : List StackRule) (args : List String)
+    (input : CanonGlobal) : List StackSlice := Id.run do
+  if input.entity == .company || input.disposals.isEmpty then return []
+  let assessed := applySecurityProceedsExemption input
+  let mut household := householdWithIncomeRecords input (model.route input)
+  let mut before := model.pit args household
+  let mut slices := #[]
+  let mut priced := true
+  for rule in rules do
+    if (rule.items assessed).isEmpty then continue
+    priced := priced && (rule.unplaced household.adults.length assessed).isEmpty
+    let amounts := rule.amounts household.adults.length assessed
+    let mut raw := household.raw
+    if priced then
+      for (person, basis) in amounts do
+        let receipts := isum ((assessed.disposals.filter fun sale => sale.person == person &&
+          rule.gainKinds.contains sale.kind && !rule.gainRule.exempt sale).map (fun sale => pos sale.proceeds))
+        -- ZDP § 5(3), § 10(4): net by seller and kind; § 7a(1)(b)(4) tests receipts rather than the gain.
+        raw := jsonAddAdult (jsonAddAdult raw person "czDisposalBase" basis) person "czDisposalReceipts" receipts
+    let after := if raw == household.raw then before else model.pit args { household with raw }
+    slices := slices.push {
+      rule, base := rule.base assessed, included := isum (amounts.map (·.2))
+      before, after, event := rule.eventOf assessed, ok := priced, why := "disposal seller not identified in this household" }
+    before := after
+    household := { household with raw }
+  return slices.toList
 
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1100 gains stacked on the 1.x income tax (10)", covers := [.pit],
      run := fun args g prev =>
-       stackCharges base.pit base.route p10czStack args (applySecurityProceedsExemption g) }]
+       (disposalSlices base p10czStack args g).flatMap (·.charges) }]
 
 def absent : List Absent :=
   []
@@ -64,7 +92,7 @@ def notes : List String := ["CZ 1100 gains stacked on the 1.x PIT, (kernel 2.5.0
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !(stackUnknown base.pit base.route p10czStack args g).isEmpty then ["1100 gains: a stacked rule could not be priced on the 1.x line (incomplete)"] else [])
+  (disposalSlices base p10czStack args g).flatMap (·.unknown)
   ++ (if g.disposals.any (fun d => d.kind == .unlistedShares) then ["1100 gains: unlisted shares (an s.r.o. share is not a security: 5-year test of § 4 odst. 1 písm. r)) are not modelled (incomplete)"] else [])
 
 #guard p10czStack.length == 2

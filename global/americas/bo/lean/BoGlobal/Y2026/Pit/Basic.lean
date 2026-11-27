@@ -1,3 +1,4 @@
+import BoGlobal.PensionHealth
 import TaxKernel.World
 
 -- Copied from the vendored 1.x `BoTax/Basic.lean` (namespace BoTax26); only the
@@ -186,6 +187,7 @@ def out (c : Canon) : Out :=
     let creditSMN := if gross > 0 then divR .halfUp (12 * 2 * smn * rcivaRate) BP else 0
     let creditInvoices := divR .halfUp ((otherShare independentInvoices).getD i 0 * rcivaRate) BP
     (before, creditSMN, pos (before - creditSMN - creditInvoices))
+  let pensionHealth := BoGlobal.pensionHealthAdditional c
   let unsup :=
     (if given.isNone && w5 then ["SIP contributions computed (Ley 065, D.S. 778): monthly wage = annual / 12; ANS rates and thresholds: Ley 1582 art. 2 II, from 2024"] else
      ["employee SIP outside the computed wage profile uses boEmployeeContrib (annual wage contribution total); paid independent contributions use boIndependentContrib separately"]) ++ [
@@ -197,8 +199,9 @@ def out (c : Canon) : Out :=
     (if c.rentalIncome != 0 then ["rent: RC-IVA under Ley 843 art. 19 a) and D.S. 21531 art. 9; qualified VAT deductions and invoice credits require input amounts; equal monthly income; IT not computed"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: not modelled"] else [])
   Out.make c "BO" "BOB" (sumInts (ps.map (·.wageTax)) + sumInts (independent.map fun p => p.2.2))
-    (employeeSocial := pos contrib + independentContrib)
-    (detail := [Out.d "interestTaxable" taxableInterest,
+    (employeeSocial := pos contrib + independentContrib + pensionHealth) -- Ley 065 arts. 60/67; D.S. 822 arts. 32/33.
+    (detail := [Out.d "pensionHealthAdditional" pensionHealth,
+                Out.d "interestTaxable" taxableInterest,
                 Out.d "independentTaxBeforeCredits" (sumInts (independent.map (·.1))),
                 Out.d "independentCreditSMN" (sumInts (independent.map fun p => p.2.1)),
                 Out.d "taxableIncome" (sumInts (ps.map (·.baseYear))),
@@ -206,7 +209,7 @@ def out (c : Canon) : Out :=
                 Out.d "credit13pct2SMN" (sumInts (ps.map (·.creditSMN))),
                 Out.d "creditInvoices" (sumInts (ps.map (·.creditInvoices))),
                 Out.dStr "dividends" "not object of the RC-IVA (Ley 843 art. 19 c: 'No estan incluidos los dividendos')",
-                Out.dStr "pensions" "not taxed (Ley 065 art. 66)", Out.d "smn" smn])
+                Out.dStr "pensions" "not subject to income tax (Ley 065 art. 66); health deductions follow arts. 60/67 and D.S. 822", Out.d "smn" smn])
     (unsupported := unsup)
 
 def country : Country :=

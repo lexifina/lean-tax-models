@@ -1,4 +1,5 @@
 import CaGlobal.Capital
+import CaGlobal.MinimumTax
 import CaTax.CwbStatus
 import CaGlobal.Corporate
 import CaGlobal.Y2026.Pit.Household
@@ -48,6 +49,11 @@ structure Res where
   taxables : List Int := []
   grossUps : List Int := []
   fedBasic : List Int := []
+  fedNrtc : List Int := []
+  cppEnhanced : List Int := []
+  onBasicTax : List Int := []
+  onNrtc : List Int := []
+  onSurtax : List Int := []
   onPlus : List Int := []
   credits : List Int := []
   eligiblePensions : List Int := [] -- Alberta PIT Act10(1)-(2); existing registered-annuity input convention.
@@ -115,7 +121,10 @@ def res25 (c : Canon) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc :
     employerCpp := CaTax.toDollars (sumInts (h.persons.map (fun p => p.inc.social.base + p.inc.social.enhanced))),
     nets := h.persons.map (·.inc.net), taxables := h.persons.map (·.inc.taxable),
     grossUps := h.persons.map (·.inc.grossUp),
-    fedBasic := h.persons.map (·.fed.tax), onPlus := h.persons.map (fun r => r.on.tax + r.on.ohp),
+    fedBasic := h.persons.map (·.fed.tax), fedNrtc := h.persons.map (·.fed.nrtc),
+    cppEnhanced := h.persons.map (·.inc.social.enhanced),
+    onBasicTax := h.persons.map (·.on.basicTax), onNrtc := h.persons.map (·.on.nrtc),
+    onSurtax := h.persons.map (·.on.surtax), onPlus := h.persons.map (fun r => r.on.tax + r.on.ohp),
     credits := h.persons.map (fun r => r.inc.social.creditBase),
     eligiblePensions := h.persons.map (fun r => pos r.p.pension), -- APITA10: eligible pension of this individual.
     -- OASA s. 2 income (d), ITA ss. 121, 126(7)(a): credit in excess of federal tax before s. 121.
@@ -183,7 +192,10 @@ def res26 (c : Canon) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseI
     employerCpp := CaTax26.toDollars (sumInts (h.persons.map (fun p => p.inc.social.base + p.inc.social.enhanced))),
     nets := h.persons.map (·.inc.net), taxables := h.persons.map (·.inc.taxable),
     grossUps := h.persons.map (·.inc.grossUp),
-    fedBasic := h.persons.map (·.fed.tax), onPlus := h.persons.map (fun r => r.on.tax + r.on.ohp),
+    fedBasic := h.persons.map (·.fed.tax), fedNrtc := h.persons.map (·.fed.nrtc),
+    cppEnhanced := h.persons.map (·.inc.social.enhanced),
+    onBasicTax := h.persons.map (·.on.basicTax), onNrtc := h.persons.map (·.on.nrtc),
+    onSurtax := h.persons.map (·.on.surtax), onPlus := h.persons.map (fun r => r.on.tax + r.on.ohp),
     credits := h.persons.map (fun r => r.inc.social.creditBase),
     eligiblePensions := h.persons.map (fun r => pos r.p.pension), -- APITA10: eligible pension of this individual.
     -- OASA s. 2 income (d), ITA ss. 121, 126(7)(a): credit in excess of federal tax before s. 121.
@@ -527,6 +539,55 @@ def oasRecovery (y : Nat) (c : Canon) (r : Res) : List Int :=
   (adultsOf c).zipIdx.map fun (a, i) =>
     min (pos (intField a "oasPension")) (bp (pos (divR .down (nthD r.nets i) 100 - oasThreshold y)) 1500)
 
+/-- ITA ss.127.51,127.52(1)(h),127.531, Ontario Taxation Act s.19.2.
+For an ordinary single Ontario return with only a qualified s.7(1) employment
+security benefit, s.110(1)(d) is absent from the list of deductions retained
+in minimum-tax adjusted income (“the only amounts deductible under sections
+110 to 110.7 ... were” the listed items). The qualifying benefit is therefore
+included before that deduction. The annual exemption, half enhanced-CPP
+adjustment, half basic credits and provincial supplement use the existing
+MinimumTax.amounts rule for 2025 and 2026. The narrow profile excludes all
+other nonzero income, deductions, credits, disposals and household members.
+Official ITA https://laws-lois.justice.gc.ca/eng/acts/I-3.3/FullText.html,
+current 2026-10-29, SHA256
+23e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e;
+Ontario https://www.ontario.ca/laws/statute/07t11, consolidation 2026-07-01,
+SHA256
+45e0fd05eb21d2a984c40255e8cf61245c745f1b15db915757472673edb79cb1. -/
+def optionMinimum (y : Nat) (g : CanonGlobal) (r : Res) : List Charge :=
+  let h := g.household.raw
+  let a := (adultsOf g.household).headD Json.null
+  let (_, deduction) := stockOption a
+  let known := CaGlobal.MinimumTax.known
+  let province := strField h "provinceDec31"
+  let eligible := (y == 2025 || y == 2026) && g.entity == .household
+    && g.household.adults.length == 1 && g.household.adult1.age >= 25
+    && g.household.adult1.age <= 64 && (province == "" || province == "ON")
+    && intField a "wages" == 0 && intField a "stockOptionBenefit" > 0
+    && deduction > 0 && boolField a "stockOptionPriceAtFmv"
+    && boolField a "stockOptionDeductionConditionsMet"
+    && known a ["age", "wages", "stockOptionBenefit", "stockOptionPriceAtFmv", "stockOptionDeductionConditionsMet"]
+    && known h ["id", "year", "adults", "provinceDec31"]
+    && known g.raw ["id", "schema", "year", "date", "entity", "household"]
+    && g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty
+  if !eligible then [] else
+    let p := Json.mkObj [
+      ("netIncomeCents", toJson (nthD r.taxables 0 + 100 * deduction)),
+      ("taxableCapitalGainsCents", toJson (0 : Int)),
+      ("cppEnhancedCents", toJson (nthD r.cppEnhanced 0)),
+      ("fedNrtcCents", toJson (nthD r.fedNrtc 0)),
+      ("fedTaxCents", toJson (nthD r.fedBasic 0)),
+      ("onBasicTaxCents", toJson (nthD r.onBasicTax 0)),
+      ("onNrtcCents", toJson (nthD r.onNrtc 0)),
+      ("onSurtaxCents", toJson (nthD r.onSurtax 0))]
+    let (fed, ontario) := CaGlobal.MinimumTax.amounts y p
+    if fed == 0 then [] else
+      [flatCharge .pit "Federal minimum income tax supplement" (divR .halfUp fed 100)
+        (statute := "ITA ss.127.5,127.51,127.52(1)(h),(j),127.531; qualified s.110(1)(d) deduction restored in adjusted income"),
+       flatCharge .pit "Ontario minimum income tax supplement" (divR .halfUp ontario 100)
+        (level := .state)
+        (statute := "Ontario province: Taxation Act, 2007 s.19.2(1),(2),(3.1),(4),(5); full Ontario allocation")]
+
 def pitCharges (y : Nat) (args : List String) (g : CanonGlobal) : List Charge :=
   -- ITA ss. 3, 7(1), 38(a), 110(1)(d), 117; Ontario Taxation Act, 2007 ss. 6, 16:
   -- employment benefits and taxable capital income enter the same annual tax base.
@@ -583,7 +644,7 @@ def pitCharges (y : Nat) (args : List String) (g : CanonGlobal) : List Charge :=
   ++ (if r1.employerCpp == r0.employerCpp then [] else
       [flatCharge .sscEmployer "Employer CPP on employment option benefits" (r1.employerCpp - r0.employerCpp)
         (bearer := .employer) (level := .social) (statute := "Canada Pension Plan s.9; ITA s.7 employment benefits")])
-  ++ oas ++ tfsa ++ svt g r1
+  ++ oas ++ tfsa ++ svt g r1 ++ optionMinimum y g r1
 
 def coverF (y : Nat) : Family :=
   { name := "1100 optional inputs (stock options, registered plans, attribution, residence, trusts, Part XIII)", covers := [],

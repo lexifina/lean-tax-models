@@ -87,10 +87,39 @@ def shareGainIRG (qualified : Bool) (gain : Int) : Int :=
 private def residentAggregateShareGain (c : Canon) : Bool :=
   c.bool? "resident" != some false && !(arrField c.raw "adults").any (fun adult => !boolField adult "taxResident" true)
 
+structure StandardIFU where
+  turnover : Int
+  due : Int
+
+private def activityString (facts : Lean.Json) (key : String) : String :=
+  match facts.getObjVal? key with
+  | .ok (.str value) => value
+  | _ => ""
+
+/-- CIDTA arts. 282 ter, 282 sexies, 365 bis, 2025/2026: « n’excède pas huit millions de dinars »;
+« 5%, pour les activités de production et de vente de biens »; « 12%, pour les autres activités »;
+« quel que soit le chiffre d’affaires imposable, à 30.000 DA ». The stated activity is the taxpayer's entire
+ordinary eligible, non-exempt business. Mixed activities, special bases and concessions need separate facts. -/
+def standardIFU (household : Canon) (person : Nat) : Option StandardIFU := do
+  let adult ← (arrField household.raw "adults")[person]?
+  let activity ← (adult.getObjVal? "businessActivity").toOption
+  let turnover := intField activity "turnover" (-1)
+  if household.bool? "resident" == some false || !boolField adult "taxResident" true ||
+      activityString activity "regime" != "standardIFU" || !boolField activity "active" || !boolField activity "eligible" ||
+      ["actualBasisElection", "simplifiedElection", "autoEntrepreneur", "exempt", "regulatedMargin",
+        "finalWithholding", "multipleActivities"].any (boolField activity · false) || turnover < 0 || turnover > 8000000 then none else
+    let rate ← match activityString activity "kind" with
+      | "goods" => some (500 : Int)
+      | "services" => some 1200
+      | _ => none
+    return { turnover, due := max 30000 (turnover * rate / 10000) }
+
 def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let taxableWages (a : Adult) : Int := if w5 then pos a.wages - cnasWorker a.wages else pos a.wages
-  let w := sumInts (c.adults.map fun a => wageIRG (taxableWages a) + pensionIRG a.pension + profitsIRG a.selfEmployment)
+  let ordinaryProfit := fun (adult : Adult) (person : Nat) => if (standardIFU c person).isSome then 0 else adult.selfEmployment
+  let w := sumInts (c.adults.zipIdx.map fun (adult, person) => wageIRG (taxableWages adult) + pensionIRG adult.pension + profitsIRG (ordinaryProfit adult person))
+  let businessTax := sumInts (c.adults.zipIdx.filterMap fun (_, person) => (standardIFU c person).map (·.due))
   let rent := match c.adult2? with
     | some _ => rentIRG (half1 c.rentalIncome) + rentIRG (half2 c.rentalIncome)
     | none => rentIRG c.rentalIncome
@@ -98,7 +127,9 @@ def out (c : Canon) : Out :=
   let qualified := (c.bool? "capitalGainsQualifiedReinvestmentCommitment").getD false
   let shareTax := if residentAggregateShareGain c then shareGainIRG qualified c.capitalGains else 0
   Out.make c "DZ" "DZD" (w + rent + shareTax) (employeeSocial := es)
-    (detail := [Out.d "rentIRG" rent, Out.d "shareGainIRG" shareTax, Out.d "taxableIncome" (sumInts (c.adults.map fun a => taxableWages a + a.pension + a.selfEmployment))])
+    (detail := [Out.d "rentIRG" rent, Out.d "shareGainIRG" shareTax, Out.d "standardIFU" businessTax,
+      Out.d "irgAndStandardIFU" (w + rent + shareTax + businessTax),
+      Out.d "taxableIncome" (sumInts (c.adults.zipIdx.map fun (adult, person) => taxableWages adult + adult.pension + ordinaryProfit adult person))])
     (unsupported := [if w5 then "CNAS worker 9 % (décret exécutif 06-339 art. 1, décret exécutif 15-236 art. 1) reported and deducted from gross salary for IRG (CIDTA art. 73); excluded allowances of ordonnance 95-01 art. 1 and CIDTA art. 68 not itemised; post-2015 regulatory amendments to décret 94-187 not searched" else "CNAS employee social security not modelled and not deducted from the IRG base",
       "rents above 1,800,000 DA: provisional 7 % credited against the global barème; modelled as the barème on 75 % of the rent (art. 85 abatement), alone",
       "interest and dividends not assessed in the legacy household calculation",
@@ -106,7 +137,12 @@ def out (c : Canon) : Out :=
       (if c.capitalGains > 0 && !residentAggregateShareGain c then
         ["IRG: the resident share-sale rule cannot attribute the aggregate gain to a resident holder; provide individual disposals"] else []) ++
       (if c.capitalGains > 0 && qualified then
-        ["CIDTA art. 104 II.5(b): subsequent verification of the reinvestment commitment and recapture are not modelled"] else []))
+        ["CIDTA art. 104 II.5(b): subsequent verification of the reinvestment commitment and recapture are not modelled"] else []) ++
+      (if businessTax > 0 then ["CIDTA art. 282 bis: standard IFU is a separate composite business tax; legacy incomeTax and netIncome exclude it. See detail.standardIFU or the global tax lines."] else []) ++
+      (if (arrField c.raw "adults").toList.zipIdx.any (fun (adult, person) =>
+        activityString ((adult.getObjVal? "businessActivity").toOption.getD Lean.Json.null) "regime" == "standardIFU" &&
+          (standardIFU c person).isNone) then
+        ["Standard IFU not computed for out-of-scope or incomplete activity, eligibility, regime or turnover facts; no IFU minimum was inferred"] else []))
 
 #guard shareGainIRG false 799875 == 119981 && shareGainIRG false 1620000 == 243000 &&
   shareGainIRG true 1620000 == 81000 && shareGainIRG false (-1000) == 0

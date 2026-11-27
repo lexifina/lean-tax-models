@@ -119,17 +119,7 @@ def family (m : GlobalModel) : Family :=
 /-- MF4: `incomes[]` records of the kinds no family of this model reads (interest, dividend, rent) are the household's
 aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
 was taxed 0 on them). -/
-def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
-  let s (k : IncomeKind) : Int := if ks.contains k then isum ((g.incomes.filter (·.kind == k)).map (·.amount)) else 0
-  let i := s .interest
-  let d := s .dividend
-  let r := s .rent
-  if i == 0 && d == 0 && r == 0 then c else
-  { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
-
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.interest, .dividend, .rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
+def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => householdWithIncomeRecords g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
 
 -- base: CzGlobal.dated
 def before : DatedModel := CzGlobal.dated

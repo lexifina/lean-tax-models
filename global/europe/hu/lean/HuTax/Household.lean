@@ -39,12 +39,15 @@ def strField (j : Json) (k : String) (d : String := "") : String :=
   | _ => d
 
 /-- Szja tv. §§ 50–53; NAV 100 (2025) § 2: “az éves minimálbér ... tízszeresét” / “ötvenszeresét”; active-period limits “időarányosan”, qualifying grants “megemeli”. -/
-def flatRateOverLimit (c : Canon) (j : Json) : Bool :=
+def flatRateOverLimit (c : Canon) (j : Json) (income : Int := 0) : Bool :=
   let rev := intField j "huSelfRevenue" (-1)
   let days : Int := max 0 (min 365 (intField j "huActiveDays" 365))
   let annual := minWageFor c.year * (if boolField j "huRetailPostOnly" then 600 else 120)
   let cap := annual * days / 365 + max 0 (intField j "huLimitGrant" 0)
-  c.year == 2025 && strField j "huRegime" "atalany" == "atalany" && rev >= 0 && rev > cap
+  -- Szja tv. §§ 52 (1)-(2), 53 (1): taxable flat-rate income cannot exceed gross receipts;
+  -- income above the receipts ceiling proves the regime unavailable even if receipts are not supplied.
+  c.year == 2025 && strField j "huRegime" "atalany" == "atalany" &&
+    ((rev >= 0 && rev > cap) || (rev < 0 && income > cap))
 
 /-- Kata tv. § 5 (1) g): “a bevétel megszerzését megelőző nappal” KATA ends
 when a payer under Art. pays for goods or services, except TESZOR’15 49.32.11 taxi
@@ -58,7 +61,7 @@ def kataCompanyTermination (c : Canon) (j : Json) : Bool :=
 def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental : Int) : Person :=
   let j := rawAdult c i
   let regime := strField j "huRegime" "atalany"
-  let overLimit := flatRateOverLimit c j
+  let overLimit := flatRateOverLimit c j a.selfEmployment
   let companyTermination := kataCompanyTermination c j
   let ordinary := regime == "ordinary" || overLimit || companyTermination
   -- Kata tv. § 7 (4)-(5): when the household KATA regime is selected, read the optional receipt field for the excess-tax base.
@@ -69,7 +72,10 @@ def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental 
   let selfInc := if companyTermination then 0
     else if regime == "ordinary" then a.selfEmployment
     -- Szja tv. §§ 50–53, NAV 100 § 2: ineligible receipts cannot use the flat-rate exemption; only a separately booked withdrawal can enter ordinary PIT.
-    else if overLimit then intField j "huBookedWithdrawal" 0
+    else if overLimit then
+      -- Szja tv. §§ 49/B, 52 (2): use stated withdrawal with explicit receipts;
+      -- when income alone exceeds the ceiling, the canonical selfEmployment amount is ordinary income.
+      intField j "huBookedWithdrawal" (if intField j "huSelfRevenue" (-1) < 0 then a.selfEmployment else 0)
     else if rev ≥ 0 then atalanyIncome rev cost else a.selfEmployment
   let kata := regime == "kata" && !companyTermination
   { age := a.age, wages := a.wages,
@@ -152,7 +158,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       -- Szja tv. 8. § (1), 29/A. § (2): name the year selected by the canonical input.
       Out.dStr "note" ("Szja tv. " ++ toString c.year ++ " (annual return), Tbj. 18.5 % TB with family contribution allowance, Cst. családi pótlék; amounts in whole forints")])
     (unsupported := ["CSED/GYED/örökbefogadói díj allowance (2025. évi XVI. tv.) not modelled",
-      "ordinary business profit and dividend beyond booked withdrawal not modelled; default selfEmployment is read as flat-rate income",
+      "ordinary business profit and dividend beyond supplied selfEmployment income not modelled; flat-rate rules apply only while eligible",
       "monthly withholding (adóelőleg) not modelled: annual liability only",
       "children 18+ in education only via huStudents"] ++
       (if (List.range c.adults.length).any (fun i => kataCompanyTermination c (rawAdult c i)) then

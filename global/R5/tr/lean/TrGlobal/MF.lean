@@ -118,7 +118,9 @@ def domesticDividendTradeLossInputs (g : CanonGlobal) : Option (Int × Int) :=
       let rentalEligible := rental == 0 || (rental < 0 && regularDividends && g.disposals.isEmpty &&
         boolField facts "article88DomesticRentalExpenseLoss")
       let gross := if rentalEligible then
-        domesticDividendRecordGross g adult.selfEmployment rental allowBankDeposits allowExemptPension else 0
+        domesticDividendRecordGross g adult.selfEmployment rental allowBankDeposits allowExemptPension
+          (allowSeparatePrivateShareGain := regularDividends && g.disposals.isEmpty)
+        else 0
       if gross > 0 then some (gross, adult.selfEmployment + rental) else none
     else none
   | _, _ => none

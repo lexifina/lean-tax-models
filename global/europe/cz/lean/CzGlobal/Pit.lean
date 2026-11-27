@@ -14,6 +14,19 @@ def pitLine (args : List String) (j : Json) : Json :=
 
 def base : GlobalModel := GlobalModel.ofLine "CZ" "Czechia" "CZK" "2025" pitLine
 
+def householdWithIncomeRecords (input : CanonGlobal) (household : Canon) : Canon :=
+  let amount (kind : IncomeKind) := isum ((input.incomes.filter (·.kind == kind)).map (·.amount))
+  let interest := amount .interest
+  let dividends := amount .dividend
+  let rent := amount .rent
+  if interest == 0 && dividends == 0 && rent == 0 then household else
+  { household with
+    interest := household.interest + interest
+    dividends := household.dividends + dividends
+    rentalIncome := household.rentalIncome + rent
+    raw := ((household.raw.setObjVal! "interest" (toJson (household.interest + interest))).setObjVal!
+      "dividends" (toJson (household.dividends + dividends))).setObjVal! "rentalIncome" (toJson (household.rentalIncome + rent)) }
+
 /-- The 1.x income tax of a household (for stacking). -/
 def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (pitLine args c.raw)
 

@@ -103,8 +103,15 @@ def householdCharges (g : CanonGlobal) : List Charge :=
         charge .sscEmployer c.name a.wages id (fun x => minijobAmount c x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := st)
     else
-    -- SGB V §5(5), SGB XI §20: the side employment carries RV/AV, not compulsory KV/PV.
-    (contribs.filter (fun (c, _, _) => !(a.selfEmployment > a.wages && a.pension ≤ 0) ||
+    -- SGB V §5(5), SGB XI §20: the same confirmed principal status
+    -- controls employer KV/PV; income equality alone does not decide it.
+    let incomeEstimate : Bool := a.selfEmployment > a.wages && a.pension ≤ 0
+    let person := (arrField g.household.raw "adults").getD i Lean.Json.null
+    let principal := if g.year != 2025 && g.year != 2026 then incomeEstimate else
+      match person.getObjVal? "voluntaryGkvMainSelfEmployment" with
+      | .ok (.bool b) => b && a.pension ≤ 0
+      | _ => incomeEstimate
+    (contribs.filter (fun (c, _, _) => !principal ||
       (c.name != c1.name && c.name != c2.name))).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => employerAmount2026 c x (a.age ≥ 67 && a.pension > 0) (a.age ≥ 67)) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)

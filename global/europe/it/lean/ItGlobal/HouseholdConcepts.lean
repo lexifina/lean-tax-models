@@ -252,14 +252,25 @@ def deltaCs (a b : List Charge) (name statute : String) (base : Int) : List Char
 def itCoeff (a : Json) : Int :=
   if str a "businessActivity" == "goods" then 4000 else if str a "businessActivity" == "profession" then 7800 else 6700
 
-def professionalScope (person : Json) : Bool :=
+def professionalCoverage (person : Json) : Bool :=
   let scheme := str person "itProfessionalScheme"
   let covered := num person "wages" > 0 || num person "pension" > 0 || flag person "itOtherCompulsoryPensionCoverage"
-  str person "businessActivity" == "profession" && (scheme == "professionalFund" ||
-    (covered && (scheme == "" || scheme == "gestioneSeparata")))
+  scheme == "professionalFund" || (covered && (scheme == "" || scheme == "gestioneSeparata"))
 
-def recognizedProfessional (person : Json) (income : Int) : Int :=
-  if professionalScope person then min (pos income) (pos (num person "itOrdinaryProfessionalComponent")) else 0
+def professionalScope (person : Json) : Bool :=
+  str person "businessActivity" == "profession" && professionalCoverage person
+
+def directProfessionalNet (active : Bool) (person : Json) (income : Int) : Int :=
+  let activities := [person.getObjValD "businessActivity", person.getObjValD "activityKind"]
+  let profession := Json.str "profession"
+  if !active || has person "businessRevenue" || flag person "simplifiedRegime" || !professionalCoverage person ||
+      !activities.contains profession || !activities.all (fun value => value == .null || value == profession) then 0
+  else if has person "itOrdinaryProfessionalComponent" then min (pos income) (pos (num person "itOrdinaryProfessionalComponent"))
+  else pos income -- L. 335/1995 art. 2(26),(29): habitual professional net earnings, including non-exclusive work.
+
+def recognizedProfessional (active : Bool) (person : Json) (income : Int) : Int :=
+  max (directProfessionalNet active person income)
+    (if professionalScope person then min (pos income) (pos (num person "itOrdinaryProfessionalComponent")) else 0)
 
 def professionalBase (year : String) (person : Json) (cents : Int) : Int :=
   let maximum := if year == "2026" then 122295 else 120607
@@ -269,6 +280,17 @@ def professionalBase (year : String) (person : Json) (cents : Int) : Int :=
 def professionalDue (year : String) (person : Json) (cents : Int) : Int :=
   if str person "itProfessionalScheme" == "professionalFund" then pos (num person "itProfessionalFundContributionDue")
   else divR .halfUp (professionalBase year person cents * 2400) (100 * BP) -- L. 335/1995 art. 2(26),(29); L. 247/2007 art. 1(79), L. 92/2012 art. 2(57).
+
+def professionalCharges (year : String) (person : Json) (number : Nat) (base cents : Int) : List Charge :=
+  let due := professionalDue year person cents
+  if str person "itProfessionalScheme" == "professionalFund" then
+    let name := if has person "itProfessionalFundContributionDue" then "Contributo alla cassa professionale dichiarato" else "Cassa professionale: importo non determinato"
+    [flatCharge .sscSelf name due (level := .social) (event := s!"adult {number}")
+      (statute := "L. 335/1995 art. 2 cc. 25-26; cassa professionale distinta, importo da dichiarare") (base := base)]
+  else if due == 0 then [] else
+    [flatCharge .sscSelf "Contributi Gestione separata, professionista con altra copertura" due (level := .social)
+      (event := s!"adult {number}") (base := divR .halfUp (professionalBase year person cents) 100)
+      (statute := "L. 335/1995 art. 2 cc. 18, 26, 29; L. 247/2007 art. 1 c. 79, L. 92/2012 art. 2 c. 57: 24% sul reddito effettivo")]
 
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
@@ -290,18 +312,10 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       { st with g := updated, out := st.out ++ delta m args g updated (if ordinary then .income else .ssc) r.name r.statute x }
     else
       let cents := if ordinary then 100 * x else bp (100 * pos (num person "businessRevenue")) (itCoeff person)
-      let due := professionalDue m.year person cents
       let updated := if ordinary then withHh g (mapIdx (addTo h ai "selfEmployment" x) "adults" ai
           (fun adult => addI adult "itOrdinaryProfessionalComponent" x)) else g
       let income := if ordinary then delta m args g updated .pit r.name r.statute x else []
-      let social := if str person "itProfessionalScheme" == "professionalFund" then
-          let name := if has person "itProfessionalFundContributionDue" then "Contributo alla cassa professionale dichiarato" else "Cassa professionale: importo non determinato"
-          [flatCharge .sscSelf name due (level := .social) (event := s!"adult {ai + 1}")
-            (statute := "L. 335/1995 art. 2 cc. 25-26; cassa professionale distinta, importo da dichiarare") (base := x)]
-        else if due == 0 then [] else
-          [flatCharge .sscSelf "Contributi Gestione separata, professionista con altra copertura" due (level := .social)
-            (event := s!"adult {ai + 1}") (base := divR .halfUp (professionalBase m.year person cents) 100)
-            (statute := "L. 335/1995 art. 2 cc. 18, 26, 29; L. 247/2007 art. 1 c. 79, L. 92/2012 art. 2 c. 57: 24% sul reddito effettivo")]
+      let social := professionalCharges m.year person (ai + 1) x cents
       { st with g := updated, out := st.out ++ income ++ social }
   | .deduct =>
     match r.std with

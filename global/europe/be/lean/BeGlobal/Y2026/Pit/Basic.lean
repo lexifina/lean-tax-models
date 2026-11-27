@@ -539,10 +539,27 @@ def compute (o : Opts) (c : Canon) : Out :=
     (c.bool? "bePayrollServicePairFiveSixthsConfirmed").getD false &&
     ads.length == 2 &&
     ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+  -- ONSS 2026/3: «S = (W/H) x U» and «P = (H/U) x R»;
+  -- Loi 29 June 1981 art. 38 §2 sets the ordinary employee rate at 13.07%.
+  -- The flag certifies the same hourly rate as the full-time reference,
+  -- actual hours/pay, twelve equal-pay months, two ordinary nonmanual workers
+  -- and no other employee reduction. Each service fraction is below 55%.
+  -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/deductions/workers_reductions/workbonus.html
+  -- Held official SHA256 9624096ffebd4395af92302ceec04b28882bc31bfa9157ddc15e212521a7b93b.
+  let referenceMonthly26 : Nat := (c.raw.getObjValAs? Nat
+    "bePayroll2026FullTimeReferenceMonthlyEuros").toOption.getD 0
+  let referenceDen26 : Int := 12 * (referenceMonthly26 : Int)
+  let referencePair26 := c.year == 2026 &&
+    (c.bool? "bePayroll2026TwoWorkersReferenceHoursConfirmed").getD false &&
+    ads.length == 2 && referenceDen26 > 0 &&
+    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0 &&
+      a.wages < referenceDen26 && 20 * a.wages < 11 * referenceDen26)
   -- social security and professional income per adult
   let per := ads.zipIdx.map fun (a, i) =>
     let w := cents a.wages
-    let (onss, ba, bb) := if halfTimeSingle26 || halfTimeAll26 then
+    let (onss, ba, bb) := if referencePair26 then
+        onssYearWithService w P a.wages referenceDen26
+      else if halfTimeSingle26 || halfTimeAll26 then
         onssYearWithService w P 1 2
       else if pairFiveSixths26 then onssYearWithService w P 5 6
       else if pairNineTwentyThreeFifths26 then

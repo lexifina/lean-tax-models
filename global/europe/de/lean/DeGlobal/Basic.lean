@@ -386,9 +386,65 @@ def sameYearGiftPrior (g : CanonGlobal) (t : Transfer) (r : Lean.Json) : Transfe
       some (p.statutoryValue, (0 : Nat)) else none
   { t with prior := earlier }
 
+/-- ErbStG §§10(1),14(1),(3): two current-year cash acquisitions can have a
+determinate total without a determinate order. Do not assign a fictitious date,
+a paid-tax assumption beyond the two ordinary assessments, or separate allowances. -/
+def unorderedCashGiftPair (g : CanonGlobal) : Option (List Charge) := do
+  if (g.year != 2025 && g.year != 2026) || intField g.raw "year" != (g.year : Int) then none else
+  let [first, second] := g.transfers | none
+  let [left, right] := (arrField g.raw "transfers").toList | none
+  let simple (gift : Transfer) (raw : Json) : Bool :=
+    let ordinaryKeys := match raw with
+      | .obj fields => fields.toList.all (fun item =>
+          ["id", "kind", "value", "relation", "assetKind", "person", "donorId", "recipientId", "date", "year", "prior"].contains item.1)
+      | _ => false
+    let dateOK := match raw.getObjVal? "date" with
+      | .error _ => true
+      | .ok (.str date) => (dateKey? date).isSome && dateYear? date == some g.year
+      | _ => false
+    let yearOK := match raw.getObjVal? "year" with
+      | .error _ => true
+      | .ok value => value == toJson g.year
+    let noPrior := match raw.getObjVal? "prior" with
+      | .error _ => true
+      | .ok value => value == Json.arr #[]
+    ordinaryKeys && dateOK && yearOK && noPrior && gift.prior.isEmpty && gift.kind == .gift &&
+      strField raw "kind" == "gift" && strField raw "relation" == "unrelated" &&
+      strField raw "assetKind" "cash" == "cash" && strField raw "donorId" != "" &&
+      strField raw "recipientId" != "" && strField raw "donorId" != strField raw "recipientId" &&
+      gift.statutoryValue == intField raw "value" && gift.statutoryValue > 0
+  if !simple first left || !simple second right || first.person != second.person ||
+      strField left "donorId" != strField right "donorId" || strField left "recipientId" != strField right "recipientId" then none else
+  let leftDate := strField left "date"
+  let rightDate := strField right "date"
+  if leftDate != "" && rightDate != "" && leftDate != rightDate then none else
+  let tariff := erbst true
+  let total := first.statutoryValue + second.statutoryValue
+  let due := tariff.taxOn first total
+  -- §14(1) Sätze 2–4, (3): check the credit, individual floor and half-value cap in both orders.
+  let afterFirst := { second with prior := [(first.statutoryValue, 0)] }
+  let afterSecond := { first with prior := [(second.statutoryValue, 0)] }
+  if erbstTax first + erbstTax afterFirst != due || erbstTax second + erbstTax afterSecond != due then none else
+  let statute := "ErbStG §§10(1),14(1),(3),15(1) III,16(1) Nr.7,19(1)"
+  if first.statutoryValue == second.statutoryValue then
+    let stage (gift : Transfer) (event : String) := charge .estate tariff.name gift.statutoryValue
+      (fun value => tariff.taxableOf gift (tariff.priorWithin gift + value)) (fun _ => erbstTax gift)
+      (event := event) (statute := statute)
+    some [stage first "first of two equal cash acquisitions", stage afterFirst "second of two equal cash acquisitions"]
+  else some [charge .estate tariff.name total (tariff.taxableOf first) (fun _ => due)
+    (event := "two identified current-year cash gifts; aggregate tax") (statute := statute)]
+
 /-- ErbStG §14(1): unidentified parties cannot be treated as the same donor. -/
 def sameYearGiftUnsupported (g : CanonGlobal) : List String :=
-  if g.transfers.length > 1 && g.transfers.zipIdx.any (fun (t, i) =>
+  if g.transfers.length < 2 || (unorderedCashGiftPair g).isSome then [] else
+  let records := (arrField g.raw "transfers").toList
+  let sameDate := records.zipIdx.any (fun (r, idx) => records.zipIdx.any (fun (other, otherIdx) =>
+    idx < otherIdx && strField r "kind" == "gift" && strField other "kind" == "gift" &&
+    strField r "date" != "" && strField r "date" == strField other "date" &&
+    strField r "donorId" != "" && strField r "donorId" == strField other "donorId" &&
+    strField r "recipientId" != "" && strField r "recipientId" == strField other "recipientId"))
+  if sameDate then ["ErbStG §14: same-day transfer order, prior tax or special acquisition facts not determined"] else
+  if g.transfers.zipIdx.any (fun (t, i) =>
       let r := (arrField g.raw "transfers").getD i Lean.Json.null
       t.kind == .gift && t.prior.isEmpty && !ordinaryDatedCashGift g t r) then
     ["ErbStG §14: multiple gifts require donorId, recipientId and dated ordinary cash acquisitions, or explicit same-donor prior history; unlinked transfers assessed separately"] else []
@@ -396,6 +452,7 @@ def sameYearGiftUnsupported (g : CanonGlobal) : List String :=
 def ordinaryErbschaft : Family :=
   { name := "4300 ErbSt", covers := [.estate],
     run := fun _ g _ =>
+      if let some grouped := unorderedCashGiftPair g then grouped else
       let indexed := g.transfers.zipIdx.filter (fun (t, _) => t.relation != .charity)
       indexed.zipIdx.map fun ((t, rawIndex), i) =>
         let raw := (arrField g.raw "transfers").getD rawIndex Lean.Json.null
