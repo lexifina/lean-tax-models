@@ -223,10 +223,42 @@ Local budget principal only; full source/version/conditions: owners/RO/LOCAL_ROU
 def residentialRoundedTax (numerator denominator : Int) : Int :=
   (2 * numerator + denominator) / (2 * denominator)
 
+/- HCGMB356/20.12.2024 and514/23.12.2025, art.1/annex1 point1.2:
+"clădirile rezidenţiale ... proprietatea persoanelor fizice", "0,1%", separately read for2025/2026.
+Municipiul București, sector budget; sources/conditions: owners/RO/BUCHAREST_RESIDENTIAL_REVIEW.md. -/
+def residentialBucharestName (s : String) : Bool :=
+  ["bucharest", "bucuresti", "bucurești", "bucureşti"].contains s.toLower
+
+def residentialBucharest (g : CanonGlobal) (it : LocalItem) : Bool :=
+  (g.year == 2025 || g.year == 2026) && residentialBucharestName it.region
+
+def residentialCouncilTax (g : CanonGlobal) (it : LocalItem) (prior : Bool := false) : LocalTax :=
+  let t : LocalTax := if prior then { lfw4100P0 with key := "propertyTax2025" } else lfw4100P0
+  if !residentialBucharest g it then t else
+  let oldYear := prior || g.year == 2025
+  let r : LocalRateDecl :=
+    { municipality := it.region
+      num := 1
+      den := 10
+      source := (if oldYear then "HCGMB356/20.12.2024 art.1, annex1 point1.2" else "HCGMB514/23.12.2025 art.1, annex1 point1.2")
+      date := (if oldYear then "2025-01-01" else "2026-01-01") }
+  { t with byRegion := [r] }
+
+def residentialCouncilRateValid (r : LocalRateDecl) : Bool :=
+  r.num * 10 == r.den && (r.municipality == "" || residentialBucharestName r.municipality)
+
 def residentialCalculation (g : CanonGlobal) (it : LocalItem) : Except String (Option Charge) := do
   let j := it.record
+  let municipal := residentialBucharest g it
   let country := (strField j "country").toUpper
   if country != "" && country != "RO" then return none
+  if municipal then
+    for key in ["roFinancialLeasing", "roPublicPropertyUse", "roPropertySpecialRelief", "roUnfinishedConstruction", "roMixedUse"] do
+      let special ← match j.getObjVal? key with
+        | .error _ => .ok false
+        | .ok (.bool b) => .ok b
+        | .ok _ => .error s!"{key} must be a boolean for the ordinary municipal route"
+      if special then throw "special tenure, relief, mixed use or construction status: ordinary municipal rate is not computed"
   if boolField j "roFinancialLeasing" || boolField j "roPublicPropertyUse" ||
       boolField j "roPropertySpecialRelief" || boolField j "roUnfinishedConstruction" then
     throw "special tenure, relief or construction-status case: ordinary residential ownership is not computed"
@@ -247,16 +279,21 @@ def residentialCalculation (g : CanonGlobal) (it : LocalItem) : Except String (O
     | some v => .ok v
     | none => .error "assessed must supply the current-year art.457 taxable value as a nonnegative integer in RON; market value is not a substitute"
   let item : LocalItem := { it with base := value, relieved := value, missing := "" }
-  let (r, how) ← match lfw4100P0.resolve g item with
+  let tax := residentialCouncilTax g item
+  let (r, how) ← match tax.resolve g item with
     | .rate r how => .ok (r, how)
     | .outOfRange _ _ => .error "localRates.propertyTax is outside the art.457 statutory rate range"
     | .unknown why => .error why
+  if municipal && !residentialCouncilRateValid r then
+    throw "supplied rate or municipality conflicts with the published ordinary Bucharest rate"
   if g.year == 2026 then
-    let priorTax : LocalTax := { lfw4100P0 with key := "propertyTax2025" }
+    let priorTax := residentialCouncilTax g item true
     let prior ← match priorTax.resolve g item with
       | .rate r _ => .ok r
       | _ => .error "2026 requires localRates.propertyTax2025 for the same property/municipality to check art.457(1^1)"
-    if r.municipality != "" && prior.municipality != "" && r.municipality != prior.municipality then
+    if municipal && !residentialCouncilRateValid prior then
+      throw "supplied2025 rate or municipality conflicts with the published ordinary Bucharest rate"
+    if !municipal && r.municipality != "" && prior.municipality != "" && r.municipality != prior.municipality then
       throw "current and 2025 local-rate municipalities differ"
     if r.num * prior.den < prior.num * r.den then
       throw "2026 local rate is below the supplied 2025 rate; art.457(1^1) prohibits this rate"
@@ -265,19 +302,80 @@ def residentialCalculation (g : CanonGlobal) (it : LocalItem) : Except String (O
   return some (charge lfw4100P0.oecd lfw4100P0.name value id (fun _ => residentialRoundedTax (value * r.num) (r.den * 100))
     (event := it.event) (level := lfw4100P0.level)
     (statute := lfw4100P0.statute ++ "; HG1/2016 TitleIX point11(n): single-property principal rounds fractions below50bani down and50bani or more up; art.455(1),461(1): Romanian situs and previous31December ownership; supplied statutory assessment" ++
-      (if g.year == 2026 then "; art.457(1^1): current rate not below supplied2025rate" else "") ++ "; " ++ r.note lfw4100P0.unit how))
+      (if g.year == 2026 then (if municipal then "; art.457(1^1): current rate equals the published2025 Bucharest rate" else "; art.457(1^1): current rate not below supplied2025rate") else "") ++ "; " ++ r.note lfw4100P0.unit how))
+
+/- Code460(1),(5),(6),(10), both2025/2026; HCGMB356/2024 and514/2025 art.1/annex1 point1.3:
+"clădirile rezidenţiale ... persoanele juridice", "0,2%" read separately in each council decision.
+Full source/version/hash and flag conditions: owners/RO/COMPANY_RESIDENTIAL_REVIEW.md. -/
+def companyResidentialSelected (g : CanonGlobal) (it : LocalItem) : Bool :=
+  g.entity == .company && (g.year == 2025 || g.year == 2026) &&
+    boolField it.record "roCompanyBuildingValuationCurrent"
+
+def companyResidentialCalculation (g : CanonGlobal) (it : LocalItem) : Except String (Option Charge) := do
+  let j := it.record
+  let country := (strField j "country").toUpper
+  if country != "" && country != "RO" then return none
+  if !residentialBucharest g it then
+    throw "company residential rate requires explicit Bucharest asset region; other municipal decisions are not computed"
+  for key in ["roFinancialLeasing", "roPublicPropertyUse", "roPropertySpecialRelief", "roUnfinishedConstruction", "roMixedUse"] do
+    let special ← match j.getObjVal? key with
+      | .error _ => .ok false
+      | .ok (.bool b) => .ok b
+      | .ok _ => .error s!"{key} must be a boolean for the ordinary company residential route"
+    if special then throw "special tenure, relief, mixed use or construction status: ordinary company residential tax is not computed"
+  let owned ← match j.getObjVal? "roOwnedPreviousDec31" with
+    | .error _ => .ok true
+    | .ok (.bool b) => .ok b
+    | .ok _ => .error "roOwnedPreviousDec31 must be a boolean dated ownership fact"
+  if !owned then return none
+  let residential ← match j.getObjVal? "roResidential" with
+    | .error _ => .ok (strField j "kind" == "home")
+    | .ok (.bool b) => .ok b
+    | .ok _ => .error "roResidential must be a boolean classification fact"
+  if !residential then throw "company residential classification is not established; other building classes are not computed"
+  if !hvWholeOwnership j then throw "joint or partial company ownership: statutory allocation is not computed"
+  let value ← match hvNat? j "assessed" with
+    | some v => .ok v
+    | none => .error "assessed must supply the applicable art.460(5) taxable value as a nonnegative integer in RON; market value is not a substitute"
+  let published : LocalRateDecl :=
+    { municipality := it.region
+      num := 1
+      den := 5
+      source := (if g.year == 2025 then "HCGMB356/20.12.2024 art.1, annex1 point1.3" else "HCGMB514/23.12.2025 art.1, annex1 point1.3")
+      date := (if g.year == 2025 then "2025-01-01" else "2026-01-01") }
+  let tax : LocalTax := { lfw4100P0 with byRegion := [published] }
+  let item : LocalItem := { it with base := value, relieved := value, missing := "" }
+  let (r, how) ← match tax.resolve g item with
+    | .rate r how => .ok (r, how)
+    | .outOfRange _ _ => .error "localRates.propertyTax is outside the art.460(1) residential rate range"
+    | .unknown why => .error why
+  if r.num * 5 != r.den || (r.municipality != "" && !residentialBucharestName r.municipality) then
+    throw "supplied rate or municipality conflicts with the published ordinary Bucharest company residential rate"
+  if (value * r.num) % (r.den * 100) != 0 && (lfw4100P0.items g).length != 1 then
+    throw "fractional multi-property company claim aggregation is not computed"
+  return some (charge tax.oecd tax.name value id (fun _ => residentialRoundedTax (value * r.num) (r.den * 100))
+    (event := it.event) (level := tax.level)
+    (statute := "Codul fiscal art.455(1),(3),460(1),(5),(6),(10),461(1): ordinary company residential ownership; supplied applicable statutory assessment and explicit current valuation status; " ++
+      published.source ++ "; HG1/2016 TitleIX point11(n): single-property principal rounds exact halves up; " ++ r.note tax.unit how))
+
+def residentialResult (g : CanonGlobal) (it : LocalItem) : Except String (Option Charge) :=
+  if companyResidentialSelected g it then companyResidentialCalculation g it else residentialCalculation g it
 
 def residentialCharges (g : CanonGlobal) : List Charge :=
   (lfw4100P0.items g).filterMap fun it =>
-    match residentialCalculation g it with
+    match residentialResult g it with
     | .ok result => result
     | .error _ => none
 
 def residentialNotes (g : CanonGlobal) : List String :=
   (if (lfw4100P0.items g).isEmpty then [] else
-    ["4100 residential local tax: ordinary full personal ownership, Romanian situs and previous31December ownership are assumed unless contrary facts are stated. home supplies residential classification; realEstate requires roResidential. assessed must be the applicable statutory value for the case year; localRates.propertyTax must be the applicable municipality rate. In2026 localRates.propertyTax2025 supplies the comparable prior rate. Municipal valuation, construction status, reliefs, joint ownership, special tenure, quotas, bonuses and multi-property fractional claim aggregation are not derived. Single-property ordinary principal tax is rounded under HG1/2016 TitleIX point11(n), with50bani rounded up. No municipality rate is certified by the model."])
+    [if (lfw4100P0.items g).any (companyResidentialSelected g) then
+      "4100 company residential local tax: roCompanyBuildingValuationCurrent=true explicitly states that the supplied art.460(5) assessment satisfies the five-year update and timely filing requirements of art.460(6). Only explicit Bucharest region and ordinary full residential ownership are computed, using the separately published 0.2% rates for 2025/2026. Stale valuations, notification-dependent rates, special tenure, relief, individual additional assessments, mixed use, partial ownership, other municipalities, bonuses and fractional multi-property claims remain unpriced. Romanian situs and prior 31 December ownership are assumed unless contrary facts are supplied. Company profit is separately supplied; no expense deduction is inferred."
+     else if (lfw4100P0.items g).any (residentialBucharest g) then
+      "4100 residential local tax: asset region explicitly identifies Bucharest; HCGMB356/2024 and514/2025 supply the ordinary0.1% rate separately for2025/2026 and the2026 prior-rate comparison. Supplied rates must agree with those declarations. Other municipalities still require applicable localRates.propertyTax and, in2026,propertyTax2025. Current-year statutory assessed value is required; market value is not a substitute. Ordinary full personal ownership, Romanian situs and previous31December ownership are assumed unless contrary facts are stated. Special tenure, relief, mixed use, unfinished construction, additional quotas, individual increased assessments, bonuses and fractional multi-property claims are not computed. Single-property principal uses HG1/2016 TitleIX11(n) rounding."
+     else "4100 residential local tax: ordinary full personal ownership, Romanian situs and previous31December ownership are assumed unless contrary facts are stated. home supplies residential classification; realEstate requires roResidential. assessed must be the applicable statutory value for the case year; localRates.propertyTax must be the applicable municipality rate. In2026 localRates.propertyTax2025 supplies the comparable prior rate. Municipal valuation, construction status, reliefs, joint ownership, special tenure, quotas, bonuses and multi-property fractional claim aggregation are not derived. Single-property ordinary principal tax is rounded under HG1/2016 TitleIX point11(n), with50bani rounded up. No municipality rate is certified by the model."])
   ++ (lfw4100P0.items g).filterMap (fun it =>
-    match residentialCalculation g it with
+    match residentialResult g it with
     | .ok _ => none
     | .error why => some s!"4100 residential {it.event}: {why} (not computed; incomplete)")
 
