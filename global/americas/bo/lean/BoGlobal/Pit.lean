@@ -64,19 +64,58 @@ def out25 (c : Canon) : Out :=
   let inv := (c.int? "boInvoices").getD 0
   let rows := (((c.adults.zip (sh c.rentalIncome)).zip contribBy).zip (sh inv))
   let ps := rows.map fun (((a, r), k), i) => person25 a.wages a.selfEmployment r k i
+
+  -- Ley 843 art. 19 c): "Los provenientes de la colocación de capitales";
+  -- art. 30: "13% (trece por ciento)". D.S. 21531 art. 6 limits the wage
+  -- deduction to employment; art. 9 c) 2 gives "dos (2) Salarios Mínimos
+  -- Nacionales, por cada mes" to quarterly declarers. Same clauses in 2025/2026.
+  -- Official SIN September 2023 compilation (held capture 9 August 2024):
+  -- https://sac.impuestos.gob.bo/formularios/pdf/1.-LEY%20N%C2%B0%20843-09-23.pdf
+  -- SHA256 b206b8a2ef43bb0fa2aee27c8f0406fb4f9ccc7a301ec656fa8241fe8a3ae660.
+  -- Official SIN compilation updated 31 October 2026:
+  -- https://www.impuestos.gob.bo/wp-content/uploads/2026/11/1.-LEY-N%C2%B0-843-10-26.pdf
+  -- SHA256 0214cc99697f77fa8b51d4531e3c6bc36dc061518da16ff745adedbf1e813c92.
+  -- Default interest is ordinary domestic capital income. Article 19 c) exclusions
+  -- require boInterestExempt or a qualified boTaxableInterest amount; early
+  -- redemption is taxable. IUE income and foreign-source classification are inputs.
+  -- Art. 9 a): "aportes a la seguridad social efectivamente pagados en plazo";
+  -- boIndependentContrib and boIndependentVAT are eligible annual amounts.
+  -- Art. 9 c) 1: invoices "a nombre del contribuyente", within "ciento veinte
+  -- (120) días". boIndependentInvoices supplies qualified invoice values;
+  -- boInvoices is used here only when there are no wages, preventing reuse.
+  -- Equal monthly income and shared household ownership retained; actual filing
+  -- dates, invoice verification, additional invoice credits and UFV are not computed.
+  let taxableInterest := if (c.bool? "boInterestExempt").getD false then 0 else
+    min (pos c.interest) (pos ((c.int? "boTaxableInterest").getD c.interest))
+  let independentContrib := pos ((c.int? "boIndependentContrib").getD 0)
+  let independentVAT := pos ((c.int? "boIndependentVAT").getD 0)
+  let independentInvoices := pos ((c.int? "boIndependentInvoices").getD
+    (if wsumS = 0 then inv else 0))
+  let independent : List (Int × Int × Int) := (c.adults.zipIdx).map fun (a, i) =>
+    let gross := pos a.selfEmployment + pos ((sh c.rentalIncome).getD i 0) +
+      (sh taxableInterest).getD i 0
+    let taxable := pos (gross - (sh independentVAT).getD i 0 -
+      (sh independentContrib).getD i 0)
+    let before := divR .halfUp (taxable * rcivaRate) BP
+    let creditSMN := if gross > 0 then divR .halfUp (12 * 2 * smn * rcivaRate) BP else 0
+    let creditInvoices := divR .halfUp ((sh independentInvoices).getD i 0 * rcivaRate) BP
+    (before, creditSMN, pos (before - creditSMN - creditInvoices))
   let unsup :=
     (if given.isNone && w5 then ["SIP contributions computed (Ley 065, D.S. 778): monthly wage = annual / 12; ANS rates and thresholds: Ley 1582 art. 2 II, from 2024"] else
      ["employee contributions to the Sistema Integral de Pensiones (Ley 065) not reached: pass boEmployeeContrib (annual household total) or the base is overstated; employeeSocial = that input"]) ++ [
      "invoice credit (D.S. 21531 art. 8 c) 1, plus the 20 % extra for Bolivian-made goods of D.S. 5503 from December 2025) needs boInvoices; taken as 0",
      noteSMN,
      "balance in favour at the year end carries to the next year (not refunded); UFV maintenance of value ignored"] ++
-    (if c.interest != 0 then ["interest: art. 19 c) excludes term deposits over 30 days (national currency) and others; not taxed"] else []) ++
+    (if c.interest != 0 then ["interest: ordinary domestic income taxed under Ley 843 art. 19 c); qualified exclusions use boInterestExempt/boTaxableInterest; quarterly credits and paid contributions follow D.S. 21531 art. 9"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: RC-IVA 13 % on gross fees (art. 19 g); IVA and IT on the fees and the invoice credit not modelled"] else []) ++
     (if c.rentalIncome != 0 then ["rent: RC-IVA 13 % on gross rent (art. 19 a), quarterly filing; IVA/IT not modelled"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: not modelled"] else [])
-  Out.make c "BO" "BOB" (sumInts (ps.map fun p => p.wageTax + p.indepTax))
-    (employeeSocial := pos contrib)
-    (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.baseYear))),
+  Out.make c "BO" "BOB" (sumInts (ps.map (·.wageTax)) + sumInts (independent.map fun p => p.2.2))
+    (employeeSocial := pos contrib + independentContrib)
+    (detail := [Out.d "interestTaxable" taxableInterest,
+                Out.d "independentTaxBeforeCredits" (sumInts (independent.map (·.1))),
+                Out.d "independentCreditSMN" (sumInts (independent.map fun p => p.2.1)),
+                Out.d "taxableIncome" (sumInts (ps.map (·.baseYear))),
                 Out.d "taxBeforeCredits" (sumInts (ps.map (·.taxBeforeCredits))),
                 Out.d "credit13pct2SMN" (sumInts (ps.map (·.creditSMN))),
                 Out.d "creditInvoices" (sumInts (ps.map (·.creditInvoices))),

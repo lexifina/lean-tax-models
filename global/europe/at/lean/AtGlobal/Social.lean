@@ -285,7 +285,10 @@ def unsupportedAvAge63 (args : List String) (g : CanonGlobal) : List String :=
   else []) ++
   (if g.entity == .household && g.household.adults.zipIdx.any (fun (a, i) =>
       let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
-      (boolField raw "atAvAge63BirthdayConfirmed" || intField raw "atAvAge63BirthdayMonth" != 0) &&
+      -- AlVG Art. I § 1 Abs. 2 lit. e; AMPFG § 2 Abs. 2: incomplete dated facts are not computed.
+      (boolField raw "atAvAge63BirthdayConfirmed" || intField raw "atAvAge63BirthdayMonth" != 0 ||
+        boolField raw "atAvAge63SpecialPaymentsConfirmed" || intField raw "atAvAge63SpecialMonth1" != 0 ||
+        intField raw "atAvAge63SpecialMonth2" != 0 || boolField raw "atAvAge63RoundedEqualPaymentsConfirmed") &&
         avAge63BirthdayMonth args g a i == 0) then
     ["AlVG Art. I § 1(2)(e), IESG § 12(2): supplied birthday month outside the confirmed twelve-regular-payment scope is not computed"]
   else [])

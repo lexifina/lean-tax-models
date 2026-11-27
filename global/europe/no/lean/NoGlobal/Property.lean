@@ -3,7 +3,7 @@ import NoGlobal.Pit
 /-!
 # NO property taxes
 
-* 4400 Dokumentavgift: ordinary taxable registration of title to real estate in 2025 and 2026.
+* 4400 Dokumentavgift: ordinary title registration and verified statutory inherited shares in 2025 and 2026.
 * 4100 Oslo municipal property tax: verified single nonbusiness dwellings and ordinary nonresidential assessments in 2025 and 2026.
 -/
 
@@ -17,12 +17,27 @@ def dokRoundedBase (price : Int) : Int :=
 def dokDuty (price roundedBase : Int) : Int :=
   if price > 0 then max 250 (roundedBase * 250 / 10000 / 10 * 10) else 0
 
-def dokCharges (purchases : List Purchase) : List Charge :=
-  (purchases.zipIdx.filter fun (purchase, _) =>
-    ([.home, .realEstate, .land] : List AssetKind).contains purchase.kind).map fun (purchase, index) =>
-      charge .transactions "Dokumentavgift" purchase.price dokRoundedBase (dokDuty purchase.price)
+private def dokTitleKind (kind : AssetKind) : Bool :=
+  ([.home, .realEstate, .land] : List AssetKind).contains kind
+
+private def dokInheritedShareValue (g : CanonGlobal) (purchase : Purchase) (index : Nat) : Int :=
+  let rawPurchase := (arrField g.raw "purchases")[index]?.getD .null
+  let inheritance := rawPurchase.getObjValD "noInheritedTitleRegistration"
+  let exempt := intField inheritance "verifiedExemptShareValue"
+  if g.entity == .household && dokTitleKind purchase.kind &&
+      boolField inheritance "verifiedStatutoryShareOnEstateDistribution" &&
+      exempt > 0 && exempt <= purchase.price then exempt else 0
+
+def dokCharges (g : CanonGlobal) : List Charge :=
+  (g.purchases.zipIdx.filter fun (purchase, _) => dokTitleKind purchase.kind).map fun (purchase, index) =>
+      let exempt := dokInheritedShareValue g purchase index
+      let taxable := purchase.price - exempt
+      let inheritedStatute := if exempt > 0 then
+        "; Stortingets vedtak om dokumentavgift 2025 nr. 146 og 2026 nr. 242 § 2 f: «ideell arveandel etter loven i den enkelte eiendom ved overtagelse av fast eiendom på skifte eller fra uskiftet bo»."
+        else ""
+      charge .transactions "Dokumentavgift" purchase.price (fun base => dokRoundedBase (base - exempt)) (dokDuty taxable)
         (event := s!"purchase {index + 1}")
-        (statute := "Stortingets vedtak om dokumentavgift 2025 nr. 146 § 1: «2,5 pst. av avgiftsgrunnlaget, men minst kr 250»; FOR-1975-12-16-1 § 2-3: «Avgiftsgrunnlag avrundes nedover til nærmeste kr. 1.000»; «Avgiftsbeløp avrundes nedover til nærmeste kr. 10».")
+        (statute := "Stortingets vedtak om dokumentavgift 2025 nr. 146 § 1: «2,5 pst. av avgiftsgrunnlaget, men minst kr 250»; FOR-1975-12-16-1 § 2-3: «Avgiftsgrunnlag avrundes nedover til nærmeste kr. 1.000»; «Avgiftsbeløp avrundes nedover til nærmeste kr. 10»." ++ inheritedStatute)
 
 private def osloPropertyInputs (g : CanonGlobal) : List (Asset × Json) :=
   g.assets.zip (arrField g.raw "assets").toList
@@ -94,7 +109,7 @@ def osloProperty26 : Family := osloPropertyFamily 4900000 170
 
 def families : List Family :=
   [{ name := "4400 Dokumentavgift", covers := [.transactions],
-     run := fun _ g _ => dokCharges g.purchases }, osloProperty25]
+     run := fun _ g _ => dokCharges g }, osloProperty25]
 
 def absent : List Absent :=
   []
@@ -106,10 +121,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if (osloPropertyInputs g).any (fun (asset, raw) => asset.kind.isRealEstate &&
       (osloPropertyAssessment g.entity asset raw).isNone) then
       ["4100: no verified supported municipal assessment for one or more real estate inputs."] else [])
-  ++ (if !g.purchases.isEmpty then ["4400: price represents the verified positive taxable market value of the rights acquired on an ordinary taxable title registration; exemptions and special cases are not separated."] else [])
+  ++ (if g.purchases.zipIdx.any (fun (purchase, index) => dokInheritedShareValue g purchase index > 0) then
+      ["4400: price represents the verified market value of the acquired rights, including any declared statutory inherited share; other special cases are not separated."]
+      else if !g.purchases.isEmpty then ["4400: price represents the verified positive taxable market value of the rights acquired on an ordinary taxable title registration; exemptions and special cases are not separated."] else [])
 
 #guard dokDuty 200000 (dokRoundedBase 200000) == 5000
 #guard dokDuty 2000000 (dokRoundedBase 2000000) == 50000
-#guard (dokCharges [{ kind := .vehicle, price := 100000 }]).isEmpty
+#guard (dokCharges { (default : CanonGlobal) with purchases := [{ kind := .vehicle, price := 100000 }] }).isEmpty
 
 end NoGlobal.Property

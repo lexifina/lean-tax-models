@@ -109,8 +109,8 @@ def parseAdultX (j : Json) : AdultX :=
     rothIraContribution := gi j "rothIraContribution", nondeductibleIraContribution := gi j "nondeductibleIraContribution",
     rothConversion := gi j "rothConversion", iraBasis := gi j "iraBasis", iraYearEndBalance := gi j "iraYearEndBalance",
     rothQualifiedDistributions := gi j "rothQualifiedDistributions",
-    -- 26 U.S.C. §§ 107 (2), 1402 (a) (8), (c) (4): positive ministerHousingAllowance implies qualifying clergy status unless minister is explicitly false
-    minister := gb j "minister" (gi j "ministerHousingAllowance" > 0), ministerHousingAllowance := gi j "ministerHousingAllowance",
+    -- 26 U.S.C. §§ 107(2), 1402(a)(8),(c)(4), 3121(a),(b)(8)(A): clergy status requires explicit `minister` flag
+    minister := gb j "minister", ministerHousingAllowance := gi j "ministerHousingAllowance",
     housingFairRentalValue := gi j "housingFairRentalValue" (-1), housingCostsPaid := gi j "housingCostsPaid" (-1),
     partnershipShare := gi j "partnershipShare", limitedPartner := gb j "limitedPartner",
     guaranteedPayments := gi j "guaranteedPayments", sCorpShare := gi j "sCorpShare",
@@ -155,7 +155,8 @@ structure HouseX where
   marketplacePremium : Int := 0
   benchmarkPremium : Int := 0
   residenceRentalIncome : Int := 0
-  residenceRentalDays : Int := 0
+  -- 26 U.S.C. §§ 61(a)(5), 280A(g): -1 when rental days not stated (taxable unless 0 <= days < 15)
+  residenceRentalDays : Int := -1
   rentalNet : Int := 0
   rentalActiveParticipation : Bool := true
   rentalMaterialParticipation : Bool := false
@@ -248,7 +249,7 @@ def parseHouseX (j : Json) : HouseX :=
     studentLoanInterest := gi j "studentLoanInterest", educatorExpenses := gi j "educatorExpenses",
     carLoanInterest := gi j "carLoanInterest", unemployment := gi j "unemployment",
     marketplacePremium := gi j "marketplacePremium", benchmarkPremium := gi j "benchmarkPremium",
-    residenceRentalIncome := gi j "residenceRentalIncome", residenceRentalDays := gi j "residenceRentalDays",
+    residenceRentalIncome := gi j "residenceRentalIncome", residenceRentalDays := gi j "residenceRentalDays" (-1),
     rentalNet := gi j "rentalNet", rentalActiveParticipation := gb j "rentalActiveParticipation" true,
     rentalMaterialParticipation := gb j "rentalMaterialParticipation",
     rentalAverageStayDays := gi j "rentalAverageStayDays" (-1),
@@ -432,7 +433,9 @@ def bondInterestTaxable (h : HouseX) : Int := pos h.taxExemptInterest - exemptIn
 
 /-! ## § 280A (g): a dwelling used as a residence and rented for less than 15 days -/
 
-def residenceRentTaxable (h : HouseX) : Int := if h.residenceRentalDays < 15 then 0 else pos h.residenceRentalIncome
+-- 26 U.S.C. §§ 61(a)(5), 280A(d)(1), (g): excluded only when actual rental days are stated and fewer than 15
+def residenceRentTaxable (h : HouseX) : Int :=
+  if 0 ≤ h.residenceRentalDays && h.residenceRentalDays < 15 then 0 else pos h.residenceRentalIncome
 
 /-! ## § 7702 (g), § 817 (h): income on a life insurance contract -/
 

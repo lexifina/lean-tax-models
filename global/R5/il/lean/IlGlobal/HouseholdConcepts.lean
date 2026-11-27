@@ -28,6 +28,14 @@ def has (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok Json.null => false | .ok _ => true | .error _ => false
 def num (j : Json) (k : String) : Int := intField j k
 def flag (j : Json) (k : String) : Bool := boolField j k
+
+/-- ITO 102(c)(1)-(2), NI Law 344(a): the input is the employee share
+benefit at its statutory assessment time. For payroll, restrict the present
+calculation to ordinary working-age employees and exclude combinations with
+study-fund deposits, whose joint contribution base is not yet modelled. -/
+def sharePayrollEligible (a : Json) : Bool :=
+  let age := natField a "age" 40
+  age >= 18 && age < 60 && num a "studyFundEmployer" == 0 && num a "employeeShareBenefit" > 0
 def str (j : Json) (k : String) : String := strField j k
 def arr (j : Json) (k : String) : List Json := (arrField j k).toList
 def setI (j : Json) (k : String) (v : Int) : Json := j.setObjVal! k (toJson v)
@@ -267,7 +275,14 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
   simp [family, h]
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
-  if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds] }
+  if rs.isEmpty && ds.isEmpty then m else
+    { m with families := m.families ++ [family m rs ds],
+             unsupported := fun args g => m.unsupported args g ++
+               (if g.entity == .company then [] else
+                if (arr (hhJ g) "adults").any (fun a =>
+                     num a "employeeShareBenefit" > 0 && !flag a "employeeShareScheme" &&
+                     !sharePayrollEligible a)
+                then ["Insurance on employee shares with other insured ages or study-fund payments is not modelled"] else []) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
@@ -322,8 +337,11 @@ def rules25 : List Rule := [
     statute := "Income Tax Ordinance s. 9 (7a) (severance pay on termination exempt up to 13,750 ILS for each year of service), s. 2 (2)",
     taxable := fun a _ => pos (num a "terminationPayment" - 13750 * num a "serviceYears"), acts := [.add "wages" .pit] },
   { key := "employeeShareBenefit", who := .adult, name := "Employee shares and options",
-    statute := "Income Tax Ordinance s. 102 (b) (2) (capital gains track through a trustee: 25 % on the gain), s. 102 (b) (1) (income track: employment income; s. 102 (b) (3) divides listed-share gains between employment income and capital gain), s. 2 (2)",
-    taxable := fun a _ => if flag a "employeeShareScheme" then 0 else num a "employeeShareBenefit", acts := [.add "wages" .pit] },
+    statute := "Income Tax Ordinance s. 102(c)(1)-(2), s. 2(2); National Insurance Law s. 344(a): assessed employee benefit treated as employment income",
+    taxable := fun a _ => if flag a "employeeShareScheme" || !sharePayrollEligible a then 0 else num a "employeeShareBenefit", acts := [.add "wages" .income] },
+  { key := "employeeShareBenefit", who := .adult, name := "Employee shares and options",
+    statute := "Income Tax Ordinance s. 102(c)(1)-(2), s. 2(2): assessed employee benefit treated as employment income",
+    taxable := fun a _ => if flag a "employeeShareScheme" || sharePayrollEligible a then 0 else num a "employeeShareBenefit", acts := [.add "wages" .pit] },
   { key := "employeeShareBenefit", who := .adult, name := "Tax on the capital gains track of section 102",
     statute := "Income Tax Ordinance s. 102 (b) (2) (25 % on the gain from shares held by a trustee for 24 months)",
     taxable := fun a _ => if flag a "employeeShareScheme" then num a "employeeShareBenefit" else 0, acts := [.flat "Tax on section 102 capital gains track" 2500] },

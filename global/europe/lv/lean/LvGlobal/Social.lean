@@ -13,16 +13,32 @@ open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "VSAOI (darba devējs)", sched := Schedule.flat 2359, ceiling := 105300 }
 
+def ordinaryStatute : String :=
+  "VSAOI likums 18. pants 1. daļa: 23,59 % darba devējs; maksimālais objekts 105 300 euro"
+
 def contribs : List (Contribution × Oecd × String) :=
-  [(c0, .sscEmployer, "VSAOI likums 18. pants 1. daļa: 23,59 % darba devējs; maksimālais objekts 105 300 euro")]
+  [(c0, .sscEmployer, ordinaryStatute)]
+
+/-- `lvEmployerPensionClass` states the applicable awarded pension class for the wage period.
+Pension income alone does not establish this class. -/
+def householdRule (input : Lean.Json) : Contribution × String :=
+  match strField input "lvEmployerPensionClass" with
+  | "servicePension" | "stateSpecialDisabilityPension" =>
+    ({ c0 with sched := Schedule.flat 2194 }, -- MK noteikumi Nr. 786, 4. punkts (2025, 2026): "attiecīgi 21,94 % un 9,76 %"
+      "VSAOI likums 20. panta 3. daļas 2. punkts; MK noteikumi Nr. 786, 4. punkts")
+  | "stateOldAgePension" =>
+    ({ c0 with sched := Schedule.flat 2077 }, -- MK noteikumi Nr. 786, 3. punkts (2025, 2026): "attiecīgi 20,77 % un 9,25 %"
+      "VSAOI likums 20. panta 3. daļas 1. punkts; MK noteikumi Nr. 786, 3. punkts")
+  | _ => (c0, ordinaryStatute)
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    contribs.map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st)
+  let adultInputs := arrField g.household.raw "adults"
+  (g.household.adults.zipIdx.filter (fun (adult, _) => 0 < adult.wages)).map fun (adult, index) =>
+    let (contribution, statute) := householdRule (adultInputs[index]?.getD .null)
+    charge .sscEmployer contribution.name adult.wages id contribution.amount
+      (event := s!"adult {index + 1}") (level := .social) (bearer := .employer) (statute := statute)
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
 def companyCharges (g : CanonGlobal) : List Charge :=

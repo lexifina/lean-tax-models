@@ -95,18 +95,32 @@ structure Liq where
 def donativosDed (base : Int) : Int :=
   bpOf donR1 (min base donTramo) + bpOf donR2 (pos (base - donTramo))
 
+structure IncomeBases where
+  general : Int
+  savings : Int
+  workReduction : Int
+  netWork : Int
+  otherIncome : Int
+
+def incomeBases (yp : YP) (members : List Member) : IncomeBases :=
+  -- Trabajo (arts. 17-20). The art. 20 reducción is one amount per declaración, on the sum of the members'
+  -- rendimientos (art. 84.2: "Los importes y límites cuantitativos ... se aplicarán en idéntica cuantía").
+  let rnt20 := sumL (members.map Member.rnt20)
+  let otras := sumL (members.map Member.otras)
+  let rntPre := sumL (members.map Member.rntPre)
+  let red := min (red20Y yp rnt20 otras) (pos rntPre)
+  -- Bases imponibles (arts. 45-49).
+  let netWork := rntPre - red
+  let general := netWork + sumL (members.map (·.selfEmp)) + sumL (members.map (·.rental))
+  let savings := pos (sumL (members.map (·.savings)))
+  { general, savings, workReduction := red, netWork, otherIncome := otras }
+
 def liquidate (r : Ret) : Liq :=
   let yp := ypFor r.year
   let ms := r.members
-  -- Trabajo (arts. 17-20). The art. 20 reducción is one amount per declaración, on the sum of the members'
-  -- rendimientos (art. 84.2: "Los importes y límites cuantitativos ... se aplicarán en idéntica cuantía").
-  let rnt20 := sumL (ms.map Member.rnt20)
-  let otras := sumL (ms.map Member.otras)
-  let rntPre := sumL (ms.map Member.rntPre)
-  let red := min (red20Y yp rnt20 otras) (pos rntPre)
-  -- Bases imponibles (arts. 45-49).
-  let big0 := rntPre - red + sumL (ms.map (·.selfEmp)) + sumL (ms.map (·.rental))
-  let bia0 := pos (sumL (ms.map (·.savings)))
+  let basesBeforeJoint := incomeBases yp ms
+  let big0 := basesBeforeJoint.general
+  let bia0 := basesBeforeJoint.savings
   -- art. 84.2 3.º/4.º: "se aplicará, en primer lugar, a la base imponible general sin que pueda resultar negativa ...
   -- El remanente, si lo hubiera, minorará la base imponible del ahorro".
   let rg := min r.redJoint (pos big0)
@@ -138,15 +152,15 @@ def liquidate (r : Ret) : Liq :=
   -- DA 61.ª: limited to the share of (cuota íntegra estatal + autonómica) of the net work income in the bases;
   -- subtracted from the cuota líquida total (after art. 80).
   let wages := sumL (ms.map (·.wages))
-  let otrasSmi := otras + sumL (ms.map (·.pension))
+  let otrasSmi := basesBeforeJoint.otherIncome + sumL (ms.map (·.pension))
   let smi0 := smiAmountY yp wages otrasSmi
-  let workNet := pos (rntPre - red)
+  let workNet := pos basesBeforeJoint.netWork
   let bases := pos big0 + bia0
   let smiCap := if bases ≤ 0 then 0 else mulDiv (cie + cia) (min workNet bases) bases
   let smi := min (min smi0 smiCap) (cle + cla)
   let smiE := min smi cle
   let smiA := smi - smiE
-  { big, bia, red20 := red, redPP, blg, bla, cie, cia, donEst := donE, donAut := donA, madNac := nac,
+  { big, bia, red20 := basesBeforeJoint.workReduction, redPP, blg, bla, cie, cia, donEst := donE, donAut := donA, madNac := nac,
     madFam2 := f2, cle, cla, smi, maternidad := r.maternidad, famNum := r.famNum,
     stateTax := cle - smiE - r.maternidad - r.famNum, madridTax := cla - smiA }
 

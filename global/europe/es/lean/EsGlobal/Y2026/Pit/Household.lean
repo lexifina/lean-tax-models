@@ -175,8 +175,11 @@ def HH.nacInd (h : HH) (i : Nat) : Int :=
   let full := h.yp.madNacimiento * h.under3
   if h.biOf i ≤ h.yp.madLimInd && h.biSum ≤ h.yp.madLimUnidad then share h.n i full else 0
 
-def HH.nacJoint (h : HH) : Int :=
-  if h.biSum ≤ h.yp.madLimConj && h.biSum ≤ h.yp.madLimUnidad then h.yp.madNacimiento * h.under3 else 0
+def HH.nacJoint (h : HH) (members : List Member) : Int :=
+  let bases := incomeBases h.yp members
+  if bases.general + bases.savings ≤ h.yp.madLimConj && h.biSum ≤ h.yp.madLimUnidad then -- Madrid DLeg 1/2010 art. 18.1
+    h.yp.madNacimiento * h.under3
+  else 0
 
 /-! ## The declaraciones -/
 
@@ -196,10 +199,11 @@ def HH.ageExtraMad (h : HH) : Int := sumL (h.ages.map (fun a => minPersonalMadY 
 
 def HH.jointBase (h : HH) : Ret :=
   let idx := List.range h.n
-  { members := idx.map h.member,
+  let members := idx.map h.member
+  { members,
     minEst := minContribuyente + h.ageExtraEst + h.descEst,
     minMad := h.yp.minContribuyenteMad + h.ageExtraMad + h.descMad,
-    madNac := h.nacJoint, madFam2 := h.fam2,
+    madNac := h.nacJoint members, madFam2 := h.fam2,
     maternidad := sumL (idx.map h.maternidadOf), famNum := sumL (idx.map h.famNumOf), year := h.year }
 
 def HH.jointRet? (h : HH) : Option Ret :=
