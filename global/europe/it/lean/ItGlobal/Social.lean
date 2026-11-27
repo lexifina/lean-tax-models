@@ -99,11 +99,29 @@ def companyCharges (g : CanonGlobal) : List Charge :=
     else charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
       (statute := st)
 
+def useEmployerComparison (args : List String) (g : CanonGlobal) : Bool :=
+  args.contains "--euromod" && g.year == 2025 && g.entity == .household && !explicitSchemeFacts2025 g
+
+/-- EUROMOD CR Italy 2022–25 §2.6, Tables 2.17–18: 2025 monthly «Min 1047.55», «Max 10050.58»;
+industrial blue-collar «IVS 23.81», «Unemployment 1.91», «T.F.R. 0.2», «Family allowances 0.68»,
+«Redundancy Fund 2.80», «Sickness and Maternity 2.68». §4.2.2 annualizes the base.
+This comparison is distinct from L. 335/1995 art. 2(18) and D.Lgs. 148/2015 arts. 13, 23. -/
+def comparisonEmployerDue (wages : Int) : Int :=
+  if wages ≤ 0 then 0 else
+    let assessableCents := max (12 * 104755) (min (12 * 1005058) (100 * wages))
+    divR .halfUp (assessableCents * (2381 + 191 + 20 + 68 + 280 + 268)) (100 * BP)
+
+def comparisonEmployerCharges (g : CanonGlobal) : List Charge :=
+  (g.household.adults.zipIdx.filter (fun (adult, _) => 0 < adult.wages)).map fun (adult, idx) =>
+    charge .sscEmployer "INPS datore: profilo industriale EUROMOD" adult.wages id comparisonEmployerDue
+      (event := s!"adult {idx + 1}") (level := .social) (bearer := .employer)
+      (statute := "EUROMOD CR Italy 2022–25 section 2.6, Tables 2.17–18; 2025 blue-collar comparison, not statutory payroll")
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
      run := fun args g prev =>
-       householdCharges g ++ companyCharges g }]
+       if useEmployerComparison args g then comparisonEmployerCharges g else householdCharges g ++ companyCharges g }]
 
 def absent : List Absent :=
   []
@@ -112,6 +130,9 @@ def notes : List String := ["IT 2200/3000: INPS page updated 2024-09-27; circola
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  if useEmployerComparison args g then
+    ["EUROMOD IT_2025 employer comparison: industrial blue-collar rates and annualized common contribution base; no employer hiring incentives. Company payroll and explicitly declared scheme facts retain statutory treatment."]
+  else
   (if g.household.adults.any (fun a => 0 < a.wages) then ["2200 INPS employer profile convention: industrial employer > 50 employees, permanent blue-collar worker (operaio), total 31,58 % (IVS 23,81 % capped at massimale + CIGS 0,60 % + CIGO 2,00 % + NASpI 1,31 % + 0,30 % + maternità 0,46 % + malattia 2,22 % + ex CUAF 0,68 % + Fondo garanzia TFR 0,20 %). Not modelled: white-collar impiegati exemption from 2,22 % malattia, fixed-term +1,40 % NASpI surcharge (L. 92/2012 art. 2 c. 28), TFR transfer compensatory reductions (D.Lgs. 252/2005 art. 10), INAIL occupational-injury premium, employer hiring incentives/exemptions, and pre-1996 workers without massimale"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
   ++ (if g.year == 2025 && g.entity == .company && g.company.payroll > 0 && !explicitSchemeFacts2025 g then ["industrial CIGO: company.employees is treated as the previous-year average headcount under D.Lgs.148/2015 art.13(2); unknown headcount retains the small-employer convention. Construction and stone-industry worker rates need a separate classification and are not represented."] else [])

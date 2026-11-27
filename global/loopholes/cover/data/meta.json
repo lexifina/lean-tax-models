@@ -224,7 +224,7 @@
 "currency": "BRL",
 "exe": "global/americas/br/lean/.lake/build/bin/brglobal",
 "fx": 5.6,
-"mtime": 1795775761,
+"mtime": 1795777368,
 "years": [
 2025,
 2026
@@ -327,7 +327,7 @@
 "currency": "CHF",
 "exe": "global/europe/ch/lean/.lake/build/bin/chglobal",
 "fx": 0.83,
-"mtime": 1795776856,
+"mtime": 1795777411,
 "years": [
 2025,
 2026
@@ -702,7 +702,7 @@
 "currency": "EUR",
 "exe": "global/europe/gr/lean/.lake/build/bin/grglobal",
 "fx": 0.885,
-"mtime": 1795774367,
+"mtime": 1795777431,
 "years": [
 2025,
 2026
@@ -773,7 +773,7 @@
 "currency": "HUF",
 "exe": "global/europe/hu/lean/.lake/build/bin/huglobal",
 "fx": 360.0,
-"mtime": 1795777002,
+"mtime": 1795777344,
 "years": [
 2022,
 2023,
@@ -866,7 +866,7 @@
 "currency": "EUR",
 "exe": "global/europe/it/lean/.lake/build/bin/itglobal",
 "fx": 0.885,
-"mtime": 1795777144,
+"mtime": 1795777443,
 "years": [
 2025,
 2026
@@ -886,7 +886,7 @@
 "currency": "JMD",
 "exe": "global/americas/jm/lean/.lake/build/bin/jmglobal",
 "fx": 158.0,
-"mtime": 1795777263,
+"mtime": 1795777461,
 "years": [
 2025,
 2026
@@ -1553,7 +1553,7 @@
 "currency": "RWF",
 "exe": "global/R4/rw/lean/.lake/build/bin/rwglobal",
 "fx": 1430.0,
-"mtime": 1795776044,
+"mtime": 1795777453,
 "years": [
 2025,
 2026
@@ -1898,7 +1898,7 @@
 "currency": "GBP",
 "exe": "global/europe/uk/lean/.lake/build/bin/ukglobal",
 "fx": 0.76,
-"mtime": 1795765666,
+"mtime": 1795777287,
 "years": [
 2024,
 2025,
@@ -2029,7 +2029,7 @@
 "currency": "ZMW",
 "exe": "global/R4/zm/lean/.lake/build/bin/zmglobal",
 "fx": 26.0,
-"mtime": 1795777000,
+"mtime": 1795777369,
 "years": [
 2025,
 2026

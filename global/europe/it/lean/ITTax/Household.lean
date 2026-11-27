@@ -71,7 +71,7 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
         (k.age < 30 ∨ y < 2025 ∨ ((y == 2025 || y == 2026) &&
           boolField ((arrField c.raw "children").toList.getD idx Json.null)
             "itDependentDisabilityArticle3"))).length,
-      year := y, oecd, kidsOld := if y = 2022 then c.children.map (·.age) else [] }
+      year := y, postMarchChildSchedule := oecd || em, kidsOld := if y = 2022 then c.children.map (·.age) else [] }
   let ps0 := c.adults.zipIdx.map fun (a, i) => base i a
   let rrOf (p : Person) : Int := (p.irpef).redditoRif
   let ps := match ps0 with
@@ -142,7 +142,8 @@ def out (args : List String) (c : Canon) : Out :=
       ("trattamentoIntegrativo", Json.num ⟨sumOf (·.ti), 2⟩), ("sommaCuneo", Json.num ⟨sumOf (·.cuneo), 2⟩),
       ("isee", Json.num ⟨r.isee, 2⟩),
       ("rent", Json.str (if r.rent = .cedolare then "cedolare secca" else "IRPEF")),
-      ("region", Json.str (ITTax.LocalScope.label c.year c.raw)), ("units", Json.str "money lines in euros with cents")] ++ per)
+      ("region", Json.str (ITTax.LocalScope.label c.year c.raw)), ("units", Json.str "money lines in euros with cents")] ++
+      (if args.contains "--euromod" then [("impostaNetta", Json.num ⟨sumOf (·.netta), 2⟩)] else []) ++ per)
     (unsupported :=
       (if (c.year == 2025 || c.year == 2026) &&
           (arrField c.raw "children").any (fun k => boolField k "itDependentDisabilityArticle3") then
@@ -158,7 +159,7 @@ def out (args : List String) (c : Canon) : Out :=
           "2022 Lazio: the 50.000 thresholds for three or more children, disabled children and disabled over-70s (L.R. 7/2022) not modelled"] else [])
        else []) ++
       (if args.contains "--oecd" then ["--oecd: OECD Taxing Wages conventions (2022: 0,8 points all year, assegno unico 12 months, no January-February child detrazioni; 2024-2025: no Lazio reliefs)"] else []) ++
-      (if args.contains "--euromod" then ["--euromod (EUROMOD CR Italy 2022-2025): positive ordinary employee pay uses the annualized minimum contribution base (Table 2.17 and s. 4.2.2), not a minimum for gross earnings. The IVS reduction uses EUROMOD's yearly average (2022: 1,4 points; 2023: 5 / 4 points). AUU in 2022 uses twelve months and the interpolated schedule in s. 2.5.18.2 Table 2.12; this does not change the timing of other policies"] else []) ++
+      (if args.contains "--euromod" then ["--euromod (EUROMOD CR Italy 2022-2025): positive ordinary employee pay uses the annualized contribution base (Table 2.17, s. 4.2.2); IVS relief uses yearly averages. The 2022 snapshot uses twelve months of AUU (Table 2.12) and the post-March child credit (s. 2.7). Household detail.impostaNetta is national IRPEF after nonrefundable credits, before separate payroll transfers (s. 2.8.1, 2.8.5); incomeTax retains the contract treatment of transfers."] else []) ++
       (if args.contains "--eurostat" then ["--eurostat (Eurostat earn_net ESMS 3.4, sha256 89ab2734...): no IRPEF, addizionale or INPS parameter changes within 2025, and the assegno unico is the same for every age 6-11, so the flag changes nothing in 2025" ++ (if c.year < 2025 then "; for tax years before 2025 the within-year changes (DL 115/2022 art. 20, DL 48/2023 art. 39, the March 2022 art. 12 change) are not re-timed to 1 January" else "")] else []))
 
 /-- An `Out` whose money fields are cents, as a JSON line in euros with two decimals. -/

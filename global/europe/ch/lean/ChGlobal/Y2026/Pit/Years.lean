@@ -264,7 +264,8 @@ def fed2022 : FedYear :=
   Zweiverdienerabzug 6 200; Steuerfuss Kanton 95 % (A).
 DBG Art. 36 Abs. 2 now 2026 (top-up below; Abs. 2bis 263 unchanged).
 City of Zürich Steuerfuss is independently established for 2026 below.
-BVG and family allowances remain at 2025 values, not read for 2026. -/
+BVG monetary limits independently confirmed for2026 below; pension-plan assumptions unchanged.
+Zürich family allowances still await cantonal2026 verification. -/
 def fedSingleRows2026 : List TRow :=
   [⟨15200, 0, 77⟩, ⟨33200, 13860, 88⟩, ⟨43500, 22920, 264⟩, ⟨58000, 61200, 297⟩, ⟨76200, 115250, 594⟩, ⟨82100, 150295, 660⟩, ⟨108900, 327175, 880⟩, ⟨141500, 614055, 1100⟩, ⟨185100, 1093655, 1320⟩, ⟨794000, 9131000, 1150⟩]
 
@@ -303,6 +304,16 @@ def zhCity2026 : Multiplier := { name := "cityZurich", rate := 11900 }
 def fed2026 : FedYear :=
   { fed2025 with
     year := 2026
+    -- BVG2025 consolidation, applicable through2026-12-31; AHV/IV-BSV-SECO2026, p.44.
+    -- Input: Y26D/generator_inputs/ch_bvg2026.json. Only annual monetary limits confirmed.
+    -- BVG Art.7(1): "einen Jahreslohn von mehr als 22 680 Franken"; CHF/year,2026.
+    bvgEntry := 22680
+    -- BVG Art.8(1): "Teil des Jahreslohnes von 26 460 bis und mit 90 720 Franken"; CHF/year,2026.
+    bvgCoordLo := 26460
+    -- BVG Art.8(1): "Teil des Jahreslohnes von 26 460 bis und mit 90 720 Franken"; CHF/year,2026.
+    bvgCoordHi := 90720
+    -- BVG Art.8(2): "Beträgt der koordinierte Lohn weniger als 3780 Franken"; CHF/year,2026.
+    bvgCoordMin := 3780
     -- DBG36(2bis), official2026 consolidation: "Der so ermittelte Steuerbetrag ermässigt sich um 263 Franken für jedes Kind oder jede unterstützungsbedürftige Person."
     -- Annual input: Y26D/generator_inputs/ch_child_credit2026.json; scope unchanged.
     childCreditRp := 26300

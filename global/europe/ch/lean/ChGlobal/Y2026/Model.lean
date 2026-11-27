@@ -10,7 +10,7 @@ import ChGlobal.Y2026.PitLine
 
 | 2025 family | 2026 |
 |---|---|
-| PIT | changed | DBG Art. 36 (1) single 2026; ZH § 35, § 34, § 31 (2), Kanton 95 %; DBG married 2026 (top-up); City Steuerfuss 119% confirmed2026; BVG at2025values |
+| PIT | changed | DBG Art. 36 (1) single 2026; ZH § 35, § 34, § 31 (2), Kanton 95 %; DBG married 2026 (top-up); City Steuerfuss 119% confirmed2026; BVG2026 monetary limits confirmed; pension-plan conditions open |
 | MWST + excises, private gains, VSt, AHV/ALV | unchanged | switzerland-law versions |
 | 1200 Gewinnsteuer | changed: Steuerfuss Kanton 95 % | Y2026/Corporate.lean |
 | 4200 | Kapitalsteuer at 95 % (B); Vermögenssteuer § 47 2026 tariff (VO kalte Progression) at 95 % / 119 % | Y2026/Wealth.lean |
@@ -57,7 +57,7 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "DBG Art. 36 (1) 2026 limits (AS 2025 579, A; bases derived by the table rule); StG ZH § 35 tariffs 2026, § 34 Kinderabzug 9 400, § 31 (2) 6 200, Steuerfuss Kanton 95 % (VO kalte Progression ab 1.1.2026); 1.x copy ChGlobal/Y2026/Pit (fed2026); DBG Art. 36 (2) married tariff 2026 (switzerland-law 642.11/art-036.md HEAD, A), Elternabzug 263 unchanged; City of Zürich Steuerfuss 119% for2026 (GR2025/391, council decision 11December2025, Ziffer3); BVG at2025values remains unverified, so B",
+    pit := .line (fun args c => pitLine26 args c.raw) "DBG Art. 36 (1) 2026 limits (AS 2025 579, A; bases derived by the table rule); StG ZH § 35 tariffs 2026, § 34 Kinderabzug 9 400, § 31 (2) 6 200, Steuerfuss Kanton 95 % (VO kalte Progression ab 1.1.2026); 1.x copy ChGlobal/Y2026/Pit (fed2026); DBG Art. 36 (2) married tariff 2026 (switzerland-law 642.11/art-036.md HEAD, A), Elternabzug 263 unchanged; City of Zürich Steuerfuss 119% for2026 (GR2025/391, council decision 11December2025, Ziffer3); BVG2026 monetary limits confirmed (BVG Arts.7-9; AHV/IV-BSV-SECO January2026); contribution allocation and eligibility not verified, so B",
     families := familyYear,
     absent := [{ oecd := .transactions, why := "StG ZH Nachtrag 132 (current; Stand 1.4.2026) read: § 1 state taxes are income and wealth, profit and capital, and withholding taxes" }] ++ [{ oecd := .propertyRecurrent, why := "4100: no recurrent property tax in the canton and city of Zürich in 2026: StG ZH Nachtrag 132 (Stand 1.4.2026) § 1, § 205 unchanged" }],
     notes := ["Switzerland 2026: kernel 2.10.0 dated model; family statuses in ChGlobal/Y2026/Model.lean"],

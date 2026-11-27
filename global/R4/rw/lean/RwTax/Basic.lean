@@ -27,7 +27,7 @@ W5 pattern A (2026-11-20; amategeko.gov.rw API, gazette PDFs):
 * Law n° 003/2016 of 30/03/2016 establishing the maternity leave benefits scheme (O.G. n° Special of 20/04/2016)
   art. 7: "The contribution for maternity leave benefits is equal to zero point six percent (0.6%) of the salary to
   which the contribution is subscribed. The employer and the employee each contributes zero point three percent (0.3%)";
-  art. 6: the contribution "is based on the gross salary". Law n° 049/2024 amends arts. 2, 5, 11-13 only (rate kept).
+  art. 6: the contribution "is based on the gross salary". Law n° 049/2024 amends arts. 2, 5, 11-13 and inserts art. 9 bis (rate kept; official file 6113).
 * Prime Minister's Order n° 105/03 of 30/09/2020 related to the CBHI scheme contributions (O.G. n° Special of
   01/10/2020) art. 5: "The contribution of an employee in a State organ and the contribution of an employee in private
   sector is zero point five percent (0.5%) of the net salary of the employee". Replaced only by P.M.O. n° 001/03 of
@@ -45,7 +45,14 @@ def sched : Schedule := Schedule.ofList [(0, 0), (60000, 1000), (100000, 2000), 
 /-- P.O. 086/01 art. 1 (12 % from 1 January 2025) shared equally (Law 05/2015 art. 8). -/
 def pensionEmployee : Int := 600
 
-def payeMonth (m : Int) : Int := sched.tax Rule.unitDown (pos m)
+-- Law 027/2022 art. 56: « Umusoro usoreshwa ku kwezi » (monthly taxable income).
+-- Nearest whole-franc monthly presentation is a convention; art. 56 states the rates.
+def payeMonth (m : Int) : Int := sched.tax { mode := .halfUp } (pos m)
+
+-- Art. 56 Table 2 on each equal monthly salary, both 2025 and 2026.
+-- Keep fractional monthly gross through the tariff; round the monthly tax before summing.
+def payeAnnual (w : Int) : Int :=
+  12 * divR .halfUp ((sched.mapLo (fun lo => 12 * lo)).ticks (pos w)) (12 * BP)
 def pensionMonth (m : Int) : Int := divR .down (pensionEmployee * pos m) BP
 
 /-- Law 003/2016 art. 7: employee 0.3 % of gross salary. -/
@@ -57,17 +64,17 @@ def cbhiMonth (m : Int) : Int := divR .down (50 * pos (m - payeMonth m - pension
 
 def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
-  let tax := sumInts (c.adults.map fun a => perPeriod 12 payeMonth (pos a.wages))
+  let tax := sumInts (c.adults.map fun a => payeAnnual a.wages)
   -- Law 003/2016 arts. 6-7: « salaire brut », « zéro point trois pour cent (0,3%) »;
   -- Law 05/2015 art. 8 / P.O. 086/01 art. 1: equal pension shares, unchanged for 2025-2026.
   -- Preserve fractional contributions until the annual integer output; monthly remittance
   -- does not require discarding a fractional franc twelve times.
   let mat := if w5 then sumInts (c.adults.map fun a => divR .down (30 * pos a.wages) BP) else 0
-  -- P.M.O. 105/03 art. 5 (2025), P.M.O. 001/03 (2026): same net-salary rate.
+  -- P.M.O. 105/03 art. 5 (2025), P.M.O. 001/03 art. 5 (2026): same net-salary rate.
   -- Retain pension/maternity fractions in the existing net-salary base as well.
   let cbhi := if w5 then sumInts (c.adults.map fun a =>
     let gross := pos a.wages
-    let paye := perPeriod 12 payeMonth gross
+    let paye := payeAnnual gross
     let netScaled := BP * (gross - paye) - (pensionEmployee + 30) * gross
     divR .down (50 * pos netScaled) (BP * BP)) else 0
   let pen := sumInts (c.adults.map fun a => divR .down (pensionEmployee * pos a.wages) BP)

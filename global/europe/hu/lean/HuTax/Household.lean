@@ -113,7 +113,9 @@ def outWith (args : List String) (c : Canon) : Out :=
       "monthly withholding (adóelőleg) not modelled: annual liability only",
       "children 18+ in education only via huStudents"] ++
       (if c.year = 2022 then ["tax year 2022: KATA: the old regime (January-August 2022, 2012. évi CXLVII. tv.) is not modelled (2022. évi XIII. tv. rules used)"]
-       else if c.year = 2023 || c.year = 2024 then ["tax year " ++ toString c.year ++ ": the under-25 cap uses the 2025 amount (the KSH July average wage of the year before not cited); szocho on interest under the 2023 emergency decree not modelled; KATA as in 2025 (2022. évi XIII. tv.)"] else []))
+       -- NAV 73 (2023) § 3.2 supplies that year's under-25 cap; the 2024 cap remains unread.
+       else if c.year = 2023 then ["tax year 2023: szocho on interest under the 2023 emergency decree not modelled; KATA as in 2025 (2022. évi XIII. tv.)"]
+       else if c.year = 2024 then ["tax year 2024: the under-25 cap uses the 2025 amount (the KSH July average wage of the year before not cited); szocho on interest under the 2023 emergency decree not modelled; KATA as in 2025 (2022. évi XIII. tv.)"] else []))
 
 def out (c : Canon) : Out := outWith [] c
 
