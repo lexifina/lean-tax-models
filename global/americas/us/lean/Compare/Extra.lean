@@ -329,11 +329,13 @@ def deferralLimit (p : YP) (age : Nat) : Int :=
 def excludedDeferrals (p : YP) (age : Nat) (x : AdultX) : Int :=
   min (pos x.deferrals401k) (deferralLimit p age) + min (pos x.deferrals457b) (deferralLimit p age)
 
-/-- § 415(c)(1)(A): annual additions (elective deferrals, employer and after-tax employee contributions) above the
-limit are excess; a corrective distribution of excess elective deferrals is included in income. -/
+/-- 26 U.S.C. §§ 402(a) ("amount actually distributed to any distributee"), 415(c)(1)-(2) ($70,000 in 2025,
+$72,000 in 2026): excess employer contributions remain in an unallocated plan account without employee distribution
+(and after-tax employee contributions are already in after-tax wages); only pre-tax elective deferrals returned as a
+corrective distribution are includible in gross income. -/
 def excessAnnualAdditions (p : YP) (x : AdultX) : Int :=
-  pos (min (pos x.deferrals401k) p.deferral + pos x.employerPlanContributions + pos x.afterTaxPlanContributions
-    - p.annualAdditions)
+  let d401 := min (pos x.deferrals401k) p.deferral
+  min d401 (pos (d401 + pos x.employerPlanContributions - p.annualAdditions))
 
 /-! ## Health savings accounts: § 223 -/
 
@@ -569,6 +571,9 @@ def irmaaMonthly (year : Nat) (joint : Bool) (magi : Int) : Int :=
 #guard conversionTaxable { rothConversion := 7000, nondeductibleIraContribution := 7000, iraYearEndBalance := 63000 } == 6300
 #guard excludedDeferrals (yp 2025) 45 { deferrals401k := 30000, deferrals457b := 23500 } == 47000
 #guard excludedDeferrals (yp 2026) 61 { deferrals401k := 40000 } == 35750
+#guard excessAnnualAdditions (yp 2025) { employerPlanContributions := 100000 } == 0
+#guard excessAnnualAdditions (yp 2026) { employerPlanContributions := 100000 } == 0
+#guard excessAnnualAdditions (yp 2025) { deferrals401k := 20000, employerPlanContributions := 60000 } == 10000
 #guard hsaDeductible (yp 2025) 40 { hsaContributions := 9000, hsaFamilyCoverage := true } == 8550
 #guard qualifiedResidenceInterest { mortgageInterest := 75000, mortgageDebt := 1500000 } false == 37500
 #guard qualifiedResidenceInterest { mortgageInterest := 37500, mortgageDebt := 750000 } false == 37500
