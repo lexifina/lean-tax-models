@@ -303,9 +303,12 @@ def ordinaryTerminationSupported (args : List String) (g : CanonGlobal) (person 
 /-- EStG §§24 Nr.1(a),32a,34(1),(2) Nr.2: receiving compensation alone
 does not establish extraordinary concentration. -/
 def isolatedTermination (args : List String) (g : CanonGlobal) (person : Json) : Bool :=
-  simpleTermination args g person && num person "terminationPayment" > 0 &&
+  -- EStG §§24 Nr.1(a),32a,34(1),(2) Nr.2: ordinary professional profit does not establish extraordinary compensation.
+  let profit := num person "selfEmployment"
+  (profit == 0 || (profit > 0 && num (hhJ g) "interest" == 0 && num (hhJ g) "dividends" == 0)) &&
+    simpleTermination args g (setI person "selfEmployment" 0) && num person "terminationPayment" > 0 &&
     num (hhJ g) "rentalIncome" == 0 &&
-    ["wages", "selfEmployment", "employeeShareBenefit", "employerHousingValue"].all (fun key => num person key == 0)
+    ["wages", "employeeShareBenefit", "employerHousingValue"].all (fun key => num person key == 0)
 
 /-- EStG §34(1): isolated separately assessed adults keep their own payment.
 The model must independently verify that a supplied car does not change PIT. -/

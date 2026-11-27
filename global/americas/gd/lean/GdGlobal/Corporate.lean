@@ -50,9 +50,15 @@ sollen in dem anderen Lande von der Steuer befreit sein" (0% for a qualifying
 Swiss royalty). Article VII(4),(6) exclude an excessive related-party amount
 and an amount attributable to a source-state permanent establishment.
 Conditions: Swiss residence is modelled by recipientState; treaty status,
-subjectToTax, attributableToPE, armLength and articleVIIRoyalty are input flags.
-An unstated condition is not presumed. articleVIIRoyalty must classify the
-payment under Article VII(2)(b), excluding natural-resource payments.
+subjectToTax, armLength and articleVIIRoyalty must be stated. articleVIIRoyalty
+classifies Article VII(2)(b) income, excluding natural-resource payments.
+PE attribution true is resolved first under Cap. 149 s. 50(1), substituted by
+Act 27/2015 s. 11: "unless the amount paid or credited represents income of the
+non-resident attributable to a permanent establishment of the non-resident in
+Grenada". For otherwise qualifying income, withholding is zero in either case:
+non-PE income has treaty relief; PE income has the domestic withholding
+exclusion. An unstated PE flag therefore leaves this component at zero without
+presuming PE status. Tax on PE profits is a separate component.
 -/
 def swissRoyaltyEligible (g : CanonGlobal) (i : Nat) : Bool :=
   let x := paymentXOf g i
@@ -62,13 +68,14 @@ def swissRoyaltyEligible (g : CanonGlobal) (i : Nat) : Bool :=
   let p := (arrField cj "paymentsAbroad").toList.getD i Lean.Json.null
   x.recipientState == "CH" && x.treaty == some true &&
     (p.getObjValAs? Bool "subjectToTax").toOption == some true &&
-    (p.getObjValAs? Bool "attributableToPE").toOption == some false &&
+    -- Art. VII(6) / Cap. 149 s. 50(1): explicit PE income is resolved first.
+    (p.getObjValAs? Bool "attributableToPE").toOption != some true &&
     (p.getObjValAs? Bool "armLength").toOption == some true &&
     (p.getObjValAs? Bool "articleVIIRoyalty").toOption == some true
 
 def swissRoyaltyWht : Wht :=
   { name := wht.name, rules := [WhtRule.zero .royalty
-      "1954 Switzerland–UK Convention Art. VII(1),(2),(4),(6), extended to Grenada by 1963 exchange of notes Annex Parts I-III: qualifying Swiss royalty exempt (0%); Annex III(c) removes interest"] }
+      "1954 Switzerland–UK Convention Art. VII(1),(2),(4),(6), extended to Grenada by 1963 exchange of notes Annex Parts I-III, and Cap. 149 s. 50(1) (Act 27/2015 s. 11): otherwise qualifying Swiss royalty has zero withholding in either case, treaty relief without PE attribution or domestic withholding exclusion with it; Annex III(c) removes interest"] }
 
 /-! The same held Fedlex text, 1954 Convention Art. III(2), as extended by
 1963 Annex Part II(1)(a), covers a Swiss enterprise's commercial profits. The
@@ -78,9 +85,12 @@ unterworfen werden, es sei denn" it has a source-state permanent establishment;
 only profits attributable to that establishment may be taxed. This yields 0%
 on a stated qualifying technical-assistance business receipt in both 2025 and
 2026. The payment must be classified as a Third Schedule technical fee and
-commercial profit by input flags; no Grenada PE attribution is another input
-flag. Swiss residence and company status are modelled. Generic services and
-unstated conditions remain uncomputed under Cap. 149 s. 50(1) and the treaty.
+commercial profit by input flags. Swiss residence and company status are
+modelled. Cap. 149 s. 50(1), substituted by Act 27/2015 s. 11, excludes
+PE-attributed income from withholding. With the other qualifications stated,
+withholding is zero for either PE attribution state, including an unstated
+flag; no PE status is presumed. Generic services remain uncomputed, while
+classified technical fees without the treaty qualifications use domestic law.
 -/
 def swissBusinessProfitEligible (g : CanonGlobal) (i : Nat) : Bool :=
   let x := paymentXOf g i
@@ -91,11 +101,12 @@ def swissBusinessProfitEligible (g : CanonGlobal) (i : Nat) : Bool :=
   x.recipientState == "CH" && x.treaty == some true &&
     (p.getObjValAs? Bool "thirdScheduleTechnicalFee").toOption == some true &&
     (p.getObjValAs? Bool "commercialProfit").toOption == some true &&
-    (p.getObjValAs? Bool "attributableToPE").toOption == some false
+    -- Art. III(2) / Cap. 149 s. 50(1): explicit PE income is resolved first.
+    (p.getObjValAs? Bool "attributableToPE").toOption != some true
 
 def swissBusinessProfitWht : Wht :=
   { name := wht.name, rules := [WhtRule.zero .services
-      "1954 Switzerland–UK Convention Art. III(2), extended to Grenada by 1963 exchange of notes Annex Parts I-II: stated Swiss enterprise commercial profit not attributable to a Grenada permanent establishment exempt (0%)"] }
+      "1954 Switzerland–UK Convention Art. III(2), extended to Grenada by 1963 exchange of notes Annex Parts I-II, and Cap. 149 s. 50(1) (Act 27/2015 s. 11): stated Swiss enterprise commercial technical-fee receipt has zero withholding in either case, treaty relief without PE attribution or domestic withholding exclusion with it"] }
 
 /-! Domestic technical-assistance withholding in 2025 and 2026.
 Official Act 27/2015, dated 4 September 2015, ss. 11 and 18:
@@ -221,16 +232,17 @@ def swissRoyaltyStatus (g : CanonGlobal) : List String :=
   g.company.paymentsAbroad.zipIdx.flatMap fun (p, i) =>
     let x := paymentXOf g i
     when (p.kind == .royalty && x.recipientState == "CH" && x.treaty == some true &&
-      !swissRoyaltyEligible g i)
-      "Swiss treaty royalty exemption under Art. VII(1),(2),(4),(6) is not applied: subjectToTax, attributableToPE, armLength or articleVIIRoyalty is absent or does not meet the provision; domestic withholding booked"
+      !peAttributedWhtEligible g i p.kind p.toCompany && !swissRoyaltyEligible g i)
+      "Swiss treaty royalty exemption under Art. VII(1),(2),(4),(6) is not applied: subjectToTax, armLength or articleVIIRoyalty is absent or does not meet the provision; domestic withholding booked"
 
 def swissBusinessProfitStatus (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   g.company.paymentsAbroad.zipIdx.flatMap fun (p, i) =>
     let x := paymentXOf g i
     when (p.kind == .services && p.toCompany && x.recipientState == "CH" &&
-      x.treaty == some true && !swissBusinessProfitEligible g i)
-      "Swiss treaty business-profit treatment under Art. III(2) is not applied: Third Schedule technical-fee class, commercial-profit class or Grenada permanent-establishment attribution is absent or does not meet the provision"
+      x.treaty == some true && !peAttributedWhtEligible g i p.kind p.toCompany &&
+      !swissBusinessProfitEligible g i)
+      "Swiss treaty business-profit treatment under Art. III(2) is not applied: Third Schedule technical-fee class or commercial-profit class is absent or does not meet the provision"
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"

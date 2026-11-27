@@ -290,7 +290,7 @@ def out (c : Canon) : Out :=
       (if c.charitable ≠ 0 || c.pensionContributions ≠ 0 then
         ["charitable / pensionContributions: not deductible in this model (TVL 98 a § gifts to universities only)"]
       else []) ++ (if finalSourceInterestOf c > 0 then
-        ["Final-source-taxed interest: per-payment source-tax accounting and capital-tax deduction interactions are not modelled"]
+        ["Source-taxed interest is outside ordinary TVL income; separate source-tax payment amounts are accounted for in the global profile with supplied payment facts."]
       else []))
 
 end FiTax26

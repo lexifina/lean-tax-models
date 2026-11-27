@@ -148,7 +148,6 @@ def avAge63BirthdayEligible (year : Nat) (pay : Int) (h a : Lean.Json) : Bool :=
 full-year compulsory insurance, one unchanged job with twelve equal regular and
 two equal special payments, and coverage for the separate accident contribution. -/
 def combinedSocialCeilingEligible (year : Nat) (payments : Option Int) (h a : Lean.Json) : Bool :=
-  let monthCap : Int := if year == 2025 then 645000 else 693000
   let wages := intField a "wages"
   -- GSVG §§ 35a, 35b: count confirmed special payments; do not infer them from a clamped or default schedule.
   let scheduleOk := if (h.getObjVal? "atPayments").isOk then
@@ -156,7 +155,8 @@ def combinedSocialCeilingEligible (year : Nat) (payments : Option Int) (h a : Le
     else payments == some 14
   (year == 2025 || year == 2026) && scheduleOk && ["age", "wages", "selfEmployment"].all (wholeNumberOrAbsent a) &&
     -- GSVG § 2 Abs. 1 Z 1, §§ 35a, 35b: confirmed compulsory cover is not a profit test.
-    intField a "age" > 0 && 100 * wages >= 14 * monthCap &&
+    -- GSVG § 26(3),(4): the regular ASVG wage alone covers the monthly minimum.
+    intField a "age" > 0 && 100 * wages > 14 * geringfuegig &&
     boolField a "atCombinedSocialCeilingConfirmed" && !(boolField a "atPensionDeferralFullYear") &&
     intField a "pension" == 0 && intField a "farmIncome" == 0 &&
     (deferralUnmixed a || (wholeNumberOrAbsent h "year" && additionalPensionFacts a &&
@@ -223,9 +223,9 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
         if AtTax.avAge63BirthdayEligible c.year pay c.raw raw then intField raw "atAvAge63BirthdayMonth" else 0,
       avAge63SpecialMonth1 := intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63SpecialMonth1",
       avAge63SpecialMonth2 := intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63SpecialMonth2",
-      combinedSocialCeiling :=
+      combinedAnnualWages :=
         let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
-        AtTax.combinedSocialCeilingEligible c.year o.payments c.raw raw,
+        if AtTax.combinedSocialCeilingEligible c.year o.payments c.raw raw then some (100 * a.wages) else none,
       -- § 51 Abs. 7: the person explicitly confirms every regular payment month qualifies.
       deferredPensionYear := boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
         AtTax.deferralUnmixed (((arrField c.raw "adults").toList).getD i Lean.Json.null) &&

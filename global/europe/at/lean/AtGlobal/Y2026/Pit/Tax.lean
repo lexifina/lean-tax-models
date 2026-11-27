@@ -42,8 +42,8 @@ structure PersonIn where
   avAge63SpecialMonth2 : Int := 0
   /-- ASVG § 51 Abs. 7: each of the 12 regular months qualifies for deferred pension increase. -/
   deferredPensionYear : Bool := false
-  /-- GSVG §§ 35a, 35b: confirmed full-year ASVG base fills the joint ceiling. -/
-  combinedSocialCeiling : Bool := false
+  /-- GSVG §§ 35a, 35b: confirmed full-year ASVG wages, including special payments, in cents. -/
+  combinedAnnualWages : Option Int := none
   pensionPay : Int := 0
   self : Int := 0
   /-- Net agricultural profit; BSVG contributions are not inferred (BSVG § 2). -/
@@ -147,10 +147,12 @@ def base (p : PersonIn) (regel : Bool) : Base :=
   let szB0 := szIn - svSZ.total - kvPenSZ
   let szExcess := pos (szB0 - szFixedMax)
   let szB := szB0 - szExcess
-  -- GSVG §§ 35a, 35b, 48: no additional KV/PV base when the ASVG base fills the joint ceiling.
-  -- ASVG § 74 Abs. 1 Z 1: the separate confirmed full-year accident contribution remains due.
-  let gsvgC := if p.combinedSocialCeiling && (p.year == 2025 || p.year == 2026) && p.payments == 14 &&
-      p.wagePay >= y.hbglMonth && !defer then 12 * y.gsvgUvMonth else gsvg p.self y
+  let gsvgC := match p.combinedAnnualWages with
+    | some wages =>
+      -- GSVG §§ 25–27, 35a, 35b, 48: charge only the trade base within the unused annual maximum.
+      let tradeBase := min (pos p.self) (pos (12 * y.gsvgMaxMonth - wages))
+      r2 (gsvgKv * tradeBase) + r2 (gsvgPv * tradeBase) + 12 * y.gsvgUvMonth -- ASVG § 74(1) Z 1
+    | none => gsvg p.self y
   -- EStG §§ 10, 21, 39; BSVG § 2: farm profit is not GSVG self-employment.
   let selfProfit := p.self - gsvgC
   let gewinn := selfProfit + p.farm

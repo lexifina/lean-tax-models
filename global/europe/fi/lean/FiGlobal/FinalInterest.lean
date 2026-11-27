@@ -56,7 +56,9 @@ def attach (c : Canon) (j : Json) : Json :=
   let d := d.setObjVal! "finalSourceInterestCents" (toJson (FiTax.finalSourceInterestOf c))
   let d := d.setObjVal! "finalSourceInterestTaxComputed" (toJson (paymentsOf c).isSome)
   let d := d.setObjVal! "finalSourceInterestTaxCents" (toJson (taxCents c))
-  j.setObjVal! "detail" d
+  let notices := (arrField j "unsupported").filter fun item =>
+    item != Json.str "Source-taxed interest is outside ordinary TVL income; separate source-tax payment amounts are accounted for in the global profile with supplied payment facts."
+  (j.setObjVal! "detail" d).setObjVal! "unsupported" (.arr notices)
 
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with
