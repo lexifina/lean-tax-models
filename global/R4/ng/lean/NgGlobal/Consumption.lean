@@ -78,9 +78,12 @@ def ngSmall (g : CanonGlobal) : Bool :=
   let co := g.raw.getObjValD "company"
   let actual := intField co "vatActualAnnualTaxableSupplies" (-1)
   let expected := intField co "vatExpectedAnnualTaxableSupplies" (-1)
+  -- VAT Act Cap. V1 s. 15(1)-(2) as substituted by Finance Act 2019 s. 38 and amended by FA 2021 s. 32:
+  -- threshold is taxable supplies "either singularly or cumulatively in any calendar year, is N25,000,000 or more";
+  -- prior/declared actual = 0 with a single supply < N25,000,000 remains below N25,000,000 (2025; repealed 1.1.2026 by NTA 2025 s. 195(j)).
   strField co "vatRegime" == "ngSmall2025"
   && actual >= 0 && expected >= actual && actual < 25000000 && expected < 25000000
-  && actual >= isum (g.company.sales.map (·.net))
+  && isum (g.company.sales.map (·.net)) < 25000000
   && boolField co "vatNoPriorRegistrationLiability" false
   && boolField co "vatNoVoluntaryRegistration" false
   && !boolField co "vatLiabilityEstablished" false
