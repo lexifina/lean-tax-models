@@ -649,11 +649,31 @@ def frDirectRealIssues (g : CanonGlobal) : List String :=
   else
     ["FR independent social assessment uses the explicitly supplied frIndependentRealProfit once; tax-return selfEmployment and business receipts are not added to that base. CSG/CRDS are assessed on this ordinary real-regime base. The existing pension/insurance tariff additionally needs a supported activity and affiliation declaration; the ordinary sickness/maternity tariff additionally requires supported L631-1 coverage or frIndependentStandardHealth=true. Family/training contributions, special health schemes, relief, part-year affiliation and income-tax deductions are not certified by this input."]
 
+/-- CSS L.136-1-1 III(5°), DILA F987 verified 2026-11-20:
+« selon la plus petite des 2 limites »: legal/collective minimum and social
+contribution exemption. Missing minimum facts do not establish zero liability.
+This diagnostic leaves the ordinary dismissal calculation unchanged. -/
+def frDismissalIssues (g : CanonGlobal) : List String :=
+  if g.entity == .company || ![2025, 2026].contains g.year then [] else
+  let pass := if g.year == 2025 then 47100 else 48060
+  let validInt := fun (a : Json) (key : String) =>
+    match (a.getObjValAs? Int key).toOption with
+    | some n => 0 ≤ n
+    | none => false
+  let validMoney := fun (a : Json) (key : String) =>
+    if has a (key ++ "Cents") then validInt a (key ++ "Cents") else validInt a key
+  if (arr (hhJ g) "adults").any (fun a =>
+      0 < num a "terminationPayment" && num a "terminationPayment" ≤ 10 * pass &&
+      !(validMoney a "terminationStatutoryMinimum" ||
+        (validMoney a "terminationReferenceMonthlySalary" && validInt a "terminationServiceMonths"))) then
+    ["FR dismissal CSG/CRDS assessment is incomplete: the legal or collective dismissal minimum is missing or invalid. Supply terminationStatutoryMinimum (or its Cents variant), or the statutory reference monthly salary and service months. A zero or partial social total does not establish exemption. Prior-year gross pay may establish the income-tax and ordinary-contribution exclusion, but does not establish the CSG/CRDS exclusion. The ordinary involuntary-dismissal route excludes notice pay, paid leave, negotiated termination, retirement and PSE; actual collective entitlement and reference salary remain input facts."]
+  else []
+
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
   if rs.isEmpty && ds.isEmpty then m else
   { m with
     families := m.families ++ [family m rs ds],
-    unsupported := fun args g => (m.unsupported args g ++ frCarPeriodIssues g ++ frBusinessIssues g ++ frRealProfessionIssues g ++ frDirectRealIssues g).eraseDups }
+    unsupported := fun args g => (m.unsupported args g ++ frCarPeriodIssues g ++ frBusinessIssues g ++ frRealProfessionIssues g ++ frDirectRealIssues g ++ frDismissalIssues g).eraseDups }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=

@@ -487,12 +487,17 @@ open TaxKernel TaxKernel.Global Lean
 
 def rules25 : List Rule := [
   { key := "tuitionPaid", who := .household, name := "교육비 세액공제",
-    statute := "소득세법 제59조의4 제3항 (교육비의 15 %: 본인 한도 없음, 취학 전 아동·초중고생 1명당 300만원, 대학생 1명당 900만원 한도), 제9항 (표준세액공제 13만원 대신 적용); 지방세특례제한법 제167조의2 제1항 (개인지방소득세 10 % 추가 세액공제)",
+    -- 소득세법 제59조의4 제3항 (2025 & 2026, held 소득세법_20260701.html sha256 b79d732430f42b88):
+    -- "근로소득이 있는 거주자가 그 거주자와 기본공제대상자...를 위하여 해당 과세기간에 ... 교육비를 지급한 경우 ... 100분의 15"
+    statute := "소득세법 제59조의4 제3항 (근로소득이 있는 거주자 한정, 교육비의 15 %: 본인 한도 없음, 취학 전 아동·초중고생 1명당 300만원, 대학생 1명당 900만원 한도), 제9항 (표준세액공제 13만원 대신 적용); 지방세특례제한법 제167조의2 제1항 (개인지방소득세 10 % 추가 세액공제)",
     taxable := fun h _ =>
-      let ks := arr h "children"
-      let cap := if ks.isEmpty then num h "tuitionPaid"
-        else isum (ks.map (fun c => if num c "age" ≥ 18 then 9000000 else 3000000))
-      pos (min (pos (num h "tuitionPaid")) cap - 866667),
+      let totalWages := isum ((arr h "adults").map (fun a => pos (num a "wages")))
+      if totalWages ≤ 0 then 0
+      else
+        let ks := arr h "children"
+        let cap := if ks.isEmpty then num h "tuitionPaid"
+          else isum (ks.map (fun c => if num c "age" ≥ 18 then 9000000 else 3000000))
+        pos (min (pos (num h "tuitionPaid")) cap - 866667),
     acts := [.credit "교육비 세액공제 (지방소득세 포함, 표준세액공제 차감)" 1650 (-1) false] },
   { key := "childInvestmentIncome", who := .child, name := "자녀의 이자소득 (본인 과세)",
     statute := "소득세법 제2조 (거주자), 제14조 제3항 (금융소득 2천만원 이하 분리과세 14 %), 제129조",

@@ -473,6 +473,18 @@ private def domesticVesselNoxCharge (year : Nat) (company : Lean.Json) : Option 
     documentedNoxCharge year source "a" "documented domestic vessel NOx (g NO2-equivalent)"
       "; § 3-19-2 (1) b, § 3-19-3 c, § 3-19-11 og § 5-1 f"
 
+private def mainlandTerritorialVesselNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
+  let source ← (company.getObjVal? "noNoxMainlandTerritorialVessel").toOption
+  let verified ← (source.getObjValAs? Bool "verifiedMainlandTerritorialNonFishingVessel").toOption
+  let nonExempt ← (source.getObjValAs? Bool "verifiedOutsideDirectInternationalVoyage").toOption
+  let propulsion ← (source.getObjValAs? Nat "installedNonElectricPropulsionW").toOption
+  if !verified || !nonExempt || propulsion <= 750000 then none else
+    match company.getObjVal? "noNoxDomesticVessel" with
+    | .error _ | .ok .null =>
+      documentedNoxCharge year source "a" "documented mainland territorial vessel NOx (g NO2-equivalent)"
+        "; § 3-19-2 (1) a, § 3-19-3 b, § 3-19-6 (1), § 3-19-10 (1), § 3-19-11 og § 5-1 f"
+    | .ok _ => none
+
 private def domesticHelicopterNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
   let source ← (company.getObjVal? "noNoxDomesticHelicopter").toOption
   let verified ← (source.getObjValAs? Bool "verifiedOrdinaryDomesticHelicopter").toOption
@@ -509,6 +521,7 @@ def documentedNoxCharges (g : CanonGlobal) : List Charge :=
     (landBasedNoxCharge g.year company).toList ++ (shelfCombustionNoxCharge g.year company).toList ++
       (flareNoxCharge g.year company).toList ++
       (railNoxCharge g.year company).toList ++ (domesticVesselNoxCharge g.year company).toList ++
+      (mainlandTerritorialVesselNoxCharge g.year company).toList ++
       (domesticHelicopterNoxCharge g.year company).toList ++ (domesticAirplaneNoxCharge g.year company).toList
 
 def saerF : Family :=

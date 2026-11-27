@@ -43,6 +43,28 @@ def normalizeFlatTransfers (line : String) : String :=
       (input.setObjVal! "household" input).compress
     else line
 
+/-- ITO ss.9-11,39,56: income heads, receipt attribution and eligible losses are needed
+for the stated household calculations. Aggregate people/total/years records alone do not supply them. -/
+def incompleteAggregateHousehold (input : Lean.Json) : Bool :=
+  let facts : List String := ["household", "adults", "wages", "salary", "selfEmployment", "pension",
+    "rentalIncome", "interest", "dividends", "capitalGains", "farmIncome", "incomes", "assets",
+    "disposals", "transfers", "purchases", "consumption", "company"]
+  ((input.getObjValAs? String "entity").toOption.getD "") != "company" &&
+    (input.getObjVal? "people").toOption.isSome &&
+    (input.getObjVal? "years").toOption.isSome && TaxKernel.intField input "total" != 0 &&
+    !(facts.any fun key => (input.getObjVal? key).toOption.isSome)
+
+def pkPeriodsLine (dm : TaxKernel.Global.DatedModel) (args : List String)
+    (lawDate : Option String) (line : String) : String :=
+  match Lean.Json.parse line with
+  | .ok input =>
+    if incompleteAggregateHousehold input then
+      (Lean.Json.mkObj [("id", (input.getObjVal? "id").toOption.getD Lean.Json.null),
+        ("error", Lean.Json.str "Aggregate people, total and years do not provide household income heads or recipient facts. Supply actual adult income and transfer records and a single fiscal year key. Nothing computed.")]).compress
+    else TaxKernel.Global.periodsLine dm.base dm.forYear PkGlobal.periods args lawDate
+      (normalizeFlatTransfers line)
+  | .error _ => TaxKernel.Global.periodsLine dm.base dm.forYear PkGlobal.periods args lawDate line
+
 partial def pkPeriodsLoop (dm : TaxKernel.Global.DatedModel) (args : List String)
     (lawDate : Option String) (h o : IO.FS.Stream) : IO Unit := do
   let line ← h.getLine
@@ -50,9 +72,7 @@ partial def pkPeriodsLoop (dm : TaxKernel.Global.DatedModel) (args : List String
   let text := line.trimAscii.toString
   if !text.isEmpty then
     -- Keep the shared year/date guard before the country input normalization.
-    o.putStrLn (TaxKernel.Global.guardLine lawDate
-      (fun valid => TaxKernel.Global.periodsLine dm.base dm.forYear PkGlobal.periods args lawDate
-        (normalizeFlatTransfers valid)) text)
+    o.putStrLn (TaxKernel.Global.guardLine lawDate (pkPeriodsLine dm args lawDate) text)
   pkPeriodsLoop dm args lawDate h o
 
 def main (args : List String) : IO UInt32 := do

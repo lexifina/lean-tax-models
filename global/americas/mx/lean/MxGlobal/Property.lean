@@ -8,7 +8,7 @@ ARCHIVE_INDEX.tsv). **Art. 93**: "No se pagará el impuesto sobre la renta por l
 ... XXII. Los que se reciban por herencia o legado. XXIII. Los donativos en los siguientes casos: a) Entre cónyuges o
 los que perciban los descendientes de sus ascendientes en línea recta, cualquiera que sea su monto ...". The federation
 levies no separate inheritance or gift tax: inheritances are outside the ISR (cited not levied); gifts outside
-art. 93 XXIII are ISR income of the donee (taxed through the PIT, not modelled here). No text held on a net wealth tax
+art. 93 XXIII are ISR income of the donee (ordinary appraised gifts are handled by the annual PIT). No text held on a net wealth tax
 (the federal tax laws held, LISR, LIVA, LIEPS, have none): kept incomplete.
 -/
 

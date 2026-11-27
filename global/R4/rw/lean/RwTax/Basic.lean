@@ -62,6 +62,34 @@ def cbhiMonth (m : Int) : Int := divR .down (50 * pos (m - payeMonth m - pension
 
 #guard maternityMonth 300000 = 900 ∧ cbhiMonth 300000 = 1135   -- net 300,000 - 54,000 - 18,000 - 900 = 227,100
 
+-- Law 048/2023 arts. 39, 42-43, OG Special 14/09/2023; fixed schedule for 2025 and 2026.
+-- Official: https://www.rra.gov.rw/fileadmin/user_upload/LAW_about_sources_of_revenues_for_decentralized_entities.pdf
+-- Held; SHA256 f231d166635543ff4d36d4d157fd19d0fc942ebe47793364b129c3e1eb51ad45.
+-- Art. 42(a): « 0% ku nyungu z'ubukode ku mwaka ... 180.000 ».
+-- Art. 42(b): « 20% ku nyungu z'ubukode ku mwaka ... 180.001 ... 1.000.000 ».
+-- Art. 42(c): « 30% ku nyungu z'ubukode ku mwaka ... ziri hejuru ... 1.000.000 ».
+-- Art. 43(1): « hamaze kuvanwa 50% ku nyungu mbumbe ».
+-- baseTwice is twice taxable rent: 360000 = 2 * 180000, 2000000 = 2 * 1000000; 200 = 2 * 100.
+def rentalDue (baseTwice : Nat) : Nat :=
+  ((min baseTwice 2000000 - 360000) * 20 + (baseTwice - 2000000) * 30) / 200
+
+def rentalScope : String :=
+  "RW scalar rentalIncome means annual gross Rwanda immovable-property rent attributable to the sole adult, with no additional bank-interest claim. Set rentalIncomeIsGrossRwandaImmovable=false for another scope; use complete global property records for multiple owners or eligible interest."
+
+-- Country input mapping: cmp/shared/CONTRACT.md permits country-specific mappings.
+-- The optional declaration selects the ordinary art. 39 profile; malformed declarations decline it.
+def ordinaryRental (c : Canon) : Bool :=
+  let key := "rentalIncomeIsGrossRwandaImmovable"
+  let declared := (c.bool? key).getD (!(c.raw.getObjVal? key).isOk)
+  let noDetails := ["assets", "incomes"].all fun field =>
+    match c.raw.getObjVal? field with
+    | .error _ => true
+    | .ok (.arr items) => items.isEmpty
+    | .ok _ => false
+  let interestKey := "documentedRentalBankInterestPaid"
+  let noInterest := !(c.raw.getObjVal? interestKey).isOk || c.int? interestKey == some 0
+  c.adults.length == 1 && decide (0 ≤ c.rentalIncome) && declared && noDetails && noInterest
+
 def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let tax := sumInts (c.adults.map fun a => payeAnnual a.wages)
@@ -78,17 +106,22 @@ def out (c : Canon) : Out :=
     let netScaled := BP * (gross - paye) - (pensionEmployee + 30) * gross
     divR .down (50 * pos netScaled) (BP * BP)) else 0
   let pen := sumInts (c.adults.map fun a => divR .down (pensionEmployee * pos a.wages) BP)
+  let rentalProfile := ordinaryRental c
+  let rentalTax := if rentalProfile then Int.ofNat (rentalDue c.rentalIncome.toNat) else 0
+  let rentalDetails := if c.rentalIncome != 0 then
+    [Out.d "rentalImmovableIncomeTax" rentalTax] ++
+      (if rentalProfile then [Out.dStr "rentalInputScope" rentalScope] else []) else []
   let unsup :=
     -- Law 027/2022 art. 14: « hakurikijwe imbonerahamwe zikurikira » (annual tariff).
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business profits (Law 027/2022 art. 14 annual tables) not modelled"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.capitalGains ≠ 0 then ["investment income not modelled"] else []) ++
     -- Law 027/2022 art. 42: machinery/equipment; Law 048/2023 arts. 39–40: immovables in Rwanda.
-    (if c.rentalIncome ≠ 0 then ["Rental aggregate not assessed: Law 027/2022 art. 42 concerns machinery and equipment in Rwanda; Law 048/2023 arts. 39–40 concerns immovable property in Rwanda. Property type, situs and receipts by owner are required; the global property interface assesses qualifying immovable-property rent."] else []) ++
+    (if c.rentalIncome ≠ 0 && !rentalProfile then ["Rental aggregate not assessed: Law 027/2022 art. 42 concerns machinery and equipment in Rwanda; Law 048/2023 arts. 39–40 concerns immovable property in Rwanda. Property type, situs and receipts by owner are required; the global property interface assesses qualifying immovable-property rent."] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions (exempt from the public institution, art. 16 3°) not modelled"] else [])
-  Out.make c "RW" "RWF" tax (employeeSocial := pen + mat + cbhi)
+  Out.make c "RW" "RWF" tax (localIncomeTax := rentalTax) (employeeSocial := pen + mat + cbhi)
     (detail := [Out.d "paye" tax, Out.d "pensionEmployee" pen, Out.d "maternityEmployee" mat, Out.d "cbhiEmployee" cbhi,
       -- Law 027/2022 art. 56 Table 2: « Umusoro usoreshwa ku kwezi ».
-      Out.dStr "note" "Monthly PAYE uses gross employment income (Law 027/2022 art. 56 Table 2). employeeSocial sums the pensionEmployee, maternityEmployee and cbhiEmployee detail amounts."])
+      Out.dStr "note" "Monthly PAYE uses gross employment income (Law 027/2022 art. 56 Table 2). employeeSocial sums the pensionEmployee, maternityEmployee and cbhiEmployee detail amounts."] ++ rentalDetails)
     (unsupported := unsup ++ ["wages paid evenly over 12 months (the tax is withheld monthly, art. 56; annual declaration rules not modelled)"])
 
 def country : Country := { code := "RW", name := "Rwanda (Law 027/2022)", currency := "RWF", year := "2025", compute := out }

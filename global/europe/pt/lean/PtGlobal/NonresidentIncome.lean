@@ -23,26 +23,44 @@ def serviceBase (adult : Json) : Int :=
   if isNonresident adult && (adult.getObjValAs? String "businessSourceCountry").toOption == some "PT" &&
       ["services", "profession"].contains ((adult.getObjValAs? String "businessActivity").toOption.getD "") &&
       (adult.getObjValAs? Bool "businessHasPermanentEstablishment").toOption == some false &&
-      intField adult "businessPayersRequiredToWithhold" > 1 && !boolField adult "businessTreatyRelief" then
+      intField adult "businessPayersRequiredToWithhold" > 0 && !boolField adult "businessTreatyRelief" then
     max 0 (intField adult "businessRevenue")  -- CIRS arts. 18.º(1)(f), 71.º(4)(a),(8), 101.º(1): “incidem sobre os rendimentos ilíquidos”.
   else 0
 
 def domestic (adult : Json) (field : String) : Bool :=
   ((adult.getObjValAs? String field).toOption.getD "PT").toUpper == "PT"  -- CIRS art. 71.º(4): “rendimentos obtidos em território português”.
 
-def monthlyWageTax (year : Nat) (household adult : Json) (annualCents : Int) : Option Int := do
-  guard (boolField adult "pt_singlePortugueseWagePayer" && boolField adult "pt_wageWrittenDeclaration")  -- CIRS art. 71.º(5)–(6): “uma única entidade”; “declaração escrita”.
-  let region := ((adult.getObjValAs? String "pt_wageRegion").toOption.orElse fun _ =>
+private def monthlyOrdinaryTax (year : Nat) (household adult : Json) (annualCents : Int)
+    (regionField paymentsField : String) : Option Int := do
+  let region := ((adult.getObjValAs? String regionField).toOption.orElse fun _ =>
     (household.getObjValAs? String "region").toOption).getD "mainland"
   guard (["mainland", "continental", "continente", "portugal continental", "pt-mainland"].contains region.toLower)
   let limit ← match year with
     | 2025 => some (87000 : Int)  -- DL 112/2024 arts. 2.º–3.º: “€ 870,00”, no continente.
     | 2026 => some 92000  -- DL 139/2025 arts. 2.º–3.º: “€ 920,00”, no continente.
     | _ => none
-  let payments ← (adult.getObjValAs? (List Int) "pt_monthlyOrdinaryWageCents").toOption
+  let payments ← (adult.getObjValAs? (List Int) paymentsField).toOption
   guard (payments.length == 12 && payments.all (fun payment => payment ≥ 0) && payments.sum == annualCents)
-  guard (intField adult "pt_overtimeWageCents" == 0)  -- CIRS art. 71.º(7): separate overtime calculation is not part of ordinary monthly payments.
   return (payments.map fun payment => quarter (payment - limit)).sum  -- CIRS art. 71.º(5): “à parte que exceda esse valor”.
+
+def monthlyWageTax (year : Nat) (household adult : Json) (annualCents : Int) : Option Int := do
+  guard (boolField adult "pt_singlePortugueseWagePayer" && boolField adult "pt_wageWrittenDeclaration")  -- CIRS art. 71.º(5)–(6).
+  guard (intField adult "pt_overtimeWageCents" == 0)  -- CIRS art. 71.º(7).
+  monthlyOrdinaryTax year household adult annualCents "pt_wageRegion" "pt_monthlyOrdinaryWageCents"
+
+def serviceTax (year : Nat) (household adult : Json) : Option Int := do
+  let gross := 100 * serviceBase adult
+  if gross == 0 || intField adult "businessPayersRequiredToWithhold" != 1 then return quarter gross
+  if !boolField adult "pt_serviceWrittenDeclaration" then return quarter gross  -- CIRS 71.º(4)(a),(6),(8): “à taxa liberatória de 25 %”; “através de declaração escrita”.
+  guard (intField adult "pt_overtimeServiceCents" == 0 && intField adult "wages" == 0)  -- CIRS 71.º(5)–(7): ordinary service stream only.
+  monthlyOrdinaryTax year household adult gross "pt_serviceRegion" "pt_monthlyOrdinaryServiceCents"
+
+def serviceIncomplete (household : Canon) : Bool :=
+  (household.year == 2025 || household.year == 2026) && (arrField household.raw "adults").any fun adult =>
+    (serviceTax household.year household.raw adult).isNone
+
+def serviceNotes (household : Canon) : List String :=
+  if serviceIncomplete household then ["CIRS 71(5)–(7): claimed sole-payer service withholding is unpriced. Ordinary mainland services require twelve nonnegative monthly cent amounts summing to gross receipts; mixed wages or overtime require separate assessment. PIT includes known components only."] else []
 
 def pensionTax (gross allowance : Int) : Int := quarter (gross - allowance)  -- CIRS arts. 71.º(8), 53.º(1)–(2), 25.º(1)(a): “8,54 vezes o valor do IAS”.
 
