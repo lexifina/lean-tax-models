@@ -1,5 +1,6 @@
 import LvGlobal.Y2026.Pit.Params
 import LvTax.Dividend
+import LvTax.ChildRelief
 
 -- Copied from the vendored 1.x `LvTax/Basic.lean` (namespace LvTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -30,8 +31,9 @@ Elections and options read from the input line (extension fields; defaults in br
 * `"childrenInEducation"`: children 16-19 at school (benefit) and 18-23 in education (relief) [true];
 * `"lvPensioner"`: grant the pensioner's minimum without pension income [false];
 * `"lvSeMonths"`: the number of months (1-12) in which the self-employment profit is received, evenly [12].
-The dependants' relief is given to whichever parent makes the family's tax lowest (13. panta 1. daļas 1. punkts:
-"vienam no apgādniekiem"): every split of the children is tried.
+`lvRegisteredChildReliefs` states the full-year counts registered to each adult (IIN 13, 14).
+Without it the ordinary two-earner wage scenario assumes the higher taxable wage claims the children;
+other two-adult cases retain the tax-minimising estimate. Neither convention is a statutory priority.
 -/
 
 namespace LvTax26
@@ -214,8 +216,8 @@ def persons (c : Canon) : List Person :=
 
 /-- Household result for a given split: adult 1 gets `j` children's reliefs (and the spouse relief `s1`), adult 2
 the rest. -/
-def splitRes (c : Canon) (j : Nat) : List Res :=
-  let k := nRelief c
+def splitRes (c : Canon) (j : Nat) (claimed : Option Nat := none) : List Res :=
+  let k := claimed.getD (nRelief c)
   match c.adults, persons c with
   | [_], [p] => [personRes p (depYear * k)]
   | a :: b :: _, p :: q :: _ =>
@@ -236,13 +238,13 @@ def bestJ (c : Canon) : Nat :=
       (fun best j => if totalTaxes (splitRes c j) < totalTaxes (splitRes c best) then j else best) (nRelief c)
 
 def out (c : Canon) : Out :=
-  let j := bestJ c
-  let rs := splitRes c j
+  let (j, second) := LvTax.ChildRelief.counts c (nRelief c) (fun _ => bestJ c) -- IIN 13(1)(1), 14(1)–(2)
+  let k := j + second
+  let rs := splitRes c j (some k)
   let ps := persons c
   let s (f : Res → Int) := sumInts (rs.map f)
   let iinAll := s (fun r => r.iin + r.capTax + r.rentTax + r.royaltyIin)
   let ben := 12 * fvpMonth (nBenefit c)
-  let k := nRelief c
   -- withholding comparison for wage earners (detail only)
   let wh := match ps, rs with
     -- Y2026: the 2026 monthly minimum 550 euro in the withholding detail
@@ -263,7 +265,7 @@ def out (c : Canon) : Out :=
       Out.d "familyBenefit" (toEur ben), Out.d "childrenReliefAdult1" (min j k),
       Out.d "withheldOnWages" (if wageOnly then toEur wh else 0),
       Out.d "annualSettlement" (if wageOnly then toEur (s Res.iin - wh) else 0)])
-    (unsupported := [LvTax.Dividend.scopeNote c,
+    (unsupported := LvTax.ChildRelief.notes c (nRelief c) ++ [LvTax.Dividend.scopeNote c,
       (if c.year == 2026 then "self-employment income assumed spread evenly over the months (VSAOI 14.1 pants is monthly); the supplementary self-employed minimum assessment is removed for 2026 (VSAOI transitional provision 105)" else "self-employment income assumed spread evenly over the months (VSAOI 14.1 pants is monthly); minimum quarterly contributions (VSAOI 20.4 pants) assumed avoided by a planned-income declaration"),
       "a working pensioner is read from pension > 0 or lvPensioner (VSAOI 9,25 %); izdienas pensija (9,76 %) and disability reliefs (13. panta 1. daļas 4. punkts) not modelled",
       "medical/education expenses (10. panta 1. daļas 2. punkts) not in the contract; property tax deduction from rent not modelled"]

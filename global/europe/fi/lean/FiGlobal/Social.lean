@@ -116,6 +116,44 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       charge o c.name (householdContributionWages g i c a.wages) id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
+/-- National Finland, 555/1998 12a(1)(3),12a(2),12b; amendment1223/2019
+from2020: "enintään 1 300 euroa"; "Rahamäärä vastaa vuoden 2020 indeksitasoa";
+"Rahamäärä pyöristetään lähimmäksi sadaksi euroksi". Annual coefficients,
+each decree section1:1030/2019 "1,446 vuonna 2020",573/2024 "1,673 vuonna 2025",
+952/2025 "1,712 vuonna 2026". For both2025/2026,1300*yearCoefficient/1.446,
+rounded to nearest100EUR, is1500EUR; Vero "palkkaa yhteensä yli 1 500 euroa".
+Official https://www.finlex.fi/fi/lainsaadanto/1998/555; coefficient XML:
+https://opendata.finlex.fi/finlex/avoindata/v1/akn/fi/act/statute/2025/952/fin@
+Full URLs, original quotes, dates, hashes and conditions:
+cover/Y26D/sources/fi_small_employer_2025_2026_read.json.
+The verified total is one employer's complete calendar-year paid wage sum in
+EUR for g.year; company.payroll is separately established insurable wages.
+Require total>=insurable payroll: other/foreign comparable-salary arrangements
+remain outside this explicit profile. No per-worker/year-to-date inference.
+12a(2): "peritään palkasta kuitenkin palkansaajan työttömyysvakuutusmaksu";
+only employer unemployment changes, not employee withholding or other levies. -/
+def unemploymentVerifiedCalendarWages (g : CanonGlobal) : Option Int :=
+  if g.entity != .company || !(g.year == 2025 || g.year == 2026) ||
+      (g.raw.getObjValAs? Bool "fiUnemploymentFullYearWagesVerified").toOption != some true then none else
+  match (g.raw.getObjValAs? Int "fiUnemploymentCalendarYearWages").toOption with
+  | some wages => if wages < 0 || wages < pos g.company.payroll then none else some wages
+  | none => none
+
+def unemploymentSmallEmployer (g : CanonGlobal) : Bool :=
+  match unemploymentVerifiedCalendarWages g with
+  | some wages => wages <= 1500
+  | none => false
+
+def unemploymentCalendarWagesNotes (g : CanonGlobal) : List String :=
+  if g.entity != .company || !(g.year == 2025 || g.year == 2026) then [] else
+  if !(g.raw.getObjVal? "fiUnemploymentFullYearWagesVerified").toOption.isSome &&
+      !(g.raw.getObjVal? "fiUnemploymentCalendarYearWages").toOption.isSome then [] else
+  match unemploymentVerifiedCalendarWages g with
+  | some wages => if wages <= 1500 then
+      ["Employer unemployment: verified whole-employer calendar-year paid wages are within the EUR1500 limit for2025/2026 under555/1998 sections12a(1)(3),12b. Employer unemployment is zero; employee withholding is retained under12a(2). Insurable company.payroll and coverage remain independently established inputs."]
+    else ["Employer unemployment: verified calendar-year wages exceed the EUR1500 limit for2025/2026; the ordinary employer contribution calculation remains applicable under555/1998 sections12a,18."]
+  | none => ["Employer unemployment annual exemption not established: fiUnemploymentFullYearWagesVerified must be true and fiUnemploymentCalendarYearWages must be a nonnegative integer EUR total for the selected complete employer calendar year, at least company.payroll. Ordinary treatment is retained; no inference from one employee or an incomplete wage total."]
+
 /-- Law751/2024, effective1January2025, amending555/1998section18(1)-(4).
 https://www.finlex.fi/fi/lainsaadanto/saadoskokoelma/2024/751
 Ordinary employer0.20% to2455500EUR,0.80%above. Stateenterprises0.43%
@@ -124,6 +162,7 @@ Company payroll is the entire insurable employer wage bill, not divided by
 headcount. This profile requires covered workers and wages; mixedpart-owner
 pay, small-employer exemption, age/foreign-insurance exceptions need facts. -/
 def unemploymentCompany2025 (g : CanonGlobal) : Int :=
+  if unemploymentSmallEmployer g then 0 else
   let wages := pos g.company.payroll
   let kind := (g.raw.getObjValAs? String "fiUnemploymentEmployerKind").toOption.getD "ordinary"
   let upperRate := if kind == "stateEnterprise" then 43
@@ -140,7 +179,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
       (fun _ => if g.year == 2025 && c.name == c2.name then unemploymentCompany2025 g else n * c.amount avg)
       (event := "payroll") (level := .social)
       (statute := if g.year == 2025 && c.name == c2.name then
-        "Law555/1998section18as amended751/2024:2025employer0.20%to2455500EUR,then0.80%;stateenterprise0.43%,university0.49%,part-owner0.20%flat" else st)
+        (if unemploymentSmallEmployer g then "555/1998 sections12a(1)(3),12b; annual coefficients1030/2019,573/2024,952/2025: verified employer-year paid wages within EUR1500; employee contribution retained under12a(2)" else "Law555/1998section18as amended751/2024:2025employer0.20%to2455500EUR,then0.80%;stateenterprise0.43%,university0.49%,part-owner0.20%flat") else st)
 
 /-- National Finland, Yrittäjän eläkelaki 1272/2006 sections 4, 112, 114,
 115. Finlex consolidated text fetched 2026-11-27:
@@ -213,6 +252,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.year != 2025 && g.entity == .company && g.company.payroll > 2000000 then ["unemployment insurance 0,80 % on the payroll above the threshold (the threshold is not in the leaflet) not modelled: 0,20 % on the whole payroll"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
   ++ (if g.year == 2025 && g.entity == .company then ["2025unemploymentcontribution uses total employer insurable payroll, with2455500EURthreshold. fiUnemploymentEmployerKind may be ordinary(default),stateEnterprise,university,partOwners(allpayqualifying). Mixedownership, small-employer exemption, age and foreign-insurance exclusions require further facts; company.payroll must already be insurable wages. Pension/health calculations and household employer profile remain as before."] else [])
+
+  ++ unemploymentCalendarWagesNotes g
 
 #guard c0.amount 50000 == 8690
 #guard c0.amount 200000 == 34760

@@ -51,8 +51,11 @@ def evidence : String :=
 def gains26 : Family :=
   { LkGlobal.Capital.fam1 with
     run := fun _ g _ => if g.entity == .company then [] else
-      let r := gainsRateOn (eventDate g)
       ((g.disposals.zipIdx.filter fun (d, _) => [.realEstate, .land, .unlistedShares].contains d.kind).map fun (d, k) =>
+        -- IRA No. 11 of 2026 ss. 1 (2), 36 (1): the rate follows each realisation.
+        let item := (arrField g.raw "disposals").getD k Lean.Json.null
+        let date := strField item "date"
+        let r := gainsRateOn (if date == "" then eventDate g else date)
         charge .pit (if r == 1500 then "Capital gains tax (15 %)" else "Capital gains tax (10 %)") d.gain pos
           (fun b => divR .down (r * b) BP) (event := s!"disposal {k + 1}") (level := .central)
           (statute := if r == 1500 then "IRA 2017 s. 37, Third Schedule; First Schedule para 1 (2) (a) as amended by IRA (Amendment) Act No. 11 of 2026 s. 36 (15 % from 2026-06-03)"
