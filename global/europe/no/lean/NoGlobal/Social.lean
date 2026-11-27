@@ -216,19 +216,27 @@ is no declared financial activity. Excluded payroll is the clearly separated
 non-economic portion under§2(4), with applicable23-2exemptions already removed.
 Additional base is reportable non-wage remuneration/pension contributions.
 All household wages are attributed to one employer with the declared profile. -/
-def financialCharges (year rateBp : Int) (statute : String) (g : CanonGlobal) : List Charge :=
-  if g.year != year then [] else
+private def financialPayrollBase (year : Int) (g : CanonGlobal) : Int :=
+  if g.year != year then 0 else
   let share := (g.raw.getObjValAs? Int "noFinancialPayrollShareBp").toOption.getD 0
   let vatShare := (g.raw.getObjValAs? Int "noFinancialVatPayrollShareBp").toOption.getD
     (if year == 2025 then 0 else -1)
-  if share < 3000 || share > 10000 || vatShare < 0 || vatShare > 7000 then [] else
+  if share < 3000 || share > 10000 || vatShare < 0 || vatShare > 7000 then 0 else
   let wages := if g.entity == .company then pos g.company.payroll else
     let adults := arrField g.household.raw "adults"
     (g.household.adults.zipIdx.map fun (adult, idx) =>
       pos (RepresentativeExpenses.netOfVerifiedRefund g.year adult.wages (adults[idx]?.getD Lean.Json.null))).foldl (· + ·) 0
   let additional := pos ((g.raw.getObjValAs? Int "noFinancialAdditionalBase").toOption.getD 0)
   let excluded := pos ((g.raw.getObjValAs? Int "noFinancialExcludedPayroll").toOption.getD 0)
-  let base := pos (wages + additional - excluded)
+  pos (wages + additional - excluded)
+
+def hasVerifiedFinancialPayrollLiability (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) &&
+    (g.raw.getObjValAs? Int "noFinancialVatPayrollShareBp").toOption.isSome &&
+    0 < financialPayrollBase g.year g
+
+def financialCharges (year rateBp : Int) (statute : String) (g : CanonGlobal) : List Charge :=
+  let base := financialPayrollBase year g
   if base <= 0 then [] else
   [charge .payroll "Finansskatt på lønn" base id
     (fun amount => divR .down (rateBp * amount) BP) (event := "payroll")

@@ -15,10 +15,16 @@ def c0 : Contribution := { name := "Szociális hozzájárulási adó", sched := 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "2018. évi LII. törvény 2. § (1): az adóalap 13 százaléka")]
 
+/-- Szocho tv. § 5 (1) g): the payer owes no contribution for a Tbj supplemental-activity worker whose own-right status is explicitly asserted. -/
+private def supplementalAdult (g : CanonGlobal) (i : Nat) : Bool :=
+  match g.household.raw.getObjValD "adults" with
+  | .arr xs => boolField (xs.getD i Lean.Json.null) "huPensioner"
+  | _ => false
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+  (g.household.adults.zipIdx.filter (fun (a, i) => 0 < a.wages && !supplementalAdult g i)).flatMap fun (a, i) =>
     contribs.map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
