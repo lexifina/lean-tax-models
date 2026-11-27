@@ -96,6 +96,30 @@ def p10noSw : StateWht :=
   { name := p8wht.name, rules := [
      { rule := { kind := .interest, toCompany := some true, minStakeBp := 5000, rateBp := 1500, statute := "skatteloven § 10-80, § 10-82, § 10-63; Stortingets skattevedtak 2025 § 3-5: 15 pst. on interest to a related (at least 50 %) company in a low-tax country" }, tests := [.lowTax true], ifUnknown := .general },    { rule := { kind := .royalty, toCompany := some true, minStakeBp := 5000, rateBp := 1500, statute := "skatteloven § 10-81, § 10-82, § 10-63; Stortingets skattevedtak 2025 § 3-5: 15 pst. on royalties to a related (at least 50 %) company in a low-tax country" }, tests := [.lowTax true], ifUnknown := .general }] ++ p8wht.rules.map StateRule.plain, round := p8wht.round }
 
+private def outboundPayments (g : CanonGlobal) : List Lean.Json :=
+  (arrField (g.raw.getObjValD "company") "paymentsAbroad").toList
+
+private def documentedEeaDividend (g : CanonGlobal) (payment : Payment) (index : Nat) : Bool :=
+  let raw := (outboundPayments g).getD index .null
+  let recipient := PaymentX.ofJson raw
+  let evidence := raw.getObjValD "noEeaDividendAtSource"
+  (g.year == 2025 || g.year == 2026) && payment.kind == .dividend && 0 < payment.amount &&
+    optBoolField raw "toCompany" == some true && recipient.euEea == some true &&
+    recipient.recipientState != "" && recipient.recipientState != "NO" &&
+    (["directVpsRegistration", "qualifyingCorporateDividend", "establishmentAndEvidenceConfirmed",
+      "priorRefundOrApproval", "currentResidenceAndUnchangedFacts", "finalRecipientConfirmed"].all
+      fun field => optBoolField evidence field == some true)
+
+private def eeaDividendWht : StateWht :=
+  { p10noSw with rules := [StateRule.plain
+    { kind := .dividend, toCompany := some true, minStakeBp := 0, rateBp := 0,
+      statute := "skatteloven § 2-38 (1) i, (2) a og (5), jf. § 10-64 b; skattebetalingsforskriften § 5-10a-1 (2) c-d og (3): dokumentert fritak ved skattetrekk" }] }
+
+private def withholdingCharges (g : CanonGlobal) : List Charge :=
+  g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
+    let schedule := if documentedEeaDividend g payment index then eeaDividendWht else p10noSw
+    schedule.chargeOf payment (paymentXOf g index) index
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Inntektsskatt for selskaper (skatt til staten)", covers := [.cit],
@@ -109,7 +133,7 @@ def families : List Family :=
        else [] },
    { name := "1200 Kildeskatt (8)", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then p10noSw.charges g else []) }]
+       (if g.entity == .company then withholdingCharges g else []) }]
 
 def absent : List Absent :=
   []
@@ -120,7 +144,9 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
-  ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .dividend) then ["1200 withholding: the exemption for EEA companies (skatteloven § 2-38) not applied"] else [])
+  ++ (if g.entity == .company && g.company.paymentsAbroad.zipIdx.any (fun (payment, index) =>
+        payment.kind == .dividend && !documentedEeaDividend g payment index) then
+        ["1200 withholding: the exemption for EEA companies (skatteloven § 2-38) not applied"] else [])
   ++ (if !(p10noSw.notes g).isEmpty then ["1200 withholding: the 15 % of skatteloven § 10-80 / 10-81 (related company in a low-tax country) was not tested because lowTax is not given: none is booked"] else [])
 
 #guard cit.citTax { profit := 100000, turnover := 10000000 } == 22000
