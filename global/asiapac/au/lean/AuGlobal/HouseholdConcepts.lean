@@ -298,27 +298,42 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let t := bp x rate
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
   | .auEtp name rate =>
-    -- ITAA1997s.82-10(3): income tax on the within-cap component does not exceed15%/30%.
-    -- ITRA1986s.3 excludes the above-cap remainder from ordinary taxable income.
+    -- ITAA1997s.82-10(3): income tax on within-cap component does not exceed15%/30%.
+    -- ITRA1986s.3 excludes any above-cap remainder from ordinary taxable income.
     let full := pos (if has person "_auEtpFullTaxableComponent" then
       num person "_auEtpFullTaxableComponent" else num person "terminationPayment")
     let simple := auEtpSimple g person && (x == full || auEtpPartialReady m args g person)
-    let t := if !simple then bp x (rate + 200) else
+    let (t, adjustment) := if !simple then (bp x (rate + 200), 0) else
       let g' := withHh g (addTo h ai "wages" x)
       let before := auEtpAssessment m args g
       let after := auEtpAssessment m args g'
-      let income := if x == full then
-        min (pos (after.incomeTax - before.incomeTax)) (x * rate / 100)
-      else
-        -- Annual offsets are exhausted on full TI; calculate the within-rate ceiling
-        -- on ordinary basic tax, and recapture prior offsets on the separate adjustment.
-        min (pos (isum (after.persons.map (·.basicTax)) -
-          isum (before.persons.map (·.basicTax)))) (x * rate / 100)
+      let rateCap := x * rate / 100
+      let gross := min (pos (isum (after.persons.map (·.basicTax)) -
+        isum (before.persons.map (·.basicTax)))) rateCap
+      let annualOffsets := x == full && !has person "netSmallBusinessIncome"
+      let annualDelta := if !annualOffsets then 0 else
+        -- ITAA1997s.4-10(3),63-10: adjust basic liability for the maximum-rate
+        -- offset BEFORE annual nonrefundable LITO/SAPTO and refundable franking.
+        -- Their clipped full-assessment sum can be used because this adjusted
+        -- basic liability does not exceed the ordinary full-assessment liability.
+        let basic := isum (before.persons.map (·.basicTax)) + gross
+        let offsets := isum (after.persons.map (fun x => x.lito + x.seniorOffset))
+        let franking := isum (after.persons.map (·.frankingCredit))
+        pos (pos (basic - offsets) - franking - before.incomeTax)
+      let income := if annualOffsets then min annualDelta rateCap
+        else if x == full then min (pos (after.incomeTax - before.incomeTax)) rateCap
+        else gross
       let levy := after.medicareLevy - before.medicareLevy
-      -- MLA1986s.8B(2)-(4): annual MLS increment through the within-cap portion.
       let surcharge := after.mls - before.mls
-      (income + levy + surcharge) / 100
-    if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
+      ((income + levy + surcharge) / 100,
+        if annualOffsets then pos (annualDelta - rateCap) / 100 else 0)
+    let cs := (if t == 0 then [] else
+      [flatCharge .pit name t (statute := r.statute) (base := x)]) ++
+      (if adjustment == 0 then [] else
+      [flatCharge .pit "Annual income tax offset adjustment for termination income" adjustment
+        (statute := "ITAA 1997 ss.4-10(3),61-115,63-10; ITAA1936s.160AAAA: annual offset reduction on ordinary income separately from the ETP maximum rate")
+        (base := adjustment)])
+    if cs.isEmpty then st else { st with out := st.out ++ cs }
   | .auEtpExcess name rate =>
     -- ITRA1986Sch7PartIcl1(aa):45% for the employment termination remainder.
     -- MLA1986ss.6,8B: annual taxable income includes that remainder for levies.

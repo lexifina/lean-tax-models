@@ -1,6 +1,5 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
-import AtTax.Household
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -154,7 +153,7 @@ def deductFrom (a : Json) (x : Int) : Json :=
   let p := min (x - w - s) (pos (num a "pension"))
   addI (addI (addI a "wages" (-w)) "selfEmployment" (-s)) "pension" (-p)
 
-def adultFields : List String := ["wages", "selfEmployment", "pension", "age", "atFarmPitAmount", "atTerminationOrdinaryInternal"]
+def adultFields : List String := ["wages", "selfEmployment", "pension", "age", "atFarmPitAmount"]
 
 /-- Add to a field of adult `i` (an adult field) or of the household (any other field). -/
 def addTo (h : Json) (i : Nat) (field : String) (x : Int) : Json :=
@@ -391,12 +390,6 @@ for 6% and that no contribution deduction is required. -/
 def terminationSixEligible (a : Json) : Bool :=
   flag a "atTerminationSixPercentAllConfirmed" && !(flag a "atTerminationOrdinaryAssessmentConfirmed")
 
-/-- EStG §§ 39 Abs. 5, 67 Abs. 10: narrow annual-assessment case;
-combinations with rental income or a capital-rate election are not computed. -/
-def terminationOrdinaryEligible (a h : Json) : Bool :=
-  AtTax.ordinaryTerminationCore a && (arr h "children").isEmpty &&
-    num h "rentalIncome" == 0 && !(flag a "atRegelbesteuerung") && num a "atTerminationOrdinaryInternal" == 0
-
 def terminationYearOk (g : CanonGlobal) : Bool :=
   let rawH := match g.raw.getObjVal? "household" with | .ok h => h | .error _ => g.raw
   (g.year == 2025 || g.year == 2026) && g.household.year == g.year &&
@@ -410,7 +403,7 @@ def family (m : GlobalModel) (rs : List Rule) (ds : List DispRule) : Family :=
   { name := familyName, covers := [],
     run := fun args g _ => if g.entity == .company || !present rs ds g then [] else
       let terms := rs.filter fun r => r.key != "terminationPayment" ||
-        (terminationYearOk g && ((!(AtTax.parseOpts args).withholding && !(AtTax.parseOpts args).regel) || r.name != "Bestätigter regulär veranlagter Beendigungsbezug"))
+        terminationYearOk g
       runAll m terms ds args g }
 
 /-- A line without the concept keys: the family books nothing. -/
@@ -423,8 +416,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
     families := m.families ++ [family m rs ds],
     unsupported := fun args g => m.unsupported args g ++
       (if (arr (hhJ g) "adults").any (fun a => num a "terminationPayment" > 0 &&
-          !(terminationYearOk g && (terminationSixEligible a ||
-            (terminationOrdinaryEligible a (hhJ g) && !(AtTax.parseOpts args).withholding && !(AtTax.parseOpts args).regel)))) then
+          !(terminationYearOk g && terminationSixEligible a)) then
         ["EStG § 67; ASVG § 49 Abs. 3 Z 7: termination-payment classification, assessment or payment-month facts outside the confirmed scopes are not computed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => num a "farmIncome" != 0) then
         ["farmIncome: BSVG insurance, contributions and their deductibility depend on agricultural facts and are not computed"] else []) ++
@@ -536,10 +528,6 @@ def atRules (hbgl : Int) : List Rule := [
     -- The caller confirms that the entire payment qualifies and needs no contribution deduction.
     taxable := fun a _ => if terminationSixEligible a then pos (num a "terminationPayment") else 0,
     acts := [.flat "Lohnsteuer 6 % (§ 67 (6))" 600] },
-  { key := "terminationPayment", who := .adult, name := "Bestätigter regulär veranlagter Beendigungsbezug",
-    statute := "EStG 1988 §§ 16 Abs. 3, 25 Abs. 1 Z 1 lit. a, 33, 67 Abs. 10; ASVG § 49 Abs. 3 Z 7",
-    taxable := fun a h => if terminationOrdinaryEligible a h then pos (num a "terminationPayment") else 0,
-    acts := [.add "atTerminationOrdinaryInternal" .pit] },
   { key := "employerPensionContribution", who := .adult, name := "Beiträge an Pensionskassen aus Arbeitslohn",
     statute := "EStG 1988 § 26 Z 7 lit. a (bereits zustehender Arbeitslohn ohne Ausnahme nach § 68 Abs. 5 Z 1 bis 6); ASVG § 49 Abs. 1 und Abs. 3 Z 18",
     -- Attests prior entitlement, no § 68 exception, and exclusion from the wages input.

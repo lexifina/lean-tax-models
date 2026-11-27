@@ -36,6 +36,7 @@ def parseAdult (j : Json) : Adult :=
     minijobPensionInsured := j.getObjValD "minijobPensionInsured" == Json.bool true,
     voluntaryGkvNoSickPay := j.getObjValD "voluntaryGkvNoSickPay" == Json.bool true,
     voluntaryGkvAssessedIncomeComplete := j.getObjValD "voluntaryGkvAssessedIncomeComplete" == Json.bool true,
+    voluntaryGkvPriorCapitalEqualsCurrent := j.getObjValD "voluntaryGkvPriorCapitalEqualsCurrent" == Json.bool true,
     voluntaryGkvHealthBp := field j "voluntaryGkvHealthBp",
     voluntaryGkvCapitalExpenses := field j "voluntaryGkvCapitalExpenses",
     -- EStG §32d(2)(1): no §20(9) allowance; actual earning expenses under §9 remain deductible.
