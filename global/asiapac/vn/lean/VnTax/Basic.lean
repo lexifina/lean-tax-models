@@ -25,8 +25,12 @@ and 4.4 million for each dependant. These apply in 2025; the new amounts begin w
 Official ministry article and public API capture: cover/HH1/VN/law/mof_october_2025.json.
 The separately read consolidated PIT Law art. 19 provides the statutory adjustment mechanism.
 W5: Nghị định 73/2024/NĐ-CP Điều 3 (2) sets lương cơ sở 2,340,000 from 1 July 2024; the SI monthly cap is 20 times
-that amount. The January-June Law 58/2014 ceiling has not been re-read. Input vnSiBaseCapMonthly overrides it;
-w5Contrib false retains the earlier uncapped SI convention.
+that amount. For January-June 2025, Law 58/2014/QH13 art. 89 (3) provides:
+"cao hơn 20 lần mức lương cơ sở ... bằng 20 lần mức lương cơ sở".
+Law 41/2024/QH15 art. 140 replaces Law 58 from 1 July 2025; its art. 31 (1) đ) supplies the later ceiling.
+Held official Law 58 (20 November 2014), SHA256 5c0db537476fdd583203218f96e4807a4f83e1f807cf616be32823f09ddcada4:
+https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2014/11/15355/10505-1-201411631164-582014qh13pdf
+Input vnSiBaseCapMonthly overrides the declared ceiling; w5Contrib false retains the earlier uncapped SI convention.
 HH1 (2026-11-26): ordinary resident employees also pay BHYT 1.5 % and BHTN 1 %. Official Công báo PDFs read:
 * Law 46/2014/QH13 art. 1 (7), amending Health Insurance Law art. 13 (1) (a): employer two thirds, employee one third;
   art. 1 (8), amending art. 14 (5): base cap 20 times lương cơ sở. Decree 146/2018/NĐ-CP art. 7 (1) (a): total 4.5 %.

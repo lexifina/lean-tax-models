@@ -28,9 +28,13 @@ def out26 (c : Canon) : Out :=
   let pensionPaid := (List.range n).map fun i => HnTax.pensionPaidInput c i 0
   let ps := ((c.adults.zip (sh c.rentalIncome)).zip pensionPaid).map fun ((a, r), p) =>
     person26 a.wages a.selfEmployment r a.age p
+  /- Decreto199-2006 art.30(14), La Gaceta31361, 21July2007: "por la compra de medicamentos, materiales médicos, prótesis".
+     Official SAR held PDF SHA25645b0d3c3f59b8a827c5149d73a69a146ceff83faa29fda5273aa2c75a1a3d966; URL
+     Current2025/2026 amount and full amendment chain unread; no amount or credit wired here. -/
   let unsup :=
     ["employee contributions (IHSS, RAP): current liability figures unread; employeeSocial = 0; hnIVMPaid1/2 declare qualifying actual annual IVM pension payments for LISR art. 10(h)",
      "the 13th and 14th month salaries are taxed with the rest of the wage (their exemptions, Codigo del Trabajo / LISR art. 10, not modelled)",
+     "Decreto 199-2006 art. 30(14) medical-purchase credit: qualifying beneficiary status, qualifying purchases and current-year operation not modelled",
      "2026: LISR art. 13 a) deductions (L 40,000; L 80,000 over 65) as read for 2025, not re-read for 2026"] ++
     (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then ["interest, dividends and capital gains: final withholding regimes (10 %) not read; ignored"] else []) ++
     (if c.rentalIncome != 0 then ["rent: taxed in the global base; the cedular tax on residential rent (Codigo 106) not modelled"] else []) ++

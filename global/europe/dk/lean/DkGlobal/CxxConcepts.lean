@@ -33,8 +33,9 @@ A single
 resident's ordinary pension and explicitly taxable cash gifts retain their share of progressive tax on combined personal income
 when there are no ATP contributions or other deductions to allocate. With Danish wages as well, the
 ordinary working-age calculation is available while the wage deduction is linear and no job deduction arises.
-A single resident's nonnegative ordinary share income remains on its separate schedule when the salary is the only other income. The annual
-day-count fallback is an estimate, not a determination of eligibility or mixed-income proportional relief.
+A single resident's nonnegative ordinary share income remains on its separate schedule when the salary is the only other income.
+If the person's Danish liability is confirmed but no calculation applies, retain the ordinary pay before relief;
+an annual count does not establish entitlement or quantify the relief. The older estimate for unresolved residence is not a determination.
 -/
 
 namespace DkGlobal.CxxConcepts
@@ -417,7 +418,8 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
       | none => none
       | some fw => if fw == 0 then none else
         let days := (optInt a ["daysOutsideCountry"]).getD 0
-        let ex0 := if !ineligibleResident a && optStr a ["section33AStatus"] != some "privateHalf" && days ≥ f.minDays then mulBp (max 0 fw) f.exemptBp else 0
+        -- LL § 33 A, stk. 1–3: a resident's annual day count neither establishes a qualifying stay nor apportions the tax.
+        let ex0 := if !confirmedDanishResident a && !ineligibleResident a && optStr a ["section33AStatus"] != some "privateHalf" && days ≥ f.minDays then mulBp (max 0 fw) f.exemptBp else 0
         let ex := if f.cap < 0 then ex0 else min ex0 f.cap
         some (i, max 0 fw - ex)
     if adds.isEmpty then [] else
@@ -436,6 +438,12 @@ def foreignWorkScope (rs : Rules) (args : List String) (g : CanonGlobal) : List 
       some s!"{rule.name} (adult {index + 1}): declared treaty half relief is not quantified with these facts; ordinary wages included before relief."
     else
     if (separateForeignSalaries g).isSome || (foreignPersonalCharge args g rule.name).isSome || ineligibleResident adult then none else
+    if confirmedDanishResident adult then
+      let status := if optStr adult ["section33AStatus"] == some "privateFull" then
+        "Full relief is declared but cannot be quantified with these income or household facts."
+        else "No qualifying relief determination is established."
+      some s!"{rule.name} (adult {index + 1}): {status} The ordinary wage estimate is before relief; an annual day count alone does not determine the reduction."
+    else
     let basis := if (optInt adult ["daysOutsideCountry"]).isSome then
       "the annual day count is only a proxy for a qualifying stay"
       else "daysOutsideCountry not supplied as a number; the estimate includes the pay as ordinary wages"
@@ -552,7 +560,7 @@ def monthly (yr : String) : Int := if yr == "2026" then 65400 else 78000
 def fw (_yr : String) : ForeignWork :=
   let dayProxy := 183
   { name := "Ligningsloven § 33 A",
-      statute := s!"Ligningsloven § 33 A, stk. 1-3: proportional relief on qualifying foreign employment income; the {dayProxy}-day estimate is not a statutory determination",
+      statute := s!"Ligningsloven § 33 A, stk. 1-3: ordinary wages before any unquantified resident relief; where residence is unresolved, the {dayProxy}-day estimate is not a statutory determination",
       minDays := dayProxy }
 def rules (_yr : String) : Rules :=
   { inbound := [

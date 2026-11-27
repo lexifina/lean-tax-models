@@ -123,9 +123,13 @@ def out (c : Canon) : Out :=
     employeeContribution2025
       ((c.bool? (if i = 0 then "hnIHSSMember1" else "hnIHSSMember2")).getD true)
       ((c.bool? (if i = 0 then "hnRAPMember1" else "hnRAPMember2")).getD false) a.wages) else 0
+  /- Decreto199-2006 art.30(14), La Gaceta31361, 21July2007: "por la compra de medicamentos, materiales médicos, prótesis".
+     Official SAR held PDF SHA25645b0d3c3f59b8a827c5149d73a69a146ceff83faa29fda5273aa2c75a1a3d966; URL
+     Current2025/2026 amount and full amendment chain unread; no amount or credit wired here. -/
   let unsup :=
     [(if c.year == 2025 then "employee contributions: 2025 wage workers default to IHSS coverage; hnIHSSMember1/2 = false declares a statutory exclusion, hnRAPMember1/2 declares RAP membership; IVM pension deduction estimated for covered workers unless hnIVMPaid1/2 declare qualifying actual annual payments; RAP savings PIT deductibility unread" else "employee contributions: 2026 IHSS board ceiling and current RAP rate unread; employeeSocial not calculated; the 2025 ceiling is not carried forward"),
-     "the 13th and 14th month salaries are taxed with the rest of the wage (their exemptions, Codigo del Trabajo / LISR art. 10, not modelled)"] ++
+     "the 13th and 14th month salaries are taxed with the rest of the wage (their exemptions, Codigo del Trabajo / LISR art. 10, not modelled)",
+     "Decreto 199-2006 art. 30(14) medical-purchase credit: qualifying beneficiary status, qualifying purchases and current-year operation not modelled"] ++
     (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then ["interest, dividends and capital gains: final withholding regimes (10 %) not read; ignored"] else []) ++
     (if c.rentalIncome != 0 then ["rent: taxed in the global base; the cedular tax on residential rent (Codigo 106) not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: gross taxed; art. 13 b) expenses not modelled"] else []) ++
