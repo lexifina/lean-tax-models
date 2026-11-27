@@ -28,6 +28,8 @@ def corporateFamilies26 : List Family := [corporate26]
 #guard (cit26 { profit := 1000000, flags := ["bank"] }).citTax { profit := 1000000 } == 420000
 #guard (cit { profit := 1000000, flags := ["bank"] }).citTax { profit := 1000000 } == 430000
 #guard (cit26 { profit := 1000000 }).citTax { profit := 1000000 } == 290000
+#guard (cit26 { profit := 5000000, dividendsReceived := 1000000, participationBp := 10000 }).citTax { profit := 5000000, dividendsReceived := 1000000, participationBp := 10000 } == 1160000
+#guard (cit26 { profit := 5000000, dividendsReceived := 1000000, participationBp := 9999 }).citTax { profit := 5000000, dividendsReceived := 1000000, participationBp := 9999 } == 1450000
 #guard (cit26 { profit := 1000000, flags := ["smallCompany"] }).citTax { profit := 1000000 } == 200000
 
 open PkGlobal.Property in
