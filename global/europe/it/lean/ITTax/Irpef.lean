@@ -96,8 +96,8 @@ def ulteriore (r : Int) : Int :=
 (full year), for reddito complessivo up to 20.000. -/
 def cuneoRate (rld : Int) : Int :=
   if rld ≤ cuneoA then cuneoRateA else if rld ≤ cuneoB then cuneoRateB else cuneoRateC
-def cuneoSomma (r rld : Int) : Int :=
-  if rld ≤ 0 ∨ r > cuneoLimit then 0 else divR .halfUp (cuneoRate rld * rld) BP
+def cuneoSomma (r rld : Int) (exempt : Int := 0) : Int :=
+  if rld ≤ 0 ∨ r + exempt > cuneoLimit then 0 else divR .halfUp (cuneoRate (rld + exempt) * rld) BP
 
 /-- Imposta lorda (art. 11 c. 1), to the cent, half up. -/
 def lorda (imponibile : Int) (y : Nat := 2025) : Int := (irpefSchedY y).tax Rule.unitHalfUp (pos imponibile)
@@ -130,6 +130,7 @@ structure Person where
   selfEmp : Int := 0        -- net self-employment income, ordinary regime
   rentIrpef : Int := 0      -- rent taxed under IRPEF (95 % of the canone already applied)
   rentCed : Int := 0        -- canone under cedolare secca (outside IRPEF, but counts for the income tests)
+  inboundExemptEmployment : Int := 0
   pensionContrib : Int := 0
   charity : Int := 0
   spouseDependent : Bool := false
@@ -189,14 +190,15 @@ def Person.irpef (p : Person) : Irpef :=
       pos (detrConiuge rr - firstCredit)
   let d12 := comparisonSupplement + (if p.spouseDependent then detrConiuge rr else 0)
              + divR .halfUp (kidsD * p.kids2129Share) 100
-  let ul := if rld > 0 ∧ y ≥ 2025 then ulteriore rr else 0
+  -- L. 207/2024 art. 1(9): «rileva anche la quota esente» for paragraphs 4 and 6 only.
+  let ul := if rld > 0 ∧ y ≥ 2025 then ulteriore (rr + p.inboundExemptEmployment) else 0
   let ceil := if y ≥ 2025 then oneriCeiling rr p.kidsDependent p.disabledDependentChild else -1
   let elig := min (pos p.charity) charityCap
   let elig := if ceil < 0 then elig else min elig ceil
   let dc := divR .halfUp (elig * charityRate) BP
   let netta := pos (l - (d13 + d12 + ul + dc))
   let ti := trattIntegrativo rr rld l d12 y
-  let cs := if y ≥ 2025 then cuneoSomma rr rld else 0
+  let cs := if y ≥ 2025 then cuneoSomma rr rld p.inboundExemptEmployment else 0
   { rld, redditoComplessivo := rc, redditoRif := rr, oneriDeducibili := ded, imponibile := imp, lorda := l, d13,
     d12, ulteriore := ul, dCharity := dc, netta, ti, cuneo := cs }
 

@@ -126,18 +126,22 @@ def domesticDividendRefundConfirmed (g : CanonGlobal) : Bool :=
 def domesticDividendSettlementRequested (g : CanonGlobal) : Bool :=
   domesticDividendFlag g "article121DividendSettlement" || domesticDividendRefundConfirmed g
 
+def positiveDomesticDividendWithholding (g : CanonGlobal) : Option Int :=
+  if g.incomes.all (fun item => if item.amount > 0 then decide (0 < item.withheld ∧ item.withheld ≤ item.amount)
+      else item.withheld == 0) then
+    some (isum (g.incomes.map (·.withheld)))
+  else none
+
 def domesticDividendTradeLossFinal (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int) := do
   let (gross, _) ← domesticDividendTradeLossInputs g
   if gross * TrTax.KR / 2 ≤ domesticDividendLimit m * TrTax.KR && g.disposals.isEmpty &&
       !domesticDividendSettlementRequested g &&
-      (incomeItems g .dividend).all (fun item => boolField item.facts "regularDomesticCashDividend") &&
-      g.incomes.all (fun item => if item.amount > 0 then decide (0 < item.withheld ∧ item.withheld ≤ item.amount)
-        else item.withheld == 0) then
-    some (gross, isum (g.incomes.map (·.withheld)))
+      (incomeItems g .dividend).all (fun item => boolField item.facts "regularDomesticCashDividend") then
+    return (gross, ← positiveDomesticDividendWithholding g)
   else none
 
 def recordedDomesticDividendSourceCharge (gross paid : Int) (statute : String) : Charge :=
-  flatCharge .pit "Gelir vergisi: kâr payı tevkifatı (beyan edilen)" paid
+  flatCharge .pit "Gelir vergisi: kâr payı tevkifatı (belgelenen)" paid
     (event := "dividend withholding") (base := gross) (statute := statute)
 
 def domesticDividendSettlementCharges (m : GlobalModel) (g : CanonGlobal) (name basis : String)
@@ -184,6 +188,11 @@ def standaloneDomesticCashDividendSettlement (m : GlobalModel) (g : CanonGlobal)
   if gross * TrTax.KR / 2 > domesticDividendLimit m * TrTax.KR then domesticDividendRecordedWithholding g
   else none
 
+def standaloneDomesticCashDividendFinal (m : GlobalModel) (g : CanonGlobal) (gross : Int) : Option Int :=
+  if gross > 0 && gross * TrTax.KR / 2 ≤ domesticDividendLimit m * TrTax.KR &&
+      !domesticDividendSettlementRequested g then positiveDomesticDividendWithholding g
+  else none
+
 def projectDomesticCashDividendWithholding (g : CanonGlobal) : Bool :=
   !domesticDividendSettlementRequested g &&
     (incomeItems g .dividend).all (fun record => !TrGlobal.Cover.has record.facts "withheld")
@@ -217,8 +226,9 @@ def standaloneDomesticCashDividendNotes (m : GlobalModel) (g : CanonGlobal) : Li
         if excess > 0 && !domesticDividendRefundConfirmed g then
           [s!"1100 cash dividends: TRY {excess} excess withholding; refund not recognized without confirmation of Art. 121 notice, timely application and approval"]
         else []
+    else if (standaloneDomesticCashDividendFinal m g gross).isSome then []
     else if gross == 0 || !projectDomesticCashDividendWithholding g then
-      ["1100 cash dividend withholding projection: needs only eligible domestic cash dividends of one resident, without other income, disposals or stated actual withholding"]
+      ["1100 cash dividends: projection needs eligible standalone dividends with no actual amounts; final withholding at or below the Art. 86 limit needs actual Turkish withholding on each payment; annual credit needs Art. 121 settlement"]
     else
       let excess := domesticCashDividendWithholding gross - domesticDividendTax m taxable
       if taxable > domesticDividendLimit m * TrTax.KR && excess > 0 then
@@ -245,6 +255,10 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
         domesticDividendSettlementCharges m g "Gelir vergisi: kâr payı"
           "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 103" cashGross (cashGross * TrTax.KR / 2) (some paid)
       | none =>
+        if let some paid := standaloneDomesticCashDividendFinal m g cashGross then
+          [recordedDomesticDividendSourceCharge cashGross paid
+            "GVK arts. 22(3), 86(1)(c), 94(6)(b)(i), 121; dividend is not declared annually; no annual withholding credit"]
+        else
         if cashGross > 0 && projectDomesticCashDividendWithholding g then standaloneDomesticCashDividendCharges m cashGross else
         let gross := domesticDividendRecordGross g
         if gross ≤ 2 * limit then [] else

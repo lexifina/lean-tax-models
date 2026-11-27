@@ -1,0 +1,125 @@
+{
+ "about": "(switch eng44f): typed scenario facts. A record of a scenario (an adult, the household, an entity, a flow, a flow's asset, an asset) may carry `typedFacts: {name: value}`. Each name must be in `facts` below and its value of the stated type; a fact is delivered to the country executables as the named input `key` on the record it was stated on (records listed in `records`), and only when at least one country of the scenario declares it in global/owners/<CC>/facts_schema.json ({\"reads\": [names]}). Otherwise the fact is dropped with a note. A scenario without `typedFacts` takes the old path unchanged.",
+ "facts": {
+  "documentationHeld": {
+   "type": "flag",
+   "key": "documentationHeld",
+   "records": [
+    "adult",
+    "company",
+    "incomes[]",
+    "transfers[]",
+    "disposals[]",
+    "purchases[]",
+    "paymentsAbroad[]"
+   ],
+   "meaning": "the document the rule requires (residence certificate, invoice, registration, approval, licence) is held"
+  },
+  "listed": {
+   "type": "flag",
+   "key": "listed",
+   "records": [
+    "incomes[]",
+    "disposals[]",
+    "transfers[]",
+    "assets[]",
+    "company"
+   ],
+   "meaning": "the shares or securities are listed on a recognised stock exchange"
+  },
+  "usePurpose": {
+   "type": "enum",
+   "key": "usePurpose",
+   "values": [
+    "mainHome",
+    "ownUse",
+    "business",
+    "investment",
+    "rental",
+    "agricultural",
+    "private"
+   ],
+   "records": [
+    "assets[]",
+    "disposals[]",
+    "transfers[]",
+    "purchases[]",
+    "property"
+   ],
+   "meaning": "what the asset or purchase is used for"
+  },
+  "participationBp": {
+   "type": "bp",
+   "key": "participationBp",
+   "records": [
+    "incomes[]",
+    "disposals[]",
+    "company",
+    "adult"
+   ],
+   "meaning": "share of the capital held in the paying or disposed company, basis points"
+  },
+  "electionMade": {
+   "type": "enum",
+   "key": "electionMade",
+   "records": [
+    "adult",
+    "household",
+    "company",
+    "incomes[]",
+    "disposals[]"
+   ],
+   "meaning": "name of the election or option the taxpayer has exercised (owner's own lower-camel name when `values` is absent)"
+  },
+  "beneficialOwner": {
+   "type": "flag",
+   "key": "beneficialOwner",
+   "records": [
+    "incomes[]",
+    "paymentsAbroad[]",
+    "company",
+    "adult"
+   ],
+   "meaning": "the recipient is the beneficial owner of the payment"
+  },
+  "assetKind": {
+   "type": "enum",
+   "key": "assetKind",
+   "records": [
+    "assets[]",
+    "disposals[]",
+    "transfers[]",
+    "incomes[]"
+   ],
+   "meaning": "kind of asset (owner's own lower-camel name: immovable, shares, bond, governmentSecurity, crypto ...)"
+  },
+  "entityKind": {
+   "type": "enum",
+   "key": "entityKind",
+   "records": [
+    "company",
+    "entity"
+   ],
+   "meaning": "legal form or size class of the entity (owner's own lower-camel name: partnership, trust, foundation, smallCompany ...)"
+  },
+  "activityKind": {
+   "type": "enum",
+   "key": "activityKind",
+   "records": [
+    "company",
+    "entity",
+    "adult",
+    "incomes[]"
+   ],
+   "meaning": "kind of activity or sector (owner's own lower-camel name)"
+  },
+  "residenceYears": {
+   "type": "count",
+   "key": "residenceYears",
+   "records": [
+    "adult"
+   ],
+   "meaning": "completed years of tax residence in the state before the year"
+  }
+ }
+}

@@ -43,6 +43,9 @@ SOURCE_SET = {"wages", "selfEmployment", "pension", "resident", "taxResident", "
 
 
 # ---------------------------------------------------------------------------------------------- input registry
+ENG44_EXTRA = {}     #: record -> {key: {"type", "readers"}} for the typed facts stated in this call
+
+
 class Reg:
     """the input registry (registry/inputs.jsonl), read fresh on every compose_all call: which keys each record has,
     their type, who reads them and the older keys a concept key replaces. Pass-through of scenario values to the
@@ -85,6 +88,13 @@ class Reg:
                 res.add(k)
                 res |= set(e["subsumes"])
         self.residence_keys = res
+        #: the typed facts of the scenarios being composed (empty unless a scenario states `typedFacts`)
+        for rec44, keys44 in ENG44_EXTRA.items():
+            for k44, e44 in keys44.items():
+                if k44 not in self.rec.get(rec44, {}):
+                    self.rec.setdefault(rec44, {})[k44] = {"types": {e44["type"]}, "read_by": set(e44["readers"]),
+                                                           "by": {"ENG44"}, "subsumes": {}, "concept": False}
+                self.readers.setdefault(k44, set()).update(e44["readers"])
 
     def has(self, rec, k):
         return k in self.rec.get(rec, {})
@@ -343,6 +353,13 @@ def data():
                     tab24[cc24][:] = [r for r in tab24[cc24] if not (isinstance(r, dict) and r.get("addedBy") == "eng24")]
                     if not tab24[cc24]:
                         tab24.pop(cc24)
+    if off("eng44r"):      #: rows tabled (addedBy "eng44": interest_limits GT; cfc_rules AD, EC, MU)
+        for tab44 in (d["ilr"].get("rules") or {}, d["cfc2"].get("rules") or {}, d["grp"].get("rules") or {}):
+            for cc44 in list(tab44):
+                if isinstance(tab44[cc44], list):
+                    tab44[cc44][:] = [r for r in tab44[cc44] if not (isinstance(r, dict) and r.get("addedBy") == "eng44")]
+                    if not tab44[cc44]:
+                        tab44.pop(cc44)
     if off("eng26r"):      #: rows tabled (addedBy "eng26": interest_limits BF, cfc_rules SK)
         for tab26 in (d["ilr"].get("rules") or {}, d["cfc2"].get("rules") or {}, d["grp"].get("rules") or {}):
             for cc26 in list(tab26):
@@ -5655,7 +5672,119 @@ def _scen_years(sc, year):
     return [s]
 
 
+# ----: typed scenario facts (new optional field `typedFacts` on any record; table data/facts.json; switch
+# eng44f). Each stated fact is checked against its type and, when a country of the scenario declares it in
+# owners/<CC>/facts_schema.json, written on the record under its input key, which the registry pass-through then
+# carries to the kernel line of that record. Anything else is dropped with a note. Without the field: old path.
+_ENG44_SCHEMA = {}
+
+
+def _eng44_reads(cc):
+    if cc not in _ENG44_SCHEMA:
+        r = set()
+        try:
+            with open(os.path.expanduser(f"global/owners/{cc}/facts_schema.json")) as f:
+                r = {str(x) for x in (json.load(f).get("reads") or [])}
+        except Exception:
+            pass
+        _ENG44_SCHEMA[cc] = r
+    return _ENG44_SCHEMA[cc]
+
+
+def _eng44_ok(spec, v):
+    t = spec.get("type")
+    if t == "flag":
+        return isinstance(v, bool)
+    if t in ("count", "bp"):
+        return isinstance(v, int) and not isinstance(v, bool) and v >= 0 and (t == "count" or v <= 10000)
+    if t == "date":
+        return isinstance(v, str) and bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", v))
+    if t == "enum":
+        return isinstance(v, str) and (v in spec["values"] if spec.get("values")
+                                       else bool(re.fullmatch(r"[a-z][A-Za-z0-9]{0,39}", v)))
+    return False
+
+
+def _eng44_has(x):
+    if isinstance(x, dict):
+        return isinstance(x.get("typedFacts"), dict) or any(_eng44_has(v) for v in x.values())
+    return isinstance(x, list) and any(_eng44_has(v) for v in x)
+
+
+def _eng44_facts(scenarios):
+    """(scenarios with every `typedFacts` block resolved, notes per scenario) or (scenarios, None) on the old path"""
+    if "eng44f" in {x.strip() for x in os.environ.get("COVER_PASS_OFF", "").split(",")} or \
+            "all" in {x.strip() for x in os.environ.get("COVER_PASS_OFF", "").split(",")} or \
+            not any(_eng44_has(s) for s in scenarios):
+        return scenarios, None
+    try:
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "facts.json")) as f:
+            table = json.load(f).get("facts") or {}
+    except Exception:
+        table = {}
+    out, notes = [], []
+    for sc in scenarios:
+        if not _eng44_has(sc):
+            out.append(sc)
+            notes.append([])
+            continue
+        sc = copy.deepcopy(sc)
+        ccs, blocks, ns = set(), [], []
+
+        def walk(x):
+            if isinstance(x, dict):
+                for k in ("country", "cc", "residence", "payerCountry", "recipientCountry"):
+                    if isinstance(x.get(k), str) and re.fullmatch(r"[A-Za-z]{2}", x[k]):
+                        ccs.add(x[k].upper())
+                if isinstance(x.get("typedFacts"), dict):
+                    blocks.append(x)
+                for k, v in x.items():
+                    if k != "typedFacts":
+                        walk(v)
+            elif isinstance(x, list):
+                for v in x:
+                    walk(v)
+        walk(sc)
+        for rec in blocks:
+            tf = rec.pop("typedFacts")
+            for name, v in tf.items():
+                spec = table.get(name)
+                if not spec:
+                    ns.append(f"typedFacts.{name} is not a fact of data/facts.json: not passed")
+                    continue
+                if not _eng44_ok(spec, v):
+                    ns.append(f"typedFacts.{name} = {v!r} is not of type {spec.get('type')}: not passed")
+                    continue
+                readers = sorted(c for c in ccs if name in _eng44_reads(c))
+                if not readers:
+                    ns.append(f"typedFacts.{name} stated but no model of this scenario ({', '.join(sorted(ccs))}) "
+                              f"declares it in owners/<CC>/facts_schema.json: not passed")
+                    continue
+                rec.setdefault(spec["key"], v)
+                for r in spec.get("records") or []:
+                    ENG44_EXTRA.setdefault(r, {}).setdefault(spec["key"], {"type": spec["type"], "readers": set()})[
+                        "readers"].update(readers)
+        out.append(sc)
+        notes.append(ns)
+    return out, notes
+
+
 def compose_all(scenarios, year=2026, jobs=4, explain=False, lines=False, treaties=True):
+    """resolve `typedFacts` first; scenarios without them go to the earlier compose_all unchanged"""
+    sc44, notes44 = _eng44_facts(scenarios)
+    if notes44 is None:
+        return _compose_all44(scenarios, year, jobs, explain, lines, treaties)
+    try:
+        outs = _compose_all44(sc44, year, jobs, explain, lines, treaties)
+    finally:
+        ENG44_EXTRA.clear()
+    for o, ns in zip(outs, notes44):
+        if ns and isinstance(o, dict):
+            o["notes"] = list(o.get("notes") or []) + ns
+    return outs
+
+
+def _compose_all44(scenarios, year=2026, jobs=4, explain=False, lines=False, treaties=True):
     """compose many scenarios; a scenario carrying `holdings`, `solve` or `accounts` (composer 2.3, ledger.py) is
     written out first; without them this is the earlier path unchanged"""
     if not any(isinstance(s, dict) and (s.get("holdings") is not None or s.get("solve") is not None

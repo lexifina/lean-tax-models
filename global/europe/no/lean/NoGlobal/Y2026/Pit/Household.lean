@@ -1,4 +1,5 @@
 import NoGlobal.Y2026.Pit.Years
+import NoGlobal.InboundPosting
 
 -- Copied from the vendored 1.x `NOTax/Household.lean` (namespace NOTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -42,16 +43,18 @@ def persons (c : Canon) : List PersonIn :=
   let fcap := foreldreCap (c.childrenUnder foreldreAge)
   let fAllowed := min (pos ((c.int? "childcareCosts").getD 0)) fcap
   let (f1, f2) := sp fAllowed "childcareShare1"
-  let mk (a : Adult) (i d b g r di ip gf f : Int) (bsuK nwK apK : String) : PersonIn :=
+  let rawAdults := arrField c.raw "adults"
+  let mk (a : Adult) (idx : Nat) (i d b g r di ip gf f : Int) (bsuK nwK apK : String) : PersonIn :=
     { age := a.age, wages := a.wages, pension := a.pension, business := a.selfEmployment,
+      taWageRateOverride := NoGlobal.InboundPosting.taxableWageRate c.year a (rawAdults[idx]?.getD Json.null),
       interest := i, dividends := d, skjerming := skjermingsrente * pos b / BP, gains := g, rental := r,
       debtInterest := di, ips := ip, gifts := gf, foreldre := f,
       bsu := (c.int? bsuK).getD 0, netWealth := (c.int? nwK).getD 0,
       alderspensjon := (c.bool? apK).getD (decide (0 < a.pension) && decide (67 ≤ a.age)),
       spouse := two && c.married }
-  let a1 := mk c.adult1 i1 d1 b1 g1 r1 di1 p1 gf1 f1 "bsu1" "netWealth1" "alderspensjon1"
+  let a1 := mk c.adult1 0 i1 d1 b1 g1 r1 di1 p1 gf1 f1 "bsu1" "netWealth1" "alderspensjon1"
   match c.adult2? with
-  | some a => [a1, mk a i2 d2 b2 g2 r2 di2 p2 gf2 f2 "bsu2" "netWealth2" "alderspensjon2"]
+  | some a => [a1, mk a 1 i2 d2 b2 g2 r2 di2 p2 gf2 f2 "bsu2" "netWealth2" "alderspensjon2"]
   | none => [a1]
 
 def barnetrygd (c : Canon) : Int := barnetrygdYear * (c.childrenUnder 18 : Int)

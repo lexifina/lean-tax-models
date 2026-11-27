@@ -473,12 +473,24 @@ def ownCompanyBox2Total (a : Json) : Int :=
     num a "ownCompanyLiquidationGain")
 
 def rules25 : List Rule := [
+  -- Ordinary recognised operating profit, 2025/2026: preserve the existing
+  -- business-profit base, entrepreneur conditions and exemptions. Wfsv8(1)
+  -- includes "het belastbare inkomen uit werk en woning" in premium income;
+  -- Zvw43(2)(b): "belastbare winst uit onderneming". Contributions follow
+  -- the ordinary insured profile and each year's existing annual rates/caps.
+  -- The agricultural field supplies taxable operating profit; land disposal
+  -- valuation exemptions and foreign insurance exceptions need separate facts.
+  -- https://wetten.overheid.nl/BWBR0017745/2025-01-01
+  -- ownnl/age_rule_wfsv_2025-01-01.html SHA25659b4fa26ce46d43ba855e8a3a14124fb1a1caf2013a4aa0fce7b7c4dd54aec6c
+  -- https://wetten.overheid.nl/BWBR0017745/2026-01-01
+  -- owners/NL/wfsv-2026.html SHA256b15ee46d10d89fe71da0793f7be60f7503841c79dcf62deed73cb9e173154c99
+  -- Zvw43 dated 2025/2026 official copies and hashes: the share-pay rule below.
   { key := "farmIncome", who := .adult, name := "Winst uit landbouwonderneming",
-    statute := "Wet IB 2001 art. 3.2, 3.8 (winst uit onderneming), art. 3.12 (landbouwvrijstelling voor waardeveranderingen van landbouwgrond)",
-    taxable := fun a _ => num a "farmIncome", acts := [.add "selfEmployment" .pit] },
+    statute := "Wet IB 2001 arts.3.2,3.8,3.12; Wfsv8(1),Zvw43(2)(b): recognised ordinary agricultural operating profit in income tax and contribution bases",
+    taxable := fun a _ => num a "farmIncome", acts := [.add "selfEmployment" .income] },
   { key := "businessRevenue", who := .adult, name := "Winst uit onderneming",
-    statute := "Wet IB 2001 art. 3.2, 3.8 (winst: opbrengsten minus kosten), art. 3.76 (zelfstandigenaftrek), art. 3.79a (mkb-winstvrijstelling)",
-    taxable := fun a _ => let r := num a "businessRevenue"; pos (r - num a "businessCosts"), acts := [.add "selfEmployment" .pit] },
+    statute := "Wet IB 2001 arts.3.2,3.8,3.76,3.79a; Wfsv8(1),Zvw43(2)(b): recognised operating profit after costs in income tax and contribution bases",
+    taxable := fun a _ => let r := num a "businessRevenue"; pos (r - num a "businessCosts"), acts := [.add "selfEmployment" .income] },
   { key := "terminationPayment", who := .adult, name := "Loonbelasting op ontslagvergoeding",
     statute := "Wet LB 1964 art. 10 (loon: ook een ontslagvergoeding), Wet IB 2001 art. 3.80, 3.81 (belastbaar loon in box 1)",
     taxable := fun a _ => num a "terminationPayment", acts := [.add "wages" .pit] },
