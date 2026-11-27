@@ -112,6 +112,7 @@ structure PersonIn where
   rent : Int
   pod : Int        -- profit on debt (bank deposit)
   div : Int
+  gains : Int := 0  -- ITO s. 4C(2)(i): capital gains in statutory super-tax income
   zakat : Int
   donation : Int
   vps : Int
@@ -144,7 +145,9 @@ def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
   let cred := min divI (cDon + cVps)
   let s7B := if p.pod > s7BLimit then 0 else divR .halfUp (profitOnDebtRate * pos p.pod) BP
   let s5 := divR .halfUp (dividendRate * pos p.div) BP
-  let stInc := ti + pos p.pod - podInTI + pos p.div
+  -- ITO s. 4C(2)(i): "profit on debt, dividend, capital gains, brokerage and commission".
+  -- FBR consolidations 31.07.2025 (TY2026) and 30.06.2026 (TY2027), URLs/hashes in FIXES.md.
+  let stInc := ti + pos p.pod - podInTI + pos p.div + pos p.gains
   let eobi := match minWage with
     | some w => if p.salary > 0 && p.age < 60 then 12 * divR .halfUp (eobiRate * w) BP else 0
     | none => 0
@@ -170,7 +173,8 @@ def compute (c : Canon) : Out :=
     ({ age := a.age, salary := a.wages, pension := a.pension, business := a.selfEmployment,
        rent := share c.rentalIncome i, pod := share c.interest i + childAttributedInterest c i, div := share c.dividends i,
        zakat := if i = 0 then zak else 0, donation := if i = 0 then c.charitable else 0,
-       vps := if i = 0 then c.pensionContributions else 0 } : PersonIn)
+       vps := if i = 0 then c.pensionContributions else 0,
+       gains := share c.capitalGains i } : PersonIn)
   let rs := ps.map (person minWage)
   let s (f : PersonOut → Int) := sumInts (rs.map f)
   Out.make c "PK" "PKR" (s fun r => r.divI - r.credits)
@@ -180,7 +184,7 @@ def compute (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeCredits" (s (·.divI)),
       Out.d "credits61_63" (s (·.credits)),
       Out.dStr "table" (String.intercalate "," (rs.map fun r => if r.salariedTable then "salaried(Div I (2))" else "general(Div I (1))"))])
-    (unsupported := (if c.capitalGains ≠ 0 then ["capital gains (s. 37/37A rates by holding period and acquisition date) not modelled; capitalGains ignored"] else []) ++
+    (unsupported := (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income; separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++
       (if minWage.isNone && c.adults.any (·.wages > 0) then ["EOBI employee contribution (EOBI Act s. 9B: 1 % of the notified minimum wage) needs pkMinWageMonthly; employeeSocial 0"] else []) ++
       (if c.interest ≠ 0 then ["profit on debt read as bank-deposit profit (Division IIIA (a), 20 %)"] else []) ++
       (if c.adults.any (·.pension > 0) then ["ITO s. 12(2A)(ii): continued work for the former employer or its associate requires ordinary Division I rates; the input does not identify this status and the former-employer pension table is assumed"] else []) ++

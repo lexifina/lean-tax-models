@@ -16,7 +16,7 @@ import ZaGlobal.Y2026.Consumption
 | PIT (1.x) | changed: 2027 year of assessment, SARS table and rebates (B) | `Y2026.Pit` |
 | 5111 VAT | unchanged (15 %; thresholds not modelled) |
 | 4400 STT, 2200 UIF, 3000 SDL, 4300 estate duty, 1100 dividends tax | unchanged (SARS pages) |
-| 4300 donations tax | retained computation; 2026 s.56(2) amendment and commencement unverified | `Y2026.Capital`, `donationsSourceNotes26` |
+| 4300 donations tax | unchanged: s. 56 (2) (b); the proposed amendment is not applied | `Transfers`, `donationsSourceNotes26` |
 | 1100 stacked CGT | changed: exclusions R50 000 / R3 000 000 from YoA 2027, on the 2026 PIT (withStack) | `Y2026.Capital` |
 | 5121 Part 2A specific excise | changed: beer, wine, whisky, cigarette amounts from 25.2.2026 | `Y2026.Consumption` |
 -/
@@ -44,7 +44,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "SARS 'Other taxes' (26/02/2026): '25 February 2026 - No changes from last year' (official secondary, Act not read: B): estate duty 20 % / 25 % above R30 million, abatement as before"
   | "1100 Dividends tax on dividends received by individuals (20 %, withheld, final)" =>
     .same "SARS 'Interest and dividends' (19/08/2026): dividends tax 20 % '25 February 2026 - No changes' (official secondary: B)"
-  | "4300 Donations tax (20 % of donations to R30 million aggregated since 1 March 2018, 25 % above; first R150 000 a year exempt; spouses and PBOs exempt), on the donor" => .replace ZaGlobal.Y2026.transferFamilies26
+  | "4300 Donations tax (20 % of donations to R30 million aggregated since 1 March 2018, 25 % above; first R100 000 a year exempt; spouses and PBOs exempt), on the donor" =>
+    .same "Income Tax Act s. 56 (2) (b): no enacted change verified; Bill B34-2026 clause 9 remained at Introduction on 2026-11-27"
   | "1100 income stacked on the 1.x income tax" => .replace ZaGlobal.Y2026.stacked26
   | "5121 Health Promotion Levy on sugary beverages (2,1 c per gram of sugar above 4 g per 100 ml)" =>
     .same "SARS HPL page (updated 19.8.2026): 2,1 c per gram of sugar above 4 g per 100 ml, first 4 g free, as in 2025; Customs and Excise Act Sch. 1 Part 7A not re-read (B)"

@@ -107,11 +107,29 @@ def dividendRentierCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
           (statute := "Ley 2277 de 2022 art. 89; Ley 100 de 1993 arts. 18–20 y 204"))
   | _ => []
 
+/-- `coOrdinaryIndependentServiceTwelveMonths` confirms an ordinary independent
+personal-services contract, twelve equal full contribution months, its value
+excluding VAT, and no concurrent pension contribution bases. -/
+def independentServiceSolidarity (m : GlobalModel) (g : CanonGlobal) : List Charge :=
+  if (m.year != "2025" && m.year != "2026") ||
+      !boolField g.raw "coOrdinaryIndependentServiceTwelveMonths" then [] else
+  match g.household.adults with
+  | [adult] =>
+    if adult.wages != 0 || adult.pension != 0 || adult.selfEmployment <= 0 ||
+        adult.selfEmployment % 12 != 0 || !g.incomes.isEmpty then [] else
+    let minimum := EmployeeContributions.minimumWage (if m.year == "2026" then 2026 else 2025)
+    let monthlyIbc := min (25 * minimum) (max minimum (pct 4000 (adult.selfEmployment / 12)))
+    if monthlyIbc < 4 * minimum then [] else
+    [charge .sscSelf "Cotización adicional del 1 % al Fondo de Solidaridad Pensional" (12 * monthlyIbc)
+       id (fun annualIbc => 12 * pct 100 (annualIbc / 12)) (event := "adult 1") (level := .social)
+       (statute := "Ley 100 de 1993 art. 27(1)(a), 27(2)(b); Ley 2277 de 2022 art. 89")]
+  | _ => []
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  dividendRentierCharges m g ++
+  dividendRentierCharges m g ++ independentServiceSolidarity m g ++
   (if (m.year == "2025") then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then some (charge .sscSelf "Aportes a pensión (16 %) y salud (12,5 %) de trabajadores independientes" (pos a.selfEmployment) (fun y => min 427050000 (max 17082000 (pct 4000 (pos y)))) (fun y => pct 2850 y) (event := s!"adult {i + 1}") (level := .social) (statute := "Ley 100 de 1993 art. 20, 204; Ley 1955 de 2019 art. 244 (IBC 40 % of income, at least 1 and at most 25 SMMLV); SMMLV 2025 COP 1,423,500 (Decreto 1572 de 2024)")) else none) else [])
   ++ (if (m.year == "2026") then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then some (charge .sscSelf "Aportes a pensión (16 %) y salud (12,5 %) de trabajadores independientes" (pos a.selfEmployment) (fun y => min 525271500 (max 21010860 (pct 4000 (pos y)))) (fun y => pct 2850 y) (event := s!"adult {i + 1}") (level := .social) (statute := "Ley 100 de 1993 art. 20, 204; Ley 1955 de 2019 art. 244 (IBC 40 % of income, at least 1 and at most 25 SMMLV); SMMLV 2026 COP 1,750,905 (Decreto 1469 de 2025 art. 1, D.O. 53.350)")) else none) else [])
 
@@ -123,7 +141,11 @@ def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [.sscSelf],
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [family m] }
+def withMF (m : GlobalModel) : GlobalModel :=
+  let unsupported := fun args g => m.unsupported args g ++
+    (if (independentServiceSolidarity m g).isEmpty then [] else
+      ["Independent personal services: 1 % solidarity component only; higher subsistence tiers and PILA payment rounding not modelled for this profile."])
+  { m with families := m.families ++ [family m], unsupported }
 
 -- base: CoGlobal.dated
 def before : DatedModel := CoGlobal.dated

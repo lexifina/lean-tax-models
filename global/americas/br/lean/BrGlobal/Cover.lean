@@ -220,31 +220,38 @@ def withoutContrib (g : CanonGlobal) : CanonGlobal :=
 
 /-! ## Lucro presumido and goodwill (IRPJ, CSLL) -/
 
-/-- Lei 9.249/1995 art. 15 § 1 (IRPJ) and art. 20 (CSLL) presumption percentages, bp. -/
+/-- Lei 9.249/1995 art. 15 caput & § 1 (IRPJ) and art. 20 (CSLL) presumption percentages, bp.
+Held Planalto copy `wb20261020194523_l9249.htm`, SHA-256 265cd7ba91f3291dcb72eed4dfa80258bde73efe7a33993d6f94fe01bc50aad6. -/
 def presumedPct (act : String) : Int × Int :=
   match act with
-  | "commerce" | "industry" => (800, 1200)
+  | "commerce" | "retail" | "domesticTrade" | "industry" | "goods" | "cargoTransport" => (800, 1200)
   | "transport" => (1600, 1200)
   | "fuelResale" => (160, 1200)
   | _ => (3200, 3200)   -- services in general, including letting own immovables (art. 15 § 1 III a)
 
-/-- `regime` is an asserted company election; the older company flag is retained as an alternate input.
+/-- `regime` (top-level or `company.regime`) is an asserted company election; the older company flag
+(including `CxeConcepts` alias `turnoverRegime`) is retained as an alternate input.
 Lei 9.718/1998 art. 13 § 1: “A opção pela tributação com base no lucro presumido será definitiva
 em relação a todo o ano-calendário.” Held Planalto text archived 2025-07-02:
 https://www.planalto.gov.br/ccivil_03/leis/l9718.htm
 SHA-256 9b269341c436b9eff5bdaed651ccc5bb427156d705efb337f851781592d606af. -/
+def presumidoRegime (g : CanonGlobal) : Bool :=
+  strField g.raw "regime" == "lucroPresumido" || strField (co g) "regime" == "lucroPresumido"
+
 def presumidoSelected (g : CanonGlobal) : Bool :=
-  flagged g "lucroPresumido" || strField g.raw "regime" == "lucroPresumido"
+  flagged g "lucroPresumido" || presumidoRegime g
 
 def presumido (g : CanonGlobal) : Bool := g.entity == .company && presumidoSelected g
   && intField (co g) "priorYearRevenue" g.company.turnover ≤ 78000000
 
-/-- LC 224/2025 art. 4 §§ 4 VII, 5: from 2026 the percentages rise by 10 % on gross revenue above R$ 5,000,000 a year
-(IRPJ from 1 January 2026; CSLL from 1 April 2026, art. 14 I a: 9/12 of the year). -/
+/-- LC 224/2025 art. 4 §§ 4 VII, 5 & art. 14 I a, III (DOU 26.12.2025 Edição extra; held Planalto copy
+`wb20261019021555_lcp224.htm`, SHA-256 9089eb699ad44380aad9c0e69a442409d8a3f5643b589ab96286189f903a3bc5):
+"acréscimo de 10% (dez por cento) nos percentuais de presunção" on gross revenue exceeding R$ 5,000,000
+in the calendar year (IRPJ from 1 Jan 2026 per art. 14 III; CSLL from 1 Apr 2026 per art. 14 I a: 9/12 in 2026). -/
 def presumedBase (y : Nat) (rev pct : Int) (csll : Bool) : Int :=
   let above := pos (rev - 5000000)
   let extra := if y ≥ 2026 then bp above (pct / 10) else 0
-  bp rev pct + (if csll then divR .down (extra * 9) 12 else extra)
+  bp rev pct + (if y == 2026 && csll then divR .down (extra * 9) 12 else extra)
 
 def presumidoF (y : Nat) : Family :=
   { name := "1200 IRPJ and CSLL, lucro presumido (optional input)", covers := [],
@@ -256,9 +263,10 @@ def presumidoF (y : Nat) : Family :=
       -- sobre a receita bruta” and “corresponderá a 12% (doze por cento) sobre a receita bruta”.
       -- Held Planalto consolidation, file dated 2026-11-25 and read 2026-11-26, https://www.planalto.gov.br/ccivil_03/leis/l9249.htm,
       -- SHA-256 769a3bbf8483df6a37c4e6d03b48c203cb851ed57ee602b814f18cd0124e8083.
-      -- The top-level election without an activity uses that pair; listed exceptions require an activity fact.
-      let defaultAct := if strField g.raw "regime" == "lucroPresumido" then "commerce" else "services"
-      let (pI, pC) := presumedPct (strField c "presumidoActivity" defaultAct)
+      -- Explicit regime election without an activity uses the 8%/12% general rule; legacy flag uses services.
+      let defaultAct := if presumidoRegime g then "commerce" else "services"
+      let act := strField c "presumidoActivity" (strField c "businessActivity" defaultAct)
+      let (pI, pC) := presumedPct act
       let other := pos (intField c "presumidoOtherIncome")
       let bI := presumedBase y rev pI false + other
       let bC := presumedBase y rev pC true + other
@@ -791,6 +799,9 @@ def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel
 #guard plrTax false 20000 == 2376
 #guard presumedBase 2025 1000000 3200 false == 320000
 #guard presumedBase 2026 6000000 3200 false == 1920000 + 32000
+-- Lei 9.249/1995 arts. 3, 15, 20 & LC 224/2025 art. 4 §§ 4 VII, 5 (2026 excess-revenue uplift)
+#guard presumedPct "retail" == (800, 1200) && presumedPct "domesticTrade" == (800, 1200)
+#guard presumedBase 2026 5597600 800 false == 452588 && presumedBase 2026 5597600 3200 false == 1810355
 #guard itcmdBase (Json.mkObj [("value", toJson (1000000 : Int)), ("assetKind", "unlistedShares"), ("bookValue", toJson (200000 : Int))]) == 200000
 #guard ufesp 2025 == 3702 && ufesp 2026 == 3842
 -- Lei 11.033/2004 art. 3º III, § 1º I-III (FII exemption boundaries, 2025 & 2026)

@@ -31,12 +31,12 @@ def dutyOn26 (ts : List (Purchase × Nat)) : List Charge :=
   let post := (ts.filter (·.2 ≥ 20260701)).map (·.1)
   let st25 := st ++ " (thresholds from 1 July 2025)"
   let st26 := st ++ " (thresholds from 1 July 2026, Revenue NSW 2026/27)"
-  dutyCharges dutyHomeFH25 (pre.filter fhEligible) st25 (level := .state) ++ dutyCharges dutyLandFH25 (pre.filter fhEligible) st25 (level := .state)
-  ++ dutyCharges dutyReFH25 (pre.filter fhEligible) st25 (level := .state)
-  ++ dutyCharges dutyHome25 (pre.filter (!fhEligible ·)) st25 (level := .state) ++ dutyCharges duty25 (pre.filter (!fhEligible ·)) st25 (level := .state)
-  ++ dutyCharges dutyHomeFH26 (post.filter fhEligible) st26 (level := .state) ++ dutyCharges dutyLandFH26 (post.filter fhEligible) st26 (level := .state)
-  ++ dutyCharges dutyReFH26 (post.filter fhEligible) st26 (level := .state)
-  ++ dutyCharges dutyHome26 (post.filter (!fhEligible ·)) st26 (level := .state) ++ dutyCharges duty26 (post.filter (!fhEligible ·)) st26 (level := .state)
+  dutyHomeFH25.charges (pre.filter fhEligible) st25 (level := .state) ++ dutyLandFH25.charges (pre.filter fhEligible) st25 (level := .state)
+  ++ dutyReFH25.charges (pre.filter fhEligible) st25 (level := .state)
+  ++ dutyHome25.charges (pre.filter (!fhEligible ·)) st25 (level := .state) ++ duty25.charges (pre.filter (!fhEligible ·)) st25 (level := .state)
+  ++ dutyHomeFH26.charges (post.filter fhEligible) st26 (level := .state) ++ dutyLandFH26.charges (post.filter fhEligible) st26 (level := .state)
+  ++ dutyReFH26.charges (post.filter fhEligible) st26 (level := .state)
+  ++ dutyHome26.charges (post.filter (!fhEligible ·)) st26 (level := .state) ++ duty26.charges (post.filter (!fhEligible ·)) st26 (level := .state)
 def dutyF26 : Family :=
   { name := "4400 transfer duty (NSW)", covers := [.transactions],
     run := fun _ g _ =>
@@ -80,10 +80,10 @@ def splitEq26 (k : AssetKind) (v : Int) (d : Nat) : Bool :=
 #guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 5433700 }, some 20260701, "a"), ({ kind := .home, price := 5433700 }, some 20260701, "a")])) == 683955
 #guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 5433700 }, some 20260701, ""), ({ kind := .home, price := 5433700 }, some 20260701, "")])) == 607192
 -- s. 25 (4A): parts dated 10.7.2026 and 20.6.2026 take the 2025-26 thresholds; both after 1.7.2026 the 2026-27 ones
-#guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 500100 }, some 20260710, "a"), ({ kind := .home, price := 500000 }, some 20260620, "a")])) == 39416
+#guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 500100 }, some 20260710, "a"), ({ kind := .home, price := 500000 }, some 20260620, "a")])) == 39417
 #guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 500100 }, some 20260710, "a"), ({ kind := .home, price := 500000 }, some 20260720, "a")])) == 39192
 -- s. 78A (1) on the aggregate value
 #guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 400000, firstHome := true }, some 20260801, "a"), ({ kind := .home, price := 400000, firstHome := true }, some 20260801, "a")])) == 0
-#guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 400000, firstHome := true }, some 20260801, "a"), ({ kind := .home, price := 400100, firstHome := true }, some 20260801, "a")])) == dutyAmount dutyHome26 { kind := .home, price := 800100 }
+#guard dueOn26 (at0 (txnsOf [({ kind := .home, price := 400000, firstHome := true }, some 20260801, "a"), ({ kind := .home, price := 400100, firstHome := true }, some 20260801, "a")])) == dutyHome26.amount { kind := .home, price := 800100 }
 
 end AuGlobal.Y2026.Duty

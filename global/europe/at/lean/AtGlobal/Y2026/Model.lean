@@ -33,6 +33,7 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
+  | "4300 Schenkung (nicht erhoben)" => .same "ErbStG 1955 § 1 Abs. 1 Z 2: aufgehoben durch VfGH, BGBl. I Nr. 39/2007; RIS Fassung 01.01.2026"
   | "2200/3000 employer contributions" => .replace AtGlobal.Y2026.Social.families
   | "5111 USt, 5121 MinSt TabSt AlkSt" =>
     .replace AtGlobal.Y2026.Tobacco.families

@@ -56,28 +56,6 @@ def dutyHome : TransferDuty :=
 def surcharge : TransferDuty := { name := "Surcharge purchaser duty (NSW)", sched := Schedule.flat 0, nonResidentBp := 900 }
 /-- s. 32 (1): "for every $100 (or part)": the value taken up to the next $100 for the schedule. -/
 def up100 (p : Purchase) : Purchase := { p with price := (p.price + 99) / 100 * 100 }
-/-- Duties Act 1997 (NSW) ss. 32(1)-(2), 33AD(3): "rounded to the nearest dollar
-(and an amount of 50 cents is to be rounded down)". Round the selected range's base
-before adding its fixed-rate excess, rather than carrying the fractional base.
-Held official version 2025-04-30:, SHA256
-37334d338f7d1cc6ba07b759ce0bcb7f797d5565623318b9ab5afcd68e1324d8,
-https://legislation.nsw.gov.au/view/html/inforce/2025-04-30/act-1997-123.
-This calculation applies to each year's indexed schedule; first-home relief is retained. -/
-def dutyAmount (d : TransferDuty) (p : Purchase) : Int :=
-  if !d.kinds.contains p.kind then 0
-  else if p.firstHome && 0 ≤ d.firstHomeCap && p.price ≤ d.firstHomeCap then d.amount p
-  else
-    let b := d.base p
-    let lo := d.sched.bands.foldl (fun a band => if band.lo < b then max a band.lo else a) 0
-    let base := divR .halfDown (d.sched.ticks lo) BP
-    d.round.ofTicks (base * BP + d.sched.ticks b - d.sched.ticks lo)
-
-/-- s. 33AD(3) base rounding on each state transfer-duty charge. -/
-def dutyCharges (d : TransferDuty) (ps : List Purchase) (statute : String) (level : Level := .state) : List Charge :=
-  (ps.zipIdx.filter fun (p, _) => d.kinds.contains p.kind).map fun (p, i) =>
-    charge .transactions d.name p.price (fun _ => d.base p) (fun _ => dutyAmount d p)
-      (event := s!"purchase {i + 1}") (level := level) (statute := statute ++ "; s. 33AD(3)")
-
 /-- s. 78A (1): approved first home buyers (citizens or permanent residents, s. 73 (5)): no duty to $800,000 (dwelling) / $350,000 (vacant land). -/
 def dutyHomeFH : TransferDuty := { dutyHome with firstHomeCap := 800000 }
 def dutyLandFH : TransferDuty := { duty with kinds := [.land], firstHomeCap := 350000 }
@@ -90,8 +68,8 @@ def dutyF24 : Family :=
       let ps := g.purchases.map up100
       let fh := ps.filter fhEligible
       let other := ps.filter (fun p => !fhEligible p)
-      dutyCharges dutyHomeFH fh st (level := .state) ++ dutyCharges dutyLandFH fh st (level := .state) ++ dutyCharges dutyReFH fh st (level := .state)
-      ++ dutyCharges dutyHome other st (level := .state) ++ dutyCharges duty other st (level := .state)
+      dutyHomeFH.charges fh st (level := .state) ++ dutyLandFH.charges fh st (level := .state) ++ dutyReFH.charges fh st (level := .state)
+      ++ dutyHome.charges other st (level := .state) ++ duty.charges other st (level := .state)
       ++ surcharge.charges (g.purchases.filter (·.nonResident)) "Duties Act 1997 (NSW) s. 104U (1) (9 %)" (level := .state) }
 
 /-- 2025-26 thresholds (from 1 July 2025; Revenue NSW, copy of 2025-09-15). -/
@@ -156,12 +134,12 @@ def dutyOn (ts : List (Purchase × Option Nat)) : List Charge :=
   let post := (ts.filter fun (_, d) => d.any (· ≥ 20250701)).map (·.1)
   let st24 := st ++ " (thresholds from 1 July 2024)"
   let st25 := st ++ " (thresholds from 1 July 2025)"
-  dutyCharges dutyHomeFH (pre.filter fhEligible) st24 (level := .state) ++ dutyCharges dutyLandFH (pre.filter fhEligible) st24 (level := .state)
-  ++ dutyCharges dutyReFH (pre.filter fhEligible) st24 (level := .state)
-  ++ dutyCharges dutyHome (pre.filter (!fhEligible ·)) st24 (level := .state) ++ dutyCharges duty (pre.filter (!fhEligible ·)) st24 (level := .state)
-  ++ dutyCharges dutyHomeFH25 (post.filter fhEligible) st25 (level := .state) ++ dutyCharges dutyLandFH25 (post.filter fhEligible) st25 (level := .state)
-  ++ dutyCharges dutyReFH25 (post.filter fhEligible) st25 (level := .state)
-  ++ dutyCharges dutyHome25 (post.filter (!fhEligible ·)) st25 (level := .state) ++ dutyCharges duty25 (post.filter (!fhEligible ·)) st25 (level := .state)
+  dutyHomeFH.charges (pre.filter fhEligible) st24 (level := .state) ++ dutyLandFH.charges (pre.filter fhEligible) st24 (level := .state)
+  ++ dutyReFH.charges (pre.filter fhEligible) st24 (level := .state)
+  ++ dutyHome.charges (pre.filter (!fhEligible ·)) st24 (level := .state) ++ duty.charges (pre.filter (!fhEligible ·)) st24 (level := .state)
+  ++ dutyHomeFH25.charges (post.filter fhEligible) st25 (level := .state) ++ dutyLandFH25.charges (post.filter fhEligible) st25 (level := .state)
+  ++ dutyReFH25.charges (post.filter fhEligible) st25 (level := .state)
+  ++ dutyHome25.charges (post.filter (!fhEligible ·)) st25 (level := .state) ++ duty25.charges (post.filter (!fhEligible ·)) st25 (level := .state)
 def dutyF : Family :=
   { name := "4400 transfer duty (NSW)", covers := [.transactions],
     -- f33 (2026-11-26): an undated transaction takes the line's event date (the kernel's: the line's `date`, else
@@ -209,11 +187,6 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if (txns g).any (fun (p, d) => d.isNone && !sameBoth p) then ["transfer duty: an undated purchase above $36,000 is charged at the thresholds in force on the line's event date (default 1 July of the tax year; the s. 32 / 32A thresholds were re-indexed on 1 July 2025): date the purchase for the other schedule (B)"] else [])
   ++ aggNotes g
 
--- s. 33AD(3), published 2025-26 bases: $212, $512, $1,597, $11,152.
--- A value just into a band uses that rounded base plus its fixed-rate excess.
-#guard dutyAmount duty25 { kind := .land, price := 38000 } == 529
-#guard dutyAmount duty25 { kind := .land, price := 1000000 } == 39412
-#guard dutyAmount dutyHome25 { kind := .home, price := 1000100 } == 39416
 #guard landTax 2075000 == 16100
 #guard dutyHome.amount { kind := .home, price := 1000000 } == 39530
 -- s. 32A: 7 % above $3,636,000
@@ -240,21 +213,21 @@ def splitEq (k : AssetKind) (v : Int) (d : Nat) : Bool :=
 #guard [17000, 37000, 99000, 372000, 1240000].all fun t => splitEq .land t 20250801 && splitEq .land (t + 100) 20250801
 #guard splitEq .home 3636000 20250301 && splitEq .home 3636100 20250301 && splitEq .home 3721000 20250801 && splitEq .home 3721100 20250801
 -- without a common arrangement the halves stay separate transactions: two of $1,212,000 bear less than one of $2,424,000
-#guard dueOn (txnsOf [({ kind := .land, price := 1212000 }, some 20250301, ""), ({ kind := .land, price := 1212000 }, some 20250301, "")]) == 2 * dutyAmount duty { kind := .land, price := 1212000 }
-#guard dueOn (txnsOf [({ kind := .land, price := 1212000 }, some 20250301, "a"), ({ kind := .land, price := 1212000 }, some 20250301, "a")]) == dutyAmount duty { kind := .land, price := 2424000 }
+#guard dueOn (txnsOf [({ kind := .land, price := 1212000 }, some 20250301, ""), ({ kind := .land, price := 1212000 }, some 20250301, "")]) == 2 * duty.amount { kind := .land, price := 1212000 }
+#guard dueOn (txnsOf [({ kind := .land, price := 1212000 }, some 20250301, "a"), ({ kind := .land, price := 1212000 }, some 20250301, "a")]) == duty.amount { kind := .land, price := 2424000 }
 #guard duty.amount { kind := .land, price := 2424000 } > 2 * duty.amount { kind := .land, price := 1212000 }
 -- s. 25 (4A): parts dated 10.7.2025 and 20.6.2025 take the 2024-25 thresholds; both after 1.7.2025 the 2025-26 ones
-#guard dueOn (txnsOf [({ kind := .home, price := 500100 }, some 20250710, "a"), ({ kind := .home, price := 500000 }, some 20250620, "a")]) == dutyAmount dutyHome { kind := .home, price := 1000100 }
-#guard dueOn (txnsOf [({ kind := .home, price := 500100 }, some 20250710, "a"), ({ kind := .home, price := 500000 }, some 20250720, "a")]) == 39416
+#guard dueOn (txnsOf [({ kind := .home, price := 500100 }, some 20250710, "a"), ({ kind := .home, price := 500000 }, some 20250620, "a")]) == dutyHome.amount { kind := .home, price := 1000100 }
+#guard dueOn (txnsOf [({ kind := .home, price := 500100 }, some 20250710, "a"), ({ kind := .home, price := 500000 }, some 20250720, "a")]) == 39417
 #guard dutyHome.amount { kind := .home, price := 1000100 } != 39417
 -- s. 78A (1) on the aggregate value: first-home parts to $800,000 free, $800,100 full duty
 #guard dueOn (txnsOf [({ kind := .home, price := 400000, firstHome := true }, some 20250801, "a"), ({ kind := .home, price := 400000, firstHome := true }, some 20250801, "a")]) == 0
-#guard dueOn (txnsOf [({ kind := .home, price := 400000, firstHome := true }, some 20250801, "a"), ({ kind := .home, price := 400100, firstHome := true }, some 20250801, "a")]) == dutyAmount dutyHome25 { kind := .home, price := 800100 }
+#guard dueOn (txnsOf [({ kind := .home, price := 400000, firstHome := true }, some 20250801, "a"), ({ kind := .home, price := 400100, firstHome := true }, some 20250801, "a")]) == dutyHome25.amount { kind := .home, price := 800100 }
 -- undated: charged to $36,000 (both schedules agree), not above; undated parts aggregate first ($20,000 + $16,100)
-#guard dueOn (txnsOf [({ kind := .land, price := 36000 }, none, "")]) == dutyAmount duty { kind := .land, price := 36000 }
+#guard dueOn (txnsOf [({ kind := .land, price := 36000 }, none, "")]) == duty.amount { kind := .land, price := 36000 }
 #guard dueOn (txnsOf [({ kind := .land, price := 36100 }, none, "")]) == 0
 #guard dueOn (txnsOf [({ kind := .land, price := 20000 }, none, "a"), ({ kind := .land, price := 16100 }, none, "a")]) == 0
-#guard dueOn (txnsOf [({ kind := .land, price := 20000 }, none, ""), ({ kind := .land, price := 16100 }, none, "")]) == dutyAmount duty { kind := .land, price := 20000 } + dutyAmount duty { kind := .land, price := 16100 }
+#guard dueOn (txnsOf [({ kind := .land, price := 20000 }, none, ""), ({ kind := .land, price := 16100 }, none, "")]) == duty.amount { kind := .land, price := 20000 } + duty.amount { kind := .land, price := 16100 }
 -- an aggregate takes its earliest dated part's date
 #guard (txnsOf [({ kind := .land, price := 20000 }, none, "a"), ({ kind := .land, price := 16100 }, some 20250901, "a"), ({ kind := .land, price := 5 }, some 20250801, "a")]).map (·.2) == [some 20250801]
 
