@@ -151,7 +151,7 @@ def ordinaryEmploymentUnresolved (g : CanonGlobal) (i : Nat) : Bool :=
 def ordinaryEmploymentNotes (args : List String) (g : CanonGlobal) : List String :=
   if args.contains "--oecd" || g.entity != .household then [] else
   if g.household.adults.zipIdx.any (fun (a,i) => a.wages > 0 && ordinaryEmploymentUnresolved g i) then
-    ["2200 Japan employer employment insurance uncomputed for an ordinary adult whose jpEmploymentInsuranceStatus is missing or unresolved. EmploymentInsuranceAct4-6 requires insured worker/applicable-business status and absence of statutory exclusions; wages alone do not establish it. Supply the existing final insured/excluded status for the complete period. This is not an exemption. Existing annual uniform-pay/rate and settlement conventions, employee contributions and other insurance components remain separate."]
+    ["2100/2200 Japan employee and employer employment insurance uncomputed for an ordinary adult whose jpEmploymentInsuranceStatus is missing or unresolved. Employment Insurance Act 4-6 and Collection Act 11,31 require insured worker/applicable-business status and absence of statutory exclusions; wages alone do not establish it. Supply final insured/excluded status for the full period. Neither share is included; the employee total and associated deductions are partial, not an exemption. Health and pension remain separate."]
   else []
 
 def legacyFam0 : Family :=

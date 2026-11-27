@@ -190,12 +190,47 @@ set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else []
 
+private def concurrentRentier (g : CanonGlobal) : Bool :=
+  g.entity == .household && g.incomes.isEmpty && g.household.rentalIncome > 0 &&
+    g.household.interest >= 0 && g.household.dividends == 0 &&
+    match g.household.adults with
+    | [adult] => adult.wages > 0 && adult.selfEmployment == 0 && adult.pension == 0
+    | _ => false
+
+/-- Ley 2277/2022 art. 89 and Ley 100/1993 art. 18 §1: concurrent ordinary
+employment and rentier activity. Each record certifies that month's ordinary
+full-month wage, net contributory receipts/accruals and the rentier IBC used
+for both pension and health. Only unambiguous monthly floors and combined
+bases below the solidarity threshold are determined. No PIT payment inferred. -/
+private def concurrentRentierCharges (m : GlobalModel) (g : CanonGlobal) : Option (List Charge) := do
+  guard (concurrentRentier g && (m.year == "2025" || m.year == "2026"))
+  let adult ← g.household.adults.head?
+  let records ← (g.household.raw.getObjValAs? (Array Json) "coConcurrentRentierMonths").toOption
+  guard (records.size == 12 && !independentServicePensionCeased g 0)
+  let minimum := EmployeeContributions.minimumWage (if m.year == "2026" then 2026 else 2025)
+  let months ← records.toList.mapM fun record => do
+    let wage ← PaidPensionHealth.integerField record "ordinaryWage"
+    let net ← PaidPensionHealth.integerField record "netRentAndInterest"
+    let ibc ← PaidPensionHealth.integerField record "independentIBC"
+    guard (wage >= minimum && wage + ibc < 4 * minimum &&
+      (if net < minimum then ibc == 0 else
+        ibc >= minimum && ibc * 100 >= net * 40 && ibc <= net)) -- Ley 2277 art. 89: «cuarenta por ciento (40%)».
+    return (wage, net, ibc)
+  guard ((months.map (·.1)).sum == adult.wages &&
+    (months.map (·.2.1)).sum == g.household.rentalIncome + g.household.interest)
+  return months.zipIdx.filterMap fun ((_, _, ibc), month) =>
+    if ibc == 0 then none else some (charge .sscSelf "Pensión y salud sobre renta independiente concurrente"
+      ibc id dividendRentierAmount (event := s!"adult 1, month {month + 1}") (level := .social)
+      (statute := "Ley 2277/2022 art. 89; Ley 100/1993 arts. 18 par. 1, 19, 204; Decreto 4982/2007 art. 1"))
+
 def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [.sscSelf],
-     run := fun args g _ => charges m args g ++ coCharges m args g }
+     run := fun args g _ => charges m args g ++ coCharges m args g ++ (concurrentRentierCharges m g).getD [] }
 
 def withMF (m : GlobalModel) : GlobalModel :=
   let unsupported := fun args g => m.unsupported args g ++
+    (if concurrentRentier g && (concurrentRentierCharges m g).isNone then
+      ["2300 concurrent rent and interest: independent pension and health not determined. Annual amounts do not establish monthly net income or the lawful allocation of the contribution base. Supply twelve coConcurrentRentierMonths for an ordinary resident subject to both contributions, with no other concurrent bases. Subminimum allocated IBCs, solidarity tiers, and PILA rounding are not determined."] else []) ++
     (if (g.household.raw.getObjVal? "coResidentRentierMonthlyHealthNet").toOption.isSome then
       ["Independent rent and interest health: requires one resident, complete eligible monthly net amounts, no concurrent contributory income; health only, before PILA rounding. Pension liability and actual payments are not determined."] else []) ++
     (if (independentServiceSolidarity m g).isEmpty then [] else

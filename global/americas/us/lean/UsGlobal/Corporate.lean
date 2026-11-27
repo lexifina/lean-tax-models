@@ -30,9 +30,12 @@ def regime : CorpRegime :=
 def grossReceiptsLimit (year : Nat) : Int :=
   if year ≥ 2026 then 32000000 else 31000000
 
-/-- 26 U.S.C. § 163 (j) (3): paragraph (1) applies unless the taxpayer (other than a § 448 (a) (3) tax shelter) meets the § 448 (c) gross receipts test. -/
+/-- 26 U.S.C. § 163 (j) (1), (3): paragraph (1) limits business interest generally unless the taxpayer (other than a § 448 (a) (3) tax shelter) establishes gross receipts meeting § 448 (c) (explicit numeric `turnover` at or below `grossReceiptsLimit year`). -/
+def hasTurnover (co : Company) (coRaw : Lean.Json) : Bool :=
+  co.turnover > 0 || match coRaw.getObjVal? "turnover" with | .ok (.num _) => true | _ => false
+
 def subjectTo163j (year : Nat) (co : Company) (coRaw : Lean.Json := Lean.Json.null) : Bool :=
-  co.turnover > grossReceiptsLimit year || boolField coRaw "taxShelter"
+  boolField coRaw "taxShelter" || !hasTurnover co coRaw || co.turnover > grossReceiptsLimit year
 
 /-- 26 U.S.C. § 163 (j) (1) (B), (8) (A) (v) (as amended by Pub. L. 119-21 § 70303 (a) for taxable years beginning after Dec. 31, 2024): business interest deduction capped at 30 % of EBITDA when subject to § 163 (j). -/
 def regimeFor (year : Nat) (co : Company) (coRaw : Lean.Json := Lean.Json.null) : CorpRegime :=

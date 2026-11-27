@@ -293,7 +293,8 @@ def spouseIncome (c : Canon) : Int := 100 * pos (intField c.raw "nonResidentSpou
 
 def keyedC (c : Canon) : Bool :=
   (adultsOf c).any (fun a => ["stockOptionBenefit", "companyCarStandbyBenefit", "fhsaContribution", "rrspWithdrawal", "hbpWithdrawal", "flowThroughCee",
-    "oasPension", "gisEligible", "tfsaIncome", "tfsaAdvantage", "rrspNonQualifiedInvestment", "rrspAdvantage"].any (has a ·))
+    "oasPension", "gisEligible", "tfsaIncome", "tfsaAdvantage", "rrspNonQualifiedInvestment", "rrspAdvantage",
+    "investmentLoanInterest"].any (has a ·))
   || (adultsOf c).any (fun a => intField a "rrspPreviouslyUndeductedPremiums" > 0)
   -- ITA s. 20(1)(c)(i): a qualifying interest expense activates the annual income-tax deduction.
   || has c.raw "investmentLoanInterest" || has c.raw "spousalLoan" || has c.raw "provinceDec31" || has c.raw "nonResidentSpouseIncome" || has c.raw "inclusionRateProposal2024"
@@ -338,10 +339,23 @@ would be exempt. `investmentLoanInterestUse = tfsa` declares this use of the fun
 other uses retain the existing income-producing-property input convention.
 Official https://laws-lois.justice.gc.ca/eng/acts/I-3.3/FullText.html, held
 current 2026-10-29, SHA256
-23e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e. -/
-def investmentLoanDeduction (c : Canon) : Int :=
-  let use := strField c.raw "investmentLoanInterestUse"
-  if use == "tfsa" || use == "TFSA" then 0 else pos (intField c.raw "investmentLoanInterest")
+23e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e.
+ITA ss. 12(1)(c), 20(1)(c)(i), both 2025/2026: "received or receivable by the
+ taxpayer ... as ... interest" and "pursuant to a legal obligation to pay interest on ...
+ borrowed money used for the purpose of earning income from a business or property".
+ Adult `investmentLoanInterest` amounts declare each borrower's own expense; if any
+ adult supplies one, those amounts take precedence over the household total. Otherwise
+ the prior household convention assigns the expense to the first adult. Official
+ I-3.3 FullText URL, version and hash above. -/
+def investmentLoanDeduction (c : Canon) (i : Nat) : Int :=
+  let ads := adultsOf c
+  let a := ads.getD i Json.null
+  let individuallyDeclared := ads.any (fun p => has p "investmentLoanInterest")
+  let amount := if individuallyDeclared then pos (intField a "investmentLoanInterest")
+    else if i == 0 then pos (intField c.raw "investmentLoanInterest") else 0
+  let use := if has a "investmentLoanInterestUse" then strField a "investmentLoanInterestUse"
+    else strField c.raw "investmentLoanInterestUse"
+  if use == "tfsa" || use == "TFSA" then 0 else amount
 
 def resOf (y : Nat) (c : Canon) (adj : Nat → Int → Int → Int) (spouseInc : Int) (prop : Bool := false) (recovery : List Int := []) : Res :=
   let ex (cg : Int) : Int := if prop then propExtra c cg else 0
@@ -351,16 +365,16 @@ def resOf (y : Nat) (c : Canon) (adj : Nat → Int → Int → Int) (spouseInc :
       let cb := if prop then pos (intField ((adultsOf c).getD i Json.null) "companyCarStandbyBenefit") else 0
       { p with rent := adj i p.rent 0 + ex p.capitalGains, interest := adj i p.interest 1,
                employmentBenefit := 100 * (so.1 + cb), divisionCDeduction := 100 * so.2,
-               -- ITA s. 20(1)(c)(i): qualifying investment-loan interest reduces net income, not pensionable wages; household amount is assigned to the first adult.
-               netIncomeDeduction := 100 * (recovery.getD i 0 + (if prop && i == 0 then investmentLoanDeduction c else 0)
+               -- ITA s. 20(1)(c)(i): each borrower's qualifying interest reduces net income, not pensionable wages.
+               netIncomeDeduction := 100 * (recovery.getD i 0 + (if prop then investmentLoanDeduction c i else 0)
                  + (if prop then rrspPriorDeduction c.year ((adultsOf c).getD i Json.null) else 0)) }) spouseInc
   else res25 c (fun i p =>
       let so := if prop then stockOption ((adultsOf c).getD i Json.null) else (0, 0)
       let cb := if prop then pos (intField ((adultsOf c).getD i Json.null) "companyCarStandbyBenefit") else 0
       { p with rent := adj i p.rent 0 + ex p.capitalGains, interest := adj i p.interest 1,
                employmentBenefit := 100 * (so.1 + cb), divisionCDeduction := 100 * so.2,
-               -- ITA s. 20(1)(c)(i): qualifying investment-loan interest reduces net income, not pensionable wages; household amount is assigned to the first adult.
-               netIncomeDeduction := 100 * (recovery.getD i 0 + (if prop && i == 0 then investmentLoanDeduction c else 0)
+               -- ITA s. 20(1)(c)(i): each borrower's qualifying interest reduces net income, not pensionable wages.
+               netIncomeDeduction := 100 * (recovery.getD i 0 + (if prop then investmentLoanDeduction c i else 0)
                  + (if prop then rrspPriorDeduction c.year ((adultsOf c).getD i Json.null) else 0)) }) spouseInc
 
 /-- The adjustment: field 0 (rent, ordinary income) and field 1 (interest), cents. -/
