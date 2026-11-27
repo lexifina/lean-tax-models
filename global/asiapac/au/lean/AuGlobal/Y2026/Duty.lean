@@ -66,6 +66,8 @@ def dutyF26 : Family :=
 def unsupported26 (g : CanonGlobal) : List String :=
   (if g.purchases.any (fun p => p.nonResident && p.kind != .home) then
     ["4400 Surcharge purchaser duty (NSW): non-home residential status not specified (incomplete)"] else [])
+  ++ (if (txns g).any (fun (p, d) => d.isNone && !ordinaryAssessment g p) then
+    ["transfer duty: potential s.32A premium assessment needs execution date; event-date fallback retained (B)"] else [])
   ++ aggNotes g
 
 -- 2026/27 bases: $225 at 18 000, $525 at 38 000, $11,602.50 at 387 000 (Revenue NSW)

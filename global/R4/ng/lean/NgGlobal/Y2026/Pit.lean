@@ -53,8 +53,10 @@ def adultNonResident (raw j : Lean.Json) : Bool :=
 def govBondInterestExempt (raw : Lean.Json) : Bool :=
   interestPayer raw == "government" || boolField raw "ngGovBondInterest" || jStr raw "assetKind" == "governmentSecurity"
 
+-- NTA 2025 NASS s. 162(1)(s) / LIRS s. 163(1)(s): foreign-source interest brought into Nigeria through approved channels (including documentationHeld on foreign interest).
 def foreignApprovedInterestExempt (raw : Lean.Json) : Bool :=
-  boolField raw "ngForeignApprovedChannelInterest"
+  boolField raw "ngForeignApprovedChannelInterest" || boolField raw "ngApprovedChannelRemittance" ||
+    (boolField raw "foreign" && boolField raw "documentationHeld")
 
 -- NTAA 2025 s. 51(5): 10 % deduction at source is final on individual short-term securities and corporate bonds (including typedFacts assetKind).
 def qualifyingSecurityInterestFinal (raw : Lean.Json) : Bool :=

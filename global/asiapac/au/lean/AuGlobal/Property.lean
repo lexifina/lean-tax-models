@@ -92,6 +92,23 @@ def purArr (g : CanonGlobal) (i : Nat) : String :=
 def sameBoth (p : Purchase) : Bool := p.price ≤ 36000
 /-- The line's event date as yyyymmdd (kernel: the line's `date`, else 1 July of the tax year): key 2026's undated purchases. -/
 def lineDay (g : CanonGlobal) : Nat := (((eventDate g).replace "-" "").toNat?).getD 0
+/-- s.32A(2A): residential land below the premium threshold uses s.32.
+This edit corrects ordinary s.32 assessments for the declared AU household income year.
+Potential s.32A premium assessments require separate execution-date interpretation.
+RevenueNSW annual publication: from1July2024 "Over $3,636,000"; from1July2025 "Over $3,721,000".
+Held SHA256
+ a94ca170b23eb98c44533440dd158c859bcbff8cdebc8eeae0b31fef217a5810;
+https://www.revenue.nsw.gov.au/taxes-duties-levies-royalties/transfer-duty -/
+def ordinaryAssessment (g : CanonGlobal) (p : Purchase) : Bool :=
+  p.kind != .home || p.price ≤ (if g.year == 2026 then 3721000 else 3636000)
+/-- DutiesAct1997(NSW) ss.32,33AC(1) ordinary assessment. The AU household year
+ends30June (Legacy:2025=2024-25,2026=2025-26). This is an input-period fallback;
+explicit purchase/line dates take precedence. Premium date interpretation is separate. -/
+def ordinaryDay (g : CanonGlobal) (p : Purchase) : Nat :=
+  if g.entity == .household && g.household.year == g.year &&
+      (g.year == 2025 || g.year == 2026) && (lineDate? g).isNone && ordinaryAssessment g p then
+    g.household.year * 10000 + 630
+  else lineDay g
 /-- **s. 25 aggregation** (22.11.2026). Duties Act 1997 (NSW) as in force 30.4.2025 (
 l. 802-845); the NSW legislative history captured 5.5.2026 (latest version 3.12.2025)
 lists no amendment of s. 25 after 2023 No 18. Dutiable transactions relating to separate items of, or parts of or interests
@@ -148,7 +165,7 @@ def dutyF : Family :=
     -- thresholds as indexed under Div. 3 (ss. 33AB-33AD) for the financial year of the transaction; a missing date is
     -- not a ground of exemption.
     run := fun _ g _ =>
-      let regular := dutyOn ((txns g).map fun (p, d) => (p, some (d.getD (lineDay g))))
+      let regular := dutyOn ((txns g).map fun (p, d) => (p, some (d.getD (ordinaryDay g p))))
       -- Duties Act 1997 (NSW) s. 273: minimum $20 on a taxable transaction.
       -- Held official text:, s. 273 (1)-(2).
       -- https://legislation.nsw.gov.au/view/html/inforce/2025-04-30/act-1997-123
@@ -159,7 +176,7 @@ def dutyF : Family :=
         else regular
       ordinary ++ surcharge.charges (g.purchases.filter (·.nonResident)) "Duties Act 1997 (NSW) s. 104U (1) (9 %)" (level := .state) }
 /-- Key 2026's transactions: an undated one takes the line's event date. -/
-def txns26 (g : CanonGlobal) : List (Purchase × Nat) := (txns g).map fun (p, d) => (p, d.getD (lineDay g))
+def txns26 (g : CanonGlobal) : List (Purchase × Nat) := (txns g).map fun (p, d) => (p, d.getD (ordinaryDay g p))
 /-- A kind NSW transfer duty charges (home, real estate, land). -/
 def dutiable (p : Purchase) : Bool := duty.kinds.contains p.kind || dutyHome.kinds.contains p.kind
 /-- s. 25 notes for the line: each aggregated group, and several separate transactions. -/
@@ -184,7 +201,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.assets.any (fun a => a.kind == .home) then ["principal residence exempt from land tax; council rates not modelled"] else [])
   ++ (if g.purchases.any (fun p => p.firstHome) then ["first home buyers: s. 78A (1) exemption applied (to $800,000 dwelling, $350,000 vacant land; foreign buyers not eligible, s. 73 (5)); the s. 78A (2), (2A) concession above those amounts (to $1,000,000 / $450,000) not computed (full duty)"] else [])
   ++ (if g.purchases.any (fun p => p.kind == .realEstate) then ["realEstate purchases taken as not residential land (no s. 32A premium rate)"] else [])
-  ++ (if (txns g).any (fun (p, d) => d.isNone && !sameBoth p) then ["transfer duty: an undated purchase above $36,000 is charged at the thresholds in force on the line's event date (default 1 July of the tax year; the s. 32 / 32A thresholds were re-indexed on 1 July 2025): date the purchase for the other schedule (B)"] else [])
+  ++ (if (txns g).any (fun (p, d) => d.isNone && !sameBoth p) then ["transfer duty: undated ordinary household assessments use the declared AU income-year schedule; potential s.32A premium assessments retain the event-date fallback and require an execution date (B)"] else [])
   ++ aggNotes g
 
 #guard landTax 2075000 == 16100

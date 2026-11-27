@@ -31,9 +31,11 @@ def copyJsonKey (src dst : Lean.Json) (k : String) : Lean.Json :=
     | _ => Lean.Json.mkObj [(k, v)]
   | .error _ => dst
 
+-- NTA 2025 NASS s. 162(1)(n),(s) / LIRS s. 163(1)(n),(s) & NTAA 2025 s. 51(2),(5): preserve interest exemption/finality keys when routing to Pit.out26.
 def route26Meta (g : CanonGlobal) (c : Canon) : Canon :=
-  let ks := ["incomePayers", "ngGovBondInterest", "ngForeignApprovedChannelInterest",
-             "ngShortTermOrCorpBondInterest", "interestSecurityKind", "assetKind", "ngNonResident", "resident"]
+  let ks := ["incomePayers", "ngGovBondInterest", "ngForeignApprovedChannelInterest", "ngApprovedChannelRemittance",
+             "foreign", "documentationHeld", "ngShortTermOrCorpBondInterest", "interestSecurityKind", "assetKind",
+             "ngNonResident", "resident"]
   { c with raw := ks.foldl (fun acc k => copyJsonKey g.raw acc k) c.raw }
 
 def interestStatuteOrd26 : String :=

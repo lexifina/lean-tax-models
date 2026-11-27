@@ -81,6 +81,7 @@ model's wage input is four times that certified quarter base. Other employer
 charges retain their full base; partial services and mixed occupations are not
 represented by this profile. -/
 def highBaseCeilingQ3 (g : CanonGlobal) : Bool :=
+  g.entity != .company && g.household.adults.length == 1 &&
   (g.raw.getObjValAs? Bool "beHighWageCoreCeilingQ3Confirmed").toOption.getD false &&
   (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD false
 

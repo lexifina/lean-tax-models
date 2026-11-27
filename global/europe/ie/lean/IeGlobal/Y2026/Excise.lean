@@ -23,14 +23,32 @@ additional facts and are not inferred from an ordinary retail basket.
 namespace IeGlobal.Y2026.Excise
 open TaxKernel TaxKernel.Global
 
+/-- Finance Act 2005 s. 72 & Sch. 2 as substituted by Finance Act 2025 (No. 18 of 2025) s. 56
+(in force 8 Oct 2025 to 6 Oct 2026): EUR 483.50 per 1,000 cigarettes "together with" 8.78% of retail selling price,
+minimum EUR 533.99 per 1,000. Specific and ad valorem components are combined before floor rounding. -/
+def cigaretteDue2026PreNum (s : Spend) : Int :=
+  max (pos s.quantity * 48350 * 10000 + pos s.amount * 878 * 100000 * 1000) (pos s.quantity * 53399 * 10000)
+
+/-- Finance Act 2005 s. 72 & Sch. 2; Revenue Tobacco Products Tax table published 2 Nov 2026,
+expressly effective 7 Oct 2026: EUR 520.88 per 1,000 cigarettes "together with" 8.67% of retail selling price,
+minimum EUR 570.73 per 1,000. Combined before floor rounding. -/
+def cigaretteDue2026PostNum (s : Spend) : Int :=
+  max (pos s.quantity * 52088 * 10000 + pos s.amount * 867 * 100000 * 1000) (pos s.quantity * 57073 * 10000)
+
+def cigaretteDue2026 (s : Spend) (date : String := "") : Int :=
+  let den : Int := 100000 * 1000 * 10000
+  if date != "" && date < "2026-10-07" then divR .down (cigaretteDue2026PreNum s) den
+  else if date != "" then divR .down (cigaretteDue2026PostNum s) den
+  else divR .down (279 * cigaretteDue2026PreNum s + 86 * cigaretteDue2026PostNum s) (365 * den)
+
+def cigaretteCharges2026 (g : CanonGlobal) : List Charge :=
+  ((consumptionX g).filter (fun (s, _) => s.good == .cigarettes)).map fun (s, x) =>
+    charge .excise "Excise duty on cigarettes" s.quantity id
+      (fun _ => cigaretteDue2026 s x.date) (event := "cigarettes") (bearer := .consumer)
+      (statute := "Finance Act 2005 s. 72 & Sch. 2: Finance Act 2025 s. 56 (to 6 Oct 2026: EUR 483.50/1000 + 8.78% retail, min EUR 533.99/1000) and Revenue Tobacco Products Tax table published 2 Nov 2026 effective 7 Oct 2026 (EUR 520.88/1000 + 8.67% retail, min EUR 570.73/1000); combined before floor rounding")
+
 def rules : List ExciseRule :=
-  [{ good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 48350, perUnitDen := 100000,
-     adValoremBp := 878, minNum := 53399, minDen := 100000, validTo := "2026-10-07",
-     statute := "Finance Act2005 Schedule2 as substituted by Finance Act2025 s56, effective8October2025: EUR483.50 per1000sticks +8.78% retailsellingprice, minimumEUR533.99 per1000; to6October2026" },
-   { good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 52088, perUnitDen := 100000,
-     adValoremBp := 867, minNum := 57073, minDen := 100000, validFrom := "2026-10-07",
-     statute := "Finance Act2005 Schedule2; Revenue TobaccoProductsTax currenttable published2November2026, expresslyeffective7October2026: EUR520.88 per1000sticks +8.67% retailsellingprice, minimumEUR570.73 per1000" },
-   { good := .beer, name := "Excise duty on beer", maxAbvBp := 120,
+  [{ good := .beer, name := "Excise duty on beer", maxAbvBp := 120,
      statute := "Finance Act2003 s75/Schedule2; Revenue APTtable published2November2026: beer notexceeding1.2%vol, EUR0.00" },
    { good := .beer, name := "Excise duty on beer", minAbvBp := 120, maxAbvBp := 280,
      perUnitNum := 1127, perUnitDen := 100, onPureAlcohol := true,
@@ -54,7 +72,9 @@ def rules : List ExciseRule :=
      onPureAlcohol := true,
      statute := "Finance Act2003 s75/Schedule2; Revenue APTtable published2November2026: spirits EUR42.57 perlitreofalcohol" }]
 
-def family : Family := exciseRuleFamily "tobacco and alcohol" rules
+def family : Family :=
+  { name := "5121 excise (tobacco and alcohol)", covers := [.excise],
+    run := fun _ g _ => cigaretteCharges2026 g ++ exciseRuleCharges rules g }
 
 def notes (g : CanonGlobal) : List String :=
   (if !(g.consumption.any fun s => [.cigarettes, .beer, .wine, .spirits].contains s.good) then [] else
@@ -67,5 +87,9 @@ def notes (g : CanonGlobal) : List String :=
 #guard (rules.filter (·.appliesTo 2026 { good := .wine, amount := 800, quantity := 100000, abvBp := 1200 } {})).map (·.duty 2026 { good := .wine, amount := 800, quantity := 100000, abvBp := 1200 } {}) == [424]
 #guard (rules.filter (·.appliesTo 2026 { good := .wine, amount := 800, quantity := 100000, abvBp := 1600 } {})).map (·.duty 2026 { good := .wine, amount := 800, quantity := 100000, abvBp := 1600 } {}) == [616]
 #guard (rules.filter (·.appliesTo 2026 { good := .wine, amount := 800, quantity := 100000, abvBp := 0 } {})).map (·.duty 2026 { good := .wine, amount := 800, quantity := 100000, abvBp := 0 } {}) == [424]
+#guard cigaretteDue2026 { good := .cigarettes, amount := 100, quantity := 100000 } "2026-07-01" == 57
+#guard cigaretteDue2026 { good := .cigarettes, amount := 115, quantity := 100000 } "2026-10-07" == 62
+#guard cigaretteDue2026 { good := .cigarettes, amount := 400, quantity := 1000000 } "2026-10-07" == 570
+#guard cigaretteDue2026 { good := .cigarettes, amount := 100, quantity := 100000 } "" == 57
 
 end IeGlobal.Y2026.Excise
