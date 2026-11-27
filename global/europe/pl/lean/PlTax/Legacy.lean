@@ -56,6 +56,10 @@ def parseHousehold (j : Json) : Household :=
           | .error _ => jInt a "businessRevenue"), pension := jInt a "pension",
         regime := parseRegime (jStr a "plRegime" "skala"), zus := parseZus (jStr a "plZus" "standard"), zusAuto := jStr a "plZus" "" == "",
         seSickness := jBool a "plSeSickness",
+        sePensionSocialElection := jBool a "plSePensionSocialElection",
+        seRevenueKnown := (match a.getObjVal? "plSeRevenue" with
+          | .ok _ => true
+          | .error _ => (match a.getObjVal? "businessRevenue" with | .ok _ => true | .error _ => false)),
         ryczaltBp := jInt a "plRyczaltBp" ryczaltDefaultBp, female := jStr a "plSex" "M" == "F",
         commuter := jBool a "plCommuter", returning := jBool a "plReturning" },
     married := jBool j "married",

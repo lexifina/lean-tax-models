@@ -28,13 +28,13 @@ https://dgi.bf/wp-content/uploads/2023/08/Code-general-des-impots-a-jour-avec-la
 SHA256 9023c813221d7bfbd6ba075143758ff35b4e1970de80e2041da156bacaa6ee46;
 confirmed in official CGI 2026, https://dgi.bf/wp-content/uploads/2026/10/CGI-2026-v2.pdf
 SHA256 a8acc390c74bc605540ad493c09e6f9381b5a20148b8804810a164256f7f8c5c.
-This family covers BF company payers; issued BF bonds (6 %) need an instrument input and remain unclassified. -/
+This family covers BF company payers. Art. 140(2): « 6 % pour les intérêts, arrérages et autres produits des obligations émises au Burkina Faso »; this exception needs an instrument input and remains unclassified. -/
 def whtR : Wht :=
   { name := "IRVM / retenues non-résidents",
     rules := [{ kind := .services, rateBp := 2000, statute := "CGI art. 210-212 (20 %)" },
               { kind := .royalty, rateBp := 2000, statute := "CGI art. 211-212 (use of patents, trademarks, copyrights: 20 %)" },
               { kind := .dividend, rateBp := 1250, statute := "CGI art. 140 2) (IRVM 12,5 %)" },
-              { kind := .interest, rateBp := 1250, statute := "CGI arts. 132(6), 140(2): emprunts de toute nature; 12,5 % pour tous autres produits" }] }
+              { kind := .interest, rateBp := 1250, statute := "CGI 2025/2026 arts. 132(6), 140(2): emprunts de toute nature; 12,5 % pour tous autres produits" }] }
 #guard whtR.amount { kind := .services, amount := 1000000 } == 200000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 200000
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 125000
@@ -47,6 +47,6 @@ def corporate : Family :=
 23.10.2025 (the payment input has no road-freight kind). -/
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["CGI art. 24: 300 000 F floor for the régime du réel simplifié not applied", "LF 2025 held: art. 16 changes CGI art. 139 payment timing", "art. 212: 10 % for road transport by ECOWAS providers without proof of residence (to 22.10.2025) and, as amended by LFR 2025 (loi n° 014-2025/ALT) art. 6 from 23.10.2025, on sums paid exclusively for road freight of goods: not modelled (road freight is not separable from services, taxed at 20 %); corporate borrowings are included by CGI art. 132(6), including non-negotiable loans, and bear 12,5 % under art. 140(2); bonds issued in BF bear 6 % but the payment input has no instrument field"]
+  ["CGI art. 24: 300 000 F floor for the régime du réel simplifié not applied", "LF 2025 held: art. 16 changes CGI art. 139 payment timing", "art. 212: 10 % for road transport by ECOWAS providers without proof of residence (to 22.10.2025) and, as amended by LFR 2025 (loi n° 014-2025/ALT) art. 6 from 23.10.2025, on sums paid exclusively for road freight of goods: not modelled (road freight is not separable from services, taxed at 20 %); corporate borrowings are included by CGI art. 132(6), including non-negotiable loans, and bear 12,5 % under art. 140(2); CGI art. 140(2): « 6 % pour les intérêts, arrérages et autres produits des obligations émises au Burkina Faso »; the payment input has no instrument field"]
 
 end BfGlobal

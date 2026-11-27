@@ -132,11 +132,34 @@ private def eeaInterestRoyaltyWht (kind : IncomeKind) : StateWht :=
     { kind := kind, toCompany := some true, minStakeBp := 5000, rateBp := 0,
       statute := s!"skatteloven § {provision} (2) a, jf. § 10-64 b; skattebetalingsloven § 5-4b: dokumentert etablering og økonomisk aktivitet i EØS" }] }
 
+private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat) : Option StateWht := do
+  let raw := (outboundPayments g).getD index .null
+  let recipient := PaymentX.ofJson raw
+  let facts := raw.getObjValD "noPhysicalLeaseWithholding"
+  let asset := strField facts "assetClass"
+  if !(g.year == 2025 || g.year == 2026) || payment.kind != .rent || payment.amount <= 0 ||
+      optBoolField raw "toCompany" != some true || recipient.lowTax != some true || payment.stakeBp < 5000 ||
+      recipient.recipientState == "" || recipient.recipientState == "NO" ||
+      !(["shipOrVessel", "rig", "aircraft"].contains asset) ||
+      optBoolField facts "ordinaryLiabilityConditionsConfirmed" != some true then none else
+  let resolved : Option (Int × String) := match strField facts "shippingRegimeTreatment" with
+    | "ordinary" =>
+      let decision := if g.year == 2025 then "FOR-2024-12-13-3203" else "FOR-2025-12-18-2747"
+      some (1500, s!"{decision} § 3-5: 15 pst.; skatteloven §§ 10-81 (1), 10-82")
+    | "qualifyingVessel" =>
+      if asset == "shipOrVessel" then
+        some (0, "skatteloven § 10-81 (2) d, jf. §§ 8-10 til 8-20: vederlag for skip eller fartøy i rederiskatteordningen")
+      else none
+    | _ => none
+  let (rate, statute) ← resolved
+  pure { p10noSw with rules := [StateRule.plain
+    { kind := .rent, toCompany := some true, minStakeBp := 5000, rateBp := rate, statute := statute }] }
+
 private def withholdingCharges (g : CanonGlobal) : List Charge :=
   g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
     let schedule := if documentedEeaDividend g payment index then eeaDividendWht
       else if documentedEeaInterestOrRoyalty g payment index then eeaInterestRoyaltyWht payment.kind
-      else p10noSw
+      else (physicalLeaseWht g payment index).getD p10noSw
     schedule.chargeOf payment (paymentXOf g index) index
 
 set_option linter.unusedVariables false in
