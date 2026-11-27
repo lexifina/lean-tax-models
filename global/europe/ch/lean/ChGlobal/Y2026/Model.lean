@@ -43,6 +43,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "DBG Art. 16 (3) (private capital gains exempt) not touched by the 2026-01-01 or 2026-09-02 DBG versions in switzerland-law (A)"
   | "1200 Verrechnungssteuer (royalties, services) (8)" =>
     .same "switzerland-law: no VStG version after the one in force on 2025-07-01; Art. 4 (1) unchanged"
+  | "2100 AHV/IV/EO non-employed" =>
+    .same "AHVG3/10; official2025notice1.2025section3 and2026leaflet2.03sections3..8 independently read: minimum530 and same wealth/pension scale, spouse/minimum-category conditions"
   | "2300 AHV/IV/EO self-employed" => .replace [selfFamily26]
   | "2200/3000 employer contributions" =>
     .same "AHV/IV official leaflet 2.01 (1 January 2026), paragraph 3: employer AHV/IV/EO 5.3 %; BSV historical rates unchanged since 2021 (AHVG Art. 13, IVG Art. 3, EOG Art. 27); AVIG 2026-01-01 version does not touch Art. 3 or 4; UVV Art. 22 ceiling 148 200 unchanged"

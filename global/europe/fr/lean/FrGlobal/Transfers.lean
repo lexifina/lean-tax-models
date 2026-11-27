@@ -210,9 +210,33 @@ def dmtgAmount (it : InheritanceTax) (t : Transfer) : Int :=
   divR .halfUp (pos (c.ticks (it.taxableOf t (prior + t.statutoryValue))
     - c.ticks (it.taxableOf t prior))) BP
 
+/-- CGI779II, national rule in2025/2026, version2013-01-01:
+"un abattement de 159 325 € ... incapable de travailler dans des conditions
+normales de rentabilité, en raison d'une infirmité physique ou mentale".
+Exact full operative text: held779.md; SHA256
+c1e5035aa3e15410c52f738d7f1dc1f2759d97bf84c11ea7f0198a25d00fa884.
+https://www.legifrance.gouv.fr/codes/id/LEGISCTA000006199106/
+Current DILA F14203 verified13May2026 confirms159325EUR and cumulation.
+The per-transfer flag confirms the full statutory incapacity condition at
+transmission, rather than age or a generic disability label. This initial
+scope covers one acquisition with no earlier gifts, so no prior allowance
+utilisation or change of incapacity status is inferred. CGI788IV, version
+2020-08-01: "A défaut d'autre abattement"; its1594EUR default is replaced
+when779II applies, rather than cumulated. -/
+def disabilityAllowance (g : CanonGlobal) (t : Transfer) : Int :=
+  let j := ((arrField g.raw "transfers").toList).getD 0 Lean.Json.null
+  if (g.year == 2025 || g.year == 2026) && g.transfers.length == 1
+      && t.prior.isEmpty
+      && boolField j "frRecipient779IIInfirmityPreventsNormalProfitWorkConfirmed" then
+    159325 - (if t.kind == .inheritance &&
+      [Relation.grandchild, .otherRelative, .unrelated].contains t.relation then 1594 else 0)
+  else 0
+
 def charges (g : CanonGlobal) : List Charge :=
   (g.transfers.filter (fun t => t.relation != .charity)).zipIdx.map fun (t, i) =>
-    let ordinary := dmtg (t.kind == .inheritance)
+    -- CGI779II: confirmed statutory incapacity; CGI788IV default is noncumulative.
+    let ordinary := { dmtg (t.kind == .inheritance) with
+      extraAllowance := fun _ => disabilityAllowance g t }
     let it := if housingCashFacts25 g t then
       { ordinary with exemptValue := fun _ => housingCashExemption25 g t }
       else if childCashFacts25 g t then
@@ -226,6 +250,7 @@ def charges (g : CanonGlobal) : List Charge :=
         else if housingCashFacts25 g t then "CGI art.777 TableauI,779I,790A bis I-III (2025/2026 qualified new-housing cashgift; conditional5yearuse)"
         else if childCashFacts25 g t then "CGI art. 777 Tableau I, 779 I, 790 G I-IV (2025/2026 qualified child cashgift)"
         else "CGI art. 777 (Tableaux I-III), 779, 784, 788 IV, 790 B, 790 E, 796-0 bis")
+        ++ (if disabilityAllowance g t > 0 then "; CGI779II (2025/2026 confirmed statutory incapacity; CGI788IV not cumulated)" else "")
         ++ (if g.year == 2025 || g.year == 2026 then "; CGI1724 (2002-03-31 onward): current principal duty rounded once to nearest EUR, 0.50 up, after CGI784 progression" else ""))
 
 set_option linter.unusedVariables false in

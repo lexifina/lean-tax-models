@@ -15,7 +15,7 @@ def businessDisposalCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Glob
        else []) ++
       (if (TaxKernel.arrField g.household.raw "adults").toList.any (fun a =>
           TaxKernel.intField a "employerHousingValue" > 0 || TaxKernel.intField a "companyCarListPrice" > 0) then
-        ["1100 incomplete: fringe-benefit valuation assumes a qualifying managerial or supervisory employee and the stated housing/vehicle category; eligibility and other categories require further facts"] else []) }
+        ["1100 incomplete: ordinary employer fringe-benefit tax requires adult phEmployeeClass managerial or supervisory. No employer tax is computed for a missing class. Set phHousingForEmployer or phVehicleForEmployer for a benefit necessary to the business or for the employer's convenience or advantage. Section 25 special rates (phSection25FringeRate), other valuation categories, and any separate inclusion in employee compensation are not computed by these fringe-benefit rules."] else []) }
 
 def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.DatedModel :=
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
