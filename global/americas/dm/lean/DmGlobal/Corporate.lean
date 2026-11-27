@@ -23,6 +23,15 @@ def citStatute : String := "Income Tax Act Chap. 67:01 (as amended); IRD 'Curren
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := 1500, statute := "ITA Chap. 67:01 s. 57 and Third Sched. para 1 (Act 6 of 2018 s. 17) and para 3 as substituted by Act 15 of 2007 s. 5: 15 % of every dollar, final" }, { kind := .interest, rateBp := 1500, statute := "ITA Chap. 67:01 s. 57 and Third Sched. para 1 (Act 6 of 2018 s. 17) and para 3 as substituted by Act 15 of 2007 s. 5: 15 % of every dollar, final" }, { kind := .royalty, rateBp := 1500, statute := "ITA Chap. 67:01 s. 57 and Third Sched. para 1 (Act 6 of 2018 s. 17) and para 3 as substituted by Act 15 of 2007 s. 5: 15 % of every dollar, final" }, { kind := .services, rateBp := 1500, statute := "ITA Chap. 67:01 s. 57 and Third Sched. para 1 (Act 6 of 2018 s. 17) and para 3 as substituted by Act 15 of 2007 s. 5: 15 % of every dollar, final" }] }
 
+-- Continuing effect in 2025/2026: 1977 UK-Switzerland convention,
+-- as amended by the 2017 protocol, Article 28(6), current HMRC English text:
+-- "This Convention shall not affect any Agreement in force extending the
+-- 1954 Convention in accordance with Article XXI thereof."
+-- https://www.gov.uk/government/publications/switzerland-tax-treaties/1977-uk-switzerland-double-taxation-convention-as-amended-by-the-2017-protocol-in-force
+-- HTML SHA-256: 6f4a0aaa8675a44c8a6767be4ba174f001660d6edd23af8c0c37b75d3fbbc648
+def chContinuedEffect : String :=
+  "1977 UK-Switzerland Convention (as amended 2017), Article 28(6): This Convention shall not affect any Agreement in force extending the 1954 Convention in accordance with Article XXI thereof. Continuing effect of the 1963 Dominica extension, 2025/2026"
+
 -- S.R.O. 6/2008, Schedule Article 11(1)-(5): ordinary dividends to another
 -- Member State; "The rate of tax on the gross dividends shall be zero per cent."
 -- 2025/2026: official CARICOM depositary register: "Entry into Force: 30/11/1994";
@@ -51,13 +60,13 @@ def treatyWht : StateWht :=
              -- https://www.fedlex.admin.ch/eli/cc/1955/319_329_337/20210101/fr
              -- HTML SHA-256: 97e2cb5b3cfbe23f9ad88b99ef5eca1654e345cedaaf17636cc79edb379da409
              ++ [{ rule := { kind := .royalty, rateBp := 0,
-                             statute := "SR 0.672.936.711 Art. VII(1),(2),(4),(6), notes 20/26 August 1963 Annex II(1), III(c): Les droits de licence ... sont exonérés de l'impôt dans l'autre territoire; ordinary licensed rights, beneficial owner, excluding natural-resource payments, excess consideration and income attributable to a payer-state permanent establishment; 2025/2026" },
+                             statute := chContinuedEffect ++ "; " ++ "SR 0.672.936.711 Art. VII(1),(2),(4),(6), notes 20/26 August 1963 Annex II(1), III(c): Les droits de licence ... sont exonérés de l'impôt dans l'autre territoire; ordinary licensed rights, beneficial owner, excluding natural-resource payments, excess consideration and income attributable to a payer-state permanent establishment; 2025/2026" },
                    tests := [.inStates ["CH"]], ifUnknown := .general },
                  { rule := { kind := .services, rateBp := 0,
-                             statute := "SR 0.672.936.711 Art. III(2), II(1)(l), notes 20/26 August 1963 Annex II(1): Les bénéfices industriels ou commerciaux d'une entreprise suisse ne sont pas soumis à l'impôt ... à moins ... un établissement stable; ordinary enterprise services, excluding income attributable to a payer-state permanent establishment; 2025/2026" },
+                             statute := chContinuedEffect ++ "; " ++ "SR 0.672.936.711 Art. III(2), II(1)(l), notes 20/26 August 1963 Annex II(1): Les bénéfices industriels ou commerciaux d'une entreprise suisse ne sont pas soumis à l'impôt ... à moins ... un établissement stable; ordinary enterprise services, excluding income attributable to a payer-state permanent establishment; 2025/2026" },
                    tests := [.inStates ["CH"]], ifUnknown := .general }]
              ++ ((wht.rules.filter (fun r => r.kind == .dividend || r.kind == .interest)).map fun r =>
-                   ({ rule := { r with statute := r.statute ++ "; SR 0.672.936.711 notes 20/26 August 1963 Annex III(b): aux territoires autres que les Barbados, l'art. VI est supprime; III(c): la mention des interets dans l'art. VII ... est supprimee; ordinary Dominica withholding remains, 2025/2026" },
+                   ({ rule := { r with statute := chContinuedEffect ++ "; " ++ r.statute ++ "; SR 0.672.936.711 notes 20/26 August 1963 Annex III(b): aux territoires autres que les Barbados, l'art. VI est supprime; III(c): la mention des interets dans l'art. VII ... est supprimee; ordinary Dominica withholding remains, 2025/2026" },
                       tests := [.inStates ["CH"]], ifUnknown := .general } : StateRule))
              ++ wht.rules.map StateRule.plain }
 
