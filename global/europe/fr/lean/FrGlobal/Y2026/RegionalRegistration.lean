@@ -13,7 +13,8 @@ CIBS L421-49 supplies the statutory half-rate mechanism; Hauts-de-France is limi
 to April-December2026 because its earlier electric treatment is not implemented.
 Department mapping: https://geo.api.gouv.fr/departements?fields=code,nom,codeRegion .
 Coverage is ordinary new passenger cars, March-December2026, in the documented
-regions. Older registrations, special tariff categories and other regions are not computed.
+regions, plus January-March2026 petrol/diesel registrations in Hauts-de-France
+at42EUR/CV (DILA A18021: "42 € puis43 € à partir du1eravril"). Older registrations, special tariff categories and other regions are not computed.
 The existing region field contains the department code, as declared by the input adapter.
 -/
 namespace FrGlobal.Y2026.RegionalRegistration
@@ -39,7 +40,8 @@ def tariff (d : String) : Option (Int × String) :=
 
 def ordinary (v : Vehicle) : Bool :=
   v.kind == "car" && v.newReg && v.firstRegYear == 2026 &&
-    3 ≤ v.firstRegMonth && v.firstRegMonth ≤ 12 && 0 < v.fiscalHp &&
+    (3 ≤ v.firstRegMonth || (hautsDeFrance v.region && 1 ≤ v.firstRegMonth &&
+      (v.fuel == .petrol || v.fuel == .diesel))) && v.firstRegMonth ≤ 12 && 0 < v.fiscalHp &&
     [VehicleFuel.petrol, .diesel, .electric].contains v.fuel
 
 def family : Family :=
@@ -47,10 +49,13 @@ def family : Family :=
     run := fun _ g _ =>
       if g.year != 2026 then [] else
       g.vehicles.zipIdx.filterMap fun (v, i) =>
-        if !ordinary v || (hautsDeFrance v.region && v.firstRegMonth < 4) then none else
+        if !ordinary v || (hautsDeFrance v.region && v.firstRegMonth < 4 && v.fuel == .electric) then none else
         match tariff v.region with
         | none => none
         | some (cents, evidence) =>
+          let cents := if hautsDeFrance v.region && v.firstRegMonth < 4 then 4200 else cents
+          let evidence := if hautsDeFrance v.region && v.firstRegMonth < 4 then
+            "Hauts-de-France42EUR/CV January-March2026; DILA published26February2026:42EUR puis43EUR a partir du1eravril; https://www.service-public.gouv.fr/particuliers/actualites/A18021" else evidence
           let cents := if hautsDeFrance v.region && v.fuel == .electric then cents / 2 else cents
           some (charge .useOfGoods "Taxe régionale sur les certificats d'immatriculation"
             v.fiscalHp id (fun hp => (cents * hp + 50) / 100)
