@@ -363,7 +363,7 @@ def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Ru
         let c := AuGlobal.Stack.cgt.into.addAll c (AuGlobal.Stack.cgt.amounts c.adults.length st.g)
         let line := m.pit args c
         let person := (arr (line.getObjValD "detail") "persons").getD i Json.null
-        if has person "taxableIncome" then setI p "_auEtpOtherTaxableIncome" (num person "taxableIncome") else p
+        if has person "taxableIncome" then setI (setI p "_auEtpRuleYear" (Int.ofNat st.g.household.year)) "_auEtpOtherTaxableIncome" (num person "taxableIncome") else p
       else p
     let x := r.taxable pForTax h0
     if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st
@@ -507,13 +507,26 @@ def auEtp (a : Json) (grBase grPer : Int) : Int :=
 its tax-free part, s. 82-10 (4)), else the smaller of the ETP cap and the whole-of-income cap of 180,000 AUD less
 the other taxable income of the year -/
 def auEtpCap (a : Json) (etpCap : Int) : Int :=
-  if flag a "genuineRedundancy" then etpCap
+  -- ITAA1997s.82-10(8)(b): cap "reduced (but not below zero)" by amounts
+  -- worked out under(4) for earlier life-benefit payments from the same
+  -- employment termination, "whether in the income year or an earlier income year".
+  -- etpEarlierYearsSameTermination declares that qualified(4) total from years
+  -- before this one, not gross payments. Scope: non-excluded taxable component,
+  -- one current-year life-benefit payment, no current-year earlier payments.
+  -- Earlier-year amounts do not enter this year's whole-income-cap taxable income.
+  -- Current-year aggregation, prior redundancy tax-free parts and mixed/excluded
+  -- histories require separate rules. Both official2025-01-01/2026-07-01versions.
+  let yr := num a "_auEtpRuleYear"
+  let history := if (yr == 2025 || yr == 2026) && !flag a "genuineRedundancy" then
+    pos (num a "etpEarlierYearsSameTermination") else 0
+  let available := pos (etpCap - history)
+  if flag a "genuineRedundancy" then available
   else
     -- s.82-10(4)(c): "$180,000, reduced ... by your taxable income"; s.82-10(5) excludes
     -- the current/later ETP components. The core ordinary-income return supplies the base.
     let other := if has a "_auEtpOtherTaxableIncome" then num a "_auEtpOtherTaxableIncome"
       else num a "wages" + num a "selfEmployment" + num a "pension"
-    min etpCap (pos (180000 - other))
+    min available (pos (180000 - other))
 
 def auRules (lct grBase grPer etpCap : Int) : List Rule := [
   { key := "terminationPayment", who := .adult, name := "ETP taxable component within the cap (preservation age or over)",

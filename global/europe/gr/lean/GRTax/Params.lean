@@ -1,5 +1,7 @@
 import TaxKernel
 
+-- Copied from the vendored 1.x `GRTax/Params.lean` (namespace GRTax26); only the
+-- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
 /-!
 # Greece 2025: parameters, each with its source
 
@@ -13,7 +15,7 @@ footnotes; the 2025 wordings used below are those footnotes (cited "codif. fn N"
 only the 2013 text and this codification, so its "as in force on 2025-06-30" answer is the 2013 text (FINDINGS F9).
 -/
 
-namespace GRTax
+namespace GRTax26
 open TaxKernel
 
 /-- Euros to cents. -/
@@ -75,18 +77,17 @@ def credit2020 (kids : Nat) : Int :=
   | 0 => eur 777 | 1 => eur 810 | 2 => eur 900 | 3 => eur 1120
   | n + 4 => eur 1340 + eur 220 * (n : Int)
 
-def creditFull (year : Nat) (kids : Nat) (em : Bool := false) : Int :=
-  -- ν. 5045/2023 art. 43: "από φορολογικό έτος 2024"; EUROMOD 30 Jun 2023 policy date applies 2024 amounts in 2023
-  if year ≥ 2024 || (year = 2023 && em) then credit2024 kids else credit2020 kids
+def creditFull (year : Nat) (kids : Nat) : Int :=
+  if year ≥ 2024 then credit2024 kids else credit2020 kids
 
 /-- ΚΦΕ art. 16 par. 2 (ν. 4646/2019 art. 9, unchanged in 2024-2025): "Για φορολογητέο εισόδημα από μισθωτές
 υπηρεσίες και συντάξεις, το οποίο υπερβαίνει το ποσό των δώδεκα χιλιάδων (12.000) ευρώ, το ποσό της μείωσης
 μειώνεται κατά είκοσι (20) ευρώ ανά χίλια (1.000) ευρώ ... Οι προβλέψεις του προηγούμενου εδαφίου δεν εφαρμόζονται
 για φορολογούμενους με πέντε (5) εξαρτώμενα τέκνα και άνω." 20 per 1,000 = 2 per 100, applied continuously (as
 the OECD's BTC and the εκκαθαριστικό do), rounded down to the cent. -/
-def creditTaper (year : Nat) (kids : Nat) (em : Bool := false) : Taper :=
-  if kids ≥ 5 then Taper.fixed (creditFull year kids em)
-  else { full := creditFull year kids em, start := eur 12000, num := 2, den := 100 }
+def creditTaper (year : Nat) (kids : Nat) : Taper :=
+  if kids ≥ 5 then Taper.fixed (creditFull year kids)
+  else { full := creditFull year kids, start := eur 12000, num := 2, den := 100 }
 
 /-! ## Art. 11: dependent children -/
 
@@ -154,7 +155,7 @@ def employeeRate (year : Nat) : Int := if year ≥ 2025 then 1337 else 1387
 /-- Monthly ceiling of insurable earnings, ν. 4387/2016 art. 38 par. 2: "Το ανώτατο όριο ασφαλιστέων αποδοχών για
 τον υπολογισμό της μηνιαίας ασφαλιστικής εισφοράς των μισθωτών και των εργοδοτών" (e-ΕΦΚΑ Εγκύκλιος 8/2024;
 from 01.01.2025 7.572,62 € μηνιαίως, e-ΕΦΚΑ Εγκύκλιος 3/2025). Annual wages are spread over 12 calendar months
-(matching `GrGlobal/Social.lean`), so the annual ceiling is 12 × `monthlyCeilingFor year` (ν. 4387/2016 art. 38 par. 2). -/
+(matching `GrGlobal/Y2026/Social.lean`), so the annual ceiling is 12 × `monthlyCeilingFor year` (ν. 4387/2016 art. 38 par. 2). -/
 def monthlyCeiling : Int := 757262
 def payments : Int := 12 -- ν. 4387/2016 art. 38 par. 2: 12 monthly ceilings per calendar year
 
@@ -165,8 +166,9 @@ quoted in e-ΕΦΚΑ Εγκύκλιος 8/13.02.2024 (ΑΔΑ 68Φ346ΜΑΠΣ-Θ�
 καταναλωτή του προηγούμενου έτους": 2022 €6.500; 2023 €7.126,94 (Δ.15/Δ'/9801/30.01.2023, ΦΕΚ Β' 1063/24.02.2023, as
 cited in e-ΕΦΚΑ Εγκύκλιος 5/2024, `egk5_2024.pdf`); 2024 €7.373,53 (Δ.15/Δ'/3201/16.1.2024, ΦΕΚ Β' 410/22.1.2024:
 "προσαυξάνεται κατά 3,46% και διαμορφώνεται στο ποσό των 7.373,53 ευρώ", Εγκύκλιος 8/2024); 2025 as above. -/
+-- Y2026: monthly ceiling from 1.1.2026 7.761,94 (ν. 4387/2016 art. 38 par. 2 as adjusted, ΦΕΚ Β' 318/2026; A)
 def monthlyCeilingFor (year : Nat) : Int :=
-  if year ≤ 2022 then 650000 else if year = 2023 then 712694 else if year = 2024 then 737353 else monthlyCeiling
+  if year ≤ 2022 then 650000 else if year = 2023 then 712694 else if year = 2024 then 737353 else if year = 2026 then 776194 else monthlyCeiling
 
 def efka (year : Nat) : Contribution :=
   { name := "EFKA", sched := Schedule.flat (employeeRate year), ceiling := payments * monthlyCeilingFor year,
@@ -221,7 +223,7 @@ def efka2022Jun : Contribution :=
 /-- The employee contribution of the year on annual wages `w` (cents). -/
 def efkaAmount (year : Nat) (w : Int) (oecd : Bool := false) (es : Bool := false) (em : Bool := false) : Int :=
   if year = 2022 && es then efka2022Jan.amount w else
-  if year = 2022 && em then efka2022Jun.amount w else
+  if year = 2022 && em then efka2022Jun.amount w else  -- ν. 4387/2016 art. 97; EUROMOD 30-June convention: rate of 30 June
   if year = 2022 then
     -- ν. 4387/2016 art. 97: split Jan-May (14.12%) / Jun-Dec (13.87%)
     let w1 := if oecd then divR .down (w * oldRateNumOecd) oldRateDenOecd else divR .down (w * oldRateNum) oldRateDen
@@ -267,4 +269,4 @@ def childBenefitAnnual (equivCents : Int) (kids : Nat) : Int :=
 education). -/
 def benefitAgeLimit : Nat := 18
 
-end GRTax
+end GRTax26

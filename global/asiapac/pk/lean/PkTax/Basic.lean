@@ -137,8 +137,11 @@ def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
   let ordinaryPension := if p.continuesFormerEmployer then p.pension else 0
   let tiRest := pos (p.salary + p.business + prop + podInTI + ordinaryPension - p.zakat)
   let ti := tiRest + (p.pension - ordinaryPension)
-  -- Division I (2): salary income (incl. pension) "exceeds seventy-five per cent of his taxable income"
-  let salariedT := 4 * (p.salary + p.pension) > 3 * ti && ti > 0
+  -- ITO ss.9-11/37A(4): declared nonexempt gains enter taxable-income tests,
+  -- while their separate Division VII charge is not added to the ordinary tax base.
+  let taxableForTests := pos (p.salary + p.business + prop + podInTI + ordinaryPension + pos p.taxableGains - p.zakat) + (p.pension - ordinaryPension)
+  -- Division I (2): salary income "exceeds seventy-five per cent of his taxable income".
+  let salariedT := 4 * (p.salary + p.pension) > 3 * taxableForTests && taxableForTests > 0
   let main := (if salariedT then salaried else general).tax r219 tiRest
   let pen := pensionTax p.age (p.pension - ordinaryPension)
   let divI := main + pen
@@ -146,7 +149,7 @@ def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
   -- ITO ss.9-11, 4AB: taxable income includes nonexempt Capital Gains;
   -- s.37A(4) keeps their tax in a separate block, not outside this threshold.
   -- FBR 31.07.2025 / 30.06.2026, official URLs/hashes and quotes in FIXES.md.
-  let surchargeTI := pos (p.salary + p.business + prop + podInTI + ordinaryPension + pos p.taxableGains - p.zakat) + (p.pension - ordinaryPension)
+  let surchargeTI := taxableForTests
   let sur := if surchargeTI > surchargeThreshold then divR .halfUp (surchargeRate derivesSalary * divI) BP else 0
   let cDon := avgRateCredit divI ti (min p.donation (divR .down (donationCap * ti) BP))
   -- ITO s.63(1): eligible approved-fund contribution and income under Salary or Business.

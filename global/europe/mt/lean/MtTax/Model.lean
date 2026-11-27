@@ -943,7 +943,9 @@ def outWith (args : List String) (c : Canon) : Out :=
   let couple : List (String × Lean.Json) :=
     if isMarriedCouple then [Out.d "taxJointComputation" tJoint, Out.d "taxSeparateComputation" tSep,
       Out.d "separateSaves" (tJoint - tSep)] else []
-  Out.make c "MT" "EUR" (toEuro r.incomeTaxCents) (employeeSocial := c1 + c2) (benefits := ca + eventGrant + coursePayment)
+  -- art. 49(1)/50(1) Cap. 123: joint is the default; responsible spouse may elect separate; use the lower
+  let itax := if isMarriedCouple then min tJoint tSep else toEuro r.incomeTaxCents
+  Out.make c "MT" "EUR" itax (employeeSocial := c1 + c2) (benefits := ca + eventGrant + coursePayment)
     (detail := [Out.d "taxableIncome" (sumInts r.chargeable),
                 Out.d "taxBeforeCredits" (toEuro r.progressiveCents),
                 Out.dStr "tables" (if r.custodyParentRate then "parent (art. 56(1)(b)(v))" else String.intercalate "; " (r.tables.map Table.name)),

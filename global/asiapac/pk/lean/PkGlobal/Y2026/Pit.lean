@@ -61,15 +61,18 @@ def person26 (minWage : Option Int) (p : PersonIn)
   let ordinaryPension := if p.continuesFormerEmployer then p.pension else 0
   let tiRest := pos (p.salary + p.business + prop + podInTI + ordinaryPension - p.zakat)
   let ti := tiRest + (p.pension - ordinaryPension)
-  -- Division I (2): salary income (incl. pension) "exceeds seventy-five per cent of his taxable income"
-  let salariedT := 4 * (p.salary + p.pension) > 3 * ti && ti > 0
+  -- ITO ss.9-11/37A(4): declared nonexempt gains enter taxable-income tests,
+  -- while their separate Division VII charge is not added to the ordinary tax base.
+  let taxableForTests := pos (p.salary + p.business + prop + podInTI + ordinaryPension + pos p.taxableGains - p.zakat) + (p.pension - ordinaryPension)
+  -- Division I (2): salary income "exceeds seventy-five per cent of his taxable income".
+  let salariedT := 4 * (p.salary + p.pension) > 3 * taxableForTests && taxableForTests > 0
   let main := (if salariedT then salaried26 else general).tax r219 tiRest
   let pen := pensionTax p.age (p.pension - ordinaryPension)
   let divI := main + pen
   let derivesSalary := p.salary + p.pension > 0
   -- ITO ss.9-11, 4AB/37A(4): nonexempt gains remain in the threshold;
   -- Finance Act 2026 retains "no surcharge shall be payable" for Salary.
-  let surchargeTI := pos (p.salary + p.business + prop + podInTI + ordinaryPension + pos p.taxableGains - p.zakat) + (p.pension - ordinaryPension)
+  let surchargeTI := taxableForTests
   let sur := if surchargeTI > surchargeThreshold && !derivesSalary then divR .halfUp (surchargeRate false * divI) BP else 0
   let cDon := avgRateCredit divI ti (min p.donation (divR .down (donationCap * ti) BP))
   -- ITO s.63(1): eligible approved-fund contribution and income under Salary or Business.
