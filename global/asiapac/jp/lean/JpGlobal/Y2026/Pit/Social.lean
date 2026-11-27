@@ -143,9 +143,11 @@ def social (w age : Int) (y : Int := 2025) (prefecture : String := "") (fullTime
   let officer := y == 2026 && fullTimeOfficer
   let insured := if officer then decide (w > 0) else insuredEmployee w
   -- EmploymentInsuranceAct4-6: final ordinary membership is independent of health eligibility.
-  -- 雇用保険法4(1),6・徴収法11,31: do not book the employee share until ordinary insured status is established.
+  -- Missing/unknown status retains the existing coverage convention. Full-time officers
+  -- attest no concurrent worker capacity and retain their separate existing profile.
   let employmentInsured := if officer then false
-    else if y == 2025 || y == 2026 then employmentInsuranceStatus == "insured" && w > 0
+    else if (y == 2025 || y == 2026) && employmentInsuranceStatus == "insured" then decide (w > 0)
+    else if (y == 2025 || y == 2026) && employmentInsuranceStatus == "excluded" then false
     else insured
   let koyo := if !employmentInsured then 0 else
     months.foldl (fun acc m => acc + rhd (monthPay w m * koyoBusinessRateY y m employmentBusinessClass) 100000) 0

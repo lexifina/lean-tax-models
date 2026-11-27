@@ -198,7 +198,7 @@ def currentBusinessLossOffset (c : Canon) : Canon :=
       a.wages == 0 && a.pension == 0 && c.capitalGains > 0 &&
       0 - a.selfEmployment <= c.capitalGains && c.interest == 0 && c.dividends == 0 &&
       c.rentalIncome == 0 && c.charitable == 0 && c.pensionContributions == 0 &&
-      (arrField c.raw "incomes").size == 0 && intField raw "studyFundEmployer" == 0 &&
+      (arrField c.raw "incomes").size == 0 && !boolField c.raw "__ilAdditionalGlobalReceipts" && intField raw "studyFundEmployer" == 0 &&
       intField raw "employeeShareBenefit" == 0 && intField raw "terminationPayment" == 0
     if ok then
       let net := c.capitalGains + a.selfEmployment
@@ -220,7 +220,7 @@ def currentWageLossEligible (c : Canon) : Bool :=
       c.capitalGains == 0 && c.interest == 0 && c.dividends == 0 && c.rentalIncome == 0 &&
       c.charitable == 0 && c.pensionContributions == 0 &&
       !(c.bool? "ilFullYearCompulsoryPension").getD false &&
-      (arrField c.raw "incomes").size == 0 && intField raw "studyFundEmployer" == 0 &&
+      (arrField c.raw "incomes").size == 0 && !boolField c.raw "__ilAdditionalGlobalReceipts" && intField raw "studyFundEmployer" == 0 &&
       intField raw "employeeShareBenefit" == 0 && intField raw "terminationPayment" == 0
   | _ => false
 
@@ -252,7 +252,7 @@ def earlyPensionLowEligible (c : Canon) : Bool :=
       boolField raw "ilEarlyOccupationalPensionLowBandConfirmed" && ageOK &&
       a.pension > 0 && a.pension <= 12 * band && a.wages == 0 && a.selfEmployment == 0 &&
       c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 && c.rentalIncome == 0 &&
-      c.charitable == 0 && c.pensionContributions == 0 && (arrField c.raw "incomes").size == 0 &&
+      c.charitable == 0 && c.pensionContributions == 0 && (arrField c.raw "incomes").size == 0 && !boolField c.raw "__ilAdditionalGlobalReceipts" &&
       intField raw "studyFundEmployer" == 0 && intField raw "employeeShareBenefit" == 0 &&
       intField raw "terminationPayment" == 0
   | _ => false
@@ -314,11 +314,22 @@ def citedPitCharges (year : String) (j : Json) : List Charge :=
      flatCharge .sscEmployee (if pension then "דמי ביטוח בריאות – פנסיה מוקדמת" else "דמי ביטוח בריאות – חלק העובד") health (level := .social)
       (statute := if pension then "National Health Insurance Law s. 14(e1), National Insurance Law s. 345b; NII employee rate table, tax year " ++ year else "National Health Insurance Law s. 14; NII employee rate table, tax year " ++ year)]
 
+/-- The narrow ITO s. 28(a) and NI s. 345b paths exclude other receipts.
+Preserve the existing route and carry that scope fact from global records into
+the household seen by the PIT model. A plain 1.x household is unchanged. -/
+def scopedHousehold (m : GlobalModel) (g : CanonGlobal) : Canon :=
+  let c := m.route g
+  if g.companyOnly || (g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty) then c else
+    { c with raw := c.raw.setObjVal! "__ilAdditionalGlobalReceipts" (Json.bool true) }
+
 def withCover (m : GlobalModel) : GlobalModel :=
   { m with pit := earlyPensionPit m,
+           route := scopedHousehold m,
            pitCharges := citedPitCharges m.year,
            families := m.families.map wrap ++ [family m],
-           unsupported := fun args g => m.unsupported args g ++
+           unsupported := fun args g =>
+             let scopeCanon := scopedHousehold m g
+             m.unsupported args g ++
              (if g.companyOnly then [] else
               if ((arrField g.household.raw "adults").toList.zipIdx).any (fun (a, i) =>
                    intField a "studyFundEmployer" > 0 &&
@@ -327,15 +338,15 @@ def withCover (m : GlobalModel) : GlobalModel :=
               then ["Insurance on study-fund payments with cash wages, self-employment, other employment benefits or other insured age categories may be incomplete"] else []) ++
              (if (arrField g.household.raw "adults").toList.any (fun a =>
                    boolField a "ilCurrentBusinessLossOffsetConfirmed" && intField a "selfEmployment" < 0) then
-                if (currentBusinessLossOffset g.household).capitalGains != g.household.capitalGains then
+                if (currentBusinessLossOffset scopeCanon).capitalGains != scopeCanon.capitalGains then
                   ["Resident credit allocation against capital income is incomplete; business-loss eligibility and gross ownership are asserted"]
-                else if currentWageLossEligible g.household then
+                else if currentWageLossEligible scopeCanon then
                   ["Current business-loss eligibility is asserted; separate self-employment insurance is not modelled"]
                 else ["Confirmed current business-loss offset is not modelled for these income or household conditions"]
               else []) ++
              (if (arrField g.household.raw "adults").toList.any (fun a =>
                    boolField a "ilEarlyOccupationalPensionLowBandConfirmed" && intField a "pension" > 0) &&
-                   !earlyPensionLowEligible g.household
+                   !earlyPensionLowEligible scopeCanon
               then ["Confirmed early-pension insurance is not modelled for these income, age or band conditions"] else []) }
 
 def dated : DatedModel := { IlGlobal.dated with base := withCover IlGlobal.dated.base, years := IlGlobal.dated.years.map withCover }

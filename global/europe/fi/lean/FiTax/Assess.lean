@@ -54,6 +54,9 @@ structure Person where
   tests. TVL96 deducts the resulting actual statutory employee contribution.
   Source/provenance in Household.pensionBaseOf; absent uses ordinary wages. -/
   pensionWages : Option Int := none
+  /-- Confirmed unemployment-insurance salary in cents,555/1998 section19;
+  TVL96(1) deducts the statutory contribution. See Household.unemploymentBaseOf. -/
+  unemploymentWages : Option Int := none
   deriving Repr, Inhabited
 
 /-- Rates that depend on the municipality and congregation. -/
@@ -96,7 +99,7 @@ def tyel (p : Person) : Int :=
 
 /-- Employee unemployment insurance contribution 0,59 %, ages 18-64. -/
 def unemployment (p : Person) : Int :=
-  if p.yel || p.age < 18 || p.age ≥ 65 then 0 else (flatContribution "työttömyysvakuutusmaksu" unemploymentRate).amount p.wages
+  if p.yel || p.age < 18 || p.age ≥ 65 then 0 else (flatContribution "työttömyysvakuutusmaksu" unemploymentRate).amount (p.unemploymentWages.getD p.wages) --555/1998 section19;2025/2026.
 
 /-- The daily-allowance base: wages and self-employment income (sairausvakuutuslaki 18:15). -/
 def dailyBase (p : Person) : Int := pos p.wages + pos p.selfEmp

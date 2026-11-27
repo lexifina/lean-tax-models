@@ -50,7 +50,15 @@ def bonusCharges (pit : List String → Canon → Int) (args : List String) (g :
   ((arrField g.household.raw "adults").toList.zipIdx.filter (fun (a, _) => has a "annualBonus")).map fun (a, i) =>
     let b := pos (intField a "annualBonus")
     let sep := bonusTax b
-    let comp := pit args (withWages g.household i b) - pit args g.household
+    -- MOF/STA2023No30 II: "并入当年综合所得"; IIT6(1) deducts actual premiums.
+    -- The bonus is already in wages in this alternative: clear its separate component
+    -- so Beijing assessed remuneration is counted once. Both2025/2026.
+    -- Sources/conditions: owners/CN/BONUS_EMPLOYEE_ASSESSMENT_REVIEW.md.
+    let combined := withWages g.household i b
+    let rawAdults := arrField combined.raw "adults"
+    let combined := { combined with raw := combined.raw.setObjVal! "adults"
+      (Json.arr (rawAdults.modify i fun a => a.setObjVal! "annualBonus" (toJson (0 : Int)))) }
+    let comp := pit args combined - pit args g.household
     flatCharge .pit s!"全年一次性奖金 (adult {i + 1}: {if sep ≤ comp then "separate" else "in comprehensive income"})" (min sep comp) (base := b)
       (statute := "财政部 税务总局公告 2023年第30号 (separate, monthly table) or 个人所得税法 6条 (comprehensive income): the cheaper")
 

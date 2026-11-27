@@ -28,8 +28,15 @@ assessment also reprices employer charges, so it is not generated here. Existing
 cash, statutory deduction, rates and age/YEL gates use this one assessment.
 The assessment is fixed before routed PIT and each family; taxable-income
 stacking changes wages but retains the original pension assessment.
-This extends employee pension only. Employee unemployment/daily/medical
-foreign bases and applicable-legislation determination are not added here.
+Employee unemployment uses the independent confirmed foreign-only
+fiForeignUnemploymentInsuranceWages and employee-only aggregate
+fiEmployeeUnemploymentInsuranceAssessmentBase.555/1998 section19(3):
+"Ulkomaan työstä työansiona ... sitä palkkaa, jota vastaavasta työstä Suomessa
+olisi maksettava." Official https://www.finlex.fi/fi/lainsaadanto/1998/555,
+version2026-01-16, fetched2026-11-27, SHA256
+ba3ac70a41efb283ae23a9b4a5a9cf0ff1bf260e3cd353a8578b4cda1edd0b8a.
+Positive common assessments take precedence. Employee daily/medical foreign
+bases and applicable-legislation determination are not added here.
 -/
 namespace FiGlobal.ForeignPension
 open TaxKernel TaxKernel.Global Lean
@@ -39,17 +46,26 @@ def eligibleAdult (j : Json) : Bool :=
   FiTax.centsField j "socialContributionAssessmentBase" 0 <= 0 &&
   FiTax.centsField j "fiEmployeePensionInsuranceAssessmentBase" 0 <= 0
 
+def unemploymentEligibleAdult (j : Json) : Bool :=
+  FiTax.centsField j "fiForeignUnemploymentInsuranceWages" 0 > 0 &&
+  FiTax.centsField j "socialContributionAssessmentBase" 0 <= 0 &&
+  FiTax.centsField j "fiEmployeeUnemploymentInsuranceAssessmentBase" 0 <= 0
+
 def markCanon (c : Canon) : Canon :=
   if c.year != 2025 && c.year != 2026 then c else
   let js := (arrField c.raw "adults").toList
-  if !js.any eligibleAdult then c else
+  if !js.any (fun j => eligibleAdult j || unemploymentEligibleAdult j) then c else
   let marked := js.zipIdx.map fun (j, i) =>
-    if !eligibleAdult j then j else
     let fallback := 100 * ((c.adults[i]?).map (fun a => a.wages)).getD 0
     let wages := pos (FiTax.centsField j "wages" fallback)
-    let foreign := pos (FiTax.centsField j "fiForeignPensionInsuranceWages" 0)
-    j.setObjVal! "fiEmployeePensionInsuranceAssessmentBase"
-      (.num { mantissa := wages + foreign, exponent := 2 }) -- TyEL72;TVL96(1).
+    let pensionMarked := if !eligibleAdult j then j else
+      let foreign := pos (FiTax.centsField j "fiForeignPensionInsuranceWages" 0)
+      j.setObjVal! "fiEmployeePensionInsuranceAssessmentBase"
+        (.num { mantissa := wages + foreign, exponent := 2 }) -- TyEL72;TVL96(1).
+    if !unemploymentEligibleAdult j then pensionMarked else
+      let foreign := pos (FiTax.centsField j "fiForeignUnemploymentInsuranceWages" 0)
+      pensionMarked.setObjVal! "fiEmployeeUnemploymentInsuranceAssessmentBase"
+        (.num { mantissa := wages + foreign, exponent := 2 }) --555/1998 section19(3);TVL96(1).
   { c with raw := c.raw.setObjVal! "adults" (.arr marked.toArray) }
 
 def markGlobal (g : CanonGlobal) : CanonGlobal :=

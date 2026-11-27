@@ -171,7 +171,7 @@ def socialAssessment (j : Lean.Json) (fallback : Int) : Int :=
 
 /-- IIT Law art6(1), Beijing decree183 art12: ordinary covered employees pay
 "按照8%的比例缴纳基本养老保险费"; deductible statutory payment, both2025/2026.
-Explicit municipality and ordinary full-year salary scope; explicit rate overrides.
+Explicit municipality and ordinary full-year employment-pay scope; explicit rate overrides.
 Official sources/hashes/conditions: owners/CN/EMPLOYEE_PENSION_DEFAULT_REVIEW.md. -/
 def beijingEmployeePensionDefault (c : Canon) : Bool :=
   c.str? "region" == some "CN-BJ" && (c.year == 2025 || c.year == 2026) &&
@@ -189,10 +189,14 @@ def beijingEmployeePensionPeriod (c : Canon) (i : Nat) (s : Special) : Special :
 
 def payrollContribution (c : Canon) (sp : Special) (w : Int) (deductible : Bool)
     (adultIndex : Nat := 0) : Int :=
-  if w <= 0 then 0 else
+  let adult := (arrField c.raw "adults").getD adultIndex Lean.Json.null
+  -- Beijing decree183 art12 and NBS Order1 arts4(3)/7: "奖金" is employment pay,
+  -- including a recurring bonus with no other cash salary. Both2025/2026.
+  -- Source/hash/conditions: owners/CN/BONUS_EMPLOYEE_ASSESSMENT_REVIEW.md.
+  let bonus := if beijingEmployeePensionDefault c then pos (intField adult "annualBonus") else 0
+  if w <= 0 && bonus <= 0 then 0 else
     let ready := payrollPeriodsReady c sp
     let ps := (arrField c.raw "cnPayrollPeriods").toList
-    let adult := (arrField c.raw "adults").getD adultIndex Lean.Json.null
     -- IIT Law art. 6(1), annual qualifying deductions: retain social-rate precision
     -- across months; municipal component payment rounding remains outside this rate/base proxy.
     divR .down (perPeriodIdx 12 (fun i m =>
@@ -203,16 +207,15 @@ def payrollContribution (c : Canon) (sp : Special) (w : Int) (deductible : Bool)
       let personal := (arrField j "adultAssessments").getD adultIndex Lean.Json.null
       let socialSp := beijingEmployeePensionPeriod c i s
       -- NBS Order1 arts4(3)/7 "奖金": steady assessment remuneration includes annual employment bonus.
-      let bonus := if beijingEmployeePensionDefault c then pos (intField adult "annualBonus") else 0
       let bonusMonth := bonus / 12 + (if i == 11 then bonus % 12 else 0)
       let socialWage := socialAssessment personal (socialAssessment adult (m + bonusMonth))
       let wage := fundAssessment personal (fundAssessment adult m)
       let explicitAssessment := fundAssessment personal 0 > 0 || fundAssessment adult 0 > 0
-      let fund := if deductible then
+      let fund := if w <= 0 then 0 else if deductible then
           if explicitAssessment then fundDeductible s wage
           else divR .down (min s.hfRate 1200 * housingBase s m) BP
         else divR .down (s.hfRate * housingBase s wage) BP
-      socialSp.siRate * contribBase socialSp socialWage + BP * fund) w) BP
+      socialSp.siRate * contribBase socialSp socialWage + BP * fund) (pos w)) BP
 
 def fundAssessmentWarnings (c : Canon) : List String :=
   let ps := if payrollPeriodsReady c (specialOf c) then
@@ -633,7 +636,7 @@ def out (c : Canon) : Out :=
       Out.d "businessTax" biz, Out.d "flatRateTax" flat])
     (unsupported := [(if homeLoanRequested c && (homeLoanElection c).isSome then "专项附加扣除: existing child/medical/education/elderly claims and declared full home-loan-interest election considered; housing rent, half-share loan elections, parent education elections and multiple certificates not computed" else if (arrField c.raw "adults").any (fun a => elderSupportRequested a && (elderSupportValue a).isSome) then "专项附加扣除: existing child/medical/education claims and declared own elderly support considered; housing, parent education elections and multiple certificates not computed" else if (arrField c.raw "adults").any (fun a => continuingCertificateRequested a && (continuingCertificateValue c.year a).isSome) then "专项附加扣除: existing child/medical/degree claims and the declared own continuing-certificate award-year claim considered; elderly support, housing, parent education elections and multiple certificates not computed" else if (arrField c.raw "adults").any (fun a => continuingDegreeRequested a && (continuingDegreeMonths a).isSome) then "专项附加扣除: existing child/medical claims and the declared continuing-degree self claim considered; elderly support, housing, parental education elections and certificate relief not computed" else if medicalFamilyRequested c && medicalFamilyReady c then "专项附加扣除: existing child claims and explicit patient-level medical elections applied; separate patient limits, no automatic medical election or carry-forward; elderly support, housing and continuing education not computed" else if (arrField c.raw "adults").any (fun a => medicalSelfClaimAmount a > 0) then "专项附加扣除: existing child claims and each adult patient's declared medical self claim applied; elderly support, housing, continuing education, spouse medical transfers and child-patient medical claims not computed" else "专项附加扣除: children (education / infant care, 2,000 a month each) applied with the household's least-tax 第六条 allocation (inputs cnChildAlloc, cnChildDeduction); elderly support, housing, continuing education and serious illness not applied (no inputs)"),
       (if beijingEmployeePensionDefault c then
-        "专项扣除 (IIT art6(1), Beijing decree183 art12): explicit CN-BJ ordinary covered full-year salary defaults to deductible employee pension8%, with2025/2026 half-year bounds; steady wages plus annual employment bonus proxy prior assessed pay. Explicit rate/bounds/assessment inputs take precedence. Other employee insurance and fund components need explicit inputs; retirement/status changes, contribution holidays and bonus-only employment are not reconstructed."
+        "专项扣除 (IIT art6(1), Beijing decree183 art12): explicit CN-BJ ordinary covered full-year wages/annual employment bonus default to deductible employee pension8%, with2025/2026 half-year bounds; steady wages plus annual employment bonus proxy prior assessed pay. Explicit rate/bounds/assessment inputs take precedence. Other employee insurance and fund components need explicit inputs; retirement/status changes, contribution holidays and bonus-only housing-fund amounts are not reconstructed."
        else "专项扣除 (employee social insurance and housing fund, art. 6 (1)): outside the explicit Beijing pension default, calculated from cnSocialRate / cnHousingFundRate and supplied base bounds"),
       "interest ignored (deposit-interest tax under art. 18 suspended by the State Council; not read)",
       "preferential notices (listed dividends, residential rent at 10 %, listed-share gains) not applied"] ++ payrollPeriodWarnings c ++ fundAssessmentWarnings c ++ socialAssessmentWarnings c ++ otherComprehensiveWarnings c ++ personalPensionWarnings c ++ netBusinessDonationWarnings c ++ (if medicalFamilyRequested c && medicalFamilyReady c then (medicalSelfClaimWarnings c).map (fun line => line.replace "spouse transfers and child-patient claims not computed" "this self-claim input is patient-specific; separate valid family elections are considered") else medicalSelfClaimWarnings c) ++ medicalFamilyWarnings c ++ (if (arrField c.raw "adults").any (fun a => continuingCertificateRequested a && (continuingCertificateValue c.year a).isSome) then (continuingDegreeWarnings c).map (fun line => line.replace "parental claims, multiple programmes and certificate relief not computed" "parental degree claims and multiple degree programmes not computed; separate certificate claim considered") else continuingDegreeWarnings c) ++ continuingCertificateWarnings c ++ elderSupportWarnings c ++ homeLoanWarnings c ++ ((arrField c.raw "adults").toList.zipIdx.filterMap fun (a, i) =>

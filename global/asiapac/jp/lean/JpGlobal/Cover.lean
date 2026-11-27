@@ -102,12 +102,13 @@ def retireDeduction (y : Int) : Int :=
   let y := max 1 y
   max 800000 (if y ≤ 20 then 400000 * y else 8000000 + 700000 * (y - 20))
 
-def retireTaxable (a : Json) : Int :=
+def retireIncome (a : Json) : Int :=
   let amt := pos (intField a "retirementAllowance")
   let y := intField a "serviceYears" 1
   let x := pos (amt - retireDeduction y)
-  let t := if y ≤ 5 then (if boolField a "officer" then x else min x 3000000 / 2 + pos (x - 3000000)) else x / 2
-  down t 1000
+  if y ≤ 5 then (if boolField a "officer" then x else min x 3000000 / 2 + pos (x - 3000000)) else x / 2
+
+def retireTaxable (a : Json) : Int := down (retireIncome a) 1000
 
 /-- 所得税法 89条 (quick-deduction form of the table) -/
 def table89 (x : Int) : Int :=
@@ -121,6 +122,49 @@ def retireTax (a : Json) : Int :=
   let it := table89 t
   let rec_ := it * 21 / 1000
   down (it + rec_) 100 + down (t / 10) 100
+
+private def retirementFields (record : Json) (allowed inactive : List String) : Bool :=
+  match record with
+  | .obj fields => fields.toList.all fun (key, value) => allowed.contains key ||
+      (inactive.contains key && (if ["children", "incomes", "assets", "disposals", "transfers", "purchases", "consumption"].contains key
+        then value == Json.arr #[] else value == toJson (0 : Int)))
+  | _ => false
+
+private def retirementResident (record : Json) : Bool :=
+  (!has record "country" || strField record "country" == "JP") &&
+    (!has record "resident" || (record.getObjValAs? Bool "resident").toOption == some true) &&
+    (!has record "residence" || strField record "residence" == "JP")
+
+private def retirementOnlyReturn (g : CanonGlobal) : Bool :=
+  let household := hhRaw g
+  let people := adults g
+  let ordinary := fun person => retirementFields person
+      ["age", "retirementAllowance", "serviceYears", "officer", "resident", "residence", "terminationPayment"]
+      ["wages", "selfEmployment", "pension"] && retirementResident person &&
+    (!has person "officer" || (person.getObjValAs? Bool "officer").toOption == some false) &&
+    ((person.getObjValAs? Nat "serviceYears").toOption.any (· > 0)) &&
+    ((person.getObjValAs? Nat "retirementAllowance").toOption.any (· > 0)) &&
+    (!has person "terminationPayment" || intField person "terminationPayment" == intField person "retirementAllowance")
+  -- 所得税法83,83の2,86,87(2): isolate returns with no other income or competing deductions.
+  (!has g.raw "household" || retirementFields g.raw ["id", "year", "country", "entity", "household"]
+    ["incomes", "assets", "disposals", "transfers", "purchases", "consumption"]) &&
+    retirementFields household ["id", "year", "country", "entity", "adults", "married", "resident", "residence", "jpRetirementSettlement"]
+      ["children", "interest", "dividends", "capitalGains", "rentalIncome", "charitable", "pensionContributions"] &&
+    retirementResident g.raw && retirementResident household &&
+    (!has household "jpRetirementSettlement" || strField household "jpRetirementSettlement" == "final") &&
+    (!has household "married" || (household.getObjValAs? Bool "married").isOk) &&
+    people.all ordinary && (!boolField household "married" || (people.length == 2 && people.all (fun person => retireIncome person > 1330000)))
+
+private def retirementFinalCharge (yr : Nat) (person : Json) (index : Nat) : Charge :=
+  let income := retireIncome person
+  -- 所得税法30,86,87(2),89; 措置法41の16の2: apply the year's allowance before rounding the national base.
+  let basic := if yr == 2026 then JpTax26.kisoKojo2026 income else JpTax.kisoKojo income
+  let nationalBase := down (pos (income - basic)) 1000
+  let national := down (table89 nationalBase * 1021 / 1000) 100
+  let localBase := down income 1000
+  let localDue := down (localBase * 4 / 100) 100 + down (localBase * 6 / 100) 100
+  flatCharge .pit s!"退職所得 (adult {index + 1})" (national + localDue) (base := nationalBase)
+    (statute := "所得税法30,86,87(2),89・措置法41の16の2・復興財源確保法13・国税通則法118,119: annual resident retirement-only assessment; national base after unused basic deduction. 地方税法20の4の2,50の3-4,328の2-3: prefectural and municipal retirement levies separately on retirement income before that deduction, not withholding settlement.")
 
 /-! ## 住宅借入金等特別控除 -/
 
@@ -548,8 +592,10 @@ def pitFamily (yr : Nat) (pit : List String → Json → Json) : Family :=
       let h := hhRaw g
       let adj := if anyPit g then [flatCharge .pit "所得税・住民税: optional inputs (給与 benefit, 不動産所得)" (pitTax pit args (adjustedHousehold g) - pitTax pit args h)
           (statute := "所得税基本通達 36-37; 耐用年数省令 3条 1項 2号; 租税特別措置法 41条の4の3; rates: 1.x model")] else []
-      let ret := (adults g).zipIdx.filter (fun (a, _) => has a "retirementAllowance") |>.map fun (a, i) =>
-        flatCharge .pit s!"退職所得 (adult {i + 1})" (retireTax a) (base := retireTaxable a)
+      let retirees := (adults g).zipIdx.filter (fun (a, _) => has a "retirementAllowance")
+      let finalOnly := !retirees.isEmpty && (yr == 2025 || yr == 2026) && !args.contains "--oecd" && retirementOnlyReturn g
+      let ret := retirees.map fun (a, i) =>
+        if finalOnly then retirementFinalCharge yr a i else flatCharge .pit s!"退職所得 (adult {i + 1})" (retireTax a) (base := retireTaxable a)
           (statute := "所得税法 30条, 89条; 復興財源確保法 13条 (2.1 %); 地方税法 50条の4, 328条の3 (10 %)")
       let hl := (adults g).zipIdx.filter (fun (a, _) => has a "mortgageBalance") |>.map fun (a, i) =>
         let cr := loanCredit yr a

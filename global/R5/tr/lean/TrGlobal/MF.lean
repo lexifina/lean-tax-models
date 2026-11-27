@@ -743,15 +743,67 @@ def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) :=
     some (isum (items.map (·.amount)), isum (payments.map (·.withheld)))
   else none
 
+/-- A classified aggregate bank receipt as one payment; unclassified totals remain unassessed. -/
+def bankDepositScenario (g : CanonGlobal) : CanonGlobal :=
+  let gross := g.household.interest
+  let facts := (g.raw.getObjValD "incomePayers").getObjValD "interest"
+  if gross ≤ 0 || !g.incomes.isEmpty || g.household.adults.length != 1 || boolField facts "foreign" then g else
+  let record := ((facts.setObjVal! "kind" (toJson "interest")).setObjVal! "person" (toJson (0 : Nat))).setObjVal! "amount" (toJson gross)
+  let household := { g.household with interest := 0, raw := g.household.raw.setObjVal! "interest" (toJson (0 : Int)) }
+  { g with household := household, incomes := [{ kind := .interest, person := 0, amount := gross, withheld := pos (intField facts "withheld") }], raw := g.raw.setObjVal! "incomes" (toJson [record]) }
+
+/-- Calendar date validation for the two supported opening years; both are non-leap years. -/
+def depositOpeningKey (value : String) : Option Nat := do
+  match value.splitOn "-" with
+  | [ys, ms, ds] =>
+    let year ← ys.toNat?
+    let month ← ms.toNat?
+    let day ← ds.toNat?
+    let last := if month == 2 then 28 else if ([4, 6, 9, 11] : List Nat).contains month then 30 else 31
+    if ys.length != 4 || ms.length != 2 || ds.length != 2 ||
+        (year != 2025 && year != 2026) || month < 1 || month > 12 || day < 1 || day > last then none
+    else some (year * 10000 + month * 100 + day)
+  | _ => none
+
+/-- GVK temporary art. 67(4),(7),(17), GIB official 2025 guide section 16 pp.18-20 and
+2026 publication 598 section 16 p.19: CK 9487 "1.2.2025 ... genel ... %15"; CK 10041
+"9.7.2025 ... vadesiz ve 6 aya kadar ... %17,5". ordinaryTryDeposit confirms an ordinary
+TRY account, excluding converted/protected and special inflation-linked products. Rates depend on
+opening/renewal, not the payment's year alone. Longer terms and earlier openings need another profile. -/
+def ordinaryShortTryDepositRate (g : CanonGlobal) (item : IncomeItem) : Option Int := do
+  let facts := item.facts
+  let term := intField facts "depositTermMonths" (-1)
+  if !privateDomesticBankDepositItem item || !boolField facts "ordinaryTryDeposit" ||
+      strField facts "depositCurrency" != "TRY" || term < 0 || term > 6 ||
+      TrGlobal.Cover.has facts "withheld" || (g.year != 2025 && g.year != 2026) then none else
+  let opened ← depositOpeningKey (strField facts "depositOpenedOrRenewedOn")
+  if opened < 20250201 || (g.year == 2025 && opened ≥ 20260000) then none
+  else some (if opened < 20250709 then 1500 else 1750)
+
+def projectedShortTryDepositWithholding (g : CanonGlobal) : Option (Int × Int) := do
+  let items ← personalInterestRecords g true
+  let rates ← items.mapM (ordinaryShortTryDepositRate g)
+  let gross := isum (items.map (·.amount))
+  let tax := TrTax.toTL (isum ((items.zip rates).map fun (item, rate) =>
+    divR .down (item.amount * TrTax.KR * rate) BP))
+  some (gross, tax)
+
 def recordedBankDepositCharge (gross paid : Int) : Charge :=
   flatCharge .pit "Gelir vergisi: mevduat faizi tevkifatı (belgelenen)" paid
     (event := "bank deposit withholding") (base := gross)
     (statute := "GVK art. 75(7), provisional art. 67(4), (7), (19); documented final withholding, no annual assessment")
 
 def bankDepositInterestCharges (g : CanonGlobal) : List Charge :=
+  let g := bankDepositScenario g
   match documentedBankDepositWithholding g with
-  | none => []
   | some (gross, paid) => [recordedBankDepositCharge gross paid]
+  | none =>
+    match projectedShortTryDepositWithholding g with
+    | none => []
+    | some (gross, tax) =>
+      [flatCharge .pit "Gelir vergisi: mevduat faizi tevkifatı (hesaplanan)" tax
+        (event := "bank deposit withholding") (base := gross)
+        (statute := "GVK temporary art. 67(4),(7),(17); GIB section 16: CK 9487 from 2025-02-01, CK 10041 from 2025-07-09; ordinary TRY demand/up-to-six-month deposit, stated opening/renewal; final withholding, no annual assessment")]
 
 def privateListedShareAndRentNotes (g : CanonGlobal) : List String :=
   if (g.household.capitalGains > 0 || !g.disposals.isEmpty) && (documentedBankDepositWithholding g).isSome then
@@ -855,7 +907,7 @@ def ordinaryLoanInterestCharges (m : GlobalModel) (args : List String) (g : Cano
 
 def interestUnsupported (m : GlobalModel) (g : CanonGlobal) : List String :=
   let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
-  if g.companyOnly then [] else
+  if g.companyOnly || !(bankDepositInterestCharges g).isEmpty then [] else
   (if g.household.interest ≤ 0 ||
       (payerOf g "interest" == "company" && boolField p "payerResident" false &&
        boolField p "recipientResident" true && boolField p "outsideBusinessActivity" true &&

@@ -56,9 +56,12 @@ def plan : YearPlan :=
     notes := ["Kuwait 2026: kernel 2.10.0 dated model; family statuses in KwGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
     -- DL 157/2024 issuing art. 1: "واعتبارا من هذه الفترات الضريبية، لا يسري عليها" ordinary tax laws.
-    -- Keep the existing corporate-scope and unmodelled replacement-regime warnings in both year keys.
+    -- Retain corporate scope, self-employment, and employer-insurance modelling limits.
+    -- PIFSS official guide (2021-09-16), SIL 61/1976 art. 11(b), DL 128/1992 art. 4(b),
+    -- Law 25/2001 art. 8, DL 101/2013 art. 3: later amendment history remains unread.
+    -- socialUnsupported already includes selfEmploymentUnsupported.
     unsupported := fun args g =>
-      KwGlobal.selfEmploymentUnsupported g ++ KwGlobal.corporateUnsupported g ++ droppedNotes args g }
+      KwGlobal.socialUnsupported g ++ KwGlobal.corporateUnsupported g ++ droppedNotes args g }
 
 def model : GlobalModel := KwGlobal.model.forYear plan
 
