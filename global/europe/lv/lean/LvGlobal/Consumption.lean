@@ -160,7 +160,7 @@ def notes : List String := ["LV 5111/5121: likumi.lv versions at 2025-07-01"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.consumption.any (fun s => s.good == .food) then ["food at 21 %; fresh fruit, berries and vegetables are 5 % (42. pants) and infant food 12 %: not separated"] else [])
+  (if g.consumption.any (fun s => s.good == .food) then ["unclassified food at 21 %; qualifying fresh fruit, berries and vegetables and specialized infant food at 12 % (PVN likums 42. pants (16) and (3)) are not separated"] else [])
   ++ (if g.consumption.zipIdx.any (fun (s, index) => outsideAlcoholicBeer g s index) then
     ["beer at or below 0.5 % vol (Par akcīzes nodokli 3. pants (2)): nonalcoholic beverage excise not determined"] else [])
   ++ (if g.consumption.any (fun s => s.good == .wine) then ["wine taken as a fermented beverage over 6 % vol (≤ 6 % vol: the lower rate of 12. pants (1) 3) a), pārejas noteikumi 151 a))"] else [])

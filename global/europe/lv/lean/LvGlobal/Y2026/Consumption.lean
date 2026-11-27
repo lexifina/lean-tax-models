@@ -73,7 +73,7 @@ def families : List Family :=
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   LvGlobal.Consumption.unsupported args g
-  ++ (if g.consumption.any (fun s => s.good == .food) then ["2026: bread, milk, poultry and eggs 12 % from 1. 7. 2026 (PVN likums 42. pants (16) 2)): not separated, food at 21 %"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .food) then ["2026: Annex 2 bread, milk, poultry and eggs at 12 % from 1. 7. 2026 to 30. 6. 2027 (PVN likums 42. pants (16) 2), pārejas noteikumi 48) are not separated"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer || s.good == .wine || s.good == .spirits) then ["alcohol: 2026 rates to 28. 2. 2026 and from 1. 3. 2026 by the line's date (default 1 July)"] else [])
 
 -- every changed value; the 2025 definitions on the same cases (year boundary)
