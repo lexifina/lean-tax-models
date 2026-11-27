@@ -19,8 +19,9 @@ def householdCountry : TaxKernel.Country :=
   { BETax.country with
     computeWith := fun args c =>
       if c.year == 2026 then
-        BeGlobal.Y2026.fixParentAdditional26 args c
-          (BeGlobal.Y2026.fixFiscalWorkBonus26 args c (BETax26.country.computeWith args c))
+        BeGlobal.Y2026.fixOrdinaryFinancialGain26 c
+          (BeGlobal.Y2026.fixParentAdditional26 args c
+            (BeGlobal.Y2026.fixFiscalWorkBonus26 args c (BETax26.country.computeWith args c)))
       else BeGlobal.fixParentAdditional25 args c (BETax.country.computeWith args c) }
 
 def householdMain (args : List String) : IO UInt32 :=
