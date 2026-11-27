@@ -796,7 +796,7 @@
 "currency": "EUR",
 "exe": "global/europe/ie/lean/.lake/build/bin/ieglobal",
 "fx": 0.885,
-"mtime": 1795763954,
+"mtime": 1795764032,
 "years": [
 2025,
 2026
@@ -826,7 +826,7 @@
 "currency": "INR",
 "exe": "global/asiapac/in/lean/.lake/build/bin/inglobal",
 "fx": 86.5,
-"mtime": 1795755016,
+"mtime": 1795764113,
 "years": [
 2025,
 2026
@@ -906,7 +906,7 @@
 "currency": "JPY",
 "exe": "global/asiapac/jp/lean/.lake/build/bin/jpglobal",
 "fx": 150.0,
-"mtime": 1795747987,
+"mtime": 1795764103,
 "years": [
 2025,
 2026
@@ -1369,7 +1369,7 @@
 "currency": "NPR",
 "exe": "global/asiapac/np/lean/.lake/build/bin/npglobal",
 "fx": 138.0,
-"mtime": 1795745239,
+"mtime": 1795764106,
 "years": [
 2025,
 2026
@@ -1929,7 +1929,7 @@
 "currency": "UZS",
 "exe": "global/asiapac/uz/lean/.lake/build/bin/uzglobal",
 "fx": 12700.0,
-"mtime": 1795763857,
+"mtime": 1795764058,
 "years": [
 2025,
 2026
