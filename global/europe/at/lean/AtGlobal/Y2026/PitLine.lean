@@ -48,7 +48,9 @@ def hp (p : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.m
 #guard ((origLine [] (hh 120000)).getObjValD "employeeSocial").compress == "16188"
 #guard ((pitLine26 [] (hh 60000)).getObjValD "employeeSocial") == ((origLine [] (hh 60000)).getObjValD "employeeSocial")
 -- § 33 Abs. 6 PAB and Abs. 8 pensioners' SV-Rückerstattung
-#guard [20000, 26000].map (fun w => jsonIncomeTax (pitLine26 [] (hp w))) == [-430, 652]
+-- ASVG § 73 Abs. 1 Z 1 at 2026-01-01: "in der Höhe von 6%" for all 2026 months; kvPenOld=600 → KV rises by €77,
+-- reducing taxable pension income and hence tax (more negative tax at 20 000, lower at 26 000).
+#guard [20000, 26000].map (fun w => jsonIncomeTax (pitLine26 [] (hp w))) == [-446, 634]
 #guard [20000, 26000].map (fun w => jsonIncomeTax (origLine [] (hp w))) == [-352, 716]
 -- below every changed amount the SV-Rückerstattung is 55 % of the contributions: equal in both years
 #guard jsonIncomeTax (pitLine26 [] (hh 15000)) == jsonIncomeTax (origLine [] (hh 15000))
