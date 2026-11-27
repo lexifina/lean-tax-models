@@ -1,0 +1,124 @@
+import TzGlobal.MF
+
+/-!
+Mainland Tanzania, resident individuals, 2025 and 2026.
+Income Tax Act Cap. 332 R.E. 2023 ss. 6(2), 9(2)(a), 9(3)(a),
+61, 105, 111(1)(b), 112; First Schedule paras. 1(1), 4(b)(ii).
+Official held The_Income_Tax_Act.pdf, TRA index
+https://www.tra.go.tz/resource-center/8, SHA256
+ a128d3293c3d9c5c019a36d1b3a0d2d1c30d4c79b524eeee6818af5ee3560516.
+Final scope: "interest paid by financial institution to a resident individual
+where the interest is paid with respect to a deposit held with the institution",
+other than "interest received by the individual in conducting a business"
+or foreign-source interest of the individual referred to in s. 6(2).
+Rate: "in the case of interest, rent or a commuted pension paid to a resident
+withholdee ... ten percent". Section 112: "entitled to a tax credit in an amount
+equal to the tax treated as paid". Withholding and assessment balance are
+separate charges, so the total includes source tax exactly once.
+FA2024 s.46, FA2025 s.60 and FA2026 s.27 leave paras.1(1),4(b)(ii)
+unchanged; their Income Tax Parts do not amend s.111(1)(b) or s.112.
+These are national Mainland rules. Payer/instrument/business facts are read
+on income records or incomePayers.interest; no matching facts means the
+assessment classification is unresolved, rather than an asserted final tax.
+-/
+namespace TzGlobal.ResidentInterest
+open TaxKernel TaxKernel.Global Lean
+
+def meta (g : CanonGlobal) : Json :=
+  (g.raw.getObjValD "incomePayers").getObjValD "interest"
+
+def items (g : CanonGlobal) : List (Income × Json × String) :=
+  let raw := (arrField g.raw "incomes").toList
+  let detailed := g.incomes.zipIdx.filterMap fun (x, i) =>
+    if x.kind == .interest && x.amount > 0 then
+      some (x, raw.getD i Json.null, s!"income {i + 1}") else none
+  let aggregate := (TzGlobal.MF.split g g.household.interest).filterMap fun (i, x) =>
+    if x > 0 then some ({ kind := .interest, amount := x, person := i,
+      foreign := boolField (meta g) "foreign", withheld := 0 } : Income,
+      meta g, s!"household interest adult {i + 1}") else none
+  detailed ++ aggregate
+
+def bool? (j : Json) (k : String) : Option Bool :=
+  match j.getObjVal? k with | .ok (.bool b) => some b | _ => none
+
+def financial (j : Json) : Bool :=
+  strField j "payer" == "bank" || boolField j "financialInstitution"
+
+/-- 0: unresolved; 1: ordinary; 2: final qualifying deposit; 3: exempt. -/
+def scope (x : Income) (j : Json) : Nat :=
+  if boolField j "exempt" then 0
+  else if financial j && strField j "instrument" == "deposit"
+      && bool? j "business" == some false && !x.foreign then 2
+  else if boolField j "business" || strField j "instrument" == "loan"
+      || bool? j "financialInstitution" == some false
+      || (["company", "individual", "government"].contains (strField j "payer") && !financial j)
+      || (x.foreign && intField j "yearsResident" 99 > 2) then 1
+  else 0
+
+def withholding (x : Income) (j : Json) : Int :=
+  if x.withheld > 0 then x.withheld
+  else if intField j "withheld" > 0 then intField j "withheld"
+  else if !x.foreign && boolField j "payerResident"
+      && (financial j || strField j "payer" == "company" || strField j "payer" == "government")
+    then pos x.amount * 1000 / 10000 else 0
+
+/-- Actual wages alone bear the modelled employee contribution. Interest is
+not rewritten to wages and receives no fictitious retirement deduction. -/
+def ordinaryBase (g : CanonGlobal) (i : Nat) : Int :=
+  let a := g.household.adults.getD i { age := 40 }
+  (TzTax.person a).total + pos a.selfEmployment
+
+def supported (g : CanonGlobal) (x : Income) : Bool :=
+  x.person < g.household.adults.length
+  && strField g.household.raw "region" != "zanzibar"
+  && strField g.raw "region" != "zanzibar"
+  && bool? g.household.raw "taxResident" != some false
+  && bool? g.raw "taxResident" != some false
+
+def charges (g : CanonGlobal) : List Charge :=
+  if g.companyOnly then [] else
+  let xs := items g
+  let finals := xs.flatMap fun (x, j, event) =>
+    if supported g x && scope x j == 2 then
+      [charge .pit "Final tax on qualifying financial-institution deposit interest" x.amount id
+        (fun a => pos a * 1000 / 10000) (event := event)
+        (statute := "ITA Cap.332 s.111(1)(b); First Schedule para.4(b)(ii), 10%")]
+    else []
+  let source := xs.flatMap fun (x, j, event) =>
+    let w := withholding x j
+    if supported g x && scope x j != 2 && scope x j != 3 && w > 0 then
+      [flatCharge .pit "Source withholding on interest" w (event := event)
+        (statute := "ITA Cap.332 s.105; First Schedule para.4(b)(ii)") (base := x.amount)] else []
+  let assessed := g.household.adults.zipIdx.flatMap fun (_, i) =>
+    let ordinary := xs.filter fun (x, j, _) => supported g x && x.person == i && scope x j == 1
+    let amount := isum (ordinary.map fun (x, _, _) => pos x.amount)
+    let credit := isum (ordinary.map fun (x, j, _) => withholding x j)
+    let base := ordinaryBase g i
+    let due := TzTax.sched.tax Rule.unitDown (base + amount) - TzTax.sched.tax Rule.unitDown base
+    if amount <= 0 then [] else
+      [{ (flatCharge .pit "Ordinary interest assessment after source-tax credit" (due - credit)
+        (event := s!"adult {i + 1}") (statute := "ITA Cap.332 ss.9,112; First Schedule para.1(1)")
+        (base := amount)) with gross := due, credit := credit }]
+  finals ++ source ++ assessed
+
+def notes (g : CanonGlobal) : List String :=
+  if g.companyOnly then [] else
+  (items g).filterMap fun (x, j, event) =>
+    if !supported g x then some s!"1100 interest {event}: person, Mainland or resident scope unsupported"
+    else if scope x j == 0 then
+      some s!"1100 interest {event}: assessment not computed; financial-institution deposit, business or foreign-source qualification not established (ITA s.111(1)(b)); any source withholding is separate"
+    else none
+
+def oldTax : String := "Final withholding tax on interest to resident individuals (10 %)"
+
+def wrap (m : GlobalModel) : GlobalModel :=
+  if m.year != "2025" && m.year != "2026" then m else
+  { m with
+    families := m.families.map (fun f =>
+      if f.name == "1100 " ++ oldTax then { f with run := fun _ _ _ => [] }
+      else if f.name == "statutory corrections (household heads)" then
+        { f with run := fun args g prev => (f.run args g prev).filter (fun c => c.tax != oldTax) }
+      else f) ++ [{ name := "1100 Resident interest assessment", covers := [], run := fun _ g _ => charges g }],
+    unsupported := fun args g => m.unsupported args g ++ notes g }
+
+end TzGlobal.ResidentInterest

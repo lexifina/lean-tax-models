@@ -12,9 +12,10 @@ private def onlyFields (record : Json) (names : List String) : Bool :=
 /-- EStG § 67 Abs. 3, 6 und 10; ASVG § 49 Abs. 3 Z 7: the whole amount is
 a genuine employer termination payment subject to ordinary annual assessment,
 not a fund distribution, settlement, social plan, or payment already in wages. -/
-def amount (modelYear : String) (args : List String) (g : CanonGlobal) : Option Int := do
+def amount (modelYear : String) (args : List String) (g : CanonGlobal) (adult : Json) : Option Int := do
   let home := g.raw.getObjValD "household"
-  let [adult] := (arrField home "adults").toList | none
+  let count := (arrField home "adults").size
+  guard (0 < count && count ≤ 2) -- EStG §§ 1, 2: separate assessment of each recipient.
   guard (adult.getObjValD "atTerminationOrdinaryAssessmentConfirmed" == Json.bool true)
   guard (g.entity == .household && (g.year == 2025 || g.year == 2026) && modelYear.toNat? == some g.year &&
     (g.raw.getObjValD "year").getInt?.toOption == some (g.year : Int) &&
@@ -24,12 +25,12 @@ def amount (modelYear : String) (args : List String) (g : CanonGlobal) : Option 
   guard (onlyFields g.raw ["schema", "country", "id", "entity", "year", "household"] &&
     onlyFields home ["id", "year", "adults", "children", "married", "atPayments"] &&
     (home.getObjValD "children" == Json.null || home.getObjValD "children" == Json.arr #[]) &&
-    onlyFields adult ["age", "wages", "employeeShareBenefit", "employeeShareScheme", "terminationPayment",
+    onlyFields adult ["age", "wages", "selfEmployment", "employeeShareBenefit", "employeeShareScheme", "terminationPayment",
       "atTerminationOrdinaryAssessmentConfirmed", "atTerminationSixPercentAllConfirmed"])
   guard ((adult.getObjValD "atTerminationSixPercentAllConfirmed" == Json.null ||
           adult.getObjValD "atTerminationSixPercentAllConfirmed" == Json.bool false) &&
     (adult.getObjValD "employeeShareScheme" == Json.null || (adult.getObjValD "employeeShareScheme").getBool?.isOk) &&
-    ["wages", "employeeShareBenefit"].all (fun key => adult.getObjValD key == Json.null ||
+    ["wages", "selfEmployment", "employeeShareBenefit"].all (fun key => adult.getObjValD key == Json.null ||
       ((adult.getObjValD key).getInt?.toOption.any (fun value => value >= 0))))
   let age ← (adult.getObjValD "age").getInt?.toOption
   let payment ← (adult.getObjValD "terminationPayment").getInt?.toOption
@@ -41,20 +42,27 @@ annual employment expense allowance reduces this additional employment income. -
 private def increase (payment allowance netWage : Int) : Int :=
   max 0 (100 * payment - max 0 (allowance - max 0 netWage))
 
-def charges (payment : Int) (current : CanonGlobal) : List Charge := Id.run do
-  let due := if current.year == 2026 then Id.run do
-      let person := (AtTax26.personsOf current.household {}).headD default
+def charges (modelYear : String) (args : List String) (original current : CanonGlobal) : List Charge :=
+  ((arrField (original.raw.getObjValD "household") "adults").toList.zipIdx).filterMap fun (adult, index) => do
+    let payment ← amount modelYear args original adult
+    let due : Int ← if current.year == 2026 then do
+      let person ← (AtTax26.personsOf current.household {})[index]?
       let base := AtTax26.base person false
       let extra := increase payment AtTax26.wkPauschale (base.wageL - base.sv.total)
-      let after := AtTax26.taxOf { base with einkommen := base.einkommen + extra } {} false person
-      return AtTax26.toEur (after.total - (AtTax26.taxOf base {} false person).total)
-    else Id.run do
-      let person := (AtTax.personsOf current.household {}).headD default
+      -- EStG § 39(5): when the payment first supplies net employment income, apply the other-income allowance once.
+      let allowance := if base.wageL == 0 && extra > 0 then AtTax26.vfbAmount base.selfE else 0
+      let after := AtTax26.taxOf { base with einkommen := base.einkommen + extra - allowance } {} false person
+      pure (AtTax26.toEur (after.total - (AtTax26.taxOf base {} false person).total))
+    else do
+      let person ← (AtTax.personsOf current.household {})[index]?
       let base := AtTax.base person false
       let extra := increase payment AtTax.wkPauschale (base.wageL - base.sv.total)
-      let after := AtTax.taxOf { base with einkommen := base.einkommen + extra } {} false person
-      return AtTax.toEur (after.total - (AtTax.taxOf base {} false person).total)
-  return if due == 0 then [] else [flatCharge .pit "Regulär veranlagter Beendigungsbezug" due
-    (statute := "EStG §§ 16, 25, 33, 67 Abs. 3, 6 und 10; ASVG § 49 Abs. 3 Z 7") (base := payment)]
+      -- EStG § 39(5): when the payment first supplies net employment income, apply the other-income allowance once.
+      let allowance := if base.wageL == 0 && extra > 0 then AtTax.vfbAmount base.selfE else 0
+      let after := AtTax.taxOf { base with einkommen := base.einkommen + extra - allowance } {} false person
+      pure (AtTax.toEur (after.total - (AtTax.taxOf base {} false person).total))
+    guard (due != 0)
+    return flatCharge .pit "Regulär veranlagter Beendigungsbezug" due
+      (statute := "EStG §§ 1, 2, 16, 25, 33, 39 Abs. 5, 67 Abs. 3, 6 und 10; ASVG § 49 Abs. 3 Z 7") (base := payment)
 
 end AtGlobal.TerminationAssessment

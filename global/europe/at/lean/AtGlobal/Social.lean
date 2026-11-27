@@ -151,6 +151,9 @@ def separateCeilingsApply (args : List String) (g : CanonGlobal) (raw : Lean.Jso
   -- ASVG §§ 45, 49 Abs. 3 Z 18 lit. b, 54: an excluded employer payment is not a special wage payment.
   let regularRaw := if confirmed || HouseholdConcepts.additionalPensionEligible args g raw then
     raw.setObjVal! "employerPensionContribution" (Lean.toJson (0 : Int)) else raw
+  -- ASVG §§ 45, 49(3) Z 7, 54: an excluded termination payment does not reopen the regular wage ceiling.
+  let regularRaw := if (TerminationAssessment.amount (toString g.year) args g raw).isSome then
+    regularRaw.setObjVal! "terminationPayment" (Lean.toJson (0 : Int)) else regularRaw
   AtTax.deferralUnmixed regularRaw || (g.entity == .household &&
     HouseholdConcepts.shareSpecialSchedule args g && HouseholdConcepts.shareSpecialEligible raw g.household.raw)
 

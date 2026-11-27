@@ -1,4 +1,5 @@
 import TzGlobal.HouseholdConcepts
+import TzGlobal.ResidentInterest
 import TzGlobal.Consumption
 import TaxKernel.Global2
 
@@ -893,6 +894,7 @@ def withOwner (m : GlobalModel) : GlobalModel :=
        else []) }
 
 def dated (d : DatedModel) : DatedModel :=
-  { d with base := withOwner d.base, years := d.years.map withOwner }
+  { d with base := TzGlobal.ResidentInterest.wrap (withOwner d.base),
+    years := d.years.map (fun m => TzGlobal.ResidentInterest.wrap (withOwner m)) }
 
 end TzGlobal.Owner

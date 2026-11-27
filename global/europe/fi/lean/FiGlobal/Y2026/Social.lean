@@ -44,6 +44,7 @@ Payroll is the employer's entire insurable wage bill. The existing employer-kind
 input distinguishes ordinary, stateEnterprise, university and partOwners (all
 wages qualifying); mixed ownership and statutory insurance exclusions need facts. -/
 def unemploymentCompany2026 (g : CanonGlobal) : Int :=
+  if unemploymentSmallEmployer g then 0 else
   let wages := pos g.company.payroll
   let kind := (g.raw.getObjValAs? String "fiUnemploymentEmployerKind").toOption.getD "ordinary"
   let upperRate := if kind == "stateEnterprise" then 72
@@ -59,7 +60,7 @@ def companyCharges26 (g : CanonGlobal) : List Charge :=
       (fun _ => if c.name == c2_26.name then unemploymentCompany2026 g else n * c.amount avg)
       (event := "payroll") (level := .social)
       (statute := if c.name == c2_26.name then
-        "Law 555/1998 section 18(1)-(4), amended 1111/2025: 2026 employer 0.31% to 2509500 EUR, then 1.23%; state enterprise 0.72%, university 0.79%, qualifying part owners 0.31% flat" else st)
+        (if unemploymentSmallEmployer g then "555/1998 sections12a(1)(3),12b; annual coefficients1030/2019,573/2024,952/2025: verified employer-year paid wages within EUR1500; employee contribution retained under12a(2)" else "Law 555/1998 section 18(1)-(4), amended 1111/2025: 2026 employer 0.31% to 2509500 EUR, then 1.23%; state enterprise 0.72%, university 0.79%, qualifying part owners 0.31% flat") else st)
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -72,6 +73,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["Unemployment employer charge: in2025/2026 ages above65 are whole-year age exclusions under555/1998 section12a(1)(2). Lower-age and birthday-month allocation, age-date convention at65, total employer payroll exemption and other insurance/status exclusions require further facts."] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["2026 unemployment contribution uses total employer insurable payroll and the 2509500 EUR threshold. fiUnemploymentEmployerKind: ordinary (default), stateEnterprise, university, partOwners (all wages qualifying). Mixed ownership, small-employer exemption, age and foreign-insurance exclusions require further facts; company.payroll must already be insurable wages."] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
+
+  ++ unemploymentCalendarWagesNotes g
 
 -- 50 000 of wages: TyEL 8 550 (2025: 8 690), health 955 (935), unemployment 155 (100)
 #guard c0_26.amount 50000 == 8550

@@ -127,7 +127,47 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.interest, .dividend, .rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
+/-- Ordinary direct gifts belong to the recipient's general income (90/2003 7. gr. A 4. tölul.),
+not to the pension-contribution base. The two express exceptions are facts of the transfer:
+`isGiftFacts.customaryOccasion` AND `customaryValue`, or `advanceInheritance`.
+Absent facts claim no exception. `value` is the money/market value, not an inheritance-tax assessment. -/
+def ordinaryGift (t : Json) : Int :=
+  let facts := t.getObjValD "isGiftFacts"
+  if strField t "kind" != "gift" || boolField facts "advanceInheritance"
+      || (boolField facts "customaryOccasion" && boolField facts "customaryValue") then 0
+  else pos (intField t "value")
+
+/-- Route each adult's gift to the existing general-income component which has no wage pension deduction.
+`pension` is used only inside the PIT adapter: the original household, employer charge and gross resources
+remain the actual inputs. Both dated models use their own bands and personal credits. -/
+def foldGifts (g : CanonGlobal) (c : Canon) : Canon :=
+  if g.entity == .company then c else
+  let ts := (arrField g.raw "transfers").toList
+  let amount (i : Nat) : Int := isum ((ts.filter (fun t => natField t "person" == i)).map ordinaryGift)
+  let ads := c.adults.zipIdx.map fun (a, i) =>
+    if a.age < 16 then a else { a with pension := a.pension + amount i }
+  let rawAds := (arrField c.raw "adults").toList.zipIdx.map fun (a, i) =>
+    if ((c.adults[i]?).getD default).age < 16 then a
+    else if amount i == 0 then a else a.setObjVal! "pension" (toJson (intField a "pension" + amount i))
+  if ts.all (fun t => ordinaryGift t == 0) then c
+  else { c with adults := ads, raw := c.raw.setObjVal! "adults" (Json.arr rawAds.toArray) }
+
+def giftNotes (g : CanonGlobal) : List String :=
+  let ts := (arrField g.raw "transfers").toList
+  (if ts.any (fun t => ordinaryGift t > 0 && (natField t "person" >= g.household.adults.length
+      || ((g.household.adults[natField t "person"]?).getD default).age < 16)) then
+    ["1100 gift recipient outside the adult household or below age 16: not computed (90/2003 6. and 64. gr.)"] else [])
+  ++ (if ts.any (fun t => strField t "kind" == "gift" && boolField (t.getObjValD "isGiftFacts") "advanceInheritance") then
+    ["4300 advance inheritance: no ordinary gift income under 90/2003 7. gr. A 4. tölul.; inheritance tax without estate allowance is not computed here (14/2004 2. gr.)"] else [])
+
+def withMF (m : GlobalModel) : GlobalModel :=
+  { m with
+    route := fun g => foldGifts g (foldRecords [.interest, .dividend, .rent] g (m.route g)),
+    families := m.families.map (wrapCit m) ++ [family m],
+    notes := m.notes ++ ["IS ordinary gifts: 90/2003 7. gr. A 4. tölul., 61., 66.-67. gr.; Lagasafn 156b (2025-09-01) / 158a (2026-10-01). Beinar gjafir í peningum eða öðrum verðmætum; Undanskildar eru þó tækifærisgjafir, enda sé verðmæti þeirra ekki meira en almennt gerist um slíkar gjafir."],
+    unsupported := fun args g =>
+      ((m.unsupported args g).filter (fun s => !s.startsWith "4300 ordinary gifts are taxed as income")) ++ giftNotes g }
+
 
 -- base: IsGlobal.dated
 def before : DatedModel := IsGlobal.dated
