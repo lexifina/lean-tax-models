@@ -96,9 +96,60 @@ def addPension (h : Json) (i : Nat) (x : Int) : Json :=
   mapAdults h (fun k a => if k == i then addI a "pension" x else a)
 
 /-! ## Year parameters -/
+/-- FA 2004 s. 227(4)-(5) (2025-26): annual allowance charge stacked on Step 3 reduced net income (s. 227(4B))
+using rate limits increased under FA 2004 s. 192(4)/(4A)/(4B) and ITA 2007 s. 414(2) (s. 227(4C)); under s. 227(5),
+"The chargeable amount is not to be treated as income for any purpose of the Tax Acts." -/
+def aaCharge25 (args : List String) (j : Json) (i : Nat) (excess : Int) : Int :=
+  let hh := _root_.parseHousehold j
+  let p := UkTax.paramsFor hh.year
+  let o := UkTax.householdCalc p (UkGlobal.readingOf args) hh
+  match o.results[i]? with
+  | none => 0
+  | some r =>
+    let lo := r.t
+    let hi := r.t + UkTax.gbp excess
+    let ticks := match r.scot with
+      | some s =>
+        p.scotBasicRate * UkTax.overlap lo hi 0 s.basic
+        + p.scotIntermediateRate * UkTax.overlap lo hi s.basic s.intermediate
+        + p.scotHigherRate * UkTax.overlap lo hi s.intermediate s.higher
+        + p.scotAdvancedRate * UkTax.overlap lo hi s.higher s.advanced
+        + p.scotTopRate * UkTax.above lo hi s.advanced
+      | none =>
+        p.basicRate * UkTax.overlap lo hi 0 r.limits.brl
+        + p.higherRate * UkTax.overlap lo hi r.limits.brl r.limits.hrl
+        + p.additionalRate * UkTax.above lo hi r.limits.hrl
+    let pence := UkTax.ticksToPence ticks
+    (2 * pence + 100) / 200
+
+/-- FA 2004 s. 227(4)-(5) (2026-27): same statutory stacking on `UkTax26.p2026` (`pitLine26`). -/
+def aaCharge26 (args : List String) (j : Json) (i : Nat) (excess : Int) : Int :=
+  let hh := { UkTax26R.parseHousehold j with year := 2026 }
+  let p := UkTax26.p2026
+  let o := UkTax26.householdCalc p (UkGlobal.Y2026.readingOf args) hh
+  match o.results[i]? with
+  | none => 0
+  | some r =>
+    let lo := r.t
+    let hi := r.t + UkTax26.gbp excess
+    let ticks := match r.scot with
+      | some s =>
+        p.scotBasicRate * UkTax26.overlap lo hi 0 s.basic
+        + p.scotIntermediateRate * UkTax26.overlap lo hi s.basic s.intermediate
+        + p.scotHigherRate * UkTax26.overlap lo hi s.intermediate s.higher
+        + p.scotAdvancedRate * UkTax26.overlap lo hi s.higher s.advanced
+        + p.scotTopRate * UkTax26.above lo hi s.advanced
+      | none =>
+        p.basicRate * UkTax26.overlap lo hi 0 r.limits.brl
+        + p.higherRate * UkTax26.overlap lo hi r.limits.brl r.limits.hrl
+        + p.additionalRate * UkTax26.above lo hi r.limits.hrl
+    let pence := UkTax26.ticksToPence ticks
+    (2 * pence + 100) / 200
+
 structure Yr where
   y : Nat
   pit : Line
+  aaCharge : List String → Json → Nat → Int → Int
   lowAdd : Int
   fuelMult : Int
   van : Int
@@ -122,6 +173,7 @@ structure Yr where
 def y25 : Yr where
   y := 2025
   pit := UkGlobal.pitLine
+  aaCharge := aaCharge25
   lowAdd := 0
   fuelMult := 28200
   van := 4020
@@ -144,6 +196,7 @@ def y25 : Yr where
 def y26 : Yr where
   y := 2026
   pit := UkGlobal.Y2026.pitLine26
+  aaCharge := aaCharge26
   lowAdd := 1
   fuelMult := 29200
   van := 4170
@@ -264,9 +317,9 @@ def penCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
     let aa := if mpaa then min aa0 10000 else aa0 + pos (num a "unusedAnnualAllowance")
     let excess := pos (input - aa)
     let aaCh := if excess > 0 then
-        [flatCharge .pit "Annual allowance charge" (dIt Y.pit args h (addPension h i excess)) (base := excess)
+        [flatCharge .pit "Annual allowance charge" (Y.aaCharge args h i excess) (base := excess)
           (event := s!"adult {i + 1}")
-          (statute := "FA 2004 s. 227 (excess over the annual allowance at the person's rates), ss. 227ZA, 228, 228ZA, 228A")]
+          (statute := "FA 2004 s. 227(4)-(5) (stacked on Step 3 reduced net income, s. 227(4B), with s. 192(4)/s. 414(2) extended limits, s. 227(4C); chargeable amount not treated as income, s. 227(5)), ss. 227ZA, 227B, 228, 228ZA, 228A")]
       else [flatCharge .pit "Annual allowance charge" 0 (base := input) (event := s!"adult {i + 1}")
           (statute := "FA 2004 ss. 227-228A (input within the annual allowance and carried-forward allowance)")]
     let lump := pos (num a "pensionLumpSum")
@@ -462,5 +515,9 @@ def cgtCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
 #guard carBenefit y25 (Json.mkObj [("carListPrice", toJson (40000 : Int)), ("carCo2", toJson (120 : Int)), ("carFuelType", Json.str "petrol")]) == 12000
 #guard carBenefit y25 (Json.mkObj [("carListPrice", toJson (40000 : Int)), ("carCo2", toJson (0 : Int)), ("carFuelType", Json.str "electric")]) == 1200
 #guard vanBenefit y26 (Json.mkObj [("vanProvided", Json.bool true), ("vanFuelProvided", Json.bool true)]) == 4968
+-- FA 2004 s. 227(4)-(5), s. 227ZA(1)(b), s. 192(4): wages £55,982, RAS £219,960 (relieved £55,982), MPAA £10,000 ->
+-- chargeable £209,960 stacked on Step 3 £43,412 with limits £93,682 / £181,122 -> £77,542.50 (£77,543 half-up).
+#guard aaCharge25 [] (Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int))]]), ("pensionContributions", toJson (219960 : Int)), ("year", toJson (2025 : Int))]) 0 209960 == 77543
+#guard aaCharge26 [] (Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int))]]), ("pensionContributions", toJson (219960 : Int)), ("year", toJson (2026 : Int))]) 0 209960 == 77543
 
 end UkGlobal.Cover

@@ -1,6 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
 import IlTax.Params
+import IlGlobal.Cover
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -290,9 +291,9 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
     { m with families := m.families ++ [family m rs ds],
              unsupported := fun args g => m.unsupported args g ++
                (if g.entity == .company then [] else
-                if (arr (hhJ g) "adults").any (fun a =>
+                if (arr (hhJ g) "adults").zipIdx.any (fun (a, i) =>
                      num a "employeeShareBenefit" > 0 && !flag a "employeeShareScheme" &&
-                     !(shareSocialViaPit a m.year))
+                     !(IlGlobal.Cover.assessedShareSocialEligible g.household i a))
                 then ["Insurance on employee shares with unsupported age, 2025 high band, self-employment, fund or termination payments may be incomplete"] else []) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/

@@ -308,7 +308,7 @@ def annualUnrelatedGiftRecords (g : CanonGlobal) : Bool :=
   let raw := (arrField g.raw "transfers").toList
   (g.year == 2025 || g.year == 2026) && g.entity == .household &&
     g.household.adults.length >= 1 && g.transfers.length >= 2 &&
-    ((adultJson g 0).getObjValAs? Bool "taxResident").toOption != some false &&
+    (((arrField g.household.raw "adults").toList.getD 0 Lean.Json.null).getObjValAs? Bool "taxResident").toOption != some false &&
     g.assets.isEmpty && g.purchases.isEmpty && raw.length == g.transfers.length &&
     (g.household.adults.length == 1 || raw.all (fun r => (r.getObjVal? "person").isOk)) &&
     g.transfers.all (fun t => t.kind == .gift && t.relation == .unrelated &&

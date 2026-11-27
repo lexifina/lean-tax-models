@@ -89,9 +89,10 @@ def f25 (j : Lean.Json) (k : String) : Int := intField (PlGlobal.pitLine [] j) k
 -- below both ceilings nothing changes: 100 000 zł
 #guard f26 (hhLine "[{\"age\":40,\"wages\":100000}]") "employeeSocial" == f25 (hhLine "[{\"age\":40,\"wages\":100000}]") "employeeSocial"
 #guard f26 (hhLine "[{\"age\":40,\"wages\":100000}]") "incomeTax" == f25 (hhLine "[{\"age\":40,\"wages\":100000}]") "incomeTax"
--- self-employed (skala, no ZUS), income 10 000 zł: health at the minimum, 12 x 432,54 = 5190,48 (2025: 12 x 314,96 = 3779,52)
-#guard f26 (hhLine "[{\"age\":40,\"selfEmployment\":10000,\"plZus\":\"none\"}]") "employeeSocial" == 5190
-#guard f25 (hhLine "[{\"age\":40,\"selfEmployment\":10000,\"plZus\":\"none\"}]") "employeeSocial" == 3780
+-- Health Act art. 81 ust. 2d and Dz.U. 2024 poz. 1915 art. 4 ust. 2 lit. a ("od dnia 1 lutego 2025 r. do dnia 31 stycznia 2026 r."):
+-- self-employed (skala, no ZUS), low income: 2026 January 314,96 + 11 x 432,54 = 5072,90; 2025 January 381,78 + 11 x 314,96 = 3846,34.
+#guard f26 (hhLine "[{\"age\":40,\"selfEmployment\":10000,\"plZus\":\"none\"}]") "employeeSocial" == 5073
+#guard f25 (hhLine "[{\"age\":40,\"selfEmployment\":10000,\"plZus\":\"none\"}]") "employeeSocial" == 3846
 -- ryczałt, revenue 100 000 zł (band 2): 12 x 9 % x 9228,64 = 12 x 830,58 = 9966,96 (2025: 12 x 769,43 = 9233,16)
 #guard f26 (hhLine "[{\"age\":40,\"selfEmployment\":100000,\"plRegime\":\"ryczalt\",\"plZus\":\"none\"}]") "employeeSocial" == 9967
 #guard f25 (hhLine "[{\"age\":40,\"selfEmployment\":100000,\"plRegime\":\"ryczalt\",\"plZus\":\"none\"}]") "employeeSocial" == 9233

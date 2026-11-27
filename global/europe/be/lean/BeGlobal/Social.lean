@@ -458,9 +458,47 @@ def householdCharges (g : CanonGlobal) : List Charge :=
         charge .sscEmployer nm a.wages id (fun _ => due) (event := s!"adult {i + 1}")
           (level := .social) (bearer := .employer) (statute := st))
     else if g.year == 2026 && declaredEmployerProfile26 g then
-      (contributionAmounts2026 g a.wages i).map fun (nm, due, st) =>
-        charge .sscEmployer nm a.wages id (fun _ => due) (event := s!"adult {i + 1}")
-          (level := .social) (bearer := .employer) (statute := st)
+      let amounts := contributionAmounts2026 g a.wages i
+      let coreDue := match amounts with
+        | (_, due, _) :: _ => due
+        | [] => 0
+      -- Loi-programme(I) 24.12.2002 art. 330 and ONSS 2026/3:
+      -- «19,88 %» base and «4,27 %» moderation on wage plus base.
+      -- RD 16.05.2003 arts. 2-3 and ONSS 2026/3 «R catégorie 1 =
+      -- 0,1400 x (11.687,74 – S) + 0,1600 x (9.738,14 - S)»;
+      -- allocate the dated structural reduction as credit on gross charges.
+      -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/deductions/structuralreduction_targetgroupreductions/structuralreduction.html
+      -- Held official SHA256 052965a4ad0baad48d63280d5c0273d2d60d678ce09f55e68ea6c4b7efe33a60.
+      let baseGross := onssBase a.wages
+      let (serviceNum, _, _) := declaredFractionService g i
+      let qPay := pos a.wages * 25
+      let yearGrossCents := 4 * (divR .halfUp (1988 * qPay) 10000 +
+        divR .halfUp (512 * qPay) 10000)
+      let moderationGross := if serviceNum > 0 then
+          divR .down yearGrossCents 100 - baseGross
+        else onssModeration a.wages
+      let cappedWage := if highBaseCeilingQ3 g then min a.wages 353736 else a.wages
+      let cappedBase := onssBase cappedWage
+      let cappedModeration := if serviceNum > 0 then moderationGross
+        else onssModeration cappedWage
+      let structuralCredit := pos (cappedBase + cappedModeration - coreDue)
+      let baseStructuralCredit := min cappedBase structuralCredit
+      let baseCredit := baseGross - cappedBase + baseStructuralCredit
+      let moderationCredit := moderationGross - cappedModeration +
+        structuralCredit - baseStructuralCredit
+      let core :=
+        [charge .sscEmployer "Cotisation patronale de base (secteur privé, catégorie 1)"
+          a.wages id (fun _ => baseGross) (credit := baseCredit)
+          (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+          (statute := "Loi-programme(I)24.12.2002 art.330; ONSS 2026/3 19,88%; gross before dated structural reduction"),
+         charge .sscEmployer "Cotisation de modération salariale"
+          a.wages id (fun _ => moderationGross) (credit := moderationCredit)
+          (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+          (statute := "Loi29.06.1981 art.38 §3bis; ONSS 2026/3 4,27% on wage plus base; gross before dated structural reduction")]
+      core ++ (amounts.drop 1).map (fun (nm, due, st) =>
+        charge .sscEmployer nm a.wages id (fun _ => due)
+          (event := s!"adult {i + 1}") (level := .social)
+          (bearer := .employer) (statute := st))
     else
       contribs.map fun (nm, f, o, st) =>
         charge o nm a.wages id (fun x => f x) (event := s!"adult {i + 1}") (level := .social)
