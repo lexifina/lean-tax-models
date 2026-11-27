@@ -974,8 +974,17 @@ def outWith (args : List String) (c : Canon) : Out :=
   -- Single/parent adult: per-person rebate on own employment income at own table thresholds.
   let totalEarn := sumInts (c.adults.map (fun a => a.wages + a.selfEmployment))
   let erMarriedCents := empRebateCents c.year .married totalEarn
+  -- Cap. 123 art. 56 as amended by Act VII of 2022 s.28: single adult or single-table couple each
+  -- receive a per-person rebate; parent-rate multi-adult households: no per-person rebate confirmed.
   let erSingleCents := match c.adults with
     | [a] => empRebateCents c.year (familyScope c (some 0)).table (a.wages + a.selfEmployment)
+    | [_, _] =>
+      -- Two unmarried adults: apply per-person rebate only if neither adult uses parent rates.
+      let t0 := (familyScope c (some 0)).table
+      let t1 := (familyScope c (some 1)).table
+      if t0 == .parent || t1 == .parent then 0
+      else sumInts (c.adults.zipIdx.map fun (a, i) =>
+        empRebateCents c.year (familyScope c (some i)).table (a.wages + a.selfEmployment))
     | _ => 0
   let itax := if isMarriedCouple && (c.bool? "mtSeparate").isNone then
       max 0 (min tJoint tSep - toEuro erMarriedCents)

@@ -5,7 +5,7 @@ import CzGlobal.Pit
 
 Source: the dated statute quotes carried by the 1.x model's parameters (`lean/CzTax/Params.lean`, vendored, sha256 in VENDORED.sha256) (e-Sbírka citations of zákon 589/1992 and 592/1992 as at 2025-07-01).
 * CzTax.Params `erSocialRate`: "§ 7 odst. 1 písm. a): employer 24,8 %"
-* `healthRate`: ZPVZP § 2 odst. 1 "13,5 % z vyměřovacího základu" (the employer's two thirds, § 9, not quoted)
+* `healthRate`: 592/1992 Sb. § 2 odst. 1 „13,5 % z vyměřovacího základu“; 48/1997 Sb. § 9 odst. 2 „ze dvou třetin zaměstnavatel“.
 
 
 FT review (2026-11-21): zákon 589/1992 Sb. in the version of July 2025 (zakonyprolidi.cz, copy of 2025-07-11,
@@ -23,7 +23,7 @@ def c1 : Contribution := { name := "Pojistné na zdravotní pojištění (zaměs
 
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "zákon 589/1992 Sb. § 7 odst. 1 písm. a): 24,8 %"),
-   (c1, .sscEmployer, "zákon 592/1992 Sb. § 2 odst. 1 (13,5 %), § 9 (zaměstnavatel 2/3)")]
+   (c1, .sscEmployer, "zákon 592/1992 Sb. § 2 odst. 1 (13,5 %); zákon 48/1997 Sb. § 9 odst. 2 (ze dvou třetin zaměstnavatel)")]
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=

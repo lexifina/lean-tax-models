@@ -287,10 +287,10 @@ def personDetail (k : String) (p : PersonIn) (deduction : Int) (taxYear : Option
   let (yearMunicipalDetail, yearCountyDetail, yearCommonDetail, yearTrinnDetail, yearSocialDetail) :=
     match taxYear with
     | some q =>
-      let g := grunnlagY q p
+      let g := ordinaryBaseY q p
       ( (Schedule.flat q.kommune).tax Rule.unitDown g,
         (Schedule.flat q.fylke).tax Rule.unitDown g,
-        (Schedule.flat q.felles).tax Rule.unitDown g,
+        Rule.unitDown.ofTicks (fellesskattTicksY q p),
         q.trinn.tax Rule.unitDown (personinntekt p),
         Rule.unitDown.ofTicks (taTicksY q p) )
     | none => (kommuneskatt p, fylkesskatt p, fellesskatt p, trinnskattOf p, trygdeavgift p)

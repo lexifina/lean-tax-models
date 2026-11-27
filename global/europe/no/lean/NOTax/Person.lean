@@ -1,5 +1,6 @@
 import NOTax.Params
 import NoGlobal.InboundPosting
+import NoGlobal.OwnerIncome
 
 /-!
 # NOTax.Person: one taxpayer's 2025 assessment
@@ -93,13 +94,19 @@ def alminnelig (p : PersonIn) : Int := alminneligBeforeOpp p + oppTillegg p
 /-- The base of the three flat taxes: alminnelig inntekt less the personfradrag (§ 15-4), never negative. -/
 def grunnlag (p : PersonIn) : Int := taxableAfter personfradrag (alminnelig p)
 
+def ordinaryBase (p : PersonIn) : Int :=
+  NoGlobal.OwnerIncome.ordinaryBase (grunnlag p) (oppjuster (dividendNet p) + oppjuster p.gains)
+
+def fellesskattTicks (p : PersonIn) : Int :=
+  NoGlobal.OwnerIncome.stateTicks fellesRate (grunnlag p) (ordinaryBase p)
+
 /-! ## Taxes -/
 
 def flatTax (rate base : Int) : Int := (Schedule.flat rate).tax Rule.unitDown base
 
-def kommuneskatt (p : PersonIn) : Int := flatTax kommuneRate (grunnlag p)
-def fylkesskatt (p : PersonIn) : Int := flatTax fylkeRate (grunnlag p)
-def fellesskatt (p : PersonIn) : Int := flatTax fellesRate (grunnlag p)
+def kommuneskatt (p : PersonIn) : Int := flatTax kommuneRate (ordinaryBase p)
+def fylkesskatt (p : PersonIn) : Int := flatTax fylkeRate (ordinaryBase p)
+def fellesskatt (p : PersonIn) : Int := Rule.unitDown.ofTicks (fellesskattTicks p)
 def trinnskattOf (p : PersonIn) : Int := trinnskatt.tax Rule.unitDown (personinntekt p)
 
 /-- ftrl. § 23-3 (2) nr. 1 c: "personinntekt for personer under 17 år eller over 69 år" pays the low rate. -/
@@ -146,8 +153,7 @@ The OECD convention combines the unrounded components and rounds once, half up; 
 whole-krone amounts. -/
 def centralTaxBeforeCredits (oecd : Bool) (p : PersonIn) : Int :=
   if oecd then
-    let g := grunnlag p
-    Rule.unitHalfUp.ofTicks ((Schedule.flat fellesRate).ticks g + trinnskatt.ticks (personinntekt p))
+    Rule.unitHalfUp.ofTicks (fellesskattTicks p + trinnskatt.ticks (personinntekt p))
   else fellesskatt p + trinnskattOf p
 
 /-! ## Credits and the low-income limit -/
@@ -220,8 +226,8 @@ before any rounding (S100 2025: SLT 92 576,33 = 15,40 % × 601 145; CGITFP 71 14
 assessed tax down to the krone (`Rule.unitDown`, kept as the default); this convention computes each line from
 the unrounded ticks and rounds the line once, half up. Credits and § 17-1 are those of the statute model. -/
 def linesOecd (p : PersonIn) : Lines :=
-  let g := grunnlag p
-  let c0 := Rule.unitHalfUp.ofTicks ((Schedule.flat fellesRate).ticks g + trinnskatt.ticks (personinntekt p))
+  let g := ordinaryBase p
+  let c0 := Rule.unitHalfUp.ofTicks (fellesskattTicks p + trinnskatt.ticks (personinntekt p))
   let l0 := Rule.unitHalfUp.ofTicks ((Schedule.flat kommuneRate).ticks g + (Schedule.flat fylkeRate).ticks g)
   let s0 := Rule.unitHalfUp.ofTicks (taTicks p)
   let r := reduction p
