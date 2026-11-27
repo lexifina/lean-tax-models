@@ -200,11 +200,69 @@ def withoutFunds (g : CanonGlobal) : CanonGlobal :=
   let rs := jArr g.raw "disposals"
   { g with disposals := (g.disposals.zipIdx.filter fun (_, i) => !(boolField (rs.getD i Json.null) "specifiedMutualFund")).map (·.1) }
 
-def wrap (f : Family) : Family :=
+/-- Act2025s198(1)-(3): the individual owner uses the unused ordinary nil band
+and one annual listed-gain threshold, rather than a separate flat disposal calculation.
+"such long-term capital gains shall be reduced by the amount by which the total income
+as so reduced falls short of the maximum amount which is not chargeable to income-tax".
+Gazette21August2025, effective1April2026, https://egazette.gov.in/WriteReadData/2025/265620.pdf
+SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c,PDFpp222-223.
+Section2(101)(b): listed holdings substitute "twelve months"; qualifying holdings exceed12.
+The records supply final assessed gains and owner attribution after basis/transfer/clubbing rules.
+Only positive or zero long-held domestic listed-share records, all assigned to one resident,
+are folded. Explicit non-STT or foreign facts are excluded. Mixed assets, losses, multiple
+owners, investment records and additional optional-income assessments retain the existing family.
+The2025key is unchanged. -/
+def listedDisposalOwner2026 (g : CanonGlobal) (j : Json) : Option Nat :=
+  match j.getObjVal? "person" with
+  | .error _ => if g.household.adults.length == 1 then some 0 else none
+  | .ok _ => match j.getObjValAs? Nat "person" with
+    | .ok i => some i
+    | .error _ => none
+
+def listedDisposalAssessment2026 (g : CanonGlobal) : Option (Nat × Int) :=
+  if g.year != 2026 || g.entity == .company || g.household.capitalGains != 0 ||
+      g.disposals.isEmpty || !g.incomes.isEmpty || otherIncome g != 0 then none else
+  let rows := jArr g.raw "disposals"
+  let ownerOpt := listedDisposalOwner2026 g (rows.headD Json.null)
+  let owner := ownerOpt.getD 0
+  if rows.length != g.disposals.length || !ownerOpt.isSome || owner >= g.household.adults.length ||
+      !(rows.all (fun j => listedDisposalOwner2026 g j == some owner)) then none else
+  if !(g.disposals.all (fun d => d.kind == .listedShares && d.heldMonths > 12 && d.gain >= 0)) ||
+      !(rows.all (fun j => !boolField j "specifiedMutualFund" &&
+        boolField j "sttPaid" true && boolField j "capitalGainsSttAcquisition" true &&
+        boolField j "capitalGainsSttTransfer" true && strField j "assetState" "IN" == "IN")) ||
+      !boolField g.household.raw "inListedShareLongTermCompleteFacts" true ||
+      !boolField g.household.raw "capitalGainsSttAcquisition" true ||
+      !boolField g.household.raw "capitalGainsSttTransfer" true ||
+      !boolField g.household.raw "resident" true ||
+      !boolField ((arrField g.household.raw "adults").getD owner Json.null) "resident" true then none else
+  let gain := sumInts (g.disposals.map (·.gain))
+  if gain > 0 then some (owner, gain) else none
+
+def listedDisposalCanon2026 (g : CanonGlobal) (c : Canon) : Canon :=
+  match listedDisposalAssessment2026 g with
+  | none => c
+  | some (owner, gain) =>
+    let firstMonth := match g.disposals with | [] => 0 | d :: _ => d.heldMonths
+    let months := g.disposals.foldl (fun m d => min m d.heldMonths) firstMonth
+    let raw0 := c.raw.setObjVal! "capitalGains" (toJson gain)
+    let raw1 := raw0.setObjVal! "inCapitalGainsOwner" (toJson owner)
+    let raw2 := raw1.setObjVal! "capitalGainsHeldMonths" (toJson months)
+    let raw3 := raw2.setObjVal! "capitalGainsAssetKind" (toJson ("listedShares" : String))
+    let raw4 := raw3.setObjVal! "inListedDisposalsInCore" (Json.bool true)
+    { c with capitalGains := gain, raw := raw4 }
+
+def wrap (pit : List String → Canon → Json) (f : Family) : Family :=
   if f.name == "1200 corporate income tax and withholding" then
     { f with run := fun a g p => if g.entity == .company && entityKinds.contains (kind g) then [] else f.run a g p }
   else if f.name == "1100 capital gains on listed equity (s. 111A, 112A)" then
-    { f with run := fun a g p => f.run a (withoutFunds g) p }
+    { f with run := fun a g p =>
+      let g0 := withoutFunds g
+      let c := listedDisposalCanon2026 g0 g0.household
+      let included := (listedDisposalAssessment2026 g0).isSome &&
+        strField ((pit a c).getObjValD "detail") "listedGainsInPersonalTax" == "true"
+      -- Leave securities transaction tax in its separate family; remove only the duplicated PIT.
+      f.run a (if included then { g0 with disposals := [] } else g0) p }
   else f
 
 /-- Act2025s92(2)(m)(i), effective1April2026: "any sum of money without consideration,
@@ -236,7 +294,7 @@ def ordinaryCanon2026 (g : CanonGlobal) : Canon :=
     rentalIncome := c.rentalIncome + r
     raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
       (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
-  withCashReceiptIncome2026 g augmented
+  withCashReceiptIncome2026 g (listedDisposalCanon2026 g augmented)
 
 /-- Act2025s92: cash receipts are ordinary income of the named individual,
 with no salary deduction and no distribution to other household members. -/
@@ -270,8 +328,8 @@ def family (pit : List String → Canon → Json) : Family :=
 def withCover (m : GlobalModel) : GlobalModel :=
   { m with
     -- Act2025s92: ordinary cash receipts belong in the recipient's personal tax result.
-    route := fun g => withCashReceiptIncome2026 g (m.route g)
-    families := m.families.map wrap ++ [family m.pit]
+    route := fun g => withCashReceiptIncome2026 g (listedDisposalCanon2026 g (m.route g))
+    families := m.families.map (wrap m.pit) ++ [family m.pit]
     unsupported := fun args g => m.unsupported args g ++
       (if cashGiftNeedsFacts2026 g then
         ["Income-tax Act2025s92: property valuation, consideration, incomplete facts or an invalid recipient is outside the ordinary cash-receipt rule"]

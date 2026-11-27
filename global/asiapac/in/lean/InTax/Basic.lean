@@ -394,7 +394,10 @@ def compute (literal : Bool) (c : Canon) : Out :=
   Out.make c "IN" "INR" it (surtaxes := [("surcharge", sc), ("healthEducationCess", ce)])
     (detail := [Out.d "taxableIncome" (sumInts (rs.map fun r => r.2.1)),
       Out.dStr "regime" (String.intercalate "," (rs.map fun r => if r.1 then "new(115BAC)" else "old")),
-      Out.dStr "standardDeductionNew" (if literal then "50000 (literal s.16(ia))" else "75000")])
+      Out.dStr "standardDeductionNew" (if literal then "50000 (literal s.16(ia))" else "75000")] ++
+      (if c.year == 2026 && boolField c.raw "inListedDisposalsInCore" then
+        [Out.dStr "listedGainsInPersonalTax" (if capitalHandled then "true" else "false")]
+       else []))
     (unsupported := (if interestRequested && !interestValid then
         ["Income-taxAct2025s22(1)(b): let-property borrowing interest requires qualifying current-year acquisition/construction facts, one assessed adult and a nonnegative resulting property base; property losses and multiple-owner borrowing are not computed"] else []) ++
       (if c.year == 2026 && (arrField c.raw "adults").any (fun a =>

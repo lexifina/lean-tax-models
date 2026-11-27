@@ -204,7 +204,7 @@ def ownedBuildingRentNet (c : Canon) : Int :=
   let gross := ownedBuildingRentGross c
   gross - divR .down (3000 * gross) BP -- Decree11s5(1)(ก): "ร้อยละ 30".
 
-/-- Code47(1)(ซ): "ตามจำนวนที่จ่ายจริงแต่ไม่เกิน 10,000 บาท";
+/- Code47(1)(ซ): "ตามจำนวนที่จ่ายจริงแต่ไม่เกิน 10,000 บาท";
 MR126 clause2(53): "ในส่วนที่เกินหนึ่งหมื่นบาทแต่ไม่เกินเก้าหมื่นบาท",
 combined "ต้องไม่เกินหนึ่งแสนบาท". Fixed 2025/2026 cap (effective1Jan2007).
 https://www.rd.go.th/5937.html updated17Nov2026 SHA25636ca86ae05fded89d4390a352de4f2d056038056f6971164d5f98ea10fe31dc2;

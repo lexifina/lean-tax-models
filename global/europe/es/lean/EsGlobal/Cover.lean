@@ -15,7 +15,9 @@ import EsGlobal.CxxConcepts
 
 A special-rule line is used only when its election and eligibility inputs are explicit. Art. 93 bases are in EUR and
 exclude income outside the regime; the caller performs sourcing, statutory exclusions and deductions, and sums within
-each base without loss offset. The rule computes the national gross liability, not payment on account or net credits.
+each base without loss offset. Alternatively, `esArt93DomesticReceiptsConfirmed` declares the single adult's complete
+taxable Spanish ordinary pension, property rent and ordinary interest, no eligible expenses or credits; any entrepreneurial
+receipts also require `esArt93TaxableEntrepreneurReceiptsConfirmed`. The rule computes gross liability, not net settlement.
 For art. 94, a transfer alone is insufficient: without a per-disposal qualification
 assertion the disposal remains in the ordinary capital-gain computation and is listed as unsupported.
 -/
@@ -192,14 +194,31 @@ def art93Bases (g : CanonGlobal) : Option (Int × Int) := do
   let household := g.household.raw
   let identity := ["id", "age", "taxResident", "residenceCountry"]
   let qualifiedReceipts := boolField adult "esArt93TaxableEntrepreneurReceiptsConfirmed"
-  if !others.isEmpty || qualifiedReceipts then
+  let domestic := boolField adult "esArt93DomesticReceiptsConfirmed" -- LIRPF art. 93.2(b)–(e); TRLIRNR arts. 13, 24, 25.1(f): sole recipient, fully taxable Spanish ordinary pension, property rent and ordinary interest, no deductible costs, other income, credits or payments on account.
+  let classified := has adult generalKey && has adult savingsKey
+  let receiptKeys := if others.isEmpty && (domestic || classified) then ["rentalIncome", "interest"] else []
+  if !others.isEmpty || qualifiedReceipts || domestic then
     if others.length > 1 || (!others.isEmpty && !boolField household "married") ||
         others.any (fun spouse => !onlyReceiptFields spouse identity) ||
         !g.incomes.isEmpty || !g.disposals.isEmpty || !g.assets.isEmpty || !g.transfers.isEmpty ||
-        !onlyReceiptFields household ["year", "kind", "id", "country", "region", "adults", "married"] ||
+        !onlyReceiptFields household (["year", "kind", "id", "country", "region", "adults", "married"] ++ receiptKeys) ||
         !onlyReceiptFields adult (identity ++ ["inboundRegimeElected", "impatriateRegime", "art93EligibilityConfirmed",
-          generalKey, savingsKey, "wages", "selfEmployment", "pension", "esArt93TaxableEntrepreneurReceiptsConfirmed"]) then none
-  if has adult generalKey || has adult savingsKey then
+          generalKey, savingsKey, "wages", "selfEmployment", "pension", "esArt93TaxableEntrepreneurReceiptsConfirmed", "esArt93DomesticReceiptsConfirmed",
+          "esRetaFullYearMinimum", "esRetaFullYearOrdinaryRegularisationConfirmed"]) then none -- LIRPF art. 93.2(c)–(e); LGSS art. 308.1: RETA coverage does not change the elected IRPF base.
+  if domestic then
+    if !others.isEmpty || !onlyReceiptFields g.raw ["schema", "year", "entity", "id", "country", "household", "region"] then none else
+    let amount := fun record key => if has record key then ESTax.optionalCentsField record key else some 0
+    let business ← amount adult "selfEmployment"
+    let pension ← amount adult "pension"
+    let wages ← amount adult "wages"
+    let rent ← amount household "rentalIncome"
+    let interest ← amount household "interest"
+    let general := business + pension + rent -- LIRPF arts. 17.2(a), 93.2(e).1.º; TRLIRNR art. 13.1(d),(g).
+    if wages != 0 || business < 0 || pension < 0 || rent < 0 || interest < 0 || (business > 0 && !qualifiedReceipts) then none
+    else if (has adult generalKey || has adult savingsKey) &&
+      (ESTax.optionalCentsField adult generalKey != some general || ESTax.optionalCentsField adult savingsKey != some interest) then none
+    else some (general, interest) -- LIRPF art. 93.2(e).2.º; TRLIRNR arts. 13.1(f).2.º and 25.1(f).2.º.
+  else if has adult generalKey || has adult savingsKey then
     let general ← ESTax.optionalCentsField adult generalKey
     let savings ← ESTax.optionalCentsField adult savingsKey
     if general >= 0 && savings >= 0 then some (general, savings) else none

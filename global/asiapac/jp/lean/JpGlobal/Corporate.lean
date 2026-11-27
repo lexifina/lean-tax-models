@@ -47,6 +47,15 @@ def documentedTreatyRule (year : Int) (raw : Lean.Json) (payment : Payment) : Op
     | _ => none
   else if stated "beneficialOwner" != some true then none
   else match state, payment.kind with
+  | "TH", .dividend =>
+    -- Japan–Thailand art. 10(2)–(4), Protocol 4: both ceilings require the six months before the accounting period ends.
+    let votes := (facts.getObjValAs? Nat "sixMonthMinimumVotingSharesBeforePeriodEndBp").toOption
+    if recipientCompany != some true || stated "sourceEstablishmentConnected" != some false ||
+        stated "principalPurpose" != some false || !votes.any (fun share => 2500 ≤ share && share ≤ 10000) then none else
+    match stated "payerIndustrialUndertakingUnderArticle10" with
+    | some true => some { kind := .dividend, rateBp := 1500, statute := "Japan–Thailand art. 10(2)(a),(3)(b),(4), Protocol 4: qualifying company dividend from an industrial undertaking, 15% source ceiling" }
+    | some false => some { kind := .dividend, rateBp := 2000, statute := "Japan–Thailand art. 10(2)(b),(4): qualifying company dividend from another payer, 20% source ceiling" }
+    | none => none
   | "QA", .dividend =>
     -- Japan–Qatar art. 10(2),(4),(6), Protocol 5: measure votes or issued shares throughout the six months ending on entitlement.
     if stated "sourceEstablishmentConnected" != some false || stated "sourceFixedBaseConnected" != some false ||
@@ -285,6 +294,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if sizeBased (enterpriseFacts g) then ["事業税 (enterprise tax): capital above 1億円 is supplied, or no capital/SME classification is supplied and the residual 外形標準課税 category is used as an input convention (the statute supplies no default for missing capital): income levy 1.0 % and 特別法人事業税 260 % charged; the value-added levy (1.2 %) and capital levy (0.5 %) are not charged (no 付加価値額 / 資本金等の額 on the line): lower bound. The extensions of 72条の2第1項第1号ロ(1)-(2) (subsidiaries of companies with paid-in capital over 50億円) and 附則8条の3の3 are not tested"] else ["事業税 (enterprise tax): standard rates (地方税法第72条の24の7第1項第3号); excess rates of a prefecture and the light-rate condition of 第5項 (three or more prefectures, capital of 1,000万円 or more: flat 7 %) not modelled"])
   ++ ["Corporate inhabitants tax uses the statutory standard prefectural 1 % and municipal 6 % corporation-tax income levies. Local ordinance excess rates, office apportionment and per-capita levies require location, employee and capital facts; those additional amounts are not computed."]
   ++ (if !g.company.paymentsAbroad.isEmpty then ["The domestic fallback treats interest as loan interest (所得税法161(1)(10), 20.42%); bond/deposit interest and listed dividend rates are not distinguished. For 2025/26, an LK corporate payment with treaty=true may state jpSriLankaAssessedPayment=ordinaryTaxableCompanyDividend or residentBankInterest only for a documented, eligible treaty claim at payment, not attributable to a Japanese PE. The dividend class requires a Japan-resident corporate payer and an ordinary taxable dividend with no lower domestic rate."] else [])
+  ++ (if (arrField (g.raw.getObjValD "company") "paymentsAbroad").any (fun raw => strField raw "recipientState" == "TH" && strField raw "kind" == "dividend") then
+    ["For TH dividends, jpReliefAtSourceConfirmed certifies an ordinary Japan-source taxable distribution, Thai residence, treaty entitlement documented at payment and no lower domestic rate. State beneficial ownership, no effective Japanese PE connection and no principal-purpose issue. Both ceilings require the minimum voting share throughout the six months immediately before the distributing accounting period ends (sixMonthMinimumVotingSharesBeforePeriodEndBp). payerIndustrialUndertakingUnderArticle10 is the final payer classification under art. 10(3)(b) and Protocol 4, not the recipient's industry. Missing facts retain domestic withholding, not a determination of final liability."] else [])
   ++ (if (arrField (g.raw.getObjValD "company") "paymentsAbroad").any (fun raw => ["LV", "HU"].contains (strField raw "recipientState")) then
     ["For LV dividends and HU royalties in 2025/26, treatyFacts.jpReliefAtSourceConfirmed attests a documented claim at payment, qualifying residence and Japan source, no connected PE/fixed base, relevant entitlement tests met and no lower domestic rate. Set beneficialOwner explicitly. LV company dividends require the payer deduction and article 22 entitlement determinations for the exemption; HU royalties require the industrial or cultural legal class and an arm's-length amount. Incomplete facts retain domestic withholding, not a determination of final treaty liability."] else [])
 

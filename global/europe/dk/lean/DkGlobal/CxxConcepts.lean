@@ -253,17 +253,22 @@ private def onlyFields (record : Json) (keys : List String) : Bool := match reco
   | .obj fields => fields.toList.all fun (key, value) => keys.contains key || value == toJson (0 : Int) || value == .arr #[]
   | _ => false
 
+-- LL § 33 A, stk. 1; KSL § 1, stk. 1, nr. 1: Danish residence corroborates, but does not replace, declared liability.
+private def confirmedDanishResident (adult : Json) : Bool :=
+  optBool adult ["taxResident"] == some true &&
+    (adult.getObjVal? "residenceCountry").toOption.getD (toJson "DK") == toJson "DK"
+
 /-- Only an expressly classified private assignment with no competing income, spouse or
 nonstandard financial facts can attribute every Danish income-tax component to the same pay. -/
 private def solePrivateForeignPay (g : CanonGlobal) : Option Int := do
   let [adult] := adultsJ g | none
-  guard (optStr adult ["section33AStatus"] == some "privateFull" && optBool adult ["taxResident"] == some true)
+  guard (optStr adult ["section33AStatus"] == some "privateFull" && confirmedDanishResident adult)
   guard (g.isLegacy && !g.household.married && g.household.children.isEmpty)
   guard (onlyFields g.raw ["id", "country", "currency", "year", "schema", "entity", "household"])
   let defaultAtp := (DKTax.paramsFor g.household.year).atpOwn
   let matchesDefault (key : String) (amount : Int) : Bool :=
     (adult.getObjVal? key).toOption.getD (toJson amount) == toJson amount
-  let wageFields := ["age", "taxResident", "section33AStatus", "wagesForWorkAbroad", "daysOutsideCountry"]
+  let wageFields := ["age", "taxResident", "residenceCountry", "section33AStatus", "wagesForWorkAbroad", "daysOutsideCountry"]
   -- LL § 33 A, stk. 1: spelling out the sole salary's ordinary ATP shares adds no other income.
   let ordinaryAtp := matchesDefault "atpOwn" defaultAtp && matchesDefault "atpEmployer" (2 * defaultAtp)
   guard (onlyFields adult (if ordinaryAtp then wageFields ++ ["atpOwn", "atpEmployer"] else wageFields))
@@ -324,13 +329,13 @@ private def separateForeignSalaries (g : CanonGlobal) : Option (List (Canon × I
   guard (adults.any fun adult => optStr adult ["section33AStatus"] == some "privateFull")
   let mut salaries : List (Canon × Int) := []
   for (person, adult) in household.adults.zip adults do
-    guard (optBool adult ["taxResident"] == some true)
+    guard (confirmedDanishResident adult)
     -- LL § 33 A, stk. 1; PSL § 10, stk. 3: another unmarried taxpayer's wages are not this person's income.
     let single := { household with adults := [person], raw := household.raw.setObjVal! "adults" (.arr #[adult]) }
     if let some pay := solePrivateForeignPay { g with household := single } then
       salaries := (single, pay) :: salaries
     else
-      guard (onlyFields adult ["age", "taxResident", "wages", "atpOwn", "atpEmployer"])
+      guard (onlyFields adult ["age", "taxResident", "residenceCountry", "wages", "atpOwn", "atpEmployer"])
       guard (optInt adult ["wages"] == some person.wages && decide (0 ≤ person.wages))
       guard (["atpOwn", "atpEmployer"].all fun key => match adult.getObjVal? key with
         | .error _ => true

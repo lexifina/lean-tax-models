@@ -595,12 +595,13 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
     (base := pos g.household.dividends)
     (statute := "GVK 193 md. 22(3), 75(1)-(3), 103: resident corporate dividends half taxable, assessed at the income tariff; withholding is creditable")]
 
-def personalInterestRecords (g : CanonGlobal) (allowLoss : Bool) (additionalKind : IncomeKind := .interest) : Option (List IncomeItem) :=
+def personalInterestRecords (g : CanonGlobal) (allowLoss : Bool) (additionalKind : IncomeKind := .interest)
+    (allowWages : Bool := false) : Option (List IncomeItem) :=
   let h := g.household
   let items := incomeItems g .interest
   match h.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
-    if boolField facts "resident" && adult.wages == 0 && adult.pension == 0 &&
+    if boolField facts "resident" && (allowWages || adult.wages == 0) && adult.pension == 0 &&
         (adult.selfEmployment == 0 || (allowLoss && adult.selfEmployment < 0)) &&
         intField facts "employerHousingValue" == 0 && h.interest == 0 && h.dividends == 0 &&
         (h.rentalIncome == 0 || (allowLoss && h.rentalIncome < 0)) &&
@@ -783,7 +784,7 @@ def ordinaryShortTryDepositRate (g : CanonGlobal) (item : IncomeItem) : Option I
   else some (if opened < 20250709 then 1500 else 1750)
 
 def projectedShortTryDepositWithholding (g : CanonGlobal) : Option (Int × Int) := do
-  let items ← personalInterestRecords g true
+  let items ← personalInterestRecords g true .dividend (allowWages := true)
   let rates ← items.mapM (ordinaryShortTryDepositRate g)
   let gross := isum (items.map (·.amount))
   let tax := TrTax.toTL (isum ((items.zip rates).map fun (item, rate) =>

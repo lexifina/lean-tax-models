@@ -46,6 +46,26 @@ def bandTax : List (Int × Int) → Int → Int
   | [(lo, r)], x => bp (pos (x - lo)) r
   | (lo, r) :: (hi, r2) :: rest, x => bp (pos (min x hi - lo)) r + bandTax ((hi, r2) :: rest) x
 
+/-- CSSD621-2(2°)-(6°): interpolate the statutory rate exactly, then
+round only the contribution (L133-10). Base and PASS are in cents. -/
+def frHealthBand (baseCents passCents loPct hiPct loBp hiBp : Int) : Int :=
+  let width := passCents * (hiPct - loPct)
+  let rateNumerator := loBp * width + (hiBp - loBp) * (100 * baseCents - loPct * passCents)
+  divR .halfUp (baseCents * rateNumerator) (1000000 * width)
+
+/-- CSSD621-1/D621-2, decree2024-688 art6: non-agricultural periods from
+1January2025. «8,50%» through «trois fois» PASS, «6,5%» above; lower-base
+rates «nul», «1,5%», «4%», «6,5%», «7,7%», «8,5%» at the statutory knots. -/
+def frHealthAmount (pass baseCents : Int) : Int :=
+  let p := pass * 100
+  if 100 * baseCents < 20 * p then 0 -- D621-2(1°): «inférieur à20% ...taux est nul».
+  else if 100 * baseCents < 40 * p then frHealthBand baseCents p 20 40 0 150
+  else if 100 * baseCents < 60 * p then frHealthBand baseCents p 40 60 150 400
+  else if 100 * baseCents < 110 * p then frHealthBand baseCents p 60 110 400 650
+  else if 100 * baseCents < 200 * p then frHealthBand baseCents p 110 200 650 770
+  else if 100 * baseCents < 300 * p then frHealthBand baseCents p 200 300 770 850
+  else divR .halfUp (min baseCents (3 * p) * 850 + pos (baseCents - 3 * p) * 650) 1000000
+
 inductive Who where
   | adult | household | child
   deriving BEq, Inhabited
@@ -94,6 +114,7 @@ inductive Act where
   | realActivityLevy (pass rateBp : Int)
   | realActivityPension (pass minimumCents : Int) (complementary : Bool)
   | realActivityInsurance (pass minimumBp capPass rateBp : Int)
+  | realActivityHealth (pass : Int)
   | pensionSocial (rateBp : Int)
   /-- Keep ordinary remuneration, including declared housing, before the CGI83(2°) income-tax inclusion. -/
   | capturePensionWages
@@ -356,6 +377,15 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
         (statute := r.statute) (base := divR .halfUp baseCents 100)] }
+  | .realActivityHealth pass =>
+    -- CSSL131-6I/L136-3III and D136-5: ordinary real activity base,26%
+    -- abatement bounded by «1,76%» and «130%» PASS, both2025/2026.
+    let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
+    let baseCents := pos (x * 100 - abatCents)
+    let t := frHealthAmount pass baseCents
+    if t == 0 then st else
+    { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
+        (statute := r.statute) (base := divR .halfUp baseCents 100)] }
   | .realActivityInsurance pass minimumBp capPass rateBp =>
     -- CSS L.136-3 III / D.136-5: « 26 % », with « 1,76 % » / « 130 % » PASS bounds.
     let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
@@ -608,7 +638,7 @@ def frRealProfessionIssues (g : CanonGlobal) : List String :=
       (0 < num a "businessRevenue" || 0 < num a "selfEmployment") &&
       (!flag a "frProfessionL6311" ||
        (0 < num a "selfEmployment" && !flag a "frProfessionSelfEmploymentDistinct"))) then
-    ["FR real-regime professional activity: a positive selfEmployment amount enters the social base only with frProfessionSelfEmploymentDistinct=true (ordinary net profit before own contributions, additional to any supplied receipts less costs). CSG/CRDS use the declared activity base; this model's pension and sickness/disability tariff additionally requires frProfessionL6311=true. Other affiliations and unclassified amounts remain unassessed; a tax-return box alone does not establish these facts. Separate illness/family/training contributions, relief and part-year affiliation remain outside this route."]
+    ["FR real-regime professional activity: a positive selfEmployment amount enters the social base only with frProfessionSelfEmploymentDistinct=true (ordinary net profit before own contributions, additional to any supplied receipts less costs). CSG/CRDS use the declared activity base; this model's pension and sickness/disability tariff additionally requires frProfessionL6311=true. Other affiliations and unclassified amounts remain unassessed; a tax-return box alone does not establish these facts. The ordinary sickness/maternity tariff requires supported L631-1 coverage or frIndependentStandardHealth=true. Family/training contributions, special health schemes, relief and part-year affiliation remain outside this route."]
   else []
 
 def frDirectRealIssues (g : CanonGlobal) : List String :=
@@ -617,7 +647,7 @@ def frDirectRealIssues (g : CanonGlobal) : List String :=
   if (arr (hhJ g) "adults").any (fun a => has a "frIndependentRealProfit" && (frDirectRealProfit? a).isNone) then
     ["FR independent social base unassessed: frIndependentRealProfit must be a nonnegative whole-euro ordinary non-agricultural real-regime profit before own contributions and statutory abatement. It conflicts with simplifiedRegime=true or a malformed regime declaration."]
   else
-    ["FR independent social assessment uses the explicitly supplied frIndependentRealProfit once; tax-return selfEmployment and business receipts are not added to that base. CSG/CRDS are assessed on this ordinary real-regime base. The existing pension/insurance tariff additionally needs a supported activity and affiliation declaration; separate illness/family/training contributions, relief, part-year affiliation and income-tax deductions are not certified by this input."]
+    ["FR independent social assessment uses the explicitly supplied frIndependentRealProfit once; tax-return selfEmployment and business receipts are not added to that base. CSG/CRDS are assessed on this ordinary real-regime base. The existing pension/insurance tariff additionally needs a supported activity and affiliation declaration; the ordinary sickness/maternity tariff additionally requires supported L631-1 coverage or frIndependentStandardHealth=true. Family/training contributions, special health schemes, relief, part-year affiliation and income-tax deductions are not certified by this input."]
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
   if rs.isEmpty && ds.isEmpty then m else
@@ -893,6 +923,18 @@ def frRealServicePensions (pass minimumCents : Int) : List Rule := [
     taxable := fun a _ => frRealL6311Profit a,
     acts := [.realActivityPension pass 0 true] } ]
 
+/-- CSSL621-1/L621-3I,D621-1/D621-2: ordinary sickness/maternity tariff.
+The established ordinary L631-1 route has this coverage; another independent
+worker expressly declares the standard tariff via frIndependentStandardHealth.
+Special convention-based schemes, contribution relief and partial years are not
+inferred. Official2025/2026 versions and French words: ownfrb/SOURCES.md. -/
+def frRealHealth (pass : Int) : Rule :=
+  { key := "businessRevenue", otherKeys := ["selfEmployment", "frIndependentRealProfit"],
+    who := .adult, name := "Assurance maladie-maternité sur activité indépendante",
+    statute := "CSS L131-6I,L136-3I/III,D136-5,L621-1,L621-3I,D621-1/D621-2(1°)-(6°); decree2024-688art6: non-agricultural periods from1January2025; ordinary standard tariff, no contribution relief, annual aggregate",
+    taxable := fun a _ => if flag a "frIndependentStandardHealth" then frRealActivityProfit a else frRealL6311Profit a,
+    acts := [.realActivityHealth pass] }
+
 /-- CSS D.621-3 I (both versions spanning 2025/2026), D.632-1 and D.632-2.
 Ordinary full-year active BIC trade/services use the same express real-regime base contract
 as the pension rules. Rates/floors/caps verified from official DILA XML;
@@ -967,12 +1009,12 @@ def frCar (year evCap : Int) : Rule :=
     acts := [.add "wages" .income] }
 
 -- January2025 SMIC: décret2024-951 art.1 « 11,88 euros » (1188 cents); D.633-2 « 450 fois ».
-def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frRealServiceCsg 47100, frRealServiceCrds 47100, frCar 2025 4582] ++ frPensionSocialRules 2025 ++ frRealServicePensions 47100 (450 * 1188) ++ frRealServiceInsurance 47100
+def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frRealServiceCsg 47100, frRealServiceCrds 47100, frCar 2025 4582] ++ frPensionSocialRules 2025 ++ frRealServicePensions 47100 (450 * 1188) ++ frRealServiceInsurance 47100 ++ [frRealHealth 47100]
 /-- 2026 non-regulated liberal micro-social rate: Service-Public F36232, verified 1 January 2026:
 « Le montant des cotisations sociales pour les activités libérales non réglementées est égal à 25,6 % du chiffre d'affaires. »
 https://entreprendre.service-public.gouv.fr/vosdroits/F36232 (`businessActivity = profession` denotes this activity class). -/
 -- CLEISS2026 publishes pension minimum base « 5 409 € » = D.633-2 450 * January SMIC1202 cents.
-def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frRealServiceCsg 48060, frRealServiceCrds 48060, frCar 2026 4641] ++ frPensionSocialRules 2026 ++ frRealServicePensions 48060 (450 * 1202) ++ frRealServiceInsurance 48060
+def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frRealServiceCsg 48060, frRealServiceCrds 48060, frCar 2026 4641] ++ frPensionSocialRules 2026 ++ frRealServicePensions 48060 (450 * 1202) ++ frRealServiceInsurance 48060 ++ [frRealHealth 48060]
 
 def disp25 : List DispRule := [
   { key := "acquiredBy", name := "Prix d'acquisition d'un bien reçu par donation ou succession",
