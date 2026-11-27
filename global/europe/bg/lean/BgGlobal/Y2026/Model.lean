@@ -43,7 +43,7 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "2026 in EUR (euro from 1.1.2026, 1,95583): ЗДДФЛ чл. 22в / ЗДБРБ 2026 ПЗР § 3 child relief 3 067,75 / 6 135,50 / 9 203,25 EUR; max insurable 2 111,64 EUR to 31.7.2026, 2 300 from 1.8.2026; self-insured minimum 550,66 then 620,20; minimum wage 620,20; 10 % / expense rates / dividends 5 % / КСО-ЗЗО rates unchanged (all B: secondaries and TEDB, ДВ 113/2025, 68/2026, 69/2026 not read); 1.x copy BgGlobal/Y2026/Pit, copy check diff=0, 7 guards; ЗДБРБ 2026 child allowance and school grants not paid (flagged)",
+    pit := .line (fun args c => pitLine26 args c.raw) "2026 in EUR (euro from 1.1.2026, 1,95583): ЗДДФЛ чл. 22в / ЗДБРБ 2026 (ДВ 69/2026, act 167157) ПЗР § 3 child relief 3 067,75 / 6 135,50 / 9 203,25 EUR; чл. 61 child allowance (limits 388,58/439,71 EUR to 31.7.2026, 415/466 EUR from 1.8.2026; amounts 25,57 / 56,25 / 84,37 / 89,48 EUR) and school grants 153,39 EUR; ЗБДОО 2026 (ДВ 68/2026, act 167156) чл. 9 max insurable 2 111,64 EUR to 31.7.2026, 2 300 EUR from 1.8.2026; self-insured minimum 550,66 then 620,20 EUR; minimum wage 620,20 EUR",
     families := familyYear,
     absent := [{ oecd := .other, why := "TEDB lists the same other direct and other indirect taxes on 2026-07-01 as on 2025-07-01 (none added or removed; taxIds 58, 739, 1761, 4503, 743), so the 2025 heading-6000 reading (and its grade) ..." }, { oecd := .wealth, why := "\"There are no net wealth/worth taxes in Bulgaria\" (PwC 2.8.2026)." }],
     notes := ["Bulgaria 2026: kernel 2.10.0 dated model; family statuses in BgGlobal/Y2026/Model.lean"],

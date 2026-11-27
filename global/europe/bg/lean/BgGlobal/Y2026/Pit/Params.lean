@@ -226,16 +226,38 @@ def allowanceFull : Nat → Int
 /-- ЗДБРБ 2025 чл. 64, ал. 5: in the upper band the allowance "е 80 на сто от размера на помощта". -/
 def allowancePartRate : Int := 8000
 
-/-- The allowance limits of year `y` (2022-2024: the ЗДБРБ articles quoted above; 2025: чл. 64). -/
+/-- ЗДБРБ 2026 (ДВ бр. 69/2026, act 167157) чл. 61, ал. 2 и 3: "1. от 1 януари до 31 юли – 388,58 евро; 2. от 1 август – 415 евро"
+(full allowance) and "1. от 1 януари до 31 юли – от 388,59 евро до 439,71 евро включително; 2. от 1 август – от 415,01 евро до 466 евро включително"
+(80 % band), in EUR cents. -/
+def allowanceFullLimit26 (m : Nat) : Int := if m < 7 then 38858 else 41500
+def allowancePartLimit26 (m : Nat) : Int := if m < 7 then 43971 else 46600
+
+/-- ЗДБРБ 2026 (ДВ бр. 69/2026, act 167157) чл. 61, ал. 4: "1. за семейство с едно дете – 25,57 евро; 2. за семейство с две деца –
+56,25 евро; 3. за семейство с три деца – 84,37 евро; 4. за семейство с четири деца – 89,48 евро, като за всяко следващо дете в семейството
+помощта за семейството расте с 10,23 евро." (monthly, EUR cents). -/
+def allowanceFull26 : Nat → Int
+  | 0 => 0
+  | 1 => 2557
+  | 2 => 5625
+  | 3 => 8437
+  | n + 4 => 8948 + 1023 * (n : Int)
+
+/-- ЗДБРБ 2026 (ДВ бр. 69/2026, act 167157) чл. 61, ал. 18 и 19: "Размерът на еднократната помощ за ученици по чл. 10а ... за учебната
+2026 – 2027 г. е 153,39 евро" / "по чл. 10б ... е 153,39 евро" (EUR cents). -/
+def schoolGrant26 : Int := 15339
+
+/-- The allowance limits of year `y` (2022-2024: the ЗДБРБ articles quoted above; 2025: чл. 64; 2026: чл. 61 in EUR cents). -/
 def allowanceFullLimitY (y m : Nat) : Int :=
   if y ≤ 2022 then (if m < 3 then 410 * LEV else 510 * LEV)
   else if y = 2023 then 510 * LEV
   else if y = 2024 then 710 * LEV
+  else if y = 2026 then allowanceFullLimit26 m
   else allowanceFullLimit m
 def allowancePartLimitY (y m : Nat) : Int :=
   if y ≤ 2022 then (if m < 3 then 510 * LEV else 610 * LEV)
   else if y = 2023 then 610 * LEV
   else if y = 2024 then 810 * LEV
+  else if y = 2026 then allowancePartLimit26 m
   else allowancePartLimit m
 
 /-- ЗДБРБ 2022 чл. 62, ал. 4: January-March 2022: 40 / 90 / 135 / 145 лв., +20 лв. per further child. -/
@@ -257,7 +279,9 @@ def childReliefJ (y : Nat) : Nat → Int
   | n + 3 => if y ≤ 2022 then 13500 * LEV else childRelief (n + 3)
 
 def allowanceFullY (y m n : Nat) : Int :=
-  if y ≤ 2022 && m < 3 then allowanceFullJanMar2022 n else allowanceFull n
+  if y ≤ 2022 && m < 3 then allowanceFullJanMar2022 n
+  else if y = 2026 then allowanceFull26 n
+  else allowanceFull n
 
 /-- ЗДБРБ 2025 чл. 64, ал. 18 and 19: one-off grant for pupils in grades 1-4 (ЗСПД чл. 10а) and in grade 8
 (чл. 10б) for 2025-26 "е 300 лв."; both "независимо от дохода на семейството" (чл. 10а, ал. 2; чл. 10б, ал. 2). -/

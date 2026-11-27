@@ -46,7 +46,7 @@ def schoolGrantChildren (ages : List Nat) : Nat :=
 
 /-- `allowanceYear` for tax year `y` (limits and amounts of that year's budget act; 2025 and later: `allowanceYear`). -/
 def allowanceYearY (y n members : Nat) (inc : Int) : Int :=
-  if y ≥ 2025 then allowanceYear n members inc else
+  if y = 2025 then allowanceYear n members inc else
   if n = 0 || members = 0 then 0 else
   months.foldl (fun a m =>
     let full := allowanceFullLimitY y m * 12 * (members : Int)
@@ -59,9 +59,9 @@ June (month index 5) for all twelve months (2022: 510 / 610 лв. and 50 / 110 /
 760 / 860 лв. from 1 April). -/
 def allowanceYearJ (y n members : Nat) (inc : Int) : Int :=
   if n = 0 || members = 0 then 0 else
-  let full := (if y ≥ 2025 then allowanceFullLimit 5 else allowanceFullLimitY y 5) * 12 * (members : Int)
-  let part := (if y ≥ 2025 then allowancePartLimit 5 else allowancePartLimitY y 5) * 12 * (members : Int)
-  let amt := if y ≥ 2025 then allowanceFull n else allowanceFullY y 5 n
+  let full := (if y = 2025 then allowanceFullLimit 5 else allowanceFullLimitY y 5) * 12 * (members : Int)
+  let part := (if y = 2025 then allowancePartLimit 5 else allowancePartLimitY y 5) * 12 * (members : Int)
+  let amt := if y = 2025 then allowanceFull n else allowanceFullY y 5 n
   12 * (if inc ≤ full then amt else if inc ≤ part then stRound.ofTicks (allowancePartRate * amt) else 0)
 
 /-- School grants of year `y`: in 2022 (ЗСПД чл. 10а before ДВ 102/2022) first grade only (age 6 on 1 January,

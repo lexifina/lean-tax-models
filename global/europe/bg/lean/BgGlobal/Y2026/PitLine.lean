@@ -45,8 +45,11 @@ def hS := "{\"id\":\"s\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":0,\"sel
 #guard (f26 "incomeTax" hE, f26 "employeeSocial" hE, f26 "currency" hE) == ("2069.28", "3307.2", "\"EUR\"") && (f25 "incomeTax" hE, f25 "employeeSocial" hE) == ("2069.28", "3307.2")
 -- 60 000 a year: ceiling 7 x 2 111,64 + 5 x 2 300 = 26 281,48 EUR (2025: 3 x 3 750 + 9 x 4 130 = 48 420 BGN)
 #guard (f26 "employeeSocial" hH, f26 "incomeTax" hH) == ("3621.63", "5637.84") && f25 "employeeSocial" hH == "6672.24"
--- two children: relief 6 135,50 EUR (2025: 12 000 BGN); child allowance not paid in 2026 (2025: 1 620 BGN)
-#guard (f26 "incomeTax" hK, f26 "benefits" hK) == ("1455.73", "0") && (f25 "incomeTax" hK, f25 "benefits" hK) == ("869.28", "1620")
+def hKLow := "{\"id\":\"kl\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":14500}],\"married\":false,\"children\":[{\"age\":5},{\"age\":9}]}"
+-- two children at 24 000 EUR (666,67 EUR/member/mo > 466 EUR): relief 6 135,50 EUR, school grant 153,39 EUR for age 9 (ЗДБРБ 2026 чл. 61 ал. 18, ПЗР § 3)
+#guard (f26 "incomeTax" hK, f26 "benefits" hK) == ("1455.73", "153.39") && (f25 "incomeTax" hK, f25 "benefits" hK) == ("869.28", "1620")
+-- two children at 14 500 EUR (402,78 EUR/member/mo): 7 mos × 80 % × 56,25 (= 315,00) + 5 mos × 56,25 (= 281,25) + 153,39 school grant = 749,64 EUR
+#guard f26 "benefits" hKLow == "749.64"
 -- self-insured on 9 000 of taxable income: inside [6 955,62; ceiling] in 2026 (27,8 %), below the 2025 minimum 12 492 BGN
 #guard (f26 "employeeSocial" hS, f25 "employeeSocial" hS) == ("2502", "3472.78")
 
