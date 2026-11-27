@@ -135,7 +135,33 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.interest, .dividend, .rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
+/-- Barnetrygdloven § 10; Stortinget vedtak 1199 (2025): «500 kroner per måned … fra 1. oktober 2025».
+Vedtak 104 for 2026: «500 kroner per måned fra 1. januar til 31. januar 2026» and
+«Fra 1. februar til 31. desember … 512 kroner per måned». The child record lists calendar
+months for which this household is legally entitled to the full regional supplement. -/
+private def regionalChildBenefit (canon : Canon) : Int :=
+  (arrField canon.raw "children").foldl (fun total child =>
+    let months := arrField child "noRegionalChildBenefitMonths"
+    (List.range 12).foldl (fun accrued index =>
+      let month := index + 1
+      let rate :=
+        if canon.year == 2025 then (if 10 ≤ month then 500 else 0)
+        else if canon.year == 2026 then (if month == 1 then 500 else 512)
+        else 0
+      if months.any (fun value => (fromJson? value : Except String Nat).toOption == some month)
+      then accrued + rate else accrued) total) 0
+
+private def withRegionalChildBenefit (canon : Canon) (pitOutput : Json) : Json :=
+  let supplement := regionalChildBenefit canon
+  if supplement == 0 then pitOutput else
+    let detail := (pitOutput.getObjValD "detail").setObjVal! "regionalChildBenefit" (toJson supplement)
+    (pitOutput.setObjVal! "benefits" (toJson (intField pitOutput "benefits" + supplement))).setObjVal! "detail" detail
+
+def withMF (m : GlobalModel) : GlobalModel :=
+  { m with
+    route := fun scenario => foldRecords [.interest, .dividend, .rent] scenario (m.route scenario),
+    pit := fun args canon => withRegionalChildBenefit canon (m.pit args canon),
+    families := m.families.map (wrapCit m) ++ [family m] }
 
 -- base: NoGlobal.dated
 def before : DatedModel := NoGlobal.dated

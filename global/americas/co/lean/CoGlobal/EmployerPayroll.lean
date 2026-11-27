@@ -86,8 +86,8 @@ def pensionFamily (f : Family) : Family :=
       let events := oldAgePensionerEvents g
       (f.run args g ts).map fun assessment =>
         if assessment.tax == "Pension contribution (employer)" && events.contains assessment.event then
-          { assessment with gross := 0, credit := 0, due := 0,
-            statute := "Ley 100 de 1993 art. 17; Ley 797 de 2003 art. 4 (cessation of mandatory employer pension)" }
+          let statute := "Ley 100 de 1993 art. 17; Ley 797 de 2003 art. 4 (cessation of mandatory employer pension)"
+          { assessment with gross := 0, credit := 0, due := 0, statute }
         else assessment }
 
 def wrap (m : GlobalModel) : GlobalModel :=
