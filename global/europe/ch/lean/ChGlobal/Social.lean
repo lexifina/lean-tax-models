@@ -27,8 +27,17 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     contribs.map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st)
+      -- AVIG Art.2(2)(c),(d), unchanged in all 2025 versions and 1 January 2026:
+      -- "Arbeitgeber für Lohnzahlungen an Personen nach den Buchstaben b und c".
+      -- AHVG Art.21(1): "Personen, die das 65. Altersjahr vollendet haben".
+      -- age66+ puts the reference-age month before this calendar year.
+      -- Ages64/65 need the birthday/transition date; their existing treatment is retained.
+      let alvExempt := a.age >= 66 && c.name == c1.name
+      charge o c.name a.wages id (fun x => if alvExempt then 0 else c.amount x)
+        (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+        (statute := if alvExempt then
+          "AVIG Art.2(2)(c),(d); AHVG Art.21(1): employer exemption after reference-age month, age66+; official 2025/2026 texts"
+          else st)
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
 def companyCharges (g : CanonGlobal) : List Charge :=
