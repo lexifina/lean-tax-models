@@ -89,6 +89,8 @@ inductive Act where
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
+  /-- CSSL133-10: social contributions rounded to nearest whole euro,0.50 up. -/
+  | levyRounded (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   | realActivityLevy (pass rateBp : Int)
   | realActivityPension (pass minimumCents : Int) (complementary : Bool)
   | realActivityInsurance (pass minimumBp capPass rateBp : Int)
@@ -336,6 +338,12 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     | _ => st
   | .levy o br lv name rate =>
     let t := bp x rate
+    if t == 0 then st else
+    { st with out := st.out ++ [flatCharge o name t (level := lv) (bearer := br) (statute := r.statute) (base := x)] }
+  | .levyRounded o br lv name rate =>
+    -- CSSL133-10 (2015-01-01 onward): « arrondi à l'euro le plus proche »;
+    -- « La fraction d'euro égale à0,50 est comptée pour1 ». Both2025/2026.
+    let t := divR .halfUp (x * rate) BP
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge o name t (level := lv) (bearer := br) (statute := r.statute) (base := x)] }
   | .realActivityLevy pass rateBp =>
@@ -733,9 +741,14 @@ def frRules (pass bnc : Int) : List Rule := [
       min x sscEx + bp abated 175,
     acts := [.levy .pit .entity .social "CSG et CRDS" 970] },
   { key := "employerPensionContribution", who := .adult, name := "Forfait social",
-    statute := "CSS art. L137-15, L137-16 (20 % des contributions patronales exclues de l'assiette des cotisations)",
-    taxable := fun a _ => min (num a "employerPensionContribution") (max (bp pass 500) (bp (min (pensionCashWages a) (5 * pass)) 500)),
-    acts := [.levy .sscEmployer .employer .social "Forfait social" 2000] },
+    statute := "CSS art. L137-15, L137-16 (20 % des contributions patronales exclues de l'assiette des cotisations); L133-10 (2015 onward): montant arrondi a l'euro le plus proche,0.50 pour1; annual aggregate convention",
+    taxable := fun a _ =>
+      -- CSSL133-10 includes « leurs assiettes déclarées »: round the
+      -- existing statutory excluded amount to the declared whole-euro base.
+      let cap := max (divR .halfUp (pass * 500) BP)
+        (divR .halfUp (min (pensionCashWages a) (5 * pass) * 500) BP)
+      min (num a "employerPensionContribution") cap,
+    acts := [.levyRounded .sscEmployer .employer .social "Forfait social" 2000] },
   { key := "businessRevenue", who := .adult, name := "Bénéfice au régime réel",
     statute := "CGI art. 38, 93 (bénéfice: recettes moins charges), CSS art. L613-1 (cotisations des travailleurs indépendants sur le revenu)",
     taxable := fun a _ => if frMicro a (frLim pass a) then 0 else pos (num a "businessRevenue" - num a "businessCosts"),

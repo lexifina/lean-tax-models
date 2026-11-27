@@ -105,9 +105,6 @@ private def missingStateFacts (input : CanonGlobal) : Bool :=
   input.entity == .company && (paymentRows input).any fun (payment, _, raw) =>
     (parentDividendStatute? payment raw).isNone && !(whtPick payment (domesticRateState raw) p10czSw.rules).2.isEmpty
 
-private def consultingSource? (payment : Payment) (raw : Lean.Json) : Option Lean.Json :=
-  if payment.kind == .services then (raw.getObjVal? "czConsultingAmountProvidedInCZ").toOption else none
-
 private def consultingCharge (payment : Payment) (index : Nat) (raw declared : Lean.Json) : Except String Charge := do
   unless optBoolField raw "toCompany" == some true && strField raw "serviceCategory" == "consulting" &&
       optBoolField raw "serviceConnectedToSourcePE" == some false do
@@ -127,10 +124,19 @@ private def consultingCharge (payment : Payment) (index : Nat) (raw declared : L
   return charge .cit p10czSw2.name payment.amount (fun _ => source) (fun base => base * rate / 100)
     (event := s!"payment {index + 1} ({payment.kind.name})") (bearer := .withheld) (statute := statute)
 
+private def serviceAssessment? (payment : Payment) (index : Nat) (raw : Lean.Json) : Option (Except String Charge) := do
+  guard (payment.kind == .services)
+  -- ZDP §36(1): “s výjimkou stálé provozovny”; income attributed to the Czech PE remains within §22(1)(a).
+  if optBoolField raw "toCompany" == some true && optBoolField raw "serviceConnectedToSourcePE" == some true then
+    let label := if strField raw "serviceCategory" == "consulting" then "consulting source" else "service source"
+    return .error s!"{label}: §36(1) final withholding does not apply to this Czech permanent establishment; its ordinary tax and any payment security are not calculated here"
+  let declared ← (raw.getObjVal? "czConsultingAmountProvidedInCZ").toOption
+  return (consultingCharge payment index raw declared).mapError fun why => s!"consulting source unsupported: {why}"
+
 private def serviceCharges (input : CanonGlobal) : List Charge :=
   (paymentRows input).filterMap fun (payment, index, raw) =>
-    match consultingSource? payment raw with
-    | some declared => (consultingCharge payment index raw declared).toOption
+    match serviceAssessment? payment index raw with
+    | some assessment => assessment.toOption
     | none => some (p10czSw2.chargeOf payment (domesticRateState raw) index)
 
 private def serviceNotes (input : CanonGlobal) : List String := Id.run do
@@ -140,10 +146,9 @@ private def serviceNotes (input : CanonGlobal) : List String := Id.run do
   let mut unknownRate := false
   for (payment, index, raw) in paymentRows input do
     if payment.kind != .services then continue
-    match consultingSource? payment raw with
-    | some declared =>
-      if let .error why := consultingCharge payment index raw declared then
-        notes := notes ++ [s!"Withholding on payment {index + 1}: consulting source unsupported: {why}"]
+    match serviceAssessment? payment index raw with
+    | some (.error why) => notes := notes ++ [s!"Withholding on payment {index + 1}: {why}"]
+    | some (.ok _) => pure ()
     | none =>
       assumed := true
       unknownRate := unknownRate || !(whtPick payment (domesticRateState raw) p10czSw2.rules).2.isEmpty

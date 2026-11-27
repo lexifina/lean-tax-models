@@ -56,8 +56,8 @@ def bonusCharges (pit : List String → Canon → Int) (args : List String) (g :
     -- Sources/conditions: owners/CN/BONUS_EMPLOYEE_ASSESSMENT_REVIEW.md.
     let combined := withWages g.household i b
     let rawAdults := arrField combined.raw "adults"
-    let combined := { combined with raw := combined.raw.setObjVal! "adults"
-      (Json.arr (rawAdults.modify i fun a => a.setObjVal! "annualBonus" (toJson (0 : Int)))) }
+    let combinedRaw := combined.raw.setObjVal! "adults" (Json.arr (rawAdults.modify i fun a => a.setObjVal! "annualBonus" (toJson (0 : Int))))
+    let combined := { combined with raw := combinedRaw }
     let comp := pit args combined - pit args g.household
     flatCharge .pit s!"全年一次性奖金 (adult {i + 1}: {if sep ≤ comp then "separate" else "in comprehensive income"})" (min sep comp) (base := b)
       (statute := "财政部 税务总局公告 2023年第30号 (separate, monthly table) or 个人所得税法 6条 (comprehensive income): the cheaper")

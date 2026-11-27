@@ -44,12 +44,23 @@ private def listedShareScope26 (args : List String) (global : CanonGlobal) : Boo
     (global.disposals.filter (·.kind == .listedShares)).all
       (fun disposal => disposal.proceeds ≥ disposal.cost + disposal.costs)
 
+private def propertyRules26 : List StackRule :=
+  [{ name := "IRPF: ganancia por transmisión de inmueble",
+     statute := "LIRPF arts. 35.1–2 and 46(b): ordinary taxable non-home sale, statutory acquisition costs and normal market value",
+     gainKinds := [.realEstate], into := .capitalGains }]
+
 private def listedShareFamily26 : Family :=
   let family := EsGlobal.Cover.wrapFam 2026 (EsGlobal.F3Stack0.famOf savingsModel26 listedShareRules26)
+  let property := EsGlobal.F3Stack0.famOf savingsModel26 propertyRules26
   { family with run := fun args global previous =>
-      if listedShareScope26 args global then family.run args global previous else [] }
+      match EsGlobal.F3Stack0.ordinaryProperty? global with
+      | some valued => property.run args valued previous -- LIRPF art. 46(b): «transmisiones de elementos patrimoniales».
+      | none => if listedShareScope26 args global then family.run args global previous else [] }
 
 private def listedShareNotes26 (args : List String) (global : CanonGlobal) : List String :=
+  if let some valued := EsGlobal.F3Stack0.ordinaryProperty? global then
+    stackUnknown savingsModel26.pit savingsModel26.route propertyRules26 args valued
+  else
   EsGlobal.F3Stack0.kindNotes listedShareRules26 global ++
     if global.entity == .company || !(global.disposals.any (·.kind == .listedShares)) then []
     else if listedShareScope26 args global then

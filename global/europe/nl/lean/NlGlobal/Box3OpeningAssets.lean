@@ -1,0 +1,50 @@
+import TaxKernel.Global2
+
+namespace NlGlobal.Box3OpeningAssets
+open Lean TaxKernel TaxKernel.Global
+
+/-- Wet IB2001 art5.2(1): "aan het begin van het kalenderjaar (peildatum)";
+art5.3(1): "de waarde van de bezittingen verminderd met de waarde van de schulden";
+art4.6(a): "voor ten minste 5% van het geplaatste kapitaal aandeelhouder".
+The global annual asset value supplies that statutory valuation date. An explicit
+valuationDate must equal January1 of the assessment year. Recognised listed
+portfolio shares below5% enter the existing household Box3 balance; share-class,
+family/deemed substantial interests and valuation qualification remain caller
+facts. The existing canonical stake default is zero. National nlOtherAssets is
+an authoritative complete balance, including explicit zero, so it takes priority.
+This bridge covers one resident or the existing married two-adult household
+profile; unrelated adults, companies, other asset classes and debt qualification
+remain outside it. Existing nlDebts and actual-return proof retain their meaning.
+Netherlands national; both2025/2026 official held dated text, original words,
+full hashes and conditions: ownnl/X83_law.json, source URLs
+https://wetten.overheid.nl/BWBR0011353/2025-07-19 and /2026-02-21.
+No annual tax rate or allowance is changed. -/
+def eligible (g : CanonGlobal) (a : Asset) (j : Json) : Bool :=
+  let atOpening := match (j.getObjValAs? String "valuationDate").toOption with
+    | none => true
+    | some d => d == toString g.year ++ "-01-01"
+  a.kind == .listedShares && intField j "stakeBp" < 500 && a.value >= 0 &&
+    a.person < g.household.adults.length && atOpening
+
+/-- Translate the declared annual portfolio values before the household model
+and all its marginal charge layers run. WetIB5.2/5.3,2025/2026. -/
+def normalizeLine (line : String) : String :=
+  match Json.parse line with
+  | .error _ => line
+  | .ok j =>
+    match parseGlobal j with
+    | .error _ => line
+    | .ok g =>
+      let h := j.getObjValD "household"
+      if g.entity != .household || !(g.year == 2025 || g.year == 2026) ||
+          !(g.household.adults.length == 1 ||
+            (g.household.adults.length == 2 && g.household.married)) ||
+          (h.getObjVal? "nlOtherAssets").toOption.isSome then line else
+      let rawAssets := (arrField j "assets").toList
+      let selected := g.assets.zipIdx.filter fun p =>
+        eligible g p.1 (rawAssets.getD p.2 Json.null)
+      if selected.isEmpty then line else
+      let value := selected.foldl (fun total p => total + p.1.value) (0 : Int)
+      (j.setObjVal! "household" (h.setObjVal! "nlOtherAssets" (toJson value))).compress
+
+end NlGlobal.Box3OpeningAssets
