@@ -446,10 +446,19 @@ private def domesticVesselNoxCharge (year : Nat) (company : Lean.Json) : Option 
   let source ← (company.getObjVal? "noNoxDomesticVessel").toOption
   let verified ← (source.getObjValAs? Bool "verifiedDomesticNonFishingVessel").toOption
   let propulsion ← (source.getObjValAs? Nat "installedNonElectricPropulsionW").toOption
-  if verified && propulsion > 750000 then
+  if !verified || propulsion <= 750000 then none
+  else if actualNoxUnavailable source then
+    let factor ← (source.getObjVal? "documentedVesselNoxSourceFactor").toOption
+    let coversAll ← (factor.getObjValAs? Bool "coversAllTaxableEmissions").toOption
+    let fuelKg ← (source.getObjValAs? Nat "domesticVesselFuelKg").toOption
+    if coversAll then
+      documentedMassNoxFactorCharge year source factor fuelKg "a"
+        "documented domestic vessel source-factor NOx (mg NO2-equivalent)"
+        "§ 3-19-2 (1) b, § 3-19-3 c, § 3-19-11" "sjofartsdirektoratet"
+    else none
+  else
     documentedNoxCharge year source "a" "documented domestic vessel NOx (g NO2-equivalent)"
       "; § 3-19-2 (1) b, § 3-19-3 c, § 3-19-11 og § 5-1 f"
-  else none
 
 private def domesticHelicopterNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
   let source ← (company.getObjVal? "noNoxDomesticHelicopter").toOption

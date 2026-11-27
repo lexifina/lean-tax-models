@@ -19,7 +19,7 @@ Texts (Légifrance, archived copy):
   version found), I: "Coefficient = (T/0,6) × (1,6 × SMIC calculé pour un an/ rémunération annuelle brute-1)"; T "est fixée à
   0,3194" for employers under CCH L. 813-5 1° and "à 0,3234" under 2°; "arrondi à quatre décimales"; a
   coefficient above T is taken at T. II: SMIC for a
-  year = 1 820 × the hourly SMIC. Pay is the entity's year's pay, read as full-time pay (no hours: the SMIC is not prorated).
+  year = 1 820 × the hourly SMIC. Declared contractual hours prorate this reference (II); omitted hours use 35 hours, subject to the employment-period and remuneration facts.
 * **Décret n° 2025-318 du 4 avril 2025** (JORFTEXT000051430146, capture 2025-04-06), art. 1: 1° D. 241-1-2: the L. 241-2-1
   amount is "2,25 fois" the SMIC "applicable au 1er janvier 2025" (computed as in D. 241-7 II-IV); 3° D. 241-3-2:
   "3,3 fois" for L. 241-6-1;
@@ -413,9 +413,33 @@ def absent : List Absent :=
 
 def notes : List String := ["FR 2200/3000: CLEISS table au 1er janvier 2025 (with the 1 May 2025 chômage change)", "FR 2200/3000 (FT review): FNAL, AT/MP, dialogue social, réduction générale (D. 241-7), CFP, taxe d'apprentissage; household wages: an employer of fewer than eleven, AT/MP at the taux net moyen national (declared conventions)"]
 
+/-- CSS D. 241-7 II (2025) / IV (2026): «corrigé à proportion de la durée de
+travail». Check consistency of the existing full-period reference for ordinary
+cash-only pay. This does not infer hours from pay or establish an illegal wage;
+absences, employment periods, special wage rules and mixed benefits need facts.
+The caller supplies the already-used year's statutory SMIC reference. -/
+def payrollReferenceIssues (annualSmicCents : Int) (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  let suspect := g.household.adults.zipIdx.any fun (_, i) =>
+    let a := adultJson g i
+    let wages := intField a "wages"
+    let mixed := ["employerHousingValue", "companyCarListPrice", "employerPensionContribution", "terminationPayment"].any
+      (fun key => intField a key != 0)
+    let invalidHours := match (a.getObjVal? "hoursPerWeek").toOption with
+      | some (.num n) => n.mantissa ≤ 0
+      | some .null | none => false
+      | _ => true
+    let (hours, scale) := contractHoursRatio a
+    0 < wages && !mixed &&
+      (invalidHours || 100 * wages * 35 * scale < annualSmicCents * hours)
+  if suspect then
+    ["FR employer reduction validity: ordinary cash-only annual pay is below the full-period SMIC reference for the supplied contractual hours, or hoursPerWeek is invalid. Omitted hoursPerWeek uses 35 hours per week for each adult. The resulting reduction is conditional, not evidence that multiple full-time jobs represent one workload. Supply actual contractual hours (fractional hours accepted) and establish employment-period, absence or special-rule facts separately. This diagnostic does not infer hours from pay, determine a legal minimum wage, or change the computed tax amounts."]
+  else []
+
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages) then ["household wages read as paid by a private employer of fewer than eleven employees, liable to the taxe d'apprentissage and to VAT (no taxe sur les salaires), outside Alsace-Moselle (declared convention); AT/MP at the taux net moyen national 2,12 % (declared convention); versement mobilité (11 or more, by locality), PEEC (50 or more), contribution supplémentaire à l'apprentissage (250 or more), APEC and prévoyance cadres not modelled; pay read as full-time pay (the réduction générale's SMIC is not prorated); the thresholds are read on the year's pay, evenly paid"] else [])
+  (if g.household.adults.any (fun a => 0 < a.wages) then ["household wages read as paid by a private employer of fewer than eleven employees, liable to the taxe d'apprentissage and to VAT (no taxe sur les salaires), outside Alsace-Moselle (declared convention); AT/MP at the applicable year's taux net moyen national (declared convention); versement mobilité (11 or more, by locality), PEEC (50 or more), contribution supplémentaire à l'apprentissage (250 or more), APEC and prévoyance cadres not modelled; hoursPerWeek supplies contractual weekly duration, including fractional hours; omitted duration uses 35 hours; the reduction reference is prorated for declared contractual hours; the remaining annual-period and even-pay conventions require the employment facts"] else [])
+  ++ (if g.year == 2025 then payrollReferenceIssues smicAnCents g else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then [if g.year == 2025 || g.year == 2026 then "company payroll allocated in whole EUR as evenly as possible, preserving the stated total; actual employee pay is not supplied" else "company payroll spread evenly over its employees"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 && !((g.year == 2025 || g.year == 2026) && g.company.flags.contains "salaryTaxFullyLiable") && g.company.sales.any (fun s => s.good == .financial || s.good == .insurance || s.good == .health || s.good == .education || s.good == .medicines) then ["taxe sur les salaires (CGI art. 231: employers not liable to VAT on at least 90 % of their turnover) not computed for a company with VAT-exempt sales; versement mobilité, PEEC and the contribution supplémentaire à l'apprentissage not modelled"] else [])
   ++ (if (g.year == 2025 || g.year == 2026) && g.entity == .company && g.company.flags.contains "salaryTaxFullyLiable" then ["taxe sur les salaires: salaryTaxFullyLiable declares full liability under CGI art.231 using prior-year VAT facts; equal full-year employee earnings. salaryTaxExemptEmployer declares a statutory employer exemption, including qualifying public bodies or prior-year turnover below CGI art.293 B limits. salaryTaxNonprofitAbatement declares art.1679 A eligibility. DOM region requires art.231(7) eligibility. Partial VAT liability, specific exempt remuneration and unequal employee pay are not represented; zero headcount cannot be computed."] else [])

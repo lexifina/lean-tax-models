@@ -128,8 +128,10 @@ def branchCapitalRule (year : Nat) (lineDate : Option String) (raw : Lean.Json) 
 
 def corporatePaymentCharges (g : CanonGlobal) : List Charge :=
   let ordinary := corporatePaymentWht g.year
+  let residences := listedRecipientStates g.year
   let payments := arrField (g.raw.getObjValD "company") "paymentsAbroad"
   g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
+    let facts := paymentXOf g index
     let raw := payments[index]?.getD Lean.Json.null
     let establishment := optBoolField raw "recipientHasPortuguesePE"
     let attributed := optBoolField raw "recipientPaymentAttributedToPortuguesePE"
@@ -138,8 +140,16 @@ def corporatePaymentCharges (g : CanonGlobal) : List Charge :=
         let rules := if establishment == some false then [] else (branchCapitalRule g.year (g.str? "date") raw payment).toList
         { ordinary with rules, name := "Retenção na fonte de IRC: estabelecimento estável" }
       else if establishment == some true && attributed.isNone then { ordinary with rules := [] }
+      else if payment.kind == .royalty && residences.contains facts.recipientState &&
+          ["intellectualProperty", "industrialProperty", "industrialKnowHow", "commercialKnowHow", "scientificKnowHow"].contains
+            ((raw.getObjValAs? String "royaltyAssetClass").toOption.getD "") then
+        match optBoolField raw "recipientIsAuthor", optBoolField raw "recipientIsOriginalHolder" with
+        | some true, _ | _, some true => ordinary
+        | some false, some false => -- CIRC 87.º(4)(i): “a taxa é de 35%”; CIRS 5.º(2)(m): “quando não auferidos pelo respetivo autor ou titular originário”.
+          { ordinary with rules := [StateRule.plain { kind := .royalty, toCompany := some true, rateBp := 3500, statute := "CIRC arts. 87.º(4)(i), 94.º(1)(a),(3)(b),(5); CIRS art. 5.º(2)(m): quando não auferidos pelo respetivo autor ou titular originário. Portarias 150/2004 e 292/2025/1." }] }
+        | _, _ => { ordinary with rules := [] }
       else ordinary
-    schedule.chargeOf payment (paymentXOf g index) index
+    schedule.chargeOf payment facts index
 
 /-- CIRS art. 71.º n.º 1 a), n.º 4 a)–b), n.º 8. -/
 def p9whti : Wht :=
@@ -191,6 +201,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
   ++ (if g.entity == .company then ["Municipal tax: knownLisbonDeliberation602/AML/2025 remains effective until another decision underLei73/2013Art18(1), giving2025/2026default1.5%; the default does not charge explicitturnover<=EUR150000. A positive company.municipalRateBp<=150 asserts another applicableannualdecision; annualexemptions usemunicipalExempt. Missingturnover books the ordinarydefault. Multi-municipality allocation is not modelled; principalcommercial/industrial/agricultural activity is assumed"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taken as performed or used in Portugal and not transport, communications or financial"] else [])
+  ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.toCompany && p.kind == .royalty) then
+    ["1200 corporate royalties: a listed recipient's IP licence or industrial, commercial or scientific know-how is capital income under CIRS art. 5(2)(m) when received by neither the author nor the original holder. For these royaltyAssetClass values, unresolved recipientIsAuthor and recipientIsOriginalHolder status is not priced. Royalties of unspecified class show the ordinary rate, not a finding of eligibility. Equipment and technical assistance are not classified here."] else [])
   ++ (if g.entity == .company && !g.company.paymentsAbroad.isEmpty then
     ["1200 withholding: ordinary corporate dividends and interest attributable to a Portuguese establishment are payments on account under art. 94, not final art. 87(4) tax. Art. 97(1)(a),(c) requires the stated recipient facts; other claimed relief is not computed. For a positive payment below EUR 100 the 2025 change requires a dated transaction. Unresolved PE attribution and connected non-capital payments are not priced. No branch-profit assessment or credit is computed here."] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => !p.toCompany) then ["1100 withholding: CIRS art. 71(17)(b) on ordinary dividends and interest requires identified listed domicile and recipientHasPortuguesePE=false. Without the establishment fact the ordinary rate is shown. A listed non-original-holder royalty potentially within arts. 71(4)(b) and (17)(b) is unpriced; recipientIsOriginalHolder=true identifies art. 3(1)(c) income. Portuguese establishment assessments, personal reliefs and unidentified third-party accounts are not calculated here."] else [])

@@ -530,16 +530,20 @@ def people (r : Rule) (h : Json) : List (Nat × Json) :=
 
 /-- EStG §§2(2),26b,34(1) sentence 3: this input is current assessable net income,
 not a gross business deficit, a restricted partnership loss or a loss carryforward. -/
-def jointCurrentLoss (h : Json) : Bool :=
-  let persons := arr h "adults"
-  persons.any (fun person => num person "selfEmployment" < 0) && persons.all (fun person =>
+def plainCompensationPeople (persons : List Json) (allowZeroCar : Bool := false) : Bool :=
+  persons.all (fun person =>
     let ordinary := match person with
       | .obj fields => fields.toList.all (fun field =>
         ["id", "age", "wages", "selfEmployment", "pension", "terminationPayment",
-         "terminationPaymentNoRelief", "terminationPaymentQualifiesForRelief", "deCurrentTradeLossFullyDeductible"].contains field.1)
+         "terminationPaymentNoRelief", "terminationPaymentQualifiesForRelief", "deCurrentTradeLossFullyDeductible"].contains field.1 ||
+          (allowZeroCar && ["carListPrice", "companyCarListPrice"].contains field.1 && field.2 == toJson (0 : Int)))
       | _ => false
     ordinary && num person "wages" == 0 && num person "selfEmployment" <= 0 &&
       (num person "selfEmployment" == 0 || !has person "deCurrentTradeLossFullyDeductible" || flag person "deCurrentTradeLossFullyDeductible"))
+
+def jointCurrentLoss (h : Json) : Bool :=
+  let persons := arr h "adults"
+  persons.any (fun person => num person "selfEmployment" < 0) && plainCompensationPeople persons
 
 /-- EStG §§8(2),19,26b,34: for the annual compensation comparison only,
 use the same remuneration as the conventional private-use car assessment. -/
@@ -636,17 +640,18 @@ def jointTermination (m : GlobalModel) (args : List String) (st : St) (r : Rule)
 /-- EStG §§2(2),19,24 Nr.1(a),26a,32a,34: a current deductible loss belongs to its
 recipient in a separate assessment. Ordinary compensation is taxable employment income;
 the one-fifth comparison requires qualified extraordinary compensation. -/
-def separateCompensationLossScope (args : List String) (g : CanonGlobal) : Bool :=
+def separateCompensationScope (args : List String) (g : CanonGlobal) : Bool :=
   let home := hhJ g
   let persons := arr home "adults"
   let stripped := (home.setObjVal! "married" (.bool false)).setObjVal! "adults"
     (.arr ((persons.map (fun person => setI person "selfEmployment" 0)).toArray))
   (!flag home "married" || args.contains "--separate" || str home "assessmentUnit" == "separate") &&
-    jointCurrentLoss home && persons.all (fun person => num person "terminationPayment" >= 0) &&
+    -- EStG §§19,24 Nr.1(a),26a(1),32a,34: each recipient's own eligibility governs, also without a loss.
+    plainCompensationPeople persons true && persons.all (fun person => num person "terminationPayment" >= 0) &&
     simpleSeparateTerm args (withHh g stripped)
 
-def separateCompensationLoss (m : GlobalModel) (args : List String) (g : CanonGlobal) (r : Rule) : Option (List Charge) :=
-  if r.key != "terminationPayment" || !separateCompensationLossScope args g then none else
+def separateCompensation (m : GlobalModel) (args : List String) (g : CanonGlobal) (r : Rule) : Option (List Charge) :=
+  if r.key != "terminationPayment" || !separateCompensationScope args g then none else
   let home := hhJ g
   some ((arr home "adults").flatMap fun person =>
     let amount := num person r.key
@@ -661,7 +666,7 @@ def separateCompensationLoss (m : GlobalModel) (args : List String) (g : CanonGl
         "EStG §§2(2),9a,19,24 Nr.1(a),32a: Einzelveranlagung" amount)
 
 def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
-  if let some cs := separateCompensationLoss m args st.g r then { st with out := st.out ++ cs } else
+  if let some cs := separateCompensation m args st.g r then { st with out := st.out ++ cs } else
   match jointTermination m args st r with
   | some cs => { st with out := st.out ++ cs }
   | none => (people r h0).foldl (fun st (i, p) =>
@@ -766,11 +771,17 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
       (if jointTerminationScope args g && (arr (hhJ g) "adults").any (fun a => num a "terminationPayment" > 0 &&
           flag a "terminationPaymentNoRelief" && flag a "terminationPaymentQualifiesForRelief") then
         ["Conflicting joint termination-payment eligibility facts: ordinary tariff used"] else []) ++
-      (if separateCompensationLossScope args g && (arr (hhJ g) "adults").any (fun person => num person "terminationPayment" > 0) then
-        ["Separate compensation: ordinary tariff unless extraordinary eligibility is confirmed; selfEmployment is current deductible net income, not a restricted loss or carryforward"] else []) ++
+      (if separateCompensationScope args g && (arr (hhJ g) "adults").any (fun person => num person "terminationPayment" > 0 &&
+          !(flag person "terminationPaymentNoRelief") && !([Json.bool true, Json.bool false].contains (person.getObjValD "terminationPaymentQualifiesForRelief"))) then
+        ["Separate compensation: ordinary tariff for the recipient whose extraordinary eligibility is not confirmed"] else []) ++
+      (if separateCompensationScope args g && (arr (hhJ g) "adults").any (fun person => num person "terminationPayment" > 0 &&
+          flag person "terminationPaymentNoRelief" && flag person "terminationPaymentQualifiesForRelief") then
+        ["Conflicting separate termination-payment eligibility facts: ordinary tariff used for this recipient"] else []) ++
+      (if separateCompensationScope args g && jointCurrentLoss (hhJ g) then
+        ["Separate compensation: selfEmployment is current deductible net income, not a restricted loss or carryforward"] else []) ++
       (if !(jointTerminationScope args g) && (arr (hhJ g) "adults").any (fun a => (flag a "terminationPaymentNoRelief" ||
           ((arr (hhJ g) "adults").length == 1 && a.getObjValD "terminationPaymentQualifiesForRelief" == Json.bool false)) &&
-          num a "terminationPayment" > 0 && !(ordinaryTerminationSupported args g a)) && !separateCompensationLossScope args g then
+          num a "terminationPayment" > 0 && !(ordinaryTerminationSupported args g a)) && !separateCompensationScope args g then
         ["Ordinary termination-payment assessment not determined for the supplied income, coverage or household mix"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => has a "carListPrice" && has a "companyCarListPrice" &&
           num a "carListPrice" != num a "companyCarListPrice") then

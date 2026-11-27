@@ -38,25 +38,38 @@ def pitDiff (m : GlobalModel) (g : CanonGlobal) (f : StackField) (amt : Int) : I
   jsonIncomeTax (bookedPit m [] (f.addTo (m.route g) 0 amt)) - jsonIncomeTax (bookedPit m [] (m.route g))
 
 def famOf (m : GlobalModel) (rs : List StackRule) : Family := stackRuleFamily (bookedPit m) m.route rs name
-def ordinaryProperty? (global : CanonGlobal) : Option CanonGlobal := do
+private def valuedSale? (global : CanonGlobal) (kind : AssetKind) (confirmation valueKey : String) : Option CanonGlobal := do
   let [sale] := global.disposals | none
   let [record] := (arrField global.raw "disposals").toList | none
   let [adult] := (arrField global.household.raw "adults").toList | none
-  guard (global.entity == .household && sale.kind == .realEstate && !sale.mainHome && sale.person == 0)
+  guard (global.entity == .household && sale.kind == kind && !sale.mainHome && sale.person == 0)
   guard ((adult.getObjValAs? Bool "taxResident").toOption == some true &&
     !boolField adult "inboundRegimeElected" && !boolField adult "impatriateRegime")
-  guard (boolField record "esArt35OrdinaryTaxableSaleConfirmed" && !boolField record "donatedToCharity" &&
+  guard (boolField record confirmation && !boolField record "donatedToCharity" &&
     !boolField record "fundTransfer" && sale.proceeds > 0 && sale.cost > 0 && sale.costs ≥ 0)
-  let market ← (record.getObjValAs? Int "marketValueAtDisposal").toOption
+  let market ← (record.getObjValAs? Int valueKey).toOption
   guard (market > 0)
-  let valued := { sale with proceeds := max sale.proceeds market } -- LIRPF art. 35.2: «siempre que no resulte inferior al normal de mercado, en cuyo caso prevalecerá éste».
+  let valued := { sale with proceeds := max sale.proceeds market } -- LIRPF arts. 35.2, 37.1(a): normal market value for property; disposal-date regulated-market quotation for shares.
   guard (valued.gain ≥ 0)
   return { global with disposals := [valued] }
+
+def ordinaryProperty? (global : CanonGlobal) : Option CanonGlobal :=
+  valuedSale? global .realEstate "esArt35OrdinaryTaxableSaleConfirmed" "marketValueAtDisposal"
+
+/-- Fully taxable onerous equity sale on an art. 37.1(a) regulated market. The quote is the total for the lot
+on the transfer date, not a unit price; the acquisition basis includes art. 37.2 FIFO where applicable.
+The confirmation excludes special relief, subscription rights, bonus shares, related parties and loss offsets. -/
+def quotedShares? (global : CanonGlobal) : Option CanonGlobal := do
+  let [record] := (arrField global.raw "disposals").toList | none
+  guard ((global.year == 2025 || global.year == 2026) && boolField record "listed" &&
+    !boolField record "buyerConnected" && !boolField record "qualifies_under_art94_1a" &&
+    (record.getObjValAs? String "acquiredBy").toOption.getD "purchase" == "purchase")
+  valuedSale? global .listedShares "esArt37RegulatedEquitySaleConfirmed" "esArt37DisposalDateQuotation" -- LIRPF art. 37.1(a): «por el precio pactado cuando sea superior a la cotización».
 
 def family25 (m : GlobalModel) : Family :=
   let family := famOf m rules25
   { family with run := fun args global previous =>
-      family.run args ((ordinaryProperty? global).getD global) previous }
+      family.run args ((ordinaryProperty? global <|> quotedShares? global).getD global) previous }
 def family26 (m : GlobalModel) : Family := famOf m rules26
 
 def reasonOf (k : AssetKind) : String :=
