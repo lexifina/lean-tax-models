@@ -21,8 +21,9 @@ Contract mapping (state the conventions):
 * `pension`: statutory pension, exempt up to 36 × minimum wage (§ 4 odst. 1 písm. g)).
 * `charitable`, `pensionContributions` (retirement products, paid evenly by month), `czMortgageInterest`: § 15,
   claimed by adult `czDeductionsBy` (default the first adult).
-* Children: claimed by adult 0 unless `czChildClaimants` lists the claimant per child (§ 35c odst. 9); the order of
-  children (first, second, third…) is the household order of the input list.
+* Children: explicit `czChildClaimants` take precedence (§ 35c odst. 9). For 2025/26 an unstated claim for minor
+  children defaults to adult 0, or to the spouse if adult 0 can use none and the spouse can use the entire amount.
+  The input order determines first, second and subsequent children.
 * Regimes per adult (`czRegime`): "standard" (default), "pausal" (paušální daň, § 2a/§ 7a: only if eligible,
   otherwise standard with a note), "sro" (the business is a one-person s.r.o.: `selfEmployment` = the company's profit
   before the owner's pay; `czSroSalary` paid as wage; CIT 21 % and 15 % on the dividend; employer contributions and
@@ -71,7 +72,7 @@ structure Household where
   pensionContributions : Int := 0
   mortgageInterest : Int := 0           -- czMortgageInterest
   deductionsBy : Nat := 0               -- czDeductionsBy
-  childClaimants : List Nat := []       -- czChildClaimants (per child; default all adult 0)
+  childClaimants : List Nat := []       -- czChildClaimants (per child; see householdPersons for the default)
   pridavekMonths : Int := 6             -- czPridavekMonths (2026: paid to 30 June 2026 at the latest, zákon č. 152/2025 Sb. čl. XIV)
   shortGains : Int := 0                 -- czShortGains: § 10 gains on securities held ≤ 3 years (not exempt)
   coopPct : Int := 0                    -- czCoopPct: share (≤ 50 %) of adult 0's § 7 income given to the spouse (§ 13)
@@ -347,8 +348,25 @@ def zmFamilyAt (h : Household) (z : ZmP) : Int :=
   (if nA ≥ 1 then z.first else 0) + (if nA ≥ 2 then z.adult * (nA - 1) else 0)
     + (h.children.map (fun c => z.child c.age)).foldl (· + ·) 0
 
+/-- §35c(2)–(4), (6), (9): an unstated household election, not a transfer of either spouse's bonus. -/
+private def householdPersons (h : Household) : List PersonOut :=
+  let persons := (List.range h.adults.length).map (person h)
+  match persons with
+  | [first, second] =>
+    if (h.year == 2025 || h.year == 2026) && h.married && h.childClaimants.isEmpty &&
+        first.regime == .standard && second.regime == .standard &&
+        h.children.all (fun child => decide (0 ≤ child.age ∧ child.age < 18)) &&
+        first.tax.childSleva == 0 && first.tax.bonus == 0 && first.tax.bonusLost > 0 then
+      let elected := { h with childClaimants := h.children.map fun _ => 1 }
+      let spouse := person elected 1
+      if spouse.tax.childSleva + spouse.tax.bonus == first.tax.bonusLost then
+        [person elected 0, spouse]
+      else persons
+    else persons
+  | _ => persons
+
 def compute (h : Household) : Result :=
-  let ps := (List.range h.adults.length).map (person h)
+  let ps := householdPersons h
   let wht := withheld (h.interest + h.dividends)
   let pit := (ps.map (fun p => p.pit + p.sroCit + p.sroDivTax)).foldl (· + ·) 0
   let soc := (ps.map (fun p => p.social + p.health + p.sroEmployer + p.sroOwnHealth)).foldl (· + ·) 0

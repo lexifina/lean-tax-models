@@ -17,7 +17,8 @@ Household mapping (stated choices):
 * both parents count every minor child as a dependant (art. 77 alin. (6)); a spouse is a dependant of the other when
   her or his own monthly income (all kinds, art. 77 alin. (5)) is at most 20 % of the minimum wage;
 * the 100 lei per child in education (art. 77 alin. (10) lit. b)) goes to the parent for whom it saves more tax (the
-  law lets the parents choose, alin. (12)); children aged `roSchoolMinAge` (default 3, kindergarten) to 17 count;
+  law lets the parents choose, alin. (12)); `roSchoolEnrolled` on a child gives actual enrolment.
+  Without it `roSchoolMinAge` selects an age-only scenario, not a condition of entitlement;
 * the contractual base salary equals the gross wage unless `"roBaseWage"` (monthly lei) is given: with
   `"roBaseWage": 4050` a wage of up to 4.300 lei a month receives the 300 lei of OUG nr. 156/2024;
 * `"roDividendYear"`: 2024 (8 %), 2025 (default, 10 %) or 2026 (16 %), the year the dividend is distributed;
@@ -147,7 +148,9 @@ def optsOf (c : Canon) : Opts :=
       | none => dividendRateForYear c.year),
     gainRate := gainRateForYear c.year ((c.str? "roGains").getD "long"),
     baseWage := c.int? "roBaseWage",
-    schoolMinAge := ((c.int? "roSchoolMinAge").getD 3).toNat,
+    -- Law 198/2023 art. 248(3): "Grupa mică ... devine obligatorie ... 2030-2031".
+    -- Order 4018/2024 annex 1 art. 6(1): "copiilor de 4 ani în grupa mijlocie".
+    schoolMinAge := ((c.int? "roSchoolMinAge").getD (if 2024 ≤ c.year && c.year ≤ 2026 then 4 else 3)).toNat,
     year := c.year,
     mw := if c.year ≥ 2025 then minWage2025 else (lawFor c.year 1).mw }
 
@@ -162,7 +165,11 @@ def outWith (args : List String) (c : Canon) : Out :=
       interest := share c.interest i, dividends := share c.dividends i, gains := share c.capitalGains i,
       rent := share c.rentalIncome i }
   let minors := c.childrenUnder minorAge
-  let school := (c.children.filter fun k => o.schoolMinAge ≤ k.age ∧ k.age < minorAge).length
+  -- Codul fiscal art. 77(10)(b): "dacă acesta este înscris într-o unitate de învățământ".
+  let rawChildren := arrField c.raw "children"
+  let school := (c.children.zipIdx.filter fun (child, index) =>
+    child.age < minorAge && boolField (rawChildren[index]?.getD .null) "roSchoolEnrolled"
+      (decide (o.schoolMinAge ≤ child.age))).length
   -- dependants of person i: the minor children plus a low-income spouse (art. 77 alin. (5)-(7))
   let depsAt (mw : Int) (i : Nat) : Nat :=
     let spouseDep : Bool := (match persons[1 - i]? with
@@ -204,6 +211,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       "voluntary pension/health deductions (art. 78 alin. (2) lit. a) (iii)-(v))",
       "income norms (art. 69), IP income (art. 72-73), second jobs (art. 78 alin. (2) lit. b))",
       "child allowance for disabled children and pupils over 18"] ++
+      (if c.year ≥ 2023 && minors > 0 then ["Art. 77(10)(b), (12): absent roSchoolEnrolled, school enrolment is an age-based scenario, not evidence of attendance or of the parent's declaration; no midyear changes represented."] else []) ++
       (if c.year == 2026 && c.adults.any (fun a => a.wages > 0) then ["2026 ordinary wages: annual income spread over twelve full months at the main job; contractual base defaults to each monthly gross unless roBaseWage is supplied. OUG89/2025 III relief assumes full-time employment/service, no contractual salary reduction, and no meal/vacation/food extras in the ceiling. Partial-month relief, hours, salary history and other job categories are not represented. The dependant count in detail is the January count; the calculation uses each month's minimum."] else []) ++
       (if c.year < 2025 then ["tax year " ++ toString c.year ++ ": wages (minimum wage, non-taxable sum, art. 77 deduction), CAS/CASS and the child allowance are year-specific; pensions (art. 100 allowance, no CASS before August 2025), investment and rental CASS bands (with that year's January minimum wage) and PFA rules are the 2025 ones; dividends: 8 % in 2023-2024 (art. 97 alin. (7), OG nr. 16/2022), the 2022 rate is not cited and the 2025 rate is used" ] else []) ++
       (if c.year < 2022 then ["tax year before 2022: computed with the 2022 law"] else []) ++

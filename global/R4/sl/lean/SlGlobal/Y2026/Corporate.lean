@@ -32,7 +32,7 @@ def whtR26 : Wht :=
 def corporate26 : Family :=
   { name := "1200 Corporate income tax", covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else
-      [R4.citCharge citR26 minT26 g.company "Income Tax Act 2000 s. 5 (1) and First Schedule Part III as amended by the Finance Act 2026 s. 13 (a) (30 %); s. 7A (1) as replaced by the Finance Act 2026 s. 5: the higher of the income tax and the minimum alternate tax of 3 % of turnover (First Schedule Part III, FA 2023 s. 6)" (step := 1)]
+      [R4.citCharge citR26 minT26 (SlGlobal.companyForCIT g) "Income Tax Act 2000 ss. 5(1), 35 (Finance Act 2021 s.12) and First Schedule Part III as amended by the Finance Act 2026 s. 13 (a) (30 %); s. 7A (1) as replaced by the Finance Act 2026 s. 5: the higher of the income tax and the minimum alternate tax of 3 % of turnover (First Schedule Part III, FA 2023 s. 6)" (step := 1)]
       ++ whtR26.charges g.company }
 
 -- CIT 30 % (2025: 25 %); MAT 3 % of turnover when higher (2025 model: no MAT); WHT 20 % (2025: 15 %), royalties 15 % both years
@@ -48,6 +48,7 @@ def corporate26 : Family :=
 
 def corporateNotes26 (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
+  SlGlobal.financialCostNotes g ++
   ["ITA s. 7A (1) as replaced by the Finance Act 2026 s. 5: the minimum alternate tax (3 % of turnover for residents) applies when higher than the income tax; the s. 7A (4) exclusions (first three years after incorporation and others) and any MAT credit not modelled",
    "Finance Act 2026 s. 14: withholding on payments to non-resident contractors (s. 117) 10 -> 20 %: no payment kind for contracts: not modelled"]
 

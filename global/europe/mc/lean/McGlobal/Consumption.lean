@@ -342,7 +342,9 @@ private def classifiedBasketResult (person : CanonGlobal) : Except String (Optio
   -- « liquidée au vu des déclarations souscrites par les assujettis ».
   -- A household purchase basket does not establish a taxable person's declaration period.
   -- Art. 51: « Le taux normal de la taxe sur la valeur ajoutée est fixé à 20 % ».
-  unless person.consumption.any (fun spend => classifiedGood spend.good) do return some ordinary
+  unless person.consumption.any (fun spend => classifiedGood spend.good) do
+    return some { ordinary with
+      statute := vatStatute ++ "; art. 41 : liquidation sur déclarations des assujettis ; le panier de consommation ne précise pas les périodes déclaratives." }
   let raw := (arrField person.raw "consumption").toList
   unless raw.length == person.consumption.length do throw "5111 basket not computed: classified purchase lines do not correspond"
   let dues ← (person.consumption.zip raw).mapM fun (spend, record) => classifiedLine person record spend

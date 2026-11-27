@@ -265,8 +265,8 @@ def compute (h : House) : Result :=
     else famFrameYear h.year h.deps h.bens h.disabledKids))
   let frame := frameAfterInYearCredit frame0 h.inYearCredit
   let famBases := List.zipWith (fun b e => if e then b else 0) rests2 eligible
-  -- Szja tv. § 29/B (1a), (1d): joint claimants allocate by amount; when no
-  -- declared shares are supplied, use equal shares for two earners in this simulation.
+  -- Szja tv. § 29/B (1a), (1d): joint claimants choose the allocation by amount.
+  -- For two positive bases without declared shares, this simulation divides the frame equally.
   let fam :=
     match famBases with
     | [b1, b2] =>
@@ -276,13 +276,16 @@ def compute (h : House) : Result :=
       else fillOrder famBases frame
     | _ => fillOrder famBases frame
   let unused := pos (frame - sumInts fam)
+  -- Tbj. § 34 (3); NAV 73 (2023 § 8, 2026 § 11): this contribution claim is optional.
+  -- With no claim declaration, use only the amount left after pooled tax-base use.
+  let claimedUnused := min unused (pos (frame - sumInts (fillOrder famBases frame)))
   let taxable := List.zipWith (· - ·) rests2 fam
   let szja := taxable.map (pct pitRate)
   let bases := List.zipWith tbBase h.persons st
   let tbGross := bases.map (fun b => pct tbRate b.1)
   -- family contribution allowance: 15 % of the unused frame, at most the TB on actual income (Tbj. § 34 (3), (6))
   let caps := List.zipWith (fun b e => if e then pct tbRate b.2 else 0) bases eligible
-  let fc := fillOrder caps (pct famContribRate unused)
+  let fc := fillOrder caps (pct famContribRate claimedUnused)
   let tb := List.zipWith (· - ·) tbGross fc
   { stages := st, firstMarriage := fm, family := fam, frame, taxable, szja, tbGross, famCredit := fc, tb,
     szochoSelf := List.zipWith szochoSelf h.persons st, kata := h.persons.map kataTax,

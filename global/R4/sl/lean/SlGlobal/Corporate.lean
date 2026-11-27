@@ -31,12 +31,44 @@ def whtR : Wht :=
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .services, amount := 1000000 } == 150000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 150000
+
+def financialCostAddBack? (g : CanonGlobal) : Option Int := Id.run do
+  let company := g.company
+  let fields := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
+  let costs := pos (intField fields "financialCosts" company.interestExpense)
+  let gains := pos (intField fields "taxableFinancialGains" (intField fields "interestIncome"))
+  if intField fields "interestCarriedForward" > 0 then return none
+  if costs == 0 then return some 0
+  let sector := (strField fields "sector").toLower
+  let separate := ["bank", "banking", "mining", "petroleum", "mineraloperation", "petroleumoperation"]
+  if separate.contains sector || company.flags.any (fun flag => separate.contains flag.toLower) ||
+      boolField fields "financialEnterprise" || boolField fields "petroleumTaxCompany" then return none
+  let ordinary := company.profit + company.addBacks - company.exemptIncome + costs - gains
+  let adjusted? := (fields.getObjVal? "section35AdjustedBusinessIncome").toOption.bind (fun value => value.getInt?.toOption)
+  let simple := g.disposals.isEmpty && g.incomes.isEmpty && company.dividendsReceived == 0 &&
+    ((fields.getObjVal? "ebitda").isOk == false || company.ebitda == ordinary)
+  if adjusted?.isNone && !simple then return none
+  -- ITA s.35(1)-(3), Finance Act 2021 s.12: financial gains plus “30 percent of the person's income from the business”.
+  let limit := pos (gains + divR .down (30 * adjusted?.getD ordinary) 100)
+  return some (pos (costs - limit))
+
+def companyForCIT (g : CanonGlobal) : Company :=
+  { g.company with addBacks := g.company.addBacks + (financialCostAddBack? g).getD 0 }
+
+def financialCostNotes (g : CanonGlobal) : List String :=
+  if (financialCostAddBack? g).isNone then
+    ["ITA s.35: financial-cost adjustment not modelled for a special regime, a brought-forward balance, or a mixed business base without section35AdjustedBusinessIncome"]
+  else if (financialCostAddBack? g).getD 0 > 0 then
+    ["ITA s.35(4): denied financial costs carry forward oldest first for up to five years; future-year balances not modelled"]
+  else []
+
 def corporate : Family :=
   { name := "1200 Corporate income tax", covers := [.cit],
-    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "Income Tax Act 2000 s. 5 (1) and First Schedule Part III as amended by the Finance Act 2020 (30 % replaced by 25 %); not amended by the Finance Acts 2021-2025 (FA 2026 restores 30 % from 2026)" (step := 1)] ++ whtR.charges g.company }
+    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT (companyForCIT g) "Income Tax Act 2000 ss. 5(1), 35 (Finance Act 2021 s.12) and First Schedule Part III as amended by the Finance Act 2020 (30 % replaced by 25 %); not amended by the Finance Acts 2021-2025 (FA 2026 restores 30 % from 2026)" (step := 1)] ++ whtR.charges g.company }
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
+  financialCostNotes g ++
   ["ITA s. 7A as replaced by the Finance Act 2024 s. 8: a company with an allowable loss for the year pays a minimum alternate tax of 3 % of turnover for a resident company (First Schedule Part III, FA 2023 s. 6; the 2 % of FA 2024 s. 11 is the non-resident rate; SL 2025-FIX-B17), creditable over ten years: not modelled (the region's minimum-tax part would also apply it to profitable companies)", "the earlier rates (dividends 10 %, royalties 25 %) of the 2017 consolidation were replaced by the Finance Act 2024"]
 
 end SlGlobal
