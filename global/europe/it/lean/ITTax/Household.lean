@@ -76,6 +76,9 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
   -- In a wage-only tax unit this is original pay, not TUIR art. 12(2) reddito complessivo.
   let nonnegativeSources := c.interest ≥ 0 && c.dividends ≥ 0 && c.capitalGains ≥ 0 && c.rentalIncome ≥ 0 &&
     c.adults.all (fun adult => adult.selfEmployment ≥ 0 && adult.pension ≥ 0 && adult.wages ≥ 0)
+  let wageProfile := em && 2022 ≤ y && y ≤ 2025 && c.interest == 0 && c.dividends == 0 &&
+    c.capitalGains == 0 && c.rentalIncome == 0 && c.adults.all fun adult =>
+      adult.wages ≥ 0 && adult.pension == 0 && adult.selfEmployment == 0
   let dependencyIncome (p : Person) : Int :=
     let income := (p.irpef).redditoRif
     if em && 2022 ≤ y && y ≤ 2025 && nonnegativeSources then max p.wages income else income
@@ -92,8 +95,15 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
       let pClaims := qDep
       let qClaims := pDep ∧ !qDep
       let pShare : Int := if !c.married then 100 else if pClaims then 100 else if qClaims then 0 else 50
-      [{ p with spouseDependent := pClaims, kids2129Share := pShare },
-       { q with spouseDependent := qClaims, kids2129Share := (if c.married then 100 - pShare else 0) }]
+      -- JRC TU_IT_it uses «HeadDefInc: il_tu», «PartnerCond: (Default) & (IsMarried)»;
+      -- tinna_it grants tintclp_s to «(IsHead#1) & (IsLoneParentOfDepChild#1)». Not TUIR art. 12(1)(c).
+      let unpartneredMinors := wageProfile && !c.married && !c.children.isEmpty &&
+        c.children.all (fun child => child.age < 18)
+      let firstChoice := if unpartneredMinors && p.wages ≥ q.wages then some false else none
+      let secondChoice := if unpartneredMinors && q.wages > p.wages then some false else none
+      let qShare := if c.married then 100 - pShare else 0
+      [{ p with spouseDependent := pClaims, kids2129Share := pShare, comparisonOldestEligible := firstChoice },
+       { q with spouseDependent := qClaims, kids2129Share := qShare, comparisonOldestEligible := secondChoice }]
     | l => l
   let localScope := ITTax.LocalScope.select y c.raw
   let people := ps.map fun p =>
@@ -119,9 +129,6 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
       let workIndicators := earners * (if unpartnered then 2 else 1)
       some ((if unpartnered then 20 else 0) + (if workIndicators == 2 then 20 else 0))
     else none
-  let wageProfile := em && 2022 ≤ y && y ≤ 2025 && c.interest == 0 && c.dividends == 0 &&
-    c.capitalGains == 0 && c.rentalIncome == 0 && c.adults.all fun adult =>
-      adult.wages ≥ 0 && adult.pension == 0 && adult.selfEmployment == 0
   let netPay := ps.map fun person => person.wages - person.inps
   let isr := if wageProfile then some (comparisonWageIsr netPay) else none
   let i := isee iseeAdults c.children.length magB y comparisonIncrease isr
@@ -191,7 +198,7 @@ def out (args : List String) (c : Canon) : Out :=
         ["JRC bsamm_it/bau_it: the wage-only minor-dependent comparison assumes eligible residence, no disability, zero assets and no rental or mortgage costs. It deducts the simulated child share of RdC from AUU, not from wages. Actual statutory receipt is not inferred."] else []) ++
       (if args.contains "--euromod" && 2022 ≤ c.year && c.year ≤ 2025 && !c.children.isEmpty then
         ["JRC J2.0+ isee_it comparison: the zero-asset minor-dependent profile uses the simulated lone-parent and working-parent scale terms. In the hypothetical Italian input, the represented adults are the children's parents, with partner links only for married couples. Disability classes and other household structures are not reconstructed; this scale is not statutory ISEE."] else []) ++
-      (if args.contains "--euromod" && 2022 ≤ c.year && c.year ≤ 2025 && !c.married && c.adults.length == 1 && !c.children.isEmpty then
+      (if args.contains "--euromod" && 2022 ≤ c.year && c.year ≤ 2025 && !c.married && !c.children.isEmpty then
         ["JRC CR Italy s. 2.7.6: lone-parent tax unit receives any excess of the potential spouse credit over the oldest child's credit. This comparison classification is not a finding about legal parentage under TUIR art. 12."] else []) ++
       (if args.contains "--euromod" && 2022 ≤ c.year && c.year ≤ 2025 && c.married then
         ["JRC CR Italy s. 2.7.1: the dependent-spouse test uses original pay for a wage-only household. Where all income sources are nonnegative, wages alone place a lower bound on original income. The other elements of a mixed-income total are not reconstructed; the ordinary income test is retained if there are losses."] else []) ++

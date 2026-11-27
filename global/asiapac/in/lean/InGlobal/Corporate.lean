@@ -65,16 +65,19 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  if g.entity != .company then [] else
-  (if true then ["companies not opting for s. 115BAA (30 %/25 % + 7/12 % surcharge), s. 115BAB, MAT (s. 115JB) not modelled"] else [])
-  -- India-Albania Article 12(2)-(6): applying the cap requires the stated treaty conditions.
-  ++ (if (g.year == 2025 || g.year == 2026) &&
+/-- India-Albania Article 12(2)-(6): report the unasserted conditional treaty scope. -/
+def albaniaArticle12MissingFacts (g : CanonGlobal) : List String :=
+  if g.entity == .company && (g.year == 2025 || g.year == 2026) &&
       !boolField g.raw "inAlbaniaArticle12CompleteFacts" &&
       g.company.paymentsAbroad.zipIdx.any (fun (p, i) =>
         (paymentXOf g i).recipientState == "AL" && (p.kind == .royalty || p.kind == .services)) then
         ["India-Albania Article 12 eligibility not asserted: beneficial ownership, payment classification, source, effective connection and related-party limits require complete stated facts; domestic withholding applied"]
-      else [])
+  else []
+
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  if g.entity != .company then [] else
+  (if true then ["companies not opting for s. 115BAA (30 %/25 % + 7/12 % surcharge), s. 115BAB, MAT (s. 115JB) not modelled"] else [])
+  ++ albaniaArticle12MissingFacts g
 
 #guard inTax 1000000 == 251680
 #guard wht.amount { kind := .dividend, amount := 1000, toCompany := true } == 208
