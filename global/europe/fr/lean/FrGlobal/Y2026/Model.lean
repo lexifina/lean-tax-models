@@ -47,6 +47,8 @@ def familyYear (n : String) : FamilyYear :=
     .same (ev "CGI art. 182 B: NOTA cites only loi 2017-1837, no 2025-26 amendment: unchanged")
   | "1200 Retenue / prélèvement (dividendes, intérêts) (8)" =>
     .same (ev "CGI art. 187 without a 2025-26 NOTA (art. 119 bis, 125 A not re-read): unchanged")
+  | "4400 insurance contract tax" =>
+    .same "CGI991/1001/1724: dated contract-echeance tariff and supplied fire-risk classification; both2026 versions read in official DILA XML"
   | "4400 Droits de mutation à titre onéreux (immeubles)" =>
     .same (ev "CGI art. 1594 D (3,80 %, plafond 4,50 %; the 5 % option of loi 2025-127 runs 1.4.2025-31.3.2028): unchanged")
   | "4300 droits de mutation à titre gratuit" =>
