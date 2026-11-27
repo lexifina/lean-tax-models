@@ -317,14 +317,17 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Greece (Κώδικας Φορολογίας Εισοδήματος, ν. 4172/2013; aade.gr) -/
 
-/-- ν. 4172/2013 άρθρο 13 παρ. 2: ποσοστό της λιανικής τιμής προ φόρων ανά κλίμακα τιμής; αυτοκίνητα μηδενικών ή χαμηλών
-εκπομπών (έως 50 g/km) με τιμή έως 40 000 EUR εξαιρούνται. -/
+/-- ν. 4172/2013 άρθρο 13 παρ. 2, replaced by ν. 4646/2019 άρθρο 4 (2025 and 2026):
+«α) ... έως ... (14.000) ευρώ ... τέσσερα τοις εκατό (4%)»;
+«β) ... (14.001) έως ... (17.000) ευρώ ... είκοσι τοις εκατό (20%)»;
+«γ) ... (17.001) έως ... (20.000) ευρώ ... τριάντα τρία τοις εκατό (33%)»;
+«δ) ... (20.001) έως ... (25.000) ευρώ ... τριάντα πέντε τοις εκατό (35%)»;
+«ε) ... (25.001) έως ... (30.000) ευρώ ... τριάντα επτά τοις εκατό (37%)»;
+«στ) ... (30.001) ευρώ ... είκοσι τοις εκατό (20%)». Low-emission exemption is retained. -/
 def grCar (a : Json) : Int :=
   let p := num a "companyCarListPrice"
   if (str a "carFuelType" == "electric" || (has a "carCo2" && num a "carCo2" ≤ 50)) && p ≤ 40000 then 0 else
-  let r := if p ≤ 12000 then 400 else if p ≤ 16000 then 600 else if p ≤ 20000 then 800 else if p ≤ 25000 then 1200
-    else if p ≤ 30000 then 1400 else if p ≤ 35000 then 1600 else if p ≤ 40000 then 1800 else 2000
-  bp p r
+  bandTax [(0, 400), (14000, 2000), (17000, 3300), (20000, 3500), (25000, 3700), (30000, 2000)] p
 
 def rules25 : List Rule := [
   { key := "terminationPayment", who := .adult, name := "Φόρος αποζημίωσης απόλυσης (αυτοτελής φορολόγηση)",
@@ -349,7 +352,7 @@ def disp25 : List DispRule := []
 def disp26 : List DispRule := []
 
 -- statutory values checked against the printed tables
-#guard grCar (Json.mkObj [("companyCarListPrice", toJson (30000 : Int))]) == 4200
+#guard grCar (Json.mkObj [("companyCarListPrice", toJson (30000 : Int))]) == 5750
 
 end GrGlobal.HouseholdConcepts
 

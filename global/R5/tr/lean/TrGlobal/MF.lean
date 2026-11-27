@@ -74,7 +74,7 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
 def domesticDividendRecordGross (g : CanonGlobal) (tradeIncome : Int := 0) (rentalIncome : Int := 0)
-    (allowLoanInterest : Bool := false) (allowExemptSgkPension : Bool := false)
+    (allowInterestRecords : Bool := false) (allowExemptSgkPension : Bool := false)
     (allowSeparatePrivateShareGain : Bool := false) : Int :=
   let h := g.household
   let items := incomeItems g .dividend
@@ -86,7 +86,7 @@ def domesticDividendRecordGross (g : CanonGlobal) (tradeIncome : Int := 0) (rent
         (h.capitalGains == 0 || (allowSeparatePrivateShareGain && h.capitalGains > 0 &&
           boolField facts "provisional67PrivateListedShareDisposal")) &&
         h.pensionContributions == 0 &&
-        g.incomes.all (fun item => item.kind == .dividend || (allowLoanInterest && item.kind == .interest)) &&
+        g.incomes.all (fun item => item.kind == .dividend || (allowInterestRecords && item.kind == .interest)) &&
         items.all (fun item => !item.foreign && strField item.facts "payer" == "company" &&
           boolField item.facts "payerResident") then
       isum (items.map (·.amount))
@@ -95,13 +95,23 @@ def domesticDividendRecordGross (g : CanonGlobal) (tradeIncome : Int := 0) (rent
 
 def domesticDividendLimit (m : GlobalModel) : Int := if m.year == "2026" then 400000 else 330000
 
+def documentedBankDepositItem (item : IncomeItem) : Bool :=
+  strField item.facts "payer" == "bank" && strField item.facts "instrument" == "deposit" &&
+  boolField item.facts "provisional67BankDepositWithholding"
+
+def privateDomesticBankDepositItem (item : IncomeItem) : Bool :=
+  documentedBankDepositItem item && !item.foreign && boolField item.facts "payerResident" &&
+  boolField item.facts "outsideBusinessActivity"
+
 def domesticDividendTradeLossInputs (g : CanonGlobal) : Option (Int × Int) :=
   match g.household.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
     if boolField facts "article88DomesticTradeLoss" && adult.selfEmployment < 0 &&
         g.household.dividends == 0 && intField facts "employerHousingValue" == 0 &&
         g.incomes.all (fun item => item.person == 0 && decide (0 ≤ item.amount)) then
-      let gross := domesticDividendRecordGross g adult.selfEmployment
+      let allowBankDeposits := (incomeItems g .interest).all privateDomesticBankDepositItem &&
+        (incomeItems g .dividend).all (fun item => boolField item.facts "regularDomesticCashDividend")
+      let gross := domesticDividendRecordGross g adult.selfEmployment 0 allowBankDeposits
       if gross > 0 then some (gross, adult.selfEmployment) else none
     else none
   | _, _ => none
@@ -181,7 +191,7 @@ def domesticDividendTradeLossFinal (m : GlobalModel) (g : CanonGlobal) : Option 
   if gross * TrTax.KR / 2 ≤ domesticDividendLimit m * TrTax.KR && g.disposals.isEmpty &&
       !domesticDividendSettlementRequested g &&
       (incomeItems g .dividend).all (fun item => boolField item.facts "regularDomesticCashDividend") then
-    return (gross, ← positiveDomesticDividendWithholding g)
+    return (gross, ← positiveDomesticDividendWithholding g true)
   else none
 
 def domesticDividendTradeLossProjectedGross (m : GlobalModel) (g : CanonGlobal) : Option Int := do
@@ -270,9 +280,9 @@ def domesticDividendTradeLossNotes (m : GlobalModel) (g : CanonGlobal) : List St
     | none =>
       if (domesticDividendTradeLossFinal m g).isSome || (domesticDividendTradeLossProjectedGross m g).isSome then []
       else
-        ["1100 dividend and trade loss: needs one resident, classified domestic cash dividends, a domestic deductible trade loss and no other income or deductions; either the post-loss base must exceed the Art. 86 limit, or the taxable dividend half before the loss must be at or below the limit with documented withholding on all payments or no actual figures for a statutory projection"]
+        ["1100 dividend and trade loss: needs one resident, classified domestic cash dividends, a domestic deductible trade loss and no other income or deductions except classified separate private bank deposits; either the post-loss base must exceed the Art. 86 limit, or the taxable dividend half before the loss must be at or below the limit with documented dividend withholding or no actual dividend figures for a statutory projection"]
     | some (gross, taxable) =>
-      match domesticDividendRecordedWithholding g with
+      match domesticDividendRecordedWithholding g true with
       | none =>
         if projectDomesticCashDividendWithholding g then
           projectedDomesticCashDividendNotes m gross taxable
@@ -286,15 +296,9 @@ def domesticDividendTradeLossNotes (m : GlobalModel) (g : CanonGlobal) : List St
           [s!"1100 dividend and trade loss: TRY {excess} excess withholding; refund not recognized without confirmation of Art. 121 notice, timely application and approval"]
         else []
 
-def documentedBankDepositItem (item : IncomeItem) : Bool :=
-  strField item.facts "payer" == "bank" && strField item.facts "instrument" == "deposit" &&
-  boolField item.facts "provisional67BankDepositWithholding"
-
 def standaloneDomesticCashDividendGross (g : CanonGlobal) (rentalIncome : Int := 0) : Int :=
   let records := incomeItems g .dividend
-  let allowBankDeposits := rentalIncome == 0 && (incomeItems g .interest).all (fun item =>
-    documentedBankDepositItem item && !item.foreign && boolField item.facts "payerResident" &&
-    boolField item.facts "outsideBusinessActivity")
+  let allowBankDeposits := rentalIncome == 0 && (incomeItems g .interest).all privateDomesticBankDepositItem
   if (g.household.dividends == 0 || g.incomes.isEmpty) && g.disposals.isEmpty &&
       (TrGlobal.Cover.adultsJ g).all (fun facts => intField facts "employerHousingValue" == 0) &&
       g.incomes.all (fun item => item.person == 0 && decide (0 ≤ item.amount) &&
@@ -393,7 +397,7 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
       if projectDomesticCashDividendWithholding g then
         projectedDomesticCashDividendCharges m name (basis ++ ", 121") gross (some taxable)
       else
-        domesticDividendSettlementCharges m g name basis gross taxable (domesticDividendRecordedWithholding g)
+        domesticDividendSettlementCharges m g name basis gross taxable (domesticDividendRecordedWithholding g true)
     | none =>
       if let some (gross, paid) := domesticDividendTradeLossFinal m g then
         [recordedDomesticDividendSourceCharge gross paid
@@ -554,8 +558,7 @@ def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) :=
     let items := incomeItems g .interest
     let payments := g.incomes.filter (·.kind == .interest)
     if !g.companyOnly && boolField facts "resident" && household.interest == 0 && !items.isEmpty &&
-        items.all (fun item => documentedBankDepositItem item && !item.foreign &&
-          boolField item.facts "payerResident" && boolField item.facts "outsideBusinessActivity") &&
+        items.all privateDomesticBankDepositItem &&
         payments.all (fun payment => payment.person == 0 &&
           if payment.amount == 0 then payment.withheld == 0
           else decide (0 < payment.withheld ∧ payment.withheld ≤ payment.amount)) then
@@ -608,6 +611,9 @@ def separateDepositDividendCharges (model : GlobalModel) (scenario : CanonGlobal
 def separateDepositDividendNotes (model : GlobalModel) (scenario : CanonGlobal) : List String :=
   if !scenario.companyOnly && (incomeItems scenario .dividend).any (fun item => item.amount > 0) &&
       (documentedBankDepositWithholding scenario).isSome && standaloneDomesticCashDividendGross scenario == 0 &&
+      (domesticDividendTradeLossBase model scenario).isNone &&
+      (domesticDividendTradeLossFinal model scenario).isNone &&
+      (domesticDividendTradeLossProjectedGross model scenario).isNone &&
       (separateDepositDividendGross model scenario).isNone then
     ["1100 dividends with bank deposits: documented bank withholding is separate; the dividend and any loss are not assessed by this route"]
   else []

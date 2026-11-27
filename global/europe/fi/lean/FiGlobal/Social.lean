@@ -34,11 +34,26 @@ Other statutory insurance/status exceptions need independent facts. -/
 def unemploymentHouseholdAgeEligible (year age : Nat) : Bool :=
   !(year == 2025 || year == 2026) || age < 66 -- 12a(1)(1)-(2),2025/2026.
 
+/-- National Finland, TyEL395/2006 section4(2)(2), version69/2016.
+Official Finlex https://www.finlex.fi/fi/lainsaadanto/2006/395,
+held2026-11-27; HTML SHA2567a49871af7e9aaa7304c46ec7cbe7be34918231c2df39a28b79380f1dc69d443.
+"sen kalenterikuukauden jälkeen, jona vuonna 1957 tai sitä ennen syntynyt
+ työntekijä täyttää 68 vuotta, vuosina 1958–1961 syntynyt työntekijä täyttää
+ 69 vuotta ja vuonna 1962 ja sen jälkeen syntynyt työntekijä täyttää 70 vuotta".
+In2025 and2026, age69+ certainly belongs to the first cohort and is beyond
+its compulsory-insurance month. Age68 birthday-month facts are unresolved;
+this correction preserves younger ages and concerns compulsory contributions.
+Aggregate company payroll has no per-worker ages and is unchanged. -/
+def pensionHouseholdAgeEligible (year age : Nat) : Bool :=
+  !(year == 2025 || year == 2026) || age < 69 -- TyEL4(2)(2),both rule years.
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    (contribs.filter (fun (c, _, _) => c.name != c2.name || unemploymentHouseholdAgeEligible g.year a.age)).map fun (c, o, st) => -- 555/1998 12a(1)(1)-(2).
+    (contribs.filter (fun (c, _, _) =>
+      (c.name != c2.name || unemploymentHouseholdAgeEligible g.year a.age) &&
+      (c.name != c0.name || pensionHouseholdAgeEligible g.year a.age))).map fun (c, o, st) => -- TyEL4(2)(2);555/1998 12a(1)(1)-(2).
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 

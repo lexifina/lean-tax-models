@@ -148,7 +148,14 @@ def combinedSocialCeilingEligible (year : Nat) (pay : Int) (h a : Lean.Json) : B
 def rentalSoleRecipientValid (h : Lean.Json) : Bool :=
   let recipient := intField h "atRentalRecipient"
   ((arrField h "adults").toList).length == 2 && boolField h "atRentalSoleRecipientConfirmed" &&
-    wholeNumberOrAbsent h "atRentalRecipient" && (recipient == 1 || recipient == 2)
+    !(boolField h "atRentalEqualSharesConfirmed") && wholeNumberOrAbsent h "atRentalRecipient" &&
+    (recipient == 1 || recipient == 2)
+
+/-- EStG §§ 2, 28: the caller confirms the two adults receive equal shares. -/
+def rentalEqualSharesValid (h : Lean.Json) : Bool :=
+  ((arrField h "adults").toList).length == 2 && boolField h "atRentalEqualSharesConfirmed" &&
+    !(boolField h "atRentalSoleRecipientConfirmed") && wholeNumberOrAbsent h "atRentalRecipient" &&
+    intField h "atRentalRecipient" == 0
 
 def personsOf (c : Canon) (o : Opts) : List PersonIn :=
   let pay := (o.payments.getD ((c.int? "atPayments").getD 14))

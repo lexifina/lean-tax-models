@@ -82,12 +82,29 @@ private def confirmedRetaMinimum (household : Canon) (adultIndex : Nat) : Bool :
   | .ok (.bool true) => true
   | _ => false
 
+/-- LGSS art. 213.4: the adult receives a Spanish contributory retirement pension throughout the own-account work.
+Complete annual gross receipts in cents are a sufficient upper bound; net profit alone does not establish eligibility. -/
+private def confirmedArt213RetaExemption (year : String) (household : Canon) (adultIndex : Nat)
+    (pension wages netProfit : Int) : Bool :=
+  let annualLimitCents : Int :=
+    if year == "2025" then 1657600 -- RD 87/2025 art. 3.1: «cuantía anual inferior a 16 576 euros».
+    else if year == "2026" then 1709400 -- RD 126/2026 art. 3.1: «cuantía anual inferior a 17 094 euros».
+    else 0
+  let adult := (arrField household.raw "adults").toList.getD adultIndex Json.null
+  if annualLimitCents <= 0 || pension <= 0 || wages != 0 ||
+      !(adult.getObjValAs? Bool "esArt213RetirementPensionConfirmed").toOption.getD false then false
+  else match (adult.getObjValAs? Int "esOwnAccountAnnualGrossReceiptsCents").toOption with
+    | some receipts => receipts >= pos netProfit * 100 && receipts <= annualLimitCents
+    | none => false
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment || confirmedRetaMinimum h i then (let rc := pct 9300 (pos a.selfEmployment) * 100 / 12; let bm : Int := (if rc ≤ 67000 then 65359 else if rc ≤ 90000 then 71895 else if rc < 116670 then 84967 else if rc ≤ 130000 then 95098 else if rc ≤ 170000 then 96078 else if rc ≤ 185000 then 114379 else if rc ≤ 203000 then 120915 else if rc ≤ 233000 then 127451 else if rc ≤ 276000 then 135621 else if rc ≤ 319000 then 143791 else if rc ≤ 362000 then 151961 else if rc ≤ 405000 then 160131 else if rc ≤ 600000 then 173203 else 192810); let rate : Int := (if m.year == "2026" then 3150 else 3140); some (charge .sscSelf "Cuota RETA (base mínima del tramo de rendimientos)" (pos a.selfEmployment) (fun _ => bm * 12 / 100) (fun y => pct rate y) (event := s!"adult {i + 1}") (level := .social) (statute := "LGSS arts. 305.1 y 308 (rendimientos netos menos 7 %); tabla de tramos y bases mínimas, tipos 28,30 + 1,30 + 0,90 + 0,10 % y MEI 0,80 % (2025) / 0,90 % (2026): Orden PJC/178/2025 art. 18, Orden PJC/297/2026"))) else none)
-  ++ (if true then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then (let rc := pct 9300 (pos a.selfEmployment) * 100 / 12; let bm : Int := (if rc ≤ 67000 then 65359 else if rc ≤ 90000 then 71895 else if rc < 116670 then 84967 else if rc ≤ 130000 then 95098 else if rc ≤ 170000 then 96078 else if rc ≤ 185000 then 114379 else if rc ≤ 203000 then 120915 else if rc ≤ 233000 then 127451 else if rc ≤ 276000 then 135621 else if rc ≤ 319000 then 143791 else if rc ≤ 362000 then 151961 else if rc ≤ 405000 then 160131 else if rc ≤ 600000 then 173203 else 192810); let rate : Int := (if m.year == "2026" then 3150 else 3140); let c := pct rate (bm * 12 / 100); let d := stackedFrom m args g "selfEmployment" [] [(i, -(min c (pos a.selfEmployment)))]; if d != 0 then some (flatCharge .pit "IRPF: cuota RETA del titular, gasto deducible de la actividad" d (event := s!"adult {i + 1}") (statute := "LIRPF art. 28, 30 (cotizaciones del titular a la Seguridad Social, gasto deducible de la actividad económica)") (base := c)) else none) else none) else [])
+  let retaAdults := h.adults.zipIdx.filter fun (a, i) =>
+    !confirmedArt213RetaExemption m.year h i a.pension a.wages a.selfEmployment
+  (retaAdults.filterMap fun (a, i) => if 0 < a.selfEmployment || confirmedRetaMinimum h i then (let rc := pct 9300 (pos a.selfEmployment) * 100 / 12; let bm : Int := (if rc ≤ 67000 then 65359 else if rc ≤ 90000 then 71895 else if rc < 116670 then 84967 else if rc ≤ 130000 then 95098 else if rc ≤ 170000 then 96078 else if rc ≤ 185000 then 114379 else if rc ≤ 203000 then 120915 else if rc ≤ 233000 then 127451 else if rc ≤ 276000 then 135621 else if rc ≤ 319000 then 143791 else if rc ≤ 362000 then 151961 else if rc ≤ 405000 then 160131 else if rc ≤ 600000 then 173203 else 192810); let rate : Int := (if m.year == "2026" then 3150 else 3140); some (charge .sscSelf "Cuota RETA (base mínima del tramo de rendimientos)" (pos a.selfEmployment) (fun _ => bm * 12 / 100) (fun y => pct rate y) (event := s!"adult {i + 1}") (level := .social) (statute := "LGSS arts. 305.1 y 308 (rendimientos netos menos 7 %); tabla de tramos y bases mínimas, tipos 28,30 + 1,30 + 0,90 + 0,10 % y MEI 0,80 % (2025) / 0,90 % (2026): Orden PJC/178/2025 art. 18, Orden PJC/297/2026"))) else none)
+  ++ (if true then (retaAdults.filterMap fun (a, i) => if 0 < a.selfEmployment then (let rc := pct 9300 (pos a.selfEmployment) * 100 / 12; let bm : Int := (if rc ≤ 67000 then 65359 else if rc ≤ 90000 then 71895 else if rc < 116670 then 84967 else if rc ≤ 130000 then 95098 else if rc ≤ 170000 then 96078 else if rc ≤ 185000 then 114379 else if rc ≤ 203000 then 120915 else if rc ≤ 233000 then 127451 else if rc ≤ 276000 then 135621 else if rc ≤ 319000 then 143791 else if rc ≤ 362000 then 151961 else if rc ≤ 405000 then 160131 else if rc ≤ 600000 then 173203 else 192810); let rate : Int := (if m.year == "2026" then 3150 else 3140); let c := pct rate (bm * 12 / 100); let d := stackedFrom m args g "selfEmployment" [] [(i, -(min c (pos a.selfEmployment)))]; if d != 0 then some (flatCharge .pit "IRPF: cuota RETA del titular, gasto deducible de la actividad" d (event := s!"adult {i + 1}") (statute := "LIRPF art. 28, 30 (cotizaciones del titular a la Seguridad Social, gasto deducible de la actividad económica)") (base := c)) else none) else none) else [])
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=

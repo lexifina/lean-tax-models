@@ -168,10 +168,19 @@ private def flareNoxCharge (year : Nat) (company : Lean.Json) : Option Charge :=
       | _ => none
     documentedNoxCharge year source "c" "documented flare NOx (g NO2-equivalent)" registration
 
+private def railNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
+  let source ← (company.getObjVal? "noNoxRailVehicle").toOption
+  let verified ← (source.getObjValAs? Bool "verifiedNorwegianRailVehicle").toOption
+  let propulsion ← (source.getObjValAs? Nat "installedNonElectricPropulsionW").toOption
+  if verified && propulsion > 750000 then
+    documentedNoxCharge year source "a" "documented rail NOx (g NO2-equivalent)" "; § 3-19-3 a og § 5-1 f"
+  else none
+
 def documentedNoxCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
     let company := g.raw.getObjValD "company"
-    (landBasedNoxCharge g.year company).toList ++ (flareNoxCharge g.year company).toList
+    (landBasedNoxCharge g.year company).toList ++ (flareNoxCharge g.year company).toList ++
+      (railNoxCharge g.year company).toList
 
 def saerF : Family :=
   { name := "5121 Særavgifter (alkohol, tobakk, veibruksavgift)", covers := [.excise],
