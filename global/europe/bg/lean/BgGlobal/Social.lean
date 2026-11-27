@@ -11,16 +11,27 @@ Source: the dated statute quotes carried by the 1.x model's parameters (`lean/Bg
 namespace BgGlobal.Social
 open TaxKernel TaxKernel.Global
 
-def c0 : Contribution := { name := "Осигурителни вноски (работодател)", sched := Schedule.flat 1922, ceiling := 49560 }
+def c0 : Contribution := { name := "Осигурителни вноски (работодател)", sched := Schedule.flat 1892, ceiling := 48420 }
+
+-- ЗБДОО 2025 чл. 9, т. 2, б. „в“: „максимален месечен размер на осигурителния доход – 4 130 лв.“;
+-- чл. 14, т. 2, прил. № 2А: „10 Производство на хранителни продукти 0,7“.
+def c0June : Contribution := { c0 with sched := Schedule.flat 1922, ceiling := 12 * 4130 }
 
 def contribs : List (Contribution × Oecd × String) :=
-  [(c0, .sscEmployer, "КСО чл. 6, ал. 3; ЗБДОО 2025 чл. 9, 14, 15: 19,22 % (pension 8,22 + GIM 2,1 + unemployment 0,6 + universal 2,8 + work-accident 0,7 (EUROMOD default group) + health 4,8); ceiling 4 130 лв./month × 12 (EUROMOD 30-June convention)")]
+  [(c0, .sscEmployer, "КСО чл. 6, ал. 3; ЗБДОО 2025 чл. 9, 14: 18,92 % assuming the 0,4 % work-accident group; ceiling 48 420 лв. (3 × 3 750 + 9 × 4 130)")]
+
+def useJuneSnapshot (args : List String) (g : CanonGlobal) : Bool :=
+  g.year == 2025 && !args.contains "--statutory-social"
+
+def contribsJune : List (Contribution × Oecd × String) :=
+  [(c0June, .sscEmployer, "ЗБДОО 2025 чл. 9, т. 2, б. в; чл. 14, т. 2, прил. № 2А: EUROMOD household comparison, 30 June annualized; assumes the 0,7 % activity group (not a general statutory rate)")]
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
-def householdCharges (g : CanonGlobal) : List Charge :=
+def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
+  let schedule := if useJuneSnapshot args g then contribsJune else contribs
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    contribs.map fun (c, o, st) =>
+    schedule.map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
@@ -37,7 +48,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
      run := fun args g prev =>
-       householdCharges g ++ companyCharges g }]
+       householdCharges args g ++ companyCharges g }]
 
 def absent : List Absent :=
   []
@@ -46,10 +57,15 @@ def notes : List String := ["BG 2200/3000: ЗБДОО 2025 (via the 1.x model)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages) then ["monthly ceilings taken as one annual ceiling (even monthly pay); work-accident rate of the lowest group"] else [])
+  (if g.entity != .company && g.household.adults.any (fun a => 0 < a.wages) then
+    if useJuneSnapshot args g then
+      ["2200: EUROMOD 30 June household comparison assumes the 0,7 % work-accident group; use --statutory-social for the split-year ceiling and lowest-group rate"]
+    else ["monthly ceilings taken as one annual ceiling (even monthly pay); work-accident rate of the lowest group"]
+  else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
-#guard c0.amount 50000 == 9525  -- ЗБДОО 2025 чл. 9: ceiling 4130 лв/мес × 12 = 49560; 49560 × 19.22% = 9525 (truncated)
-#guard c0.amount 200000 == 9525  -- above ceiling: same
+#guard c0.amount 50000 == 9161
+#guard c0June.amount 50000 == 9525
+#guard c0June.amount 200000 == 9525
 
 end BgGlobal.Social
