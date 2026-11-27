@@ -48,16 +48,18 @@ def umaJan : Int := 10857
 riesgos de trabajo class I 0.54355 (%). -/
 def rateSbc : Int := 70000 + 105000 + 175000 + 100000 + 54355
 
+def employerImssDaily (pay dailyDivisor rate januaryUma laterUma : Int) : Int :=
+  let period (days umaDaily : Int) : Int :=
+    let base := min pay (25 * umaDaily * dailyDivisor)
+    let excess := pos (base - 3 * umaDaily * dailyDivisor)
+    days * (2040000 * umaDaily * dailyDivisor + 110000 * excess + rate * base)
+  divR .down (period 31 januaryUma + period 334 laterUma) (dailyDivisor * 1000000000)
+
 /-- Employer IMSS in pesos for uniform daily wages over 2025. The January and February-December
 caps and excess thresholds apply to their own daily bases (LSS arts.28,29,106; INEGI1/25).
 Integer arithmetic retains fractions until the existing final whole-peso downward rounding. -/
 def employerImssRate (w rate : Int) : Int :=
-  if w ≤ 0 then 0 else
-  let period (days u : Int) : Int :=
-    let base := min (pos w * 100) (25 * u * 365)
-    let excess := pos (base - 3 * u * 365)
-    days * (2040000 * u * 365 + 110000 * excess + rate * base)
-  divR .down (period 31 umaJan + period 334 uma) (365 * 1000000000)
+  if w ≤ 0 then 0 else employerImssDaily (w * 100) 365 rate umaJan uma
 
 /-- Employer quotas with the class I first-registration reference rate. -/
 def employerImss (w : Int) : Int := employerImssRate w rateSbc
@@ -78,6 +80,36 @@ def initialRiskRate (g : CanonGlobal) : Int :=
 
 def employerImssFor (g : CanonGlobal) (w : Int) : Int :=
   employerImssRate w (rateSbc - 54355 + initialRiskRate g)
+
+/-- `mxImssMonthlyFullYearCdmx` declares ordinary, continuous insurance at one CDMX employer
+with fixed monthly cash pay and no pension or assimilated remuneration. LSS art. 29(II):
+«se dividirá la remuneración correspondiente entre siete, quince o treinta respectivamente».
+LSS art. 28: «como límite inferior el salario mínimo general del área geográfica respectiva».
+The CONASAMI general daily minimum for CDMX is MXN 278.80 from 1 January 2025 and 315.04
+from 1 January 2026. Declare any already integrated uniform in-kind addition in annual pesos
+using `mxImssEquitySbcPesos` (arts. 27 and 30). Only employer quotas are computed here. -/
+def declaredMonthlyImssCdmx (year : Int) (adult : Lean.Json) : Bool :=
+  (year == 2025 || year == 2026) && boolField adult "mxImssMonthlyFullYearCdmx" &&
+    intField adult "pension" == 0 && !boolField adult "mxAsimilado"
+
+def householdEmployerImss (g : CanonGlobal) (ordinary : Int → Int)
+    (dailyMinimum januaryUma laterUma : Int) (statute : String) : List Charge :=
+  let rawAdults := arrField g.household.raw "adults"
+  g.household.adults.zipIdx.filterMap fun (adult, idx) =>
+    let raw := (rawAdults[idx]?).getD Lean.Json.null
+    let declared := declaredMonthlyImssCdmx g.year raw
+    let equity := if declared then pos (intField raw "mxImssEquitySbcPesos") else 0
+    if adult.wages ≤ 0 && equity == 0 then none else
+    let dailyDivisor := 360 * 365
+    let dailyPay := pos adult.wages * 100 * 365 + equity * 100 * 360
+    let dailyBase := max (dailyMinimum * dailyDivisor) dailyPay
+    let rate := rateSbc - 54355 + initialRiskRate g
+    let base := if declared then divR .down (dailyBase * 365) (dailyDivisor * 100) else adult.wages
+    let due := if declared then employerImssDaily dailyBase dailyDivisor rate januaryUma laterUma
+      else ordinary adult.wages
+    some (charge .sscEmployer "IMSS cuotas patronales" base id (fun _ => due)
+      (event := s!"adult {idx + 1}") (level := .social) (bearer := .employer)
+      (statute := statute ++ (if declared then "; LSS arts. 27–30: declared monthly CDMX employment" else "")))
 
 /-- LSS arts. 28, 29(III), 37 and 106(I)–(II), transitory XIX: «Por cada asegurado se pagará
 mensualmente una cuota diaria patronal». For one ordinarily insured worker in Ciudad de México,
@@ -120,9 +152,8 @@ def sscF : Family :=
           (statute := "LSS arts. 25, 73, 106 (transitorio 19o), 107, 147, 211" ++
             (if actual.isSome then "; arts. 28, 29, 37: declared days subject to employer quotas" else ""))]
       else
-        (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
-          charge .sscEmployer "IMSS cuotas patronales" a.wages id (employerImssFor g) (event := s!"adult {i + 1}") (level := .social)
-            (bearer := .employer) (statute := "LSS arts. 25, 73, 106 (transitorio 19o: 20.40 % of UMA + 1.10 % above 3 UMA), 107, 147, 211") }
+        householdEmployerImss g (employerImssFor g) 27880 umaJan uma
+          "LSS arts. 25, 73, 106 (transitorio 19o: 20.40 % of UMA + 1.10 % above 3 UMA), 107, 147, 211" }
 
 /-- Código Fiscal CDMX art. 158 (G.O. 27-12-2024): "la tasa del 4% sobre el monto total de las erogaciones". -/
 def isn : PayrollTax := { name := "Impuesto sobre Nóminas (Ciudad de México)", rateBp := 400 }

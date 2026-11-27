@@ -195,6 +195,24 @@ def noItems (record : Json) (key : String) : Bool :=
 
 private def interestPaidKey := "coBankInterestMandatoryContributionsPaid"
 
+/-- ET art. 119: «intereses que se paguen ... para adquisición de vivienda del contribuyente».
+The one-based adult number certifies the sole liable borrower who paid all the qualifying
+interest. Wages and household order do not identify the payer. Joint borrowing and
+allocation of pooled capital income between two adults are not determined here. -/
+private def homeInterestPayer (c : Canon) : Option Nat := do
+  let count := c.adults.length
+  let adults := arrField c.raw "adults"
+  guard (adults.size == count && adults.all (fun adult => adult.getObj?.isOk))
+  guard (count == 1 || (count == 2 && c.interest == 0 && c.rentalIncome == 0 && c.dividends == 0 && c.capitalGains == 0))
+  let key := "coHomeLoanInterestSoleBorrowerPayer"
+  if (c.raw.getObjVal? key).isOk then
+    let payer ← PaidPensionHealth.integerField c.raw key
+    guard (payer >= 1 && payer <= (count : Int))
+    return payer.toNat - 1
+  else
+    guard (count == 1)
+    return 0
+
 /-- ET arts. 55, 56, 336(2): actual current-year mandatory SGSSS/SGP payments by
 the sole resident adult, documented, unreimbursed, attributable exclusively to
 the taxable bank interest and not claimed elsewhere. No liability is inferred. -/
@@ -220,14 +238,15 @@ def out (args : List String) (original : Canon) : Out :=
   -- ET art. 119: qualifying interest actually paid to acquire the taxpayer's home;
   -- mortgage security is required when the creditor is not under State supervision.
   let statedHome := (PaidPensionHealth.integerField c.raw "homeLoanInterest").getD 0
-  let eligibleHome := c.adults.length == 1 && (arrField c.raw "adults").size == 1 && residentProfile c.raw &&
+  let homePayer := homeInterestPayer original
+  let eligibleHome := homePayer.isSome && residentProfile c.raw &&
     (arrField c.raw "adults").all residentProfile && noItems c.raw "incomes" && noItems c.raw "disposals" &&
     !(c.adults.any (fun adult => adult.wages > 0 || adult.selfEmployment > 0) && original.rentalIncome != 0) && -- ET arts. 119, 336(1)–(3): unrelated interest is included in the same cédula.
     original.rentalIncome >= 0
   let yearUvt := if c.year == 2026 then CoTax26.uvtFor c.year else CoTax.uvt
   let homeInterest := if eligibleHome then min statedHome (1200 * yearUvt) else 0 -- ET 119: «Hoy 1.200 Uvt».
   let old := if statedHome > 0 && !eligibleHome then { old with unsupported := old.unsupported ++
-    ["ET 119: home acquisition interest not determined without the individual payer and attribution to the general income source; no gross-wage adjustment is made."] } else old
+    ["ET 119: home acquisition interest not determined without the individual payer and income attribution. For two adults without pooled capital income, coHomeLoanInterestSoleBorrowerPayer identifies the sole borrower and payer (1 or 2)."] } else old
   let oecd := args.contains "--oecd"
   let pensionProfile := (c.bool? "coOrdinaryPensionTwelveMonths").getD false
   let paidSelected := !oecd && PaidPensionHealth.selected c
@@ -252,8 +271,9 @@ def out (args : List String) (original : Canon) : Out :=
   let totalServicePaid := sumInts servicePaid
   let interestPaid := bankInterestPaid original c.interest
   let rentContext := { c with interest := c.interest - interestPaid }
-  let ps := ((c.adults.zip originalPs).zip servicePaid).map fun ((a, p), paid) =>
-    let beforeRent := normalizeTax c.year (revise c.year a p w5 paid interestPaid homeInterest)
+  let ps := ((c.adults.zip originalPs).zip servicePaid).zipIdx.map fun (((a, p), paid), index) =>
+    let personalHome := if homePayer == some index then homeInterest else 0 -- ET art. 119: «para cada contribuyente».
+    let beforeRent := normalizeTax c.year (revise c.year a p w5 paid interestPaid personalHome)
     let assessed := applyCurrentRentalOffset c.year beforeRent (currentRentalOffset rentContext beforeRent)
     let revised := if !paidSelected then assessed else
       PaidPensionHealth.revise c minimumAnnual healthAssessment assessed

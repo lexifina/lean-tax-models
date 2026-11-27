@@ -71,14 +71,34 @@ def ctBand (v : Int) : Nat := (ctBandLimits.filter (fun l => l < v)).length
 def scottishBandLimits : List Int := [27000, 35000, 45000, 58000, 80000, 106000, 212000]
 /-- Scottish council-tax band index (A=0 to H=7). -/
 def scottishBand (v : Int) : Nat := (scottishBandLimits.filter (fun l => l < v)).length
+/-- LGFA 1992 s. 5(6) and s. 74(5): explicit valuation-list band A-H (index 0..7) shown on an asset record. -/
+def parseBandIdx (s : String) : Option Nat :=
+  match s with
+  | "A" | "a" => some 0 | "B" | "b" => some 1 | "C" | "c" => some 2 | "D" | "d" => some 3
+  | "E" | "e" => some 4 | "F" | "f" => some 5 | "G" | "g" => some 6 | "H" | "h" => some 7
+  | _ => none
+def assetBandIdx (g : CanonGlobal) (i : Nat) : Option Nat :=
+  parseBandIdx (strField ((arrField g.raw "assets").toList.getD i Lean.Json.null) "band")
+/-- LGFA 1992 s. 119(5): "This Act does not extend to Northern Ireland." -/
+def isNorthernIrelandRegion (r : String) : Bool :=
+  r == "Northern Ireland" || r == "northern ireland" || r.startsWith "N09"
+/-- LGFA 1992 s. 5(1A), (3): Wales has 9 valuation bands A-I (1.4.2003 values, S.I. 2003/3046) and Welsh precepts (unmodelled). -/
+def isWalesRegion (r : String) : Bool :=
+  r == "Wales" || r == "wales" || r.startsWith "W06"
+/-- LGFA 1992 s. 74(1)-(2), s. 119(4): Scottish council-tax region identifier. -/
+def isScotlandRegion (r : String) : Bool :=
+  r == "Scotland" || r == "scotland" || r.startsWith "Scotland:" || r.startsWith "S12"
 /-- Westminster Band D fallback in pence (MHCLG Table 9) when the 2025 English authority code is absent. -/
 def westminsterBandD : Int := 101900
-/-- 2025-26 Band D base by English billing authority; bands follow LGFA 1992 s. 5. -/
-def councilTax (v : Int) (region : String := "") (year : Nat := 2025) : Int :=
-  if year == 2025 && region.startsWith "Scotland:" then CouncilTaxRates.scotlandTaxByBand region (scottishBand v)
+/-- 2025-26 Band D base by English or mapped Scottish authority; LGFA 1992 ss. 5(1)-(2),(6), 74(1)-(2),(5). -/
+def councilTaxByBand (v : Int) (bandOpt : Option Nat := none) (region : String := "") (year : Nat := 2025) : Int :=
+  if year == 2025 && region.startsWith "Scotland:" then
+    CouncilTaxRates.scotlandTaxByBand region (bandOpt.getD (scottishBand v))
   else
     let bandD := if year == 2025 then CouncilTaxRates.bandD region westminsterBandD else westminsterBandD
-    divR .down (bandD * ctRatios.getD (ctBand v) 18) 900
+    divR .down (bandD * ctRatios.getD (bandOpt.getD (ctBand v)) 18) 900
+def councilTax (v : Int) (region : String := "") (year : Nat := 2025) : Int :=
+  councilTaxByBand v none region year
 /-- 2025-26 multipliers, tenths of a penny per pound (BRIL 4/2024). -/
 def standardMultiplier : Int := 555
 def smallBusinessMultiplier : Int := 499
@@ -86,26 +106,30 @@ def smallBusinessMultiplier : Int := 499
 def multiplierFor (rv : Int) : Int := if rv ≤ 50999 then smallBusinessMultiplier else standardMultiplier
 /-- Sch. 4ZA para. 1 over a full year (A x M), whole pounds rounded down. -/
 def businessRates (rv : Int) : Int := divR .down (pos rv * multiplierFor rv) 1000
-/-- LGFA 1992 s. 74(1)-(2): unknown Scottish authority gets no charge (marked unsupported), never £0 or Westminster. -/
+/-- LGFA 1992 s. 74(1)-(2): unmapped Scottish region gets no charge (marked unsupported), never £0 or Westminster. -/
 def scotlandUnmapped25 (g : CanonGlobal) (region : String) : Bool :=
-  region.startsWith "Scotland:" && !(g.year == 2025 && CouncilTaxRates.scotlandTaxByAuthority.any (fun row => row.1 == region))
+  isScotlandRegion region && !(g.year == 2025 && region.startsWith "Scotland:" && CouncilTaxRates.scotlandTaxByAuthority.any (fun row => row.1 == region))
+/-- LGFA 1992 ss. 5(1A),(3), 74(1)-(2), 119(3)-(5): exclude NI, Wales, and unmapped Scottish dwellings from English fallback. -/
+def councilTaxExcluded25 (g : CanonGlobal) (region : String) : Bool :=
+  isNorthernIrelandRegion region || isWalesRegion region || scotlandUnmapped25 g region
 
 def councilTaxCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.assets.zipIdx.filter fun (a, _) => a.kind == .home && !scotlandUnmapped25 g a.region).map fun (a, i) =>
+  (g.assets.zipIdx.filter fun (a, _) => a.kind == .home && !councilTaxExcluded25 g a.region).map fun (a, i) =>
+    let bandOpt := assetBandIdx g i
     let byScottishAuthority := g.year == 2025 && a.region.startsWith "Scotland:" && CouncilTaxRates.scotlandTaxByAuthority.any (fun row => row.1 == a.region)
     let byAuthority := g.year == 2025 && CouncilTaxRates.bandDByONS.any (fun row => row.1 == a.region)
     let label := if byScottishAuthority then "Council tax (Scotland authority)"
       else if byAuthority then "Council tax (England authority)" else "Council tax (Westminster)"
-    charge .propertyRecurrent label a.statutoryValue (fun v => v) (fun v => councilTax v a.region g.year)
+    charge .propertyRecurrent label a.statutoryValue (fun v => v) (fun v => councilTaxByBand v bandOpt a.region g.year)
       (event := s!"asset {i + 1}") (level := .local)
       (statute := if byScottishAuthority then
-        "LGFA 1992 s.74(1)-(2); Scottish Government, Council Tax by Band 2025-26, CTAS 2025"
+        "LGFA 1992 s.74(1)-(2),(5); Scottish Government, Council Tax by Band 2025-26, CTAS 2025"
         else if byAuthority && (a.region == "E09000001" || a.region == "E06000053") then
-          "LGFA 1992 ss. 1(2)(a), 5(1)-(2), 30(1)-(2),(10)-(11), 31A, 36(1), 40; MHCLG 2025-26 Table 9 / CTR1 Line 17 area Band D council tax (incl. local and major precepts)"
+          "LGFA 1992 ss. 1(2)(a), 5(1)-(2),(6), 30(1)-(2),(10)-(11), 31A, 36(1), 40; MHCLG 2025-26 Table 9 / CTR1 Line 17 area Band D council tax (incl. local and major precepts)"
         else if byAuthority then
-          "LGFA 1992 ss. 5(1)-(2), 30(1)-(2), 31A, 36(1); MHCLG 2025-26 Tables 8a/8c Band D authority amounts, excluding parish precepts"
-        else "LGFA 1992 s. 5 (1), (2); Westminster Band D 2025-26 £1,019.00 (MHCLG Table 9 fallback)")
+          "LGFA 1992 ss. 5(1)-(2),(6), 30(1)-(2), 31A, 36(1); MHCLG 2025-26 Tables 8a/8c Band D authority amounts, excluding parish precepts"
+        else "LGFA 1992 s. 5 (1), (2), (6); Westminster Band D 2025-26 £1,019.00 (MHCLG Table 9 fallback)")
 def businessRateCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
   (g.assets.zipIdx.filter fun (a, _) => a.kind == .realEstate && 0 ≤ a.annualValue).map fun (a, i) =>
@@ -184,8 +208,10 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.purchases.any (fun p => (p.region == "Scotland" || p.region == "scotland" || p.region == "Wales" || p.region == "wales") && ((g.year != 2025 && g.year != 2026) || p.kind != .home)) then ["LBTT/LTT: only 2025 and 2026 residential purchases modelled; devolved non-residential transactions and other years remain unsupported"] else [])
   ++ (if (g.year == 2025 || g.year == 2026) && g.purchases.any (fun p => p.kind == .home && (p.region == "Scotland" || p.region == "scotland" || p.region == "Wales" || p.region == "wales")) then ["LBTT/LTT: firstHome and additionalHome represent the qualifying statutory conditions; linked transactions, leases, multiple-dwelling relief and repayment conditions not modelled"] else [])
-  ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .home && a.assessed < 0) then ["4100 council tax: no 1991 value given: the market value stands in for the band"] else [])
-  ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .home && a.region.startsWith "Scotland:" && !(if g.year == 2026 then CouncilTaxRates.scotlandTaxByAuthority26 else if g.year == 2025 then CouncilTaxRates.scotlandTaxByAuthority else []).any (fun row => row.1 == a.region)) then ["4100 council tax: Scottish authority not modelled (LGFA 1992 s. 74)"] else [])
+  ++ (if g.entity != .company && g.assets.zipIdx.any (fun (a, i) => a.kind == .home && a.assessed < 0 && (assetBandIdx g i).isNone && !isNorthernIrelandRegion a.region && !isWalesRegion a.region) then ["4100 council tax: no 1991 value given: the market value stands in for the band"] else [])
+  ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .home && isNorthernIrelandRegion a.region) then ["4100 property tax: Council Tax does not extend to Northern Ireland (LGFA 1992 s. 119(5)); NI domestic rates (Rates (NI) Order 1977) not modelled"] else [])
+  ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .home && isWalesRegion a.region) then ["4100 council tax: Welsh billing authorities and 9-band A-I scale (LGFA 1992 s. 5(1A), (3)) not modelled"] else [])
+  ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .home && isScotlandRegion a.region && !(a.region.startsWith "Scotland:" && (if g.year == 2026 then CouncilTaxRates.scotlandTaxByAuthority26 else if g.year == 2025 then CouncilTaxRates.scotlandTaxByAuthority else []).any (fun row => row.1 == a.region))) then ["4100 council tax: Scottish authority not modelled (LGFA 1992 s. 74)"] else [])
   ++ (if g.entity != .company && g.assets.any (fun a => a.kind == .realEstate || a.kind == .land) then ["4100 council tax: let or empty dwellings (tenant liability, empty-home premiums) and discounts (single person s. 11, 25 %) not applied"] else [])
   ++ (if g.entity == .company && g.assets.any (fun a => a.kind.isRealEstate && a.annualValue < 0) then ["4100 business rates: no rateable value (annualValue) given: no charge made"] else [])
   ++ (if g.entity == .company && g.assets.any (·.kind.isRealEstate) then ["4100 business rates: reliefs (small business rate relief SI 2023/1250, retail/hospitality/leisure, charitable, empty property) not applied"] else [])
@@ -261,5 +287,14 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (transferCharges { (default : CanonGlobal) with year := 2026, purchases := [{ kind := .realEstate, price := 200000, region := "Wales" }] }).length == 0
 #guard (transferCharges { (default : CanonGlobal) with year := 2025, purchases := [{ kind := .realEstate, price := 200000 }] }).length == 1
 #guard (transferCharges { (default : CanonGlobal) with year := 2026, purchases := [{ kind := .realEstate, price := 200000 }] }).length == 1
+
+-- LGFA 1992 ss. 5(1A),(3),(6), 74(1)-(2),(5), 119(3)-(5): territorial scope and explicit valuation-list band
+#guard (councilTaxCharges { (default : CanonGlobal) with year := 2025, assets := [{ kind := .home, value := 200000, region := "Northern Ireland" }] }).length == 0
+#guard (councilTaxCharges { (default : CanonGlobal) with year := 2025, assets := [{ kind := .home, value := 200000, region := "N09000003" }] }).length == 0
+#guard (councilTaxCharges { (default : CanonGlobal) with year := 2025, assets := [{ kind := .home, value := 200000, region := "Wales" }] }).length == 0
+#guard (councilTaxCharges { (default : CanonGlobal) with year := 2025, assets := [{ kind := .home, value := 200000, region := "Scotland" }] }).length == 0
+#guard (councilTaxCharges { (default : CanonGlobal) with year := 2025, assets := [{ kind := .home, value := 88000, region := "E09000001" }] }).length == 1
+#guard (councilTaxCharges { (default : CanonGlobal) with year := 2025, assets := [{ kind := .home, value := 58000, region := "Scotland:City of Edinburgh" }] }).length == 1
+#guard councilTaxByBand 450000 (parseBandIdx "D") "E09000001" 2025 == 1274
 
 end UkGlobal.Property

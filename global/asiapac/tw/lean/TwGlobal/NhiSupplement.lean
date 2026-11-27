@@ -72,10 +72,40 @@ def existingNote (g : CanonGlobal) (s : String) : String :=
       "the general and supplementary employer components remain unresolved."
       "the general employer component remains unresolved; the declared Article34 monthly ledger is assessed separately.")
 
+def cashDividendDeclaration (g : CanonGlobal) : Json :=
+  (g.raw.getObjVal? "twNhiCashDividendPayment").toOption.getD .null
+
+def cashDividendEligible (g : CanonGlobal) : Bool :=
+  let payment := cashDividendDeclaration g
+  g.entity == .household && (g.year == 2025 || g.year == 2026) &&
+    (payment.getObjValAs? Nat "insuredCategory").toOption == some 6 &&
+    boolField payment "noIndividualPremiumExemption" &&
+    boolField payment "domesticCorporateShareholderDividend" &&
+    boolField payment "singleCashOnlyRecordDatePayment" &&
+    (payment.getObjValAs? Bool "includedInInsuredBase").toOption == some false &&
+    amount payment "grossAmount" >= 0
+
+def cashDividendBase (gross : Int) : Int :=
+  if gross < 20000 then 0 else min gross 10000000 -- 扣取及繳納補充保險費辦法第4條：「單次給付金額達新臺幣二萬元」；「單次給付金額逾新臺幣一千萬元之部分」。
+
+def cashDividendFamily : Family :=
+  { name := "2100 supplementary NHI on cash dividend", covers := [.sscEmployee],
+    run := fun _ g _ =>
+      if !cashDividendEligible g then [] else
+      [charge .sscEmployee "全民健康保險 (supplementary premium on cash dividend)"
+        (amount (cashDividendDeclaration g) "grossAmount") cashDividendBase
+        (fun base => divR .halfUp (base * rate g) BP) (event := "cash dividend payment")
+        (level := .social)
+        (statute := "全民健康保險法第31條第1項第4款、第33條；全民健康保險扣取及繳納補充保險費辦法第4、7條；全民健康保險法施行細則第52條。2025/2026: 2.11%." )] }
+
+def cashDividendNotes (g : CanonGlobal) : List String :=
+  if cashDividendDeclaration g == .null || cashDividendEligible g then [] else
+  ["Individual supplementary NHI: cash dividend payment not assessed. Supply supported year, category 6 coverage, exemption and insured-base facts, and one domestic corporate cash-only distribution for a single record date with its gross amount."]
+
 def wrap (m : GlobalModel) : GlobalModel :=
   { m with
-    families := m.families ++ [family]
-    unsupported := fun args g => (m.unsupported args g).map (existingNote g) ++ notes g }
+    families := m.families ++ [family, cashDividendFamily]
+    unsupported := fun args g => (m.unsupported args g).map (existingNote g) ++ notes g ++ cashDividendNotes g }
 
 def dated (d : DatedModel) : DatedModel :=
   { d with base := wrap d.base, years := d.years.map wrap }

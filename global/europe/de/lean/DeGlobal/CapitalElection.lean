@@ -70,7 +70,16 @@ def principalUnsupported (g : CanonGlobal) : List String :=
 def capitalProofUnsupported (g : CanonGlobal) : List String :=
   let home := g.household.raw
   let capital := intField home "interest" + intField home "dividends" + intField home "capitalGains"
-  if g.entity == .household && (g.year == 2025 || g.year == 2026) && intField home "rentalIncome" == 0 &&
+  -- SGB V §240(4), Selbstzahler §§2,3,5: missing assessment facts are not a contribution exemption.
+  if g.entity == .household && (g.year == 2025 || g.year == 2026) && intField home "rentalIncome" > 0 &&
+      (arrField home "adults").size == 1 && (arrField home "adults").any (fun person =>
+        person.getObjValD "voluntaryGkvNoSickPay" == Lean.Json.bool true &&
+        (person.getObjValD "voluntaryGkvAssessedIncomeComplete" != Lean.Json.bool true ||
+         person.getObjValD "voluntaryGkvEvenMonthlyIncome" != Lean.Json.bool true ||
+         person.getObjValD "voluntaryGkvFundSupplementKnown" != Lean.Json.bool true ||
+         intField person "voluntaryGkvHealthBp" ≤ intField person "voluntaryGkvFundSupplementBp")) then
+    ["Voluntary health and care contributions on rental income undetermined, not zero: the continuing member's minimum applies; supply the assessed income, applicable months and actual fund rate"]
+  else if g.entity == .household && (g.year == 2025 || g.year == 2026) && intField home "rentalIncome" == 0 &&
       (arrField home "adults").size == 1 && (arrField home "adults").any (fun person =>
         let verified := GermanCapitalProof.amount person
         let full := person.getObjValD "voluntaryGkvCapitalProofFullYear" == Lean.Json.bool true

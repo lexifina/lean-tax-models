@@ -55,10 +55,11 @@ private def ordinaryFacts (g : CanonGlobal) (adult : Json) (reportedNet : Bool :
     ["adults", "id", "year"].contains key || (key == "children" && value.getArr?.toOption.any fun children =>
       children.all fun child => admissible child fun field number => field == "age" && number.getNat?.isOk) ||
     (key == "married" && value.getBool?.isOk) ||
-    (key == "w5Contrib" && value.getBool?.isOk) ||
+    (["w5Contrib", "rentalIncomeIsGrossRwandaImmovable"].contains key && value.getBool?.isOk) ||
     (["interest", "dividends", "capitalGains", "rentalIncome", "charitable", "pensionContributions"].contains key && value == toJson (0 : Int))
   let globalOK := fits g.raw fun key value =>
     ["id", "schema", "year", "date", "household", "entity", "consumption"].contains key ||
+    (key == "rentalIncomeIsGrossRwandaImmovable" && value.getBool?.isOk) ||
     (key == "assets" && personalVehicles value) ||
     (["incomes", "disposals", "transfers", "purchases"].contains key && value == Json.arr #[])
   members.size == g.household.adults.length && separateAccounts && personOK && householdOK && globalOK

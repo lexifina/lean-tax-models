@@ -127,7 +127,8 @@ def voluntaryGkvOther (h : Household) (a : Adult) : Option Int :=
   let assessed := if businessWage || h.rentalIncome > 0 then some currentNet else
     GermanCapitalProof.assessed currentNet (capital > 0) a.voluntaryGkvPriorCapitalEqualsCurrent
       a.voluntaryGkvCapitalProofFullYear a.voluntaryGkvVerifiedCapitalNet
-  let wageCase := h.year == 2026 || (h.year == 2025 && (businessWage ||
+  -- Selbstzahler §5(2) Satz 3: assessed rent also coexists with a regular minijob in 2025.
+  let wageCase := h.year == 2026 || (h.year == 2025 && (businessWage || h.rentalIncome > 0 ||
     ((capital > 0 || a.voluntaryGkvVerifiedCapitalNet.isSome) && h.rentalIncome == 0 && assessed.isSome)))
   if (h.year == 2025 || h.year == 2026) && h.adults.length == 1 &&
       a.voluntaryGkvNoSickPay && a.voluntaryGkvAssessedIncomeComplete &&

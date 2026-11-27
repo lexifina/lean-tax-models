@@ -762,8 +762,8 @@ def bankDepositScenario (g : CanonGlobal) : CanonGlobal :=
   let household := { g.household with interest := 0, raw := g.household.raw.setObjVal! "interest" (toJson (0 : Int)) }
   { g with household := household, incomes := [{ kind := .interest, person := 0, amount := gross, withheld := pos (intField facts "withheld") }], raw := g.raw.setObjVal! "incomes" (toJson [record]) }
 
-/-- Calendar date validation for the two supported opening years; both are non-leap years. -/
-def depositOpeningKey (value : String) : Option Nat := do
+/-- Calendar date validation for the two supported years; both are non-leap years. -/
+def depositDateKey (value : String) : Option Nat := do
   match value.splitOn "-" with
   | [ys, ms, ds] =>
     let year ← ys.toNat?
@@ -775,21 +775,25 @@ def depositOpeningKey (value : String) : Option Nat := do
     else some (year * 10000 + month * 100 + day)
   | _ => none
 
-/-- GVK temporary art. 67(4),(7),(17), GIB official 2025 guide section 16 pp.18-20 and
-2026 publication 598 section 16 p.19: CK 9487 "1.2.2025 ... genel ... %15"; CK 10041
-"9.7.2025 ... vadesiz ve 6 aya kadar ... %17,5". ordinaryTryDeposit confirms an ordinary
-TRY account, excluding converted/protected and special inflation-linked products. Rates depend on
-opening/renewal, not the payment's year alone. Only stated one-to-six-month terms are projected;
-demand accounts, longer terms and earlier openings need another profile. -/
+/-- GVK temporary art. 67(4),(7),(17); CK 9487 arts. 3, 5(b); CK 10041 arts. 2, 3(b).
+The post-9-July 2025 provision says “vadesiz ve özel cari hesaplara ödenecek faizler”
+and, separately, “açılan veya vadesi yenilenen vadeli hesaplara”. For ordinary TRY deposits,
+explicit demand status uses paid date; stated one-to-six-month terms use opening/renewal.
+Earlier demand payments, longer terms and special products are outside the projection. -/
 def ordinaryShortTryDepositRate (g : CanonGlobal) (item : IncomeItem) : Option Int := do
   let facts := item.facts
   let term := intField facts "depositTermMonths" (-1)
   if !privateDomesticBankDepositItem item || !boolField facts "ordinaryTryDeposit" ||
-      strField facts "depositCurrency" != "TRY" || term < 1 || term > 6 ||
-      TrGlobal.Cover.has facts "withheld" || (g.year != 2025 && g.year != 2026) then none else
-  let opened ← depositOpeningKey (strField facts "depositOpenedOrRenewedOn")
-  if opened < 20250201 || (g.year == 2025 && opened ≥ 20260000) then none
-  else some (if opened < 20250709 then 1500 else 1750)
+      strField facts "depositCurrency" != "TRY" || term < 0 || term > 6 ||
+      TrGlobal.Cover.has facts "withheld" || (g.year != 2025 && g.year != 2026) then none
+  else if term == 0 then
+    let date := if TrGlobal.Cover.has facts "date" then strField facts "date" else strField g.raw "date"
+    let paid ← depositDateKey date
+    if paid / 10000 != g.year || paid < 20250709 then none else some 1750
+  else
+    let opened ← depositDateKey (strField facts "depositOpenedOrRenewedOn")
+    if opened < 20250201 || (g.year == 2025 && opened ≥ 20260000) then none
+    else some (if opened < 20250709 then 1500 else 1750)
 
 def projectedShortTryDepositWithholding (g : CanonGlobal) : Option (Int × Int) := do
   let (items, _) ← privateDomesticBankDepositPayments g
@@ -815,7 +819,7 @@ def bankDepositInterestCharges (g : CanonGlobal) : List Charge :=
     | some (gross, tax) =>
       [flatCharge .pit "Gelir vergisi: mevduat faizi tevkifatı (hesaplanan)" tax
         (event := "bank deposit withholding") (base := gross)
-        (statute := "GVK temporary art. 67(4),(7),(17); GIB section 16: CK 9487 from 2025-02-01, CK 10041 from 2025-07-09; ordinary TRY one-to-six-month deposit, stated opening/renewal; final withholding, no annual assessment")]
+        (statute := "GVK temporary art. 67(4),(7),(17); CK 9487 arts. 3, 5(b), CK 10041 arts. 2, 3(b); ordinary TRY demand deposit paid from 2025-07-09 or one-to-six-month deposit by opening/renewal; final withholding, no annual assessment")]
 
 def privateListedShareAndRentNotes (g : CanonGlobal) : List String :=
   if (g.household.capitalGains > 0 || !g.disposals.isEmpty) && (documentedBankDepositWithholding g).isSome then

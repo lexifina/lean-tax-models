@@ -931,16 +931,16 @@ def classTwoCoverage (household : Canon) (index : Nat) : Option Bool :=
     | none, some resident => some resident
     | none, none => if fact "taxResident" == some false then none else some true
 
-/-- Cap. 123 art. 56(1)(c): ordinary domestic chargeable trade profits and wages of one nonresident.
+/-- Cap. 123 arts. 4(1), 56(1)(c): ordinary domestic chargeable income of one nonresident.
 The provisos (i)–(iv) and special treatments are not determined by the ordinary scale. -/
-def nonresidentTrade? (household : Canon) : Option (Int × Bool) := do
+def nonresidentBase? (household : Canon) : Option (Int × Bool) := do
   guard (household.year == 2025 || household.year == 2026)
   let [adult] := household.adults | none
   let person ← (arrField household.raw "adults")[0]?
   guard (((person.getObjVal? "taxResident").bind Lean.Json.getBool?).toOption == some false)
-  guard (!household.married && adult.selfEmployment > 0 && adult.wages ≥ 0 && adult.pension == 0 &&
-    household.interest == 0 && household.dividends == 0 && household.capitalGains == 0 &&
-    household.rentalIncome == 0 && household.pensionContributions == 0 && household.charitable == 0 &&
+  guard (!household.married && adult.selfEmployment ≥ 0 && adult.wages ≥ 0 && adult.pension ≥ 0 &&
+    household.rentalIncome ≥ 0 && household.dividends ≥ 0 && household.interest == 0 && household.capitalGains == 0 &&
+    household.pensionContributions == 0 && household.charitable == 0 &&
     (household.int? "mtPartTime1").getD 0 == 0 && educationFees household 0 == 0)
   let text := fun key => ((person.getObjVal? key).bind Lean.Json.getStr?).toOption.getD ""
   let european := boolField person "euEeaNational" || text "mtArt56Status" == "euEeaNational" ||
@@ -950,11 +950,13 @@ def nonresidentTrade? (household : Canon) : Option (Int × Bool) := do
   let source := (text "incomeSourceCountry").toUpper
   let ordinary := !european && (source == "" || source == "MT") && !boolField person "mtNonresidentSpecialTreatment" &&
     !boolField person "inboundRegimeElected" && intField person "wagesForWorkAbroad" == 0
-  return (adult.selfEmployment + adult.wages, ordinary)
+  let pension := pensionInBase household.year { adult with pension := adult.pension - article31Pension household adult 0 }
+  let rent := rentalCharge household (options household)
+  return (adult.selfEmployment + adult.wages + pension + rent.ordinary, ordinary)
 
 /-- Art. 56(1)(c), both years: “first €700 … 0c”, “next €2,400 … 20c”,
 “next €4,700 … 30c”, “remainder … 35c” for each euro. -/
-def nonresidentTradeTaxCents (base : Int) : Int :=
+def nonresidentTaxCents (base : Int) : Int :=
   20 * min 2400 (pos (base - 700)) + 30 * min 4700 (pos (base - 3100)) + 35 * pos (base - 7800)
 
 def outWith (args : List String) (c : Canon) : Out :=
@@ -963,12 +965,13 @@ def outWith (args : List String) (c : Canon) : Out :=
   let forTax := if exempt == 0 then c else
     { c with adults := classified.map fun (adult, award) => { adult with pension := adult.pension - award } }
   let o := applicableComputation forTax (if args.contains "--euromod" then euromodOptions forTax else options forTax)
-  let trade := nonresidentTrade? c
-  let r : Result := match trade with
+  let nonresident := nonresidentBase? c
+  let r : Result := match nonresident with
     | none => compute forTax o
     | some (base, ordinary) =>
-      let cents := if ordinary then assessmentCents (nonresidentTradeTaxCents base) else 0
-      { incomeTaxCents := cents, progressiveCents := cents, partTimeCents := 0, chargeable := [base],
+      let cents := if ordinary then assessmentCents (nonresidentTaxCents base) else 0
+      let finalRent := if ordinary then assessmentCents (rentalCharge c o).finalCents else 0 -- Cap. 123 art. 31D(2)-(3): separately assessed.
+      { incomeTaxCents := cents + finalRent, progressiveCents := cents, partTimeCents := 0, chargeable := [base],
         tables := [], prsUsed := 0 : Result }
   let oth := other c o
   let ss := c.adults.map (projectedSocialY c.year)
@@ -1033,11 +1036,12 @@ def outWith (args : List String) (c : Canon) : Out :=
     | _ => 0
   let itax := if isMarriedCouple && (c.bool? "mtSeparate").isNone then
       max 0 (min tJoint tSep - toEuro erMarriedCents)
+    else if nonresident.isSome then toEuro r.incomeTaxCents
     else max 0 (toEuro r.incomeTaxCents - toEuro erSingleCents)
   Out.make c "MT" "EUR" itax (employeeSocial := c1 + c2) (benefits := ca + eventGrant + coursePayment)
     (detail := [Out.d "taxableIncome" (sumInts r.chargeable),
                 Out.d "taxBeforeCredits" (toEuro r.progressiveCents),
-                Out.dStr "tables" (match trade with
+                Out.dStr "tables" (match nonresident with
                   | some (_, true) => "ordinary nonresident (art. 56(1)(c))"
                   | some (_, false) => "nonresident assessment not determined"
                   | none => if r.custodyParentRate then "parent (art. 56(1)(b)(v))" else String.intercalate "; " (r.tables.map Table.name)),
@@ -1048,7 +1052,7 @@ def outWith (args : List String) (c : Canon) : Out :=
                 Out.d "prsCreditUsed" (toEuro r.prsUsed),
                 Out.d "class1" c1, Out.d "class2" c2, Out.d "childrensAllowance" ca,
                 Out.dBool "separateComputation" (isMarriedCouple && o.separate)] ++ couple ++
-               (match trade with | some (base, true) => [Out.d "nonresidentTariffCents" (nonresidentTradeTaxCents base)] | _ => []) ++
+               (match nonresident with | some (base, true) => [Out.d "nonresidentTariffCents" (nonresidentTaxCents base)] | _ => []) ++
                (if exempt > 0 then [Out.d "article31PensionExempt" exempt] else []) ++
                (if r.educationFees > 0 then [Out.d "educationFeeDeduction" r.educationFees] else []) ++
                (if suppliedPayroll then [Out.d "classOnePayrollsUsed" (Int.ofNat (payrolls.filterMap id).length)] else []) ++
@@ -1062,9 +1066,10 @@ def outWith (args : List String) (c : Canon) : Out :=
                  [Out.d "art50Chargeable1" (r.chargeable[0]?.getD 0), Out.d "art50Chargeable2" (r.chargeable[1]?.getD 0)] else []) ++
                (if r.pensionRebateUsed > 0 then [Out.d "pensionRebateUsed" (r.pensionRebateUsed / 100)] else []) ++
                (if r.employmentDeduction > 0 then [Out.d "employmentIncomeDeduction" r.employmentDeduction] else []))
-    (unsupported := (match trade with
-      | some (_, true) => ["Cap. 123 art. 56(1)(c): ordinary Malta-source net trade profits and ordinary wages; no EU/EEA proviso, treaty relief or special regime assumed unless identified."]
-      | some (_, false) => ["Cap. 123 art. 56(1)(c): no PIT estimate included for this trade profile. EU/EEA provisos (including the worldwide-income cap), source apportionment or special treatment require a separate determination; this is not an exemption."]
+    (unsupported := (match nonresident with
+      | some (_, true) => ["Cap. 123 arts. 4(1), 31D and 56(1)(c): ordinary Malta-source wages, net trade profit, taxable pension and chargeable rent. Final rent is separate. No EU/EEA proviso, treaty relief or special regime assumed unless identified."] ++
+          (if c.dividends > 0 then ["Cap. 123 art. 68(1): household dividends are treated as distributions from a Maltese taxed account with no further tax. A different source, account, or separately claimed shareholder refund is not determined; it does not change the scale on the ordinary income."] else [])
+      | some (_, false) => ["Cap. 123 art. 56(1)(c): no PIT estimate included for this nonresident profile. EU/EEA provisos (including the worldwide-income cap), source apportionment or special treatment require a separate determination; this is not an exemption."]
       | none => []) ++ (if c.year < 2022 then ["years before 2022 are computed with the 2022 (YA 2023) parameters: not modelled"] else []) ++
       (if current.zipIdx.any (fun (social, index) => social.c2 > 0 && (classTwoCoverage c index).isNone) then
         ["Cap. 318 arts. 2 and 10(1): tax residence does not determine Class Two coverage. No Class Two estimate is included for the adult without ordinary residence or a stated affiliation decision; this is not an exemption."] else []) ++
