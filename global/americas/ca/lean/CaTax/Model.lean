@@ -232,8 +232,14 @@ def onTax (p : Person) (inc : Income) (f : Family) (y : YP := y2025) : OnResult 
   let preReductionMicros := pos (100 * (y.onSchedule.ticks inc.taxable - onLowRate * amounts)
     - onDtcPpm * inc.grossUp)
   let reductionMicros := min preReductionMicros (pos (2 * pa * 1000000 - preReductionMicros))
-  let preciseTax := divR .halfUp (preReductionMicros - reductionMicros) 1000000
-  let payable := if g == 0 && surtax == 0 && lift == 0 then preciseTax else t81 - lift
+  -- Ontario Taxation Act, 2007 s. 21.1(3.1): LIFT is D minus E, capped
+  -- by tax payable; carry that rate calculation through the final cent.
+  let t81Micros := preReductionMicros - reductionMicros
+  let liftDMicros := min (liftMax * 1000000) (onLowRate * p.employment * 100)
+  let liftEMicros := liftRate * (max (pos (inc.net - liftPersonal)) (pos (f.familyNet - liftFamily))) * 100
+  let liftMicros := min t81Micros (pos (liftDMicros - liftEMicros))
+  let preciseTax := divR .halfUp (t81Micros - liftMicros) 1000000
+  let payable := if g == 0 && surtax == 0 then preciseTax else t81 - lift
   { basicTax := basic, nrtc, afterCredits := t53, surtax, dtc, beforeReduction := t73, reduction := red, lift,
     tax := payable, ohp := ohp inc.taxable }
 

@@ -403,7 +403,9 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
       (if (arr (hhJ g) "adults").any (fun a => num a "farmIncome" != 0) then
         ["farmIncome: BSVG insurance, contributions and their deductibility depend on agricultural facts and are not computed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => flag a "atPensionWageConversionTaxable" && num a "employerPensionContribution" > 0) then
-        ["Pension wage conversion: equal payment timing is assumed; deductibility of employee contributions is not computed"] else []) }
+        ["Pension wage conversion: equal payment timing is assumed; deductibility of employee contributions is not computed"] else []) ++
+      (if flag (hhJ g) "atRentalLoanInterestConfirmed" && pos (num (hhJ g) "investmentLoanInterest") > pos (num (hhJ g) "rentalIncome") then
+        ["Rental borrowing interest exceeding rental income: expense and resulting loss are not computed"] else []) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
@@ -496,6 +498,13 @@ def atRules (hbgl : Int) : List Rule := [
   { key := "investmentLoanInterest", who := .household, name := "Schuldzinsen bei Einkünften aus Kapitalvermögen",
     statute := "EStG 1988 § 20 (2) (Aufwendungen in Zusammenhang mit Kapitaleinkünften zum Sondersteuersatz nicht abzugsfähig)",
     taxable := fun h _ => num h "investmentLoanInterest", acts := [] },
+  { key := "investmentLoanInterest", who := .household, name := "Schuldzinsen bei Vermietung und Verpachtung",
+    statute := "EStG 1988 § 16 Abs. 1 Z 1 (gezahlte Schuldzinsen im wirtschaftlichen Zusammenhang mit Vermietung und Verpachtung)",
+    -- Attests current-year payment, the rental link, and that the expense is not already deducted.
+    taxable := fun h _ =>
+      if flag h "atRentalLoanInterestConfirmed" && pos (num h "investmentLoanInterest") ≤ pos (num h "rentalIncome")
+      then pos (num h "investmentLoanInterest") else 0,
+    acts := [.deduct], against := ["rentalIncome"] },
   { key := "terminationPayment", who := .adult, name := "Lohnsteuer auf freiwillige Abfertigung (6 % auf ein Viertel der laufenden Bezüge)",
     statute := "EStG 1988 § 67 (6) (6 % bis zu einem Viertel der laufenden Bezüge der letzten zwölf Monate, höchstens das Neunfache der monatlichen Höchstbeitragsgrundlage: 6.450 EUR 2025, 6.930 EUR 2026, BGBl. II Nr. 263/2025), § 67 (10) (der Rest nach dem Tarif); ASVG § 49 (3) Z 7 (beitragsfrei)",
     taxable := fun a _ => min (num a "terminationPayment") (min (num a "wages" / 4) (9 * hbgl)),

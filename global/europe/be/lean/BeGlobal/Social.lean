@@ -93,9 +93,35 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     if g.year == 2025 then
-      (contributionAmounts2025 g a.wages).map fun (nm, due, st) =>
+      let amounts := contributionAmounts2025 g a.wages
+      let coreDue := match amounts with
+        | (_, due, _) :: _ => due
+        | [] => 0
+      -- ONSS 2025/3: «diminué ... à 19,88 %» for category 1 base; wage
+      -- moderation «diminué de 5,67 % à 4,27 %» on pay plus base.
+      -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/socialsecuritycontributions/contributions/ordinarycontributions.html
+      -- Official quarter 2025/3 copy SHA256 7cd0bd7f398d131a4057cace83a6074f2fd7c74768b63607dbd5b10f879dd848.
+      -- Global Charge amounts are whole euros; the existing model truncates each
+      -- statutory gross separately. The structural credit is allocated to base
+      -- then moderation only when eligible; total due remains the amount from
+      -- contributionAmounts2025. A false eligibility flag leaves both credits zero.
+      let baseGross := onssBase a.wages
+      let moderationGross := onssModeration a.wages
+      let allCredit := baseGross + moderationGross - coreDue
+      let baseCredit := min baseGross allCredit
+      let moderationCredit := allCredit - baseCredit
+      let core :=
+        [charge .sscEmployer "Cotisation patronale de base (secteur privé, catégorie 1)"
+          a.wages id (fun _ => baseGross) (credit := baseCredit)
+          (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+          (statute := "Loi-programme(I)24.12.2002 art.330; ONSS 2025/3 19,88%; gross before structural reduction"),
+         charge .sscEmployer "Cotisation de modération salariale"
+          a.wages id (fun _ => moderationGross) (credit := moderationCredit)
+          (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+          (statute := "Loi29.06.1981 art.38 §3bis; ONSS 2025/3 4,27% on wage plus base; gross before structural reduction")]
+      core ++ (amounts.drop 1).map (fun (nm, due, st) =>
         charge .sscEmployer nm a.wages id (fun _ => due) (event := s!"adult {i + 1}")
-          (level := .social) (bearer := .employer) (statute := st)
+          (level := .social) (bearer := .employer) (statute := st))
     else if g.year == 2026 && declaredEmployerProfile26 g then
       (contributionAmounts2026 g a.wages).map fun (nm, due, st) =>
         charge .sscEmployer nm a.wages id (fun _ => due) (event := s!"adult {i + 1}")
