@@ -262,6 +262,21 @@ def avAge63BirthdayMonth (args : List String) (g : CanonGlobal) (a : Adult) (i :
       AtTax.avAge63BirthdayEligible g.year (equalPayments args g) g.household.raw raw then
     intField raw "atAvAge63BirthdayMonth" else 0
 
+/-- AMPFG § 2 Abs. 2, ASVG § 54: regular months and chronological special
+payments use separate ceilings; only amounts before the exemption are included. -/
+def avAge63BirthdayBase (args : List String) (g : CanonGlobal) (raw : Lean.Json)
+    (wages monthCap birthday : Int) : Int :=
+  let pay := equalPayments args g
+  let monthly := divR .halfUp (100 * wages) pay
+  let cap := 100 * monthCap
+  let first := if pay >= 13 then min monthly (2 * cap) else 0
+  let second := if pay >= 14 then min monthly (max 0 (2 * cap - first)) else 0
+  let m1 := intField raw "atAvAge63SpecialMonth1"
+  let m2 := intField raw "atAvAge63SpecialMonth2"
+  let base := birthday * min monthly cap + (if m1 > 0 && m1 <= birthday then first else 0) +
+    (if m2 > 0 && m2 <= birthday then second else 0)
+  divR .halfUp base 100
+
 def unsupportedAvAge63 (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .household && g.household.adults.zipIdx.any (fun (a, i) =>
       boolField (((arrField g.household.raw "adults").toList).getD i Lean.Json.null) "atAvAge63FullYearExempt" &&
@@ -347,7 +362,7 @@ def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
     else
     ((contribs.filter (fun (c, _, _) => (g.year != 2025 || a.age < 60 || c.name != c2.name || birthday > 0) && (g.year != 2025 || (a.age <= 63 && !(avAge63Exempt g a i)) || c.name != c4.name) && (g.year != 2025 || (a.age <= 63 && !(avAge63Exempt g a i)) || c.name != c3.name))).map fun (c, o, st) =>
       let reduced := c.name == c1.name && pensionDeferralEligible args g a i 6450
-      charge o c.name a.wages (fun x => if (c.name == c2.name || c.name == c5.name) && smallPayrollEligible args g a i then smallPayrollBase args g a i (c.name == c2.name) x else if c.name == c2.name && birthday > 0 then flafPayableBase args g raw x birthday else if c.ceiling < 0 then x else if reduced then pensionDeferralBase x (equalPayments args g) 6450 else if (c.name == c3.name || c.name == c4.name) && avBirthday > 0 then cappedEqualBase args g raw x 6450 * avBirthday / 12 else cappedEqualBase args g raw x 6450) (fun x => if reduced then pensionDeferralEmployer a.wages (equalPayments args g) 6450 else c.amount x) (event := s!"adult {i + 1}") (level := .social)
+      charge o c.name a.wages (fun x => if (c.name == c2.name || c.name == c5.name) && smallPayrollEligible args g a i then smallPayrollBase args g a i (c.name == c2.name) x else if c.name == c2.name && birthday > 0 then flafPayableBase args g raw x birthday else if c.ceiling < 0 then x else if reduced then pensionDeferralBase x (equalPayments args g) 6450 else if (c.name == c3.name || c.name == c4.name) && avBirthday > 0 then avAge63BirthdayBase args g raw x 6450 avBirthday else cappedEqualBase args g raw x 6450) (fun x => if reduced then pensionDeferralEmployer a.wages (equalPayments args g) 6450 else c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := if reduced then st ++ "; ASVG § 51 Abs. 7: pension insurance funds half for qualified deferral months" else st))
     ++ (if a.age < 60 then [charge .sscEmployer cUV.name a.wages (fun x => cappedEqualBase args g raw x 6450) (fun x => cUV.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := "ASVG § 51 (1) Z 2, (3): 1,1% (Dienstgeber zur Gänze); (6): from age 60 paid by the Unfallversicherung")] else [])

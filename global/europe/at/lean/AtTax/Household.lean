@@ -97,13 +97,18 @@ def deferralUnmixed (a : Lean.Json) : Bool :=
     !(boolField a "inboundRegimeElected")
 
 /-- AlVG Art. I § 1 Abs. 2 lit. e; APG §§ 4, 38; IESG § 12 Abs. 2:
-the caller confirms the birthday month, 12 equal regular monthly payments from
-one unchanged employment, no earlier exemption and the applicable corridor age. -/
+the caller confirms twelve equal regular payments, the birthday month, any
+equal special-payment months, one employment and no earlier exemption. -/
 def avAge63BirthdayEligible (year : Nat) (pay : Int) (h a : Lean.Json) : Bool :=
   let month := intField a "atAvAge63BirthdayMonth"
+  let m1 := intField a "atAvAge63SpecialMonth1"
+  let m2 := intField a "atAvAge63SpecialMonth2"
   let wages := intField a "wages"
-  (year == 2025 || year == 2026) && pay == 12 && intField h "atPayments" == 12 &&
-    intField a "age" == 63 && wages > 0 && wages % 12 == 0 &&
+  let specialOk := if pay == 12 then m1 == 0 && m2 == 0 else
+    boolField a "atAvAge63SpecialPaymentsConfirmed" && 1 <= m1 && m1 <= 12 &&
+      (if pay == 13 then m2 == 0 else m1 <= m2 && m2 <= 12)
+  (year == 2025 || year == 2026) && 12 <= pay && pay <= 14 && intField h "atPayments" == pay &&
+    intField a "age" == 63 && wages > 0 && wages % pay == 0 && specialOk &&
     1 <= month && month <= 12 && boolField a "atAvAge63BirthdayConfirmed" &&
     !(boolField a "atAvAge63FullYearExempt") && !(boolField a "atPensionDeferralFullYear") &&
     deferralUnmixed a
@@ -123,6 +128,8 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
       avAge63BirthdayMonth :=
         let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
         if AtTax.avAge63BirthdayEligible c.year pay c.raw raw then intField raw "atAvAge63BirthdayMonth" else 0,
+      avAge63SpecialMonth1 := intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63SpecialMonth1",
+      avAge63SpecialMonth2 := intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63SpecialMonth2",
       -- § 51 Abs. 7: the person explicitly confirms every regular payment month qualifies.
       deferredPensionYear := boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
         AtTax.deferralUnmixed (((arrField c.raw "adults").toList).getD i Lean.Json.null) &&

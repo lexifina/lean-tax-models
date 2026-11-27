@@ -40,9 +40,9 @@ false` drops them and restores the earlier outputs). Texts (law.moj.gov.tw, bli.
   the 59-grade 投保金額分級表 from 2025-01-01 (28,590 to 313,000), NHIA tables (official secondary); art. 19 (2) floor
   = minimum wage, applied to any positive wage. Dependants are attached to the first adult with wages (else the second).
   The supplementary premium (二代健保補充保費) on interest, dividends and rent is not modelled.
-* 所得稅法 art. 17 (1) 2 (二) 2: NHI premiums deductible without limit, labour (and employment) insurance premiums up to
-  24,000 a person (text before the 2025-12-26 amendment; the current text drops the cap for labour insurance; the cap
-  never binds here); as itemized deductions, so only when they and donations beat the standard deduction.
+* 所得稅法 art. 17 (1) 2 (二) 2: NHI and labour insurance premiums are deductible without limit in 2026. Set
+  `itemizeInsurancePremiums` to make the modeled premiums available for the itemized deduction comparison; this
+  confirms that the filer paid them and may list them. Payroll premiums are calculated independently of that input.
 -/
 
 namespace TwTax26
@@ -250,8 +250,8 @@ def out (c : Canon) : Out :=
     | none => (0, 0)
   let liTot := (prem 0).1 + (prem 1).1
   let nhiTot := (prem 0).2 + (prem 1).2
-  let dedOf (i : Nat) : Int := -- Y2026: art. 17 (1) 2 (二) 2 (version 2026-01-01): labour and national health insurance uncapped
-    (prem i).2 + (prem i).1
+  let dedOf (i : Nat) : Int := -- 所得稅法施行細則第25條：未列舉扣除額，亦未填明適用標準扣除額者，視為已選定適用標準扣除額。
+    if (c.bool? "itemizeInsurancePremiums").getD false then (prem i).2 + (prem i).1 else 0
   let mk (ps : List Person) (deps under7 : Nat) (inv : Int × Int × Int) (don : Int) (m : Bool) (pr : Int) : Ret :=
     { people := ps, deps, under7, interest := inv.1, dividends := inv.2.1, rentalNet := inv.2.2, donations := don,
       married := m, premiums := pr,

@@ -173,8 +173,8 @@ def moreCharges (args : List String) (g : CanonGlobal) : List Charge :=
       if AtGlobal.Social.marginalEmployment args g a.wages then
         flaf ++ [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stUVg)]
       else
-        flaf ++ (if a.age > 63 || AtGlobal.Social.avAge63Exempt g a i then [] else [charge .sscEmployer c3.name a.wages (fun x => let b := AtGlobal.Social.cappedEqualBase args g raw x 6930; if avBirthday > 0 then b * avBirthday / 12 else b) (fun x => c3.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st3)])
-        ++ (if a.age > 63 || AtGlobal.Social.avAge63Exempt g a i then [] else [charge .sscEmployer c4.name a.wages (fun x => let b := AtGlobal.Social.cappedEqualBase args g raw x 6930; if avBirthday > 0 then b * avBirthday / 12 else b) (fun x => c4.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st4)])
+        flaf ++ (if a.age > 63 || AtGlobal.Social.avAge63Exempt g a i then [] else [charge .sscEmployer c3.name a.wages (fun x => if avBirthday > 0 then AtGlobal.Social.avAge63BirthdayBase args g raw x 6930 avBirthday else AtGlobal.Social.cappedEqualBase args g raw x 6930) (fun x => c3.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st3)])
+        ++ (if a.age > 63 || AtGlobal.Social.avAge63Exempt g a i then [] else [charge .sscEmployer c4.name a.wages (fun x => if avBirthday > 0 then AtGlobal.Social.avAge63BirthdayBase args g raw x 6930 avBirthday else AtGlobal.Social.cappedEqualBase args g raw x 6930) (fun x => c4.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st4)])
         ++ (if a.age < 60 then [charge .sscEmployer cUV.name a.wages (fun x => AtGlobal.Social.cappedEqualBase args g raw x 6930) (fun x => cUV.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stUV)] else [])
         ++ [charge .sscEmployer cWBF.name a.wages (AtGlobal.Social.regularPayFor args g) (fun x => cWBF.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stWBF)]
 
