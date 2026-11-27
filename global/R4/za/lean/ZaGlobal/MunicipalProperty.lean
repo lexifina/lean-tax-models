@@ -41,23 +41,26 @@ def rateNum (year : Nat) (use : String) : Except String Int :=
     | "vacant" => pure 14318
     | _ => .error "municipal rating category is outside the supported ordinary categories"
 
-def factBool (facts : Json) (key : String) : Except String Bool :=
-  match facts.getObjValAs? Bool key with
-  | .ok b => pure b
-  | .error _ => .error ("property.zaCapeTown." ++ key ++ " must be an explicit boolean")
+def optBool (facts : Json) (key : String) (dflt : Bool) : Except String Bool :=
+  match facts.getObjVal? key with
+  | .error _ | .ok .null => pure dflt
+  | .ok (.bool b) => pure b
+  | .ok _ => .error ("property.zaCapeTown." ++ key ++ " must be a boolean when supplied")
 
-def shareBp (facts : Json) (key : String) : Except String Int :=
-  match facts.getObjValAs? Int key with
-  | .ok n => if 0 ≤ n && n ≤ 10000 then pure n else
-      .error ("property.zaCapeTown." ++ key ++ " must be between0and10000basis points")
-  | .error _ => .error ("property.zaCapeTown." ++ key ++ " must be an integer basis-point share")
+def optBp (facts : Json) (key : String) (dflt : Int) : Except String Int :=
+  match facts.getObjVal? key with
+  | .error _ | .ok .null => pure dflt
+  | .ok (.num n) =>
+      if n.exponent == 0 && 0 ≤ n.mantissa && n.mantissa ≤ 10000 then pure n.mantissa
+      else .error ("property.zaCapeTown." ++ key ++ " must be an integer between 0 and 10000 basis points")
+  | .ok _ => .error ("property.zaCapeTown." ++ key ++ " must be an integer basis-point share when supplied")
 
 structure Assessment where
   value : Int
   taxable : Int
   rate : Int
 
-/-- Legal eligibility is explicit. No inference from ownerOccupied or another value. -/
+/-- General rule on supplied property facts; policy exceptions/disqualifications take optional overrides. -/
 def assess (year : Nat) (g : CanonGlobal) : Except String Assessment := do
   let prop := (propObj? g.raw).getD Json.null
   let facts := (prop.getObjVal? "zaCapeTown").toOption.getD Json.null
@@ -78,20 +81,27 @@ def assess (year : Nat) (g : CanonGlobal) : Except String Assessment := do
     | .ok n => if 0 ≤ n then pure n else .error "municipal assessedValue must be nonnegative"
     | .error _ => .error "municipal assessedValue must be supplied in whole rand"
   let smallExempt ← if value ≤ 50000 then do
-      let additional ← factBool facts "additionalRatesBilled"
-      let services ← factBool facts "serviceChargesBilled"
-      let sectional ← factBool facts "sectionalTitleUnit"
+      let additional ← optBool facts "additionalRatesBilled" false
+      let services ← optBool facts "serviceChargesBilled" false
+      let sectional ← optBool facts "sectionalTitleUnit" false
       pure (!services && !additional && !sectional)
     else pure false
   if smallExempt then return { value, taxable := 0, rate }
   let basic : Int := if use == "residential" then 15000 else 0
   let limit : Int := if year == 2026 then 8000001 else 7000001
   let extra ← if use == "residential" && value < limit then do
-      let primary ← factBool facts "primaryResidence"
+      let occDefault := match readPropOwner g.raw with
+        | .flag b => pure b
+        | .absent => .error "input absent (\"property\".\"ownerOccupied\" or \"property\".\"zaCapeTown\".\"primaryResidence\")"
+        | .bad v => .error ("input unreadable (\"property\".\"ownerOccupied\": " ++ v ++ ")")
+      let primary ← match facts.getObjVal? "primaryResidence" with
+        | .error _ | .ok .null => occDefault
+        | .ok (.bool b) => pure b
+        | .ok _ => .error "property.zaCapeTown.primaryResidence must be a boolean when supplied"
       if !primary then pure 0 else do
-        let otherUse ← shareBp facts "nonResidentialUseBp"
-        let auxiliary ← factBool facts "usedWithPrimaryResidence"
-        let shortTerm ← if year == 2026 then shareBp facts "shortTermLettingRoomNightsBp" else pure 0
+        let otherUse ← optBp facts "nonResidentialUseBp" 0
+        let auxiliary ← optBool facts "usedWithPrimaryResidence" false
+        let shortTerm ← if year == 2026 then optBp facts "shortTermLettingRoomNightsBp" 0 else pure 0
         if otherUse ≤ 4000 && !auxiliary && shortTerm ≤ 5000 then
           pure (if year == 2026 then 605000 else 435000)
         else pure 0
@@ -108,13 +118,15 @@ def charges (year : Nat) (g : CanonGlobal) : List Charge :=
 
 def notes (year : Nat) (g : CanonGlobal) : List String :=
   match assess year g with
-  | .error why => ["4100 Cape Town ordinary municipal property rates: not computed (incomplete): " ++ why]
+  | .error why =>
+      if propObj? g.raw == none then []
+      else ["4100 Cape Town ordinary municipal property rates: not computed (incomplete): " ++ why]
   | .ok _ =>
       let facts := ((propObj? g.raw).getD Json.null).getObjVal? "zaCapeTown"
-      let assumptions := "Cape Town ordinary assessment accepts property.use as the municipal rating category and assessedValue as its valuation-roll value; grouping, owner-specific relief and statutory exclusions are not adjudicated. General ordinary assessment is applied unless such a claim is supplied."
-      if ((facts.toOption.getD Json.null).getObjValAs? Bool "additionalRatesBilled").toOption == some false then
-        [assumptions]
-      else [assumptions, "4100 Cape Town additional special-area rate: not computed (incomplete); the recorded charge is ordinary municipal rates only"]
+      let assumptions := "Cape Town ordinary assessment: property.use taken as municipal rating category, assessedValue as valuation-roll market value, ownerOccupied as primary-residence status unless zaCapeTown.primaryResidence is stated; assumes no unclaimed Policy s. 7 disqualifiers (other service charges, special rating area additional rate, sectional title unit), Policy s. 9.3 disqualifiers (>40% non-residential use, >50% STL room nights in 2026/27, auxiliary unit), owner-specific rebates or MPRA s. 17 exclusions unless supplied."
+      if ((facts.toOption.getD Json.null).getObjValAs? Bool "additionalRatesBilled").toOption == some true then
+        [assumptions, "4100 Cape Town additional special-area rate: not computed (incomplete); the recorded charge is ordinary municipal rates only"]
+      else [assumptions]
 
 def family (year : Nat) : Family :=
   { name := taxName, covers := [.propertyRecurrent], run := fun _ g _ => charges year g }
