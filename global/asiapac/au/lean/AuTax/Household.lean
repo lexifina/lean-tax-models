@@ -252,6 +252,7 @@ structure PersonResult where
   basicTax : Int
   lito : Int
   seniorOffset : Int
+  smallBusinessOffset : Int
   incomeTax : Int
   levy : Int
   surcharge : Int
@@ -337,9 +338,11 @@ def compute (h : Household) : Result :=
     let fc := personFrankingCreditC x -- ITAA1997 s.207-20(2): same declared credit as gross-up.
     -- ITAA 1997 s. 63-10: LITO (non-refundable) first; franking offset refundable (s. 67-25), applied last.
     -- ITAA1997 ss.63-10,67-25: non-refundable senior rebate before refundable franking offset.
-    let it := pos (bt - lo - so) - fc
+    -- ITAA1997s.328-360, s.63-10: declared eligible small-business offset is non-refundable.
+    let sb := if h.year = 2025 || h.year = 2026 then smallBusinessOffsetC x ti bt else 0
+    let it := pos (bt - lo - so - sb) - fc
     { taxable := ti, frankingCredit := fc, basicTax := bt, lito := min lo bt,
-      seniorOffset := min so (pos (bt - lo)), incomeTax := it, levy := lv,
+      seniorOffset := min so (pos (bt - lo)), smallBusinessOffset := min sb (pos (bt - lo - so)), incomeTax := it, levy := lv,
       surcharge := ms, div293 := div293C p x, contribTax := contribTaxC p x,
       help := if x.helpDebt then helpRepaymentC p ri else 0, repaymentIncome := ri, broadIncome := ati : PersonResult }
   { persons := rs, ftb := ftb,

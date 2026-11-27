@@ -62,6 +62,9 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
     { age := (getI a "age" 40).toNat, wages := getI a "wages", selfEmployment := getI a "selfEmployment",
       pension := getI a "pension", taxedAccountBasedPension := getB a "taxedAccountBasedPension",
       seniorRebateEntitled := getB a "seniorRebateEntitled",
+      netSmallBusinessIncome := match a.getObjVal? "netSmallBusinessIncome" with
+        | .ok (.num _) => some (getI a "netSmallBusinessIncome")
+        | _ => none,
       adjustedFringeBenefitsTotal := getI a "adjustedFringeBenefitsTotal",
       exemptForeignIncome := share (getI j "exemptForeignIncome") n k + getI a "exemptForeignIncome",
       targetForeignIncome := share (getI j "targetForeignIncome") n k + getI a "targetForeignIncome",
@@ -99,6 +102,7 @@ def personJson (x : Person) (r : PersonResult) : Json := Json.mkObj [
   ("taxableIncome", money r.taxable), ("frankingCredit", money r.frankingCredit),
   ("taxOnTaxableIncome", money r.basicTax), ("lowIncomeTaxOffset", money r.lito),
   ("seniorTaxOffset", money r.seniorOffset),
+  ("smallBusinessTaxOffset", money r.smallBusinessOffset),
   ("incomeTaxAfterOffsets", money r.incomeTax), ("medicareLevy", money r.levy),
   ("medicareLevySurcharge", money r.surcharge), ("division293", money r.div293),
   ("superContributionsTax", money r.contribTax), ("helpRepayment", money r.help),
@@ -106,6 +110,9 @@ def personJson (x : Person) (r : PersonResult) : Json := Json.mkObj [
   ("adjustedTaxableIncome", money r.broadIncome)]
 
 def unsupportedFor (h : Household) : List String :=
+  (if h.persons.any (fun x => x.netSmallBusinessIncome.isSome &&
+      (h.year < 2025 || h.year > 2026 || x.age < 18)) then
+    ["declared small-business income offset not calculated for this year or prescribed minor; eligibility and net valuation require separate rules"] else []) ++
   (if h.persons.any (fun p => p.age ≥ 67 && !p.seniorRebateEntitled) then
     ["senior rebate entitlement not declared; age alone does not establish ITAA1936 s.160AAAA conditions"] else []) ++
   (if h.persons.any (·.seniorRebateEntitled) && (h.year < 2025 || h.year > 2026) then

@@ -26,6 +26,13 @@ structure Person where
   /-- Declared entitlement for this income year to ITAA1936 s.160AAAA rebate;
   age alone does not establish entitlement. Higher levy thresholds supported for 2025/2026. -/
   seniorRebateEntitled : Bool := false
+  /-- Declared annual total net small business income eligible under ITAA1997
+  ss.328-355/357/365/370: individual acting personally, eligible entity turnover
+  test using "$5 million", net capital gain and ineligible personal services
+  income excluded, attributable deductions already applied. Existing assessable
+  receipts carry this income; this declaration is only the offset numerator.
+  Prescribed persons under 18 (s.328-375) require a separate calculation. -/
+  netSmallBusinessIncome : Option Int := none
   /-- Statutory annual adjusted fringe benefits total (ITAA1936 s.6(1)); declared valuation. -/
   adjustedFringeBenefitsTotal : Int := 0
   /-- HESA2003 s.154-5(4): declared net income exempt under ITAA1936 s.23AF/23AG,
@@ -254,5 +261,21 @@ def helpRepaymentC (p : Params) (ri : Int) : Int :=
     else if ri ≤ aud p.helpTop then aud p.helpMidBase + pct (ri - aud p.helpMid) p.helpR2
     else pct ri p.helpTopRate
   else pct ri (helpBandRate p.helpBands (wholeDollars ri))
+
+/-- ITAA1997 s.328-360(1): "16%" of total net small business income / taxable
+income times basic income tax liability; the numerator "does not exceed your
+ taxable income". Subsection(2): "$1,000" if the result exceeds "$1,000".
+Non-refundable s.63-10 offset, before refundable distribution credits.
+Annual declared eligible adult amount (ss.328-355/357/365/370); entitlement and
+net valuation supplied, no inferred eligibility from self-employment alone.
+Both FY2024-25 and FY2025-26: official versions2025-01-01 and2026-07-01,
+https://www.legislation.gov.au/C2004A05138/2025-01-01/2025-01-01/text/original/epub/OEBPS/document_7/document_7.html
+SHA256 a3a914cf69ba26f9470338188696c918e015915cc8b32f0c9fd69a7de385f318;
+2026 same path/date2026-07-01 SHA256 de0240703b027f713679c254ff9bcc49709039c90c436750d7e7e22870400dad.
+The published formula image.014.png has operative accessible alt text. -/
+def smallBusinessOffsetC (x : Person) (ti bt : Int) : Int :=
+  if x.age < 18 || ti ≤ 0 then 0 else
+  let net := min ti (aud (pos (x.netSmallBusinessIncome.getD 0)))
+  min (aud 1000) ((net * bt * 1600) / (ti * 10000))
 
 end AuTax

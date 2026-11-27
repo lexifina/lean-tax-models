@@ -31,14 +31,26 @@ VATCA 2010 s. 2 (1) & s. 6 (1) (c)-(d) (FA 2024 s. 78; unchanged 2026): EUR 85,0
 When vatThresholdClass is omitted, threshold follows sales mix (defaultThreshold g).
 A proven prior-year liability or effective waiver keeps ordinary VAT active even with current turnover below the threshold. -/
 def businessCharges (g : CanonGlobal) : List Charge :=
-  if IeGlobal.Consumption.thresholdClass g == "" then
-    (vat26With (IeGlobal.Consumption.defaultThreshold g)).businessCharges g
+  if g.entity != .company || g.company.sales.isEmpty then [] else
+  let cls := IeGlobal.Consumption.thresholdClass g
+  if cls == "" || (IeGlobal.Consumption.priorTurnover g < 0 && (cls == "eligibleGoods" || cls == "services")) then
+    -- VATCA 2010 s. 2(1), s. 6(1)(c)-(d) (FA 2024 s. 78; unchanged 2026): €85,000 goods / €42,500 services.
+    (vat26With (IeGlobal.Consumption.effectiveThreshold g)).businessCharges g
   else if !IeGlobal.Consumption.explicitReady g then
-    vat26.businessCharges g
+    []
   else
     match vat26.vatOn g.year ((g.str? "date").getD "") with
     | some v => IeGlobal.Consumption.businessChargesWith v g
-    | none => vat26.businessCharges g
+    | none =>
+      let exempt := !IeGlobal.Consumption.waived g
+        && IeGlobal.Consumption.priorTurnover g <= IeGlobal.Consumption.limit g
+        && g.company.turnover <= IeGlobal.Consumption.limit g
+      if exempt then
+        [charge .vat "Value-added tax" (isum (g.company.sales.map (·.net))) id (fun _ => 0)
+          (event := "supplies") (bearer := .consumer)
+          (statute := "VATCA 2010 ss. 2(1), 6(1)(c)-(d), FA 2024 s. 78, SI 69/2025 reg. 5: eligible 90% goods €85,000, services €42,500; previous/current calendar year")]
+      else
+        (vat26With 0).businessCharges { g with company := { g.company with turnover := max 1 g.company.turnover } }
 
 def families : List Family :=
   [{ (vat26.family "5111 VAT (two periods)") with
