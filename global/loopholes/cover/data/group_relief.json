@@ -285,6 +285,28 @@
     "dateRead": "2026-11-27",
     "addedBy": "eng31"
    }
+  ],
+  "PT": [
+   {
+    "mechanism": "consolidation",
+    "minStakeBp": 7500,
+    "statute": "CIRC art. 69.º n.º 2 (RETGS): \"Existe um grupo de sociedades quando uma sociedade, dita dominante, detém, direta ou indiretamente, pelo menos, 75 % do capital de outra ou outras sociedades ditas dominadas, desde que tal participação lhe confira mais de 50 % dos direitos de voto\"",
+    "read": "read on 2026-11-27 line 35 (fetched that day from the tax authority's consolidated code). The conditions of n.º 3 and 4 (seat in Portugal, holding for more than one year, normal rate) and art. 70-71 (how the group's profit is computed, losses before entry) not tabled; indirect holdings (n.º 5) not expressed (direct holdings only).",
+    "url": "https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/codigos_tributarios/CIRC_2R/Pages/irc69.aspx",
+    "dateRead": "2026-11-27",
+    "addedBy": "eng34"
+   }
+  ],
+  "TW": [
+   {
+    "mechanism": "consolidation",
+    "minStakeBp": 9000,
+    "statute": "Business Mergers and Acquisitions Act art. 45 para. 1: \"the shares or contributed capital of the subsidiary company held by the company reaches ninety percent or more of the total number of issued shares or subscribed capital, the company may be elected as the tax payer since the fiscal year having survived twelve months of a given taxable year during the term of such holding to declare a combined final business income tax\"",
+    "read": "read on 2026-11-27 lines 352-356 (Ministry of Justice English text, fetched that day). The twelve-month holding, the election (all qualified domestic subsidiaries, para. 2) and the Ministry of Finance rules on the combined computation (para. 4) not tabled.",
+    "url": "https://law.moj.gov.tw/ENG/LawClass/LawAll.aspx?pcode=J0080041",
+    "dateRead": "2026-11-27",
+    "addedBy": "eng34"
+   }
   ]
  }
 }
