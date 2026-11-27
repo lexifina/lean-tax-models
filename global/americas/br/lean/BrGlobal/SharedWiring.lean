@@ -146,6 +146,9 @@ def evaluateBr (g : CanonGlobal) : BrSimplesOutcome :=
     let isSimplesRegime := reg == "simples" || reg == "simplesNacional" || coReg == "simples" || coReg == "simplesNacional"
     if !isSimplesRegime then .inactive else
     let turn := pos g.company.turnover
+    -- LC 123/2006 art. 3 II ("receita bruta ... igual ou inferior a R$ 4.800.000,00"):
+    -- companies above the R$ 4,800,000 statutory ceiling are ineligible for Simples Nacional.
+    if turn > 4800000 then .disqualified "LC 123/2006 art. 3 II: gross receipts above R$ 4,800,000 ceiling" else
     let monthlyRpa := turn / 12
     let rem := turn - monthlyRpa * 12
     let comps := (List.range 12).map fun idx =>
@@ -259,7 +262,9 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
       { f with run := fun args g prev =>
           match evaluateBr g with
           | .eligible irpj csll _ _ annualRpa _ =>
-            let whtCharges := BrGlobal.Corporate.wht.charges g.company
+            -- Preserve the year-specific non-resident WHT charges (2025: Lei 9.249/1995 art. 10 & MP 2.159-70/2001 art. 3;
+            -- 2026: Lei 9.249/1995 art. 10 §§ 4º-5º inserted by Lei 15.270/2025 art. 8, plus qualifiedTechnicalServices).
+            let whtCharges := (f.run args g prev).filter fun ch => ch.tax != "IRPJ" && ch.tax != "CSLL"
             let st := "LC 123/2006 arts. 3, 13, 13-A, 18 e Anexo I (Simples Nacional — Comércio: alíquota efetiva mensal sobre RBT12; 2026: LC 214/2025 art. 544 III)"
             [flatCharge .cit "Simples Nacional — IRPJ (LC 123/2006 Anexo I)" irpj (base := annualRpa) (statute := st),
              flatCharge .cit "Simples Nacional — CSLL (LC 123/2006 Anexo I)" csll (base := annualRpa) (statute := st)]
