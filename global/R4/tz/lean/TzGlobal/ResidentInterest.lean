@@ -33,9 +33,8 @@ def items (g : CanonGlobal) : List (Income × Json × String) :=
     if x.kind == .interest && x.amount > 0 then
       some (x, raw.getD i Json.null, s!"income {i + 1}") else none
   let aggregate := (TzGlobal.MF.split g g.household.interest).filterMap fun (i, x) =>
-    if x > 0 then some (({ kind := .interest, amount := x, person := i,
-      foreign := boolField (payerMeta g) "foreign", withheld := 0 } : Income),
-      payerMeta g, s!"household interest adult {i + 1}") else none
+    let inc : Income := { kind := .interest, amount := x, person := i, foreign := boolField (payerMeta g) "foreign", withheld := 0 }
+    if x > 0 then some (inc, payerMeta g, s!"household interest adult {i + 1}") else none
   detailed ++ aggregate
 
 def bool? (j : Json) (k : String) : Option Bool :=

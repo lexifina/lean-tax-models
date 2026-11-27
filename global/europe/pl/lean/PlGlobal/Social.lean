@@ -88,6 +88,15 @@ under FSAct1 without an individual contribution entitlement (3000).
 All included workers share supplied employer/relief/sex facts; household ages
 remain individual. With no sex fact the headline worker is male. Company age
 defaults40. Ages/status are constant all year; monthly changes are not inferred. -/
+-- Labour Market Act art. 259 ust. 2: an active ordinary trade supplies a compulsory
+-- pension/disability base for the same person when employment is below the monthly minimum.
+def ordinaryTradeMeetsFundsMinimum (g : CanonGlobal) (i : Nat) (a : Adult) : Bool :=
+  let aj := (arrField g.household.raw "adults")[i]?.getD Lean.Json.null
+  let activity := (aj.getObjValAs? String "businessActivity").toOption.getD ""
+  let zus := (aj.getObjValAs? String "plZus").toOption.getD "standard"
+  activity != "" && zus == "standard" && a.pension == 0 &&
+    !boolField aj "businessSuspended" && !boolField aj "plBusinessSuspended"
+
 def employmentFunds2025 (g : CanonGlobal) : List Charge :=
   if g.year != 2025 then [] else
   let female := (g.raw.getObjValAs? Bool "plFundsFemale").toOption.getD false
@@ -96,10 +105,10 @@ def employmentFunds2025 (g : CanonGlobal) : List Charge :=
   let covered := (g.raw.getObjValAs? Bool "plFgspCoveredEmployer").toOption.getD true
   let aggregateMinimum := (g.raw.getObjValAs? Bool "plFpAggregateMinimumMet").toOption.getD false
   let ageLimit : Nat := if female then 55 else 60
-  let make := fun (w : Int) (age : Nat) (n : Int) (event : String) =>
+  let make := fun (w : Int) (age : Nat) (n : Int) (event : String) (tradeMinimum : Bool) =>
     if w <= 0 || age >= ageLimit || temporary then [] else
     let basis := pos w
-    let fp := if !disabled && (aggregateMinimum || basis >= 12 * 4666) then
+    let fp := if !disabled && (aggregateMinimum || tradeMinimum || basis >= 12 * 4666) then
       [charge .sscEmployer "Fundusz Pracy" (n * basis) id
         (fun _ => n * divR .down (100 * basis) BP) (event := event) (level := .social) (bearer := if g.entity == .company then .entity else .employer)
         (statute := "2025MarketAct259-265; Budget2025art25: FP1%, uncapped ordinary wagebase, monthlyminimum4666, age55female/60male and statutory reliefs"),
@@ -118,9 +127,10 @@ def employmentFunds2025 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then
     let n : Int := max 1 (g.company.employees : Int)
     let age := (g.raw.getObjValAs? Nat "plFundsEmployeeAge").toOption.getD 40
-    make (pos g.company.payroll / n) age n "payroll"
+    make (pos g.company.payroll / n) age n "payroll" false
   else
-    g.household.adults.zipIdx.flatMap fun (a, i) => make a.wages a.age 1 s!"adult {i + 1}"
+    g.household.adults.zipIdx.flatMap fun (a, i) =>
+      make a.wages a.age 1 s!"adult {i + 1}" (ordinaryTradeMeetsFundsMinimum g i a)
 
 set_option linter.unusedVariables false in
 def families : List Family :=

@@ -42,10 +42,10 @@ def employmentFunds26 (g : CanonGlobal) : List Charge :=
   let covered := (g.raw.getObjValAs? Bool "plFgspCoveredEmployer").toOption.getD true
   let aggregateMinimum := (g.raw.getObjValAs? Bool "plFpAggregateMinimumMet").toOption.getD false
   let ageLimit : Nat := if female then 55 else 60
-  let make := fun (w : Int) (age : Nat) (n : Int) (event : String) =>
+  let make := fun (w : Int) (age : Nat) (n : Int) (event : String) (tradeMinimum : Bool) =>
     if w <= 0 || age >= ageLimit || temporary then [] else
     let basis := pos w
-    let fp := if !disabled && (aggregateMinimum || basis >= 12 * 4806) then
+    let fp := if !disabled && (aggregateMinimum || tradeMinimum || basis >= 12 * 4806) then
       [charge .sscEmployer "Fundusz Pracy" (n * basis) id
         (fun _ => n * divR .down (100 * basis) BP) (event := event) (level := .social) (bearer := if g.entity == .company then .entity else .employer)
         (statute := "Dz.U.2026poz62 art25/39: FP1% from1Jan2026; Dz.U.2025poz1242 s1/3: monthlyminimum4806; base/age/reliefs carried forward,2026unverified"),
@@ -62,9 +62,11 @@ def employmentFunds26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then
     let n : Int := max 1 (g.company.employees : Int)
     let age := (g.raw.getObjValAs? Nat "plFundsEmployeeAge").toOption.getD 40
-    make (pos g.company.payroll / n) age n "payroll"
+    make (pos g.company.payroll / n) age n "payroll" false
   else
-    g.household.adults.zipIdx.flatMap fun (a, i) => make a.wages a.age 1 s!"adult {i + 1}"
+    g.household.adults.zipIdx.flatMap fun (a, i) =>
+      -- Labour Market Act art. 259 ust. 2; FS Act art. 4 applies the same base condition.
+      make a.wages a.age 1 s!"adult {i + 1}" (PlGlobal.Social.ordinaryTradeMeetsFundsMinimum g i a)
 
 /-- The currentbaseline adds accident insurance and three employment funds.
 Retain their represented2025 rules while the2026 budget/risk rules are unread.

@@ -54,17 +54,22 @@ def healthEmployee : Int := 170
 /-- Minimum monthly wage 2025: "pagës minimale në shkallë vendi, prej 40 000 lekësh, e përcaktuar sipas vendimit nr.
 113, datë 1.3.2023" (VKM 434/2023 pika 4 (a)); VKM 776/2025 (50 000 lekë) takes effect only from 1 January 2026. -/
 def minWage : Int := 40000
-/-- Maximum monthly wage for contributions: "paga maksimale në shkallë vendi, prej 176 416 lekësh" (VKM 434/2023
-pika 4 (b)); Ligj 7703 neni 10: it moves only when the minimum wage moves, which it did not in 2025. -/
+/-- Maximum monthly contribution wage for 2025 (Ligj 7703 neni 10):
+Administrata Tatimore notice, published 14.01.2026: "nga 176,416 lekë, që ishte deri më 31.12.2025".
+https://tatime.gov.al/nga-1-janari-2026-rritet-paga-minimale-dhe-maksimale
+Held
+SHA256 b364ef488e3c96842e8179531e3f584b19749cbcef50eac9e9db36946e3308e7. -/
 def maxWage : Int := 176416
 
 /-- VKM 776/2025 pika 1: "të jetë 50 000 (pesëdhjetë mijë) lekë";
 final clause: "i fillon efektet financiare nga data 1 janar 2026". -/
 def minWage2026 : Int := 50000
-/-- ISSH, https://www.issh.gov.al/sigurimi-vullnetar/, fetched 26.11.2026:
-"vetëm për vitin korent, në kufijtë e pagës minimale 50,000 lekë dhe pagës maksimale 186,416 lekë".
-Ligj 7703 neni 10 and 11: mandatory and voluntary contributions use the same statutory wage limits.
-Source hashes and dated copies-/
+/-- Maximum monthly contribution wage from 1 January 2026 (Ligj 7703 neni 10):
+Administrata Tatimore notice, published 14.01.2026: "duke shkuar në 186,416 lekë në muaj";
+"Për efekt të llogaritjes dhe pagesës së kontributeve të sigurimeve shoqërore".
+https://tatime.gov.al/nga-1-janari-2026-rritet-paga-minimale-dhe-maksimale
+Held
+SHA256 b364ef488e3c96842e8179531e3f584b19749cbcef50eac9e9db36946e3308e7. -/
 def maxWage2026 : Int := 186416
 
 def minWageFor (year : Nat) : Int := if year == 2026 then minWage2026 else minWage

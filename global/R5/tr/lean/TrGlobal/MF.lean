@@ -803,6 +803,35 @@ def projectedShortTryDepositWithholding (g : CanonGlobal) : Option (Int × Int) 
     divR .down (item.amount * TrTax.KR * rate) BP))
   some (gross, tax)
 
+def homeRentBankDepositBase (m : GlobalModel) (g : CanonGlobal) : Option (Nat × Int) := do
+  let household := g.household
+  let adults := TrGlobal.Cover.adultsJ g
+  let rent := household.rentalIncome
+  let facts := (g.raw.getObjValD "incomePayers").getObjValD "rent"
+  let owner := intField facts "person" (-1)
+  let allowance := if m.year == "2026" then TrGlobal.Y2026.Pit.rentExemptTL26 else TrTax.rentExemptTL
+  let limit := if m.year == "2026" then TrGlobal.Y2026.Pit.rentExemptLimitTL26 else TrTax.rentExemptLimitTL
+  let (items, payments) ← privateDomesticBankDepositPayments g
+  let gross := rent + isum (payments.map (·.amount))
+  if g.entity != .household || rent ≤ allowance || gross ≤ limit || owner < 0 ||
+      owner ≥ Int.ofNat household.adults.length || household.adults.length > 2 ||
+      items.length != g.incomes.length || !payments.all (fun payment => payment.person == owner.toNat) ||
+      !household.adults.all (fun adult => adult.wages == 0 && adult.selfEmployment == 0 && adult.pension == 0) ||
+      !adults.all (fun adult => boolField adult "resident" && intField adult "employerHousingValue" == 0) ||
+      household.dividends != 0 || household.capitalGains != 0 || household.charitable != 0 ||
+      household.pensionContributions != 0 || !g.disposals.isEmpty || boolField facts "foreign" ||
+      !boolField facts "article21NonWithheldHomeRent" || !boolField facts "article74RentalLumpSumElection" ||
+      boolField facts "article74NoRentalExpenseDeduction" then none
+  else some (owner.toNat, if m.year == "2026" then TrGlobal.Y2026.Pit.rentNet26 rent gross else TrTax.rentNet rent gross)
+
+def homeRentBankDepositCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
+  match homeRentBankDepositBase m g with
+  | none => []
+  | some (owner, taxable) =>
+    [flatCharge .pit "Gelir vergisi: konut kirası" (domesticDividendTax m taxable)
+      (event := s!"adult {owner + 1} residential rent") (base := TrTax.toTL taxable)
+      (statute := "GVK arts. 21, 74, 85, 103; gross bank interest counts for the residential exemption limit; provisional art. 67(7) interest remains outside annual tax")]
+
 def recordedBankDepositCharge (gross paid : Int) : Charge :=
   flatCharge .pit "Gelir vergisi: mevduat faizi tevkifatı (belgelenen)" paid
     (event := "bank deposit withholding") (base := gross)
@@ -1019,7 +1048,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   dividends ++ domesticDividendRentalLossCharges m rental ++
     domesticDividendRentalLossProjectedCharges m rental ++ ordinaryLoanInterestCharges m args g ++
     mixedDividendLoanCharges m g ++ bankDepositInterestCharges g ++ mixedDepositLoanCharges m g ++
-      separateDepositDividendCharges m g ++
+      separateDepositDividendCharges m g ++ homeRentBankDepositCharges m g ++
       workplaceRentLoanCharges m g ++ workplaceLumpRentCharges m g ++ independentWorkerCharges m g ++ sgdpEmployerCharges m g
 
 set_option linter.unusedVariables false in
@@ -1083,7 +1112,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
     families := m.families ++ [family assessed]
     route := fun g =>
       let routed :=
-        if (homeRentDividendAmounts m g).isSome then
+        if (homeRentDividendAmounts m g).isSome || (homeRentBankDepositBase m g).isSome then
           let household := m.route g
           { household with rentalIncome := 0, raw := household.raw.setObjVal! "rentalIncome" (toJson (0 : Int)) }
         else if (workplaceRentLoanBase g).isSome || (workplaceLumpRentGross g).isSome then m.route g

@@ -389,10 +389,16 @@ def sameYearGiftPrior (g : CanonGlobal) (t : Transfer) (r : Lean.Json) : Transfe
 /-- ErbStG §§10(1),14(1),(3): two current-year cash acquisitions can have a
 determinate total without a determinate order. Do not assign a fictitious date,
 a paid-tax assumption beyond the two ordinary assessments, or separate allowances. -/
-def unorderedCashGiftPair (g : CanonGlobal) : Option (List Charge) := do
+def unorderedCashGiftPair (g : CanonGlobal) (conditional : Bool := false) : Option (List Charge) := do
   if (g.year != 2025 && g.year != 2026) || intField g.raw "year" != (g.year : Int) then none else
   let [first, second] := g.transfers | none
   let [left, right] := (arrField g.raw "transfers").toList | none
+  -- ErbStG §14(1): the explicitly indexed sole recipient needs no second name; never infer donor identity.
+  let records := [left, right]
+  let indexed := g.entity == .household && (arrField g.household.raw "adults").size == 1 &&
+    first.statutoryValue == second.statutoryValue && records.all (fun raw =>
+      raw.getObjValD "person" == toJson (0 : Nat) && (raw.getObjVal? "recipientId").toOption.isNone)
+  if conditional && !(records.all (fun raw => (raw.getObjVal? "donorId").toOption.isNone)) then none else
   let simple (gift : Transfer) (raw : Json) : Bool :=
     let ordinaryKeys := match raw with
       | .obj fields => fields.toList.all (fun item =>
@@ -410,14 +416,14 @@ def unorderedCashGiftPair (g : CanonGlobal) : Option (List Charge) := do
       | .ok value => value == Json.arr #[]
     ordinaryKeys && dateOK && yearOK && noPrior && gift.prior.isEmpty && gift.kind == .gift &&
       strField raw "kind" == "gift" && strField raw "relation" == "unrelated" &&
-      strField raw "assetKind" "cash" == "cash" && strField raw "donorId" != "" &&
-      strField raw "recipientId" != "" && strField raw "donorId" != strField raw "recipientId" &&
+      strField raw "assetKind" "cash" == "cash" && (conditional || strField raw "donorId" != "") &&
+      (indexed || (strField raw "recipientId" != "" && strField raw "donorId" != strField raw "recipientId")) &&
       gift.statutoryValue == intField raw "value" && gift.statutoryValue > 0
   if !simple first left || !simple second right || first.person != second.person ||
       strField left "donorId" != strField right "donorId" || strField left "recipientId" != strField right "recipientId" then none else
   let leftDate := strField left "date"
   let rightDate := strField right "date"
-  if leftDate != "" && rightDate != "" && leftDate != rightDate then none else
+  if leftDate != "" && rightDate != "" && leftDate != rightDate && !indexed && !conditional then none else
   let tariff := erbst true
   let total := first.statutoryValue + second.statutoryValue
   let due := tariff.taxOn first total
@@ -437,6 +443,11 @@ def unorderedCashGiftPair (g : CanonGlobal) : Option (List Charge) := do
 /-- ErbStG §14(1): unidentified parties cannot be treated as the same donor. -/
 def sameYearGiftUnsupported (g : CanonGlobal) : List String :=
   if g.transfers.length < 2 || (unorderedCashGiftPair g).isSome then [] else
+  -- ErbStG §§10,14,16,19: unknown donor identity leaves conditional totals, not a determined separate assessment.
+  if let some possible := unorderedCashGiftPair g true then
+    let linked := possible.foldl (fun total item => total + item.due) (0 : Int)
+    let unlinked := g.transfers.foldl (fun total item => total + erbstTax item) (0 : Int)
+    [s!"ErbStG §14: donor identity undetermined. If the two gifts share a donor: EUR {linked}; if donors are distinct: EUR {unlinked}. The ledger shows the separate-donor scenario, not an established assessment."] else
   let records := (arrField g.raw "transfers").toList
   let sameDate := records.zipIdx.any (fun (r, idx) => records.zipIdx.any (fun (other, otherIdx) =>
     idx < otherIdx && strField r "kind" == "gift" && strField other "kind" == "gift" &&

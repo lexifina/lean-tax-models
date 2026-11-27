@@ -549,13 +549,12 @@ private def awardAdults (g : CanonGlobal) : List Json :=
 private def pensionAwardCharges (g : CanonGlobal) : List Charge :=
   (awardAdults g).zipIdx.flatMap fun (adult, index) =>
     match pensionAward? adult with
-    | none => []
-    | some award => if award.standard == 0 then [] else
-      let some employee := award.employee | []
-      let event := s!"adult {index + 1}, month {award.month}"
+    | some ⟨month, standard, premium, some employee⟩ => if standard == 0 then [] else
+      let event := s!"adult {index + 1}, month {month}"
       let statute := "厚生年金保険法3(1)(4),9,24条の4,25,81,82,84(2); JPS premium table: standard in-kind bonus, ordinary insured month"
-      [flatCharge .sscEmployee "厚生年金保険料 (現物賞与, employee)" employee event .social .entity statute award.standard,
-       flatCharge .sscEmployer "厚生年金保険料 (現物賞与, employer)" (award.premium - employee) event .social .employer statute award.standard]
+      [flatCharge .sscEmployee "厚生年金保険料 (現物賞与, employee)" employee event .social .entity statute standard,
+       flatCharge .sscEmployer "厚生年金保険料 (現物賞与, employer)" (premium - employee) event .social .employer statute standard]
+    | _ => []
 
 private def tokyoCalendarProfile (g : CanonGlobal) (adult : Json) : Bool :=
   [g.raw, hhJ g, adult].all fun site => !(has site "jpContributionBasis") &&

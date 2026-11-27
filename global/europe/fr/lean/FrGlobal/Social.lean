@@ -415,25 +415,28 @@ def notes : List String := ["FR 2200/3000: CLEISS table au 1er janvier 2025 (wit
 
 /-- CSS D. 241-7 II (2025) / IV (2026): «corrigé à proportion de la durée de
 travail». Check consistency of the existing full-period reference for ordinary
-cash-only pay. This does not infer hours from pay or establish an illegal wage;
-absences, employment periods, special wage rules and mixed benefits need facts.
+cash pay plus the input's already-assessed employer housing. This does not infer
+hours from pay or establish an illegal wage; absences, employment periods and
+special wage rules need facts. Other benefit categories remain unclassified here.
 The caller supplies the already-used year's statutory SMIC reference. -/
 def payrollReferenceIssues (annualSmicCents : Int) (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
   let suspect := g.household.adults.zipIdx.any fun (_, i) =>
     let a := adultJson g i
-    let wages := intField a "wages"
-    let mixed := ["employerHousingValue", "companyCarListPrice", "employerPensionContribution", "terminationPayment"].any
+    -- D.241-7 II (2025)/IV (2026): the existing reference uses actual remuneration;
+    -- employerHousingValue is the already-assessed remuneration input, not a property price.
+    let gross := pos (intField a "wages") + pos (intField a "employerHousingValue")
+    let otherBenefits := ["companyCarListPrice", "employerPensionContribution", "terminationPayment"].any
       (fun key => intField a key != 0)
     let invalidHours := match (a.getObjVal? "hoursPerWeek").toOption with
       | some (.num n) => n.mantissa ≤ 0
       | some .null | none => false
       | _ => true
     let (hours, scale) := contractHoursRatio a
-    0 < wages && !mixed &&
-      (invalidHours || 100 * wages * 35 * scale < annualSmicCents * hours)
+    0 < gross && !otherBenefits &&
+      (invalidHours || 100 * gross * 35 * scale < annualSmicCents * hours)
   if suspect then
-    ["FR employer reduction validity: ordinary cash-only annual pay is below the full-period SMIC reference for the supplied contractual hours, or hoursPerWeek is invalid. Omitted hoursPerWeek uses 35 hours per week for each adult. The resulting reduction is conditional, not evidence that multiple full-time jobs represent one workload. Supply actual contractual hours (fractional hours accepted) and establish employment-period, absence or special-rule facts separately. This diagnostic does not infer hours from pay, determine a legal minimum wage, or change the computed tax amounts."]
+    ["FR employer reduction validity: ordinary annual cash pay plus assessed employer housing is below the full-period SMIC reference for the supplied contractual hours, or hoursPerWeek is invalid. Omitted hoursPerWeek uses 35 hours per week for each adult. The resulting reduction is conditional, not evidence that multiple full-time jobs represent one workload. Supply actual contractual hours (fractional hours accepted) and establish employment-period, absence or special-rule facts separately. This diagnostic does not infer hours from pay, determine a legal minimum wage, or change the computed tax amounts."]
   else []
 
 set_option linter.unusedVariables false in

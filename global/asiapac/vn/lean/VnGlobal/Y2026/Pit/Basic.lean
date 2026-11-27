@@ -118,10 +118,16 @@ def siForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
 def uiForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
   if VnTax.statutoryOldAgePensionAllYear c i then 0 else uiWith p w
 
--- PIT Law103 art21(1), Law109 art8(2): only contributions actually assessed
--- in this declared participation profile are deducted; HI calculation is retained.
+/-- Law51/2024 art1(11), Health Insurance Law art13(5)(d), effective
+1 July 2025 under art3(1): "tham gia theo đối tượng do cơ quan bảo hiểm xã hội đóng".
+The declared full-year old-age pension gives Fund coverage priority throughout 2026. -/
+def hiForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
+  if VnTax.statutoryOldAgePensionAllYear c i then 0 else hiWith p w
+
+-- PIT Law109 art8(2): only contributions assessed in this participation
+-- profile are deductible; Fund-paid coverage is not a payroll deduction.
 def insForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
-  siForAdult c i p w + hiWith p w + uiForAdult c i p w
+  siForAdult c i p w + hiForAdult c i p w + uiForAdult c i p w
 
 def out (c : Canon) : Out :=
   let idx := List.range c.adults.length
@@ -151,10 +157,10 @@ def out (c : Canon) : Out :=
     (employeeSocial := sumInts ((c.adults.zip idx).map fun (a, i) => insForAdult c i p (contributoryWages c i a.wages)))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2))),
       Out.d "socialInsurance" (sumInts ((c.adults.zip idx).map fun (a, i) => siForAdult c i p (contributoryWages c i a.wages))),
-      Out.d "healthInsurance" (sumInts ((c.adults.zip idx).map fun (a, i) => hiWith p (contributoryWages c i a.wages))),
+      Out.d "healthInsurance" (sumInts ((c.adults.zip idx).map fun (a, i) => hiForAdult c i p (contributoryWages c i a.wages))),
       Out.d "unemploymentInsurance" (sumInts ((c.adults.zip idx).map fun (a, i) => uiForAdult c i p (contributoryWages c i a.wages))),
       Out.dStr "note" "bank interest and Social-Insurance-Fund pensions exempt (art. 4 (7), (10)); 2026: official Law109/2025 arts9/10/29(2), five-band tariff and deductions15.5/6.2 million a month; ordinary eligible employees deduct BHXH 8 % + BHYT 1.5 % + BHTN 1 % (Nghị định 188/2025 Điều 6, Nghị định 374/2025 Điều 4); SI ceiling Law41/2024 art31(1)(đ),20 times the reference amount with dated reference-amount periods; investment-income rates not re-read"] ++ (if idx.any (fun i => VnTax.statutoryOldAgePensionAllYear c i) then
-        [Out.dStr "pensionContributionScope" "Declared full-year Social Insurance Fund old-age pension excludes SI and UI participation for the declared adult; existing health-insurance payroll assessment is retained; health category and labour-law cash compensation are not assessed here"] else []))
+        [Out.dStr "pensionContributionScope" "Declared full-year Social Insurance Fund old-age pension excludes SI, UI and HI payroll contributions for the declared adult; Health Insurance Law art13(5)(d) gives Fund coverage priority throughout2026; labour-law cash compensation is not imputed"] else []))
     (unsupported := (if (c.adults.zip idx).any (fun ai => ai.1.wages > 0 && !(VnTax.statutoryOldAgePensionAllYear c ai.2)) then ["Resident ordinary employees: official2026 deductions15.5/6.2 million monthly; minor children only. Other qualifying dependants and part-year eligibility need separate facts; wages assumed fully insurable and spread evenly over12months",
         (if (c.int? "vnUiBaseCapMonthly").isSome then "unemployment insurance (BHTN) uses the declared monthly base ceiling; workplace region and applicable pay regime determine that ceiling" else "unemployment insurance (BHTN) base capped at 20 x the region I minimum wage (106.2 m a month from 1.1.2026); regions II-IV have lower caps: give vnUiBaseCapMonthly")] else []) ++
       (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["business income of individuals: presumptive (turnover-based) regime not modelled"] else []) ++

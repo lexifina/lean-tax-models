@@ -79,11 +79,16 @@ private def shortShareGain? (input : CanonGlobal) : Option Int := do
     strField record "residence" "CZ" == "CZ")
   guard (["soleResidentPrivateSaleWithDocumentedNet", "heldAtMostThreeYears", "noOtherExemption"].all
     fun key => optBoolField profile key == some true)
-  let gross ← (profile.getObjValD "annualGrossProceeds").getNat?.toOption
   let net ← (household.getObjValD "capitalGains").getNat?.toOption
-  guard (net ≤ gross)
-  -- ZDP §4(1)(t),(u): “nepřesáhne … 100 000 Kč”, “přesáhne-li … dobu 3 let”; §10(1)(b)2,(4): documented net.
-  return if gross > 100000 then Int.ofNat net else 0
+  match profile.getObjVal? "annualGrossProceeds" with
+  | .ok value =>
+    let gross ← value.getNat?.toOption
+    guard (net ≤ gross)
+    return if gross > 100000 then Int.ofNat net else 0
+  | .error _ =>
+    -- ZDP §4(1)(t),(u), §10(4),(5): „příjem snížený o výdaje“ above 100 000 Kč proves gross proceeds exceed the limit.
+    guard (net > 100000)
+    return Int.ofNat net
 
 private def shareGainInput (input : CanonGlobal) : CanonGlobal :=
   match shortShareGain? input with

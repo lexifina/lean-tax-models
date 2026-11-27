@@ -14,7 +14,7 @@ force for salaries "من أول الشهر التالي لتاريخ نشره" (
   1,200,000: 25 % "من 1 جنيه إلى 1,200,000" and 27.5 % "ما زاد على 1,200,000". "ويتم تقريب مجموع صافي الدخل السنوى عند
   حساب الضريبة لأقرب عشرة جنيهات أقل" (net income rounded down to 10 pounds).
 * Art. 13 (1): "مبلغ 20000 جنيه إعفاء شخصيا سنويا للممول" (20,000 personal exemption).
-Not read (flagged): rental income rules, dividends and interest. Unit: individual.
+Ordinary private building rent is assessed per individual; other letting regimes are not modelled here.
 W5 pattern A (2026-11-20), social insurance:
 * Social Insurance and Pensions Law No. 148 of 2019 (NOSI's copy "كتاب القانون الجديد", nosi.gov.eg library): art. 19
   (1) (b) old-age, disability and death "الحصة التي يلتزم بها المؤمن عليه بواقع (9٪) من أجره شهريًا"; art. 36 (1) the
@@ -71,18 +71,36 @@ def socialInsurance (wages : Int) : Int := perPeriod 12 siMonth (pos wages)
 #guard siMonth 10000 = 1100 ∧ siMonth 20000 = 1595 ∧ siMonth 1000 = 253
 #guard socialInsurance 120000 = 13200 ∧ socialInsurance 600000 = 19140
 
+/-- Law 91/2005 arts. 37, 39, 45–46 (Law 196/2008, promulgating art. 3): Civil Code letting
+«على أساس الأجرة الفعلية، مخصوماً منه ٥٠٪ مقابل جميع التكاليف والمصروفات». A sole resident's
+household rent defaults to private building receipts, with no separate property-tax credit claimed. -/
+def privateRentNet (household : Canon) : Option Int :=
+  if household.rentalIncome == 0 then some 0 else
+  let owner := (arrField household.raw "adults")[0]?.getD Lean.Json.null
+  let resident := (owner.getObjVal? "resident" >>= Lean.Json.getBool?).toOption
+  if household.rentalIncome > 0 && household.adults.length == 1 && resident != some false &&
+      (household.str? "egRentalRegime").getD "civilCodeBuilding" == "civilCodeBuilding" &&
+      (household.int? "egRentalPropertyTaxPaid").getD 0 == 0 then
+    some (household.rentalIncome / 2)
+  else none
+
+def privateRentNotes (netRent : Option Int) : List String :=
+  if netRent.isSome then [] else
+    ["Rental income excluded: this calculation covers nonnegative Civil Code building receipts for a single resident owner, outside business assets, without a property-tax credit claim (Law 91/2005 arts. 37, 39, 45–46)."]
+
 /- Law 91/2005 art. 12(1): “لا تخضع للضريبة: 1 - المعاشات”.
 +   The pension input is excluded from income tax; the legacy calculation already does this. -/
 def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
+  let netRent := privateRentNet c
   let rs := c.adults.map fun a =>
     let si := if w5 then socialInsurance a.wages else 0
-    let ni := pos (a.wages - si - exemption) + a.selfEmployment
+    let ni := pos (a.wages - si - exemption) + a.selfEmployment + netRent.getD 0
     (taxOn ni, ni, si)
   Out.make c "EG" "EGP" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (rs.map (·.2.2)))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2.1))), Out.d "socialInsurance" (sumInts (rs.map (·.2.2)))])
     (unsupported := ["Universal Health Insurance Law 2/2018 employee contribution not reached",
-      "rental income, dividends, interest and capital gains not modelled; excluded"])
+      "dividends, interest and capital gains not modelled here; excluded"] ++ privateRentNotes netRent)
 
 def country : Country := { code := "EG", name := "Egypt (Income Tax Law 91/2005 as amended by Law 7/2024)", currency := "EGP", year := "2025", compute := out }
 

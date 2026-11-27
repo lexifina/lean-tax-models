@@ -75,10 +75,16 @@ def ordinaryCharges2025 (g : CanonGlobal) (w : Int) (n : Nat)
   let q := pos w / (n : Int)
   let r := pos w % (n : Int)
   parts.map fun (nm, rate, cap, citation) =>
-    let citation := citation ++ (if pensionAllYear && nm != "BHYT health insurance (employer)" then
-      "; declared SIF old-age pension all year: Law58/2014 art123(9), Law41/2024 arts2(7)(a),139(1)(b), Law84/2015 art43(1), EmploymentLaw38/2013 art43(2); participation excluded" else "")
+    let citation := citation ++ (if pensionAllYear then
+      if nm == "BHYT health insurance (employer)" then
+        "; declared SIF old-age pension: ordinary payroll HI January-June2025 under Law46/2014 art1(6)-(7), HealthLaw13(2); Law51/2024 art1(11), HealthLaw13(5)(d), effective1July2025 gives Fund coverage priority"
+      else "; declared SIF old-age pension all year: Law58/2014 art123(9), Law41/2024 arts2(7)(a),139(1)(b), Law84/2015 art43(1), EmploymentLaw38/2013 art43(2); participation excluded"
+      else "")
     charge .sscEmployer nm w
-      (fun _ => ((n : Int) - r) * min q cap + r * min (q + 1) cap)
+      (fun _ =>
+        let b := ((n : Int) - r) * min q cap + r * min (q + 1) cap
+        -- Law51/2024 art1(11), HealthLaw13(5)(d): Fund priority from1July2025.
+        if pensionAllYear && nm == "BHYT health insurance (employer)" then VnTax.firstHalfWages b else b)
       (fun b => divR .down (rate * b) BP)
       (event := event) (level := .social) (bearer := bearer) (statute := citation)
 
@@ -94,9 +100,10 @@ def fam0 : Family :=
       else if g.entity == .company then [] else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, k) =>
         if VnTax.statutoryOldAgePensionAllYear g.household k then
-          [charge .sscEmployer "BHYT health insurance (employer)" a.wages (fun w => min (pos w) 561600000)
+          -- Law51/2024 art1(11), HealthLaw13(5)(d): payroll HI throughJune2025 only.
+          [charge .sscEmployer "BHYT health insurance (employer)" a.wages (fun w => VnTax.firstHalfWages (min (pos w) 561600000))
             (fun b => divR .down (300 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
-            (statute := "Retained ordinary payroll HI3% under HealthInsuranceLaw art13; SI and occupational participation excluded by Law58/2014 art123(9), Law41/2024 arts2(7)(a),139(1)(b), Law84/2015 art43(1); UI excluded by EmploymentLaw38/2013 art43(2)")]
+            (statute := "Ordinary payroll HI January-June2025 under Law46/2014 art1(6)-(7), HealthLaw13(1)(a),13(2), Decree146art7; Law51/2024 art1(11), HealthLaw13(5)(d), effective1July2025 gives SIF coverage priority. SI/occupational excluded by Law58art123(9), Law41arts2(7)(a),139(1)(b), Law84art43(1); UI excluded by EmploymentLaw38art43(2)")]
         else
           [charge .sscEmployer "BHXH + BHYT (employer 20.5 %)" a.wages (fun w => min (pos w) 561600000) (fun b => divR .down (2050 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Luật BHXH 41/2024 art. 34; Luật BHYT art. 13"),
          -- Employment Law38/2013 arts57(1)(b),58(2): employer 1%, cap20 regional minimum wages.
@@ -114,7 +121,9 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company && (g.household.adults.zipIdx).any (fun ai => VnTax.statutoryOldAgePensionAllYear g.household ai.2) then
-    ["Declared full-year SIF old-age pension excludes employer SI, occupational and UI participation; health insurance retains the existing ordinary payroll assumption; labour-law cash compensation is not imputed"]
+    [if g.year == 2026 then
+      "Declared full-year SIF old-age pension excludes employer SI, occupational and UI participation; HealthLaw13(5)(d) gives Fund coverage priority throughout2026, with no payroll HI; labour-law cash compensation is not imputed"
+    else "Declared full-year SIF old-age pension excludes employer SI, occupational and UI participation; ordinary payroll HI applies January-June2025 only, with Fund priority from1July2025 under HealthLaw13(5)(d); labour-law cash compensation is not imputed"]
   else if g.entity != .company && !ordinaryAssessment2025 g && g.household.adults.any (fun a => a.wages > 0) then
     ["employer contributions assume fully insured wages spread across twelve months; unemployment insurance uses Region I unless vnUiBaseCapMonthly is supplied; public-sector pay requires its applicable ceiling"]
   else []

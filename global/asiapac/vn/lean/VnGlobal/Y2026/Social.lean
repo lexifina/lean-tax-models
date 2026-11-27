@@ -94,6 +94,8 @@ def ordinaryCharges26 (g : CanonGlobal) (w : Int) (n : Nat)
   let si := assessed siBase26
   -- Law41/2024 arts2(7)(a),139(1)(b); Law84/2015 art43(1).
   let insuredSi := if pensionAllYear then 0 else si
+  -- Law51/2024 art1(11), HealthLaw13(5)(d): SIF pension coverage has priority.
+  let insuredHi := if pensionAllYear then 0 else si
   -- Law74/2025 art34(2): "20 lần mức lương tối thiểu tháng theo vùng";
   -- use the household's supplied final ceiling consistently with employee UI.
   let uiCap := if g.entity == .company then 240 * regionalMinimum26 g
@@ -108,14 +110,17 @@ def ordinaryCharges26 (g : CanonGlobal) (w : Int) (n : Nat)
       "Law41/2024 arts31(1)(dd),34(1)(b),141(13); Decree73/2024 art3(2); Decree161/2026 arts3(2),6"),
      ("BHXH occupational injury and disease (employer)", accident, insuredSi,
       "Law84/2015 art44; Decree58/2020 arts4,5,8,9; 2026 reference levels under Decrees73/2024 and161/2026"),
-     ("BHYT health insurance (employer)", 300, si,
+     ("BHYT health insurance (employer)", 300, insuredHi,
       "Decree188/2025 art6(1)(a): 4.5percent, employer two-thirds, compulsory social-insurance salary"),
      ("BHTN unemployment insurance (employer)", 100, payableUi,
       "EmploymentLaw74/2025 arts31,33,34(2),54; Decree374/2025 art4(2); Decree293/2025 arts3,5; ordinary full-year profile" ++
         (if disabilityBase > 0 then "; Decree374/2025 arts5(1)-(2),45(1): certified registered disabled new-hire cohort1January2026, first12months employerUI0%; ordinaryUI1% retained on other workers" else ""))]
   parts.map fun (nm, rate, base, citation) =>
-    let citation := citation ++ (if pensionAllYear && nm != "BHYT health insurance (employer)" then
-      "; declared SIF old-age pension all year: Law41/2024 arts2(7)(a),139(1)(b), Law84/2015 art43(1), EmploymentLaw74/2025 art31(2); participation excluded" else "")
+    let citation := citation ++ (if pensionAllYear then
+      if nm == "BHYT health insurance (employer)" then
+        "; Law51/2024 art1(11), HealthLaw13(5)(d), effective1July2025: declared SIF old-age pension gives Fund coverage priority throughout2026; payroll HI excluded"
+      else "; declared SIF old-age pension all year: Law41/2024 arts2(7)(a),139(1)(b), Law84/2015 art43(1), EmploymentLaw74/2025 art31(2); participation excluded"
+      else "")
     charge .sscEmployer nm w (fun _ => base) (fun b => divR .down (rate * b) BP)
       (event := event) (level := .social) (bearer := bearer) (statute := citation)
 
@@ -131,9 +136,8 @@ def socialF26 : Family :=
        else if g.entity == .company then [] else
        ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, k) =>
          if VnTax.statutoryOldAgePensionAllYear g.household k then
-           [charge .sscEmployer "BHYT health insurance (employer)" a.wages siBase26
-             (fun b => divR .down (300 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
-             (statute := "Retained ordinary payroll HI3% under Decree188/2025 art6(1)(a); SI and occupational participation excluded by Law41/2024 arts2(7)(a),139(1)(b), Law84/2015 art43(1); UI excluded by EmploymentLaw74/2025 art31(2)")]
+           -- Law51/2024 art1(11), HealthLaw13(5)(d): full-year SIF priority in2026.
+           []
          else
            [charge .sscEmployer "BHXH + BHYT (employer 20.5 %)" a.wages siBase26 (fun b => divR .down (2050 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Luật BHXH 41/2024 art. 33-34 (17.5 %), Luật BHYT (3 %): wages up to 20 x lương cơ sở, 2,340,000 to 30.6.2026 and 2,530,000 from 1.7.2026 (Nghị định 161/2026 art. 3 (2)); B"),
           charge .sscEmployer "BHTN (employer 1 %)" a.wages (uiBaseWith26 g) (fun b => divR .down (100 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "EmploymentLaw74/2025 arts34(2),54; Decree374/2025 arts4(2),45; Decree293/2025 arts3,5: declared applicable monthly ceiling; RegionI default")]) }

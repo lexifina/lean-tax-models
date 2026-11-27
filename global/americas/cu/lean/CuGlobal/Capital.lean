@@ -16,10 +16,64 @@ Sources and scope: CU-12 through CU-15, CAPITAL_FOLLOWUP, SOURCES.json.
 namespace CuGlobal.Capital
 open TaxKernel TaxKernel.Global AmerCommon CuGlobal
 
-/-- Compatibility family identity; scoped sales/prizes and the evidenced bank-savings exclusion. -/
+/-- Absent numeric facts use the canonical zero default; invalid or nonzero facts stay uncomputed. -/
+def absentOrZero (j : Lean.Json) (k : String) : Bool :=
+  match j.getObjVal? k with
+  | .error _ => true
+  | .ok (.num n) => n.mantissa == 0
+  | _ => false
+
+def absentOrFalse (j : Lean.Json) (k : String) : Bool :=
+  match j.getObjVal? k with
+  | .error _ => true
+  | .ok (.bool false) => true
+  | _ => false
+
+def absentOrAllowed (j : Lean.Json) (k : String) (allowed : List String) : Bool :=
+  match j.getObjVal? k with
+  | .error _ => true
+  | .ok (.str s) => allowed.contains s
+  | _ => false
+
+/-- Ley113 arts17(e),20,22,26(1): one ordinary resident's nonbusiness rental receipts.
+Omitted deductions and payment facts default to zero; other income and special facts are uncomputed. -/
+def rentalIssue (g : CanonGlobal) : Option String :=
+  let c := g.household
+  let adult := ((arrField c.raw "adults")[0]?).getD Lean.Json.null
+  if g.entity != .household || c.adults.length != 1 then some "rental recipient or ownership outside one-person scope"
+  else if c.adults.any (fun a => a.wages != 0 || a.selfEmployment != 0 || a.pension != 0) ||
+      c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 || c.charitable != 0 || c.pensionContributions != 0 ||
+      !g.incomes.isEmpty || !g.disposals.isEmpty then some "rental income combined with other income or deductions"
+  else if c.rentalIncome < 0 then some "negative rental receipts"
+  else if !([g.raw, c.raw, adult].all fun j =>
+      absentOrFalse j "nonResident" && absentOrFalse j "cuRentalPromptPayment" &&
+      absentOrAllowed j "cuResidence" ["", "permanentResident"] &&
+      absentOrAllowed j "cuRentalActivity" ["", "nonbusiness"] &&
+      absentOrAllowed j "currency" ["", "CUP"] &&
+      ["cuRentalExpenses", "cuRentalTaxesPaid", "cuRentalWithheld", "cuRentalOtherDeductions", "cuRentalAdvancePaid"].all (absentOrZero j)) then
+    some "rental residence, activity, currency, deductions or payment facts outside zero-deduction scope"
+  else none
+
+def rentalCharges (g : CanonGlobal) : List Charge :=
+  let c := g.household
+  if c.rentalIncome == 0 || (rentalIssue g).isSome then [] else
+  [charge .pit "Impuesto sobre Ingresos Personales (arrendamiento)" c.rentalIncome
+    (fun x => pos (x - CuTax.minimoExento)) (fun b => CuTax.sched.tax Rule.unitDown b)
+    (event := "year rental")
+    (statute := "Ley113 arts17(e),20,22,26(1); " ++
+      (if g.year == 2026 then "Ley181 (2026) art45" else "Ley174 (2025) art61") ++
+      "; one resident, nonbusiness rent, no deductible costs or payments; whole-CUP floor convention")]
+
+def rentalUnsupported (g : CanonGlobal) : List String :=
+  if g.entity != .household || g.household.rentalIncome == 0 then [] else
+  match rentalIssue g with
+  | some why => [s!"1100 household rental: {why}; not computed"]
+  | none => ["1100 household rental: separate global charge assumes omitted deductible costs, other taxes paid, withholding, advance payments and early-payment relief are zero; legacy PIT line excludes this income"]
+
+/-- Compatibility family identity; scoped sales/prizes, bank savings and ordinary rental income. -/
 def capF : Family :=
   { name := "1100 capital income and gains stacked on the 1.x model", covers := [],
-    run := fun _ g _ => VehicleSales.charges g ++ CashPrizes.charges g ++ BankSavings.charges g }
+    run := fun _ g _ => VehicleSales.charges g ++ CashPrizes.charges g ++ BankSavings.charges g ++ rentalCharges g }
 
 def families : List Family := [capF]
 def absent : List Absent := []
@@ -36,7 +90,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     if d.kind == .vehicle then VehicleSales.unsupportedDisposal g d n
     else if d.proceeds == 0 && d.cost == 0 && d.costs == 0 then []
     else [s!"1100 disposal {n + 1}: personal-income treatment of proceeds/gain/loss not modelled; no tax amount computed"])
+  ++ rentalUnsupported g
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := rfl
+example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = rentalCharges (CanonGlobal.ofCanon c) := rfl
 
 end CuGlobal.Capital
