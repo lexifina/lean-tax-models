@@ -90,13 +90,19 @@ def eval (o : Opts) (p : PIn) (b2 b3 pga : Int) (iackOk single : Bool) : PRes :=
   -- ownnl/iack_*_source.json (2022/2023/2025/2026).
   let pre1946 := decide (p.age + 1945 ≥ o.year)
   -- art. 3.76 lid 2, 4, 5
-  let za := if p.winst > 0 && p.uren then min (if aowAged then zelfstandigenaftrek / 2 else zelfstandigenaftrek) p.winst
+  -- WetIB3.76(2),(4),(5),2024: "€ 3.750", "50%", "niet meer ... dan het bedrag van de winst".
+  -- https://wetten.overheid.nl/BWBR0011353/2024-01-01; source/hash ownnl/deductions_2024_law.json.
+  let zaFull := if o.year = 2024 then eur 3750 else zelfstandigenaftrek
+  let za := if p.winst > 0 && p.uren then min (if aowAged then zaFull / 2 else zaFull) p.winst
             else 0
   -- Wet IB art.3.79a, 2025/2026: "12,7% van het gezamenlijke bedrag van de winst"
   -- after ondernemersaftrek; the signed exemption also reduces a business loss.
   -- Art.2.10(3)(b) restricts the rate adjustment to a positive exemption below.
-  let mkbBase := if o.year = 2025 || o.year = 2026 then p.winst - za else p0 (p.winst - za)
-  let mkb := mkbRate * mkbBase / 100000
+  -- WetIB3.79a,2024: "13,31% ... nadat dit bedrag is verminderd met de ondernemersaftrek".
+  -- Signed enterprise profit includes a loss; dated source and SHA256: ownnl/deductions_2024_law.json.
+  let mkbBase := if o.year = 2024 || o.year = 2025 || o.year = 2026 then p.winst - za else p0 (p.winst - za)
+  let mkbRateForYear := if o.year = 2024 then 13310 else mkbRate
+  let mkb := mkbRateForYear * mkbBase / 100000
   let bw := p.winst - za - mkb
   let box1 := p.loon + p.pension + bw - pga
   -- art. 2.18: verzamelinkomen (a box-1 loss is carried, not set off against boxes 2 and 3: not modelled)

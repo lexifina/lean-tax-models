@@ -71,7 +71,9 @@ def ssEmployeeY (yp : YP) (w : Int) : Int := ssEmployeeProfileY yp w none none
 
 /-- Employer contributions used for the art. 81 bis.2 limit (lower bound: no AT/EP, no FOGASA). -/
 def ssEmployerLBProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat) : Int :=
-  bpOf yp.ssEmployer (ssBaseProfileY yp w hoursPerWeek group)
+  -- LGSS art. 147(1): base de cotizacion no inferior a la base minima del grupo (Orden PJC/178/2025 art. 3)
+  let base := max (ssBaseProfileY yp w hoursPerWeek group) (12 * ssMinimumMonthlyY yp group)
+  bpOf yp.ssEmployer (min yp.baseMaxima base)
 
 def ssEmployerLBY (yp : YP) (w : Int) : Int := ssEmployerLBProfileY yp w none none
 

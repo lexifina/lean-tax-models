@@ -155,7 +155,7 @@ def cappedEqualBase (args : List String) (g : CanonGlobal) (raw : Lean.Json)
 
 /-- FLAG § 41 Abs. 3, 4 lit. f and KommStG §§ 5, 9: a sole employee
 at one Vienna workplace, twelve equal regular payments and up to two equal
-special payments with explicit months. At age 60 the FLAG dates must agree. -/
+special payments with explicit months. At age 60 the FLAG dates must agree; from age 61 FLAG is exempt. -/
 def smallPayrollEligible (args : List String) (g : CanonGlobal) (a : Adult) (i : Nat) : Bool :=
   let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
   let pay := equalPayments args g
@@ -165,7 +165,7 @@ def smallPayrollEligible (args : List String) (g : CanonGlobal) (a : Adult) (i :
     else if pay == 13 then 1 ≤ m1 && m1 ≤ 12 && m2 == 0
     else pay == 14 && 1 ≤ m1 && m1 ≤ 12 && 1 ≤ m2 && m2 ≤ 12
   let birthday := intField raw "atFlafBirthdayMonth"
-  let ageOk := a.age < 60 || (a.age == 60 && 1 ≤ birthday && birthday ≤ 12 &&
+  let ageOk := a.age != 60 || (a.age == 60 && 1 ≤ birthday && birthday ≤ 12 &&
     !((g.household.bool? "atFlafAgeExemptFullYear").getD false) &&
     intField raw "atFlafSpecialPaymentMonth1" == m1 && intField raw "atFlafSpecialPaymentMonth2" == m2)
   g.entity == .household && (g.year == 2025 || g.year == 2026) && ageOk && specialOk &&
@@ -183,7 +183,7 @@ def smallPayrollBase (args : List String) (g : CanonGlobal) (a : Adult) (i : Nat
     let payCents := divR .halfUp (100 * wages) pay
     let m1 := intField raw "atPayrollSpecialPaymentMonth1"
     let m2 := intField raw "atPayrollSpecialPaymentMonth2"
-    let last := if flaf && a.age == 60 then intField raw "atFlafBirthdayMonth" else 12
+    let last := if flaf && a.age > 60 then 0 else if flaf && a.age == 60 then intField raw "atFlafBirthdayMonth" else 12
     let total := ((List.range 12).map fun n => Int.ofNat n + 1).foldl (fun acc month =>
       if month > last then acc else
       let extra1 : Int := if pay ≥ 13 && month == m1 then 1 else 0
@@ -197,7 +197,7 @@ def unsupportedSmallPayroll (args : List String) (g : CanonGlobal) : List String
   if g.entity == .household && g.household.adults.zipIdx.any (fun (a, i) =>
       boolField (((arrField g.household.raw "adults").toList).getD i Lean.Json.null) "atViennaSoleEmployeeFullYear" &&
         !(smallPayrollEligible args g a i)) then
-    ["FLAG § 41(4), KommStG § 9: requested sole-employee Vienna allowance outside the dated equal-payment, under-60 or confirmed age-60, unmixed scope is not computed"]
+    ["FLAG § 41(4), KommStG § 9: requested sole-employee Vienna allowance outside the dated equal-payment, confirmed age-60 and unmixed scope is not computed"]
   else []
 
 /-- FLAG § 41 Abs. 3 and Abs. 4 lit. f: wages are included through the

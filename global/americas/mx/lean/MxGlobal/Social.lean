@@ -79,12 +79,46 @@ def initialRiskRate (g : CanonGlobal) : Int :=
 def employerImssFor (g : CanonGlobal) (w : Int) : Int :=
   employerImssRate w (rateSbc - 54355 + initialRiskRate g)
 
+/-- LSS arts. 28, 29(III), 37 and 106(I)–(II), transitory XIX: «Por cada asegurado se pagará
+mensualmente una cuota diaria patronal». For one ordinarily insured worker in Ciudad de México,
+the company may declare actual chargeable days (including any owed through the notice of baja)
+in `mxImssCoverage.{januaryDays,februaryDecemberDays}` and the uniform, already integrated
+`dailySbcCentavos`. The CDMX general minima are «Zona del Salario Mínimo General» MXN 278.80
+from 1 January 2025 and MXN 315.04 from 1 January 2026 (CONASAMI tables). A higher applicable
+occupational minimum and correct wage integration must already be reflected in the declared SBC. -/
+def companyImssOnInsuredDays (g : CanonGlobal) (dailyMinimum januaryUma laterUma : Int) : Option Int := do
+  if g.entity != .company || g.company.region != "CDMX" || g.company.employees != 1 then none else
+  let company ← (g.raw.getObjVal? "company").toOption
+  let coverage ← (company.getObjVal? "mxImssCoverage").toOption
+  let januaryDays ← (coverage.getObjValAs? Int "januaryDays").toOption
+  let laterDays ← (coverage.getObjValAs? Int "februaryDecemberDays").toOption
+  let dailySbc ← (coverage.getObjValAs? Int "dailySbcCentavos").toOption
+  let days := januaryDays + laterDays
+  if januaryDays < 0 || januaryDays > 31 || laterDays < 0 || laterDays > 334 || days ≤ 0 ||
+      dailySbc < dailyMinimum || g.company.payroll < divR .down (days * dailyMinimum) 100 then none else
+  let rate := rateSbc - 54355 + initialRiskRate g
+  let period (coveredDays umaDaily : Int) : Int :=
+    let base := min dailySbc (25 * umaDaily)
+    coveredDays * (2040000 * umaDaily + 110000 * pos (base - 3 * umaDaily) + rate * base)
+  some (divR .down (period januaryDays januaryUma + period laterDays laterUma) 1000000000)
+
+def hasCompanyImssCoverage (g : CanonGlobal) : Bool :=
+  g.entity == .company && ((g.raw.getObjValD "company").getObjVal? "mxImssCoverage").isOk
+
+def companyImssCoverageNotes (g : CanonGlobal) (amount : Option Int) : List String :=
+  when (hasCompanyImssCoverage g && amount.isNone)
+    "IMSS mxImssCoverage outside scope or invalid: annual estimate retained. Requires one CDMX employee, valid insured days and uniform integrated daily SBC at or above the applicable minimum."
+
 def sscF : Family :=
   { name := "2200 IMSS employer quotas", covers := [.sscEmployer],
     run := fun _ g _ =>
       if g.entity == .company then
-        [charge .sscEmployer "IMSS cuotas patronales" g.company.payroll id (fun _ => payrollAmount (employerImssFor g) g.company)
-          (event := "payroll") (level := .social) (bearer := .entity) (statute := "LSS arts. 25, 73, 106 (transitorio 19o), 107, 147, 211")]
+        let actual := companyImssOnInsuredDays g 27880 umaJan uma
+        [charge .sscEmployer "IMSS cuotas patronales" g.company.payroll id
+          (fun _ => actual.getD (payrollAmount (employerImssFor g) g.company))
+          (event := "payroll") (level := .social) (bearer := .entity)
+          (statute := "LSS arts. 25, 73, 106 (transitorio 19o), 107, 147, 211" ++
+            (if actual.isSome then "; arts. 28, 29, 37: declared days subject to employer quotas" else ""))]
       else
         (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
           charge .sscEmployer "IMSS cuotas patronales" a.wages id (employerImssFor g) (event := s!"adult {i + 1}") (level := .social)
@@ -121,7 +155,12 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.household.adults.any (·.wages > 0) || g.entity == .company) "IMSS employer quotas: mxInitialRiskClass1-5 declares first registration or activity change (LSS72/73); otherwise classI reference0.54355%. Subsequent experience assessment remains uncomputed; uniform daily wage over365days;31days atUMA108.57 and334days atUMA113.14 with daily caps and thresholds; employer payment of quota at the minimum wage (art. 36) not added; retiro, cesantía y vejez (art. 168) and INFONAVIT 5 % are non-tax compulsory payments (OECD): not charged"
+  let actual := companyImssOnInsuredDays g 27880 umaJan uma
+  when (g.household.adults.any (·.wages > 0) || g.entity == .company)
+    ("IMSS employer quotas: mxInitialRiskClass1-5 declares first registration or activity change (LSS72/73); otherwise classI reference0.54355%. Subsequent experience assessment remains uncomputed; " ++
+      (if actual.isSome then "declared insured days and integrated daily SBC" else "uniform daily wage over365days;31days atUMA108.57 and334days atUMA113.14 with daily caps and thresholds") ++
+      "; employer payment of quota at the minimum wage (art. 36) not added; retiro, cesantía y vejez (art. 168) and INFONAVIT 5 % are non-tax compulsory payments (OECD): not charged")
+  ++ companyImssCoverageNotes g actual
   ++ when (g.household.adults.any (·.wages > 0)) "ISN (Código Fiscal CDMX art. 158, 4 %): the adult's employer taken as located in the Ciudad de México; art. 157 exclusions not inputs"
 
 #guard uma == 11314

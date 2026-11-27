@@ -194,34 +194,41 @@ def inboundCharges (cc : String) (rs : Rules) (pit : List String → Canon → J
       let note := if (optInt a ["yearsNonResidentBefore"]).isNone then "; yearsNonResidentBefore not given: taken as met" else ""
       some (flatCharge .pit s!"{r.name} (adult {i + 1})" d (base := part) (statute := r.statute ++ note))
 
-def singleElectedWages (rs : Rules) (year : Int) (c : Canon) : Option (Int × Int) := do
+def singleElectedWages (rs : Rules) (year : Int) (c : Canon) : Option Int := do
   match c.adults, (arrField c.raw "adults").toList with
   | [adult], [raw] =>
     let rule ← inboundFor "DK" rs year raw adult.wages
     let child := c.children.any (fun person => decide (person.age < 18))
     let share := rule.part adult.wages child
-    if rule.kind == .flat && share == adult.wages && share > 0 then some (share, rule.flatBp) else none
+    if rule.kind == .flat && share == adult.wages && share > 0 then some share else none
   | _, _ => none
 
 /-- KSL § 48 F, stk. 1: “Vederlaget medregnes ikke ved opgørelsen af den skattepligtige
 indkomst.” For a single adult, show ordinary state and local tax on the other income and
-retain the existing combined A-skat/AM calculation on elected wages. -/
+book A-skat separately from AM on elected wages. -/
 def singleElectedPit (rs : Rules) (year : Int) (pit : List String → Canon → Json)
     (args : List String) (c : Canon) : Json :=
   let full := pit args c
   match singleElectedWages rs year c with
   | none => full
-  | some (wages, rate) =>
-    let ordinary := pit args (withWages c 0 (-wages))
+  | some wages =>
+    let adultInputs := arrField c.raw "adults"
+    let ordinaryAdults := adultInputs.modify 0 fun adult =>
+      ["wages", "atpOwn", "atpEmployer", "ownPension", "employerPension"].foldl
+        (fun output key => output.setObjVal! key (toJson (0 : Int))) adult
+    let withoutWages := withWages c 0 (-wages)
+    let ordinary := pit args { withoutWages with raw := withoutWages.raw.setObjVal! "adults" (.arr ordinaryAdults) }
     match full, ordinary with
     | .obj _, .obj _ =>
       let fullAm := jInt (full.getObjValD "surtaxes") "AMbidrag"
       let ordinaryAm := jInt (ordinary.getObjValD "surtaxes") "AMbidrag"
-      let tax := mulBp wages rate - (fullAm - ordinaryAm)
+      let fullDetail := full.getObjValD "detail"
+      let payrollPension := jInt ((adultInputs[0]?).getD .null) "ownPension"
+      let atp := jInt fullDetail "atpEmployee"
+      let tax := mulBp (max 0 (wages - atp - payrollPension - (fullAm - ordinaryAm))) 2700 -- KSL § 48 F, stk. 1; DJV C.F.6.2.1
       let ordinaryDetail : Json := match ordinary.getObjValD "detail" with
         | .obj entries => Json.obj entries
         | _ => Json.mkObj []
-      let fullDetail := full.getObjValD "detail"
       let detail := ["amBidrag", "amOnPensionContributions", "atpEmployee", "boerneUngeydelse", "groenCheck", "boernetilskud"].foldl
         (fun output key => output.setObjVal! key (toJson (jInt fullDetail key))) ordinaryDetail
       let result := full.setObjVal! "incomeTax" (toJson (jInt ordinary "incomeTax" + tax))

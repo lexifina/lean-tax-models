@@ -47,6 +47,8 @@ structure Person where
   household input validation is in yelDailyBaseOf. SVL 18:13, 18:15, 11:4. -/
   yelWorkIncome : Option Int := none
   yelYear : Nat := 2025
+  /-- Policy year for the distributable business-income deduction. -/
+  taxYear : Nat := 2025
   /-- Final-source-taxed interest in the capital cash aggregate, excluded from
   Yle's income-tax-income base (1341/1990 §3; 484/2012 §2(1)). -/
   yleExcludedInterest : Int := 0
@@ -62,15 +64,25 @@ structure Rates where
   church : Int := 0
   deriving Repr, Inhabited
 
-/-- Earned income from work (the base of the työtulovähennys, TVL 125 § 1 mom: palkkatulot, other work income,
+/- Earned income from work (the base of the työtulovähennys, TVL 125 § 1 mom: palkkatulot, other work income,
 "ansiotulona verotettavan osingon"). -/
-def Person.work (p : Person) : Int := p.wages + p.selfEmp + p.earnedDiv
+/-- TVL30a(4), wording21.12.2016/1323: "vähennetään yrittäjävähennyksenä
+viisi prosenttia" of "30 §:n 1 momentissa tarkoitetusta jaettavasta yritystulosta".
+This earned-business-income profile supplies distributable profit after business
+losses, before the personal deduction; capital allocation remains outside it.
+Official https://www.finlex.fi/fi/lainsaadanto/1992/1535, current source fetched
+2026-11-27, SHA2562b8528fbcddad5955f23140d22334d98baaf3e0ae47514f0241872317fbcd257.
+Only the owned2025/2026 keys; earlier business-input conventions are unchanged. -/
+def entrepreneurDed (p : Person) : Int :=
+  if p.taxYear == 2025 || p.taxYear == 2026 then pctOf 500 (pos p.selfEmp) else 0 -- "viisi prosenttia";2025/2026.
+
+def Person.work (p : Person) : Int := p.wages + p.selfEmp - entrepreneurDed p + p.earnedDiv
 
 /-- TVL 95 § 1 mom 1 k: 750 €, at most the wages. -/
 def expenseDed (p : Person) : Int := min (pos p.wages) expenseDeduction
 
 /-- Net earned income, puhdas ansiotulo (TVL 30 §; no actual expenses claimed). -/
-def netEarned (p : Person) : Int := p.wages - expenseDed p + p.selfEmp + p.pension + p.earnedDiv
+def netEarned (p : Person) : Int := p.wages - expenseDed p + p.selfEmp - entrepreneurDed p + p.pension + p.earnedDiv -- TVL30a(4); dailyBase retains gross business income.
 
 /-! ## Employee contributions (deductible, TVL 96 §) -/
 
@@ -132,7 +144,7 @@ def contributions (p : Person) : Int := tyel p + unemployment p + dailyAllowance
 income above the full amount. -/
 def pensionDed (p : Person) : Int :=
   if p.pension ≤ 0 then 0
-  else pos (min p.pension pensionDeductionFull - pensionReduction.tax Rule.unitHalfUp (netEarned p))
+  else min p.pension (pos (pensionDeductionFull - pensionReduction.tax Rule.unitHalfUp (netEarned p))) -- TVL100: reduce prescribed full amount, then cap final deduction at pension; official annual Vero source in Xf554_conditions.md.
 
 /-- Income left after the deductions that come before the perusvähennys. -/
 def beforeBasic (p : Person) : Int := pos (netEarned p - contributions p - pensionDed p)
@@ -182,7 +194,11 @@ Official texts fetched2026-11-27, hashes5a292f0546ae7505/4ffb7aff043ad904;
 full URLs/hashes/scope
 Both2025/2026 year policies call this base. Separate source-tax cash accounting
 is outside this base correction. -/
-def yleBase (p : Person) : Int := netEarned p + pos (p.capital - p.yleExcludedInterest)
+def yleBase (p : Person) : Int :=
+  -- 484/2012§2(1): "tai sitä korkeamman ... vahvistetun työtulon yhteismäärän".
+  -- Existing confirmed full-year YEL input; source4ffb7aff043ad904 in X4e_conditions.md.
+  max (netEarned p + pos (p.capital - p.yleExcludedInterest))
+    (if p.yel then pos (p.yelWorkIncome.getD 0) else 0)
 
 def yle (p : Person) : Int := if p.age < 18 then 0 else min yleMax (yleLevy.amount (yleBase p))
 

@@ -43,8 +43,11 @@ def st26 : String := "LSS arts. 25, 73, 106 (transitorio 19o: 20.40 % of UMA + 1
 
 def runImss26 (g : CanonGlobal) : List Charge :=
       if g.entity == .company then
-        [charge .sscEmployer "IMSS cuotas patronales" g.company.payroll id (fun _ => payrollAmount (employerImssFor26 g) g.company)
-          (event := "payroll") (level := .social) (bearer := .entity) (statute := st26)]
+        let actual := companyImssOnInsuredDays g 31504 11314 11731
+        [charge .sscEmployer "IMSS cuotas patronales" g.company.payroll id
+          (fun _ => actual.getD (payrollAmount (employerImssFor26 g) g.company))
+          (event := "payroll") (level := .social) (bearer := .entity)
+          (statute := st26 ++ (if actual.isSome then "; arts. 28, 29, 37: declared days subject to employer quotas" else ""))]
       else
         (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
           charge .sscEmployer "IMSS cuotas patronales" a.wages id (employerImssFor26 g) (event := s!"adult {i + 1}") (level := .social)
@@ -53,7 +56,12 @@ def runImss26 (g : CanonGlobal) : List Charge :=
 def sscF26 : Family := { sscF with run := fun _ g _ => runImss26 g }
 
 def unsupported26 (g : CanonGlobal) : List String :=
-  if g.household.adults.any (·.wages > 0) || g.entity == .company then ["IMSS employer quotas 2026: mxInitialRiskClass1-5 declares first registration or activity change under LSS73; absent facts retain the classI reference0.54355%, subsequent experience assessment under LSS74 not computed; 31 days at the 2025 UMA and 334 at the 2026 UMA, the wage spread evenly; employer payment of quota at the minimum wage not modelled"] else []
+  let actual := companyImssOnInsuredDays g 31504 11314 11731
+  (if g.household.adults.any (·.wages > 0) || g.entity == .company then
+    ["IMSS employer quotas 2026: mxInitialRiskClass1-5 declares first registration or activity change under LSS73; absent facts retain the classI reference0.54355%, subsequent experience assessment under LSS74 not computed; " ++
+      (if actual.isSome then "declared insured days and integrated daily SBC" else "31 days at the 2025 UMA and 334 at the 2026 UMA, the wage spread evenly") ++
+      "; employer payment of quota at the minimum wage not modelled"] else [])
+  ++ companyImssCoverageNotes g actual
 
 -- 200,000 a year: 20.40 % x 42,688.88 UMA-pesos + 1.10 % x (200,000 - 128,066.64) + 5.04355 % x 200,000 = 19,586 (2025: 19,324);
 -- 2,000,000 is capped at 25 UMA a day: 72,865 (2025: 70,245)

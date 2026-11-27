@@ -136,8 +136,8 @@ Kept at 2025 values (not re-read): Yle (research), lapsilisa (unchanged per rese
 def pensionDed26Full : Int := toMultiple .up 1000 (divR .up (78707 * 12 * 1173) 1000)
 def pensionDed26 (p : Person) : Int :=
   if p.pension ≤ 0 then 0
-  else pos (min p.pension pensionDed26Full
-    - (Schedule.ofList [(0, 0), (pensionDed26Full, 5100), (eur 22500, 1960)]).tax Rule.unitHalfUp (netEarned p))
+  else min p.pension (pos (pensionDed26Full
+    - (Schedule.ofList [(0, 0), (pensionDed26Full, 5100), (eur 22500, 1960)]).tax Rule.unitHalfUp (netEarned p))) -- TVL100 final pension cap;2026 annual full amount unchanged, read Vero9e7cb9d58701e33a.
 def pensionSurtax26 (p : Person) : Int :=
   pctOf pensionSurtaxRate (pos (p.pension - pensionDed26 p - eur 60000))
 def yp2026 : YP :=

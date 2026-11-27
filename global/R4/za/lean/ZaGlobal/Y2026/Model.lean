@@ -13,7 +13,7 @@ import ZaGlobal.Y2026.Consumption
 | PIT (1.x) | unknown (incomplete) |
 | 1200 Corporate income tax, 4400 transfer duty | unchanged |
 | all other families | unknown (incomplete) |
-| PIT (1.x) | changed: 2027 year of assessment, SARS table and rebates (B) | `Y2026.Pit` |
+| PIT (1.x) | 2027 assessment period, enacted rates and rebates (Act 3 of 2026 s. 2, Act 19 of 2023 s. 3) | `Y2026.Pit` |
 | 5111 VAT | unchanged (15 %; thresholds not modelled) |
 | 4400 STT, 2200 UIF, 3000 SDL, 4300 estate duty, 1100 dividends tax | unchanged (SARS pages) |
 | 4300 donations tax | unchanged: s. 56 (2) (b); the proposed amendment is not applied | `Transfers`, `donationsSourceNotes26` |
