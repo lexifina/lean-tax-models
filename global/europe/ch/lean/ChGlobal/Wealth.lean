@@ -315,6 +315,61 @@ def grEstateCharges25 (g : CanonGlobal) : List Charge :=
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
       (statute := "GR StG BR720.000 arts.4,106,106a,107b,114; indexed allowance unresolved, see source diagnostic")
 
+/-- GR indexed StG, Stand1January2025, art114(1)(c):
+"von jeder anderen Zuwendung: Fr. 7700.–." Art114(3):
+"5 Prozent für Empfänger des elterlichen Stammes"; "15 Prozent für die übrigen Empfänger".
+The supplied confirmation covers an ordinary, non-needy natural-person recipient,
+full cantonal liability, final net statutory valuation under109-112, and absence
+of exemptions107b/113 or special business treatment114a. Only exact whole-franc
+liabilities are represented; fractional settlement remains uncomputed.
+The2026 indexed allowance is unread; a confirmed request does not import2025.
+Official URL, version, quotes, hash and conditions: Y26D/sources/gr_assessment_source.json. -/
+def grAssessedRequested (g : CanonGlobal) : Bool :=
+  if (g.year != 2025 && g.year != 2026) ||
+      !(g.raw.getObjVal? "grEstateOrdinaryAssessmentConfirmed").isOk then false else
+  match (g.raw.getObjValAs? (Array Lean.Json) "transfers").toOption with
+  | some ts => ts.size == 1 && ((ts[0]?.getD Lean.Json.null).getObjValAs? String "taxCanton").toOption == some "GR"
+  | none => false
+
+def grAssessedRate (t : Transfer) : Int :=
+  if t.relation == .sibling || t.relation == .nieceNephew then 500 else 1500
+
+def grAssessedQualified25 (g : CanonGlobal) : Bool :=
+  if !grAssessedRequested g || g.year != 2025 || g.entity != .household ||
+      !statedGrEstate25 g ||
+      (g.raw.getObjValAs? Bool "grEstateOrdinaryAssessmentConfirmed").toOption != some true then false else
+  match g.transfers, (g.raw.getObjValAs? (Array Lean.Json) "transfers").toOption with
+  | [t], some ts =>
+    let raw := ts[0]?.getD Lean.Json.null
+    let k := (raw.getObjValAs? String "kind").toOption
+    let rel := (raw.getObjValAs? String "relation").toOption
+    let known := (rel == some "sibling" && t.relation == .sibling) ||
+      (rel == some "nieceNephew" && t.relation == .nieceNephew) ||
+      (rel == some "unrelated" && t.relation == .unrelated)
+    (k == some "gift" || k == some "inheritance") && known &&
+      (raw.getObjValAs? Int "assessed").toOption == some t.statutoryValue &&
+      t.statutoryValue >= 0 &&
+      (pos (t.statutoryValue - 7700) * grAssessedRate t) % BP == 0
+  | _, _ => false
+
+def grAssessedCharges25 (g : CanonGlobal) : List Charge :=
+  if !grAssessedQualified25 g then [] else
+  g.transfers.zipIdx.map fun (t,i) =>
+    charge .estate (if t.kind == .gift then "Schenkungssteuer Graubünden" else "Erbschaftssteuer Graubünden") t.statutoryValue
+      (fun _ => pos (t.statutoryValue - 7700))
+      (fun _ => divR .down (pos (t.statutoryValue - 7700) * grAssessedRate t) BP)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
+      (statute := "GR StG BR720.000 arts106-114, indexed official edition1January2025 art114(1)(c): CHF7700; art114(3): parental stem5percent, other15percent; confirmed ordinary full cantonal assessment, exact whole-CHF liability; municipal tax separate")
+
+def grAssessedNotes (g : CanonGlobal) : List String :=
+  if !grAssessedRequested g then [] else
+  if g.year == 2026 then
+    ["4300 Graubünden assessed ordinary transfer uncomputed: applicable 2026 indexed allowance is unverified. The published 2025 amount is not applied to this explicit 2026 request. Municipal tax remains separate."]
+  else if !grAssessedQualified25 g then
+    ["4300 Graubünden assessed ordinary transfer uncomputed: requires true grEstateOrdinaryAssessmentConfirmed, one explicit gift/inheritance to a sibling, niece/nephew or unrelated natural person, full cantonal liability, explicit nonnegative net assessed value, no special exemption/need/business treatment or prior gifts, and an exact whole-CHF tax result. Fractional settlement is not verified."]
+  else
+    ["4300 Graubünden 2025: confirmed ordinary non-needy natural-person assessment with full cantonal liability and final net statutory value; published CHF7700 deduction. Exemptions107b/113, special business treatment114a, partial liability, special kinship and municipal tax are outside this profile. Exact whole-CHF statutory liability; no final payment-rounding assumption."]
+
 /- Canton Appenzell Innerrhoden: StG640.000 arts.95-101, current version2302,
 in force since1January2024; official publication read26November2026 for both years.
 Art.100: "Fr. 300'000.-- für jeden Nachkommen", "Fr. 20'000.-- für jeden
@@ -1253,6 +1308,7 @@ def vdOrdinaryEstateCharges (g : CanonGlobal) : List Charge :=
       (statute := "VD LMSD arts16(1)(c),30,31(4),34-36, generalannex A/B/C/D/F and2025specialprimarysoucheannex in2025/2026; suppliedcompleteprimarysouche/netacquisition,no priorgifts/municipaltax")
 
 def eschgSupportedRoute (g : CanonGlobal) : Bool :=
+  grAssessedRequested g ||
   statedVdOrdinaryEstate g ||
   statedGeEstate g ||
   statedVdSmallEstate g ||
@@ -1280,6 +1336,7 @@ def eschgSupportedRoute (g : CanonGlobal) : Bool :=
   statedGlEstate g
 
 def eschgCharges (g : CanonGlobal) : List Charge :=
+  if grAssessedRequested g then grAssessedCharges25 g else
   if statedVdOrdinaryEstate g then vdOrdinaryEstateCharges g else
   if statedGeEstate g then geEstateCharges g else
   if statedVdSmallEstate g then vdSmallEstateCharges g else
@@ -1369,7 +1426,8 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   wealthUncomputedNotes g (wealthCharges g) ++
   eschgUncomputedNotes g ++
-  (if g.year == 2025 && statedGrEstate25 g then
+  grAssessedNotes g ++
+  (if g.year == 2025 && statedGrEstate25 g && !grAssessedRequested g then
     ["4300 Graubünden: the ordinary allowance in the current calculation is CHF7500, but official indexed2025 StG art.114(1)(c) states CHF7700. Recipient eligibility, partial liability and statutory valuation need assessment facts; the indexed amount discrepancy is unresolved."] else []) ++
   ChGlobal.RegionalWealth.bsAssessedNotes g ++
   -- (2026-11-26): audit CODE3 rows 3 to 5: the cantonal rules of 2025 also on the 2026 key, flagged here

@@ -168,7 +168,7 @@ def smallPayrollEligible (args : List String) (g : CanonGlobal) (a : Adult) (i :
   let ageOk := a.age != 60 || (a.age == 60 && 1 ≤ birthday && birthday ≤ 12 &&
     !((g.household.bool? "atFlafAgeExemptFullYear").getD false) &&
     intField raw "atFlafSpecialPaymentMonth1" == m1 && intField raw "atFlafSpecialPaymentMonth2" == m2)
-  g.entity == .household && (g.year == 2025 || g.year == 2026) && a.age > 0 && ageOk && specialOk &&
+  g.entity == .household && (g.year == 2025 || g.year == 2026) && intField raw "age" > 0 && a.age > 0 && ageOk && specialOk &&
     boolField raw "atViennaSoleEmployeeFullYear" && AtTax.deferralUnmixed raw &&
     (g.household.int? "atPayments").isSome && (g.household.int? "atPayments").getD 14 == pay
 

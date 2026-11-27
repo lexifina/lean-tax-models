@@ -8,6 +8,8 @@ especificamente previstas na tabela a que se refere o artigo 151.º".
 The native selfEmployment input denotes gross professional receipts and its
 personCalc already applies this coefficient. Pass the professional gross amount
 through that input once. CIRS art. 28 supplies the existing regime selection.
+Other services keep their gross receipts separate for the 0.35 coefficient
+under CIRS art. 31(1)(c); no expense or contribution deduction is inferred.
 Under art. 32, the already determined accounting profit enters separately.
 Sources, versions, hashes and conditions
 
@@ -23,24 +25,29 @@ def professional (a : Json) : Bool :=
 def accounting (a : Json) : Bool :=
   !HouseholdConcepts.ptSimpl a && HouseholdConcepts.has a "businessCosts"
 
+def simplifiedService (adult : Json) : Bool :=
+  HouseholdConcepts.ptSimpl adult && HouseholdConcepts.str adult "businessActivity" != "goods"
+
+def otherService (adult : Json) : Bool := simplifiedService adult && !professional adult
+
 def active (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
-  (HouseholdConcepts.arr g.household.raw "adults").any fun a =>
-    (professional a || accounting a) && HouseholdConcepts.num a "businessRevenue" > 0
+  (HouseholdConcepts.arr g.household.raw "adults").any fun adult =>
+    (simplifiedService adult || accounting adult) && HouseholdConcepts.num adult "businessRevenue" > 0
 
 def corrected (rs : List HouseholdConcepts.Rule) : List HouseholdConcepts.Rule :=
   rs.flatMap fun r => if r.key != "businessRevenue" then [r] else
     let simplifiedBase (a h : Json) : Int :=
-      if accounting a then 0
+      if accounting a || otherService a then 0
       else if professional a then pos (HouseholdConcepts.num a "businessRevenue")
       else r.taxable a h
     let accountingBase (a h : Json) : Int := if accounting a then r.taxable a h else 0
+    let otherServiceBase (adult : Json) (_household : Json) : Int :=
+      if otherService adult then pos (HouseholdConcepts.num adult "businessRevenue") else 0
     let simplifiedPart := { r with taxable := simplifiedBase }
     let accountingPart := { r with taxable := accountingBase, acts := [.add "pt_accountingProfit" .pit] }
-    [simplifiedPart, accountingPart]
-
-def simplifiedService (adult : Json) : Bool :=
-  HouseholdConcepts.ptSimpl adult && HouseholdConcepts.str adult "businessActivity" != "goods"
+    let otherServicePart := { r with taxable := otherServiceBase, acts := [.add "pt_otherServiceReceipts" .pit] }
+    [simplifiedPart, accountingPart, otherServicePart]
 
 def serviceContributionRules (rules : List HouseholdConcepts.Rule) : List HouseholdConcepts.Rule :=
   rules.map fun rule =>

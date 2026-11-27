@@ -12,6 +12,7 @@ def toPersons (c : Canon) : List Person :=
   c.adults.zipIdx.map fun (a, i) =>
     let rawAdult := rawAdults[i]?.getD Json.null
     { wages := (c.int? (if i = 0 then "pt_wagesCents1" else "pt_wagesCents2")).getD (eur a.wages), selfEmp := eur a.selfEmployment, pension := eur a.pension, age := a.age,
+      otherServiceReceipts := eur (intField rawAdult "pt_otherServiceReceipts"),
       accountingProfit := eur (intField rawAdult "pt_accountingProfit"),
       accountingAssessmentPriorProfit := ((rawAdult.getObjVal? "pt_accountingAssessmentPriorProfit").bind Json.getInt?).toOption.map eur,
       independentFullYearDue := boolField rawAdult "pt_independentFullYearDue",
