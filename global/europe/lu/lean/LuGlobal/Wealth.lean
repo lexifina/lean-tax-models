@@ -78,6 +78,25 @@ def siblingSuccessionScope (g : CanonGlobal) : Bool :=
       ((g.raw.getObjValAs? Int "legalShareValue").toOption.isSome &&
         siblingLegalShare g t.statutoryValue >= 0 && siblingLegalShare g t.statutoryValue <= t.statutoryValue)))
 
+/-- One movable gift under a Luxembourg notarial deed outside a marriage contract or a gift in view
+of marriage, with duty payable by the donee; the caller confirms those deed facts. -/
+def spouseMovableGiftScope (g : CanonGlobal) : Bool :=
+  let facts := (arrField g.raw "transfers").toList.headD Lean.Json.null
+  (g.year == 2025 || g.year == 2026) && g.entity != .company &&
+  (facts.getObjValAs? Bool "ordinaryLuxembourgNotarialGift").toOption == some true &&
+  match transfersX g with
+  | [(transfer, extra)] =>
+      let notImmovable := match extra.assetKind with
+        | some kind => !kind.isRealEstate
+        | none => true
+      transfer.kind == .gift && transfer.relation == .spouse && transfer.value > 0 &&
+        transfer.homeValue == 0 && notImmovable && extra.realPropertyValue <= 0 &&
+        realPropertyPart transfer extra == some 0
+  | _ => false
+
+def spouseMovableGiftDue (value : Int) : Int :=
+  pos value * 48 / 1000  -- Loi 7 août 1920 art. 37 § VIII(2°): 4%; Loi 13 mai 1964 art. 7(1°): two-tenths, saved by Loi 22 déc. 1987 art. 35.
+
 def successionFamily25 : Family :=
   { name := "4300 Droits de succession (2025)", covers := [.estate],
     run := fun _ g _ => if successionScope25 g then g.transfers.map (fun t =>
@@ -89,6 +108,10 @@ def successionFamily25 : Family :=
           (fun v => siblingSuccessionDue v (siblingLegalShare g v))
           (event := "inheritance 1")
           (statute := "Loi13juin1984 art10(2)(b):6% legal share; Loi31janvier1921 art1 (remplacant Loi7aout1920 art22):15% excess; Loi1aout2001 art25:whole-share surcharge; Loi1817 art24(4)/1984art9:1250 exemption and half-excess ceiling; ordinary resident net estate convention"))
+      else if spouseMovableGiftScope g then g.transfers.map (fun transfer =>
+        charge .estate "Droits d’enregistrement : donation mobilière entre époux" transfer.value id spouseMovableGiftDue
+          (event := "gift 1")
+          (statute := "Loi7aout1920 art37 §VIII(2°); Loi13mai1964 art7(1°), maintenu par Loi22decembre1987 art35"))
       else if g.year == 2025 || g.year == 2026 then
         (g.transfers.zipIdx.filter (fun (t, _) => t.kind == .inheritance && t.relation == .spouse)).map (fun (t, i) =>
           charge .estate "Droits de succession: transmission entre époux" t.statutoryValue id (fun _ => 0)
@@ -109,7 +132,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ["4300 sibling inheritance: ordinary resident net estate convention; legalShareValue when supplied, otherwise entire received amount treated as the legal share of a sole sibling; deceased family, domicile, ownership division and valuation facts not computed"]
    else if successionScope25 g then
     ["4300 unrelated inheritance: a single transfer is treated as the net share of the sole beneficiary of an ordinary resident estate when estate details are omitted; domicile, valuation, foreign assets and ownership division are not inferred"]
-   else if (!g.transfers.isEmpty || !g.assets.isEmpty) && !(successionScope25 g || spouseOnlyInheritanceScope g) then
+   else if (!g.transfers.isEmpty || !g.assets.isEmpty) && !(successionScope25 g || spouseOnlyInheritanceScope g || spouseMovableGiftScope g) then
     ["4300 Inheritance and gift tax: not modelled (incomplete: recipient relationship, estate scope or gift registration conditions not computed)"]
    else [])
 
@@ -118,5 +141,6 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard successionDue25 1300 == 25
 #guard successionDue25 20000 == 3300
 #guard successionDue25 1000000 == 405000
+#guard spouseMovableGiftDue 1000000 == 48000
 
 end LuGlobal.Wealth

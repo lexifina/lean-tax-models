@@ -177,9 +177,13 @@ def szochoMinYearFor (y : Nat) (skilled : Bool) : Int :=
 /-- Szja tv. § 29/F (2): the under-25 cap per month is the KSH national average gross wage "a tárgyévet megelőző év
 július hónapjára vonatkozóan közzétett". 2022 (round 4): KSH Gyorstájékoztató "Keresetek, 2021. július"
 (https://www.ksh.hu/docs/hun/xftp/gyor/ker/ker2107.html, copy): "433 700
-forint volt a bruttó átlagkereset 2021 júliusában". 2023 and 2024: the July 2022 release prints the rounded headline
-"500 000 forint" (ker2207.html), the July 2023 page is gone (404): not cited, so the 2025 cap is kept (stated). -/
-def youthCapFor (y : Nat) : Int := if y = 2022 then 433700 else youthCapMonthly
+forint volt a bruttó átlagkereset 2021 júliusában". 2023: NAV 73, 2023 edition, § 3.2 states
+"A kedvezmény havi összege 2023-ban 499 952 forint" (official PDF
+https://nav.gov.hu/pfile/file?path=/ugyfeliranytu/nezzen-utana/inf_fuz/2023/73.-informacios-fuzet---szja-adoalap-kedvezmenyek;
+SHA-256 1e02228ae8fff6f2e044c8bd6beb3c55e7198ec88fb7563dae71744f27fc6d55).
+The 2024 amount remains unread: the July 2023 KSH page;
+the prior fallback is retained for that year and marked unsupported in `HuTax.Household`. -/
+def youthCapFor (y : Nat) : Int := if y = 2022 then 433700 else if y = 2023 then 499952 else youthCapMonthly
 def atalanyFreeFor (y : Nat) : Int := 6 * minWageFor y
 def szochoMinMonthlyFor (y : Nat) : Int := if y = 2023 ∨ y = 2024 then 1125 * minWageFor y / 1000 else szochoMinMonthly
 def szochoMinMonthlySkilledFor (y : Nat) : Int :=
