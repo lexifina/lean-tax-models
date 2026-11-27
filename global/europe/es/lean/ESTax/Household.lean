@@ -157,8 +157,21 @@ def HH.famNumOf (h : HH) (i : Nat) : Int :=
   let cap := if w > 0 then ssEmployeeProfileY h.yp w hours group + ssEmployerLBProfileY h.yp w hours group else limShare
   min limShare cap + extra / k
 
+/-- LIRPF (BOE-A-2006-20764, https://www.boe.es/buscar/act.php?id=BOE-A-2006-20764
+sha256 94973b1dc9d96916) art. 81.1-2: for tax years < 2023 (redacción vigente 05/07/2018–31/12/2022, Ley 6/2018 art. 61):
+art. 81.1 "hasta 1.200 euros anuales por cada hijo menor de tres años"; art. 81.2 "Las deducciones se calcularán de forma proporcional al número de meses en que se cumplan de forma simultánea los requisitos previstos en el apartado 1 anterior, y tendrán como límite para cada una de las deducciones, en el caso de los contribuyentes a que se refiere el primer párrafo del apartado 1 anterior, las cotizaciones y cuotas totales a la Seguridad Social y Mutualidades devengadas en cada período impositivo."
+From 01/01/2023 (including 2025 and 2026), Ley 31/2022 art. 64 (BOE-A-2022-22128) removed the contribution cap. -/
 def HH.maternidadOf (h : HH) (i : Nat) : Int :=
-  if i == h.mother && h.worker i then maternidad * h.under3 else 0
+  if i == h.mother && h.worker i then
+    let w := h.wages.getD i 0
+    let hours := h.hoursPerWeek.getD i none
+    let group := h.contributionGroup.getD i none
+    let perChild :=
+      if h.year < 2023 && w > 0 then
+        min maternidad (ssEmployeeProfileY h.yp w hours group + ssEmployerLBProfileY h.yp w hours group)
+      else maternidad
+    perChild * h.under3
+  else 0
 
 /-! ## Madrid deductions (DLeg 1/2010 arts. 4, 14, 18) -/
 
