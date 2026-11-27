@@ -16,6 +16,7 @@ la forme anonyme ou en commandite », associés « exclusivement des personnes p
 leur propre compte lorsque leur identité est connue de la Direction des services fiscaux » et actif
 comprenant « des biens immeubles ou des droits réels » immobiliers situés en Principauté.
 Voir owners/MC/CORPORATE_DEEDS.md pour les conditions et les autres classes non liquidées.
+Loi 223, art. 18 (loi 1.225, art. 1), « biens immeubles, situés en pays étranger », « à l’enregistrement le droit fixe » ; loi 1.247, art. 10 ; loi 1.548, arts. 3 et 30. La situation de l’immeuble est distincte du lieu de présentation. Ce droit fixe n’est pas liquidé ici. Voir owners/MC/FOREIGN_DEEDS.md.
 Sources officielles, versions, empreintes et contrat des entrées: global/owners/MC/PROPERTY_EVIDENCE.md.
 -/
 
@@ -62,6 +63,12 @@ def registrationAt (person : CanonGlobal) (deed : Json) (index : Nat) (single : 
   let flag := fun key => readKey deed key readBoolVal
   unless textIn (text "country") ["MC"] && textIn (readProp person.raw "country" readStrVal) ["MC"] do
     throw (note "lieu hors de Monaco ou non classé")
+  let nested := (propVal deed "asset").map (fun asset => readKey asset "situs" readStrVal)
+  let sites := [text "country", text "situs", text "assetCountry", nested.getD .absent]
+  let snapshot := readProp person.raw "situs" readStrVal
+  unless sites.all (fun site => textIn site ["MC"]) &&
+      (!(single || sites.all (· == .absent)) || textIn snapshot ["MC"]) do
+    throw (note "lieu de situation étranger, contradictoire ou non classé : droit proportionnel non liquidé")
   let society := propVal deed "buyerCivilSociety"
   let individual := person.entity == .household && society.isNone && textIn (text "buyerType") ["individual", "nonResident"]
   let civil := person.entity == .company && textIn (text "buyerType") ["company"] && society.any (eligibleCivilBuyer person)
