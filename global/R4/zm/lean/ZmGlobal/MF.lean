@@ -65,15 +65,22 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
-/-- Domestic interest WHT charge for a given tax year, payer, date and amount (ITA Cap. 323 s. 82A (1) (b) & Charging Schedule
-para 7 (i) [0 % BFSA bank accounts, Act 43/2021 s. 13 (g) (i)], para 7 (ii) [15 % non-bank/other], para 7 (xi) [20 % Treasury
-Bills & Government bonds from 19 Aug 2025 & 2026, Act 10/2025 s. 4 (a) (ii), unchanged by Act 17/2025]). -/
-def interestWhtCharge (yr p dt : String) (x : Int) (event : String) : List Charge :=
+/-- Domestic interest WHT charge for a given tax year, payer, date, amount and residency (`res = true` resident, `false` non-resident):
+ITA Cap. 323 s. 82A (1) (b) & Charging Schedule para 7 (i) [0 % BFSA individual bank accounts, Act 43/2021 s. 13 (g) (i)],
+para 7 (ii) [15 % resident non-bank/other], para 7 (ix) [20 % non-resident interest, Act 15/2019 s. 11, Act 43/2021 s. 13 (g) (iii),
+Act 10/2025 s. 4 (a) (i)], and para 7 (xi) [20 % Treasury Bills & Government bonds from 19 Aug 2025 & 2026, Act 10/2025 s. 4 (a) (ii),
+unchanged by Act 17/2025]. -/
+def interestWhtCharge (yr p dt : String) (x : Int) (event : String) (res : Bool := true) : List Charge :=
   if x ≤ 0 then []
   else if p == "company" || p == "individual" || p == "fund" || p == "other" then
-    [charge .pit "Withholding tax on interest received by resident individuals (15 %, final)" x id (fun y => pct 1500 y)
-      (event := event)
-      (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (ii) (Act 43/2021 s. 13 (g) (i)): 15 %, final; individual bank savings/deposit accounts exempt under para 7 (i)")]
+    if res then
+      [charge .pit "Withholding tax on interest received by resident individuals (15 %, final)" x id (fun y => pct 1500 y)
+        (event := event)
+        (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (ii) (Act 43/2021 s. 13 (g) (i)): 15 %, final; individual bank savings/deposit accounts exempt under para 7 (i)")]
+    else
+      [charge .pit "Withholding tax on interest received by non-resident individuals (20 %, final)" x id (fun y => pct 2000 y)
+        (event := event)
+        (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (ix) (Act 15/2019 s. 11, Act 43/2021 s. 13 (g) (iii), Act 10/2025 s. 4 (a) (i); unchanged 2026 per Act 17/2025): 20 % final WHT on interest paid to a non-resident")]
   else if p == "government" then
     if yr == "2026" then
       [charge .pit "Withholding tax on Treasury Bills and Government bonds interest (20 %, final)" x id (fun y => pct 2000 y)
@@ -94,20 +101,47 @@ def interestWhtCharge (yr p dt : String) (x : Int) (event : String) : List Charg
         (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (ii) (15 %, 1 Jan-18 Aug 2025) & para 7 (xi) (20 %, from 19 Aug 2025, Act 10/2025 s. 4 (a) (ii))")]
   else []
 
+/-- Domestic household aggregate dividend WHT charge for a given residency (`res = true` 15 %, `false` 20 %). -/
+def aggDivCharge (x : Int) (event : String) (res : Bool) : List Charge :=
+  if x ≤ 0 then [] else
+  if res then
+    [charge .pit "Withholding tax on dividends received by resident individuals (15 %, final)" x id (fun y => pct 1500 y)
+      (event := event)
+      (statute := "Income Tax Act Cap. 323 s. 81 (1) (companies incorporated in the Republic) & Charging Schedule (15 % final for residents; & ZRA WHT leaflet 2023)")]
+  else
+    [charge .pit "Withholding tax on dividends received by non-resident individuals (20 %, final)" x id (fun y => pct 2000 y)
+      (event := event)
+      (statute := "Income Tax Act Cap. 323 s. 81 (1) & Charging Schedule para 6 (1) (b) (i) (Act No. 17 of 2018 s. 17 (c), unchanged 2025 & 2026): 20 % final WHT on dividends payable to non-residents")]
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
+  let nAdults := h.adults.length
   let lineDt := strField g.raw "date" ""
-  -- ITA Cap. 323 s. 81 (1) & s. 63 (1) (i): domestic dividend WHT only (!aggIsForeign); foreign dividends routed to progressive PIT under s. 14 (1) (b)
+  let r0 := ZmGlobal.adultIsResident g 0
+  let r1 := if 2 ≤ nAdults then ZmGlobal.adultIsResident g 1 else r0
+  -- ITA Cap. 323 s. 81 (1) & Charging Schedule para 6 (1) (b) (i): domestic dividend WHT (15 % resident, 20 % non-resident); foreign dividends routed to PIT only for residents under s. 14 (1) (b)
   let domDivCs :=
-    if !ZmGlobal.aggIsForeign g "dividends" then
-      viaRecord m args g "1100 Withholding tax on dividends received by resident individuals (15 %, final)" .dividend (h.dividends) "household dividends"
+    if !ZmGlobal.aggIsForeign g "dividends" && 0 < h.dividends then
+      if r0 && r1 then
+        viaRecord m args g "1100 Withholding tax on dividends received by resident individuals (15 %, final)" .dividend (h.dividends) "household dividends"
+      else if 2 ≤ nAdults then
+        aggDivCharge (half1 h.dividends) "household dividends (adult 1)" r0 ++ aggDivCharge (half2 h.dividends) "household dividends (adult 2)" r1
+      else
+        aggDivCharge h.dividends "household dividends" r0
     else []
-  -- ITA Cap. 323 s. 82A (1) (b) & Charging Schedule para 7 (i)-(ii), (xi): domestic aggregate interest + per-record incomes[i] (respecting per-record payer, payerResident & date)
+  -- ITA Cap. 323 s. 82A (1) (b) & Charging Schedule para 7 (i)-(ii), (ix), (xi): domestic aggregate interest + per-record incomes[i] (respecting per-record payer, payerResident, date & adult taxResident)
   let aggIntCs :=
     if 0 < h.interest && !ZmGlobal.aggIsForeign g "interest" then
-      interestWhtCharge m.year (payerOf g "interest") lineDt h.interest "household interest"
+      let p := payerOf g "interest"
+      if r0 && r1 then
+        interestWhtCharge m.year p lineDt h.interest "household interest" true
+      else if 2 ≤ nAdults then
+        interestWhtCharge m.year p lineDt (half1 h.interest) "household interest (adult 1)" r0 ++
+          interestWhtCharge m.year p lineDt (half2 h.interest) "household interest (adult 2)" r1
+      else
+        interestWhtCharge m.year p lineDt h.interest "household interest" r0
     else []
   let rawIncs := arrField g.raw "incomes"
   let fallbackPayer := payerOf g "interest"
@@ -117,7 +151,8 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
       let rj := if hi : i < rawIncs.size then rawIncs[i] else Json.null
       let rp := let s := strField rj "payer" ""; if s != "" then s else fallbackPayer
       let rdt := let s := strField rj "date" ""; if s != "" then s else lineDt
-      acc ++ interestWhtCharge m.year rp rdt r.amount s!"income {i + 1} (interest)"
+      let idx := if r.person < nAdults then r.person else 0
+      acc ++ interestWhtCharge m.year rp rdt r.amount s!"income {i + 1} (interest)" (ZmGlobal.adultIsResident g idx)
     ) []
   domDivCs ++ aggIntCs ++ recIntCs
 
@@ -184,9 +219,14 @@ def dated : DatedModel := { ZmGlobal.Cover.dated with base := withMF ZmGlobal.Co
 #guard (foldRecords [.rent] { id := "fr1", household := { id := "fr1", adults := [{ age := 40 }] }, incomes := [{ kind := .rent, amount := 200000, foreign := false }] } { id := "fr1", adults := [{ age := 40 }] }).rentalIncome == 200000
 #guard (foldRecords [.rent] { id := "fr2", household := { id := "fr2", adults := [{ age := 40 }] }, incomes := [{ kind := .rent, amount := 200000, foreign := true }] } { id := "fr2", adults := [{ age := 40 }] }).rentalIncome == 0
 #guard (interestWhtCharge "2025" "company" "" 100000 "income 1 (interest)").map (·.due) == [15000]
+#guard (interestWhtCharge "2025" "company" "" 100000 "income 1 (interest)" false).map (·.due) == [20000]
+#guard (interestWhtCharge "2026" "company" "" 100000 "income 1 (interest)" false).map (·.due) == [20000]
 #guard (interestWhtCharge "2025" "bank" "" 100000 "income 1 (interest)").map (·.due) == []
+#guard (interestWhtCharge "2025" "bank" "" 100000 "income 1 (interest)" false).map (·.due) == []
 #guard (interestWhtCharge "2025" "government" "2025-08-18" 100000 "income 1 (interest)").map (·.due) == [15000]
 #guard (interestWhtCharge "2025" "government" "2025-08-19" 100000 "income 1 (interest)").map (·.due) == [20000]
 #guard (interestWhtCharge "2026" "government" "2026-03-01" 100000 "income 1 (interest)").map (·.due) == [20000]
+#guard (aggDivCharge 100000 "household dividends" true).map (·.due) == [15000]
+#guard (aggDivCharge 100000 "household dividends" false).map (·.due) == [20000]
 
 end ZmGlobal.MF

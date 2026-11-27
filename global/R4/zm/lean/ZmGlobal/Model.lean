@@ -65,26 +65,32 @@ def routeIncomes (g : CanonGlobal) : Canon :=
   | [] => g.household
   | xs =>
     if g.entity == .company then g.household
-    else (xs.zipIdx).foldl (fun c (x, i) =>
-      if recIsForeign g i x then
-        -- ITA Cap. 323 s. 14 (1) (b) & s. 63 (1) proviso (i): resident foreign-source dividends & interest (foreign = true or payerResident = false) -> progressive PIT
-        match x.kind with
-        | .dividend | .interest => addAdultIncome c x.person x.kind x.amount
-        | _ => c
-      else match x.kind with
-        | .wages | .selfEmployment | .services | .royalty | .pension => addAdultIncome c x.person x.kind x.amount
-        | _ => c) g.household
+    else
+      let nAdults := g.household.adults.length
+      (xs.zipIdx).foldl (fun c (x, i) =>
+        if recIsForeign g i x then
+          -- ITA Cap. 323 s. 14 (1) (b) & s. 63 (1) proviso (i): foreign-source dividends & interest chargeable ONLY on persons ordinarily resident in Zambia (taxResident = true)
+          let idx := if x.person < nAdults then x.person else 0
+          if !adultIsResident g idx then c else
+          match x.kind with
+          | .dividend | .interest => addAdultIncome c x.person x.kind x.amount
+          | _ => c
+        else match x.kind with
+          | .wages | .selfEmployment | .services | .royalty | .pension => addAdultIncome c x.person x.kind x.amount
+          | _ => c) g.household
 
 /-- Route 1.x household aggregate `dividends` / `interest` with `incomePayers.<k>.payerResident = false` (kernel 2.17.0)
 to progressive PIT (split equally across spouses for a couple), per ITA Cap. 323 s. 14 (1) (b), s. 63 (1) (i) & s. 81 (1).
+Non-resident adults (`taxResident = false`) are excluded under s. 14 (1) (b).
 Called in `ZmGlobal.MF.withMF` (preserving `theorem model_pit` by `rfl` on `ZmGlobal.model`). -/
 def routeForeignAggs (g : CanonGlobal) (c : Canon) : Canon :=
   if g.entity == .company then c else
   let addAgg (acc : Canon) (k : String) (ik : IncomeKind) (amt : Int) : Canon :=
     if amt ≤ 0 || !aggIsForeign g k then acc else
     if 2 ≤ acc.adults.length then
-      addAdultIncome (addAdultIncome acc 0 ik (half1 amt)) 1 ik (half2 amt)
-    else addAdultIncome acc 0 ik amt
+      let a1 := if adultIsResident g 0 then addAdultIncome acc 0 ik (half1 amt) else acc
+      if adultIsResident g 1 then addAdultIncome a1 1 ik (half2 amt) else a1
+    else if adultIsResident g 0 then addAdultIncome acc 0 ik amt else acc
   let c1 := addAgg c "dividends" .dividend (pos g.household.dividends)
   addAgg c1 "interest" .interest (pos g.household.interest)
 
@@ -103,8 +109,11 @@ of section sixty-three."`
   s. 81 final domestic dividend WHT; excess foreign tax is non-refundable). Zero-key clean when no foreign `withheld > 0`. -/
 def foreignTaxCreditCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  let hasQual := g.incomes.zipIdx.any fun (x, i) =>
-    recIsForeign g i x && (x.kind == .dividend || x.kind == .interest) && x.amount > 0 && x.withheld > 0
+  let nAdults0 := g.household.adults.length
+  let isQual (x : Income) (i : Nat) : Bool :=
+    let idx := if x.person < nAdults0 then x.person else 0
+    recIsForeign g i x && adultIsResident g idx && (x.kind == .dividend || x.kind == .interest) && x.amount > 0 && x.withheld > 0
+  let hasQual := g.incomes.zipIdx.any fun (x, i) => isQual x i
   if !hasQual then [] else
   let c := routeForeignAggs g (routeIncomes g)
   let nAdults := c.adults.length
@@ -127,7 +136,7 @@ def foreignTaxCreditCharges (g : CanonGlobal) : List Charge :=
     (g.incomes.zipIdx).foldl (fun (acc : List Int × List Charge) (pair : Income × Nat) =>
       let (rems, out) := acc
       let (x, i) := pair
-      if !recIsForeign g i x || !(x.kind == .dividend || x.kind == .interest) || x.amount ≤ 0 || x.withheld ≤ 0 then
+      if !isQual x i then
         (rems, out)
       else
         let idx := idxOf x.person

@@ -37,19 +37,49 @@ def aggIsForeign (g : CanonGlobal) (k : String) : Bool :=
       | _ => false)
   | _ => false
 
+/-- Whether adult `idx` is tax-resident (ordinarily resident) in Zambia (default `true` when omitted).
+Reads canonical `household.adults[idx].taxResident` (or alias `resident`), falling back to `household.taxResident`.
+ITA Cap. 323 ss. 4, 14 (1) (a)-(b), 81, 82A & Charging Schedule paras 6 (1) (b) (i), 7 (ix) (
+Act No. 17 of 2018 s. 17 (c), Act No. 15 of 2019 s. 11, Act No. 43 of 2021 s. 13 (g), Act No. 10 of 2025 s. 4 (a) (i); unchanged 2026). -/
+def adultIsResident (g : CanonGlobal) (idx : Nat) : Bool :=
+  let as := arrField g.household.raw "adults"
+  let adultFlag : Option Bool :=
+    if h : idx < as.size then
+      match as[idx].getObjVal? "taxResident" with
+      | .ok (.bool b) => some b
+      | _ =>
+        match as[idx].getObjVal? "resident" with
+        | .ok (.bool b) => some b
+        | _ => none
+    else none
+  match adultFlag with
+  | some b => b
+  | none =>
+    match g.household.raw.getObjVal? "taxResident" with
+    | .ok (.bool b) => b
+    | _ => true
+
 def divWht : Family :=
   { name := "1100 Withholding tax on dividends received by resident individuals (15 %, final)",
     covers := [],
     run := fun _ g _ =>
       if g.entity == .company then [] else
-      -- ITA Cap. 323 s. 81 (1) (domestic companies only; excludes foreign / payerResident = false) & Charging Schedule 15 % final
+      let nAdults := g.household.adults.length
+      -- ITA Cap. 323 s. 81 (1) (domestic companies only; excludes foreign / payerResident = false) & Charging Schedule para 6 (1) (b) (i) (Act 17/2018 s. 17 (c): 20 % non-residents; 15 % residents, final)
       (g.incomes.zipIdx.filter (fun (x, i) => x.kind == .dividend && !recIsForeign g i x)).map fun (x, i) =>
-        charge .pit "Withholding tax on dividends received by resident individuals (15 %, final)" x.amount id
-          (fun y => divR .down (1500 * pos y) 10000) (event := s!"income {i + 1} (dividend)")
-          (statute := "Income Tax Act Cap. 323 s. 81 (1) (companies incorporated in the Republic) & Charging Schedule (15 % final for residents; foreign-payer dividends taxed under s. 14 (1) (b) progressive PIT; & ZRA WHT leaflet 2023)") }
+        let idx := if x.person < nAdults then x.person else 0
+        if adultIsResident g idx then
+          charge .pit "Withholding tax on dividends received by resident individuals (15 %, final)" x.amount id
+            (fun y => divR .down (1500 * pos y) 10000) (event := s!"income {i + 1} (dividend)")
+            (statute := "Income Tax Act Cap. 323 s. 81 (1) (companies incorporated in the Republic) & Charging Schedule (15 % final for residents; foreign-payer dividends taxed under s. 14 (1) (b) progressive PIT; & ZRA WHT leaflet 2023)")
+        else
+          charge .pit "Withholding tax on dividends received by non-resident individuals (20 %, final)" x.amount id
+            (fun y => divR .down (2000 * pos y) 10000) (event := s!"income {i + 1} (dividend)")
+            (statute := "Income Tax Act Cap. 323 s. 81 (1) & Charging Schedule para 6 (1) (b) (i) (Act No. 17 of 2018 s. 17 (c), unchanged 2025 & 2026): 20 % final WHT on dividends payable to non-residents") }
 
 def divWhtT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .dividend, amount := 1000000 }] }
 #guard ((divWht.run [] divWhtT []).map (·.due)) == [150000]
+#guard ((divWht.run [] { id := "dnr", household := { id := "dnr", adults := [{ age := 40 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", Lean.Json.num 40), ("taxResident", Lean.Json.bool false)]])] }, incomes := [{ kind := .dividend, amount := 1000000 }] } []).map (·.due)) == [200000]
 #guard ((divWht.run [] { id := "df", household := { id := "df" }, incomes := [{ kind := .dividend, amount := 1000000, foreign := true }] } []).map (·.due)) == []
 #guard ((divWht.run [] { id := "dpr", household := { id := "dpr" }, raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "dividend"), ("amount", Lean.Json.num 1000000), ("payerResident", Lean.Json.bool false)]])], incomes := [{ kind := .dividend, amount := 1000000 }] } []).map (·.due)) == []
 #guard ((divWht.run [] { id := "dprt", household := { id := "dprt" }, raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "dividend"), ("amount", Lean.Json.num 1000000), ("payerResident", Lean.Json.bool true)]])], incomes := [{ kind := .dividend, amount := 1000000 }] } []).map (·.due)) == [150000]
