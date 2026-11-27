@@ -42,10 +42,10 @@ def citStatute : String := "IRA 2017 First Schedule para. 4 (1) (d) (30 % from 1
 
 def wht : Wht :=
   { name := "Withholding tax on payments to non-residents", rules := [
-      { kind := .dividend, rateBp := 1500, statute := "IRA 2017 First Schedule para. 10 (1) (d) (v) (Act No. 45 of 2022)" },
-      { kind := .interest, rateBp := 1000, statute := "First Schedule para. 10 (1) (d) (ii) (b) (Act No. 2 of 2025: 10 % from 2025-04-01)" },
-      { kind := .royalty, rateBp := 1400, statute := "First Schedule para. 10 (1) (d) (iv) (14 %)" },
-      { kind := .services, rateBp := 1400, statute := "s. 85 (1) (b); First Schedule para. 10 (1) (c) (ii) (14 %)" }] }
+      { kind := .dividend, rateBp := 1500, statute := "IRA 2017 s. 84A (1A); First Schedule para. 10 (1) (d) (v) (Act No. 45 of 2022: 15 % from 2023-01-01)" },
+      { kind := .interest, rateBp := 1000, statute := "IRA 2017 s. 84A (1A); First Schedule para. 10 (1) (d) (ii) (b) (Act No. 2 of 2025: 10 % from 2025-04-01)" },
+      { kind := .royalty, rateBp := 1400, statute := "IRA 2017 s. 84A (1A); First Schedule para. 10 (1) (d) (iv) (Act No. 45 of 2022: 14 % from 2023-01-01)" },
+      { kind := .services, rateBp := 1400, statute := "IRA 2017 s. 85 (1B) (Act No. 45 of 2022 s. 17: 14 % from 2023-01-01), read with s. 73 (1) (c) (i) and s. 73 (2)" }] }
 
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
@@ -61,7 +61,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if true then ["concessionary and sector rates (First Schedule para. 4 (2A) 14 %, (2B) 40 % to 31 March 2025, (2C) 15 % / 45 % from 1 April 2025) and gains on investment assets (para. 4 (4): 30 %) not modelled"] else [])
-  ++ (if !g.company.paymentsAbroad.isEmpty then ["withholding rates: s. 84A (1A) scope not read (para. 10 (1) (b) would give 5 % on interest); treaty rates not modelled"] else [])
+  ++ (if !g.company.paymentsAbroad.isEmpty then ["withholding rates: assumes Sri Lankan source (s. 73 (1) (b)-(c), (j); non-technical services rendered outside Sri Lanka are not Sri Lankan-sourced under s. 73 (1) (j)); s. 84 (3) / s. 85 (3) exemptions and treaty rates not modelled"] else [])
 
 #guard cit.citTax { profit := 1000000 } == 300000
 -- First Schedule para. 10 (1) (d) (v), (d) (ii) (b), (d) (iv), (c) (ii)

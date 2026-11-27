@@ -21,7 +21,7 @@ The dated versions listed for 2025 (17.04, 22.04, 08.05, 17.05, 17.06, 26.06, 06
   (confirmed by Genix ERP payroll reference, git 42e6e146a5a9, 2026-08-15).  The contribution is booked as
   `employeeSocial` (OECD 2100) even though it reduces the PIT due.
   Computation is monthly (art. 385 p.7: "ежемесячных"): monthly wage = halfUp(annual/12); PIT and pension
-  computed on that monthly figure, multiplied by 12 for the annual amount.
+  computed on monthly figure with halfUp rounding, multiplied by 12 for the annual amount.
 No personal allowance. Social tax (12 %) is the employer's (art. 405).
 -/
 
@@ -38,9 +38,10 @@ def divIntRate : Int := 500   -- art. 381 part 2
 def monthlyWage (annual : Int) : Int := divR .halfUp annual 12
 
 /-- Obligatory funded-pension contribution (0.1 % of monthly wages per adult × 12),
-    credited against PIT (art. 385 part 7: "ежемесячных взносов"). -/
+    credited against PIT (art. 385 part 7: "ежемесячных взносов").
+    Monthly amount rounded half-up; annual = monthly × 12. -/
 def pensionContrib (c : Canon) : Int :=
-  12 * sumInts (c.adults.map fun a => divR .down (10 * monthlyWage (pos a.wages)) 10000)
+  12 * sumInts (c.adults.map fun a => divR .halfUp (10 * monthlyWage (pos a.wages)) 10000)
 
 /-- Annual wages PIT computed monthly (art. 385: monthly withholding): monthly wage × rate × 12. -/
 def annualWageTax (annual : Int) : Int :=
@@ -71,6 +72,7 @@ theorem sched_progressive : sched.progressive = true := by decide
 
 #guard (out { id := "u", adults := [{ wages := 40119958 }] }).incomeTax = 4814400
 #guard (out { id := "u", adults := [{ wages := 40119958 }] }).employeeSocial = 40116
+#guard (out { id := "u", adults := [{ wages := 87548408 }] }).employeeSocial = 87552
 #guard (out { id := "u", adults := [{ wages := 60000000 }] }).incomeTax = 7200000
 #guard (out { id := "u", adults := [{ wages := 60000000 }] }).employeeSocial = 60000
 

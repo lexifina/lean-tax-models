@@ -3,6 +3,7 @@ import UkGlobal.Y2024.Model
 import UkGlobal.Y2026.PitLine
 import UkGlobal.Y2026.Consumption
 import UkGlobal.Y2026.Capital
+import UkGlobal.Y2026.CapitalIncome
 import UkGlobal.Y2026.Other
 import UkGlobal.Y2026.Property
 
@@ -42,6 +43,7 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 Income tax deducted at source (dividends, services) (8)" =>
     .same (ev "ITA 2007 Part 15 rates not amended by FA 2026 (s. 42 abolishes the non-residents' notional tax credit, not a withholding rate): unchanged")
   | "1100 CGT on disposals" => .replace Capital.families
+  | "1100 capital income (incomes[] records, stacked on the 1.x model)" => .replace CapitalIncome.families
   | "2200/3000 employer contributions" =>
     .same (ev "SSCBA 1992 s. 9 (2) 15 %, SI 2001/1004 reg. 10 secondary threshold £96 a week (£5,000 a year), as on HMRC's 2026-27 employer rates page; no 2025-26 act amends s. 9 (text current at 2026-07-08): unchanged")
   | "4400 transfer duties" =>
