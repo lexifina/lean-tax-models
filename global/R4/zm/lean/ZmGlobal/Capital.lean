@@ -59,16 +59,32 @@ def adultIsResident (g : CanonGlobal) (idx : Nat) : Bool :=
     | .ok (.bool b) => b
     | _ => true
 
+/-- Whether a domestic dividend record is paid by a person carrying on mining operations (0 % WHT under ITA Cap. 323
+Charging Schedule para 6 (1) (c), as substituted by Income Tax (Amendment) Act No. 1 of 2009 s. 17 (e), held
+sha256 `2564a498f774c20a2466c103ee8c03c4ed2540d7eafc00445fe75440ed0652d0`,
+p. 11: `"(c) at the rate of zero per centum per annum for any dividends paid by any person carrying on mining operations."`;
+unchanged 2025 & 2026; corroborated by ZRA WHT leaflet 2023 p. 2). Mineral processing alone does not qualify. -/
+def isMiningDividendJson (j : Json) : Bool :=
+  let p := strField j "payer" ""
+  let ps := strField j "payerSector" ""
+  p == "mining" || p == "miningOperations" || ps == "mining" || ps == "miningOperations" || boolField j "miningCompany" false
+
 def divWht : Family :=
   { name := "1100 Withholding tax on dividends received by resident individuals (15 %, final)",
     covers := [],
     run := fun _ g _ =>
       if g.entity == .company then [] else
       let nAdults := g.household.adults.length
-      -- ITA Cap. 323 s. 81 (1) (domestic companies only; excludes foreign / payerResident = false) & Charging Schedule para 6 (1) (b) (i) (Act 17/2018 s. 17 (c): 20 % non-residents; 15 % residents, final)
+      let rawIncs := arrField g.raw "incomes"
+      -- ITA Cap. 323 s. 81 (1) (domestic companies only; excludes foreign / payerResident = false) & Charging Schedule para 6 (1) (a)-(c) (Act 1/2009 s. 17 (e): 0 % mining operations; Act 17/2018 s. 17 (c): 20 % non-residents; 15 % residents, final)
       (g.incomes.zipIdx.filter (fun (x, i) => x.kind == .dividend && !recIsForeign g i x)).map fun (x, i) =>
+        let rj := if hi : i < rawIncs.size then rawIncs[i] else Json.null
         let idx := if x.person < nAdults then x.person else 0
-        if adultIsResident g idx then
+        if isMiningDividendJson rj then
+          charge .pit "Withholding tax on dividends paid by mining operations (0 %, final)" x.amount id
+            (fun _ => 0) (event := s!"income {i + 1} (dividend)")
+            (statute := "Income Tax Act Cap. 323 s. 81 (1) & Charging Schedule para 6 (1) (c) (Act No. 1 of 2009 s. 17 (e), unchanged 2025 & 2026; corroborated by ZRA WHT leaflet 2023 p. 2): 0 % WHT on dividends paid by any person carrying on mining operations")
+        else if adultIsResident g idx then
           charge .pit "Withholding tax on dividends received by resident individuals (15 %, final)" x.amount id
             (fun y => divR .down (1500 * pos y) 10000) (event := s!"income {i + 1} (dividend)")
             (statute := "Income Tax Act Cap. 323 s. 81 (1) (companies incorporated in the Republic) & Charging Schedule (15 % final for residents; foreign-payer dividends taxed under s. 14 (1) (b) progressive PIT; & ZRA WHT leaflet 2023)")
@@ -83,6 +99,8 @@ def divWhtT : CanonGlobal := { id := "h", household := { id := "h" }, incomes :=
 #guard ((divWht.run [] { id := "df", household := { id := "df" }, incomes := [{ kind := .dividend, amount := 1000000, foreign := true }] } []).map (·.due)) == []
 #guard ((divWht.run [] { id := "dpr", household := { id := "dpr" }, raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "dividend"), ("amount", Lean.Json.num 1000000), ("payerResident", Lean.Json.bool false)]])], incomes := [{ kind := .dividend, amount := 1000000 }] } []).map (·.due)) == []
 #guard ((divWht.run [] { id := "dprt", household := { id := "dprt" }, raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "dividend"), ("amount", Lean.Json.num 1000000), ("payerResident", Lean.Json.bool true)]])], incomes := [{ kind := .dividend, amount := 1000000 }] } []).map (·.due)) == [150000]
+#guard ((divWht.run [] { id := "dmin_r", household := { id := "dmin_r" }, raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "dividend"), ("amount", Lean.Json.num 1000000), ("payer", Lean.Json.str "mining")]])], incomes := [{ kind := .dividend, amount := 1000000 }] } []).map (·.due)) == [0]
+#guard ((divWht.run [] { id := "dmin_nr", household := { id := "dmin_nr", adults := [{ age := 40 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", Lean.Json.num 40), ("taxResident", Lean.Json.bool false)]])] }, raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "dividend"), ("amount", Lean.Json.num 1000000), ("miningCompany", Lean.Json.bool true)]])], incomes := [{ kind := .dividend, amount := 1000000 }] } []).map (·.due)) == [0]
 
 /-- Final 20 % WHT on Zambian-source royalties and services (management/consultancy fees, non-resident contractor
 payments, public entertainment fees) received by non-resident individuals (`taxResident = false`), 2025 & 2026:

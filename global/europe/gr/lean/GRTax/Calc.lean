@@ -77,7 +77,8 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   let wp := wt + p.pension
   let ws := wageShare t base wp
   -- ν. 5045/2023 art. 43 & 51(5): EUROMOD policy date 30 June applies the 2024 credit scale from fiscal year 2023
-  let emYear := if em && year = 2023 then 2024 else year
+  -- (--euromod only: OECD Taxing Wages 2023 uses the pre-2024 credit scale for 2023)
+  let emYear := if em && year = 2023 then 2024 else year  -- ν. 5045/2023 art. 43 & 51(5)
   let cr := if wp > 0 then (creditTaper emYear p.kids).amount wp else 0
   let used := min cr ws
   let real := wt0 + p.pension + pos p.selfEmp

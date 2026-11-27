@@ -189,11 +189,18 @@ private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat)
   let recipient := PaymentX.ofJson raw
   let facts := raw.getObjValD "noPhysicalLeaseWithholding"
   let asset := strField facts "assetClass"
+  let companyRecipient := optBoolField raw "toCompany"
+  let attributed := optBoolField facts "recipientAttributionConfirmed" == some true
   if !(g.year == 2025 || g.year == 2026) || payment.kind != .rent || payment.amount <= 0 ||
-      optBoolField raw "toCompany" != some true ||
       recipient.recipientState == "" || recipient.recipientState == "NO" ||
       !(["shipOrVessel", "rig", "aircraft"].contains asset) then none else
-  if recipient.lowTax == some false && optBoolField facts "recipientAttributionConfirmed" == some true then
+  if companyRecipient == some false && attributed &&
+      optBoolField facts "recipientNaturalPersonConfirmed" == some true then
+    return { p10noSw with rules := [StateRule.plain
+      { kind := .rent, toCompany := some false, rateBp := 0,
+        statute := "skatteloven § 10-81 (1): mottakeren er en personlig skattyter" }] }
+  if companyRecipient != some true then none else
+  if recipient.lowTax == some false && attributed then
     return { p10noSw with rules := [StateRule.plain
       { kind := .rent, toCompany := some true, rateBp := 0,
         statute := "skatteloven § 10-81 (1), jf. § 10-63: mottakeren er ikke hjemmehørende i lavskatteland" }] }

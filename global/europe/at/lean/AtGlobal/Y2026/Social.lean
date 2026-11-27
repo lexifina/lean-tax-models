@@ -131,7 +131,7 @@ def kommCharges (args : List String) (g : CanonGlobal) : List Charge :=
       (level := .social) (statute := komm26)]
   else
     (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).map fun (a, i) =>
-      charge .payroll AtGlobal.Social.c5.name a.wages (AtGlobal.Social.smallPayrollBase args g a i) (fun x => AtGlobal.Social.c5.amount x) (event := s!"adult {i + 1}")
+      charge .payroll AtGlobal.Social.c5.name a.wages (AtGlobal.Social.smallPayrollBase args g a i false) (fun x => AtGlobal.Social.c5.amount x) (event := s!"adult {i + 1}")
         (level := .social) (bearer := .employer) (statute := komm26)
 
 /-- 2026 Dienstgeber contributions beside KV and PV: the 2025 rates (c2 FLAF 3,7 %, no ceiling; c3 AV 2,95 %, c4 IESG-Zuschlag 0,10 %, cUV 1,1 %) on the 2026 ceiling, WBF 0,5 % to 12 x 6 930. -/
@@ -167,7 +167,7 @@ def moreCharges (args : List String) (g : CanonGlobal) : List Charge :=
       let fullYearAgeExempt := a.age > 60 ||
         (a.age >= 60 && (g.household.bool? "atFlafAgeExemptFullYear").getD false)
       let flaf := if fullYearAgeExempt then [] else
-        [charge .payroll c2.name a.wages (fun x => if birthday > 0 then AtGlobal.Social.flafPayableBase args g raw x birthday else AtGlobal.Social.smallPayrollBase args g a i x) (fun x => c2.amount x) (event := ev_)
+        [charge .payroll c2.name a.wages (fun x => if AtGlobal.Social.smallPayrollEligible args g a i then AtGlobal.Social.smallPayrollBase args g a i true x else if birthday > 0 then AtGlobal.Social.flafPayableBase args g raw x birthday else x) (fun x => c2.amount x) (event := ev_)
           (level := .social) (bearer := .employer) (statute := st2)]
       if AtGlobal.Social.marginalEmployment args g a.wages then
         flaf ++ [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stUVg)]
