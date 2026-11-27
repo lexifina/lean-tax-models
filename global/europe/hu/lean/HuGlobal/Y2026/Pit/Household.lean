@@ -129,6 +129,9 @@ def outWith (args : List String) (c : Canon) : Out :=
       "children 18+ in education only via huStudents"] ++
       (if h.persons.any (fun p => p.kata && p.kataSupplemental) then
         ["KATA unavailable for explicitly asserted supplemental activity; ordinary business taxation needs separate income facts"] else []) ++
+      -- Kata tv. § 2 point 2(a), § 3: a declared twelve months at 36+ hours/week excludes the fixed regime.
+      (if h.persons.any (fun p => p.kata && p.ftMonths ≥ 12) then
+        ["KATA unavailable for asserted all-year employment of at least 36 hours per week; ordinary business taxation needs separate income facts"] else []) ++
       -- Y2026: what the 2026 copy keeps at 2025 or does not model
       (if c.year = 2026 then ["tax year 2026: TB járulék 18,5 %, szocho 13 % and the családi pótlék amounts kept at 2025 (not read for 2026, incomplete)",
         "tax year 2026: kedvezmény of mothers of two under 40 (exempt from 2026.I.1) not modelled (incomplete)"]

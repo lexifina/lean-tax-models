@@ -350,7 +350,7 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
     (base := pos g.household.dividends)
     (statute := "GVK 193 md. 22(3), 75(1)-(3), 103: resident corporate dividends half taxable, assessed at the income tariff; withholding is creditable")]
 
-def personalInterestRecords (g : CanonGlobal) (allowLoss : Bool) (allowDividends : Bool := false) : Option (List IncomeItem) :=
+def personalInterestRecords (g : CanonGlobal) (allowLoss : Bool) (additionalKind : IncomeKind := .interest) : Option (List IncomeItem) :=
   let h := g.household
   let items := incomeItems g .interest
   match h.adults, TrGlobal.Cover.adultsJ g with
@@ -361,7 +361,7 @@ def personalInterestRecords (g : CanonGlobal) (allowLoss : Bool) (allowDividends
         (h.rentalIncome == 0 || (allowLoss && h.rentalIncome < 0)) &&
         h.capitalGains == 0 && h.charitable == 0 && h.pensionContributions == 0 &&
         !items.isEmpty && g.incomes.all (fun item =>
-          (item.kind == .interest || (allowDividends && item.kind == .dividend)) && item.person == 0 &&
+          (item.kind == .interest || item.kind == additionalKind) && item.person == 0 &&
           decide (0 ≤ item.amount)) && items.all (fun item => !item.foreign &&
           boolField item.facts "payerResident" && boolField item.facts "outsideBusinessActivity") then some items
     else none
@@ -374,16 +374,38 @@ def ordinaryLoanNetAmount (items : List IncomeItem) : Int :=
   pos (isum (items.map (·.amount)) -
     isum (items.map (fun item => pos (intField item.facts "article78CollectionCosts"))))
 
-def ordinaryLoanInterestNet (g : CanonGlobal) (allowDividends : Bool := false) : Option Int := do
-  let items ← personalInterestRecords g false allowDividends
+def ordinaryLoanInterestNet (g : CanonGlobal) (additionalKind : IncomeKind := .interest) : Option Int := do
+  let items ← personalInterestRecords g false additionalKind
   if g.incomes.all (fun item => item.kind != .interest || item.withheld == 0) &&
       items.all ordinaryLoanInterestItem then some (ordinaryLoanNetAmount items)
   else none
 
 def ordinaryLoanInterestLimit (m : GlobalModel) : Int := if m.year == "2026" then 22000 else 18000
 
+def workplaceRentLoanBase (g : CanonGlobal) : Option Int := do
+  let loan ← ordinaryLoanInterestNet g .rent
+  match g.incomes.zipIdx.filter (fun pair => pair.1.kind == .rent) with
+  | [(rent, index)] =>
+    let facts := (arrField g.raw "incomes").toList.getD index Json.null
+    if !g.companyOnly && g.disposals.isEmpty && loan > 0 && rent.amount > 0 && !rent.foreign &&
+        (incomeItems g .interest).all (fun item => intField item.facts "article78CollectionCosts" == 0) &&
+        rent.withheld == 0 && boolField facts "outsideBusinessActivity" &&
+        boolField facts "article86NonWithheldWorkplaceRent" &&
+        boolField facts "article74NoRentalExpenseDeduction" then some (loan + rent.amount)
+    else none
+  | _ => none
+
+def workplaceRentLoanCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
+  match workplaceRentLoanBase g with
+  | none => []
+  | some base =>
+    if base ≤ ordinaryLoanInterestLimit m then [] else
+      [flatCharge .pit "Income tax on workplace rent and ordinary loan interest"
+        (domesticDividendTax m (base * TrTax.KR)) (base := base)
+        (statute := "GVK arts. 70–75, 78, 85, 86(1)(d), 94, 103: aggregate non-withheld, non-exempt income")]
+
 def mixedDividendLoanAmounts (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int × Int) := do
-  let loan ← ordinaryLoanInterestNet g true
+  let loan ← ordinaryLoanInterestNet g .dividend
   let dividends := domesticDividendRecordGross g 0 0 true
   let taxable := dividends * TrTax.KR / 2 + loan * TrTax.KR
   if dividends > 0 && loan > ordinaryLoanInterestLimit m &&
@@ -524,7 +546,7 @@ def interestUnsupported (m : GlobalModel) (g : CanonGlobal) : List String :=
   (if (g.incomes.any (fun item => item.kind == .interest && decide (0 < item.amount))) &&
       (ordinaryLoanInterestNet g).isNone && (documentedBankDepositWithholding g).isNone &&
       (mixedDividendLoanBase m g).isNone && (mixedDividendLoanFinal m g).isNone &&
-      (mixedDepositLoanAmounts g).isNone then
+      (mixedDepositLoanAmounts g).isNone && (workplaceRentLoanBase g).isNone then
     ["1100 interest records: confirm the covered domestic loan or deposit classification and actual Turkish deposit withholding per payment (GVK arts. 75(6)-(7), 86 and provisional art. 67)"] else [])
 
 /-- Full months of ordinary art. 4(1)(b) coverage assessed at the floor, and the subset that qualifies for art. 81(j).
@@ -571,7 +593,8 @@ def independentFloorNotes (g : CanonGlobal) : List String :=
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   domesticDividendCharges m args g ++ domesticDividendRentalLossCharges m g ++ ordinaryLoanInterestCharges m args g ++
-    mixedDividendLoanCharges m g ++ bankDepositInterestCharges g ++ mixedDepositLoanCharges m g ++ independentWorkerCharges m g
+    mixedDividendLoanCharges m g ++ bankDepositInterestCharges g ++ mixedDepositLoanCharges m g ++
+      workplaceRentLoanCharges m g ++ independentWorkerCharges m g
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -607,7 +630,8 @@ def withMF (m : GlobalModel) : GlobalModel :=
   let assessed := { m with pit := housingPit m }
   { assessed with
     families := m.families ++ [family assessed]
-    route := fun g => foldRecords [.rent] g (m.route g)
+    route := fun g =>
+      if (workplaceRentLoanBase g).isSome then m.route g else foldRecords [.rent] g (m.route g)
     unsupported := fun args g =>
       TrGlobal.Y2026.manufacturingTreasuryNotes26 g (m.unsupported args g) ++
         interestUnsupported m g ++ mixedDividendLoanNotes m g ++ independentFloorNotes g ++ domesticDividendTradeLossNotes m g ++

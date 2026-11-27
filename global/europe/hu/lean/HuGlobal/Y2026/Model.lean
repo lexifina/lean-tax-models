@@ -64,7 +64,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .wealth, why := "\"There are no net wealth/worth taxes in Hungary\" (PwC 1.7.2026)." }],
     notes := ["Hungary 2026: kernel 2.10.0 dated model; family statuses in HuGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => HuGlobal.Y2026.Consumption.unsupported args g ++ HuGlobal.Corporate.unsupported args g ++ HuGlobal.Y2026.Other.notes26 g ++ HuGlobal.Capital.unsupported args g ++ HuGlobal.Social.unsupported args g ++ HuGlobal.Cover.kataSupplementalUnsupported g }
+    unsupported := fun args g => HuGlobal.Y2026.Consumption.unsupported args g ++ HuGlobal.Corporate.unsupported args g ++ HuGlobal.Y2026.Other.notes26 g ++ HuGlobal.Capital.unsupported args g ++ HuGlobal.Social.unsupported args g ++ HuGlobal.Cover.kataSupplementalUnsupported g ++ HuGlobal.Cover.kataFullTimeUnsupported g }
 
 def model : GlobalModel := HuGlobal.Cover.wrapModel 2026 (HuGlobal.model0.forYear plan)
 
