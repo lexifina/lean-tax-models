@@ -47,7 +47,8 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 VAT, 5121 akcyza", covers := [.vat, .excise],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
+       -- Ustawa o VAT art. 106e ust. 7, 9, 11 (Dz.U. 2026 poz. 1263): same gross-price method.
+       (if g.consumption.isEmpty then [] else [PlGlobal.Consumption.vatBasketCharge vat g.consumption (vatStatute ++ "; Dz.U. 2026 poz. 1263 art. 106e ust. 7, 9, 11 (2026 gross-price invoice)")])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
        ++ exciseRuleCharges rules g
        ++ exciseRuleCharges fuelCharges g }]
