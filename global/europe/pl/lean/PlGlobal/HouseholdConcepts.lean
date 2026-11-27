@@ -552,7 +552,8 @@ def transfer25 : List TransferRule := [
       let cut := if str j "kind" == "inheritance" then
         min (pos (num j "qualifyingHomeValue")) (pos (num j "value")) else 0
       let j' := if cut == 0 then j else setI j "value" (num j "value" - cut)
-      if cut > 0 && has j "assessed" then setI j' "assessed" (pos (num j "assessed" - cut)) else j') } ]
+      if cut > 0 && has j "assessed" && num j "assessed" >= 0 then
+        setI j' "assessed" (pos (num j "assessed" - cut)) else j') } ]
 
 def transfer26 : List TransferRule := transfer25
 
