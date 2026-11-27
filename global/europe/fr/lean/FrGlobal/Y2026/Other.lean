@@ -29,8 +29,9 @@ def families : List Family :=
 20, 1 900-1 999 25, from 2 000 30 €. From 1.3.2026 (loi 2026-103 art. 58 IV): L. 421-79 exempts electric and hydrogen
 cars; L. 421-79-1 abates 100 kg (micro and non-rechargeable hybrids) and 200 kg, within 15 % of the mass, for plug-in
 hybrids (range above 50 km, L. 421-78 3°; taken so for fuel pluginHybrid): the 15 % limit never binds where the tax is
-due (from 1 700 kg); L. 421-77: 600 kg for 8 seats held by a legal person (not applied). Jan-Feb 2026 registrations of
-electric, hydrogen and hybrid cars fall under the loi 2025-127 wording, not read (incomplete). -/
+due (from 1 700 kg); L. 421-77: 600 kg for 8 seats held by a legal person (not applied). Jan-Feb2026 electric/hydrogen exemption and ordinary non-rechargeable hybrid100kg
+allowance are read in dated L421-78 and L421-79-1. Owner VEHICLE_PERIOD_SOURCES.md
+records official DILA XML, original operative words, hashes and both-year conditions. -/
 def masseBareme26 : QtyTable := { steps := [(1499, 1000), (1699, 1500), (1799, 2000), (1899, 2500), (1999, 3000)], den := 100 }
 def masseBareme26h : QtyTable := { steps := [(1599, 1000), (1799, 1500), (1899, 2000), (1999, 2500), (2099, 3000)], den := 100 }
 def masseBareme26p : QtyTable := { steps := [(1699, 1000), (1899, 1500), (1999, 2000), (2099, 2500), (2199, 3000)], den := 100 }
@@ -46,7 +47,13 @@ def masse26 : List VehicleTax :=
      statute := "CIBS L. 421-75, L. 421-79-1 (loi 2026-103, from 1.3.2026): hybrids, mass less 100 kg" },
    { name := masseName, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026,
      fuels := [.pluginHybrid], «when» := [(.firstRegMonth, 2, 12)], parts := [(.massKg, masseBareme26p)],
-     statute := "CIBS L. 421-75, L. 421-79-1 (loi 2026-103, from 1.3.2026): plug-in hybrids, mass less 200 kg (within 15 % of the mass)" }]
+     statute := "CIBS L. 421-75, L. 421-79-1 (loi 2026-103, from 1.3.2026): plug-in hybrids, mass less 200 kg (within 15 % of the mass)" },
+   { name := masseName, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026,
+     fuels := [.electric, .hydrogen], «when» := [(.firstRegMonth, 0, 2)],
+     statute := "CIBS L421-78, version2022-01-01 to2026-03-01 (LEGIARTI000044603109): exclusively electric/hydrogen vehicles exempt in January-February2026" },
+   { name := masseName, kinds := ["car"], occasion := .registration, regFrom := 2026, regTo := 2026,
+     fuels := [.hybrid], «when» := [(.firstRegMonth, 0, 2)], parts := [(.massKg, masseBareme26h)],
+     statute := "CIBS L421-79-1, version2023-12-31 to2026-03-01 (LEGIARTI000048806661): 100kg allowance for electricity-containing vehicles outside L421-78/79; ordinary non-rechargeable hybrid January-February2026" }]
 
 /-- CIBS L.421-74: the mass tax is limited to the applicable maximum CO2 tariff
 less the CO2 tax for this vehicle. L.421-62 sets the 2026 WLTP maximum at 80000 EUR.
@@ -71,7 +78,7 @@ def masseF26 : Family :=
 
 def masseUnsupported26 (g : CanonGlobal) : List String :=
   (masseNotes masse26
-    "5200 Taxe sur la masse en ordre de marche: a car no rule reaches: electric, hydrogen and hybrid cars first registered in January or February 2026 (L. 421-78 to L. 421-79-1 as worded by loi 2025-127 not read), cars first registered before 2026 (décote L. 421-73) (incomplete)"
+    "5200 Taxe sur la masse en ordre de marche: a car no rule reaches: plug-in hybrid cars first registered in January or February2026 (read L421-79 requires homologated electric city range above50km, not represented), cars first registered before 2026 (décote L. 421-73) (incomplete)"
     "5200 Taxe sur la masse en ordre de marche: the 600 kg abatement of L. 421-77 (8 seats or more, held by a legal person) is not applied (incomplete)"
     (fun v => 80000 - malus26.amount v.co2GKm) g).filter
       (fun note => !(note.startsWith "5200 Taxe sur la masse en ordre de marche: the limit of L. 421-74"))
@@ -104,6 +111,6 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (masse26[3]!).amount 2026 { kind := "car", massKg := 1800, fuel := .pluginHybrid, firstRegYear := 2026, firstRegMonth := 4, newReg := true } == 1010
 #guard (masse26[2]!).amount 2026 { kind := "car", massKg := 1600, fuel := .hybrid, firstRegYear := 2026, firstRegMonth := 4, newReg := true } == 10
 #guard (masse26[1]!).amount 2026 { kind := "car", massKg := 2500, fuel := .electric, firstRegYear := 2026, firstRegMonth := 4, newReg := true } == 0
-#guard (masse26.filter (·.selects 2026 { kind := "car", massKg := 2500, fuel := .electric, firstRegYear := 2026, firstRegMonth := 2, newReg := true })).length == 0
+#guard (masse26.filter (·.selects 2026 { kind := "car", massKg := 2500, fuel := .electric, firstRegYear := 2026, firstRegMonth := 2, newReg := true })).length == 1
 
 end FrGlobal.Y2026.Other
