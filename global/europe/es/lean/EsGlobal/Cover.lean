@@ -16,7 +16,7 @@ import EsGlobal.CxxConcepts
 A special-rule line is used only when its election and eligibility inputs are explicit. Art. 93 bases are in EUR and
 exclude income outside the regime; the caller performs sourcing, statutory exclusions and deductions, and sums within
 each base without loss offset. Alternatively, `esArt93DomesticReceiptsConfirmed` declares the single adult's complete
-taxable Spanish ordinary pension, property rent and ordinary interest, no eligible expenses or credits; any entrepreneurial
+taxable Spanish ordinary wages, pension, property rent and ordinary interest, no eligible expenses or credits; any entrepreneurial
 receipts also require `esArt93TaxableEntrepreneurReceiptsConfirmed`. The rule computes gross liability, not net settlement.
 For art. 94, a transfer alone is insufficient: without a per-disposal qualification
 assertion the disposal remains in the ordinary capital-gain computation and is listed as unsupported.
@@ -156,7 +156,8 @@ private def irnrPensionReceipts (g : CanonGlobal) : Option (List Int) := do
       !declaredNonresident adult || adults.length > 2 ||
       !onlyReceiptFields household ["year", "kind", "id", "country", "region", "adults", "married", "interest"] ||
       !onlyReceiptFields adult (identityKeys ++ ["pension", "wages", "esIrnrSpanishPensionConfirmed",
-        "esIrnrOrdinarySpanishWages24Confirmed", "esIrnrSpanishDepositTreatment", "selfEmployment", "esIrnrSpanishServiceBase24"]) ||
+        "esIrnrOrdinarySpanishWages24Confirmed", "esIrnrSpanishDepositTreatment", "selfEmployment", "esIrnrSpanishServiceBase24",
+        "inboundRegimeElected", "impatriateRegime", "art93EligibilityConfirmed"]) || -- LIRPF art. 93.1: a claimed election cannot override established nonresidence.
       others.any (fun spouse => !declaredNonresident spouse || !onlyReceiptFields spouse identityKeys) then none else
   let pension ← if has adult "pension" then ESTax.optionalCentsField adult "pension" else some 0
   let activity ← if has adult "selfEmployment" then ESTax.optionalCentsField adult "selfEmployment" else some 0
@@ -213,8 +214,8 @@ def art93Bases (g : CanonGlobal) : Option (Int × Int) := do
     let wages ← amount adult "wages"
     let rent ← amount household "rentalIncome"
     let interest ← amount household "interest"
-    let general := business + pension + rent -- LIRPF arts. 17.2(a), 93.2(e).1.º; TRLIRNR art. 13.1(d),(g).
-    if wages != 0 || business < 0 || pension < 0 || rent < 0 || interest < 0 || (business > 0 && !qualifiedReceipts) then none
+    let general := wages + business + pension + rent -- LIRPF arts. 17, 93.2(b)–(e); RIRPF art. 114.2(a): taxable Spanish employment and pension, including only receipts in scope.
+    if wages < 0 || business < 0 || pension < 0 || rent < 0 || interest < 0 || (business > 0 && !qualifiedReceipts) then none
     else if (has adult generalKey || has adult savingsKey) &&
       (ESTax.optionalCentsField adult generalKey != some general || ESTax.optionalCentsField adult savingsKey != some interest) then none
     else some (general, interest) -- LIRPF art. 93.2(e).2.º; TRLIRNR arts. 13.1(f).2.º and 25.1(f).2.º.
@@ -312,7 +313,9 @@ def wrapArt93 (m : GlobalModel) : GlobalModel :=
         special :: (m.pitCharges result).filter (·.oecd != .pit)
       else m.pitCharges result
     families := m.families.map art93Family
-    unsupported := fun args g => m.unsupported args g ++ (
+    unsupported := fun args g => m.unsupported args g ++
+      (if (adultsOf g).any (fun adult => declaredNonresident adult && art93Signal adult) then
+        ["1100 LIRPF art. 93.1: declared nonresidence precludes the election; an IRNR liability requires separate source and rate facts"] else []) ++ (
       if (irnrPensionReceipts g).isSome then []
       else if (adultsOf g).any irnrReceiptSignal then
         ["1100 IRNR: residence, source, pension, sole recipient, bank-account treatment or declared art. 24.2 service base at the 24% rate not established (incomplete)"]

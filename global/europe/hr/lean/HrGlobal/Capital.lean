@@ -1,14 +1,14 @@
 import HrGlobal.Pit
 
 /-!
-# HR 2025: Capital family not reached (incomplete)
+# HR 1100: resident individuals' gains on securities (2025 and 2026)
 
-* 1100 Gains of individuals on shares and property (disposals) (Zakon o porezu na dohodak čl. 67): tried the gains provisions were not read (the 1.x model may tax the household's own `capitalGains`; the extra disposals are not routed); would unlock: the act's gains articles as in force 2025 (holding periods, main-home exemption, rate or routing into the 1.x model)
-
-
-## 1100 Porez na dohodak od kapitalnih dobitaka
-Source: PwC Worldwide Tax Summaries, Croatia, Individual - Income determination, accessed 2025-07-14 (archived copy).
-* capital gains on financial assets disposed of within 2 years of acquisition: 12 %; exempt after 2 years and between spouses / close family
+`household.capitalGains` represents long-held listed shares in the household contract.
+For a sale to an unrelated buyer, enter the transaction in the top-level `disposals` list,
+with its kind, proceeds, cost and holding period, rather than entering the same gain twice.
+Zakon o porezu na dohodak, NN 115/2016 čl. 67 st. 1, 2, 8: “nakon dvije godine od dana nabave”.
+NN 114/2023 čl. 28 amends čl. 70 st. 4: “od 10 %” is replaced by “od 12 %”.
+The family-transfer exemption and real-estate disposal rules are not implemented here.
 -/
 
 namespace HrGlobal.Capital
@@ -39,12 +39,13 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["HR 1100 Porez na dohodak od kapitalnih dobitaka: PwC WWTS Individual - Income determination, 2025-07-14 (archived copy)"]
+def notes : List String := ["HR 1100 securities disposals: Zakon o porezu na dohodak čl. 67 st. 1, 2, 8 and čl. 70 st. 4 (NN 115/2016; NN 114/2023 čl. 28)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
-  (if g.disposals.any (·.kind.isRealEstate) then ["1100 1100 real estate gains (income from property, taxable within 2 years) not modelled: the B source gives no rate"] else [])
+  (if g.household.capitalGains != 0 then ["1100 household.capitalGains represents long-held listed shares (ZPD čl. 67 st. 8); report a shorter-held sale instead in top-level disposals with kind, proceeds, cost and heldMonths"] else [])
+  ++ (if g.disposals.any (·.kind.isRealEstate) then ["1100 1100 real estate gains (income from property, taxable within 2 years) not modelled: the B source gives no rate"] else [])
   ++ (if !g.disposals.isEmpty then ["1100 the B source's family-transfer exemption is not applied (disposals are taken as sales to third parties)"] else [])
   ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate)) then ["1100 gains on other assets (business, vehicles, other) not modelled"] else [])
 

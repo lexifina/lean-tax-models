@@ -160,6 +160,14 @@ def rentalEqualSharesValid (h : Lean.Json) : Bool :=
     !(boolField h "atRentalSoleRecipientConfirmed") && wholeNumberOrAbsent h "atRentalRecipient" &&
     intField h "atRentalRecipient" == 0
 
+/-- EStG §§ 2, 28; ABGB § 839: allocate confirmed shares in cents before assessing each recipient. -/
+def rentalShareCents (c : Canon) (index : Nat) (defaultShare : Int) : Int :=
+  if rentalSoleRecipientValid c.raw then
+    if intField c.raw "atRentalRecipient" == Int.ofNat (index + 1) then 100 * c.rentalIncome else 0
+  else if (c.year == 2025 || c.year == 2026) && rentalEqualSharesValid c.raw &&
+      wholeNumberOrAbsent c.raw "rentalIncome" then 50 * c.rentalIncome
+  else 100 * defaultShare
+
 def personsOf (c : Canon) (o : Opts) : List PersonIn :=
   let pay := (o.payments.getD ((c.int? "atPayments").getD 14))
   let pay := clamp 12 14 pay
@@ -192,11 +200,7 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
       pensionPay := divR .halfUp (100 * a.pension) 14, self := 100 * a.selfEmployment,
       -- Internal farm-PIT base populated by the global household-concept layer (EStG § 21).
       farm := 100 * intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atFarmPitAmount",
-      -- EStG §§ 2, 28: net rent belongs to its confirmed recipient.
-      rental := 100 * (if AtTax.rentalSoleRecipientValid c.raw then
-        if (i == 0 && intField c.raw "atRentalRecipient" == 1) ||
-           (i == 1 && intField c.raw "atRentalRecipient" == 2) then c.rentalIncome else 0
-        else sel c.rentalIncome), interest := 100 * sel c.interest,
+      rental := rentalShareCents c i (sel c.rentalIncome), interest := 100 * sel c.interest,
       other27 := 100 * sel (max 0 (c.dividends + c.capitalGains)), charitable := 100 * sel c.charitable,
       aprilAt6 := o.aprilAt6, noGfb := o.noGfb, noVfb := o.noVfb,
       -- EStG § 27a Abs. 5: a person must apply; otherwise use § 27a Abs. 1 rates.

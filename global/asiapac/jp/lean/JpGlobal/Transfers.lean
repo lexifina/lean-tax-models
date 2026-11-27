@@ -307,7 +307,15 @@ existing path for other recipients, categories, prior gifts and relief facts. -/
 def annualUnrelatedGiftRecords (g : CanonGlobal) : Bool :=
   let raw := (arrField g.raw "transfers").toList
   (g.year == 2025 || g.year == 2026) && g.entity == .household &&
-    g.household.adults.length >= 1 && g.transfers.length >= 2 &&
+    g.household.adults.length >= 1 && !g.transfers.isEmpty &&
+    -- 相続税法21-2(1),21-7; 国税通則法118(1),119(1): one ordinary gift is an annual assessment too.
+    (g.transfers.length >= 2 ||
+      (raw.all (fun record => ["foreignAsset", "educationTrust", "weddingTrust"].all (fun key =>
+        !(record.getObjVal? key).isOk || (record.getObjValAs? Bool key).toOption == some false)) &&
+       ["jpNoOtherGiftsReliefsOrCreditsConfirmed", "jpNoGiftSettlementElectionConfirmed"].all (fun key =>
+         !(g.raw.getObjVal? key).isOk || (g.raw.getObjValAs? Bool key).toOption == some true) &&
+       annualGiftRecordDeclaredValue25 g.raw "jpAnnualSpecialGiftValue" 0 &&
+       annualGiftRecordDeclaredValue25 g.raw "jpAnnualGeneralGiftValue" (annualGiftRecordGeneral25 g))) &&
     (((arrField g.household.raw "adults").toList.getD 0 Lean.Json.null).getObjValAs? Bool "taxResident").toOption != some false &&
     g.assets.isEmpty && g.purchases.isEmpty && raw.length == g.transfers.length &&
     (g.household.adults.length == 1 || raw.all (fun r => (r.getObjVal? "person").isOk)) &&

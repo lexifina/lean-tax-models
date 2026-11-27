@@ -598,13 +598,13 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
     (base := pos g.household.dividends)
     (statute := "GVK 193 md. 22(3), 75(1)-(3), 103: resident corporate dividends half taxable, assessed at the income tariff; withholding is creditable")]
 
-def personalInterestRecords (g : CanonGlobal) (allowLoss : Bool) (additionalKind : IncomeKind := .interest)
-    (allowWages : Bool := false) : Option (List IncomeItem) :=
+def personalInterestRecords (g : CanonGlobal) (allowLoss : Bool)
+    (additionalKind : IncomeKind := .interest) : Option (List IncomeItem) :=
   let h := g.household
   let items := incomeItems g .interest
   match h.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
-    if boolField facts "resident" && (allowWages || adult.wages == 0) && adult.pension == 0 &&
+    if boolField facts "resident" && adult.wages == 0 && adult.pension == 0 &&
         (adult.selfEmployment == 0 || (allowLoss && adult.selfEmployment < 0)) &&
         intField facts "employerHousingValue" == 0 && h.interest == 0 && h.dividends == 0 &&
         (h.rentalIncome == 0 || (allowLoss && h.rentalIncome < 0)) &&
@@ -734,7 +734,7 @@ def mixedDividendLoanNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
         [s!"1100 dividends and receivable interest: TRY {excess} excess withholding; refund not recognized without confirmation of Art. 121 notice, timely application and approval"]
       else []
 
-def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) :=
+def privateDomesticBankDepositPayments (g : CanonGlobal) : Option (List IncomeItem × List Income) :=
   let adults := TrGlobal.Cover.adultsJ g
   let items := incomeItems g .interest
   let payments := g.incomes.filter (·.kind == .interest)
@@ -743,8 +743,13 @@ def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) :=
       items.all (fun item => privateDomesticBankDepositItem item &&
         (adults.length == 1 || decide (0 ≤ intField item.facts "person" (-1)))) &&
       payments.all (fun payment => boolField (adults.getD payment.person Json.null) "resident" &&
-        if payment.amount == 0 then payment.withheld == 0
-        else decide (0 < payment.withheld ∧ payment.withheld ≤ payment.amount)) then
+        decide (0 ≤ payment.amount)) then some (items, payments)
+  else none
+
+def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) := do
+  let (items, payments) ← privateDomesticBankDepositPayments g
+  if payments.all (fun payment => if payment.amount == 0 then payment.withheld == 0
+      else decide (0 < payment.withheld ∧ payment.withheld ≤ payment.amount)) then
     some (isum (items.map (·.amount)), isum (payments.map (·.withheld)))
   else none
 
@@ -787,7 +792,7 @@ def ordinaryShortTryDepositRate (g : CanonGlobal) (item : IncomeItem) : Option I
   else some (if opened < 20250709 then 1500 else 1750)
 
 def projectedShortTryDepositWithholding (g : CanonGlobal) : Option (Int × Int) := do
-  let items ← personalInterestRecords g true .dividend (allowWages := true)
+  let (items, _) ← privateDomesticBankDepositPayments g
   let rates ← items.mapM (ordinaryShortTryDepositRate g)
   let gross := isum (items.map (·.amount))
   let tax := TrTax.toTL (isum ((items.zip rates).map fun (item, rate) =>

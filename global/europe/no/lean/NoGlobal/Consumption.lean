@@ -448,14 +448,27 @@ private def domesticVesselNoxCharge (year : Nat) (company : Lean.Json) : Option 
   let propulsion ← (source.getObjValAs? Nat "installedNonElectricPropulsionW").toOption
   if !verified || propulsion <= 750000 then none
   else if actualNoxUnavailable source then
-    let factor ← (source.getObjVal? "documentedVesselNoxSourceFactor").toOption
-    let coversAll ← (factor.getObjValAs? Bool "coversAllTaxableEmissions").toOption
     let fuelKg ← (source.getObjValAs? Nat "domesticVesselFuelKg").toOption
-    if coversAll then
-      documentedMassNoxFactorCharge year source factor fuelKg "a"
-        "documented domestic vessel source-factor NOx (mg NO2-equivalent)"
-        "§ 3-19-2 (1) b, § 3-19-3 c, § 3-19-11" "sjofartsdirektoratet"
-    else none
+    match source.getObjVal? "documentedVesselNoxSourceFactor" with
+    | .error _ | .ok .null => do
+      let engine ← (source.getObjVal? "documentedVesselEngineFallback").toOption
+      let coversAll ← (engine.getObjValAs? Bool "coversAllTaxableEmissions").toOption
+      let maxRpm ← (engine.getObjValAs? Nat "documentedMaxRpm").toOption
+      let documentation ← (engine.getObjValAs? String "speedDocumentation").toOption
+      let buildYear := (engine.getObjValAs? Nat "documentedBuildYear").toOption
+      if !coversAll then none else
+        let (factor, band, operative) ← noxEngineFactor year maxRpm documentation buildYear
+        noxChargeOnMass year source (fuelKg * factor) 1000000 "a"
+          s!"domestic vessel {band} engine NOx factor (mg NO2-equivalent)"
+          (s!"; § 3-19-2 (1) b, § 3-19-3 c og k, § 3-19-6 (3), § 3-19-9 (1) {operative}" ++
+            "; § 3-19-10 (3) og (4), § 3-19-11 og § 5-1 f")
+    | .ok factor => do
+      let coversAll ← (factor.getObjValAs? Bool "coversAllTaxableEmissions").toOption
+      if coversAll then
+        documentedMassNoxFactorCharge year source factor fuelKg "a"
+          "documented domestic vessel source-factor NOx (mg NO2-equivalent)"
+          "§ 3-19-2 (1) b, § 3-19-3 c, § 3-19-11" "sjofartsdirektoratet"
+      else none
   else
     documentedNoxCharge year source "a" "documented domestic vessel NOx (g NO2-equivalent)"
       "; § 3-19-2 (1) b, § 3-19-3 c, § 3-19-11 og § 5-1 f"

@@ -151,6 +151,19 @@ def family (m : GlobalModel) : Family :=
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
 
+/-- LIRPF arts. 11.3 and 25.1(a): an expressly attributed domestic cash dividend belongs to its holder.
+An unassigned record or an undifferentiated household aggregate is not evidence of sole ownership. -/
+private def ownedDomesticDividends (g : CanonGlobal) : List Int := Id.run do
+  let adults := (arrField g.household.raw "adults").toList
+  let records := (arrField g.raw "incomes").toList
+  if !(g.year == 2025 || g.year == 2026) || g.entity != .household || adults.length != 2 ||
+      g.household.married || !g.household.children.isEmpty || records.length != g.incomes.length ||
+      !(adults.all fun adult => boolField adult "taxResident" && !EsGlobal.Cover.art93Signal adult) then return []
+  return [0, 1].map fun owner => isum (((g.incomes.zip records).filter fun (item, record) =>
+    item.kind == .dividend && !item.foreign && item.withheld == 0 && item.amount > 0 &&
+    item.person == owner && (record.getObjValAs? Nat "person").toOption == some owner &&
+    (record.getObjValAs? Int "amount").toOption == some item.amount).map fun (item, _) => item.amount * 100)
+
 /-- MF4: `incomes[]` records of the kinds no family of this model reads (dividend, interest, rent) are the household's
 aggregates for the income tax (the composer lands such income as aggregates for this model; a line given records directly
 was taxed 0 on them). -/
@@ -159,6 +172,10 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
   let i := s .interest
   let d := s .dividend
   let r := s .rent
+  let key := "_esRoutedOwnedDividendsCents"
+  let owned := if ks.contains .dividend && d > 0 then ownedDomesticDividends g else []
+  let c := if owned.any (· > 0) || (c.raw.getObjVal? key).isOk then
+    { c with raw := c.raw.setObjVal! key (toJson owned) } else c
   if i == 0 && d == 0 && r == 0 then c else
   { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"

@@ -1,5 +1,6 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import MxGlobal.Y2026.Pit.Params
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -62,6 +63,7 @@ inductive Heads where
   | every
   /-- social contributions and payroll only -/
   | ssc
+  | imss
   deriving BEq, Inhabited
 
 def Heads.sel : Heads → Charge → Bool
@@ -70,6 +72,7 @@ def Heads.sel : Heads → Charge → Bool
       || c.oecd == .sscSelf || c.oecd == .payroll
   | .every, _ => true
   | .ssc, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer || c.oecd == .sscSelf || c.oecd == .payroll
+  | .imss, c => c.oecd == .sscEmployee || c.oecd == .sscEmployer
 
 inductive Act where
   | add (field : String) (heads : Heads)
@@ -348,8 +351,29 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
     (prev : List Charge) (h : present rs ds g = false) : (family m rs ds).run args g prev = [] := by
   simp [family, h]
 
+/-- LSS arts. 27–30, 36, 107 and 211: `adults[].mxImssEquitySbcPesos` declares the additional
+annual integrated contribution salary in pesos from shares actually delivered for work
+(«prestaciones en especie y cualquiera otra cantidad o prestación que se entregue al trabajador
+por su trabajo»). Use only for ordinary full-year insured employment, cash daily wage above the
+applicable local minimum, and uniform contribution salary after art. 30 integration, net of art. 27
+exclusions and not already included in wages. The PIT option spread and local payroll outlay do not
+declare these facts. The existing calendar and cap apply; pension and minimum-wage cases are outside
+this adjustment. -/
+def imssEquityFamily (m : GlobalModel) : Family :=
+  { name := "IMSS remuneración integrada en especie", covers := [],
+    run := fun args g _ =>
+      if g.entity == .company || (g.year != 2025 && g.year != 2026) then [] else
+      let household := hhJ g
+      let minimum := (MxTax26.mxYearAll g.year).salMin
+      (arr household "adults").zipIdx.flatMap fun (adult, idx) =>
+        let addition := num adult "mxImssEquitySbcPesos"
+        if addition ≤ 0 || num adult "wages" * 100 ≤ minimum * 365 || num adult "pension" != 0 ||
+            flag adult "mxAsimilado" then [] else
+        let adjusted := withHh g (addTo household idx "wages" addition)
+        delta m args g adjusted .imss "IMSS remuneración integrada en especie" "LSS arts. 27–30, 36, 107 y 211" addition }
+
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
-  if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds] }
+  if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds, imssEquityFamily m] }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
