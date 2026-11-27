@@ -159,6 +159,32 @@ def salesTaxFamily : Family :=
   { name := "5112 Sales tax (Act 806)", covers := [.salesTax],
     run := fun _ g _ => salesTaxBusinessCharges g ++ salesTaxImportCharges g }
 
+/-! ## Sales Tax Act 806: retail basket (OriginLevy)
+
+Sales Tax Act 2018 s. 8: "Tax shall be charged and levied on taxable goods which are
+manufactured in Malaysia by a registered manufacturer and sold, used or disposed of by him, or
+on taxable goods which are imported into Malaysia."
+Sales Tax (Rates of Tax) Order 2018 (P.U. (A) 215/2018), as replaced for general rate by
+PUA 170/2025 (in force 1 July 2025), para. 2, First Schedule item 1: **"sepuluh peratus"** (10 %)
+on all taxable goods not otherwise listed. Clothing (HS chapters 61-62) and miscellaneous
+manufactured articles ("other") are taxable at the general 10 % rate.
+
+The retail-price base is a standard approximation used for OECD basket scoring: since the
+statutory charging event is at the manufacturer or importer (s. 8-9), the retail price is
+tax-inclusive and the embedded formula `price × 10 / 110` recovers the tax element.
+Source: Sales Tax Act 2018 s. 8, Sales Tax
+(Rates of Tax) Order 2025 (PUA 170/2025) `mysst.customs.gov.my/wp-content/uploads/2025/07/1-PUA-170_2025.pdf`.
+-/
+def salesTaxBasketStatute : String :=
+  "Sales Tax Act 2018 [Act 806] s. 8 (charge on manufacture and import); Sales Tax (Rates of Tax) Order 2025 PUA 170/2025 para. 2 First Schedule: \"sepuluh peratus\" (10 %) general rate; retail-price-embedded approximation (manufacturer's s. 9 value not given in basket lines)"
+
+def salesTaxBasketLevy : List OriginLevy :=
+  [{ tax := "Sales tax (Act 806) basket", goods := [.clothing, .other],
+     rateNum := 10, rateDen := 100, inside := true,
+     statute := salesTaxBasketStatute }]
+
+def salesTaxBasketFamily : Family := originFamily "5112 Sales tax (Act 806) basket" salesTaxBasketLevy
+
 def salesTaxUnsupported (g : CanonGlobal) : List String :=
   (if g.entity == .company && !g.company.sales.isEmpty && !salesTaxBusinessReady g then
     ["5112 incomplete: Act806 manufacturer sales need valid status, selected ten-digit HS classification, ordinary territory, s9value and July-December2025 event/invoice dates; unregistered status also needs both rolling12month values<=RM500000; registration transitions and person exemptions unpriced"] else []) ++
@@ -170,16 +196,16 @@ def families : List Family :=
      run := fun _ g _ =>
        (if g.consumption.isEmpty then [] else [{ vat.basketCharge g.consumption vatStatute with oecd := .goodsOther }])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [{ vat.businessCharge g.company vatStatute with oecd := .goodsOther }] else [])
-       ++ vehicleTaxCharges (myLkm g) g (firstOnly := true) }, salesTaxFamily]
+       ++ vehicleTaxCharges (myLkm g) g (firstOnly := true) }, salesTaxFamily, salesTaxBasketFamily]
 
 def absent : List Absent :=
   []
 
-def notes : List String := ["MY 5126: service tax 8 % / 6 % (P.U. (A) 64/2024, from 1 March 2024)", "MY 5200: motor vehicle licence fee (LKM) by engine capacity, JPJ guideline (Budget 2009 rates), via kernel VehicleTax"]
+def notes : List String := ["MY 5126: service tax 8 % / 6 % (P.U. (A) 64/2024, from 1 March 2024)", "MY 5200: motor vehicle licence fee (LKM) by engine capacity, JPJ guideline (Budget 2009 rates), via kernel VehicleTax", "MY 5112: sales tax 10 % embedded in retail basket (clothing, other); Act 806 s. 8 charges manufacturer/importer; retail-price-embedded approximation (PUA 170/2025 First Schedule general rate)"]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  salesTaxUnsupported g ++
-  (if !g.consumption.isEmpty then ["sales tax (Act806) is single-stage: ordinary retail prices do not establish the manufacturer/import value; only explicit qualified company manufacturer sales or commercial-import events are priced"] else [])
+  salesTaxUnsupported g
+  ++ (if !g.consumption.isEmpty then ["sales tax (Act806) basket 10 % (clothing, other): retail-price-embedded approximation; manufacturer or import value (s. 9) not given"] else [])
   ++ (if g.consumption.any (fun s => s.good == .restaurants || s.good == .financial || s.good == .insurance || s.good == .rent || s.good == .health || s.good == .education || s.good == .transport || s.good == .recreation) then ["service tax First Schedule (Service Tax Regulations 2018, widened 1 July 2025) not read: restaurants taxed whatever the operator's turnover; the 2025 additions (fee-based financial services, rental, private health and education for non-citizens) not modelled"] else [])
   ++ vehicleTaxUnknown "LKM" (myLkm g) g
   ++ vehicleTaxUnmatched "LKM" (myLkm g) g
@@ -192,5 +218,11 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ((myLkmCar false).parts.map (fun (_, t) => t.amount 2000)) == [380]
 #guard ((myLkmCar false).parts.map (fun (_, t) => t.amount 3500)) == [4380]
 #guard ((myLkmCar true).parts.map (fun (_, t) => t.amount 2000)) == [760]
+-- Sales tax basket: clothing 10 % embedded: floor(2191 * 10 / 110) = floor(199.18) = 199
+#guard (originCharges salesTaxBasketLevy { (CanonGlobal.empty with consumption := [{ good := .clothing, amount := 2191 }], entity := .household) }).head?.map (·.due) == some 199
+-- Other goods: floor(10754 * 10 / 110) = floor(977.63) = 977
+#guard (originCharges salesTaxBasketLevy { (CanonGlobal.empty with consumption := [{ good := .other, amount := 10754 }], entity := .household) }).head?.map (·.due) == some 977
+-- Food: 0 (not taxable)
+#guard (originCharges salesTaxBasketLevy { (CanonGlobal.empty with consumption := [{ good := .food, amount := 1000 }], entity := .household) }) == []
 
 end MyGlobal.Consumption

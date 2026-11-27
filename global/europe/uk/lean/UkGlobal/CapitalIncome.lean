@@ -14,13 +14,19 @@ Statutes (legislation.gov.uk at 2025-07-01, text in force for 2025-26):
 * **ITA 2007 s. 19**: "Dividend income is charged to income tax under ... Chapter 3 of Part 4 of ITTOIA 2005."
 * **ITA 2007 s. 18**: "Savings income is charged to income tax ..."
 * **ITTOIA 2005 Part 3** (ss. 263-364): property income.
-* **ITA 2007 s. 13**: the dividend ordinary rate (8.75%), upper rate (33.75%), additional rate (39.35%) and dividend
-  allowance (£500 from 2024-25) determine the extra tax on dividend income above the allowance; the allowance and
-  rates are those of the 1.x model (parameters of `UkTax.Params`, `UkTax.Params.p2025`).
+* **ITTOIA 2005 s. 783BF–783BG** (inserted by Finance (No.2) Act 2017 s. 15): where "qualifying property income
+  ... does not exceed the property allowance for the year" (£1,000 in 2025-26 and 2026-27), "no liability to
+  income tax arises" on it.
+* **ITA 2007 s. 13**: the dividend ordinary rate (8.75%), upper rate (33.75%), additional rate (39.35%) and
+  dividend allowance (£500 from 2024-25) determine the extra tax on dividend income above the allowance; the
+  allowance and rates are those of the 1.x model (parameters of `UkTax.Params`, `UkTax.Params.p2025`).
 -/
 
 namespace UkGlobal.CapitalIncome
 open TaxKernel TaxKernel.Global Lean
+
+/-- ITTOIA 2005 s. 783BF-783BG: property income allowance £1,000 for 2025-26 (and 2026-27). -/
+def propertyAllowance : Int := 1000
 
 /-- The income tax increment of one `incomes[]` record of kind `dividend`, `interest`, or `rent`, stacked on the
 1.x household model (identical technique to `UkGlobal.Capital.charges`). -/
@@ -29,6 +35,8 @@ def chargesOf (args : List String) (g : CanonGlobal) : List Charge :=
   let divs := isum ((g.incomes.filter (fun i => i.kind == .dividend)).map (·.amount))
   let ints := isum ((g.incomes.filter (fun i => i.kind == .interest)).map (·.amount))
   let rent := isum ((g.incomes.filter (fun i => i.kind == .rent)).map (·.amount))
+  -- ITTOIA 2005 s. 783BF-783BG: property income allowance of £1,000
+  let rentTaxable := pos (rent - propertyAllowance)
   let mk (name statute : String) (add : HouseholdAdd) (base : Int) : Option Charge :=
     if base ≤ 0 then none
     else some (flatCharge .pit name (stackedTax (pitOf args) g.household add) (base := base)
@@ -39,9 +47,9 @@ def chargesOf (args : List String) (g : CanonGlobal) : List Charge :=
   (mk "Income tax on savings income (interest, stacked on the 1.x model)"
       "ITA 2007 s. 18; ITTOIA 2005 Part 4 Ch. 2 (savings income); rates and personal savings allowance of the 1.x model"
       { interest := ints } ints).toList ++
-  (mk "Income tax on property income (stacked on the 1.x model)"
-      "ITTOIA 2005 Part 3 (property income); rates of the 1.x model"
-      { rentalIncome := rent } rent).toList
+  (mk "Income tax on property income net of allowance (stacked on the 1.x model)"
+      "ITTOIA 2005 Part 3 and ss. 783BF-783BG (property income allowance £1,000: no liability when gross rent does not exceed £1,000); rates of the 1.x model"
+      { rentalIncome := rentTaxable } rentTaxable).toList
 
 set_option linter.unusedVariables false in
 def families : List Family :=

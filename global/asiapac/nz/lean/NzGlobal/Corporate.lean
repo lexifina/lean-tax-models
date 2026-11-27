@@ -28,7 +28,8 @@ def wht : Wht :=
   { name := "Withholding tax on payments to non-residents", rules := [
       { kind := .dividend, rateBp := 3000, statute := "ITA 2007 s. RF 8 (2) (dividend not fully imputed, x 0.3)" },
       { kind := .interest, rateBp := 1500, statute := "ITA 2007 s. RF 7 (2) (x 0.15)" },
-      { kind := .royalty, rateBp := 1500, statute := "ITA 2007 s. RF 7 (2) (x 0.15)" }] }
+      { kind := .royalty, rateBp := 1500, statute := "ITA 2007 s. RF 7 (2) (x 0.15)" },
+      WhtRule.zero .services "ITA 2007 s. RF 7 (1): NRWT applies only to 'non-resident passive income' (interest, royalties, dividends, YA 1); fees for services are not non-resident passive income; non-resident contractors tax (s. RD 18) only applies to services performed in New Zealand: 0 %" ] }
 
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],

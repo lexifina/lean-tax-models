@@ -456,8 +456,7 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## NG: Personal Income Tax Act (Cap. P8 LFN 2004) for 2025; Nigeria Tax Act, 2025 (2025 No. 7) from 1 Jan 2026 -/
 
-def ngNmw (h : Json) : Int :=
-  if has h "ngMinWageMonthly" then 12 * num h "ngMinWageMonthly" else 840000
+def ngNmw (_ : Json) : Int := 840000  /- NTA 2025 Fifth Schedule Part II para 5 (1)-(2): "exceeding the National Minimum Wage"; National Minimum Wage (Amendment) Act 2024, in force 29 July 2024: N70,000/month × 12 = N840,000/year; same amount applies 2025 and 2026 (no later amendment read). Year parameter of the statute; not read from case input. -/
 
 def rules25 : List Rule := [
   { key := "childInvestmentIncome", who := .child, name := "Income of an unmarried infant child under a parent's settlement",

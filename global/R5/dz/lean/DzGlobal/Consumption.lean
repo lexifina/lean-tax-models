@@ -40,10 +40,14 @@ def tva : Vat :=
 /-- 250 kWh a quarter = 1,000 kWh a year, in thousandths of a kWh (`Spend.quantity`). -/
 def elecCap : Int := 1000 * 1000
 
-/-- Split an electricity spend with a quantity above the yearly 1,000 kWh into the 9 % part and the rest, the rest
-carried as `.other` (19 %); every other spend unchanged. -/
+/-- Split an electricity spend: when quantity is absent (0), the CTCA art. 23-2 condition "less than 250 kWh/quarter"
+cannot be established; the spend is treated as `.other` (19 %, art. 21) until the kWh are given.
+When quantity exceeds the yearly 1,000 kWh cap, the low portion (9 %) is split from the high (19 %).
+Every other spend and every electricity spend at or below the cap with a known quantity passes through unchanged. -/
 def splitElec (s : Spend) : List Spend :=
-  if s.good == .electricity && s.quantity > elecCap then
+  if s.good == .electricity && s.quantity == 0 then
+    [{ s with good := .other }]  -- kWh absent: condition "< 250 kWh/quarter" unverifiable; standard 19 % (art. 21)
+  else if s.good == .electricity && s.quantity > elecCap then
     let low := divR .down (s.amount * elecCap) s.quantity
     [{ s with amount := low, quantity := elecCap }, { good := .other, amount := s.amount - low }]
   else [s]
@@ -196,7 +200,7 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
   (if !dzBasketActive g && g.consumption.any (·.good == .food) then
     ["TVA: food taken at 9 % (art. 23 list); bread, flour, semolina and milk are exempt (art. 9), foods outside the list 19 %"] else [])
   ++ (if !dzBasketActive g && g.consumption.any (fun s => s.good == .electricity && s.quantity == 0) then
-    ["TVA on electricity: no kWh given, all taken within 250 kWh a quarter (9 %)"] else [])
+    ["TVA on electricity: no kWh given; condition \"< 250 kWh/quarter\" (CTCA art. 23-2) unverifiable; standard 19 % applied (CTCA art. 21); supply the quantity in thousandths of a kWh to unlock the 9 % reduced rate"] else [])
   ++ (if !dzBasketActive g && g.consumption.any (·.good == .gas) then
     ["TVA on gas: taken at 9 % (art. 23-2 natural gas to 2,500 thermies a quarter, 23-17 butane/propane); natural gas above that is 19 %"] else [])
   ++ (if !dzBasketActive g && g.consumption.any (·.good == .rent) then

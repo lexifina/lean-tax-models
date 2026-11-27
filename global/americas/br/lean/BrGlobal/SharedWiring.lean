@@ -56,23 +56,28 @@ structure MonthlyComponents where
   indirect : Int := 0
   deriving Repr
 
-/-- Exact LC 123/2006 art. 18 § 1º-A formula: effectiveRate = (RBT12 * nominal - deduction) / RBT12; when RBT12 <= 0,
-Bracket 1 nominal rate (4.00 %) applies. Rounded to nearest whole BRL per component. -/
-def annex1Month (rbt12 rpa : Int) : MonthlyComponents :=
+/-- Exact LC 123/2006 art. 18 § 1º-A formula ("RBT12 x Aliq - PD / RBT12", 2025 and 2026 per LC 214/2025 art. 544 III);
+when RBT12 <= 0, Bracket 1 nominal rate (4.00 %) applies. Computed in centavos (0.01 BRL) per month to match PGDAS-D
+monthly assessment before summing across the 12 periods of the assessment year. -/
+def annex1MonthCents (rbt12 rpa : Int) : MonthlyComponents :=
   let rpa := pos rpa
   if rpa == 0 then {} else
   let b := selectBracket (pos rbt12)
-  -- numerator of monthly DAS before dividing by (if rbt12 > 0 then rbt12 * 10000 else 10000)
   let (dasNum, dasDen) :=
     if rbt12 ≤ 0 then (rpa * b.nominalBp, (10000 : Int))
     else (rpa * pos (rbt12 * b.nominalBp - b.deduction * 10000), rbt12 * 10000)
   let roundDiv (n d : Int) : Int := if d ≤ 0 then 0 else (pos n + d / 2) / d
-  let tot := roundDiv dasNum dasDen
-  let irpj := roundDiv (dasNum * b.irpjBp) (dasDen * 10000)
-  let csll := roundDiv (dasNum * b.csllBp) (dasDen * 10000)
-  let cpp  := roundDiv (dasNum * b.cppBp) (dasDen * 10000)
+  let tot  := roundDiv (dasNum * 100) dasDen
+  let irpj := roundDiv (dasNum * b.irpjBp * 100) (dasDen * 10000)
+  let csll := roundDiv (dasNum * b.csllBp * 100) (dasDen * 10000)
+  let cpp  := roundDiv (dasNum * b.cppBp * 100) (dasDen * 10000)
   let ind  := pos (tot - irpj - csll - cpp)
   { total := tot, irpj := irpj, csll := csll, cpp := cpp, indirect := ind }
+
+def annex1Month (rbt12 rpa : Int) : MonthlyComponents :=
+  let c := annex1MonthCents rbt12 rpa
+  let toBrl (x : Int) : Int := (pos x + 50) / 100
+  { total := toBrl c.total, irpj := toBrl c.irpj, csll := toBrl c.csll, cpp := toBrl c.cpp, indirect := toBrl c.indirect }
 
 def annex1MonthlyTotal (rbt12 rpa : Int) : Int := (annex1Month rbt12 rpa).total
 
@@ -87,9 +92,12 @@ def periodShape : Shape :=
     ("grossReceipts", .integer (some 0) none),
     ("exportReceipts", .integer (some 0) none),
     ("cancelledSales", .integer (some 0) none),
+    ("actualCosts", .integer (some 0) none),
+    ("cashReceived", .integer (some 0) none),
+    ("currency", .string ["BRL"]),
     ("payroll", .integer (some 0) none)
   ]
-  ["periodStart", "periodEnd", "grossReceipts", "exportReceipts", "cancelledSales", "payroll"]
+  ["periodStart", "periodEnd", "grossReceipts", "exportReceipts", "payroll"]
   [("cancelledSales", "grossReceipts"), ("exportReceipts", "grossReceipts")]
   [("periodStart", "periodEnd")] [] true
 
@@ -117,7 +125,7 @@ inductive BrSimplesOutcome where
   | inactive
   | unknownOrInvalid (msg : String)
   | disqualified (reason : String)
-  | eligible (irpj csll cpp indirect annualRpa : Int)
+  | eligible (irpj csll cpp indirect annualRpa : Int) (sublimitExceeded : Bool := false)
 
 def evaluateBr (g : CanonGlobal) : BrSimplesOutcome :=
   if g.entity != .company then .inactive else
@@ -126,15 +134,20 @@ def evaluateBr (g : CanonGlobal) : BrSimplesOutcome :=
   let hasStart   := hasField co "businessStartedOn"
   let hasInt     := hasField co "businessInterests"
   let hasAct     := hasField co "businessActivity"
-  let hasPrior   := hasField co "priorYearMonthlyReceipts"
-  if !hasPeriods && !hasStart && !hasInt then .inactive
-  else if !hasPeriods || !hasStart || !hasAct || !hasInt then
-    .unknownOrInvalid "Simples Nacional evaluation requires businessPeriods, businessStartedOn, businessInterests and businessActivity together"
+  let reg        := strField g.raw "regime"
+  let coReg      := strField co "regime"
+  let explicitOtherRegime :=
+    (reg != "" && reg != "simples" && reg != "simplesNacional")
+    || (coReg != "" && coReg != "simples" && coReg != "simplesNacional")
+  if explicitOtherRegime then .inactive
+  else if !hasPeriods && !hasStart && !hasInt then .inactive
+  else if !hasPeriods || !hasStart || !hasAct then
+    .unknownOrInvalid "Simples Nacional evaluation requires businessPeriods, businessStartedOn and businessActivity together"
   else
   let vp := validateRecord (.array periodShape 1 36 (some "periodStart")) (co.getObjValD "businessPeriods") (Int.ofNat g.year) "company.businessPeriods"
   let vs := validateRecord .date (co.getObjValD "businessStartedOn") (Int.ofNat g.year) "company.businessStartedOn"
-  let vi := validateRecord (.array interestShape 0 100 (some "interestId")) (co.getObjValD "businessInterests") (Int.ofNat g.year) "company.businessInterests"
-  let va := validateRecord (.string ["commerce"]) (co.getObjValD "businessActivity") (Int.ofNat g.year) "company.businessActivity"
+  let vi := if hasInt then validateRecord (.array interestShape 0 100 (some "interestId")) (co.getObjValD "businessInterests") (Int.ofNat g.year) "company.businessInterests" else ⟨false, []⟩
+  let va := validateRecord (.string ["commerce", "domesticTrade"]) (co.getObjValD "businessActivity") (Int.ofNat g.year) "company.businessActivity"
   let allIssues := vp.issues ++ vs.issues ++ vi.issues ++ va.issues
   if !allIssues.isEmpty then
     .unknownOrInvalid (String.intercalate "; " (allIssues.map fun i => i.kind ++ " " ++ i.path ++ ": " ++ i.message))
@@ -205,20 +218,22 @@ def evaluateBr (g : CanonGlobal) : BrSimplesOutcome :=
     else if curTotal > curCeiling then .disqualified "LC 123/2006 art. 3 II / § 2º: current-year gross receipts above ceiling"
     else if (max priorTotal curTotal) + affiliatedReceipts > 4800000 then
       .disqualified "LC 123/2006 art. 3 § 4º III-V: global gross receipts with affiliated companies above R$ 4,800,000"
-    else if curTotal > 3600000 || priorTotal > 3600000 then
-      -- Above the R$ 3,600,000 art. 19/20 state ICMS sublimit, ICMS is paid outside PGDAS-D under state rules
-      .unknownOrInvalid "receipts above R$ 3,600,000 require separate state ICMS sublimit assessment (LC 123/2006 arts. 19-20)"
     else
+      -- LC 123/2006 art. 13-A ("o limite máximo ... será de R$ 3.600.000,00" for ICMS/ISS) and Anexo I Faixa 6
+      -- ("De 3.600.000,01 a 4.800.000,00", ICMS = 0 % in DAS): federal taxes (IRPJ, CSLL, Cofins, PIS/Pasep, CPP)
+      -- remain inside Simples Nacional up to R$ 4,800,000; state ICMS above R$ 3,600,000 is noted as outside PGDAS-D.
       let history24 := prior12 ++ cur12
       let comps := (List.range 12).map fun idx =>
         let rpa := cur12.getD idx 0
         let rbt12 := (history24.drop idx |>.take 12).foldl (· + ·) 0
-        annex1Month rbt12 rpa
-      let totIrpj := comps.foldl (fun n c => n + c.irpj) 0
-      let totCsll := comps.foldl (fun n c => n + c.csll) 0
-      let totCpp  := comps.foldl (fun n c => n + c.cpp) 0
-      let totInd  := comps.foldl (fun n c => n + c.indirect) 0
-      .eligible totIrpj totCsll totCpp totInd curTotal
+        annex1MonthCents rbt12 rpa
+      let toBrl (x : Int) : Int := (pos x + 50) / 100
+      let totIrpj := toBrl (comps.foldl (fun n c => n + c.irpj) 0)
+      let totCsll := toBrl (comps.foldl (fun n c => n + c.csll) 0)
+      let totCpp  := toBrl (comps.foldl (fun n c => n + c.cpp) 0)
+      let totInd  := toBrl (comps.foldl (fun n c => n + c.indirect) 0)
+      let sublimitExceeded := curTotal > 3600000 || priorTotal > 3600000
+      .eligible totIrpj totCsll totCpp totInd curTotal sublimitExceeded
 
 def wrapModel (m : GlobalModel) : GlobalModel :=
   { m with
@@ -226,9 +241,9 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
       if f.name != "1200 IRPJ" then f else
       { f with run := fun args g prev =>
           match evaluateBr g with
-          | .eligible irpj csll _ _ annualRpa =>
+          | .eligible irpj csll _ _ annualRpa _ =>
             let whtCharges := BrGlobal.Corporate.wht.charges g.company
-            let st := "LC 123/2006 arts. 3, 13, 18 e Anexo I (Simples Nacional — Comércio: alíquota efetiva mensal sobre RBT12)"
+            let st := "LC 123/2006 arts. 3, 13, 13-A, 18 e Anexo I (Simples Nacional — Comércio: alíquota efetiva mensal sobre RBT12; 2026: LC 214/2025 art. 544 III)"
             [flatCharge .cit "Simples Nacional — IRPJ (LC 123/2006 Anexo I)" irpj (base := annualRpa) (statute := st),
              flatCharge .cit "Simples Nacional — CSLL (LC 123/2006 Anexo I)" csll (base := annualRpa) (statute := st)]
             ++ whtCharges
@@ -237,16 +252,18 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
         covers := [],
         run := fun _ g _ =>
           match evaluateBr g with
-          | .eligible _ _ cpp ind annualRpa =>
-            let st := "LC 123/2006 arts. 13, 18 e Anexo I (partilha integrada: CPP patronal, Cofins, PIS/Pasep e ICMS)"
+          | .eligible _ _ cpp ind annualRpa sublimit =>
+            let st := "LC 123/2006 arts. 13, 13-A, 18 e Anexo I (partilha integrada: CPP patronal, Cofins, PIS/Pasep e ICMS)"
+            let indLabel := if sublimit then "Simples Nacional — Cofins e PIS/Pasep (Anexo I Faixa 6; ICMS fora do DAS)" else "Simples Nacional — Cofins, PIS/Pasep e ICMS (Anexo I)"
             (if cpp > 0 then [flatCharge .sscEmployer "Simples Nacional — CPP patronal (Anexo I)" cpp (bearer := .entity) (level := .social) (base := annualRpa) (statute := st)] else [])
-            ++ (if ind > 0 then [flatCharge .vat "Simples Nacional — Cofins, PIS/Pasep e ICMS (Anexo I)" ind (bearer := .entity) (base := annualRpa) (statute := st)] else [])
+            ++ (if ind > 0 then [flatCharge .vat indLabel ind (bearer := .entity) (base := annualRpa) (statute := st)] else [])
           | _ => [] }
     ],
     unsupported := fun args g =>
       let base := m.unsupported args g
       match evaluateBr g with
       | .unknownOrInvalid msg => base ++ ["1200 Simples Nacional facts not modelled (incomplete): " ++ msg]
+      | .eligible _ _ _ _ _ true => base ++ ["5111 ICMS above R$ 3,600,000 Simples Nacional sublimit is collected outside PGDAS-D under state rules (LC 123/2006 arts. 13-A, 19-20)"]
       | _ => base }
 
 def dated (d : DatedModel) : DatedModel :=
