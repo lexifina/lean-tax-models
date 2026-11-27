@@ -162,16 +162,38 @@ def noScopedStatute : String := "MVAL2-1/3-2/3-6/3-11/5-2/5-3/5-5/5-12/6-1/6-4;V
 def noBasketActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (_,x) => x.sub.startsWith "no"
 
+private def batteryElectricSaleClass : String := "noQualifiedBatteryElectricPassengerCarSale"
+
+private def electricPassengerSaleDue (g : CanonGlobal) (spend : Spend) (line : Lean.Json) : Option Int := do
+  if g.entity != .household || spend.good != .other || spend.amount <= 0 ||
+      !boolField line "verifiedOrdinaryDomesticNewPassengerCarSale" ||
+      (line.getObjValAs? Int "amount").toOption != some spend.amount then none else
+  let (saleYear, _, _) ← isoYmd? (noLineDate line g)
+  if saleYear != g.year then none else
+  let allowance ← if saleYear == 2025 then some 500000 else if saleYear == 2026 then some 300000 else none
+  some (divR .down (pos (spend.amount - allowance) * vat.standard) (BP + vat.standard))
+
 def noBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := arrField g.raw "consumption"
   g.consumption.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
-    noDue s.good line (noLineDate line g) s.amount true
+    if strField line "sub" == batteryElectricSaleClass then electricPassengerSaleDue g s line
+    else if g.year == 2025 then noDue s.good line (noLineDate line g) s.amount true else none
 
 def noBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && noDate (strField g.raw "date")
+  let basketDate := strField g.raw "date"
+  let dateReady := if g.year == 2025 then noDate basketDate
+    else g.year == 2026 && ((isoYmd? basketDate).map Prod.fst).getD 0 == g.year
+  dateReady
   && (consumptionX g).all (fun (s,x) => s.amount >= 0 && !x.imported)
   && (noBasketAmounts g).all (·.isSome)
+
+private def noBasketStatute (g : CanonGlobal) : String :=
+  if (consumptionX g).any (fun (_, extras) => extras.sub == batteryElectricSaleClass) then
+    let scope := "Merverdiavgiftsloven §§ 4-1, 4-2 and 6-8(1); FOR-2009-12-15-1540 § 1-3-1(a)."
+    if g.year == 2025 then noScopedStatute ++ "; " ++ scope ++ " LOV-2022-12-20-108 and LOV-2023-12-20-100."
+    else scope ++ " LOV-2025-12-22-121; FOR-2025-12-18-2752 § 2."
+  else noScopedStatute
 
 def noBasket (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty then [] else
@@ -180,7 +202,7 @@ def noBasket (g : CanonGlobal) : List Charge :=
   else if !noBasketReady g then [] else
     [charge .vat vat.name (isum (g.consumption.map (·.amount))) id
       (fun _ => isum ((noBasketAmounts g).map (·.getD 0)))
-      (event := "basket") (bearer := .consumer) (statute := noScopedStatute)]
+      (event := "basket") (bearer := .consumer) (statute := noBasketStatute g)]
 
 def noRegime (g : CanonGlobal) : String := strField (g.raw.getObjValD "company") "vatRegime"
 def noBusinessActive (g : CanonGlobal) : Bool := (noRegime g).startsWith "no"

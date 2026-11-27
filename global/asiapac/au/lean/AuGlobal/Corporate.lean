@@ -61,11 +61,35 @@ def wht : Wht :=
       { kind := .interest, rateBp := 1000, statute := "DIRWT Act 1974 s. 7 (b): 10 % on income to which ITAA 1936 s. 128B (5) applies (interest)" },
       { kind := .royalty, rateBp := 3000, statute := "DIRWT Act 1974 s. 7 (c): 30 % on income to which ITAA 1936 s. 128B (5A) applies (royalties)" }] }
 
+/-- France–Australia Convention2006 Art12(1)-(6), MLIArt7; both2025/2026.
+`frRoyaltyTreatyEligible` declares French treaty-resident beneficial ownership,
+Australian source under12(5), ordinary12(3) royalty, no effectively connected
+Australian PE, no related-party excess, and entitlement after MLIArt7.
+All amount in this record is qualified; a mixed/excess payment needs separate records.
+Held DGFiP consolidated official copy: ownau/fr_au_treaty.pdf,
+https://www.impots.gouv.fr/sites/default/files/media/10_conventions/australie/version-consolidee-australie.pdf
+SHA2560af95092cfa00385a2ce6fda67c16ac896c1a1d8e21a39e0487c7962e1a34947. -/
+def paymentCharges (g : CanonGlobal) : List Charge :=
+  let raw := arrField (g.raw.getObjValD "company") "paymentsAbroad"
+  if raw.size != g.company.paymentsAbroad.length then wht.charges g.company else
+  g.company.paymentsAbroad.zipIdx.map fun (p, i) =>
+    let r := raw[i]?.getD Lean.Json.null
+    let qualified := (g.year == 2025 || g.year == 2026) && p.kind == .royalty &&
+      strField r "recipientState" == "FR" && boolField r "treaty" &&
+      boolField r "frRoyaltyTreatyEligible"
+    let selected := if qualified then
+      { wht with rules :=
+        -- Art12(2): "ne peut excéder 5 pour cent du montant brut des redevances".
+        { kind := .royalty, rateBp := 500,
+          statute := "France-AustraliaConvention2006Art12(1)-(6)/MLIArt7:5%qualifiedgrossroyalty,beneficialownerFrenchresident,noAUPEconnection/noexcess" } :: wht.rules }
+      else wht
+    selected.chargeOf p i
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        (if declaredExempt g then [] else [(cit g.company).citCharge g.company citStatute])
-       ++ wht.charges g.company }]
+       ++ paymentCharges g }]
 
 def absent : List Absent :=
   []
