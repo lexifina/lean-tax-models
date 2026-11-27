@@ -57,6 +57,8 @@ def familyYear (n : String) : FamilyYear :=
     .replace [ZmGlobal.bettingExcise26]
   | "1100 Withholding tax on dividends received by resident individuals (15 %, final)" =>
     .same "ITA Cap. 323 Charging Schedule dividend rate 15 % not amended by Act No. 17 of 2025 (in operation 1.1.2026); Acts of 2026 Nos. 1-74 list no Income Tax, VAT, Customs and Excise or Property Transfer Tax amendment (Nos. 34, 35 not fetched) (parliament.gov.zm Acts of 2025 via copy of 2026-07-19/20260813: B)"
+  | "1100 Foreign tax credit on foreign dividends and interest (ITA Cap. 323 ss. 75-76)" =>
+    .same "Income Tax Act Cap. 323 ss. 75 (2) & 76 (1): DTA and unilateral ordinary foreign tax credit formula not amended by Act No. 17 of 2025 or Acts of 2026"
   | "5121 Excise duty (Customs and Excise Act, Second Schedule)" => .replace ZmGlobal.Y2026.exciseFamilies26
   | "5121 Airtime / electronic communications excise (flows)" =>
     .same "Customs and Excise Act Cap. 322 s. 76B, Seventh Schedule para 2 (Act No. 25 of 2022 s. 14) & Eighth Schedule heading 1 (0000.11-19: 17.5 %; Act 47/2016; confirmed verbatim in ZRA 2026 Customs Tariff Book p. 542; unchanged by Act No. 18 of 2025) (A)"
