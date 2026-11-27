@@ -56,17 +56,26 @@ private def zoneIaAid (g : CanonGlobal) : Option Int := do
 def hasDeclaredEmployerScope (g : CanonGlobal) : Bool :=
   (declaredEmployerZone g).isSome || (zoneIaAid g).isSome
 
-private def pensionStatute (hasPension : Bool) : String :=
-  if hasPension then "Folketrygdloven § 23-2 fjerde ledd; " else ""
+private def baseStatute (hasPension hasRefund : Bool) : String :=
+  (if hasPension then "Folketrygdloven § 23-2 fjerde ledd; " else "") ++
+  (if hasRefund then "Folketrygdloven § 23-2 femte ledd; " else "")
+
+/-- Section 23-2 fifth paragraph: «så langt arbeidsgiveren får lønnen eller
+feriepengene refundert». The input declares just the qualifying refund under
+§ 8-20 third paragraph, § 8-21 third paragraph or § 22-3 included in these wages. -/
+private def qualifyingPayRefund (year : Nat) (adult : Lean.Json) (wages : Int) : Int :=
+  if year != 2025 && year != 2026 then 0 else
+  let refund := intField adult "noEmployerQualifyingPayRefund"
+  if refund < 0 || refund > wages then 0 else refund
 
 /-- Both years' § 3(1): «Sone Ia: 14,1 pst., men likevel 10,6 pst. så lenge
 differansen … ikke overstiger grensene». On a single employer's declared base,
 subtract the rate difference up to the aid left, then round once to whole NOK. -/
-private def zoneIaCharge (year base remaining : Int) (hasPension : Bool := false) : Charge :=
+private def zoneIaCharge (year base remaining : Int) (hasPension hasRefund : Bool := false) : Charge :=
   charge .sscEmployer "Arbeidsgiveravgift (sone Ia)" base id
     (fun amount => divR .down (1410 * amount - min (350 * amount) (10000 * remaining)) 10000)
     (event := "payroll") (level := .social) (bearer := .employer)
-    (statute := pensionStatute hasPension ++ s!"Folketrygdloven § 23-2; {employerDecision year} §§ 3(1), 4(4)–(5) (sone Ia)")
+    (statute := baseStatute hasPension hasRefund ++ s!"Folketrygdloven § 23-2; {employerDecision year} §§ 3(1), 4(4)–(5) (sone Ia)")
 
 /-- Section 23-2 fourth paragraph: «Det skal betales arbeidsgiveravgift av
 arbeidsgiveres … tilskott til livrente- og pensjonsordninger». A declared
@@ -77,17 +86,23 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   let declared := hasDeclaredEmployerScope g
   let adults := arrField g.household.raw "adults"
   let bases := g.household.adults.zipIdx.map fun (adult, idx) =>
+    let rawAdult := adults[idx]?.getD Lean.Json.null
+    let wages := pos adult.wages
+    let refund := qualifyingPayRefund g.year rawAdult wages
     let pension := if declared then
-      pos (intField (adults[idx]?.getD Lean.Json.null) "employerPensionContribution") else 0
-    (pos adult.wages + pension, idx, decide (pension > 0))
+      pos (intField rawAdult "employerPensionContribution") else 0
+    (wages - refund + pension, idx, decide (pension > 0), decide (refund > 0))
   if let some remaining := zoneIaAid g then
-    let base := (bases.map fun (base, _, _) => base).foldl (· + ·) 0
-    if base > 0 then [zoneIaCharge g.year base remaining (bases.any fun (_, _, pension) => pension)] else []
+    let base := (bases.map fun (base, _, _, _) => base).foldl (· + ·) 0
+    if base > 0 then
+      [zoneIaCharge g.year base remaining (bases.any fun (_, _, pension, _) => pension)
+        (bases.any fun (_, _, _, refund) => refund)]
+    else []
   else
-    (bases.filter fun (base, _, _) => base > 0).flatMap fun (base, idx, pension) =>
+    (bases.filter fun (base, _, _, _) => base > 0).flatMap fun (base, idx, pension, refund) =>
       (contribsFor g).map fun (contrib, heading, statute) =>
         charge heading contrib.name base id contrib.amount (event := s!"adult {idx + 1}") (level := .social)
-          (bearer := .employer) (statute := pensionStatute pension ++ statute)
+          (bearer := .employer) (statute := baseStatute pension refund ++ statute)
 
 /-- Charge an explicitly scoped company's reportable payroll at its declared flat rate.
 Preserve the previous per-employee approximation when no supported zone is declared. -/

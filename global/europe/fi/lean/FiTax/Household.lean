@@ -59,6 +59,29 @@ def householdCapital (c : Canon) : Int :=
   topCents c "interest" c.interest + pctOf listedDividendTaxable (topCents c "dividends" c.dividends)
     + topCents c "capitalGains" c.capitalGains + topCents c "rentalIncome" c.rentalIncome
 
+/-- National Finland; TyEL395/2006 sections5,72,150,153: comparable
+insured remuneration, not necessarily taxable wages. Official current source
+https://www.finlex.fi/fi/lainsaadanto/2006/395 fetched2026-11-27,
+SHA2567a49871af7e9aaa7304c46ec7cbe7be34918231c2df39a28b79380f1dc69d443.
+72: "palkkaa, jota vastaavasta työstä Suomessa olisi maksettava".
+TVL1535/1992 section96(1), wording22December2005/1115, applicable2025/2026:
+"Verovelvollisella on oikeus vähentää puhtaasta ansiotulostaan lakisääteinen
+ työntekijän eläkemaksu". Current official source fetched2026-11-27:
+https://www.finlex.fi/fi/lainsaadanto/1992/1535
+SHA2562b8528fbcddad5955f23140d22334d98baaf3e0ae47514f0241872317fbcd257.
+Held2025-07-03 text SHA2562e5d61fc5b0780dabb846bfaf2113eb03ee3b5ff2f78bb5a69b8e66d28d0b591;
+same operative96(1) words read. Existing assessment fact certifies contribution-
+law coverage and inclusions/exclusions; never inferred from foreign wages.
+Only2025/2026 keys: historical rate notices have not been read for this input.
+ETK annual rate notice already cited by Params/2026Years: employee2025
+"7,15"/"8,65" (53-62); employee2026 "7,3". Age17-67/YEL exclusions retained.
+Insured base enters both cash contribution and TVL96 deduction via tyel. -/
+def pensionBaseOf (c : Canon) (i : Nat) : Option Int :=
+  if c.year != 2025 && c.year != 2026 then none else
+  let j := ((rawAdults c)[i]?).getD Json.null
+  let base := centsField j "socialContributionAssessmentBase" 0
+  if base > 0 then some base else none
+
 /-- The persons of a household. -/
 def persons (c : Canon) : List Person :=
   let n := c.adults.length
@@ -72,7 +95,8 @@ def persons (c : Canon) : List Person :=
       pension := adultCents c i "pension" a.pension,
       earnedDiv := if i = 0 then ue else 0,
       capital := (if n = 1 then cap else if i = 0 then half1 cap else half2 cap) + (if i = 0 then uc else 0),
-      kids := kids, sole := sole, yel := yel && i = 0 }
+      kids := kids, sole := sole, yel := yel && i = 0,
+      pensionWages := pensionBaseOf c i }
 
 /-- One person without a spouse: the deficit credit against their own taxes. -/
 def finishAlone (st : Stage) (p : Person) (inc : Int) : Result :=

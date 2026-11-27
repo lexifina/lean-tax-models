@@ -155,7 +155,7 @@ def ypFor (y : Nat) : Option YP := if y = 2022 then some yp2022 else if y = 2023
 
 def tyelY (q : YP) (p : Person) : Int :=
   if p.yel || p.age < 17 || p.age ≥ 68 then 0
-  else (flatContribution "TyEL" (if 53 ≤ p.age ∧ p.age ≤ 62 then q.tyel53R else q.tyelR)).amount p.wages
+  else (flatContribution "TyEL" (if 53 ≤ p.age ∧ p.age ≤ 62 then q.tyel53R else q.tyelR)).amount (p.pensionWages.getD p.wages)
 def unemploymentY (q : YP) (p : Person) : Int :=
   if p.yel || p.age < 18 || p.age ≥ 65 then 0 else (flatContribution "työttömyysvakuutusmaksu" q.unempR).amount p.wages
 def dailyY (q : YP) (p : Person) : Int :=

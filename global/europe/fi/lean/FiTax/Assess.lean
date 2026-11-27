@@ -42,6 +42,10 @@ structure Person where
   /-- an owner-manager insured under YEL (yrittäjän eläkelaki), not TyEL: no employee TyEL or unemployment
   contribution on the salary (the YEL contribution itself is not modelled) -/
   yel : Bool := false
+  /-- TyEL72 insurance remuneration in cents, after contribution-law coverage
+  tests. TVL96 deducts the resulting actual statutory employee contribution.
+  Source/provenance in Household.pensionBaseOf; absent uses ordinary wages. -/
+  pensionWages : Option Int := none
   deriving Repr, Inhabited
 
 /-- Rates that depend on the municipality and congregation. -/
@@ -70,7 +74,7 @@ def flatContribution (name : String) (rate : Int) : Contribution :=
 its end depends on the year of birth: 68 for the cohorts in working age). -/
 def tyel (p : Person) : Int :=
   if p.yel || p.age < 17 || p.age ≥ 68 then 0
-  else (flatContribution "TyEL" (if 53 ≤ p.age ∧ p.age ≤ 62 then tyelRate53 else tyelRate)).amount p.wages
+  else (flatContribution "TyEL" (if 53 ≤ p.age ∧ p.age ≤ 62 then tyelRate53 else tyelRate)).amount (p.pensionWages.getD p.wages)
 
 /-- Employee unemployment insurance contribution 0,59 %, ages 18-64. -/
 def unemployment (p : Person) : Int :=
