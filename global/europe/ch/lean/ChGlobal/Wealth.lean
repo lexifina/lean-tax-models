@@ -1105,8 +1105,8 @@ def geEstateCharges (g : CanonGlobal) : List Charge :=
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
       (statute := "GE LDS D3 25 arts7,19-23; LDE D3 30 arts8(8),21-27; LCACant D3 07 art4, standing110 centimes since9November2019, unchanged2025/2026; ordinary resident net acquisition")
 
-/- VD LMSD16(1)(c),30,31(4),34-36: ordinary B/C/D/F net-acquisition
-assessment, both2025/2026, using current statutory art.34 generalannex.
+/- VD LMSD16(1)(c)(cbis),30,31(1)-(4),34-36: ordinary A/B/C/D/F
+assessment, both2025/2026, current art.34 generalannex and2025specialannex.
 Art.31(4): "exonérées si elles sont inférieures à CHF10'000 ... par bénéficiaire";
 Art.16(1)(c): "donations égales ou inférieures à10'000francs ... cumulées
 ... même année civile". Above the threshold the whole amount is assessed.
@@ -1114,7 +1114,9 @@ Art.30: "valeur nette ... à chaque héritier, légataire ou donataire".
 Officialcurrent pages/URLs/hashes:;
 originaltablequotes: ownch/vd_tariff_transcription.md.
 One suppliednetvalue, no priorgifts or business/home specialvaluation;
-declared art.36foreignreduction excluded. Child/souche specialtariff,
+declared art.36foreignreduction andart.16education/support excluded.
+A child acquisition is supplied as the complete primarysouche netassessment;
+its art.31 specialtariff is computed. Grandchild/souche aggregation,
 cross-border allocation and municipal tax uncomputed.
 -/
 def statedVdOrdinaryEstate (g : CanonGlobal) : Bool :=
@@ -1125,7 +1127,10 @@ def statedVdOrdinaryEstate (g : CanonGlobal) : Bool :=
     !(t.kind == .inheritance && t.statutoryValue == 10000 && t.relation != .child) &&
     (t.relation == .child || t.relation == .parent || t.relation == .sibling ||
      t.relation == .nieceNephew || t.relation == .unrelated) &&
-    (t.relation != .child || ChGlobal.VaudEstate.childTableAvailable
+    (t.relation != .child ||
+     -- LMSD31: primarysouche≤1000000 is exempt without a general-table lookup.
+     (t.kind == .inheritance && t.statutoryValue <= 1000000) ||
+     ChGlobal.VaudEstate.childTableAvailable
        (toMultiple .down 1000 (pos t.statutoryValue)))) &&
   let j := ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[])[0]?.getD Lean.Json.null
   (j.getObjValAs? Bool "vdForeignReduction").toOption != some true

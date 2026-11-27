@@ -49,7 +49,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => 0 < a.wages) then ["monthly ceilings taken as one annual ceiling (even monthly pay); work-accident rate of the lowest group"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
-#guard c0.amount 50000 == 9161
-#guard c0.amount 200000 == 9161
+#guard c0.amount 50000 == 9525  -- ЗБДОО 2025 чл. 9: ceiling 4130 лв/мес × 12 = 49560; 49560 × 19.22% = 9525 (truncated)
+#guard c0.amount 200000 == 9525  -- above ceiling: same
 
 end BgGlobal.Social
