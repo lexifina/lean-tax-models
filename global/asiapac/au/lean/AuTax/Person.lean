@@ -26,6 +26,8 @@ structure Person where
   /-- Declared entitlement for this income year to ITAA1936 s.160AAAA rebate;
   age alone does not establish entitlement. Higher levy thresholds supported for 2025/2026. -/
   seniorRebateEntitled : Bool := false
+  /-- Statutory annual adjusted fringe benefits total (ITAA1936 s.6(1)); declared valuation. -/
+  adjustedFringeBenefitsTotal : Int := 0
   interest : Int := 0
   /-- Cash dividends from Australian listed companies, assumed fully franked at the 30 % corporate rate. -/
   dividends : Int := 0
@@ -102,6 +104,30 @@ repayment income (HESA s. 154-5), which for this household are the same sum: tax
 contributions + total net investment loss (no fringe benefits, foreign income or tax-free pensions here). -/
 def broadIncomeC (p : Params) (x : Person) : Int :=
   taxableIncomeC p x + reportableSuperC p x + netInvestmentLossC x
+
+/-- ITAA1936 s.6(1): rebate income includes taxable income, reportable super,
+net investment loss and "adjusted fringe benefits total". Personal super is the deducted amount;
+salary-sacrifice input is the full declared reportable employer amount. No FHSS release is in this contract. -/
+def rebateIncomeC (p : Params) (x : Person) : Int :=
+  taxableIncomeC p x + (if x.sacrifice then aud (pos x.superContrib) else superDeductionC p x) +
+    netInvestmentLossC x + aud (pos x.adjustedFringeBenefitsTotal)
+
+/-- ITAA1936 s.160AAAA; 2015 Regulation ss.4,9-11, carried into FY2025-26 by
+2025 Regulations s.23(2): "An individual ... is not a spouse ... $2 230"; spouse "$1 602";
+"159N rebate maximum amount means $445", reduction threshold "$37,000", rate "0.015".
+Section9(5): tax-free threshold + (445 + base)/lowest rate; s.9(6)-(7) applies above37000;
+s.9(8) rounds threshold up; s.11(2): "reduced by 12.5 cents for each $1" above it.
+Full-year ordinary single/couple status; illness separation, status changes and s.12 transfer are separate. -/
+def saptoC (p : Params) (x : Person) (isCoupled : Bool) : Int :=
+  if !x.seniorRebateEntitled || p.mlSeniorThreshold = 0 then 0 else
+  let base := if isCoupled then 1602 else 2230
+  let r1 := (p.brackets.headD (0, 0)).2
+  let r2 := ((p.brackets.drop 1).headD (0, 0)).2
+  let n1 := p.taxFree * r1 + (445 + base) * 10000
+  let threshold := if n1 ≤ 37000 * r1 then (n1 + r1 - 1) / r1 else
+    let n2 := p.taxFree * r1 + (445 + base) * 10000 + 37000 * (150 + r2 - r1)
+    (n2 + 150 + r2 - 1) / (150 + r2)
+  pos (aud base - pct (pos (rebateIncomeC p x - aud threshold)) 1250)
 
 /-- ITRA Sch 7 Pt I cl 1 as a kernel `Schedule` in whole dollars (a zero band below the tax-free threshold). -/
 def auSchedule (p : Params) : TaxKernel.Schedule := TaxKernel.Schedule.ofList ((0, 0) :: p.brackets)

@@ -381,9 +381,26 @@ def bpNotes (g : CanonGlobal) : List String :=
 #guard bpAmount 600000 300001 == 313750
 #guard bpAmountFor 2026 600000 300000 == 324550
 
+/-- 기초연금법 제3조 제1항 (법률 제21065호, lsiSeq=276657, efYd=20251001, sha256 28e52cab...; "65세 이상"):
+    when `basicPension: true` (or `basicPensionAge: true`) is supplied without an explicit adult `age` field,
+    use 65 rather than the 40-year-old schema default for PIT/social rules (excluding compulsory 국민연금 under
+    국민연금법 제6조·제8조·제9조 [18세 이상 60세 미만; 2025 법률 제20584호 lsiSeq=267373, 2026 법률 제20903호
+    lsiSeq=270511] without triggering the age-70 경로우대 추가공제 under 소득세법 제51조 제1항 제1호).
+    Explicit `age` fields and `g.household.raw` are untouched. -/
+def bpAgeFloor (g : CanonGlobal) : CanonGlobal :=
+  let claimed := bpClaimed g || boolField g.raw "basicPensionAge" || boolField g.household.raw "basicPensionAge"
+  let rawAdults := arrField g.household.raw "adults"
+  let adults' := g.household.adults.zipIdx.map fun (a, i) =>
+    let rawA := rawAdults.getD i Json.null
+    let aClaimed := claimed || boolField rawA "basicPension" || boolField rawA "basicPensionAge"
+    if aClaimed && !has rawA "age" then { a with age := max 65 a.age } else a
+  { g with household := { g.household with adults := adults' } }
+
 def withCover (m : GlobalModel) : GlobalModel :=
-  ({ m with families := m.families.map wrap ++ [family], unsupported := fun args g =>
-      m.unsupported args g ++ cgtNotes g ++ bpNotes g }).withBenefits [basicPension]
+  ({ m with
+      route := fun g => m.route (bpAgeFloor g),
+      families := m.families.map (fun f => wrap { f with run := fun a g p => f.run a (bpAgeFloor g) p }) ++ [family],
+      unsupported := fun args g => m.unsupported args g ++ cgtNotes g ++ bpNotes g }).withBenefits [basicPension]
 
 def dated : DatedModel := { base := withCover KrGlobal.model, years := [withCover KrGlobal.Y2026.model] }
 

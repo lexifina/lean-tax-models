@@ -101,10 +101,12 @@ def pensionSelf26 (age : Nat) (biz : Int) : Int :=
 def healthSelf26 (biz : Int) : Int :=
   let h := min (mulDiv (pos biz) 719 10000) healthCapAnnual2026
   h + mulDiv h 9448 71900
--- Y2026: 국민건강보험법 §71①·§69⑥, 시행령 §41④·§32, 보건복지부고시 제2025-222호 제2조 제2호 연 상한 55,100,880원; 노인장기요양보험법 §9①
-def healthOnOther26 (x : Int) : Int :=
-  let h := min (mulDiv (pos (x - 20000000)) 719 10000) healthCapAnnual2026
+-- Y2026: 국민건강보험법 §71①·§69⑥, 시행령 §41④·§32, 시행규칙 §44②, 보건복지부고시 제2025-222호 제2조 제2호 연 상한 55,100,880원; 노인장기요양보험법 §9①
+def healthOnOther26Assessed (assessed : Int) : Int :=
+  let h := min (mulDiv (pos assessed) 719 10000) healthCapAnnual2026
   h + mulDiv h 9448 71900
+def healthOnOther26 (x : Int) : Int :=
+  healthOnOther26Assessed (pos (x - 20000000))
 
 structure SocialOut where
   pension : Int
@@ -118,15 +120,28 @@ structure SocialOut where
 
 def SocialOut.total (s : SocialOut) : Int := s.pension + s.health + s.ltc + s.employment + s.healthOther
 
-/-- The income NHI counts besides wages (국민건강보험법 시행규칙 §44 (current text): 이자·배당 only when their total
+/-- The income NHI counts for 지역가입자 (국민건강보험법 §71②, 시행규칙 §44①·③: 이자·배당 only when their total
 exceeds 1천만원, then in full; 사업소득 in full; 연금 at 100분의 50 (§44②2)). -/
 def nhiOtherIncome (biz pension fin : Int) : Int :=
   pos biz + pos pension / 2 + (if fin > 10000000 then fin else 0)
 
-/-- 2025 보수 외 소득월액보험료 + 장기요양보험료 of an employee on other income `x` above 연간 2천만원 (국민건강보험법 §71①·§69⑥, 시행령 §41④·§32, 보건복지부고시 제2024-289호 제2조 제2호 연 상한 54,050,040원; 노인장기요양보험법 §9①). -/
-def healthOnOther (x : Int) : Int :=
-  let h := min (mulDiv (pos (x - 20000000)) healthRateTotal 10000) healthCapAnnual2025
+/-- 직장가입자 보수 외 소득의 연간 평가액 (국민건강보험법 §71①, 시행령 §41④ [연간 2천만원], 시행규칙 §44①·② [보건복지부령 제1149호·제1202호, 2026]:
+먼저 연간 보수 외 소득 합계에서 2천만원을 차감한 뒤 소득별 비율로 배분하여 연금소득에 100분의 50을 적용). -/
+def nhiEmployeeOtherBase (biz pension fin : Int) : Int :=
+  let f := if fin > 10000000 then fin else 0
+  let full := pos biz + f
+  let raw := full + pos pension
+  if raw ≤ 20000000 then 0
+  else mulDiv (raw - 20000000) (2 * full + pos pension) (2 * raw)
+
+/-- 2025 보수 외 소득월액보험료 + 장기요양보험료 on already-assessed annual base `assessed`. -/
+def healthOnOtherAssessed (assessed : Int) : Int :=
+  let h := min (mulDiv (pos assessed) healthRateTotal 10000) healthCapAnnual2025
   h + mulDiv h ltcRatePpm (healthRateTotal * 100)
+
+/-- 2025 보수 외 소득월액보험료 + 장기요양보험료 of an employee on other income `x` above 연간 2천만원 (legacy helper). -/
+def healthOnOther (x : Int) : Int :=
+  healthOnOtherAssessed (pos (x - 20000000))
 /-- The premiums deductible under ITA §52① (건강·장기요양·고용, employee share only). -/
 def SocialOut.special (s : SocialOut) (employee : Bool) : Int := if employee then s.health + s.ltc + s.employment else 0
 

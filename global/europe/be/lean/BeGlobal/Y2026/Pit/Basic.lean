@@ -390,8 +390,15 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- AI 2027 index notice: «réduction additionnelle ... 467,87», limits 20,110 and 29,490.
   -- Fisconet art. 151/1: https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/4d270bea-032f-4f4d-b429-96b999442eeb
   -- SHA256 1ffe890aa10d6bbff51fcdef51f03774128f527a68f4eaa5f5f4bff833b7f868.
-  -- Full art. 147/151/1 reduction is supported for one pensioner below the indexed full-base limit.
-  -- A joint pure-pension return is covered when the base alone extinguishes all State tax.
+  -- 2025: art. 152 «un tiers» above base-limit EUR28,780, phased to EUR57,560 (AI2026 notice).
+  -- 2026: art. 151/2, effective AI2027, «un tiers multiplié par le rapport» above
+  -- EUR60,260, reaching zero at EUR72,310; the first taper is EUR29,490 to EUR58,980.
+  -- https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/407a9861-ffed-42f4-b899-1354e076e60a
+  -- SHA256 ea0302965200918f5ef8ea9bda023b14e8baa5375f0977c41c53545dbe8003e0.
+  -- Art. 152 historical text: https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/2cfa6e36-ea9b-4538-9907-d6e0cbb3126c
+  -- SHA256 928021b8dd1118db8eda1c167544f06f087dc54d83cd8043a82b5273c82c6727.
+  -- Single pure-pension returns use all statutory income bands; a joint pure-pension return is
+  -- covered only where the full base alone extinguishes State tax.
   let pensionBase := if c.year == 2025 then 221927 else if c.year == 2026 then 218206 else 0
   let pensionAddition := if c.year == 2025 then 45723 else if c.year == 2026 then 46787 else 0
   let pensionAdditionFullLimit := if c.year == 2025 then 1963000 else if c.year == 2026 then 2011000 else 0
@@ -407,16 +414,25 @@ def compute (o : Opts) (c : Canon) : Out :=
     c.dividends == 0 && c.capitalGains == 0 &&
     c.rentalIncome == 0 && c.charitable == 0 && c.pensionContributions == 0
   let pensionTaxable := sumInts pos0.taxable
-  let pensionSingleLowIncome := purePension && ads.length == 1 && pensionBase > 0 &&
-    pensionTaxable <= pensionFullBaseLimit
+  let pensionSingleCovered := purePension && ads.length == 1 && pensionBase > 0
   let pensionArt147Zero := purePension && pensionBase > 0 &&
     pensionTaxable <= pensionFullBaseLimit && etat <= pensionBase
   let additionAtIncome := if pensionTaxable <= pensionAdditionFullLimit then pensionAddition else
     hu (pensionAddition * pos (pensionFullBaseLimit - pensionTaxable))
       (pensionFullBaseLimit - pensionAdditionFullLimit)
-  let pensionRelief := if pensionSingleLowIncome then min etat (pensionBase + additionAtIncome)
+  let baseTaperUpper := if c.year == 2025 then 5756000 else 5898000
+  let baseAtIncome :=
+    if pensionTaxable <= pensionFullBaseLimit then pensionBase
+    else if pensionTaxable < baseTaperUpper then
+      hu (pensionBase * (baseTaperUpper - pensionFullBaseLimit +
+        2 * (baseTaperUpper - pensionTaxable))) (3 * (baseTaperUpper - pensionFullBaseLimit))
+    else if c.year == 2025 || pensionTaxable <= 6026000 then hu pensionBase 3
+    else if pensionTaxable < 7231000 then
+      hu (pensionBase * (7231000 - pensionTaxable)) (3 * (7231000 - 6026000))
+    else 0
+  let pensionRelief := if pensionSingleCovered then min etat (baseAtIncome + additionAtIncome)
     else if pensionArt147Zero then etat else 0
-  let pensionArt147Covered := pensionSingleLowIncome || pensionArt147Zero
+  let pensionArt147Covered := pensionSingleCovered || pensionArt147Zero
   let red := reduit (etat - pensionRelief)
   let reg := regionalTax red
   -- separately taxed movable income (art. 171): dividends above the art. 21, 14° exemption per taxpayer, interest

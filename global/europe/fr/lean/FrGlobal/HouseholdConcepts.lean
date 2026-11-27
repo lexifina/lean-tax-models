@@ -488,7 +488,17 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## France (legifrance.gouv.fr; CGI, CSS). PASS 2025 47 100 EUR, 2026 48 060 EUR. -/
 
-def frMicro (a : Json) (lim : Int) : Bool := flag a "simplifiedRegime" && num a "businessRevenue" ≤ lim
+/-- CGI arts. 50-0(1) and 102 ter(1), 2025 and 2026: the ceiling uses receipts
+« de l'année civile précédente ou de la pénultième année », not current receipts.
+`businessRevenuePreviousYear` and `businessRevenuePenultimateYear` are annual
+VAT-exclusive receipts, adjusted for a partial year where required. If those
+facts are absent, `simplifiedRegime` asserts valid eligibility for this year;
+`businessFirstTwoYears` records the new-business rule (Service-Public F23267). -/
+def frMicro (a : Json) (lim : Int) : Bool :=
+  let priorKnown := has a "businessRevenuePreviousYear" && has a "businessRevenuePenultimateYear"
+  flag a "simplifiedRegime" &&
+    (flag a "businessFirstTwoYears" || !priorKnown ||
+      num a "businessRevenuePreviousYear" ≤ lim || num a "businessRevenuePenultimateYear" ≤ lim)
 /-- CGI art. 50-0 1 et 102 ter: 188 700 / 77 700 EUR pour 2023-2025, 203 100 / 83 600 EUR pour 2026-2028 (révision triennale). -/
 def frLim (pass : Int) (a : Json) : Int :=
   if pass ≥ 48060 then (if str a "businessActivity" == "goods" then 203100 else 83600)

@@ -93,7 +93,7 @@
 "currency": "AUD",
 "exe": "global/asiapac/au/lean/.lake/build/bin/auglobal",
 "fx": 1.55,
-"mtime": 1795793622,
+"mtime": 1795793892,
 "years": [
 2025,
 2026,
@@ -144,7 +144,7 @@
 "currency": "EUR",
 "exe": "global/europe/be/lean/.lake/build/bin/beglobal",
 "fx": 0.885,
-"mtime": 1795793368,
+"mtime": 1795793907,
 "years": [
 2025,
 2026
@@ -194,7 +194,7 @@
 "currency": "XOF",
 "exe": "global/R4/bj/lean/.lake/build/bin/bjglobal",
 "fx": 580.0,
-"mtime": 1795747441,
+"mtime": 1795793831,
 "years": [
 2025,
 2026
@@ -612,7 +612,7 @@
 "currency": "EUR",
 "exe": "global/europe/fr/lean/.lake/build/bin/frglobal",
 "fx": 0.885,
-"mtime": 1795793410,
+"mtime": 1795793923,
 "years": [
 2025,
 2026
@@ -732,7 +732,7 @@
 "currency": "GYD",
 "exe": "global/americas/gy/lean/.lake/build/bin/gyglobal",
 "fx": 209.0,
-"mtime": 1795696139,
+"mtime": 1795747968,
 "years": [
 2025,
 2026
@@ -1289,7 +1289,7 @@
 "currency": "MYR",
 "exe": "global/asiapac/my/lean/.lake/build/bin/myglobal",
 "fx": 4.3,
-"mtime": 1795771093,
+"mtime": 1795793887,
 "years": [
 2025,
 2026
@@ -1359,7 +1359,7 @@
 "currency": "NOK",
 "exe": "global/europe/no/lean/.lake/build/bin/noglobal",
 "fx": 10.4,
-"mtime": 1795793603,
+"mtime": 1795793832,
 "years": [
 2025,
 2026
@@ -1379,7 +1379,7 @@
 "currency": "AUD",
 "exe": "global/asiapac/nr/lean/.lake/build/bin/nrglobal",
 "fx": 1.55,
-"mtime": 1795727649,
+"mtime": 1795743966,
 "years": [
 2025,
 2026
@@ -1389,7 +1389,7 @@
 "currency": "NZD",
 "exe": "global/asiapac/nz/lean/.lake/build/bin/nzglobal",
 "fx": 1.71,
-"mtime": 1795793446,
+"mtime": 1795793888,
 "years": [
 2024,
 2025,
@@ -1493,7 +1493,7 @@
 "currency": "USD",
 "exe": "global/asiapac/pw/lean/.lake/build/bin/pwglobal",
 "fx": 1.0,
-"mtime": 1795727696,
+"mtime": 1795741921,
 "years": [
 2025,
 2026
@@ -1727,7 +1727,7 @@
 "currency": "SYP",
 "exe": "global/R5/sy/lean/.lake/build/bin/syglobal",
 "fx": 13000.0,
-"mtime": 1795651239,
+"mtime": 1795744960,
 "years": [
 2025,
 2026
@@ -1817,7 +1817,7 @@
 "currency": "TOP",
 "exe": "global/asiapac/to/lean/.lake/build/bin/toglobal",
 "fx": 2.38,
-"mtime": 1795622899,
+"mtime": 1795741299,
 "years": [
 2025,
 2026
