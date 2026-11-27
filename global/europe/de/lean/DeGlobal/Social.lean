@@ -63,8 +63,15 @@ def contribs : List (Contribution × Oecd × String) :=
 def minijobAnnual : Int := 12 * 556
 def m0 : Contribution := { name := "Rentenversicherung (Arbeitgeber, geringfügige Beschäftigung)", sched := Schedule.flat 1500 }
 def m1 : Contribution := { name := "Krankenversicherung (Arbeitgeber, geringfügige Beschäftigung)", sched := Schedule.flat 1300 }
+/-- AAG § 7 (1)+(2), § 1 (1), § 3 (1): U1 applies to employers with ≤ 30 employees in the prior year (confirmed
+here: a household with one Minijob employee); Minijob-Zentrale Abgabenentwicklung (fetched 2026-11-26,
+SHA256 e52aeda34043bfa1e3155feed8df5a513b3833a716881eda83be40dc7bd72768): "01.01.2025 ... U1 ... 1,1 Prozent". -/
+def mU1 : Contribution := { name := "Umlage U1 (geringfügige Beschäftigung, 2025)", sched := Schedule.flat 110 }
+/-- AAG § 7 (1)+(2), § 1 (2): U2 applies to ALL employers without size restriction ("erstatten den Arbeitgebern in
+vollem Umfang"); Minijob-Zentrale Abgabenentwicklung: "01.01.2025 ... U2 ... 0,22 Prozent". -/
+def mU2 : Contribution := { name := "Umlage U2 (geringfügige Beschäftigung)", sched := Schedule.flat 22 }
 def minijob : List (Contribution × String) :=
-  [(m0, "SGB VI § 168 (1) Nr. 1b, § 172 (3): 15 vom Hundert des Arbeitsentgelts (Minijob, SGB IV § 8 (1) Nr. 1; 556 Euro monatlich 2025)"),  (m1, "SGB V § 249b Satz 1: 13 vom Hundert des Arbeitsentgelts (Minijob, SGB IV § 8 (1) Nr. 1)"),  (c4, "SGB III § 358 (1), (2), § 360: Insolvenzgeldumlage 0,15 Prozent (Minijob: the RV Arbeitsentgelt, SGB VI § 168 (1) Nr. 1b)")]
+  [(m0, "SGB VI § 168 (1) Nr. 1b, § 172 (3): 15 vom Hundert des Arbeitsentgelts (Minijob, SGB IV § 8 (1) Nr. 1; 556 Euro monatlich 2025)"),  (m1, "SGB V § 249b Satz 1: 13 vom Hundert des Arbeitsentgelts (Minijob, SGB IV § 8 (1) Nr. 1)"),  (c4, "SGB III § 358 (1), (2), § 360: Insolvenzgeldumlage 0,15 Prozent (Minijob: the RV Arbeitsentgelt, SGB VI § 168 (1) Nr. 1b)"),  (mU1, "AAG § 7 (1)+(2), § 1 (1), § 3 (1): Umlage U1 1,1 Prozent (2025, gewerbliche Minijobs; Minijob-Zentrale Abgabenentwicklung, fetched 2026-11-26, SHA256 e52aeda3)"),  (mU2, "AAG § 7 (1)+(2), § 1 (2): Umlage U2 0,22 Prozent (alle Arbeitgeber; Minijob-Zentrale Abgabenentwicklung, fetched 2026-11-26, SHA256 e52aeda3)")]
 
 /-- SGB IV §20(2a), formulas in BGBl I 2022 p.1988; SGB VI §168(1)1d,
 SGB III §346(1a), SGB V §249(3), SGB XI §58(5): total on the reduced base
@@ -155,7 +162,7 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => 0 < a.wages) then (if g.year == 2025 then ["Employer KV uses the published 2025 average Zusatzbeitrag 2.5%, shared equally; individual insurer rates, Umlagen U1/U2, Unfallversicherung and Sachsen PV split are not modelled. Transitional employment uses SGB IV §20(2a), annual equal pay; apprentices are outside scope."] else ["Employer KV uses the published 2026 average Zusatzbeitrag 2.9% (BMG 7.11.2025), shared equally; individual insurer rates, Umlagen U1/U2 (each Krankenkasse's Satzung, AAG §§ 7, 9), Unfallversicherung (Berufsgenossenschaft) and the Sachsen PV split (§ 58 (3)) not modelled"]) else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
-  ++ (if g.household.adults.any (fun a => 0 < a.wages && a.wages ≤ 12 * 556) then ["annual wages up to 6 672 euro read as one regular Minijob (SGB IV § 8 (1) Nr. 1): employer 15 % RV + 13 % KV; private-household Minijobs (§ 8a: 5 % + 5 %), privately insured employees (no § 249b), the Umlagen U1/U2 and the 2 % Pauschsteuer (EStG § 40a (2), not 2200) not modelled"] else [])
+  ++ (if g.household.adults.any (fun a => 0 < a.wages && a.wages ≤ 12 * 556) then ["annual wages up to 6 672 euro read as one regular Minijob (SGB IV § 8 (1) Nr. 1): employer 15 % RV + 13 % KV + Insolvenzgeldumlage 0,15 % + U1 1,1 % + U2 0,22 %; private-household Minijobs (§ 8a: 5 % + 5 %), privately insured employees (no § 249b), and the 2 % Pauschsteuer (EStG § 40a (2), not 2200) not modelled; U1 assumes employer ≤ 30 employees (AAG § 1 (1))"] else [])
   ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["Insolvenzgeldumlage: the employer read as a private business (SGB III § 358 (1) exempts public bodies and private households)"] else [])
 
 #guard c1_2025.amount 50000 == 4275

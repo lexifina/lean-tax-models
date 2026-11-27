@@ -20,6 +20,8 @@ The dated versions listed for 2025 (17.04, 22.04, 08.05, 17.05, 17.06, 26.06, 06
   Узбекистан ежегодно при формировании Государственного бюджета."  For 2025 the rate is 0.1 % (10 bp) of wages
   (confirmed by Genix ERP payroll reference, git 42e6e146a5a9, 2026-08-15).  The contribution is booked as
   `employeeSocial` (OECD 2100) even though it reduces the PIT due.
+  Computation is monthly (art. 385 p.7: "ежемесячных"): monthly wage = halfUp(annual/12); PIT and pension
+  computed on that monthly figure, multiplied by 12 for the annual amount.
 No personal allowance. Social tax (12 %) is the employer's (art. 405).
 -/
 
@@ -32,23 +34,32 @@ def rate : Int := 1200        -- art. 381 part 1
 def sched : Schedule := Schedule.flat rate
 def divIntRate : Int := 500   -- art. 381 part 2
 
-/-- Obligatory funded-pension contribution (0.1 % of wages per adult), credited against PIT (art. 385 part 7). -/
+/-- Monthly wage: annual wage divided by 12, rounded half-up. -/
+def monthlyWage (annual : Int) : Int := divR .halfUp annual 12
+
+/-- Obligatory funded-pension contribution (0.1 % of monthly wages per adult × 12),
+    credited against PIT (art. 385 part 7: "ежемесячных взносов"). -/
 def pensionContrib (c : Canon) : Int :=
-  sumInts (c.adults.map fun a => divR .down (10 * pos a.wages) 10000)
+  12 * sumInts (c.adults.map fun a => divR .down (10 * monthlyWage (pos a.wages)) 10000)
+
+/-- Annual wages PIT computed monthly (art. 385: monthly withholding): monthly wage × rate × 12. -/
+def annualWageTax (annual : Int) : Int :=
+  12 * divR .halfUp (rate * monthlyWage annual) 10000
 
 def out (c : Canon) : Out :=
-  let rows := c.adults.map fun a => let b := pos a.wages + pos a.selfEmployment; (sched.tax Rule.unitHalfUp b, b)
-  let earnTax := sumInts (rows.map (·.1))
+  let rows := c.adults.map fun a => let b := pos a.wages; (annualWageTax b, b)
+  let seRows := c.adults.map fun a => let b := pos a.selfEmployment; (sched.tax Rule.unitHalfUp b, b)
+  let earnTax := sumInts (rows.map (·.1)) + sumInts (seRows.map (·.1))
   let otherInterest := (c.str? "interestSource") == some "other"
   let intTax := if otherInterest then pct divIntRate (pos c.interest) else 0
   let divTax := pct divIntRate (pos c.dividends)
   let rentTax := pct rate (pos c.rentalIncome)
   let cgTax := pct rate (pos c.capitalGains)
   Out.make c "UZ" "UZS" (earnTax + intTax + divTax + rentTax + cgTax) (employeeSocial := pensionContrib c)
-    (detail := [Out.d "taxableIncome" (sumInts (rows.map (·.2))), Out.d "earningsTax" earnTax,
+    (detail := [Out.d "taxableIncome" (sumInts ((rows.map (·.2)) ++ (seRows.map (·.2)))), Out.d "earningsTax" earnTax,
       Out.d "dividendTax" divTax, Out.d "interestTax" intTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
-      Out.dStr "note" "12 % (TC art. 381); dividends and interest 5 %; bank-deposit interest exempt (art. 378(13)); funded-pension contribution 0.1 % of wages (art. 385 p.7) in employeeSocial"])
-    (unsupported := ["self-employment taxed at 12 % on the given profit; turnover-tax and fixed-tax regimes of entrepreneurs not modelled",
+      Out.dStr "note" "12 % monthly (TC art. 381, 385); dividends and interest 5 %; bank-deposit interest exempt (art. 378(13)); funded-pension contribution 0.1 % of wages (art. 385 p.7) in employeeSocial"])
+    (unsupported := ["self-employment taxed at 12 % on the given profit (annual); turnover-tax and fixed-tax regimes of entrepreneurs not modelled",
        "interest assumed bank-deposit interest: exempt (art. 378(13)); interestSource=other gives 5 %",
        "capital gains taxed at 12 %; exemptions for property held long term not modelled",
        "pensions assumed state pensions: exempt",
@@ -58,6 +69,8 @@ def country : Country := { code := "UZ", name := "Uzbekistan (PIT)", currency :=
 
 theorem sched_progressive : sched.progressive = true := by decide
 
+#guard (out { id := "u", adults := [{ wages := 40119958 }] }).incomeTax = 4814400
+#guard (out { id := "u", adults := [{ wages := 40119958 }] }).employeeSocial = 40116
 #guard (out { id := "u", adults := [{ wages := 60000000 }] }).incomeTax = 7200000
 #guard (out { id := "u", adults := [{ wages := 60000000 }] }).employeeSocial = 60000
 
