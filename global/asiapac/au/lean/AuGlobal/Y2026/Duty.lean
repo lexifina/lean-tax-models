@@ -61,7 +61,7 @@ def dutyF26 : Family :=
       -- `nonResident` is the declared foreign-person status for the purchaser; home means residential property.
       -- The purchase price represents that purchaser's acquired interest; non-home residential status is not inferred.
       ordinary ++ ({ surcharge with kinds := [.home] } : TransferDuty).charges
-        (g.purchases.filter (·.nonResident)) "Duties Act 1997 (NSW) s. 104U(1) (9%)" (level := .state) }
+        (foreignHomes g) "Duties Act 1997 (NSW) ss.104U(1),104Z(1) (9%)" (level := .state) }
 
 def unsupported26 (g : CanonGlobal) : List String :=
   (if g.purchases.any (fun p => p.nonResident && p.kind != .home) then
@@ -70,6 +70,7 @@ def unsupported26 (g : CanonGlobal) : List String :=
     ["transfer duty: potential s.32A premium assessment needs execution date; event-date fallback retained (B)"] else [])
   ++ (if g.purchases.any (fun p => duty.kinds.contains p.kind || dutyHome.kinds.contains p.kind) then
     ["published transfer-duty calculation uses nearest whole-AUD output; global currency fields do not carry full cent amounts"] else [])
+  ++ valuationNotes g
   ++ aggNotes g
 
 -- 2026/27 bases: $225 at 18 000, $525 at 38 000, $11,602.50 at 387 000 (Revenue NSW)

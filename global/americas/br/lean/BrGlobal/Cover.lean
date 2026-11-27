@@ -495,10 +495,11 @@ asserts membership in that statutory list; the base flag asserts exclusion of th
 ordinary excludes unmodelled special regimes. -/
 def financialEmployerF : Family :=
   { name := "2200 additional contribution for art. 22 § 1 institutions", covers := [.sscEmployer],
-    run := fun _ g _ =>
+    run := fun _ g0 _ =>
+      let g := aggregateDivisions g0 -- Lei 8.212/1991 art. 22 caput, I, III & § 1º (single entity across divisions)
       if g.entity != .company then [] else
       let c := g.raw.getObjValD "company"
-      let taxable := pos g.company.payroll + pos (intField c "insuredIndividualServiceRemuneration" 0)
+      let taxable := pos g.company.payroll + BrGlobal.Social.insuredIndividualServicePaid g
       if !boolField c "art22Para1Institution" || !boolField c "art22Para1TaxableBaseConfirmed"
           || !BrGlobal.Social.contractorEligible g || taxable <= 0 then [] else
       [charge .sscEmployer "Contribuição adicional de instituição do art. 22 § 1 (2,5 %)"
@@ -506,10 +507,11 @@ def financialEmployerF : Family :=
         (event := "art. 22 para. 1 remuneration") (level := .social) (bearer := .employer)
         (statute := "Lei 8.212/1991 art. 22 § 1: 2.5 % additional on bases under I and III for listed institutions; ordinary regime asserted")] }
 
-def financialEmployerUnsupported (g : CanonGlobal) : List String :=
+def financialEmployerUnsupported (g0 : CanonGlobal) : List String :=
+  let g := aggregateDivisions g0 -- Lei 8.212/1991 art. 22 caput, I, III & § 1º
   let c := g.raw.getObjValD "company"
   when (g.entity == .company && boolField c "art22Para1Institution" &&
-    (g.company.payroll > 0 || intField c "insuredIndividualServiceRemuneration" 0 > 0) &&
+    (g.company.payroll > 0 || BrGlobal.Social.insuredIndividualServicePaid g > 0) &&
     (!BrGlobal.Social.contractorEligible g || !boolField c "art22Para1TaxableBaseConfirmed"))
     "art. 22 § 1 additional employer contribution: ordinary regime and taxable-base exclusions under art. 22 § 2 must be established; special-regime or unconfirmed base not computed"
 

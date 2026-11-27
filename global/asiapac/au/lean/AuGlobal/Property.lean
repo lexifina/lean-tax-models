@@ -54,8 +54,40 @@ def dutyHome : TransferDuty :=
   { name := "Transfer duty (NSW)", sched := Schedule.ofList [(0, 125), (17000, 150), (36000, 175), (97000, 350), (364000, 450), (1212000, 550), (3636000, 700)], kinds := [.home] }
 /-- Chapter 2A, s. 104U (1): surcharge purchaser duty, 9 % of the dutiable value (foreign persons). -/
 def surcharge : TransferDuty := { name := "Surcharge purchaser duty (NSW)", sched := Schedule.flat 0, nonResidentBp := 900 }
-/-- s. 32 (1): "for every $100 (or part)": the value taken up to the next $100 for the schedule. -/
-def up100 (p : Purchase) : Purchase := { p with price := (p.price + 99) / 100 * 100 }
+/-- Ordinary direct purchases: DutiesAct1997(NSW)s.21(1), "the greater of" the
+consideration and "the unencumbered value". Input price includes non-monetary consideration
+and assumed liabilities; assessed is declared unencumbered value at the liability date.
+Special foreclosure/lease/business/partnership valuations under21(2)-(5) are separate inputs/categories.
+Official held Act2025-04-30 SHA25637334d338f7d1cc6ba07b759ce0bcb7f797d5565623318b9ab5afcd68e1324d8;
+https://legislation.nsw.gov.au/view/html/inforce/2025-04-30/act-1997-123.
+RevenueNSW2026/27 example dated06October2026 confirms300000 consideration,450000 market value,
+450000 dutiable value,14437 duty; publisherSHA2563858b929c41f78bc659edb353c96dabe6515d23b3ebe7d1987b6d39af410a4a3. -/
+def declaredDutiableValue (p : Purchase) : Int :=
+  if p.assessed ≥ 0 then max p.price p.assessed else p.price
+
+/-- s.78A(2)/(2A): partial home concession above "$800,000" through "$1,000,000";
+land above "$350,000" through "$450,000". Its equation remains unread. -/
+def partialBuyerValue (p : Purchase) : Bool :=
+  let v := declaredDutiableValue p
+  p.firstHome && !p.nonResident &&
+    (if p.kind == .home then 800000 < v && v ≤ 1000000
+     else if p.kind == .land then 350000 < v && v ≤ 450000 else false)
+
+/-- This valuation change covers ordinary assessments/full exemptions. The separate
+partial-first-home value/concession path remains unchanged and disclosed until read. -/
+def assessmentValue (p : Purchase) : Int :=
+  if partialBuyerValue p then p.price else declaredDutiableValue p
+
+/-- s.32(1) "for every $100 (or part)": ceil the selected dutiable value after s.21/s.25. -/
+def up100 (p : Purchase) : Purchase := { p with price := (assessmentValue p + 99) / 100 * 100 }
+
+/-- s.104Z(1) adopts Chapter2Part2 valuation;104Z(3) excludes s.25 aggregation.
+s.104U(1) charges9% on the acquired residential-related interest's dutiable value.
+Home identifies residential property; non-home residential classification is not inferred. -/
+def foreignHomes (g : CanonGlobal) : List Purchase :=
+  (g.purchases.filter fun p => p.nonResident && p.kind == .home).map fun p =>
+    { p with price := declaredDutiableValue p }
+
 /-- s. 78A (1): approved first home buyers (citizens or permanent residents, s. 73 (5)): no duty to $800,000 (dwelling) / $350,000 (vacant land). -/
 def dutyHomeFH : TransferDuty := { dutyHome with firstHomeCap := 800000 }
 def dutyLandFH : TransferDuty := { duty with kinds := [.land], firstHomeCap := 350000 }
@@ -141,7 +173,7 @@ def publishedAmount (d : TransferDuty) (bands : List (Int × Int × Int)) (p : P
   -- That separate concession equation remains unread; preserve its flagged existing path.
   -- This published-base correction supports ordinary/premium assessments and full exemptions.
   if p.firstHome && d.firstHomeCap ≥ 0 && p.price > d.firstHomeCap &&
-      p.price < (if d.firstHomeCap == 800000 then 1000000 else 450000) then d.amount p else
+      p.price ≤ (if d.firstHomeCap == 800000 then 1000000 else 450000) then d.amount p else
   let v := d.base p
   let (lo, fixed, rate) := bands.foldl (fun acc row => if row.1 ≤ v then row else acc) (0, 0, 0)
   -- Exact statutory ticks use the published base. The global field carries whole AUD;
@@ -207,7 +239,8 @@ def aggregate (xs : List (Purchase × Option Nat × String)) : List (Purchase ×
       let q : Purchase :=
         { p with
           price := isum (ps.map (·.price))
-          assessed := -1
+          -- s.25(3): "sum of the dutiable values ... as at the time" of each transaction.
+          assessed := isum (ps.map declaredDutiableValue)
           kind := if ps.any (·.kind == .home) then .home else p.kind
           firstHome := ps.all (·.firstHome)
           nonResident := ps.any (·.nonResident)
@@ -217,8 +250,15 @@ def aggregate (xs : List (Purchase × Option Nat × String)) : List (Purchase ×
 def txnsOf (xs : List (Purchase × Option Nat × String)) : List (Purchase × Option Nat) :=
   (aggregate xs).map fun (p, d) => (up100 p, d)
 /-- The line's dutiable transactions. -/
+def rawTxns (g : CanonGlobal) : List (Purchase × Option Nat) :=
+  aggregate (g.purchases.zipIdx.map fun (p, i) => (p, purDay g i, purArr g i))
+
 def txns (g : CanonGlobal) : List (Purchase × Option Nat) :=
-  txnsOf (g.purchases.zipIdx.map fun (p, i) => (p, purDay g i, purArr g i))
+  (rawTxns g).map fun (p, d) => (up100 p, d)
+
+def valuationNotes (g : CanonGlobal) : List String :=
+  if (rawTxns g).any (fun (p, _) => partialBuyerValue p && declaredDutiableValue p > p.price) then
+    ["partial first-home concession requires separate assessed-value handling; declared assessed value is not applied in that unresolved category"] else []
 /-- s. 32 / 32A / 78A (1) duty: 2024-25 thresholds before 1 July 2025, 2025-26 thresholds from it; an undated transaction
 only at or below $36,000 (`sameBoth`), else listed. -/
 def dutyOn (ts : List (Purchase × Option Nat)) : List Charge :=
@@ -250,7 +290,7 @@ def dutyF : Family :=
       let ordinary := if g.purchases.all (fun p => !p.nonResident) then
         regular.map (fun c => if 0 < c.due && c.due < 20 then { c with due := 20, gross := 20, statute := c.statute ++ "; s. 273 minimum $20" } else c)
         else regular
-      ordinary ++ surcharge.charges (g.purchases.filter (·.nonResident)) "Duties Act 1997 (NSW) s. 104U (1) (9 %)" (level := .state) }
+      ordinary ++ surcharge.charges (foreignHomes g) "Duties Act 1997 (NSW) s. 104U (1) (9 %)" (level := .state) }
 /-- Key2026 transactions: ordinary undated households use their declared income-year; premium defaults need an execution date. -/
 def txns26 (g : CanonGlobal) : List (Purchase × Nat) := (txns g).map fun (p, d) => (p, d.getD (ordinaryDay g p))
 /-- A kind NSW transfer duty charges (home, real estate, land). -/
@@ -280,6 +320,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if (txns g).any (fun (p, d) => d.isNone && !sameBoth p) then ["transfer duty: undated ordinary household assessments use the declared AU income-year schedule; potential s.32A premium assessments retain the event-date fallback and require an execution date (B)"] else [])
   ++ (if g.purchases.any (fun p => duty.kinds.contains p.kind || dutyHome.kinds.contains p.kind) then
     ["published transfer-duty calculation uses nearest whole-AUD output; global currency fields do not carry full cent amounts"] else [])
+  ++ valuationNotes g
+  ++ (if g.purchases.any (fun p => p.nonResident && p.kind != .home) then
+    ["4400 surcharge purchaser duty: non-home residential status not supplied; surcharge not computed (incomplete)"] else [])
   ++ aggNotes g
 
 #guard landTax 2075000 == 16100

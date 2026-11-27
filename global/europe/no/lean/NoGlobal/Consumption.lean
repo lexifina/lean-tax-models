@@ -85,11 +85,14 @@ private def tobaccoMassCharge (g : CanonGlobal) (classification name statute : S
 def tobaccoMassCharges (g : CanonGlobal) : List Charge :=
   let snus := tobaccoMassCharge g "noTaxableSnus" "Avgift på tobakksvarer (snus)"
   let smoking := tobaccoMassCharge g "noTaxableSmokingTobacco" "Avgift på tobakksvarer (røyketobakk)"
+  let cigars := tobaccoMassCharge g "noTaxableCigar" "Avgift på tobakksvarer (sigarer)"
   match g.year with
   | 2025 => snus "FOR-2024-12-13-3210 § 1: snus 1,00 kr per gram av pakningens nettovekt" 100 ++
-      smoking "FOR-2024-12-13-3210 § 1: røyketobakk 3,24 kr per gram av pakningens nettovekt" 324
+      smoking "FOR-2024-12-13-3210 § 1: røyketobakk 3,24 kr per gram av pakningens nettovekt" 324 ++
+      cigars "FOR-2024-12-13-3210 § 1: sigarer 3,24 kr per gram av pakningens nettovekt" 324
   | 2026 => snus "FOR-2025-12-18-2754 § 1: snus 1,02 kr per gram av pakningens nettovekt" 102 ++
-      smoking "FOR-2025-12-18-2754 § 1: røyketobakk 3,31 kr per gram av pakningens nettovekt" 331
+      smoking "FOR-2025-12-18-2754 § 1: røyketobakk 3,31 kr per gram av pakningens nettovekt" 331 ++
+      cigars "FOR-2025-12-18-2754 § 1: sigarer 3,31 kr per gram av pakningens nettovekt" 331
   | _ => []
 
 def saerF : Family :=
@@ -231,9 +234,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if !noBasketActive g && g.consumption.any (fun s => s.good == .water) then ["water from waterworks at 25 % (the 15 % in vedtak II applies from a date the ministry sets)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil || s.good == .gas) then ["5121 CO2-avgift: explicit fossilRoadFuel datedJanuary2025 petrol/diesel at ordinary rates; other dates, undated lines, blendedfuel and special-use reductions/exemptions unpriced. Sulfur levy requires sulfur facts and is not modelled (incomplete)"] else [])
   ++ (if (tobaccoLines g).any (fun (line, raw) =>
-        (line.2.sub != "noTaxableSnus" && line.2.sub != "noTaxableSmokingTobacco") ||
+        !(["noTaxableSnus", "noTaxableSmokingTobacco", "noTaxableCigar"].contains line.2.sub) ||
         (taxableTobaccoMass g.year line raw).isNone) then
-        ["5121 other tobacco: only verified standard taxable snus and smoking tobacco with positive whole net grams and an applicable date are calculated"] else [])
+        ["5121 other tobacco: only verified standard taxable snus, smoking tobacco and cigars with positive whole net grams and an applicable date are calculated"] else [])
   ++ (if g.consumption.any (fun s => (s.good == .beer || s.good == .wine) && s.abvBp > 2200) then ["5121 avgift på alkohol: beer or wine above 22 vol % not charged (incomplete)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer) then ["5121 avgift på alkohol: the reduced rates for small breweries (gjæret fra små bryggerier) are not applied"] else [])
 
