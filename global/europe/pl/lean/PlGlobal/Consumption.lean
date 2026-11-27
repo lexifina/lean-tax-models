@@ -64,7 +64,7 @@ def vat : Vat :=
 
 def vatStatute : String := "ustawa o VAT art. 41 ust. 1, 2, 2a, art. 146ef (23 %, 8 %, 5 %); art. 43 (zwolnienia); art. 113 ust. 1 (200 000 zł)"
 
-/-- VAT Act art. 106e ust. 7, 9, 11 (Dz.U. 2024 poz. 361):
+/-- VAT Act art. 106e ust. 7, 9, 11 (Dz.U. 2025 poz. 775; same words in Dz.U. 2026 poz. 1263):
 "wartość sprzedaży brutto" for goods at a given rate, "z podziałem na poszczególne stawki podatku";
 invoice amounts "zaokrągla się do pełnych groszy". The basket is treated as one gross-price invoice.
 The global charge reports whole PLN, so only the final sum of rounded grosz is truncated. -/
@@ -122,7 +122,7 @@ def families : List Family :=
   [{ name := "5111 VAT, 5121 akcyza", covers := [.vat, .excise],
      run := fun args g prev =>
        -- Ustawa o VAT art. 106e ust. 7, 9, 11 (2025): gross amounts grouped by rate, grosz rounding.
-       (if g.consumption.isEmpty then [] else [vatBasketCharge vat g.consumption (vatStatute ++ "; Dz.U. 2024 poz. 361 art. 106e ust. 7, 9, 11 (2025 gross-price invoice)")])
+       (if g.consumption.isEmpty then [] else [vatBasketCharge vat g.consumption (vatStatute ++ "; Dz.U. 2025 poz. 775 art. 106e ust. 7, 9, 11 (2025 gross-price invoice)")])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
        ++ exciseRuleCharges (rules.filter (fun r => r.good != .cigarettes)) g
        ++ cigaretteCharges g
