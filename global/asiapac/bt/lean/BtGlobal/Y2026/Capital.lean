@@ -86,9 +86,9 @@ def pitEvidence26 : String :=
 
 def hh (y : Nat) : Canon := { id := "t", year := y, adults := [{ wages := 1000000 }] }
 def sur (o : Out) (k : String) : Int := (o.surtaxes.lookup k).getD 0
--- slabs and the employment deduction: wages 1,000,000: 2026 taxable 850,000, tax 50,000; 2025 taxable 1,000,000, 117,500
+-- wages 1,000,000: 2026 s.44 taxable 850,000, tax 50,000; 2025 Rule 35(1)(a)(i) deducts 50,000 GPF, taxable 950,000, tax 107,500 (Part III s.14).
 #guard (BtTax.country.computeWith [] (hh 2026)).incomeTax == 50000
-#guard (BtTax.country.computeWith [] (hh 2025)).incomeTax == 117500
+#guard (BtTax.country.computeWith [] (hh 2025)).incomeTax == 107500
 -- the year is forced: a household read as 2025 gets the 2026 tax through pit26
 #guard ((pit26 [] (hh 2025)).getObjValAs? Int "incomeTax" |>.toOption) == some 50000
 -- dividends 400,000: 2026 exempt to 300,000, 10 % above = 10,000 (no slab tax); 2025 exempt to 30,000, slab tax on 370,000 = 7,000
