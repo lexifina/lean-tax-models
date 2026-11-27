@@ -311,6 +311,29 @@ def fedDistOk (g : CanonGlobal) : Bool :=
     - (if pre g 1997 then 0 else min (pos c.dividendsPaid) (pos (ci g "fastPayPreferredDividends")))
   cb g "distributionTestMet" true && 10 * dpd ≥ 9 * ti
 
+/-- R&TC §§ 25120, 25128 (a), (b), 25128.7, 25135, 25110: the California share of the business income: single sales
+factor (sales in California, plus sales thrown back, § 25135 (a) (2) (B), over sales everywhere without treasury
+receipts, § 25120 (f) (2)); a qualified business activity uses property, payroll and double-weighted sales
+(§ 25128 (a), (b)); a worldwide combined report adds the foreign unitary affiliates' income and sales, a water's-edge
+election (§ 25110) leaves them out. Without `salesEverywhere` the whole profit is Californian (as before). -/
+def caShare (g : CanonGlobal) (income : Int) : Int :=
+  let se := pos (ci g "salesEverywhere")
+  if se == 0 then income else
+  let we := cb g "watersEdgeElection"
+  let inc := income + (if we then 0 else ci g "unitaryForeignIncome")
+  let denom := pos (se - (if pre g 2011 then 0 else pos (ci g "treasuryReceipts")) + (if we then 0 else pos (ci g "unitaryForeignSales")))
+  -- each factor's numerator is part of its denominator (§§ 25129, 25132, 25134): no factor above 100 %
+  let num := min (pos (ci g "salesCalifornia") + pos (ci g "salesThrowback")) denom
+  if denom == 0 then 0 else
+  if cb g "qualifiedBusinessActivity" || (cs g "apportionmentElection" == "threeFactor" && pre g 2013) then
+    let pe := pos (ci g "propertyEverywhere")
+    let pa := pos (ci g "payrollEverywhere")
+    let fp := if pe == 0 then 0 else 1000000 * min (pos (ci g "propertyCalifornia")) pe / pe
+    let fw := if pa == 0 then 0 else 1000000 * min (pos (ci g "payrollCalifornia")) pa / pa
+    let fs := 1000000 * num / denom
+    inc * ((fp + fw + 2 * fs) / 4) / 1000000
+  else inc * num / denom
+
 def fedCharges (g : CanonGlobal) : List Charge :=
   let c := g.company
   let r := Corporate.regime
@@ -376,29 +399,6 @@ def fedCharges (g : CanonGlobal) : List Charge :=
 def llcFee (income : Int) : Int :=
   if income < 250000 then 0 else if income < 500000 then 900 else if income < 1000000 then 2500
   else if income < 5000000 then 6000 else 11790
-
-/-- R&TC §§ 25120, 25128 (a), (b), 25128.7, 25135, 25110: the California share of the business income: single sales
-factor (sales in California, plus sales thrown back, § 25135 (a) (2) (B), over sales everywhere without treasury
-receipts, § 25120 (f) (2)); a qualified business activity uses property, payroll and double-weighted sales
-(§ 25128 (a), (b)); a worldwide combined report adds the foreign unitary affiliates' income and sales, a water's-edge
-election (§ 25110) leaves them out. Without `salesEverywhere` the whole profit is Californian (as before). -/
-def caShare (g : CanonGlobal) (income : Int) : Int :=
-  let se := pos (ci g "salesEverywhere")
-  if se == 0 then income else
-  let we := cb g "watersEdgeElection"
-  let inc := income + (if we then 0 else ci g "unitaryForeignIncome")
-  let denom := pos (se - (if pre g 2011 then 0 else pos (ci g "treasuryReceipts")) + (if we then 0 else pos (ci g "unitaryForeignSales")))
-  -- each factor's numerator is part of its denominator (§§ 25129, 25132, 25134): no factor above 100 %
-  let num := min (pos (ci g "salesCalifornia") + pos (ci g "salesThrowback")) denom
-  if denom == 0 then 0 else
-  if cb g "qualifiedBusinessActivity" || (cs g "apportionmentElection" == "threeFactor" && pre g 2013) then
-    let pe := pos (ci g "propertyEverywhere")
-    let pa := pos (ci g "payrollEverywhere")
-    let fp := if pe == 0 then 0 else 1000000 * min (pos (ci g "propertyCalifornia")) pe / pe
-    let fw := if pa == 0 then 0 else 1000000 * min (pos (ci g "payrollCalifornia")) pa / pa
-    let fs := 1000000 * num / denom
-    inc * ((fp + fw + 2 * fs) / 4) / 1000000
-  else inc * num / denom
 
 def statuteCa : String :=
   "Cal. R&TC §§ 23151 (f) (2), 23153, 23802 (b) (1), (c), 17935, 17941, 17942, 17948, 19900 (elective tax 9.3 %), 25110, 25120, 25128, 25128.7, 25135, 24416.24"

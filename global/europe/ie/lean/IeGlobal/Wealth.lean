@@ -64,8 +64,12 @@ para. 4: 33 % rate. -/
 def groupA2026 : TaxClass := { allowance := 420000, sched := Schedule.flat 3300 }
 def groupB2026 : TaxClass := { allowance := 44000, sched := Schedule.flat 3300 }
 def groupC2026 : TaxClass := { allowance := 22000, sched := Schedule.flat 3300 }
+/-- CATCA 2003 Sch. 2 Part 1 para. 3(a)(ii) (https://www.irishstatutebook.ie/eli/2003/act/1/schedule/2/enacted/en/html):
+aggregate prior same-group benefits taken "on or after 5 December 1991" (for 2026: lookbackYears := 35, covering 1992-2026). -/
+def cat2026PreOct : InheritanceTax :=
+  { cat with lookbackYears := 35 }
 def cat2026 : InheritanceTax :=
-  { cat with classes := [groupA2026, groupB2026, groupC2026] }
+  { cat with classes := [groupA2026, groupB2026, groupC2026], lookbackYears := 35 }
 
 def isPreOct72026 (g : CanonGlobal) (raw : Lean.Json) : Bool :=
   let td := strField raw "date"
@@ -76,7 +80,7 @@ def catCharges2026 (g : CanonGlobal) : List Charge :=
   g.transfers.zipIdx.map fun (t, i) =>
     let raw := (arrField g.raw "transfers").getD i Lean.Json.null
     let preOct := isPreOct72026 g raw
-    let base := if preOct then cat else cat2026
+    let base := if preOct then cat2026PreOct else cat2026
     -- CATCA 2003 Sch. 2 Part 1 para. 1(a)(ii): parent absolute inheritance on child's death takes Group A.
     let parentA := t.kind == .inheritance && t.relation == .parent && !boolField raw "limitedInterest"
     let rule : InheritanceTax := if parentA then { base with classOf := fun r => if r == .parent then 0 else groupOf r } else base
@@ -127,5 +131,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard cat2026.tax { kind := .inheritance, value := 450000, relation := .child } == 9900
 #guard cat2026.tax { kind := .gift, value := 8000, relation := .grandchild, prior := [(34000, 3)] } == 0
 #guard cat2026.tax { kind := .inheritance, value := 30000, relation := .unrelated } == 2640
+-- CATCA 2003 Sch. 2 Part 1 para. 3(a)(ii): 2026 lookback since 5 Dec 1991 is 35 years (y = 34 included, y = 35 excluded)
+#guard cat2026.tax { kind := .inheritance, value := 400000, relation := .child, prior := [(50000, 34)] } == 9900
+#guard cat2026.tax { kind := .inheritance, value := 400000, relation := .child, prior := [(50000, 35)] } == 0
+#guard cat2026PreOct.tax { kind := .inheritance, value := 400000, relation := .child, prior := [(50000, 34)] } == 16500
 
 end IeGlobal.Wealth
