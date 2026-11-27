@@ -18,6 +18,15 @@ structure Person where
   /-- ITAA1997s61-110(1)(a): Australian resident at any time during this incomeyear.
   Separate from distribution payment-time status and a full-year rate classification. -/
   residentDuringIncomeYear : Bool := true
+  /-- Qualified ITAA1936s102AC prescribed person, under18 at income-yearend,
+  not an excepted person. Declaration includes those statutory conditions. -/
+  prescribedMinor : Bool := false
+  /-- ITRA1986Sch11PartI ordinary assessment: no special-income component,
+  primary-producer averaging or ITAA1936s160AAA rebate. Resident bothyearkeys. -/
+  minorOrdinaryAssessment : Bool := false
+  /-- ITAA1936ss102AD/102AE annual net eligible taxable income after allocated
+  deductions, excluding excepted income; already included in assessable receipts. -/
+  minorEligibleTaxableIncome : Int := 0
   wages : Int := 0
   /-- Qualified FBTAA1986s30 allowance already included in resident wages;
   ITAA1936s23L(1) excludes the fringe-benefit portion, independently of FBTvaluation.
@@ -220,6 +229,24 @@ def auSchedule (p : Params) : TaxKernel.Schedule := TaxKernel.Schedule.ofList ((
 
 /-- Tax on taxable income `ti` (cents, a whole number of dollars), in cents: dollars x bp = ticks of 1/100 cent. -/
 def basicTaxC (p : Params) (ti : Int) : Int := (auSchedule p).ticks (ti / 100) / 100
+
+/-- Qualified annual resident Division6AA component; age alone is insufficient. -/
+def minorEligibleIncomeC (x : Person) (ti : Int) : Int :=
+  if x.prescribedMinor && x.minorOrdinaryAssessment && x.age < 18 then
+    min (pos ti) (aud (pos x.minorEligibleTaxableIncome)) else 0
+
+/-- ITRA1986s13(1)/(2)/(10), Sch11PartIcl1/2, years2025/2026:
+"exceeding $416"; "66%" excess or ordinary marginal tax, "whichever is the greater";
+cl2 "45%". s13(10) phaseout is floor(416*66/(66-45)) =1307 dollars. -/
+def personBasicTaxC (p : Params) (x : Person) (ti : Int) : Int :=
+  let e := minorEligibleIncomeC x ti
+  if e ≤ aud 416 then basicTaxC p ti else
+  let ordinary := basicTaxC p (ti - e)
+  let eligible := pct e 4500
+  let eligible := if e ≤ aud 1307 then
+    min eligible (max (pct (e - aud 416) 6600) (pos (basicTaxC p ti - ordinary)))
+    else eligible
+  ordinary + eligible
 
 /-- ITAA 1997 s. 61-115(1) table as two kernel credits in cents: item 1-2 ($700, less 5 % over $37,500) and item 3
 ($325, less 1.5 % over $45,000); the offset is the larger of the two (item 2 is the larger up to $45,000, where both

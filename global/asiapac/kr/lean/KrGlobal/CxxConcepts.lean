@@ -173,11 +173,16 @@ def optBoolFallback (js : List Json) (ks : List String) : Option Bool :=
 def optIntFallback (js : List Json) (ks : List String) : Option Int :=
   js.findSome? fun j => optInt j ks
 
+def optStrFallback (js : List Json) (ks : List String) : Option String :=
+  js.findSome? fun j => optStr j ks
+
+-- 조세특례제한법 제18조의2 제2항·제3항·제5항 (2025/2026, lsiSeq=284389): residenceYears 및 electionMade="inboundFlat19" 지원
 def inboundFor (cc : String) (rs : Rules) (year : Int) (a : Json) (w : Int)
     (extraJs : List Json := []) : Option Inbound :=
   let js := a :: extraJs
   let elected := (optBoolFallback js ["inboundRegimeElected"]).getD false
-  let yOpt := optIntFallback js ["yearsResident"]
+    || (optStrFallback js ["electionMade"]).getD "" == "inboundFlat19"
+  let yOpt := optIntFallback js ["yearsResident", "residenceYears"]
   match yOpt with
   | none =>
     if !elected then none
@@ -211,7 +216,7 @@ def inboundCharges (cc : String) (rs : Rules) (pit : List String → Canon → J
       if part ≤ 0 then none else
       let base := jsonIncomeTax (pit args c)
       let d := jsonIncomeTax (pit args (withWages c i (-part))) - base + (if r.kind == .flat then mulBp part r.flatBp else 0)
-      let noteY := if (optIntFallback (a :: extraJs) ["yearsResident"]).isNone then "; yearsResident not given: taken as 0 (within 20-year window)" else ""
+      let noteY := if (optIntFallback (a :: extraJs) ["yearsResident", "residenceYears"]).isNone then "; yearsResident not given: taken as 0 (within 20-year window)" else ""
       let noteA := if r.minAbsent > 0 && (optIntFallback (a :: extraJs) ["yearsNonResidentBefore"]).isNone then "; yearsNonResidentBefore not given: taken as met" else ""
       some (flatCharge .pit s!"{r.name} (adult {i + 1})" d (base := part) (statute := r.statute ++ noteY ++ noteA))
 

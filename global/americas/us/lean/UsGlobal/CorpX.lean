@@ -306,7 +306,9 @@ def fedDistOk (g : CanonGlobal) : Bool :=
     if isCaptive g && cb g "diversificationMet" true && pos (ci g "premiumsWritten") ≤ premiumLimit g.year then
       { c1 with profit := ci g "investmentIncome", addBacks := 0, exemptIncome := 0, dividendsReceived := 0 }
     else c1
-  let ti := Corporate.regime.taxableProfit c2
+  let r0 := Corporate.regimeFor g.year c (coJ g)
+  let c2cf := Corporate.applyCarryforward163j g.year c2 (coJ g)
+  let ti := r0.taxableProfit c2cf
   let dpd := pos c.dividendsPaid + pos (ci g "liquidatingDistributions")
     - (if pre g 1997 then 0 else min (pos c.dividendsPaid) (pos (ci g "fastPayPreferredDividends")))
   cb g "distributionTestMet" true && 10 * dpd ≥ 9 * ti
@@ -347,7 +349,7 @@ def caShare (g : CanonGlobal) (income : Int) : Int :=
 
 def fedCharges (g : CanonGlobal) : List Charge :=
   let c := g.company
-  let r := Corporate.regime
+  let r := Corporate.regimeFor g.year c (coJ g)
   let base := Corporate.wht.charges c
   let big := if isS g then
       [charge .cit "Built-in gains tax (§ 1374)" (pos (ci g "recognizedBuiltInGain")) id (fun b => 21 * b / 100)
@@ -380,10 +382,11 @@ def fedCharges (g : CanonGlobal) : List Charge :=
         (Corporate.caRegime cCa).citTax cCa
       else 0
   let c1 : Company := { c with profit := c.profit - adj + ix.inclusion - ix.deduction - caDed }
-  let c2 : Company :=
+  let c2a : Company :=
     if isCaptive g && cb g "diversificationMet" true && pos (ci g "premiumsWritten") ≤ premiumLimit g.year then
       { c1 with profit := ci g "investmentIncome", addBacks := 0, exemptIncome := 0, dividendsReceived := 0 }
     else c1
+  let c2 := Corporate.applyCarryforward163j g.year c2a (coJ g)
   let ti := r.taxableProfit c2
   -- Treas. Reg. § 1.7701 (l)-3 (1997): dividends on fast-pay stock are recharacterised as payments on financing
   -- instruments of the benefited shareholders: here left out of the dividends paid deduction

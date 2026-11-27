@@ -232,8 +232,9 @@ def tiers (ts : List (Int × Int)) (x : Int) : Int :=
 
 def flagsOf (co : Json) : List String :=
   (arrField co "flags").toList.filterMap (fun j => match j with | .str s => some s | _ => none)
+-- 법인세법 제51조의2 제1항 (REIT 등, 2025/2026): company.entityKind 및 top-level entityKind 모두 지원
 def kindIs (g : CanonGlobal) (k : String) : Bool :=
-  strField g.raw "entityKind" == k || (flagsOf (coJ g)).contains k
+  strField g.raw "entityKind" == k || strField (coJ g) "entityKind" == k || (flagsOf (coJ g)).contains k
 
 def turnOn (p : P) (g : CanonGlobal) : Option Turn :=
   match p.turn with

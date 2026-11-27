@@ -26,7 +26,31 @@ open TaxKernel TaxKernel.Global AmerCommon UsGlobal
 def regime : CorpRegime :=
   { name := "Federal corporate income tax", sched := Schedule.flat 2100, lossFull := 0, lossExcessBp := 8000 }
 
-def citStatute : String := "26 U.S.C. § 11 (b): 21 %; § 172 (a) (2) (B) (NOL deduction at most 80 % of taxable income)"
+/-- 26 U.S.C. §§ 163 (j) (3), 448 (c): small-business gross receipts threshold ($31,000,000 for 2025, Rev. Proc. 2024-40 § 3.31; $32,000,000 for 2026, Rev. Proc. 2025-32 § 4.30). -/
+def grossReceiptsLimit (year : Nat) : Int :=
+  if year ≥ 2026 then 32000000 else 31000000
+
+/-- 26 U.S.C. § 163 (j) (3): paragraph (1) applies unless the taxpayer (other than a § 448 (a) (3) tax shelter) meets the § 448 (c) gross receipts test. -/
+def subjectTo163j (year : Nat) (co : Company) (coRaw : Lean.Json := Lean.Json.null) : Bool :=
+  co.turnover > grossReceiptsLimit year || boolField coRaw "taxShelter"
+
+/-- 26 U.S.C. § 163 (j) (1) (B), (8) (A) (v) (as amended by Pub. L. 119-21 § 70303 (a) for taxable years beginning after Dec. 31, 2024): business interest deduction capped at 30 % of EBITDA when subject to § 163 (j). -/
+def regimeFor (year : Nat) (co : Company) (coRaw : Lean.Json := Lean.Json.null) : CorpRegime :=
+  if subjectTo163j year co coRaw then { regime with interestCapBp := 3000 } else regime
+
+/-- 26 U.S.C. § 163 (j) (2): disallowed business interest carried forward is treated as business interest paid or accrued in the succeeding taxable year. -/
+def applyCarryforward163j (year : Nat) (co : Company) (coRaw : Lean.Json := Lean.Json.null) : Company :=
+  let bf := pos (intField coRaw "interestCarriedForward")
+  if bf == 0 then co else
+  let eb := CorpRegime.ebitdaOf co
+  let ded := if subjectTo163j year co coRaw then
+      let cap := divR .down (3000 * pos eb) BP
+      min bf (pos (cap - pos co.interestExpense))
+    else bf
+  if ded == 0 then co
+  else { co with profit := co.profit - ded, ebitda := if co.ebitda == 0 then eb else co.ebitda }
+
+def citStatute : String := "26 U.S.C. § 11 (b): 21 %; § 163 (j) (1)-(3), (8) (A) (v) (Pub. L. 119-21 § 70303: business interest limited to 30 % of EBITDA above § 448 (c) gross receipts threshold); § 172 (a) (2) (B) (NOL deduction at most 80 % of taxable income)"
 
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := 3000, statute := "26 U.S.C. §§ 881 (a), 1442: 30 %" }, { kind := .royalty, rateBp := 3000, statute := "26 U.S.C. §§ 881 (a), 1442: 30 %" }, { kind := .interest, rateBp := 3000, statute := "26 U.S.C. §§ 881 (a), 1442: 30 % (portfolio interest exempt, § 881 (c): not modelled)" }, { kind := .services, rateBp := 0, statute := "26 U.S.C. § 862 (a) (3): compensation for services performed without the United States is foreign-source; § 881 (a) taxes US-source amounts only: none withheld" }] }
@@ -48,17 +72,22 @@ def inCalifornia (co : Company) : Bool :=
 def federalCompany (co : Company) : Company :=
   if inCalifornia co then { co with profit := co.profit - (caRegime co).citTax co } else co
 
-def citF : Family :=
-  let f := corpFamily "1200 Federal corporate income tax" (fun _ => regime)
+def runCitF (args : List String) (g : CanonGlobal) (prev : List Charge) : List Charge :=
+  let j := g.raw.getObjValD "company"
+  let f := corpFamily "1200 Federal corporate income tax" (fun co => regimeFor g.year co j)
     (fun _ => citStatute ++ "; 26 U.S.C. § 164 (a) (3): modeled California income tax deducted") wht (fun _ => [])
-  { f with run := fun args g prev =>
-      let j := g.raw.getObjValD "company"
-      let co := match j.getObjVal? "federalDividendStateTax" with
-        | .ok _ => if inCalifornia g.company then
-            { g.company with profit := g.company.profit - intField j "federalDividendStateTax" }
-          else g.company
-        | _ => federalCompany g.company
-      f.run args { g with company := co } prev }
+  let co0 := match j.getObjVal? "federalDividendStateTax" with
+    | .ok _ => if inCalifornia g.company then
+        { g.company with profit := g.company.profit - intField j "federalDividendStateTax" }
+      else g.company
+    | _ => federalCompany g.company
+  let co := applyCarryforward163j g.year co0 j
+  f.run args { g with company := co } prev
+
+def citF : Family :=
+  let fBase := corpFamily "1200 Federal corporate income tax" (fun co => regimeFor 2025 co)
+    (fun _ => citStatute ++ "; 26 U.S.C. § 164 (a) (3): modeled California income tax deducted") wht (fun _ => [])
+  { fBase with run := runCitF }
 
 def caStatute : String :=
   "Cal. R&TC § 23151 (f) (2) (8.84 % of net income), § 23153 (d) (1) (minimum franchise tax $800), § 24416.24 (a), (c) (no NOL deduction in taxable years 2024-2026 when income is $1,000,000 or more) (united-states-california-law)"
@@ -79,13 +108,18 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.entity == .company) "interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
+  when (g.entity == .company) "§ 163 (j) business interest income / floor plan financing interest (§ 163 (j) (1) (A), (C)) and 3-year prior gross receipts averaging (§ 448 (c)) not separate inputs: 30 % EBITDA cap applied on current turnover above § 448 (c) limit"
   ++ when (g.entity == .company) "the corporate AMT (§ 55, 15 % of adjusted financial statement income above $1 billion) not modelled"
   ++ when (g.entity == .company && inCalifornia g.company) "California franchise tax: all business taken as in California (no apportionment, R&TC § 25128), banks and financial corporations (§ 23186) and the first-year minimum tax exemption (§ 23153 (f)) not inputs, state base = profit plus add-backs minus exempt income before its own NOL rules; modeled state tax paid or accrued deducted from the federal base (26 U.S.C. § 164 (a) (3))"
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "services performed in the United States by the foreign recipient (30 %, §§ 881 (a), 1442) not distinguished: payments abroad for services taken as performed abroad"
   ++ when (g.entity == .company && g.company.lossesForward > 0) "losses brought forward read as post-2017 NOLs (§ 172 (a) (2) (B): 80 % limit); pre-2018 NOLs (unlimited) not separated"
 
 #guard regime.citTax { profit := 1000000 } == 210000
+-- 26 U.S.C. § 163 (j) (1)-(3), (8) (A) (v) (Pub. L. 119-21 § 70303; Rev. Proc. 2024-40 § 3.31; Rev. Proc. 2025-32 § 4.30)
+#guard (regimeFor 2025 { profit := 6000000, interestExpense := 4000000, ebitda := 10000000, turnover := 50000000 }).interestDisallowed { profit := 6000000, interestExpense := 4000000, ebitda := 10000000, turnover := 50000000 } == 1000000
+#guard (regimeFor 2025 { profit := 600000, interestExpense := 400000, ebitda := 1000000, turnover := 31000000 }).interestDisallowed { profit := 600000, interestExpense := 400000, ebitda := 1000000, turnover := 31000000 } == 0
+#guard (regimeFor 2026 { profit := 6000000, interestExpense := 4000000, ebitda := 10000000, turnover := 32000000 }).interestDisallowed { profit := 6000000, interestExpense := 4000000, ebitda := 10000000, turnover := 32000000 } == 0
+#guard (regimeFor 2026 { profit := 6000000, interestExpense := 4000000, ebitda := 10000000, turnover := 32000001 }).interestDisallowed { profit := 6000000, interestExpense := 4000000, ebitda := 10000000, turnover := 32000001 } == 1000000
 #guard regime.citTax (federalCompany { profit := 1000000, region := "CA" }) == 191436
 #guard regime.citTax (federalCompany { profit := 1000000, lossesForward := 5000000, region := "CA" }) == 38287
 #guard regime.citTax (federalCompany { profit := 5000, region := "CA" }) == 882

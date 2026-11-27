@@ -38,7 +38,9 @@ def taxBase (g : CanonGlobal) (n : Charge) : Int :=
   let co := coRaw g
   let stated := intField co "krLossLimitIncome"
   let income := if 0 < stated then stated else n.base
-  let share := if boolField co "krFullLossOffset" then 10000 else 8000
+  -- 법인세법 제13조 제1항 제1호 (2025 lsiSeq=267551 sha256 39b9ef1b..., 2026 lsiSeq=280349 sha256 e9c7db86...):
+  -- 중소기업(entityKind="smallCompany")·회생기업 등은 각 사업연도 소득의 100분의 100, 일반법인은 100분의 80 한도
+  let share := if boolField co "krFullLossOffset" || strField co "entityKind" == "smallCompany" || strField g.raw "entityKind" == "smallCompany" then 10000 else 8000
   pos (n.base - min (pos g.company.lossesForward) (divR .down (pos income * share) BP))
 
 def grossNational (year : Nat) (b : Int) : Int :=

@@ -81,6 +81,25 @@ def onssYearHalfTime (wage : Int) (P : YearP := p2025) : Int × Int × Int :=
     (a - pos (excess - b), pos (b - excess))
   (12 * due, sumInts (ms.map (·.1)), sumInts (ms.map (·.2)))
 
+/-- ONSS DmfA 2025/3 work-bonus rule: «Travailleurs à temps partiel et
+assimilés: S = (W/H) x U» and «P = (H/U) x R». The declared service
+numerator/denominator applies to twelve equal-pay months; P.wbMonths keeps
+2025 January and February onward on their own dated tables.
+https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/workers_reductions/workbonus.html
+Held official copy SHA256 df862a492baa35477498f5015927e4feaa04c5be680f3f3af371fc8f8f2c2ea6. -/
+def onssYearDeclaredService (wage : Int) (P : YearP) (num den : Int) : Int × Int × Int :=
+  if wage ≤ 0 || num ≤ 0 || den ≤ 0 then (0, 0, 0) else
+  let w := hu wage 12
+  let due := pctBp onssBp w
+  let s := hu (w * den) num
+  let ms := P.wbMonths.map fun m =>
+    let (ra, rb) := m.month s
+    let a := hu (ra * num) den
+    let b := hu (rb * num) den
+    let excess := pos (a + b - due)
+    (a - pos (excess - b), pos (b - excess))
+  (12 * due, sumInts (ms.map (·.1)), sumInts (ms.map (·.2)))
+
 /-- Art. 289ter/1: the fiscal work bonus (cap per income year). -/
 def fiscalWorkBonus (a b : Int) (P : YearP := p2025) : Int :=
   min P.wbFiscalCap (hu (wbFiscalA * a) 100000 + hu (wbFiscalB * b) 100000)
@@ -434,13 +453,29 @@ def compute (o : Opts) (c : Canon) : Out :=
   let propertyTaxableCents : Int := if privateLetting then
       140 * divR .halfUp ((rc : Int) * rcCoef) 10000
     else if assessedImmovable then cents c.rentalIncome else 0
+  -- Exact declared hours for ordinary full-year nonmanual employment;
+  -- ONSS 2025/3 «S = (W/H) x U», «P = (H/U) x R». No hours are inferred
+  -- from cash wages, pensions or business income. The pair flag certifies
+  -- adult 1 at 45% and adult 2 at 60%, each with equal monthly wages.
+  let singleThreeFifths := c.year == 2025 && !q3Only &&
+    (c.bool? "bePayrollServiceSingleThreeFifthsConfirmed").getD false &&
+    ads.length == 1 &&
+    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+  let pairNineTwentyThreeFifths := c.year == 2025 && !q3Only &&
+    (c.bool? "bePayrollServicePairNineTwentiethsThreeFifthsConfirmed").getD false &&
+    ads.length == 2 &&
+    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
   -- social security and professional income per adult
-  let per := ads.map fun a =>
+  let per := ads.zipIdx.map fun (a, i) =>
     let w := cents a.wages
     let (onss, ba0, bb0) := if q3Only then
         let month := hu w 3
         let (a, b) := (P.wbMonths.getD 6 (P.wbMonths.headD (WbSpec.ab wbJan))).month month
         (3 * pctBp onssBp month, 3 * a, 3 * b)
+      else if singleThreeFifths then onssYearDeclaredService w P 3 5
+      else if pairNineTwentyThreeFifths then
+        (if i == 0 then onssYearDeclaredService w P 9 20
+         else onssYearDeclaredService w P 3 5)
       else if halfTimeAll then onssYearHalfTime w P
       else onssYear w P
     let ba := if oneThird || highReference then 0 else ba0
