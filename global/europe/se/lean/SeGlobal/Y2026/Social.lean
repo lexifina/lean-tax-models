@@ -107,17 +107,20 @@ def youthContribs26 : List (Contribution × Oecd × Int × String) :=
 
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+  g.household.adults.zipIdx.flatMap fun (a, i) =>
+    let w := householdSscWage g i a.wages
+    if w ≤ 0 then [] else
+    -- Socialavgiftslagen (2000:980) 2 kap. 4 § 2: include declared eligible foreign remuneration.
     let birthYear := householdBirth26 g a.age
-    if youthBirth26 birthYear && 1000 ≤ a.wages then
-      match householdMonths26 g i a.wages with
+    if youthBirth26 birthYear && 1000 ≤ w then
+      match householdMonths26 g i w with
       | none => []
       | some months => youthContribs26.map fun (c, o, reduced, st) =>
-          charge o c.name a.wages id
+          charge o c.name w id
             (fun _ => youthAmount26 (if o == .sscEmployer then 1880 else 1262) reduced months)
             (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := st)
-    else (applicable26 a.wages birthYear).map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+    else (applicable26 w birthYear).map fun (c, o, st) =>
+      charge o c.name w id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
 def companyCharges26 (g : CanonGlobal) : List Charge :=
@@ -151,7 +154,7 @@ def families : List Family :=
 #guard c0_26.amount 200000 + c1_26.amount 200000 == c0.amount 200000 + c1.amount 200000
 
 set_option linter.unusedVariables false in
-def unsupported (args : List String) (g : CanonGlobal) : List String :=
+def unsupportedCore (args : List String) (g : CanonGlobal) : List String :=
   let missing := if g.entity == .company then
       let n : Int := max 1 (g.company.employees : Int)
       let avg := g.company.payroll / n
@@ -160,17 +163,22 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
         (g.company.payroll % n != 0 ||
          (uniformMonths avg ((g.raw.getObjValAs? Bool "sePayrollUniformMonthlyWages").toOption.getD false)).isNone)
     else g.household.adults.zipIdx.any fun (a, i) =>
-      youthBirth26 (householdBirth26 g a.age) && 1000 ≤ a.wages && (householdMonths26 g i a.wages).isNone
+      let w := householdSscWage g i a.wages
+      youthBirth26 (householdBirth26 g a.age) && 1000 ≤ w && (householdMonths26 g i w).isNone
   let relevant := if g.entity == .company then
       let n : Int := max 1 (g.company.employees : Int)
       let year := (g.raw.getObjValAs? Int "sePayrollBirthYear").toOption.getD 1986
       youthBirth26 year && 1000 ≤ g.company.payroll / n
-    else g.household.adults.any fun a => youthBirth26 (householdBirth26 g a.age) && 1000 ≤ a.wages
+    else g.household.adults.zipIdx.any fun (a, i) =>
+      youthBirth26 (householdBirth26 g a.age) && 1000 ≤ householdSscWage g i a.wages
   if !relevant then ["2026 employer profile: attained age during2026, optional seEmployerBirthYear for allhouseholdadults; sePayrollBirthYear(default1986) for allcompanyworkers with equalannualpay. SAL14 annual1000 threshold is perrecipient from onepayer. Private-payer exceptions, young-person relief, other specialpayments, socialinsuranceagreements and mixedworkforces are not modelled."] else
   (if missing then
     ["2200 employer contributions: eligible2026 age profile without valid monthly remuneration facts (incomplete)",
      "3000 general payroll levy: eligible2026 age profile without valid monthly remuneration facts (incomplete)"] else []) ++
   ["2026 youth employer profile: Lag2026:100 uses declared actual monthly ordinary taxable remuneration from one payer; January-March ordinary charge, April-December reduced charge on first25000SEK/month, ordinary charge above. Private-payer exceptions, other reliefs/specialpayments, socialinsuranceagreements and mixedworkforces are not modelled."]
+
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  foreignSscNotes g ++ unsupportedCore args g
 
 #guard (applicable26 999 1986).length == 0
 #guard (applicable26 1000 1986).length == 2

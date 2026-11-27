@@ -912,6 +912,10 @@ def outWith (args : List String) (c : Canon) : Out :=
   let ordinaryC1 := sumInts (ss.map (·.c1))
   let elections := (arrField c.raw "adults").map (fun person => boolField person "mtInsurablePartTimeElection")
   let payrolls := c.adults.zipIdx.map fun (adult, index) => soleJobPayroll? c.year c adult index
+  -- Cap. 318 art. 7(2)(a), Tenth Schedule I: the published 2025/2026 A/B tables start at “0.10” per week.
+  let belowWeeklyTable := fun (adult : Adult) =>
+    (c.year == 2025 || c.year == 2026) && adult.age ≥ 16 && adult.age < 65 &&
+    adult.wages > 0 && weeklyCents adult.wages < 10
   let suppliedPayroll := (c.year == 2025 || c.year == 2026) && (arrField c.raw "adults").any (fun person => (person.getObjVal? "mtSoleJobPayPeriods").isOk && !(arrField person "mtSoleJobPayPeriods").isEmpty)
   let current := c.adults.zipIdx.map fun (adult, index) =>
     if let some (employee, _) := (payrolls[index]?).join then
@@ -920,7 +924,8 @@ def outWith (args : List String) (c : Canon) : Out :=
       socialY c.year { adult with wages := 0 }
     else
       let ordinary := socialY c.year adult
-      { ordinary with c1 := ordinary.c1 - class1ElectionReduction c.year adult ((elections[index]?).getD false) }
+      { ordinary with c1 := if belowWeeklyTable adult then 0 else
+          ordinary.c1 - class1ElectionReduction c.year adult ((elections[index]?).getD false) }
   let c1 := sumInts (current.map (·.c1))
   let c2 := sumInts (current.map (·.c2))
   let n16 := (c.children.filter (·.age < 16)).length
@@ -970,6 +975,9 @@ def outWith (args : List String) (c : Canon) : Out :=
                (if r.pensionRebateUsed > 0 then [Out.d "pensionRebateUsed" (r.pensionRebateUsed / 100)] else []) ++
                (if r.employmentDeduction > 0 then [Out.d "employmentIncomeDeduction" r.employmentDeduction] else []))
     (unsupported := (if c.year < 2022 then ["years before 2022 are computed with the 2022 (YA 2023) parameters: not modelled"] else []) ++
+      (if c.adults.zipIdx.any (fun (adult, index) => belowWeeklyTable adult && (payrolls[index]?).join.isNone &&
+          !soleJobBelowEight c.year c index) then
+        ["Cap. 318 art. 7(2)(a), Tenth Schedule I: annual wages project below the published weekly Class One table. No employee contribution estimate is included for that person without qualifying pay-period data; this is not an exemption."] else []) ++
       (if exempt > 0 then ["S.L.123.21 rule 2 and Schedule: the stated Cap.318 article 31 award remains in receipts but is not taxable pension income. Benefit entitlement and payment are not determined."] else []) ++
       (if (c.year == 2025 || c.year == 2026) && children.any (fun child =>
         let award := (child.getObjVal? "mtChildAllowanceExclusion").toOption.getD .null

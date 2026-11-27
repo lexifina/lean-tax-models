@@ -200,7 +200,13 @@ private def reviewedLeaseRelatedness (facts : Lean.Json) : Option Bool :=
   else if results.all (· == some false) then some false
   else none
 
-private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat) : Option StateWht := do
+private def relatedRentAmount (review : Lean.Json) (gross : Int) : Option Int := do
+  if optBoolField review "periodRentAllocationComplete" != some true then none else
+  let amount ← (review.getObjValAs? Int "relatedPeriodRentNok").toOption
+  if 0 <= amount && amount < gross then some amount else none
+
+private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat) :
+    Option (StateWht × Option Int) := do
   let raw := (outboundPayments g).getD index .null
   let recipient := PaymentX.ofJson raw
   let facts := raw.getObjValD "noPhysicalLeaseWithholding"
@@ -212,23 +218,27 @@ private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat)
       !(["shipOrVessel", "rig", "aircraft"].contains asset) then none else
   if companyRecipient == some false && attributed &&
       optBoolField facts "recipientNaturalPersonConfirmed" == some true then
-    return { p10noSw with rules := [StateRule.plain
+    return ({ p10noSw with rules := [StateRule.plain
       { kind := .rent, toCompany := some false, rateBp := 0,
-        statute := "skatteloven § 10-81 (1): mottakeren er en personlig skattyter" }] }
+        statute := "skatteloven § 10-81 (1): mottakeren er en personlig skattyter" }] }, some payment.amount)
   if companyRecipient != some true then none else
   if recipient.lowTax == some false && attributed then
-    return { p10noSw with rules := [StateRule.plain
+    return ({ p10noSw with rules := [StateRule.plain
       { kind := .rent, toCompany := some true, rateBp := 0,
-        statute := "skatteloven § 10-81 (1), jf. § 10-63: mottakeren er ikke hjemmehørende i lavskatteland" }] }
+        statute := "skatteloven § 10-81 (1), jf. § 10-63: mottakeren er ikke hjemmehørende i lavskatteland" }] },
+      some payment.amount)
   let ordinaryConfirmed := optBoolField facts "ordinaryLiabilityConditionsConfirmed" == some true
   let relatedness := reviewedLeaseRelatedness facts
   if attributed && !ordinaryConfirmed && relatedness == some false then
-    return { p10noSw with rules := [StateRule.plain
+    return ({ p10noSw with rules := [StateRule.plain
       { kind := .rent, toCompany := some true, rateBp := 0,
-        statute := "skatteloven § 10-81 (1), jf. § 10-82: mottaker og betaler er ikke nærstående" }] }
+        statute := "skatteloven § 10-81 (1), jf. § 10-82: mottaker og betaler er ikke nærstående" }] }, some payment.amount)
   let review := facts.getObjValD "relatedPartyReview"
-  let minStake := if attributed && relatedness == some true &&
-      optBoolField review "entireRentFromRelatedPeriodConfirmed" == some true then 0 else 5000
+  let entirePeriod := optBoolField review "entireRentFromRelatedPeriodConfirmed"
+  let reviewed := attributed && relatedness == some true && entirePeriod.isSome
+  let minStake := if reviewed then 0 else 5000
+  let periodAmount := if reviewed && entirePeriod == some false then relatedRentAmount review payment.amount
+    else some payment.amount
   if recipient.lowTax != some true || payment.stakeBp < minStake ||
       !ordinaryConfirmed then none else
   let resolved : Option (Int × String) := match strField facts "shippingRegimeTreatment" with
@@ -247,8 +257,8 @@ private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat)
       else none
     | _ => none
   let (rate, statute) ← resolved
-  pure { p10noSw with rules := [StateRule.plain
-    { kind := .rent, toCompany := some true, minStakeBp := minStake, rateBp := rate, statute := statute }] }
+  pure ({ p10noSw with rules := [StateRule.plain
+    { kind := .rent, toCompany := some true, minStakeBp := minStake, rateBp := rate, statute := statute }] }, periodAmount)
 
 private def payerParticipantFacts (g : CanonGlobal) : Lean.Json :=
   (g.raw.getObjValD "company").getObjValD "noPayerParticipantAllocation"
@@ -267,37 +277,46 @@ private def payerNetAllocation (g : CanonGlobal) : Option (Int × Int) := do
     if units <= 0 then none else some (if taxable then units else 0, units)
   pure (weights.map Prod.fst |>.sum, weights.map Prod.snd |>.sum)
 
-private def partnershipWithholding (g : CanonGlobal) (schedule : StateWht) (payment : Payment)
-    (recipient : PaymentX) (index : Nat) : Charge :=
+private def allocatedWithholding (g : CanonGlobal) (schedule : StateWht) (payment : Payment)
+    (recipient : PaymentX) (index : Nat) (periodAmount : Option Int) : Charge :=
   let standard := schedule.chargeOf payment recipient index
-  if !participantAssessedPayer g || payment.amount <= 0 ||
-      !([.interest, .royalty, .rent] : List IncomeKind).contains payment.kind then standard else
+  let assessParticipants := participantAssessedPayer g && payment.amount > 0 &&
+    ([.interest, .royalty, .rent] : List IncomeKind).contains payment.kind
+  if !assessParticipants && periodAmount == some payment.amount then standard else
   match (whtPick payment recipient schedule.rules).1 with
   | .rule rule false =>
     if rule.rateBp <= 0 then standard else
-    match payerNetAllocation g with
-    | none => ({ schedule with rules := [] } : StateWht).chargeOf payment recipient index
-    | some (taxableUnits, totalUnits) =>
-      if taxableUnits == totalUnits then standard else
-      let provision := if payment.kind == .interest then "10-80" else "10-81"
-      let decision := if g.year == 2025 then "FOR-2024-12-13-3203" else "FOR-2025-12-18-2747"
-      let statute := if taxableUnits == 0 then
-        s!"skatteloven § {provision} (1) b: ingen deltaker skattlegges i Norge"
-      else s!"skatteloven § {provision} (1) b og (2) e, jf. § 10-41; {decision} § 3-5"
-      let allocated := payment.amount * taxableUnits
-      let divisor := totalUnits * BP * schedule.round.step
-      let amount := divR schedule.round.mode (allocated * rule.rateBp) divisor * schedule.round.step
-      charge standard.oecd standard.tax payment.amount (fun _ => allocated / totalUnits) (fun _ => amount)
-        (event := standard.event) (bearer := .withheld) (statute := statute)
+    let unread := ({ schedule with rules := [] } : StateWht).chargeOf payment recipient index
+    match periodAmount with
+    | none => unread
+    | some periodBase =>
+      let shares := if assessParticipants && periodBase > 0 then payerNetAllocation g else some (1, 1)
+      match shares with
+      | none => unread
+      | some (taxableUnits, totalUnits) =>
+        if periodBase == payment.amount && taxableUnits == totalUnits then standard else
+        let provision := if payment.kind == .interest then "10-80" else "10-81"
+        let decision := if g.year == 2025 then "FOR-2024-12-13-3203" else "FOR-2025-12-18-2747"
+        let basis := if taxableUnits == totalUnits then standard.statute
+          else if taxableUnits == 0 then s!"skatteloven § {provision} (1) b: ingen deltaker skattlegges i Norge"
+          else s!"skatteloven § {provision} (1) b og (2) e, jf. § 10-41; {decision} § 3-5"
+        let statute := if periodBase == payment.amount then basis
+          else basis ++ "; skatteloven § 10-82 (2): leie tilordnet nærståendeperioden"
+        let allocated := periodBase * taxableUnits
+        let divisor := totalUnits * BP * schedule.round.step
+        let amount := divR schedule.round.mode (allocated * rule.rateBp) divisor * schedule.round.step
+        charge standard.oecd standard.tax payment.amount (fun _ => allocated / totalUnits) (fun _ => amount)
+          (event := standard.event) (bearer := .withheld) (statute := statute)
   | _ => standard
 
 private def withholdingCharges (g : CanonGlobal) : List Charge :=
   g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
-    let schedule := if documentedEeaDividend g payment index then eeaDividendWht
+    let fallback := if documentedEeaDividend g payment index then eeaDividendWht
       else if documentedEeaInterestOrRoyalty g payment index then eeaInterestRoyaltyWht payment.kind
       else if shippingFinanceLeaseInterest g payment index then shippingFinanceLeaseWht
-      else (verifiedRecipientWht g payment index <|> physicalLeaseWht g payment index).getD p10noSw
-    partnershipWithholding g schedule payment (paymentXOf g index) index
+      else (verifiedRecipientWht g payment index).getD p10noSw
+    let (schedule, periodAmount) := (physicalLeaseWht g payment index).getD (fallback, some payment.amount)
+    allocatedWithholding g schedule payment (paymentXOf g index) index periodAmount
 
 set_option linter.unusedVariables false in
 def families : List Family :=

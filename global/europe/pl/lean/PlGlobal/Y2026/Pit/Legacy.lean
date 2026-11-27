@@ -63,6 +63,7 @@ def parseHousehold (j : Json) : Household :=
         seRevenueKnown := (match a.getObjVal? "plSeRevenue" with
           | .ok _ => true
           | .error _ => (match a.getObjVal? "businessRevenue" with | .ok _ => true | .error _ => false)),
+        seActive := jStr a "businessActivity" "" != "" && !jBool a "businessSuspended" && !jBool a "plBusinessSuspended",
         ryczaltBp := jInt a "plRyczaltBp" ryczaltDefaultBp, female := jStr a "plSex" "M" == "F",
         commuter := jBool a "plCommuter", returning := jBool a "plReturning" },
     married := jBool j "married",

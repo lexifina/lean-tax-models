@@ -117,7 +117,12 @@ def out (args : List String) (c : Canon) : Out :=
      Out.d "art5GExempt_cents" (s (·.exempt5G)), Out.d "dependants" kids, Out.d "year" year,
      Out.d "benefitIncome_cents" fam, Out.d "benefitParents" parents]
     ++ (ks.zipIdx.map fun (k, i) => Out.d s!"mainTax{i+1}_cents" k.mainTax)
-  Out.make c "GR" "EUR" (s Calc.incomeTax) (surtaxes := [("cardSpendingPenalty", s (·.cardPenalty)), ("solidarity43A", s (·.solidarity))])
+  -- Convention (--euromod): EUROMOD applies art. 16 credit jointly for spouses (ΚΦΕ art. 67 par. 4(α); EUROMOD GR convention: credits of both spouses offset the joint wageShareTax before flooring at zero)
+  let em := args.contains "--euromod"
+  let jointCreditAdj := if em && c.married && c.isCouple then
+    pos (min (s (·.wageShareTax)) (s (·.creditFull)) - s (·.creditUsed))
+  else 0  -- art. 16: credit applied jointly by EUROMOD convention
+  Out.make c "GR" "EUR" (s Calc.incomeTax - jointCreditAdj) (surtaxes := [("cardSpendingPenalty", s (·.cardPenalty)), ("solidarity43A", s (·.solidarity))])
     (employeeSocial := s (·.efka)) (benefits := ben) (detail := detail)
     (unsupported := ["self-employed EFKA contributions (fixed monthly categories, ν. 4387/2016 art. 39)",
       "presumptive living-expense income (τεκμήρια, arts. 31-34)", "art. 28Α minimum unless gr_minWageMonthly given",

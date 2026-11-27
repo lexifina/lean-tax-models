@@ -151,6 +151,23 @@ def adultBonus (raw : Json) (i : Nat) : Int :=
 def hasOwnSnis (a : Adult) (bonus : Int) : Bool :=
   a.wages > 0 || bonus > 0 || a.selfEmployment > 0 || a.pension > 0
 
+-- Ley 18.211 art. 62, in force in 2025 and 2026: "Los trabajadores dependientes y no
+-- dependientes incorporados al Seguro Nacional de Salud que se acojan al beneficio de la
+-- jubilación, continuarán amparados por el mismo y realizando los aportes sobre el total
+-- de haberes jubilatorios". Official https://www.impo.com.uy/bases/leyes/18211-2007/62,
+-- fetched 2026-11-27, SHA-256 e2904925f86fc0c7771ea2ae3d143db34857d44949e024fbd1116e7e50f1a304.
+-- The flag records prior SNIS incorporation and qualifying retirement for this adult.
+def adultRetireeContinuedSnis (raw : Json) (i : Nat) : Bool :=
+  match raw.getObjVal? "adults" with
+  | .ok (.arr as) =>
+    match as[i]? with
+    | some aj =>
+      match aj.getObjVal? "uyRetireeContinuedSnis" with
+      | .ok (.bool true) => true
+      | _ => false
+    | none => false
+  | _ => false
+
 def out (c : Canon) : Out :=
   let is26 := c.year == 2026
   let yrBpc := if is26 then bpc26 else bpc
@@ -183,6 +200,17 @@ def out (c : Canon) : Out :=
       | some elected => if (idx : Int) == elected then 10 else 0
       | none => share
     personFor yrBpc yrCap sc a.wages a.selfEmployment kids childShare useFrl depSpouse b
+  -- Ley 18.211 arts. 61 C and 62: 3% when monthly pension is at most 2.5 BPC.
+  -- Art. 61: "3% (tres por ciento) si las retribuciones no superan 2,5 BPC ... mensuales".
+  -- The annual pension input represents twelve equal monthly payments here. Other family
+  -- structures and higher monthly pensions require their own coverage and rate facts.
+  let retireeFonasa :=
+    if n == 1 && !c.married && kids == 0 then
+      sumInts (c.adults.zipIdx.map fun (a, i) =>
+        let pension := pos a.pension
+        if adultRetireeContinuedSnis c.raw i && pension > 0 && pension ≤ 30 * yrBpc then
+          divR .halfUp (pension * fonasaLow) BP else 0)
+    else 0
   let labourTax := sumInts (ps.map (·.irpf))
   let divTax := divR .halfUp (pos c.dividends * dividendRate) BP
   -- T.O. 2023 Título 7 art. 37 A, Ley 20.075 art. 485, in force 2025 and 2026:
@@ -216,8 +244,9 @@ def out (c : Canon) : Out :=
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: art. 45 30 % deduction applied; IRAE option and BPS contributions of non-dependents not modelled"] else [])
   Out.make c "UY" "UYU" (labourTax + cgTax)
     (surtaxes := [("IRPF_CatI_dividendos", divTax), ("IRPF_CatI_intereses", intTax), ("IRPF_CatI_arrendamientos", rentTax)])
-    (employeeSocial := sumInts (ps.map fun p => p.montepio + p.fonasa + p.frl))
-    (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.labour))),
+    (employeeSocial := sumInts (ps.map fun p => p.montepio + p.fonasa + p.frl) + retireeFonasa)
+    (detail := [Out.d "retireeFonasa" retireeFonasa,
+                Out.d "taxableIncome" (sumInts (ps.map (·.labour))),
                 Out.d "taxBeforeCredits" (sumInts (ps.map (·.taxBefore))),
                 Out.d "deductionsBase" (sumInts (ps.map (·.deductions))),
                 Out.d "deductionCredit" (sumInts (ps.map (·.credit))),

@@ -8,8 +8,8 @@ import CzGlobal.Corporate
 |---|---|
 | `selfEmploymentRevenue`, `flatExpenseBp` (8000, 6000, 4000, 3000) | zákon o daních z příjmů § 7 odst. 7 (flat-rate expenses of 80, 60, 40 or 30 % of revenue, on revenue up to CZK 2,000,000) |
 
-A line without these keys gives the same output as before (compat evidence: cover/WA/compat/CZ.txt). "As if" amounts
-are the released model's own total on the line with the stated change, less its total on the line as given.
+A line without these keys is unchanged. The optional receipts feed the year's ordinary household rules;
+income tax, contributions and any refundable child bonus remain on their respective lines.
 -/
 
 namespace CzGlobal.Cover
@@ -40,32 +40,42 @@ def setAdult (g : CanonGlobal) (i : Nat) (k : String) (f : Int → Int) : CanonG
     | .error _ => g.raw
   { g with household := c, raw := r }
 
-/-- The released model's total on `g'` less its total on `g`. -/
-def asIf (m : GlobalModel) (args : List String) (g g' : CanonGlobal) : Int :=
-  (m.computeGlobal args g').total - (m.computeGlobal args g).total
-
 def withProfit (g : CanonGlobal) (p : Int) : CanonGlobal :=
   { g with company := { g.company with profit := p }, raw := match g.raw.getObjVal? "company" with
     | .ok c => g.raw.setObjVal! "company" (c.setObjVal! "profit" (toJson p)) | .error _ => g.raw }
 
 
-def keyed (g : CanonGlobal) : Bool := (adultsOf g).any (has · "selfEmploymentRevenue")
-def flatExp (a : Json) : Int :=
-  let r := pos (intField a "selfEmploymentRevenue")
-  let k := intField a "flatExpenseBp" 6000
-  let k := if k == 8000 || k == 6000 || k == 4000 || k == 3000 then k else 6000
-  bp (min r 2000000) k
+private def usesRevenue (adult : Json) : Bool :=
+  has adult "selfEmploymentRevenue" && !has adult "czSelfReceipts" && strField adult "czRegime" != "sro"
 
-def coverF (m : GlobalModel) : Family :=
-  { name := "1100/2300 flat-rate expenses (optional input)", covers := [],
-    run := fun args g _ =>
-      if g.entity == .company || !keyed g then [] else
-      (adultsOf g).zipIdx.filterMap fun (a, i) =>
-        if !has a "selfEmploymentRevenue" then none else
-        let profit := pos (intField a "selfEmploymentRevenue") - flatExp a
-        some (flatCharge .pit "Daň z příjmů a pojistné: výdaje procentem z příjmů" (asIf m args g (setAdult g i "selfEmployment" (fun _ => profit))) (event := s!"adult {i + 1}")
-          (statute := "ZDP § 7 odst. 7: expenses as a percentage of revenue (80/60/40/30 %, revenue to CZK 2,000,000) in place of the actual expenses; as if the self-employment income were revenue less the flat expenses (income tax and contributions)")) }
+private def recognizedRate (rate : Int) : Bool :=
+  [8000, 6000, 4000, 3000].contains rate
 
-def wrapModel (_y : Nat) (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [coverF m] }
+/-- ZDP § 7 odst. 3, 7: substitute expenses in the business income base, not in the tax due. -/
+private def expenseAdult (adult : Json) : Json :=
+  if !usesRevenue adult then adult else
+  let receipts := pos (intField adult "selfEmploymentRevenue")
+  let rate := intField adult "flatExpenseBp" 6000
+  let percent := if recognizedRate rate then rate / 100 else 60
+  let profit := receipts - CzTax.flatExpenses receipts percent
+  ((adult.setObjVal! "selfEmployment" (toJson profit)).setObjVal! "czSelfReceipts" (toJson receipts)).setObjVal!
+    "czExpenseRate" (toJson percent)
+
+private def expenseInput (input : CanonGlobal) : CanonGlobal :=
+  if input.entity == .company || !(adultsOf input).any usesRevenue then input else
+  let raw := input.household.raw.setObjVal! "adults" (.arr ((arrField input.household.raw "adults").map expenseAdult))
+  match parseCanon raw with
+  | .error _ => input
+  | .ok household => { input with household, raw := if has input.raw "household" then input.raw.setObjVal! "household" raw else raw }
+
+def wrapModel (_year : Nat) (model : GlobalModel) : GlobalModel :=
+  { model with
+    route := fun input => model.route (expenseInput input)
+    families := model.families.map fun family =>
+      { family with run := fun args input previous => family.run args (expenseInput input) previous }
+    unsupported := fun args input => model.unsupported args (expenseInput input) ++
+      (if input.entity != .company && (adultsOf input).any (fun adult => usesRevenue adult &&
+          !recognizedRate (intField adult "flatExpenseBp")) then
+        ["ZDP § 7 odst. 7 písm. b): ordinary trade assumed for selfEmploymentRevenue without a recognized flatExpenseBp; activity class not supplied"] else []) }
 
 end CzGlobal.Cover
