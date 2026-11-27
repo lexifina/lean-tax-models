@@ -74,9 +74,9 @@ def charge1 (g : CanonGlobal) (a : Json) (i : Nat) : Option Charge :=
       if g.year == 2025 || g.year == 2026 then some 88 else none
     else none
   fee?.map fun fee =>
-    flatCharge .useOfGoods "Oregon two-year vehicle registration fee" fee
+    flatCharge .useOfGoods "Oregon registration fee" fee
       (event := s!"asset {i + 1}") (level := .state)
-      (statute := "ORS 803.420(1); Oregon DMV Title and Registration Handbook Chapter M (rev. 12/01/25 for 2025, 07/01/26 for 2026); two-year ordinary renewal, Oregon passenger MPG/fuel/OReGO schedule or motorcycle/moped $88")
+      (statute := "ORS 803.420(1); Oregon DMV Title and Registration Handbook Chapter M (rev. 12/01/25 for 2025, 07/01/26 for 2026); two-year ordinary registration renewal fee, passenger MPG/OReGO schedule or motorcycle/moped $88")
 
 def charges (g : CanonGlobal) : List Charge :=
   if g.year != 2025 && g.year != 2026 then [] else

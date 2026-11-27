@@ -207,12 +207,16 @@ def computeCents (c : Canon) : HhResult := computeCentsY (ypFor c.year) c
 /-- Cents to whole euros, half up. -/
 def eur (x : Int) : Int := divR .halfUp x C
 
-/-- `--eurostat` (convention, Eurostat earn_net ESMS 3.4: tax parameters "refer to the beginning of the fiscal year, i.e.
-changes occurring later during the year are ignored"): for 2025 the Zagreb rates in force on 1. 1. 2025, the 2024
-decision 23,6 % / 35,4 % (`zagreb2024`), which NN 152/24 čl. 14 st. 4 keeps for advances until the new decision
-(NN 28/2025-291, applied from 1 March and, by čl. 14 st. 3, in the annual assessment for the whole year). A unit's
-own `lowerRate`/`higherRate` input still wins. -/
-def ypEurostat (y : Nat) : YP := if y = 2025 then { ypFor y with rates := zagreb2024 } else ypFor y
+/-- `--eurostat` (convention, Eurostat earn_net ESMS 3.4 / EUROMOD Country Report Croatia 2022-2025 §2.8.1.7):
+the Eurostat earn_nt_net dataset for Croatia is produced by EUROMOD using its own jurisdiction conventions; for 2025
+EUROMOD uses the PIT-revenue-weighted average rates for densely-populated areas: 22,4 %/32,4 % (instead of Zagreb's
+23,0 %/33,0 %; source: em_CR_HR_Y16.txt l. 2927-2928 "In 2025, the band 1 rates for the groups (a), (b) and (c) are
+0.224, 0.199 and 0.200; for band 2, the rates are 0.324, 0.299, and 0.300") and the $empnr income factor 0,917 for
+the doplatak test (em_CR_HR_Y16.txt l. 235: "$empnr: 2023 0,885, 2024 0,871, 2025 0,917"). A unit's own
+`lowerRate`/`higherRate` input still wins. -/
+def ypEurostat (y : Nat) : YP :=
+  if y = 2025 then { ypFor y with rates := ⟨2240, 3240⟩, dzdIncomeFactorBp := 9170 }
+  else ypFor y
 
 /-- `--euromod` (convention, EUROMOD J2.0+, documented; never statute): EUROMOD has no data on the unit of residence and
 uses PIT-revenue-weighted average local rates by degree of urbanisation (EUROMOD Country Report Croatia 2022-2025,
