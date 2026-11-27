@@ -81,7 +81,8 @@ def wealthUncomputedNotes (g : CanonGlobal) (computed : List Charge) : List Stri
     let cc := if stated.isEmpty then "invalid canton" else stated
     [s!"4200 {cc}: no supported household wealth assessment for municipality {strField g.raw "municipality"} and the supplied valuation, input-basis and cap facts in {g.year}; no wealth amount computed."]
 
-/-- ESchG § 11, § 21 (1), § 23 (1): (Freibetrag, Faktor); `none` = exempt. Other relatives are taken as "übrige". -/
+/-- ESchG §§11,21,23: (allowance, factor). The dispatcher requires a specific
+relationship class for positive assessments; see owners/CH/BE_NE_ZH_CLASS_SOURCE.md. -/
 def eschgClass (r : Relation) : Option (Int × Int) :=
   match r with
   | .spouse | .child | .grandchild | .charity => none
@@ -206,7 +207,8 @@ def beEstate25 (t : Transfer) : Int :=
 
 def statedBeEstate25 (g : CanonGlobal) : Bool :=
   if (g.year != 2025 && g.year != 2026) || g.transfers.length != 1 then false else
-    if !(g.transfers.all (fun t => t.prior.isEmpty && t.businessValue == 0 && t.homeValue == 0)) then false else
+    if !(g.transfers.all (fun t => t.prior.isEmpty && t.businessValue == 0 && t.homeValue == 0 &&
+      (t.relation != .otherRelative || beEstate25 t == 0))) then false else
       match (g.raw.getObjValAs? (Array Lean.Json) "transfers").toOption with
       | some rawTransfers =>
         match rawTransfers[0]? with
@@ -648,7 +650,8 @@ def neEstate25 (t : Transfer) : Int :=
 
 def statedNeEstate25 (g : CanonGlobal) : Bool :=
   statedEstateCanton25 g "NE" &&
-    g.transfers.all (fun t => t.relation != .grandchild)
+    g.transfers.all (fun t => t.relation != .grandchild &&
+      (t.relation != .otherRelative || neEstate25 t == 0))
 
 def neEstateCharges25 (g : CanonGlobal) : List Charge :=
   g.transfers.zipIdx.map fun (t, i) =>
@@ -1013,6 +1016,15 @@ def eschgZurichRequested (g : CanonGlobal) (i : Nat) : Bool :=
     | .error _ => true
     | .ok _ => (j.getObjValAs? String "taxCanton").toOption == some "ZH"
 
+/- Both year keys: a requested Zurich assessment needs the statutory class.
+Preserve existing zeros and explicit relationships. Source/conditions:
+owners/CH/BE_NE_ZH_CLASS_SOURCE.md. -/
+def eschgZurichComputed (g : CanonGlobal) (i : Nat) : Bool :=
+  eschgZurichRequested g i &&
+    match g.transfers[i]? with
+    | some t => t.relation != .otherRelative || eschgTax t == 0
+    | none => false
+
 def eschgSupportedRoute (g : CanonGlobal) : Bool :=
   statedVdSmallEstate g ||
   statedNoEstateCanton25 g ||
@@ -1059,7 +1071,7 @@ def eschgCharges (g : CanonGlobal) : List Charge :=
   if statedBlEstate g then blEstateCharges g else
   if statedTiEstate g then tiEstateCharges g else
   if statedGlEstate g then glEstateCharges g else
-    (g.transfers.zipIdx.filter (fun (_, i) => eschgZurichRequested g i)).map fun (t, i) =>
+    (g.transfers.zipIdx.filter (fun (_, i) => eschgZurichComputed g i)).map fun (t, i) =>
       charge .estate (if t.kind == .inheritance then "Erbschaftssteuer Zürich" else "Schenkungssteuer Zürich") t.statutoryValue
         (fun _ => eschgBase t) (fun _ => eschgTax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
         (statute := "ESchG ZH §§ 11, 21, 22, 23")
@@ -1068,9 +1080,10 @@ def eschgCharges (g : CanonGlobal) : List Charge :=
 def eschgUncomputedNotes (g : CanonGlobal) : List String :=
   if (g.year != 2025 && g.year != 2026) || eschgSupportedRoute g then [] else
     ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[]).toList.zipIdx.filterMap fun (j,i) =>
-      if eschgZurichRequested g i then none else
+      if eschgZurichComputed g i then none else
         let stated := (j.getObjValAs? String "taxCanton").toOption.getD ""
-        let cc := if stated.isEmpty then "invalid taxCanton" else stated
+        let cc := if eschgZurichRequested g i then "ZH" else
+          if stated.isEmpty then "invalid taxCanton" else stated
         let zgSmallGift := match g.transfers[i]? with
           | some t => t.kind == .gift && t.statutoryValue <= 5000
           | none => false
@@ -1079,7 +1092,8 @@ def eschgUncomputedNotes (g : CanonGlobal) : List String :=
             " The recipient's parental or other tax stem is not specified." else
           if (stated == "ZG" && !zgSmallGift) || stated == "NW" || stated == "UR" ||
               stated == "VS" || stated == "BS" || stated == "AG" ||
-              stated == "AI" || stated == "SG" || stated == "AR" then
+              stated == "AI" || stated == "SG" || stated == "AR" ||
+              stated == "BE" || stated == "NE" || cc == "ZH" then
             " The recipient's specific statutory relationship class is not specified." else ""
         some s!"4300 {cc}: transfer {i+1} ({strField j "kind"}, {strField j "relation"}) has no supported cantonal assessment for the supplied valuation, history and relationship facts in {g.year}; no inheritance/gift amount computed.{detail}"
 
