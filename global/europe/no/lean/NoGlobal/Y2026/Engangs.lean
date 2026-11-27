@@ -9,13 +9,10 @@ Stortingsvedtak om engangsavgift på motorvogner mv. for 2026 (FOR-2025-12-18-27
 * § 2 (avgiftsgruppe a, every car): 12,71 kr per kg of the egenvekt above 500 kg (2025: 12,44), from 1.1.2026; not
   touched by vedtak 1246 (its note stands under § 3 only).
 * § 5 vrakpantavgift, groups a, b, c, g, j: 2 400 kr per vehicle (2025: 2 400).
-* § 3 (piston combustion engines), the CO2 and NOx components compared: 2025 a: egenvekt bands 29,85 to 270,34 kr per kg
-  above 500 kg, NOx 85,88 kr per mg/km, CO2 bands 1 444,72 to 5 012,88 kr per g/km with deductions below 70 g/km; 2026 a
-  from 1.9.2026 (vedtak 1246): 260 kr per kg above 1 200 kg and CO2 per g/km 800 (0-100), 1 600 (101-150), 3 200
-  (151-225), 5 000 (above 225), no NOx component; the § 3 text in force 1.1.-31.8.2026 (before vedtak 1246) is not on
-  disk. The model charges § 3 in neither year (2025: NOx is not an input): a new car with a combustion engine stays
-  listed incomplete, as in 2025.
-So the 2026 family is the 2025 rule (electric and hydrogen cars: § 2 + § 5) with 12,71 kr.
+* Original § 3(a) applies throughout 2026: 260 kr per kg above 1 200 kg and marginal CO₂ per g/km 800 (0–100),
+  1 600 (101–150), 3 200 (151–225), 5 000 (above 225), with no NOₓ component. The September amendment changes § 3(b)(2), not § 3(a).
+The ordinary factory-new petrol and diesel calculation requires verified registration and approved technical data.
+Electric and hydrogen cars remain on § 2 + § 5 only.
 -/
 
 namespace NoGlobal.Y2026.Engangs
@@ -29,14 +26,14 @@ def eng26 : List VehicleTax :=
 
 def engF26 : Family :=
   { name := "5200 Engangsavgift på motorvogner (11)", covers := [.useOfGoods],
-    run := fun _ g _ => vehicleTaxCharges eng26 g (firstOnly := true) }
+    run := fun _ g _ => registrationCharges eng26 g }
 
 def families : List Family := [engF26]
 
 def notes26 (g : CanonGlobal) : List String :=
   (if !(vehicleTaxUnknown "Engangsavgift på motorvogner" eng26 g).isEmpty then ["5200 Engangsavgift på motorvogner: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg && !(eng26.any (·.selects g.year v))) then ["5200 Engangsavgift på motorvogner 2026: a vehicle no rule reaches: new cars with a combustion engine (§ 3: from 1.9.2026 260 kr per kg above 1 200 kg and CO2 800 to 5 000 kr per g/km, no NOx; the January-August 2026 text not read), other groups (incomplete)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg) then ["5200 engangsavgift: massKg is read as the egenvekt; the bruksfradrag for a used import (§ 4) is not applied"] else [])
+  ++ (if hasUncomputedRegistration eng26 g then ["5200 Engangsavgift på motorvogner: ordinary new combustion cars need verified registration and approved weight and CO₂; other groups or special cases may not be covered (incomplete)"] else [])
+  ++ (if hasLegacyRegistration g then ["5200 engangsavgift: massKg is read as the egenvekt; the bruksfradrag for a used import (§ 4) is not applied"] else [])
 
 -- an electric car of 2 100 kg: 12,71 x 1 600 + 2 400 = 22 736 kr (2025: 12,44 x 1 600 + 2 400 = 22 304)
 #guard p11amt eng26 { kind := "car", fuel := .electric, massKg := 2100, firstRegYear := 2026, newReg := true } == 22736

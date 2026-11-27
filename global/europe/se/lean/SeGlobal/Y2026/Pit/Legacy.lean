@@ -54,7 +54,7 @@ def out (base : Params) (stateFirst : Bool) (oecd : Bool) (c : Canon) : Out :=
   let munNet := sumBy ps PersonResult.municipalNet
   let stNet := sumBy ps PersonResult.stateNet
   let psFee := sumBy ps (·.publicServiceFee)
-  let uns : List String :=
+  let uns : List String := localityNotes c ++
     (if c.pensionContributions ≠ 0 then ["pensionContributions: not deductible for employees with pension rights "
       ++ "(IL 59 kap. 3 §); ignored"] else [])
     ++ (if ps.any (fun r => r.naring > 0) then ["self-employment: egenavgifter in the steady state; nedsättning "
@@ -63,7 +63,7 @@ def out (base : Params) (stateFirst : Bool) (oecd : Bool) (c : Canon) : Out :=
       ++ "(CSN) not modelled"] else [])
     -- Y2026
     ++ (if c.year = 2026 then ["inkomstår 2026: skiktgräns 643 000, pbb 59 200, ibb 83 400; jobbskatteavdrag 67 kap. 7 § "
-      ++ "(25,1 %, 3,027 pbb) and 63 kap. 3 a § 2026 rows; Stockholm 30,55 %; public service cap 1,42 ibb (Lag 2025:986); "
+      ++ "(25,1 %, 3,027 pbb) and 63 kap. 3 a § 2026 rows; Stockholm default 30,55 % when applicable; public service cap 1,42 ibb (Lag 2025:986); "
       ++ "67 kap. 9 b § reduction on sjukersättning not modelled"] else [])
     ++ (if c.year < 2025 then ["2022-2024: begravningsavgift at the 2025 Stockholm rate (not sourced); the 65/66+ "
       ++ "jobbskatteavdrag and förhöjt grundavdrag use the 2025 formulas; egenavgift rates as 2025"] else [])

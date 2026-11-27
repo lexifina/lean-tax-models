@@ -22,7 +22,7 @@ Source: Stortingsvedtak om avgift på trafikkforsikringer for 2025, Lovdata LTI/
 ## 5200 Engangsavgift på motorvogner (kernel 2.4.0)
 Source: Stortingsvedtak om engangsavgift på motorvogner mv. for 2025, Lovdata LTI/forskrift/2024-12-13-3211.
 * § 2: for passenger cars (group a) 12,44 kr per kg of the egenvekt above 500 kg, in addition to § 3
-* § 3: for piston combustion engines also egenvekt bands, NOx (85,88 kr per mg/km) and CO2 bands with deductions below 70 g/km: not modelled (NOx is not an input attribute)
+* § 3(a): verified ordinary factory-new petrol/diesel cars include the additional weight bands, approved NOx and WLTP CO2. The first taxable gram moves from 71 to 61 on 1 April. The January–March low-emissions deductions remain outside scope.
 * § 5: vrakpantavgift 2 400 kr per car of group a (booked with the registration)
 
 * **6000 not levied (cited)**: OECD Revenue Statistics detailed table (sdmx.oecd.org, OECD.CTP.TPS DSD_REV_OECD@DF_REVNOR v2.0, fetched 2026-11-22, copy, general government S13; 2025 not yet published): heading 6000 total 0 in 2021-2024: the OECD books no revenue under heading 6000 in any of 2021-2024 (guide § 85: taxes on bases other than those of 1000-5000) (OECD Revenue Statistics 2021-2024 (2025 not yet published); no 6000 tax known in the national law read)
@@ -43,7 +43,7 @@ def p11noT (ks : List String) (fs : List VehicleFuel) (w : List (VehicleAttr × 
 def p11noTfa : List VehicleTax :=
   [p11noT ["car", "van", "motorcycle"] [] [(.age, 29, VehicleTax.noBound)] 37 "Stortingsvedtak om avgift på trafikkforsikringer 2025 § 2, avgiftsgruppe e nr. 10 (30 years or older): 0,37 kr per day",  p11noT ["car", "van"] [.electric, .hydrogen] [] 870 "Stortingsvedtak om avgift på trafikkforsikringer 2025 § 2, avgiftsgruppe f (electricity only, incl. fuel cells): 8,70 kr per day (contract with hovedforfall from 1 March 2024 to February 2025)",  p11noT ["car", "van"] [.petrol, .diesel, .hybrid, .pluginHybrid, .lpg, .cng, .other] [] 760 "Stortingsvedtak om avgift på trafikkforsikringer 2025 § 2, avgiftsgruppe a: 7,60 kr per day (contract with hovedforfall from 1 March 2024 to February 2025)",  p11noT ["motorcycle"] [] [] 523 "Stortingsvedtak om avgift på trafikkforsikringer 2025 § 2, avgiftsgruppe d: 5,23 kr per day (contract with hovedforfall from 1 March 2024 to February 2025)"]
 
-private def trafficInsuranceInputs (g : CanonGlobal) : List (Vehicle × Lean.Json) :=
+private def vehicleRecords (g : CanonGlobal) : List (Vehicle × Lean.Json) :=
   let assetRecords := g.assets.zipIdx.filterMap fun (asset, index) =>
     if asset.kind == .vehicle then some (assetJson g index) else none
   let companyRecords := if g.entity == .company then
@@ -92,22 +92,60 @@ private def datedTrafficInsurance (year : Nat) (vehicle : Vehicle) (raw : Lean.J
   some (lastDay - firstDay + 1, rate, statute)
 
 def trafficInsuranceCharges (legacy : List VehicleTax) (g : CanonGlobal) : List Charge :=
-  (trafficInsuranceInputs g).zipIdx.filterMap fun ((vehicle, raw), index) =>
+  (vehicleRecords g).zipIdx.filterMap fun ((vehicle, raw), index) =>
     match datedTrafficInsurance g.year vehicle raw with
     | some (days, rate, statute) => some (charge .useOfGoods "Trafikkforsikringsavgift" (Int.ofNat days)
         id (fun base => base * rate / 100) (event := s!"vehicle {index + 1} ({vehicle.source})") (statute := statute))
     | none => (legacy.find? (·.computesIn g vehicle)).map (·.toChargeIn g vehicle index)
 
 def hasUndatedTrafficInsurance (g : CanonGlobal) : Bool :=
-  (trafficInsuranceInputs g).any fun (vehicle, raw) => (datedTrafficInsurance g.year vehicle raw).isNone
+  (vehicleRecords g).any fun (vehicle, raw) => (datedTrafficInsurance g.year vehicle raw).isNone
 
 def hasUnverifiedDieselTrafficInsurance (g : CanonGlobal) : Bool :=
-  (trafficInsuranceInputs g).any fun (vehicle, raw) =>
+  (vehicleRecords g).any fun (vehicle, raw) =>
     vehicle.fuel == .diesel && (datedTrafficInsurance g.year vehicle raw).isNone
 
 /-- engangsavgift § 2: 12,44 kr per kg of egenvekt above 500 kg (den 100: kroner); § 5: vrakpantavgift 2 400 kr -/
 def p11noEng : List VehicleTax :=
   [{ name := "Engangsavgift på motorvogner", kinds := ["car"], fuels := [.electric, .hydrogen], occasion := .registration, fixed := 2400,    parts := [(.massKg, { steps := [(500, 1244)], den := 100 })],    statute := "Stortingsvedtak om engangsavgift på motorvogner mv. 2025 § 2 (12,44 kr per kg of egenvekt above 500 kg; § 3 applies only to piston combustion engines), § 5 (vrakpantavgift 2 400 kr)" }]
+
+private def combustionRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.Json) : Option (Int × Int × String) := do
+  if (year != 2025 && year != 2026) || !vehicle.newReg || vehicle.firstRegYear != year ||
+      vehicle.kind != "car" || (vehicle.fuel != .petrol && vehicle.fuel != .diesel) then none else
+  let facts := raw.getObjValD "noNewCombustionVehicleRegistration"
+  if !boolField facts "verifiedOrdinaryNewPassengerCar" then none else
+  let (regYear, month, day) ← isoYmd? (strField facts "registrationDate")
+  if regYear != year || (vehicle.firstRegMonth != 0 && vehicle.firstRegMonth != month) ||
+      (vehicle.firstRegDay != 0 && vehicle.firstRegDay != day) then none else
+  let mass ← (facts.getObjValAs? Int "registeredUnladenKg").toOption
+  let co2 ← (facts.getObjValAs? Int "approvedWltpCo2GKm").toOption
+  if mass <= 0 || co2 <= 0 then none else
+  if year == 2025 then
+    let nox ← (facts.getObjValAs? Int "approvedNoxMgKm").toOption
+    if nox < 0 || (month < 4 && co2 < 70) then none else
+    let cutoff := if month < 4 then 70 else 60
+    let weight := QtyTable.marginalNum [(500, 2985), (1200, 7438), (1400, 23245), (1500, 27034)] mass
+    let emissions := QtyTable.marginalNum [(cutoff, 144472), (118, 161896), (155, 314249), (225, 501288)] co2
+    let øre := 240000 + pos (mass - 500) * 1244 + weight + 8588 * nox + emissions
+    some (mass, øre / 100, "FOR-2024-12-13-3211 §§ 1–3(a), 5 and 7 (CO₂ schedule changes 1 April 2025).")
+  else
+    let emissions := QtyTable.marginalNum [(0, 80000), (100, 160000), (150, 320000), (225, 500000)] co2
+    let øre := 240000 + pos (mass - 500) * 1271 + pos (mass - 1200) * 26000 + emissions
+    some (mass, øre / 100, "FOR-2025-12-18-2755 §§ 1–3(a) and 5; FOR-2001-03-19-268 § 3-1.")
+
+def registrationCharges (legacy : List VehicleTax) (g : CanonGlobal) : List Charge :=
+  (vehicleRecords g).zipIdx.filterMap fun ((vehicle, raw), index) =>
+    match combustionRegistration g.year vehicle raw with
+    | some (mass, amount, statute) => some (charge .useOfGoods "Engangsavgift på motorvogner" mass
+        id (fun _ => amount) (event := s!"vehicle {index + 1} ({vehicle.source})") (statute := statute))
+    | none => (legacy.find? (·.computesIn g vehicle)).map (·.toChargeIn g vehicle index)
+
+def hasLegacyRegistration (g : CanonGlobal) : Bool :=
+  (vehicleRecords g).any fun (vehicle, raw) => vehicle.newReg && (combustionRegistration g.year vehicle raw).isNone
+
+def hasUncomputedRegistration (legacy : List VehicleTax) (g : CanonGlobal) : Bool :=
+  (vehicleRecords g).any fun (vehicle, raw) =>
+    vehicle.newReg && !(legacy.any (·.selects g.year vehicle)) && (combustionRegistration g.year vehicle raw).isNone
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -116,7 +154,7 @@ def families : List Family :=
        trafficInsuranceCharges p11noTfa g },
    { name := "5200 Engangsavgift på motorvogner (11)", covers := [.useOfGoods],
      run := fun args g prev =>
-       vehicleTaxCharges p11noEng g (firstOnly := true) }]
+       registrationCharges p11noEng g }]
 
 def absent : List Absent :=
   [{ oecd := .other, why := "the OECD books no revenue under heading 6000 in any of 2021-2024 (guide § 85: taxes on bases other than those of 1000-5000)" }]
@@ -130,8 +168,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if hasUndatedTrafficInsurance g then ["5200 trafikkforsikringsavgift: the insurance contract is taken as renewed on 1 January 2025 (column 'fra 1. mars 2024 t.o.m. februar 2025' all year); a renewal from March 2025 gives the lower last column (incomplete for the split)"] else [])
   ++ (if hasUnverifiedDieselTrafficInsurance g then ["5200 trafikkforsikringsavgift: a diesel vehicle is taken as having a factory-fitted particle filter (group a, not b)"] else [])
   ++ (if !(vehicleTaxUnknown "Engangsavgift på motorvogner" p11noEng g).isEmpty then ["5200 Engangsavgift på motorvogner: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg && !(p11noEng.any (·.selects g.year v))) then ["5200 Engangsavgift på motorvogner: a vehicle no rule reaches: new cars with a combustion engine (§ 3 needs NOx), other groups (incomplete)"] else [])
-  ++ (if g.vehicles.any (fun v => v.newReg) then ["5200 engangsavgift: massKg is read as the egenvekt; the bruksfradrag for a used import (§ 4) is not applied"] else [])
+  ++ (if hasUncomputedRegistration p11noEng g then ["5200 Engangsavgift på motorvogner: ordinary new combustion cars need verified registration and approved weight, CO₂ and NOₓ; other groups or special cases may not be covered (incomplete)"] else [])
+  ++ (if hasLegacyRegistration g then ["5200 engangsavgift: massKg is read as the egenvekt; the bruksfradrag for a used import (§ 4) is not applied"] else [])
 
 #guard p11amt p11noTfa { kind := "car", fuel := .petrol, firstRegYear := 2020 } == 2774
 #guard p11amt p11noTfa { kind := "car", fuel := .electric, firstRegYear := 2023 } == 3175
