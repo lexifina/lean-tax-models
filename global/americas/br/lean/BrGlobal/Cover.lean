@@ -125,7 +125,10 @@ def plrTax (late : Bool) (x : Int) : Int := divR .halfUp ((plrSched late).tax {}
 /-- A PLR complies when paid under a negotiated agreement (art. 2) at most twice a year (art. 3 § 2). -/
 def plrComplies (a : Json) : Bool := boolField a "profitSharingAgreement" true && intField a "profitSharingPayments" 1 ≤ 2
 
-def plrF (pitOf : List String → Canon → Int) (y : Nat) : Family :=
+/-- Lei 8.212/1991 art. 20, art. 28 I and § 9º "j" (held Planalto consolidation l8212cons.htm, SHA-256 f6360fe3...):
+PLR paid outside Lei 10.101/2000 integrates the employee salário-de-contribuição under the year's INSS table
+(`BrTax.inssAnnual` in 2025; `Y2026.inssAnnual26` under Portaria Interministerial MPS/MF 13/2026 in 2026). -/
+def plrF (pitOf : List String → Canon → Int) (y : Nat) (inssOf : Int → Int := BrTax.inssAnnual) : Family :=
   { name := "1100 IR on profit sharing (PLR, optional input)", covers := [],
     run := fun args g _ =>
       if g.entity == .company then [] else
@@ -148,8 +151,9 @@ def plrF (pitOf : List String → Canon → Int) (y : Nat) : Family :=
               (fun _ => pitOf args (addW g.household) - pitOf args g.household) (event := s!"adult {i + 1}")
               (statute := "Lei 10.101/2000 arts. 2, 3 caput, § 2: a payment without the negotiated agreement or more than twice a year is remuneration (annual table, stacked)"),
            charge .sscEmployee "INSS on profit sharing paid as remuneration" x id
-              (fun _ => BrTax.toReais (BrTax.inssAnnual (w + x) - BrTax.inssAnnual w)) (event := s!"adult {i + 1}") (level := .social)
-              (statute := "Lei 8.212/1991 arts. 20, 28 I (the § 9 j exclusion needs a PLR under Lei 10.101)")] }
+              (fun _ => BrTax.toReais (inssOf (w + x) - inssOf w)) (event := s!"adult {i + 1}") (level := .social)
+              (statute := "Lei 8.212/1991 arts. 20, 28 I (the § 9 j exclusion needs a PLR under Lei 10.101)" ++
+                (if y ≥ 2026 then "; 2026 INSS bands: Portaria Interministerial MPS/MF 13/2026" else ""))] }
 
 /-! ## ITCMD (São Paulo) -/
 
@@ -710,8 +714,8 @@ def irpfmF (pitOf : List String → Canon → Int) : Family :=
         (event := "year")
         (statute := s!"Lei 9.250/1995 arts. 13, 16-A (caput, §§ 1º-7º) and 16-B (Lei 15.270/2025): base R$ {rend} after § 1º/§ 7º exclusions; pre-reducer credits R$ {preReducerCredits} (§ 3º I-IV); art. 16-B reducer R$ {totalReducer} (§ 3º V, conditioned on § 4º financial statements or § 6º simplified records); refundable art. 6º-A advance credit R$ {advance6A} (§§ 5º-6º)")] }
 
-def families (pitOf : List String → Canon → Int) (y : Nat) : List Family :=
-  [icmsF y, plrF pitOf y, itcmdF y, itbiContribF, presumidoF y, fundF, jurosF y, ruralInsuranceRecordF, BrGlobal.Social.contractorF, financialEmployerF, stockMonthF y] ++
+def families (pitOf : List String → Canon → Int) (y : Nat) (inssOf : Int → Int := BrTax.inssAnnual) : List Family :=
+  [icmsF y, plrF pitOf y inssOf, itcmdF y, itbiContribF, presumidoF y, fundF, jurosF y, ruralInsuranceRecordF, BrGlobal.Social.contractorF, financialEmployerF, stockMonthF y] ++
     (if y ≥ 2026 then [dividendMonthF, irpfmF pitOf] else [])
 
 def unsupported (g : CanonGlobal) : List String :=
@@ -752,8 +756,8 @@ def irpfmNotes (y : Nat) (g : CanonGlobal) : List String :=
         some s!"2026 brIrpfmAnnual dividend {i + 1}: Lei 9.250 art. 16-B reducer not granted without § 4º corporate financial statements or § 6º simplified non-lucro-real profit records"
       else none
 
-def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families.map wrapFam ++ families pitOf y,
+def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel) (inssOf : Int → Int := BrTax.inssAnnual) : GlobalModel :=
+  { m with families := m.families.map wrapFam ++ families pitOf y inssOf,
            unsupported := fun a g => m.unsupported a g ++ unsupported g ++ dividendRecordNotes y g ++ dividendMonthNotes y g ++ irpfmNotes y g ++ jurosUnsupported y g ++ financialEmployerUnsupported g ++ stockMonthUnsupported y g }
 
 /-! ## Checks -/
