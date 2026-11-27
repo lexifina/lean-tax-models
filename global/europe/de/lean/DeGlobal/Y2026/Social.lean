@@ -79,7 +79,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     if a.wages ≤ minijobAnnual then
       minijob26.map fun (c, st) =>
-        charge .sscEmployer c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+        charge .sscEmployer c.name a.wages id (fun x => minijobAmount c x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := st)
     else
     -- SGB V §5(5), SGB XI §20: the side employment carries RV/AV, not compulsory KV/PV.
@@ -96,7 +96,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
     minijob26.map (fun (c, st) => (c, Oecd.sscEmployer, st)) else contribs
   cs.map fun (c, o, st) =>
     charge o c.name g.company.payroll id
-      (fun _ => n * (if avg ≤ minijobAnnual then c.amount avg else employerAmount2026 c avg))
+      (fun _ => n * (if avg ≤ minijobAnnual then minijobAmount c avg else employerAmount2026 c avg))
       (event := "payroll") (level := .social) (statute := st)
 
 def families : List Family :=
