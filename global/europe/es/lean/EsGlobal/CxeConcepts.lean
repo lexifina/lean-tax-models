@@ -42,7 +42,13 @@ def has (j : Json) (k : String) : Bool :=
 def num (j : Json) (k : String) : Int := intField j k
 def bpOf (x r : Int) : Int := divR .down (x * r) 10000
 def coJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
-def active (g : CanonGlobal) : Bool := g.entity == .company && cKeys.any (has (coJ g))
+/-- LIS art. 21.1(b) and art. 21.1 penultimate paragraph concept inputs active even when holding-day/cost keys are absent -/
+def divConceptActive (co : Json) : Bool :=
+  has co "participationHeldDays" || has co "participationCost" ||
+  num co "foreignDividendsReceived" > 0 || num co "dividendsDeductibleAtSource" > 0 ||
+  (has co "foreignDividendExemptionEligibility" && strField co "foreignDividendExemptionEligibility" != "")
+def active (g : CanonGlobal) : Bool :=
+  g.entity == .company && (cKeys.any (has (coJ g)) || divConceptActive (coJ g))
 
 /-- participation exemption on dividends or gains on shares: tiers (min stake bp, or min cost of the holding (-1:
 none), min days held, share exempt bp); the best tier met applies -/
@@ -280,15 +286,21 @@ def donParts (r : Don) (co : Json) (base0 : Int) : Int × Int × Int :=
 def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
   let co := coJ g
   let base0 := num co "profit" + num co "addBacks" - num co "exemptIncome"
-  let divOn := (has co "participationHeldDays" || has co "participationCost" || p.divAlways) && p.div.isSome
+  let divOn := (divConceptActive co || p.divAlways) && p.div.isSome
   let eDiv := match p.div with
     | some r => if divOn then
         let tot := pos (num co "dividendsReceived")
+        -- LIS art. 21.1, penúltimo párrafo (BOE-A-2014-12328): no exemption on dividends deductible by the payer
+        let ded := pos (num co "dividendsDeductibleAtSource")
         (match p.fdiv with
          | some f =>
            let fo := min tot (pos (num co "foreignDividendsReceived"))
-           bpOf (tot - fo) (partBp r co) + (if f.onlyFlag != "" && !boolField co f.onlyFlag then fo
-             else if srcOk f co then bpOf (hybOf f co fo) (partBp f co) else 0)
+           let dom := tot - fo
+           let foQual := if f.antiHybrid then pos (fo - ded) else fo
+           let remDed := if f.antiHybrid then pos (ded - fo) else ded
+           let domQual := if r.antiHybrid then pos (dom - remDed) else dom
+           bpOf domQual (partBp r co) + (if f.onlyFlag != "" && !boolField co f.onlyFlag then fo
+             else if srcOk f co then bpOf foQual (partBp f co) else 0)
          | none => bpOf (hybOf r co tot) (partBp r co))
       else 0
     | none => 0
@@ -514,7 +526,8 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"dividendsReceived\":177000,\"foreignDividendsReceived\":106200,\"participationBp\":2500,\"participationHeldDays\":800,\"dividendSourceTaxRateBp\":2000,\"dividendsDeductibleAtSource\":44250}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 126112 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"dividendsReceived\":177000,\"foreignDividendsReceived\":106200,\"participationBp\":2500,\"participationHeldDays\":800,\"dividendSourceTaxRateBp\":500,\"dividendsDeductibleAtSource\":44250}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 67260 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"dividendsReceived\":177000,\"foreignDividendsReceived\":177000,\"participationBp\":2500,\"participationHeldDays\":800}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 168150 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
-#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"dividendsReceived\":177000,\"participationBp\":2500,\"participationHeldDays\":800,\"dividendsDeductibleAtSource\":44250}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 168150 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"dividendsReceived\":177000,\"participationBp\":2500,\"participationHeldDays\":800,\"dividendsDeductibleAtSource\":44250}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 126112 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"profit\":1000000,\"dividendsReceived\":100000,\"participationBp\":2500,\"dividendsDeductibleAtSource\":100000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.2 == true && (deltas params26 g).1 == 0 && (deltas params26 g).2.2 == true | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"liquidationGain\":265500,\"participationBp\":10000,\"participationHeldDays\":800}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 252225 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"liquidationGain\":265500,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 

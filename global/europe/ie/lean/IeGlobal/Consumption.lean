@@ -36,8 +36,10 @@ Source: EC TEDB tax 4093 (Mineral oil tax), situations 1.1 and 1.7.2025.
 namespace IeGlobal.Consumption
 open TaxKernel TaxKernel.Global
 
+-- VATCA 2010 s. 2 (1) & s. 6 (1) (c)-(d), as amended by Finance Act 2024 s. 78 (eff. 1.1.2025; unchanged 2026,
+-- LRC Revised Act updated to 1 August 2026): goods threshold €85,000 (>= 90% taxable goods), services threshold €42,500.
 def vat : Vat :=
-  { name := "Value-added tax", standard := 2300, reduced := 1350, reduced2 := 900, threshold := 42500,
+  { name := "Value-added tax", standard := 2300, reduced := 1350, reduced2 := 900, threshold := 85000,
     classOf := fun gd => match gd with
       | .food | .books | .medicines => .zero
       | .newspapers | .electricity | .gas => .reduced2
@@ -45,7 +47,19 @@ def vat : Vat :=
       | .health | .education | .financial | .insurance | .rent | .transport => .exempt
       | _ => .standard }
 
-def vatStatute : String := "VATCA 2010 s. 46 (1) (a) 23 %, (b) zero (Sch. 2), (c) 13.5 % (Sch. 3), (ca), (caa) 9 %; Sch. 1 (exempt); s. 2 (1) services threshold €42,500"
+def vatStatute : String := "VATCA 2010 s. 46 (1) (a) 23 %, (b) zero (Sch. 2), (c) 13.5 % (Sch. 3), (ca), (caa) 9 %; Sch. 1 (exempt); s. 2 (1) & s. 6 (1) (c)-(d) (FA 2024 s. 78) goods threshold €85,000 / services threshold €42,500"
+
+def isServiceGood (gd : Good) : Bool :=
+  match gd with
+  | .hotels | .restaurants | .health | .education | .financial | .insurance | .rent | .transport => true
+  | _ => false
+
+/-- VATCA 2010 s. 2 (1) & s. 6 (1) (c)-(d) (FA 2024 s. 78): €85,000 where at least 90% of supply
+turnover is from goods; €42,500 for services or mixed (< 90% goods). -/
+def defaultThreshold (g : CanonGlobal) : Int :=
+  let total := isum (g.company.sales.map (·.net))
+  let goods := isum ((g.company.sales.filter (fun s => !isServiceGood s.good)).map (·.net))
+  if total > 0 && goods * 10 >= total * 9 then 85000 else 42500
 
 /-- VATCA2010 ss2,6(1)(c)-(d),6(2)(b); FinanceAct2024s78; SI69/2025reg5.
 Official LawReformCommission text captured19June2025:
@@ -68,7 +82,10 @@ def explicitReady (g : CanonGlobal) : Bool :=
   && (g.company.sales ++ g.company.inputs).all (fun s => s.good == .other && !s.exported && decide (s.net >= 0))
 def businessChargesWith (v : Vat) (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
-  if thresholdClass g == "" then [v.businessCharge g.company vatStatute] else
+  if thresholdClass g == "" then
+    let vEff := { v with threshold := defaultThreshold g }
+    [vEff.businessCharge g.company vatStatute]
+  else
   if !explicitReady g then [] else
   let exempt := !waived g && priorTurnover g <= limit g && g.company.turnover <= limit g
   let rule := { v with threshold := 0 }
@@ -158,7 +175,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ["2026 mineral oil rate version unresolved: existing FA2026s2(3) July schedule conflicts with Revenue's October2026 current-rate publication and retained temporary cuts. Later enabling authority has not been read; later2026 rates are unverified."] else []) ++
   (if g.entity == .company && thresholdClass g != "" && !g.company.sales.isEmpty && !explicitReady g then
     ["5111 incomplete: explicit threshold class needs6March-December2025 date, statutory prior/current turnover, ordinary domestic supplies and effective election; current-year crossings need transaction timing"] else []) ++
-  (if g.entity == .company && thresholdClass g == "" then ["registration threshold taken as the services threshold €42,500 (goods: €85,000)"] else [])
+  (if g.entity == .company && thresholdClass g == "" then ["registration threshold from sales mix: €85,000 (>=90% goods) / €42,500 (services) per VATCA 2010 s. 2(1), s. 6(1)(c)-(d); prior-year turnover and election not specified"] else [])
   ++ (if g.consumption.any (fun s => s.good == .restaurants) then ["restaurant and catering at 13.5 % all 2025: the 9 % of s. 46 (1) (cb) ended 31.8.2023 and returns only from 1.7.2026 (Finance Act 2025 s. 71)"] else [])
   ++ (if g.consumption.any (fun s => (g.year != 2025 && (s.good == .petrol || s.good == .diesel)) || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Finance Act 1999 Part 2 mineral oil tax, tobacco products tax, alcohol products tax) not read"] else [])
   ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 IE: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
@@ -168,6 +185,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .electricity, amount := 109 } == 9
 #guard vat.embedded { good := .food, amount := 100 } == 0
 #guard vat.net { turnover := 42500, sales := [{ good := .other, net := 42500 }] } == 0
+#guard vat.net { turnover := 85000, sales := [{ good := .other, net := 85000 }] } == 0
+#guard vat.net { turnover := 85001, sales := [{ good := .other, net := 85001 }] } == 19550
 #guard excise.duty { good := .cigarettes, amount := 5000, quantity := 1000000 } == 911
 #guard excise.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 112
 #guard excise.duty { good := .wine, amount := 800, quantity := 100000, abvBp := 1200 } == 424
