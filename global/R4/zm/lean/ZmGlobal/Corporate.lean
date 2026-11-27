@@ -80,9 +80,9 @@ def citTelecom : CorpRegime :=
 /-- ITA Cap. 323 s. 29 (6) (enacted by Income Tax (Amendment) Act No. 17 of 2018 s. 2 (b),
 sha256 `cb11fb104992954ca0d74a9b029c2fedea3b944218ab4885536c9ee228f72f73`, p. 320; unchanged in 2025 & 2026):
 `"(6) This section does not apply to an institution registered under the Banking and Financial Services Act, 2017, the Pension Scheme
-Regulation Act, or the Insurance Act, 1997."` Canonical `company.sector` values `"bank"` and `"insurer"` are excluded from the
-30 % tax EBITDA interest limitation (`interestCapBp := -1`) while remaining subject to 30 % CIT (Charging Schedule para 3 (1) (b),
-Act No. 43 of 2021 s. 13 (c)) and the 50 % loss carry-forward cap (s. 30 (1)). -/
+Regulation Act, or the Insurance Act, 1997."` Canonical `company.sector` values `"bank"`, `"insurer"`, `"pension"`, and
+`"pensionFund"` are excluded from the 30 % tax EBITDA interest limitation (`interestCapBp := -1`) while remaining subject to 30 % CIT
+(Charging Schedule para 3 (1) (b), Act No. 43 of 2021 s. 13 (c)) and the 50 % loss carry-forward cap (s. 30 (1)). -/
 def pickCorpRegime (g : CanonGlobal) : CorpRegime × String :=
   let secs := companySectorList g
   let (baseReg, baseSt) :=
@@ -92,16 +92,33 @@ def pickCorpRegime (g : CanonGlobal) : CorpRegime × String :=
       (citTelecom, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 3 (1) (c) (Act No. 24 of 2022 s. 13 (c) (i); unchanged 2025 & 2026): electronic communications licensee 35 %")
     else
       (citR, "Income Tax Act Cap. 323 s. 14 (1) (a) (territorial source rule), s. 41 (Act 1/2009 s. 6: PBO donations <=15 %) & Charging Schedule para 3 (company rate 30 %); unchanged 2025 & 2026")
-  if secs.contains "bank" || secs.contains "insurer" then
+  if secs.contains "bank" || secs.contains "insurer" || secs.contains "pension" || secs.contains "pensionFund" then
     ({ baseReg with interestCapBp := -1 },
-     baseSt ++ "; ITA Cap. 323 s. 29 (6) (Act No. 17 of 2018 s. 2 (b)): bank/insurer excluded from 30 % EBITDA interest limitation")
+     baseSt ++ "; ITA Cap. 323 s. 29 (6) (Act No. 17 of 2018 s. 2 (b)): bank/insurer/pension scheme institution excluded from 30 % EBITDA interest limitation")
   else
     (baseReg, baseSt)
 
+/-- Corporate Turnover Tax excluded activities (ITA Cap. 323 s. 64A (2) as amended by Act No. 22 of 2024 s. 8 [2025],
+sha256 `9f0b2709b915ee4883871c1d63ded9208fc0ca81cef12910d8835065650126a2`, and
+substituted by Act No. 17 of 2025 s. 7 (b) [2026], sha256
+`e8f7f240fb849438829eaf5495c86d758691e5877eb4eae02553a89d497d4d64`):
+`"except that this subsection shall not apply to income earned by a business from the provision of consultancy services
+or from mining operations."` -/
+def companyActivity (g : CanonGlobal) : String :=
+  let co := g.raw.getObjValD "company"
+  let a := strField co "businessActivity" ""
+  if !a.isEmpty then a else strField g.raw "businessActivity" ""
+
+def isTurnoverExcluded (g : CanonGlobal) : Bool :=
+  let secs := companySectorList g
+  let act := companyActivity g
+  let excl := ["mining", "consultancy", "profession", "professional"]
+  secs.any (excl.contains ·) || excl.contains act
+
 def isTurnoverEligible (g : CanonGlobal) : Bool :=
-  -- ITA Cap. 323 s. 64A (2) (Act No. 22 of 2024 s. 8 & Act No. 17 of 2025 s. 7 (b)): excludes mining operations (and consultancy)
+  -- ITA Cap. 323 s. 64A (2) (Act No. 22 of 2024 s. 8 & Act No. 17 of 2025 s. 7 (b)): excludes consultancy services and mining operations
   boolField (g.raw.getObjValD "company") "turnoverRegime" false &&
-  !(companySectorList g).contains "mining" &&
+  !isTurnoverExcluded g &&
   0 ≤ g.company.turnover && g.company.turnover ≤ 5000000
 
 def turnoverTaxCharge (exemptThr : Int) (yrStatute : String) (g : CanonGlobal) : Charge :=
@@ -194,7 +211,13 @@ def corporate26 : Family :=
 #guard ((corporate.run [] { id := "sec_tel25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "telecom")])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [350000]
 #guard ((corporate26.run [] { id := "sec_tel26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "telecom")])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [350000]
 #guard ((corporate26.run [] { id := "tt_mine", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true), ("sector", Lean.Json.str "mining")])], company := { profit := 1000000, turnover := 2000000 } } []).map (·.due)) == [300000]
+#guard ((corporate.run [] { id := "tt_cons25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true), ("sector", Lean.Json.str "consultancy")])], company := { profit := 1000000, turnover := 2000000 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "tt_cons26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true), ("businessActivity", Lean.Json.str "profession")])], company := { profit := 1000000, turnover := 2000000 } } []).map (·.due)) == [300000]
+#guard ((corporate.run [] { id := "tt_ret25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true), ("sector", Lean.Json.str "retail")])], company := { profit := 1000000, turnover := 2000000 } } []).map (·.due)) == [99400]
+#guard ((corporate26.run [] { id := "tt_ret26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true), ("sector", Lean.Json.str "retail")])], company := { profit := 1000000, turnover := 2000000 } } []).map (·.due)) == [98500]
 #guard ((corporate.run [] { id := "ilr_bank25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "bank")])], company := { profit := 1000000, interestExpense := 500000, ebitda := 1500000 } } []).map (·.due)) == [300000]
+#guard ((corporate.run [] { id := "ilr_pen25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "pension")])], company := { profit := 1000000, interestExpense := 500000, ebitda := 1500000 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "ilr_pen26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "pensionFund")])], company := { profit := 1000000, interestExpense := 500000, ebitda := 1500000, lossesForward := 1000000 } } []).map (·.due)) == [150000]
 #guard ((corporate26.run [] { id := "ilr_ins26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "insurer")])], company := { profit := 1000000, interestExpense := 500000, ebitda := 1500000 } } []).map (·.due)) == [300000]
 #guard ((corporate26.run [] { id := "ilr_bank_loss26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "bank")])], company := { profit := 1000000, interestExpense := 500000, ebitda := 1500000, lossesForward := 1000000 } } []).map (·.due)) == [150000]
 #guard ((corporate26.run [] { id := "ilr_mfg26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "manufacturing")])], company := { profit := 1000000, interestExpense := 500000, ebitda := 1500000 } } []).map (·.due)) == [315000]
@@ -208,9 +231,9 @@ def corporate26 : Family :=
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["sector rates: agriculture 10 % (Charging Schedule para 5 (b), Act 27/2011 & Act 10/2012) and telecom 35 % (para 3 (1) (c), Act 24/2022 s. 13 (c) (i)) modelled via company.sector (2025 & 2026); copper-cathode manufacturing (20 %, para 5 (f)), PPP SPV (15 %/railway), and ZDA MFEZ/industrial-park holidays not modelled; small-business Turnover Tax (Ninth Schedule Part II: 0 % to K12 000 in 2025 / K30 000 in 2026, 5 % up to K5 000 000) modelled when company.turnoverRegime = true (mining excluded via company.sector; consultancy exclusion not separately flagged)",
+  ["sector rates: agriculture 10 % (Charging Schedule para 5 (b), Act 27/2011 & Act 10/2012) and telecom 35 % (para 3 (1) (c), Act 24/2022 s. 13 (c) (i)) modelled via company.sector (2025 & 2026); copper-cathode manufacturing (20 %, para 5 (f)), PPP SPV (15 %/railway), and ZDA MFEZ/industrial-park holidays not modelled; small-business Turnover Tax (ITA s. 64A (2) & Ninth Schedule Part II: 0 % to K12 000 in 2025 / K30 000 in 2026, 5 % up to K5 000 000) modelled when company.turnoverRegime = true (mining and consultancy/profession excluded via company.sector / businessActivity)",
    "Income Tax (Amendment) Act No. 10 of 2025 (published 19 Aug 2025) adds s. 14A, a minimum alternative tax of 1 % of turnover (Charging Schedule para 8) credited against income tax for five years; not modelled (regulations under s. 14A (6), application to the 2025 charge year not established)",
-   "30 % tax EBITDA interest limitation (ITA Cap. 323 s. 29 (1) (a), Act 17/2018 s. 2, Act 43/2021 s. 5, Act 17/2025 s. 3): bank and insurer exclusions (s. 29 (6)) modelled via company.sector (2025 & 2026); Pension Scheme institutions, non-bank BFSA institutions, 2026 railway PPP SPV 70 % cap (s. 29 (1C)), and disallowed-interest carry-forward (s. 29 (4)) not modelled",
+   "30 % tax EBITDA interest limitation (ITA Cap. 323 s. 29 (1) (a), Act 17/2018 s. 2, Act 43/2021 s. 5, Act 17/2025 s. 3): bank, insurer, and pension scheme exclusions (s. 29 (6)) modelled via company.sector (2025 & 2026); non-bank BFSA institutions, 2026 railway PPP SPV 70 % cap (s. 29 (1C)), and disallowed-interest carry-forward (s. 29 (4)) not modelled",
    "50 % loss carry-forward cap (ITA Cap. 323 s. 30 (1)-(2), Act 22/2024 s. 3; unchanged for general companies in 2026): same-source restriction, 5/10-year horizon, and 2026 railway PPP SPV 70 % cap (s. 30 (1A)) not modelled",
    "approved collective investment scheme & private fund exemption (ITA Cap. 323 Second Schedule Part III para 5 (1) (l)-(m), Act 22/2024 s. 13 & Act 17/2025 s. 15): entityKind = 'fund' exempt to the extent distributed (company.distributedBp) in 2025 & 2026; privateFund flag fully exempt on retained income from 2026 (para 5 (1) (m))",
    "royalties (para 7 (v)) and management/consultancy fees (para 7 (iv)) to non-residents 20 % final (Act No. 10 of 2012 p. 7); non-resident contractors 20 % (para 6 (1) (b) (ii), Act 17/2018)"]

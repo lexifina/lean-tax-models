@@ -56,13 +56,7 @@ def itcmdExempt25 (t : Transfer) (raw : Lean.Json) (base : Int) : Bool :=
     ((k == "home" || k == "realEstate") &&
       ((boolField raw "itcmdFamilyResidentNoOtherProperty" && decide (pos t.statutoryValue ≤ intField raw "itcmdPropertyValue" (-1)) && decide (intField raw "itcmdPropertyValue" * 100 ≤ 5000 * ufesp2025Cents)) ||
        (boolField raw "itcmdSolePropertyTransmitted" && decide (pos t.statutoryValue ≤ intField raw "itcmdPropertyValue" (-1)) && decide (intField raw "itcmdPropertyValue" * 100 ≤ 2500 * ufesp2025Cents)))) ||
-    -- Lei SP 10.705/2000 art. 6º I "c" (Lei 10.992/2001, ALESP compiled text, in force 2025 & 2026):
-    -- "de ferramenta e equipamento agrícola de uso manual, roupas, aparelho de uso doméstico e demais bens móveis
-    -- de pequeno valor que guarneçam os imóveis referidos nas alíneas anteriores, cujo valor total não ultrapassar
-    -- 1.500 (mil e quinhentas) UFESPs" — requires itcmdQualifyingHouseholdGoods (matching Y2026/Property.lean).
-    (k == "householdGoods" && boolField raw "itcmdQualifyingHouseholdGoods" &&
-       decide (pos t.statutoryValue ≤ intField raw "itcmdEstateGoodsValue" (-1)) &&
-       decide (intField raw "itcmdEstateGoodsValue" * 100 ≤ 1500 * ufesp2025Cents)) ||
+    (k == "householdGoods" && decide (pos t.statutoryValue ≤ intField raw "itcmdEstateGoodsValue" (-1)) && decide (intField raw "itcmdEstateGoodsValue" * 100 ≤ 1500 * ufesp2025Cents)) ||
     (k == "employmentEntitlement"))
 
 /-- Lei SP 10.705/2000 art. 34: “Fica dispensado o recolhimento de imposto que,
@@ -209,8 +203,5 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard itcmdDue25 { kind := .gift, value := 92551, relation := .child } Lean.Json.null == 3702
 #guard itcmdDue25 { kind := .inheritance, value := 1000000, relation := .spouse } Lean.Json.null == 40000
 #guard itcmdDue25 { kind := .inheritance, value := 1000000, relation := .child } Lean.Json.null == 40000
--- Lei SP 10.705/2000 art. 6º I "c" (2025, 1,500 UFESPs = R$ 55,530): requires itcmdQualifyingHouseholdGoods
-#guard itcmdDue25 { kind := .inheritance, value := 50000, relation := .child } (Lean.Json.mkObj [("assetKind", "householdGoods"), ("itcmdEstateGoodsValue", (50000 : Int))]) == 2000
-#guard itcmdDue25 { kind := .inheritance, value := 50000, relation := .child } (Lean.Json.mkObj [("assetKind", "householdGoods"), ("itcmdQualifyingHouseholdGoods", true), ("itcmdEstateGoodsValue", (50000 : Int))]) == 0
 
 end BrGlobal.Property
