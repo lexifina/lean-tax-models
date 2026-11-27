@@ -327,7 +327,7 @@
 "currency": "CHF",
 "exe": "global/europe/ch/lean/.lake/build/bin/chglobal",
 "fx": 0.83,
-"mtime": 1795783276,
+"mtime": 1795784443,
 "years": [
 2025,
 2026
@@ -477,7 +477,7 @@
 "currency": "DKK",
 "exe": "global/europe/dk/lean/.lake/build/bin/dkglobal",
 "fx": 6.6,
-"mtime": 1795755033,
+"mtime": 1795784450,
 "years": [
 2022,
 2023,
@@ -702,7 +702,7 @@
 "currency": "EUR",
 "exe": "global/europe/gr/lean/.lake/build/bin/grglobal",
 "fx": 0.885,
-"mtime": 1795784225,
+"mtime": 1795782071,
 "years": [
 2025,
 2026
@@ -2029,7 +2029,7 @@
 "currency": "ZMW",
 "exe": "global/R4/zm/lean/.lake/build/bin/zmglobal",
 "fx": 26.0,
-"mtime": 1795779414,
+"mtime": 1795784334,
 "years": [
 2025,
 2026

@@ -1,3 +1,4 @@
+import IdGlobal.ExchangeShareIncome
 import IdGlobal.FoodLandRun
 import IdGlobal.Model
 import IdGlobal.CxxConcepts
@@ -22,4 +23,4 @@ def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
 
 def main (args : List String) : IO UInt32 :=
-  IdGlobal.FoodLandRun.main legacyMain (datedBusinessDisposalCoverage (IdGlobal.HouseholdConcepts.dated (IdGlobal.CxxConcepts.wrap (IdGlobal.CxeConcepts.wrapD IdGlobal.MF.dated)))) args
+  IdGlobal.FoodLandRun.main legacyMain (IdGlobal.ExchangeShareIncome.dated (datedBusinessDisposalCoverage (IdGlobal.HouseholdConcepts.dated (IdGlobal.CxxConcepts.wrap (IdGlobal.CxeConcepts.wrapD IdGlobal.MF.dated))))) args

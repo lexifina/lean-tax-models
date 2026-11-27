@@ -146,14 +146,30 @@ def statePit (g : CanonGlobal) : List Charge :=
       (credit := min grossTax exemptCr + calRef) (refundable := true) (level := .state)
       (statute := "R&TC §§ 17041(a),(c),(h) (1-12.3 %, 2025 Form 540 & 2026 FTB Oct 2026 Tax News Schedules X/Y/Z), 17042 (HOH), 17043 (1 % above $1M), 17052 (refundable CalEITC, 2025 Form 3514), 17052.1 (refundable YCTC), 17054(a)-(d) (personal, senior age 65+, dependent exemption credits), 17054.1 (AGI exemption phaseout), 17073.5 (standard deduction), 17014, 17082")]
   else if st == "GA" then
+    -- Georgia DOR 2025 IT-511 Instructions Booklet (Form 500 Lines 11, 14, 16, 17 & p. 35 Low Income Credit Worksheet):
+    -- O.C.G.A. § 48-7-20 (5.19 % in 2025, rounded to nearest dollar), § 48-7-26(b) ($4,000 dependent exemption),
+    -- § 48-7-27(a)(1) ($12,000 / $24,000 standard deduction), § 48-7-27(a)(5) (retirement income exclusion),
+    -- § 48-7-29.16 (nonrefundable low-income tax credit for FAGI < $20,000: $26/$20/$14/$8/$5 per exemption incl. age 65+).
+    let hh := g.household
     let r : Int := if y ≥ 2026 then 499 else 519
     let stdDed : Int := if married then 24000 else 12000
-    -- O.C.G.A. § 48-7-27(a)(5): retirement income exclusion for age 62+
+    let depEx : Int := 4000 * hh.children.length
     let retExcl := gaRetirementExclusion g
-    let taxable := pos (x - stdDed - retExcl)
-    let t := bp taxable r
-    [charge .pit "Georgia income tax" x (fun _ => taxable) (fun _ => t) (credit := min t (pos (intField h "gaFilmCredit"))) (level := .state)
-      (statute := s!"O.C.G.A. § 48-7-20 ({r} bp flat rate), § 48-7-27(a)(1)(B) (standard deduction: ${stdDed}), § 48-7-27(a)(5) (retirement income exclusion: age 65+ up to $65,000, age 62-64 up to $35,000, includes up to $5,000 earned income); § 48-7-40.26 (film tax credit, transferable)")]
+    let taxable := pos (x - stdDed - depEx - retExcl)
+    let t := divR .halfUp (taxable * r) BP
+    let filers := if married then hh.adults.take 2 else hh.adults.take 1
+    let nSen : Int := (filers.filter (fun a => a.age ≥ 65)).length
+    let licEx : Int := (if married then 2 else 1) + hh.children.length + nSen
+    let licUnit : Int :=
+      if boolField h "claimedAsDependent" || x ≥ 20000 then 0
+      else if x < 6000 then 26
+      else if x ≤ 7999 then 20
+      else if x ≤ 9999 then 14
+      else if x ≤ 14999 then 8
+      else 5
+    let lic : Int := licEx * licUnit
+    [charge .pit "Georgia income tax" x (fun _ => taxable) (fun _ => t) (credit := min t (lic + pos (intField h "gaFilmCredit"))) (level := .state)
+      (statute := s!"O.C.G.A. § 48-7-20 ({r} bp flat rate, Form 500 Line 16), § 48-7-26(b) ($4,000 dependent exemption), § 48-7-27(a)(1) (standard deduction: ${stdDed}), § 48-7-27(a)(5) (retirement income exclusion), § 48-7-29.16 (low-income credit, 2025 IT-511 p. 35), § 48-7-40.26 (film tax credit)")]
   else if st == "IL" then
     let ret := isum (g.household.adults.map (·.pension)) + pos (intField h "retirementIncome")
     let n : Int := g.household.adults.length
