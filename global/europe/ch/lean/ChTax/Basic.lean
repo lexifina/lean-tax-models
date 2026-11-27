@@ -10,7 +10,7 @@ CONTRACT38 reading (canton only: no Gemeindesteuer, no Personalsteuer). Employee
 ALV (+ NBU with `--nbu BP`); the occupational pension (BVG) is deducted for tax but not counted in
 `employeeSocial` (as the OECD does). Benefits: family allowances (FamZG, EG FamZG ZH).
 
-Options: `--oecd` (OECD Taxing Wages conventions: BVG 7.83 % of the wage above 26 460, Berufskosten on the wage
+Options: `--oecd` (OECD Taxing Wages conventions: BVG 7.83 % above the selected year coordination deduction, Berufskosten on the wage
 before BVG, 268 per child and month, federal band sum), `--bandsum`, `--canton-only`, `--church reformed|catholic`,
 `--nbu BP`, `--ins-literal`, `--estv` (ESTV calculator conventions: NBU 0.4 %, family allowances left out of
 taxable income; BVG taken from the input fields `bvg1`/`bvg2`).
@@ -87,8 +87,18 @@ def bvgStatutoryRp (age : Nat) (wage : Int) (yr : Nat := 2025) : Int :=
   let coord := max F.bvgCoordMin (min wage F.bvgCoordHi - F.bvgCoordLo)
   divR .halfUp (coord * bvgCreditBp age) 200
 
-/-- OECD convention: 7.83 % of the wage above 26 460. -/
-def bvgOecdRp (wage : Int) : Int := divR .halfUp (pos (wage - bvgCoordLo) * oecdBvgBp) 100
+/-- Selected profile: retain its declared 7.83 % contribution convention,
+but take the coordination deduction from the chosen year.
+BVV 2 Art.5, AS2022 609 effective1Jan2023: "Bisherige Beträge" 25 095 /
+"Neue Beträge" 25 725 (2023-2024); AS2024 469 effective1Jan2025: 26 460.
+BVG Art.8(1) monetary limit unchanged in2026; BSV Ausgabe2026:
+"Koordinationsabzug ... Er beträgt 26 460 Franken" (2February2026),
+https://www.bsv.admin.ch/dam/de/sd-web/HPs3-Czqe8-1/BSV_AHV_BroschureA5_DE_2026.pdf
+SHA25635ce4cff06888020c40b00172fab6e016f4ef8b1c6cef513f1f8c130350c66af.
+This selected profile's rate and uncapped base are not a statutory employee minimum. -/
+def bvgOecdRp (wage : Int) (yr : Nat := 2025) : Int :=
+  let F := fedFor yr
+  divR .halfUp (pos (wage - F.bvgCoordLo) * oecdBvgBp) 100
 
 /-! ## Family allowances -/
 
@@ -114,7 +124,7 @@ def personOf (o : Opts) (c : Canon) (i : Nat) (a : Adult) : Person :=
   let ahv := ahvWageRp a.age a.wages + ahvSelfRp a.age a.selfEmployment
   let bvg := match c.int? ("bvg" ++ k) with
     | some v => 100 * v
-    | none => if o.oecd then bvgOecdRp a.wages else bvgStatutoryRp a.age a.wages c.year
+    | none => if o.oecd then bvgOecdRp a.wages c.year else bvgStatutoryRp a.age a.wages c.year
   { age := a.age, wage := a.wages, self := a.selfEmployment, pension := a.pension, ahvRp := ahv,
     alvRp := alvRp a.age a.wages c.year, nbuRp := nbuRp o.nbuBp a.wages, bvgRp := bvg,
     buyIn := (c.int? ("buyIn" ++ k)).getD 0 }
