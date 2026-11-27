@@ -29,7 +29,10 @@ namespace HuGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
 def cit : CorpRegime :=
-  { name := "Társasági adó",   sched := Schedule.flat 900 }
+  -- Tao. tv. 17. § (2), 2025 and 2026: eligible prior losses reduce the base
+  -- only up to "adóévi adóalap 50 százalékáig" (NAV 41, § 5.1).
+  { name := "Társasági adó", sched := Schedule.flat 900, lossFull := 0,
+    lossExcessBp := 5000 } -- Tao. tv. 17. § (2): "adóévi adóalap 50 százalékáig"
 
 def citStatute : String := "1996. évi LXXXI. törvény a társasági adóról és az osztalékadóról 19. § (9 százalék)"
 
