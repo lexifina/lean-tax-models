@@ -127,10 +127,26 @@ def siForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
 def uiForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
   if VnTax.statutoryOldAgePensionAllYear c i then 0 else uiWith p w
 
--- PIT Law103 art21(1), Law109 art8(2): only contributions actually assessed
--- in this declared participation profile are deducted; HI calculation is retained.
+/-- Health Law46/2014 art1(6)-(7), arts12(1)(a),13(2): ordinary employee
+coverage has priority through June 2025. Law51/2024 art1(11), art13(5)(d),
+effective 1 July 2025 under art3(1): "tham gia theo đối tượng do cơ quan bảo hiểm xã hội đóng".
+The existing twelve-month wage allocation gives integer remainder units to the first months. -/
+def firstHalfWages (w : Int) : Int :=
+  let w := pos w
+  6 * (w / 12) + min (w % 12) 6
+
+def hiForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
+  if VnTax.statutoryOldAgePensionAllYear c i then
+    let firstHalf := firstHalfWages w
+    match p.siCapMonthly with
+    | some cap => perPeriod 6 (fun m => divR .down (hiRate * min (pos m) cap) BP) firstHalf
+    | none => perPeriod 6 (fun m => divR .down (hiRate * pos m) BP) firstHalf
+  else hiWith p w
+
+-- PIT Law103 art21(1), Law109 art8(2): deduct contributions assessed
+-- in the declared participation profile; Fund-paid coverage is not a payroll deduction.
 def insForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
-  siForAdult c i p w + hiWith p w + uiForAdult c i p w
+  siForAdult c i p w + hiForAdult c i p w + uiForAdult c i p w
 
 def out (c : Canon) : Out :=
   let idx := List.range c.adults.length
@@ -154,10 +170,10 @@ def out (c : Canon) : Out :=
     (employeeSocial := sumInts ((c.adults.zip idx).map fun (a, i) => insForAdult c i p (contributoryWages c i a.wages)))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2))),
       Out.d "socialInsurance" (sumInts ((c.adults.zip idx).map fun (a, i) => siForAdult c i p (contributoryWages c i a.wages))),
-      Out.d "healthInsurance" (sumInts ((c.adults.zip idx).map fun (a, i) => hiWith p (contributoryWages c i a.wages))),
+      Out.d "healthInsurance" (sumInts ((c.adults.zip idx).map fun (a, i) => hiForAdult c i p (contributoryWages c i a.wages))),
       Out.d "unemploymentInsurance" (sumInts ((c.adults.zip idx).map fun (a, i) => uiForAdult c i p (contributoryWages c i a.wages))),
       Out.dStr "note" "bank interest and Social-Insurance-Fund pensions exempt (art. 4 (7), (10)); ordinary insured-wage SI ceiling: Law58/2014 art89(3) January-June2025, Law41/2024 art31(1)(đ) July-December2025,20 times the basic/reference amount"] ++ (if idx.any (fun i => VnTax.statutoryOldAgePensionAllYear c i) then
-        [Out.dStr "pensionContributionScope" "Declared full-year Social Insurance Fund old-age pension excludes SI and UI participation for the declared adult; existing health-insurance payroll assessment is retained; health category and labour-law cash compensation are not assessed here"] else []))
+        [Out.dStr "pensionContributionScope" "Declared full-year Social Insurance Fund old-age pension excludes SI and UI participation for the declared adult; ordinary payroll HI is assessed for January-June2025 only. From1July2025 Health Insurance Law art13(5)(d) gives Fund coverage priority; labour-law cash compensation is not imputed"] else []))
     (unsupported := (if (c.adults.zip idx).any (fun ai => ai.1.wages > 0 && !(VnTax.statutoryOldAgePensionAllYear c ai.2)) then [(if (c.int? "vnUiBaseCapMonthly").isSome then "unemployment insurance uses the declared monthly base ceiling; wages assumed fully insurable and spread over 12 months" else "unemployment insurance base uses region I cap 99.2 million monthly; other workplace regions and public-sector employees need vnUiBaseCapMonthly; wages assumed fully insurable and spread over 12 months")] else []) ++
       (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["business income of individuals: presumptive (turnover-based) regime not modelled"] else []) ++
       (if c.rentalIncome ≠ 0 then ["rent: turnover-based tax not modelled"] else []) ++

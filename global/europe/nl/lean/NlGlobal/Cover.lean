@@ -390,9 +390,37 @@ def sevCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGloba
   -- Wk1.10 official2025/2026 copies and hashes: Social.lean age-rule comment.
   -- Zvw remains the year's existing employer charge, marginal to ordinary wages.
   ++ (let d := isum (xs.map fun (a, _) =>
-        Y.zvwEr.amount (num a "wages" + formerPay g a) - Y.zvwEr.amount (num a "wages"))
+        -- Zvw42(5),43(3),2025/2026: one annual ceiling also covers the
+        -- WetLB13bis car pay already charged by carCharges above.
+        let prior := num a "wages" + bijtelling Y a
+        Y.zvwEr.amount (prior + formerPay g a) - Y.zvwEr.amount prior)
       [flatCharge .sscEmployer "Werkgeverspremies op ontslagvergoeding" d (level := .social) (bearer := .employer)
          (statute := "Wfsv art.16(2)(a): ordinary former-employment severance excluded from employee-insurance wages; Wet kinderopvang art.1.10(1): surcharge follows Aof; Zvw art.42-43: existing employer contribution and ceiling retained")])
+
+/-- Zvw43(5),2025/2026: "verminderd met het loon, bedoeld in artikel 42".
+Ordinary employer-covered former pay and private-use car remuneration consume
+annual room for personal pension/business contributions. They are not themselves
+personal contribution income,43(2)(a)(1). Reassess only this component with both
+employer bases together; keep its existing insurance/profile and refund rules.
+National Netherlands; dated official URLs, original words and SHA256:
+ownnlb/pension_severance_zvw_law.json, ownnl/X14_refund_law.json.
+https://wetten.overheid.nl/BWBR0018450/2025-01-01 and /2026-01-01. -/
+def personalZvwCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
+  let xs := (adults g).zipIdx.filter (fun (a, _) =>
+    formerPay g a > 0 || bijtelling Y a > 0)
+  if xs.isEmpty then [] else
+  let h := hh g
+  let h' := xs.foldl (fun acc (a, i) =>
+    addAdult acc i "wages" (formerPay g a + bijtelling Y a)) h
+  let cents := fun (j : Json) =>
+    match (jv j "detail").getObjValD "zvwBijdrage" with
+    | .num n => n.mantissa * 100 / (10 : Int) ^ n.exponent
+    | _ => (0 : Int)
+  let delta := numToInt ⟨cents (Y.pit args h') - cents (Y.pit args h), 2⟩
+  if delta == 0 then [] else
+  [flatCharge .sscEmployee "Persoonlijke Zvw: gezamenlijke jaargrens" delta
+    (level := .social)
+    (statute := "Zvw43(2)(a)(1),43(3),(5),50: employer-covered severance and taxable car pay reduce the remaining annual personal contribution base; existing withholding refund profile retained")]
 
 /-! ## Erfbelasting adjustments -/
 def trKeys : List String := ["natuurschoonwetValue", "paperGiftClaim", "maritalCommunityValue"]
@@ -449,7 +477,7 @@ def overrideF (f : Family) : Family :=
 def extraFamily (Y : Yr) (soc : List Family) : Family :=
   { name := "1100 optional inputs (eigen woning, peildatum, auto van de zaak, pensioen)", covers := [],
     run := fun args g _ => if g.entity == .company then [] else
-      homeCharges Y args g ++ arbCharges Y args g ++ carCharges Y soc args g ++ pebCharges Y args g ++ sevCharges Y soc args g }
+      homeCharges Y args g ++ arbCharges Y args g ++ carCharges Y soc args g ++ pebCharges Y args g ++ sevCharges Y soc args g ++ personalZvwCharges Y args g }
 
 def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
   { m with

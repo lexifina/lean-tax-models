@@ -53,7 +53,9 @@ def out (c : Canon) : Out :=
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let kids := c.childrenUnder 18
   let rows := (c.adults.zip (List.range n)).map fun (a, i) =>
-    let main := a.wages + a.selfEmployment + share c.rentalIncome i
+    -- НК РФ ст.221(1): professional costs are capped at that adult's business income.
+    -- Held official versions and scope
+    let main := a.wages + pos a.selfEmployment + share c.rentalIncome i
     let ded := min main (childDeduction main kids)
     -- Tax Code214(2)-(3),225(1.1): the dividend base is separate, both2025/2026.
     -- Official versions, quotations and scope: owners/RU/DIVIDEND_SEPARATE_SOURCE.md.

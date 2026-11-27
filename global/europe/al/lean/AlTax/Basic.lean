@@ -81,7 +81,7 @@ def out (c : Canon) : Out :=
     (if c.adults.any (·.pension != 0) then ["pension: social-insurance pensions are not subject to the tax (neni 11 (a)); private pensions (neni 20) not modelled"] else []) ++
     (if c.charitable != 0 || c.pensionContributions != 0 then ["charitable/pensionContributions: neni 20 (1) private pension deduction and education expenses (neni 22 (2)) not modelled"] else []) ++
     (if c.adults.any (fun a => a.wages > 0 && a.wages < 12 * minWageFor c.year) then ["contributions on pay below the minimum wage use twelve months at the statutory minimum; employment duration is not supplied"] else []) ++
-    (if c.adults.any (fun a => a.wages > 0) then ["employee contributions: ordinary employment over 87 hours/month; short contracts, partial invalidity and technology-park consent conditions are not modelled (VKM 77/2015 I.1, II.3, III.3-5; Ligj 7703 neni 10; Ligj 10383 neni 7.5)"] else [])
+    (if c.adults.any (fun a => a.wages > 0) then ["employee contributions: ordinary employment over 87 hours/month and twelve equal paid months are assumed; actual employment duration and monthly pay distribution, short contracts, partial invalidity and technology-park consent conditions are not modelled (VKM 77/2015 I.1, II.3, III.3-5; Ligj 7703 neni 10; Ligj 10383 neni 7.5). Wage limits: Administrata Tatimore notice 14.01.2026, effective 1 January 2026 and explicitly recording the limit through 31.12.2025."] else [])
   Out.make c "AL" "ALL" (empT + busT + divT + invT) (employeeSocial := soc)
     (detail := [Out.d "employmentIncomeTax" empT, Out.d "businessIncomeTax" busT, Out.d "dividendTax" divT,
                 Out.d "otherInvestmentTax" invT,

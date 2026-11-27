@@ -152,8 +152,14 @@ def employeeSocial (p : Person) : Int := wageSSC p + pensionLTC p + seContrib p 
 def skupniDohodek (p : Person) : Int := p.wages + p.pension + pos p.se
 
 /-- čl. 109(1), 41: annual base (normirani income excluded). OZP is deducted as an obligatory contribution. -/
+/- national Slovenia, 2025 and 2026.
+ZDoh-2 60. člen (1)-(3), 109. člen (1), NPB35/36:
+"Izgubo lahko zavezanec pokriva z zmanjšanjem davčne osnove od dohodka iz
+dejavnosti v naslednjih petih letih." A current actual-activity loss is not
+offset against wages or pensions. Carry-forward history remains unsupported.
+Official source URLs, hashes and year applicability: owners/SI/FIXES.md. -/
 def annualBase (p : Person) : Int :=
-  pos (p.wages + p.pension + p.se - wageSSC p - pensionLTC p - seContribDeductible p - ozp p)
+  pos (p.wages + p.pension + pos p.se - wageSSC p - pensionLTC p - seContribDeductible p - ozp p)
 
 /-- The pension's share of the annual base (for the čl. 112(7) cap). -/
 def pensionBase (p : Person) : Int := pos (p.pension - pensionLTC p)

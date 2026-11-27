@@ -233,9 +233,8 @@ def p2022 : Params where
   gcChild := 90                            -- LBK 1306/2022 § 1, stk. 2: "For indkomståret 2022 udgør beløbet 90 kr. pr. barn, dog maksimalt 180 kr."
   gcStart := reg 1183 362800
   gcAdult := 263                           -- LBK 1306/2022 § 1, stk. 1: "for indkomståret 2022 ... 263 kr."
-  -- 2022 annual rates remain unverified from an official year table; not modelled.
-  ordBT := 0
-  ekstraBT := 0
+  ordBT := 6068                            -- VEJ 9908/2021, 2022: "Ordinært børnetilskud (§ 2)" 6.068 kr. pr. år
+  ekstraBT := 6184                         -- VEJ 9908/2021, 2022: "Ekstra børnetilskud (§ 3)" 6.184 kr. pr. år
   -- BEK nr 1385 af 25/11/2015 (ATP; in force until 14/12/2023), § 3: "Det almindelige årsbidrag ... udgør 3.408 kr.";
   -- Bilag 1 "Mindst 117 (fuldtid) 94,65 189,35 284,00" kr. a month: 1.135,80 a year, rounded (refs/web/
   -- atp_bek_2015_1385.xml; round 15).

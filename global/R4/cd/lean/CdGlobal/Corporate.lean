@@ -21,22 +21,80 @@ def minT : R4.MinTax := { bp := 0, fixed := 0, floor := 0, cap := -1, onAssets :
 #guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 1 == 0
 #guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1 == 0
 #guard R4.corpTax citR minT { profit := 1000000, turnover := 400000000, lossesForward := 0 } 1 == 300000
+/-- 2025, Code art26: « L'impôt mobilier est fixé à20% ».
+Art13(8): « A défaut d'éléments probants, les dépenses ou charges sont fixées
+forfaitairement à30% du montant brut des redevances ». DGI Août2025 confirms
+these figures. Royalty rates take the statutory net base; company payment amounts
+are gross. The default taxable share is100%-30%=70% in whole-CDF representation.
+A supplied `cdDocumentedRoyaltyCharges` record asserts documented qualifying
+acquisition/conservation charges; that non-default treatment remains unmodelled.
+The 2026 model removes this old royalty levy (Law23/053 arts152,153) and uses
+its separately read gross passive-income rule.
+Official Code2023 (art13(8),26):
+https://dgi.gouv.cd/wp-content/uploads/2025/10/CODE-DES-IMPOTS-2023.pdf
+SHA25623713ec47640b9e7e198f1a6d8b3e8096dd9b94146b07460a6cb424bba89272b.
+DGI IM, Août2025:
+https://dgi.gouv.cd/wp-content/uploads/2025/10/IM-CORRIGE.pdf
+SHA2562dea9f3d48bf3cf3bce8a701fc9019ddb8b0827fb6e79522b9000f732220e4f8. -/
 def whtR : Wht :=
   { name := "Impôt professionnel sur les prestations des non-résidents",
     rules := [{ kind := .services, rateBp := 1400, statute := "art. 83 al. 2 (14 %)" },
               { kind := .dividend, rateBp := 2000, statute := "Code des impôts 2023, Livre I IIe partie art. 13 1°, art. 26 (impôt mobilier 20 %)" },
               { kind := .interest, rateBp := 2000, statute := "Code des impôts 2023, Livre I IIe partie art. 13 3°, art. 26 (impôt mobilier 20 % on interest on capital borrowed by DRC companies)" },
-              { kind := .royalty, rateBp := 1400, statute := "Code des impôts 2023, Livre I IIe partie art. 13 8°, art. 26 (20 % of the net royalty; charges fixed at 30 % of the gross absent evidence: 14 % of the gross)" }] }
+              { kind := .royalty, rateBp := 2000, statute := "Code des impôts 2023, Livre I IIe partie art. 13 8°, art. 26 (20 % of the net royalty; charges fixed at 30 % of the gross absent evidence: 14 % of the gross)" }] }
+/-- Raw documentary-charge input for an outward payment. -/
+def royaltyPaymentRaw (g : CanonGlobal) (i : Nat) : Lean.Json :=
+  match g.raw.getObjVal? "company" with
+  | .ok co => ((arrField co "paymentsAbroad")[i]?).getD Lean.Json.null
+  | _ => Lean.Json.null
+
+/-- Art13(8) default: «30% du montant brut», hence the70% statutory net base.
+Documented-charge treatment is outside this default; a null field supplies no
+probative elements. The ordinary default needs no confirmation input. -/
+def royaltyNetBase25 (g : CanonGlobal) (p : Payment) (i : Nat) : Option Int :=
+  let defaultBase := divR .down (7000 * pos p.amount) BP
+  match (royaltyPaymentRaw g i).getObjVal? "cdDocumentedRoyaltyCharges" with
+  | .ok (.null) => some defaultBase
+  | .ok _ => none
+  | .error _ => some defaultBase
+
+def corporateWhtCharges (g : CanonGlobal) : List Charge :=
+  g.company.paymentsAbroad.zipIdx.flatMap fun (p, i) =>
+    if p.kind != .royalty then [whtR.chargeOf p i] else
+    match royaltyNetBase25 g p i with
+    | none => []
+    | some taxable =>
+      let st := match whtR.ruleFor p with | some r => r.statute | none => noWhtRule
+      let netPayment := { p with amount := taxable }
+      [charge (if p.toCompany then .cit else .pit)
+        "Impôt mobilier sur les redevances" p.amount (fun _ => taxable)
+        (fun _ => whtR.amount netPayment)
+        (event := s!"payment {i + 1} ({p.kind.name})")
+        (bearer := .withheld) (statute := st)]
+
+def documentedRoyaltyNotes (g : CanonGlobal) : List String :=
+  g.company.paymentsAbroad.zipIdx.filterMap fun (p, i) =>
+    if p.kind == .royalty && (royaltyNetBase25 g p i).isNone then
+      some s!"Code art13(8), payment {i + 1}: supplied documented royalty-charge treatment is not modelled; the30%default is not applied to that record."
+    else none
+
 #guard whtR.amount { kind := .services, amount := 1000000 } == 140000
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 200000
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 200000
-#guard whtR.amount { kind := .royalty, amount := 1000000 } == 140000
+-- Art26:20% applied to the700000 net base under art13(8).
+#guard whtR.amount { kind := .royalty, amount := 700000 } == 140000
+def royaltyT : CanonGlobal :=
+  { id := "royalty", entity := .company, household := { id := "royalty" },
+    company := { paymentsAbroad := [{ kind := .royalty, amount := 1000000 }] } }
+#guard ((corporateWhtCharges royaltyT).map (·.base)) == [1000000]
+#guard ((corporateWhtCharges royaltyT).map (·.relieved)) == [700000]
+#guard ((corporateWhtCharges royaltyT).map (·.due)) == [140000]
 def corporate : Family :=
   { name := "1200 Impôt professionnel sur les bénéfices", covers := [.cit],
-    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "Code des impôts 2023, Ordonnance-loi 69/009 art. 83 (30 %, as amended to LF 18/025)" (step := 1)] ++ whtR.charges g.company }
+    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "Code des impôts 2023, Ordonnance-loi 69/009 art. 83 (30 %, as amended to LF 18/025)" (step := 1)] ++ corporateWhtCharges g }
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["art. 83: 30 %; minimum tax and loss rules not read"]
+  ["art. 83: 30 %; minimum tax and loss rules not read"] ++ documentedRoyaltyNotes g
 
 end CdGlobal

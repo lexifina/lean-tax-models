@@ -56,6 +56,20 @@ def hiMonthly (m : Int) : Int := divR .down (200 * pos m) BP
 
 def employeeSocial (wages : Int) : Int := perPeriod 12 siMonthly wages + perPeriod 12 hiMonthly wages
 
+/-- Health Insurance Law 6.1.2, 8.1.2, 8.2.2; Gov. Res. 02/2025 and 01/2026 para. 2:
+"хөдөлмөрийн хөлсний доод хэмжээ, түүнтэй адилтгах орлогын 2 хувь".
+Ordinary national own-account worker, a full year: 660,000/month Jan-Mar 2025,
+792,000/month Apr-Dec 2025 and all 2026 (ndaatgal.mn posts 14188, 14668, 18455).
+State-paid and other payroll coverage are exception facts; voluntary SI is separate. -/
+def ownAccountHealth (c : Canon) (a : Adult) (raw : Lean.Json) : Int :=
+  let nationality := match raw.getObjVal? "nationality" with
+    | .ok (.str s) => s
+    | _ => "MN"
+  if a.selfEmployment ≤ 0 || a.wages > 0 || a.age ≤ 18 || nationality != "MN"
+      || !boolField raw "national" true || boolField raw "mnHealthStateFunded"
+      || boolField raw "mnHealthPayrollCovered" then 0
+  else if c.year == 2025 then 182160 else if c.year == 2026 then 190080 else 0
+
 def invRate : Int := 1000
 
 /-- One adult: (income tax on employment income after the credit, tax before the credit, taxable income, contributions). -/
@@ -74,7 +88,9 @@ def out (c : Canon) : Out :=
   let invBase (i : Nat) : Int := share c.interest i + share c.dividends i + pos (share c.rentalIncome i)
   let invTax := sumInts ((List.range c.adults.length).map fun i => divR .down (invRate * invBase i) BP)
   let seTax := sumInts (c.adults.map fun a => divR .down (invRate * pos a.selfEmployment) BP)
-  let ss := sumInts (ps.map (·.2.2.2))
+  let ownHealth := sumInts (c.adults.zipIdx.map fun (a, i) =>
+    ownAccountHealth c a ((arrField c.raw "adults").getD i Lean.Json.null))
+  let ss := sumInts (ps.map (·.2.2.2)) + ownHealth
   let highQ1 := c.adults.any fun a => a.wages > 12 * 3960000
   Out.make c "MN" "MNT" wageTax (surtaxes := [("investmentIncomeTax", invTax), ("businessIncomeTax", seTax)])
     (employeeSocial := ss)
@@ -82,7 +98,9 @@ def out (c : Canon) : Out :=
       Out.d "taxBeforeCredits" (sumInts (ps.map (·.2.1))),
       Out.dStr "note" "pensions paid under the law are exempt (art. 22.1.1); self-employment taxed at 10 % of the given net income (art. 15.1, 21.2.4); its voluntary social insurance is not modelled"])
     (unsupported := (if c.capitalGains ≠ 0 then ["capital gains: art. 17 (2 % of the sale price of immovable property, 10 % of gains on shares) needs the asset type and price"] else []) ++
-      (if highQ1 then ["Jan-Mar 2025 social-insurance ceiling: 10 x the minimum wage then in force (not reached); modelled with 792,000"] else []))
+      (if highQ1 then ["Jan-Mar 2025 social-insurance ceiling: 10 x the minimum wage then in force (not reached); modelled with 792,000"] else []) ++
+      (if c.adults.any (fun a => a.selfEmployment > 0 && a.wages ≤ 0) then
+        ["Own-account health insurance (Health Insurance Law arts. 6.1.2, 8.1.2, 8.2.2; Gov. Res. 02/2025 and 01/2026 para. 2): ordinary national full-year worker pays 2 % of each month's minimum wage (2025 182,160; 2026 190,080 MNT). Age <=18 is state-paid. Explicit non-national status is unsupported; nationality defaults to MN. State-paid coverage and other payroll coverage can be stated by mnHealthStateFunded and mnHealthPayrollCovered. Partial-year status and zero-profit own-account activity are not inferred from annual net income; voluntary social insurance remains separate."] else []))
 
 def country : Country := { code := "MN", name := "Mongolia", currency := "MNT", year := "2025", compute := out }
 

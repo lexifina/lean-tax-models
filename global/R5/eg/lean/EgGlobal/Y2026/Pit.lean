@@ -18,15 +18,16 @@ def socialInsurance26 (wages : Int) : Int := perPeriod 12 siMonth26 (pos wages)
 +   The pension input is excluded from income tax on this key. -/
 def out26 (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
+  let netRent := privateRentNet c
   let rs := c.adults.map fun a =>
     let si := if w5 then socialInsurance26 a.wages else 0
-    let ni := pos (a.wages - si - exemption) + a.selfEmployment
+    let ni := pos (a.wages - si - exemption) + a.selfEmployment + netRent.getD 0
     (taxOn ni, ni, si)
   Out.make c "EG" "EGP" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (rs.map (·.2.2)))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2.1))), Out.d "socialInsurance" (sumInts (rs.map (·.2.2)))])
     (unsupported := ["Universal Health Insurance Law 2/2018 employee contribution not reached",
-      "rental income, dividends, interest and capital gains not modelled; excluded",
-      "2026: social insurance limits 2,700-16,700 a month from the NOSI notice of 30/11/2025 (official secondary); employee rates not re-read"])
+      "dividends, interest and capital gains not modelled here; excluded",
+      "2026: social insurance limits 2,700-16,700 a month from the NOSI notice of 30/11/2025 (official secondary); employee rates not re-read"] ++ privateRentNotes netRent)
 
 def k26 : Country :=
   { EgTax.country with
