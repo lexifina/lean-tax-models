@@ -421,7 +421,11 @@ def compute (o : Opts) (c : Canon) : Out :=
   let privateLetting := (c.year == 2025 || c.year == 2026) && ads.length == 1 &&
     (c.bool? "bePrivateResidentialLettingBelgiumConfirmed").getD false &&
     rc > 0 && c.rentalIncome > 0 && c.nChildren == 0 &&
-    c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
+    -- CIR 92 art. 7 §1, 2° a): «biens donnés en location à une personne
+    -- physique qui ne les affecte ni totalement ni partiellement à l'exercice
+    -- de son activité professionnelle»; a separate dividend does not alter
+    -- the dwelling's cadastral-income basis. MB 25.02.2021 p.17194, art. 2.
+    c.interest == 0 && c.capitalGains == 0 &&
     c.charitable == 0 && c.pensionContributions == 0 &&
     ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
   -- CIR 92 art. 7 §1, 2° a): a separately certified amount is already

@@ -402,12 +402,17 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
     (statute := "GVK 193 md. 22(3), 75(1)-(3), 103: resident corporate dividends half taxable, assessed at the income tariff; withholding is creditable")]
 
 def personalInterestRecords (g : CanonGlobal) (allowLoss : Bool) (additionalKind : IncomeKind := .interest)
-    (allowCertifiedPrivateGain : Bool := false) : Option (List IncomeItem) :=
+    (allowCertifiedPrivateGain : Bool := false) (allowExemptPensionWithLoss : Bool := false) : Option (List IncomeItem) :=
   let h := g.household
   let items := incomeItems g .interest
   match h.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
-    if boolField facts "resident" && adult.wages == 0 && adult.pension == 0 &&
+    let pensionWithLoss := allowExemptPensionWithLoss && adult.pension > 0 &&
+      boolField facts "article23ExemptSgkPension" && h.capitalGains == 0 &&
+      g.incomes.all (fun item => item.kind == .interest) &&
+      ((adult.selfEmployment < 0 && h.rentalIncome == 0 && boolField facts "article88DomesticTradeLoss") ||
+        (h.rentalIncome < 0 && adult.selfEmployment == 0 && boolField facts "article88DomesticRentalExpenseLoss"))
+    if boolField facts "resident" && adult.wages == 0 && (adult.pension == 0 || pensionWithLoss) &&
         (adult.selfEmployment == 0 || (allowLoss && adult.selfEmployment < 0)) &&
         intField facts "employerHousingValue" == 0 && h.interest == 0 && h.dividends == 0 &&
         (h.rentalIncome == 0 || (allowLoss && h.rentalIncome < 0)) &&
@@ -545,6 +550,7 @@ def documentedBankDepositItem (item : IncomeItem) : Bool :=
 
 def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) := do
   let items ← personalInterestRecords g true .dividend (allowCertifiedPrivateGain := true)
+    (allowExemptPensionWithLoss := true)
   let dividends := incomeItems g .dividend
   let payments := g.incomes.filter (·.kind == .interest)
   let gross := isum (items.map (·.amount))
