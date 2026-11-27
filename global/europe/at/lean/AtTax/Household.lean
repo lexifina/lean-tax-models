@@ -213,7 +213,10 @@ and no taxable adult inflation surcharge. Children have not turned 18 in 2022. -
 def climate2022Eligible (c : Canon) : Bool :=
   c.year == 2022 && (c.bool? "atClimate2022AllMembersEligible").getD false &&
     !c.adults.isEmpty && c.adults.all (fun a => a.age ≥ 18) &&
-    c.children.all (fun ch => ch.age < 18)
+    c.children.all (fun ch => ch.age < 18) &&
+    (arrField c.raw "adults").toList.all (fun a => intField a "age" (-1) ≥ 18) &&
+    (arrField c.raw "children").toList.all (fun ch =>
+      0 ≤ intField ch "age" (-1) && intField ch "age" (-1) < 18) -- Klimabonusgesetz §§ 3, 8
 
 /-- Klimabonusgesetz § 3 and § 8: 2022 EUR 500 per adult and EUR 250 per
 eligible under-18 child, including the untaxed inflation supplement. -/

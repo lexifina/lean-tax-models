@@ -78,6 +78,8 @@ inductive Act where
   | flat (name : String) (rateBp : Int)
   /-- AU s.82-10(3) maximum rate, ordinary assessment for supported within-cap payments. -/
   | auEtp (name : String) (incomeRateBp : Int)
+  /-- ITRA1986Sch7PartIcl1(aa), MLA1986s.8B: above-cap annual component. -/
+  | auEtpExcess (name : String) (incomeRateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
   | spread (field : String) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
@@ -251,6 +253,28 @@ def deltaCs (a b : List Charge) (name statute : String) (base : Int) : List Char
     let d := sumOf a o br lv - sumOf b o br lv
     if d == 0 then none else some (flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base))
 
+/-- ITAA1997s.82-10 and MLA1986ss.6-8B: ordinary annual cash assessment used for ETP rate ceilings and levy differences. -/
+def auEtpAssessment (m : GlobalModel) (args : List String) (g : CanonGlobal) : AuTax.Result :=
+  let c := m.route g
+  let c := AuGlobal.Stack.cgt.into.addAll c (AuGlobal.Stack.cgt.amounts c.adults.length g)
+  AuTax.compute (_root_.parseHousehold c.raw
+    (args.contains "--es" || args.contains "--oecd")
+    (args.contains "--income-support" || args.contains "--oecd"))
+
+/-- Annual one-adult resident scope; partial-year cover and other repayment treatments require separate inputs. -/
+def auEtpSimple (g : CanonGlobal) (person : Json) : Bool :=
+  let h := hhJ g
+  (g.household.year == 2025 || g.household.year == 2026) &&
+    (arr h "adults").length == 1 && (arr h "children").isEmpty &&
+    !flag h "married" && num person "age" ≥ 18 && !flag person "helpDebt"
+
+/-- ITRA1986s.3 separates the remainder from ordinary income. Restrict split-rate assessment
+    to ordinary income with no remaining LITO/SAPTO phase and no declared small-business offset. -/
+def auEtpPartialReady (m : GlobalModel) (args : List String) (g : CanonGlobal) (person : Json) : Bool :=
+  let before := auEtpAssessment m args g
+  !has person "netSmallBusinessIncome" && before.persons.all (fun x =>
+    x.basicTax > 0 && x.lito == 0 && x.seniorOffset == 0 && x.smallBusinessOffset == 0)
+
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
   let h := hhJ g
@@ -270,36 +294,35 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let t := bp x rate
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
   | .auEtp name rate =>
-    -- ITAA1997s.82-10(2)-(3): assessable component; income-tax rate "does not exceed"
-    -- 15%/30%, rather than an unconditional flat tax. MLA1986ss.6-7: ordinary threshold.
-    -- Simple annual adult/full-year resident assessment: one payment wholly within
-    -- its cap, one adult, no dependants, no HELP, full-year declared cover status.
-    -- Other categories retain their prior calculation pending complete annual treatment.
-    let simple := (g.household.year == 2025 || g.household.year == 2026) &&
-      (arr h "adults").length == 1 && (arr h "children").isEmpty &&
-      !flag h "married" && num person "age" ≥ 18 && !flag person "helpDebt" &&
-      -- MLA1986s.8B(1)-(4): for a full-year uninsured single adult, include
-      -- the annual surcharge increment; prescribed persons are excluded by AuTax.
-      -- ITAA1997s.82-10(3) also limits the taxable remainder of a qualified
-      -- redundancy; s.83-170(2) tax-free part is excluded before this test.
-      x == pos (if has person "_auEtpFullTaxableComponent" then
-        num person "_auEtpFullTaxableComponent" else num person "terminationPayment")
+    -- ITAA1997s.82-10(3): income tax on the within-cap component does not exceed15%/30%.
+    -- ITRA1986s.3 excludes the above-cap remainder from ordinary taxable income.
+    let full := pos (if has person "_auEtpFullTaxableComponent" then
+      num person "_auEtpFullTaxableComponent" else num person "terminationPayment")
+    let simple := auEtpSimple g person && (x == full || auEtpPartialReady m args g person)
     let t := if !simple then bp x (rate + 200) else
       let g' := withHh g (addTo h ai "wages" x)
-      let assess := fun (v : CanonGlobal) =>
-        let c := m.route v
-        let c := AuGlobal.Stack.cgt.into.addAll c (AuGlobal.Stack.cgt.amounts c.adults.length v)
-        AuTax.compute (_root_.parseHousehold c.raw
-          (args.contains "--es" || args.contains "--oecd")
-          (args.contains "--income-support" || args.contains "--oecd"))
-      let before := assess g
-      let after := assess g'
+      let before := auEtpAssessment m args g
+      let after := auEtpAssessment m args g'
       let income := min (pos (after.incomeTax - before.incomeTax)) (x * rate / 100)
       let levy := after.medicareLevy - before.medicareLevy
-      -- MLA1986s.8B(2): additional1% of taxable income, tier2+0.25%, tier3+0.5%.
-      -- Both annual thresholds are supplied by the existing year-specific AuTax params.
+      -- MLA1986s.8B(2)-(4): annual MLS increment through the within-cap portion.
       let surcharge := after.mls - before.mls
       (income + levy + surcharge) / 100
+    if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
+  | .auEtpExcess name rate =>
+    -- ITRA1986Sch7PartIcl1(aa):45% for the employment termination remainder.
+    -- MLA1986ss.6,8B: annual taxable income includes that remainder for levies.
+    let full := pos (num person "_auEtpFullTaxableComponent")
+    let simple := auEtpSimple g person && has person "_auEtpFullTaxableComponent" &&
+      x ≤ full && auEtpPartialReady m args g person
+    let t := if !simple then bp x (rate + 200) else
+      let gWithin := withHh g (addTo h ai "wages" (full - x))
+      let gFull := withHh g (addTo h ai "wages" full)
+      let before := auEtpAssessment m args gWithin
+      let after := auEtpAssessment m args gFull
+      let levy := after.medicareLevy - before.medicareLevy
+      let surcharge := after.mls - before.mls
+      (x * rate / 100 + levy + surcharge) / 100
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
   | .scale name bands mult =>
     let t := bp (bandTax bands x) mult
@@ -562,9 +585,10 @@ def auRules (lct grBase grPer etpCap : Int) : List Rule := [
     fullTaxable := some (fun a _ => auEtp a grBase grPer),
     acts := [.auEtp "Tax on employment termination payment (within cap)" 3000] },
   { key := "terminationPayment", who := .adult, name := "ETP taxable component above the cap",
-    statute := "ITAA 1997 s. 82-10 (top marginal rate 45 % on the taxable component above the applicable cap: ETP cap 245,000 AUD in 2024-25 and 260,000 AUD in 2025-26, whole-of-income cap 180,000 AUD for non-excluded ETPs); Medicare levy 2 %",
+    statute := "ITRA 1986 s. 3 and Schedule 7 Part I clause 1(aa), ITAA 1997 s. 82-10 (top marginal rate 45 % on the taxable component above the applicable cap: ETP cap 245,000 AUD in 2024-25 and 260,000 AUD in 2025-26, whole-of-income cap 180,000 AUD for non-excluded ETPs); Medicare levy 2 %",
     taxable := fun a _ => pos (auEtp a grBase grPer - auEtpCap a etpCap),
-    acts := [.flat "Tax on employment termination payment (above cap)" 4700] },
+    fullTaxable := some (fun a _ => auEtp a grBase grPer),
+    acts := [.auEtpExcess "Tax on employment termination payment (above cap)" 4500] },
   { key := "businessRevenue", who := .adult, name := "Business income",
     statute := "ITAA 1997 s. 6-5 (ordinary income), s. 8-1 (general deductions)",
     taxable := fun a _ => let r := num a "businessRevenue"; pos (r - num a "businessCosts"), acts := [.add "selfEmployment" .pit] },
