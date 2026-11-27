@@ -73,13 +73,16 @@ private def standaloneFishingDeduction (year : Nat) (taxableWages : Int) (raw : 
   let cap := if year == 2025 then 154000 else if year == 2026 then 160000 else 0
   let fishing := (raw.getObjVal? "noStandaloneFishing").toOption.getD Json.null
   let principal := (fishing.getObjValAs? Bool "principalOccupation").toOption.getD false
-  let days := (fishing.getObjValAs? Nat "actualQualifyingDays").toOption.getD 0
+  let actualDays := (fishing.getObjValAs? Nat "actualQualifyingDays").toOption
+  let days := actualDays.getD 0
+  let sicknessDays := (fishing.getObjValAs? Nat "qualifyingSicknessBenefitDays").toOption.getD 0
+  let participationDays := if days + sicknessDays ≤ 365 then days + sicknessDays else days
   let agreement := (fishing.getObjVal? "employmentAgreement").toOption.getD Json.null
   let agreementApplies := (agreement.getObjValAs? Bool "verified").toOption.getD false
   let averageDays := (agreement.getObjValAs? Nat "requiredAverageDays").toOption.getD 0
-  let meetsDays := 130 ≤ days || (0 < days && agreementApplies && 130 ≤ averageDays && averageDays ≤ 366)
+  let meetsDays := 130 ≤ participationDays || (0 < days && agreementApplies && 130 ≤ averageDays && averageDays ≤ 366)
   let netWages := (fishing.getObjValAs? Int "netQualifyingWages").toOption.getD 0
-  if principal && meetsDays && days ≤ 365 && 0 < netWages && netWages ≤ taxableWages then
+  if principal && actualDays.isSome && meetsDays && days ≤ 365 && 0 < netWages && netWages ≤ taxableWages then
     min cap (netWages * 30 / 100) else 0
 
 def persons (c : Canon) : List PersonIn :=
