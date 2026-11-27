@@ -15,8 +15,10 @@ Source: PwC Worldwide Tax Summaries, Ireland, Individual - Income determination,
 namespace IeGlobal.Capital
 open TaxKernel TaxKernel.Global
 
-/-- Taxes Consolidation Act 1997 s. 28 (33 %), s. 601 (annual exemption EUR 1 270) -/
-def p6cgSecSel (d : Disposal) : Bool := (d.kind.isShares || d.kind == .bonds)
+/-- Taxes Consolidation Act 1997 s. 532 ("All forms of property shall be assets for the purposes of the Capital Gains Tax Acts"),
+s. 28(1)/(3) (33 %, FA 2013 s. 43), s. 31, s. 601 (annual individual exemption EUR 1 270).
+Applies to shares, bonds, and generic other chargeable assets (land/buildings are charged separately in MF.lean). -/
+def p6cgSecSel (d : Disposal) : Bool := (d.kind.isShares || d.kind == .bonds || d.kind == .other)
 def p6cgSecBase (ds : List Disposal) : Int := divR .down (10000 * pos (isum ((ds.filter p6cgSecSel).map (·.gain)))) BP
 def p6cgSecTax (b : Int) : Int := (Schedule.flat 3300).tax {} b
 
@@ -37,9 +39,15 @@ def p6cgSecAllowance (g : CanonGlobal) : Int :=
 
 def p6cgSecTaxable (g : CanonGlobal) : Int :=
   pos (p6cgSecBase g.disposals - p6cgSecAllowance g)
+def p6cgChargeName (ds : List Disposal) : String :=
+  let hasOther := ds.any (fun d => d.kind == .other)
+  let hasSec := ds.any (fun d => d.kind.isShares || d.kind == .bonds)
+  if hasOther && !hasSec then "Capital gains tax (other assets)"
+  else if hasOther then "Capital gains tax (securities and other assets)"
+  else "Capital gains tax (securities)"
 def p6cgCharges (g : CanonGlobal) : List Charge :=
   if g.disposals.isEmpty then [] else
-  [charge .pit "Capital gains tax (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecTaxable g) (fun _ => p6cgSecTax (p6cgSecTaxable g)) (event := s!"disposals {g.year}") (statute := "Taxes Consolidation Act 1997 s. 28 (33 %), s. 601 (annual exemption EUR 1 270)")]
+  [charge .pit (p6cgChargeName g.disposals) (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecTaxable g) (fun _ => p6cgSecTax (p6cgSecTaxable g)) (event := s!"disposals {g.year}") (statute := "Taxes Consolidation Act 1997 s. 532, s. 28(3) (33 %, FA 2013 s. 43), s. 601 (annual exemption EUR 1 270)")]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -56,7 +64,8 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !g.disposals.isEmpty then ["1100 securities disposals of person0 use the EUR1270 annual exemption remaining after the existing land charge; simultaneous household capitalGains or other disposal owners require joint allocation and receive no additional securities exemption here. ieCgtRetirementReliefGranted=true records a grant under TCA1997 s.598/599 and excludes the securities exemption. Cross-category losses and losses brought forward are not set off by this layer. The existing 33% rate is retained; Revenue reports31% for most disposals from7October2026 but its amending provision has not been verified."] else [])
   ++ (if g.disposals.any (·.kind.isRealEstate) then ["1100 land and buildings (33 %, principal private residence relief) not modelled: the relief's conditions are not in the B source"] else [])
-  ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate)) then ["1100 gains on other assets (business, vehicles, other) not modelled"] else [])
+  ++ (if g.disposals.any (fun d => d.kind == .other) then ["1100 other assets: taxed as chargeable assets under TCA 1997 s. 532 & s. 28(3) (33 %) with shared s. 601 EUR 1,270 exemption; s. 602 chattel (EUR 2,540) and s. 603 wasting-chattel exemptions require asset-type facts not modelled"] else [])
+  ++ (if g.disposals.any (fun d => !(d.kind.isShares || d.kind == .bonds || d.kind.isRealEstate || d.kind == .other)) then ["1100 gains on other assets (business, vehicles) not modelled"] else [])
 
 #guard p6cgSecTax (p6cgSecBase [{ kind := .listedShares, proceeds := 150000, cost := 50000, heldMonths := 12 }]) == 33000
 #guard p6cgSecBase [{ kind := .listedShares, proceeds := 50000, cost := 150000 }] == 0
