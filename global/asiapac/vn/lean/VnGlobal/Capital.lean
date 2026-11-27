@@ -40,6 +40,20 @@ Only enumerated registered assets are in scope; qualifying family real estate is
 def acquisitionFacts25 (g : CanonGlobal) : Lean.Json :=
   (g.raw.getObjVal? "facts").toOption.getD Lean.Json.null
 
+/-- Family real estate, national Vietnam PIT: 28/VBHN-VPQH and
+103/VBHN-VPQH Art.4(4): "ông nội, bà nội với cháu nội; ông ngoại, bà ngoại với cháu ngoại".
+Law109/2025/QH15 Art.4(1) repeats the relationship from 1 July 2026 (Art.29(1)).
+Arts3(9)-(10) of the old law and Art.3(9) of Law109 include "bất động sản",
+not only homes. Existing category, residence, statutory-value and event facts remain required.
+Official records, versions, original words and hashes:
+Y26D/sources/vn_family_realestate_2025_2026_read.json.
+https://congbao.chinhphu.vn/van-ban/van-ban-hop-nhat-so-103-vbhn-vpqh-46034.htm
+https://congbaocdn.chinhphu.vn/180507251028987904/2026/1/24/109signed-17692403594311667615452.pdf -/
+def acquisitionRealEstate25 (x : TransferX) : Bool :=
+  match x.assetKind with
+  | some k => k.isRealEstate
+  | none => false
+
 def acquisitionScope25 (g : CanonGlobal) : Bool :=
   let f := acquisitionFacts25 g
   (g.year == 2025 || g.year == 2026) && g.entity != .company && g.transfers.length == 1 && boolField g.raw "resident" &&
@@ -53,7 +67,10 @@ def acquisitionScope25 (g : CanonGlobal) : Bool :=
       boolField f "cashDepositIsOrdinaryUnregisteredCashNotRegisteredOwnershipAsset") ||
      ((tx.2.assetKind == some .listedShares || tx.2.assetKind == some .unlistedShares) &&
       boolField f "sharesAreTaxableSecuritiesOrCapitalInEconomicOrganization") ||
-     tx.2.assetKind == some .home))
+     acquisitionRealEstate25 tx.2) &&
+    (!acquisitionRealEstate25 tx.2 ||
+      !boolField f "realEstateQualifyingFamilialRelationshipDocumented" ||
+      [Relation.spouse, .child, .parent, .grandchild, .sibling].contains tx.1.relation))
 
 def giftCashKnown (g : CanonGlobal) : Bool :=
   g.transfers.length == 1 &&
@@ -63,11 +80,12 @@ def giftCashKnown (g : CanonGlobal) : Bool :=
 def acquisitionExempt25 (g : CanonGlobal) (t : Transfer) (x : TransferX) : Bool :=
   let f := acquisitionFacts25 g
   x.assetKind == some .deposits ||
-  (x.assetKind == some .home && boolField f "realEstateQualifyingFamilialRelationshipDocumented" &&
+  (acquisitionRealEstate25 x && boolField f "realEstateQualifyingFamilialRelationshipDocumented" &&
     (((t.relation == .child || t.relation == .parent) &&
       boolField f "childAndParentAreBiologicalOrLegallyAdopted") ||
      (t.relation == .spouse && boolField f "spouseLegalMarriageDocumented") ||
-     (t.relation == .sibling && boolField f "siblingMeansFullSibling")))
+     (t.relation == .sibling && boolField f "siblingMeansFullSibling") ||
+     t.relation == .grandchild))
 
 def giftF : Family :=
   { name := "1100 PIT on inheritances and gifts", covers := [.pit],
@@ -78,7 +96,7 @@ def giftF : Family :=
             (fun v => if acquisitionExempt25 g t x then 0 else pos (v - 10000000))
             (fun b => divR .down (1000 * b) BP)
             (event := s!"transfer {i + 1}")
-            (statute := "28/VBHN-VPQH2025 Arts3(9)-(10),4(4),18,23(2)d; specified domestic cash, securities, companycapital or home")
+            (statute := "28/VBHN-VPQH2025 and 103/VBHN-VPQH2025 Arts3(9)-(10),4(4),18,23(2)d; specified domestic cash, securities, companycapital or real estate")
       else [] }
 
 def families : List Family := [fam0, fam1, secF, reF, giftF]
