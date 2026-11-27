@@ -600,6 +600,55 @@
     "read": "tabled from the owner's record (line 398); full participation only: the engine multiplies the stated amount by the share, which s. 17h(6) does not (owner note engineValidationRequired); credit of s. 17h(8) not computed",
     "addedBy": "eng26"
    }
+  ],
+  "AD": [
+   {
+    "url": "https://portaljuridicandorra.ad/L2010095",
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "controlBp": 5001,
+    "income": "passive",
+    "lowTaxBelowRatioBp": 5000,
+    "domesticRateBp": 1000,
+    "passiveShareMinBp": 3334,
+    "substanceExempt": true,
+    "scope": "Restricted foreign-company ordinary scope: sole controller whose capital share equals its voting/profit rights, all input control/passive shares and the effective comparable foreign-tax rate are exact whole basis points, positive enumerated17bis(2) income only, no cross-category or AD-base adjustment, and the AD-law counterfactual liability is exactly10% of the same base; substantial activity fact means the complete17bis(3) evidenced exception. Related/family aggregation, fractional-bp boundaries, differing AD bases, domestic17bis(5), later dividends/basis/history are outside this row. Do not apply it outside that scope without the stated missing predicates.",
+    "statute": "Llei95/2010 art17bis, replaced by Llei5/2023art10:17bis(1)(a) «a) Que una entitat o una persona física, individualment o conjuntament amb persones o entitats vinculades en el sentit de l’article 16 o amb persones unides per vincles de parentiu, inclòs el cònjuge i la parella en el cas d’unions estables de parella, segons es defineixen a la normativa reguladora de les unions estables de parella, per consanguinitat o adopció en línia descendent, ascendent o col·lateral, fins al quart grau inclusivament, posseeixi una participació, directa o indirecta, superior al 50% del capital, els fons propis, els drets de vot o els resultats de l’entitat, o de qualsevol dels seus compartiments, a la data de tancament del període impositiu.»;5001 is strictly>5000 on exact whole-bp inputs.17bis(1)(b) «b) Que, en el cas d’entitats no-residents fiscals al Principat d’Andorra, l’import efectivament satisfet per l’entitat participada i, si escau, pels seus socis, persones físiques o jurídiques, corresponent a qualsevol de les classes de renda previstes a l’apartat 2, per raó d’un impost de naturalesa idèntica o anàloga a aquest impost, a l’impost sobre la renda de les persones físiques i a l’impost sobre la renda dels no-residents fiscals, sigui inferior al 50% del que hauria correspost en aplicació de les normes previstes en aquesta Llei i en les lleis reguladores dels impostos esmentats o, en el cas d’entitats residents fiscals al Principat d’Andorra, l’entitat participada no estigui subjecta al tipus general de gravamen previst per l’apartat primer de l’article 41.»;5000 means half of actual AD-law comparable liability, and the rate shortcut is restricted to the stated equal-base scope.17bis(2) «2. Els obligats tributaris imputen a la seva base de tributació, en els termes previstos a l’apartat 4, les rendes positives obtingudes per l’entitat no-resident que procedeixin de les fonts següents:»; income means only its enumerated positive classes(a)-(g).17bis(3) «3. No obstant això, no s’imputen les rendes previstes a l’apartat 2 quan l’entitat no-resident desenvolupi una activitat econòmica d’importància per a la qual es disposi del personal, els equips, els béns i les instal·lacions corresponents i es pugui provar aquesta circumstància.»; «Tampoc no s’imputen les rendes previstes a l’apartat 2 quan un terç o menys del total de les rendes obtingudes per l’entitat no-resident correspongui, en conjunt, a les categories de renda detallades a l’apartat referit.»;3334 is the first whole-bp share above one third, not the exact rational threshold for arbitrary monetary inputs. Art41(1) «El tipus general de gravamen per als obligats tributaris d’aquest impost és del 10 per cent.» (1000bp; original Llei95/2010,29December2010).",
+    "addedBy": "eng44",
+    "read": "all six quoted passages of art. 17 bis found in the consolidated Llei 95/2010 on portaljuridicandorra.ad/L2010095 (fetched 27 Nov 2026)",
+    "request": "E-3b04a784"
+   }
+  ],
+  "EC": [
+   {
+    "controlBp": 2500,
+    "income": "passive",
+    "substanceExempt": false,
+    "passiveShareMinBp": 0,
+    "statute": "LRTI arts. 51.1–51.4: art. 51.1(a) «no tenga residencia fiscal en Ecuador o se trate de un establecimiento permanente no domiciliado en el Ecuador»; art. 51.1(b) «participación efectiva igual o mayor al 25%» and related final beneficiaries' percentages «se sumarán»; art. 51.1(c) «sea inferior a un sesenta por ciento (60%) a la que corresponda en el Ecuador, o que dicha tasa sea desconocida»; art. 51.2(a) «cualquier otro tipo de renta pasiva» and enumerated Ecuador-source commissions/intermediation/technical/administrative/consulting services; art. 51.2(b) excludes income attributed to an Ecuador PE; art. 51.4 taxes in the generation year using year-end effective participation «registrada al final de cada ejercicio económico».",
+    "url": "https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/67a341b5-cb7d-4de3-bd9b-b1f0a25b603d/Ley%20de%20R%C3%A9gimen%20Tributario%20Interno.pdf",
+    "from": "2023-12-20",
+    "lowTaxBelowShareOfDomesticBp": 6000,
+    "addedBy": "eng44",
+    "read": "all five quoted passages of LRTI art. 51.1-51.4 found in the SRI copy of the Ley de Regimen Tributario Interno (fetched 27 Nov 2026); the 60 % test is entered as lowTaxBelowShareOfDomesticBp (the article compares with the Ecuadorian rate and names no figure for it)",
+    "request": "E-7fbc6e7d"
+   }
+  ],
+  "MU": [
+   {
+    "controlBp": 5001,
+    "income": "spf",
+    "lowTaxBelowShareOfDomesticBp": 5000,
+    "exemptMarginMaxBp": 1000,
+    "from": "2020-07-01",
+    "until": "2026-12-31",
+    "url": "https://www.mra.mu/download/ITAConsolidated.pdf",
+    "statute": "Income Tax Act 1995 s. 90A (inserted by Finance (Miscellaneous Provisions) Act 2019, endnote 538: «shall come into operation in respect of the year of assessment commencing on 1 July 2020 and in respect of every subsequent year of assessment»; consolidated through Finance Act 2026): s. 90A(1)(a) «Subject to subsection (2), where a resident company carries on business through a controlled foreign company and the Director-General considers that the non-distributed income of the controlled foreign company arises from non-genuine arrangements which have been put in place for the essential purpose of obtaining a tax benefit, that income shall be deemed to form part of the chargeable income of the resident company.»; s. 90A(1)(b)(i) «an arrangement or a series thereof shall be regarded as non-genuine to the extent that the controlled foreign company would not own the assets or would not have undertaken the risks which generate all, or part of, its income if it were not controlled by a company where the significant people functions, which are relevant to those assets and risks, are carried out and are instrumental in generating the controlled company’s income»; s. 90A(2)(a) «This section shall not apply to a controlled foreign company where in an income year – (i) accounting profits are not more than EUR 750 000, and non-trading income is not more than EUR 75 000; (ii) accounting profits amount to less than 10 per cent of its operating costs for the tax period; or (iii) the tax rate in the country of residence of the controlled foreign company is more than 50 per cent of the tax rate in Mauritius.»; s. 90A(5) «“controlled foreign company” – (a) means a company – (i) which is not resident in Mauritius; and (ii) in which more than 50 per cent of its total participation rights are held directly or indirectly by the resident company referred to in subsection(1) or together with its associated enterprises; and (b) includes a permanent establishment of the resident company.»",
+    "scope": "Reviewed for income years 2025-26 and 2026-27 (until is review horizon, not repeal); cases: oecd_cfc_mu_2026_present. Safe-harbour thresholds in s. 90A(2)(a)(i) are statutorily denominated in EUR (EUR 750,000 accounting profits and EUR 75,000 non-trading income, not MUR), so exemptProfitMax and exemptNonTradingMax are omitted rather than entered as MUR. S. 90A(2)(a)(ii) excludes cost of goods sold outside the CFC state and payments to associated enterprises from operating costs (s. 90A(2)(b)); s. 90A(5) aggregates participation rights with associated enterprises (25% link) and includes foreign permanent establishments; s. 90A(1)(a) applies where the Director-General considers non-genuine arrangements were put in place for the essential purpose of obtaining a tax benefit.",
+    "addedBy": "eng44",
+    "read": "s. 90A read in the copy more than 50 per cent of participation rights; not applied where profits are less than 10 per cent of operating costs or the foreign rate is more than 50 per cent of the Mauritius rate; commencement 1 July 2020 (endnote)",
+    "request": "E-651bff9e"
+   }
   ]
  }
 }

@@ -1865,6 +1865,20 @@
     },
     "read": "copy lines 1840-1848 (art. 41 F inciso primero, N° 1, 2, 3, 5: all debt counts in the ratio; the tax falls on amounts paid to related entities abroad). The article lays a tax on the excess and does not deny the deduction: deductionKept. Read 2026-11-27."
    }
+  ],
+  "GT": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 300,
+    "statute": "Decreto 10-2012 (Ley de Actualización Tributaria) art. 24: «el monto deducible por dicho concepto no podrá exceder al valor de multiplicar la tasa de interés referida en los párrafos siguientes por un monto de tres veces el activo neto total promedio presentado por el contribuyente en su declaración jurada anual. El activo neto total corresponde al valor en libros de todos los bienes que sean efectivamente de la propiedad del contribuyente.» Excepción: «La limitación prevista en este artículo no será de aplicación a entidades bancarias y sociedades financieras sujetas a la vigilancia e inspección de la Superintendencia de Bancos y a las cooperativas legalmente autorizadas.»",
+    "url": "https://portal.sat.gob.gt/portal/descarga/1899/legislacion-tributaria/78389/decreto-no-10-2012-ley-de-actualizacion-tributaria-2.pdf",
+    "from": "2013-01-01",
+    "relatedOnly": false,
+    "scope": "Applies to Régimen Sobre las Utilidades only; Régimen Opcional Simplificado taxes gross income and has no expense deductions. Banks, financial entities supervised by the Superintendencia de Bancos, and legally authorised cooperatives are exempt. Junta Monetaria semiannual rate cap on deductible interest (separate from the 3:1 ratio) is not an input.",
+    "addedBy": "eng44",
+    "read": "art. 24 read in the copy three times the average total net assets; banks and supervised financial companies excluded",
+    "request": "E-46945eb9"
+   }
   ]
  }
 }

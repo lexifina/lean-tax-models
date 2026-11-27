@@ -1,4 +1,6 @@
 import TaxKernel.Global2
+import ITTax.Household
+import ItGlobal.Y2026.Pit.Household
 
 /-!
 # IT: cross-border and time concepts (CXX; optional inputs, absent by default)
@@ -194,6 +196,50 @@ def inboundCharges (cc : String) (rs : Rules) (pit : List String → Canon → J
       let note := if (optInt a ["yearsNonResidentBefore"]).isNone then "; yearsNonResidentBefore not given: taken as met" else ""
       some (flatCharge .pit s!"{r.name} (adult {i + 1})" d (base := part) (statute := r.statute ++ note))
 
+structure EmploymentView where
+  employment : List Int
+  national : Int
+  localTax : Int
+
+def employmentView (year : Nat) (args : List String) (household : Canon) (exemptions : List (Nat × Int)) : EmploymentView :=
+  if year == 2026 then
+    let result := ITTax26.computeBest args household exemptions
+    ⟨result.people.map (fun person => person.2.1.rld), result.incomeTax, result.local⟩
+  else
+    let result := ITTax.computeBest args household exemptions
+    ⟨result.people.map (fun person => person.2.1.rld), result.incomeTax, result.local⟩
+
+/-- D.Lgs. 209/2023 art. 5(1),(3)–(5). The confirmation covers domestic work, qualification and
+residence commitment; same-group history and the enhanced resident-child entitlement are separate facts. -/
+def articleFiveCharges (year : Nat) (args : List String) (household : Canon) : List Charge :=
+  let adults := (arrField household.raw "adults").toList
+  let candidates := adults.zipIdx.filterMap fun (adult, index) => do
+    let elapsed ← optInt adult ["yearsResident"]
+    let absent ← optInt adult ["yearsNonResidentBefore"]
+    let sameGroup := boolField adult "itInboundSameEmployerGroup"
+    let pastItalianWork := (optBool adult ["itInboundPreviouslyWorkedInItalyForGroup"]).getD true
+    let minimum : Int := if sameGroup then (if pastItalianWork then 7 else 6) else 3
+    if !boolField adult "itInboundArticle5Eligible" || elapsed < 0 || elapsed >= 5 ||
+        Int.ofNat year - elapsed < 2024 || absent < minimum then none else
+      some (index, boolField adult "itInboundArticle5ResidentMinor" && household.children.any (fun child => decide (child.age < 18)))
+  if candidates.isEmpty then [] else
+  let original := employmentView year args household []
+  let start : List (Nat × Int) × EmploymentView × List Charge := ([], original, [])
+  let final := candidates.foldl (fun state (index, enhanced) =>
+    let (previous, before, booked) := state
+    let pay := original.employment.getD index 0
+    let exempt := divR .halfUp (min (max 0 pay) 60000000 * (if enhanced then 60 else 50)) 100
+    if exempt == 0 then state else
+    let updated := (index, exempt) :: previous
+    let after := employmentView year args household updated
+    let parts : List (Level × Int × Int) := [(.central, before.national, after.national), (.local, before.localTax, after.localTax)]
+    let lines := parts.filterMap fun (level, oldTax, newTax) =>
+      let amount := divR .halfUp newTax 100 - divR .halfUp oldTax 100
+      if amount == 0 then none else some (flatCharge .pit s!"Regime agevolato per i lavoratori impatriati (D.Lgs. 209/2023 art. 5) (adult {index + 1})" amount
+        (level := level) (base := divR .halfUp exempt 100) (statute := "D.Lgs. 209/2023 art. 5(1),(3)-(5); TUIR artt. 11, 13, 51; L. 207/2024 art. 1(9)"))
+    (updated, after, booked ++ lines)) start
+  final.2.2
+
 def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.foreignWork with
   | none => []
@@ -328,10 +374,12 @@ def rules (_yr : String) : Rules :=
         years := 5, minAbsent := 2, arrivalFrom := 2020, arrivalTo := 2023,
         part := fun w _ => mulBp w 7000 }] }
 
-def family (yr : String) (pit : List String → Canon → Json) : Family :=
+def family (yr : String) (pit : List String → Canon → Json) (route : CanonGlobal → Canon) : Family :=
   { name := "cross-border and time concepts (CXX)", covers := [],
     run := fun args g _ => if g.companyOnly then [] else
-      let cs := inboundCharges "IT" (rules yr) pit args g ++ foreignWorkCharges (rules yr) pit args g
+      let earlier := { rules yr with inbound := (rules yr).inbound.filter (fun regime => decide (regime.arrivalFrom < 2024)) }
+      let cs := inboundCharges "IT" earlier pit args g ++ articleFiveCharges (if yr == "2026" then 2026 else 2025) args (route g)
+        ++ foreignWorkCharges (rules yr) pit args g
         ++ nonResidentCharges (rules yr) pit args g ++ exitCharges (rules yr) pit args g
       -- a year whose income tax is not modelled (the PIT line is null) books nothing here either
       if cs.isEmpty then [] else
@@ -341,7 +389,7 @@ def family (yr : String) (pit : List String → Canon → Json) : Family :=
 
 def wrapModel (m : GlobalModel) : GlobalModel :=
   let rs := rules m.year
-  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit] }
+  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit m.route] }
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 end ItGlobal.CxxConcepts

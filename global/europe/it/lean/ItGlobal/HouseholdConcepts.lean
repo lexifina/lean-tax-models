@@ -1,4 +1,5 @@
 import TaxKernel.Global
+import ITTax.PensionCoord
 import TaxKernel.Global2.MultiYear
 
 /-!
@@ -73,6 +74,7 @@ def Heads.sel : Heads → Charge → Bool
 
 inductive Act where
   | add (field : String) (heads : Heads)
+  | employerPensionIncome
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
@@ -251,6 +253,12 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   let h := hhJ g
   let ai := if r.who == .adult then i else 0
   match a with
+  | .employerPensionIncome =>
+    let year := if m.year == "2026" then 2026 else 2025
+    let excess := ITTax.PensionCoord.employerExcessCents year x
+    if excess == 0 then st else
+      let updated := withHh g (mapIdx h "adults" ai (fun adult => adult.setObjVal! "itPayrollPensionInEmploymentBase" (toJson true)))
+      { st with g := updated, out := st.out ++ delta m args g updated .pit r.name r.statute (divR .halfUp excess 100) }
   | .add field hd =>
     let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
     { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
@@ -475,7 +483,6 @@ def itCoeff (a : Json) : Int :=
 def itForf (a : Json) : Bool := flag a "simplifiedRegime" && num a "businessRevenue" ≤ 85000
 
 def itRules (y26 : Bool) : List Rule :=
-  let penCap : Int := if y26 then 5300 else 5164
   let penCite := if y26
     then "TUIR art. 10 c. 1 lett. e-bis) e art. 51 c. 2 lett. h); D.Lgs. 252/2005 art. 8 c. 4 (deducibili fino a 5.300 EUR dal 2026, L. 199/2025)"
     else "TUIR art. 10 c. 1 lett. e-bis) e art. 51 c. 2 lett. h); D.Lgs. 252/2005 art. 8 c. 4 (deducibili fino a 5.164,57 EUR)"
@@ -498,7 +505,7 @@ def itRules (y26 : Bool) : List Rule :=
     acts := [.flat "Ritenuta sulla prestazione in capitale" 10000] },
   { key := "employerPensionContribution", who := .adult, name := "IRPEF: contributi alla previdenza complementare oltre il limite deducibile",
     statute := penCite,
-    taxable := fun a _ => pos (num a "employerPensionContribution" - penCap), acts := [.add "wages" .pit] },
+    taxable := fun a _ => pos (num a "employerPensionContribution"), acts := [.employerPensionIncome] },
   { key := "employerPensionContribution", who := .adult, name := "Contributo di solidarietà INPS (previdenza complementare)",
     statute := "D.Lgs. 252/2005 art. 16 c. 1; D.L. 103/1991 art. 9-bis conv. L. 166/1991 (contributo di solidarietà del 10 % a carico del datore di lavoro sulle contribuzioni alla previdenza complementare)",
     taxable := fun a _ => pos (num a "employerPensionContribution"),

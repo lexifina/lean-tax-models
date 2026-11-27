@@ -24,6 +24,7 @@ open TaxKernel
 structure PersonIn where
   age : Nat := 40
   wages : Int := 0
+  taWageRateOverride : Option Int := none
   pension : Int := 0
   /-- business income of an enkeltpersonforetak (no business capital: no skjermingsfradrag, § 12-12) -/
   business : Int := 0
@@ -98,8 +99,9 @@ def lowRateAge (age : Nat) : Bool := age < 17 || age > 69
 
 /-- Trygdeavgift at the rates of TA 2025, before the phase-in cap (ticks). -/
 def taRateTicks (p : PersonIn) : Int :=
-  if lowRateAge p.age then taLow * personinntekt p
-  else taMid * pos p.wages + taLow * pos p.pension + taHigh * pos p.business
+  let wageRate := p.taWageRateOverride.getD (if lowRateAge p.age then taLow else taMid)
+  wageRate * pos p.wages + taLow * pos p.pension +
+    (if lowRateAge p.age then taLow else taHigh) * pos p.business
 
 /-- The phase-in cap of ftrl. § 23-3 (4) for personinntekt `pi` (ticks): 25 % of the excess over 99 650. -/
 def taCapTicks (pi : Int) : Int := taCapRate * pos (pi - taFloor)

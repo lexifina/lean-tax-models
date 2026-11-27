@@ -17,6 +17,20 @@ other special contributions need separate facts and remain outside this profile.
 namespace ITTax.PensionCoord
 open TaxKernel Lean
 
+/-- D.Lgs. 252/2005 art. 8(4); TUIR art. 51(1),(2)(h): ordinary employer contributions
+above the shared payroll exclusion are employment income, not additional employee IVS pay. -/
+def employerExcessCents (year : Nat) (contribution : Int) : Int :=
+  if year == 2025 then pos (100 * contribution - 516457)
+  else if year == 2026 then pos (100 * contribution - 530000) else 0
+
+#guard employerExcessCents 2025 103500 == 9833543
+#guard employerExcessCents 2026 103500 == 9820000
+
+def includedEmployerExcess (year : Nat) (household : Json) (index : Nat) : Int :=
+  let adult := (arrField household "adults").toList.getD index Json.null
+  if boolField adult "itPayrollPensionInEmploymentBase" then
+    employerExcessCents year (intField adult "employerPensionContribution") else 0
+
 def employeeCapacity (year : Nat) (household : Json) (adult : Nat)
     (employeeCents ordinaryCapCents : Int) : Int :=
   if year != 2025 && year != 2026 then employeeCents else

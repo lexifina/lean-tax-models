@@ -78,9 +78,10 @@ def youthBirth26 (birthYear : Int) : Bool :=
   2003 ≤ birthYear && birthYear ≤ 2007
 
 def householdBirth26 (g : CanonGlobal) (age : Nat) : Int :=
-  let declaredYear := (g.household.int? "seEmployerBirthYear").getD
-    ((g.raw.getObjValAs? Int "seEmployerBirthYear").toOption.getD 0)
-  if declaredYear > 0 then declaredYear else 2026 - (age : Int)
+  -- Socialavgiftslagen (2000:980) 2 kap. 27 §: use the declared birth year when present.
+  let householdYear := (g.household.int? "seEmployerBirthYear").getD 0
+  let globalYear := (g.raw.getObjValAs? Int "seEmployerBirthYear").toOption.getD 0
+  if householdYear > 0 then householdYear else if globalYear > 0 then globalYear else 2026 - (age : Int)
 
 def uniformMonths (w : Int) (declared : Bool) : Option (List Int) :=
   if declared && 0 ≤ w && w % 12 == 0 then some (List.replicate 12 (w / 12)) else none

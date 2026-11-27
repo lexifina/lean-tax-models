@@ -1,4 +1,5 @@
 import NoGlobal.Pit
+import NoGlobal.InboundPosting
 
 /-!
 # NO 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -110,8 +111,7 @@ private def qualifyingPostingWagesExempt (year : Nat) (adult : Lean.Json) : Bool
     decide (2 <= (adult.getObjValAs? Int "noQualifiedForeignPostingYears").toOption.getD 0)
 
 def inboundPostingApplies (year : Nat) (adult : Lean.Json) : Bool :=
-  (year == 2025 || year == 2026) &&
-    ["US", "CA", "KR"].contains (strField adult "noInboundPostingAgreement")
+  InboundPosting.applies year adult
 
 private def inboundPostingStatute (year : Nat) : String :=
   if year == 2025 then "FOR-2024-12-20-3471 §§ 1, 3" else "FOR-2025-12-19-2786 §§ 1, 3"

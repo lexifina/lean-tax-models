@@ -77,7 +77,7 @@ def zmVatFamily (v : Vat) (statute : String) : Family :=
     run := fun _ g _ =>
       (if g.consumption.isEmpty then [] else [v.basketCharge g.consumption statute])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then
-            if zmCompanyVatLiable g then [v.businessCharge g.company statute]
+            if zmCompanyVatLiable g then [{ v with threshold := -1 }.businessCharge g.company statute]
             else
               [charge .vat v.name (isum (g.company.sales.map (·.net))) id (fun _ => 0)
                 (event := "supplies") (bearer := .consumer)
