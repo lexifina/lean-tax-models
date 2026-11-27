@@ -60,9 +60,13 @@ def bpOf100 (r baseC : Int) : Int := rndHalf (r * baseC) 1000000
 /-- The employee's PV rate in basis points (SGB XI § 55 (3), § 58 (1)): `childless` (and aged 23 or more, born
 1940 or later) adds 0,6 points; a parent with `under25` children under 25 gets 0,25 points off for each child from
 the second to the fifth. `full`: the whole 3,6 % (pensioners, self-employed) instead of the employee half. -/
+-- SGB XI §55(3)S2: "vor dem 1. Januar 1940 geboren wurden".
+-- Use the active rule year and the existing end-of-year age convention;
+-- the fixed age86 boundary only corresponds to2025. Comparison flag g
+-- retains its declared treatment. Generated from owners/DE/PV_COHORT29_INPUT.json.
 def pvRateP (P : YP) (full : Bool) (age : Int) (childless : Bool) (under25 : Int) (g : Bool := false) : Int :=
   let base := if full then P.pvFull100 else P.pvEmp100
-  if childless then (if age ≥ 23 ∧ (age < 86 ∨ g) then base + P.pvKl100 else base)
+  if childless then (if age ≥ 23 ∧ (P.year - age ≥ 1940 ∨ g) then base + P.pvKl100 else base)
   else base - P.pvAb100 * (min (pos (under25 - 1)) 4)
 
 def pvRateBp (full : Bool) (age : Int) (childless : Bool) (under25 : Int) (g : Bool := false)
@@ -137,7 +141,7 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
       -- PV: in the Übergangsbereich the employee's half (and the child reductions) is computed on the reduced base
       -- (SGB XI § 58 (5) with SGB V § 249 (3)); the childless surcharge, a raise of the member's rate that "tragen
       -- die Beschäftigten" (SGB XI § 58 (1) Satz 3, § 55 (3)), on the contribution base BE itself
-      let surcharge := childless ∧ age ≥ 23 ∧ (age < 86 ∨ g)
+      let surcharge := childless ∧ age ≥ 23 ∧ (P.year - age ≥ 1940 ∨ g)
       let pv := if oldTransition then
         transition2022Share P.pvEmp100 oldWageC oldBaseC +
           (if surcharge then 12 * bpOf100 P.pvKl100 oldBaseC else 0)
@@ -191,8 +195,19 @@ def Sv.mix (a b : Sv) (ma : Int) : Sv :=
 def svPerson (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int) (g : Bool := false)
     (yr : Int := 2025) : Sv :=
   if yr = 2022 then
-    Sv.mix (svPersonP y2022a age wages selfEmp pension childless under25 g true)
-      (svPersonP y2022b age wages selfEmp pension childless under25 g) 9
+    let first := svPersonP y2022a age wages selfEmp pension childless under25 g true
+    let last := svPersonP y2022b age wages selfEmp pension childless under25 g
+    -- SGB III §454(2),(3), with historical SGB IV §134 (01Oct2022):
+    -- AV insurance continues for the same employment after September.
+    -- §134 preserves the old 450/1300 base and FÜ=0.7509 in the final quarter.
+    -- Retain the full-year equal-pay employment convention and assume no
+    -- separate AV exemption application. This is independent of RV exemption.
+    -- KV/PV family-insurance and employment-history conditions stay open.
+    -- Official German words, image formula, dates, hashes and conditions:
+    -- owners/DE/AV_CONTINUATION29_LAW_READY.json. No new rate or input flag.
+    let last := if wages > 12 * y2022a.minijobMonat &&
+      wages ≤ 12 * y2022b.minijobMonat then { last with av := first.av } else last
+    Sv.mix first last 9
   else svPersonP (ypFor yr) age wages selfEmp pension childless under25 g
 
 end DeTax
