@@ -16,6 +16,10 @@ namespace AuTax
 structure Person where
   age : Nat := 40
   wages : Int := 0
+  /-- Qualified FBTAA1986s30 allowance already included in resident wages;
+  ITAA1936s23L(1) excludes the fringe-benefit portion, independently of FBTvaluation.
+  Other allowances and separate receipts are not this declared component. -/
+  includedLivingAwayAllowance : Int := 0
   selfEmployment : Int := 0
   pension : Int := 0
   /-- `pension` is an ordinary account-based income stream from a taxed fund,
@@ -150,9 +154,15 @@ def assessableDividendCash (x : Person) : Int :=
   if x.frankingResidentAtPayment || x.frankingAustralianPermanentEstablishment then x.dividends else
     x.dividends - min (pos x.dividends) (pos x.nonResidentFrankedDividendCash)
 
+/-- ITAA1936s23L(1): "is not assessable income and is not exempt income".
+Declared resident s30 fringe benefit already in wages; bound to actual positive wagecash.
+Fullwages retain ordinary tax above the excluded component. Both2025/2026. -/
+def assessableWages (x : Person) : Int :=
+  x.wages - min (pos x.wages) (pos x.includedLivingAwayAllowance)
+
 /-- Assessable income in cents (s. 6-5 ordinary income; s. 207-20 gross-up; s. 102-5 net capital gain). -/
 def assessableC (p : Params) (x : Person) : Int :=
-  aud (x.wages + x.selfEmployment + assessablePension x + x.interest + assessableDividendCash x + x.rental) - sacrificedC p x +
+  aud (assessableWages x + x.selfEmployment + assessablePension x + x.interest + assessableDividendCash x + x.rental) - sacrificedC p x +
     personFrankingCreditC x + netCapitalGainC x.capitalGains
 
 /-- Taxable income (s. 4-15), whole dollars (in cents). Gifts and personal super deductions cannot create a loss

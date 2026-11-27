@@ -164,6 +164,10 @@ def noBasketActive (g : CanonGlobal) : Bool :=
 
 private def batteryElectricSaleClass : String := "noQualifiedBatteryElectricPassengerCarSale"
 private def batteryElectricLeaseClass : String := "noQualifiedBatteryElectricPassengerCarLease"
+private def batteryElectricLeaseTransferClass : String := "noQualifiedBatteryElectricPassengerCarLeaseTransfer"
+
+private def isBatteryElectricLeaseClass (sub : String) : Bool :=
+  sub == batteryElectricLeaseClass || sub == batteryElectricLeaseTransferClass
 
 private def electricPassengerSaleDue (g : CanonGlobal) (spend : Spend) (line : Lean.Json) : Option Int := do
   if g.entity != .household || spend.good != .other || spend.amount <= 0 ||
@@ -175,8 +179,11 @@ private def electricPassengerSaleDue (g : CanonGlobal) (spend : Spend) (line : L
   some (divR .down (pos (spend.amount - allowance) * vat.standard) (BP + vat.standard))
 
 private def electricPassengerLeaseDue (g : CanonGlobal) (spend : Spend) (line : Lean.Json) : Option Int := do
+  let transferred := strField line "sub" == batteryElectricLeaseTransferClass
+  let verified := if transferred then "verifiedOrdinaryDomesticTransferredPassengerCarLease"
+    else "verifiedOrdinaryDomesticPassengerCarLease"
   if g.entity != .household || spend.good != .other || spend.amount <= 0 ||
-      !boolField line "verifiedOrdinaryDomesticPassengerCarLease" ||
+      !boolField line verified ||
       (line.getObjValAs? Int "amount").toOption != some spend.amount then none else
   let date := noLineDate line g
   let delivery := strField line "firstDeliveredDate"
@@ -184,9 +191,15 @@ private def electricPassengerLeaseDue (g : CanonGlobal) (spend : Spend) (line : 
   let (deliveryYear, deliveryMonth, deliveryDay) ← isoYmd? delivery
   let cost ← (line.getObjValAs? Int "lessorCostBasis").toOption
   let days ← (line.getObjValAs? Nat "writtenLeaseDays").toOption
+  let originalDelivery := dayOrd deliveryYear deliveryMonth deliveryDay
+  let chargeDate := dayOrd chargeYear chargeMonth chargeDay
   if chargeYear != g.year || (chargeYear != 2025 && chargeYear != 2026) ||
-      deliveryYear < 2025 || dayOrd deliveryYear deliveryMonth deliveryDay > dayOrd chargeYear chargeMonth chargeDay ||
-      cost <= 0 || days < 30 then none else
+      deliveryYear < 2025 || originalDelivery > chargeDate || cost <= 0 || days < 30 then none else
+  if transferred then
+    let (transferYear, transferMonth, transferDay) ← isoYmd? (strField line "transferEffectiveDate")
+    let transferDate := dayOrd transferYear transferMonth transferDay
+    if chargeYear != 2026 || deliveryYear != 2025 || originalDelivery > transferDate || transferDate > chargeDate then
+      none else pure ()
   let allowance := if deliveryYear == 2025 then 500000 else 300000
   let weightedRate := pos (cost - allowance) * vat.standard
   some (divR .down (spend.amount * weightedRate) (cost * BP + weightedRate))
@@ -197,7 +210,7 @@ def noBasketAmounts (g : CanonGlobal) : List (Option Int) :=
     let line := (raw[i]?).getD Lean.Json.null
     let sub := strField line "sub"
     if sub == batteryElectricSaleClass then electricPassengerSaleDue g s line
-    else if sub == batteryElectricLeaseClass then electricPassengerLeaseDue g s line
+    else if isBatteryElectricLeaseClass sub then electricPassengerLeaseDue g s line
     else if g.year == 2025 then noDue s.good line (noLineDate line g) s.amount true else none
 
 def noBasketReady (g : CanonGlobal) : Bool :=
@@ -211,14 +224,14 @@ def noBasketReady (g : CanonGlobal) : Bool :=
 private def noBasketStatute (g : CanonGlobal) : String :=
   let items := consumptionX g
   let hasSale := items.any fun (_, extras) => extras.sub == batteryElectricSaleClass
-  let hasLease := items.any fun (_, extras) => extras.sub == batteryElectricLeaseClass
+  let hasLease := items.any fun (_, extras) => isBatteryElectricLeaseClass extras.sub
   if hasLease then
     let relief := if hasSale then "6-8(1) and 6-8(2)" else "6-8(2)"
     let scope := "Merverdiavgiftsloven §§ 4-1, 4-2 and " ++ relief ++ "; FOR-2009-12-15-1540 § 1-3-1(a)."
     if g.year == 2025 then noScopedStatute ++ "; " ++ scope ++ " LOV-2022-12-20-108 and LOV-2023-12-20-100."
     else
       let transition := (arrField g.raw "consumption").any fun line =>
-        strField line "sub" == batteryElectricLeaseClass &&
+        isBatteryElectricLeaseClass (strField line "sub") &&
           ((isoYmd? (strField line "firstDeliveredDate")).map Prod.fst).getD 0 == 2025
       scope ++ " LOV-2025-12-22-121" ++ (if transition then " (III, overgangsregel)" else "") ++
         "; FOR-2025-12-18-2752 § 2."

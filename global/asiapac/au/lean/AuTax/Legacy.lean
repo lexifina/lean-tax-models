@@ -60,6 +60,11 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
   let n := ads.length
   let persons := ((List.range n).zip ads).map fun (k, a) =>
     { age := (getI a "age" 40).toNat, wages := getI a "wages", selfEmployment := getI a "selfEmployment",
+      -- ITAA1936s23L(1)/FBTAA1986s30: declared qualified allowance already in residentwages.
+      -- lafhaEligible concerns employer valuation, not employee assessability; bothyears.
+      includedLivingAwayAllowance := if (getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026) &&
+          getB a "taxResident" true && getB a "lafhaIncludedInWages" then
+        min (pos (getI a "wages")) (pos (getI a "lafhaAllowance")) else 0,
       pension := getI a "pension", taxedAccountBasedPension := getB a "taxedAccountBasedPension",
       seniorRebateEntitled := getB a "seniorRebateEntitled",
       -- ITAA1997ss207-70/207-75: direct distribution residency at payment, years2025/2026.

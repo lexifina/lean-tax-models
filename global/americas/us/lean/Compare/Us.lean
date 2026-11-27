@@ -48,8 +48,9 @@ def fica (w : Int) : Int := oasdi w + hospital w
 dividends, annuities, royalties, and rents", and net gain) and modified AGI over the threshold. The model's
 `A.netInvestmentIncome` has no rents; this adds the rents the adapter carries in `otherIncome`. Same rounding as
 `A.niit`. -/
-def niitWithRents (h : Household) (agi rents : Int) : Int :=
-  roundDollar (38 * min (A.netInvestmentIncome h + max 0 rents) (max 0 (agi - A.niitThreshold h.filing))) 1000
+-- 26 U.S.C. §§ 1411(c)(1)(B), 163(d)(1): reduce net investment income by properly allocable allowed investment interest deduction
+def niitWithRents (h : Household) (agi rents : Int) (invDed : Int := 0) : Int :=
+  roundDollar (38 * min (max 0 (A.netInvestmentIncome h + max 0 rents - max 0 invDed)) (max 0 (agi - A.niitThreshold h.filing))) 1000
 
 /-- The year whose limits the optional inputs use. -/
 def xYear : Nat := 2025
@@ -58,16 +59,22 @@ def xP : Compare.Extra.YP := Compare.Extra.yp xYear
 /-- Form W-2 box 1 wages of one adult: wages, tips (§ 3401(f)) and overtime pay, less elective deferrals excluded by
 § 402(g) and § 457(a) and cafeteria-plan HSA contributions (§ 106(d), § 125), plus a minister's rental allowance
 above the § 107 exclusion. Without the optional inputs: `wages`. -/
+-- 26 U.S.C. §§ 415(a)(1)(B), 415(c)(1)(B), 402(b)(1), 83(a), 3121(a)(5)(A); 26 CFR § 1.415(c)-2(c)(1): employer DC allocations with zero participant compensation exceed the 100%-of-compensation limit and are includible under § 402(b)(1) and FICA wages under § 3121(a)
+def nonexemptPlanPay (a : Adult) (law : Nat := 0) : Int :=
+  let se := a.selfEmployment + a.x.guaranteedPayments + (if a.x.limitedPartner then 0 else a.x.partnershipShare)
+  let comp := a.wages + a.x.tips + a.x.overtimePremium + Compare.Extra.pos a.x.ministerHousingAllowance + Compare.Extra.section83Income a.x law + se
+  if a.x.employerPlanContributions > 0 && comp ≤ 0 then Compare.Extra.pos a.x.employerPlanContributions else 0
+
 def boxWages (a : Adult) (law : Nat := 0) : Int :=
   a.wages + a.x.tips + a.x.overtimePremium - Compare.Extra.excludedDeferrals xP a.age a.x
     - Compare.Extra.hsaExcludedSalary xP a.age a.x + Compare.Extra.pos a.x.ministerHousingAllowance
-    - Compare.Extra.ministerExcluded a.x + Compare.Extra.section83Income a.x law
+    - Compare.Extra.ministerExcluded a.x + Compare.Extra.section83Income a.x law + nonexemptPlanPay a law
 
 /-- Wages for FICA (26 U.S.C. §§ 3101(a)-(b), 3121(a)): elective deferrals stay in (§ 3121(v)(1)(A)), cafeteria-plan HSA contributions do
 not (§ 3121(a)(5)(G)); a minister's pay is not FICA wages (§ 3121(b)(8)(A)), while a non-minister's cash housing allowance is (§ 3121(a)). -/
 def ficaWages (a : Adult) (law : Nat := 0) : Int :=
   if a.x.minister then 0 else a.wages + a.x.tips + a.x.overtimePremium - Compare.Extra.hsaExcludedSalary xP a.age a.x
-    + Compare.Extra.pos a.x.ministerHousingAllowance + Compare.Extra.section83Income a.x law
+    + Compare.Extra.pos a.x.ministerHousingAllowance + Compare.Extra.section83Income a.x law + nonexemptPlanPay a law
 
 /-- A minister's net earnings from self-employment (26 U.S.C. §§ 1402(a)(8), (c)(4), 83(a), 457A(a)): active ministerial compensation (including vested property/nonqualified deferred compensation) and the whole rental allowance. -/
 def ministerSeBase (a : Adult) (law : Nat := 0) : Int :=
@@ -103,7 +110,7 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
   let halfMin := sumP fun p => A.halfSeTaxCore (ministerSeBase p hx.law) (ficaWages p hx.law)
   -- 26 U.S.C. §§ 1(h)(1)(E), (6)(A), 1411(c)(1)(A)(iii): standalone unrecaptured § 1250 gain is long-term capital gain when capitalGains is omitted
   let ltgBase := if gains == 0 && hx.unrecaptured1250Gain > 0 then hx.unrecaptured1250Gain else gains
-  let invInc := interest + Compare.Extra.bondInterestTaxable hx + Compare.Extra.pos hx.shortTermGains
+  let invInc := interest + Compare.Extra.bondInterestTaxable hx + Compare.Extra.pos hx.shortTermGains + Compare.Extra.pos (Compare.Extra.insuranceIncomeTaxable hx)
   let h0 : Household :=
     { filing := filing, head := { age := head.age }, spouse := spouse.map fun s => ({ age := s.age } : Person),
       dependents := kids.map fun k => ({ age := k.age } : Dependent),
@@ -138,7 +145,10 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
         || p.x.employerPlanContributions > 0 || p.x.afterTaxPlanContributions > 0),
       hsaContributions := sumP (fun p => Compare.Extra.hsaDeductible xP p.age p.x),
       studentLoanInterest := hx.studentLoanInterest, educatorExpenses := hx.educatorExpenses,
-      qualifiedTips := sumP (fun p => p.x.tips), qualifiedOvertime := sumP (fun p => p.x.overtimePremium),
+      -- 26 U.S.C. § 225(c)(1) (Pub. L. 119-21 § 70202); 29 U.S.C. § 207(a)(1): FLSA required half-time increment above regular rate cannot exceed 1/3 of cash compensation
+      qualifiedTips := sumP (fun p => p.x.tips),
+      qualifiedOvertime := sumP (fun p => min (Compare.Extra.pos p.x.overtimePremium)
+        (roundDollar (Compare.Extra.pos p.wages + Compare.Extra.pos p.x.tips + Compare.Extra.pos p.x.overtimePremium) 3)),
       carLoanInterest := hx.carLoanInterest, stateLocalTaxes := (if Compare.Extra.preLaw hx.law 2018 then 0 else hx.stateLocalTaxesPaid
         + Compare.Extra.pos (hx.stateIncomeTaxPaid - sumP (fun p => p.x.ptetCredit))),
       mortgageInterest := Compare.Extra.qualifiedResidenceInterest hx mfs
@@ -275,7 +285,11 @@ structure Res where
 def Res.add (r : Res) (x : Ret) : Res :=
   let l := form1040 x.h
   let xt := extraTaxes x l
-  let niit := if Compare.Extra.preLaw x.x.law 2013 then 0 else niitWithRents x.h l.agi (x.rents + niiExtra x)
+  -- 26 U.S.C. §§ 1411(c)(1)(B), 163(d)(1): allowed Schedule A investment interest deduction reduces net investment income
+  let itemizedUsed := l.itemized > l.standardDeduction || (l.standardDeduction == 0 && l.itemized > 0)
+  let invDed := if itemizedUsed then min (Compare.Extra.pos x.x.investmentInterestPaid)
+    (Compare.Extra.pos (x.h.taxableInterest + Compare.Extra.pos x.x.shortTermGains + Compare.Extra.pos (Compare.Extra.insuranceIncomeTaxable x.x))) else 0
+  let niit := if Compare.Extra.preLaw x.x.law 2013 then 0 else niitWithRents x.h l.agi (x.rents + niiExtra x) invDed
   { incomeTax := r.incomeTax + (l.incomeTaxAfterCredits - l.refundableCredits) + xt.1, niit := r.niit + niit,
     addl := r.addl + l.additionalMedicare,
     fica := r.fica + x.people.foldl (fun a p => a + Compare.Us.fica (ficaWages p x.x.law)) 0,

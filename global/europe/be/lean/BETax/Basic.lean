@@ -359,6 +359,21 @@ def compute (o : Opts) (c : Canon) : Out :=
     (c.bool? "beStructuralQ32025HalfTimeAllWorkersConfirmed").getD false &&
     ads.length == 2 &&
     ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+  -- ONSS 2025/1-4 category1 S0 never exceeds EUR11,233.89/Q; ONSS
+  -- 2025/4 bonus table says «> 3.271,48 0,00». A certified full-time
+  -- monthly reference above both ceilings has neither low-wage relief.
+  -- The separately entered reference is the ordinary hourly-pay basis for
+  -- each of two full-year part-time workers; self-employment is independent.
+  -- Official Q4 work-bonus https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-4/instructions/deductions/workers_reductions/workbonus.html
+  -- SHA256 1ae6364a49da920e5306163a0225d3f149c38ceed50a5872ede098d6c82b8814.
+  let refMonthly : Nat := (c.raw.getObjValAs? Nat
+    "bePayroll2025FullTimeReferenceMonthlyEuros").toOption.getD 0
+  let refCents : Int := 100 * refMonthly
+  let highReference := c.year == 2025 && !oneThird && !halfTimeAll &&
+    (c.bool? "bePayroll2025PartTimeReferenceConfirmed").getD false &&
+    ads.length == 2 && refCents > 327148 && 3 * refCents > 1123389 &&
+    ads.all (fun a => a.wages > 0 && a.pension == 0 &&
+      a.wages < 12 * (refMonthly : Int))
   -- CIR92 art7 §1, 2° a), arts13/518; official SPF Finances private letting
   -- guidance, captured 27.11.2026, income2025/AI2026 and income2026/AI2027:
   -- «Le montant imposable est calculé selon la formule : revenu cadastral
@@ -401,8 +416,8 @@ def compute (o : Opts) (c : Canon) : Out :=
     let w := cents a.wages
     let (onss, ba0, bb0) := if halfTimeAll then onssYearHalfTime w P
       else onssYear w P
-    let ba := if oneThird then 0 else ba0
-    let bb := if oneThird then 0 else bb0
+    let ba := if oneThird || highReference then 0 else ba0
+    let bb := if oneThird || highReference then 0 else bb0
     let ssc := onss - ba - bb
     let profW := afterForfait (w - ssc) P
     -- CIR 92 art. 51: «les frais professionnels ... sont fixés forfaitairement» for

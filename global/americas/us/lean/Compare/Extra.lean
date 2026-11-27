@@ -162,6 +162,7 @@ structure HouseX where
   rentalMaterialParticipation : Bool := false
   rentalAverageStayDays : Int := -1
   insuranceContractIncome : Int := 0
+  annuityIncome : Int := 0
   contractMeets7702 : Bool := true
   investorControl : Bool := false
   activityGrossIncome : Int := 0
@@ -220,7 +221,7 @@ def houseKeys : List String :=
    "medicalExpenses", "childCareExpenses", "studentLoanInterest", "educatorExpenses", "carLoanInterest",
    "unemployment", "marketplacePremium", "benchmarkPremium", "residenceRentalIncome", "residenceRentalDays",
    "rentalNet", "rentalActiveParticipation", "rentalMaterialParticipation", "rentalAverageStayDays",
-   "insuranceContractIncome", "contractMeets7702", "investorControl", "activityGrossIncome", "activityExpenses",
+   "insuranceContractIncome", "annuityIncome", "nonqualifiedAnnuityIncome", "contractEarnings", "contractMeets7702", "investorControl", "activityGrossIncome", "activityExpenses",
    "activityProfitYears", "activityHorses", "activityProfitMotive", "oilGasGross", "oilGasCosts", "oilGasIdc",
    "oilGasCostDepletion", "oilGasWorkingInterest", "investmentInterestPaid", "conservationEasementValue",
    "easementViaPartnership", "easementPartnershipBasis", "athleticSeatingPayment", "charitableWithStateCredit",
@@ -253,7 +254,9 @@ def parseHouseX (j : Json) : HouseX :=
     rentalNet := gi j "rentalNet", rentalActiveParticipation := gb j "rentalActiveParticipation" true,
     rentalMaterialParticipation := gb j "rentalMaterialParticipation",
     rentalAverageStayDays := gi j "rentalAverageStayDays" (-1),
-    insuranceContractIncome := gi j "insuranceContractIncome", contractMeets7702 := gb j "contractMeets7702" true,
+    insuranceContractIncome := gi j "insuranceContractIncome",
+    annuityIncome := gi j "annuityIncome" (gi j "nonqualifiedAnnuityIncome" (gi j "contractEarnings")),
+    contractMeets7702 := gb j "contractMeets7702" true,
     investorControl := gb j "investorControl",
     activityGrossIncome := gi j "activityGrossIncome", activityExpenses := gi j "activityExpenses",
     activityProfitYears := gi j "activityProfitYears", activityHorses := gb j "activityHorses",
@@ -284,7 +287,7 @@ def HouseX.split (h : HouseX) (f : Int → Int) : HouseX :=
     educatorExpenses := f h.educatorExpenses, carLoanInterest := f h.carLoanInterest,
     unemployment := f h.unemployment, marketplacePremium := f h.marketplacePremium,
     benchmarkPremium := f h.benchmarkPremium, residenceRentalIncome := f h.residenceRentalIncome,
-    rentalNet := f h.rentalNet, insuranceContractIncome := f h.insuranceContractIncome,
+    rentalNet := f h.rentalNet, insuranceContractIncome := f h.insuranceContractIncome, annuityIncome := f h.annuityIncome,
     activityGrossIncome := f h.activityGrossIncome, activityExpenses := f h.activityExpenses,
     oilGasGross := f h.oilGasGross, oilGasCosts := f h.oilGasCosts, oilGasIdc := f h.oilGasIdc,
     oilGasCostDepletion := f h.oilGasCostDepletion, investmentInterestPaid := f h.investmentInterestPaid,
@@ -442,8 +445,9 @@ def residenceRentTaxable (h : HouseX) : Int :=
 /-- Income credited to a contract that meets § 7702 (and, for a variable contract, the § 817(h) diversification
 rules) is not taxed to the policyholder; a contract that fails is taxed on it (§ 7702(g)(1)), and a policyholder
 who controls the investments is treated as their owner (investor control). -/
+-- 26 U.S.C. §§ 7702(g)(1), 72(e)(2)(B)(i), 1411(c)(1)(A)(i): § 7702 life insurance inside build-up exempt; failed contracts and explicit nonqualified annuity earnings taxable
 def insuranceIncomeTaxable (h : HouseX) : Int :=
-  if h.contractMeets7702 && !h.investorControl then 0 else h.insuranceContractIncome
+  (if h.contractMeets7702 && !h.investorControl then 0 else h.insuranceContractIncome) + pos h.annuityIncome
 
 /-! ## § 183: activities not engaged in for profit -/
 
