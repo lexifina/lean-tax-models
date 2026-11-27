@@ -775,7 +775,11 @@ alone does not establish that social base. Official dated sources/hashes:
 ownfr/goods_real_sources.md and ownfrb/SOURCES.md (2025 and2026). -/
 def frRealActivityProfit (a : Json) : Int :=
   let activity := str a "businessActivity"
-  if has a "simplifiedRegime" && !flag a "simplifiedRegime" &&
+  -- CSS L.136-3 I(1°)-(2°), IV; L.613-7: an ordinary real-regime
+  -- assessment requires an explicit statutory-regime declaration.
+  -- A malformed JSON value does not establish exclusion from micro-social.
+  -- Sources/versions: ownfr/professional_csg_sources.md (2025 and2026).
+  if (a.getObjValAs? Bool "simplifiedRegime").toOption == some false &&
       (activity == "services" || activity == "goods" || activity == "profession") then
     let netKey := if activity == "goods" then "frGoodsSelfEmploymentDistinct"
                   else if activity == "profession" then "frProfessionSelfEmploymentDistinct"

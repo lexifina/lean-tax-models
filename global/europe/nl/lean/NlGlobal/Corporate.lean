@@ -126,12 +126,39 @@ def vePortfolioDividendWht : StateWht :=
         tests := [.inStates ["VE"], .treaty true], ifUnknown := .general }]
       ++ wht.rules.map StateRule.plain, round := wht.round }
 
+/-- NL-VE treaty art10(3): "shall not levy a tax" for a share-capital company
+holding "directly at least 25 per cent"; Protocol VII: "minder dan 10 percent"
+permits Netherlands tax "10 percent ... niet te boven gaat".
+National Netherlands, treaty Venezuela; unchanged in 2025/2026, official
+BWBV0002844/1997-12-11, SHA2562f9d994c262d40154e967e21a0eb7926303eb4ec09fa5e8e71b79309e85b89fa.
+Payment veDividendTreatyEntitled declares Dutch payer and Venezuelan resident
+beneficial owner, company capital divided into shares, the stated DIRECT
+holding, no art10(7) effective connection, and no Protocol I foreign-source
+exemption. veDividendTaxBurdenBp supplies the actual Venezuelan burden on
+these dividends under Protocol VII, as nonnegative whole basis points.
+Availability alone or missing burden retains domestic taxation; refund timing
+under Protocol VIII is not computed. Original text: ownnl/ve_direct_law.json. -/
+def veDirectDividendWht (rate : Int) : StateWht :=
+  { name := wht.name, rules := [
+      { rule := { kind := .dividend, toCompany := some true, minStakeBp := 2500, rateBp := rate, statute := "NL-VE treaty art10(3),(7), ProtocolsI/VII: declared eligible direct share-capital company holding>=25%; 0% at Venezuelan dividend burden>=10%,10% below; no Venezuelan foreign-source exemption; BWBV0002844/1997-12-11,inforce2025/2026" },
+        tests := [.inStates ["VE"], .treaty true], ifUnknown := .general }]
+      ++ wht.rules.map StateRule.plain, round := wht.round }
+
 def dividendCharges (g : CanonGlobal) : List Charge :=
   let cj := match g.raw.getObjVal? "company" with | .ok j => j | .error _ => Lean.Json.null
   g.company.paymentsAbroad.zipIdx.map fun (p, i) =>
     let pj := (arrField cj "paymentsAbroad").toList.getD i Lean.Json.null
     let x := paymentXOf g i
+    -- NL-VE art10(3), Protocol VII, both2025/2026: known nonnegative burden.
+    let veBurdenKnown := match pj.getObjValD "veDividendTaxBurdenBp" with
+      | .num n => n.exponent == 0 && n.mantissa >= 0
+      | _ => false
     if (g.year == 2025 || g.year == 2026) &&
+        optBoolField pj "veDividendTreatyEntitled" == some true &&
+        p.toCompany && p.stakeBp >= 2500 && veBurdenKnown then
+      let rate := if intField pj "veDividendTaxBurdenBp" >= 1000 then 0 else 1000
+      (veDirectDividendWht rate).chargeOf p x i
+    else if (g.year == 2025 || g.year == 2026) &&
         optBoolField pj "vePortfolioDividendTreatyEntitled" == some true &&
         !(p.toCompany && p.stakeBp >= 2500) then
       vePortfolioDividendWht.chargeOf p x i
