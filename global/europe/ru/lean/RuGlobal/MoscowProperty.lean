@@ -21,7 +21,8 @@ apartment outside special destruction/local relief. Other benefits/deductions
 and commercial use/listing are excluded by the existing explicit declarations.
 PreviousComparableTax is the statutory same-object prior-year amount before
 art408(4),(5),(6) adjustments, not a prior final payment after personal relief.
-No general-rule confirmation flag is required. Remaining annual-profile assumptions are reported.
+The singular property record supplies the object when assets is empty; a present
+asset must match it. No duplicate object record or general-rule confirmation flag is required. Remaining annual-profile assumptions are reported.
 Owner source record
 -/
 def assessedRequested (g : CanonGlobal) : Bool :=
@@ -39,7 +40,7 @@ def assessedEnabled (g : CanonGlobal) : Bool :=
     | .null => true
     | _ => false
   assessedRequested g && (g.year == 2025 || g.year == 2026) &&
-    g.assets.length == 1 && g.purchases.isEmpty && g.transfers.isEmpty && g.disposals.isEmpty &&
+    g.assets.length <= 1 && g.purchases.isEmpty && g.transfers.isEmpty && g.disposals.isEmpty &&
     0 < v && 0 < intField p "area" &&
     strField p "use" == "residential" && intField p "assessedValue" (-1) == v &&
     g.assets.all (fun a => a.kind == .home && a.region == "Moscow" && a.assessed == v) &&
