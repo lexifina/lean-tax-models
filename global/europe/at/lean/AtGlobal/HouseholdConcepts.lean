@@ -416,6 +416,24 @@ def pensionSplitYearOk (g : CanonGlobal) : Bool :=
   terminationYearOk g && AtTax.wholeNumberOrAbsent g.raw "year" &&
     AtTax.wholeNumberOrAbsent original "year"
 
+/-- EStG § 26 Z 7 lit. a; ASVG § 49 Abs. 3 Z 18 lit. b: the entire additional payment
+is by the employer to a qualifying domestic Pensionskasse under BPG § 2 Z 1, not from an existing wage entitlement. -/
+def additionalPensionEligible (args : List String) (g : CanonGlobal) (adult : Json) : Bool :=
+  let household := g.household.raw
+  let option := (AtTax.parseOpts args).payments
+  let payments := if (household.getObjVal? "atPayments").isOk then num household "atPayments" else option.getD 0
+  let conversionOk := match adult.getObjVal? "atPensionWageConversionTaxable" with
+    | .error _ | .ok (.bool false) => true
+    | _ => false
+  g.entity == .household && pensionSplitYearOk g &&
+    adult.getObjValD "atPensionAdditionalDomesticFundConfirmed" == Json.bool true && conversionOk &&
+    !(adult.getObjVal? "atPensionConvertedWages").isOk &&
+    AtTax.wholeNumberOrAbsent household "atPayments" && 12 ≤ payments && payments ≤ 14 &&
+    option.getD payments == payments && 18 ≤ num adult "age" && num adult "age" < 60 &&
+    0 < num adult "wages" && 0 < num adult "employerPensionContribution" &&
+    ["age", "wages", "employerPensionContribution"].all (AtTax.wholeNumberOrAbsent adult) &&
+    AtTax.deferralUnmixed (adult.setObjVal! "employerPensionContribution" (toJson (0 : Int)))
+
 /-- ASVG §§ 49 Abs. 2, 54; EStG § 3 Abs. 1 Z 15 lit. b: one confirmed
 special share benefit, unused annual ceilings and exemption, full contribution
 rates, twelve regular payments, and one Vienna workplace. -/
@@ -476,8 +494,12 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
       (if pensionSplitYearOk g && (arr (hhJ g) "adults").any (fun a => pensionSplitValid a &&
           num a "atPensionConvertedWages" < num a "employerPensionContribution") then
         ["EStG § 26 Z 7 lit. a: only the separately identified wage-funded payment is assessed; the remaining pension contribution is not classified or assessed"] else []) ++
-      (if (arr (hhJ g) "adults").any (fun a => !(flag a "atPensionWageConversionTaxable") && num a "employerPensionContribution" > 0) then
+      (if (arr (hhJ g) "adults").any (fun a => !(flag a "atPensionWageConversionTaxable") && num a "employerPensionContribution" > 0 &&
+          !(additionalPensionEligible args g a)) then
         ["EStG § 26 Z 7 lit. a: employer pension contribution classification is not provided; tax and contributions on any converted wages are not computed"] else []) ++
+      (if (arr (hhJ g) "adults").any (fun a => flag a "atPensionAdditionalDomesticFundConfirmed" &&
+          !(additionalPensionEligible args g a)) then
+        ["EStG § 26 Z 7 lit. a; ASVG § 49 Abs. 3 Z 18 lit. b: additional domestic pension fund payment outside the confirmed ordinary wage and payment scope"] else []) ++
       (if (arr (hhJ g) "adults").length >= 2 && num (hhJ g) "rentalIncome" != 0 &&
           !(AtTax.rentalSoleRecipientValid (hhJ g) || AtTax.rentalEqualSharesValid (hhJ g)) then
         ["EStG §§ 2, 28; ABGB § 1237: rental income is allocated equally between the first two adults; individual entitlement is not confirmed"] else []) ++

@@ -170,6 +170,26 @@ private def documentedMassNoxFactorCharge (year : Nat) (source sourceFactor : Le
       ("; " ++ scopeStatute ++ ", § 3-19-6 (2), § 3-19-7, § 3-19-10 (2) og (4), § 5-1 " ++ registration)
   else none
 
+private def noxEngineFactor (year maxRpm : Nat) (documentation : String) (buildYear : Option Nat) :
+    Option (Nat × String × String) := do
+  if (documentation != "certificate" && documentation != "equivalentVerifiedEvidence") || maxRpm == 0 then none
+  else if maxRpm < 200 then
+    some (100000, "below-200-rpm",
+      "a: Turtall lavere enn 200 rpm, 100 kg NOx pr. tonn energivare")
+  else if 1000 <= maxRpm && maxRpm < 1500 then
+    some (50000, "1000-to-below-1500-rpm",
+      "c: Turtall fra og med 1000 rpm til 1500 rpm, 50 kg NOx pr. tonn energivare")
+  else
+    let made ← buildYear
+    if made == 0 || made > year then none
+    else if maxRpm < 1000 then
+      if made < 2000 then
+        some (54000, "200-to-below-1000-rpm", "b: 54 kg NOx pr. tonn energivare for motorer bygget før år 2000")
+      else some (53000, "200-to-below-1000-rpm", "b: 53 kg NOx pr. tonn energivare")
+    else if made < 2000 then
+      some (45000, "1500-rpm-and-above", "d: 45 kg NOx pr. tonn energivare for motorer bygget før år 2000")
+    else some (44000, "1500-rpm-and-above", "d: 44 kg NOx pr. tonn energivare")
+
 private def onshoreStatutoryFallbackNoxCharge (year : Nat) (source : Lean.Json) : Option Charge := do
   let engine := (source.getObjValAs? Bool "verifiedOnshoreEngineFallback").toOption.getD false
   let ordinaryGasTurbine := (source.getObjValAs? Bool "verifiedOnshoreOrdinaryGasTurbineFallback").toOption.getD false
@@ -194,42 +214,12 @@ private def onshoreStatutoryFallbackNoxCharge (year : Nat) (source : Lean.Json) 
   else if engine then
     let maxRpm ← (source.getObjValAs? Nat "onshoreEngineDocumentedMaxRpm").toOption
     let documentation ← (source.getObjValAs? String "onshoreEngineSpeedDocumentation").toOption
-    let documented := documentation == "certificate" || documentation == "equivalentVerifiedEvidence"
-    if !documented || maxRpm == 0 then none
-    else if maxRpm < 200 then
-      let fuelKg ← (source.getObjValAs? Nat "onshoreEngineFuelKg").toOption
-      noxChargeOnMass year source (fuelKg * 100000) 1000000 "b"
-        "onshore below-200-rpm engine NOx factor (mg NO2-equivalent)"
-        ("; § 3-19-2 (4), § 3-19-3 k, § 3-19-6 (3), § 3-19-9 (1) a: Turtall lavere enn 200 rpm, " ++
-          "100 kg NOx pr. tonn energivare; § 3-19-10 (3) og (4), § 5-1 f")
-    else if maxRpm < 1000 then
-      let buildYear ← (source.getObjValAs? Nat "onshoreEngineDocumentedBuildYear").toOption
-      if buildYear == 0 || buildYear > year then none else
-        let fuelKg ← (source.getObjValAs? Nat "onshoreEngineFuelKg").toOption
-        let (factor, operative) : Nat × String := if buildYear < 2000 then
-          (54000, "54 kg NOx pr. tonn energivare for motorer bygget før år 2000")
-          else (53000, "53 kg NOx pr. tonn energivare")
-        noxChargeOnMass year source (fuelKg * factor) 1000000 "b"
-          "onshore 200-to-below-1000-rpm engine NOx factor (mg NO2-equivalent)"
-          ("; § 3-19-2 (4), § 3-19-3 k, § 3-19-6 (3), § 3-19-9 (1) b: " ++
-            operative ++ "; § 3-19-10 (3) og (4), § 5-1 f")
-    else if maxRpm < 1500 then
-      let fuelKg ← (source.getObjValAs? Nat "onshoreEngineFuelKg").toOption
-      noxChargeOnMass year source (fuelKg * 50000) 1000000 "b"
-        "onshore 1000-to-below-1500-rpm engine NOx factor (mg NO2-equivalent)"
-        ("; § 3-19-2 (4), § 3-19-3 k, § 3-19-6 (3), § 3-19-9 (1) c: Turtall fra og med 1000 rpm til 1500 rpm, " ++
-          "50 kg NOx pr. tonn energivare; § 3-19-10 (3) og (4), § 5-1 f")
-    else
-      let buildYear ← (source.getObjValAs? Nat "onshoreEngineDocumentedBuildYear").toOption
-      if buildYear == 0 || buildYear > year then none else
-        let fuelKg ← (source.getObjValAs? Nat "onshoreEngineFuelKg").toOption
-        let (factor, operative) : Nat × String := if buildYear < 2000 then
-          (45000, "45 kg NOx pr. tonn energivare for motorer bygget før år 2000")
-          else (44000, "44 kg NOx pr. tonn energivare")
-        noxChargeOnMass year source (fuelKg * factor) 1000000 "b"
-          "onshore 1500-rpm-and-above engine NOx factor (mg NO2-equivalent)"
-          ("; § 3-19-2 (4), § 3-19-3 k, § 3-19-6 (3), § 3-19-9 (1) d: " ++
-            operative ++ "; § 3-19-10 (3) og (4), § 5-1 f")
+    let buildYear := (source.getObjValAs? Nat "onshoreEngineDocumentedBuildYear").toOption
+    let (factor, band, operative) ← noxEngineFactor year maxRpm documentation buildYear
+    let fuelKg ← (source.getObjValAs? Nat "onshoreEngineFuelKg").toOption
+    noxChargeOnMass year source (fuelKg * factor) 1000000 "b"
+      s!"onshore {band} engine NOx factor (mg NO2-equivalent)"
+      s!"; § 3-19-2 (4), § 3-19-3 k, § 3-19-6 (3), § 3-19-9 (1) {operative}; § 3-19-10 (3) og (4), § 5-1 f"
   else if liquidFuelTurbine then
     let fuelKg ← (source.getObjValAs? Nat "onshoreTurbineLiquidFuelKg").toOption
     noxChargeOnMass year source (fuelKg * 25000) 1000000 "b"
@@ -311,6 +301,23 @@ private def landBasedNoxCharge (year : Nat) (company : Lean.Json) : Option Charg
           "documented onshore source-factor NOx (mg NO2-equivalent)" "§ 3-19-2 (4)"
     else documentedNoxCharge year source "b" "documented NOx (g NO2-equivalent)"
 
+private def shelfEngineFallbackNoxCharge (year : Nat) (source : Lean.Json) : Option Charge := do
+  let noTurbineClaim := ["verifiedShelfLiquidFuelTurbineFallback", "verifiedShelfOrdinaryGasTurbineFallback",
+    "verifiedShelfLowNoxGasTurbineFallback"].all fun field =>
+      match source.getObjVal? field with
+      | .error _ | .ok .null | .ok (.bool false) => true
+      | .ok _ => false
+  if !noTurbineClaim then none else
+    let maxRpm ← (source.getObjValAs? Nat "shelfEngineDocumentedMaxRpm").toOption
+    let documentation ← (source.getObjValAs? String "shelfEngineSpeedDocumentation").toOption
+    let buildYear := (source.getObjValAs? Nat "shelfEngineDocumentedBuildYear").toOption
+    let (factor, band, operative) ← noxEngineFactor year maxRpm documentation buildYear
+    let fuelKg ← (source.getObjValAs? Nat "shelfEngineFuelKg").toOption
+    noxChargeOnMass year source (fuelKg * factor) 1000000 "b"
+      s!"Norwegian shelf {band} engine NOx factor (mg NO2-equivalent)"
+      (s!"; § 3-19-2 (4), § 3-19-3 d og k, § 3-19-6 (3), § 3-19-9 (1) {operative}" ++
+        "; § 3-19-10 (3) og (4), § 5-1 g")
+
 private def shelfCombustionNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
   let source ← (company.getObjVal? "noNoxShelfCombustion").toOption
   let verified ← (source.getObjValAs? Bool "verifiedNorwegianShelfCombustion").toOption
@@ -319,6 +326,19 @@ private def shelfCombustionNoxCharge (year : Nat) (company : Lean.Json) : Option
   else if actualNoxUnavailable source then
     match source.getObjVal? "documentedShelfNoxSourceFactor" with
     | .error _ | .ok .null =>
+      if (source.getObjValAs? Bool "verifiedShelfEngineFallback").toOption == some true then
+        shelfEngineFallbackNoxCharge year source
+      else shelfTurbineFallbackNoxCharge year source
+    | .ok factor => do
+      let fuelKg ← (source.getObjValAs? Nat "shelfFuelKg").toOption
+      documentedMassNoxFactorCharge year source factor fuelKg "b"
+        "documented Norwegian shelf combustion source-factor NOx (mg NO2-equivalent)"
+        "§ 3-19-2 (4), § 3-19-3 d" "sokkeldirektoratet" "g"
+  else
+    documentedNoxCharge year source "b" "documented Norwegian shelf combustion NOx (g NO2-equivalent)"
+      "; § 3-19-2 (4), § 3-19-3 d, § 3-19-6 (1), § 3-19-10 (1) og § 5-1 g"
+where
+  shelfTurbineFallbackNoxCharge (year : Nat) (source : Lean.Json) : Option Charge := do
       match source.getObjVal? "verifiedShelfLiquidFuelTurbineFallback" with
       | .ok (.bool true) => do
         let fuelKg ← (source.getObjValAs? Nat "shelfFuelKg").toOption
@@ -345,14 +365,6 @@ private def shelfCombustionNoxCharge (year : Nat) (company : Lean.Json) : Option
           else none
         | .ok _ => none
       | .ok _ => none
-    | .ok factor => do
-      let fuelKg ← (source.getObjValAs? Nat "shelfFuelKg").toOption
-      documentedMassNoxFactorCharge year source factor fuelKg "b"
-        "documented Norwegian shelf combustion source-factor NOx (mg NO2-equivalent)"
-        "§ 3-19-2 (4), § 3-19-3 d" "sokkeldirektoratet" "g"
-  else
-    documentedNoxCharge year source "b" "documented Norwegian shelf combustion NOx (g NO2-equivalent)"
-      "; § 3-19-2 (4), § 3-19-3 d, § 3-19-6 (1), § 3-19-10 (1) og § 5-1 g"
 
 private def documentedFlareFactorNoxCharge (year : Nat) (source factor : Lean.Json) (standardLitres : Nat)
     (authority event registration : String) : Option Charge := do

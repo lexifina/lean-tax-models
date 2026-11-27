@@ -146,7 +146,11 @@ def plrSplit (a : Json) (y : Nat) : Option PlrSplit := Id.run do
   let late : Bool := y ≥ 2026 || intField a "profitSharingMonth" 5 ≥ 5
   if !boolField a "profitSharingAgreement" true then
     return some { qualified := 0, remuneration := total, late := late }
-  if !has a "profitSharingInstallments" then
+  -- Lei 10.101 art. 2 §§ 8–9: an empty optional series supplies no extra installment facts.
+  let emptySeries := match a.getObjValD "profitSharingInstallments" with
+    | .arr ps => ps.isEmpty
+    | _ => false
+  if !has a "profitSharingInstallments" || emptySeries then
     if plrComplies a then
       return some { qualified := total, remuneration := 0, late := late }
     else return none

@@ -458,6 +458,29 @@ open TaxKernel TaxKernel.Global Lean
 
 def chCap (h : Json) : Int := pos (num h "interest" + num h "dividends" + num h "rentalIncome") + 50000
 
+/-- BVG Art1(2), edition1January2025 applicable through31December2026:
+"Der in der beruflichen Vorsorge versicherbare Lohn ... darf das
+AHV-beitragspflichtige Einkommen nicht übersteigen." DBG17(1), bothyears:
+"alle Einkünfte ... Arbeitsverhältnis ... andere geldwerte Vorteile".
+Ordinary current-service employer remuneration without any other insured
+work earnings cannot be classified as eligible pension funding merely
+from its payment label. Known taxable share/car/housing remuneration also
+supplies work earnings. employerPensionSpecialEligible declares proved
+historical buy-in/maintained insured salary or another actual special
+funding entitlement; no such entitlement is inferred from zero cash wages.
+This is a narrow zero-earnings classification, not a complete pension-plan
+or insured-salary validation. Primary text SHA256
+0a347bcf2ed04c20ef083d2f8890ecbe1d100037972c242aba7e0afa85dae072;
+https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/1983/797_797_797/20250101/de/html/fedlex-data-admin-ch-eli-cc-1983-797_797_797-20250101-de-html-13.html
+Official dated metadata/quotes: ownch/bvg_current_2025_2026_official.meta.json
+and pension_current_remuneration_dbg17.json. -/
+def employerPensionNonExempt (a : Json) : Int :=
+  let insuredEarnings := num a "wages" + num a "selfEmployment" > 0 ||
+    num a "employeeShareBenefit" > 0 || num a "employerHousingValue" > 0 ||
+    num a "companyCarListPrice" > 0
+  if flag a "employerPensionSpecialEligible" || insuredEarnings then 0
+  else pos (num a "employerPensionContribution")
+
 def rules25 : List Rule := [
   { key := "employeeShareBenefit", who := .adult, name := "Mitarbeiterbeteiligungen",
     statute := "DBG Art. 17 (1), Art. 17b (geldwerter Vorteil aus Mitarbeiteraktien bei Erwerb, aus gesperrten Optionen bei Ausübung); AHVV Art. 7 Bst. c bis",
@@ -465,9 +488,9 @@ def rules25 : List Rule := [
   { key := "companyCarListPrice", who := .adult, name := "Privatanteil Geschäftsfahrzeug",
     statute := "DBG Art. 17 (1); Berufskostenverordnung Art. 5a (Privatanteil 0,9 % des Kaufpreises pro Monat, Arbeitsweg eingeschlossen)",
     taxable := fun a _ => bp (num a "companyCarListPrice") 1080, acts := [.add "wages" .income] },
-  { key := "employerPensionContribution", who := .adult, name := "Arbeitgeberbeiträge an die berufliche Vorsorge",
-    statute := "BVG Art. 81 (1); DBG Art. 17 (1), Art. 22 (Arbeitgeberbeiträge an Vorsorgeeinrichtungen sind kein steuerbares Erwerbseinkommen; Besteuerung bei Auszahlung); AHVV Art. 8 Bst. a",
-    taxable := fun a _ => num a "employerPensionContribution", acts := [] },
+  { key := "employerPensionContribution", who := .adult, name := "Arbeitgeberleistung zur Vorsorge: aktuelle Vergütung",
+    statute := "BVG1(2),edition2025applicablethrough2026; DBG17(1)2025/2026: ordinarycurrent employer remuneration with no other insured earnings is assessed as work income; proved employerPensionSpecialEligible historical/maintained entitlement separate; positive-earnings plan eligibility not certified",
+    taxable := fun a _ => employerPensionNonExempt a, acts := [.add "wages" .income] },
   -- DBG25/33(1)(a), StGZH31(1)(a),2025/2026: "Von den Einkünften"
   -- and "steuerbaren Vermögenserträge und weiterer 50 000 Franken".
   -- Keep employment facts intact; joint/layer-specific cap belongs to Ret.

@@ -156,11 +156,14 @@ def transferCharges (g : CanonGlobal) : List Charge :=
   -- £175,000. gov.wales/land-transaction-tax-rates-and-bands (fetched 2026-11-26, last updated 10 December 2024): main
   -- rates "on or after 10 October 2022" and higher rates "on or after 11 December 2024" are the current tables.
   -- The 8 % ADS (SSI 2024/367) was not re-read for 2026: no later instrument is cited on the Revenue Scotland page.
-  let regional := fun (p : Purchase) => (g.year == 2025 || g.year == 2026) && p.kind == .home &&
-    (p.region == "Scotland" || p.region == "scotland" || p.region == "Wales" || p.region == "wales")
-  d0.charges ((g.purchases.filter fun p => !regional p).map deMinimis)
-    "FA 2003 s. 55 Table A; Sch. 4ZA (+5 points from £40,000, para. 3 (2)); Sch. 6ZA (first-time buyers); s. 75ZA, Sch. 9A (non-resident +2 points from £40,000, para. 2 (3) (a))"
-  ++ d1.charges g.purchases "FA 2003 s. 55 Table B"
+  -- FA 2003 s. 48(1)(a) (at 2025-07-01, current through 2026; Scotland Act 2012 s. 29(2), Wales Act 2014 s. 16(2)):
+  -- "'chargeable interest' means— (a) an estate, interest, right or power in or over land in England or Northern Ireland".
+  -- Neither residential (d0) nor non-residential (d1) SDLT applies to land in Scotland or Wales on 2025 or 2026 keys.
+  let devolved := fun (p : Purchase) =>
+    p.region == "Scotland" || p.region == "scotland" || p.region == "Wales" || p.region == "wales"
+  d0.charges ((g.purchases.filter fun p => !devolved p).map deMinimis)
+    "FA 2003 ss. 48(1)(a), 55 Table A; Sch. 4ZA (+5 points from £40,000, para. 3 (2)); Sch. 6ZA (first-time buyers); s. 75ZA, Sch. 9A (non-resident +2 points from £40,000, para. 2 (3) (a))"
+  ++ d1.charges (g.purchases.filter fun p => !devolved p) "FA 2003 ss. 48(1)(a), 55 Table B"
   ++ (if g.year == 2025 || g.year == 2026 then regionalHomeCharges25 g else [])
 
 set_option linter.unusedVariables false in
@@ -252,5 +255,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard ltt { kind := .home, price := 300000, additionalHome := true } == 19950
 #guard ltt { kind := .home, price := 39999, additionalHome := true } == 0
 #guard ltt { kind := .home, price := 40000, additionalHome := true } == 2000
+
+-- FA 2003 s. 48(1)(a): SDLT (Table A and Table B) applies to land in England or Northern Ireland, not Scotland or Wales
+#guard (transferCharges { year := 2025, purchases := [{ kind := .realEstate, price := 300000, region := "Scotland" }] }).length == 0
+#guard (transferCharges { year := 2026, purchases := [{ kind := .realEstate, price := 300000, region := "Wales" }] }).length == 0
+#guard (transferCharges { year := 2025, purchases := [{ kind := .realEstate, price := 300000 }] }).length == 1
+#guard (transferCharges { year := 2026, purchases := [{ kind := .realEstate, price := 300000 }] }).length == 1
 
 end UkGlobal.Property
