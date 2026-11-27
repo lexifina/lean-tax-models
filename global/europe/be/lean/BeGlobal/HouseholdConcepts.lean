@@ -540,18 +540,31 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Belgium (CIR 92 / WIB 92; loi du 29 juin 1981) -/
 
+/-- CIR 92 art. 36 §2, taxable employer-provided vehicle benefit.
+SPF Finances public guidance captured 27 Nov 2026:
+https://fin.belgium.be/fr/particuliers/declaration-impot/revenus/voitures-de-societe
+official copy SHA256 b5a29941f2bbb2d78176f5c6d0ed3418ba269cc1d233634e5180dcc1a0d85bde.
+«1.650 euros par an pour les revenus 2025, exercice d'imposition 2026»;
+«1.690 euros par an pour les revenus 2026, exercice d'imposition 2027».
+The corresponding reference emissions are petrol/gas 71/70 and diesel 59/58
+g/km, respectively. The minimum «s'applique aux voitures de société mises à
+disposition»; no provided vehicle means zero benefit. A positive list price
+represents a full-year car; day prorating needs separate availability facts. -/
+def companyCarBenefit (minimum petrolRef dieselRef : Int) (a : Json) : Int :=
+  let p := num a "companyCarListPrice"
+  if p ≤ 0 then 0 else
+    let ref := if str a "carFuelType" == "diesel" then dieselRef else petrolRef
+    let pct := max 400 (min 1800 (550 + 10 * (num a "carCo2" - ref)))
+    max minimum (p * 6 / 7 * pct / 10000)
+
 def rules25 : List Rule := [
   { key := "marriedThisYear", who := .household, name := "Imposition distincte l'année du mariage ou de la cohabitation légale",
     statute := "CIR 92 art. 126 § 2 al. 1er 1° (pour l'année du mariage ou de la déclaration de cohabitation légale, il est établi une imposition distincte au nom de chacun des conjoints; no quotient conjugal, art. 87-88); the children are attached to the first adult",
     taxable := fun h _ => if flag h "married" && flag h "marriedThisYear" then 1 else 0,
     acts := [.separate] },
   { key := "companyCarListPrice", who := .adult, name := "Avantage de toute nature: voiture de société",
-    statute := "CIR 92 art. 36 § 2 (6/7 de la valeur catalogue fois le coefficient CO2: 5,5 % à l'émission de référence, 71 g/km essence, LPG ou gaz naturel et 59 g/km diesel en 2025, plus ou moins 0,1 % par gramme, minimum 4 %, maximum 18 %; jamais inférieur à 1.650 EUR, exercice d'imposition 2026); SPF Finances, FAQ voitures de société (version 6.03.2025); a car registered within 12 months assumed (age coefficients 94 % to 70 % not applied); the 2026 key uses the 2025 figures",
-    taxable := fun a _ =>
-      let p := num a "companyCarListPrice"
-      let ref := if str a "carFuelType" == "diesel" then 59 else 71
-      let pct := max 400 (min 1800 (550 + 10 * (num a "carCo2" - ref)))
-      max 1650 (p * 6 / 7 * pct / 10000),
+    statute := "CIR92art36§2;SPF Finances Voitures de société income2025/AI2026: catalogue6/7,CO2refpetrol71g/diesel59g,minEUR1650/year when car provided all year; partial year requires days; official public page captured27Nov2026 SHA256 b5a29941f2bbb2d78176f5c6d0ed3418ba269cc1d233634e5180dcc1a0d85bde",
+    taxable := fun a _ => companyCarBenefit 1650 71 59 a,
     acts := [.add "wages" .pit] },
   { key := "terminationPayment", who := .adult, name := "Indemnité de rupture (imposition distincte au taux moyen)",
     statute := "CIR 92 art. 31 al. 2 3° (indemnités de rupture), art. 171 5° a (imposées distinctement au taux moyen de la dernière année d'activité normale); loi du 29 juin 1981 art. 23, 38 (cotisations ONSS dues)",
@@ -563,7 +576,13 @@ def rules25 : List Rule := [
     statute := "CIR 92 art. 3 (habitants du Royaume), art. 31 (rémunérations des travailleurs)",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
 
-def rules26 : List Rule := rules25
+def rules26 : List Rule :=
+  rules25.map fun r =>
+    if r.key == "companyCarListPrice" then
+      { r with
+        statute := "CIR92art36§2;SPF Finances Voitures de société income2026/AI2027: «1.690 euros par an» for a car provided all year, CO2refpetrol70g/diesel58g; official public page captured27Nov2026 SHA256 b5a29941f2bbb2d78176f5c6d0ed3418ba269cc1d233634e5180dcc1a0d85bde"
+        taxable := fun a _ => companyCarBenefit 1690 70 58 a }
+    else r
 def disp25 : List DispRule := []
 def disp26 : List DispRule := []
 

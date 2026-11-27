@@ -545,9 +545,18 @@ def rules25 : List Rule := [
   { key := "retirementLumpSumReceived", who := .adult, name := "Ontvangen eenmalige pensioenuitkering",
     statute := "Wet IB2001 arts.3.81,3.82; Wfsv8(1); Zvw43(2)(a),(5): actually received ordinary taxable pension cash in annual income and contribution bases,2025/2026",
     taxable := fun a _ => num a "retirementLumpSumReceived", acts := [.add "pension" .income] },
+  -- WetLB13a(1)(b),2025/2026: "vorderbaar en tevens inbaar wordt".
+  -- Already collectible cash redirected at payment, without a valid prospective
+  -- change of terms, retains wage character. The declared amount is separate
+  -- from wages already entered; genuine qualifying employer plan funding keeps
+  -- the existing treatment. This classification does not adjudicate agreements.
+  -- https://wetten.overheid.nl/BWBR0002471/2025-01-01 and /2026-01-01;
+  -- held officialXML/handbook9.2, dated versions/full hashes: ownnl/X24c04da3_law.json.
   { key := "employerPensionContribution", who := .adult, name := "Werkgeverspensioenpremie",
-    statute := "Wet LB 1964 art. 11 (1) c en art. 18-18g (aanspraken op pensioen binnen de grenzen zijn geen loon)",
-    taxable := fun a _ => num a "employerPensionContribution", acts := [] },
+    statute := "Wet LB1964 art.13a(1)(b): separately declared collectible current cash wages; qualifying prospective plan funding under art.11(1)(c),18-18g retains existing treatment",
+    taxable := fun a g => if (num g "year" == 2025 || num g "year" == 2026) &&
+      flag a "pensionFundingFromCollectibleWages" then pos (num a "employerPensionContribution") else 0,
+    acts := [.add "wages" .income] },
   { key := "companyCarListPrice", who := .adult, name := "Bijtelling auto van de zaak",
     statute := "Wet LB 1964 art. 13bis, Wet IB 2001 art. 3.81 (22 % van de cataloguswaarde; 17 % in 2025, 18 % in 2026 voor emissievrije auto's tot 30 000 EUR)",
     taxable := fun a _ => num a "companyCarListPrice", acts := [.alias "carListPrice"] },

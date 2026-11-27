@@ -45,17 +45,47 @@ def wht26 : Wht :=
       { kind := .rent, rateBp := 500, statute := notif ++ " item 3: rental income 5 % for resident and non-resident" },
       { kind := .services, rateBp := 500, statute := notif ++ " item 2: service fees and contractual income 5 % for non-residents" }] }
 
+/-- National Bhutan, Income Tax Act 2025 ss.45-50, operative 1 January 2026.
+Official bilingual edition: https://www.drc.gov.bt/wp-content/uploads/2025/09/Income-Tax-Act-of-Bhutan-2025.pdf
+Held PDF SHA256 d264ef946ff736fdacf46b9779851c9f1993a5f31237145b6bbbb29a5be4baa8.
+s.46: "the debt obligation is assumed in the name of the person"; lender must be
+"a recognized financial institution" or associated registered companies with
+"arm’s length standard" and interest "taxable as income of the recipient company".
+All these conditions are explicit company flags; no eligibility inferred from the cap. -/
+def interestEligible26 (co : Company) : Bool :=
+  co.flags.contains "btDebtBorrowerNamed" && co.flags.contains "btDebtIncomePurpose" &&
+  (co.flags.contains "btRecognizedFinancialLender" ||
+    (co.flags.contains "btAssociatedCompanyLender" && co.flags.contains "btDebtCompaniesRegistered" &&
+      co.flags.contains "btDebtArmsLength" && co.flags.contains "btDebtRecipientTaxable"))
+
+/-- s.47: "not exceed 30 per cent of the EBITDA"; s.48 permits indefinite carryforward
+only of interest disallowed under s.47; s.49: cap "does not apply to a bank or an insurance entity".
+Annual interestExpense must represent the total interest/equivalent amount deducted in
+accounting profit. btInterestForward is a prior s.47 balance, positively identified by
+btInterestForwardSection47; it is not a balance of s.46-ineligible interest. -/
+def interestAdjusted26 (g : CanonGlobal) : Company :=
+  let co := g.company
+  let current := pos co.interestExpense
+  let eligible := if interestEligible26 co then current else 0
+  let raw := (g.raw.getObjVal? "company").toOption.getD (Lean.Json.mkObj [])
+  let forward := if co.flags.contains "btInterestForwardSection47" then
+    pos ((raw.getObjValAs? Int "btInterestForward").toOption.getD 0) else 0
+  let limit := if co.flags.contains "btBank" || co.flags.contains "btInsuranceEntity" then
+    eligible + forward else divR .down (3000 * pos (CorpRegime.ebitdaOf co)) BP
+  let allowed := min (eligible + forward) limit
+  { co with interestExpense := 0, addBacks := co.addBacks + current - allowed }
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       (if explicitNonresident g.company then [] else [cit26.citCharge g.company citStatute26])
+       (if explicitNonresident g.company then [] else [cit26.citCharge (interestAdjusted26 g) (citStatute26 ++ "; ss.45-50: interest eligibility before 30% EBITDA limit; eligible s.47 carryforward; bank/insurance cap exception")])
        ++ wht26.charges g.company }]
 
 def notes26 (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   if explicitNonresident g.company then
     ["1200 annual corporate income tax: explicit nonresident company needs source/PE/SEP treatment; not computed; resident participation exemption not applied"] else
-    ["1200 ITA 2025: trusts (30 %) and the significant-economic-presence option (5 % of turnover) not modelled; the company rate 22 % applied"]
+    ["1200 ITA 2025: trusts (30 %) and the significant-economic-presence option (5 % of turnover) not modelled; the company rate 22 % applied", "1200 interest ss.45-50: company.flags must establish btDebtBorrowerNamed, btDebtIncomePurpose and btRecognizedFinancialLender OR btAssociatedCompanyLender/btDebtCompaniesRegistered/btDebtArmsLength/btDebtRecipientTaxable. Unestablished current interest is added back. interestExpense is total interest/equivalent expenses already deducted in profit; ebitda is statutory tax EBITDA (zero uses profit plus current interest). btBank/btInsuranceEntity removes only the s.47 cap. btInterestForward with btInterestForwardSection47 identifies prior eligible cap-disallowed amounts; year-to-year balance tracking is an input"]
 
 -- every changed value, 2026 and 2025 (the 2025 definitions in BtGlobal.Corporate)
 #guard cit26.citTax { profit := 1000000 } == 220000

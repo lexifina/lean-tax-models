@@ -134,33 +134,49 @@ def tobaccoMassCharges (g : CanonGlobal) : List Charge :=
       chewing "FOR-2025-12-18-2754 § 1: skråtobakk 1,35 kr per gram av pakningens nettovekt" 135
   | _ => []
 
-private def landBasedNoxCharge (g : CanonGlobal) : Option Charge := do
-  if g.entity != .company then none else
-    let company ← (g.raw.getObjVal? "company").toOption
-    let source ← (company.getObjVal? "noNoxLandBasedEnergy").toOption
-    let verified ← (source.getObjValAs? Bool "verifiedLandBasedEnergyInstallation").toOption
-    let covered ← (source.getObjValAs? Bool "coveredByStateNoxAgreement").toOption
-    let capacity ← (source.getObjValAs? Nat "installedCombustionInputW").toOption
-    let emissions ← (source.getObjValAs? Nat "actualNoxAsNo2Grams").toOption
-    let start ← (source.getObjValAs? String "emissionPeriodStart").toOption
-    let finish ← (source.getObjValAs? String "emissionPeriodEnd").toOption
-    if !verified || covered || capacity <= 10000000 || emissions == 0 ||
-        !validDate start || !validDate finish || dateYear? start != some g.year ||
-        dateYear? finish != some g.year || dateKey start > dateKey finish then none else
-      let (rate, statute) ← match g.year with
-        | 2025 => some (2636, "FOR-2024-12-13-3224 §§ 1 b og 2 d: 26,36 kr per kg NOx")
-        | 2026 => some (2694, "FOR-2025-12-18-2768 §§ 1 b og 2 d: 26,94 kr per kg NOx")
-        | _ => none
-      some (charge .excise "Avgift på utslipp av nitrogenoksider (NOx)" (Int.ofNat emissions) id
-        (fun grams => divR .down (grams * rate) 100000) (event := "documented NOx (g NO2-equivalent)")
-        (statute := statute ++ "; FOR-2001-12-11-1451 §§ 3-19-1, 3-19-2, 3-19-4 til 3-19-6, 3-19-10 og 3-19-12"))
+private def documentedNoxCharge (year : Nat) (source : Lean.Json) (provision event : String)
+    (additionalStatute : String := "") : Option Charge := do
+  let covered ← (source.getObjValAs? Bool "coveredByStateNoxAgreement").toOption
+  let emissions ← (source.getObjValAs? Nat "actualNoxAsNo2Grams").toOption
+  let start ← (source.getObjValAs? String "emissionPeriodStart").toOption
+  let finish ← (source.getObjValAs? String "emissionPeriodEnd").toOption
+  if covered || emissions == 0 || !validDate start || !validDate finish ||
+      dateYear? start != some year || dateYear? finish != some year || dateKey start > dateKey finish then none else
+    let (rate, statute) ← match year with
+      | 2025 => some (2636, s!"FOR-2024-12-13-3224 §§ 1 {provision} og 2 d: 26,36 kr per kg NOx")
+      | 2026 => some (2694, s!"FOR-2025-12-18-2768 §§ 1 {provision} og 2 d: 26,94 kr per kg NOx")
+      | _ => none
+    some (charge .excise "Avgift på utslipp av nitrogenoksider (NOx)" (Int.ofNat emissions) id
+      (fun grams => divR .down (grams * rate) 100000) (event := event)
+      (statute := statute ++ "; FOR-2001-12-11-1451 §§ 3-19-1, 3-19-2, 3-19-4 til 3-19-6, 3-19-10 og 3-19-12" ++ additionalStatute))
 
-def landBasedNoxCharges (g : CanonGlobal) : List Charge := (landBasedNoxCharge g).toList
+private def landBasedNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
+  let source ← (company.getObjVal? "noNoxLandBasedEnergy").toOption
+  let verified ← (source.getObjValAs? Bool "verifiedLandBasedEnergyInstallation").toOption
+  let capacity ← (source.getObjValAs? Nat "installedCombustionInputW").toOption
+  if verified && capacity > 10000000 then documentedNoxCharge year source "b" "documented NOx (g NO2-equivalent)"
+  else none
+
+private def flareNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
+  let source ← (company.getObjVal? "noNoxFlare").toOption
+  let verified ← (source.getObjValAs? Bool "verifiedOrdinaryGasFlare").toOption
+  let location ← (source.getObjValAs? String "location").toOption
+  if !verified then none else
+    let registration ← match location with
+      | "norwegianOnshore" => some "; § 5-1 f"
+      | "norwegianContinentalShelf" => some "; § 3-19-3 d og § 5-1 g"
+      | _ => none
+    documentedNoxCharge year source "c" "documented flare NOx (g NO2-equivalent)" registration
+
+def documentedNoxCharges (g : CanonGlobal) : List Charge :=
+  if g.entity != .company then [] else
+    let company := g.raw.getObjValD "company"
+    (landBasedNoxCharge g.year company).toList ++ (flareNoxCharge g.year company).toList
 
 def saerF : Family :=
   { name := "5121 Særavgifter (alkohol, tobakk, veibruksavgift)", covers := [.excise],
     run := fun _ g _ => exciseRuleCharges saerRules25 g ++ carbonCharges25 g ++ tobaccoMassCharges g ++
-      mineralOilSulfurCharges g ++ landBasedNoxCharges g }
+      mineralOilSulfurCharges g ++ documentedNoxCharges g }
 
 /-- Official 2025 rateorder and MVAL/VATReg selected provisions; URLs below.
 Restaurant consumption on premises is 25%, retail food 15%; passenger/hotelroom

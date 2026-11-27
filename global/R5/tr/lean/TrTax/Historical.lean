@@ -25,7 +25,7 @@ dated plan.
 -/
 
 namespace TrTax.Historical
-open TrTax TaxKernel TaxKernel.Global
+open TrTax TaxKernel
 
 /- Law 5510 art. 81(a), applicable to ordinary employees in 2022–2024: “Bunun %9'u sigortalı hissesi”. -/
 def rateMYO : Int := 900
