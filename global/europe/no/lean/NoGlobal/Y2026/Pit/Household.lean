@@ -69,8 +69,11 @@ private def seafarerDeduction (year : Nat) (taxableWages : Int) (raw : Json) : I
   if actualDays.isSome && days ≤ 365 && meetsDays && 0 < wages && wages ≤ taxableWages then
     min cap (wages * 30 / 100) else 0
 
-private def standaloneFishingDeduction (year : Nat) (taxableWages : Int) (raw : Json) : Int :=
+private def fishingAllowance (year : Nat) (netIncome : Int) : Int :=
   let cap := if year == 2025 then 154000 else if year == 2026 then 160000 else 0
+  min cap (netIncome * 30 / 100)
+
+private def standaloneFishingDeduction (year : Nat) (taxableWages : Int) (withPension : Bool) (raw : Json) : Int :=
   let fishing := (raw.getObjVal? "noStandaloneFishing").toOption.getD Json.null
   let principal := (fishing.getObjValAs? Bool "principalOccupation").toOption.getD false
   let actualDays := (fishing.getObjValAs? Nat "actualQualifyingDays").toOption
@@ -97,9 +100,24 @@ private def standaloneFishingDeduction (year : Nat) (taxableWages : Int) (raw : 
   let agreementApplies := (agreement.getObjValAs? Bool "verified").toOption.getD false
   let averageDays := (agreement.getObjValAs? Nat "requiredAverageDays").toOption.getD 0
   let meetsDays := 130 ≤ participationDays || (0 < days && agreementApplies && 130 ≤ averageDays && averageDays ≤ 366)
+  let noOtherOccupation := (fishing.getObjValAs? Bool "noOtherOccupation").toOption.getD false
+  let qualifyingOccupation := if withPension then noOtherOccupation && 130 ≤ days else principal && meetsDays
   let netWages := (fishing.getObjValAs? Int "netQualifyingWages").toOption.getD 0
-  if principal && actualDays.isSome && meetsDays && days ≤ 365 && 0 < netWages && netWages ≤ taxableWages then
-    min cap (netWages * 30 / 100) else 0
+  if qualifyingOccupation && actualDays.isSome && days ≤ 365 && 0 < netWages && netWages ≤ taxableWages then
+    fishingAllowance year netWages else 0
+
+private def standaloneFishingBusinessDeduction (year : Nat) (businessIncome : Int) (raw : Json) : Int :=
+  let fishing := (raw.getObjVal? "noStandaloneFishingBusiness").toOption.getD Json.null
+  let principal := (fishing.getObjValAs? Bool "principalOccupation").toOption.getD false
+  let days := (fishing.getObjValAs? Nat "actualQualifyingDays").toOption.getD 0
+  let plan := (fishing.getObjVal? "vesselOperatingPlan").toOption.getD Json.null
+  let responsible := (plan.getObjValAs? Bool "responsibleOwnerOrOperator").toOption.getD false
+  let verified := (plan.getObjValAs? Bool "verified").toOption.getD false
+  let annualDays := (plan.getObjValAs? Nat "annualFishingDays").toOption.getD 0
+  let meetsDays := 130 ≤ days || (0 < days && responsible && verified && 130 ≤ annualDays && annualDays ≤ 366)
+  let netIncome := (fishing.getObjValAs? Int "netQualifyingBusinessIncome").toOption.getD 0
+  if principal && days ≤ 365 && meetsDays && 0 < netIncome && netIncome ≤ businessIncome then
+    fishingAllowance year netIncome else 0
 
 def persons (c : Canon) : List PersonIn :=
   let two := c.isCouple
@@ -128,7 +146,10 @@ def persons (c : Canon) : List PersonIn :=
       nonTaxablePostingWages := nonTaxable,
       wagesOutsideNorwegianInsurance := wagesOutsideInsurance c.year a raw,
       seafarerDeduction := seafarer,
-      fishingDeduction := if wageOnly && seafarer == 0 then standaloneFishingDeduction c.year taxableWages raw else 0,
+      fishingDeduction := if 0 < a.selfEmployment && a.wages == 0 && a.pension == 0 then
+        standaloneFishingBusinessDeduction c.year a.selfEmployment raw
+        else if 0 ≤ a.pension && a.selfEmployment == 0 && seafarer == 0 then
+          standaloneFishingDeduction c.year taxableWages (0 < a.pension) raw else 0,
       interest := i, dividends := d, skjerming := skjermingsrente * pos b / BP, gains := g, rental := r,
       debtInterest := di, ips := ip, gifts := gf, foreldre := f,
       bsu := (c.int? bsuK).getD 0, netWealth := (c.int? nwK).getD 0,

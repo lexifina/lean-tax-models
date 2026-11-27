@@ -97,7 +97,11 @@ def unsupportedFor (h : Household) : List String :=
   (if h.persons.any (fun p => p.pension > 0 && !p.taxedAccountBasedPension) then
     ["pension assessed as ordinary income; a qualifying taxed-fund account-based pension can be declared with taxedAccountBasedPension"] else []) ++
   (if h.persons.any (fun p => p.reportableFringeBenefitsTotal > 0) then
-    ["declared reported fringe benefits used for MLS and HELP; family-benefit fringe adjustment remains separate"] else []) ++
+    ["declared reported fringe total used for MLS/HELP; family-benefit income uses separately declared adjusted total"] else []) ++
+  (if h.persons.any (fun p => p.reportableFringeBenefitsTotal > 0 && p.adjustedFringeBenefitsTotal = 0) then
+    ["family-benefit adjusted fringe total not supplied; family-benefit income may be incomplete"] else []) ++
+  (if (h.year < 2025 || h.year > 2026) && h.persons.any (fun p => p.adjustedFringeBenefitsTotal > 0) then
+    ["adjusted fringe-benefit family-income component for this income year not read"] else []) ++
   (if (h.year < 2025 || h.year > 2026) && h.persons.any (fun p => p.reportableFringeBenefitsTotal > 0) then
     ["reported fringe-benefit surcharge thresholds for this income year not read"] else []) ++
   (if (h.year < 2025 || h.year > 2026) && h.persons.any (·.medicarePrescribedPerson) then

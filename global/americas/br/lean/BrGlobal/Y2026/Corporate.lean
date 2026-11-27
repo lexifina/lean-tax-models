@@ -94,7 +94,9 @@ def citF26Version (apr : Bool) : Family :=
 /-- Dated 2026 IRPJ/CSLL/WHT family: Jan–Mar 2026 keeps Lei 14.183/2021 CSLL classes;
 from 1 Apr 2026 (LC 224/2025 arts. 7, 14 I b; default 2026-07-01 when date omitted) applies II-B (12 %) and II-C (17.5 %). -/
 def citF26 : Family :=
-  Family.dated "1200 IRPJ" [.cit]
+  -- Lei 9.249/1995 arts. 3, 10 § 4º (Lei 15.270/2025 art. 8), art. 28; MP 2.159-70/2001 art. 3; Lei 9.779/1999 art. 7:
+  -- citF26Version models both 1200 IRPJ/CSLL and 1300 non-resident withholding (matching 2025 corpFamily covers).
+  Family.dated "1200 IRPJ" [.cit, .incomeOther]
     (versions [("2026-01-01", citF26Version false), ("2026-04-01", citF26Version true)])
 
 def families : List Family := [citF26]

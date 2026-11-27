@@ -307,7 +307,11 @@ def compute (h : Household) : Result :=
   let broad := h.persons.map (broadIncomeC p)
   -- PP(S) income test on the parent's ordinary income (here: assessable income before deductions, in cents)
   let pps := ppsCalc p h (assessableC p (h.persons.headD default))
-  let ftb := ftbCalc p h broad (pps.payment > 0)
+  -- FA Act1999 Sch3 cl2(1)(b): "the individual's adjusted fringe benefits total for that year";
+  -- FY2024-25 and FY2025-26, statutory adjusted total declared separately from reported total.
+  let ftbIncome := if h.year = 2025 || h.year = 2026 then
+    (h.persons.zip broad).map fun (x, b) => b + aud (pos x.adjustedFringeBenefitsTotal) else broad
+  let ftb := ftbCalc p h ftbIncome (pps.payment > 0)
   let ordinaryLevies := familyLevies p h tis (ftb.partA + ftb.partB > 0)
   -- ITAA1936 s.251T(a): ordinary levy "is not payable" by a whole-year prescribed person;
   -- apply after the pre-s.9 family calculation so the spouse reduction keeps its statutory allocation.
@@ -321,6 +325,7 @@ def compute (h : Household) : Result :=
     -- HESA s.154-5(1)(c): "the reportable fringe benefits total for the income year"
     -- enters repayment income in both FY2024-25 and FY2025-26; native total is already reported.
     let ri := bi + (if h.year = 2025 || h.year = 2026 then aud (pos x.reportableFringeBenefitsTotal) else 0)
+    let ati := bi + (if h.year = 2025 || h.year = 2026 then aud (pos x.adjustedFringeBenefitsTotal) else 0)
     let bt := basicTaxC p ti
     let lo := litoC p ti + lmitoC p ti
     let fc := frankingCreditC (pos x.dividends) x.frankingRate
@@ -330,7 +335,7 @@ def compute (h : Household) : Result :=
     { taxable := ti, frankingCredit := fc, basicTax := bt, lito := min lo bt,
       seniorOffset := min so (pos (bt - lo)), incomeTax := it, levy := lv,
       surcharge := ms, div293 := div293C p x, contribTax := contribTaxC p x,
-      help := if x.helpDebt then helpRepaymentC p ri else 0, repaymentIncome := ri, broadIncome := bi : PersonResult }
+      help := if x.helpDebt then helpRepaymentC p ri else 0, repaymentIncome := ri, broadIncome := ati : PersonResult }
   { persons := rs, ftb := ftb,
     incomeTax := sumBy rs (·.incomeTax), medicareLevy := sumBy rs (·.levy), mls := sumBy rs (·.surcharge),
     div293 := sumBy rs (·.div293), contribTax := sumBy rs (·.contribTax), help := sumBy rs (·.help),
