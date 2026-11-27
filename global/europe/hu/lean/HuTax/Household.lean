@@ -107,7 +107,8 @@ def outWith (args : List String) (c : Canon) : Out :=
       Out.d "under25" (sumInts (r.stages.map (·.youth))), Out.d "mothers" (sumInts (r.stages.map (·.mothers))),
       Out.d "capitalSzja" (sumInts r.capSzja), Out.d "csaladiPotlek" r.csp,
       Out.dBool "couple" h.couple, ("persons", Json.arr persons.toArray),
-      Out.dStr "note" "Szja tv. 2025 (annual return), Tbj. 18.5 % TB with family contribution allowance, Cst. családi pótlék; amounts in whole forints"])
+      -- Szja tv. 8. § (1), 29/A. § (2): name the year selected by the canonical input.
+      Out.dStr "note" ("Szja tv. " ++ toString c.year ++ " (annual return), Tbj. 18.5 % TB with family contribution allowance, Cst. családi pótlék; amounts in whole forints")])
     (unsupported := ["CSED/GYED/örökbefogadói díj allowance (2025. évi XVI. tv.) not modelled",
       "sole trader with itemised costs (vállalkozói jövedelem/kivét) not modelled: selfEmployment is read as átalány income",
       "monthly withholding (adóelőleg) not modelled: annual liability only",

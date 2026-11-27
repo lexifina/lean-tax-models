@@ -48,7 +48,7 @@ def wealthCharges26 (g : CanonGlobal) : List Charge :=
     [charge .wealth "Vermögenssteuer Zürich (Staat)" ((vermTarif26 m).netWealth g.assets) (fun _ => vermBase26 m g.assets) (fun _ => vermSteuer26 m 95 g.assets)
        (event := "31 December 2026") (level := .state) (statute := st26 ++ "; Steuerfuss Kanton 95 % (2026)"),
      charge .wealth (zhMunicipalName g) ((vermTarif26 m).netWealth g.assets) (fun _ => vermBase26 m g.assets) (fun _ => vermSteuer26 m (zhMunicipalPct g) g.assets)
-       (event := "31 December 2026") (level := .local) (statute := st26 ++ s!"; StG ZH §§2,187-188; municipal coefficient {zhMunicipalPct g}% (2026); Küsnacht BFS154 annual2026 publication73%, no church tax")]
+       (event := "31 December 2026") (level := .local) (statute := st26 ++ s!"; StG ZH §§2,187-188; municipal coefficient {zhMunicipalPct g}% (2026); BFS{strField g.raw "municipality"}; official Kanton Zürich STFUSS2026, no church tax")]
 
 set_option linter.unusedVariables false in
 def families : List Family :=

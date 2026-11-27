@@ -8,8 +8,9 @@ SHA256 3f84e8cf4237b523e4ea72214b129c18e8ac0f8befb07ffa467e61001e6b2852.
 Each row quotes the annual sheet's municipality and "Gemeindesteuerfüsse
 Total ohne Kirchen" / "In Prozent der einfachen Staatssteuer".
 Only municipalities with a uniform published total are represented here.
-Dietikon BFS243 is deferred for2025 pending the simple-tax rounding difference;
-its2026 coefficient is included with the read2026 tariff.
+Dietikon2025 (BFS243), Winterthur2026 (BFS230), Bauma2026 (BFS297)
+are deferred pending the difference between official calculator rounding conventions.
+Their annual published coefficients are retained in the source log, not wired here.
 Uster and Turbenthal have multiple school-district totals and need a district input.
 Natural persons only; no church or corporate tax coefficients. -/
 namespace ChGlobal.ZhMunicipal
@@ -313,7 +314,6 @@ def data2026 (bfs : String) : Option (Int × String) :=
   | "225" => some (112, "Rickenbach") -- STFUSS2026: "Rickenbach" / "Total ohne Kirchen": 112%.
   | "226" => some (123, "Schlatt") -- STFUSS2026: "Schlatt" / "Total ohne Kirchen": 123%.
   | "227" => some (100, "Seuzach") -- STFUSS2026: "Seuzach" / "Total ohne Kirchen": 100%.
-  | "230" => some (125, "Winterthur") -- STFUSS2026: "Winterthur" / "Total ohne Kirchen": 125%.
   | "231" => some (115, "Zell") -- STFUSS2026: "Zell" / "Total ohne Kirchen": 115%.
   | "241" => some (91, "Aesch") -- STFUSS2026: "Aesch" / "Total ohne Kirchen": 91%.
   | "242" => some (112, "Birmensdorf") -- STFUSS2026: "Birmensdorf" / "Total ohne Kirchen": 112%.
@@ -333,7 +333,6 @@ def data2026 (bfs : String) : Option (Int × String) :=
   | "294" => some (119, "Elgg") -- STFUSS2026: "Elgg" / "Total ohne Kirchen": 119%.
   | "295" => some (90, "Horgen") -- STFUSS2026: "Horgen" / "Total ohne Kirchen": 90%.
   | "296" => some (113, "Illnau-Effretikon") -- STFUSS2026: "Illnau-Effretikon" / "Total ohne Kirchen": 113%.
-  | "297" => some (120, "Bauma") -- STFUSS2026: "Bauma" / "Total ohne Kirchen": 120%.
   | "298" => some (86, "Wiesendangen") -- STFUSS2026: "Wiesendangen" / "Total ohne Kirchen": 86%.
   | _ => none
 

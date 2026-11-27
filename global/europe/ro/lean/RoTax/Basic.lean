@@ -119,13 +119,13 @@ def pfa (mw se : Int) (exemptTopUp : Bool) (cap : Int := cassPfaCap) (year : Nat
   (cas, cassOwn + topUp, pctIncomeYear year taxRate taxable)
 
 /-- Everything for one person; `deps`, `young`, `school` feed the wage deduction. -/
-def personCalc (o : Opts) (p : Person) (deps school : Nat)
+def personCalc (o : Opts) (p : Person) (deps : Nat) (school : Nat → Nat)
     (depsOf : Nat → Nat := fun _ => deps) : PersonOut :=
   let baseOf : Int → Int := fun g => o.baseWage.getD g
   let law : Nat → MonthLaw := lawFor o.year
   let w := wageYear (if o.es then (fun _ => law 1) else if o.em then (fun _ => law 6) else law) p.wages baseOf deps
     (decide (p.age < youngAge))
-    (if o.year ≤ 2022 then 0 else school) depsOf p.increase2022
+    (school 1) depsOf p.increase2022 school
   -- Law 141/2025 VII(3): pension CASS applies "între 1 august 2025 și 31 decembrie 2027".
   -- Fiscal Code 157^6: "3.000 lei, pentru fiecare drept de pensie"; 100(1) deducts CASS.
   -- Official held 2026 text and SHA256: Params.cassPfaCapForYear; ordinary monthly pension.
@@ -212,10 +212,13 @@ def outWith (args : List String) (c : Canon) : Out :=
   -- Art. 77(10)(b), from 2023: "părintelui care realizează venituri din salarii".
   let salaried (i : Nat) : Bool := (persons[i]?).any fun person => decide (0 < person.wages)
   -- Art. 77(12): "se acordă unuia dintre părinți ... a unei declarații ... din partea părintelui beneficiar".
-  let schoolOf (fallback i : Nat) := if c.year < 2023 || !(salaried i) then 0 else (children.filter fun (child, raw) =>
+  -- OM 3800/2023 art. 1(1), OM 4319/2023 annex 1 arts. 4–5: the new intake starts on 1 September, not 1 January.
+  let schoolAge (month : Nat) :=
+    if c.year == 2023 && (c.int? "roSchoolMinAge").isNone && !o.es && !o.em && 9 ≤ month then 4 else o.schoolMinAge
+  let schoolOf (fallback i month : Nat) := if c.year < 2023 || !(salaried i) then 0 else (children.filter fun (child, raw) =>
     let name := childField raw "roSchoolClaimant"
     let parent := soleParent raw
-    child.age < minorAge && boolField raw "roSchoolEnrolled" (decide (o.schoolMinAge ≤ child.age)) &&
+    child.age < minorAge && boolField raw "roSchoolEnrolled" (decide (schoolAge month ≤ child.age)) &&
       name != "none" && parent.getD i == i && (parentIdx name).getD (parent.getD fallback) == i).length
   -- dependants of person i: the minor children plus a low-income spouse (art. 77 alin. (5)-(7))
   -- HG 1/2016, titlul IV pct. 13(10)(c): "acordul persoanei întreţinute".
@@ -240,8 +243,8 @@ def outWith (args : List String) (c : Canon) : Out :=
   let totTax (l : List PersonOut) := sumInts (l.map PersonOut.tax)
   let (res, schoolTo) := if n == 2 && (totTax optB < totTax optA ||
     (c.year ≥ 2023 && !(salaried 0) && salaried 1)) then (optB, 1) else (optA, 0)
-  let firstSchool := schoolOf schoolTo 0
-  let secondSchool := schoolOf schoolTo 1
+  let firstSchool := schoolOf schoolTo 0 1
+  let secondSchool := schoolOf schoolTo 1 1
   let tax := totTax res
   let social := sumInts (res.map PersonOut.social)
   let ben := sumInts (c.children.map fun k => childAllowanceY o.year k.age)
@@ -266,7 +269,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       "income norms (art. 69), IP income (art. 72-73), second jobs (art. 78 alin. (2) lit. b))",
       "child allowance for disabled children and pupils over 18"] ++
       (if c.year == 2022 && c.adults.any (fun a => a.wages > 0) then ["OUG 67/2022 art. 1: only explicitly declared whole months at the qualifying increased contractual base are represented. For a full year of ordinary full-time pay, monthlyGrossWages must contain twelve whole-lei amounts, at least the statutory base for each declared period, summing to annual wages. Without it annual gross is spread evenly; an inconsistent supplied payroll does not establish relief. New hires and partial months are not represented."] else []) ++
-      (if c.year ≥ 2023 && minors > 0 then ["Art. 77(6), (10)(b), (12): absent child-specific facts, both parents are treated as maintaining the child, enrolment is an age scenario, and the school claim is assigned where it reduces tax most. No midyear changes represented."] else []) ++
+      (if c.year ≥ 2023 && minors > 0 then ["Art. 77(6), (10)(b), (12): absent child-specific facts, both parents are treated as maintaining the child, enrolment is an age scenario, and the school claim is assigned where it reduces tax most. The school-child counts report January. The ordinary 2023 age scenario uses four from September; actual enrolment or an explicit age overrides it. Family facts are otherwise held constant."] else []) ++
       (if c.year ≥ 2022 && c.married then ["Art. 77 and HG 1/2016 pct. 13: an income-eligible spouse is assumed claimed unless roClaimsSpouse is false on the claiming adult. No filing documents are checked. dependantsAdult1 reports January; payroll uses the applicable month's eligibility."] else []) ++
       (if c.year == 2026 && c.adults.any (fun a => a.wages > 0) then ["2026 ordinary wages: annual income spread over twelve full months at the main job; contractual base defaults to each monthly gross unless roBaseWage is supplied. OUG89/2025 III relief assumes full-time employment/service, no contractual salary reduction, and no meal/vacation/food extras in the ceiling. Partial-month relief, hours, salary history and other job categories are not represented. The dependant count in detail is the January count; the calculation uses each month's minimum."] else []) ++
       (if c.year < 2025 then ["tax year " ++ toString c.year ++ ": wages (minimum wage, non-taxable sum, art. 77 deduction), CAS/CASS and the child allowance are year-specific; pensions (art. 100 allowance, no CASS before August 2025), investment and rental CASS bands (with that year's January minimum wage) and PFA rules are the 2025 ones; dividends: 8 % in 2023-2024 (art. 97 alin. (7), OG nr. 16/2022), the 2022 rate is not cited and the 2025 rate is used" ] else []) ++
