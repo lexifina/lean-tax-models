@@ -1,4 +1,5 @@
 import FrGlobal.Pit
+import TaxKernel.Global2.Vehicle
 
 /-!
 # France 2025: droits de mutation à titre gratuit (4300)
@@ -80,6 +81,25 @@ The distinct temporary CGI790A bis housing provision is not this branch.
 Held statutory article read 2026-11-26, corroborated by the current official bulletin:
 https://bofip.impots.gouv.fr/bofip/3362-PGP.html/identifiant=BOI-ENR-DMTG-20-20-20-20250904
 https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000048838931/2023-12-31 -/
+/-- CGI790G IV dates the one-month declaration condition; CGI790A bis I/III
+and BOI-ENR-DMTG-20-20-20 (04Sep2025), paragraphs760/790/800, date the
+cash transfer and the sixth-following-month acquisition limit in2025/2026.
+A malformed calendar date is not evidence of a qualifying dated gift. -/
+def giftCalendarYmd? (s : String) : Option Int :=
+  match s.splitOn "-" with
+  | [ys, ms, ds] =>
+    if ys.length != 4 || ms.length != 2 || ds.length != 2 then none else
+    (isoYmd? s).map fun (y, m, d) => Int.ofNat (y * 10000 + m * 100 + d)
+  | _ => none
+
+def giftDateForYear (g : CanonGlobal) (j : Lean.Json) : Bool :=
+  match giftCalendarYmd? (strField j "date") with
+  | some d => d / 10000 == g.year
+  | none => false
+
+def giftCalendarInt (date : Int) : Bool :=
+  0 < date && (isoYmd? s!"{date / 10000}-{date / 100 % 100}-{date % 100}").isSome
+
 def childCashFacts25 (g : CanonGlobal) (t : Transfer) : Bool :=
   let j := ((arrField g.raw "transfers").toList).getD 0 Lean.Json.null
   (g.year == 2025 || g.year == 2026) && g.transfers.length == 1 && t.kind == .gift && (t.relation == .child || t.relation == .grandchild)
@@ -93,7 +113,7 @@ def childCashFacts25 (g : CanonGlobal) (t : Transfer) : Bool :=
     && boolField g.raw "frRecipientAgeAtGiftConfirmed"
     && boolField j "fullOwnership" && boolField j "declaredValueIsNet"
     && strField j "assetCountry" == "FR" && strField j "assetKind" == "deposits"
-    && (strField j "date").startsWith (toString g.year ++ "-")
+    && giftDateForYear g j
     && decide (intField g.raw "frDonorAgeAtGift" (-1) >= 0)
     && decide (intField g.raw "frPrior790GExemptCashSameDonor15Years" (-1) >= 0)
 
@@ -141,7 +161,8 @@ def housingCashFacts25 (g : CanonGlobal) (t : Transfer) : Bool :=
     && boolField g.raw "frHousingNoExcludedExpenseReliefConfirmed"
     && boolField j "fullOwnership" && boolField j "declaredValueIsNet"
     && strField j "assetCountry" == "FR" && strField j "assetKind" == "deposits"
-    && (strField j "date").startsWith (toString g.year ++ "-")
+    && giftDateForYear g j
+    && giftCalendarYmd? (strField j "date") == some (intField g.raw "frHousingGiftDateYmd" (-1))
     && decide (intField g.raw "frHousingGiftDateYmd" (-1) >= 20250215)
     && decide (intField g.raw "frHousingGiftDateYmd" (-1) <= 20261231)
     && decide (intField g.raw "frHousingGiftDateYmd" (-1) / 10000 == g.year)
@@ -167,6 +188,7 @@ def housingCashExemption25 (g : CanonGlobal) (t : Transfer) : Int :=
   let use := strField g.raw "frHousingUseKind"
   let qualifiedUse := use == "primary" || (use == "rental" && !boolField g.raw "frHousingTenantSameTaxHousehold")
   if housingCashFacts25 g t && boolField g.raw "frHousingNewOrVefaAcquisitionConfirmed"
+      && giftCalendarInt deedDate
       && decide (deedDate > giftDate) && decide (deedDate <= housingSixMonthEnd giftDate)
       && qualifiedUse && boolField g.raw "frHousingFiveYearUseUndertaking"
       && !boolField g.raw "frHousingRetentionBreach" then
@@ -217,11 +239,25 @@ def absent : List Absent :=
 
 def notes : List String := ["FR 4300: CGI art. 777, 779, 784, 796-0 bis (local copies); qualified familycashgift CGI790G applies2025/2026 (current BOI20-20-20). CGI1724 rounds the principal duty once to nearest EUR for2025/2026 after CGI784 prior-gift progression; instrument-specific minimum registration charges are not represented."]
 
+def cashDateNotes (g : CanonGlobal) : List String :=
+  if g.year != 2025 && g.year != 2026 then [] else
+  if !(boolField g.raw "frCashFamilyExemption790GClaimed" || boolField g.raw "frHousing790AbisClaimed") then [] else
+  (arrField g.raw "transfers").toList.filterMap fun j =>
+    if strField j "kind" != "gift" || !["child", "grandchild"].contains (strField j "relation") then none else
+    if !giftDateForYear g j then
+      some "4300 cash gift dates: a calendar transfer date in the rule year is required to assess the dated cash-gift exemption"
+    else if boolField g.raw "frHousing790AbisClaimed" &&
+        (giftCalendarYmd? (strField j "date") != some (intField g.raw "frHousingGiftDateYmd" (-1)) ||
+         !giftCalendarInt (intField g.raw "frHousingAcquisitionDeedDateYmd" (-1))) then
+      some "4300 cash gift dates: CGI790A bis requires consistent gift dates and a calendar acquisition date; the housing exemption is unassessed"
+    else none
+
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.transfers.any (·.relation == .charity) then ["gifts and legacies to charities (art. 794-795) not charged"] else [])
   ++ (if g.transfers.any (fun t => t.homeValue ≠ 0 || t.businessValue ≠ 0) then ["Dutreil (art. 787 B) and main-home (art. 764 bis) reliefs not modelled"] else [])
   ++ (if g.transfers.any (fun t => t.kind == .inheritance && t.relation == .grandchild) then ["grandchildren inheriting by representation (art. 779 I) not modelled: 1 594 € (art. 788 IV) applied"] else [])
+  ++ cashDateNotes g
 
 #guard dmtgAmount (dmtg true) { kind := .inheritance, value := 300000, relation := .child } == 38194
 #guard dmtgAmount (dmtg true) { kind := .inheritance, value := 300000, relation := .spouse } == 0
