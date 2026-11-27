@@ -65,7 +65,7 @@ def personJson (p : PersonIn) (o : PersonOut) (s : SocialOut) : Json :=
     ("salaryIncome_kyuyoShotoku", ji o.kyuyo),
     ("incomeAdjustment_shotokuKingakuChoseiKojo", ji o.adjust),
     ("pensionIncome_nenkinZatsuShotoku", ji o.nenkin),
-    ("totalIncome_gokeiShotoku", ji o.sogo),
+    ("totalIncome_gokeiShotoku", ji (o.sogo + p.retirementForBasic)),
     ("deductions", Json.mkObj [
       ("social_shakaiHokenryo", ji o.dSocial), ("ideco_shokiboKyosai", ji o.dIdeco),
       ("donations_kifukin", ji o.dKifukin), ("singleParent_hitorioya", ji o.dHitorioya),

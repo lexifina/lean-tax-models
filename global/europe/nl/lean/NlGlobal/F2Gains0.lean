@@ -145,38 +145,9 @@ def annualHousehold (g : CanonGlobal) (c : Canon) : Canon :=
   | .ok c' => c'
   | .error _ => c
 
-/-- WetIB5.2(1),(5),5.3(1),(2)(f),5.19(1), both2025/2026:
-"aan het begin van het kalenderjaar (peildatum)"; "waarde in het economische
-verkeer". The global Asset contract is a holding at valuation date, market value.
-This narrow profile supplies ordinary taxable listed portfolio shares, no attached
-asset debt, for one resident or the declared full-year married couple. All asset
-records must satisfy it; mixed kinds, other owners and declared special classes
-continue to require the national balances. Missing stakeBp declares the ordinary
-portfolio class; stakeBp>=500 or nlBox3Excluded excludes this bridge. Values must
-already apply legal exemptions/classification; receipts never imply a balance.
-An explicit nlOtherAssets, including zero, is authoritative and is not added again.
-Original articles, dated URLs and hashes: ownnlb/X83cf66ce_law.json. -/
-def portfolioInput (g : CanonGlobal) : CanonGlobal :=
-  if g.entity == .company || !(g.year == 2025 || g.year == 2026) ||
-      !((g.household.adults.length == 1) ||
-        (g.household.adults.length == 2 && g.household.married)) ||
-      (g.household.int? "nlOtherAssets").isSome || g.assets.isEmpty then g else
-  let rawAssets := (arrField g.raw "assets").toList
-  let ordinary := g.assets.zipIdx |>.all fun (a, i) =>
-    let raw := rawAssets[i]?.getD Lean.Json.null
-    a.kind == .listedShares && a.debt == 0 && decide (a.person < g.household.adults.length) &&
-      decide (intField raw "stakeBp" 0 < 500) && !boolField raw "nlBox3Excluded"
-  if !ordinary then g else
-  let amount := isum (g.assets.map (fun a => pos a.value))
-  let raw := g.household.raw.setObjVal! "nlOtherAssets" (Lean.toJson amount)
-  match parseCanon raw with
-  | .ok h => { g with household := h, raw := g.raw.setObjVal! "household" raw }
-  | .error _ => g
-
 /-- Remove only the separately assessed share records from family inputs. The
 master input keeps all disposals, preserving realised gains in gross resources. -/
 def annualInput (g : CanonGlobal) : CanonGlobal :=
-  let g := portfolioInput g
   if !annualScope g then g else
   let h := annualHousehold g g.household
   let ds := (arrField g.raw "disposals").toList.filter (fun j => !annualShare (parseDisposal j))
@@ -189,9 +160,7 @@ def annualInput (g : CanonGlobal) : CanonGlobal :=
 household components; the separate gross disposal charge is no longer booked. -/
 def annualModel (m : GlobalModel) : GlobalModel :=
   { m with
-    route := fun g =>
-      let g := portfolioInput g
-      annualHousehold g (m.route g)
+    route := fun g => annualHousehold g (m.route g)
     families := m.families.map (fun f =>
       { f with run := fun args g previous => f.run args (annualInput g) previous }) }
 

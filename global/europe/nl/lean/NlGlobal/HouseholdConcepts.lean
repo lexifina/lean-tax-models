@@ -668,7 +668,14 @@ def rules25 : List Rule := [
   -- owners/NL/zvw-2026-01-01.html SHA2568ee1ffd404e0bfe437aed8189c216563e8f1d79088f0c00f3455872bb21c69f2
   { key := "employeeShareBenefit", who := .adult, name := "Loon uit werknemersaandelen en -opties",
     statute := "Wet LB arts.10,10a; Wfsv art.16(1); Zvw art.42(1)(a): recognised ordinary current-employment share pay in wage tax and contribution bases; annual rates/caps and ordinary employee profile retained",
-    taxable := fun a _ => num a "employeeShareBenefit", acts := [.add "wages" .income] },
+    -- WetLB10(1), Wfsv16(1), both2025/2026: "al hetgeen uit een
+    -- dienstbetrekking ... wordt genoten". Preserve the same complete wage
+    -- basis when an earlier recognised component created wagesExact.
+    -- Original dated text/hashes: ownnl/X4c_law.json; annual rates unchanged.
+    taxable := fun a _ => match a.getObjValD "employeeShareBenefit" with
+      | .num n => n.mantissa * 100 / (10 : Int) ^ n.exponent
+      | _ => (0 : Int),
+    acts := [.addWagesCents] },
   { key := "homeLoanInterest", who := .household, name := "Hypotheekrenteaftrek eigen woning",
     statute := "Wet IB 2001 art. 3.119a, 3.120 (aftrekbare kosten eigen woning), art. 3.112 (eigenwoningforfait), art. 2.10 lid 2-3 (aftrekbeperking)",
     taxable := fun h _ => num h "homeLoanInterest", acts := [.alias "ownHomeMortgageInterest"] },

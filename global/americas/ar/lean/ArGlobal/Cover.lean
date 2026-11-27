@@ -106,11 +106,37 @@ def judicialPensionF : Family :=
           (event := s!"adult {i + 1}") (level := .social)
           (statute := "Ley 24.018 arts. 8, 31 (Ley 27.546 arts. 1, 6); Ley 24.241 art. 11: 18% sobre remuneracion judicial total menos aporte ordinario ya incluido; Anexo I declarado")) }
 
+/- National government, 2025 and 2026: Ley24.241 art.2(a)(1),
+"Los funcionarios, empleados y agentes ... en cualquiera de los poderes del Estado nacional";
+art.11: "la contribución a cargo de los empleadores del dieciséis por ciento (16 %)".
+Art.6: "todo ingreso ... en concepto de sueldo, sueldo anual complementario ... percibida
+por servicios ordinarios o extraordinarios prestados en relación de dependencia".
+Official consolidated source, URL and SHA256 are documented above (held 2026-11-27).
+The non-indexed 16% pension contribution applies here only to national AnnexI judicial
+remuneration explicitly declared additional to ordinary wages, for adults aged at least18.
+Coverage and remuneration classification: input flags/amount. Age and year: modelled.
+Included judicial pay needs separation from the existing private-employer line and is not
+changed by this family. Other public-employer subsystems and health coverage remain separate.
+-/
+def judicialEmployerPensionF : Family :=
+  { name := "2200 contribucion previsional judicial nacional (Ley 24.241)", covers := [.sscEmployer],
+    run := fun _ g _ =>
+      if g.entity == .company || !(g.year == 2025 || g.year == 2026) then [] else
+      (List.range g.household.adults.length).filterMap fun i =>
+        let a := (adultsOf g.household).getD i Json.null
+        let salary := judicialPensionSalary g.household i
+        if (g.household.adults.getD i default).age < 18 || salary == 0 ||
+           !(a.getObjValAs? Bool "arJudicialSalaryAdditional").toOption.getD false then none else
+        some (charge .sscEmployer "Contribucion previsional judicial nacional" salary id
+          (fun x => divR .halfUp (1600 * x) BP) -- Ley24.241 art.11: "dieciseis por ciento (16 %)".
+          (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+          (statute := "Ley24.241 arts.2(a)(1),6,11:16% de remuneracion del empleo publico nacional declarado; componente previsional")) }
+
 def wrapModel (pitOf : List String → Canon → Int) (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [judgeF pitOf, judicialPensionF],
+  { m with families := m.families ++ [judgeF pitOf, judicialPensionF, judicialEmployerPensionF],
            unsupported := fun a g => m.unsupported a g ++
              (if keyed g then ["judicialSalary defaults to a wage subset for the appointment-date PIT rule; separately declared judicial remuneration is not added to PIT by the pension family"] else []) ++
              (if (adultsOf g.household).any (fun j => has j "judicialSalary") then
-               ["Federal judicial pension: arLaw24018 declares current national Annex I coverage; arJudicialSalaryAdditional declares pay outside wages, otherwise judicialSalary is a wage subset. Ordinary pension on included pay is replaced under the existing annual base convention. Judicial health/employer differences and PIT interactions are unrepresented."] else []) }
+               ["Federal judicial pension: arLaw24018 declares current national Annex I coverage; arJudicialSalaryAdditional declares pay outside wages, otherwise judicialSalary is a wage subset. Ordinary pension on included pay is replaced under the existing annual base convention. National employer pension16% is computed only for additional judicial pay; employer treatment of included pay, other public-employer components, health-regime differences and PIT interactions are unrepresented."] else []) }
 
 end ArGlobal.Cover

@@ -13,7 +13,7 @@ without them gives the same output as before (evidence).
 | Key (record) | Provision |
 |---|---|
 | `company.icmsSales`, `icmsState`, `icmsCredits`, `icmsInternalBp`, `icmsPresumedCreditBp`, `icmsBenefitItem`, `remitsTax` | ICMS on the company's own operations: LC 87/1996 arts. 12, 13 § 1 I, 19-20, 24-25; CF art. 155 § 2 IV, VII-VIII, X a; Resoluções do Senado 22/1989 and 13/2012; Lei SP 6.374/1989 art. 34 I; LC 160/2017 art. 3 § 2 (as amended by LC 186/2021) and Convênio ICMS 190/2017 |
-| `household.adults[].profitSharing`, `profitSharingPayments`, `profitSharingAgreement`, `profitSharingMonth` | Lei 10.101/2000 arts. 2, 3 §§ 2, 5 (exclusive table); Lei 8.212/1991 art. 28 § 9 j |
+| `household.adults[].profitSharing`, `profitSharingPayments`, `profitSharingAgreement`, `profitSharingMonth`, `profitSharingInstallments` | Lei 10.101/2000 arts. 2, 3 §§ 2, 5 (exclusive table); Lei 8.212/1991 art. 28 § 9 j |
 | `transfers[].donorState`, `pensionPlan`, `bookValue` | ITCMD (São Paulo), Lei SP 10.705/2000 arts. 6, 9, 13, 14 § 3, 16; STF Tema 1214 |
 | `purchases[].contributionInKind`, `capitalCredited`, `acquirerRealEstateActivity` | CF art. 156 § 2 I; CTN art. 37; STF Tema 796 |
 | `entity.regime` "lucroPresumido" or `company.flags` "lucroPresumido", `presumidoActivity`, `presumidoOtherIncome`, `priorYearRevenue` | Lei 9.249/1995 arts. 15, 20; Lei 9.430/1996 art. 25; Lei 9.718/1998 arts. 2, 3, 13; LC 224/2025 art. 4 §§ 4-5 (2026) |
@@ -122,8 +122,55 @@ def plrSched (late : Bool) : Schedule :=
   Schedule.ofList [(0, 0), (if late then 821440 else 764080, 750), (992228, 1500), (1316700, 2250), (1638038, 2750)]
 def plrTax (late : Bool) (x : Int) : Int := divR .halfUp ((plrSched late).tax {} (pos x * 100)) 100
 
-/-- A PLR complies when paid under a negotiated agreement (art. 2) at most twice a year (art. 3 § 2). -/
-def plrComplies (a : Json) : Bool := boolField a "profitSharingAgreement" true && intField a "profitSharingPayments" 1 ≤ 2
+/-- Aggregate eligibility for a negotiated PLR, Lei 10.101/2000 arts. 2, 3 § 2. -/
+def plrComplies (a : Json) : Bool := boolField a "profitSharingAgreement" true &&
+  1 ≤ intField a "profitSharingPayments" 1 && intField a "profitSharingPayments" 1 ≤ 2
+
+structure PlrSplit where
+  qualified : Int
+  remuneration : Int
+  late : Bool
+
+/-- Lei 10.101/2000 art. 2 §§ 8-9 (Lei 14.020/2020, effective in both 2025 and 2026):
+"invalida exclusivamente os pagamentos feitos em desacordo com a norma", including
+"os pagamentos excedentes ao segundo"; "mantém-se a validade dos demais pagamentos".
+`profitSharingInstallments` is the complete chronological series for this employee/year;
+its positive amounts and count must equal the aggregates. Each record supplies `month`
+and optionally `year` (the assessment year by default). For the second payment the Boolean
+`atLeastOneCalendarQuarterSincePrevious` supplies the legal interval fact; months alone
+cannot establish that fact. Later payments lose classification irrespective of interval.
+Official Senado compilation: norma/551977/publicacao/34619787, SHA-256
+b9ab08e8a4ea0d63bf7afa50b33ce40d46cdf8751fab6c36692fa08b365a9730. -/
+def plrSplit (a : Json) (y : Nat) : Option PlrSplit := Id.run do
+  let total := pos (intField a "profitSharing")
+  let late : Bool := y ≥ 2026 || intField a "profitSharingMonth" 5 ≥ 5
+  if !boolField a "profitSharingAgreement" true then
+    return some { qualified := 0, remuneration := total, late := late }
+  if !has a "profitSharingInstallments" then
+    if plrComplies a then
+      return some { qualified := total, remuneration := 0, late := late }
+    else return none
+  let payments := arr (a.getObjValD "profitSharingInstallments")
+  if payments.isEmpty || (payments.length : Int) != intField a "profitSharingPayments" 1 ||
+      isum (payments.map (fun p => intField p "amount" (-1))) != total then return none
+  let mut qualified : Int := 0
+  let mut lastMonth : Int := 0
+  let mut validLate : Bool := decide (y ≥ 2026)
+  for (p, i) in payments.zipIdx do
+    let amount := intField p "amount" (-1)
+    let month := intField p "month" (-1)
+    if amount <= 0 || month < 1 || month > 12 || month < lastMonth ||
+        intField p "year" (y : Int) != (y : Int) then return none
+    if i == 1 then
+      match p.getObjVal? "atLeastOneCalendarQuarterSincePrevious" with
+      | .ok (.bool _) => pure ()
+      | _ => return none
+    let eligible := i == 0 || (i == 1 && boolField p "atLeastOneCalendarQuarterSincePrevious")
+    if eligible then
+      qualified := qualified + amount
+      validLate := validLate || month ≥ 5
+    lastMonth := month
+  return some { qualified := qualified, remuneration := total - qualified, late := validLate }
 
 /-- Lei 8.212/1991 art. 20, art. 28 I and § 9º "j" (held Planalto consolidation l8212cons.htm, SHA-256 f6360fe3...):
 PLR paid outside Lei 10.101/2000 integrates the employee salário-de-contribuição under the year's INSS table
@@ -133,49 +180,50 @@ def plrF (pitOf : List String → Canon → Int) (y : Nat) (inssOf : Int → Int
     run := fun args g _ =>
       if g.entity == .company then [] else
       (adultsJ g).zipIdx.flatMap fun (a, i) =>
-        let x := pos (intField a "profitSharing")
-        if x == 0 then [] else
-        if plrComplies a then
-          let late := y ≥ 2026 || intField a "profitSharingMonth" 5 ≥ 5
-          [charge .pit "IRRF sobre PLR (tabela exclusiva)" x id (fun _ => plrTax late x) (event := s!"adult {i + 1}")
-            (statute := "Lei 10.101/2000 art. 3 § 5 (exclusive table, RFB values from May 2025); not in the INSS base (Lei 8.212/1991 art. 28 § 9 j)")]
-        else
-          let w := (g.household.adults.getD i default).wages
-          let addW (c : Canon) : Canon :=
-            { c with adults := c.adults.zipIdx.map (fun (ad, k) => if k == i then { ad with wages := ad.wages + x } else ad),
-                     raw := match (c.raw.getObjValD "adults") with
-                       | .arr xs => c.raw.setObjVal! "adults" (Json.arr (xs.toList.zipIdx.map (fun (aj, k) =>
-                           if k == i then aj.setObjVal! "wages" (toJson ((intField aj "wages") + x)) else aj)).toArray)
-                       | _ => c.raw }
-          [charge .pit "IRPF on profit sharing paid outside Lei 10.101 (as remuneration)" x id
-              (fun _ => pitOf args (addW g.household) - pitOf args g.household) (event := s!"adult {i + 1}")
-              (statute := "Lei 10.101/2000 arts. 2, 3 caput, § 2: a payment without the negotiated agreement or more than twice a year is remuneration (annual table, stacked)"),
-           charge .sscEmployee "INSS on profit sharing paid as remuneration" x id
-              (fun _ => BrTax.toReais (inssOf (w + x) - inssOf w)) (event := s!"adult {i + 1}") (level := .social)
-              (statute := "Lei 8.212/1991 arts. 20, 28 I (the § 9 j exclusion needs a PLR under Lei 10.101)" ++
-                (if y ≥ 2026 then "; 2026 INSS bands: Portaria Interministerial MPS/MF 13/2026" else ""))]
-          -- Lei 8.212/1991 art. 22 I-II, § 2 and art. 28 § 9 j; Lei 9.424/1996 art. 15:
-          -- remuneration outside Lei 10.101/2000 arts. 2-3 also enters the ordinary employer bases.
-          -- Use the increment on total remuneration so splitting cash from wages preserves rounding.
-          -- Lei 10.101/2000 art. 2 §§ 8-9: a timing violation invalidates only the offending payments;
-          -- their amount is not identified by an annual total and count. Require the absent agreement.
-          ++ (if boolField a "profitSharingAgreement" true then [] else
-              [charge .sscEmployer "Contribuição patronal sobre participação paga como remuneração" x id
-                (fun _ => BrGlobal.Social.inssEmp (w + x) - BrGlobal.Social.inssEmp w)
-                (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
-                (statute := "Lei 8.212/1991 art. 22 I: vinte por cento sobre o total das remunerações; art. 22 § 2 and art. 28 § 9 j: exclusion only when paid under the specific law"),
-              charge .payroll "Salário-educação sobre participação paga como remuneração" x id
-                (fun _ => BrGlobal.Social.salEdu.amount (w + x) - BrGlobal.Social.salEdu.amount w)
-                (event := s!"adult {i + 1}") (level := .central) (bearer := .employer)
-                (statute := "Lei 9.424/1996 art. 15: 2,5% sobre o total de remunerações pagas ou creditadas; Lei 10.101/2000 arts. 2-3")]
-          ++ (match BrGlobal.Social.ratForRisk (employerOf g i).riskClass with
-              | none => []
-              | some contribution =>
-                [charge .sscEmployer "RAT/GILRAT sobre participação paga como remuneração" x id
-                  (fun _ => contribution.amount (w + x) - contribution.amount w)
+        if pos (intField a "profitSharing") == 0 then [] else
+        match plrSplit a y with
+        | none => [] -- Lei 10.101 art. 2 § 8: incomplete installment facts are reported below.
+        | some assessment =>
+          let exclusive := if assessment.qualified <= 0 then [] else
+            [charge .pit "IRRF sobre PLR (tabela exclusiva)" assessment.qualified id
+              (fun _ => plrTax assessment.late assessment.qualified) (event := s!"adult {i + 1}")
+              (statute := "Lei 10.101/2000 art. 2 §§ 8-9 and art. 3 §§ 5-7: qualified installments retain separate cumulative PLR taxation; Lei 8.212/1991 art. 28 § 9 j")]
+          let x := assessment.remuneration
+          exclusive ++ (if x <= 0 then [] else
+            let w := (g.household.adults.getD i default).wages
+            let addW (c : Canon) : Canon :=
+              { c with adults := c.adults.zipIdx.map (fun (ad, k) => if k == i then { ad with wages := ad.wages + x } else ad),
+                       raw := match (c.raw.getObjValD "adults") with
+                         | .arr xs => c.raw.setObjVal! "adults" (Json.arr (xs.toList.zipIdx.map (fun (aj, k) =>
+                             if k == i then aj.setObjVal! "wages" (toJson ((intField aj "wages") + x)) else aj)).toArray)
+                         | _ => c.raw }
+            [charge .pit "IRPF on profit sharing paid outside Lei 10.101 (as remuneration)" x id
+                (fun _ => pitOf args (addW g.household) - pitOf args g.household) (event := s!"adult {i + 1}")
+                (statute := "Lei 10.101/2000 art. 2 §§ 8-9 and art. 3 caput, § 2: only payments without statutory classification enter the ordinary annual table"),
+             charge .sscEmployee "INSS on profit sharing paid as remuneration" x id
+                (fun _ => BrTax.toReais (inssOf (w + x) - inssOf w)) (event := s!"adult {i + 1}") (level := .social)
+                (statute := "Lei 8.212/1991 arts. 20, 28 I (the § 9 j exclusion needs a PLR under Lei 10.101)" ++
+                  (if y ≥ 2026 then "; 2026 INSS bands: Portaria Interministerial MPS/MF 13/2026" else ""))]
+            -- Lei 8.212/1991 art. 22 I-II, § 2 and art. 28 § 9 j; Lei 9.424/1996 art. 15:
+            -- remuneration outside Lei 10.101/2000 arts. 2-3 also enters the ordinary employer bases.
+            -- Use the increment on total remuneration so splitting cash from wages preserves rounding.
+            -- Lei 10.101/2000 art. 2 §§ 8-9: only the separately identified remuneration enters these bases.
+            ++ [charge .sscEmployer "Contribuição patronal sobre participação paga como remuneração" x id
+                  (fun _ => BrGlobal.Social.inssEmp (w + x) - BrGlobal.Social.inssEmp w)
                   (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
-                  (statute := BrGlobal.Social.ratStatute (employerOf g i).riskClass ++
-                    "; Lei 8.212/1991 art. 22 § 2 and art. 28 § 9 j; Lei 10.101/2000 arts. 2-3")])) }
+                  (statute := "Lei 8.212/1991 art. 22 I: vinte por cento sobre o total das remunerações; art. 22 § 2 and art. 28 § 9 j: exclusion only when paid under the specific law"),
+                charge .payroll "Salário-educação sobre participação paga como remuneração" x id
+                  (fun _ => BrGlobal.Social.salEdu.amount (w + x) - BrGlobal.Social.salEdu.amount w)
+                  (event := s!"adult {i + 1}") (level := .central) (bearer := .employer)
+                  (statute := "Lei 9.424/1996 art. 15: 2,5% sobre o total de remunerações pagas ou creditadas; Lei 10.101/2000 arts. 2-3")]
+            ++ (match BrGlobal.Social.ratForRisk (employerOf g i).riskClass with
+                | none => []
+                | some contribution =>
+                  [charge .sscEmployer "RAT/GILRAT sobre participação paga como remuneração" x id
+                    (fun _ => contribution.amount (w + x) - contribution.amount w)
+                    (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+                    (statute := BrGlobal.Social.ratStatute (employerOf g i).riskClass ++
+                      "; Lei 8.212/1991 art. 22 § 2 and art. 28 § 9 j; Lei 10.101/2000 arts. 2-3")])) }
 
 /-! ## ITCMD (São Paulo) -/
 
@@ -880,6 +928,9 @@ def unsupported (g : CanonGlobal) : List String :=
     else []
   presRejected ++ (if !keyed g then [] else
   icmsUnsupported g ++ itcmdUnsupported g
+  ++ when (g.entity != .company && (adultsJ g).any (fun a =>
+      intField a "profitSharing" > 0 && (plrSplit a g.year).isNone))
+    "PLR incomplete: amount/count aggregates do not identify which installments lose classification under Lei 10.101/2000 art. 2 §§ 8-9. Supply complete profitSharingInstallments matching the aggregate amount/count, with positive amount, month, assessment year and atLeastOneCalendarQuarterSincePrevious for the second payment. PLR IRRF and incremental employee/employer contributions are not computed for that adult; ordinary wages remain assessed."
   ++ when (presumido g) "lucro presumido: assessment-period months read from periodMonths/assessmentMonths (default 12, clamped 0..12), scaling the IRPJ adicional band (R$ 20,000/month, Lei 9.249/1995 art. 3 § 1) and the 2026 LC 224/2025 art. 4 § 5 I excess-revenue threshold (R$ 5,000,000/year prorated); revenue by activity read from presumidoActivity or businessActivity (default 8 % IRPJ / 12 % CSLL for regime election). Prior-year receipts are approximated by current turnover when priorYearRevenue is absent; prior-year months active (priorYearMonths) and Lei 9.718 art. 14 III-VII exclusions need separate facts"
   ++ when ((arr (g.raw.getObjValD "incomes")).any fun i => kindOf i == "fundIncome") "funds: come-cotas at 15 % (20 % short-term) on the year's income; the regressive complement at redemption (Lei 11.033 art. 1) not applied")
 

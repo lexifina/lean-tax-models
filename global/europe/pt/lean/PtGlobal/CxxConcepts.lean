@@ -213,6 +213,7 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
       (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args c)) (base := adds.foldl (fun s (_, d) => s + d) 0) (statute := f.statute)]
 
 def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+  if g.year == 2025 || g.year == 2026 then [] else  -- CIRS art. 71.º(4)–(8): the native return assesses the final withholding once.
   match rs.nonResident with
   | none => []
   | some n =>

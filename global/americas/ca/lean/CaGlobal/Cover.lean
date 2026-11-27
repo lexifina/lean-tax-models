@@ -344,15 +344,18 @@ ITA ss. 12(1)(c), 20(1)(c)(i), both 2025/2026: "received or receivable by the
  taxpayer ... as ... interest" and "pursuant to a legal obligation to pay interest on ...
  borrowed money used for the purpose of earning income from a business or property".
  Adult `investmentLoanInterest` amounts declare each borrower's own expense; if any
- adult supplies one, those amounts take precedence over the household total. Otherwise
- the prior household convention assigns the expense to the first adult. Official
+ adult supplies one, those amounts take precedence over the household total. A household
+ total is attributable without a per-borrower declaration only for a sole adult.
+ ITA20(1): "in computing a taxpayer's income ... wholly applicable to that source";
+ ITA18(1)(a),67 also require that taxpayer's income purpose and a reasonable expense.
+ Undeclared multi-adult allocation is unpriced, for both2025/2026. Official
  I-3.3 FullText URL, version and hash above. -/
 def investmentLoanDeduction (c : Canon) (i : Nat) : Int :=
   let ads := adultsOf c
   let a := ads.getD i Json.null
   let individuallyDeclared := ads.any (fun p => has p "investmentLoanInterest")
   let amount := if individuallyDeclared then pos (intField a "investmentLoanInterest")
-    else if i == 0 then pos (intField c.raw "investmentLoanInterest") else 0
+    else if ads.length == 1 && i == 0 then pos (intField c.raw "investmentLoanInterest") else 0 -- ITA20(1)(c)(i): each borrower's own interest.
   let use := if has a "investmentLoanInterestUse" then strField a "investmentLoanInterestUse"
     else strField c.raw "investmentLoanInterestUse"
   if use == "tfsa" || use == "TFSA" then 0 else amount
@@ -567,6 +570,22 @@ def oasRecovery (y : Nat) (c : Canon) (r : Res) : List Int :=
   (adultsOf c).zipIdx.map fun (a, i) =>
     min (pos (intField a "oasPension")) (bp (pos (divR .down (nthD r.nets i) 100 - oasThreshold y)) 1500)
 
+/-- ITA s.118.1(1): a charitable gift must be "to a qualified donee"; a private
+unrelated recipient has no credit. ITA s.69(1)(b)(ii) deems fair-market-value
+proceeds for property transferred "to any person by way of gift". An explicitly
+identified cash gift has no gain to add to the option-only minimum-tax profile;
+other gifts need asset and cost facts. Both 2025/2026. Official I-3.3 FullText,
+https://laws-lois.justice.gc.ca/eng/acts/I-3.3/FullText.html,
+current 2026-10-29, SHA256
+23e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e. -/
+def optionNeutralCashTransfers (g : CanonGlobal) : Bool :=
+  let ts := arr (g.raw.getObjValD "transfers")
+  ts.length == g.transfers.length && ts.all (fun t =>
+    strField t "kind" == "gift" && strField t "assetKind" == "cash"
+      && strField t "relation" == "unrelated" && has t "person"
+      && intField t "person" 0 == 0 && intField t "value" > 0
+      && CaGlobal.MinimumTax.known t ["kind", "assetKind", "relation", "person", "value"])
+
 /-- ITA ss.127.51,127.52(1)(h),127.531, Ontario Taxation Act s.19.2.
 For an ordinary Ontario return with only a qualified s.7(1) employment
 security benefit, with one adult or a supported zero-income spouse, s.110(1)(d)
@@ -576,7 +595,8 @@ in minimum-tax adjusted income (“the only amounts deductible under sections
 included before that deduction. The annual exemption, half enhanced-CPP
 adjustment, half basic credits and provincial supplement use the existing
 MinimumTax.amounts rule for 2025 and 2026. The narrow profile excludes all
-other nonzero income, deductions, credits, disposals and household members.
+other nonzero income, deductions, credits, disposals and household members;
+only explicitly declared private cash gifts are neutral to this profile.
 ITA s.118(1)(a) supplies the ordinary credit for the supported cohabiting spouse;
 its half remains under s.127.531(a) in the minimum calculation.
 Official ITA https://laws-lois.justice.gc.ca/eng/acts/I-3.3/FullText.html,
@@ -607,8 +627,8 @@ def optionMinimumProfile (y : Nat) (g : CanonGlobal) : Bool :=
     && boolField a "stockOptionDeductionConditionsMet"
     && known a ["age", "wages", "stockOptionBenefit", "stockOptionPriceAtFmv", "stockOptionDeductionConditionsMet"]
     && known h ["id", "year", "adults", "provinceDec31", "married"]
-    && known g.raw ["id", "schema", "year", "date", "entity", "household", "caOrdinaryMinimumReturn"]
-    && g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty
+    && known g.raw ["id", "schema", "year", "date", "entity", "household", "caOrdinaryMinimumReturn", "transfers"]
+    && g.incomes.isEmpty && g.disposals.isEmpty && optionNeutralCashTransfers g
 
 def optionMinimum (y : Nat) (g : CanonGlobal) (r : Res) : List Charge :=
   let a := (adultsOf g.household).headD Json.null
@@ -752,9 +772,14 @@ def unsupported (g : CanonGlobal) : List String :=
   -- to earn income. With two adults a household total does not name the borrower.
   -- Official I-3.3 FullText, current 2026-10-29, SHA256
   -- 23e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e.
+  -- ITA ss.69(1)(b)(ii), 118.1(1): an unspecified gift asset may have deemed
+  -- proceeds and only qualified-donee gifts receive the charitable credit.
+  ++ when ((adultsOf g.household).any (fun a => intField a "stockOptionBenefit" > 0) &&
+      !g.transfers.isEmpty && !optionNeutralCashTransfers g)
+    "Option minimum tax with a gift: private cash transfer not established. Supply assetKind=cash and unrelated recipient, or the asset and cost facts for a property gift (ITA ss. 69(1)(b), 118.1(1); incomplete)"
   ++ when (g.household.adults.length == 2 && intField g.household.raw "investmentLoanInterest" > 0 &&
       !(adultsOf g.household).any (fun a => has a "investmentLoanInterest"))
-    "Investment-loan interest for two adults: borrower shares unspecified; household amount provisionally assigned to first adult. Supply adult investmentLoanInterest amounts for each legal borrower (ITA ss. 12(1)(c), 20(1)(c)(i); incomplete)"
+    "Investment-loan interest allocation unpriced: supply each adult's own investmentLoanInterest; no deduction assigned from an undeclared multi-adult household total (ITA ss. 12(1)(c), 20(1)(c)(i); incomplete)"
   -- OASA ss. 7, 7.1; ESDC OAS quarterly maximum, 2025 Q4: "age 75 and over ... $814.10";
   -- 2026 Q4: "age 75 and over ... $838.75"; both footnotes: "increased by 0.6% for
   -- every month it is delayed, up to 36% at age 70". A conservative ordinary

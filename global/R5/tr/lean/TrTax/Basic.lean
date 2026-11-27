@@ -122,9 +122,14 @@ def person (wTL seTL rentTL : Int) (housingTL : Int := 0) (employeeRate : Int :=
 
 def toTL (k : Int) : Int := divR .halfUp k KR
 
-def outWithHousing (c : Canon) (housingValues : List Int) (employeeRates : List Int := []) : Out :=
-  let n := c.adults.length
-  let rentShares : List Int := if n == 2 then [half1 c.rentalIncome, half2 c.rentalIncome] else [c.rentalIncome]
+def homeRentalShares (c : Canon) (owner : Option Nat) : List Int :=
+  match owner with
+  | some index => c.adults.zipIdx.map fun (_, adultIndex) => if adultIndex == index then c.rentalIncome else 0
+  | none => if c.adults.length == 2 then [half1 c.rentalIncome, half2 c.rentalIncome] else [c.rentalIncome]
+
+def outWithHousing (c : Canon) (housingValues : List Int) (employeeRates : List Int := [])
+    (rentOwner : Option Nat := none) : Out :=
+  let rentShares := homeRentalShares c rentOwner
   let ps := (c.adults.zip rentShares).zipIdx.map fun ((a, r), idx) =>
     person a.wages a.selfEmployment r (housingValues.getD idx 0) (employeeRates.getD idx rateEmployee)
   let wageTax := sumInts (ps.map (·.wage.tax))

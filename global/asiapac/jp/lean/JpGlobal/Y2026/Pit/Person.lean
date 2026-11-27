@@ -14,6 +14,7 @@ namespace JpTax26
 
 /-- What one adult has, after the household has been split into persons. -/
 structure PersonIn where
+  retirementForBasic : Int := 0
   age : Int
   wages : Int            -- 給与等の収入金額
   business : Int         -- 事業所得の金額 (net profit, 白色申告: no 青色申告特別控除)
@@ -134,7 +135,7 @@ def person (p : PersonIn) : PersonOut :=
   let dTS := if p.year ≤ 2024 then 0 else sumBy p.dependants tokuteiShinzokuKojo
   let dHitori := hitorioyaKojo p.singleParent g
   let dKifu := kifukinKojo p.donations g
-  let dKiso := kisoKojoY p.year g
+  let dKiso := kisoKojoY p.year (g + p.retirementForBasic) -- 所得税法2(1)(30),86; 措置法41の16の2
   let total := p.socialIns + p.ideco + dKifu + dHitori + dHaigusha + dTokubetsu + dFuyo + dTS + dKiso
   let taxable := trunc1000 (sogo - total)
   -- 第87条第2項 read with 措置法第8条の4第3項第3号 and 第37条の11第6項: deductions the 総所得金額 cannot absorb come off the

@@ -1022,24 +1022,52 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
 def employerHousingValues (c : Canon) : List Int :=
   (arrField c.raw "adults").toList.map (fun adult => pos (intField adult "employerHousingValue"))
 
+def confirmedSoleHomeRentOwner (m : GlobalModel) (g : CanonGlobal) : Option Nat := do
+  let household := g.household
+  let adults := TrGlobal.Cover.adultsJ g
+  let records := (arrField g.raw "incomes").toList
+  let limit := if m.year == "2026" then TrGlobal.Y2026.Pit.rentExemptLimitTL26 else TrTax.rentExemptLimitTL
+  let first ← g.incomes.head?
+  if g.entity != .household || household.adults.length != 2 || adults.length != 2 || first.person ≥ 2 ||
+      records.length != g.incomes.length ||
+      household.rentalIncome != 0 || household.interest != 0 || household.dividends != 0 || household.capitalGains != 0 ||
+      household.charitable != 0 || household.pensionContributions != 0 || !g.disposals.isEmpty ||
+      !household.adults.all (fun adult => adult.wages == 0 && adult.selfEmployment == 0 && adult.pension == 0) ||
+      !adults.all (fun adult => boolField adult "resident" && intField adult "employerHousingValue" == 0) ||
+      !(g.incomes.zip records).all (fun (item, facts) =>
+        item.kind == .rent && !item.foreign && item.amount > 0 && item.withheld == 0 &&
+        item.person == first.person && intField facts "person" (-1) == Int.ofNat first.person &&
+        boolField facts "article21NonWithheldHomeRent" && boolField facts "article74RentalLumpSumElection" &&
+        !boolField facts "article74NoRentalExpenseDeduction" &&
+        strField facts "article21HomeRentExemption" == "eligible") ||
+      isum (g.incomes.map (·.amount)) > limit then none
+  else some first.person
+
 def housingPit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
   let values := employerHousingValues c
   -- 5510 provisional art. 14(a) and GVK art. 63(2): deduct the actual 7.5% employee share.
   let rates := c.adults.zipIdx.map fun (_, index) => if TrGlobal.sgdpEligible c index then 750 else TrTax.rateEmployee
-  if values.all (· == 0) && rates.all (· == TrTax.rateEmployee) then m.pit args c else
-  if m.year == "2026" then (TrGlobal.Y2026.Pit.out26WithHousing c values rates).toJson
-  else (TrTax.outWithHousing c values rates).toJson
+  let index := intField c.raw "trHomeRentOwner" (-1)
+  let rentOwner := if 0 ≤ index && index < Int.ofNat c.adults.length then some index.toNat else none
+  if values.all (· == 0) && rates.all (· == TrTax.rateEmployee) && rentOwner.isNone then m.pit args c else
+  if m.year == "2026" then (TrGlobal.Y2026.Pit.out26WithHousing c values rates rentOwner).toJson
+  else (TrTax.outWithHousing c values rates rentOwner).toJson
 
 def withMF (m : GlobalModel) : GlobalModel :=
   let assessed := { m with pit := housingPit m }
   { assessed with
     families := m.families ++ [family assessed]
     route := fun g =>
-      if (homeRentDividendAmounts m g).isSome then
-        let household := m.route g
-        { household with rentalIncome := 0, raw := household.raw.setObjVal! "rentalIncome" (toJson (0 : Int)) }
-      else if (workplaceRentLoanBase g).isSome || (workplaceLumpRentGross g).isSome then m.route g
-      else foldRecords [.rent] g (m.route g)
+      let routed :=
+        if (homeRentDividendAmounts m g).isSome then
+          let household := m.route g
+          { household with rentalIncome := 0, raw := household.raw.setObjVal! "rentalIncome" (toJson (0 : Int)) }
+        else if (workplaceRentLoanBase g).isSome || (workplaceLumpRentGross g).isSome then m.route g
+        else foldRecords [.rent] g (m.route g)
+      let owner := confirmedSoleHomeRentOwner m g
+      if owner.isSome || TrGlobal.Cover.has routed.raw "trHomeRentOwner" then
+        { routed with raw := routed.raw.setObjVal! "trHomeRentOwner" (toJson ((owner.map Int.ofNat).getD (-1))) }
+      else routed
     unsupported := fun args g =>
       TrGlobal.Y2026.treasuryNotes26 g (m.unsupported args g) ++
         interestUnsupported m g ++ mixedDividendLoanNotes m g ++ independentFloorNotes g ++ domesticDividendTradeLossNotes m g ++
