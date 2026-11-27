@@ -42,9 +42,8 @@ def familyYear (n : String) : FamilyYear :=
   | "5200 Mootorsõidukimaks" => .replace EeGlobal.Y2026.Other.families
   | "1200 kinnipeetav tulumaks on payments abroad (7)" => .same "TMS § 4 (1) stays 22 % in 2026 (the 24 % of 645 SE cancelled by 734 SE, in force 28.12.2025); the 2025-26 TMS amendments (734, 787, 994 SE; 795 SE from 2027) do not touch §§ 15 (3), 29, 41, 43"
   | "1100 Tulumaks kasult vara võõrandamisest" => .same "TMS § 4 (1) stays 22 % in 2026 (the 24 % of 645 SE cancelled by 734 SE, in force 28.12.2025); the 2025-26 TMS amendments (734, 787, 994 SE; 795 SE from 2027) do not touch §§ 15 (3), 29, 41, 43"
-  | "4100 Maamaks (land tax) (local rate input, framework pass)" => .replace ((EeGlobal.model.families.filter (·.name == "4100 Maamaks (land tax) (local rate input, framework pass)")).map fun f =>
-      { f with run := fun a g p => (f.run a (y26StaticInput g) p).map fun ch =>
-          { ch with statute := ch.statute ++ "; carried forward, 2026 unverified; excluded2025 family retained with2025 calendar input" } })
+  | "4100 Maamaks (land tax) (local rate input, framework pass)" =>
+    .same "Maamaksuseadus (`rt_maams_130062024005.xml`, in force 1.1.2026) § 5 lg 1: municipal land-tax envelope 0,1-2,0 % (elamumaa 0,1-1,0 %, muu maatulundusmaa 0,1-0,5 %, muu maa 0,1-2,0 %), unchanged from 2025"
   | _ => .unknown
 
 set_option linter.unusedVariables false in
@@ -56,7 +55,7 @@ def plan : YearPlan :=
                { oecd := .estate, why := "Maksukorralduse seadus § 3 (2) with § 4 (2) ('ainult seadustega ettenähtud riiklikke ja kohalikke makse'); kohalike maksude seadus § 5: \"Riiklikud maksud on: tulumaks; sotsiaalmaks; maamaks; hasartmängumaks; käibemaks; tollimaks; aktsiisid; raskeveokimaks; ettevõtlustulu maks; mootorsõidukimaks.\" ((RT via copy of 2025-08-04); 2026: estonia-law riigikogu/seadused/2024/15-512-se.md § 22, 2025/15-645-se.md § 2; other 2025-26 MKS amending acts touch no § 3; A, 2026)" }],
     notes := ["Estonia 2026: kernel 2.10.0 dated model; family statuses in EeGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => EeGlobal.Social.unsupported args g ++ EeGlobal.Other.mvtNotes (EeGlobal.Y2026.Other.prep26 g) ++ EeGlobal.Y2026.Consumption.unsupported args g }
+    unsupported := fun args g => EeGlobal.Social.unsupported args g ++ EeGlobal.Corporate.unsupported args g ++ EeGlobal.Capital.unsupported args g ++ EeGlobal.Property.unsupported args g ++ EeGlobal.Other.mvtNotes (EeGlobal.Y2026.Other.prep26 g) ++ EeGlobal.Y2026.Consumption.unsupported args g }
 
 def model : GlobalModel := EeGlobal.model.forYear plan
 

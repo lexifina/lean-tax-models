@@ -35,7 +35,7 @@ def lfwG (s : String) : CanonGlobal :=
 
 /-- Maamaks (kernel 2.8.0 `LocalTax`, local-tax framework pass). -/
 def lfw4100P0 : LocalTax :=
-  { key := "propertyTax",   name := "Maamaks",   base := .assets [.land],   unit := .percent,   minNum := 1,   minDen := 10,   maxNum := 2,   maxDen := 1,   statute := "Maamaksuseadus § 5 (0,1-2,0 % of the land's taxable value; residential land 0,1-1,0 %, profit-yielding land 0,1-0,5 %)" }
+  { key := "propertyTax",   name := "Maamaks",   base := .assets [.land],   unit := .percent,   minNum := 1,   minDen := 10,   maxNum := 2,   maxDen := 1,   statute := "Maamaksuseadus (`rt_maams_130062024003.xml` / `rt_maams_130062024005.xml`) § 5 lg 1 (0,1-2,0 % of the land's taxable value; residential & yard land 0,1-1,0 %, other profit-yielding land 0,1-0,5 %, other land 0,1-2,0 %)" }
 
 set_option linter.unusedVariables false in
 def families : List Family :=
