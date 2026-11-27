@@ -230,7 +230,9 @@ def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args
       let ordinary := (g.year == 2025 || g.year == 2026) &&
         (optBool a ["nonResidentOrdinaryAssessment"]).getD false &&
         c.adults.length == 1 && (arrField c.raw "children").isEmpty &&
-        !(optBool c.raw ["married", "cohabiting", "deFacto"]).getD false &&
+        ["married", "cohabiting", "deFacto"].all (fun k => !(optBool c.raw [k]).getD false) &&
+        -- ITAA1997s207-75: residence at payment contradicts the full-year nonresident declaration.
+        !(optBool a ["frankingResidentAtPayment"]).getD false &&
         !(optBool a ["helpDebt"]).getD false &&
         !(optBool a ["seniorRebateEntitled"]).getD false &&
         (optInt a ["netSmallBusinessIncome"]).isNone &&

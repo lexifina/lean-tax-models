@@ -93,7 +93,7 @@
 "currency": "AUD",
 "exe": "global/asiapac/au/lean/.lake/build/bin/auglobal",
 "fx": 1.55,
-"mtime": 1795809567,
+"mtime": 1795809703,
 "years": [
 2025,
 2026,
@@ -774,7 +774,7 @@
 "currency": "HUF",
 "exe": "global/europe/hu/lean/.lake/build/bin/huglobal",
 "fx": 360.0,
-"mtime": 1795809560,
+"mtime": 1795809711,
 "years": [
 2022,
 2023,

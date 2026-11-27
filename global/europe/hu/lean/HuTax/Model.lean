@@ -140,7 +140,8 @@ def stage1 (p : Person) : Stage1 :=
   let atT := if p.kata then 0 else if p.ordinary then pos p.atalany else atalanyTaxableY p.year p.atalany
   let wages := p.wages
   let qual := pos (wages + atT)
-  let base := pos (wages + atT + p.rental)
+  -- Szja tv. § 17 (3) a), ab): letting expenses are deductible only up to that activity's receipts.
+  let base := pos (wages + atT + pos p.rental)
   -- § 29/D / 2025. évi XV. tv. 1. § (2): no ceiling
   let mothers := if p.mother4 then qual
     else if p.mother3 then min qual (if p.q4 < 0 then divR .halfUp qual 4 else p.q4) else 0

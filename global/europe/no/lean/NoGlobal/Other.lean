@@ -23,6 +23,7 @@ Source: Stortingsvedtak om avgift på trafikkforsikringer for 2025, Lovdata LTI/
 Source: Stortingsvedtak om engangsavgift på motorvogner mv. for 2025, Lovdata LTI/forskrift/2024-12-13-3211.
 * § 2: for passenger cars (group a) 12,44 kr per kg of the egenvekt above 500 kg, in addition to § 3
 * § 3(a): verified ordinary factory-new petrol/diesel cars include the additional weight bands, approved NOx and WLTP CO2. The first taxable gram moves from 71 to 61 on 1 April. The January–March low-emissions deduction is computed only where § 3(a) remains nonnegative.
+* § 3(b): verified ordinary factory-new petrol/diesel class-2 vans instead use 20% of the § 3(a) weight and 75% of the § 3(a) NOₓ components, with separate CO₂ bands and the 1 April change. § 2 does not apply.
 * § 5: vrakpantavgift 2 400 kr per car of group a (booked with the registration)
 
 * **6000 not levied (cited)**: OECD Revenue Statistics detailed table (sdmx.oecd.org, OECD.CTP.TPS DSD_REV_OECD@DF_REVNOR v2.0, fetched 2026-11-22, copy, general government S13; 2025 not yet published): heading 6000 total 0 in 2021-2024: the OECD books no revenue under heading 6000 in any of 2021-2024 (guide § 85: taxes on bases other than those of 1000-5000) (OECD Revenue Statistics 2021-2024 (2025 not yet published); no 6000 tax known in the national law read)
@@ -109,22 +110,46 @@ def hasUnverifiedDieselTrafficInsurance (g : CanonGlobal) : Bool :=
 def p11noEng : List VehicleTax :=
   [{ name := "Engangsavgift på motorvogner", kinds := ["car"], fuels := [.electric, .hydrogen], occasion := .registration, fixed := 2400,    parts := [(.massKg, { steps := [(500, 1244)], den := 100 })],    statute := "Stortingsvedtak om engangsavgift på motorvogner mv. 2025 § 2 (12,44 kr per kg of egenvekt above 500 kg; § 3 applies only to piston combustion engines), § 5 (vrakpantavgift 2 400 kr)" }]
 
+private def registrationWeight25 (mass : Int) : Int :=
+  QtyTable.marginalNum [(500, 2985), (1200, 7438), (1400, 23245), (1500, 27034)] mass
+
+private def class2VanRegistration (year month : Nat) (mass co2 : Int) (facts : Lean.Json) :
+    Option (Int × Int × String) := do
+  if year == 2025 then
+    let nox ← (facts.getObjValAs? Int "approvedNoxMgKm").toOption
+    if nox < 0 then none else
+    let rates := if month < 4 then [(84, 44497), (114, 49865), (150, 96789)]
+      else [(84, 48947), (114, 54852), (150, 106458)]
+    let emissions := QtyTable.marginalNum rates co2
+    let deduction := if month < 4 then QtyTable.marginalNum [(0, 27413), (36, 32251)] (84 - co2) else 0
+    let combustionHundredthsOfOre := registrationWeight25 mass * 20 + nox * 8588 * 75 + (emissions - deduction) * 100
+    if combustionHundredthsOfOre < 0 then none else
+    some (mass, (24000000 + combustionHundredthsOfOre) / 10000,
+      "FOR-2024-12-13-3211 §§ 1, 3(b), 5 and 7 (CO₂ schedule changes 1 April 2025); FOR-2001-03-19-268 § 2-3.")
+  else
+    let firstRate := if month < 9 then 300 else 450
+    let emissions := QtyTable.marginalNum [(0, firstRate), (100, 600), (150, 1200)] co2
+    some (mass, 2400 + 30 * pos (mass - 1200) + emissions,
+      "FOR-2025-12-18-2755 §§ 1, 3(b), 5 and 7; FOR-2026-06-19-1246 (CO₂ schedule changes 1 September 2026); FOR-2001-03-19-268 §§ 2-3 and 3-1.")
+
 private def combustionRegistration (year : Nat) (vehicle : Vehicle) (raw : Lean.Json) : Option (Int × Int × String) := do
+  let isVan := vehicle.kind == "van"
   if (year != 2025 && year != 2026) || !vehicle.newReg || vehicle.firstRegYear != year ||
-      vehicle.kind != "car" || (vehicle.fuel != .petrol && vehicle.fuel != .diesel) then none else
-  let facts := raw.getObjValD "noNewCombustionVehicleRegistration"
-  if !boolField facts "verifiedOrdinaryNewPassengerCar" then none else
+      (!isVan && vehicle.kind != "car") || (vehicle.fuel != .petrol && vehicle.fuel != .diesel) then none else
+  let facts := raw.getObjValD (if isVan then "noNewCombustionVanRegistration" else "noNewCombustionVehicleRegistration")
+  if !boolField facts (if isVan then "verifiedOrdinaryNewClass2Van" else "verifiedOrdinaryNewPassengerCar") then none else
   let (regYear, month, day) ← isoYmd? (strField facts "registrationDate")
   if regYear != year || (vehicle.firstRegMonth != 0 && vehicle.firstRegMonth != month) ||
       (vehicle.firstRegDay != 0 && vehicle.firstRegDay != day) then none else
   let mass ← (facts.getObjValAs? Int "registeredUnladenKg").toOption
   let co2 ← (facts.getObjValAs? Int "approvedWltpCo2GKm").toOption
   if mass <= 0 || co2 <= 0 then none else
+  if isVan then class2VanRegistration year month mass co2 facts else
   if year == 2025 then
     let nox ← (facts.getObjValAs? Int "approvedNoxMgKm").toOption
     if nox < 0 then none else
     let cutoff := if month < 4 then 70 else 60
-    let weight := QtyTable.marginalNum [(500, 2985), (1200, 7438), (1400, 23245), (1500, 27034)] mass
+    let weight := registrationWeight25 mass
     let emissions := QtyTable.marginalNum [(cutoff, 144472), (118, 161896), (155, 314249), (225, 501288)] co2
     let lowCo2Deduction := if month < 4 then QtyTable.marginalNum [(0, 91374), (20, 107503)] (70 - co2) else 0
     let combustion := weight + 8588 * nox + emissions - lowCo2Deduction
