@@ -11,22 +11,29 @@ line keeps its 2025 class (23 %, 13.5 % for hotels and heating oil, 9 % for news
 namespace IeGlobal.Y2026.Vat
 open TaxKernel TaxKernel.Global
 
+-- VATCA 2010 s. 2 (1) & s. 6 (1) (c)-(d) (FA 2024 s. 78; unchanged in 2026, LRC Revised Act updated to 1 August 2026): goods €85,000 / services €42,500
 def vatFromJuly : Vat :=
-  { name := "Value-added tax (from 1 July 2026)", standard := 2300, reduced := 1350, reduced2 := 900, threshold := 42500,
+  { name := "Value-added tax (from 1 July 2026)", standard := 2300, reduced := 1350, reduced2 := 900, threshold := 85000,
     classOf := fun gd => if gd == .restaurants then .reduced2 else IeGlobal.Consumption.vat.classOf gd }
 
 def st1 : String := IeGlobal.Consumption.vatStatute ++ "; 1 January to 30 June 2026: rates as in 2025"
 def st2 : String := "VATCA 2010 s. 46 (1) (cb) 9 % as substituted by Finance Act 2025 (No. 18 of 2025) s. 71, from 1 July 2026, for Sch. 3 paras 3(1), 3(3), 13(3) (catering); other lines as in 2025"
 
-def vat26 : DatedVat := { periods := [{ vat := IeGlobal.Consumption.vat, statute := st1 }, { start := "2026-07-01", vat := vatFromJuly, statute := st2 }] }
+def vat26With (thr : Int) : DatedVat :=
+  { periods := [
+      { vat := { IeGlobal.Consumption.vat with threshold := thr }, statute := st1 },
+      { start := "2026-07-01", vat := { vatFromJuly with threshold := thr }, statute := st2 }] }
 
-/-- Existing declared ordinary domestic threshold facts also apply in2026.
-VATCA2/6: EUR85000 qualifying90%goods, EUR42500 services; both calendar years.
-Missing/unsupported facts preserve the existing coarse calculation; current-year
-crossings still require supply timing. A proven prior-year liability or effective
-waiver keeps ordinary VAT active even with current turnover below the threshold. -/
+def vat26 : DatedVat := vat26With 85000
+
+/-- Existing declared ordinary domestic threshold facts also apply in 2026.
+VATCA 2010 s. 2 (1) & s. 6 (1) (c)-(d) (FA 2024 s. 78; unchanged 2026): EUR 85,000 qualifying >=90% goods, EUR 42,500 services; both calendar years.
+When vatThresholdClass is omitted, threshold follows sales mix (defaultThreshold g).
+A proven prior-year liability or effective waiver keeps ordinary VAT active even with current turnover below the threshold. -/
 def businessCharges (g : CanonGlobal) : List Charge :=
-  if IeGlobal.Consumption.thresholdClass g == "" || !IeGlobal.Consumption.explicitReady g then
+  if IeGlobal.Consumption.thresholdClass g == "" then
+    (vat26With (IeGlobal.Consumption.defaultThreshold g)).businessCharges g
+  else if !IeGlobal.Consumption.explicitReady g then
     vat26.businessCharges g
   else
     match vat26.vatOn g.year ((g.str? "date").getD "") with
