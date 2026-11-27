@@ -28,8 +28,7 @@ def runLineBG (args : List String) (line : String) : String :=
       -- 3400 / 4 130 лв. respectively; use the matching June child parameters, not a mixed-year comparison.
       let juneComparison := (c.year == 2022 || c.year == 2025) &&
         !args.contains "--statutory-social" && !args.contains "--eurostat" && !args.contains "--euromod"
-      let modeArgs := if juneComparison then "--euromod" :: args else args
-      Json.compress (outJson (BgTax.country.computeWith modeArgs c))
+      Json.compress (outJson (BgTax.outWithJune args c juneComparison))
 
 partial def loopBG (args : List String) (h o : IO.FS.Stream) : IO Unit := do
   let line ← h.getLine
