@@ -22,10 +22,16 @@ Korea-only optional input fields (all optional):
 namespace KrTax26
 open TaxKernel
 
-/-- 소득금액 of an adult for the spouse test of §50①2 (wages enter through the 총급여액 test). -/
+/-- 소득금액 of an adult for the spouse test of §50①2 (wages enter through the 총급여액 test; 소득세법 제45조 제1항·제5항 결손금 공제 반영). -/
 def depIncome (a : Adult) (inv : Int) : Int :=
-  (pos a.wages - earnedDeduction a.wages) + pos a.selfEmployment + (pos a.pension - pensionDeduction a.pension)
-    + (if inv > finThreshold then inv else 0)
+  let ei0 := pos a.wages - earnedDeduction a.wages
+  let pinc0 := pos a.pension - pensionDeduction a.pension
+  let fi0 := if inv > finThreshold then inv else 0
+  let bizLoss := pos (-a.selfEmployment)
+  let lossEi := min bizLoss ei0
+  let lossPinc := min (bizLoss - lossEi) pinc0
+  let lossFi := if inv > finThreshold then min (bizLoss - lossEi - lossPinc) (pos (fi0 - finThreshold)) else 0
+  (ei0 - lossEi) + pos a.selfEmployment + (pinc0 - lossPinc) + (fi0 - lossFi)
 
 def spouseQualifies (a : Adult) (inv : Int) : Bool :=
   decide (depIncome a inv ≤ depIncomeLimit) ||

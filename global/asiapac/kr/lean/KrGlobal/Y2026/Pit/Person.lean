@@ -130,9 +130,20 @@ def personWith (p : PersonIn) (std : Bool) : PersonOut :=
     else { soc0 with health := regHealth, ltc := 0, employment := emp0 }
   let employee := p.wages > 0
   let ed := earnedDeduction p.wages
-  let ei := pos p.wages - ed
-  let pinc := pos p.pension - pensionDeduction p.pension
-  let fi := if comp then fin + gu else 0
+  let ei0 := pos p.wages - ed
+  let pinc0 := pos p.pension - pensionDeduction p.pension
+  let fi0 := if comp then fin + gu else 0
+  -- 소득세법 제45조 제1항·제2항·제5항 (2025 & 2026, sha256 f18fb67c74d3e4c4; §45①·⑤ 전문개정 2009.12.31., §45② 개정 2017.12.19.):
+  -- 비치·기록한 장부에 의하여 계산한 일반(비부동산임대업) 사업소득 결손금은 근로소득금액·연금소득금액·(기타소득금액)·이자·배당소득금액(제62조 원천징수세율 적용분 제외)에서 순서대로 공제
+  let bizLoss := pos (-p.biz)
+  let lossEi := min bizLoss ei0
+  let ei := ei0 - lossEi
+  let rem1 := bizLoss - lossEi
+  let lossPinc := min rem1 pinc0
+  let pinc := pinc0 - lossPinc
+  let rem2 := rem1 - lossPinc
+  let lossFi := if comp then min rem2 (pos (fi0 - finThreshold)) else 0
+  let fi := fi0 - lossFi
   let total := ei + pinc + pos p.biz + fi
   -- §50, §51 (인적공제, limited to 종합소득금액 by §51④)
   let nDep : Int := 1 + (if p.spouse then 1 else 0) + p.kids.length

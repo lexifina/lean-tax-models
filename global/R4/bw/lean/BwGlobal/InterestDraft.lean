@@ -84,15 +84,17 @@ def excessivePeople (c : Canon) (p : Parts) : List Nat :=
   c.adults.zipIdx.filterMap fun (a, i) =>
     let share (x : Int) : Int :=
       if c.adults.length == 1 then x else if i == 0 then half1 x else half2 x
-    let gross := a.wages + a.selfEmployment + a.pension + share c.rentalIncome
+    let gross := BwTax.ordinaryGross a.wages a.selfEmployment a.pension (share c.rentalIncome)
+    let grossWithInterest := BwTax.ordinaryGross a.wages a.selfEmployment
+      (a.pension + amountFor p.ordinary i) (share c.rentalIncome)
     let retirement := share c.pensionContributions
     let before := BwTax.personTax (BwTax.personTI gross retirement)
-    let after := BwTax.personTax (BwTax.personTI (gross + amountFor p.ordinary i) retirement)
+    let after := BwTax.personTax (BwTax.personTI grossWithInterest retirement)
     if amountFor p.paidBy i > after - before then some i else none
 
 def withOrdinary (c : Canon) (ps : List (Nat × Int)) : Canon :=
   { c with interest := 0, adults := c.adults.zipIdx.map fun (a, i) =>
-      { a with wages := a.wages + amountFor ps i } }
+      { a with pension := a.pension + amountFor ps i } }
 
 def note (p : Parts) (excess : Bool) : List String :=
   (if p.unknown then ["Some interest is unsupported: payer, residence, exemption or deduction facts are incomplete"] else []) ++
