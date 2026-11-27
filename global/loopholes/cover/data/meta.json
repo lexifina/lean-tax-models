@@ -560,7 +560,7 @@
 "currency": "EUR",
 "exe": "global/europe/es/lean/.lake/build/bin/esglobal",
 "fx": 0.885,
-"mtime": 1795766049,
+"mtime": 1795769876,
 "years": [
 2023,
 2024,
@@ -702,7 +702,7 @@
 "currency": "EUR",
 "exe": "global/europe/gr/lean/.lake/build/bin/grglobal",
 "fx": 0.885,
-"mtime": 1795769521,
+"mtime": 1795769787,
 "years": [
 2025,
 2026
@@ -1329,7 +1329,7 @@
 "currency": "NGN",
 "exe": "global/R4/ng/lean/.lake/build/bin/ngglobal",
 "fx": 1550.0,
-"mtime": 1795767881,
+"mtime": 1795769794,
 "years": [
 2025,
 2026
@@ -1440,7 +1440,7 @@
 "currency": "PHP",
 "exe": "global/asiapac/ph/lean/.lake/build/bin/phglobal",
 "fx": 57.5,
-"mtime": 1795767506,
+"mtime": 1795767560,
 "years": [
 2025,
 2026

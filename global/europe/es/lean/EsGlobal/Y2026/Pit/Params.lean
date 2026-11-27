@@ -301,8 +301,12 @@ def yp2022 : YP :=
 -- RD 126/2026 art. 3: "sin que en ningún caso pueda considerarse una cuantía anual inferior a 17 094 euros."
 -- Orden PJC/297/2026 art. 39.1: "Desde el 1 de enero de 2026, las bases mínimas por horas aplicables a los contratos de trabajo a tiempo parcial serán las siguientes"; groups 1–11: "11,98; 9,94; 8,65; 8,58" euros/hour; groups 4–11: "8,58".
 def yp2026 : YP :=
-  { yp2025 with year := 2026, baseMaxima := 12 * 510120, ssMEI := 15, ssEmployer := 2360 + 550 + 60 + 75, annualSmi := eur 17094, ssMinimumMonthlyByGroup := [198930, 164970, 143520, 142440, 142440, 142440, 142440, 142440, 142440, 142440, 142440], -- Orden PJC/297/2026 art. 3 (`boe_pjc297_2026.html` sha256 d979080ff5bdbb20): “Bases mínimas – Euros/mes” 1: “1.989,30”, 2: “1.649,70”, 3: “1.435,20”, 4–7: “1.424,40”; 8–11 “47,48” euros/día × 30.
-    ssMinimumHourlyByGroup := [1198, 994, 865, 858, 858, 858, 858, 858, 858, 858, 858], da61_2026 := true }
+  { yp2025 with
+    year := 2026, baseMaxima := 12 * 510120, ssMEI := 15, ssEmployer := 2360 + 550 + 60 + 75,
+    annualSmi := eur 17094,
+    ssMinimumMonthlyByGroup := [198930, 164970, 143520, 142440, 142440, 142440, 142440, 142440, 142440, 142440, 142440], -- Orden PJC/297/2026 art. 3 (`boe_pjc297_2026.html` sha256 d979080ff5bdbb20): “Bases mínimas – Euros/mes” 1: “1.989,30”, 2: “1.649,70”, 3: “1.435,20”, 4–7: “1.424,40”; 8–11 “47,48” euros/día × 30.
+    ssMinimumHourlyByGroup := [1198, 994, 865, 858, 858, 858, 858, 858, 858, 858, 858],
+    da61_2026 := true }
 
 /-- The record for an ejercicio: 2022-2024 their own; 2025 and anything else the 2025 record (`years.json` declares
 2022-2025 only). -/

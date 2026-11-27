@@ -42,9 +42,17 @@ def art28AMotherException (c : Canon) (i : Nat) : Bool :=
   | some eventYear => c.year ≥ 2025 && eventYear ≤ taxYear && taxYear ≤ eventYear + 2
   | none => false
 
-/-- Which adult (0 or 1) declares the children when the two adults are not married (default the first;
-`gr_childrenWith: 2` for the second). -/
-def childrenWith (c : Canon) : Nat := if (c.int? "gr_childrenWith").getD 1 = 2 then 1 else 0
+/-- Which adult (0 or 1) declares the dependent children when the two adults are not married
+(ΚΦΕ ν. 4172/2013 art. 11 par. 1(β) & art. 67 par. 1 separate returns; ν. 4512/2018 art. 214 A21):
+explicit `gr_childrenWith` (`1` or `2`) if given, otherwise the higher-income adult. -/
+def childrenWith (c : Canon) : Nat :=
+  match c.int? "gr_childrenWith" with
+  | some n => if n = 2 then 1 else 0
+  | none =>
+    match c.adults with
+    | a0 :: a1 :: _ =>
+      if a1.wages + a1.pension + a1.selfEmployment > a0.wages + a0.pension + a0.selfEmployment then 1 else 0
+    | _ => 0
 
 def toPersons (c : Canon) : List Person :=
   let n := c.adults.length
