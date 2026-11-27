@@ -42,13 +42,17 @@ def whtRate : Int := 1000
 /-- s. 28 (5): deduction capped at 15 % of taxable income (read as taxable income before the deduction). -/
 def personTI (gross retire : Int) : Int := pos (gross - min (pos retire) (divR .down (1500 * pos gross) BP))
 
+/-- 2026 Act ss. 20(1), 26(4): investment deductions cannot reduce other income. -/
+def ordinaryGross (wages business pension rent : Int) : Int :=
+  wages + business + pos (pension + rent)
+
 def personTax (ti : Int) : Int := sched.tax Rule.unitDown (pos ti)
 
 def out (c : Canon) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let rows := (c.adults.zip (List.range c.adults.length)).map fun (a, i) =>
-    (personTI (a.wages + a.selfEmployment + a.pension + share c.rentalIncome i) (share c.pensionContributions i),
+    (personTI (ordinaryGross a.wages a.selfEmployment a.pension (share c.rentalIncome i)) (share c.pensionContributions i),
      share c.capitalGains i)
   let it := sumInts (rows.map fun r => personTax r.1)
   let cgt := sumInts (rows.map fun r => gainSched.tax Rule.unitDown (pos r.2))

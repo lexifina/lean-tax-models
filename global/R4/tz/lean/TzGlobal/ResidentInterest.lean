@@ -45,9 +45,10 @@ def financial (j : Json) : Bool :=
 
 /-- 0: unresolved; 1: ordinary; 2: final qualifying deposit; 3: exempt. -/
 def scope (x : Income) (j : Json) : Nat :=
-  if boolField j "exempt" then 0
+  if x.foreign && intField j "yearsResident" 99 <= 2 then 3
+  else if boolField j "exempt" then 0
   else if financial j && strField j "instrument" == "deposit"
-      && bool? j "business" == some false && !x.foreign then 2
+      && bool? j "business" == some false then 2
   else if boolField j "business" || strField j "instrument" == "loan"
       || bool? j "financialInstitution" == some false
       || (["company", "individual", "government"].contains (strField j "payer") && !financial j)
@@ -65,7 +66,8 @@ def withholding (x : Income) (j : Json) : Int :=
 not rewritten to wages and receives no fictitious retirement deduction. -/
 def ordinaryBase (g : CanonGlobal) (i : Nat) : Int :=
   let a := g.household.adults.getD i { age := 40 }
-  (TzTax.person a).total + pos a.selfEmployment
+  let raw := ((arrField g.household.raw "adults").toList).getD i Json.null
+  (TzTax.person { a with pension := TzTax.pensionAmount a raw }).total + pos a.selfEmployment
 
 def supported (g : CanonGlobal) (x : Income) : Bool :=
   x.person < g.household.adults.length
@@ -93,7 +95,9 @@ def charges (g : CanonGlobal) : List Charge :=
     let amount := isum (ordinary.map fun (x, _, _) => pos x.amount)
     let credit := isum (ordinary.map fun (x, j, _) => withholding x j)
     let base := ordinaryBase g i
-    let due := TzTax.sched.tax Rule.unitDown (base + amount) - TzTax.sched.tax Rule.unitDown base
+    let gain := TzTax.gainSplit g.household i g.household.capitalGains
+    let special := TzTax.gainSplit g.household i (intField g.household.raw "tzShareSecurityNetGains")
+    let due := TzTax.taxWithGains (base + amount) gain special - TzTax.taxWithGains base gain special
     if amount <= 0 then [] else
       [{ (flatCharge .pit "Ordinary interest assessment after source-tax credit" (due - credit)
         (event := s!"adult {i + 1}") (statute := "ITA Cap.332 ss.9,112; First Schedule para.1(1)")

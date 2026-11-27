@@ -11,7 +11,7 @@ namespace SrGlobal.Capital
 open TaxKernel TaxKernel.Global AmerCommon SrGlobal
 
 def capF : Family :=
-  { name := "1100 household capital receipts", covers := [], run := fun _ input _ => SrGlobal.DividendSource.bondCharges input }
+  { name := "1100 household capital receipts", covers := [], run := fun _ input _ => SrGlobal.DividendSource.bondCharges input ++ SrGlobal.DividendSource.settlementCharges input }
 
 def families : List Family := [capF]
 

@@ -47,6 +47,7 @@ def printedTax (x : Int) : Int :=
 structure Person where
   sfs : Int
   afp : Int
+  socialScaled : Int
   taxable : Int
   tax : Int
 
@@ -72,14 +73,17 @@ def person (a : Adult) (smn : Option Int) (y : Nat := 2025) (gain : Int := 0) : 
   let capA := match smn with | some s => 12 * 20 * s | none => (if y ≥ 2026 then 5542556 else 5062614)
   let sfs := divR .down (304 * min w capS) 10000
   let afp := divR .down (287 * min w capA) 10000
+  -- Ley 87-01 arts. 56, 140: employee rates 2.87% and 3.04%; keep their exact sum until the output rounding.
+  let socialScaled := 304 * min w capS + 287 * min w capA
+  let social := divR .down socialScaled 10000
   -- f37 correction (2026-11-26): Ley 87-01 art. 15 ("Exención impositiva"; consolidated text of the Superintendencia
   -- de Bancos, July 2020): "Las cotizaciones y contribuciones a la
   -- Seguridad Social y las reservas y rendimientos de las inversiones que generen los fondos de pensiones de los
   -- afiliados estarán exentas de todo impuesto o carga directa o indirecta." The own cotizaciones (SFS and
   -- SVDS/AFP) are therefore outside the renta gravable of the wage; self-employment income is not reduced (these
   -- contributions are computed on the wage only).
-  let taxable := (w - sfs - afp) + pos a.selfEmployment + taxablePension a.pension smn y + pos gain
-  { sfs := sfs, afp := afp, taxable := taxable, tax := printedTax taxable }
+  let taxable := (w - social) + pos a.selfEmployment + taxablePension a.pension smn y + pos gain
+  { sfs := sfs, afp := afp, socialScaled := socialScaled, taxable := taxable, tax := printedTax taxable }
 
 def out (c : Canon) : Out :=
   let smn := c.int? "doSmn"
@@ -93,9 +97,12 @@ def out (c : Canon) : Out :=
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then
       ["interest, dividends (withholding arts. 308, 306 bis), rents not modelled in the base PIT line"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["Pension: ordinary domestic contributory pension in twelve equal monthly payments; Ley 87-01 arts. 15, 18 exemption tested at each period's national minimum salary; other pension regimes and health-premium deductions not modelled"] else [])
-  Out.make c "DO" "DOP" (sumInts (ps.map (·.tax))) (employeeSocial := sumInts (ps.map (fun p => p.sfs + p.afp)))
+  let social := divR .down (sumInts (ps.map (·.socialScaled))) 10000
+  let rounding := social - sumInts (ps.map (fun p => p.sfs + p.afp))
+  Out.make c "DO" "DOP" (sumInts (ps.map (·.tax))) (employeeSocial := social)
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.taxable))), Out.d "sfs" (sumInts (ps.map (·.sfs))),
       Out.d "afp" (sumInts (ps.map (·.afp))),
+      Out.d "socialRoundingAdjustment" rounding,
       Out.dStr "note" "individual taxation; art. 296 scale indexed, DGII 2025 table (official secondary) with its printed fixed amounts; SDSS 3.04 % + 2.87 % (TSS, official secondary); ISR on wages after the employee's SDSS contributions (Ley 87-01 art. 15: exentas de todo impuesto)"])
     (unsupported := unsup ++ [
       "salario de Navidad (13th month) exemption (Codigo de Trabajo) not modelled"])

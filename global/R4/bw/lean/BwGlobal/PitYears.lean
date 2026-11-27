@@ -48,8 +48,8 @@ def out25 (c : Canon) : Out :=
   let before := BwTax.out c
   { before with
     incomeTax := it,
-    detail := before.detail.filter (fun p => p.1 != "taxBeforeCredits" && p.1 != "note") ++
-      [Out.d "taxBeforeCredits" it,
+    detail := before.detail.filter (fun p => p.1 != "taxableIncome" && p.1 != "taxBeforeCredits" && p.1 != "note") ++
+      [Out.d "taxableIncome" (sumInts incomes), Out.d "taxBeforeCredits" it,
        Out.dStr "note" "2025/26 resident ordinary-income rates: Cap.52:01 s.59; BURS Tax Table 2026 Part V p178"],
     unsupported := ["2025/26 net aggregate gain and aggregate investment withholding figures not refreshed from current law; existing lines retained",
       "resident individuals only; special payroll directives and pension-fund approval/exceptions not fully represented"] }

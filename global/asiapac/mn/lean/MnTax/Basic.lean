@@ -72,6 +72,13 @@ def ownAccountHealth (c : Canon) (a : Adult) (raw : Lean.Json) : Int :=
 
 def invRate : Int := 1000
 
+/-- Shared CONTRACT.md: canonical capitalGains are domestic, long-held listed-share gains.
+PIT Law 17.1.3: gain after acquisition price and documented acquisition costs; 21.2.4: 10 %.
+Art. 23.17, official pages dated 2025-06-25 and 2026-03-15:
+"2024-2026 ОНД 90 ХУВИАР ... ХӨНГӨЛНӨ". Both model years retain 10 % of the tax,
+an effective 1 % of a positive gain. Shares outside that contract use explicit disposal records. -/
+def listedCapitalGainsTax (gain : Int) : Int := divR .down (100 * pos gain) BP
+
 /-- One adult: (income tax on employment income after the credit, tax before the credit, taxable income, contributions). -/
 def person (a : Adult) : Int × Int × Int × Int :=
   let ss := employeeSocial a.wages
@@ -86,7 +93,9 @@ def out (c : Canon) : Out :=
   let ps := c.adults.map person
   let wageTax := sumInts (ps.map (·.1))
   let invBase (i : Nat) : Int := share c.interest i + share c.dividends i + pos (share c.rentalIncome i)
-  let invTax := sumInts ((List.range c.adults.length).map fun i => divR .down (invRate * invBase i) BP)
+  let gainTax := if c.year == 2025 || c.year == 2026 then
+    sumInts ((List.range c.adults.length).map fun i => listedCapitalGainsTax (share c.capitalGains i)) else 0
+  let invTax := sumInts ((List.range c.adults.length).map fun i => divR .down (invRate * invBase i) BP) + gainTax
   let seTax := sumInts (c.adults.map fun a => divR .down (invRate * pos a.selfEmployment) BP)
   let ownHealth := sumInts (c.adults.zipIdx.map fun (a, i) =>
     ownAccountHealth c a ((arrField c.raw "adults").getD i Lean.Json.null))
@@ -97,7 +106,7 @@ def out (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.2.2.1))),
       Out.d "taxBeforeCredits" (sumInts (ps.map (·.2.1))),
       Out.dStr "note" "pensions paid under the law are exempt (art. 22.1.1); self-employment taxed at 10 % of the given net income (art. 15.1, 21.2.4); its voluntary social insurance is not modelled"])
-    (unsupported := (if c.capitalGains ≠ 0 then ["capital gains: art. 17 (2 % of the sale price of immovable property, 10 % of gains on shares) needs the asset type and price"] else []) ++
+    (unsupported := (if c.capitalGains ≠ 0 && c.year != 2025 && c.year != 2026 then ["capital gains: PIT law arts. 17.1.3, 21.2.4, 23.17 relief for this year has not been read"] else []) ++
       (if highQ1 then ["Jan-Mar 2025 social-insurance ceiling: 10 x the minimum wage then in force (not reached); modelled with 792,000"] else []) ++
       (if c.adults.any (fun a => a.selfEmployment > 0 && a.wages ≤ 0) then
         ["Own-account health insurance (Health Insurance Law arts. 6.1.2, 8.1.2, 8.2.2; Gov. Res. 02/2025 and 01/2026 para. 2): ordinary national full-year worker pays 2 % of each month's minimum wage (2025 182,160; 2026 190,080 MNT). Age <=18 is state-paid. Explicit non-national status is unsupported; nationality defaults to MN. State-paid coverage and other payroll coverage can be stated by mnHealthStateFunded and mnHealthPayrollCovered. Partial-year status and zero-profit own-account activity are not inferred from annual net income; voluntary social insurance remains separate."] else []))

@@ -41,19 +41,70 @@ structure Person where
 def person (a : Adult) : Person :=
   let w := pos a.wages
   let nssf := perPeriod 12 nssfMonth w
-  let total := pos (w - nssf)      -- s. 61: retirement contributions to an approved fund (NSSF) reduce income
+  let total := pos (w - nssf) + pos a.pension -- ITA ss.7(2)(d),61: periodic pension; contributions on wages only
   { tax := sched.tax Rule.unitDown total, total := total, nssf := nssf }
 
+/-!
+2025 and 2026: ITA Cap.332 R.E.2023 ss.7(2)(d),7(3)(a),(h),9(2)(b),61,63;
+First Schedule para.1(1)-(3). Official held The_Income_Tax_Act.pdf, TRA index
+https://www.tra.go.tz/resource-center/8, SHA256
+ a128d3293c3d9c5c019a36d1b3a0d2d1c30d4c79b524eeee6818af5ee3560516.
+Pension operative words: "retirement contributions and retirement payments";
+exclusion: "retirement contributions and retirement payments ... exempted
+under the Public Service Social Security Fund Act". Ordinary periodically paid
+private employment pension is the default; an explicit exempt PSSSF payment
+is excluded. Commuted and unapproved-fund payments need their separate facts.
+Gains operative words: "net gains from the realisation of investment assets".
+Para.1(2)(b)(i) limits the special gain to A-B, where A is "any gain from the
+realisation of shares and securities in the United Republic" and B the stated
+losses. Para.1(3)(a) reserves the greater of other income or "Tshs.3,240,000/="
+for the ordinary scale; (b) charges the balance "at the rate of ten percent".
+Canonical capitalGains is net taxable investment gain. The special domestic
+share/security net part is stated separately as tzShareSecurityNetGains;
+absence does not establish the special category. Household aggregates retain
+the contract's equal split convention; individual gains require separate returns.
+FA2024 s.46, FA2025 s.60 and FA2026 s.27 leave para.1 unchanged.
+-/
+def pensionStr (raw : Lean.Json) (key : String) : String :=
+  match raw.getObjVal? key with | .ok (.str v) => v | _ => ""
+
+def pensionAmount (a : Adult) (raw : Lean.Json) : Int :=
+  let k := pensionStr raw "pensionKind"
+  if k == "psssfExempt" || k == "commuted" || k == "unapproved" then 0 else pos a.pension
+
+/-- Resident individual's annual tax, ordinary income plus net gains, applying
+only the established domestic-share/security portion to para.1(2)-(3). -/
+def taxWithGains (ordinary gains special : Int) : Int :=
+  let total := pos ordinary + pos gains
+  let special := min (pos gains) (pos special)
+  if special == 0 || total <= 3240000 then sched.tax Rule.unitDown total else
+    let regular := max (total - special) 3240000
+    sched.tax Rule.unitDown regular + pos (total - regular) * 1000 / 10000
+
+def gainSplit (c : Canon) (i : Nat) (x : Int) : Int :=
+  if c.adults.length >= 2 then
+    if i == 0 then half1 (pos x) else if i == 1 then half2 (pos x) else 0
+  else if i == 0 then pos x else 0
+
 def out (c : Canon) : Out :=
-  let ps := c.adults.map person
+  let raws := (arrField c.raw "adults").toList
+  let ps := c.adults.zipIdx.map fun (a, i) =>
+    let p := person { a with pension := pensionAmount a (raws.getD i Lean.Json.null) }
+    let gain := gainSplit c i c.capitalGains
+    let special := gainSplit c i (min (pos c.capitalGains) (pos (intField c.raw "tzShareSecurityNetGains")))
+    { p with tax := taxWithGains p.total gain special, total := p.total + gain }
+  let pensionNotes := c.adults.zipIdx.filterMap fun (a, i) =>
+    let k := pensionStr (raws.getD i Lean.Json.null) "pensionKind"
+    if a.pension > 0 && (k == "commuted" || k == "unapproved") then
+      some "Pension amount not computed: commuted approved-fund payment or unapproved-fund gain needs statutory classification and contribution basis (ITA s.63; First Schedule para.1(2)-(3))"
+    else none
   let unsup :=
-    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income (and presumptive tax, First Schedule para. 2) not modelled"] else []) ++
-    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then ["interest, dividends and rents: final withholding (First Schedule para. 4) not modelled"] else []) ++
-    (if c.capitalGains ≠ 0 then ["gains (para. 1(2)-(3) 10 % rate on gains) not modelled"] else []) ++
-    (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
+    (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income (and presumptive tax, First Schedule para.2) not modelled"] else []) ++
+    (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then ["interest, dividends and rents: assessed separately by global income families"] else []) ++
+    (if c.capitalGains > 0 then ["capitalGains treated as net taxable investment gains; domestic share/security net portion must be stated for First Schedule para.1(2)-(3); household ownership uses equal split convention"] else []) ++ pensionNotes
   Out.make c "TZ" "TZS" (sumInts (ps.map (·.tax))) (employeeSocial := sumInts (ps.map (·.nssf)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.total))), Out.d "nssf" (sumInts (ps.map (·.nssf))),
-      Out.dStr "note" "Mainland Tanzania; individual taxation; First Schedule para. 1(1) on employment income less NSSF 10 % (s. 61)"])
+      Out.dStr "note" (if c.capitalGains > 0 || c.adults.any (fun a => a.pension > 0) then "Mainland Tanzania; individual taxation; ordinary periodic private pension and net taxable gains included; NSSF contributions on actual wages only" else "Mainland Tanzania; individual taxation; First Schedule para. 1(1) on employment income less NSSF 10 % (s. 61)")])
     (unsupported := unsup ++ ["Zanzibar rates (para. 1(7)) not modelled", "PSSSF (public servants) not modelled: private-sector NSSF assumed",
       "wages paid evenly over 12 months (NSSF is monthly)"])
 

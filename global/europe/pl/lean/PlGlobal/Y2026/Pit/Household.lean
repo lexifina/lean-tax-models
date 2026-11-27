@@ -365,7 +365,8 @@ def compute (h : Household) : Result :=
   let rentT := if twoMarried && !h.rentalOnePerson then
       2 * (zl (rentTax (rentG / 2)) * 100)
     else zl (rentTax rentG) * 100
-  let skalaNet := net chosen
+  -- PIT art. 27f ust. 1, 8: the remaining entitlement is a separate payment after the tax deduction.
+  let skalaNet := chosen.2.1 - chosen.2.2.1
   let incomeTaxZl := zl skalaNet + (flatT + invT + gainsT + rentT) / 100
   let soc := (s2.map (fun x => x.s.emp.total + x.s.emp.health + x.s.pensionHealth + x.s.seSocial + x.s.seFP
     + x.s.seHealth)).foldl (· + ·) 0
