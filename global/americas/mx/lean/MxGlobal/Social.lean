@@ -134,10 +134,25 @@ different place cannot receive the CDMX tariff. See owners/MX/PAYROLL_LAW_READ.m
 def isnOutside (g : CanonGlobal) : Bool :=
   g.entity == .company && !g.company.region.isEmpty && g.company.region != "CDMX"
 
+/-- Código Fiscal CDMX arts. 156–158 (SCJN 01-01-2025 and 09-10-2026):
+`adults[].mxCdmxTaxableEquityOutlay` is the employer's actual taxable in-kind
+expenditure in pesos for subordinated work in CDMX, net of art. 157 exclusions
+and not already included in wages. The federal option spread does not establish
+that expenditure. Only this payroll family uses the adjusted wages. -/
+def isnAdultPayroll (c : Canon) : List Adult :=
+  let rawAdults := arrField c.raw "adults"
+  c.adults.zipIdx.map fun (adult, idx) =>
+    let raw := (rawAdults[idx]?).getD Lean.Json.null
+    let outlay := max 0 (intField raw "mxCdmxTaxableEquityOutlay")
+    { adult with wages := max 0 adult.wages + outlay }
+
 def isnF : Family :=
   let f := payrollFamily "3000 Impuesto sobre Nóminas (Ciudad de México)" isn
     "Código Fiscal de la Ciudad de México arts. 156, 158 (G.O. 27-12-2024): 4 % of the remuneration for subordinated work" (level := .state)
-  { f with run := fun a g p => if isnOutside g then [] else f.run a g p }
+  { f with run := fun a g p =>
+    if isnOutside g then []
+    else if g.entity == .company then f.run a g p
+    else f.run a { g with household := { g.household with adults := isnAdultPayroll g.household } } p }
 
 def isnScopeNotes (g : CanonGlobal) : List String :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else

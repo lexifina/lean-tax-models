@@ -301,6 +301,14 @@ def unsupportedAvAge63 (args : List String) (g : CanonGlobal) : List String :=
     ["AlVG Art. I § 1(2)(e), IESG § 12(2): supplied birthday month outside the confirmed twelve-regular-payment scope is not computed"]
   else [])
 
+/-- GSVG §§ 35a, 35b: disclose an out-of-scope combined-ceiling request. -/
+def unsupportedCombinedSocial (args : List String) (g : CanonGlobal) : List String :=
+  if g.entity == .household && g.household.adults.zipIdx.any (fun (_, i) =>
+      let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
+      boolField raw "atCombinedSocialCeilingConfirmed" &&
+        !(avAge63YearOk g && AtTax.combinedSocialCeilingEligible g.year (equalPayments args g) g.household.raw raw)) then
+    ["GSVG §§ 35a, 35b: combined social-insurance ceiling outside the confirmed full-year scope is not computed"] else []
+
 /-- ASVG § 51 Abs. 7 and § 54 Abs. 3: confirmed qualifying deferral months,
 with 12 equal regular payments and at most two expressly confirmed equal special
 payments; the ordinary and special bases have separate statutory ceilings. -/
@@ -411,6 +419,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ unsupportedSmallPayroll args g
   ++ unsupportedFlafBirthday args g
   ++ unsupportedAvAge63 args g
+  ++ unsupportedCombinedSocial args g
   ++ unsupportedDeferral args g 6450
 
 
