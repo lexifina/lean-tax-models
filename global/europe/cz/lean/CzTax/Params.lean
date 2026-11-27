@@ -201,7 +201,7 @@ copies, fetched 2026-11-19):
   zdaňovací období 68 000 Kč" — no condition on the children; from 2024 § 35bb odst. 2 (a child under 3), as in 2025.
 * ZDP § 35c odst. 1 (2022, 2023, 2024): "15 204 Kč ročně na jedno dítě, 22 320 Kč ročně na druhé dítě a 27 840 Kč ročně
   na třetí a každé další dítě" (as in 2025); odst. 3 "alespoň 100 Kč"; odst. 4 "šestinásobku minimální mzdy".
-* ZDP § 35bc (2022, 2023 only; repealed from 2024): sleva za umístění dítěte = the fees paid, at most the minimum wage.
+* ZDP § 35bb (2022, 2023 only; repealed from 2024): sleva za umístění dítěte = the fees paid, at most the minimum wage.
   Fees are not a contract input, so the statute mode never claims it (see `--oecd`).
 * ZPSZ § 7 odst. 1 (refs/esb/ssc_2022…, ssc_2023…): 2022 písm. b) / 2023 písm. c) "u zaměstnance 6,5 % z vyměřovacího
   základu"; 2024 písm. c) "7,1 % … z toho 0,6 % na nemocenské pojištění"; § 15a odst. 1 "čtyřicetiosminásobku
