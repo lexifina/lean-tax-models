@@ -104,7 +104,8 @@ def taxableFishProduct (spend : Spend) (facts : SpendX) : Bool :=
   standardFishProduct spend.good facts.sub
 
 def standardRatedRetail (spend : Spend) (facts : SpendX) (line : Lean.Json) : Bool :=
-  spend.good == .clothing || taxableLivestockProduct spend facts || taxableFishProduct spend facts || livestockYarn line
+  spend.good == .clothing || taxableLivestockProduct spend facts || taxableFishProduct spend facts || livestockYarn line ||
+  (spend.good == .other && facts.sub == "")
 
 def adultPoultry (good : Good) (sub : String) : Bool :=
   good == .other && sub == "liveAdultPoultry"
