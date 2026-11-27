@@ -138,6 +138,43 @@ def domesticDividendTradeLossNotes (m : GlobalModel) (g : CanonGlobal) : List St
           [s!"1100 dividend and trade loss: TRY {excess} excess withholding; refund not recognized without confirmation of Art. 121 notice, timely application and approval"]
         else []
 
+def standaloneDomesticCashDividendGross (g : CanonGlobal) : Int :=
+  let records := incomeItems g .dividend
+  if g.household.dividends == 0 && g.disposals.isEmpty &&
+      (TrGlobal.Cover.adultsJ g).all (fun facts => intField facts "employerHousingValue" == 0) &&
+      g.incomes.all (fun item => item.person == 0 && decide (0 ≤ item.amount)) &&
+      records.all (fun record => boolField record.facts "regularDomesticCashDividend" &&
+        !TrGlobal.Cover.has record.facts "withheld") then domesticDividendRecordGross g
+  else 0
+
+def domesticCashDividendWithholding (gross : Int) : Int :=
+  TrTax.toTL (pct 1500 (gross * TrTax.KR))
+
+def standaloneDomesticCashDividendCharges (m : GlobalModel) (gross : Int) : List Charge :=
+  let withheld := domesticCashDividendWithholding gross
+  let source := flatCharge .pit "Gelir vergisi: kâr payı tevkifatı (hesaplanan)" withheld
+    (event := "dividend withholding") (base := gross)
+    (statute := "GVK arts. 22(3), 94(6)(b)(i), 96; BKK 2009/14592 art. 1(6)(a), as amended by CK 9286 arts. 1, 4: 15% of gross in 2025/2026")
+  let taxable := gross * TrTax.KR / 2
+  if taxable ≤ domesticDividendLimit m * TrTax.KR then [source] else
+    [source, charge .pit "Gelir vergisi: kâr payı" gross (fun _ => TrTax.toTL taxable)
+      (fun _ => domesticDividendTax m taxable) (credit := withheld)
+      (statute := "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 103, 121; projected annual balance assuming statutory withholding, before any excess refund")]
+
+def standaloneDomesticCashDividendNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
+  if g.companyOnly || domesticDividendRecordGross g == 0 ||
+      !(incomeItems g .dividend).any (fun record => boolField record.facts "regularDomesticCashDividend") then []
+  else
+    let gross := standaloneDomesticCashDividendGross g
+    if gross == 0 then
+      ["1100 cash dividend withholding projection: needs only eligible domestic cash dividends of one resident, without other income, disposals or stated actual withholding"]
+    else
+      let taxable := gross * TrTax.KR / 2
+      let excess := domesticCashDividendWithholding gross - domesticDividendTax m taxable
+      if taxable > domesticDividendLimit m * TrTax.KR && excess > 0 then
+        [s!"1100 cash dividends: TRY {excess} projected excess withholding; Art. 121 refund and actual withholding are not determined"]
+      else []
+
 /-- GVK 22(3): half of dividends from an explicitly resident corporate payer is taxable. -/
 def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   let p := (g.raw.getObjValD "incomePayers").getObjValD "dividends"
@@ -157,6 +194,8 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
           (event := "dividend withholding") (base := gross) (statute := "GVK arts. 22(3), 94(6)(b)(i), 121; recipient's tax already withheld, not a new payment"),
         annual]
     | none =>
+      let cashGross := standaloneDomesticCashDividendGross g
+      if cashGross > 0 then standaloneDomesticCashDividendCharges m cashGross else
       let gross := domesticDividendRecordGross g
       if gross ≤ 2 * limit then [] else
       let taxable := gross * TrTax.KR / 2
@@ -317,6 +356,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
     route := fun g => foldRecords [.rent] g (m.route g)
     unsupported := fun args g =>
       m.unsupported args g ++ interestUnsupported g ++ independentFloorNotes g ++ domesticDividendTradeLossNotes m g ++
+        standaloneDomesticCashDividendNotes m g ++
         (if !g.companyOnly && (employerHousingValues g.household).any (· > 0) then
           ["Employer housing: supplied taxable rental value under GVK arts. 61 and 63, spread evenly; art. 23(9) eligibility is not assessed. In-kind value excluded from social premiums under Law 5510 art. 80(1)(b), unlike a cash allowance under (c)."] else []) }
 
