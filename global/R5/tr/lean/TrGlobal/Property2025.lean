@@ -16,7 +16,7 @@ confirmed 2026 tax value after provisional art. 23 (Law 7566 art. 10).
 The input explicitly confirms the post-transition value; no valuation is
 calculated here. The Turkish location, responsible taxpayer and location within municipal
 boundaries are explicit facts. The local metropolitan status is also explicit.
-Building values are below the 2025 valuable-dwelling threshold; that
+Residential values are below the 2025 valuable-dwelling threshold; that
 existing separate computation and all other families are preserved.
 -/
 namespace TrGlobal.Property2025
@@ -52,7 +52,9 @@ def enabled (g : CanonGlobal) : Bool :=
   g.year == 2025 && g.entity == .household && g.assets.length == 1 &&
     g.purchases.isEmpty && g.transfers.isEmpty && g.disposals.isEmpty &&
     (dateKey? d).isSome && decide ("2025-01-01" <= d && d <= "2025-12-31") &&
-    0 <= v && v < 15709000 &&
+    -- EVK art.42 and Series86 art.5: the value threshold concerns dwellings.
+    -- Ordinary nonresidential tax under arts.8,17,18 continues above it.
+    0 <= v && (cl != "residential" || v < 15709000) &&
     (cl == "residential" || cl == "other_building" || cl == "arazi" || cl == "arsa") &&
     g.assets.all (fun a => a.kind == kind && a.assessed == v && a.person == 0) &&
     (g.raw.getObjValAs? Bool "metropolitan").isOk &&

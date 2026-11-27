@@ -6,7 +6,7 @@ Belastingdienst, tabellen 2026 (RESEARCH_ERRATA nl 14, 15, A; RESUME 9):
 * Zvw art. 42-43 werkgeversheffing 2026: 6,10 % (2025: 6,51 %), maximum bijdrage-inkomen € 79.409 (2025: € 75.864);
 * Wfsv art. 27 AWf laag 2,74 % (unchanged), maximum premieloon € 79.409 (Wfsv art. 17 (1));
 * Wfsv art. 36 (1) Aof hoog 7,63 % (2025: 7,64 %);
-* Wet kinderopvang art. 1.10 (1) opslag 0,50 % (unchanged). Ufo 0,68 % and Whk assessment-rate derivation not modelled; supplied applicable Whk rates computed as in2025. -/
+* Wet kinderopvang art. 1.10 (1) opslag 0,50 % (unchanged). Ufo0.68% is computed for explicitly declared covered public household employment, replacing AWf; Whk assessment-rate derivation is not modelled and supplied applicable Whk rates are computed as in2025. -/
 
 namespace NlGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global
@@ -35,7 +35,7 @@ The flags declare final AWf qualification (including documentation, period and
 retrospective revision rules) and statutory Aof employer class (including prior
 payroll, sector, transfer and start-up rules). All workers share these facts for
 the full year. Benefits and social-work wages are outside this profile. Mixed or
-changing classifications, Whk assessment-rate derivation and Ufo are not computed; supplied applicable Whk rates are priced. Missing flags preserve
+changing classifications and Whk assessment-rate derivation are not computed; supplied applicable Whk rates are priced. Declared covered public household employment selects Ufo instead of AWf. Missing flags preserve
 the existing low-AWf/high-Aof profile; no class is inferred from current payroll. -/
 def classifiedContribs (g : CanonGlobal) : List (Contribution × Oecd × String) :=
   if g.year != 2026 then contribs else
@@ -53,7 +53,7 @@ def classifiedContribs (g : CanonGlobal) : List (Contribution × Oecd × String)
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    (NlGlobal.Social.fullYearEmployeeInsuranceContribs g a.age (classifiedContribs g)).map fun (c, o, st) =>
+    (NlGlobal.Social.fullYearEmployeeInsuranceContribs g a.age (NlGlobal.Social.publicEmploymentContribs g i (classifiedContribs g))).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 

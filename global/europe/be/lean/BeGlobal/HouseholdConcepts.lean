@@ -320,7 +320,8 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
           -- est due par l'employeur qui met à la disposition de son travailleur»;
           -- apply the certified vehicle charge to each car.
           (g.household.adults.length == 1 || g.household.adults.length == 2) &&
-          num person "wages" > 0 &&
+          -- Loi du 29 juin 1981 art. 38 §3quater charges the employer for
+          -- certified private-use provision even if cash wages are zero.
           -- ONSS DmfA 2025/1 and 2026/1: «Pour les véhicules électriques :
           -- 20,83 EUR» per month before the post-30 June 2023 indexed minimum
           -- «37,33 EUR» (2025) or «42,34 EUR» (2026) applies.

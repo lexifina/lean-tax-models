@@ -53,9 +53,15 @@ def studySocialAgeSupported (c : Canon) (i : Nat) (a : Json) : Bool :=
   let age := ((c.adults[i]?).map (·.age)).getD 0
   let sex := (c.str? (if i == 0 then "adult1Sex" else "adult2Sex")).getD ""
   let man := i < 2 && (sex == "M" || sex == "m")
+  -- NII retirement age for women is at most 65; reject contradictory explicit sex/age.
+  let beforeRetirement := boolField a "ilOrdinaryEmployeeBelowRetirement" &&
+    ((sex != "F" && sex != "f") || age < 65)
+  -- NI Law s. 344(a); NII 2025 reduced-band and 2026 ordinary employee tables.
+  let aged := (c.year == 2026 && age >= 60 && (age < 62 || (age < 67 && (man || beforeRetirement)))) ||
+    (c.year == 2025 && age >= 60 && age < 67 && beforeRetirement &&
+      pos (intField a "studyFundEmployer") <= 12 * IlTax.reducedBandMonth)
   (age >= 18 && age < 60) ||
-    (c.year == 2026 && age >= 60 && (age < 62 || (age < 67 && man)) &&
-      intField a "employeeShareBenefit" == 0 && intField a "terminationPayment" == 0 &&
+    (aged && intField a "employeeShareBenefit" == 0 && intField a "terminationPayment" == 0 &&
       intField a "selfEmployment" == 0)
 
 /-- ITO s. 3(e), NI Law s. 344(a): where an ordinary working-age
@@ -79,8 +85,13 @@ def assessedShareSocialEligible (c : Canon) (i : Nat) (a : Json) : Bool :=
   let man := i < 2 && (sex == "M" || sex == "m")
   let shares := pos (intField a "employeeShareBenefit")
   let wage := pos (intField a "wages")
-  let dated := (c.year == 2026 && age >= 18 && (age < 62 || (age < 67 && man))) ||
-    (c.year == 2025 && age >= 18 && age < 60 && wage + shares <= 12 * IlTax.reducedBandMonth)
+  -- NII retirement age for women is at most 65; reject contradictory explicit sex/age.
+  let beforeRetirement := boolField a "ilOrdinaryEmployeeBelowRetirement" &&
+    ((sex != "F" && sex != "f") || age < 65)
+  -- NI Law s. 344(a); NII 2025 reduced-band and 2026 ordinary employee tables.
+  let dated := (c.year == 2026 && age >= 18 && (age < 62 || (age < 67 && (man || beforeRetirement)))) ||
+    (c.year == 2025 && age >= 18 && (age < 60 || (age < 67 && beforeRetirement)) &&
+      wage + shares <= 12 * IlTax.reducedBandMonth)
   dated && shares > 0 && intField a "studyFundEmployer" == 0 && intField a "terminationPayment" == 0 &&
     intField a "selfEmployment" == 0 && !boolField a "employeeShareScheme"
 

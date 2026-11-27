@@ -356,7 +356,12 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let gross := pos (num person "wages")
     let payrollAbatement := bp (pos (min (gross + socialPart) (4 * pass) - min gross (4 * pass))) 175
     let payrollCsgBase := 100 * pos (socialPart - payrollAbatement)
-    let extra := divR .halfUp (pos (csgBase - payrollCsgBase) * 970) 1000000
+    -- The absence of a supplied legal/collective minimum is not a zero minimum.
+    let minimumKnown := has person "terminationStatutoryMinimum" || has person "terminationStatutoryMinimumCents" ||
+      ((has person "terminationReferenceMonthlySalary" || has person "terminationReferenceMonthlySalaryCents") &&
+       has person "terminationServiceMonths")
+    let extra := if minimumKnown || x > 10 * pass then
+      divR .halfUp (pos (csgBase - payrollCsgBase) * 970) 1000000 else 0
     let cs := if extra == 0 then [] else
       [flatCharge .sscEmployee "CSG et CRDS sur indemnité de licenciement" extra
         (level := .social) (bearer := .entity) (statute := r.statute)

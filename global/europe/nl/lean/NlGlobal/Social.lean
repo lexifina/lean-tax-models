@@ -15,7 +15,7 @@ Artikel VI "Het hoge premiepercentage, bedoeld in artikel 36, eerste lid ... 7,6
 6,28%"; Artikel VII "De premieopslag, bedoeld in artikel 1.10, eerste lid, van de Wet kinderopvang, is voor het jaar
 2025 0,50%" ("een opslag op de premie voor het Aof", toelichting). The household's employee is taken on a written
 permanent contract (AWf low rate, Wfsv art. 27 (3)) and its employer as not small (Aof high rate, art. 36 (1)); the
-Whk assessment-rate derivation and the Ufo (government employers) are not modelled; supplied applicable Whk rates are priced.
+Whk assessment-rate derivation is not modelled; supplied applicable Whk rates are priced. Declared covered public household employment selects Ufo instead of AWf below.
 -/
 
 namespace NlGlobal.Social
@@ -60,6 +60,33 @@ def classifiedContribs2025 (g : CanonGlobal) : List (Contribution × Oecd × Str
     else if c.name == c2.name && aofSmall then
       ({ c2 with name := "Premie Arbeidsongeschiktheidsfonds (laag)", sched := Schedule.flat 628 }, o,
        "Wfsv36; BesluitWfsv2.19d; Stcrt2024,38722 arts.III/VI:2025 small-employer Aof6.28%, annual ceiling75864; statutory class declared")
+    else (c, o, st)
+
+/-- Wfsv1(p,r),24(1),29-31; national Netherlands, 2025 and 2026.
+Art.24(1): "Deze afdeling is niet van toepassing op overheidswerkgevers
+voorzover zij werkgever zijn van overheidswerknemers". Art.24(2) benefit
+exceptions remain outside this declared ordinary current-employment profile.
+Art.30: "De premie is verschuldigd door de overheidswerkgever".
+Stcrt2024,38722 art.V (2025) and Stcrt2025,42324 art.V (2026):
+"voor het jaar 2025 0,68%" / "voor het jaar 2026 0,68%".
+Article III: annual maximum "€ 75.864" / "€ 79.409"; both art.IX start
+on 1 January of the named year. Dated official URLs, complete page hashes and
+original operative text: ownnl/public_ufo_law.json.
+The adult flag nlUfoCoveredPublicEmployment declares legally classified public
+employer AND public employee, full-year same-employer current remuneration,
+ordinary insurance coverage before AOW, and no art.24(2) benefit exceptions.
+Sector/entity names do not establish that classification. Existing Aof class,
+Zvw and assessed Whk inputs remain applicable; changing/mixed periods and
+public-company payroll aggregation are outside this household input. -/
+def publicEmploymentContribs (g : CanonGlobal) (i : Nat)
+    (xs : List (Contribution × Oecd × String)) : List (Contribution × Oecd × String) :=
+  let aj := (arrField g.household.raw "adults").toList.getD i Lean.Json.null
+  if (g.year != 2025 && g.year != 2026) ||
+      (aj.getObjValAs? Bool "nlUfoCoveredPublicEmployment").toOption != some true then xs else
+  let ufo : Contribution := { name := "Premie Uitvoeringsfonds voor de overheid (Ufo)", sched := Schedule.flat 68, ceiling := (if g.year == 2026 then 79409 else 75864) }
+  xs.map fun (c, o, st) =>
+    if c.name == c1.name || c.name == "Premie Algemeen Werkloosheidsfonds (hoog)" then
+      (ufo, o, "Wfsv1(p,r),24(1)-(2),29-31: declared full-year covered public current employment; Ufo replaces AWf; Stcrt2024,38722V/III for2025 and Stcrt2025,42324V/III for2026:0.68%, annual same-employer ceiling75864/79409")
     else (c, o, st)
 
 /-- Wfsv art.21, national Netherlands, 2025-01-01 and 2026-01-01:
@@ -127,7 +154,7 @@ def whkCharges (ceiling : Int) (g : CanonGlobal) : List Charge :=
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    (fullYearEmployeeInsuranceContribs g a.age (classifiedContribs2025 g)).map fun (c, o, st) =>
+    (fullYearEmployeeInsuranceContribs g a.age (publicEmploymentContribs g i (classifiedContribs2025 g))).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 

@@ -273,7 +273,9 @@ def spouseIncome (c : Canon) : Int := 100 * pos (intField c.raw "nonResidentSpou
 def keyedC (c : Canon) : Bool :=
   (adultsOf c).any (fun a => ["stockOptionBenefit", "companyCarStandbyBenefit", "fhsaContribution", "rrspWithdrawal", "hbpWithdrawal", "flowThroughCee",
     "oasPension", "gisEligible", "tfsaIncome", "tfsaAdvantage", "rrspNonQualifiedInvestment", "rrspAdvantage"].any (has a ·))
-  || has c.raw "spousalLoan" || has c.raw "provinceDec31" || has c.raw "nonResidentSpouseIncome" || has c.raw "inclusionRateProposal2024"
+  || (adultsOf c).any (fun a => intField a "rrspPreviouslyUndeductedPremiums" > 0)
+  -- ITA s. 20(1)(c)(i): a qualifying interest expense activates the annual income-tax deduction.
+  || has c.raw "investmentLoanInterest" || has c.raw "spousalLoan" || has c.raw "provinceDec31" || has c.raw "nonResidentSpouseIncome" || has c.raw "inclusionRateProposal2024"
 
 def keyed (g : CanonGlobal) : Bool :=
   keyedC g.household || (disposalsJ g).any (fun d => handled d || has d "straddleUnrealisedGain" || boolField d "newHomeAssignment")
@@ -287,6 +289,23 @@ the gain above $250,000 is added as income. -/
 def propExtra (c : Canon) (cg : Int) : Int :=
   if boolField c.raw "inclusionRateProposal2024" then divR .down (pos (cg - 25000000)) 6 else 0
 
+/-- ITA146(5)(a)-(b), both2025/2026: eligible premiums paid after1990 and before the
+60-day deadline may be claimed except amounts previously deducted or otherwise excluded.
+Official https://laws-lois.justice.gc.ca/eng/acts/I-3.3/FullText.html,
+current2026-10-29, SHA25623e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e:
+"a premium paid by the taxpayer after1990"; "other than the portion ... deducted ... for a preceding taxation year".
+`rrspPriorPremiumsEligible1465` declares own registered-plan/annuitant/deadline facts and all
+146(5)(a)(i)-(v) exclusions resolved. `rrspPreviouslyUndeductedPremiums` is the remaining
+eligible paid balance. `rrspRemainingDeductionLimit` is room after current deductions and
+employer PRPP contributions, with146(1) prior-income/PA/PSPA/PAR adjustments already resolved.
+`rrspPriorPremiumsClaim` defaults to the full eligible balance, capped by that remaining room.
+Monthly PartX.1 excess-contribution tax and automatic cross-record balance transfer are separate. -/
+def rrspPriorDeduction (year : Nat) (a : Json) : Int :=
+  if (year != 2025 && year != 2026) || !boolField a "rrspPriorPremiumsEligible1465" then 0 else
+    let available := pos (intField a "rrspPreviouslyUndeductedPremiums")
+    min (min available (pos (intField a "rrspPriorPremiumsClaim" available)))
+      (pos (intField a "rrspRemainingDeductionLimit"))
+
 def resOf (y : Nat) (c : Canon) (adj : Nat → Int → Int → Int) (spouseInc : Int) (prop : Bool := false) (recovery : List Int := []) : Res :=
   let ex (cg : Int) : Int := if prop then propExtra c cg else 0
   if y ≥ 2026 then
@@ -296,14 +315,16 @@ def resOf (y : Nat) (c : Canon) (adj : Nat → Int → Int → Int) (spouseInc :
       { p with rent := adj i p.rent 0 + ex p.capitalGains, interest := adj i p.interest 1,
                employmentBenefit := 100 * (so.1 + cb), divisionCDeduction := 100 * so.2,
                -- ITA s. 20(1)(c)(i): qualifying investment-loan interest reduces net income, not pensionable wages; household amount is assigned to the first adult.
-               netIncomeDeduction := 100 * (recovery.getD i 0 + (if prop && i == 0 then pos (intField c.raw "investmentLoanInterest") else 0)) }) spouseInc
+               netIncomeDeduction := 100 * (recovery.getD i 0 + (if prop && i == 0 then pos (intField c.raw "investmentLoanInterest") else 0)
+                 + (if prop then rrspPriorDeduction c.year ((adultsOf c).getD i Json.null) else 0)) }) spouseInc
   else res25 c (fun i p =>
       let so := if prop then stockOption ((adultsOf c).getD i Json.null) else (0, 0)
       let cb := if prop then pos (intField ((adultsOf c).getD i Json.null) "companyCarStandbyBenefit") else 0
       { p with rent := adj i p.rent 0 + ex p.capitalGains, interest := adj i p.interest 1,
                employmentBenefit := 100 * (so.1 + cb), divisionCDeduction := 100 * so.2,
                -- ITA s. 20(1)(c)(i): qualifying investment-loan interest reduces net income, not pensionable wages; household amount is assigned to the first adult.
-               netIncomeDeduction := 100 * (recovery.getD i 0 + (if prop && i == 0 then pos (intField c.raw "investmentLoanInterest") else 0)) }) spouseInc
+               netIncomeDeduction := 100 * (recovery.getD i 0 + (if prop && i == 0 then pos (intField c.raw "investmentLoanInterest") else 0)
+                 + (if prop then rrspPriorDeduction c.year ((adultsOf c).getD i Json.null) else 0)) }) spouseInc
 
 /-- The adjustment: field 0 (rent, ordinary income) and field 1 (interest), cents. -/
 def adjOf (g : CanonGlobal) : Nat → Int → Int → Int := fun i x f =>
@@ -612,6 +633,11 @@ def unsupported (g : CanonGlobal) : List String :=
       (adultsOf g.household).any (fun a => boolField a "gisEligible" && (gisPaymentYear g.household.year a).isSome &&
         (gisExactPaymentYearCents g.household.year a).isNone))
     "GIS amount approximate: separate indexed top-up maximum for income between top-up and overall cut-offs not supplied; existing annual tariff retained in that band (incomplete)"
+  ++ when ((adultsOf g.household).any (fun a => intField a "rrspPreviouslyUndeductedPremiums" > 0 &&
+      (!boolField a "rrspPriorPremiumsEligible1465" || !has a "rrspRemainingDeductionLimit")))
+    "RRSP prior-premium deduction unpriced: declare rrspPriorPremiumsEligible1465 and remaining deduction limit after current claims/PRPP contributions (ITA146(5))"
+  ++ when ((adultsOf g.household).any (fun a => intField a "rrspPreviouslyUndeductedPremiums" > 0))
+    "RRSP prior-premium balance is supplied per year; monthly Part X.1 excess-contribution tax is not computed from this annual balance"
   ++ when (strField g.household.raw "provinceDec31" == "AB") "Alberta allocation: income earned in Ontario and other provincial establishments is not represented by the input"
   ++ when (strField g.raw "entityKind" == "trust") "trust: graduated rates of a graduated rate estate, the s. 104 (13) designations and the s. 107 (2) roll-out are not modelled; distributions read from distributedToBeneficiaries"
 
@@ -635,6 +661,10 @@ def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
       match j with
       | .obj _ =>
         let out := j.setObjVal! "benefits" (toJson ((intField j "benefits") + benefitsDelta y c []))
+        let priorClaims := (adultsOf c).map (rrspPriorDeduction c.year)
+        let out := if isum priorClaims == 0 then out else
+          out.setObjVal! "detail" ((out.getObjValD "detail").setObjVal! "rrspPriorPremiumsDeductedCents"
+            (toJson (priorClaims.map (fun amount => 100 * amount))))
         let a := (adultsOf c).getD 0 Json.null
         if c.adults.length != 1 || !boolField a "gisEligible" then out else
         match gisExactPaymentYearCents y a with
