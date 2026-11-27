@@ -10,16 +10,24 @@ structure Employer where
   company : Bool
   wages : Int
   councilEmployer : Bool := false
+  stateEmployment : Bool := false
+  statedEmployerClass : String := ""
+
+def namesCouncil (identity : Json) : Bool :=
+  ["namibianStatutoryLocalAuthority", "namibianStatutoryRegionalCouncil"].contains (strField identity "legalClass") ||
+    !(strField identity "municipalCouncilOf").trimAscii.toString.isEmpty
 
 def employers (input : CanonGlobal) : List Employer :=
   if input.entity == .company then
     let record := input.raw.getObjValD "company"
     let identity := record.getObjValD "vetEmployer"
-    let council := ["namibianStatutoryLocalAuthority", "namibianStatutoryRegionalCouncil"].contains (strField identity "legalClass") ||
-      !(strField identity "municipalCouncilOf").trimAscii.toString.isEmpty
-    [{ label := "company", facts := record.getObjValD "ecfAssessment", company := true, wages := input.company.payroll, councilEmployer := council }]
+    [{ label := "company", facts := record.getObjValD "ecfAssessment", company := true, wages := input.company.payroll, councilEmployer := namesCouncil identity }]
   else input.household.adults.zipIdx.map fun (adult, index) =>
-    { label := s!"adult {index + 1}", facts := (adultJson input index).getObjValD "ecfAssessment", company := false, wages := adult.wages }
+    let record := adultJson input index
+    let identity := record.getObjValD "vetEmployer"
+    { label := s!"adult {index + 1}", facts := record.getObjValD "ecfAssessment", company := false, wages := adult.wages,
+      councilEmployer := namesCouncil identity, statedEmployerClass := strField identity "legalClass",
+      stateEmployment := strField record "activityKind" == "namibianStatePublicServiceEmploymentOnly" } -- Employees' Compensation Act s. 70
 
 def noticeMinimum (record : Json) : Except String (Option JsonNumber) := do
   let .ok value := record.getObjVal? "minimumAmount" | return none
@@ -33,6 +41,7 @@ def nonnegativeNumber? : Json → Option Rat
 
 def method (employer : Employer) : String := Id.run do
   let data := employer.facts
+  if employer.stateEmployment then return "statePublicService"
   let stated := strField data "method"
   if stated != "" then return stated
   if !(data.getObjVal? "assessedClasses").isOk then
@@ -100,8 +109,14 @@ def assessment (year : Nat) (employer : Employer) : Except String Charge := do
   let line := fun (base amount : Int) (law : String) => charge .sscEmployer title base id (fun _ => amount)
     (event := employer.label) (bearer := bearer) (level := .social) (statute := "Employees' Compensation Act 30/1941 " ++ law)
   if form == "statePublicService" then
-    checkStateNotice year data
     if employer.councilEmployer then throw "the named council is a separate employer; the State public-service capacity under s. 70 is not established"
+    if employer.stateEmployment then
+      if employer.statedEmployerClass != "" && employer.statedEmployerClass != "namibianPublicServiceOfficeMinistryAgency" then
+        throw "the stated employer class does not confirm employment exclusively in the State public service"
+      if data != Json.null && !data.getObj?.isOk then throw "invalid assessment record accompanying the State public-service employment"
+      if let .ok stated := data.getObjVal? "method" then
+        if stated.getStr?.toOption != some form then throw "stated assessment method conflicts with the State public-service employment"
+    checkStateNotice year data
     return line 0 0 "s. 70: no assessment payable by the State in respect of employees in the employ of the public service; s. 74 contributions are separate"
   if form == "" then throw "employee coverage and applicable Commission assessment not established by wages alone"
   if form == "unknownMinimum" then throw "whether the Commission imposed a minimum is not stated"

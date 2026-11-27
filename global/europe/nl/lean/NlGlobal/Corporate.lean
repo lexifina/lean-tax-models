@@ -112,7 +112,27 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Vennootschapsbelasting", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then [cit.citCharge g.company citStatute] else [])
+       (if g.entity == .company then
+          let co := g.company
+          let used := lossOffset cit.lossFull cit.lossExcessBp (cit.beforeLosses co) co.lossesForward
+          [cit.citCharge co citStatute] ++
+          (if co.lossesForward > 0 then
+            -- Wet Vpb20(2), ordinary available assessed losses, 2025/2026:
+            -- expose the same lossOffset used by cit.taxableProfit above.
+            -- Annual tax brackets do not give a proportional tax/profit ratio.
+            -- Official Belastingdienst page, read2026-11-27, worked year2026:
+            -- "Van de winst 2026 mag u gebruiken voor verliesverrekening:
+            -- EUR1.000.000 + EUR4.000.000 (50% van EUR8.000.000) = EUR5.000.000".
+            -- "Uw belastbaar bedrag 2026 ... = EUR4.000.000".
+            -- https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/winst/vennootschapsbelasting/verrekenen_van_verliezen/verrekenen_van_verliezen
+            -- ownnl/vpb_losses_official_20261127.html
+            -- SHA256f1718e7341e85533c8bc93aa179fc0d899c92c71913360e7643a683e213f2c57
+            -- Existing loss availability and special-restriction classification
+            -- remain the inputs; this memo has no tax due and changes no limit.
+            [flatCharge .cit "memo: lossUsed" 0 (base := used)
+              (statute := "Wet Vpb1969 art.20(2): ordinary available assessed loss used; same annual calculation as taxable profit; 2025/2026")]
+           else [])
+        else [])
        ++ (if g.entity == .company then dividendCharges g else []) },
    { name := "1200 Bronbelasting (rente, royalty's) (8)", covers := [.cit],
      run := fun args g prev =>
