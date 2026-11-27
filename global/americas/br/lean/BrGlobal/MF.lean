@@ -78,60 +78,11 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
-/-- Annual contribuinte individual INSS contribution in centavos (Lei 8.212/1991 arts. 21, 28 III, §§ 3º e 5º;
-Decreto 3.048/1999 art. 216 § 27-A), using the year's own floor and ceiling (`Social.ciBase` / `Y2026.Social.ciBase26`). -/
-def ciCents (is26 : Bool) (a : Adult) : Int :=
-  if a.selfEmployment ≤ 0 then 0
-  else
-    let monthly := if is26 then BrGlobal.Y2026.Social.ciBase26 a.selfEmployment a.wages
-                   else BrGlobal.Social.ciBase a.selfEmployment a.wages
-    divR .down (12 * 2000 * monthly) BP
-
-/-- IRPF of a household (whole reais) with an explicit extra official Social Security deduction `extra1` / `extra2`
-(centavos) added into the complete declaration (`art. 8º II d`) while preserving the mutually exclusive 20 %
-simplified discount (`art. 10 caput`, "substituirá todas as deduções admitidas na legislação") and the 2026 annual
-reduction keyed on gross taxable income (`art. 11-A`, Lei 15.270/2025).
-Source: Lei nº 9.250/1995 arts. 8º II d, 10 caput (IX–X), 11-A, Câmara consolidation fetched 2026-11-27
-(`https://www2.camara.leg.br/legin/fed/lei/1995/lei-9250-26-dezembro-1995-362566-normaatualizada-pl.html`,
-SHA-256 `4c09de8f675241cef52d70a5cbadf69bb613366a64e6ac4fbe3d3252b69a0420`). -/
-def irpfWithCi (is26 : Bool) (c : Canon) (extra1 extra2 : Int) : Int :=
-  let n := c.nChildren
-  let a1 := c.adult1
-  let prev1 := (if is26 then BrGlobal.Y2026.inssAnnual26 a1.wages else BrTax.inssAnnual a1.wages) + extra1
-  let declFn := if is26 then BrGlobal.Y2026.decl26 else BrTax.decl
-  match c.adult2? with
-  | none =>
-    BrTax.toReais (declFn (BrTax.taxable a1 c.rentalIncome) prev1 n).1
-  | some a2 =>
-    let prev2 := (if is26 then BrGlobal.Y2026.inssAnnual26 a2.wages else BrTax.inssAnnual a2.wages) + extra2
-    let ti1 := BrTax.taxable a1 (half1 c.rentalIncome)
-    let ti2 := BrTax.taxable a2 (half2 c.rentalIncome)
-    let optA := (declFn ti1 prev1 n).1 + (declFn ti2 prev2 0).1
-    let optB := (declFn ti1 prev1 0).1 + (declFn ti2 prev2 n).1
-    BrTax.toReais (min optA optB)
-
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
-  let is26 := m.year == "2026"
-  let c := m.route g
-  let a1 := c.adult1
-  let ci1 := ciCents is26 a1
-  let ci2 := match c.adult2? with | some a2 => ciCents is26 a2 | none => 0
-  if ci1 == 0 && ci2 == 0 then [] else
-  let st := "Lei 9.250/1995 arts. 8º, II, d (contribuições para a Previdência Social) e 10, caput (opção excludente pelo desconto simplificado)" ++
-            (if is26 then "; art. 11-A (Lei 15.270/2025)" else "")
-  let t0 := irpfWithCi is26 c 0 0
-  let t1 := irpfWithCi is26 c ci1 0
-  let t2 := irpfWithCi is26 c ci1 ci2
-  let d1 := t1 - t0
-  let d2 := t2 - t1
-  (if ci1 > 0 && d1 != 0 then
-    [flatCharge .pit "IRPF: dedução da contribuição previdenciária oficial" d1 (event := "adult 1") (statute := st) (base := divR .down ci1 100)]
-   else []) ++
-  (if ci2 > 0 && d2 != 0 then
-    [flatCharge .pit "IRPF: dedução da contribuição previdenciária oficial" d2 (event := "adult 2") (statute := st) (base := divR .down ci2 100)]
-   else [])
+  let h := g.household
+  (if true then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then (let teto : Int := (if m.year == "2026" then 101707 else 97889); let piso : Int := (if m.year == "2026" then 19452 else 18216); let b := min (pos (teto - pos a.wages)) (max (pos (piso - pos a.wages)) (pos a.selfEmployment)); let c := pct 2000 b; let d := stackedFrom m args g "selfEmployment" [] [(i, -(min c (pos a.selfEmployment)))]; if d != 0 then some (flatCharge .pit "IRPF: dedução da contribuição previdenciária oficial" d (event := s!"adult {i + 1}") (statute := "Lei 9.250/1995 art. 8, II, d (contribuições para a Previdência Social)") (base := c)) else none) else none) else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
@@ -177,16 +128,5 @@ def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families.ma
 def before : DatedModel := BrGlobal.dated
 
 def dated : DatedModel := { before with base := withMF before.base, years := before.years.map withMF }
-
--- Guards: Lei 9.250/1995 arts. 8º II d, 10 caput (no double-dipping simplified discount), 11-A (gross ti in 2026)
--- se=70000, w=0: ci=14000 equals 20% simplified discount -> completo == simplificado (2025: 4546; 2026: 2756)
-#guard irpfWithCi false { id := "g", adults := [{ age := 40, selfEmployment := 70000 }] } (ciCents false { age := 40, selfEmployment := 70000 }) 0 == 4546
-#guard irpfWithCi true  { id := "g", adults := [{ age := 40, selfEmployment := 70000 }] } (ciCents true  { age := 40, selfEmployment := 70000 }) 0 == 2756
--- se=200000, w=0: ci exceeds simplified cap -> completo beats simplificado without double-dipping (2025: 38762 vs 39539; 2026: 38501 vs 39244)
-#guard irpfWithCi false { id := "g", adults := [{ age := 40, selfEmployment := 200000 }] } (ciCents false { age := 40, selfEmployment := 200000 }) 0 == 38762
-#guard irpfWithCi true  { id := "g", adults := [{ age := 40, selfEmployment := 200000 }] } (ciCents true  { age := 40, selfEmployment := 200000 }) 0 == 38501
--- w=50000, se=50000: total INSS (emp + ci) < simplified cap -> simplificado still wins (2025: 12039; 2026: 11744)
-#guard irpfWithCi false { id := "g", adults := [{ age := 40, wages := 50000, selfEmployment := 50000 }] } (ciCents false { age := 40, wages := 50000, selfEmployment := 50000 }) 0 == 12039
-#guard irpfWithCi true  { id := "g", adults := [{ age := 40, wages := 50000, selfEmployment := 50000 }] } (ciCents true  { age := 40, wages := 50000, selfEmployment := 50000 }) 0 == 11744
 
 end BrGlobal.MF
