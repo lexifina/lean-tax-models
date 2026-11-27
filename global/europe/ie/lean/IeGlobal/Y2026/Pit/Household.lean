@@ -133,6 +133,34 @@ def euromodPrsiClassJ (c : Canon) (i : Nat) (args : List String) : Bool :=
   let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
   ((adults[i]?.getD Json.null).getObjValAs? Bool "iePrsiClassJ").toOption.getD false
 
+/-- Actual full eligibility under TCA531AN(3), at some point in the year.
+This is not a GP-only card, an income-derived HSE decision or a partner's card.
+Only the researched2025/2026 rule years accept this optional boolean fact. -/
+def uscFullMedicalCardEligible (c : Canon) (i : Nat) : Option Bool :=
+  if c.year != 2025 && c.year != 2026 then none else
+  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  ((adults[i]?.getD Json.null).getObjValAs? Bool "ieUscFullMedicalCardEligible").toOption
+
+def uscMedicalCardUnsupported (c : Canon) : List String :=
+  if c.year != 2025 && c.year != 2026 then [] else
+  ["USC full medical-card eligibility (TCA531AN(3)): adult.ieUscFullMedicalCardEligible=true declares full eligibility under HealthAct1970 sections45/45A or Regulation883/2004 at some point in the represented year, not merely a GP visit card. HSE means, residence, dependency and EU entitlement are not calculated. Unknown/invalid facts give no medical-card reduction; an adult's eligibility is not transferred to a partner. Reduced rates apply for the whole year only while the represented aggregate USC income does not exceed EUR60000. Above that limit ordinary USC applies. Week53/extra-pay-date band expansion under531AN(5)-(8) requires actual payment facts and is not represented."]
+
+/-- An actual valid TCA473B claim and its qualifying annual payments, cents.
+The amount excludes subsidies/reimbursement, services, repairs and deposits,
+and is apportioned to the represented year. Qualification is not inferred. -/
+def rentQualifyingPayments (c : Canon) (i : Nat) : Option Int :=
+  if c.year != 2025 && c.year != 2026 then none else
+  let adults := (c.raw.getObjValD "adults").getArr?.toOption.getD #[]
+  let adult := adults[i]?.getD Json.null
+  if (adult.getObjValAs? Bool "ieRentTaxCreditClaimValid").toOption != some true then none else
+  match (adult.getObjValD "ieRentQualifyingPaymentsCents").getInt?.toOption with
+  | some amount => if amount ≥ 0 then some amount else none
+  | none => none
+
+def rentTaxCreditUnsupported (c : Canon) : List String :=
+  if c.year != 2025 && c.year != 2026 then [] else
+  ["Rent tax credit (TCA473B): actual adult.ieRentTaxCreditClaimValid=true plus nonnegative integer ieRentQualifyingPaymentsCents declares a valid claim and annual qualifying payments. No credit is inferred from rentalIncome, rent costs or unknown/invalid facts. The declaration asserts a State dwelling, qualifying residence/work/course use, a registered tenancy or landlord-consented qualifying licence, no excluded public/approved landlord or supported-tenant status, applicable relative restrictions, no s.836/114 double relief, and claim/evidence compliance. Child-course claims also require the statutory age/course/relationship conditions. Payments exclude reimbursement/subsidy, services, repairs and deposits and are apportioned to this year. These legal and payment facts are not independently computed. Joint assessment aggregates the partners' qualifying payments with one joint cap; single assessments have individual caps. The credit reduces only income tax after other credits/reliefs, never USC/PRSI or DIRT, and cannot exceed remaining ordinary income tax."]
+
 def mkHH (c : Canon) (args : List String := []) : HH :=
   let n := c.adults.length
   -- extra field "ieShare1": percent of interest, dividends, rent and gains held by adult 1 (default: equal halves)
@@ -151,7 +179,9 @@ def mkHH (c : Canon) (args : List String := []) : HH :=
        oneParentPayment := toCents (oneParentFamilyPayment c i),
        prsiRuleYear := c.year, prsiBusinessCapitalAllowances := businessCapitalAllowances c i,
        prsiBirthYear := prsiBirthYear c i,
-       statePensionContributoryAwarded := statePensionContributoryAwarded c i } : Person)
+       statePensionContributoryAwarded := statePensionContributoryAwarded c i,
+       uscFullMedicalCardEligible := uscFullMedicalCardEligible c i,
+       rentQualifyingPayments := rentQualifyingPayments c i } : Person)
   -- pension contributions: adult 1 up to the limit, the rest to adult 2
   let pc := toCents (pos c.pensionContributions)
   let limit (p : Person) : Int := pensionPct p.age * min (pos (p.wages + p.se)) pensionEarningsCap / BP
@@ -165,10 +195,11 @@ def mkHH (c : Canon) (args : List String := []) : HH :=
     homeCarerStatus := homeCarerStatus c, homeCarerSpouse := homeCarerSpouse c,
     homeCarerPreviousCredit := homeCarerPreviousCredit c, homeCarerRuleYear := c.year }
 
-def itJson (r : ITResult) : Json := Json.mkObj [
+def itJson (r : ITResult) : Json := Json.mkObj ([
   ("option", Json.str r.option), ("taxableIncome", toJson (euros r.taxable)), ("standardRateBand", toJson (euros r.band)),
   ("grossTaxCents", toJson r.grossTax), ("creditsCents", toJson r.credits), ("homeCarerCreditCents", toJson r.homeCarer),
-  ("incomeTaxCents", toJson r.tax)]
+  ("incomeTaxCents", toJson r.tax)] ++
+  (if r.rentCredit > 0 then [("rentTaxCreditCents", toJson r.rentCredit)] else []))
 
 /-- SWCA 2005 s. 227; S.I. 142/2007 art. 175, substituted by S.I. 447/2012 art. 6(b),
 with S.I. 634/2019 art. 5: 38 paid employee hours per fortnight, employment expected to continue
@@ -240,9 +271,44 @@ def euromodChildCoreUnsupported (args : List String) (c : Canon) : List String :
     (if (euromodChildCore c args).isNone then
       ["EUROMOD child core comparison: older-child education unknown/invalid or family outside represented scope; no comparison component emitted."] else [])
 
+/-- Published JRC J2.0+ `tscer_s` ordinary twelve-month wage profile.
+Rates: IE_2022/23/24 `0.088`, `0.1105`, ClassJ `0.005`;
+IE_2025 `0.089`, `0.1115`, ClassJ `0.006`. Weekly upper band410/441/527;
+ClassA age16..66 and base>38#w; ClassJ age<=66 with base<38#w,
+or age>66 with positive employment. Source comparison, not insurance proof.
+DefPeriod weekly conversion365/7; FunSchedCalc simple_prog advances to
+the next band at equality (`if (b.upLim > baseVal) break`). -/
+def euromodEmployerNumerator (year age : Nat) (annualWages : Int) : Int :=
+  let wages := toCents (pos annualWages)
+  let weeklyNumerator := 7 * wages
+  if (age > 66 && wages > 0) || (age ≤ 66 && weeklyNumerator < 365 * 3800) then
+    wages * (if year == 2025 then 60 else 50)
+  else if age ≥ 16 && age ≤ 66 && weeklyNumerator > 365 * 3800 then
+    let threshold : Int := if year == 2025 then 52700 else if year == 2024 then 44100 else 41000
+    let rate : Int := if weeklyNumerator ≥ 365 * threshold then
+      (if year == 2025 then 1115 else 1105) else (if year == 2025 then 890 else 880)
+    wages * rate
+  else 0
+
+/-- Separate published employer component on represented household wages.
+No company payroll, actual insurance class or fund entitlement is inferred. -/
+def euromodEmployer (c : Canon) : Option Int :=
+  if c.year < 2022 || c.year > 2025 || c.adults.isEmpty || c.adults.length > 2 then none else
+  some (divR .halfUp (sumL (c.adults.map fun a => euromodEmployerNumerator c.year a.age a.wages)) 10000)
+
+def euromodEmployerUnsupported (args : List String) (c : Canon) : List String :=
+  if !(args.contains "--euromod-employer") then [] else
+  if c.year < 2022 || c.year > 2025 then
+    [s!"EUROMOD employer comparison: published system for {c.year} unread; no comparison field; actual employer charges unchanged."]
+  else
+    ["EUROMOD employer comparison: euromodEmployerCents is the published JRC J2.0+ tscer_s component on represented household wages for twelve ordinary employment months, fixed365/7 weeks and the published flat rates. Its Class A/J age and pay predicates are calculator choices, not proof of statutory insurance or National Training Fund eligibility. Actual Class J/director/fund declarations do not change this published profile and remain relevant to the separate actual charges. Company payroll, partial employment years, wage subsidies and other insurance classes are outside this comparison. No extra levy is added to the published component. Actual taxes, benefits and all preceding comparison components are unchanged."] ++
+    (if (euromodEmployer c).isNone then
+      ["EUROMOD employer comparison: household outside the represented one/two-adult profile; no comparison field emitted."] else [])
+
 def outOf (args : List String) (c : Canon) : Out :=
   let h := mkHH c args
   let childCore := if args.contains "--euromod-child-core" then euromodChildCore c args else none
+  let employerProfile := if args.contains "--euromod-employer" then euromodEmployer c else none
   let el : Election := if args.contains "--joint" then .jointOnly else if args.contains "--single" then .singleOnly
     else .best
   let rd : Reading := { prsiFlat41 := args.contains "--oecd" || args.contains "--prsi41",
@@ -255,7 +321,7 @@ def outOf (args : List String) (c : Canon) : Out :=
   let r := if c.year < 2025 || wfpEmploymentEligible c then r0 else
     { r0 with wfpWeekly := 0, wfp := 0 }
   let uns := (if c.charitable > 0 then ["charitable: no donor relief (TCA s. 848A relief goes to the charity)"] else [])
-    ++ ["medical card (USC s. 531AN(3)) and rent tax credit (s. 473B) not in the household contract",
+    ++ [(if c.year == 2025 || c.year == 2026 then "Rent tax credit (TCA473B): valid claim and actual annual qualifying payments are required; no credit inferred from missing facts." else "medical card (USC s. 531AN(3)) and rent tax credit (s. 473B) not in the household contract"),
         "PRSI on unearned income read as Class S with the EUR 650 minimum (SWCA s. 20-21)",
         (if c.year < 2025 then "WFP: 38 hours a fortnight assumed when there are earnings; assessed on this year's income (in law: at claim, fixed 52 weeks)" else "WFP: employmentMinutesPerFortnight (at least 2280 combined) and employmentExpectedMonths (at least 3) are required; listed employmentProgramme values excluded. Missing eligibility inputs give no WFP. Income is assessed for this year (in law: at claim, fixed 52 weeks)."),
         "DIRT refund to over-65s (s. 267) not modelled"]
@@ -276,9 +342,12 @@ def outOf (args : List String) (c : Canon) : Out :=
       Out.d "familyIncomeWeeklyCents" r.familyIncomeWeekly,
       Out.d "jointAssessmentTaxCents" r.jointTax, Out.d "singleAssessmentTaxCents" r.singleTax,
       ("returns", Json.arr (r.itParts.map itJson).toArray)] ++
+      (if sumL (r.itParts.map (·.rentCredit)) > 0 then
+        [Out.d "rentTaxCreditCents" (sumL (r.itParts.map (·.rentCredit)))] else []) ++
       (if r.oneParentPayment > 0 then [Out.d "oneParentFamilyPaymentCents" r.oneParentPayment] else []) ++
-       (match childCore with | some amount => [Out.d "euromodChildCoreCents" amount] | none => []))
-    (unsupported := uns ++ euromodChildCoreUnsupported args c ++ euromodPrsiUnsupported args c ++ classJUnsupported c ++ continuingPrsiUnsupported c ++ classSBusinessUnsupported c ++ aggregateCapitalGainsUnsupported c ++ homeCarerUnsupported c r ++ (if r.oneParentPayment > 0 then
+       (match childCore with | some amount => [Out.d "euromodChildCoreCents" amount] | none => []) ++
+       (match employerProfile with | some amount => [Out.d "euromodEmployerCents" amount] | none => []))
+    (unsupported := uns ++ rentTaxCreditUnsupported c ++ uscMedicalCardUnsupported c ++ euromodEmployerUnsupported args c ++ euromodChildCoreUnsupported args c ++ euromodPrsiUnsupported args c ++ classJUnsupported c ++ continuingPrsiUnsupported c ++ classSBusinessUnsupported c ++ aggregateCapitalGainsUnsupported c ++ homeCarerUnsupported c r ++ (if r.oneParentPayment > 0 then
       ["One-Parent Family Payment is the declared actual annual taxable payment, included in benefits and income tax, excluded from USC/PRSI. Award eligibility and rate are not computed. WFP retains its annual-income convention; claim-date and fixed-award changes require further inputs."] else []))
 
 def country : Country :=
