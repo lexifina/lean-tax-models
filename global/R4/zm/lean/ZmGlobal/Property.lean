@@ -202,14 +202,14 @@ def pttGratuitous : Family :=
 #guard ((pttGratuitous.run [] pttT []).map (·.due)) == []
 
 -- Cap. 340 s. 6 (1) (a)-(f) transferor entity exemptions across all four PTT families; ordinary companies remain taxed at 8 %
-#guard ((ptt.run [] (pttOmvT "{\"id\":\"ex1\",\"entity\":\"company\",\"entityKind\":\"pbo\",\"household\":{\"id\":\"ex1\"},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":1000000}]}") []).map (·.due)) == []
-#guard ((ptt.run [] (pttOmvT "{\"id\":\"ex2\",\"entity\":\"company\",\"household\":{\"id\":\"ex2\"},\"company\":{\"sector\":\"government\"},\"disposals\":[{\"kind\":\"unlistedShares\",\"proceeds\":500000}]}") []).map (·.due)) == []
-#guard ((pttShares.run [] (pttShareT "{\"id\":\"ex3\",\"entity\":\"company\",\"household\":{\"id\":\"ex3\"},\"company\":{\"flags\":[\"cooperative\"]},\"securitiesTrades\":[{\"kind\":\"share\",\"value\":1000000,\"domestic\":true,\"listed\":false,\"side\":\"sell\"}]}") []).map (·.due)) == []
-#guard ((pttPropTransfer.run [] (pttShareT "{\"id\":\"ex4\",\"entity\":\"company\",\"household\":{\"id\":\"ex4\"},\"company\":{\"sector\":\"localAuthority\"},\"property\":{\"transfers\":[{\"price\":1000000,\"role\":\"seller\"}]}}") []).map (·.due)) == []
-#guard ((pttPropTransfer.run [] (pttShareT "{\"id\":\"ex5\",\"entity\":\"company\",\"household\":{\"id\":\"ex5\"},\"company\":{\"sector\":\"pensionFund\"},\"property\":{\"transfers\":[{\"price\":1000000,\"role\":\"seller\"}]}}") []).map (·.due)) == []
-#guard ((pttGratuitous.run [] (pttShareT "{\"id\":\"ex6\",\"entity\":\"company\",\"entityKind\":\"charity\",\"household\":{\"id\":\"ex6\"},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"unrelated\",\"assetKind\":\"realEstate\"}]}") []).map (·.due)) == []
-#guard ((ptt.run [] (pttOmvT "{\"id\":\"tx1\",\"entity\":\"company\",\"household\":{\"id\":\"tx1\"},\"company\":{\"sector\":\"retail\"},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":1000000}]}") []).map (·.due)) == [80000]
-#guard ((pttPropTransfer.run [] (pttShareT "{\"id\":\"tx2\",\"entity\":\"company\",\"household\":{\"id\":\"tx2\"},\"company\":{\"sector\":\"mining\"},\"property\":{\"transfers\":[{\"price\":1000000,\"role\":\"seller\"}]}}") []).map (·.due)) == [80000]
+#guard ((ptt.run [] (pttOmvT "{\"id\":\"ex1\",\"entity\":\"company\",\"entityKind\":\"pbo\",\"company\":{},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":1000000}]}") []).map (·.due)) == []
+#guard ((ptt.run [] (pttOmvT "{\"id\":\"ex2\",\"entity\":\"company\",\"company\":{\"sector\":\"government\"},\"disposals\":[{\"kind\":\"unlistedShares\",\"proceeds\":500000}]}") []).map (·.due)) == []
+#guard ((pttShares.run [] (pttShareT "{\"id\":\"ex3\",\"entity\":\"company\",\"company\":{\"flags\":[\"cooperative\"]},\"securitiesTrades\":[{\"kind\":\"share\",\"value\":1000000,\"domestic\":true,\"listed\":false,\"side\":\"sell\"}]}") []).map (·.due)) == []
+#guard ((pttPropTransfer.run [] (pttShareT "{\"id\":\"ex4\",\"entity\":\"company\",\"company\":{\"sector\":\"localAuthority\"},\"property\":{\"transfers\":[{\"price\":1000000,\"role\":\"seller\"}]}}") []).map (·.due)) == []
+#guard ((pttPropTransfer.run [] (pttShareT "{\"id\":\"ex5\",\"entity\":\"company\",\"company\":{\"sector\":\"pensionFund\"},\"property\":{\"transfers\":[{\"price\":1000000,\"role\":\"seller\"}]}}") []).map (·.due)) == []
+#guard ((pttGratuitous.run [] (pttShareT "{\"id\":\"ex6\",\"entity\":\"company\",\"entityKind\":\"charity\",\"company\":{},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"unrelated\",\"assetKind\":\"realEstate\"}]}") []).map (·.due)) == []
+#guard ((ptt.run [] (pttOmvT "{\"id\":\"tx1\",\"entity\":\"company\",\"company\":{\"sector\":\"retail\"},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":1000000}]}") []).map (·.due)) == [80000]
+#guard ((pttPropTransfer.run [] (pttShareT "{\"id\":\"tx2\",\"entity\":\"company\",\"company\":{\"sector\":\"mining\"},\"property\":{\"transfers\":[{\"price\":1000000,\"role\":\"seller\"}]}}") []).map (·.due)) == [80000]
 
 def propertyNotes (g : CanonGlobal) : List String :=
   if pttExemptTransferor g then [] else

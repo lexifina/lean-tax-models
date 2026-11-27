@@ -114,7 +114,14 @@ def c2 : Contribution := { name := "Dienstgeberbeitrag zum FLAF", sched := Sched
 
 def c3 : Contribution := { name := "Arbeitslosenversicherung (Dienstgeber)", sched := Schedule.flat 295, ceiling := 90300 }
 def c4 : Contribution := { name := "IESG-Zuschlag", sched := Schedule.flat 10, ceiling := 90300 }
-def c5 : Contribution := { name := "Kommunalsteuer", sched := Schedule.flat 300, ceiling := -1 }
+/- KommStG 1993 § 9, 2025 and 2026: "Die Steuer beträgt 3% der Bemessungsgrundlage."
+RIS 2025-07-01: https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004841&FassungVom=2025-07-01
+SHA256 9267f62c93122b3c0abc7879a7e34fa6f96eb18f64a7bf9ec02c67db5c6f4ad6.
+RIS 2026-11-26: https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004841&FassungVom=2026-11-26
+SHA256 1fc4faa58f35a2f106d2ac5f4f84ec9b97fcb2f8735135bfe24382c114bdb9b3.
+Municipal tax applies nationwide, including Vienna. Nearest whole euro is a model approximation,
+not a statutory rounding rule. Section 9's employer-wide monthly allowance remains unmodelled. -/
+def c5 : Contribution := { name := "Kommunalsteuer", sched := Schedule.flat 300, ceiling := -1, round := Rule.unitHalfUp }
 def cUV : Contribution := { name := "Unfallversicherung (Dienstgeber)", sched := Schedule.flat 110, ceiling := 90300 }
 def cWBF : Contribution := { name := "Wohnbauförderungsbeitrag (Dienstgeber)", sched := Schedule.flat 50, ceiling := 77400 }
 /-- WBFBG § 3: on the allgemeine Beitragsgrundlage (no Sonderzahlungen): 12/14 of the year's pay. -/
