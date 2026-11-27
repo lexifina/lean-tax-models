@@ -92,6 +92,8 @@ structure Person where
   ordinary : Bool := false
   /-- Tbj. § 40 (1), Szocho tv. § 8 (3): explicit over-limit receipts establish full-year active sole-trader status even without a booked withdrawal. -/
   fullYearTrader : Bool := false
+  /-- NAV 03: part-month minimum base uses active days divided by 30; an annual day count alone cannot locate those days by month. -/
+  partialOverLimit : Bool := false
   skilled : Bool := false
   rental : Int := 0
   disabled : Bool := false
@@ -193,7 +195,8 @@ def tbBase (p : Person) (s : Stage1) : Int × Int :=
   else
     -- Tbj. § 40 (1), NAV 03: “A társadalombiztosítási járulék alapja havonta legalább a minimálbér”.
     let main := (p.atalany > 0 || p.fullYearTrader) && !p.kata
-    let floor := if main then notFullTimeShare p (tbMinYearFor p.year p.skilled) else 0
+    -- Tbj. § 40: monthly active dates are needed to assess a partial-year minimum; the booked base remains chargeable.
+    let floor := if main && !p.partialOverLimit then notFullTimeShare p (tbMinYearFor p.year p.skilled) else 0
     (p.wages + max s.atTaxable floor, p.wages + s.atTaxable)
 
 /-- Szocho on the taxable flat-rate income or booked withdrawal of a sole trader, subject to the year-specific minimum. -/
@@ -201,7 +204,8 @@ def szochoSelf (p : Person) (s : Stage1) : Int :=
   -- Szocho tv. § 8 (3), NAV 03: “Az egyéni vállalkozót saját maga után havonta terhelő adó alapja legalább a minimálbér”.
   if p.pensioner || p.kata || (p.atalany ≤ 0 && !p.fullYearTrader) then 0
   else
-    let floor := notFullTimeShare p (szochoMinYearFor p.year p.skilled)
+    -- Szocho tv. § 8 (3), NAV 03: part-month minimum is per active day; without monthly dates assess only the booked base.
+    let floor := if p.partialOverLimit then 0 else notFullTimeShare p (szochoMinYearFor p.year p.skilled)
     pct szochoRate (max s.atTaxable floor)
 
 /- Hand checks of the convention (2025, minimum wage 290 800, 12 x = 3 489 600): no wages -> the whole TB floor;

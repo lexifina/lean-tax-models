@@ -177,10 +177,11 @@ def stage1 (p : PersonIn) (fourPlus : Bool) (gainsShare : Int) : Stage1 :=
   | .skala =>
     { p, emp, seSocial := sSoc, seFP := sFP, seHealth := health, pensionHealth := ph, exemptW := exW, exemptS := exS,
       kup, socialDed := socW + (if hasSe then socS else 0),
-      skalaIncome := pos (wt - kup) + p.pension * 100 + (if hasSe then incT else 0),
+      -- PIT art. 9 ust. 2-3 and art. 10 ust. 1 pkt 1, 3 (Dz.U. 2025 poz. 163; 2026 poz. 592): business-source loss cannot reduce current employment income.
+      skalaIncome := pos (wt - kup) + p.pension * 100 + (if hasSe then pos incT else 0),
       flatIncome := 0, liniowyHealthDed := 0,
       refundContrib := emp.total + emp.health + ph + sSoc + health,
-      childIncome := pos (wt - kup) + p.pension * 100 + incT - socW - socS + gainsShare,
+      childIncome := pos (wt - kup) + p.pension * 100 + pos incT - socW - socS + gainsShare,
       flat := false }
   | .liniowy =>
     let hd := min health (liniowyHealthCapY p.year)

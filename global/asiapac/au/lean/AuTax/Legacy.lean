@@ -67,6 +67,12 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
         min (pos (getI a "wages")) (pos (getI a "lafhaAllowance")) else 0,
       pension := getI a "pension", taxedAccountBasedPension := getB a "taxedAccountBasedPension",
       seniorRebateEntitled := getB a "seniorRebateEntitled",
+      -- ITAA1997s61-110(1)(a): "Australian resident at any time during the income year".
+      -- An affirmative annual/payment-time residence establishes that condition;
+      -- full-year nonresidence needs an explicit anytime declaration for a different period.
+      residentDuringIncomeYear := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
+        getB a "taxResident" true || getB a "residentDuringIncomeYear" || getB a "frankingResidentAtPayment"
+        else true,
       -- ITAA1997ss207-70/207-75: direct distribution residency at payment, years2025/2026.
       frankingResidentAtPayment := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
         getB a "frankingResidentAtPayment" (getB a "taxResident" true) else true,

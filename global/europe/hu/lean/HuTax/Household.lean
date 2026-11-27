@@ -65,6 +65,8 @@ def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental 
     atalany := if kata then 0 else selfInc, ordinary,
     -- Tbj. § 40 (1), Szocho tv. § 8 (3): full-year positive receipts preserve the main-occupation minimum bases when booked withdrawal is absent.
     fullYearTrader := overLimit && intField j "huActiveDays" 365 ≥ 365,
+    -- Szocho tv. § 8 (3), NAV 03: annual active days below a full year do not identify the monthly minimum periods.
+    partialOverLimit := overLimit && intField j "huActiveDays" 365 < 365,
     skilled := boolField j "huSkilled",
     rental, disabled := boolField j "huDisabled",
     birthMonth := natField j "huBirthMonth" 7,
@@ -143,7 +145,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       "monthly withholding (adóelőleg) not modelled: annual liability only",
       "children 18+ in education only via huStudents"] ++
       (if (List.range c.adults.length).any (fun i => flatRateOverLimit c (rawAdult c i)) then
-        ["flat-rate receipts exceed the statutory limit; ordinary PIT includes a withdrawal only if huBookedWithdrawal is supplied; business profit and dividend remain unmodelled"] else []) ++
+        ["flat-rate receipts exceed the statutory limit; ordinary PIT includes a withdrawal only if huBookedWithdrawal is supplied; business profit, dividend and part-year minimum contributions without month-level dates remain unmodelled"] else []) ++
       (if h.persons.any (fun p => p.kata && p.kataSupplemental) then
         ["KATA unavailable for explicitly asserted supplemental activity; ordinary business taxation needs separate income facts"] else []) ++
       -- Kata tv. § 2 point 2(a), § 3: a declared twelve months at 36+ hours/week excludes the fixed regime.

@@ -469,10 +469,20 @@ def compute (o : Opts) (c : Canon) : Out :=
     (c.bool? "bePayroll2026ThreeEighthAndHalfTimeConfirmed").getD false &&
     ads.length == 2 &&
     ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+  -- ONSS DmfA 2026/3 bonus à l'emploi: «S = (W/H) x U»,
+  -- «P = (H/U) x R». This flag certifies both workers' full-year half-time
+  -- service and equal monthly pay, subject to the dated work-bonus tables.
+  -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/deductions/workers_reductions/workbonus.html
+  -- Held official copy SHA256 9624096ffebd4395af92302ceec04b28882bc31bfa9157ddc15e212521a7b93b.
+  let halfTimeAll26 := c.year == 2026 &&
+    (c.bool? "bePayroll2026HalfTimeAllWorkersConfirmed").getD false &&
+    ads.length == 2 &&
+    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
   -- social security and professional income per adult
   let per := ads.zipIdx.map fun (a, i) =>
     let w := cents a.wages
-    let (onss, ba, bb) := if mixedHours26 then
+    let (onss, ba, bb) := if halfTimeAll26 then onssYearWithService w P 1 2
+      else if mixedHours26 then
         (if i == 0 then onssYearWithService w P 3 8
          else onssYearWithService w P 1 2)
       else onssYear w P

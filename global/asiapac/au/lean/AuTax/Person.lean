@@ -15,6 +15,9 @@ namespace AuTax
 /-- One taxpayer's year, whole dollars. Investment amounts are this person's share. -/
 structure Person where
   age : Nat := 40
+  /-- ITAA1997s61-110(1)(a): Australian resident at any time during this incomeyear.
+  Separate from distribution payment-time status and a full-year rate classification. -/
+  residentDuringIncomeYear : Bool := true
   wages : Int := 0
   /-- Qualified FBTAA1986s30 allowance already included in resident wages;
   ITAA1936s23L(1) excludes the fringe-benefit portion, independently of FBTvaluation.

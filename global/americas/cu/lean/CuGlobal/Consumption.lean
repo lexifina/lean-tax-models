@@ -445,6 +445,7 @@ def ownServiceIssue (g : CanonGlobal) (i : Income) (j : Lean.Json) : Option Stri
   else if (CuGlobal.VehicleSales.wholeCount j "person" (some 0)).isNone || i.person >= g.household.adults.length then
     some "service provider index invalid"
   else if i.amount < 0 then some "negative service receipts"
+  else if strField j "cuServicePeriod" != "month" then some "monthly service receipt period not established" -- Res271/2024 art19
   else if i.amount % 10 != 0 then some "fractional-CUP service tax: monthly aggregation and payment rounding not modelled" -- Ley113 art149; Res271 art19
   else if !CuGlobal.VehicleSales.validDate g j then some "service date invalid or outside the rule year"
   else if strField j "cuTaxPaymentMethod" != "cash" then

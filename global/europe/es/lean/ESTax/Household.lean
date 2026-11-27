@@ -66,6 +66,7 @@ structure HH where
   pensionContrib : Int
   charitable : Int
   married : Bool
+  hasNonresidentAdult : Bool := false
   kids : List Nat     -- ages of descendants (under 25), oldest first
   mother : Nat        -- 0-based index
   /-- ejercicio (round 5): `c.year`; 2022-2025 have their own `YP` -/
@@ -102,6 +103,7 @@ def toHH (c : Canon) : HH :=
          | _ => 0),
     rental := rentalNet, pensionContrib := centsField c.raw "pensionContributions",
     charitable := centsField c.raw "charitable", married := c.married,
+    hasNonresidentAdult := ra.any (fun adult => adult.getObjValD "taxResident" == Json.bool false),
     kids := sortDesc ((c.children.map (·.age)).filter (· < 25)), mother, year := c.year }
 
 def HH.n (h : HH) : Nat := h.ages.length
@@ -225,7 +227,8 @@ def HH.jointBase (h : HH) : Ret :=
     maternidad := sumL (idx.map h.maternidadOf), famNum := sumL (idx.map h.famNumOf), year := h.year }
 
 def HH.jointRet? (h : HH) : Option Ret :=
-  if h.married then some { h.jointBase with redJoint := redConjunta }
+  if h.hasNonresidentAdult then none -- LIRPF art. 83.1: «siempre que todos sus miembros sean contribuyentes por este impuesto».
+  else if h.married then some { h.jointBase with redJoint := redConjunta }
   else if h.n == 1 && h.minors > 0 then some { h.jointBase with redJoint := redMonoparental }
   else none
 

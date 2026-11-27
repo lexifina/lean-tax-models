@@ -68,6 +68,9 @@ structure Adult where
   selfEmployment : Int := 0
   pension : Int := 0
   minijobPensionInsured : Bool := false -- SGB VI §6(1b): confirmed insured
+  agriculturalPensionInsured : Bool := false -- confirmed farmer coverage and no exemption
+  agriculturalPensionFullYear : Bool := false -- twelve insured months
+  agriculturalPensionNoSubsidy : Bool := false -- confirmed no contribution subsidy
   voluntaryGkvNoSickPay : Bool := false -- confirmed voluntary coverage without sick pay
   voluntaryGkvAssessedIncomeComplete : Bool := false -- all relevant receipts supplied
   voluntaryGkvPriorCapitalEqualsCurrent : Bool := false -- prior verified capital equals supplied amount
@@ -144,6 +147,13 @@ def voluntaryGkvPensionCase (h : Household) (a : Adult) : Bool :=
     a.voluntaryGkvPensionSubsidyCents ≤ healthTotal &&
     a.progressionIncome == 0 && a.tariffInterest == 0 && h.rentalIncome == 0 &&
     h.interest == 0 && h.dividends == 0 && h.capitalGains == 0
+
+/-- ALG §§1,68,114; EStG §10(1) Nr.2(a): confirmed unsubsidized
+full-year insured farmer, 2026 only; one adult without wages or pension. -/
+def agriculturalPensionCase (h : Household) (a : Adult) : Bool :=
+  h.year == 2026 && h.adults.length == 1 && a.agriculturalPensionInsured &&
+    a.agriculturalPensionFullYear && a.agriculturalPensionNoSubsidy &&
+    a.wages == 0 && a.pension == 0 && !a.voluntaryGkvNoSickPay
 
 structure Opts where
   /-- Kirchensteuer rate in basis points (800 Bavaria/Baden-Württemberg, 900 elsewhere); 0: not a member. -/
@@ -438,6 +448,9 @@ def units (o : Opts) (h : Household) : List VUnit :=
       let pp := 12 * (rndHalf (careRate * (businessC + pensionC)) 12000000 - rndHalf (careRate * businessC) 12000000)
       { s with kv := kb + kp, pv := pb + pp, kvBasis := kb + kp - a.voluntaryGkvPensionSubsidyCents, kvTaxFreeSubsidy := a.voluntaryGkvPensionSubsidyCents, hb4 := P.hb10_4, onPension := kp + pp, onSelfEmployment := kb + pb, onVoluntaryOther := 0, kind := 4 }
       else s
+    -- ALG §68: 2026 SVLFG rate is 325 EUR/month for an insured farmer.
+    let farmC := if agriculturalPensionCase h a && !(o.g || o.gSv) then ct (12 * 325) else 0
+    let s := { s with rv := s.rv + farmC, onAgriculturalPension := farmC }
     (a, s)
   let capital := h.interest + h.dividends + h.capitalGains
   let n : Int := h.adults.length
