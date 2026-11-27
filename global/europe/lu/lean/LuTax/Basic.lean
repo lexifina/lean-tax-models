@@ -404,9 +404,10 @@ def Person.socialDedCJ (y : Nat) (p : Person) : Int :=
   rateC (pensionRate + healthRate + cashRate) (cappedBaseCJ y p.wages) + rateC healthRate (cappedBaseCJ y p.pension)
     + rateC (sePensionRate + seHealthRate) (cappedBaseCJ y (max 0 p.se))
 def Person.socialCJ (y : Nat) (p : Person) : Int := p.socialDedCJ y + depCJ y (p.wages + p.pension + p.se)
-/-- The year's allocation familiale at the June index for all twelve months (`--euromod`). -/
+/-- `--euromod` annualizes the June index, except for 2022: the JRC Luxembourg report §2.5.1.4 uses
+the July 2022 amounts. CSS art. 272 monthly indexation is unchanged in statutory mode. -/
 def afYearCJB (base : Int) (y : Nat) (age : Nat) : Int :=
-  if age < 18 then 12 * afMonthCB base age (afIdxAt y juneIdx) else 0
+  if age < 18 then 12 * afMonthCB base age (afIdxAt y (if y = 2022 then juneIdx + 1 else juneIdx)) else 0
 theorem june_2025 : ssmAt 2025 juneIdx = ssm2C ∧ maxCotAt 2025 juneIdx = maxCot2C ∧ afIdxAt 2025 juneIdx = index2 := by
   decide
 

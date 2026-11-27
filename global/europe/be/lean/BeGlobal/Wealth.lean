@@ -18,7 +18,8 @@ statutory exchange quotation at the first day of the event month.
 https://codex.vlaanderen.be/PrintDocument.ashx?id=1023499&datum=2025-12-31&geannoteerd=false&print=false -/
 def registeredGift25 (g : CanonGlobal) (t : Transfer) (j : Lean.Json) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.transfers.length == 1 && t.kind == .gift &&
-  t.prior.isEmpty && t.relation != .charity && t.relation != .otherRelative && strField g.raw "region" == "Flanders" &&
+  -- VCF art. 2.8.4.1.1 § 2, 2°: «7% voor een verkrijging door alle andere personen».
+  t.prior.isEmpty && t.relation != .charity && strField g.raw "region" == "Flanders" &&
   boolField j "registered" && (TransferX.ofJson j).assetKind == some .listedShares
 
 def giftCharges25 (g : CanonGlobal) : List Charge :=

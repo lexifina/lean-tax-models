@@ -108,6 +108,7 @@ structure PersonOut where
   sroDivTax : Int
   sroEmployer : Int     -- employer social + health on the owner's salary
   sroOwnHealth : Int    -- ZPVZP § 3b premium of an owner with no salary
+  personalHealth3b : Int -- ZPVZP § 3b: personal premium outside contributions on earnings
   netForBenefit : Int   -- ZSSP § 5 odst. 1 písm. a): income after expenses, contributions and tax
   workIncomeMonthly : Bool -- ZSSP § 18 odst. 2: work income in every month (zvýšená výměra)
   workWageMonthly : Int := 0   -- wages a month, for the month-by-month § 18 odst. 2 test (round 2)
@@ -327,7 +328,9 @@ def person (h : Household) (i : Nat) : PersonOut :=
   let workMonthly := decide (wagesAll / 12 ≥ zmSingle) || seRec > 0 || band > 0 || a.pension > 0
   { regime := a.regime, pausalBand := band, seProfit := seProfit, tax := t, pit := pit, social := soc, health := hea,
     sroCit := sroCitV, sroDividend := sroDiv, sroDivTax := sroDivTax, sroEmployer := sroER,
-    sroOwnHealth := ownHealth, netForBenefit := netB, workIncomeMonthly := workMonthly,
+    sroOwnHealth := if isSro then ownHealth else 0,
+    personalHealth3b := if isSro then 0 else ownHealth,
+    netForBenefit := netB, workIncomeMonthly := workMonthly,
     workWageMonthly := wagesAll / 12, workOther := seRec > 0 || band > 0 || a.pension > 0 }
 
 /-- ZSSP §§ 17–18 with the životní minimum of the family (NV 436/2022: the first adult, further adults, then the

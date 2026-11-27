@@ -88,7 +88,7 @@ def personJson (p : PersonOut) : Json :=
     ("social_socialniPojisteni", ji p.social), ("health_zdravotniPojisteni", ji p.health),
     ("sro", Json.mkObj [("cit21", ji p.sroCit), ("dividend", ji p.sroDividend), ("dividendTax15", ji p.sroDivTax),
       ("employerContributions", ji p.sroEmployer), ("ownHealth3b", ji p.sroOwnHealth)]),
-    ("netForBenefit", ji p.netForBenefit)]
+    ("personalHealth3b", ji p.personalHealth3b), ("netForBenefit", ji p.netForBenefit)]
 
 def resultJson (h : Household) (r : Result) : Json :=
   Json.mkObj [

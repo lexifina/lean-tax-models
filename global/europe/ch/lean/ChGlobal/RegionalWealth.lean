@@ -325,16 +325,24 @@ Both complete published annual tables reproduce nearest CHF0.05 base tax.
 "La fortune nette ... n'atteint pas CHF60000 ... CHF120000 pour
 les couples / partenaires enregistrés vivant en ménage commun."
 LICom art.8(3ter): "L'impôt cantonal et communal sur la fortune ne doit pas
-être inférieur à 3‰ après l'application de l'alinéa3." Thus only ordinary
-assessments already at or below that floor are priced, without income-cap facts.
+être inférieur à 3‰ après l'application de l'alinéa3." Ordinary assessments at or below that floor are priced without income-cap facts.
+For explicit zero assessed receipts, LICom art.8(3) and LI art.29's minimum
+1% deemed net wealth return make the 60% ceiling at least 6 per mille of the
+supplied taxable wealth, which is no greater than net wealth. Both 2025/2026
+minimum-return rules are described by the official Vaud authority's dated
+bouclier history and calculation examples (current page fetched26Nov2026):
+https://www.vd.ch/dfts/dgf/administration-cantonale-des-impots/bouclier-fiscal
+SHA256da81f82a04d3b7225c3e3f68e251f7596ad7867e6c164c329482eeff5171381e.
+Original words: "60 % du revenu imposable net"; "revenu minimal de 1% de la fortune".
+Annual tariff and municipal coefficients remain the separately published figures.
 Official tax-authority source URLs, year publications, hashes and full conditions
-are recorded in owners/CH/FIXES.md. Lausanne BFS5586, both years:
+are recorded Lausanne BFS5586, both years:
 "FortuneRateCanton":155,"FortuneRateCity":78.5, ESTV annual metadata.
 Final stated taxable wealth must equal the supplied domestic listed-share values,
 with no debt, business deduction, real-estate valuation or allocation.
 The positive ordinary tariff includes childless single adults from the annual
 summary anchor CHF60000; other profiles retain CHF120000. Lower-wealth
-exemption routing is not priced. Source: owners/CH/VD_SINGLE_POSITIVE_SOURCE.md. -/
+exemption routing is not priced. Source-/
 def vdTariffCents (year : Nat) (b : Int) : Int :=
   let last : Int × Int × Int := if year == 2026 then (711000,175735,339) else (710000,175420,339)
   let anchors := ([(60000,3265,97),(95000,6660,169),(120000,10885,169),
@@ -357,7 +365,19 @@ def vdOrdinaryEnabled (g : CanonGlobal) : Bool :=
   (if g.household.married then g.household.adults.length == 2 else g.household.adults.length == 1) &&
   (nominalBase g >= 120000 ||
     (!g.household.married && g.household.children.isEmpty && nominalBase g >= 60000)) &&
-  vdBaseCents g * 23350 <= 3000 * nominalBase g
+  -- VD LICom art.8(3), LI art.29: "60%"; "rendement net de fortune de 1%".
+  -- Zero assessed receipts leave no income tax: the ceiling is at least 6 per mille.
+  -- The 3 per mille wealth-tax floor still certifies other income profiles.
+  (vdBaseCents g * 23350 <= 3000 * nominalBase g ||
+    (g.incomes.isEmpty && zeroStatedIncome g &&
+      (["interest", "dividends", "capitalGains", "rentalIncome"] : List String).all
+        (fun key => ((g.raw.getObjValD "household").getObjValAs? Int key).toOption == some 0) &&
+      g.household.adults.all (fun a => decide (a.age >= 18)) &&
+      (((g.raw.getObjValD "household").getObjValD "adults").getArr?.toOption).any
+        (fun adults => !adults.isEmpty && adults.all (fun a =>
+          (["wages", "selfEmployment", "pension"] : List String).all
+            (fun key => (a.getObjValAs? Int key).toOption == some 0))) &&
+      vdBaseCents g * 23350 <= 6000 * nominalBase g))
 
 def vdOrdinaryCharges (g : CanonGlobal) : List Charge :=
   let b := nominalBase g
@@ -467,16 +487,16 @@ def bsZeroYieldEnabled (g : CanonGlobal) : Bool :=
 
 def bsZeroYieldCharges (g : CanonGlobal) : List Charge :=
   -- BS StG640.100 §2(3): no separate municipal tax; ESTV splits 50/50 by reporting convention.
-  -- ESTV does not apply §52 floor when stated wealth yield is zero (50% of 0 would eliminate the tax).
-  -- Ordinary bsReducedTicks/1000000 split halfUp(total/2) state, remainder commune.
-  let bsTotal := divR .halfUp (bsReducedTicks g) 1000000
+  -- BS StG640.100 §52: "höchstens jedoch auf 5 Promille des steuerbaren Vermögens".
+  -- With zero yield, the reduction stops at this floor (unchanged in 2025/2026).
+  let bsTotal := divR .halfUp (5000 * intField g.raw "chTaxableFortune") 1000000
   let stateDue := divR .halfUp bsTotal 2
   let cityDue := bsTotal - stateDue
   let wealth := intField g.raw "chTaxableFortune"
   [charge .wealth "Vermögenssteuer Basel-Stadt (Staat)" wealth id
     (fun _ => stateDue)
     (event := s!"31 December {g.year}") (level := .state)
-    (statute := s!"BS StG640.100 §§2(3),50-53; official 1 January{g.year} edition; zero stated income, §52 not applied (50% of zero yield=0); ordinary tariff 50/50 ESTV convention; whole-CHF display"),
+    (statute := s!"BS StG640.100 §§2(3),50-53; official 1 January{g.year} edition; zero stated income and yield; §52 reduction floor5 per mille; 50/50 ESTV reporting convention; whole-CHF display"),
    charge .wealth "Vermögenssteuer Basel-Stadt (Gemeinde)" wealth id
     (fun _ => cityDue)
     (event := s!"31 December {g.year}") (level := .local)
