@@ -77,13 +77,20 @@ structure SeSocialHistory where
 
 def seSocialMonth (b : Int) : Int := pctD b sickSE + pctD b oldSE + pctD b invSE + pctD b reserveSE
 
-/-- SZČO social contributions for the year (zero below the § 21 ods. 1 income test). -/
+/-- Steady-income estimate for an ordinary proprietor already active before 2026.
+ZSP461/2003 §293gma(1),(2): old income test through June, insurance from July;
+zero receipts without actual history do not establish that business activity continues. -/
 def seSocialYear (receipts profit eeVz : Int) : Int :=
   -- Existing-business, stable-receipts case; ordinary reassessment on 1 July.
   let full := seSocialMonth (seVzMonthly profit eeVz)
   let first := if seThreshold < receipts then 6 * full else 0
   let later := if receipts > seOrdinaryThreshold2026 then 6 * full
-    else if receipts > seMicroThreshold2026 then
+    -- §138(2)(b): "ak nemá vymeriavací základ podľa písmena a)";
+    -- §293gma(2): "vzniká 1. júla 2026"; no lower receipts limit for this active profile.
+    -- Official 1January2026 text: https://static.slov-lex.sk/static/SK/ZZ/2003/461/20260101.html
+    -- Held; raw SHA256
+    -- 832f78ea2a48a62cc92cc06faec53d0d1c82c7485644e92bdfbd154e40036f8d.
+    else if receipts > 0 then
       6 * seSocialMonth (min seMicroBase2026 (pos (seSocialMax2026 - eeVz))) else 0
   first + later
 

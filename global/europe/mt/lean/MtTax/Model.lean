@@ -203,8 +203,9 @@ def projectedSocialY (y : Nat) (a : Adult) : Social :=
 
 def socialY (year : Nat) (adult : Adult) : Social :=
   let projected := projectedSocialY year adult
-  { projected with c2 := if (year == 2025 || year == 2026) && (adult.age < 16 || projected.c1 > 0)
-                         then 0 else projected.c2 }
+  -- Cap. 318 arts. 10(1) and 12(1): exemption from Class Two requires a valid means-tested certificate
+  -- (adj7). Do not zero c2 merely because c1 > 0; the natural combined-maximum cap in class2WeeklyY applies.
+  { projected with c2 := if adult.age < 16 then 0 else projected.c2 }
 
 def class1ElectionReduction (year : Nat) (adult : Adult) (elected : Bool) : Int :=
   let basic := weeklyCents adult.wages

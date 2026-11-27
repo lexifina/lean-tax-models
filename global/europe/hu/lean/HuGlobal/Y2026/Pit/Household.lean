@@ -55,7 +55,11 @@ def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental 
     kata, kataRevenue := if kata then (if rev ≥ 0 then rev else a.selfEmployment) else 0,
     kataMonths := natField j "huKataMonths" 12,
     ftMonths := intField j "huFullTimeMonths" (-1),
-    interest, dividends, gains, year := c.year }
+    interest, dividends, gains,
+    -- Szocho tv. §§ 5 (3), 1 (5) (d): these flags assert that the entire respective receipt qualifies.
+    eeaRegulatedDividend := boolField j "huEeaRegulatedDividend" ((c.bool? "huEeaRegulatedDividend").getD false),
+    controlledMarketGain := boolField j "huControlledMarketGain" ((c.bool? "huControlledMarketGain").getD false),
+    year := c.year }
 
 /-- 2025-only allowances (§ 29/G under-30 mothers from 2025.I.1; 2025. évi XV. tv. mothers of three from
 2025.X.1) do not exist in earlier years. -/

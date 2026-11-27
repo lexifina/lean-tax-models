@@ -148,9 +148,12 @@ def seCoef : Int := 1486
 /-- Socialna poistovna official table effective 1 January 2026; 2024 average wage EUR 1524. -/
 def seSocialMin2026 : Int := 91440
 def seSocialMax2026 : Int := 1676400
-/-- Ordinary July 2026 reassessment: special base applies above EUR 2876.90 through EUR 9144;
-see Socialna poistovna, Poistne SZCO od 1 jula 2026 a mikroodvod. -/
-def seMicroThreshold2026 : Int := 287690
+/-- July 2026 reassessment, ZSP461/2003 §138(2)(a),(b), §293gma(2),(3).
+§138(2)(b): "ak nemá vymeriavací základ podľa písmena a)"; the special base has
+no lower receipts threshold for an active existing proprietor. The ordinary threshold
+and special-base amounts below are unchanged 2026 parameters; see ownsk/prior-return-social-law.json,
+official https://static.slov-lex.sk/static/SK/ZZ/2003/461/20260101.html, version1January2026,
+raw SHA256 832f78ea2a48a62cc92cc06faec53d0d1c82c7485644e92bdfbd154e40036f8d. -/
 def seOrdinaryThreshold2026 : Int := 914400
 def seMicroBase2026 : Int := 39624
 

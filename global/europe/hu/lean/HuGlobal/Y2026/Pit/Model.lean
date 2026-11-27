@@ -113,6 +113,10 @@ structure Person where
   interest : Int := 0
   dividends : Int := 0
   gains : Int := 0
+  /-- Szocho tv. § 5 (3): the whole dividend amount meets the EEA regulated-market conditions. -/
+  eeaRegulatedDividend : Bool := false
+  /-- Szocho tv. § 1 (5) (d) covers Szja § 67 gains, not controlled Szja § 67/A gains. -/
+  controlledMarketGain : Bool := false
   /-- tax year (minimum-wage-based amounts, `minWageFor`) -/
   year : Nat := 2025
   /-- months of at least 36-hour-a-week employment (`huFullTimeMonths`; -1 = the convention of `notFullTimeShare`) -/
@@ -212,7 +216,10 @@ def capitalSzja (p : Person) : Int := pct pitRate (p.interest + p.dividends + p.
 def capitalSzocho (p : Person) (s : Stage1) : Int :=
   let used := p.wages + (if p.atalany > 0 then s.atTaxable else 0)
   let room := pos (szochoCapitalCeilingFor p.year - used)
-  (if interestSzochoFor p.year then pct szochoRate p.interest else 0) + pct szochoRate (min (pos (p.dividends + p.gains)) room)
+  -- Szocho tv. §§ 1 (5) (d), 5 (3): qualifying controlled-market gains and EEA-listed dividends are outside this charge.
+  let chargedDividends := if p.eeaRegulatedDividend then 0 else p.dividends
+  let chargedGains := if p.controlledMarketGain then 0 else p.gains
+  (if interestSzochoFor p.year then pct szochoRate p.interest else 0) + pct szochoRate (min (pos (chargedDividends + chargedGains)) room)
 
 /-- The household-level inputs. -/
 structure House where

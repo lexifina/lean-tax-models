@@ -29,6 +29,8 @@ structure PersonIn where
   age : Nat := 0
   wagePay : Int := 0
   payments : Int := 14
+  /-- AlVG Art. I § 1(2)(e): confirmed full-year age-63 exemption. -/
+  avAge63FullYear : Bool := false
   /-- ASVG § 51 Abs. 7: each of the 12 regular months qualifies for deferred pension increase. -/
   deferredPensionYear : Bool := false
   pensionPay : Int := 0
@@ -88,7 +90,8 @@ def base (p : PersonIn) (regel : Bool) : Base :=
   let wageL := 12 * p.wagePay
   let wageSZ := k * p.wagePay
   -- AlVG Art. I § 1 Abs. 2 lit. e; AMPFG § 10 Abs. 46 and § 2 Abs. 8: full-year age 64+.
-  let avExempt := p.year >= 2022 && p.year <= 2026 && p.age >= 64
+  let avExempt := p.year >= 2022 && p.year <= 2026 &&
+    (p.age >= 64 || ((p.year == 2025 || p.year == 2026) && p.age == 63 && p.avAge63FullYear))
   -- ASVG § 51 Abs. 3 Z 2, Abs. 7: half the employee PV part is funded by pension insurance.
   -- ASVG § 54 Abs. 1, 3: explicitly confirmed equal special payments share the PV allocation.
   -- ASVG §§ 45 and 54: regular and special-payment bases have separate ceilings.

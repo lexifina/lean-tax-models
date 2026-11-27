@@ -120,6 +120,41 @@ def isCornStarchMfez (g : CanonGlobal) : Bool :=
   let tags := companySectorList g ++ g.company.flags
   tags.contains "cornStarchMfez" || tags.contains "cornStarchIndustrialPark"
 
+/-- ZDA-approved MFEZ / Industrial Park export-manufacturing CIT holiday & 10-year 0 % dividend WHT (2025 & 2026):
+ITA Cap. 323 Charging Schedule para 5 (i) & para 6 (1) (e), inserted by Income Tax (Amendment) Act No. 43 of 2021
+s. 14 (e) (iii) & (f) (sha256
+`63634f4422d67e262fb6bbc2e1861f15386759536ed223634394ad0bb42cf33d`, pp. 547-548; unchanged across Acts 24/2022,
+22/2023, 22/2024, 10/2025 & 17/2025):
+* para 5 (i): `"on the income earned from exports of a business enterprise approved by the Zambia Development Agency
+  and carrying on manufacturing activities in a multi-facility economic zone or an industrial park, tax shall be
+  charged at— (i) zero percent for a period of ten years starting from the year of commencement of works; (ii) half
+  of the standard income tax rate on the business enterprise's profits earned in year eleven to thirteen after the
+  commencement of works; and (iii) three quarters of the standard income tax rate on business enterprise's profits
+  earned in year fourteen and fifteen after the commencement of works."` (0 % yrs 1-10, 15 % yrs 11-13, 22.5 % yrs 14-15).
+* para 6 (1) (e): `"the rate of zero percent per annum— (i) for dividends paid by a company operating in a
+  multi-facility economic zone or industrial park under the Zambia Development Agency Act, 2006, on profits made on
+  exports; and (ii) for a period of ten years from the time of commencement of works"`. -/
+def mfezCommencementYear (g : CanonGlobal) : Int :=
+  let coRaw := g.raw.getObjValD "company"
+  let y1 := intField coRaw "mfezYear" 0
+  if y1 > 0 then y1 else
+  let y2 := intField coRaw "commencementYear" 0
+  if y2 > 0 then y2 else intField coRaw "operationYear" 0
+
+def isMfezExportCompany (g : CanonGlobal) : Bool :=
+  let tags := companySectorList g ++ g.company.flags
+  tags.contains "mfezExport" || tags.contains "industrialParkExport"
+
+def isMfezExportWhtExempt (g : CanonGlobal) : Bool :=
+  let yr := mfezCommencementYear g
+  isMfezExportCompany g && 1 ≤ yr && yr ≤ 10
+
+def citMfezExport (rateBp : Int) (lbl : String) : CorpRegime :=
+  { citR with name := s!"Corporate income tax (ZDA MFEZ/industrial-park export manufacturing, {lbl})", sched := Schedule.flat rateBp }
+
+def citCottonZero (lbl : String) : CorpRegime :=
+  { citR with name := s!"Corporate income tax ({lbl}, 0 %)", sched := Schedule.flat 0 }
+
 /-- Non-resident WHT adjusted for ZDA-approved corn starch agro-processing in MFEZ/industrial park
 (ITA Cap. 323 Charging Schedule para 6 (1) (f), inserted by Income Tax (Amendment) Act No. 24 of 2022 s. 13 (e),
 sha256 `e86eebd91b5ae7cc4987f897afb5106402cae55ad65f750c74b93f61cf6540f8`, p. 539;
@@ -135,6 +170,17 @@ def whtCornStarchMfez : Wht :=
                  statute := "ITA Cap. 323 Charging Schedule para 6 (1) (f) (Act No. 24 of 2022 s. 13 (e), 2023-2032): 0 % WHT on dividends paid by ZDA-approved corn starch MFEZ/industrial-park agro-processing business" }
       else r }
 
+/-- Non-resident WHT adjusted for ZDA-approved MFEZ/industrial-park export manufacturing during years 1-10
+(ITA Cap. 323 Charging Schedule para 6 (1) (e), inserted by Act No. 43 of 2021 s. 14 (f),
+sha256 `63634f4422d67e262fb6bbc2e1861f15386759536ed223634394ad0bb42cf33d`, pp. 547-548; unchanged 2025 & 2026). -/
+def whtMfezExport : Wht :=
+  { whtR with
+    rules := whtR.rules.map fun r =>
+      if r.kind == .dividend then
+        { r with rateBp := 0,
+                 statute := "ITA Cap. 323 Charging Schedule para 6 (1) (e) (Act No. 43 of 2021 s. 14 (f); unchanged 2025 & 2026): 0 % WHT on dividends paid on export profits during years 1-10 from commencement of works in MFEZ/industrial park" }
+      else r }
+
 def citTelecom : CorpRegime :=
   { citR with name := "Corporate income tax (electronic communications licensee, 35 %)", sched := Schedule.flat 3500 }
 
@@ -143,14 +189,29 @@ sha256 `cb11fb104992954ca0d74a9b029c2fedea3b944218ab4885536c9ee228f72f73`, p. 32
 `"(6) This section does not apply to an institution registered under the Banking and Financial Services Act, 2017, the Pension Scheme
 Regulation Act, or the Insurance Act, 1997."` Canonical `company.sector` values `"bank"`, `"insurer"`, `"pension"`, and
 `"pensionFund"` are excluded from the 30 % tax EBITDA interest limitation (`interestCapBp := -1`) while remaining subject to 30 % CIT
-(Charging Schedule para 3 (1) (b), Act No. 43 of 2021 s. 13 (c)) and the 50 % loss carry-forward cap (s. 30 (1)). -/
+(Charging Schedule para 3 (1) (b), Act No. 43 of 2021 s. 13 (c)) and the 50 % loss carry-forward cap (s. 30 (1)).
+* Cotton seed/ginning (0 % first 5 charge years) & cotton spinning/thread weaving (0 % first 10 charge years): ITA Cap. 323
+  Charging Schedule para 5 (m)-(n) [2025] / renumbered para 5 (n)-(o) [2026 by Act No. 17 of 2025 s. 17 (c), held
+  sha256 `e8f7f240fb849438829eaf5495c86d758691e5877eb4eae02553a89d497d4d64`, p. 276],
+  inserted by Income Tax (Amendment) Act No. 22 of 2023 s. 11 (b) (ii) (
+  sha256 `d56e7afe1374549d16d57c5f578a247a5d76b28381dde085caf470924e0a2a79`, p. 405; unchanged 2025 & 2026).
+* Rural enterprise 1/5 tax reduction for first 5 charge years: ITA Cap. 323 s. 2 (1) (`"rural enterprise"` excludes mining
+  operations and mineral processing) & Charging Schedule para 5 (a) (`"one-seventh"` replaced by `"one-fifth"` by Income Tax
+  (Amendment) Act No. 22 of 2023 ss. 2 (b) & 11 (b) (i), held `ita_amend_22_2023.pdf`, pp. 401 & 405; unchanged 2025 & 2026). -/
+def companyBusinessYear (g : CanonGlobal) : Int :=
+  let coRaw := g.raw.getObjValD "company"
+  let y1 := intField coRaw "businessYear" 0
+  if y1 > 0 then y1 else intField coRaw "operationYear" 0
+
 def pickCorpRegime (is2026 : Bool) (g : CanonGlobal) : CorpRegime × String :=
   let secs := companySectorList g
   let tags := secs ++ g.company.flags
   let coRaw := g.raw.getObjValD "company"
   let profYr := intField coRaw "pppProfitYear" 0
   let opYr := intField coRaw "pppOperationYear" 0
-  let (baseReg, baseSt) :=
+  let mfezYr := mfezCommencementYear g
+  let bizYr := companyBusinessYear g
+  let (baseBp, baseReg, baseSt) :=
     if is2026 && tags.contains "railwayPppSpv" then
       -- Act No. 17 of 2025 ss. 3 (a) (s. 29 (1C) 70 % EBITDA ILR), 4 (a) (s. 30 (1A) 70 % loss cap), 17 (b) (Charging Schedule para 5 (m))
       let (bp, lbl, sub) :=
@@ -158,34 +219,62 @@ def pickCorpRegime (is2026 : Bool) (g : CanonGlobal) : CorpRegime × String :=
         else if 6 ≤ opYr && opYr ≤ 15 then (1000, "10 %, years 6-15", "para 5 (m) (ii): 10 % years 6-15")
         else if 16 ≤ opYr && opYr ≤ 25 then (1200, "12 %, years 16-25", "para 5 (m) (iii): 12 % years 16-25")
         else (3000, "30 %, year 26+ / standard", "para 5 (m) (iv) / para 3 (1) (b): 30 %")
-      (citRailwayPpp26 bp lbl,
+      (bp, citRailwayPpp26 bp lbl,
        s!"Income Tax Act Cap. 323 s. 29 (1C) (70 % EBITDA ILR), s. 30 (1A) (70 % loss cap) & Charging Schedule {sub} (Act No. 17 of 2025 ss. 3 (a), 4 (a), 17 (b), in operation 1 Jan 2026): railway-sector PPP SPV")
     else if isCornStarchMfez g then
       -- Act No. 24 of 2022 s. 13 (d) (ii) (Charging Schedule para 5 (j) (i)): 0 % for 2023-2032 charge years (both 2025 & 2026)
-      (citCornStarchMfez, "Income Tax Act Cap. 323 s. 14 (1) (a) & Charging Schedule para 5 (j) (i) (Act No. 24 of 2022 s. 13 (d) (ii); unchanged 2025 & 2026): ZDA-approved corn starch agro-processing in MFEZ/industrial park, 0 % (2023-2032)")
+      (0, citCornStarchMfez, "Income Tax Act Cap. 323 s. 14 (1) (a) & Charging Schedule para 5 (j) (i) (Act No. 24 of 2022 s. 13 (d) (ii); unchanged 2025 & 2026): ZDA-approved corn starch agro-processing in MFEZ/industrial park, 0 % (2023-2032)")
+    else if isMfezExportCompany g && 1 ≤ mfezYr && mfezYr ≤ 15 then
+      -- Act No. 43 of 2021 s. 14 (e) (iii) (Charging Schedule para 5 (i)); unchanged 2025 & 2026
+      let (bp, lbl, sub) :=
+        if mfezYr ≤ 10 then (0, "0 %, years 1-10", "para 5 (i) (i): 0 % years 1-10")
+        else if mfezYr ≤ 13 then (1500, "15 % (half standard), years 11-13", "para 5 (i) (ii): half standard rate (15 %) years 11-13")
+        else (2250, "22.5 % (three-quarters standard), years 14-15", "para 5 (i) (iii): three-quarters standard rate (22.5 %) years 14-15")
+      (bp, citMfezExport bp lbl,
+       s!"Income Tax Act Cap. 323 s. 14 (1) (a) & Charging Schedule {sub} (Act No. 43 of 2021 s. 14 (e) (iii); unchanged 2025 & 2026): ZDA-approved MFEZ/industrial-park export manufacturing")
+    else if (tags.contains "cottonSeed" || tags.contains "cottonGinning") && 1 ≤ bizYr && bizYr ≤ 5 then
+      -- Act No. 22 of 2023 s. 11 (b) (ii) (Charging Schedule para 5 (m) [2025] / para 5 (n) [2026 per Act 17/2025 s. 17 (c)])
+      let itemLbl := if is2026 then "para 5 (n)" else "para 5 (m)"
+      (0, citCottonZero "cotton seed production / cotton ginning, first 5 charge years",
+       s!"Income Tax Act Cap. 323 s. 14 (1) (a) & Charging Schedule {itemLbl} (Act No. 22 of 2023 s. 11 (b) (ii); renumbered 2026 by Act No. 17 of 2025 s. 17 (c)): 0 % on cotton seed production / cotton ginning for first 5 charge years")
+    else if (tags.contains "cottonSpinning" || tags.contains "threadWeaving") && 1 ≤ bizYr && bizYr ≤ 10 then
+      -- Act No. 22 of 2023 s. 11 (b) (ii) (Charging Schedule para 5 (n) [2025] / para 5 (o) [2026 per Act 17/2025 s. 17 (c)])
+      let itemLbl := if is2026 then "para 5 (o)" else "para 5 (n)"
+      (0, citCottonZero "cotton spinning / thread weaving, first 10 charge years",
+       s!"Income Tax Act Cap. 323 s. 14 (1) (a) & Charging Schedule {itemLbl} (Act No. 22 of 2023 s. 11 (b) (ii); renumbered 2026 by Act No. 17 of 2025 s. 17 (c)): 0 % on cotton spinning and thread weaving for first 10 charge years")
     else if (tags.contains "pppSpv" || (!is2026 && tags.contains "railwayPppSpv")) && 1 ≤ profYr && profYr ≤ 5 then
       -- Act No. 22 of 2024 s. 15 (a) (iv) (Charging Schedule para 5 (l)); unchanged in 2026 per Act No. 17 of 2025 s. 17
-      (citPppSpv, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (l) (Act No. 22 of 2024 s. 15 (a) (iv); unchanged 2026): PPP SPV under PPP Act 2023, 15 % for first 5 profitable years")
+      (1500, citPppSpv, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (l) (Act No. 22 of 2024 s. 15 (a) (iv); unchanged 2026): PPP SPV under PPP Act 2023, 15 % for first 5 profitable years")
     else if secs.contains "agriculture" || tags.contains "nonTraditionalAgroExports" then
-      (citAgri, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (b)-(c) (Act No. 27 of 2011 p. 9, Act No. 10 of 2012 p. 6 & Act No. 22 of 2024 s. 15 (a) (i); unchanged 2025 & 2026): farming / agro-processing (incl. non-traditional agro-exports) 10 %")
+      (1000, citAgri, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (b)-(c) (Act No. 27 of 2011 p. 9, Act No. 10 of 2012 p. 6 & Act No. 22 of 2024 s. 15 (a) (i); unchanged 2025 & 2026): farming / agro-processing (incl. non-traditional agro-exports) 10 %")
     else if tags.contains "copperCathodeManufacturing" || tags.contains "copperCathodeProducts" then
       -- Act No. 22 of 2024 s. 15 (a) (iii) (Charging Schedule para 5 (f)); unchanged in 2026 per Act No. 17 of 2025 s. 17
-      (citCopperCathode, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (f) (Act No. 22 of 2024 s. 15 (a) (iii); unchanged 2026): manufacture of products made out of copper cathodes 20 %")
+      (2000, citCopperCathode, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (f) (Act No. 22 of 2024 s. 15 (a) (iii); unchanged 2026): manufacture of products made out of copper cathodes 20 %")
     else if tags.contains "nonTraditionalExports" then
       -- Act No. 22 of 2024 s. 15 (a) (i) (Charging Schedule para 5 (c)); unchanged in 2026 per Act No. 17 of 2025 s. 17
-      (citNonTradExport, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (c) (Act No. 22 of 2024 s. 15 (a) (i); unchanged 2026): Commissioner-General-determined non-traditional product exports 20 %")
+      (2000, citNonTradExport, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (c) (Act No. 22 of 2024 s. 15 (a) (i); unchanged 2026): Commissioner-General-determined non-traditional product exports 20 %")
     else if tags.contains "gemstoneValueAddition" || tags.contains "lapidary" || tags.contains "jewellery" then
       -- Act No. 24 of 2022 s. 13 (d) (ii) (Charging Schedule para 5 (k)); unchanged 2025 & 2026
-      (citGemstone, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (k) (Act No. 24 of 2022 s. 13 (d) (ii); unchanged 2025 & 2026): value addition to gemstones through lapidary and jewellery facilities 25 %")
+      (2500, citGemstone, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (k) (Act No. 24 of 2022 s. 13 (d) (ii); unchanged 2025 & 2026): value addition to gemstones through lapidary and jewellery facilities 25 %")
     else if secs.contains "telecom" then
-      (citTelecom, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 3 (1) (c) (Act No. 24 of 2022 s. 13 (c) (i); unchanged 2025 & 2026): electronic communications licensee 35 %")
+      (3500, citTelecom, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 3 (1) (c) (Act No. 24 of 2022 s. 13 (c) (i); unchanged 2025 & 2026): electronic communications licensee 35 %")
     else
-      (citR, "Income Tax Act Cap. 323 s. 14 (1) (a) (territorial source rule), s. 41 (Act 1/2009 s. 6: PBO donations <=15 %) & Charging Schedule para 3 (company rate 30 %); unchanged 2025 & 2026")
+      (3000, citR, "Income Tax Act Cap. 323 s. 14 (1) (a) (territorial source rule), s. 41 (Act 1/2009 s. 6: PBO donations <=15 %) & Charging Schedule para 3 (company rate 30 %); unchanged 2025 & 2026")
+  -- ITA Cap. 323 s. 2 (1) & Charging Schedule para 5 (a) (Act No. 22 of 2023 ss. 2 (b) & 11 (b) (i)): 1/5 reduction for rural enterprise in first 5 charge years (excluding mining/mineral processing)
+  let isRuralFlag := boolField coRaw "ruralEnterprise" false || tags.contains "ruralEnterprise"
+  let isMiningExcl := tags.any (["mining", "mineralProcessing", "artisanalMining", "smallScaleMining"].contains ·)
+  let (reg1, st1) :=
+    if isRuralFlag && !isMiningExcl && 1 ≤ bizYr && bizYr ≤ 5 && baseBp > 0 then
+      let redBp := baseBp - (baseBp / 5)
+      ({ baseReg with sched := Schedule.flat redBp },
+       baseSt ++ "; ITA Cap. 323 s. 2 (1) & Charging Schedule para 5 (a) (Act No. 22 of 2023 ss. 2 (b) & 11 (b) (i); unchanged 2025 & 2026): rural enterprise one-fifth tax reduction for first 5 charge years (excludes mining/mineral processing)")
+    else
+      (baseReg, baseSt)
   if secs.contains "bank" || secs.contains "insurer" || secs.contains "pension" || secs.contains "pensionFund" then
-    ({ baseReg with interestCapBp := -1 },
-     baseSt ++ "; ITA Cap. 323 s. 29 (6) (Act No. 17 of 2018 s. 2 (b)): bank/insurer/pension scheme institution excluded from 30 % EBITDA interest limitation")
+    ({ reg1 with interestCapBp := -1 },
+     st1 ++ "; ITA Cap. 323 s. 29 (6) (Act No. 17 of 2018 s. 2 (b)): bank/insurer/pension scheme institution excluded from 30 % EBITDA interest limitation")
   else
-    (baseReg, baseSt)
+    (reg1, st1)
 
 /-- Corporate Turnover Tax excluded activities (ITA Cap. 323 s. 64A (2) as amended by Act No. 22 of 2024 s. 8 [2025],
 sha256 `9f0b2709b915ee4883871c1d63ded9208fc0ca81cef12910d8835065650126a2`, and
@@ -694,6 +783,56 @@ def effectiveLossesForward (is2026 : Bool) (g : CanonGlobal) : Int × String :=
   if age > maxYrs then (0, s!"; {basis} exceeded (age {age} > {maxYrs} yrs, loss expired)")
   else (lf, "")
 
+/-- Special section 82A final withholding taxes on companies (2025 & 2026):
+* Branch profits WHT 20 %: ITA Cap. 323 s. 82A (1) (h) (substituted by Income Tax (Amendment) Act No. 43 of 2021
+  s. 10 (a), sha256 `63634f4422d67e262fb6bbc2e1861f15386759536ed223634394ad0bb42cf33d`)
+  & Charging Schedule para 6A (rate raised from 15 % to 20 % by Income Tax (Amendment) Act No. 17 of 2018 s. 17 (d),
+  sha256 `cb11fb104992954ca0d74a9b029c2fedea3b944218ab4885536c9ee228f72f73`, p. 326;
+  unchanged 2025 & 2026): reads `company.repatriatedBranchProfits` (alias `company.branchProfits`, neutral 0).
+* Commodity royalty WHT 15 % final: ITA Cap. 323 s. 82A (1) (i) (Act No. 43 of 2021 s. 10 (a)) & Charging Schedule
+  para 7 (general 15 % s. 82A rate; corroborated by ZRA WHT leaflet 2023:
+  `"deduct withholding tax at a rate of 15%. The tax deducted is a final Tax."`; unchanged 2025 & 2026): reads
+  `company.commodityRoyaltyPaid` (neutral 0).
+* Distributed income of an income REIT 15 % final: ITA Cap. 323 s. 82A (1) (j) (inserted as (k) by Act No. 43 of 2021
+  s. 10 (a), renumbered (j) by Act No. 24 of 2022 s. 6 (b), sha256
+  `e86eebd91b5ae7cc4987f897afb5106402cae55ad65f750c74b93f61cf6540f8`, p. 535), s. 82A (1D) (`"the gross rent collected
+  by that income real estate investment trust minus twenty-five percent of gross collections"`), s. 63 (1) (x) (Act
+  43/2021 s. 8: final tax) & Charging Schedule para 7 (15 %): triggered when entity has `"reit"` / `"incomeReit"` tag
+  and `company.reitGrossRent` (alias `company.grossRentCollected`, neutral 0) > 0.
+* Note: s. 82A (1) (j) 20 % reinsurance premium WHT enacted by Act 43/2021 was repealed by Act No. 24 of 2022 ss. 6 (a)
+  & 13 (f) (ii), so no reinsurance WHT applies in 2025 or 2026. -/
+def specialWhtCharges (g : CanonGlobal) : List Charge :=
+  let coRaw := g.raw.getObjValD "company"
+  let bp1 := pos (intField coRaw "repatriatedBranchProfits" 0)
+  let bp2 := pos (intField coRaw "branchProfits" 0)
+  let branchAmt := if bp1 > 0 then bp1 else bp2
+  let branchCh :=
+    if branchAmt > 0 then
+      [flatCharge .incomeOther "Withholding tax on repatriated branch profits (20 %)" (divR .down (2000 * branchAmt) 10000)
+        (base := branchAmt) (bearer := .entity)
+        (statute := "Income Tax Act Cap. 323 s. 82A (1) (h) (Act No. 43 of 2021 s. 10 (a)) & Charging Schedule para 6A (Act No. 17 of 2018 s. 17 (d); unchanged 2025 & 2026): 20 % WHT on branch profits")]
+    else []
+  let commRoy := pos (intField coRaw "commodityRoyaltyPaid" 0)
+  let commCh :=
+    if commRoy > 0 then
+      [flatCharge .incomeOther "Withholding tax on commodity royalty (15 % final)" (divR .down (1500 * commRoy) 10000)
+        (base := commRoy) (bearer := .entity)
+        (statute := "Income Tax Act Cap. 323 s. 82A (1) (i) (Act No. 43 of 2021 s. 10 (a)) & Charging Schedule para 7 (unchanged 2025 & 2026; ZRA WHT leaflet 2023): 15 % final WHT on commodity royalty")]
+    else []
+  let tags := citEntityTags g
+  let isReit := tags.contains "reit" || tags.contains "incomeReit"
+  let gr1 := pos (intField coRaw "reitGrossRent" 0)
+  let gr2 := pos (intField coRaw "grossRentCollected" 0)
+  let grossRent := if gr1 > 0 then gr1 else gr2
+  let reitCh :=
+    if isReit && grossRent > 0 then
+      let distBase := grossRent - divR .down (2500 * grossRent) 10000
+      [flatCharge .incomeOther "Withholding tax on distributed income of income REIT (15 % on gross rent minus 25 %)" (divR .down (1500 * distBase) 10000)
+        (base := distBase) (bearer := .entity)
+        (statute := "Income Tax Act Cap. 323 s. 82A (1) (j), s. 82A (1D), s. 63 (1) (x) (Act No. 43 of 2021 ss. 8, 10 (a)-(b) & Act No. 24 of 2022 s. 6 (b)) & Charging Schedule para 7 (unchanged 2025 & 2026): 15 % final WHT on distributed income of income REIT (gross rent less 25 %)")]
+    else []
+  branchCh ++ commCh ++ reitCh
+
 def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false) : Family :=
   { name := "1200 Corporate income tax", covers := [.cit],
     run := fun _ g _ =>
@@ -730,8 +869,11 @@ def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false
               else g.company
             let (ftc, ftcSt) := coForeignTaxCredit g reg co'
             (R4.citCharge reg minT co' (st ++ fundSt ++ disSt ++ sdlSt ++ mrSt ++ afSt ++ cfSt ++ lossSt ++ ftcSt) (credit := ftc) (step := 1), false)
-      let whtActive := if isCornStarchMfez g then whtCornStarchMfez else whtR
-      [mainCh] ++ companyRentalCharges is2026 g isExempt ++ whtActive.charges g.company }
+      let whtActive :=
+        if isCornStarchMfez g then whtCornStarchMfez
+        else if isMfezExportWhtExempt g then whtMfezExport
+        else whtR
+      [mainCh] ++ companyRentalCharges is2026 g isExempt ++ whtActive.charges g.company ++ specialWhtCharges g }
 
 def corporate : Family :=
   corporateFor 12000 "Income Tax Act Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 22 of 2024 ss. 8, 14 (b), in operation 1 Jan 2025): 0 % up to K12 000, 5 % above K12 000 up to K5 000 000 (excludes consultancy & mining)" false
@@ -885,5 +1027,21 @@ def corporateNotes (g : CanonGlobal) : List String :=
 #guard ((corporate.run [] { id := "af25_noemol", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("approvedFundContributions", Lean.Json.num 80000)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [300000]
 #guard ((corporate26.run [] { id := "af26_lump", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("approvedFundContributions", Lean.Json.num 80000), ("approvedFundSpecialLumpSum", Lean.Json.bool true)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [276000]
 #guard ((corporate.run [] { id := "af25_arr", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("approvedFundContributions", Lean.Json.num 80000), ("approvedFundArrears", Lean.Json.bool true)])], company := { profit := 1000000, payroll := 500000, turnover := 10000000 } } []).map (·.due)) == [300000]
+
+-- Fix 79 guards: MFEZ/industrial-park export holiday (para 5 (i) & para 6 (1) (e)), cotton incentives (para 5 (m)-(n)/(n)-(o)), rural enterprise 1/5 reduction (para 5 (a)), & s. 82A branch profits / commodity royalty / income REIT WHT (2025 & 2026)
+#guard ((corporate.run [] { id := "mfez25_y1", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mfezExport"), ("mfezYear", Lean.Json.num 1)])], company := { profit := 1000000, paymentsAbroad := [{ kind := .dividend, amount := 500000 }, { kind := .interest, amount := 100000 }] } } []).map (·.due)) == [0, 0, 20000]
+#guard ((corporate26.run [] { id := "mfez26_y11", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mfezExport"), ("mfezYear", Lean.Json.num 11)])], company := { profit := 1000000, paymentsAbroad := [{ kind := .dividend, amount := 500000 }] } } []).map (·.due)) == [150000, 100000]
+#guard ((corporate.run [] { id := "mfez25_y14", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "industrialParkExport"), ("mfezYear", Lean.Json.num 14)])], company := { profit := 1000000 } } []).map (·.due)) == [225000]
+#guard ((corporate26.run [] { id := "mfez26_y16", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mfezExport"), ("mfezYear", Lean.Json.num 16)])], company := { profit := 1000000 } } []).map (·.due)) == [300000]
+#guard ((corporate.run [] { id := "cot25_seed5", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "cottonSeed"), ("businessYear", Lean.Json.num 5)])], company := { profit := 1000000 } } []).map (·.due)) == [0]
+#guard ((corporate26.run [] { id := "cot26_gin6", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "cottonGinning"), ("businessYear", Lean.Json.num 6)])], company := { profit := 1000000 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "cot26_spin10", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "cottonSpinning"), ("businessYear", Lean.Json.num 10)])], company := { profit := 1000000 } } []).map (·.due)) == [0]
+#guard ((corporate.run [] { id := "cot25_weav11", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "threadWeaving"), ("businessYear", Lean.Json.num 11)])], company := { profit := 1000000 } } []).map (·.due)) == [300000]
+#guard ((corporate.run [] { id := "rur25_y3", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("ruralEnterprise", Lean.Json.bool true), ("businessYear", Lean.Json.num 3)])], company := { profit := 1000000 } } []).map (·.due)) == [240000]
+#guard ((corporate26.run [] { id := "rur26_y6", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("ruralEnterprise", Lean.Json.bool true), ("businessYear", Lean.Json.num 6)])], company := { profit := 1000000 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "rur26_mine", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mining"), ("ruralEnterprise", Lean.Json.bool true), ("businessYear", Lean.Json.num 2)])], company := { profit := 1000000 } } []).map (·.due)) == [300000]
+#guard ((corporate.run [] { id := "bp25_wht", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("repatriatedBranchProfits", Lean.Json.num 500000)])], company := { profit := 1000000 } } []).map (·.due)) == [300000, 100000]
+#guard ((corporate26.run [] { id := "cr26_wht", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("commodityRoyaltyPaid", Lean.Json.num 400000)])], company := { profit := 1000000 } } []).map (·.due)) == [300000, 60000]
+#guard ((corporate26.run [] { id := "reit26_wht", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("reitGrossRent", Lean.Json.num 1000000)])], company := { profit := 1000000, flags := ["incomeReit"] } } []).map (·.due)) == [0, 112500]
 
 end ZmGlobal
