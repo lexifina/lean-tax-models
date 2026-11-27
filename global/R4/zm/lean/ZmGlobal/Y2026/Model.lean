@@ -42,7 +42,7 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 Corporate income tax" =>
     .replace [ZmGlobal.corporate26] -- 30 % CIT, 30 % EBITDA ILR, 50 % loss cap & 20 % non-resident WHT unchanged in 2026; Turnover Tax (Ninth Schedule Part II, company.turnoverRegime = true) exempt threshold raised from K12 000 to K30 000 by Act No. 17 of 2025 s. 16 (b)
   | "4400 Property Transfer Tax on land and buildings (8 % of the realised value, charged on the transferor)" =>
-    .same "Property Transfer Tax Act Cap. 340 s. 4 (2) (d) rate 8 % (as amended by Act No. 27 of 2024 s. 3, in operation 1.1.2025): unchanged by Property Transfer Tax (Amendment) Act No. 21 of 2025 (in operation 1.1.2026, amends only s. 5 (2B) and s. 6 (1) (h)); Acts of 2026 Nos. 1-74 list no PTT amendment (A)"
+    .same "Property Transfer Tax Act Cap. 340 ss. 4 (2) (d) (8 %, Act No. 27 of 2024 s. 3) & 6 (1) (a)-(f) (Government, foreign govt, approved international org, PBO/charity, cooperative, ITA 2nd Sch. para 5 (1) exempt transferors): unchanged for 2026 by Act No. 21 of 2025 (amends only s. 5 (2B) and s. 6 (1) (h)); Acts of 2026 Nos. 1-74 list no PTT amendment (A)"
   | "4400 Property Transfer Tax on unlisted Zambian shares (8 % of realised value, transferor)" =>
     .same "Property Transfer Tax Act Cap. 340 s. 4 (2) (e) rate 8 % on unlisted domestic shares (Act No. 27 of 2024 s. 3; LuSE-listed shares exempt per ZRA Tax Info 2026): unchanged for 2026 by Act No. 21 of 2025 (amends s. 5 (2B) 3-year group reorganisation & s. 6 (1) (h) share surrender/forfeiture only) (A)"
   | "4400 Property Transfer Tax on property transfers (8 %, seller)" =>
