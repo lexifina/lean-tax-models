@@ -113,7 +113,15 @@ def families : List Family :=
   [{ name := "1200 Vennootschapsbelasting", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then
-          let co := g.company
+          -- Wet Vpb20(2), 2025/2026: the input is an available assessed
+          -- loss bank. Accept the explicit brought-forward alias used by the
+          -- multi-year input; an explicit canonical bank takes precedence.
+          let rawCo := g.raw.getObjValD "company"
+          let carry := match rawCo.getObjValD "lossBroughtForward" with
+            | .num n => numToInt n
+            | _ => 0
+          let co := if (rawCo.getObjVal? "lossesForward").toOption.isSome then g.company
+            else { g.company with lossesForward := max 0 carry }
           let used := lossOffset cit.lossFull cit.lossExcessBp (cit.beforeLosses co) co.lossesForward
           [cit.citCharge co citStatute] ++
           (if co.lossesForward > 0 then

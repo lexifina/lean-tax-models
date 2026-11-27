@@ -25,10 +25,21 @@ def profitShare (input : CanonGlobal) : Except String (Option (Int × Int × Str
   if worldwide ≤ 0 || domestic < 0 || domestic > worldwide then throw "a positive worldwide total and a source share between zero and one are needed for this computation"
   return some (domestic, worldwide, basis)
 
+def unresolvedOwners (input : CanonGlobal) : List String :=
+  if input.entity != .company then [] else
+  let raw := (arrField (input.raw.getObjValD "company") "paymentsAbroad").toList
+  (input.company.paymentsAbroad.zip raw).zipIdx.filterMap fun ((payment, record), index) => do
+    if payment.kind != .dividend || payment.amount ≤ 0 then none else
+    let status ← (record.getObjVal? "beneficialOwner").toOption
+    if status.getBool?.toOption == some true then none else some (WhtRead.event index payment) -- Income Tax Act s. 45(a)–(b)
+
 def family (original : Family) : Family :=
   if original.name != NaGlobal.corporate.name then original else
   { original with run := fun args input previous => Id.run do
-      let lines := original.run args input previous
+      let unresolved := unresolvedOwners input
+      let originalLines := original.run args input previous
+      let lines := if unresolved.isEmpty then originalLines else originalLines.filter fun line =>
+        !(line.bearer == .withheld && line.tax == NaGlobal.whtR.name && unresolved.contains line.event)
       let share := profitShare input
       if let .ok none := share then return lines
       return lines.filterMap fun line => Id.run do
@@ -44,7 +55,8 @@ def family (original : Family) : Family :=
           return some { line with relieved := scaled / worldwide, gross := gross, due := pos (gross - line.credit), statute := citation } }
 
 def notes (input : CanonGlobal) : List String :=
-  match profitShare input with
+  let missing := (unresolvedOwners input).map fun event => event ++ ": beneficial owner and its capital holding not identified; dividend withholding not computed (Income Tax Act ss. 42, 45)"
+  missing ++ match profitShare input with
   | .error reason => ["Non-resident shareholders' tax: " ++ reason ++ "; dividend withholding not computed for the mixed-source payer (Income Tax Act ss. 42, 45, 46)"]
   | .ok _ => []
 

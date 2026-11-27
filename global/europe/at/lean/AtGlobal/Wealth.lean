@@ -25,7 +25,15 @@ def families : List Family :=
        (g.transfers.zipIdx.filter (fun (t, _) => t.kind == .gift)).map fun (t, i) =>
          charge .estate "Schenkungssteuer (nicht erhoben)" t.statutoryValue (fun _ => 0) (fun _ => 0)
            (event := s!"gift {i + 1}")
-           (statute := "ErbStG 1955 § 1 Abs. 1 Z 2: aufgehoben durch VfGH, BGBl. I Nr. 39/2007") }]
+           (statute := "ErbStG 1955 § 1 Abs. 1 Z 2: aufgehoben durch VfGH, BGBl. I Nr. 39/2007") },
+   -- Vermögensteuergesetz 1954 § 25a, BGBl. 818/1993 Art. XII:
+   -- "Dieses Gesetz ist auf Sachverhalte nicht mehr anzuwenden, die nach dem 31. Dezember 1993 liegen."
+   { name := "4200 Vermögensteuer (nicht erhoben)", covers := [.wealth],
+     run := fun _ g _ =>
+       if g.entity == .household && !g.assets.isEmpty then
+         [flatCharge .wealth "Vermögensteuer (nicht erhoben)" 0 (event := "assets")
+           (statute := "Vermögensteuergesetz 1954 § 25a, BGBl. Nr. 818/1993 Art. XII: seit 1994 nicht anwendbar")]
+       else [] }]
 
 def absent : List Absent :=
   [{ oecd := .estate, why := "§ 1 (1) Z 1 (Erwerb von Todes wegen) \"aufgehoben durch VfGH, BGBl. I Nr. 9/2007\", Z 2 (Schenkungen) \"aufgehoben durch VfGH, BGBl. I Nr. 39/2007\"; for Z 3 \"Abgaben nach diesem Bundesgesetz werden ... für die die Steuerschuld nach dem 31. Juli 2008 entsteht, nicht mehr erhoben (vgl. § 34 Abs. 1 Z 13)\"" },

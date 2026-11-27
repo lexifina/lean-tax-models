@@ -360,6 +360,13 @@ def data():
                     tab44[cc44][:] = [r for r in tab44[cc44] if not (isinstance(r, dict) and r.get("addedBy") == "eng44")]
                     if not tab44[cc44]:
                         tab44.pop(cc44)
+    if off("eng45r"):      #: rows tabled (addedBy "eng45": loss_rules SL, ZW, GD, BN, PY, TO, MC, SM)
+        tab45 = d["loss"].get("rules") or {}
+        for cc45 in list(tab45):
+            if isinstance(tab45[cc45], list):
+                tab45[cc45][:] = [r for r in tab45[cc45] if not (isinstance(r, dict) and r.get("addedBy") == "eng45")]
+                if not tab45[cc45]:
+                    tab45.pop(cc45)
     if off("eng26r"):      #: rows tabled (addedBy "eng26": interest_limits BF, cfc_rules SK)
         for tab26 in (d["ilr"].get("rules") or {}, d["cfc2"].get("rules") or {}, d["grp"].get("rules") or {}):
             for cc26 in list(tab26):
