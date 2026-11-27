@@ -25,6 +25,8 @@ open TaxKernel
 /-- One taxpayer's income (cents). Wages are paid in `payments` equal instalments of `wagePay` (12 laufende + the
 rest as sonstige Bezüge); a pension in 14 instalments of `pensionPay`. -/
 structure PersonIn where
+  /-- Attained age for full-year contributions; zero means not supplied. -/
+  age : Nat := 0
   wagePay : Int := 0
   payments : Int := 14
   pensionPay : Int := 0
@@ -81,8 +83,10 @@ def base (p : PersonIn) (regel : Bool) : Base :=
   let k := max 0 (p.payments - 12)
   let wageL := 12 * p.wagePay
   let wageSZ := k * p.wagePay
-  let sv := (svMonth p.wagePay y).scale 12
-  let svSZ := svSonder p.wagePay k y
+  -- AlVG Art. I § 1 Abs. 2 lit. e; AMPFG § 10 Abs. 46 and § 2 Abs. 8: full-year age 64+.
+  let avExempt := p.year >= 2022 && p.year <= 2026 && p.age >= 64
+  let sv := (svMonth p.wagePay y avExempt).scale 12
+  let svSZ := svSonder p.wagePay k y avExempt
   let penL := 12 * p.pensionPay
   let penSZ := 2 * p.pensionPay
   let (kvPenL, kvPenSZ) := if p.pensionPay > 0 then kvPension p.pensionPay p.aprilAt6 y else (0, 0)
@@ -106,6 +110,15 @@ def base (p : PersonIn) (regel : Bool) : Base :=
   let spenden := min (pos p.charitable) (r2 (spendenCap * pos gde))
   { wageL, wageSZ, sv, svSZ, penL, penSZ, kvPenL, kvPenSZ, gsvgC, nsa, selfE, vfbUsed, einkuenfte, spenden,
     einkommen := gde - spenden, szIn, szB, szExcess, capital }
+
+-- AlVG Art. I § 1 Abs. 2 lit. e: age 63 is not a full-year exemption.
+#guard (base { wagePay := 300000, year := 2025, age := 63 } false).sv.av > 0
+#guard (base { wagePay := 300000, year := 2025, age := 64 } false).sv.av == 0
+#guard (base { wagePay := 300000, year := 2025, age := 64 } false).svSZ.av == 0
+
+#guard (base { wagePay := 300000, year := 2023, age := 63 } false).sv.av > 0
+#guard (base { wagePay := 300000, year := 2023, age := 64 } false).sv.av == 0
+#guard (base { wagePay := 300000, year := 2023, age := 64 } false).svSZ.av == 0
 
 /-- § 33 Abs. 1: the tariff tax on the Einkommen (cents, commercial rounding of the cent). -/
 def tariffTax (e : Int) (y : YP := yp2025) : Int := r2 (y.tariff.ticks e)

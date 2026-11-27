@@ -44,27 +44,28 @@ def EmpSV.add (s t : EmpSV) : EmpSV :=
 
 /-- One month of laufende Bezüge `m` (cents): ASVG § 51 Abs. 3, § 45 Abs. 1; AMPFG § 2, § 2a; AKG § 61;
 WBFG 2018 § 2. -/
-def svMonth (m : Int) (y : YP := yp2025) : EmpSV :=
+def svMonth (m : Int) (y : YP := yp2025) (avExempt : Bool := false) : EmpSV :=
   if m ≤ y.geringfuegig then {} else
   let b := min m y.hbglMonth
-  { kv := r2 (kvRate * b), pv := r2 (pvRate * b), av := r2 (avRate b y * b), ak := r2 (akRate * b),
-    wbf := r2 (wbfRate * b), tot := r2 ((kvRate + pvRate + avRate b y + akRate + wbfRate) * b) }
+  let r := if avExempt then 0 else avRate b y
+  { kv := r2 (kvRate * b), pv := r2 (pvRate * b), av := r2 (r * b), ak := r2 (akRate * b),
+    wbf := r2 (wbfRate * b), tot := r2 ((kvRate + pvRate + r + akRate + wbfRate) * b) }
 
 /-- The year's Sonderzahlungen: `k` instalments of `m` (each one monthly pay). ASVG § 54 Abs. 1 ("bis zum
 60fachen Betrag der … Höchstbeitragsgrundlage"), AMPFG § 2 Abs. 2 (same ceiling for the AV). The AV rate of § 2a is
 taken from the instalment itself (reading: § 2a speaks of "monatliche Beitragsgrundlage"; each Sonderzahlung is
 assessed on its own). Geringfügig employment: none. -/
-def szOne (m b : Int) (y : YP := yp2025) : EmpSV :=
-  let r := avRate (min m y.hbglMonth) y
+def szOne (m b : Int) (y : YP := yp2025) (avExempt : Bool := false) : EmpSV :=
+  let r := if avExempt then 0 else avRate (min m y.hbglMonth) y
   { kv := r2 (kvRate * b), pv := r2 (pvRate * b), av := r2 (r * b), tot := r2 ((kvRate + pvRate + r) * b) }
 
 /-- Instalments of `m` against the remaining annual ceiling `room`, each assessed (and rounded) on its own. -/
-def szLoop (y : YP) (m : Int) : Nat → Int → EmpSV
+def szLoop (y : YP) (m : Int) (avExempt : Bool) : Nat → Int → EmpSV
   | 0, _ => {}
-  | k + 1, room => let b := max 0 (min m room); (szOne m b y).add (szLoop y m k (room - b))
+  | k + 1, room => let b := max 0 (min m room); (szOne m b y avExempt).add (szLoop y m avExempt k (room - b))
 
-def svSonder (m : Int) (k : Int) (y : YP := yp2025) : EmpSV :=
-  if m ≤ y.geringfuegig ∨ k ≤ 0 then {} else szLoop y m k.toNat y.szCeiling
+def svSonder (m : Int) (k : Int) (y : YP := yp2025) (avExempt : Bool := false) : EmpSV :=
+  if m ≤ y.geringfuegig ∨ k ≤ 0 then {} else szLoop y m avExempt k.toNat y.szCeiling
 
 /-- KV on a pension paid 14 times (`pm` = one instalment): ASVG § 73 Abs. 1 Z 1, 5,1 % to May and 6 % from June
 2025 (§ 809 Abs. 1 Z 2); Sonderzahlungen in April (5,1 %) and October (6 %) (§ 105 Abs. 1). Contributions on the part of the year's

@@ -96,7 +96,7 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
   let inv2 := fun (x : Int) => if n ≥ 2 then half2 x else 0
   c.adults.zipIdx.map fun (a, i) =>
     let sel := fun (x : Int) => if i = 0 then inv1 x else if i = 1 then inv2 x else 0
-    { wagePay := divR .halfUp (100 * a.wages) pay, payments := pay,
+    { age := a.age, wagePay := divR .halfUp (100 * a.wages) pay, payments := pay,
       pensionPay := divR .halfUp (100 * a.pension) 14, self := 100 * a.selfEmployment,
       rental := 100 * sel c.rentalIncome, interest := 100 * sel c.interest,
       other27 := 100 * sel (max 0 (c.dividends + c.capitalGains)), charitable := 100 * sel c.charitable,
