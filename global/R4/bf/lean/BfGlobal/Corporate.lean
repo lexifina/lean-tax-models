@@ -7,7 +7,7 @@ Sources: CGI updated to the LF 2023, LF 2024 and LFR 2024 OCR.
 
 art. 87: "Le taux de l'impôt sur les sociétés est de 27,5 %. … Toute fraction du bénéfice imposable inférieure à mille …"; art. 24 (loi n° 051-2019): "Le minimum forfaitaire est égal à 0,5 % du chiffre d'affaires … En aucun cas le montant ne peut être inférieur à : un million (1.000.000) de francs CFA pour les contribuables relevant du régime du bénéfice réel normal" (300 000 F under the simplified regime).
 
-art. 210: "une retenue à la source est opérée sur les sommes que les personnes physiques ou morales non résidentes au Burkina Faso perçoivent en rémunération de prestations de toute nature fournies ou utilisées au Burkina Faso"; art. 211 lists studies, consulting, technical assistance, head-office costs and the use of patents, trademarks, designs and copyrights; art. 212: "Le taux de la retenue à la source est fixé à 20 % du montant net des sommes versées aux personnes non établies au Burkina Faso". Art. 140: income from securities 12,5 %; income from claims 25 % (halved for deposit accounts). A loan from a foreign lender is a claim: 25 %.
+art. 210: "une retenue à la source est opérée sur les sommes que les personnes physiques ou morales non résidentes au Burkina Faso perçoivent en rémunération de prestations de toute nature fournies ou utilisées au Burkina Faso"; art. 211 lists studies, consulting, technical assistance, head-office costs and the use of patents, trademarks, designs and copyrights; art. 212: "Le taux de la retenue à la source est fixé à 20 % du montant net des sommes versées aux personnes non établies au Burkina Faso". Art. 140: income from securities 12,5 %; income from claims 25 % (halved for deposit accounts). Art. 132(6) includes borrowings of the companies in points 1 and 2 even without negotiable securities; ordinary corporate loan interest therefore falls under art. 140(2), 12,5 %.
 -/
 
 namespace BfGlobal
@@ -21,16 +21,24 @@ def minT : R4.MinTax := { bp := 50, fixed := 0, floor := 1000000, cap := -1, onA
 #guard R4.corpTax citR minT { profit := 0, turnover := 1000000000, lossesForward := 0 } 1000 == 5000000
 #guard R4.corpTax citR minT { profit := 5000000, turnover := 20000000, lossesForward := 30000000 } 1000 == 1000000
 #guard R4.corpTax citR minT { profit := 1000000, turnover := 400000000, lossesForward := 0 } 1000 == 2000000
+/-- National BF, rule years 2025 and 2026: CGI art. 132(6), « emprunts de toute nature »;
+« même si les emprunts ne sont pas constatés par des titres »; art. 140(2), « 12,5 % pour tous autres produits ».
+Source: official CGI 2023, art. 132 as amended by loi 029-2022/ALT art. 31 (24 December 2022),
+https://dgi.bf/wp-content/uploads/2023/08/Code-general-des-impots-a-jour-avec-la-LF-2023.pdf
+SHA256 9023c813221d7bfbd6ba075143758ff35b4e1970de80e2041da156bacaa6ee46;
+confirmed in official CGI 2026, https://dgi.bf/wp-content/uploads/2026/10/CGI-2026-v2.pdf
+SHA256 a8acc390c74bc605540ad493c09e6f9381b5a20148b8804810a164256f7f8c5c.
+This family covers BF company payers; issued BF bonds (6 %) need an instrument input and remain unclassified. -/
 def whtR : Wht :=
   { name := "IRVM / retenues non-résidents",
     rules := [{ kind := .services, rateBp := 2000, statute := "CGI art. 210-212 (20 %)" },
               { kind := .royalty, rateBp := 2000, statute := "CGI art. 211-212 (use of patents, trademarks, copyrights: 20 %)" },
               { kind := .dividend, rateBp := 1250, statute := "CGI art. 140 2) (IRVM 12,5 %)" },
-              { kind := .interest, rateBp := 2500, statute := "CGI art. 140 1) (income from claims 25 %)" }] }
+              { kind := .interest, rateBp := 1250, statute := "CGI arts. 132(6), 140(2): emprunts de toute nature; 12,5 % pour tous autres produits" }] }
 #guard whtR.amount { kind := .services, amount := 1000000 } == 200000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 200000
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 125000
-#guard whtR.amount { kind := .interest, amount := 1000000 } == 250000
+#guard whtR.amount { kind := .interest, amount := 1000000 } == 125000
 def corporate : Family :=
   { name := "1200 Impôt sur les sociétés", covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge citR minT g.company "CGI art. 87 (27,5 %, fraction below 1 000 F dropped), art. 23-24 (minimum forfaitaire 0,5 % of turnover, at least 1 000 000 F under the régime du réel normal)" (step := 1000)] ++ whtR.charges g.company }
@@ -39,6 +47,6 @@ def corporate : Family :=
 23.10.2025 (the payment input has no road-freight kind). -/
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["CGI art. 24: 300 000 F floor for the régime du réel simplifié not applied", "LF 2025 not held", "art. 212: 10 % for road transport by ECOWAS providers without proof of residence (to 22.10.2025) and, as amended by LFR 2025 (loi n° 014-2025/ALT) art. 6 from 23.10.2025, on sums paid exclusively for road freight of goods: not modelled (road freight is not separable from services, taxed at 20 %); interest on deposit accounts is halved (12,5 %), a loan from abroad is taken at 25 %"]
+  ["CGI art. 24: 300 000 F floor for the régime du réel simplifié not applied", "LF 2025 held: art. 16 changes CGI art. 139 payment timing", "art. 212: 10 % for road transport by ECOWAS providers without proof of residence (to 22.10.2025) and, as amended by LFR 2025 (loi n° 014-2025/ALT) art. 6 from 23.10.2025, on sums paid exclusively for road freight of goods: not modelled (road freight is not separable from services, taxed at 20 %); corporate borrowings are included by CGI art. 132(6), including non-negotiable loans, and bear 12,5 % under art. 140(2); bonds issued in BF bear 6 % but the payment input has no instrument field"]
 
 end BfGlobal
