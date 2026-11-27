@@ -26,10 +26,21 @@ def out26 (c : Canon) : Out := relabel label26 (UgTax.out c)
 def k26 : Country := { UgTax.country with year := "2025/26", compute := out26, computeWith := fun _ c => out26 c }
 
 def evidence26 : String :=
-  "year of income 2025/26: Schedule 4 Part I table as in 2024/25 (B: the table the Income Tax (Amendment) Act 2026 replaces from 1.7.2026 is the 1.x table, URA notices, archived copy); NSSF 5 % not re-read"
+  "year of income 2025/26: resident Schedule 4 Part I table confirmed in official URA Guide FY2025/26, Eighth Edition, 2025-12-09; https://ura.go.ug/wp-content/uploads/2025/12/TAXATION-HANDBOOK-FY-2025-26-1.pdf; SHA256 2d217a0a4b787dc66e22b67ebcf00e46a61b66df5c4d6fbf15e512096b3dbd57; the new PAYE table commences 1 July 2026 and therefore belongs to key 2027. NSSF standing 5% source read in Act version 2022-01-07; later year-specific amendments not independently verified."
 
-/-- Income Tax (Amendment) Act 2026, Schedule 4 Part I as replaced from 1 July 2026, annual (the 10 % addition above
-120,000,000 as a band, as the 1.x does). -/
+/-- Income Tax (Amendment) Act 2026, Schedule 4 Part I, year key 2027 (FY2026/27).
+Official URA PAYE notice published 2026-09-07:
+https://ura.go.ug/en/changes-to-paye-return-form-following-the-income-tax-amendment-act-2026/
+
+SHA256 4e8d7705639b08c600511d26b84ec93aa17dbbdc00bd27bc151722cc731f4b43.
+"0 - 335,000 Nil"; "20% x (Chargeable income - 335,000)" up to 410,000;
+"15,000 + 25% x (Chargeable income - 410,000)" up to 485,000;
+"33,750 + 30% x (Chargeable income - 485,000)" up to 10,000,000;
+above 10,000,000 add "10% x (Chargeable income - 10,000,000)".
+Annual table is twelve times the monthly amounts. Commencement from 1 July 2026
+confirmed by URA notice 2026-09-23, held ug_ura_notice_effective_date_2026.html,
+SHA256 91ac0686e3945c919f086620f41d7004a0f7be31ae91cf0a862b2161f9df29fc.
+The official notices resolve the booklet's earlier printing caveat; full Act text not held. -/
 def sched27 : Schedule :=
   Schedule.ofList [(0, 0), (4020000, 2000), (4920000, 2500), (5820000, 3000), (120000000, 4000)]
 
@@ -43,7 +54,7 @@ def out27 (c : Canon) : Out :=
 def k27 : Country := { UgTax.country with year := "2026/27", compute := out27, computeWith := fun _ c => out27 c }
 
 def evidence27 : String :=
-  "year of income 2026/27: Schedule 4 Part I replaced by the Income Tax (Amendment) Act 2026 from 1.7.2026 (URA PAYE notice and booklet FY 2026/27, archived copy; Act text not read: B); NSSF 5 % not re-read"
+  "year of income 2026/27: Schedule 4 Part I resident rates and 1 July 2026 start confirmed by official URA PAYE notice 2026-09-07, https://ura.go.ug/en/changes-to-paye-return-form-following-the-income-tax-amendment-act-2026/, SHA256 4e8d7705639b08c600511d26b84ec93aa17dbbdc00bd27bc151722cc731f4b43; assent and commencement confirmed by official URA notice 2026-09-23, https://ura.go.ug/en/effective-date-of-the-income-tax-amendment-act-2026-and-the-excise-duty-amendment-act-2026/, SHA256 91ac0686e3945c919f086620f41d7004a0f7be31ae91cf0a862b2161f9df29fc. Held archived official pages read; full Act text not held. NSSF standing 5% source read in Act version 2022-01-07; later year-specific amendments not independently verified."
 
 -- 600,000 a month: 2024/25 and 2025/26: 10,000 + 75,000 x 20 % + 190,000 x 30 % = 25,000 + 57,000 = 82,000 a month
 def h1 : Canon := { id := "a", adults := [{ age := 40, wages := 7200000 }] }

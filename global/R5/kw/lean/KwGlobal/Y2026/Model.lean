@@ -55,7 +55,10 @@ def plan : YearPlan :=
     absent := [] ++ [{ oecd := .transactions, why := "4400: no tax on transfers of immovable property and no stamp duty in 2026: PwC Kuwait (last reviewed 22.7.2026) 'There are no transfer taxes (e.g. stamp duty, real estate) in Kuwait'; no 2026 law levies one" }],
     notes := ["Kuwait 2026: kernel 2.10.0 dated model; family statuses in KwGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => KwGlobal.selfEmploymentUnsupported g ++ droppedNotes args g }
+    -- DL 157/2024 issuing art. 1: "واعتبارا من هذه الفترات الضريبية، لا يسري عليها" ordinary tax laws.
+    -- Keep the existing corporate-scope and unmodelled replacement-regime warnings in both year keys.
+    unsupported := fun args g =>
+      KwGlobal.selfEmploymentUnsupported g ++ KwGlobal.corporateUnsupported g ++ droppedNotes args g }
 
 def model : GlobalModel := KwGlobal.model.forYear plan
 

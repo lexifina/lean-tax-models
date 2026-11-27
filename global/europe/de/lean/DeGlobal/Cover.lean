@@ -249,8 +249,37 @@ def monthlyYieldBenefit (Y : Yr) (h : Json) (need : Int) : Option Int := do
     (state.1 - used, state.2 + pos (need - pos (amount - used - 30)))) (100, 0)
   return benefit
 
+/-- SGB II §7a, RV-Altersgrenzenanpassungsgesetz Art. 2 Nr. 3, both keys:
+“vor dem 1. Januar 1947 ... 65. Lebensjahres”; 1947–1958 one additional month per cohort
+(“1958 | 12 | 66 Jahren”), thereafter two (“1959 | 14 | 66 Jahren und 2 Monaten”)
+up to “ab 1964 | 24 | 67 Jahren”. -/
+def basicSupportAgeLimitMonths (birthYear : Int) : Int :=
+  65 * 12 + (if birthYear ≤ 1958 then pos (birthYear - 1946)
+             else min 24 (12 + 2 * (birthYear - 1958)))
+
+/-- SGB II §§7(1) Nr.1, 7(2), 7a: bounds on months up to the age limit, not a
+decision about other eligibility conditions. A recorded age can be attained at
+any point in the assessment year; do not assume a birthday or a pension type. -/
+def basicSupportAgeWindow (Y : Yr) (h : Json) : Option (Int × Int) := do
+  guard ((Y.y == 2025 || Y.y == 2026) && (arr h "children").isEmpty)
+  let [adult] := arr h "adults" | none
+  let year : Int := Y.y
+  let birth := (jv adult "birthYear").getNat?.toOption.map Int.ofNat
+  let age := (jv adult "age").getNat?.toOption.map Int.ofNat
+  guard ((!has adult "birthYear" || birth.isSome) && (!has adult "age" || age.isSome))
+  let (earliest, latest) ← match birth, age with
+    | some born, some years => if born == year - years || born == year - years - 1 then some (born, born) else none
+    | some born, none => some (born, born)
+    | none, some years => some (year - years - 1, year - years)
+    | none, none => none
+  guard (0 < earliest && latest ≤ year)
+  let months := fun born offset => min 12 (pos (12 * (born - year) + offset + basicSupportAgeLimitMonths born))
+  return (months earliest 0, months latest 12)
+
 def buergergeld (Y : Yr) (pj : Json) (h : Json) : Int :=
   if !flag h "buergergeldClaim" then 0 else
+  let months := ((basicSupportAgeWindow Y h).map Prod.snd).getD 12
+  if months == 0 then 0 else
   let as := arr h "adults"
   let kids := (arr h "children").map (fun c => num c "age")
   let couple := as.length ≥ 2
@@ -266,7 +295,7 @@ def buergergeld (Y : Yr) (pj : Json) (h : Json) : Int :=
     pos (num h "capitalGains" - preClaimAssetGains h) -- SGB II §§11,12: existing assets
   let net := pos (allIncome - jsonIncomeTax pj - num pj "employeeSocial") / 12
   let inc := pos (net - freibetrag gross (kids.length > 0)) + (if Y.y == 2025 then 255 else 259) * kids.length
-  (monthlyYieldBenefit Y h need).getD (pos (need - inc) * 12)
+  (monthlyYieldBenefit Y h need).getD (pos (need - inc) * months)
 
 /-! ## Assembly -/
 def unlessF (f : Family) (p : CanonGlobal → Bool) (alt : List String → CanonGlobal → List Charge → List Charge) : Family :=
@@ -303,6 +332,10 @@ def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
       let u := m.unsupported args g ++ carPensionUnsupported Y args g ++ -- SGB VI §§6(1b),168(1)1b
         (if flag g.household.raw "buergergeldClaim" then
           ["1100 incomplete: basic-support asset eligibility, dated asset allowances and local reasonable housing costs are not fully computed"] ++
+          (match basicSupportAgeWindow Y g.household.raw with
+           | some (first, last) => if first < last then
+               [s!"SGB II §7a: month of reaching the age limit is not determined; the annual estimate uses the maximum {last} of {first}–{last} possible months before exclusion"] else []
+           | none => []) ++
           (if has g.household.raw "buergergeldPreClaimShareGains" &&
               ((jv g.household.raw "buergergeldPreClaimShareGains").getNat?.isOk == false || preClaimAssetGains g.household.raw - preClaimFundGains g.household.raw != num g.household.raw "buergergeldPreClaimShareGains") then
             ["Basic support: direct-share appreciation must be a nonnegative amount distinct from fund gains and within total gains"] else []) ++

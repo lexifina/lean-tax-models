@@ -26,12 +26,15 @@ def contribs26 : List (Contribution × Oecd × String) :=
 
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+  (g.household.adults.zipIdx.filter (fun (a, i) => 0 < a.wages ||
+    0 < householdForeignInsuranceWages g i "fiForeignHealthInsuranceWages" ||
+    0 < householdForeignInsuranceWages g i "fiForeignPensionInsuranceWages")).flatMap fun (a, i) =>
     (contribs26.filter (fun (c, _, _) =>
+      0 < householdContributionWages g i c a.wages &&
       (c.name != c2_26.name || unemploymentHouseholdAgeEligible g.year a.age) &&
       (c.name != c0_26.name || pensionHouseholdAgeEligible g.year a.age) &&
       (c.name != c1_26.name || healthHouseholdAgeEligible g.year a.age))).map fun (c, o, st) => -- 771/2016 4(2)(2);TyEL4(2)(2);555/1998 12a,2026.
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+      charge o c.name (householdContributionWages g i c a.wages) id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
 /-- Law 555/1998 section 18(1)-(4), amended by 1111/2025 from 1 January 2026.

@@ -77,6 +77,9 @@ def s110Charge (g : CanonGlobal) : Charge :=
     (statute := "TCA 1997 s. 110 (4), (5A) (interest on profit-participating notes not deductible so far as it relates to specified mortgages, FA 2016), s. 21A (25 %)")
 
 /-! ## PRSA employer contributions; medical card -/
+-- FA2024 s.12(a)-(c), applicable in 2025 and 2026: TCA118(5)(b), 787A(1), 787E(1A).
+-- Employer limit, ordinary-year limb: "100 per cent of the employee's emoluments
+-- in the year of assessment from that employer". Section118(5H) concerns vehicle charging.
 def prsaCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   let h := hh g
   let xs := (arr h "adults").zipIdx.filter (fun (a, _) => has a "employerPrsaContribution")
@@ -86,13 +89,13 @@ def prsaCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
     | some _ => addI a "wages" (excess a) | none => a)
   [flatCharge .pit "Income tax, USC and PRSI on employer PRSA contributions above emoluments" (taxAll (Y.pit args h') - taxAll (Y.pit args h))
      (base := isum (xs.map (fun (a, _) => num a "employerPrsaContribution")))
-     (statute := "TCA 1997 s. 118 (5), (5H) as amended by FA 2024 (no BIK up to 100 % of the emoluments from that employer)")]
+     (statute := "TCA 1997 ss.118(1), 118(5)(b), 787A(1), 787E(1A), as amended by FA2024 s.12(a)-(c) (ordinary employer limit: 100 % of the year's emoluments from that employer)")]
   ++ (let prsi := if Y.y ≥ 2026 then IeGlobal.Y2026.Social.prsiEmployer else IeGlobal.Social.prsiEmployer
       let er := isum (xs.map (fun (a, _) => prsi (num a "wages" + excess a) - prsi (num a "wages")))
       if er == 0 then [] else
       [flatCharge .sscEmployer "Employer PRSI on employer PRSA contributions above emoluments" er
         (bearer := .employer) (level := .social) (base := isum (xs.map (fun (a, _) => excess a)))
-        (statute := "Social Welfare Consolidation Act 2005 ss.13-14; TCA 1997 s.118(5H): taxable benefits in kind enter Class A reckonable earnings")])
+        (statute := "Social Welfare Consolidation Act 2005 ss.13-14; TCA 1997 ss.118(1), 118(5)(b), 787A(1), 787E(1A), FA2024 s.12(a)-(c): taxable benefits in kind enter Class A reckonable earnings")])
 
 def medicalCard (pj : Json) (h : Json) : Int :=
   if !has h "medicalCareCosts" then 0 else

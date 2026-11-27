@@ -59,15 +59,47 @@ rate, lower-age rule or company aggregate-payroll change is made. -/
 def healthHouseholdAgeEligible (year age : Nat) : Bool :=
   !(year == 2025 || year == 2026) || age < 69 -- Act771/2016 4(2)(2).
 
+/-- National Finland, 771/2016 sections4(1),5(1)-(3):
+"Työnantaja maksaa työnantajan sairausvakuutusmaksun työntekijöille maksettavien
+ palkkojen yhteismäärän perusteella"; coverage requires "Suomessa vakuutettu".
+Official https://www.finlex.fi/fi/lainsaadanto/2016/771,
+version2021-11-19, held2026-11-27, SHA256
+ a35b00b31f4ef987728accd8292a062d9aa5efff8e1894aa93c5861e493d3a36.
+TyEL395/2006 sections5,72: "sitä palkkaa, jota vastaavasta työstä Suomessa
+ olisi maksettava"; Finnish applicable legislation and all other coverage
+conditions must be established. Official https://www.finlex.fi/fi/lainsaadanto/2006/395,
+held2026-11-27, SHA2567a49871af7e9aaa7304c46ec7cbe7be34918231c2df39a28b79380f1dc69d443.
+For2025/2026 each adult may provide fiForeignHealthInsuranceWages and
+fiForeignPensionInsuranceWages: annual EUR foreign-only eligible bases,
+not already included in wages, with respective Finnish insurance established.
+Health uses taxable salary in the ordinary resident case; TVL77-exempt or
+nonresident cases require the section5(3) insurance salary/arrangement facts.
+Pension uses section72 insurance salary, which need not equal actual salary.
+Absent bases contribute zero; foreign taxability does not prove insurance.
+Applicable-legislation determination and unemployment foreign base remain
+outside this input-specific extension. Existing age exclusions still apply. -/
+def householdForeignInsuranceWages (g : CanonGlobal) (i : Nat) (key : String) : Int :=
+  if g.year == 2025 || g.year == 2026 then
+    pos (intField ((arrField g.household.raw "adults")[i]?).getD Json.null key)
+  else 0
+
+def householdContributionWages (g : CanonGlobal) (i : Nat) (c : Contribution) (wages : Int) : Int :=
+  wages + (if c.name == c1.name then householdForeignInsuranceWages g i "fiForeignHealthInsuranceWages"
+    else if c.name == c0.name then householdForeignInsuranceWages g i "fiForeignPensionInsuranceWages"
+    else 0) -- 771/2016 5;TyEL395/2006 72,2025/2026.
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+  (g.household.adults.zipIdx.filter (fun (a, i) => 0 < a.wages ||
+    0 < householdForeignInsuranceWages g i "fiForeignHealthInsuranceWages" ||
+    0 < householdForeignInsuranceWages g i "fiForeignPensionInsuranceWages")).flatMap fun (a, i) =>
     (contribs.filter (fun (c, _, _) =>
+      0 < householdContributionWages g i c a.wages &&
       (c.name != c2.name || unemploymentHouseholdAgeEligible g.year a.age) &&
       (c.name != c0.name || pensionHouseholdAgeEligible g.year a.age) &&
       (c.name != c1.name || healthHouseholdAgeEligible g.year a.age))).map fun (c, o, st) => -- 771/2016 4(2)(2);TyEL4(2)(2);555/1998 12a.
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+      charge o c.name (householdContributionWages g i c a.wages) id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
 /-- Law751/2024, effective1January2025, amending555/1998section18(1)-(4).

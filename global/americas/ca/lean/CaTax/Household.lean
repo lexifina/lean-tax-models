@@ -140,6 +140,30 @@ def share1 (c : Canon) (k : String) : Option Int := (c.int? k).map fun v => max 
 def isSpouses (c : Canon) : Bool :=
   c.adults.length = 2 && (c.married || (c.bool? "cohabiting").getD false)
 
+/-- CPP Act 12(1)(c), (1.1), (1.2), Regulations 83.1 (2025 and 2026):
+"a retirement pension is payable" and "they make an election to exclude the income";
+"shall commence to have effect on the first day of the month following" the election.
+Official held C-8 FullText, current 2026-10-29, last amended 2024-12-17:
+https://laws-lois.justice.gc.ca/eng/acts/C-8/FullText.html
+SHA256 19976e7918bd111887e5262ccffe238064a282a93d5d742d5836238d572411c4.
+Both dated provisions/hashes
+`cppElectionValidFullYear` declares age at least 65 throughout the year, a valid
+prescribed election supplied to every relevant employer, effective by January 1,
+no effective revocation, compliance with the once-per-year restrictions, and no
+separate 13(3) contribution election. It covers all represented earnings; partial
+years and employer-specific mixtures require separate calculations.
+`cppRetirementPensionPayable` separately declares CPP or provincial-plan pension
+payable throughout that period; it does not add any pension receipt to income. -/
+def cppElectionOf (raw : Json) : Bool :=
+  (raw.getObjValAs? Bool "cppElectionValidFullYear").toOption.getD false &&
+    (raw.getObjValAs? Bool "cppRetirementPensionPayable").toOption.getD false
+
+def cppElectionNotes (c : Canon) : List String :=
+  let adults := (c.raw.getObjValAs? (Array Json) "adults").toOption.getD #[]
+  if adults.any (fun a => (a.getObjValAs? Bool "cppElectionValidFullYear").toOption.getD false) then
+    ["CPP election: only declared valid full-year CPP Act 12(1)(c), (1.1), (1.2) conditions with pension payable exclude contributions. Midyear changes, employer-specific mixtures and section 13(3) contributions are not computed; pension receipts must be supplied separately."]
+  else []
+
 def toPersons (c : Canon) (o : Options) : List Person :=
   let n := c.adults.length
   let wc := wagesCents c
@@ -151,8 +175,9 @@ def toPersons (c : Canon) (o : Options) : List Person :=
     | none => if i = 0 then half1 x else half2 x
   let sh (x : Int) (i : Nat) : Int := if n = 2 then split si x i else x
   let shr (x : Int) (i : Nat) : Int := if n = 2 then split sr x i else x
+  let rawAdults := (c.raw.getObjValAs? (Array Json) "adults").toOption.getD #[]
   let ps := (c.adults.zipIdx).map fun (a, i) =>
-    { age := a.age, wages := ((wc.getD i none).getD (dol a.wages)), se := dol a.selfEmployment, pension := dol a.pension,
+    { cppElectionFullYear := cppElectionOf (rawAdults.getD i Json.null), age := a.age, wages := ((wc.getD i none).getD (dol a.wages)), se := dol a.selfEmployment, pension := dol a.pension,
       interest := dol (sh c.interest i), dividends := dol (sh c.dividends i),
       capitalGains := dol (sh c.capitalGains i), rent := dol (sh c.rentalIncome i),
       rrsp := dol (shr c.pensionContributions i) : Person }
@@ -262,7 +287,7 @@ def out (o : Options) (c : Canon) : Out :=
     (unsupported := ["alternative minimum tax (ITA Division E.1)" ++ (if big then ": may apply to this household" else ""),
       "Ontario energy and property tax credit (rent/property tax not in the household)",
       "Canada child benefit monthly rounding and the $20 lump-sum rule",
-      "provinces other than Ontario"]
+      "provinces other than Ontario"] ++ cppElectionNotes c
       ++ (if c.year < 2025 then ["RRSP dollar limit: the 2025 amount ($32,490) is used for this year"] else [])
       ++ (if c.year < 2022 || c.year > 2025 then [s!"tax year {c.year} not modelled: computed with the {(ypFor c.year).year} parameters"] else []))
 

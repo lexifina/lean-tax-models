@@ -77,10 +77,10 @@ def isPioneer25 (g : CanonGlobal) : Bool :=
   else
     decide (1 ≤ iy) && decide (iy ≤ 5)
 
--- CITA Cap. C21 s. 33(2) as substituted by Finance Act 2021 s. 10 & s. 80(3): franked investment income (domestic Nigerian dividends) is deducted from gross turnover for the 0.5 % minimum tax base, while s. 105 band classification uses gross turnover.
+-- CITA Cap. C21 s. 33(2) as substituted by Finance Act 2019 s. 14(a) and Finance Act 2021 s. 10 & s. 80(3): franked investment income (domestic Nigerian dividends, preserved across CxeConcepts.adj) is deducted from gross turnover for the 0.5 % minimum tax base, while s. 105 band classification uses gross turnover.
 def frankedDiv25 (g : CanonGlobal) : Int :=
   let cj := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
-  let rawDiv := pos (intField cj "dividendsReceived" 0)
+  let rawDiv := max (pos (intField cj "dividendsReceived" 0)) (pos (intField cj "_preCxeDividendsReceived" 0))
   let totDiv := max (pos g.company.dividendsReceived) rawDiv
   let forDiv := min totDiv (pos (intField cj "foreignDividendsReceived" 0))
   pos (totDiv - forDiv)

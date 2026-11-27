@@ -8,9 +8,10 @@ A line without these keys computes exactly as before: the corporate family runs 
 family books nothing.
 
 Income Tax Act 58 of 1962:
-* **s. 10 (1) (o) (ii)**: remuneration for services abroad of a resident outside the Republic for more than 183 days
-  (60 continuous) is exempt up to R1,250,000 (from 1 March 2020; `lawDate` before: in full) (adult
-  `foreignEmploymentIncome`, `daysAbroad`). For a resident below the days threshold, `wagesForWorkAbroad` and
+* **s. 10 (1) (o) (ii)**: remuneration for services abroad of a qualifying resident is exempt up to R1,250,000
+  (from 1 March 2020; `lawDate` before: in full). The adult `daysAbroad` input gives full days in the relevant
+  12-month period; the separate continuous-period requirement is not independently checked. When the aggregate
+  day condition is not met, a resident's `wagesForWorkAbroad` and
   `foreignEmploymentIncome` may report distinct payments; do not enter the same payment in both fields.
 * **s. 8EA**: dividends on preference shares secured by a third party, not used for a qualifying purpose, are income
   (company `preferenceDividends`, `thirdPartyBacked`, `qualifyingPurpose`); otherwise exempt (s. 10 (1) (k)).
@@ -59,7 +60,7 @@ def adjust (g : CanonGlobal) : CanonGlobal :=
   if cb g "thirdPartyBacked" && !(cb g "qualifyingPurpose") then setProfit g (g.company.profit + pos (ci g "preferenceDividends")) else g
 def feiTaxable (g : CanonGlobal) (a : Json) : Int :=
   let f := pos (intField a "wagesForWorkAbroad" (intField a "foreignEmploymentIncome"))
-  if intField a "daysOutsideCountry" (intField a "daysAbroad" 0) ≥ 183 then
+  if intField a "daysOutsideCountry" (intField a "daysAbroad" 0) > 183 then -- s. 10 (1) (o) (ii) (aa) (a): "exceeding 183 full days"
     if lawDate g < "2020-03-01" then 0 else pos (f - 1250000)
   else if a.getObjValD "taxResident" == toJson false then f
   else pos (intField a "wagesForWorkAbroad") + pos (intField a "foreignEmploymentIncome") -- Income Tax Act s. 1, gross income
