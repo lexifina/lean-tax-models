@@ -23,7 +23,13 @@ def runLineBG (args : List String) (line : String) : String :=
     | .error e =>
       let id := match j.getObjVal? "id" with | .ok (.str s) => s | _ => ""
       errorLine id e
-    | .ok c => Json.compress (outJson (BgTax.country.computeWith args c))
+    | .ok c =>
+      -- ЗБДОО 2022/2025 чл. 9, т. 2: „максимален месечен размер на осигурителния доход“
+      -- 3400 / 4 130 лв. respectively; use the matching June child parameters, not a mixed-year comparison.
+      let juneComparison := (c.year == 2022 || c.year == 2025) &&
+        !args.contains "--statutory-social" && !args.contains "--eurostat" && !args.contains "--euromod"
+      let modeArgs := if juneComparison then "--euromod" :: args else args
+      Json.compress (outJson (BgTax.country.computeWith modeArgs c))
 
 partial def loopBG (args : List String) (h o : IO.FS.Stream) : IO Unit := do
   let line ← h.getLine

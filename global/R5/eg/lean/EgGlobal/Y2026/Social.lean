@@ -32,20 +32,13 @@ def social26 : Family :=
         let w := g.company.payroll / n
         [charge .sscEmployer "اشتراكات التأمين الاجتماعي (صاحب العمل)" g.company.payroll
           (fun _ => n * employerWage26 w)
-          -- art. 70(1)(a)(2): sickness 3.25 % uncapped; remaining 15.5 % capped at egCap26 (art. 115)
-          (fun _ =>
-            let capped := n * divR .down (1550 * employerWage26 w) BP
-            let health := n * divR .down (325 * (pos w)) BP
-            capped + health)
+          -- Law 148/2019 arts. 1(8), 70 and 115: one bounded contribution wage per employee.
+          (fun _ => n * ordinaryEmployerDue (employerWage26 w))
           (level := .social) (bearer := .entity) (statute := socialEvidence26)]
       else
         (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
           charge .sscEmployer "اشتراكات التأمين الاجتماعي (صاحب العمل)" a.wages employerWage26
-            -- art. 70(1)(a)(2): sickness 3.25 % uncapped; remaining 15.5 % capped at egCap26 (art. 115)
-            (fun b =>
-              let capped := divR .down (1550 * b) BP
-              let health := divR .down (325 * (pos a.wages)) BP
-              capped + health)
+            ordinaryEmployerDue
             (event := s!"adult {i + 1}") (level := .social)
             (bearer := .employer) (statute := socialEvidence26) }
 

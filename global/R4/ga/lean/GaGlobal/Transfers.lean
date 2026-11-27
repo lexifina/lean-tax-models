@@ -43,9 +43,23 @@ def completeCashMinimumEstate25 (g : CanonGlobal) : Bool :=
 def cashMinimumCharge25 (cash : Int) (ch : Charge) : Charge :=
   { ch with due := max ch.due (divR .down (1000 * cash) BP), statute := "CGI2025Arts611/612/613: ordinarynetsharechargeor10percentgrossliquidestatelevy, whicheverhigher; onecompletecollateral/unrelatedheir; qualifieddebt/net/grosscash given; otherreliefs excluded" }
 
+/-- Scoped overlay generated from cover/Y26D/generator_inputs/ga_ordinary_rounding.json
+after the base package generator.
+CGI421: "fractions de sommes et valeurs inférieures à 20.000 FCFA".
+Zero liquidity/debt and ordinary duty at least20000FCFA keep the unresolved
+Article426 declaration minimum and Article612 base interaction outside this scope. -/
 def succession : Family :=
   { successionLegacy with run := fun args g prev =>
-      if completeCashMinimumEstate25 g then (successionLegacy.run args g prev).map (cashMinimumCharge25 (intField g.raw "gaGrossLiquidEstateValue"))
+      if completeCashMinimumEstate25 g then
+        let ordinary := successionLegacy.run args g prev
+        let roundedG : CanonGlobal := { g with transfers := g.transfers.map fun t =>
+          { t with assessed := (t.statutoryValue / 20000) * 20000 } }
+        let rounded := successionLegacy.run args roundedG prev
+        if (intField g.raw "gaGrossLiquidEstateValue" == 0 &&
+            intField g.raw "gaQualifiedEstateDebts" == 0 &&
+            rounded.length == 1 && rounded.all (fun ch => ch.due >= 20000)) then
+          (rounded.map (fun ch => { ch with statute := "CGI arts. 421, 611: net-share fractions below 20000 FCFA disregarded; one confirmed complete collateral or unrelated estate, zero liquidity and debts; rounded ordinary duty at least 20000 FCFA. CGI 2025 and held 2026 LFI/LFR reviewed; lower-duty and separate liquidity-levy scope not determined." }))
+        else (ordinary.map (cashMinimumCharge25 (intField g.raw "gaGrossLiquidEstateValue")))
       else successionLegacy.run args g prev }
 
 def successionT : CanonGlobal := { id := "h", household := { id := "h" }, transfers := [{ kind := .inheritance, value := 100000000, relation := .child }, { kind := .inheritance, value := 100000000, relation := .grandchild }, { kind := .inheritance, value := 100000000, relation := .parent }, { kind := .inheritance, value := 100000000, relation := .sibling }, { kind := .inheritance, value := 100000000, relation := .nieceNephew }, { kind := .inheritance, value := 100000000, relation := .otherRelative }, { kind := .inheritance, value := 100000000, relation := .unrelated }] }
