@@ -50,11 +50,15 @@ def familyYear (n : String) : FamilyYear :=
   | "3000 주민세 종업원분" =>
     .same "지방세법 제84조의3 (종업원분 0.5 %): no amendment tag in the 2026-07-01 version (law.go.kr)"
   | "4100 recurrent taxes on immovable property" =>
-    .same "지방세법 제111조 (재산세 세율): last amendment 2019-12-31 in the 2026-07-01 version (공정시장가액비율 decree not re-read) (law.go.kr)"
+    .same "지방세법 제111조·제111조의2 (lsiSeq 282559, 2026-07-01) and 지방세법시행령 제109조 (lsiSeq 290815, 2026-05-29: 토지·건축물 70 %, 1세대 1주택 43/44/45 % continued for 2026)"
   | "4400 취득세" =>
     .same "지방세법 제11조 (취득세 세율): last amendment 2023-03-14 in the 2026-07-01 version (law.go.kr)"
   | "4100 지방교육세 (재산세분)" =>
-    .same "지방세법 제111조 and 지방교육세 (재산세분, 20 %) unchanged in the 2026-07-01 version (law.go.kr)"
+    .same "지방세법 제151조 제1항 제6호 (재산세분 20 %, 도시지역분 제외) unchanged in the 2026-07-01 version (lsiSeq 282559)"
+  | "4100 재산세 도시지역분" =>
+    .same "지방세법 제112조 제1항 제2호 (과세표준의 1천분의 1.4) unchanged in the 2026-07-01 version (lsiSeq 282559; 시행령 제109조 lsiSeq 290815)"
+  | "4100 지역자원시설세 (소방분)" =>
+    .same "지방세법 제146조 제3항 제1호·제4항 (건축물 0.04~0.12 % 표준세율) unchanged in the 2026-07-01 version (lsiSeq 282559; 시행령 제109조 lsiSeq 290815)"
   | "4300 상속세·증여세" =>
     .same "상속세및증여세법 제26조, 제56조 in the version in force 2026-01-02: no amendment tag (law.go.kr)"
   | "1200 corporate income tax and withholding" => .replace Corporate.families

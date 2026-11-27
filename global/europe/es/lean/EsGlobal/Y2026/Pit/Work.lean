@@ -30,11 +30,20 @@ def ssMinimumHourlyY (yp : YP) (group : Option Nat) : Int :=
     else yp.ssMinimumHourlyByGroup.getLastD 0
   | none => yp.ssMinimumHourlyByGroup.getLastD 0
 
-/-- Hourly minimums apply to a part-time schedule. `hoursPerWeek` is hundredths of an hour. -/
+/-- Monthly full-time minimum base for the group (Orden art. 3: “Bases mínimas – Euros/mes”). -/
+def ssMinimumMonthlyY (yp : YP) (group : Option Nat) : Int :=
+  match group with
+  | some g => if 1 <= g && g <= 11 then (yp.ssMinimumMonthlyByGroup[g - 1]?).getD (yp.ssMinimumMonthlyByGroup.getLastD 0)
+    else yp.ssMinimumMonthlyByGroup.getLastD 0
+  | none => yp.ssMinimumMonthlyByGroup.getLastD 0
+
+/-- Hourly minimums apply to a part-time schedule (`hoursPerWeek` in hundredths of an hour), capped at the annualised
+full-time monthly minimum base (12 × Orden art. 3 “Bases mínimas – Euros/mes”; Orden PCM/244/2022 art. 3 & 36,
+PCM/74/2023 art. 3 & 37, PJC/51/2024 art. 3 & 37, PJC/178/2025 art. 3 & 39, PJC/297/2026 art. 3 & 39). -/
 def ssHourlyMinimumBaseY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat) : Int :=
   let hours := hoursPerWeek.getD (ssEstimatedHoursWeeklyY yp w)
   if hours <= 0 || 4000 <= hours then 0
-  else divR .halfUp (ssMinimumHourlyY yp group * 52 * hours) 100
+  else min (12 * ssMinimumMonthlyY yp group) (divR .halfUp (ssMinimumHourlyY yp group * 52 * hours) 100)
 
 def ssBaseProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat) : Int :=
   min yp.baseMaxima (max (pos w) (ssHourlyMinimumBaseY yp w hoursPerWeek group))

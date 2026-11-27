@@ -44,7 +44,12 @@ def prop0 : PropertyTax :=
 def prop1 : PropertyTax :=
   { name := "재산세 (건축물 0.25 %)", sched := Schedule.flat 25, ratioNum := 70, ratioDen := 100, exempt := 0, kinds := [.realEstate] }
 
-/-- 지방세법 시행령 art. 109 (1) 2 단서 (2025-05-27 wording, 2025 liabilities only): a one-household-one-home's ratio. -/
+/-- 지방세법 제111조 제1항 제1호 가목 (종합합산과세대상 토지: 5,000만원 이하 0.2 %, 1억원 이하 0.3 %, 초과 0.5 %;
+2025 lsiSeq 268065, 2026 lsiSeq 282559) on 시가표준액 × 70 % (시행령 제109조 제1항 제1호, 2025 lsiSeq 271283, 2026 lsiSeq 290815). -/
+def propLand : PropertyTax :=
+  { name := "재산세 (토지, 종합합산)", sched := Schedule.ofList [(0, 20), (50000000, 30), (100000000, 50)], ratioNum := 70, ratioDen := 100, exempt := 0, kinds := [.land] }
+
+/-- 지방세법 시행령 art. 109 (1) 2 단서 (2025-05-27 lsiSeq 271283 & 2026-05-29 lsiSeq 290815): a one-household-one-home's ratio. -/
 def oneHomeRatio (v : Int) : Int := if v ≤ 300000000 then 43 else if v ≤ 600000000 then 44 else 45
 
 /-- 지방세법 art. 111-2 (1): the one-household-one-home rates (시가표준액 ≤ 9억). -/
@@ -60,15 +65,32 @@ def oneHomeValue (g : CanonGlobal) : Option Int :=
   | .household, [a] => some a.statutoryValue
   | _, _ => none
 
+def assetRecords (g : CanonGlobal) : List (Asset × Lean.Json) :=
+  let rawAssets := (arrField g.raw "assets").toList
+  g.assets.zipIdx.map fun (a, i) => (a, rawAssets.getD i Lean.Json.null)
+
+def hasExplicitLand (a : Asset) (j : Lean.Json) : Bool :=
+  a.kind == .land && !a.region.isEmpty && boolField j "krLandAggregate"
+
+def hasExplicitUrban (a : Asset) (j : Lean.Json) : Bool :=
+  a.kind.isRealEstate && !a.region.isEmpty && boolField j "krUrbanTaxable"
+    && 0 < intField j "krUrbanRateBp" && intField j "krUrbanRateBp" ≤ 23
+
+def hasExplicitFire (a : Asset) (j : Lean.Json) : Bool :=
+  !a.region.isEmpty && boolField j "krFireTaxable"
+    && [1, 2, 3].contains (intField j "krFireMultiplier")
+
 def propF : Family :=
   { name := "4100 recurrent taxes on immovable property", covers := [.propertyRecurrent],
     run := fun _ g _ =>
+      let defaultLandAssets := ((assetRecords g).filter fun (a, j) => !hasExplicitLand a j).map Prod.fst
       (match oneHomeValue g with
        | some v => (oneHomeTax v).charges g.assets
-           (if v ≤ 900000000 then "지방세법 art. 111-2 (1) (1세대 1주택, 시가표준액 9억 이하); 시행령 art. 109 (1) 2 단서 (2025: 43 / 44 / 45 %)"
-            else "지방세법 art. 111 (1) 3; 시행령 art. 109 (1) 2 단서 (2025 one-home ratio 45 %)") (level := .local)
+           (if v ≤ 900000000 then "지방세법 art. 111-2 (1) (1세대 1주택, 시가표준액 9억 이하); 시행령 art. 109 (1) 2 단서 (2025/2026: 43 / 44 / 45 %)"
+            else "지방세법 art. 111 (1) 3; 시행령 art. 109 (1) 2 단서 (2025/2026 one-home ratio 45 %)") (level := .local)
        | none => prop0.charges g.assets "지방세법 art. 111 (1) 3; 시행령 art. 109 (1) 2 (60 %)" (level := .local))
-      ++ prop1.charges g.assets "지방세법 art. 111 (1) 2 다; 시행령 art. 109 (1) 1 (70 %)" (level := .local) }
+      ++ prop1.charges g.assets "지방세법 art. 111 (1) 2 다; 시행령 art. 109 (1) 1 (70 %)" (level := .local)
+      ++ propLand.charges defaultLandAssets "지방세법 제111조 제1항 제1호 가목 (토지 종합합산); 시행령 제109조 제1항 제1호 (70 %)" (level := .local) }
 
 /-- 지방세법 art. 11 (1) 8: housing acquisition tax rate by price (bp); 6-9억: (price × 2/3억 − 3) %. -/
 def homeRateBp (p : Int) : Int := if p ≤ 600000000 then 100 else if p > 900000000 then 300 else p / 1500000 - 300
@@ -83,15 +105,50 @@ def acqF : Family :=
     run := fun _ g _ => g.purchases.zipIdx.map fun (p, i) =>
       charge .transactions "취득세" (max p.price p.assessed) id (fun _ => firstHomeRelief p (acqTax p)) (event := s!"purchase {i + 1}") (level := .local) (statute := "지방세법 art. 11 (1) 7-8; 지방세특례제한법 art. 36-3 (1) 2 (first home: less 200만원)") }
 
-/-- 지방세법 art. 151 (1) 6: 지방교육세 = 20 % of the 재산세 due (the 도시지역분 of art. 112 (1) 2 is not computed, so nothing
-is excluded); one charge per 재산세 charge, same event. -/
+/-- 지방세법 제151조 제1항 제6호: 지방교육세 = 20 % of the 재산세 due (제112조 제1항 제2호 도시지역분 제외);
+one charge per propF 재산세 charge, same event. -/
 def eduF : Family :=
   { name := "4100 지방교육세 (재산세분)", covers := [.propertyRecurrent],
     run := fun y g acc => (propF.run y g acc).map fun c =>
       charge .propertyRecurrent "지방교육세 (재산세분, 20 %)" c.due id (fun b => divR .down (2000 * b) BP) (event := c.event) (level := .local)
-        (statute := "지방세법 art. 151 (1) 6 (version in force 2025-01-01, lsiSeq 268065): 20 % of the 재산세 due; art. 151 (2) local variation not applied") }
+        (statute := "지방세법 art. 151 (1) 6 (2025 lsiSeq 268065, 2026 lsiSeq 282559): 20 % of the 재산세 due (도시지역분 excluded); art. 151 (2) local variation not applied") }
 
-def families : List Family := [propF, acqF, eduF]
+/-- Tax base under 지방세법 제110조 and 시행령 제109조 for 도시지역분 (제112조 제1항 제2호). -/
+def urbanBase (g : CanonGlobal) (a : Asset) : Int :=
+  if a.kind == .home then
+    match oneHomeValue g with
+    | some v => (oneHomeTax v).base a
+    | none => prop0.base a
+  else if a.kind == .realEstate then prop1.base a
+  else if a.kind == .land then propLand.base a
+  else 0
+
+/-- 지방세법 제112조 제1항 제2호 (2025 lsiSeq 268065, 2026 lsiSeq 282559): 재산세 도시지역분 = 과세표준의 1천분의 1.4 (0.14 %);
+excluded from 지방교육세 base under 제151조 제1항 제6호. Skipped when explicit PropertyInputs urban override is supplied. -/
+def urbanF : Family :=
+  { name := "4100 재산세 도시지역분", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      ((assetRecords g).zipIdx.filter fun ((a, j), _) => a.kind.isRealEstate && !hasExplicitUrban a j && 0 < urbanBase g a).map fun ((a, _), i) =>
+        charge .propertyRecurrent "재산세 도시지역분 (0.14 %)" (urbanBase g a) id (fun b => divR .down (14 * b) BP)
+          (event := s!"asset {i + 1}") (level := .local)
+          (statute := "지방세법 제112조 제1항 제2호 (과세표준의 1천분의 1.4; 2025 lsiSeq 268065, 2026 lsiSeq 282559); 시행령 제109조; excluded from 제151조 제1항 제6호 지방교육세 base") }
+
+/-- 지방세법 제146조 제3항 제1호 (2025 lsiSeq 268065, 2026 lsiSeq 282559): 소방분 지역자원시설세 표준세율
+(600만원 이하 0.04 %, 1,300만원 이하 0.05 %, 2,600만원 이하 0.06 %, 3,900만원 이하 0.08 %, 6,400만원 이하 0.10 %, 초과 0.12 %). -/
+def fireSched : Schedule :=
+  Schedule.ofList [(0, 4), (6000000, 5), (13000000, 6), (26000000, 8), (39000000, 10), (64000000, 12)]
+
+/-- 지방세법 제146조 제3항 제1호·제4항 (2025 lsiSeq 268065, 2026 lsiSeq 282559): 소방분 지역자원시설세 on non-housing buildings (`.realEstate`, base = 시가표준액 × 70 %);
+housing building-only portion requires `krFireBuildingAssessed` in PropertyInputs (제146조 제4항 단서). -/
+def fireF : Family :=
+  { name := "4100 지역자원시설세 (소방분)", covers := [.propertyRecurrent],
+    run := fun _ g _ =>
+      ((assetRecords g).zipIdx.filter fun ((a, j), _) => a.kind == .realEstate && !hasExplicitFire a j && 0 < prop1.base a).map fun ((a, _), i) =>
+        charge .propertyRecurrent "지역자원시설세 (소방분)" (prop1.base a) id (fun b => fireSched.tax {} b)
+          (event := s!"asset {i + 1}") (level := .local)
+          (statute := "지방세법 제146조 제3항 제1호·제4항 (건축물 과세표준에 0.04~0.12 % 표준세율; 2025 lsiSeq 268065, 2026 lsiSeq 282559); 시행령 제109조 제1항 제1호 (70 %)") }
+
+def families : List Family := [propF, acqF, eduF, urbanF, fireF]
 
 def absent : List Absent :=
   []
@@ -103,7 +160,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.purchases.any (fun p => p.additionalHome) then ["multi-home acquisition rates (art. 13-2) and surcharges not modelled"] else [])
   ++ (if g.purchases.any (fun p => p.firstHome) then ["first home (지방세특례제한법 art. 36-3): the 200만원 relief applied (buyer taken as a Korean national, not a minor, never owning a home); the 300만원 small-home tier (1호) needs floor area and location: not applied"] else [])
   ++ (if (oneHomeValue g).isSome then ["재산세: the household's only home is taken as a 1세대 1주택 (시행령 art. 110-2; homes of household members outside the entity unknown); the base cap (art. 110 (3)) and the art. 111-2 (3) local-rate comparison not applied"] else [])
-  ++ (if g.assets.any (fun a => a.kind == .home || a.kind == .realEstate) then ["도시지역분 (지방세법 art. 112 (1) 2: 0.14 % of the base in urban zones designated by the council; up to 0.23 % by ordinance, (2)) not modelled: the entity has no location (incomplete); 지방교육세 on 재산세 (art. 151 (1) 6) at the standard 20 %"] else [])
+  ++ (if g.assets.any (fun a => a.kind == .home || a.kind == .realEstate || a.kind == .land) then ["도시지역분 (지방세법 art. 112 (1) 2: standard 0.14 % applied assuming urban zone; local ordinance rate up to 0.23 % (2) and non-urban exclusion require municipal inputs); 지방교육세 on 재산세 (art. 151 (1) 6) at standard 20 %"] else [])
 
 #guard prop0.amount { kind := .home, value := 500000000 } == 570000
 #guard homeRateBp 750000000 == 200
@@ -119,5 +176,11 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (oneHomeTax 1200000000).amount { kind := .home, value := 1200000000 } == 1530000
 #guard (propF.run [] { id := "t", household := { id := "t" }, assets := [{ kind := .home, value := 500000000 }, { kind := .home, value := 500000000 }] } []).map (·.due) == [570000, 570000]
 #guard (eduF.run [] { id := "t", household := { id := "t" }, assets := [{ kind := .home, value := 500000000 }] } []).map (·.due) == [52000]
+-- land 1억: base 70 % = 7천만; 100,000 + 2천만 x 0.3 % = 160,000
+#guard propLand.amount { kind := .land, value := 100000000 } == 160000
+-- urban tax on one home 5억: base 2.2억 x 0.14 % = 308,000
+#guard (urbanF.run [] { id := "t", household := { id := "t" }, assets := [{ kind := .home, value := 500000000 }] } []).map (·.due) == [308000]
+-- fire tax on building 1억: base 7천만 -> 2,400 + 3,500 + 7,800 + 10,400 + 25,000 + 7,200 = 56,300
+#guard (fireF.run [] { id := "t", household := { id := "t" }, assets := [{ kind := .realEstate, value := 100000000 }] } []).map (·.due) == [56300]
 
 end KrGlobal.Property

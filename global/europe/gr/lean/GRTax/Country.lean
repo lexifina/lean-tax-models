@@ -84,7 +84,9 @@ def out (args : List String) (c : Canon) : Out :=
   -- ν. 5072/2023 art. 118(8): “μηνιαίως χορηγούμενο ποσό του επιδόματος προσαυξημένο κατά το ήμισυ”.
   -- ν. 5162/2024 art. 18(7): “ισούται με το μηνιαίως χορηγούμενο ποσό του επιδόματος”.
   -- The canonical household represents a full-year A21 beneficiary; these instalments apply only in their stated year.
-  let ben := if year = 2022 then regularBen + 2 * (divR .down regularBen 8)
+  -- Convention (`--oecd`, not statute): OECD Taxing Wages / TaxBEN models ongoing regular A21 schedule only (ν. 4512/2018 art. 214), excluding ad-hoc one-off instalments.
+  let ben := if args.contains "--oecd" then regularBen
+    else if year = 2022 then regularBen + 2 * (divR .down regularBen 8)
     else if year = 2023 then regularBen + divR .down regularBen 8
     else if year = 2024 then regularBen + divR .down regularBen 12
     else regularBen

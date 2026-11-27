@@ -116,9 +116,9 @@ def ntf (g : CanonGlobal) : List Charge :=
     else (g.household.adults.zipIdx.map (fun (a, i) =>
       if isHouseholdClassJ g.year g.household i a.wages then 0 else pos a.wages)).foldl (· + ·) 0
   if wages <= 0 then [] else
-  -- OECD Revenue Statistics: Ireland NTF is classified under 2200 (employer
-  -- social security contributions) for household; company retains 3000.
-  let oecd := if g.entity == .company then Oecd.payroll else Oecd.sscEmployer
+  -- OECD interpretative guide ss.40, 47: a payroll levy on employers that confers no benefit
+  -- entitlement is 3000 (taxes on payroll and workforce), household and company alike (Q36).
+  let oecd := Oecd.payroll
   [charge oecd "National Training Fund levy (1%)" wages id
     (fun b => divR .down (100 * b) BP) (event := "payroll")
     (bearer := if g.entity == .company then .entity else .employer)
