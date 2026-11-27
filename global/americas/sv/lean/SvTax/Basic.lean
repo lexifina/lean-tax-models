@@ -1,7 +1,7 @@
 import TaxKernel.World
 
 /-!
-# El Salvador 2025: Impuesto sobre la Renta of a domiciled natural person (Ley de Impuesto sobre la Renta, D.L. 134/1991)
+# El Salvador 2025: cumulative December wage withholding for a domiciled natural person
 
 Sources (archived copies
 of the Ministry's own files were used):
@@ -16,15 +16,15 @@ of the Ministry's own files were used):
   art. 1 e): the deduction of US$1.600 of LISR art. 29 num. 7 for "personas naturales asalariadas cuyo monto anual sea
   igual o inferior a nueve mil cien dolares (US$9,100.00)"; d): labour social-security contributions and pension
   contributions are not taxable remuneration.
-* LISR (MH consolidated text DC5101, capture 2024-07-24, reforms to 2007, in colones) for the structure of art. 37.
-The text of D.L. 293/2025 itself was not reached: the 2025 amounts are official secondary (access B).
+* D.L. 293 of 30 April 2025, art. 1, replaces the LISR art. 37 table for annual "RENTA IMPONIBLE". The published
+  Assembly decree is distinct from the withholding table below; the annual calculation is not implemented here.
 Amounts in cents.
 -/
 
 namespace SvTax
 open TaxKernel
 
-/-- Art. 37 as reformed by D.L. 293/2025, from the Decreto Ejecutivo No. 10 annual table (cents): "sobre el exceso de"
+/-- D.E. 10/2025 art. 1(f)(2) December withholding table (cents): "sobre el exceso de"
 + "mas cuota fija de". -/
 def art37 : List CumRow :=
   [⟨0, 0, 0⟩, ⟨660000, 21212, 1000⟩, ⟨1074286, 72000, 2000⟩, ⟨2445714, 346286, 3000⟩]
@@ -84,10 +84,10 @@ def out (c : Canon) : Out :=
     else []
   let unsup :=
     contribNotes ++
-    ["Wage income tax uses the cumulative December withholding table in D.E. 10/2025 art. 1(f)(2). It does not compute period withholding, credit amounts already withheld, or verify annual liability.",
+    ["Wage income tax uses the cumulative December withholding table in D.E. 10/2025 art. 1(f)(2). It does not compute per-period withholding, subtract amounts already withheld, or assess annual liability.",
      (if c.year == 2025 then
-        "D.E. 10 applies from May 2025. The published D.L. 293/2025 amendment to LISR art. 37 has not been verified directly."
-      else s!"The {c.year} calculation reuses the 2025 withholding figures. The operative {c.year} annual LISR has not been independently verified."),
+        "D.E. 10 applies from May 2025. The separate annual schedule enacted by D.L. 293/2025 art. 1 (LISR art. 37) is not applied here."
+      else s!"The {c.year} calculation carries forward the 2025 December withholding table without independent {c.year} verification. It does not apply the annual LISR table."),
      "medical and school-fee deductions (LISR art. 33) for incomes above US$ 9.100 not modelled"] ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: not modelled; ignored"] else []) ++
     (if c.interest != 0 || c.dividends != 0 || c.rentalIncome != 0 || c.capitalGains != 0 then ["capital income: final withholdings not read; ignored"] else []) ++
