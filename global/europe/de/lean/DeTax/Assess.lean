@@ -115,13 +115,20 @@ def rentenbeginn (age : Int) : Int := min 2025 (2025 - age + 65)
 /-- Einkünfte of one member, in cents: (wages § 19, self-employment § 18, pension § 22, wage counted for § 24a). -/
 def memberEinkuenfte (a : Adult) (s : Sv) (yr : Int := 2025) : Int × Int × Int × Int :=
   let P := ypFor yr
-  let w := if s.minijob then 0 else a.wages
-  -- 2022: the Energiepreispauschale (EStG § 119 (1)) is part of an employee's Einnahmen
-  let we := if w > 0 then w + P.epp else w
-  let e19 := we - min P.arbeitnehmerPausch we
+  -- EStH2022 §40(3)S3 with §40a(5): flat-taxed wages stay outside
+  -- annual assessment. Retain the existing Minijob flat-tax assumption;
+  -- a wage that becomes a Minijob in October has nine ordinary months.
+  -- Official dated sources and conditions: MIXED_MINIJOB29_LAW_READY.json.
+  let wC := if s.minijob then 0 else
+    if yr = 2022 && a.wages > 12 * y2022a.minijobMonat &&
+      a.wages ≤ 12 * y2022b.minijobMonat then rndHalf (9 * ct a.wages) 12
+    else ct a.wages
+  -- EStG §119(1): the existing EPP remains taxable where ordinary wages were received.
+  let weC := if wC > 0 then wC + ct P.epp else wC
+  let e19C := weC - min (ct P.arbeitnehmerPausch) weC
   let rentC := ct a.pension * P.besteuerungsanteil (rentenbeginn a.age) / 1000
   let e22C := rentC - min (ct P.wkPausch22) rentC
-  (ct e19, ct a.selfEmployment, e22C, ct w)
+  (e19C, ct a.selfEmployment, e22C, wC)
 
 /-- **§ 24a**: for a member who "vor dem Beginn des Kalenderjahres ... das 64. Lebensjahr vollendet hatte" (aged 65
 or more at the end of 2025), the percentage and cap of the year after the 64th birthday (`2090 − age`), applied to
