@@ -57,7 +57,7 @@ def c1_2025 : Contribution :=
   { c1 with name := "Krankenversicherung (Arbeitgeberanteil, einschliesslich durchschnittlichem Zusatzbeitrag)", sched := Schedule.flat 855 }
 
 def contribs : List (Contribution × Oecd × String) :=
-  [(c0, .sscEmployer, "SGB VI § 287 (1) Satz 2 (mindestens 18,6 Prozent bis 2025), § 168 (1) Nr. 1 (je zur Hälfte); SVBezGrV 2025 § 4 (1) Nr. 1: 96 600 Euro"),  (c1_2025, .sscEmployer, "SGB V §§ 241, 242a, 249 (1): 14,6 + 2,5 Prozent (2025 published average), jeweils zur Hälfte; SVBezGrV 2025 § 2 (2): 66 150 Euro (§ 223 (3))"),  (c2, .sscEmployer, "SGB XI § 55 (1), (2); PBAV 2025 § 1 (1): 3,6 Prozent ab 1.1.2025; § 58 (1) (jeweils zur Hälfte)"),  (c3, .sscEmployer, "SGB III § 341 (2) 2,6 Prozent, (4); § 346 (1) (je zur Hälfte)"),  (c4, .sscEmployer, "SGB III § 358 (1), (2) (Arbeitsentgelt der Rentenversicherung), § 360: Umlagesatz 0,15 Prozent (no InsoGeldFestV for 2025)")]
+  [(c0, .sscEmployer, "SGB VI § 287 (1) Satz 2 (mindestens 18,6 Prozent bis 2025), § 168 (1) Nr. 1 (je zur Hälfte); SVBezGrV 2025 § 4 (1) Nr. 1: 96 600 Euro"),  (c1_2025, .sscEmployer, "SGB V §§ 241, 242a, 249 (1): 14,6 + 2,5 Prozent (2025 published average), jeweils zur Hälfte; SVBezGrV 2025 § 2 (2): 66 150 Euro (§ 223 (3))"),  (c2, .sscEmployer, "SGB XI § 55 (1), (2); PBAV 2025 § 1 (1): 3,6 Prozent ab 1.1.2025; § 58 (1) (jeweils zur Hälfte)"),  (c3, .sscEmployer, "SGB III § 341 (2) 2,6 Prozent, (4); § 346 (1) (je zur Hälfte); § 346 (3) (Arbeitgeberhälfte bei Altersversicherungsfreiheit ab 2022)"),  (c4, .sscEmployer, "SGB III § 358 (1), (2) (Arbeitsentgelt der Rentenversicherung), § 360: Umlagesatz 0,15 Prozent (no InsoGeldFestV for 2025)")]
 
 /-- SGB IV § 8 (1a) with MiLoV4 § 1 Nr. 2 (12,82 euro x 130 / 3, rounded up): 556 euro a month in 2025 -/
 def minijobAnnual : Int := 12 * 556
@@ -92,16 +92,20 @@ def minijobAmount (c : Contribution) (w : Int) : Int :=
   let monthlyCents := divR .halfUp (c.ticks w) (12 * (BP / 100))
   divR .halfUp (12 * monthlyCents) 100
 
-def employerAmount2025 (c : Contribution) (w : Int) (rvExempt : Bool := false) : Int :=
+def employerAmount2025 (c : Contribution) (w : Int) (rvExempt : Bool := false)
+    (avExempt : Bool := false) : Int :=
   if minijobAnnual < w && w ≤ 24000 then
     let (totalBase, employeeBase) := transitionalBasesCents w
     if c.name == c4.name then
       -- SGB III §358(2): the RV assessment base also governs this levy.
       divR .down (c.sched.topRate * totalBase) (100 * BP)
-    else if rvExempt && c.name == c0.name then
+    else if (rvExempt && c.name == c0.name) || (avExempt && c.name == c3.name) then
       -- SGB VI§172(1), DRV GRA§172(02Feb2024)§7.2: half RV on BE for
       -- an RV-exempt ordinary employee after the retirement age.
       -- Sources/conditions: RV_EXEMPT_ROUND28_LAW_READY.json.
+      -- SGB III§346(3), from2022: "die Hälfte des Beitrages" also for AV
+      -- after the retirement age; §344(4) applies BE to transitional wages.
+      -- Existing age proxy and both-year scope: AV_EXEMPT_ROUND28_LAW_READY.json.
       divR .down (divR .halfUp (c.sched.topRate * totalBase) BP) 100
     else
       let totalCents := 2 * divR .halfUp (c.sched.topRate * totalBase) BP
@@ -121,7 +125,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     -- SGB V §5(5), SGB XI §20: the side employment carries RV/AV, not compulsory KV/PV.
     (contribs.filter (fun (c, _, _) => !(a.selfEmployment > a.wages && a.pension ≤ 0) ||
       (c.name != c1_2025.name && c.name != c2.name))).map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => employerAmount2025 c x (a.age ≥ 67 && a.pension > 0)) (event := s!"adult {i + 1}") (level := .social)
+      charge o c.name a.wages id (fun x => employerAmount2025 c x (a.age ≥ 67 && a.pension > 0) (a.age ≥ 67)) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/

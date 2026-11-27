@@ -34,7 +34,7 @@ def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "SGB VI § 158 (18,6 %, weitergeltend; no Beitragssatzverordnung after 2018), § 168 (1) Nr. 1; SvBezGrV 2026 § 4 (1) Nr. 1: 101 400 Euro"),
    (c1, .sscEmployer, "SGB V §§ 241, 242a, 249 (1): 14,6 + 2,9 Prozent (2026 published average, BMG 7.11.2025), jeweils zur Hälfte; SGB V § 6 (7), SvBezGrV 2026 § 2 (2): 69 750 Euro"),
    (c2, .sscEmployer, "SGB XI § 55 (1), PBAV 2025 § 1 (1) (3,6 Prozent), § 58 (1) (je zur Hälfte); 69 750 Euro (2026)"),
-   (c3, .sscEmployer, "SGB III § 341 (2) (2,6 Prozent), § 346 (1) (je zur Hälfte); 101 400 Euro (2026)"),
+   (c3, .sscEmployer, "SGB III § 341 (2) (2,6 Prozent), § 346 (1) (je zur Hälfte); § 346 (3) (Arbeitgeberhälfte bei Altersversicherungsfreiheit ab 2022); 101 400 Euro (2026)"),
    (c4, .sscEmployer, "SGB III § 358 (2), § 360: 0,15 Prozent of the RV Arbeitsentgelt (to 101 400 Euro in 2026)")]
 
 -- Y2026: SGB IV § 8 (1a) with MiLoV5 (13,90 € × 130 / 3, rounded up): 603 € a month
@@ -63,15 +63,19 @@ def transitionalBasesCents26 (w : Int) : Int × Int :=
   let employee := divR .halfUp (2000 * excess) 1397
   (total, employee)
 
-def employerAmount2026 (c : Contribution) (w : Int) (rvExempt : Bool := false) : Int :=
+def employerAmount2026 (c : Contribution) (w : Int) (rvExempt : Bool := false)
+    (avExempt : Bool := false) : Int :=
   if minijobAnnual < w && w ≤ 24000 then
     let (totalBase, employeeBase) := transitionalBasesCents26 w
     if c.name == c4.name then
       divR .down (c.sched.topRate * totalBase) (100 * BP)
-    else if rvExempt && c.name == c0.name then
+    else if (rvExempt && c.name == c0.name) || (avExempt && c.name == c3.name) then
       -- SGB VI§172(1), DRV GRA§172(02Feb2024)§7.2: half RV on BE for
       -- an RV-exempt ordinary employee after the retirement age.
       -- Sources/conditions: RV_EXEMPT_ROUND28_LAW_READY.json.
+      -- SGB III§346(3), from2022: "die Hälfte des Beitrages" also for AV
+      -- after the retirement age; §344(4) applies BE to transitional wages.
+      -- Existing age proxy and both-year scope: AV_EXEMPT_ROUND28_LAW_READY.json.
       divR .down (divR .halfUp (c.sched.topRate * totalBase) BP) 100
     else
       let totalCents := 2 * divR .halfUp (c.sched.topRate * totalBase) BP
@@ -90,7 +94,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     -- SGB V §5(5), SGB XI §20: the side employment carries RV/AV, not compulsory KV/PV.
     (contribs.filter (fun (c, _, _) => !(a.selfEmployment > a.wages && a.pension ≤ 0) ||
       (c.name != c1.name && c.name != c2.name))).map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => employerAmount2026 c x (a.age ≥ 67 && a.pension > 0)) (event := s!"adult {i + 1}") (level := .social)
+      charge o c.name a.wages id (fun x => employerAmount2026 c x (a.age ≥ 67 && a.pension > 0) (a.age ≥ 67)) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
 def companyCharges (g : CanonGlobal) : List Charge :=
