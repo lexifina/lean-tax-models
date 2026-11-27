@@ -10,9 +10,10 @@ art. 2: "تطبق الضريبة بنسبة أساسية قدرها (15%) من �
 registration threshold to the Implementing Regulations ("تحدد اللائحة التوريدات المعفاة من الضريبة، والتوريدات الخاضعة
 للضريبة بنسبة الصفر"). Implementing Regulations (Board resolution 3839, 1438H, as amended to resolution 2-7-21,
 1443H; ZATCA English text archived 2025-04-20): Chapter Five exempts financial
-services (margin-based, `financial`) and the lease or licence of residential real estate (`rent`); Chapter Six
-zero-rates qualifying medicines and medical goods (`medicines`). Insurance other than life insurance stays taxable
-(`insurance` at 15 %, life cover not split out). The business registration threshold is not applied. Excise Tax Law (Royal Decree M/86): text not reached (no GUID found in the boe listing): not computed.
+services (margin-based implicit fee, `financial`) and the lease or licence of residential real estate (`rent`); Chapter Six
+zero-rates qualifying medicines and medical goods (`medicines`). Art. 29(1): financial services with explicit fee/commission
+(`financial/explicitFee`) taxable at standard rate. Art. 29(7)-(8): life insurance (`insurance/qualifyingLifeContract`) exempt.
+Other insurance at 15 %. The business registration threshold is not applied. Excise Tax Law (Royal Decree M/86): text not reached (no GUID found in the boe listing): not computed.
 -/
 
 namespace SaGlobal
@@ -20,9 +21,17 @@ open TaxKernel TaxKernel.Global R5Common
 
 def vat : Vat :=
   { name := "ضريبة القيمة المضافة", standard := 1500,
-    classOf := fun g => match g with
-      | .financial | .rent => .exempt
-      | .medicines => .zero
+    classOf := fun g =>
+      -- Implementing Regulations art. 29(1): financial services exempt except explicit fee/commission/discount
+      -- art. 29(7)-(8): life insurance contract (qualifyingLifeContract) is exempt
+      -- art. 29(1) exception: financial/explicitFee is taxable at standard rate
+      -- art. 30: residential lease exempt; art. 35: qualifying medicines zero-rated
+      match g with
+      | { good := .financial, sub := "explicitFee" } => .standard
+      | { good := .financial, .. } => .exempt
+      | { good := .insurance, sub := "qualifyingLifeContract" } => .exempt
+      | { good := .rent, .. } => .exempt
+      | { good := .medicines, .. } => .zero
       | _ => .standard }
 
 def drink (sub : String) (bp : Int) (what : String) : ExciseRule :=
