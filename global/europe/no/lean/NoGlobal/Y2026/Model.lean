@@ -32,7 +32,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "Skattevedtak 2026 § 3-3: 'skatt til staten med 22 pst. av inntekten' (read); Skattevedtak 2026 § 3-3: \"svarer skatt til staten med 22 pst. av inntekten\"."
   | "1100 Gevinst på aksjer (oppjustert 1,72 x 22 %)" =>
     .same "Skattevedtak 2026 keeps 22 % on alminnelig inntekt (§ 3-3 companies; fellesskatt for persons 8,25 % within the 22 % total). Oppjusteringsfaktor 1,72 is in skatteloven § 10-31, not re-read for 2026."
-  | "3000 Finansskatt på lønn" => .replace []
+  | "3000 Finansskatt på lønn" => .replace [NoGlobal.Social.financialFamily2026]
   | "2200/3000 employer contributions" =>
     .same "Stortingsvedtak om avgifter til folketrygden 2026 § 3: Sone I 14,1 pst."
   | "4400 Dokumentavgift" =>

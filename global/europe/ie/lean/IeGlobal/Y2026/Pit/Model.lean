@@ -189,11 +189,13 @@ def cgt (p : Person) : Int := Rule.unitDown.ofTicks (cgtRate * pos (p.gains - cg
 
 /-! ## Universal social charge -/
 
-/-- Aggregate income for USC (s. 531AM(1)): PAYE emoluments and other income, before pension contributions;
-DIRT interest excluded (s. 531AM(1)(b)(iii)). -/
-def Person.uscIncome (p : Person) : Int := p.emol + p.se + p.dividends + p.rent
-/-- Relevant (non-PAYE) income for the s. 531AN(2) surcharge. -/
-def Person.relevantIncome (p : Person) : Int := p.se + p.dividends + p.rent
+/-- Aggregate income for USC (TCA 1997 s. 531AM(1) Table (a)-(b), s. 531AU; FA 2011 s. 3):
+PAYE emoluments and other income, before pension contributions; DIRT interest excluded (s. 531AM(1)(b)(iii));
+s. 381 sideways trading losses cannot reduce relevant emoluments or non-trading income for USC
+("without regard to any amount deductible from or deductible in computing total income", s. 531AM(1) Table (b)). -/
+def Person.uscIncome (p : Person) : Int := pos p.emol + pos p.se + pos p.dividends + pos p.rent
+/-- Relevant (non-PAYE) income for the s. 531AN(2) surcharge (TCA 1997 s. 531AM(1) Table (b)). -/
+def Person.relevantIncome (p : Person) : Int := pos p.se + pos p.dividends + pos p.rent
 
 /-- USC as a kernel `Contribution`: nothing up to €13,000, the whole income above (`floor`). -/
 def uscStd : Contribution := { name := "USC", sched := uscSchedule, floor := uscExempt + 1 }
@@ -305,7 +307,12 @@ def prsiS (p : Person) (y : YP := yp2025) : Int :=
     let amount := if (y.year == 2025 || y.year == 2026) && !(p.director && p.wages > 0) then
       divR .halfUp ((9 * y.prsiRate1 + 3 * y.prsiRate2) * r) (12 * BP)
     else divR .halfUp (y.prsiClassSNum * r) prsiClassSDen
-    max prsiClassSMin amount
+    -- SWCA 2005 Part 2 Ch. 5B ss. 30E(1A),(3), 30F(1),(1A) (inserted by SWP(MP)A 2013 s. 6 & SWPA 2013 s. 3),
+    -- s. 38BA(1)(d) (SW(MP)A 2024 s. 9): an employed contributor or occupational pensioner with no Case I/II
+    -- income and no reckonable emoluments pays the percentage rate on unearned income (>= EUR 5,000) without
+    -- the EUR 650 self-employed minimum of s. 21(1)(a).
+    let chapter5B := p.se ≤ 0 && !p.director && ((p.wages > 0 && !p.prsiClassJ) || p.pension > 0)
+    if chapter5B then amount else max prsiClassSMin amount
 
 /-- Ordinary child benefit for a continuously eligible standard-rate child.
 SWCA2005 s.221(1): monthly EUR140 from 1 January 2016 (SWPA2015 s.7).
