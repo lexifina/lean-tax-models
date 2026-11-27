@@ -31,9 +31,34 @@ def saerRules26 : List ExciseRule :=
    { good := .diesel, name := "Veibruksavgift på drivstoff (autodiesel)", validFrom := "2026-04-01", validTo := "2026-09-01", statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2026 (FOR-2025-12-18-2759) § 1 første ledd as worded by vedtak 26.3.2026 nr. 486 (1.4-31.8.2026): autodiesel per liter kr 0" },
    { good := .diesel, name := "Veibruksavgift på drivstoff (autodiesel)", perUnitNum := 228, perUnitDen := 100, validFrom := "2026-09-01", statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2026 (FOR-2025-12-18-2759) § 1 b: autodiesel per liter kr 2,28 (from 1.9.2026, vedtak 26.3.2026 nr. 486 reversed)" }]
 
+private def roadFuelCarbon26 (spend : Spend) (raw : Lean.Json) : Option Charge := do
+  let exciseDate ← (raw.getObjValAs? String "noFuelExciseDate").toOption
+  if !validDate exciseDate || dateYear? exciseDate != some 2026 || spend.quantity <= 0 ||
+      strField raw "sub" "" != "fossilRoadFuel" then none else
+  let day := dateKey exciseDate
+  let (name, rate, statute) ← match spend.good with
+    | .petrol => some ("CO2-avgift (bensin)", 380,
+        "FOR-2025-12-18-2763 § 1 første ledd bokstav b: bensin 3,80 kr per standardliter (FOR-2001-12-11-1451 § 3-6-2 første ledd)")
+    | .diesel =>
+        if 20260501 <= day && day < 20260901 then
+          some ("CO2-avgift (mineralolje)", 309,
+            "FOR-2025-12-18-2763 § 1 første ledd bokstav a sjette strekpunkt etter FOR-2026-03-26-483 og FOR-2026-03-30-525: autodiesel 3,09 kr per standardliter 1.5–31.8.2026")
+        else
+          some ("CO2-avgift (mineralolje)", 442,
+            "FOR-2025-12-18-2763 § 1 første ledd bokstav a: mineralolje (generell sats) 4,42 kr per standardliter (FOR-2001-12-11-1451 § 3-6-2 første ledd)")
+    | _ => none
+  let rule : ExciseRule :=
+    { good := spend.good, name := name, perUnitNum := rate, perUnitDen := 100, statute := statute }
+  return rule.toCharge 2026 spend { date := exciseDate, sub := "fossilRoadFuel" }
+
+private def roadFuelCarbonCharges26 (g : CanonGlobal) : List Charge :=
+  if g.year != 2026 then [] else
+    (g.consumption.zip (arrField g.raw "consumption").toList).filterMap fun (spend, raw) =>
+      roadFuelCarbon26 spend raw
+
 def saerF26 : Family :=
   { name := "5121 Særavgifter (alkohol, tobakk, veibruksavgift)", covers := [.excise],
-    run := fun _ g _ => exciseRuleCharges saerRules26 g ++ tobaccoMassCharges g }
+    run := fun _ g _ => exciseRuleCharges saerRules26 g ++ roadFuelCarbonCharges26 g ++ tobaccoMassCharges g }
 
 def dueOn (rs : List ExciseRule) (y : Nat) (s : Spend) (d : String) : List Int :=
   (rs.filter (·.appliesTo y s { date := d })).map (·.dutyOn s { date := d })

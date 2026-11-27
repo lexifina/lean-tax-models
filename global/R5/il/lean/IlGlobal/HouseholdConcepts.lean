@@ -37,6 +37,12 @@ def sharePayrollEligible (a : Json) (is2026 : Bool) : Bool :=
   let age := natField a "age" 40
   age >= 18 && (age < 60 || (is2026 && age < 62 && num a "terminationPayment" == 0)) &&
     num a "studyFundEmployer" == 0 && num a "employeeShareBenefit" > 0
+
+/-- ITO s. 102(c), NI Law s. 344(a): the 2026 ordinary assessed-share
+insurance is included in the PIT and employer paths when no fund or
+termination payment is present; the concept family adds income tax only. -/
+def shareSocialViaPit (a : Json) (is2026 : Bool) : Bool :=
+  is2026 && sharePayrollEligible a is2026 && num a "terminationPayment" == 0
 def str (j : Json) (k : String) : String := strField j k
 def arr (j : Json) (k : String) : List Json := (arrField j k).toList
 def setI (j : Json) (k : String) (v : Int) : Json := j.setObjVal! k (toJson v)
@@ -339,10 +345,10 @@ def rules (is2026 : Bool) : List Rule := [
     taxable := fun a _ => pos (num a "terminationPayment" - 13750 * num a "serviceYears"), acts := [.add "wages" .pit] },
   { key := "employeeShareBenefit", who := .adult, name := "Employee shares and options",
     statute := "Income Tax Ordinance s. 102(c)(1)-(2), s. 2(2); National Insurance Law s. 344(a): assessed employee benefit treated as employment income",
-    taxable := fun a _ => if flag a "employeeShareScheme" || !(sharePayrollEligible a is2026) then 0 else num a "employeeShareBenefit", acts := [.add "wages" .income] },
+    taxable := fun a _ => if flag a "employeeShareScheme" || !(sharePayrollEligible a is2026) || shareSocialViaPit a is2026 then 0 else num a "employeeShareBenefit", acts := [.add "wages" .income] },
   { key := "employeeShareBenefit", who := .adult, name := "Employee shares and options",
     statute := "Income Tax Ordinance s. 102(c)(1)-(2), s. 2(2): assessed employee benefit treated as employment income",
-    taxable := fun a _ => if flag a "employeeShareScheme" || sharePayrollEligible a is2026 then 0 else num a "employeeShareBenefit", acts := [.add "wages" .pit] },
+    taxable := fun a _ => if flag a "employeeShareScheme" || (sharePayrollEligible a is2026 && !shareSocialViaPit a is2026) then 0 else num a "employeeShareBenefit", acts := [.add "wages" .pit] },
   { key := "employeeShareBenefit", who := .adult, name := "Tax on the capital gains track of section 102",
     statute := "Income Tax Ordinance s. 102 (b) (2) (25 % on the gain from shares held by a trustee for 24 months)",
     taxable := fun a _ => if flag a "employeeShareScheme" then num a "employeeShareBenefit" else 0, acts := [.flat "Tax on section 102 capital gains track" 2500] },

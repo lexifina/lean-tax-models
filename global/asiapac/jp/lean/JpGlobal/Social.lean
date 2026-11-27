@@ -165,7 +165,13 @@ def legacyFam0 : Family :=
           ((adultJson g k).getObjValAs? Bool "jpOlderVoluntaryPensionEmployerHalf").toOption.getD false)).map fun (a, k) =>
         charge .sscEmployer "厚生年金保険料 (employer, 9.15 %)" a.wages (pensionBaseFor g) (fun b => divR .down (915 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := if g.year == 2025 then "厚生年金保険法 arts.20-22,81,82; 令和2年政令246号 art.1: standard remuneration grades, employer half of18.3%" else "厚生年金保険法 art. 81 (4) (18.3 %, half)"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "健康保険料 (協会けんぽ Tokyo, employer 4.99 % Jan-Feb, 4.955 % from Mar 2025)" a.wages (fun w => min (pos w) 16680000) (fun b => divR .down (59530 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法 art. 160; 協会けんぽ 東京 9.98 % (to Feb 2025), 9.91 % (from Mar 2025), by months"))
+        charge .sscEmployer "健康保険料 (協会けんぽ Tokyo, employer 4.99 % Jan-Feb, 4.955 % from Mar 2025)" a.wages (fun w => 12 * JpTax.kenpoStd w) (fun b => divR .down (59530 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法 arts. 40, 160, 161; 協会けんぽ 東京 9.98 % (to Feb 2025), 9.91 % (from Mar 2025), by months"))
+      -- 健康保険法40,156,161 and 介護保険法9(2): Tokyo category-2 care,
+      -- on assessed standard remuneration; R7 already includes care.
+      ++ (if g.year == 2025 && !(R7Social.enabled g.raw) then
+        ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0 && decide (40 ≤ a.age ∧ a.age < 65)).map fun (a, k) =>
+          charge .sscEmployer "介護保険料 (Tokyo employer, 2025)" a.wages (fun w => 12 * JpTax.kenpoStd w) (fun b => divR .down (955 * b) 120000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法40,156,161; 介護保険法9(2); Tokyo Kyokai Kenpo FY2024/FY2025 care rates"))
+        else [])
       ++ ((g.household.adults.zipIdx.filter fun (a, k) => a.wages > 0 && !((ordinaryEmploymentExcluded g k || ordinaryEmploymentUnresolved g k) && !args.contains "--oecd")).map fun (a, k) =>
         let numerator := if g.year == 2025 then employmentNumerator2025 (employerOf g k) else 1095
         charge .sscEmployer
@@ -267,7 +273,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if companyPensionEnabled2025 g && !companyPensionDeclaredRequested g then
     [(if g.company.employees > 1 then "Company pension: employees are declared ordinarily insured,under70,outside an EmployeesPensionFund and without bonuses. The model splits aggregate annual payroll as evenly as possible across employees and assumes constant regular pay throughout the year. The pension amount is conditional on this allocation, which the jpCompanyPensionInsured flag does not separately certify. Actual worker remuneration or assessed grades are needed to determine contributions for other allocations. Company health and childcare remain uncomputed; partial periods,changes in assessed pay and eligibility decisions require further facts." else "Company pension: all employees declared ordinarily insured,under70,not members of an EmployeesPensionFund;equal annual pay across12constantmonths,no bonuses. Assessment grades88000..650000monthly. Company health and childcare remain uncomputed; partial periods,changes in assessed pay and eligibility decisions require further facts.")] else []) ++
   (if R7Social.enabled g.raw then R7Social.unsupported g else
-  (if g.household.adults.any (fun a => a.age ≥ 40 && a.age < 65 && a.wages > 0) then ["介護保険料 (40-64, 1.59 %) not modelled"] else [])
+  (if g.year != 2025 && g.household.adults.any (fun a => a.age ≥ 40 && a.age < 65 && a.wages > 0) then ["介護保険料 (40-64, 1.59 %) not modelled"] else [])
   ++ (if g.household.adults.any (fun a => a.wages > 0) then ["労災保険 (by industry) and bonus caps not modelled; 協会けんぽ rate taken for Tokyo"] else [])
 
 
@@ -287,6 +293,6 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (employmentPayroll2025 { id := "p", year := 2025, household := { id := "p" }, company := { payroll := 1000000 } }).map (·.due) == [9125]
 
 -- EmploymentInsuranceAct4-6: this internal fixture omits final insured status.
-#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 6000000 }] } } []).map (·.due) == [549000, 297650, 21600]
+#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 6000000 }] } } []).map (·.due) == [549000, 297650, 47750, 21600]
 
 end JpGlobal.Social

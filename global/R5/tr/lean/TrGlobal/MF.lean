@@ -579,8 +579,10 @@ def privateListedShareAndRentNotes (g : CanonGlobal) : List String :=
   else []
 
 def separateDepositDividendGross (model : GlobalModel) (scenario : CanonGlobal) : Option Int := do
-  let deposits ← personalInterestRecords scenario false .dividend
-  let dividend := domesticDividendRecordGross scenario 0 0 true
+  let rental := scenario.household.rentalIncome
+  let allowRentalLoss := rental < 0 && domesticDividendFlag scenario "article88DomesticRentalExpenseLoss"
+  let deposits ← personalInterestRecords scenario allowRentalLoss .dividend
+  let dividend := domesticDividendRecordGross scenario 0 rental true
   if dividend > 0 && dividend ≤ 2 * domesticDividendLimit model && scenario.disposals.isEmpty &&
       !domesticDividendSettlementRequested scenario && deposits.all documentedBankDepositItem &&
       scenario.incomes.all (fun item => item.amount > 0 || item.withheld == 0) &&

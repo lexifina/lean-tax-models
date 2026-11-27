@@ -67,11 +67,21 @@ def studySocialAdds (c : Canon) : List (Nat × Int) :=
     (i, if studySocialAgeSupported c i a && intField a "wages" == 0
       then pos (intField a "studyFundEmployer") else 0)
 
-/-- Preserve the original income tax; replace only its insurance fields with
-the dated PIT calculation on wages including the covered employer payment. -/
+/-- ITO s. 102(c), NI Law s. 344(a): in 2026 the assessed nontrustee
+share benefit of an ordinary employee aged 18–61 is insured employment
+income. Fund and termination-payment combinations remain unsupported. -/
+def assessedShareSocialAdds (c : Canon) : List (Nat × Int) :=
+  ((arrField c.raw "adults").toList.zipIdx).map fun (a, i) =>
+    let age := ((c.adults[i]?).map (·.age)).getD 0
+    (i, if c.year == 2026 && age >= 18 && age < 62 &&
+       intField a "studyFundEmployer" == 0 && intField a "terminationPayment" == 0 &&
+       !boolField a "employeeShareScheme" then pos (intField a "employeeShareBenefit") else 0)
+
+/-- Preserve the original income tax; replace only insurance fields using the
+dated PIT calculation on wages including the covered employment benefits. -/
 def studySocialPit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
   let base := m.pit args c
-  let adds := studySocialAdds c
+  let adds := studySocialAdds c ++ assessedShareSocialAdds c
   if (m.year != "2025" && m.year != "2026") || adds.all (·.2 == 0) then base else
   let raised := m.pit args (adds.foldl (fun acc (i, d) => withWages acc i d) c)
   let detail := match base.getObjVal? "detail" with | .ok d => d | .error _ => Json.mkObj []
@@ -83,7 +93,9 @@ def studySocialPit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
 /-- The employer's incremental contribution uses the same dated employer
 family as ordinary wages, retaining its band, ceiling and rounding. -/
 def studySocialEmployer (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
-  let adds := studySocialAdds g.household
+  let shares := assessedShareSocialAdds g.household
+  let adds := studySocialAdds g.household ++ shares
+  let hasShares := shares.any (·.2 > 0)
   if g.companyOnly || (m.year != "2025" && m.year != "2026") || adds.all (·.2 == 0) then [] else
   match m.families.find? (fun f => f.name == "2200 national insurance (employer)") with
   | none => []
@@ -92,9 +104,9 @@ def studySocialEmployer (m : GlobalModel) (args : List String) (g : CanonGlobal)
     let due := fun (h : CanonGlobal) => sumInts (((f.run args h []).filter (fun t => t.oecd == .sscEmployer)).map (·.due))
     let delta := due { g with household := raised } - due g
     if delta == 0 then [] else
-      [flatCharge .sscEmployer "Employer national insurance on taxable study-fund payment" delta
-        (event := "study fund") (level := .social) (bearer := .employer)
-        (statute := "Income Tax Ordinance s. 3(e); National Insurance Law s. 344(a), Schedule X")]
+      [flatCharge .sscEmployer (if hasShares then "Employer national insurance on employment benefits" else "Employer national insurance on taxable study-fund payment") delta
+        (event := if hasShares then "employment benefits" else "study fund") (level := .social) (bearer := .employer)
+        (statute := if hasShares then "Income Tax Ordinance ss. 3(e), 102(c); National Insurance Law s. 344(a), Schedule X" else "Income Tax Ordinance s. 3(e); National Insurance Law s. 344(a), Schedule X")]
 
 /-- The status input asserts the ordinary insured category for a worker
 aged 67–69 who does not receive an old-age pension. NI Law ss. 337, 342;
