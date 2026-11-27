@@ -46,6 +46,10 @@ structure Person where
   /-- Actual State pension (contributory) award before/during the represented year.
   Explicit false asserts no award before or through year end; absent is unknown. -/
   statePensionContributoryAwarded : Option Bool := none
+  /-- Declared full eligibility for medical services at some point in the rule year. -/
+  uscFullMedicalCardEligible : Option Bool := none
+  /-- Actual valid claim and qualifying payments apportioned to this year, cents. -/
+  rentQualifyingPayments : Option Int := none
   deriving Repr, Inhabited
 
 /-- PAYE emoluments (s. 472 "emoluments": income under the PAYE system): wages and occupational pension. -/
@@ -70,6 +74,12 @@ def Person.earnedCr (p : Person) (y : YP := yp2025) : Int :=
     (min y.earnedIncomeCredit (standardRate * pos (p.se + (if p.director then p.wages else 0)) / BP))
 
 def Person.ownCredits (p : Person) (y : YP := yp2025) : Int := p.employeeCr y + pos (p.earnedCr y)
+
+/-- TCA473B actual qualifying payments; only researched2025/2026.
+The optional amount denotes a valid claim, not merely an expense estimate. -/
+def Person.rentPayment (p : Person) (y : YP := yp2025) : Int :=
+  let year := if p.prsiRuleYear == 0 then y.year else p.prsiRuleYear
+  if year == 2025 || year == 2026 then pos (p.rentQualifyingPayments.getD 0) else 0
 
 /-- The income tax bands: 20 % up to the band, 40 % above (s. 15 Table). -/
 def bands (band : Int) : Schedule := Schedule.ofList [(0, standardRate), (band, higherRate)]
@@ -96,6 +106,7 @@ structure ITResult where
   band : Int
   taxable : Int
   homeCarer : Int := 0
+  rentCredit : Int := 0
   option : String
   deriving Repr, Inhabited
 
@@ -110,7 +121,11 @@ def singleIT (p : Person) (spcc : Bool) (kids : Nat) (y : YP := yp2025) : ITResu
   let t0 := applyCredits g [cr] []
   let t := if p.age ≥ ageCreditAge then
       ageExemption (ageExemptSingle + ageChildIncrease kids) (ti + p.interest) t0 else t0
-  { tax := t, grossTax := g, credits := cr, band, taxable := ti,
+  -- TCA473B(2)/(13), FA2024s5: individual specified amount "€5,000",
+  -- cap "€1,000"; appropriate percentage is the standard rate.
+  -- Revenue15-01-11A examples15/16: after all other credits/reliefs/allowances.
+  let rc := min (pos t) (standardRate * min (eur 5000) (p.rentPayment y) / BP)
+  { tax := t - rc, grossTax := g, credits := cr + rc, band, taxable := ti, rentCredit := rc,
     option := if spcc then "single person child carer (Part 2)" else "single (Part 1)" }
 
 /-! ## Joint assessment (married couple / civil partners, s. 1017) -/
@@ -159,8 +174,12 @@ def jointIT (p1 p2 : Person) (kids : Nat) (y : YP := yp2025)
     else (tA, gA, bandA, base, "joint, increased band (s. 15(3))")
   let t := if old then
       ageExemption (ageExemptMarried + ageChildIncrease kids) (ti + p1.interest + p2.interest) t0 else t0
-  { tax := t, grossTax := g, credits := cr, band, taxable := ti, homeCarer := if useB then hc else 0,
-    option := opt }
+  -- TCA473B(4): spouse/partner qualifying payments deemed paid by claimant.
+  -- FA2024s5: joint specified amount "€10,000", aggregate cap "€2,000".
+  let rc := min (pos t) (standardRate * min (eur 10000)
+    (p1.rentPayment y + p2.rentPayment y) / BP)
+  { tax := t - rc, grossTax := g, credits := cr + rc, band, taxable := ti, homeCarer := if useB then hc else 0,
+    rentCredit := rc, option := opt }
 
 /-! ## DIRT and CGT -/
 def dirt (p : Person) : Int := Rule.unitDown.ofTicks (dirtRate * pos p.interest)
@@ -180,14 +199,20 @@ def uscRed : Contribution := { name := "USC (70+)", sched := uscReducedSchedule,
 def uscSurcharge : Surcharge := Surcharge.above uscSurchargeRate uscSurchargeFrom
 
 /-- USC with a given pair of schedules (standard, reduced): the 2025 law by default; the checks also use 2026. -/
-def uscWith (std red : Schedule) (p : Person) : Int :=
+def uscWith (std red : Schedule) (p : Person) (ruleYear : Nat := 2025) : Int :=
   let a := p.uscIncome
-  let c : Contribution := if p.age ≥ uscReducedAge && a ≤ uscReducedLimit
+  -- TCA531AN(3), FA2020s2(3): "does not exceed €60,000", "aged under70"
+  -- and "full eligibility"; FA2025s2 extends expiry to2028 from2026.
+  let medical := (ruleYear == 2025 || ruleYear == 2026) && p.age < uscReducedAge &&
+    p.uscFullMedicalCardEligible == some true
+  let c : Contribution := if (p.age ≥ uscReducedAge || medical) && a ≤ uscReducedLimit
     then { uscRed with sched := red } else { uscStd with sched := std }
   if a ≤ uscExempt then 0
   else Rule.unitDown.ofTicks (c.ticks a + uscSurcharge.ticks p.relevantIncome)
 
-def usc (p : Person) (y : YP := yp2025) : Int := uscWith y.uscSchedule uscReducedSchedule p
+def usc (p : Person) (y : YP := yp2025) : Int :=
+  let year := if p.prsiRuleYear == 0 then y.year else p.prsiRuleYear
+  uscWith y.uscSchedule uscReducedSchedule p year
 
 /-! ## PRSI -/
 
