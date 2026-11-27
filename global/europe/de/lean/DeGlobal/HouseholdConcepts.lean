@@ -260,10 +260,10 @@ def simpleTermination (args : List String) (g : CanonGlobal) (person : Json) : B
     num person "tariffInterest" == 0 && !(flag person "voluntaryGkvNoSickPay") &&
     !(has person "businessRevenue") &&
     !(["retirementLumpSum", "employerPensionContribution", "employeeShareBenefit",
-       "companyCarListPrice", "employerHousingValue", "farmIncome"].any fun k => num person k != 0) &&
+       "carListPrice", "companyCarListPrice", "employerHousingValue", "farmIncome"].any fun k => num person k != 0) &&
     num h "interest" ≥ 0 && num h "dividends" == 0 && num h "capitalGains" == 0 &&
     !(args.contains "--32d6") &&
-    num h "rentalIncome" ≤ 0 && num h "charitable" == 0 && num h "pensionContributions" == 0 &&
+    num h "charitable" == 0 && num h "pensionContributions" == 0 &&
     g.incomes.isEmpty && g.disposals.isEmpty &&
     !(args.any fun arg => arg.startsWith "--kist=")
 
@@ -318,8 +318,11 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let basePit := (m.computeGlobal args g).pit
     let unit := ((arr (basePit.getObjValD "detail") "units").getD 0 Json.null)
     let remaining := num unit "zvE"
-    let fifth := pos (remaining + pos (x - DeTax.P.arbeitnehmerPausch)) / 5
-    let probe := withHh g (addTo h ai field (fifth - remaining))
+    let eligible := pos (x - DeTax.P.arbeitnehmerPausch)
+    let fifth := (if remaining < 0 then pos (remaining + eligible) else eligible) / 5
+    let added := if remaining < 0 then fifth - remaining else fifth
+    let target := if remaining < 0 then fifth else remaining + fifth
+    let probe := withHh g (addTo h ai field added)
     let probePit := (m.computeGlobal args probe).pit
     let probeUnit := ((arr (probePit.getObjValD "detail") "units").getD 0 Json.null)
     -- EStG §32d(1),(6): separately taxed interest stays in the baseline;
@@ -331,10 +334,12 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let threshold := if g.year == 2026 then p26.soliFreigrenze false else DeTax.P.soliFreigrenze false
     let rate := if g.year == 2026 then p26.soliRate else DeTax.P.soliRate
     let marginal := if g.year == 2026 then p26.soliMilderung else DeTax.P.soliMilderung
-    let soliCents := if corrected > threshold then
-      min (rate * 100 * corrected) (marginal * 100 * (corrected - threshold)) / 1000
-      else 0
-    let correctedWithSoli := corrected + divR .halfUp soliCents 100
+    -- SolzG §§3,4: subtract ordinary-income solidarity already in the baseline.
+    let baseTariff := num unit "tariffTax_32a"
+    let soliOnTariff (v : Int) : Int := if v > threshold then
+      min (rate * 100 * v) (marginal * 100 * (v - threshold)) / 1000 else 0
+    let correctedWithSoli := corrected + divR .halfUp (soliOnTariff (baseTariff + corrected)) 100 -
+      divR .halfUp (soliOnTariff baseTariff) 100
     -- Separately assessed adults: probe only this adult, never a shared rental amount.
     let singleH := h.setObjVal! "adults" (Json.arr #[person])
     let singleG := withHh g singleH
@@ -368,7 +373,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       simpleSeparateTerm args g && num singleProbeUnit "zvE" == singleTarget && carNeutral
     let t := if ordinary then (if simple then ordinaryTax else 0)
       else if separate then singleTotal
-      else if simple && remaining < 0 && num probeUnit "zvE" == fifth then correctedWithSoli
+      else if simple && num probeUnit "zvE" == target then correctedWithSoli
       else standard
     let name := if ordinary then "Entlassungsentschädigung ohne Tarifermäßigung" else r.name
     let statute := if ordinary then "EStG §§9a,19,24 Nr.1,32a: ordentlicher Tarif ohne §34-Ermäßigung" else r.statute

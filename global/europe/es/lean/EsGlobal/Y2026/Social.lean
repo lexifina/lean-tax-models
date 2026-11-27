@@ -50,7 +50,9 @@ def ordinaryEmployer2026 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Be
    flatCharge .sscEmployer "Cotizacion adicional de solidaridad (empresa)"
      (divR .down (96 * band1 + 104 * band2 + 122 * band3) 1000000)
      (event := ev) (level := .social) (bearer := payer)
-     (statute := "PJC/297/2026 art.17(1): employer0.96/1.04/1.22% above monthly5101.20/5611.32/7651.80; annual steady earnings")]
+     (statute := "PJC/297/2026 art.17(1): employer0.96/1.04/1.22% above monthly5101.20/5611.32/7651.80; annual steady earnings")] ++
+  officeEmployerCharges g w common professional ev 80 70 -- LGSS DA 61 Cuadro II(a): «Personal en trabajos exclusivos de oficina. 0,80 0,70 1,50».
+    "PJC/297/2026 art. 4(b); LGSS DA 61, cuadro II(a), 2.3.ª y 3: IT 0,80 %, IMS 0,70 %, doce meses iguales confirmados"
 
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else

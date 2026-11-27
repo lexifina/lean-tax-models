@@ -257,6 +257,23 @@ def superCharges (yr : Nat) (g : CanonGlobal) : List Charge :=
 
 def div6aa (u : Int) : Int := if u ≤ 416 then 0 else if u ≤ 1307 then mulBp (u - 416) 6600 else mulBp u 4500
 
+/-- ITRA1986s15(2), Sch11PartIIcl1/2; keys2025/2026. Ordinary PartII
+Sch7 rates30/37/45% at135000/190000; eligible45% subject to s15(2)cap.
+"second resident personal tax rate" times416 plus "66%" excess, or ordinary
+marginal tax, "whichever is the greater". s15(8) phaseout formula roundeddown:
+416*(66-30)/(66-45)=713dollars. Amount returned in cents. -/
+def minorNonResidentTaxC (ordinary eligible : Int) : Int :=
+  let ordinary := pos ordinary
+  let eligible := pos eligible
+  let tax := fun n : Int =>
+    min (pos n) 135000 * 30 + min (pos (n - 135000)) 55000 * 37 + pos (n - 190000) * 45
+  let marginal := pos (tax (ordinary + eligible) - tax ordinary)
+  let gross := eligible * 45
+  let limited := if eligible ≤ 416 then min gross (max (eligible * 30) marginal)
+    else if eligible ≤ 713 then min gross (max (416 * 30 + (eligible - 416) * 66) marginal)
+    else gross
+  tax ordinary + limited
+
 def childCharges (pit : List String → Json → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   ((arrField (hhRaw g) "children").toList.zipIdx.filter (fun (c, _) => has c "unearnedIncome" || has c "exceptedTrustIncome")).map
     fun (c, i) =>
@@ -274,6 +291,17 @@ def childCharges (pit : List String → Json → Json) (args : List String) (g :
         boolField c "prescribedMinor" && boolField c "minorOrdinaryAssessment" &&
         intField c "age" 10 < 18 && c.getObjValD "taxResident" != Json.bool false &&
         intField c "childEarnings" == 0 && intField c "wages" == 0
+      -- nonResidentMinorOrdinary additionally declares complete full-year ordinary
+      -- Australian taxable components (no treaty-exempt/foreign-source element,
+      -- working-holiday or special assessment), and ITAA1936ss251T(a)/251U(1)(d)
+      -- full-year prescribed Medicare status with dependant conditions supplied.
+      let qualifiedNR := (g.year == 2025 || g.year == 2026) &&
+        boolField c "prescribedMinor" && boolField c "minorOrdinaryAssessment" &&
+        boolField c "nonResidentMinorOrdinary" && c.getObjValD "taxResident" == Json.bool false &&
+        -- ITAA1997s61-110(1)(a): "resident at any time during the income year";
+        -- a positive anytime/payment status contradicts this full-year NR assessment.
+        !boolField c "residentDuringIncomeYear" && !boolField c "frankingResidentAtPayment" &&
+        intField c "age" 10 < 18 && intField c "childEarnings" == 0 && intField c "wages" == 0
       let u := pos (intField c "unearnedIncome")
       let annual := Json.mkObj [("id", "child"), ("year", toJson g.year),
         ("adults", Json.arr #[Json.mkObj [("age", toJson (intField c "age" 10)),
@@ -281,8 +309,11 @@ def childCharges (pit : List String → Json → Json) (args : List String) (g :
           ("prescribedMinor", Json.bool true), ("minorOrdinaryAssessment", Json.bool true),
           ("eligibleTaxableIncome", toJson u)]]), ("children", Json.arr #[])]
       flatCharge .pit s!"Income tax of a minor (child {i + 1})"
-        (if qualified then pitTax pit args annual else ord + div6aa u)
-        (statute := if qualified then
+        (if qualifiedNR then (minorNonResidentTaxC ex u + 50) / 100
+          else if qualified then pitTax pit args annual else ord + div6aa u)
+        (statute := if qualifiedNR then
+          "ITRA1986s15(2)/(8),Sch11PartIIcl1/2: qualifiedordinarynonresidentminor; ITAA1997s61-110(1)(a)noLITO; ITAA1936ss251T(a)/251U(1)(d)qualifiedfullyearprescribedMedicarestatus"
+          else if qualified then
           "ITAA1936ss102AC/102AD/102AG: qualified net components; ITRA1986s13/Sch11PartI annual ordinary/eligible assessment; ITAA1997s61-115(2) LITOcap; MedicareLevyAct1986ss6/7 combined annual taxable income"
           else "ITAA 1936 Div 6AA (s. 102AC, s. 102AG (2) (a) (i), (2AA), (3), (4): declared qualifying estate-derived trust income is excepted); ITRA 1986 s. 13, Sch 11 (nil to $416, 66 % of the excess to $1,307, then 45 % of the whole); excepted income at ordinary rates (1.x model)")
 

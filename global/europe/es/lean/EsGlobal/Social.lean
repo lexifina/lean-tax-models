@@ -31,6 +31,27 @@ def commonFloorCents (group : Nat) : Int :=
   if group == 1 then 2314800 else if group == 2 then 1919520
   else if group == 3 then 1670040 else if group >= 4 && group <= 7 then 1657440 else 0
 
+def officeEmployerCharges (g : CanonGlobal) (w common professional : Int) (ev : String)
+    (it ims : Int) (statute : String) : List Charge :=
+  let flag := fun name => (g.raw.getObjValAs? Bool name).toOption.getD false
+  let group := (g.raw.getObjValAs? Nat "esContributionGroup").toOption.getD 0
+  let monthly := professional / 12
+  if g.entity == .company || g.household.adults.length != 1 || group < 1 || group > 7 ||
+      !(["esEmployerMonthlyOfficeOrdinary", "esEmployerFinalMonthlyCashBase",
+         "esEmployerSingleFullCalendarEmployment", "esFullYearFullTime", "esEmployerOfficeExclusive",
+         "esEmployerOfficeOnlyAtPremises", "esEmployerOfficeNoActivityRisk",
+         "esEmployerOfficeTariffConfirmed"].all flag) ||
+      ["esEmployerTemporaryStandard", "esEmployerForeignCoverage", "esEmployerSpecialSystem",
+       "esEmployerContributionIncentive", "esEmployerOvertime", "esEmployerPartialYear",
+       "esEmployerVariableMonthlyBase", "esEmployerOtherEmployment", "esEmployerSuspension"].any flag ||
+      g.household.adults.any (fun a => a.age < 18 || a.age >= 65 || a.selfEmployment != 0 || a.pension != 0) ||
+      w <= 0 || common != w * 100 || professional != w * 100 || professional % 12 != 0 ||
+      monthly * it % BP != 0 || monthly * ims % BP != 0 then []
+  else
+    [charge .sscEmployer "Accidentes de trabajo y enfermedades profesionales (empresa)" w id
+      (fun _ => divR .down ((it + ims) * professional) 1000000)
+      (event := ev) (level := .social) (bearer := .employer) (statute := statute)]
+
 def ordinaryEmployer2025 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Bearer) : List Charge :=
   let full := (g.raw.getObjValAs? Bool "esFullYearFullTime").toOption.getD false
   let group := (g.raw.getObjValAs? Nat "esContributionGroup").toOption.getD 0
@@ -53,7 +74,9 @@ def ordinaryEmployer2025 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Be
    flatCharge .sscEmployer "Cotizacion adicional de solidaridad (empresa)"
      (divR .down (77 * band1 + 83 * band2 + 98 * band3) 1000000)
      (event := ev) (level := .social) (bearer := payer)
-     (statute := "PJC/178/2025 art.17(1): employer0.77/0.83/0.98% above monthly4909.50/5400.45/7364.25; annual steady earnings")]
+     (statute := "PJC/178/2025 art.17(1): employer0.77/0.83/0.98% above monthly4909.50/5400.45/7364.25; annual steady earnings")] ++
+  officeEmployerCharges g w common professional ev 80 70 -- Ley 42/2006 DA 4 Cuadro II(a): «Personal en trabajos exclusivos de oficina. 0,80 0,70 1,50».
+    "PJC/178/2025 art. 4(b); Ley 42/2006 DA 4, cuadro II(a), dos.3.ª y tres: IT 0,80 %, IMS 0,70 %, doce meses iguales confirmados"
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
