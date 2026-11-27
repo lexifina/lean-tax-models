@@ -193,7 +193,7 @@ def incomeAssessment26 (y : Nat) (args : List String) (c : Canon) : Bool :=
   ((cc == "LU" && (city == "1061" || city == "1058") &&
     boolField c.raw "chPersonalTaxLiableConfirmed") ||
    (cc == "BE" && city == "351") ||
-   (cc == "SZ" && city == "1372" && !c.married) ||
+   (cc == "SZ" && city == "1372" && (!c.married || intField c.raw "chIncomeTaxable" % 1900 == 0)) ||
    (cc == "OW" && city == "1407" && boolField c.raw "chOrdinaryTaxNotReplacedConfirmed"))
 
 def luIncomeTicks26 (joint : Bool) (b : Int) : Int :=
@@ -227,6 +227,14 @@ def szIncomeTicks26 (state : Bool) (b : Int) : Int :=
       (12500,250),(16100,275),(22000,300),(30200,325),(40700,350),
       (52300,365),(61600,390),(258800,700)]).ticks b
 
+/-- StG SZ §36(2): apply the rate at income/1.9 to the full jointly assessed
+income. The caller restricts the base to multiples of1900CHF so that both
+the original and divided bases are exact hundreds; no division rounding is
+inferred. This support boundary is not a legal income quantum. -/
+def szAssessedIncomeTicks26 (state joint : Bool) (b : Int) : Int :=
+  if joint then szIncomeTicks26 state (b * 10 / 19) * 19 / 10
+  else szIncomeTicks26 state b
+
 def regionalIncomeStatute26 (cc : String) : String :=
   if cc == "LU" then "LU StG620 §§57,62,230-232; official2026 tariff17September2025 and definitive state/municipal units; Luzern1061/Horw1058; final assessed taxable income and personal-tax liability confirmed"
   else if cc == "BE" then "BE StG661.11 art.42 version2026; state2.975 and CityBern351 1.54 units; final ordinary assessed taxable income"
@@ -240,11 +248,13 @@ def regionalIncome26 (y : Nat) (args : List String) (c : Canon) (j : Json) : Jso
   let b := toMultiple .down 100 (pos (intField c.raw "chIncomeTaxable"))
   let ticks := if cc == "LU" then luIncomeTicks26 c.married b
     else if cc == "BE" then beIncomeTicks26 c.married b
-    else if cc == "SZ" then szIncomeTicks26 true b else b * 180
-  let cityTicks := if cc == "SZ" then szIncomeTicks26 false b else ticks
+    else if cc == "SZ" then szAssessedIncomeTicks26 true c.married b else b * 180
+  let cityTicks := if cc == "SZ" then szAssessedIncomeTicks26 false c.married b else ticks
   let state : Int := if cc == "LU" then 14500 else if cc == "BE" then 29750 else if cc == "SZ" then 11000 else 32500
   let cityUnits : Int := if cc == "LU" then (if city == "1061" then 14500 else 14000)
     else if cc == "BE" then 15400 else if cc == "SZ" then 17500 else 38600
+  let regionalStatute := if cc == "SZ" && c.married then
+    "SZ StG172.200 §§9,36(2)-(3),36a,53,250j; SRSZ1February2026; ordinary joint final assessment, divisor1.9; state110%/Schwyz1372 city175% official2026 annual parameters; no church" else regionalIncomeStatute26 cc
   let personal : Int := if cc == "LU" then 50 else 0
   let due := divR .halfUp (ticks * state + cityTicks * cityUnits) 100000000 + personal
   let detail := match j.getObjValD "detail" with
@@ -260,9 +270,15 @@ def regionalIncome26 (y : Nat) (args : List String) (c : Canon) (j : Json) : Jso
     |>.setObjVal! "cityTaxRp" (toJson (divR .halfUp (cityTicks * cityUnits) 1000000))
     |>.setObjVal! "churchTaxRp" (toJson (0 : Int))
     |>.setObjVal! "personalTax" (toJson personal)
-    |>.setObjVal! "regionalIncomeStatute" (toJson (regionalIncomeStatute26 cc))
+    |>.setObjVal! "regionalIncomeStatute" (toJson regionalStatute)
   let detail := if cc == "SZ" then detail.setObjVal! "citySimpleTaxTicks" (toJson cityTicks) else detail
+  let detail := if cc == "SZ" && c.married then
+    detail.setObjVal! "szJointRateBase" (toJson (b * 10 / 19))
+      |>.setObjVal! "szJointDivisorNumerator" (toJson (19 : Int))
+      |>.setObjVal! "szJointDivisorDenominator" (toJson (10 : Int))
+    else detail
   let notes := (arr (j.getObjValD "unsupported")) ++
+    (if cc == "SZ" && c.married then [toJson "SZ joint2026: declared final full-year ordinary joint assessment under StG §§9/53. Divisor1.9 under§36(2); this implementation supports final bases divisible by1900CHF so both original and divided bases are exact hundreds. This is a support limit, not a statutory income quantum. Other joint bases and intermediate rate/base rounding remain uncomputed by this profile; existing whole-CHF output is presentation, not certified collection rounding."] else []) ++
     [toJson "Regional2026 income profile: declared final full-year ordinary taxable income; single/joint tariff eligibility certified, no children or other dependants, church tax, special receipts or cross-cantonal allocation; federal assessment and social contributions retain their existing scope. CHF100 truncation; combined state/municipal income tax rounded half up to contract wholeCHF. Deductions not recomputed."]
   j.setObjVal! "localIncomeTax" (toJson due) |>.setObjVal! "detail" detail
     |>.setObjVal! "unsupported" (Json.arr notes.toArray)

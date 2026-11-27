@@ -47,6 +47,17 @@ private def osloPropertyDue (rate : Int) (relieved : Int) : Int :=
   let rounded := relieved * rate / 100000
   if rounded < 300 then 0 else rounded
 
+private def osloOrdinaryPropertyRate : Int := 370
+
+def osloUnexpensedBusinessPropertyTax (g : CanonGlobal) : Int :=
+  if g.entity != .company || !(g.year == 2025 || g.year == 2026) then 0 else
+  isum ((osloPropertyInputs g).filterMap fun (asset, raw) => do
+    let (basis, .ordinaryNonResidential) ← osloPropertyAssessment g.entity asset raw | none
+    let assessment := raw.getObjValD "noOsloPropertyTax"
+    let amount ← (assessment.getObjValAs? Int "unexpensedBusinessTax").toOption
+    if boolField assessment "verifiedUnexpensedBusinessTax" && amount > 0 &&
+        amount == osloPropertyDue osloOrdinaryPropertyRate basis then some amount else none)
+
 private def osloPropertyFamily (allowance rate : Int) (residentialStatute generalStatute : String) : Family :=
   { name := "4100 Eiendomsskatt (Oslo)", covers := [.propertyRecurrent],
     run := fun _ g _ =>
@@ -54,7 +65,7 @@ private def osloPropertyFamily (allowance rate : Int) (residentialStatute genera
         let (basis, propertyClass) ← osloPropertyAssessment g.entity asset raw
         let (deduction, propertyRate, statute) := match propertyClass with
           | .residential => (allowance, rate, residentialStatute)
-          | .ordinaryNonResidential => (0, 370, generalStatute)
+          | .ordinaryNonResidential => (0, osloOrdinaryPropertyRate, generalStatute)
         pure (charge .propertyRecurrent "Eiendomsskatt (Oslo)" basis (fun value => pos (value - deduction))
           (osloPropertyDue propertyRate) (event := s!"asset {index + 1}") (level := .local) (statute := statute)) }
 

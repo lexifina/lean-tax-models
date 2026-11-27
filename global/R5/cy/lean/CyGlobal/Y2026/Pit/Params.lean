@@ -185,6 +185,14 @@ def siEmployeeCeilingFor (year : Nat) : Int :=
 
 #guard siEmployeeCeilingFor 2025 == 6661200 && siEmployeeCeilingFor 2026 == 6890400
 
+/-- SIL art. 2 and K.D.P. 289/2010 regs. 8(1)–(2), 17(3): the ceiling for assessed actual self-employed
+earnings uses the weekly amount. The 2026 SID notice publishes “€1.325 από 5/1/2026”; there are 52 contribution
+weeks to the Sunday before 4 January 2027. The annual model assumes a full contribution year. -/
+def siSelfCeilingFor (year : Nat) : Int :=
+  if year = 2026 then 52 * 132500 else siCeilingFor year
+
+#guard siSelfCeilingFor 2025 == 6661200 && siSelfCeilingFor 2026 == 6890000
+
 /-- CBL Schedule para 4 Table A as replaced by Law 98(I)/2024 art. 4(α) (Ε.Ε. Παρ. Ι(Ι) Αρ. 5006, 26.7.2024;
 ), whose art. 5 reads "Η ισχύς του παρόντος Νόμου λογίζεται ότι
 άρχισε την 1η Ιανουαρίου 2024": 588 / 526 / 470 / 0; 705 / 643 / 470 / 427; 1.293 / 1.231 / 940 / 854;

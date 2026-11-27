@@ -1,4 +1,5 @@
 import NoGlobal.Pit
+import NoGlobal.Property
 import TaxKernel.Global2
 
 /-!
@@ -362,9 +363,10 @@ def families : List Family :=
        if g.entity == .company && !participantAssessedPayer g then
          let addback := employerAssociationDuesAddback g + occupationalAssociationDuesAddback g +
            specialEmployerAssociationDuesAddback g
-         if addback == 0 then [cit.citCharge g.company citStatute]
-         else [cit.citCharge { g.company with addBacks := g.company.addBacks + addback }
-           (citStatute ++ "; skatteloven § 6-19 (association dues)")]
+         let propertyTax := NoGlobal.Property.osloUnexpensedBusinessPropertyTax g
+         let statute := citStatute ++ (if addback == 0 then "" else "; skatteloven § 6-19 (association dues)") ++
+           (if propertyTax == 0 then "" else "; skatteloven §§ 6-1, 6-15 («fradrag for skatt og avgift på fast eiendom») and 14-2 (unconditional current-year obligation)")
+         [cit.citCharge { g.company with addBacks := g.company.addBacks + addback - propertyTax } statute]
        else [] },
    { name := "1200 Kildeskatt (8)", covers := [.cit],
      run := fun args g prev =>
