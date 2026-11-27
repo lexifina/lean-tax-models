@@ -34,35 +34,6 @@ def vat : Vat :=
 
 def vatStatute : String := "MWSTG Art. 25 (1) 8,1 %, (2) 2,6 %, (4) 3,8 %; Art. 21 (2) Ziff. 2, 3, 11, 18, 19, 21; Art. 10 (2) lit. a (< 100 000 Fr.)"
 
-/- MWSTG Art.24(1): "Die Steuer wird vom tatsächlich empfangenen Entgelt berechnet."
-Art.24(6)(a): "... die auf der Leistung geschuldete Mehrwertsteuer selbst"
-is excluded from the base; Art.25(1)/(2)/(4) supplies the unchanged rates.
-Held official version31March2025 SHA256
-82b9eecf0e85356e458d262ccccd68a6f611df385881cfc4a8d0fba6b13d9015.
-Current ESTV27Nov2026: "Aktuell geltende Mehrwertsteuersätze" / "Normalsatz:8,1%",
-"Reduzierter Satz:2,6%", "Sondersatz für Beherbergung:3,8%"; effective1Jan2024.
-https://www.estv.admin.ch/de/mwst-steuersaetze-schweiz
-SHA256 fb5748d2b7dc6c1c937772481de8dc869e33f35013971ec4091eaeaf77453af5.
-Use an exact common denominator for the three positive rate classes, then
-convert the basket tax to the existing wholeCHF downward representation.
-This representation does not declare a legal wholeCHF exemption or minimum.
-Same calculation for2025/2026; goods classification and supplier scope unchanged. -/
-def vatBasketDenominator : Int :=
-  (BP + vat.standard) * (BP + vat.reduced) * (BP + vat.reduced2)
-
-def vatBasket (xs : List Spend) : Int :=
-  let den := vatBasketDenominator
-  let num := xs.foldl (fun total s =>
-    let rate := vat.rateOf s.good
-    if rate == 0 then total
-    else total + pos s.amount * rate * (den / (BP + rate))) 0
-  divR .down num den
-
-def vatBasketCharge (xs : List Spend) : Charge :=
-  charge .vat vat.name (isum (xs.map (·.amount))) id (fun _ => vatBasket xs)
-    (event := "basket") (bearer := .consumer)
-    (statute := vatStatute ++ "; Art.24(1),(6)(a); exact tax-inclusive basket before wholeCHF representation")
-
 def excise : Excise :=
   { rates := [
       { good := .petrol, name := "Mineralölsteuer + Zuschlag (Benzin)", perUnitNum := 73120, perUnitDen := 100000, statute := "MinöStG Art. 12 (1) Anhang 1 (431.20 Fr.) + Art. 12 (2) (300 Fr.) je 1000 l" },
@@ -124,7 +95,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 MWST, 5121 MinöSt TSt AlkSt", covers := [.vat, .excise],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [vatBasketCharge g.consumption])
+       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
        ++ excise.charges (g.consumption.filter (fun s => s.good != .cigarettes && s.good != .spirits))
        ++ measuredCharges g },

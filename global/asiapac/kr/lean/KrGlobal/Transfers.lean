@@ -129,9 +129,21 @@ def ordinaryGiftCharges (g : CanonGlobal) : List Charge :=
           statute := c.statute ++ "; 제57조 제1항, 시행령 제46조의3: ordinary non-child descendant gift; nearest-child death exception not stated; no prior gifts" }
       else c
 
+/-- Ordinary inheritance: 상속세 및 증여세법 제25조 제2항 (2025 법률 제20777호 lsiSeq=269799, 2026 법률 제21065호 lsiSeq=276123):
+"과세표준이 50만원 미만이면 상속세를 부과하지 아니한다." Strict threshold: base < 500,000 KRW -> 0; base >= 500,000 KRW -> ordinary tax. -/
+def ordinaryInhCharges (g : CanonGlobal) : List Charge :=
+  (inh.charges (g.transfers.filter (·.kind == .inheritance)) "상증법 arts. 19, 21, 26").map fun c =>
+    if c.relieved < 500000 && c.gross > 0 then
+      { c with
+        gross := 0,
+        credit := 0,
+        due := 0,
+        statute := c.statute ++ "; 제25조 제2항: 과세표준이 50만원 미만" }
+    else c
+
 def inhF : Family :=
   { name := "4300 상속세·증여세", covers := [.estate],
-    run := fun _ g _ => inh.charges (g.transfers.filter (·.kind == .inheritance)) "상증법 arts. 19, 21, 26"
+    run := fun _ g _ => ordinaryInhCharges g
       ++ (if statedCashGift25 g then cashGiftCharges25 g else
         ordinaryGiftCharges g) }
 
@@ -155,5 +167,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .gift, value := 150000000, relation := .child }] } []).map (·.due) == [10000000]
 -- spouse inherits 50억: deductions 5억 + 30억; 15억 taxed: 2.4억 + 5억 x 40 % = 4.4억
 #guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .inheritance, value := 5000000000, relation := .spouse }] } []).map (·.due) == [440000000]
+-- 상속세 및 증여세법 제25조 제2항 (2025 & 2026): 과세표준 50만원 미만 부과 제외, 50만원 이상 정상 과세
+#guard (inhF.run [] { id := "t", year := 2025, household := { id := "t" }, transfers := [{ kind := .inheritance, value := 500499999, relation := .child }] } []).map (·.due) == [0]
+#guard (inhF.run [] { id := "t", year := 2025, household := { id := "t" }, transfers := [{ kind := .inheritance, value := 500500000, relation := .child }] } []).map (·.due) == [50000]
+#guard (inhF.run [] { id := "t", year := 2026, household := { id := "t" }, transfers := [{ kind := .inheritance, value := 500499999, relation := .child }] } []).map (·.due) == [0]
+#guard (inhF.run [] { id := "t", year := 2026, household := { id := "t" }, transfers := [{ kind := .inheritance, value := 500500000, relation := .child }] } []).map (·.due) == [50000]
 
 end KrGlobal.Transfers
