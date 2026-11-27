@@ -36,10 +36,27 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 500, statute := "ITA 2001 Part I s. 45.2 (c), Part IV s. 15.2 (5 %, final)" },
       { kind := .services, rateBp := 300, statute := "ITA 2001 Part I s. 45.2 (b): contractors and consultants 3 % of the contract value; Part IV s. 18.2 (3 %, final)" }] }
 
+/-- National Bhutan, 2025: Fifth Edition 2020 Rules, Rule10(4)(l)(i):
+"loans are taken from a recognised financial institution"; Rule10(4)(l)(iv):
+"loans transacted between holding and subsidiary companies" at market conditions
+and shown as recipient-company income. Official DRC PDF:
+https://www.drc.gov.bt/wp-content/uploads/2024/11/Rules-on-the-Income-Tax-Act-Fifth-Edition.pdf
+SHA256 05364a7375ee27c0f289fe66bc317a6b20839911b29ec00879f38b11fc1e2644.
+Rule2 commences in income year2020; ITA2025 ss2-4 retain old law through2025.
+btPrivateIndividualLoan asserts that the entire positive interestExpense is ordinary
+loan interest paid to a private natural person, outside recognized financial institutions,
+holding/subsidiary-company loans, legally recognized negotiable instruments and security deposits.
+Such ordinary private-person loan interest is not a current allowable expense.
+This flag does not classify other financing or calculate the separate 3:1 debt-equity rule. -/
+def interestAdjusted2025 (co : Company) : Company :=
+  if co.flags.contains "btPrivateIndividualLoan" then
+    { co with interestExpense := 0, addBacks := co.addBacks + pos co.interestExpense }
+  else co
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [if isStateEnterprise g.company then citState.citCharge g.company citStatuteState else cit.citCharge g.company citStatute]
+       [if isStateEnterprise g.company then citState.citCharge (interestAdjusted2025 g.company) (citStatuteState ++ "; Rule10(4)(l): classified private-individual ordinary loan interest added back") else cit.citCharge (interestAdjusted2025 g.company) (citStatute ++ "; Rule10(4)(l): classified private-individual ordinary loan interest added back")]
        ++ wht.charges g.company }]
 
 def absent : List Absent :=
@@ -47,7 +64,10 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
+def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+  if g.entity == .company && g.company.flags.contains "btPrivateIndividualLoan" then
+    ["1200 BT2025 Rule10(4)(l): btPrivateIndividualLoan identifies the entire positive interestExpense as ordinary private-natural-person loan interest, outside recognized institutions/company loans/negotiable instruments/security deposits. This amount is added back. Other loan eligibility and the annual-average 3:1 debt-equity restriction remain unmodelled"]
+  else []
 
 #guard cit.citTax { profit := 1000000 } == 250000
 #guard citState.citTax { profit := 1000000 } == 300000

@@ -158,6 +158,8 @@ def declaredHighReference2025 (g : CanonGlobal) : Bool := Id.run do
 1/mu(glob)»; for 0.55<=mu<0.80, «beta est égal à 1,18 +
 ((mu(glob) - 0,55)* 0,28)»; below 0.55 «beta est égal à 1,18».
 At service 3/5, 9/20 or 5/6, mu*beta is respectively 0.7164, 0.5310 or 1.
+At 19/50 (38%) and 1/2 (50%), both below 0.55, the cited art. 3
+«beta est égal à 1,18» gives mu*beta 0.4484 and 0.5900 respectively.
 Official https://www.ejustice.just.fgov.be/eli/arrete/2003/05/16/2003012302/justel
 held SHA256 0e38294c70466a4d35311064a0365e76d0f0c61f85830ddf70fbe4f9daa1d3e5.
 The sole selected household flag certifies ordinary category1 equal-pay work
@@ -169,17 +171,27 @@ def declaredFractionService (g : CanonGlobal) (i : Nat) : Int × Int × Int := I
   let one := (h.getObjValAs? Bool "bePayrollServiceSingleThreeFifthsConfirmed").toOption.getD false
   let pair := (h.getObjValAs? Bool "bePayrollServicePairNineTwentiethsThreeFifthsConfirmed").toOption.getD false
   let fiveSixths := (h.getObjValAs? Bool "bePayrollServicePairFiveSixthsConfirmed").toOption.getD false
+  let pairThirtyEightFifty := (h.getObjValAs? Bool
+    "bePayrollServicePairNineteenFiftiethsHalfConfirmed").toOption.getD false
   let valid := g.entity != .company && (g.year == 2025 || g.year == 2026) &&
     !(highBaseCeilingQ3 g) &&
     !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false) &&
     g.household.adults.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
   if !valid then return (0, 1, 0)
-  if one && !pair && !fiveSixths && g.household.adults.length == 1 then
+  if one && !pair && !fiveSixths && !pairThirtyEightFifty &&
+      g.household.adults.length == 1 then
     return (3, 5, 7164)
-  if pair && !one && !fiveSixths && g.household.adults.length == 2 then
+  if pair && !one && !fiveSixths && !pairThirtyEightFifty &&
+      g.household.adults.length == 2 then
     return if i == 0 then (9, 20, 5310) else (3, 5, 7164)
-  if fiveSixths && !one && !pair && g.household.adults.length == 2 then
+  if fiveSixths && !one && !pair && !pairThirtyEightFifty &&
+      g.household.adults.length == 2 then
     return (5, 6, 10000)
+  -- RD 16 May 2003 arts. 2-3: certified 38% and 50% worker hours,
+  -- reference pay S=W/mu, with beta=1.18 below mu=0.55.
+  if pairThirtyEightFifty && !one && !pair && !fiveSixths &&
+      g.household.adults.length == 2 then
+    return if i == 0 then (19, 50, 4484) else (1, 2, 5900)
   return (0, 1, 0)
 
 /-- 2025 dated category1 quarter schedules, each complement rounded to cents.

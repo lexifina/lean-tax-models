@@ -72,6 +72,16 @@ def kataFullTimeUnsupported (g : CanonGlobal) : List String :=
       (strField a "huRegime" "" == "kata" || has a "kataRevenue")) then
     ["KATA unavailable for asserted all-year employment of at least 36 hours per week; ordinary business taxation needs separate income facts"]
   else []
+/-- Kata tv. § 5 (1) g): a company-paid non-taxi receipt ends KATA;
+ordinary replacement liabilities need booked income and payment timing. -/
+def kataCompanyUnsupported (g : CanonGlobal) : List String :=
+  if (adultsOf g).any (fun a => has a "kataRevenue" &&
+      strField a "huRegime" "" == "" && boolField a "kataBusinessClients" &&
+      !(boolField a "huKataTaxi493211") &&
+      !(boolField a "kataRulesBefore2022" || lawBeforeD g "2022-09-01")) then
+    ["KATA ended before an asserted non-taxi company-payer receipt; ordinary business income, contributions and earlier KATA months need separate facts"]
+  else []
+
 def coverF (m : GlobalModel) : Family :=
   { name := "1100 itemised tax of small taxpayers (optional input)", covers := [],
     run := fun args g _ =>
@@ -85,10 +95,9 @@ def coverF (m : GlobalModel) : Family :=
         if supplementalDeclared a && !old then none
         -- Kata tv. § 2 point 2(a), § 3: full-year 36-hour employment excludes the fixed assessment.
         else if intField a "huFullTimeMonths" (-1) ≥ 12 && !old then none
-        else if boolField a "kataBusinessClients" && !old then
-          some (flatCharge .pit "Income from services to businesses taxed as self-employment (not eligible for the itemised tax)"
-            (asIf m args g (setAdult g i "selfEmployment" (· + r))) (event := s!"adult {i + 1}")
-            (statute := "Katv. 2022 § 2: only sole traders whose revenue comes from private individuals; otherwise SZJA and contributions (as if self-employment income)"))
+        -- Kata tv. § 5 (1) g): non-taxi company receipts end eligibility before payment;
+        -- gross receipts do not establish the ordinary withdrawal or its active months.
+        else if boolField a "kataBusinessClients" && !old && !(boolField a "huKataTaxi493211") then none
         else
           let payer := if old && boolField a "kataBusinessClients" then bp (pos (r - 3000000)) 4000 else 0
           some (flatCharge .pit "Kisadózó vállalkozások tételes adója" (600000 + bp (pos (r - 18000000)) 4000 + payer) (event := s!"adult {i + 1}")

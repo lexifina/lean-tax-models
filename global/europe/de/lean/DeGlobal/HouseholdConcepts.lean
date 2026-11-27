@@ -456,6 +456,17 @@ def people (r : Rule) (h : Json) : List (Nat × Json) :=
   | .child => (arr h "children").zipIdx.map (fun (a, i) => (i, a))
   | .household => [(0, h)]
 
+def jointTerminationScope (args : List String) (g : CanonGlobal) : Bool :=
+  let h := hhJ g
+  flag h "married" && !(args.contains "--separate") && str h "assessmentUnit" != "separate" &&
+    simpleSeparateTerm args (withHh g (h.setObjVal! "married" (Json.bool false))) &&
+    (arr h "adults").all (fun person => num person "terminationPayment" >= 0 && num person "carListPrice" == 0)
+
+/-- EStG §34(1),(2) Nr.2: relief requires extraordinary compensation, including
+concentration of income; receipt of a termination payment alone does not establish it. -/
+def jointTerminationRelief (person : Json) : Bool :=
+  flag person "terminationPaymentQualifiesForRelief" && !(flag person "terminationPaymentNoRelief")
+
 /-- EStG §§26b,34(1) sentences 1–3: "auf alle im Veranlagungszeitraum
 bezogenen außerordentlichen Einkünfte"; spouses' income "zusammengerechnet".
 BMF LStH2025 official §§26b/34, SHA256 6bbbb55207f54bea1ae1eac4d71bf9bbdde6b24876e288ff19471761297c8ced /
@@ -467,25 +478,38 @@ def jointTermination (m : GlobalModel) (args : List String) (st : St) (r : Rule)
   let g := st.g
   let h := hhJ g
   let persons := arr h "adults"
-  if r.key != "terminationPayment" || !(flag h "married") || args.contains "--separate" ||
-      !(simpleSeparateTerm args (withHh g (h.setObjVal! "married" (Json.bool false)))) ||
-      !(persons.all (fun a => num a "terminationPayment" >= 0 &&
-        !(flag a "terminationPaymentNoRelief") && num a "carListPrice" == 0)) then none else
-  let base := (m.computeGlobal args g).pit
+  if r.key != "terminationPayment" || !(persons.any (fun person => num person r.key > 0)) ||
+      !(jointTerminationScope args g) then none else
+  let ordinaryGross := isum (persons.map (fun person => if jointTerminationRelief person then 0 else num person r.key))
+  let ordinaryH := if ordinaryGross == 0 then h else h.setObjVal! "adults" (Json.arr (persons.map (fun person =>
+    if jointTerminationRelief person then person else addI person "deOrdinaryTerminationIncome" (num person r.key))).toArray)
+  let ordinaryG := withHh g ordinaryH
+  let assessed := m.computeGlobal args ordinaryG
+  let base := assessed.pit
   let units := arr (base.getObjValD "detail") "units"
   let unit := units.getD 0 Json.null
   let members := arr unit "members"
   if units.length != 1 || !(flag unit "joint") || members.length != persons.length then none else
-  let gross := isum (persons.map (fun a => num a "terminationPayment"))
+  let ordinaryCharges := if ordinaryGross == 0 then [] else Id.run do
+    let initial := m.computeGlobal args g
+    let tax := num base "incomeTax" - num initial.pit "incomeTax"
+    let soli := pitOf assessed.charges - pitOf initial.charges - tax
+    return (if tax == 0 then [] else [flatCharge .pit "Entlassungsentschädigung ohne Tarifermäßigung" tax
+      (statute := "EStG §§19,24 Nr.1(a),26b,32a(5)") (base := ordinaryGross)]) ++
+      (if soli == 0 then [] else [flatCharge .pit "Solidaritätszuschlag auf Entlassungsentschädigung" soli
+        (statute := "SolzG §§3,4") (base := tax)])
+  let gross := isum (persons.map (fun person => if jointTerminationRelief person then num person r.key else 0))
+  if gross == 0 then some ordinaryCharges else
   -- §9a sentence 1 no.1(a), sentence 2: "1 230 Euro", limited to income;
   -- only the unused amount reduces each adult's eligible compensation.
   let eligible := isum ((persons.zip members).map (fun (a, b) =>
-    pos (num a "terminationPayment" - pos (DeTax.P.arbeitnehmerPausch - num b "werbungskosten_19"))))
+    if jointTerminationRelief a then
+      pos (num a "terminationPayment" - pos (DeTax.P.arbeitnehmerPausch - num b "werbungskosten_19")) else 0))
   let remaining := num unit "zvE"
   let fifth := (if remaining < 0 then pos (remaining + eligible) else eligible) / 5
   let added := if remaining < 0 then fifth - remaining else fifth
   let target := if remaining < 0 then fifth else remaining + fifth
-  let probe := (m.computeGlobal args (withHh g (addI h "rentalIncome" added))).pit
+  let probe := (m.computeGlobal args (withHh g (addI ordinaryH "rentalIncome" added))).pit
   let probeUnit := (arr (probe.getObjValD "detail") "units").getD 0 Json.null
   if num probeUnit "zvE" != target then none else
   let baseTax := num base "incomeTax"
@@ -498,7 +522,7 @@ def jointTermination (m : GlobalModel) (args : List String) (st : St) (r : Rule)
   let soli (v : Int) := if v > threshold then
     min (rate * 100 * v) (marginal * 100 * (v - threshold)) / 1000 else 0
   let due := extraTax + divR .halfUp (soli (baseTax + extraTax)) 100 - divR .halfUp (soli baseTax) 100
-  some (if due == 0 then [] else [flatCharge .pit r.name due (statute := r.statute ++ "; EStG §26b: gemeinsame Einkünfte") (base := gross)])
+  some (ordinaryCharges ++ (if due == 0 then [] else [flatCharge .pit r.name due (statute := r.statute ++ "; EStG §26b: gemeinsame Einkünfte") (base := gross)]))
 
 def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
   match jointTermination m args st r with
@@ -580,7 +604,13 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
   { m with
     families := m.families ++ [family m rs ds],
     unsupported := fun args g => m.unsupported args g ++
-      (if (arr (hhJ g) "adults").any (fun a => flag a "terminationPaymentNoRelief" &&
+      (if jointTerminationScope args g && (arr (hhJ g) "adults").any (fun a => num a "terminationPayment" > 0 &&
+          !(flag a "terminationPaymentNoRelief") && !([Json.bool true, Json.bool false].contains (a.getObjValD "terminationPaymentQualifiesForRelief"))) then
+        ["Joint assessment uses the ordinary tariff: extraordinary compensation and concentration under EStG §34 have not been confirmed"] else []) ++
+      (if jointTerminationScope args g && (arr (hhJ g) "adults").any (fun a => num a "terminationPayment" > 0 &&
+          flag a "terminationPaymentNoRelief" && flag a "terminationPaymentQualifiesForRelief") then
+        ["Conflicting joint termination-payment eligibility facts: ordinary tariff used"] else []) ++
+      (if !(jointTerminationScope args g) && (arr (hhJ g) "adults").any (fun a => flag a "terminationPaymentNoRelief" &&
           num a "terminationPayment" > 0 && !(ordinaryTerminationSupported args g a)) then
         ["Ordinary termination-payment assessment not determined for the supplied income, coverage or household mix"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => has a "carListPrice" && has a "companyCarListPrice" &&

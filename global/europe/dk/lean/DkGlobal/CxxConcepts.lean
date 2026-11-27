@@ -18,8 +18,8 @@ Denmark in the 10 years before the employment may choose to be taxed at 27 % of 
 arbejdsmarkedsbidrag (effective 32.84 %), the pay being left out of the taxable income, for at most 84 months, when the
 monthly pay is at least the indexed amount (59,500 kr. at 2010 level: 78,000 kr. in 2025 (Skattestyrelsen, Den juridiske vejledning C.F.6.1.4); 65,400 kr. in 2026 after the
 2025 amendment lowering it to 63,000 kr. at 2025 level, not read from an official text). Ligningsloven § 33 A: tax on
-pay for work abroad is reduced by the part of the Danish tax that falls on it, when the stay abroad lasts at least six
-months (modelled as the tax attributable to that pay, proportional to income).
+qualifying employment income abroad is reduced proportionally. The estimate below excludes pay using an annual
+day-count proxy; it does not determine the qualifying stay or calculate the statutory proportional reduction.
 -/
 
 namespace DkGlobal.CxxConcepts
@@ -254,6 +254,17 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
     [flatCharge .pit s!"{f.name}: remuneration for work abroad (taxable part)"
       (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args c)) (base := adds.foldl (fun s (_, d) => s + d) 0) (statute := f.statute)]
 
+def foreignWorkScope (rs : Rules) (g : CanonGlobal) : List String :=
+  if g.companyOnly then [] else
+  match rs.foreignWork with
+  | none => []
+  | some rule => (adultsJ g).zipIdx.filterMap fun (adult, index) =>
+    if (optInt adult ["wagesForWorkAbroad"]).getD 0 ≤ 0 then none else
+    let basis := if (optInt adult ["daysOutsideCountry"]).isSome then
+      "the annual day count is only a proxy for a qualifying stay"
+      else "daysOutsideCountry not supplied as a number; the estimate includes the pay as ordinary wages"
+    some s!"{rule.name} (adult {index + 1}): {basis}. Eligibility and proportional relief are not determined: full tax liability, six months abroad, permitted interruptions, public employment and treaty taxing rights matter."
+
 def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.nonResident with
   | none => []
@@ -361,9 +372,10 @@ def acqNotes (rs : Rules) (g : CanonGlobal) : List String :=
 
 def monthly (yr : String) : Int := if yr == "2026" then 65400 else 78000
 def fw (_yr : String) : ForeignWork :=
+  let dayProxy := 183
   { name := "Ligningsloven § 33 A",
-      statute := "Ligningsloven § 33 A, stk. 1: Danish tax on pay for work abroad reduced (stay abroad at least six months); modelled as the pay exempt",
-      minDays := 183 }
+      statute := s!"Ligningsloven § 33 A, stk. 1-3: proportional relief on qualifying foreign employment income; the {dayProxy}-day estimate is not a statutory determination",
+      minDays := dayProxy }
 def rules (_yr : String) : Rules :=
   { inbound := [
       { name := "Forskerskatteordningen (KSL § 48 E-F)",
@@ -390,6 +402,7 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
   let rs := rules m.year
   { m with
     pit := singleElectedPit rs (m.year.toInt?.getD 2025) m.pit
+    unsupported := fun args g => m.unsupported args g ++ foreignWorkScope rs g
     families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit] }
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 

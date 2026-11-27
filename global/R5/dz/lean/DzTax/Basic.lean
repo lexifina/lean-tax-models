@@ -34,7 +34,8 @@ accordés : 1) les retenues faites par l’employeur en vue de la constitution d
 cotisation ouvrière aux assurances sociales"; 2025 official Arabic DGI edition p. 22;
 unchanged by LF 2025 Loi 24-08 and LF 2026 Loi 25-17), the 9 % worker CNAS contribution is deducted from gross salary
 before applying the monthly IRG scale. `"w5Contrib": false` restores the pre-W5 gross-salary model. Not modelled
-(flagged): capital income (handled in kernel-2.0 layers). Unit: individual; monthly withholding on 12 equal months.
+(flagged): interest and dividends in this household calculation (handled in the global layers).
+Unit: individual; monthly wage withholding on 12 equal months.
 -/
 
 namespace DzTax
@@ -77,6 +78,15 @@ def profitsIRG (p : Int) : Int := sched.tax Rule.unitDown (pos p)
 def rentIRG (r : Int) : Int :=
   if r ≤ 1800000 then pos r * 7 / 100 else sched.tax Rule.unitDown (pos r - pos r * 25 / 100)
 
+/-- CIDTA arts. 77 bis, 79 bis and 104 II.5(b), LF 2025 art. 8, unchanged by LF 2026 art. 11:
+« imposition au taux de 15%, libératoire »; « Un taux réduit fixé à 5% est applicable si le contribuable prend
+l’engagement de réinvestir ». The qualified flag asserts the full prescribed undertaking attached to the return. -/
+def shareGainIRG (qualified : Bool) (gain : Int) : Int :=
+  pos gain * (if qualified then 500 else 1500) / 10000
+
+private def residentAggregateShareGain (c : Canon) : Bool :=
+  c.bool? "resident" != some false && !(arrField c.raw "adults").any (fun adult => !boolField adult "taxResident" true)
+
 def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let taxableWages (a : Adult) : Int := if w5 then pos a.wages - cnasWorker a.wages else pos a.wages
@@ -85,12 +95,21 @@ def out (c : Canon) : Out :=
     | some _ => rentIRG (half1 c.rentalIncome) + rentIRG (half2 c.rentalIncome)
     | none => rentIRG c.rentalIncome
   let es := if w5 then sumInts (c.adults.map fun a => cnasWorker a.wages) else 0
-  Out.make c "DZ" "DZD" (w + rent) (employeeSocial := es)
-    (detail := [Out.d "rentIRG" rent, Out.d "taxableIncome" (sumInts (c.adults.map fun a => taxableWages a + a.pension + a.selfEmployment))])
+  let qualified := (c.bool? "capitalGainsQualifiedReinvestmentCommitment").getD false
+  let shareTax := if residentAggregateShareGain c then shareGainIRG qualified c.capitalGains else 0
+  Out.make c "DZ" "DZD" (w + rent + shareTax) (employeeSocial := es)
+    (detail := [Out.d "rentIRG" rent, Out.d "shareGainIRG" shareTax, Out.d "taxableIncome" (sumInts (c.adults.map fun a => taxableWages a + a.pension + a.selfEmployment))])
     (unsupported := [if w5 then "CNAS worker 9 % (décret exécutif 06-339 art. 1, décret exécutif 15-236 art. 1) reported and deducted from gross salary for IRG (CIDTA art. 73); excluded allowances of ordonnance 95-01 art. 1 and CIDTA art. 68 not itemised; post-2015 regulatory amendments to décret 94-187 not searched" else "CNAS employee social security not modelled and not deducted from the IRG base",
       "rents above 1,800,000 DA: provisional 7 % credited against the global barème; modelled as the barème on 75 % of the rent (art. 85 abatement), alone",
-      "interest, dividends and capital gains not modelled",
-      "disabled workers' second abatement (30,000–42,500) not modelled (no disability field)"])
+      "interest and dividends not assessed in the legacy household calculation",
+      "disabled workers' second abatement (30,000–42,500) not modelled (no disability field)"] ++
+      (if c.capitalGains > 0 && !residentAggregateShareGain c then
+        ["IRG: the resident share-sale rule cannot attribute the aggregate gain to a resident holder; provide individual disposals"] else []) ++
+      (if c.capitalGains > 0 && qualified then
+        ["CIDTA art. 104 II.5(b): subsequent verification of the reinvestment commitment and recapture are not modelled"] else []))
+
+#guard shareGainIRG false 799875 == 119981 && shareGainIRG false 1620000 == 243000 &&
+  shareGainIRG true 1620000 == 81000 && shareGainIRG false (-1000) == 0
 
 def country : Country :=
   { code := "DZ", name := "Algeria (CIDTA art. 104, IRG)", currency := "DZD", year := "2025", compute := out }

@@ -356,15 +356,20 @@ def standaloneDomesticCashDividendCharges (m : GlobalModel) (gross : Int) : List
     "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 103, 121" gross
     (if taxable > domesticDividendLimit m * TrTax.KR then some taxable else none)
 
-def standaloneDividendRecipient (g : CanonGlobal) : CanonGlobal :=
+def standaloneDividendRecipient (g : CanonGlobal) (ownedRentalLoss : Bool := false) : CanonGlobal :=
   let household := g.household
   let adultFacts := TrGlobal.Cover.adultsJ g
   let records := TrGlobal.Cover.jArr g.raw "incomes"
   match g.incomes with
   | payment :: _ =>
     let owner := payment.person
+    let rentFacts := (g.raw.getObjValD "incomePayers").getObjValD "rent"
+    let rentalMatches := if ownedRentalLoss then
+      household.rentalIncome < 0 && intField rentFacts "person" (-1) == Int.ofNat owner &&
+        boolField (adultFacts.getD owner Json.null) "article88DomesticRentalExpenseLoss"
+      else household.rentalIncome == 0
     if household.adults.length ≤ 1 || household.adults.length != adultFacts.length ||
-        household.dividends != 0 || household.rentalIncome != 0 ||
+        household.dividends != 0 || !rentalMatches ||
         records.length != g.incomes.length ||
         !records.all (fun record => intField record "person" (-1) == Int.ofNat owner) ||
         !g.incomes.all (fun item => item.kind == .dividend && item.person == owner) ||
@@ -390,6 +395,7 @@ def standaloneDomesticCashDividendNotes (m : GlobalModel) (g : CanonGlobal) : Li
   else if g.household.dividends > 0 && payerOf g "dividends" == "" then
     ["1100 dividend aggregate: payer classification needed to determine annual assessment and source withholding"]
   else if g.household.adults.length > 1 &&
+      (domesticDividendRentalLossInputs (standaloneDividendRecipient g true)).isNone &&
       (incomeItems g .dividend).any (fun record => boolField record.facts "regularDomesticCashDividend") then
     ["1100 cash dividends: this multi-adult route needs one identified dividend recipient and no other adult income"]
   else if (gross == 0 && domesticDividendRecordGross g == 0) ||
@@ -789,8 +795,9 @@ def independentFloorNotes (g : CanonGlobal) : List String :=
 
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
-  domesticDividendCharges m args g ++ domesticDividendRentalLossCharges m g ++
-    domesticDividendRentalLossProjectedCharges m g ++ ordinaryLoanInterestCharges m args g ++
+  let rental := standaloneDividendRecipient g true
+  domesticDividendCharges m args g ++ domesticDividendRentalLossCharges m rental ++
+    domesticDividendRentalLossProjectedCharges m rental ++ ordinaryLoanInterestCharges m args g ++
     mixedDividendLoanCharges m g ++ bankDepositInterestCharges g ++ mixedDepositLoanCharges m g ++
       separateDepositDividendCharges m g ++
       workplaceRentLoanCharges m g ++ workplaceLumpRentCharges m g ++ independentWorkerCharges m g
@@ -835,7 +842,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
     unsupported := fun args g =>
       TrGlobal.Y2026.manufacturingTreasuryNotes26 g (m.unsupported args g) ++
         interestUnsupported m g ++ mixedDividendLoanNotes m g ++ independentFloorNotes g ++ domesticDividendTradeLossNotes m g ++
-        standaloneDomesticCashDividendNotes m g ++ domesticDividendRentalLossNotes m g ++
+        standaloneDomesticCashDividendNotes m g ++ domesticDividendRentalLossNotes m (standaloneDividendRecipient g true) ++
         privateListedShareAndRentNotes g ++ separateDepositDividendNotes m g ++
         (if !g.companyOnly && (employerHousingValues g.household).any (· > 0) then
           ["Employer housing: supplied taxable rental value under GVK arts. 61 and 63, spread evenly; art. 23(9) eligibility is not assessed. In-kind value excluded from social premiums under Law 5510 art. 80(1)(b), unlike a cash allowance under (c)."] else []) }

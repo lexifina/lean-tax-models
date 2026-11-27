@@ -76,9 +76,9 @@ def capital : Family :=
             (statute := "CIDTA art. 77, 78, 79 (5 % a year from the 3rd year, at most 50 %), 104-5-a (15 % final; 50 % less for the only home; LF 2025 art. 8)"))
         else if d.kind.isShares && !boolField facts "businessAsset" &&
             (dzDomesticResidentSale g d facts || (d.kind == .unlistedShares && !d.listed)) then
-          let rate := if dzDomesticResidentSale g d facts && boolField facts "qualifiedReinvestmentCommitment" then 500 else 1500
+          let qualified := dzDomesticResidentSale g d facts && boolField facts "qualifiedReinvestmentCommitment"
           some (charge .pit "IRG: plus-value de cession d'actions" (pos (d.proceeds - d.cost - d.costs)) pos
-            (fun base => base * rate / 10000) (event := s!"disposal {i + 1}")
+            (DzTax.shareGainIRG qualified) (event := s!"disposal {i + 1}")
             (statute := "CIDTA arts. 77 bis, 79 bis, 104 II.5(b): 15 % final; 5 % avec engagement de réinvestir (LF 2025 art. 8; LF 2026 art. 11)"))
         else none }
 

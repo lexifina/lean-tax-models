@@ -34,6 +34,8 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
+  | "4300 Droits de mutation sur les donations entre personnes non parentes" =>
+    .same "National CGI arts. 261–263 and 301(2), DGI 23 August 2017: unrelated private gift tariff carried forward; enacted 2026 état U not held, tariff not independently verified."
   | "5123 customs import duties" => .replace ((MlGlobal.model.families.filter (·.name == "5123 customs import duties")).map fun f =>
       { f with run := fun a g p => ((f.run a g p).filter fun ch => !(["INPS / AMO employer contributions (family 8 %, AMO 3,5 %, work accidents 1 %, old age 3,4 %, invalidity-death 2 %)", "Taxe foncière (3 % of annual rental value; owner-occupied home exempt)", "Droit d'enregistrement sur les mutations d'immeubles à titre onéreux (15 %)", "Contribution des patentes (traders, tableau A exceptional class, Bamako: fixed duty by turnover + 10 % of rental value)", "Taxe sur les véhicules automobiles (vignette, cars by fiscal horsepower)"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ "; 2026: WTO IDB applied tariff notified for 2026 (HS 2022, member C466) read --year 2026 (cache customs/cache/idb/C466_2026, 73 requests) for the 22 HS6 of customs/packs/ml.json and compared row by row with the 2025 notification the model uses (research_r/cmp_all_r6.py C466): 50 ..." } })
   | "5111 Taxe sur la valeur ajoutée" => .replace ((MlGlobal.model.families.filter (·.name == "5111 Taxe sur la valeur ajoutée")).map fun f =>
@@ -83,7 +85,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .wealth, why := "complete screen of the Journal officiel 2025-26 (89 issues on sgg-mali.ml, to JO 2026-26; every Ordonnance 2025-001 to 033, 2026-001 to 036 and Loi by title): no 2025-26 act amends the CGI provisions of this entry; LF 2026 (Loi 2025-056) amends no CGI article (its annexe fiscale, etat U, not printed in the JO); the 2017 CGI consolidation the model uses is not re-read; no net wealth tax instituted" }],
     notes := ["ML 2026: kernel 2.10.0 dated model; family statuses in MlGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => MlGlobal.Z1Records4.notes26 g ++ MlGlobal.Flows.notes g ++ MlGlobal.PublicNetwork.notes g ++ MlGlobal.cssNotes g ++ MlGlobal.MineProfit.notes g ++ MlGlobal.socialNotes g ++ MlGlobal.alcNotes g ++ MlGlobal.otherNotes g ++ (if g.consumption.isEmpty then [] else ["the art. 195 exemptions and the 5 % point-D products are not applied"]) ++ droppedNotes args g ++ (MlGlobal.iscpNotes g) }
+    unsupported := fun args g => MlGlobal.transfersNotes g ++ MlGlobal.Z1Records4.notes26 g ++ MlGlobal.Flows.notes g ++ MlGlobal.PublicNetwork.notes g ++ MlGlobal.cssNotes g ++ MlGlobal.MineProfit.notes g ++ MlGlobal.socialNotes g ++ MlGlobal.alcNotes g ++ MlGlobal.otherNotes g ++ (if g.consumption.isEmpty then [] else ["the art. 195 exemptions and the 5 % point-D products are not applied"]) ++ droppedNotes args g ++ (MlGlobal.iscpNotes g) }
 
 def model : GlobalModel := MlGlobal.model.forYear plan
 

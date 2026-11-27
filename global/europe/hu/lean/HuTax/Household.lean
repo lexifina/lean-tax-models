@@ -46,21 +46,32 @@ def flatRateOverLimit (c : Canon) (j : Json) : Bool :=
   let cap := annual * days / 365 + max 0 (intField j "huLimitGrant" 0)
   c.year == 2025 && strField j "huRegime" "atalany" == "atalany" && rev >= 0 && rev > cap
 
+/-- Kata tv. § 5 (1) g): “a bevétel megszerzését megelőző nappal” KATA ends
+when a payer under Art. pays for goods or services, except TESZOR’15 49.32.11 taxi
+transport. `kataBusinessClients` asserts a payer receipt; `huKataTaxi493211`
+asserts the narrow statutory exception. Annual receipts alone do not date the end. -/
+def kataCompanyTermination (c : Canon) (j : Json) : Bool :=
+  decide (c.year ≥ 2023) && strField j "huRegime" "atalany" == "kata" &&
+    boolField j "kataBusinessClients" && !(boolField j "huKataTaxi493211") &&
+    !(boolField j "kataRulesBefore2022")
+
 def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental : Int) : Person :=
   let j := rawAdult c i
   let regime := strField j "huRegime" "atalany"
   let overLimit := flatRateOverLimit c j
-  let ordinary := regime == "ordinary" || overLimit
+  let companyTermination := kataCompanyTermination c j
+  let ordinary := regime == "ordinary" || overLimit || companyTermination
   -- Kata tv. § 7 (4)-(5): when the household KATA regime is selected, read the optional receipt field for the excess-tax base.
   let rev := intField j "huSelfRevenue" (if regime == "kata" then intField j "kataRevenue" (-1) else -1)
   -- Szja tv. § 53 (2), NAV 100 (2025-01-24) § 3: “Kizárólag kiskereskedelmi tevékenység ... 90%”.
   let cost := if c.year == 2025 && boolField j "huRetailPostOnly" then 9000 else intField j "huCostRatio" 40 * 100
   -- Szja tv. §§ 16 (4), 49/B: ordinary business income uses booked withdrawal, never flat-rate revenue.
-  let selfInc := if regime == "ordinary" then a.selfEmployment
+  let selfInc := if companyTermination then 0
+    else if regime == "ordinary" then a.selfEmployment
     -- Szja tv. §§ 50–53, NAV 100 § 2: ineligible receipts cannot use the flat-rate exemption; only a separately booked withdrawal can enter ordinary PIT.
     else if overLimit then intField j "huBookedWithdrawal" 0
     else if rev ≥ 0 then atalanyIncome rev cost else a.selfEmployment
-  let kata := regime == "kata"
+  let kata := regime == "kata" && !companyTermination
   { age := a.age, wages := a.wages,
     atalany := if kata then 0 else selfInc, ordinary,
     -- Tbj. § 40 (1), Szocho tv. § 8 (3): full-year positive receipts preserve the main-occupation minimum bases when booked withdrawal is absent.
@@ -144,6 +155,8 @@ def outWith (args : List String) (c : Canon) : Out :=
       "ordinary business profit and dividend beyond booked withdrawal not modelled; default selfEmployment is read as flat-rate income",
       "monthly withholding (adóelőleg) not modelled: annual liability only",
       "children 18+ in education only via huStudents"] ++
+      (if (List.range c.adults.length).any (fun i => kataCompanyTermination c (rawAdult c i)) then
+        ["KATA ended before an asserted non-taxi company-payer receipt under Kata tv. § 5 (1) g); receipt date, earlier KATA months and ordinary business income/contributions require separate facts"] else []) ++
       (if (List.range c.adults.length).any (fun i => flatRateOverLimit c (rawAdult c i)) then
         ["flat-rate receipts exceed the statutory limit; ordinary PIT includes a withdrawal only if huBookedWithdrawal is supplied; business profit, dividend and part-year minimum contributions without month-level dates remain unmodelled"] else []) ++
       (if h.persons.any (fun p => p.kata && p.kataSupplemental) then

@@ -222,8 +222,22 @@ def nationalPeriodEnabled (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity != .company &&
     (g.raw.getObjValAs? Bool "jpNationalPensionCategoryI").toOption.getD false
 
-def nationalParticipant (a : Adult) : Bool :=
-  decide (a.age >= 20 && a.age < 60 && a.selfEmployment > 0 && a.wages <= 0)
+private def soleNationalAdult? (g : CanonGlobal) : Option Lean.Json := do
+  let household := (g.raw.getObjVal? "household").toOption.getD g.raw
+  let people ← ((household.getObjVal? "adults").bind Lean.Json.getArr?).toOption
+  guard (people.size == 1)
+  let adult ← people[0]?
+  let age ← (adult.getObjValAs? Nat "age").toOption
+  guard (20 ≤ age && age < 60)
+  return adult
+
+def nationalParticipant (g : CanonGlobal) (a : Adult) : Bool :=
+  -- 国民年金法7(1)(i),87: a confirmed Category I resident need not have business income.
+  decide (a.age >= 20 && a.age < 60 && a.wages <= 0) &&
+    (a.selfEmployment > 0 || (a.wages == 0 && (soleNationalAdult? g).isSome &&
+      ((g.raw.getObjValAs? String "jpNationalPensionPaymentClass").toOption.any
+        (["normal", "half", "quarter", "threeQuarters", "exempt"].contains ·)) &&
+      ((g.raw.getObjValAs? Int "jpNationalPensionCalendarMonth").toOption.any (fun month => 0 ≤ month && month ≤ 12))))
 
 /-- JPS hensen, updated2026-04-01: "令和8年4月～令和9年3月"
 "定額￥17,920 半額納付￥8,960 4分の1納付￥4,480 4分の3納付￥13,440".
@@ -248,7 +262,11 @@ def nationalPension2025 (g : CanonGlobal) : List Charge :=
   let due := if m == 0 then 3 * nationalMonthly g.year true cls + 9 * nationalMonthly g.year false cls
     else nationalMonthly g.year (m <= 3) cls
   (g.household.adults.zipIdx.filter (fun (a, _) =>
-    nationalParticipant a)).map fun (a, i) =>
+    nationalParticipant g a)).map fun (a, i) =>
+      if a.selfEmployment ≤ 0 then
+        flatCharge .sscSelf "国民年金保険料 (第1号被保険者)" due (event := s!"adult {i + 1}, calendarMonth {m}")
+          (level := .social) (statute := "国民年金法7(1)(i),87-90-2; 日本年金機構 保険料の変遷; confirmed Category I period and payable class")
+      else
       charge .sscSelf "国民年金保険料 (第1号自営業者)" a.selfEmployment id (fun _ => due)
         (event := s!"adult {i + 1}, calendarMonth {m}") (level := .social) (bearer := .entity)
         (statute := "国民年金法7/87-90-2;JPS hensen updated2026-04-01,FY2024/FY2025/FY2026;finaleligibleCategoryIandpaymentclass;month0fullcalendar year;assessment separate from paid amounts")
@@ -259,8 +277,17 @@ def nationalFamily2025 : Family :=
 
 
 def nationalUnsupported (g : CanonGlobal) : List String :=
-  if !nationalPeriodEnabled g then [] else
-  ["NationalPension CategoryI: final Japan-resident eligibility throughout the period,age20-59,positive business income,no employee wages,not CategoryII/III or an excluded old-age beneficiary. Month0=full calendar year,1-12=one full month. PaymentClass is final payable fraction after all exemption decisions,including maternity/childcare; changing status,student deferment,voluntary/additional pension,advance-payment discounts and exemption eligibility are not inferred. Assessment is separate from payments. jpNationalPensionPaidAmounts is an optional array by adult index: positive actual deductible national-pension payments made by that adult during this income year; no payment is inferred when absent. Payments for relatives or a payer outside the participant profile require further facts. Existing nationalInsurance takes precedence. National health remains uncomputed; no monthly income-tax withholding calculation."]
+  let household := (g.raw.getObjVal? "household").toOption.getD g.raw
+  if !nationalPeriodEnabled g then
+    if (g.year == 2025 || g.year == 2026) && !g.companyOnly && !(household.getObjVal? "nationalInsurance").isOk &&
+        !(g.raw.getObjVal? "jpNationalPensionCategoryI").isOk && (soleNationalAdult? g).any (fun adult =>
+          ((adult.getObjValAs? Int "wages").toOption.getD 0 == 0) &&
+          ((adult.getObjValAs? Int "selfEmployment").toOption.getD 0 ≤ 0) &&
+          ["retirementAllowance", "retirementLumpSum", "terminationPayment"].any (fun key =>
+            (adult.getObjValAs? Int key).toOption.getD 0 > 0)) then
+      ["National pension unassessed: retirement and interest do not establish Category I residence, coverage, exemptions or the contribution months. Supply jpNationalPensionCategoryI, jpNationalPensionCalendarMonth and jpNationalPensionPaymentClass for a confirmed sole resident. This is not employee payroll."]
+    else []
+  else ["NationalPension CategoryI: final Japan-resident eligibility throughout the period, age 20-59, not CategoryII/III or an excluded old-age beneficiary. For a sole adult without business income, supply age, zero wages, an explicit calendar month (0=full year,1-12=one month) and final payable class (normal, exempt, half, quarter or threeQuarters). The established positive-business/no-wage profile also supports multiple participants. Changing status, deferment, voluntary/additional pension, advance-payment discounts and exemption decisions are not inferred. Assessment is separate from actual payments in jpNationalPensionPaidAmounts by adult index. Existing nationalInsurance takes precedence. This national pension does not assess municipal health insurance."]
 
 def families : List Family := [fam0, jigyoshoF, nationalFamily2025]
 
