@@ -34,6 +34,8 @@ def field (j : Json) (k : String) : Int :=
 def parseAdult (j : Json) : Adult :=
   { age := field j "age", wages := field j "wages", selfEmployment := field j "selfEmployment",
     pension := field j "pension",
+    pensionStartYear := ((j.getObjValD "pensionStartYear").getInt?.toOption).getD 0,
+    pensionAnnualTaxFreeCents := (j.getObjValD "pensionAnnualTaxFreeCents").getInt?.toOption,
     ordinaryTermination := field j "deOrdinaryTerminationIncome", -- EStG §§19,24,32a; internal assessment component
     pensionPayrollOnly := max 0 (min (field j "employerPensionContribution") (field j "dePensionPayrollOnly")),
     minijobPensionInsured := j.getObjValD "minijobPensionInsured" == Json.bool true,
@@ -145,8 +147,11 @@ def unsupportedFor (h : Household) (o : Opts) (raw : Json) : List Json :=
     ++ (if h.adults.any (fun a => a.agriculturalPensionInsured &&
           (!(agriculturalPensionCase h a) || o.g || o.gSv)) then
           ["Agricultural pension not determined for the supplied year, coverage, subsidy or income mix"] else [])
-    ++ (if h.adults.any (·.pension > 0) then
-          ["pension taken as statutory Leibrente begun at 65; later increases not tracked"] else [])
+    ++ (if h.adults.any (fun a => a.pension > 0 && (pensionStartFor a h.year).isNone) then
+          ["Statutory pension: start year unknown or unsupported; age-65 cohort approximation, regular increases not distinguished"] else [])
+    ++ (if h.adults.any (fun a => a.pension > 0 && ((pensionStartFor a h.year).any (· < h.year)) &&
+          (establishedPensionFreeC a h.year).isNone) then
+          ["Statutory pension: established annual exempt amount missing or outside the gross pension; cohort estimate excludes no separate regular increases"] else [])
     -- SGB V §5(5): principal activity requires the statutory overall assessment.
     ++ (if (h.year == 2025 || h.year == 2026) && h.adults.any (fun a =>
           a.wages > 0 && a.selfEmployment > 0 && a.principalSelfEmployment.isNone) then

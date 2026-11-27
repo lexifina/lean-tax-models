@@ -35,8 +35,8 @@ Mapping of the canonical household (stated assumptions):
   the earlier ones (R 31 (1) EStR-reading; see FINDINGS);
 * wages of at most 6 672 € a year are a Minijob taxed at 2 % by the employer (§ 40a (2)) and stay out of the
   assessment (§ 40 (3)) — the employer's flat tax is not shown;
-* the pension is a statutory pension that began in the year the person turned 65 (or in 2025 if younger), and its
-  taxable share is applied to the 2025 amount (later increases, fully taxable, are not tracked);
+* the pension is a statutory pension; in 2025/2026 a supplied start year determines the cohort and a documented
+  current exempt amount applies after commencement. Otherwise the disclosed cohort approximation is used;
 * pension contributions are to a Basisrente (§ 10 (1) Nr. 2 b aa), deductible within § 10 (3) with the statutory
   ones; donations are to bodies of § 10b (1).
 -/
@@ -67,6 +67,8 @@ structure Adult where
   pensionPayrollOnly : Int := 0 -- SvEV §1(1) Nr.9: contributory but not taxable current funding
   selfEmployment : Int := 0
   pension : Int := 0
+  pensionStartYear : Int := 0
+  pensionAnnualTaxFreeCents : Option Int := none
   minijobPensionInsured : Bool := false -- SGB VI §6(1b): confirmed insured
   minijobIndividuallyTaxed : Bool := false
   minijobFlatTax : Bool := false
@@ -211,6 +213,23 @@ structure VUnit where
 /-- The year the pension began (assumption: the year the person turned 65, at the latest `yr`; EStG § 22 Nr. 1 S. 3 a aa). -/
 def rentenbeginn (age : Int) (yr : Int := 2025) : Int := min yr (yr - age + 65)
 
+/-- EStG §22 Nr.1 Satz 3 a aa, Sätze 3–7: use the recipient's cohort and established exempt amount. -/
+def pensionStartFor (a : Adult) (yr : Int) : Option Int :=
+  if (yr == 2025 || yr == 2026) && a.pensionStartYear > 0 && a.pensionStartYear ≤ yr then
+    some a.pensionStartYear else none
+
+def establishedPensionFreeC (a : Adult) (yr : Int) : Option Int := do
+  let start ← pensionStartFor a yr
+  let amount ← a.pensionAnnualTaxFreeCents
+  if start < yr && amount ≥ 0 && amount ≤ ct a.pension then some amount else none
+
+def taxablePensionC (a : Adult) (yr : Int) : Int :=
+  match establishedPensionFreeC a yr with
+  | some amount => ct a.pension - amount
+  | none =>
+    let start := (pensionStartFor a yr).getD (rentenbeginn a.age yr)
+    ct a.pension * (ypFor yr).besteuerungsanteil start / 1000
+
 /-- Einkünfte of one member, in cents: (wages § 19, self-employment § 18, pension § 22, wage counted for § 24a). -/
 def memberEinkuenfte (a : Adult) (s : Sv) (yr : Int := 2025) : Int × Int × Int × Int :=
   let P := ypFor yr
@@ -229,7 +248,7 @@ def memberEinkuenfte (a : Adult) (s : Sv) (yr : Int := 2025) : Int × Int × Int
   -- EStG §119(1): the existing EPP remains taxable where ordinary wages were received.
   let weC := if wC > 0 then wC + ct P.epp else wC
   let e19C := weC - min (ct P.arbeitnehmerPausch) weC
-  let rentC := ct a.pension * P.besteuerungsanteil (rentenbeginn a.age yr) / 1000
+  let rentC := taxablePensionC a yr
   let e22C := rentC - min (ct P.wkPausch22) rentC
   (e19C, ct a.selfEmployment, e22C, wC)
 
@@ -377,7 +396,7 @@ def assessUnit (o : Opts) (u : VUnit) (capInTariff : Bool) : UnitResult :=
     let (e19, e18, e22, wageC) := memberEinkuenfte a s u.yr
     let weC := if wageC > 0 then wageC + ct P.epp else wageC
     let wk19C := min (ct P.arbeitnehmerPausch) weC
-    let rentGrossC := ct a.pension * P.besteuerungsanteil (rentenbeginn a.age u.yr) / 1000
+    let rentGrossC := taxablePensionC a u.yr
     let ordinaryCapital := ct a.tariffInterest
     let sum := e19 + e18 + e22 + rentShareC + capShareC + ordinaryCapital
     let alte := altersentlastungC a.age wageC (e18 + rentShareC + capShareC + ordinaryCapital) (o.g || o.gAlte) (u.capital / n) u.yr

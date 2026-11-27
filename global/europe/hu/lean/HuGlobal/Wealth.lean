@@ -35,7 +35,7 @@ def homeAcquisition : InheritanceTax :=
 
 /-- Itv11(1)-(2),12(1),16(1)d,i,j,17(1)p,w,102(1)c; NAV2025booklets20/38.
 https://njt.jog.gov.hu/jogszabaly/1990-93-00-00
-Ordinary domestic cash in 2025 and 2026: no-instrument gift exclusion through150000HUF;
+Ordinary domestic cash: 2025 single transfers; 2025 and 2026 unrelated gifts. The no-instrument gift exclusion applies through150000HUF;
 inheritance has300000HUF per-heir movable exempt portion. -/
 def cashAcquisitionScope (g : CanonGlobal) : Bool :=
   let f := (g.raw.getObjVal? "facts").toOption.getD Lean.Json.null
@@ -48,7 +48,9 @@ def cashAcquisitionScope (g : CanonGlobal) : Bool :=
     boolField f "noUnlistedGiftsDebtsOtherInheritanceOrForeignTaxClaimed" &&
     (transfersX g).all (fun tx => tx.1.kind == .gift && tx.1.relation == .unrelated &&
       tx.1.statutoryValue > 150000)
-  (g.year == 2025 || g.year == 2026) && boolField g.raw "resident" &&
+  (g.year == 2025 || (g.year == 2026 &&
+    (transfersX g).all (fun tx => tx.1.kind == .gift && tx.1.relation == .unrelated))) &&
+  boolField g.raw "resident" &&
   (one || many) &&
   boolField f "residentNaturalPerson" &&
   boolField f "cashIsPaymentInstrumentUnderItv102NotSavingsContractOrSecurity" &&

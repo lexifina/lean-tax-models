@@ -475,7 +475,8 @@ https://fedlex.data.admin.ch/filestore/fedlex.data.admin.ch/eli/cc/1983/797_797_
 Official dated metadata/quotes: ownch/bvg_current_2025_2026_official.meta.json
 and pension_current_remuneration_dbg17.json. -/
 def employerPensionNonExempt (a : Json) : Int :=
-  let insuredEarnings := num a "wages" + num a "selfEmployment" > 0 ||
+  -- AHVG5/8: a business loss does not reduce the separately insured wage.
+  let insuredEarnings := num a "wages" > 0 || num a "selfEmployment" > 0 ||
     num a "employeeShareBenefit" > 0 || num a "employerHousingValue" > 0 ||
     num a "companyCarListPrice" > 0
   if flag a "employerPensionSpecialEligible" || insuredEarnings then 0

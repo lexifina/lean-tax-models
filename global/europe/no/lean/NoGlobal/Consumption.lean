@@ -442,6 +442,20 @@ private def railNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := 
         documentedMassNoxFactorCharge year source sourceFactor fuelKg "a"
           "documented rail source-factor NOx (mg NO2-equivalent)" "§ 3-19-3 a"
 
+private def vesselEngineFallbackNoxCharge (year : Nat) (source : Lean.Json) (fuelKg : Nat)
+    (eventPrefix scopeStatute : String) : Option Charge := do
+  let engine ← (source.getObjVal? "documentedVesselEngineFallback").toOption
+  let coversAll ← (engine.getObjValAs? Bool "coversAllTaxableEmissions").toOption
+  let maxRpm ← (engine.getObjValAs? Nat "documentedMaxRpm").toOption
+  let documentation ← (engine.getObjValAs? String "speedDocumentation").toOption
+  let buildYear := (engine.getObjValAs? Nat "documentedBuildYear").toOption
+  if !coversAll then none else
+    let (factor, band, operative) ← noxEngineFactor year maxRpm documentation buildYear
+    noxChargeOnMass year source (fuelKg * factor) 1000000 "a"
+      s!"{eventPrefix} {band} engine NOx factor (mg NO2-equivalent)"
+      (s!"; {scopeStatute}, § 3-19-6 (3), § 3-19-9 (1) {operative}" ++
+        "; § 3-19-10 (3) og (4), § 3-19-11 og § 5-1 f")
+
 private def domesticVesselNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
   let source ← (company.getObjVal? "noNoxDomesticVessel").toOption
   let verified ← (source.getObjValAs? Bool "verifiedDomesticNonFishingVessel").toOption
@@ -450,18 +464,8 @@ private def domesticVesselNoxCharge (year : Nat) (company : Lean.Json) : Option 
   else if actualNoxUnavailable source then
     let fuelKg ← (source.getObjValAs? Nat "domesticVesselFuelKg").toOption
     match source.getObjVal? "documentedVesselNoxSourceFactor" with
-    | .error _ | .ok .null => do
-      let engine ← (source.getObjVal? "documentedVesselEngineFallback").toOption
-      let coversAll ← (engine.getObjValAs? Bool "coversAllTaxableEmissions").toOption
-      let maxRpm ← (engine.getObjValAs? Nat "documentedMaxRpm").toOption
-      let documentation ← (engine.getObjValAs? String "speedDocumentation").toOption
-      let buildYear := (engine.getObjValAs? Nat "documentedBuildYear").toOption
-      if !coversAll then none else
-        let (factor, band, operative) ← noxEngineFactor year maxRpm documentation buildYear
-        noxChargeOnMass year source (fuelKg * factor) 1000000 "a"
-          s!"domestic vessel {band} engine NOx factor (mg NO2-equivalent)"
-          (s!"; § 3-19-2 (1) b, § 3-19-3 c og k, § 3-19-6 (3), § 3-19-9 (1) {operative}" ++
-            "; § 3-19-10 (3) og (4), § 3-19-11 og § 5-1 f")
+    | .error _ | .ok .null =>
+      vesselEngineFallbackNoxCharge year source fuelKg "domestic vessel" "§ 3-19-2 (1) b, § 3-19-3 c og k"
     | .ok factor => do
       let coversAll ← (factor.getObjValAs? Bool "coversAllTaxableEmissions").toOption
       if coversAll then
@@ -481,8 +485,21 @@ private def mainlandTerritorialVesselNoxCharge (year : Nat) (company : Lean.Json
   if !verified || !nonExempt || propulsion <= 750000 then none else
     match company.getObjVal? "noNoxDomesticVessel" with
     | .error _ | .ok .null =>
-      documentedNoxCharge year source "a" "documented mainland territorial vessel NOx (g NO2-equivalent)"
-        "; § 3-19-2 (1) a, § 3-19-3 b, § 3-19-6 (1), § 3-19-10 (1), § 3-19-11 og § 5-1 f"
+      if actualNoxUnavailable source then do
+        let fuelKg ← (source.getObjValAs? Nat "territorialVesselFuelKg").toOption
+        match source.getObjVal? "documentedVesselNoxSourceFactor" with
+        | .error _ | .ok .null =>
+          vesselEngineFallbackNoxCharge year source fuelKg "mainland territorial vessel" "§ 3-19-2 (1) a, § 3-19-3 b og k"
+        | .ok factor => do
+          let coversAll ← (factor.getObjValAs? Bool "coversAllTaxableEmissions").toOption
+          if coversAll then
+            documentedMassNoxFactorCharge year source factor fuelKg "a"
+              "documented mainland territorial vessel source-factor NOx (mg NO2-equivalent)"
+              "§ 3-19-2 (1) a, § 3-19-3 b, § 3-19-11" "sjofartsdirektoratet"
+          else none
+      else
+        documentedNoxCharge year source "a" "documented mainland territorial vessel NOx (g NO2-equivalent)"
+          "; § 3-19-2 (1) a, § 3-19-3 b, § 3-19-6 (1), § 3-19-10 (1), § 3-19-11 og § 5-1 f"
     | .ok _ => none
 
 private def domesticHelicopterNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do

@@ -95,6 +95,7 @@ def out (args : List String) (c : Canon) : Out :=
   let (ab, esc) := if y.abono then abono income ages mono (args.contains "--abono-annual") y else (0, 0)
   let d0 := h.decls.headD default
   let sumD (f : DeclCalc → Int) := (h.decls.map f).foldl (· + ·) 0
+  let serviceKnown := !PtGlobal.NonresidentIncome.serviceIncomplete c
   let detail : List (String × Json) :=
     [Out.dStr "unit" h.unit,
      Out.dBool "englobCapital" h.englob.capital, Out.dBool "englobGains" h.englob.gains,
@@ -111,17 +112,17 @@ def out (args : List String) (c : Canon) : Out :=
      Out.d "firstDeclColetavel_cents" d0.coletavel]
     ++ (if persons.any (·.finalWageTax.isSome) then
         [Out.d "nonresidentWageWithholding_cents" ((persons.map fun person => person.finalWageTax.getD 0).sum),
-         Out.d (if PtGlobal.NonresidentIncome.serviceIncomplete c then "knownNonresidentServiceWithholding_cents" else "nonresidentServiceWithholding_cents") ((persons.map (·.finalServiceTax)).sum),
+         Out.d (if serviceKnown then "nonresidentServiceWithholding_cents" else "knownNonresidentServiceWithholding_cents") ((persons.map (·.finalServiceTax)).sum),
          Out.d "nonresidentPensionWithholding_cents" ((persons.map fun person => PtGlobal.NonresidentIncome.pensionTax person.finalPensionGross y.dedEsp).sum),
          ("ptMonthlyWageThresholdApplied", toJson (persons.map (·.monthlyWageApplied)))] else [])
     ++ (if y.year == 2025 || y.year == 2026 then PtGlobal.ActivePension.details c else [])
     ++ (if homeLoanInterest > 0 then [Out.d "homeLoanInterestDeduction_cents" (sumD (·.homeLoanInterestDeduction))] else [])
     ++ (if homeLoanInterest > 0 && availableUnits == ["unmarried"] then [Out.dBool "homeLoanInterestAllocationValid" (!unmarriedInterest.isEmpty)] else [])
-    ++ (if h.complete && !PtGlobal.NonresidentIncome.serviceIncomplete c then [] else [Out.dBool "irsModelled" false])
+    ++ (if h.complete && serviceKnown then [] else [Out.dBool "irsModelled" false])
     ++ (match bestOfUnit "joint", bestOfUnit "separate" with
         | some j, some s =>
-          (if j.complete then [Out.d "irsJoint_cents" j.irs] else [Out.dBool "irsJointModelled" false])
-          ++ (if s.complete then [Out.d "irsSeparate_cents" s.irs] else [Out.dBool "irsSeparateModelled" false])
+          (if j.complete && serviceKnown then [Out.d "irsJoint_cents" j.irs] else [Out.dBool "irsJointModelled" false])
+          ++ (if s.complete && serviceKnown then [Out.d "irsSeparate_cents" s.irs] else [Out.dBool "irsSeparateModelled" false])
         | _, _ => [])
   Out.make c "PT" "EUR" (h.irs - h.solidarity) (surtaxes := [("taxaAdicionalSolidariedade", h.solidarity)])
     (employeeSocial := h.ss) (benefits := ab) (detail := detail)
