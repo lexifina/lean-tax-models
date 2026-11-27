@@ -145,7 +145,9 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
     let p := mk 0 a1 c.interest c.dividends rawRent true false false true
     let o := person p
     let earned := pos a1.wages + pos a1.selfEmployment
-    let tot := earned + pos a1.pension + c.interest + c.dividends + c.rentalIncome
+    -- 조세특례제한법 시행령 제100조의3 제1항 (대통령령 제36587호, lsiSeq=288915, sha256 5a1b7013..., 2025 & 2026):
+    -- 각 호의 소득은 "그 수가 음수인 경우 영으로 본다. 다만, 비과세소득을 제외한다" (소득세법 제45조 제2항 부동산임대업 결손금 타소득 통산 금지, 제12조 제2호 나목 비과세 제외)
+    let tot := earned + pos a1.pension + pos c.interest + pos c.dividends + (if rentExempt then 0 else pos c.rentalIncome)
     let nChild := (c.children.filter (fun k => k.age ≤ dependentChildMaxAge)).length
     let kind : Nat := if nChild > 0 then 1 else 0
     let natOk := !isForeign 0 || (nChild > 0 && krChildNat)
@@ -170,8 +172,11 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
     let e1 := pos a1.wages + pos a1.selfEmployment
     let e2 := pos a2.wages + pos a2.selfEmployment
     let earned := if m then e1 + e2 else (if claimant == 0 then e1 else e2)
-    let tot := if m then earned + pos a1.pension + pos a2.pension + c.interest + c.dividends + c.rentalIncome
-      else earned + (if claimant == 0 then pos a1.pension + inv1 else pos a2.pension + inv2)
+    -- 조세특례제한법 시행령 제100조의3 제1항 ("그 수가 음수인 경우 영으로 본다. 다만, 비과세소득을 제외한다")
+    let rentTot := if rentExempt then 0 else pos c.rentalIncome
+    let tot := if m then earned + pos a1.pension + pos a2.pension + pos c.interest + pos c.dividends + rentTot
+      else earned + (if claimant == 0 then pos a1.pension + pos (half1 c.interest) + pos (half1 c.dividends) + half1 rentTot
+                     else pos a2.pension + pos (half2 c.interest) + pos (half2 c.dividends) + half2 rentTot)
     let nChild := (c.children.filter (fun k => k.age ≤ dependentChildMaxAge)).length
     let kind : Nat :=
       if m then (if e1 ≥ dualEarnerMin ∧ e2 ≥ dualEarnerMin then 2 else 1)

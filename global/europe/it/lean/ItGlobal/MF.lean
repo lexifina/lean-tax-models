@@ -100,8 +100,11 @@ def compulsorySaving (scale : Int → Int) (taxable netTax paid : Int) : Int :=
 def contributionDeductions (model : GlobalModel) (args : List String) (household : Canon) : List Charge :=
   let rawAdults := (arrField household.raw "adults").toList
   let payments := household.adults.zipIdx.filterMap fun (adult, index) =>
-    let assessed := (traderAssessment model.year adult.selfEmployment).2
-    let paid := compulsoryPaid (rawAdults.getD index Json.null) assessed
+    let raw := rawAdults.getD index Json.null
+    let professional := ItGlobal.HouseholdConcepts.recognizedProfessional raw adult.selfEmployment
+    let trader := (traderAssessment model.year (adult.selfEmployment - professional)).2
+    let assessed := trader + (if professional > 0 then ItGlobal.HouseholdConcepts.professionalDue model.year raw (100 * professional) else 0)
+    let paid := compulsoryPaid raw assessed
     if paid > 0 then some (index, paid) else none
   if payments.isEmpty then [] else
   let assessment : (Int → Int) × List (Int × Int) :=
@@ -120,8 +123,10 @@ def contributionDeductions (model : GlobalModel) (args : List String) (household
 
 def charges (model : GlobalModel) (args : List String) (entity : CanonGlobal) : List Charge :=
   if entity.companyOnly then [] else
+  let rawAdults := (arrField entity.household.raw "adults").toList
   let social := entity.household.adults.zipIdx.filterMap fun (adult, index) =>
-    let (base, due) := traderAssessment model.year adult.selfEmployment
+    let professional := ItGlobal.HouseholdConcepts.recognizedProfessional (rawAdults.getD index Json.null) adult.selfEmployment
+    let (base, due) := traderAssessment model.year (adult.selfEmployment - professional) -- L. 335/1995 art. 2(26),(29): separate from L. 233/1990 trading income.
     if due == 0 then none else
       some (flatCharge .sscSelf "Contributi IVS Gestione commercianti" due (event := s!"adult {index + 1}")
         (level := .social) (statute := "L. 233/1990 art. 1 c. 3-4 (minimale, massimale); 24,48 % (25,48 % oltre la prima fascia, DL 384/1992 art. 3-ter); maternità EUR 0,62 al mese; INPS circ. 38/2025, 14/2026") (base := base))
