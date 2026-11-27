@@ -23,12 +23,10 @@ def optOut (j : Json) : Bool :=
     | _ => false) || strField j "giftReturnStatus" == "credit_not_claimed"
 
 -- 상속세 및 증여세법 제69조 제1항ㆍ제2항 (2025 법률 제20777호 / 2026 법률 제21065호):
--- 제67조(상속세)ㆍ제68조(증여세) 기한 내 신고 시 산출세액에서 공제ㆍ감면액(제2호)을 뺀 금액의 100분의 3 공제.
--- 이전 증여가 있는 증여세는 제58조 기납부세액공제(당시 산출세액) 사실이 필요하므로 krTimelyReturnCredit 명시 시 적용.
-def eligible (kind : String) (j : Json) : Bool :=
-  if optOut j then false
-  else if kind == "gift" then (arrField j "prior").isEmpty || boolField j "krTimelyReturnCredit"
-  else true
+-- 제67조(상속세)ㆍ제68조(증여세) 기한 내 신고 시 산출세액(제27조ㆍ제57조 가산액 포함)에서
+-- 제58조 기납부세액공제 등 공제ㆍ감면액(제2호)을 뺀 금액(c.due)의 100분의 3 공제.
+def eligible (_kind : String) (j : Json) : Bool :=
+  !optOut j
 
 def claim (g : CanonGlobal) (c : Charge) : Bool :=
   let kind := if c.tax == Transfers.gift.name then "gift" else if c.tax == Transfers.inh.name then "inheritance" else ""
