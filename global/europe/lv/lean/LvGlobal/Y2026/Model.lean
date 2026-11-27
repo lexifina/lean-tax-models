@@ -35,7 +35,7 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 Iedzīvotāju ienākuma nodoklis, ko ietur no nerezidentiem (9)" =>
     .same "IIN likums 3. panta 3. daļa, 9. panta 1. daļa, 15. panta 2., 5., 8. daļa read in the likumi.lv versions of 2025-07-01 and 2026-11-22: the rules applied here unchanged; new 15. panta 5.1 daļa (law of 03.12.2025, from 1. 1. 2026): 6 % on dividends of a company that chose UIN 4.2, not applied (no input)"
   | "2200/3000 employer contributions" =>
-    .same "TEDB SSC employers 2026: rate section identical to 2025."
+    .same "VSAOI likums 18. un 20. pants; MK noteikumi Nr. 786, 3. un 4. punkts: employer rates unchanged in the 2026-01-01 redaction."
   | "4400 Valsts nodeva (zemesgrāmata)" => .same LvGlobal.Property.registrationStatute
   | "5200 Transportlīdzekļa ekspluatācijas nodoklis (F2)" => .same "TEDB 1102 version of 1.1.2026: the same EUR amounts (text reworded only)"
   | _ => .unknown

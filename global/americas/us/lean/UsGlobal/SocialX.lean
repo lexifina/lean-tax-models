@@ -17,16 +17,17 @@ def rawAdults (g : CanonGlobal) : List Json :=
   | .ok (.arr a) => a.toList
   | _ => []
 
-def keys : List String := ["tips", "overtimePremium", "hsaSalaryReduction", "minister", "restrictedStockVestedValue",
-  "section83bGrantValue", "deferredCompNonqualifiedEntity", "optionSpreadRelatedTransfer"]
+def keys : List String := ["tips", "overtimePremium", "hsaSalaryReduction", "minister", "ministerHousingAllowance",
+  "restrictedStockVestedValue", "section83bGrantValue", "deferredCompNonqualifiedEntity", "optionSpreadRelatedTransfer"]
 
 def touched (g : CanonGlobal) : Bool := (rawAdults g).any fun j => Compare.Extra.hasAny j keys
 
+-- 26 U.S.C. §§ 3111(a)-(b), 3121(a), (b)(8)(A): non-minister cash housing allowance is covered employment wages
 def payWages (year : Nat) (a : Adult) (j : Json) (law : Nat := 0) : Int :=
   let x := Compare.Extra.parseAdultX j
   if x.minister then 0 else
   a.wages + x.tips + x.overtimePremium - Compare.Extra.hsaExcludedSalary (Compare.Extra.yp year) a.age x
-    + Compare.Extra.section83Income x law
+    + Compare.Extra.pos x.ministerHousingAllowance + Compare.Extra.section83Income x law
 
 /-- 26 U.S.C. §§ 3111(a), 3121(a)(1), 3306(b)(1); Cal. UIC § 930: per-employee wage ceilings use explicit worker count when `employees` is 0. -/
 def coEmpCount (g : CanonGlobal) : Nat :=

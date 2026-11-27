@@ -100,7 +100,8 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
   let sumP (f : Adult → Int) : Int := people.foldl (fun a p => a + f p) 0
   let mfs := filing == .mfs
   let og := Compare.Extra.oilGasNet hx
-  let halfMin := sumP fun p => A.halfSeTaxCore (ministerSeBase p hx.law) 0
+  -- 26 U.S.C. §§ 164(f), 1402(b)(1): coordinate minister SECA OASDI cap with covered wages
+  let halfMin := sumP fun p => A.halfSeTaxCore (ministerSeBase p hx.law) (ficaWages p hx.law)
   -- 26 U.S.C. §§ 1(h)(1)(E), (6)(A), 1411(c)(1)(A)(iii): standalone unrecaptured § 1250 gain is long-term capital gain when capitalGains is omitted
   let ltgBase := if gains == 0 && hx.unrecaptured1250Gain > 0 then hx.unrecaptured1250Gain else gains
   let invInc := interest + Compare.Extra.bondInterestTaxable hx + Compare.Extra.pos hx.shortTermGains
@@ -241,7 +242,8 @@ def extraTaxes (x : Ret) (l : Line) : Int × Int :=
     let over := (s.cents b1 - s.cents a1) - 25 * (b1 - a1)
     let adj := min (base - roundDollar over 100) (C.line16Tax x.h.filing ti)
     Compare.Extra.pos (max adj (l.regularTax + l.amt) - (l.regularTax + l.amt))
-  let seMin := x.people.foldl (fun a q => a + A.seTaxCore (ministerSeBase q x.x.law) 0) 0
+  -- 26 U.S.C. § 1402(b)(1): coordinate minister SECA OASDI cap with covered wages
+  let seMin := x.people.foldl (fun a q => a + A.seTaxCore (ministerSeBase q x.x.law) (ficaWages q x.x.law)) 0
   -- `law` pre-2013: no 20 % rate on net capital gain (§ 1 (h) (1) (D) before Pub. L. 112-240)
   let pre13 : Int := if Compare.Extra.preLaw x.x.law 2013 && ncg > 0 then
       0 - roundDollar (5 * (C.qdcg x.h.filing l.taxableIncome ncg).l20) 100 else 0

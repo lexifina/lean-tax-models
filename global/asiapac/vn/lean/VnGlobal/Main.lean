@@ -14,6 +14,18 @@ import VnGlobal.UiRegion
 /- Country-specific coverage notes for facts that cannot be assessed from the supplied inputs. -/
 def coverageNotes (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
   { m with unsupported := fun args g => m.unsupported args g ++
+      -- Canonical profit/gain fields do not identify gross transaction receipts.
+      -- 103/VBHN-VPQH2025 art10(2): "Doanh thu là toàn bộ tiền ... cung ứng dịch vụ";
+      -- art13(1): securities use "giá chuyển nhượng từng lần". Existing 2025/2026
+      -- PIT unsupported notes already leave these generic fields unpriced.
+      (if (g.year == 2025 || g.year == 2026) && g.entity != .company &&
+          g.household.adults.any (fun a => a.selfEmployment != 0) then
+        ["1100 incomplete: selfEmployment does not identify separate business gross receipts; confirm whether businessRevenue includes those receipts and supply actual or assessed revenue and the applicable activity and cost facts"]
+       else []) ++
+      (if (g.year == 2025 || g.year == 2026) && g.entity != .company &&
+          g.household.capitalGains != 0 then
+        ["1100 incomplete: capitalGains alone does not identify a securities or real-estate transfer price; supply a classified disposal with proceeds and identify whether the generic gain describes that same disposal"]
+       else []) ++
       (if g.entity != .company && g.disposals.any (fun d => d.kind == .business) then
         ["1100 incomplete: household business disposals require business-sale income, asset classification and relief rules not computed by this model"]
        else []) ++
