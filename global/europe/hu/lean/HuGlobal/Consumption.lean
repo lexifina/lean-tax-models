@@ -60,7 +60,14 @@ def smallReady (g : CanonGlobal) : Bool :=
 def businessCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
   if !smallActive g then [vat.businessCharge g.company vatStatute] else
-  if !smallReady g then [] else
+  if !smallReady g then
+    -- Decree 5/2025 (I.25.) §§ 3 (1) a), 4: prior-year turnover above the
+    -- "18 000 000 forint" election limit, or an explicit waiver, leaves ordinary supplies taxable.
+    if g.year == 2025 &&
+      (smallPrior g > 18000000 || boolField (g.raw.getObjValD "company") "vatExemptionWaived" false) &&
+      (g.company.sales ++ g.company.inputs).all (fun s => s.good == .other && !s.exported && decide (s.net >= 0))
+    then [vat.businessCharge g.company vatStatute] else []
+  else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => 0)
     (event := "supplies") (bearer := .consumer)
     (statute := "Decree5/2025(I25)ss1-4: valid2025exemption,2024and2025turnover<=18000000; VATDirective2006/112art289:no input deduction; https://magyarkozlony.hu/dokumentumok/adb61fb8113cf966d0ce01fa70ec50c73f1023d2/letoltes")]

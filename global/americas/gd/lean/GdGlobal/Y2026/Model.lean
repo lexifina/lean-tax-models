@@ -46,7 +46,17 @@ def plan : YearPlan :=
     absent := GdGlobal.Property.absent,
     notes := ["GD 2026: kernel 2.10.0 dated model; family statuses in GdGlobal/Y2026/Model.lean", "GD 2026: OECD 4200 net-wealth and 4300 estate/gift tax status has not been established from the held law; treatment not computed"],
     keepUnsupported := false,
-    unsupported := fun args g => GdGlobal.F2Property16.notes26 g ++ GdGlobal.Property.unsupported args g ++ (GdGlobal.Y2026.Social.notes26 g) ++ GdGlobal.Capital.unsupported args g ++ GdGlobal.Corporate.swissRoyaltyStatus g ++ GdGlobal.Corporate.swissBusinessProfitStatus g }
+    /- Act 8/2016 s. 4 adds Cap. 149 s. 50(4A)-(4C) for qualifying investment
+    interest and royalty payments. Official Act:
+    https://laws.gov.gd/index.php/acts/842-act-no-8-of-2016-income-tax-amendment/download
+    SHA-256 041894329334769e4f86dfe49f847a56d3fb1828841f209c81aad86fe6aa1a66.
+    SRO 26/2016 s. 2 says it "shall come into force on the 1st day of May,
+    2016"; official order:
+    https://laws.gov.gd/index.php/s-r-o/252-sr-o-26-of-2016-income-tax-amendment-act-commencment-order/download
+    SHA-256 7c67c4727dce03a0d9bb8f73158dc04a16f763e3dd65b946a97a8b4e39684c2d.
+    The same conditions apply in 2026; qualifying investment, sector, cost,
+    financing, related-party and recovery facts are not modelled. -/
+    unsupported := fun args g => GdGlobal.F2Property16.notes26 g ++ GdGlobal.Property.unsupported args g ++ (GdGlobal.Y2026.Social.notes26 g) ++ GdGlobal.Capital.unsupported args g ++ GdGlobal.Corporate.swissRoyaltyStatus g ++ GdGlobal.Corporate.swissBusinessProfitStatus g ++ GdGlobal.Corporate.waiverStatusUnsupported g }
 
 def model : GlobalModel := GdGlobal.model.forYear plan
 

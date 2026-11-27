@@ -145,42 +145,11 @@ def wineRateCharges (year : Nat) (ordinary : Excise) (xs : List Spend) : List Ch
       ({ rates := [{ good := .wine, name := "Excise duty on still wine", perUnitNum := 4795, perUnitDen := 10000, statute := s!"Wet op de accijns8a/9,10(a): legally classified wine above1.2% through8.5%vol inclusive, EUR47.95 per hl; proportional consumer incidence; https://wetten.overheid.nl/BWBR0005251/{year}-01-01" }] } : Excise).charges [s]
     else beerRateCharges year ordinary s
 
-/-- Wet OB 1968 art. 9(1): "De belasting bedraagt 21 percent"; art. 9(2)(a):
-"9 percent ... tabel I". Official versions read 2026-11-27:
-2025 https://wetten.overheid.nl/BWBR0002629/2025-01-01
-SHA256 19abdd251e6321b2258daeab0eebe8b7f53738ee03ce5ca98a0c1bf75db92183;
-2026 https://wetten.overheid.nl/BWBR0002629/2026-01-01
-SHA256 99e489fc2ffa9512e7e10aa2db9e1cb1c44885fd63c8af282b5c769576a2dd10.
-Consumption amounts are tax-inclusive (the canonical basket input contract).
-Keep each embedded-VAT fraction exact until the basket is totalled; converting
-individual lines to whole euros discards part of the statutory percentage.
-Belastingdienst instruction (current page read2026-11-27):
-"dan rondt u het 3e cijfer achter de komma af op hele centen",
-"U rondt het totaalbedrag af". Choose total rounding consistently.
-https://www.belastingdienst.nl/wps/wcm/connect/bldcontentnl/belastingdienst/zakelijk/btw/administratie_bijhouden/facturen_maken/btw-bedrag_afronden
-SHA256 53076fd118b6ba1a440b716304209396b8caf4ce5495f06ef6f4a74216528718.
-Round the total half-up to cents, then convert once to the whole-unit Charge
-representation. Rate classification comes from vatForYear, including 2026 hotels. -/
-def vatBasketAmount (v : Vat) (xs : List Spend) : Int :=
-  let fraction : Int × Int := xs.foldl (fun (n, d) s =>
-    let r := v.rateOf s.good
-    let den := BP + r
-    (n * den + pos s.amount * r * d, d * den)) (0, 1)
-  let cents := divR .halfUp (100 * fraction.1) fraction.2
-  cents / 100
-
-def vatBasketCharge (g : CanonGlobal) : Charge :=
-  let v := vatForYear g.year
-  charge .vat v.name (isum (g.consumption.map (·.amount))) id
-    (fun _ => vatBasketAmount v g.consumption) (event := "basket")
-    (bearer := .consumer)
-    (statute := vatStatuteFor g ++ "; art. 9: statutory embedded-VAT fractions totalled before whole-unit output conversion")
-
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Omzetbelasting", covers := [.vat, .excise],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [vatBasketCharge g])
+       (if g.consumption.isEmpty then [] else [(vatForYear g.year).basketCharge g.consumption (vatStatuteFor g)])
        ++ businessCharges g
        ++ wineRateCharges g.year excise (g.consumption.filter (fun s => s.good != .cigarettes))
        ++ cigaretteCharges g }]

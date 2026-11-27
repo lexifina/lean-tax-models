@@ -53,8 +53,9 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
   let rentC := eur c.rentalIncome
   let base (i : Nat) (a : Adult) : Person :=
     let w := eur a.wages
+    let contributionPay := if em then comparisonEmployeePay y w else w
     let rentI := share n i rentC
-    { wages := w, inps := ITTax.EmployeeScheme.adjustCigs y c.raw w (inpsMaxY y) (inpsY y oecd w em), pension := eur a.pension, selfEmp := eur a.selfEmployment,
+    { wages := w, inps := ITTax.EmployeeScheme.adjustCigs y c.raw contributionPay (inpsMaxY y) (inpsY y oecd contributionPay em), pension := eur a.pension, selfEmp := eur a.selfEmployment,
       rentIrpef := if mode = .irpef then divR .halfUp (rentI * rentIrpefShare) BP else 0,
       rentCed := if mode = .cedolare then rentI else 0,
       pensionContrib := ITTax.PensionCoord.employeeCapacity y c.raw i
@@ -104,7 +105,7 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
   -- EUROMOD Italy 2022-2025, section 2.5.18.2 (February 2026):
   -- "assuming 12 months per year rather than 10" for AUU in 2022.
   -- Statutory mode retains March commencement (D.Lgs. 230/2021, art. 1).
-  let a := auuYear ages i bothWork y (oecd || em)
+  let a := auuYear ages i bothWork y oecd em
   { people, cedolareTax := if mode = .cedolare then ced else 0, capitalTax := cap, auu := a, isee := i,
     rent := mode }
 
@@ -157,7 +158,7 @@ def out (args : List String) (c : Canon) : Out :=
           "2022 Lazio: the 50.000 thresholds for three or more children, disabled children and disabled over-70s (L.R. 7/2022) not modelled"] else [])
        else []) ++
       (if args.contains "--oecd" then ["--oecd: OECD Taxing Wages conventions (2022: 0,8 points all year, assegno unico 12 months, no January-February child detrazioni; 2024-2025: no Lazio reliefs)"] else []) ++
-      (if args.contains "--euromod" then ["--euromod (EUROMOD CR Italy 2022-2025, s. 2.2.1 and the employee SIC table notes): the IVS decontribution as EUROMOD's yearly average (2022: 1,4 points; 2023: 5 / 4 points) on the whole year's pay; AUU in 2022 uses twelve months under CR s. 2.5.18.2, which explicitly assumes 12 rather than 10 months; this AUU convention does not change the timing of other policies"] else []) ++
+      (if args.contains "--euromod" then ["--euromod (EUROMOD CR Italy 2022-2025): positive ordinary employee pay uses the annualized minimum contribution base (Table 2.17 and s. 4.2.2), not a minimum for gross earnings. The IVS reduction uses EUROMOD's yearly average (2022: 1,4 points; 2023: 5 / 4 points). AUU in 2022 uses twelve months and the interpolated schedule in s. 2.5.18.2 Table 2.12; this does not change the timing of other policies"] else []) ++
       (if args.contains "--eurostat" then ["--eurostat (Eurostat earn_net ESMS 3.4, sha256 89ab2734...): no IRPEF, addizionale or INPS parameter changes within 2025, and the assegno unico is the same for every age 6-11, so the flag changes nothing in 2025" ++ (if c.year < 2025 then "; for tax years before 2025 the within-year changes (DL 115/2022 art. 20, DL 48/2023 art. 39, the March 2022 art. 12 change) are not re-timed to 1 January" else "")] else []))
 
 /-- An `Out` whose money fields are cents, as a JSON line in euros with two decimals. -/
