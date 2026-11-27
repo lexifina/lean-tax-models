@@ -632,7 +632,7 @@
 "currency": "XCD",
 "exe": "global/americas/gd/lean/.lake/build/bin/gdglobal",
 "fx": 2.7,
-"mtime": 1795777150,
+"mtime": 1795777594,
 "years": [
 2025,
 2026
@@ -773,7 +773,7 @@
 "currency": "HUF",
 "exe": "global/europe/hu/lean/.lake/build/bin/huglobal",
 "fx": 360.0,
-"mtime": 1795777344,
+"mtime": 1795777597,
 "years": [
 2022,
 2023,

@@ -55,8 +55,11 @@ def plan : YearPlan :=
     https://laws.gov.gd/index.php/s-r-o/252-sr-o-26-of-2016-income-tax-amendment-act-commencment-order/download
     SHA-256 7c67c4727dce03a0d9bb8f73158dc04a16f763e3dd65b946a97a8b4e39684c2d.
     The same conditions apply in 2026; qualifying investment, sector, cost,
-    financing, related-party and recovery facts are not modelled. -/
-    unsupported := fun args g => GdGlobal.F2Property16.notes26 g ++ GdGlobal.Property.unsupported args g ++ (GdGlobal.Y2026.Social.notes26 g) ++ GdGlobal.Capital.unsupported args g ++ GdGlobal.Corporate.swissRoyaltyStatus g ++ GdGlobal.Corporate.swissBusinessProfitStatus g ++ GdGlobal.Corporate.waiverStatusUnsupported g }
+    financing, related-party and recovery facts are not modelled.
+    Act 27/2015 ss. 11, 18, Third Schedule para. 1(1)(d), also require stated
+    technical-fee class and treaty/PE facts; see Corporate.technicalFeeDomesticEligible
+    for official URLs, hashes and the original statutory words. -/
+    unsupported := fun args g => GdGlobal.F2Property16.notes26 g ++ GdGlobal.Property.unsupported args g ++ (GdGlobal.Y2026.Social.notes26 g) ++ GdGlobal.Capital.unsupported args g ++ GdGlobal.Corporate.swissRoyaltyStatus g ++ GdGlobal.Corporate.swissBusinessProfitStatus g ++ GdGlobal.Corporate.serviceUnsupported g ++ GdGlobal.Corporate.waiverStatusUnsupported g }
 
 def model : GlobalModel := GdGlobal.model.forYear plan
 

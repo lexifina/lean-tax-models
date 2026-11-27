@@ -51,6 +51,11 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
   let n := c.adults.length
   let y := c.year
   let rentC := eur c.rentalIncome
+  -- TUIR art. 12(1)(c), 21+ in 2022–24, 21–29 from 2025 or «con disabilità accertata».
+  -- The disability input includes art. 12(2) dependency and full-year entitlement.
+  let creditChildren := c.children.zipIdx.filter fun (child, idx) => 21 ≤ child.age ∧
+    (child.age < 30 ∨ y < 2025 ∨ ((y == 2025 || y == 2026) &&
+      boolField ((arrField c.raw "children").toList.getD idx Json.null) "itDependentDisabilityArticle3"))
   let base (i : Nat) (a : Adult) : Person :=
     let w := eur a.wages
     let contributionPay := if em then comparisonEmployeePay y w else w
@@ -63,19 +68,16 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
       kidsDependent := c.children.length,
       disabledDependentChild := (y == 2025 || y == 2026) &&
         (arrField c.raw "children").any (fun k => boolField k "itDependentDisabilityArticle3"),
-      -- art. 12 c. 1 c): 21-29 from 2025 (L. 207/2024 c. 2); 21 and over in 2022-2024 (text in force 2022-06-30)
-      -- TUIR12(1)(c), both2025/2026: "nonché ... età pari o superiore a 30 anni
-      -- con disabilità accertata". The exception input includes Article12(2)
-      -- dependency and full-year entitlement; it is not a generic medical label.
-      kids2129 := (c.children.zipIdx.filter fun (k, idx) => 21 ≤ k.age ∧
-        (k.age < 30 ∨ y < 2025 ∨ ((y == 2025 || y == 2026) &&
-          boolField ((arrField c.raw "children").toList.getD idx Json.null)
-            "itDependentDisabilityArticle3"))).length,
+      kids2129 := creditChildren.length,
       year := y, postMarchChildSchedule := oecd || em, kidsOld := if y = 2022 then c.children.map (·.age) else [] }
   let ps0 := c.adults.zipIdx.map fun (a, i) => base i a
   let rrOf (p : Person) : Int := (p.irpef).redditoRif
   let ps := match ps0 with
-    | [p] => [{ p with kids2129Share := 100 }]
+    | [p] =>
+      let oldestEligible := if em && !c.married && 2022 ≤ y && y ≤ 2025 then
+        (c.children.map (·.age)).max?.map fun age => creditChildren.any fun (child, _) => child.age == age
+        else none
+      [{ p with kids2129Share := 100, comparisonOldestEligible := oldestEligible }]
     | [p, q] =>
       let pDep := c.married ∧ rrOf p ≤ caricoLimit
       let qDep := c.married ∧ rrOf q ≤ caricoLimit
@@ -160,6 +162,8 @@ def out (args : List String) (c : Canon) : Out :=
        else []) ++
       (if args.contains "--oecd" then ["--oecd: OECD Taxing Wages conventions (2022: 0,8 points all year, assegno unico 12 months, no January-February child detrazioni; 2024-2025: no Lazio reliefs)"] else []) ++
       (if args.contains "--euromod" then ["--euromod (EUROMOD CR Italy 2022-2025): positive ordinary employee pay uses the annualized contribution base (Table 2.17, s. 4.2.2); IVS relief uses yearly averages. The 2022 snapshot uses twelve months of AUU (Table 2.12) and the post-March child credit (s. 2.7). Household detail.impostaNetta is national IRPEF after nonrefundable credits, before separate payroll transfers (s. 2.8.1, 2.8.5); incomeTax retains the contract treatment of transfers."] else []) ++
+      (if args.contains "--euromod" && 2022 ≤ c.year && c.year ≤ 2025 && !c.married && c.adults.length == 1 && !c.children.isEmpty then
+        ["JRC CR Italy s. 2.7.6: lone-parent tax unit receives any excess of the potential spouse credit over the oldest child's credit. This comparison classification is not a finding about legal parentage under TUIR art. 12."] else []) ++
       (if args.contains "--eurostat" then ["--eurostat (Eurostat earn_net ESMS 3.4, sha256 89ab2734...): no IRPEF, addizionale or INPS parameter changes within 2025, and the assegno unico is the same for every age 6-11, so the flag changes nothing in 2025" ++ (if c.year < 2025 then "; for tax years before 2025 the within-year changes (DL 115/2022 art. 20, DL 48/2023 art. 39, the March 2022 art. 12 change) are not re-timed to 1 January" else "")] else []))
 
 /-- An `Out` whose money fields are cents, as a JSON line in euros with two decimals. -/

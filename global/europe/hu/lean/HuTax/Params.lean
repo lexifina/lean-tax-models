@@ -181,9 +181,11 @@ forint volt a bruttó átlagkereset 2021 júliusában". 2023: NAV 73, 2023 editi
 "A kedvezmény havi összege 2023-ban 499 952 forint" (official PDF
 https://nav.gov.hu/pfile/file?path=/ugyfeliranytu/nezzen-utana/inf_fuz/2023/73.-informacios-fuzet---szja-adoalap-kedvezmenyek;
 SHA-256 1e02228ae8fff6f2e044c8bd6beb3c55e7198ec88fb7563dae71744f27fc6d55).
-The 2024 amount remains unread: the July 2023 KSH page;
-the prior fallback is retained for that year and marked unsupported in `HuTax.Household`. -/
-def youthCapFor (y : Nat) : Int := if y = 2022 then 433700 else if y = 2023 then 499952 else youthCapMonthly
+2024: NAV 73, version 2024-02-08, § 3.2 states "A kedvezmény havi összege 2024-ben 576 601 forint"
+(official PDF https://nav.gov.hu/pfile/file?path=/ugyfeliranytu/nezzen-utana/inf_fuz/informacios-fuzetek---2024/73.-Szja-adoalap-kedvezmenyek-2024.-02.-08;
+SHA-256 d043a307206071d62274294271cc3289e5715a231c55fdef571d2c88f70cb92a). -/
+def youthCapFor (y : Nat) : Int :=
+  if y = 2022 then 433700 else if y = 2023 then 499952 else if y = 2024 then 576601 else youthCapMonthly
 def atalanyFreeFor (y : Nat) : Int := 6 * minWageFor y
 def szochoMinMonthlyFor (y : Nat) : Int := if y = 2023 ∨ y = 2024 then 1125 * minWageFor y / 1000 else szochoMinMonthly
 def szochoMinMonthlySkilledFor (y : Nat) : Int :=

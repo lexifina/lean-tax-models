@@ -133,6 +133,7 @@ structure Person where
   pensionContrib : Int := 0
   charity : Int := 0
   spouseDependent : Bool := false
+  comparisonOldestEligible : Option Bool := none
   kids2129Share : Int := 0  -- percent of the art. 12 c) detrazione this parent takes (0, 50, 100)
   kids2129 : Nat := 0
   kidsDependent : Nat := 0  -- for art. 16-ter c. 3
@@ -178,7 +179,14 @@ def Person.irpef (p : Person) : Irpef :=
   let kidsD := if y = 2022 ∧ !p.postMarchChildSchedule then
       divR .halfUp (2 * detrFigliOld p.kidsOld rr + 10 * detrFigli p.kids2129 rr) 12
     else detrFigli p.kids2129 rr
-  let d12 := (if p.spouseDependent then detrConiuge rr else 0)
+  -- JRC §2.7.6: «the difference is given as additional tax credit for lone parent».
+  -- TUIR art. 12(1)(c) has different legal-parentage conditions; no such status is inferred in statute mode.
+  let comparisonSupplement := match p.comparisonOldestEligible with
+    | none => 0
+    | some eligible =>
+      let firstCredit := if eligible && p.kids2129 > 0 then kidsD / (p.kids2129 : Int) else 0
+      pos (detrConiuge rr - firstCredit)
+  let d12 := comparisonSupplement + (if p.spouseDependent then detrConiuge rr else 0)
              + divR .halfUp (kidsD * p.kids2129Share) 100
   let ul := if rld > 0 ∧ y ≥ 2025 then ulteriore rr else 0
   let ceil := if y ≥ 2025 then oneriCeiling rr p.kidsDependent p.disabledDependentChild else -1
