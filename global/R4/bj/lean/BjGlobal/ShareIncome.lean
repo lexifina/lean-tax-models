@@ -53,6 +53,14 @@ def verified (j : Json) (key : String) : Bool :=
   | .ok (.bool true) => true
   | _ => false
 
+/-- `company.shareGain` is included in profit; CGI arts. 15(1) and 72(1): « les plus-values de cession de titres
+mobiliers inscrits à l’actif du bilan d’une entreprise soumise à l’impôt sur les bénéfices d’affaires ou à l’impôt
+sur les sociétés » are IRCM-exempt. Keep the asset and taxpayer facts mandatory, and respect contrary inputs. -/
+def companyFactHolds (raw : Json) (key : String) : Bool :=
+  match raw.getObjVal? key with
+  | .error _ => key == "bjShareIncludedInProfitVerified" || key == "bjShareArticle72ExemptionVerified"
+  | .ok value => value == Json.bool true
+
 def nonnegativeWhole (j : Json) (key : String) (missing : Option Int := some 0) : Option Int :=
   match j.getObjVal? key with
   | .error _ => missing
@@ -84,7 +92,7 @@ def companyAmount (g : CanonGlobal) : Int :=
   let j := coJson g
   let amount := (nonnegativeWhole j "shareGain" none).getD (-1)
   if !currentYear g || g.entity != .company || amount <= 0 || amount % 10 != 0 ||
-      !companyFacts.all (verified g.raw) ||
+      !companyFacts.all (companyFactHolds g.raw) ||
       !(companySectors g == some ["general"] || companySectors g == some ["commercialTrading"] ||
         companySectors g == some ["manufacturing"]) ||
       !g.company.flags.isEmpty || !emptyArrayField j "flags" || g.company.profit < amount || g.company.turnover < amount ||
@@ -153,10 +161,11 @@ def individualFamily (m : GlobalModel) : Family :=
 
 def diagnostics (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String :=
   if !currentYear g then [] else
-  (if !companyFacts.any (verified g.raw) then [] else
+  (if !companyFacts.any (verified g.raw) &&
+      !(g.entity == .company && (nonnegativeWhole (coJson g) "shareGain").getD 0 > 0) then [] else
     if companyQualified m args g then
       ["Verified company security income: art15 net exclusion after30%expense share, art72 IRCM exemption; ordinary CIT and minimum base preserved."]
-    else ["1200 company share income adjustment uncomputed: requires verified resident balance-sheet net income/IRCM72/private issuer, inclusion/no prior relief, ordinary minimum base without loss/credit/distribution/exit; integral expense share. Existing treatment retained."]) ++
+    else ["1200 company share income adjustment uncomputed: CGI arts. 15 and 72 require qualifying balance-sheet securities. A share gain included in profit does not alone establish book recognition or issuer status. Check the net amount, prior relief, company regime, minimum base and any contrary declarations. Existing treatment retained."]) ++
   (if !individualFacts.any (verified g.raw) then [] else
     if individualQualified m args g then
       ["Verified private individual action sale: IRCM5%on actual contract price difference. Income/PIT and other charges preserved."]

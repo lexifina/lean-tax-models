@@ -10,8 +10,15 @@ read on the page image): art. 1 "تفرض ضريبة دخل سنوية على د
 أينما كان تأسيسها ... ويحدد مقدار الضريبة وفقاً لهذا القانون بنسبة 15% من الدخل الصافي الخاضع للضريبة", with profits
 from trading on the Kuwait stock exchange exempt; art. 3: net income after all expenses incurred to earn it; art. 7:
 a loss is carried to the following years, at most three. Executive Regulations (`la2-2008.pdf`, archive) define the
-body corporate. The tax is in practice borne by foreign bodies corporate (Kuwaiti and GCC ownership outside it: the
-regulation's scope article not read), so it is computed only for a company flagged `foreign`.
+body corporate. Executive Regulations art. 2, held MoF
+(PDF created 23 July 2008, SHA256 218254a7ab7405afb26d0b26c336ecb3cce7b5fcfa363b88c21b7a0180da2229), states:
+"أن تخضع للضريبة الهيئة المؤسسة التي تزاول نشاطا في دولة الكويت وتحقق دخلا خلال الفترة الخاضعة للضريبة"
+and "أيا كان شكلها القانوني أو صفة الشركاء فيها أو محل تأسيسها أو طبيعة نشاطها".
+The ordinary company rule therefore does not require an affirmative `foreign` flag.
+Source law: https://www.mof.gov.kw/Desicions/Decree/PDF/Q2-2008.pdf, Law 2/2008 art. 1;
+regulations source named in the existing model comment: MoF `la2-2008.pdf`.
+Administrative nationality exemptions were not established by this scope article.
+The 2008 scope is carried for 2025 and 2026; later scope amendments remain unread.
 
 **2025.** **Decree-Law 157/2024** issuing the law on the tax on multinational groups (MoF copy
 `mof.gov.kw/MOFServices/PDF/TaxMultinationalLegislation.pdf`, scan of 30/12/2024, copy of 30/01/2025; Arabic OCR,
@@ -38,15 +45,15 @@ def mneGroup (g : CanonGlobal) : Bool := g.company.flags.contains "mneGroup750"
 def corporate : Family :=
   { name := "1200 ضريبة الدخل على الهيئات المؤسسة", covers := [.cit],
     run := fun _ g _ =>
-      if g.entity != .company || !g.company.flags.contains "foreign" || mneGroup g then [] else
+      if g.entity != .company || mneGroup g then [] else -- Law 2/2008 art. 1; Executive Regulations art. 2: any corporate form/partners/place
       [it.citCharge g.company "Income Tax Decree 3/1955 art. 1, 3, 7 as replaced by Law 2/2008 (15 %); DL 157/2024 art. 1 (groups below EUR 750 m stay under it in 2025)"] }
 
 def corporateUnsupported (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if mneGroup g then
     ["1200: member of a multinational group with revenue of EUR 750 m: from 1/1/2025 the tax of Decree-Law 157/2024 (15 % top-up) replaces Decree 3/1955, NLST and zakat (DL 157/2024 art. 1): not computed"]
-  else if g.company.flags.contains "foreign" then [] else
-    ["income tax: a company not flagged `foreign` taken as Kuwaiti/GCC-owned and outside Law 2/2008 (Executive Regulations scope not read)"])
+  else
+    ["corporate scope follows Law 2/2008 art. 1 and Executive Regulations art. 2; later scope amendments and administrative nationality exemptions unread for 2025 and 2026"])
   ++ (if g.company.lossesForward ≠ 0 && !mneGroup g then ["losses: offset in full; art. 7 limits the carry-forward to three years"] else [])
 
 #guard (it.citTax { profit := 1000000 }) == 150000

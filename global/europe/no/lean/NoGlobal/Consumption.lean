@@ -155,12 +155,31 @@ private def documentedNoxCharge (year : Nat) (source : Lean.Json) (provision eve
   let emissions ← (source.getObjValAs? Nat "actualNoxAsNo2Grams").toOption
   noxChargeOnMass year source emissions 1000 provision event additionalStatute
 
+private def actualNoxUnavailable (source : Lean.Json) : Bool :=
+  match source.getObjVal? "actualNoxAsNo2Grams" with
+  | .error _ | .ok .null => true
+  | _ => false
+
+private def documentedLandSectorNoxFactorCharge (year : Nat) (source sourceFactor : Lean.Json)
+    (fuelKg : Nat) (provision event scopeStatute : String) : Option Charge := do
+  let documentation ← (sourceFactor.getObjValAs? String "documentation").toOption
+  let milligramsPerKg ← (sourceFactor.getObjValAs? Nat "noxMilligramsPerKgFuel").toOption
+  if documentation == "norwegianOrEquivalentStandard" || documentation == "miljodirektoratet" then
+    noxChargeOnMass year source (fuelKg * milligramsPerKg) 1000000 provision event
+      ("; " ++ scopeStatute ++ ", § 3-19-6 (2), § 3-19-7, § 3-19-10 (2) og (4), § 5-1 f")
+  else none
+
 private def landBasedNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
   let source ← (company.getObjVal? "noNoxLandBasedEnergy").toOption
   let verified ← (source.getObjValAs? Bool "verifiedLandBasedEnergyInstallation").toOption
   let capacity ← (source.getObjValAs? Nat "installedCombustionInputW").toOption
-  if verified && capacity > 10000000 then documentedNoxCharge year source "b" "documented NOx (g NO2-equivalent)"
-  else none
+  if !verified || capacity <= 10000000 then none else
+    if actualNoxUnavailable source then
+      let sourceFactor ← (source.getObjVal? "documentedLandNoxSourceFactor").toOption
+      let fuelKg ← (source.getObjValAs? Nat "onshoreFuelKg").toOption
+      documentedLandSectorNoxFactorCharge year source sourceFactor fuelKg "b"
+        "documented onshore source-factor NOx (mg NO2-equivalent)" "§ 3-19-2 (4)"
+    else documentedNoxCharge year source "b" "documented NOx (g NO2-equivalent)"
 
 private def flareNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
   let source ← (company.getObjVal? "noNoxFlare").toOption
@@ -178,11 +197,7 @@ private def railNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := 
   let verified ← (source.getObjValAs? Bool "verifiedNorwegianRailVehicle").toOption
   let propulsion ← (source.getObjValAs? Nat "installedNonElectricPropulsionW").toOption
   if !verified || propulsion <= 750000 then none else
-    let actualUnavailable := match source.getObjVal? "actualNoxAsNo2Grams" with
-      | .ok .null => true
-      | .error _ => true
-      | _ => false
-    if !actualUnavailable then
+    if !actualNoxUnavailable source then
       documentedNoxCharge year source "a" "documented rail NOx (g NO2-equivalent)" "; § 3-19-3 a og § 5-1 f"
     else
       let fuelKg ← (source.getObjValAs? Nat "domesticRailFuelKg").toOption
@@ -193,14 +208,9 @@ private def railNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := 
           noxChargeOnMass year source (fuelKg * 47) 1000 "a" "domestic rail NOx factor (g NO2-equivalent)"
             "; § 3-19-6 (3), § 3-19-9 (6): 47 kg NOx per tonn forbrukt energivare; § 3-19-3 a og § 5-1 f"
         else none
-      | .ok sourceFactor => do
-        let documentation ← (sourceFactor.getObjValAs? String "documentation").toOption
-        let milligramsPerKg ← (sourceFactor.getObjValAs? Nat "noxMilligramsPerKgFuel").toOption
-        if documentation == "norwegianOrEquivalentStandard" || documentation == "miljodirektoratet" then
-          noxChargeOnMass year source (fuelKg * milligramsPerKg) 1000000 "a"
-            "documented rail source-factor NOx (mg NO2-equivalent)"
-            "; § 3-19-3 a, § 3-19-6 (2), § 3-19-7, § 3-19-10 (2) og (4), § 5-1 f"
-        else none
+      | .ok sourceFactor =>
+        documentedLandSectorNoxFactorCharge year source sourceFactor fuelKg "a"
+          "documented rail source-factor NOx (mg NO2-equivalent)" "§ 3-19-3 a"
 
 private def domesticVesselNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
   let source ← (company.getObjVal? "noNoxDomesticVessel").toOption

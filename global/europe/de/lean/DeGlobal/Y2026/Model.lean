@@ -68,6 +68,7 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g =>
       Consumption.unsupported args g ++ DeGlobal.Corporate.unsupported args g ++ DeGlobal.Social.unsupported args g
+      ++ DeGlobal.sameYearGiftUnsupported g -- ErbStG §14(1): same-party facts required in 2026 too
       ++ (if args.any (·.startsWith "--kist=") then ["6000 Kirchensteuer: 2026 rate not read (incomplete); the PIT line applies the --kist rate as in 2025"] else [])
       ++ ["1100 ESt 2026: Entfernungspauschale (0,38 € from km 1) not modelled (no commuting input); § 22 / § 24a cohort tables as in 2025"] }
 

@@ -17,6 +17,7 @@ open TaxKernel
 structure Person where
   wages : Int := 0
   socialHistory : Option SeSocialHistory := none -- ZSP §139(2): actual prior returns and status
+  oldAgeAtYearStart : Bool := false -- actual statutory category; ZSP§19(3)(b),§128(4)2025/§128(3)2026
   receipts : Int := 0      -- § 6 ods. 1, 2 príjmy
   profit : Int := 0        -- receipts − expenses, before contributions
   pension : Int := 0       -- dôchodok (exempt, § 9 ods. 2; reduces the NČZD, § 11 ods. 6)
@@ -49,7 +50,7 @@ def PersonOut.contributions (p : PersonOut) : Int := p.eeSocial + p.eeHealth + p
 def PersonOut.ownIncome (p : PersonOut) (x : Person) : Int := p.zd5 + p.zd6 + pos x.pension
 
 def personBases (x : Person) : PersonOut :=
-  let es := eeSocialYearY x.year x.wages
+  let es := eeSocialYearInsuredY x.year x.wages x.oldAgeAtYearStart
   -- ZSP §139(2), §138(2), §21/§293gma: current receipts do not replace supplied prior returns.
   let eeVz := min (pos x.wages / 12) socMaxMonthly
   let ss := match x.socialHistory with
