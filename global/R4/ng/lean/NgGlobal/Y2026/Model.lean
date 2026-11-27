@@ -23,22 +23,91 @@ namespace NgGlobal.Y2026
 open TaxKernel TaxKernel.Global
 
 
-def interestBase26 : Family :=
-  R4.finalWhtFamily .interest "Withholding tax on interest received by individuals (10 %, final)" 1000
-    "FIRS public notice on withholding tax, 10 June 2015, section 3 item 1, read: interest, rents and dividends, individuals 10%. Nigeria Tax Act 2025, Gazette print copy, section 198(b), read: subsidiary regulations continue except inconsistent provisions. Current 2026 interest rate and final treatment: carried forward, 2026 unverified; Deduction of Tax at Source Regulations 2024 not read."
+def copyJsonKey (src dst : Lean.Json) (k : String) : Lean.Json :=
+  match src.getObjVal? k with
+  | .ok v =>
+    match dst with
+    | .obj _ => (match dst.getObjVal? k with | .ok _ => dst | .error _ => dst.setObjVal! k v)
+    | _ => Lean.Json.mkObj [(k, v)]
+  | .error _ => dst
 
+def route26Meta (g : CanonGlobal) (c : Canon) : Canon :=
+  let ks := ["incomePayers", "ngGovBondInterest", "ngForeignApprovedChannelInterest",
+             "ngShortTermOrCorpBondInterest", "interestSecurityKind", "ngNonResident", "resident"]
+  { c with raw := ks.foldl (fun acc k => copyJsonKey g.raw acc k) c.raw }
+
+def interestStatuteOrd26 : String :=
+  "Nigeria Tax Act 2025 (Act No. 7, Gazette No. 117 Vol. 112, from 1.1.2026) ss. 20(1)(a), 28(1), 28(2)(a)(iii) ('income from investing activities'), 28(2)(b)(iv), 58 & Fourth Schedule; Nigeria Tax Administration Act 2025 (Act No. 5) ss. 51(1)-(2), 51(5), 55(1): non-exempt resident individual ordinary interest (including ordinary loan interest paid by a company) is taxed at Fourth Schedule progressive PIT rates with credit for tax deducted at source (PITA s. 70(7) repealed by NTA 2025 s. 195(g))"
+
+def interestStatuteFinal26 : String :=
+  "Nigeria Tax Administration Act 2025 (Act No. 5, Gazette No. 117 Vol. 112) s. 51(2) (non-resident recipient: deduction at source is final tax) and s. 51(5) ('Interest on short term securities and corporate bonds earned by an individual after deduction of tax at source, shall not be charged to further tax'); Nigeria Tax Act 2025 s. 28(2)(b)(iv) and s. 198(b) / LIRS s. 199(b) (saving Deduction of Tax at Source (Withholding) Regulations 2024 First Schedule 10 %)"
+
+/-- 2026 individual interest family for `incomes[]` items (and synthetic empty-adult household lines where `Pit.out26` has 0 adults).
+Ordinary resident individual interest is stacked onto Fourth Schedule PIT (`Pit.out26`); qualifying short-term security / corporate bond
+interest (`NTAA 2025 s. 51(5)`) and non-resident domestic interest (`s. 51(2)`) bear 10 % final tax; Federal/State bond interest
+(`NTA 2025 NASS s. 162(1)(n) / LIRS s. 163(1)(n)`) and approved-channel foreign interest (`s. 162(1)(s) / s. 163(1)(s)`) are exempt. -/
 def interestWht26 : Family :=
-  { interestBase26 with run := fun a g p =>
-      interestBase26.run a { g with incomes := g.incomes ++
-        (if g.household.interest > 0 then [{ kind := .interest, amount := g.household.interest }] else []) } p }
+  { name := "1100 Personal income tax and withholding on interest received by individuals (NTA 2025 s. 28, s. 58; NTAA 2025 s. 51)",
+    covers := [],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let cRouted := route26Meta g g.household
+      let noAdults := cRouted.adults.isEmpty
+      let cBase : Canon :=
+        if noAdults then { cRouted with adults := [NgTax.adultW 0], interest := 0 } else cRouted
+      let synthHhItems : List (Income × Lean.Json × String) :=
+        if noAdults && cRouted.interest > 0 then
+          [({ kind := .interest, amount := cRouted.interest }, cRouted.raw, "household interest")]
+        else []
+      let rawIncs := (arrField g.raw "incomes").toList
+      let recItems : List (Income × Lean.Json × String) :=
+        (g.incomes.zipIdx.filter (fun (x, _) => x.kind == .interest && x.amount > 0)).map fun (x, i) =>
+          (x, (rawIncs[i]?).getD Lean.Json.null, s!"income {i + 1} (interest)")
+      let allItems := synthHhItems ++ recItems
+      if allItems.isEmpty then [] else
+      let adultJs := (arrField cBase.raw "adults").toList
+      let classify (x : Income) (ij : Lean.Json) : Nat × Int :=
+        let p := let s := Pit.jStr ij "payer"; if s.isEmpty then Pit.interestPayer cBase.raw else s
+        let govEx := p == "government" || boolField ij "ngGovBondInterest" || Pit.govBondInterestExempt cBase.raw
+        let forEx := x.foreign && (boolField ij "ngApprovedChannelRemittance" || boolField ij "ngForeignApprovedChannelInterest" || Pit.foreignApprovedInterestExempt cBase.raw)
+        if govEx || forEx then (0, 0) else
+        let sk := Pit.jStr ij "securityKind"
+        let secFin := (!x.foreign) && (boolField ij "ngShortTermOrCorpBondInterest" || sk == "shortTermSecurity" || sk == "corporateBond" || Pit.qualifyingSecurityInterestFinal cBase.raw)
+        let aj := (adultJs[x.person]?).getD Lean.Json.null
+        let nr := Pit.adultNonResident cBase.raw aj || boolField ij "ngNonResident" || Pit.jBoolFalse ij "resident"
+        if secFin then (1, pos x.amount)
+        else if nr then (if x.foreign then (0, 0) else (1, pos x.amount))
+        else (2, pos x.amount)
+      let finalCharges : List Charge :=
+        allItems.filterMap fun (x, ij, ev) =>
+          let (cls, amt) := classify x ij
+          if cls == 1 && amt > 0 then
+            some (charge .pit "Withholding tax on interest (10 %, final under NTAA 2025 s. 51(2)/(5))" amt id
+              (fun y => divR .down (1000 * pos y) BP) (event := ev) (statute := interestStatuteFinal26))
+          else none
+      let ordItems := allItems.filterMap fun (x, ij, ev) =>
+        let (cls, amt) := classify x ij
+        if cls == 2 && amt > 0 then some (amt, ev) else none
+      let ordCharges : List Charge :=
+        let (_, cs) := ordItems.foldl (fun (accInt, accCs) (amt, ev) =>
+          let cBefore := { cBase with interest := cBase.interest + accInt }
+          let cAfter := { cBase with interest := cBase.interest + accInt + amt }
+          let due := pos ((Pit.out26 cAfter).incomeTax - (Pit.out26 cBefore).incomeTax)
+          (accInt + amt, accCs ++ [charge .pit "Personal income tax on ordinary interest (Fourth Schedule, net of WHT credit)" amt id (fun _ => due) (event := ev) (statute := interestStatuteOrd26)])) (0, [])
+        cs
+      finalCharges ++ ordCharges }
 
 def interestCheck26 : CanonGlobal :=
   { id := "interest-check", household := { id := "interest-check" }, incomes := [{ kind := .interest, amount := 1000000 }] }
-#guard ((interestWht26.run [] interestCheck26 []).map (·.due)) == [100000]
+-- Ordinary resident individual interest N1,000,000: 0 % on first N800,000 + 15 % on N200,000 = N30,000 (Fourth Schedule).
+#guard ((interestWht26.run [] interestCheck26 []).map (·.due)) == [30000]
 #guard ((interestWht26.run [] { interestCheck26 with incomes := [] } []).map (·.due)) == []
-
-#guard ((interestWht26.run [] { interestCheck26 with incomes := [], household := { id := "interest-check", interest := 1000000 } } []).map (·.due)) == [100000]
-#guard ((interestWht26.run [] { interestCheck26 with household := { id := "interest-check", interest := 2000000 } } []).map (·.due)) == [100000, 200000]
+-- Qualifying corporate bond / short-term security interest (NTAA 2025 s. 51(5)): 10 % final WHT = N100,000.
+#guard ((interestWht26.run [] { interestCheck26 with raw := Lean.Json.mkObj [("ngShortTermOrCorpBondInterest", Lean.Json.bool true)] } []).map (·.due)) == [100000]
+-- Top Fourth Schedule bracket (wages N60,000,000 -> total income N55,200,000 > N50,000,000): N10,000,000 company loan interest taxed at 25 % = N2,500,000.
+#guard ((Pit.out26 { id := "loan-26", adults := [NgTax.adultW 60000000], interest := 10000000 }).incomeTax - (Pit.out26 { id := "loan-26", adults := [NgTax.adultW 60000000] }).incomeTax) == 2500000
+-- Government bond exemption (NTA 2025 s. 162(1)(n) / s. 163(1)(n)): N0.
+#guard ((Pit.out26 { id := "gov-26", adults := [NgTax.adultW 60000000], interest := 10000000, raw := Lean.Json.mkObj [("ngGovBondInterest", Lean.Json.bool true)] }).incomeTax - (Pit.out26 { id := "gov-26", adults := [NgTax.adultW 60000000] }).incomeTax) == 0
 
 set_option linter.unusedVariables false in
 def retainedPoliceCharge : Family :=
@@ -80,7 +149,9 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => NgGlobal.F3Company5.notes26 g ++ NgGlobal.nhiaNotes g ++ Corporate.unsupported g }
 
-def model : GlobalModel := NgGlobal.model.forYear plan
+def model : GlobalModel :=
+  let m0 := NgGlobal.model.forYear plan
+  { m0 with route := fun g => route26Meta g (m0.route g) }
 
 #guard (NgGlobal.model.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

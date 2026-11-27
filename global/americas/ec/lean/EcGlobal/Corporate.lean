@@ -34,7 +34,9 @@ def notes : List String := [
 ] -- LRTI arts. 51.1–51.4; added by RO Suplemento 461, 20 Dec 2023.
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
+  when (g.entity == .company) "losses brought forward and interest limitation not modelled: taxable profit = profit + add-backs − exempt income"
+  ++ when (g.entity == .company) "LRTI art. 9 num. 24 share-gain exemption rule is present; relief requires shareGainExemptionEligible to certify every statutory condition; resident-company dividends are modelled and other participation exemptions are not modelled"
+  ++ when (g.entity == .company) "LRTI arts. 51.1-51.4 CFC attribution rule is present; CFC eligibility tests, foreign-tax comparison, income sourcing and beneficiary attribution are not modelled"
   ++ when (g.entity == .company) "reduced rates (art. 37 second paragraph, reinvestment, micro and small enterprises) and the tax haven surcharge not modelled"
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "LRTI art. 39 (tax-haven recipients: the top personal rate), art. 39.2 num. 4-5 (12 %/14 % where the beneficial owner is resident in Ecuador or the shareholding is not reported) and the art. 13 deductibility conditions for foreign interest not modelled"
 

@@ -35,14 +35,41 @@ def rentReliefMax : Int := 500000
 /-- 2026 extant statutory wage: "at least N70,000 a month" (official publication quoted above). -/
 def minimumWageMonthly2026 : Int := 70000
 
-/-- (tax, chargeable income, total income, pension) of one person. -/
-def person (nmw : Option Int) (rent : Int) (a : Adult) (rental : Int) (militaryOfficer : Bool := false) (praArmedForcesMember : Bool := false) : Int × Int × Int × Int :=
+def jStr (j : Lean.Json) (k : String) : String :=
+  match j.getObjVal? k with | .ok (.str s) => s | _ => ""
+
+def jBoolFalse (j : Lean.Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok (.bool false) => true | _ => false
+
+def interestPayer (raw : Lean.Json) : String :=
+  match raw.getObjVal? "incomePayers" with
+  | .ok o => match o.getObjVal? "interest" with | .ok f => jStr f "payer" | _ => ""
+  | _ => ""
+
+def adultNonResident (raw j : Lean.Json) : Bool :=
+  jBoolFalse j "resident" || boolField j "ngNonResident" || jBoolFalse raw "resident" || boolField raw "ngNonResident"
+
+def govBondInterestExempt (raw : Lean.Json) : Bool :=
+  interestPayer raw == "government" || boolField raw "ngGovBondInterest"
+
+def foreignApprovedInterestExempt (raw : Lean.Json) : Bool :=
+  boolField raw "ngForeignApprovedChannelInterest"
+
+def qualifyingSecurityInterestFinal (raw : Lean.Json) : Bool :=
+  boolField raw "ngShortTermOrCorpBondInterest" ||
+    (let sk := jStr raw "interestSecurityKind"; sk == "shortTermSecurity" || sk == "corporateBond")
+
+/-- (tax, chargeable income, total income, pension) of one person.
+NTA 2025 ss. 28(1), 28(2)(a)(iii) ("income from investing activities"), 28(2)(b)(iii)-(iv), 58 & Fourth Schedule;
+NTAA 2025 s. 51(1)-(2), (5): non-exempt resident individual ordinary interest (including ordinary company/shareholder loan interest)
+is included in Fourth Schedule PIT total income with credit for tax deducted at source. -/
+def person (nmw : Option Int) (rent : Int) (a : Adult) (rental : Int) (militaryOfficer : Bool := false) (praArmedForcesMember : Bool := false) (ordInterest : Int := 0) : Int × Int × Int × Int :=
   -- PRA2014 s5(1)(a): explicit Nigerian Armed Forces membership, independent of the wage-PIT flag.
   -- Assented official source and both-year qualifications: owners/NG/PRA_HELD_REVIEW.md.
   let pen := if praArmedForcesMember then 0 else NgTax.pension.amount a.wages
   let exempt := (militaryOfficer && decide (a.wages > 0)) || NgTax.earnsMinWageOrLess nmw a
   let empIncome := if exempt then 0 else a.wages - pen
-  let total := pos (empIncome + a.selfEmployment + rental)
+  let total := pos (empIncome + a.selfEmployment + rental + pos ordInterest)
   let relief := min rentReliefMax (NgTax.pct rentReliefPct (pos rent))
   let ti := pos (total - relief)
   (sched26.tax Rule.unitDown ti, ti, total, pen)
@@ -55,16 +82,30 @@ def out26 (c : Canon) : Out :=
   -- NTA2025 LIRS163(1)(u)/NASS162(1)(u): "wages and salaries of military officers".
   -- Each flag states that adult's officer class and wage/salary income, from 1 January2026.
   -- National rule; both official source URLs/hashes/conditions: owners/NG/MILITARY_OFFICER.md.
-  let officers := (arrField c.raw "adults").toList.map (fun j => boolField j "ngMilitaryOfficer")
-  let members := (arrField c.raw "adults").toList.map (fun j => boolField j "ngPraArmedForcesMember")
+  let adultJs := (arrField c.raw "adults").toList
+  let officers := adultJs.map (fun j => boolField j "ngMilitaryOfficer")
+  let members := adultJs.map (fun j => boolField j "ngPraArmedForcesMember")
+  let nonRes := adultJs.map (fun j => adultNonResident c.raw j)
+  let intAmt := pos c.interest
+  -- NTA 2025 NASS s. 162(1)(n),(s) / LIRS s. 163(1)(n),(s) exemptions; NTAA 2025 s. 51(2),(5) finality conditions.
+  let intExempt := govBondInterestExempt c.raw || foreignApprovedInterestExempt c.raw
+  let intSecFinal := !intExempt && qualifyingSecurityInterestFinal c.raw
+  let ordIntFor (i : Nat) : Int :=
+    if intExempt || intSecFinal || ((nonRes[i]?).getD (adultNonResident c.raw Lean.Json.null)) then 0
+    else share intAmt i
+  let finalIntTax : Int :=
+    if n == 0 || intAmt == 0 || intExempt then 0
+    else if intSecFinal then NgTax.pct 1000 intAmt
+    else sumInts ((List.range n).map fun i =>
+      if (nonRes[i]?).getD (adultNonResident c.raw Lean.Json.null) then NgTax.pct 1000 (share intAmt i) else 0)
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
-    person nmw (share (rent.getD 0) i) a (share c.rentalIncome i) ((officers[i]?).getD false) ((members[i]?).getD false)
-  Out.make c "NG" "NGN" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (rs.map (·.2.2.2)))
+    person nmw (share (rent.getD 0) i) a (share c.rentalIncome i) ((officers[i]?).getD false) ((members[i]?).getD false) (ordIntFor i)
+  Out.make c "NG" "NGN" (sumInts (rs.map (·.1)) + finalIntTax) (employeeSocial := sumInts (rs.map (·.2.2.2)))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2.1))), Out.d "totalIncome" (sumInts (rs.map (·.2.2.1))),
       Out.dStr "law" "Nigeria Tax Act 2025 (from 1 January 2026; PITA repealed)"])
     (unsupported := (if members.any id then ["PRA2014 s5(1)(a): declared Nigerian Armed Forces member has no compulsory scheme contribution; s4(7) voluntary contributions not represented"] else []) ++ (if officers.any id then ["Military-officer wages/salaries exemption applied per adult (NTA2025 LIRS163(1)(u)/NASS162(1)(u)); PRA Nigerian membership is a separate ngPraArmedForcesMember fact"] else []) ++ (if rent.isNone then ["NTA 2025 s. 30 (2) (a) (vi) rent relief (20 % of annual rent paid, max N500,000) needs ngRentPaid; not applied"] else []) ++ [
       "National Housing Fund and NHIS contributions, owner-occupied mortgage interest and life insurance premiums (NTA 2025 s. 30 (2) (a) (i), (ii), (iv), (v)) not modelled",
-      "interest and dividends: withholding tax (Withholding Regulations 2024, continued by NTA s. 198 (b)); excluded",
+      "dividends: 10 % franked final withholding (NTAA 2025 s. 51(3)); ordinary resident individual interest included in Fourth Schedule PIT taxable income with credit for tax deducted at source (NTA 2025 ss. 28(2)(a)(iii), 28(2)(b)(iv), 58; NTAA 2025 s. 51(1)-(2), (5)); short-term security/corporate bond finality (ngShortTermOrCorpBondInterest), Federal/State bond exemption (incomePayers.interest.payer=government / ngGovBondInterest) and approved-channel foreign interest exemption (ngForeignApprovedChannelInterest) use explicit inputs",
       "pensions and chargeable gains of individuals (NTA Part VIII) not modelled",
       "PRA2014 s120 monthly emoluments are contract-defined total, not less than basic salary plus housing and transport; ordinary estimate uses total wages; actual payments, employer count and voluntary contributions not represented"])
 

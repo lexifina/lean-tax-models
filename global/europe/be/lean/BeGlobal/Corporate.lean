@@ -37,9 +37,9 @@ sur la première tranche de 0 à 100.000 euros est toutefois fixé à 20 %».
 Small company (petite société) is defined in CSA art.1:24 (Code des sociétés et des
 associations): annual turnover (excl. VAT) ≤ EUR 11,250,000; balance sheet ≤ EUR
 6,000,000; average employees ≤ 50; at most one criterion may be exceeded.
-When turnover is supplied and ≤ 11,250,000 and no exclusion flag is present, the
-company satisfies the turnover criterion; the model applies the reduced rate.
-The explicit flag "qualifiedSmallCompany" asserts full eligibility (all conditions).
+Turnover alone does not establish small-company status because the other two CSA
+criteria and the art. 215 exclusions must also be satisfied. The explicit flag
+"qualifiedSmallCompany" asserts full eligibility (all conditions).
 The conditions of art.215 al.3 (exclusions) are separately flagged or default to
 not applying for an ordinary trading company (no investment vehicles, no subsidiary
 majority, no director-remuneration shortfall, no excess benefit allocation).
@@ -57,12 +57,10 @@ lossesForward is the allowable unused statutory art206 balance. Other basket ded
 protected bases, foreign-loss/reorganisation/control restrictions are not computed.
 A separate full-eligibility flag establishes the new-small-company loss exception;
 it does not establish eligibility for the art215 reduced CIT rate. -/
--- CSA art.1:24 single small-company turnover ceiling (excl. VAT): EUR 11,250,000
-def smallTurnoverCeiling : Int := 11250000
+-- CIR 92 art. 215 al. 2: «Pour les sociétés qui sont considérées comme des petites sociétés».
+-- A supplied turnover by itself does not establish the statutory qualification.
 def isSmallCo (co : Company) : Bool :=
-  co.flags.contains "qualifiedSmallCompany" ||
-  (co.turnover > 0 && co.turnover ≤ smallTurnoverCeiling &&
-   !co.flags.contains "notSmallCompany")
+  co.flags.contains "qualifiedSmallCompany" && !co.flags.contains "notSmallCompany"
 
 def citFor (co : Company) : CorpRegime :=
   let r := if isSmallCo co then
@@ -74,7 +72,7 @@ def citFor (co : Company) : CorpRegime :=
 
 def citStatuteFor (co : Company) : String :=
   let rate := if isSmallCo co then
-    "CIR92 art215 al1-3; Loi25December2017 art54/86: small company (CSA art.1:24 turnover ≤ EUR 11,250,000 or qualifiedSmallCompany flag) — 20% first EUR 100,000, 25% balance"
+    "CIR92 art215 al1-3; Loi25December2017 art54/86: qualified small company (explicit qualifiedSmallCompany flag) — 20% first EUR 100,000, 25% balance"
     else citStatute
   if co.lossesForward <= 0 then rate else
     rate ++ (if co.flags.contains "qualifiedNewSmallCompanyLossException" then
