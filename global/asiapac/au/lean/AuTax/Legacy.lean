@@ -25,6 +25,14 @@ def getI (j : Json) (k : String) (d : Int := 0) : Int :=
   | .ok (.num n) => numToInt n
   | _ => d
 
+/-- Declared statement credit in AUD, preserving cents (ITAA1997 s.207-20). -/
+def getCreditC (j : Json) : Option Int :=
+  match j.getObjVal? "frankingCredit" with
+  | .ok (.num n) =>
+    let d : Int := (10 : Int) ^ n.exponent
+    some ((2 * n.mantissa * 100 + d) / (2 * d))
+  | _ => none
+
 def getB (j : Json) (k : String) (d : Bool := false) : Bool :=
   match j.getObjVal? k with
   | .ok (.bool b) => b
@@ -57,6 +65,11 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
       adjustedFringeBenefitsTotal := getI a "adjustedFringeBenefitsTotal",
       interest := share (getI j "interest") n k + getI a "interest",
       dividends := share (getI j "dividends") n k + getI a "dividends",
+      -- s.207-20 actual eligible distribution credit; household credit follows declared equal ownership.
+      declaredFrankingCredit := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
+        if (getCreditC a).isSome || (getCreditC j).isSome then
+          some ((getCreditC a).getD 0 + share ((getCreditC j).getD 0) n k) else none
+        else none,
       capitalGains := share (getI j "capitalGains") n k + getI a "capitalGains",
       rental := share (getI j "rentalIncome") n k + getI a "rentalIncome",
       gifts := share (getI j "charitable") n k + getI a "charitable",

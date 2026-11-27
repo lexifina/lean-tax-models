@@ -127,6 +127,20 @@ def cWBF : Contribution := { name := "Wohnbauförderungsbeitrag (Dienstgeber)", 
 /-- WBFBG § 3: on the allgemeine Beitragsgrundlage (no Sonderzahlungen): 12/14 of the year's pay. -/
 def regularPay (w : Int) : Int := w * 12 / 14
 
+/-- Equal regular/special payments as in AtTax.personsOf; ASVG § 5 Abs. 2. -/
+def equalPayments (args : List String) (g : CanonGlobal) : Int :=
+  if g.year == 2025 || g.year == 2026 then
+    clamp 12 14 ((AtTax.parseOpts args).payments.getD ((g.household.int? "atPayments").getD 14))
+  else 14
+
+/-- Monthly wages in cents, rounded like the household income tax model. -/
+def marginalEmployment (args : List String) (g : CanonGlobal) (wages : Int) : Bool :=
+  divR .halfUp (100 * wages) (equalPayments args g) ≤ 55110
+
+/-- WBFBG § 3: the regular component is 12 of the equal annual instalments. -/
+def regularPayFor (args : List String) (g : CanonGlobal) (wages : Int) : Int :=
+  wages * 12 / equalPayments args g
+
 /-- ASVG § 51 Abs. 7 applies only for confirmed qualifying deferral months. This narrow
 full-year branch covers 12 equal regular payments within the ordinary monthly ceiling. -/
 def pensionDeferralEligible (args : List String) (g : CanonGlobal) (a : Adult) (i : Nat) (monthCap : Int) : Bool :=
@@ -136,7 +150,7 @@ def pensionDeferralEligible (args : List String) (g : CanonGlobal) (a : Adult) (
   g.entity == .household && (g.year == 2025 || g.year == 2026) &&
     boolField raw "atPensionDeferralFullYear" && AtTax.deferralUnmixed raw &&
     (g.household.int? "atPayments").getD 14 == 12 && pay == 12 &&
-    14 * 55110 < 100 * a.wages && a.wages ≤ 12 * monthCap
+    !(marginalEmployment args g a.wages) && a.wages ≤ 12 * monthCap
 
 /-- Employer PV for 12 equal payments, half funded by pension insurance; cents rounded monthly. -/
 def pensionDeferralEmployer (wages : Int) : Int :=
@@ -171,7 +185,7 @@ is inferred. Other employer contributions and company age mix are unchanged. -/
 def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    if a.wages * 100 ≤ 14 * 55110 then
+    if marginalEmployment args g a.wages then
       ((contribs.filter (fun (c, o, _) => o == Oecd.payroll && (g.year != 2025 || a.age < 60 || c.name != c2.name))).map fun (c, o, st) =>
         charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := st))
@@ -184,8 +198,8 @@ def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
         (bearer := .employer) (statute := if reduced then st ++ "; ASVG § 51 Abs. 7: pension insurance funds half for qualified deferral months" else st))
     ++ (if a.age < 60 then [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := "ASVG § 51 (1) Z 2, (3): 1,1% (Dienstgeber zur Gänze); (6): from age 60 paid by the Unfallversicherung")] else [])
-    ++ [charge .sscEmployer cWBF.name a.wages regularPay (fun x => cWBF.amount x) (event := s!"adult {i + 1}") (level := .social)
-          (bearer := .employer) (statute := "WBFBG § 3 (1) a, (2): 5 v. T. der allgemeinen Beitragsgrundlage (12/14 of the pay, at most 77 400 €)")]
+    ++ [charge .sscEmployer cWBF.name a.wages (regularPayFor args g) (fun x => cWBF.amount x) (event := s!"adult {i + 1}") (level := .social)
+          (bearer := .employer) (statute := "WBFBG § 3 (1) a, (2): 5 v. T. der allgemeinen Beitragsgrundlage (12 regular equal payments, at most 77 400 €)")]
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
 def companyCharges (g : CanonGlobal) : List Charge :=
@@ -211,9 +225,10 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .household then [(if g.year == 2025 then "Mitarbeitervorsorge (1,53 %), DZ (Kammerumlage 2) and U-Bahn-Steuer not modelled; apprentices' AV 2,3 % and pension-entitlement/within-year AV age exemptions not applied; household full-year age 64+ exempt from employer AV; the KommStG § 9 allowance (employer's monthly wages up to 1 460 €) not applied; annual ceiling assumes 14 equal salaries" else "Mitarbeitervorsorge (1,53 %), DZ (Kammerumlage 2) and U-Bahn-Steuer not modelled; apprentices' AV 2,3 % and the AV reductions for older workers not applied; the KommStG § 9 allowance (employer's monthly wages up to 1 460 €) not applied; annual ceiling assumes 14 equal salaries")] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
-  ++ (if g.household.adults.any (fun a => 0 < a.wages && a.wages * 100 ≤ 14 * 55110) then ["pay up to 14 x 551,10 € read as one geringfügige Beschäftigung (ASVG § 5 (2)): employer UV 1,1 % only (§ 53a (1)); the Dienstgeberabgabe (employer's marginal payroll above 1,5 x the limit) not applied"] else [])
+  ++ (if g.household.adults.any (fun a => 0 < a.wages && marginalEmployment args g a.wages) then ["monthly equal pay up to 551,10 € read as one geringfügige Beschäftigung (ASVG § 5 (2)): employer UV 1,1 % only (§ 53a (1)); the Dienstgeberabgabe (employer's marginal payroll above 1,5 x the limit) not applied"] else [])
   ++ (if g.year == 2025 && g.entity == .household then
     ["FLAG41(4)(f): FLAF excludes workers already aged60 throughout the modelled year. The statutory exemption starts the month after the60th birthday; within-year birthdays require monthly facts. Company age mix, disability relief and employer-wide small-payroll allowances remain uncomputed."] else [])
+  ++ (if g.entity == .household && equalPayments args g != 14 && g.household.adults.any (fun a => divR .halfUp (100 * a.wages) (equalPayments args g) > 645000) then ["ASVG §§ 45, 54: separate regular and special payment ceilings for a non-14-payment schedule are not computed"] else [])
   ++ unsupportedDeferral args g 6450
 
 

@@ -31,6 +31,9 @@ structure Person where
   interest : Int := 0
   /-- Cash dividends from Australian listed companies, assumed fully franked at the 30 % corporate rate. -/
   dividends : Int := 0
+  /-- Declared eligible franking credit on these distributions, in cents; none retains
+  the fully-franked rate convention. Entitlement conditions under s.207-145 are supplied. -/
+  declaredFrankingCredit : Option Int := none
   /-- Gains on assets held at least 12 months (discount capital gains, ITAA 1997 s. 115-25). -/
   capitalGains : Int := 0
   /-- Net rent (negative: a rental loss, deductible against other income). -/
@@ -58,6 +61,15 @@ structure Person where
 /-- Franking credit on a fully franked dividend, in cents: d x t / (1 - t) for the corporate tax rate t
 (ITAA 1997 s. 202-60 maximum franking credit; s. 207-20(1) gross-up, (2) tax offset of the same amount). -/
 def frankingCreditC (divDollars : Int) (rateBp : Int := 3000) : Int := (divDollars * 100 * rateBp) / (10000 - rateBp)
+
+/-- ITAA1997 s.207-20(1): assessable income includes "the amount of the franking credit
+on the distribution"; s.207-20(2): "tax offset is equal to the franking credit".
+Actual declared eligible credit replaces the maximum-rate convention, including zero/partial credits.
+Official volume5 copies 2025-01-01 SHA2568f0f7c35ca990ef34cf531ef625e6e98a88bf0bfe9932bba05d928cbaaeb45f4;
+2026-07-01 SHA2567878068dcbdc606f06846496f5b29e15dcccab3564a4a07f0bdec67638e052c7;
+https://www.legislation.gov.au/C2004A05138/2025-01-01/2025-01-01/text/original/epub/OEBPS/document_5/document_5.html -/
+def personFrankingCreditC (x : Person) : Int :=
+  pos (x.declaredFrankingCredit.getD (frankingCreditC (pos x.dividends) x.frankingRate))
 
 /-- Net capital gain: 50 % discount for an individual (s. 115-100(a)); a net capital loss is carried forward
 (s. 102-10), so it is nil for the year. In cents. -/
@@ -89,7 +101,7 @@ def assessablePension (x : Person) : Int :=
 /-- Assessable income in cents (s. 6-5 ordinary income; s. 207-20 gross-up; s. 102-5 net capital gain). -/
 def assessableC (p : Params) (x : Person) : Int :=
   aud (x.wages + x.selfEmployment + assessablePension x + x.interest + x.dividends + x.rental) - sacrificedC p x +
-    frankingCreditC (pos x.dividends) x.frankingRate + netCapitalGainC x.capitalGains
+    personFrankingCreditC x + netCapitalGainC x.capitalGains
 
 /-- Taxable income (s. 4-15), whole dollars (in cents). Gifts and personal super deductions cannot create a loss
 (s. 26-55); a rental loss reduces other income (no quarantining in Australia). A tax loss is carried forward,

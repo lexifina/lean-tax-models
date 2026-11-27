@@ -110,7 +110,7 @@ def charges (args : List String) (g : CanonGlobal) : List Charge :=
     contribs26.map fun (c, st) =>
       charge .sscEmployer c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social) (statute := st)
   else
-    (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages && 14 * 55110 < a.wages * 100)).flatMap fun (a, i) =>
+    (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages && !(AtGlobal.Social.marginalEmployment args g a.wages))).flatMap fun (a, i) =>
       contribs26.map fun (c, st) =>
         let reduced := c.name == pv.name && AtGlobal.Social.pensionDeferralEligible args g a i 6930
         charge .sscEmployer c.name a.wages id (fun x => if reduced then AtGlobal.Social.pensionDeferralEmployer x else c.amount x) (event := s!"adult {i + 1}") (level := .social)
@@ -145,10 +145,10 @@ def st3 : String := "AMPFG § 2 (1), (3): 5,9 vH, Dienstgeber die Hälfte" ++ ev
 def st4 : String := "IESG § 12 (1) Z 4, (2); IESG-ZuschlagsVO § 1: 0,1 vH (RIS 1.1.2026 and 26.11.2026)" ++ ev
 def stUV : String := "ASVG § 51 (1) Z 2, (3): 1,1% (Dienstgeber zur Gänze); (6): from age 60 paid by the Unfallversicherung" ++ ev
 def stUVg : String := "ASVG § 5 (2), § 53a (1): Unfallversicherung 1,1% (geringfügig Beschäftigte)"
-def stWBF : String := "WBFBG § 3 (1) a, (2): 5 v. T. der allgemeinen Beitragsgrundlage (12/14 of the pay, at most 83 160 € in 2026: 12 x 6 930)"
+def stWBF : String := "WBFBG § 3 (1) a, (2): 5 v. T. der allgemeinen Beitragsgrundlage (12 regular equal payments, at most 83 160 € in 2026: 12 x 6 930)"
 
 /-- FLAF, AV, IESG on a household adult's wages (not geringfügig), UV, WBF as in 2025. -/
-def moreCharges (g : CanonGlobal) : List Charge :=
+def moreCharges (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then
     if g.company.payroll ≤ 0 then [] else
     let n : Int := max 1 (g.company.employees : Int)
@@ -166,24 +166,24 @@ def moreCharges (g : CanonGlobal) : List Charge :=
       let flaf := if fullYearAgeExempt then [] else
         [charge .payroll c2.name a.wages id (fun x => c2.amount x) (event := ev_)
           (level := .social) (bearer := .employer) (statute := st2)]
-      if a.wages * 100 ≤ 14 * 55110 then
+      if AtGlobal.Social.marginalEmployment args g a.wages then
         flaf ++ [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stUVg)]
       else
         flaf ++ (if a.age > 63 then [] else [charge .sscEmployer c3.name a.wages id (fun x => c3.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st3)])
         ++ (if a.age > 63 then [] else [charge .sscEmployer c4.name a.wages id (fun x => c4.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st4)])
         ++ (if a.age < 60 then [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stUV)] else [])
-        ++ [charge .sscEmployer cWBF.name a.wages AtGlobal.Social.regularPay (fun x => cWBF.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stWBF)]
+        ++ [charge .sscEmployer cWBF.name a.wages (AtGlobal.Social.regularPayFor args g) (fun x => cWBF.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stWBF)]
 
 #guard AtGlobal.Social.c5.amount 50000 == 1500
 #guard AtGlobal.Social.c5.name == "Kommunalsteuer"
 
 def families : List Family :=
-  [{ name := "2200/3000 employer contributions", covers := [.payroll, .sscEmployer], run := fun args g _ => charges args g ++ moreCharges g ++ kommCharges g }]
+  [{ name := "2200/3000 employer contributions", covers := [.payroll, .sscEmployer], run := fun args g _ => charges args g ++ moreCharges args g ++ kommCharges g }]
 
 def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
   (if (g.entity == .company && g.company.payroll > 0) || g.household.adults.any (fun a => 0 < a.wages) then
     ["2026 employer contributions: KV, PV, AV, IESG-Zuschlag, Unfallversicherung on the 2026 ceiling 97 020 €, Dienstgeberbeitrag zum FLAF, Wohnbauförderungsbeitrag (83 160 €), Kommunalsteuer (added FLAF, AV, IESG, UV, WBF); IESG-ZuschlagsVO § 1: 0,1 vH read for 2026; IESG § 12 (2): full-year age 64+ exempt, age 63 requires monthly birthday facts; apprentices' AV 2,3 % and pension-entitlement/within-year AV age exemptions not applied; household full-year age 64+ exempt from employer AV; geringfügige Beschäftigung (up to 14 x 551,10 €): FLAF and UV only"]
-  else []) ++ AtGlobal.Social.unsupportedDeferral args g 6930
+  else []) ++ (if g.entity == .household && AtGlobal.Social.equalPayments args g != 14 && g.household.adults.any (fun a => divR .halfUp (100 * a.wages) (AtGlobal.Social.equalPayments args g) > 693000) then ["ASVG §§ 45, 54: separate regular and special payment ceilings for a non-14-payment schedule are not computed"] else []) ++ AtGlobal.Social.unsupportedDeferral args g 6930
 
 #guard hbgl26 == 97020
 -- below both ceilings nothing changes; at and above 97 020 the 2026 ceiling binds (2025: 90 300)

@@ -328,7 +328,7 @@ def compute (h : Household) : Result :=
     let ati := bi + (if h.year = 2025 || h.year = 2026 then aud (pos x.adjustedFringeBenefitsTotal) else 0)
     let bt := basicTaxC p ti
     let lo := litoC p ti + lmitoC p ti
-    let fc := frankingCreditC (pos x.dividends) x.frankingRate
+    let fc := personFrankingCreditC x -- ITAA1997 s.207-20(2): same declared credit as gross-up.
     -- ITAA 1997 s. 63-10: LITO (non-refundable) first; franking offset refundable (s. 67-25), applied last.
     -- ITAA1997 ss.63-10,67-25: non-refundable senior rebate before refundable franking offset.
     let it := pos (bt - lo - so) - fc
