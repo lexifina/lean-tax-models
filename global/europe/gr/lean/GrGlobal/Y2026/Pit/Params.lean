@@ -222,7 +222,6 @@ def efka2022Jun : Contribution :=
 
 /-- The employee contribution of the year on annual wages `w` (cents). -/
 def efkaAmount (year : Nat) (w : Int) (oecd : Bool := false) (es : Bool := false) (em : Bool := false) : Int :=
-  if year = 2022 && em then efka2022Jun.amount w else
   if year = 2022 && es then efka2022Jan.amount w else
   if year = 2022 then
     let w1 := if oecd then divR .down (w * oldRateNumOecd) oldRateDenOecd else divR .down (w * oldRateNum) oldRateDen
