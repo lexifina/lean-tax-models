@@ -6,8 +6,9 @@ import ClGlobal.Y2026.Pit.Basic
 * Ley 19.728 art. 5 b): 2,4 %, unchanged (LeyChile version from 1.6.2026 read by research).
 * Ley 21.735 art. cuarto transitorio b): "A partir del primer dia del mes decimo septimo siguiente al de la publicacion
   de esta ley, la tasa de cotizacion sera de 3,5%": 1,0 % to July 2026, 3,5 % from 1.8.2026.
-* SIS (Superintendencia de Pensiones page captures 27.1.2026, 22.10.2026 and live): 1,54 % from January 2026 (February to
-  July not captured: 1,54 % assumed), 1,78 % from August, 1,79 % from November 2026.
+* Separate SIS (Superintendencia de Pensiones capture 27.1.2026): 1,54 % from January 2026 (February to
+  July not captured: 1,54 % assumed). Ley 21.735 art. octavo transitorio: «sustituirá la cotización que establece
+  el decreto ley N° 3.500, de 1980, para tal efecto» starting 1.8.2026; the new employer contribution finances SIS.
 * DL 3.500 art. 16 and Ley 19.728 art. 6: annual indexed UF ceilings, adjusted only on a positive real-wage-index
   variation; the official SP notices establish provisional January and definitive February ceilings for 2026. Exact
   Spanish quotes and amounts sit beside the copied parameters. SII daily UF is the last day before each contribution-
@@ -23,8 +24,8 @@ def afcCap26 (i : Nat) : Int := ClTax26.ufCap (ClTax26.topeAFCOfMonth i) (ClTax2
 def contribs26 : List EmpContrib :=
   [{ name := afcName, cap := afcCap26, rates := [(0, 240)],
      statute := "Ley 19.728 art. 5 b), 6; 2026 official SP notices 16885/16921 set the month-specific AFC cap" },
-   { name := sisName, cap := afpCap26, rates := [(0, 154), (7, 178), (10, 179)],
-     statute := "DL 3.500 art. 16, 59; SIS rate schedule per SP; 2026 month-specific pension/health cap from official SP notices 16885/16921" },
+   { name := sisName, cap := afpCap26, rates := [(0, 154), (7, 0)], -- Ley 21.735 art. octavo transitorio
+     statute := "DL 3.500 art. 16, 59; 2026 pension cap from SP notices 16885/16921; separate SIS replaced from August under Ley 21.735 art. octavo transitorio" },
    { name := l21735Name, cap := afpCap26, rates := [(0, 100), (7, 350)],
      statute := "Ley 21.735 art. cuarto transitorio b); DL 3.500 art. 16; 2026 monthly cap from official SP notices 16885/16921" }]
 /-- Current2026 art5(b) employer unemployment rates on the representative company payroll.
@@ -57,12 +58,13 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (ClTax26.wageContrib 0 (afpCap26 0) 0).1 == (ClTax26.wageContrib 0 (afpCap26 0 + 10000) 0).1
 #guard (ClTax26.wageContrib 0 (afcCap26 0 - 10000) 0).2.2 != (ClTax26.wageContrib 0 (afcCap26 0) 0).2.2
 #guard (ClTax26.wageContrib 0 (afcCap26 0) 0).2.2 == (ClTax26.wageContrib 0 (afcCap26 0 + 10000) 0).2.2
--- 2026, 1 000 000 a month: SIS 7 x 15 400 + 3 x 17 800 + 2 x 17 900 = 197 000; Ley 21.735 7 x 10 000 + 5 x 35 000 = 245 000
+-- 2026, 1 000 000 a month: separate SIS 7 x 15 400 = 107 800; Ley 21.735 7 x 10 000 + 5 x 35 000 = 245 000
 -- (2025: 192 900 and 50 000); cesantia 288 000 both years; 5 000 000 a month: per-month formula (cl18_patch.py)
-#guard (yearContrib 12000000 afpCap26 [(0, 154), (7, 178), (10, 179)]).2 == 197000
+#guard ((contribs26.find? (fun c => c.name == sisName)).map (fun c => (yearContrib 12000000 c.cap c.rates).2)) == some 107800
 #guard (yearContrib 12000000 afpCap26 [(0, 100), (7, 350)]).2 == 245000
 #guard (yearContrib 12000000 afcCap26 [(0, 240)]).2 == 288000
-#guard (yearContrib 60000000 afpCap26 [(0, 154), (7, 178), (10, 179)]).2 == 718773
+#guard ((contribs26.find? (fun c => c.name == sisName)).map (fun c => (yearContrib 60000000 c.cap c.rates).2)) ==
+  some ((List.range 7).foldl (fun total month => total + divR .halfUp (afpCap26 month * 154) 10000) 0)
 #guard (yearContrib 60000000 afpCap26 [(0, 100), (7, 350)]).2 == 899725
 
 end ClGlobal.Y2026.Social
