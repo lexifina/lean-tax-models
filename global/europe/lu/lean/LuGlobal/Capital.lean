@@ -74,13 +74,42 @@ def p17luDated (g : CanonGlobal) : List (Disposal × String) :=
   let js := (arrField g.raw "disposals").toList
   g.disposals.zipIdx.map fun (d, i) => (d, strField (js.getD i Lean.Json.null) "date")
 def p17luIsRe (d : Disposal) : Bool := d.kind == .home || d.kind == .realEstate || d.kind == .land
+/-- L.I.R. art. 99bis (2), both 2025/2026: «Les bénéfices de spéculation ne sont pas
+imposables, lorsque le bénéfice total réalisé pendant l’année civile est inférieur à 500 euros.»
+A single taxpayer's ordinary speculative disposals are one signed annual net across asset kinds.
+The existing date/holding rules select the items before aggregation; other gains retain their rules.
+Collective assessments, unplaced items, missing dates and untyped extra gains retain existing scope.
+Sources: official coordinated 2025 (updated 02/02/2026), SHA256 9b2a420602c0f11b59bf2354e1f9094ef156e5df45fd184ea5b67fa3fc09b67d;
+2026 (updated 08/05/2026), SHA256 eb0a141d498b4512bc91b885a337e2ec891fc1eab1f7d2e1b25ef9264d5be005. -/
+def annualSpeculationPrepare (rules : List StackRule) (specCount : Nat) (g : CanonGlobal) :
+    CanonGlobal × List StackRule :=
+  let spec := rules.take specCount
+  let its := spec.flatMap (fun r => r.wItems g)
+  if !(g.year == 2025 || g.year == 2026) || g.entity != .household
+      || g.household.married || g.household.adults.length != 1
+      || g.household.capitalGains != 0 || g.incomes.any (fun x => x.amount != 0)
+      || (g.year == 2025 && (p17luDated g).any (fun (d, s) =>
+        p17luIsRe d && !d.mainHome && d.gain != 0 && 25 ≤ d.heldMonths && d.heldMonths ≤ 60
+          && decide ("2025-07-01" ≤ s) && decide (s ≤ "2025-09-30")))
+      || its.any (fun it => it.1 != 0) || its.all (fun it => it.2.1 == 0)
+      || spec.any (fun r => !(r.undated g).isEmpty) then (g, rules) else
+  let net := isum (its.map (·.2.1))
+  let pooled : StackRule :=
+    { name := "Impôt sur le revenu: bénéfices de spéculation, total annuel (art. 99bis)",
+      statute := "L.I.R. art. 99bis (1)-(2): signed gain net of costs; «bénéfice total réalisé pendant l’année civile ... inférieur à 500 euros»; one taxpayer, ordinary disposals; original holding/date classification retained; barème art. 118",
+      incomeKinds := [.other], exclusion := { amount := 500, threshold := true },
+      into := .rentalIncome, event := ", ".intercalate (its.map (·.2.2)) }
+  let item : Income := { kind := .other, amount := net }
+  ({ g with incomes := [item] }, pooled :: rules.drop specCount)
+
 def p10luStack : List StackRule := [p10luMov, p10luRe]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1100 gains stacked on the 1.x income tax (10; art. 99ter / 100, 14; dated by the sale, one global rate, 17, kernel 2.7.0)", covers := [.pit],
      run := fun args g prev =>
-       stackCharges base.pit base.route (p10luStackFor g.household.married) args g }]
+       let (input, rules) := annualSpeculationPrepare (p10luStackFor g.household.married) 3 g
+       stackCharges base.pit base.route rules args input }]
 
 def absent : List Absent :=
   []
@@ -89,7 +118,8 @@ def notes : List String := ["LU 1100 gains stacked on the 1.x PIT, (kernel 2.5.0
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !(stackUnknown base.pit base.route (p10luStackFor g.household.married) args g).isEmpty then ["1100 gains: a stacked rule could not be priced on the 1.x line (incomplete)"] else [])
+  let (input, rules) := annualSpeculationPrepare (p10luStackFor g.household.married) 3 g
+  (if !(stackUnknown base.pit base.route rules args input).isEmpty then ["1100 gains: a stacked rule could not be priced on the 1.x line (incomplete)"] else [])
   ++ (if g.disposals.any (fun d => (d.kind == .home || d.kind == .realEstate || d.kind == .land || d.kind == .unlistedShares || d.kind == .listedShares) && 7 ≤ d.heldMonths) then ["1100 gains (art. 99ter / 100): the abattements granted in the ten earlier years (art. 130 (4)) and the 75 000 euros for a building inherited in the direct line (art. 130 (5)) are not known and not applied; the art. 102 (6) coefficient is the disposal's index (none given: 1)"] else [])
   ++ (if g.disposals.any (fun d => d.kind == .unlistedShares || d.kind == .listedShares) then ["1100 gains (art. 100): the stake is the one at the sale; a participation above 10 % at another time in the five years (art. 100 (2)) is not seen"] else [])
   ++ (if [g.disposals.any (fun d => p17luIsRe d && !d.mainHome && 25 ≤ d.heldMonths), g.disposals.any (fun d => (d.kind == .unlistedShares || d.kind == .listedShares) && 7 ≤ d.heldMonths && 1000 < d.stakeBp)].all id || ((p17luDated g).any (fun (d, s) => p17luIsRe d && !d.mainHome && 25 ≤ d.heldMonths && decide (s < "2025-10-01")) && (p17luDated g).any (fun (d, s) => p17luIsRe d && !d.mainHome && 61 ≤ d.heldMonths && !(decide (s < "2025-10-01")))) then ["1100 gains: the art. 130 (4) abattement is applied by each rule (real estate to 30.9.2025, real estate from 1.10.2025, participations); with two of them in one year it is counted more than once (incomplete)"] else [])
