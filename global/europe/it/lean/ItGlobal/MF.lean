@@ -8,8 +8,8 @@ import TaxKernel.Global2
 /-!
 # IT: statutory corrections to the household and company lines (cover/MF, cover/MF2), 2025 and the 2026 key
 
-* Self-employed contributions (MF2): a business owner enrolled in the INPS Gestione commercianti (the largest self-employed scheme; artigiani pay 0.48 points less) pays IVS contributions of 24.48 % on the business income, at least on the minimale and at most on the massimale, with one point more above the prima fascia, plus EUR 0.62 a month for maternity (L. 233/1990 art. 1; L. 335/1995 art. 2 c. 18; DL 384/1992 art. 3-ter). 2025: minimale EUR 18,555, prima fascia 55,448, massimale 120,607 (INPS circ. 38/2025; circ. 26/2025); 2026: 18,808, 56,224, 122,295 (INPS circ. 14/2026). The massimale is the one for those first insured from 1996 (no input for earlier enrolment); the IRPEF deduction of the contributions (TUIR art. 10 c. 1 e) and the 50 % reduction for pensioners over 65 (on request, L. 449/1997 art. 59 c. 15) are not applied here. Professionals in the Gestione separata or a professional fund pay at their own rates (no input).
-* Income tax deduction of these contributions (MF2): the contributions are deducted from the IRPEF total income (TUIR art. 10 c. 1 lett. e); computed with the year's own income tax on the self-employment income less the deductible amount.
+* Self-employed contributions (MF2): a business owner enrolled in the INPS Gestione commercianti (the largest self-employed scheme; artigiani pay 0.48 points less) pays IVS contributions of 24.48 % on the business income, at least on the minimale and at most on the massimale, with one point more above the prima fascia, plus EUR 0.62 a month for maternity (L. 233/1990 art. 1; L. 335/1995 art. 2 c. 18; DL 384/1992 art. 3-ter). 2025: minimale EUR 18,555, prima fascia 55,448, massimale 120,607 (INPS circ. 38/2025; circ. 26/2025); 2026: 18,808, 56,224, 122,295 (INPS circ. 14/2026). The massimale is the one for those first insured from 1996 (no input for earlier enrolment); the 50 % reduction for pensioners over 65 (on request, L. 449/1997 art. 59 c. 15) is not applied here. Professionals in the Gestione separata or a professional fund pay at their own rates (no input).
+* National IRPEF deduction (TUIR arts. 10, 11, 13): compulsory contributions paid reduce aggregate taxable income without reducing the income used to calculate tax credits.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -74,12 +74,58 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
-set_option linter.unusedVariables false in
-def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
-  if g.companyOnly then [] else
-  let h := g.household
-  (if true then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then (let mn : Int := (if m.year == "2026" then 18808 else 18555); let fa : Int := (if m.year == "2026" then 56224 else 55448); let mx : Int := (if m.year == "2026" then 122295 else 120607); let x := min mx (max mn (pos a.selfEmployment)); some (flatCharge .sscSelf "Contributi IVS Gestione commercianti" (pct 2448 x + pct 100 (pos (x - fa)) + 7) (event := s!"adult {i + 1}") (level := .social) (statute := "L. 233/1990 art. 1 c. 3-4 (minimale, massimale); 24,48 % (25,48 % oltre la prima fascia, DL 384/1992 art. 3-ter); maternità EUR 0,62 al mese; INPS circ. 38/2025, 14/2026") (base := x))) else none) else [])
-  ++ (if true then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then (let mn : Int := (if m.year == "2026" then 18808 else 18555); let fa : Int := (if m.year == "2026" then 56224 else 55448); let mx : Int := (if m.year == "2026" then 122295 else 120607); let x := min mx (max mn (pos a.selfEmployment)); let c := pct 2448 x + pct 100 (pos (x - fa)) + 7; let d := stackedFrom m args g "selfEmployment" [] [(i, -(min c (pos a.selfEmployment)))]; if d != 0 then some (flatCharge .pit "IRPEF: deduzione dei contributi previdenziali obbligatori" d (event := s!"adult {i + 1}") (statute := "TUIR art. 10 c. 1 lett. e (contributi previdenziali e assistenziali obbligatori)") (base := c)) else none) else none) else [])
+def traderAssessment (year : String) (income : Int) : Int × Int :=
+  if income ≤ 0 then (0, 0) else
+  let minimum := if year == "2026" then 18808 else 18555
+  let threshold := if year == "2026" then 56224 else 55448
+  let maximum := if year == "2026" then 122295 else 120607
+  let base := min maximum (max minimum income)
+  (base, pct 2448 base + pct 100 (pos (base - threshold)) + 7)
+
+/-- TUIR art. 10(1)(e): contributions actually paid and not already deducted from category income.
+Absent a declaration, the existing trader profile assumes its assessed contribution is paid in-year. -/
+def compulsoryPaid (adult : Json) (assessed : Int) : Int :=
+  match (adult.getObjVal? "itCompulsorySelfContributionsPaid").bind Json.getInt? with
+  | .ok paid => pos paid
+  | .error _ => assessed
+
+/-- TUIR arts. 10(1)(e), 11(1),(3), 13(3),(5),(6-bis): lower taxable income but not the
+reddito complessivo used for credits. All arguments and the result are cents. -/
+def compulsorySaving (scale : Int → Int) (taxable netTax paid : Int) : Int :=
+  min (pos netTax) (pos (scale taxable - scale (pos (taxable - pos paid))))
+
+#guard compulsorySaving (ITTax.lorda · 2025) 1554800 250000 454900 == 104627
+#guard compulsorySaving (ITTax26.lorda · 2026) 1710300 250000 454900 == 104627
+
+def contributionDeductions (model : GlobalModel) (args : List String) (household : Canon) : List Charge :=
+  let rawAdults := (arrField household.raw "adults").toList
+  let payments := household.adults.zipIdx.filterMap fun (adult, index) =>
+    let assessed := (traderAssessment model.year adult.selfEmployment).2
+    let paid := compulsoryPaid (rawAdults.getD index Json.null) assessed
+    if paid > 0 then some (index, paid) else none
+  if payments.isEmpty then [] else
+  let assessment : (Int → Int) × List (Int × Int) :=
+    if model.year == "2026" then
+      (fun base => ITTax26.lorda base 2026, (ITTax26.computeBest args household).people.map fun person =>
+        (person.2.1.imponibile, person.2.1.netta))
+    else
+      (fun base => ITTax.lorda base 2025, (ITTax.computeBest args household).people.map fun person =>
+        (person.2.1.imponibile, person.2.1.netta))
+  payments.filterMap fun (index, paid) => do
+    let (taxable, netTax) ← assessment.2[index]?
+    let saving := divR .halfUp (compulsorySaving assessment.1 taxable netTax (ITTax.eur paid)) 100
+    if saving == 0 then none else
+      some (flatCharge .pit "IRPEF: deduzione dei contributi previdenziali obbligatori" (-saving)
+        (event := s!"adult {index + 1}") (statute := "TUIR artt. 10 c. 1 lett. e, 11 cc. 1 e 3, 13 cc. 3, 5 e 6-bis") (base := paid))
+
+def charges (model : GlobalModel) (args : List String) (entity : CanonGlobal) : List Charge :=
+  if entity.companyOnly then [] else
+  let social := entity.household.adults.zipIdx.filterMap fun (adult, index) =>
+    let (base, due) := traderAssessment model.year adult.selfEmployment
+    if due == 0 then none else
+      some (flatCharge .sscSelf "Contributi IVS Gestione commercianti" due (event := s!"adult {index + 1}")
+        (level := .social) (statute := "L. 233/1990 art. 1 c. 3-4 (minimale, massimale); 24,48 % (25,48 % oltre la prima fascia, DL 384/1992 art. 3-ter); maternità EUR 0,62 al mese; INPS circ. 38/2025, 14/2026") (base := base))
+  social ++ contributionDeductions model args (model.route entity)
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -104,7 +150,8 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family m], route := fun g => foldRecords [.dividend, .interest, .rent] g (m.route g) }
+  let routed := { m with route := fun g => foldRecords [.dividend, .interest, .rent] g (m.route g) }
+  { routed with families := m.families ++ [family routed] }
 
 -- base: ItGlobal.dated
 def before : DatedModel := ItGlobal.dated

@@ -270,8 +270,10 @@ def presumidoF (y : Nat) : Family :=
       let other := pos (intField c "presumidoOtherIncome")
       let bI := presumedBase y rev pI false + other
       let bC := presumedBase y rev pC true + other
-      [charge .cit "IRPJ" bI id (fun b => bp b 1500 + bp (pos (b - 240000)) 1000)
-         (statute := "Lei 9.249/1995 arts. 3 § 1, 15 § 1 (presumed profit), Lei 9.430/1996 art. 25 II (other income in full); Lei 9.718/1998 art. 13 (revenue up to R$ 78 million)" ++ (if y ≥ 2026 then "; LC 224/2025 art. 4 §§ 4 VII, 5 (+10 % above R$ 5 million)" else "")),
+      -- Lei 9.249/1995 art. 3 §§ 1-2 (Redação Lei 9.430/1996): R$ 20,000 × months of assessment period
+      let thr := 20000 * BrGlobal.Corporate.adicionalMonths g
+      [charge .cit "IRPJ" bI id (fun b => bp b 1500 + bp (pos (b - thr)) 1000)
+         (statute := "Lei 9.249/1995 arts. 3 §§ 1-2, 15 § 1 (presumed profit; adicional above R$ 20.000/month), Lei 9.430/1996 art. 25 II (other income in full); Lei 9.718/1998 art. 13 (revenue up to R$ 78 million)" ++ (if y ≥ 2026 then "; LC 224/2025 art. 4 §§ 4 VII, 5 (+10 % above R$ 5 million)" else "")),
        charge .cit "CSLL" bC id (fun b => bp b 900) (statute := "Lei 7.689/1988 art. 3 III (9 %), Lei 9.249/1995 art. 20" ++ (if y ≥ 2026 then "; LC 224/2025 (from April 2026)" else "")),
        charge .vat "PIS/COFINS (cumulativo)" rev id (fun b => bp b 365)
          (statute := "Lei 9.718/1998 arts. 2-3, 8 (0,65 % + 3 %); Lei 10.637/2002 art. 8 II, Lei 10.833/2003 art. 10 II (presumed-profit companies stay cumulative)")] }

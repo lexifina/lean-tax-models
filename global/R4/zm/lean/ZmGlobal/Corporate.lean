@@ -167,11 +167,46 @@ def companyActivity (g : CanonGlobal) : String :=
   let a := strField co "businessActivity" ""
   if !a.isEmpty then a else strField g.raw "businessActivity" ""
 
+def isArtisanalMiningCompany (g : CanonGlobal) : Bool :=
+  let tags := companySectorList g ++ g.company.flags ++ [companyActivity g]
+  tags.contains "artisanalMining" || tags.contains "smallScaleMining"
+
+/-- Presumptive Tax on Artisanal and Small-Scale Mining (ITA Cap. 323 s. 64A (2A) (b) & Ninth Schedule Part IV):
+* Enacted by Income Tax (Amendment) Act No. 24 of 2022 ss. 4 & 12 (b) (sha256
+  `e86eebd91b5ae7cc4987f897afb5106402cae55ad65f750c74b93f61cf6540f8`, pp. 534 & 537; unchanged for 2025):
+  `"(b) a holder of a mining licence to carry out artisanal mining or small scale mining, with an annual turnover of
+  eight hundred thousand Kwacha or less, to pay tax on turnover as set out in Part IV of the Ninth Schedule."`
+  Ninth Schedule Part IV: `"Tax rate: 4 percent | Tax base: gross turnover less mineral royalty paid"`.
+* 2026 threshold raised to K5,000,000 by Income Tax (Amendment) (No. 2) Act No. 17 of 2025 s. 7 (c) (in operation
+  1 Jan 2026; sha256 `e8f7f240fb849438829eaf5495c86d758691e5877eb4eae02553a89d497d4d64`,
+  p. 271; corroborated by ZRA 2026 Budget Highlights §1.1.5):
+  `"(b) a holder of a mining licence carrying out artisanal mining or small-scale mining, with an annual turnover of
+  five million kwacha or less, to pay tax on turnover as set out in Part IV of the Ninth Schedule."`
+* Leaves ordinary 30 % CIT ON when turnover is omitted (`0` without `turnoverRegime = true`) or exceeds the annual cap. -/
+def isArtisanalMiningEligible (is2026 : Bool) (g : CanonGlobal) : Bool :=
+  let cap := if is2026 then 5000000 else 800000
+  let tr := boolField (g.raw.getObjValD "company") "turnoverRegime" false
+  isArtisanalMiningCompany g &&
+  ((0 < g.company.turnover && g.company.turnover ≤ cap) ||
+   (tr && 0 ≤ g.company.turnover && g.company.turnover ≤ cap))
+
+def artisanalMiningCharge (is2026 : Bool) (g : CanonGlobal) : Charge :=
+  let royalty := pos (intField (g.raw.getObjValD "company") "mineralRoyaltyPaid" 0)
+  let base := pos (g.company.turnover - royalty)
+  let due := divR .down (400 * base) 10000
+  let st :=
+    if is2026 then
+      "Income Tax Act Cap. 323 s. 64A (2A) (b) & Ninth Schedule Part IV (Act No. 24 of 2022 ss. 4, 12 (b) as amended by Act No. 17 of 2025 s. 7 (c), in operation 1 Jan 2026): 4 % on gross turnover less mineral royalty paid for artisanal/small-scale mining up to K5 000 000"
+    else
+      "Income Tax Act Cap. 323 s. 64A (2A) (b) & Ninth Schedule Part IV (Act No. 24 of 2022 ss. 4, 12 (b), unchanged for 2025): 4 % on gross turnover less mineral royalty paid for artisanal/small-scale mining up to K800 000"
+  flatCharge .cit "Presumptive Tax on Artisanal and Small-Scale Mining (4 % of gross turnover less mineral royalty paid)" due
+    (base := base) (bearer := .entity) (statute := st)
+
 def isTurnoverExcluded (g : CanonGlobal) : Bool :=
   let secs := companySectorList g
   let act := companyActivity g
-  let excl := ["mining", "consultancy", "profession", "professional"]
-  secs.any (excl.contains ·) || excl.contains act
+  let excl := ["mining", "artisanalMining", "smallScaleMining", "consultancy", "profession", "professional"]
+  secs.any (excl.contains ·) || excl.contains act || isArtisanalMiningCompany g
 
 def isTurnoverEligible (g : CanonGlobal) : Bool :=
   -- ITA Cap. 323 s. 64A (2) (Act No. 22 of 2024 s. 8 & Act No. 17 of 2025 s. 7 (b)): excludes consultancy services and mining operations
@@ -362,7 +397,8 @@ def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false
           flatCharge .cit "Corporate income tax (exempt organisation, Second Schedule Part III)" 0
             (base := pos g.company.profit) (bearer := .entity) (statute := exSt)
         | none =>
-          if isTurnoverEligible g then turnoverTaxCharge exemptThr totStatute g
+          if isArtisanalMiningEligible is2026 g then artisanalMiningCharge is2026 g
+          else if isTurnoverEligible g then turnoverTaxCharge exemptThr totStatute g
           else
             let fsp := foreignProfitExcl g
             let p1 := g.company.profit - fsp
@@ -446,10 +482,16 @@ def corporate26 : Family :=
 #guard ((corporate26.run [] { id := "rail26_y10_loss", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("pppOperationYear", Lean.Json.num 10)])], company := { profit := 1000000, lossesForward := 1000000, flags := ["railwayPppSpv"] } } []).map (·.due)) == [30000]
 #guard ((corporate26.run [] { id := "rail26_y20", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("pppOperationYear", Lean.Json.num 20)])], company := { profit := 1000000, flags := ["railwayPppSpv"] } } []).map (·.due)) == [120000]
 #guard ((corporate26.run [] { id := "rail26_y26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("pppOperationYear", Lean.Json.num 26)])], company := { profit := 1000000, flags := ["railwayPppSpv"] } } []).map (·.due)) == [300000]
+-- ITA Cap. 323 s. 64A (2A) (b) & Ninth Schedule Part IV: Artisanal & Small-Scale Mining Presumptive Tax (4 % of turnover less mineral royalty paid; <= K800k in 2025, <= K5M in 2026)
+#guard ((corporate.run [] { id := "asm25_in", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "artisanalMining"), ("mineralRoyaltyPaid", Lean.Json.num 50000)])], company := { profit := 200000, turnover := 800000 } } []).map (·.due)) == [30000]
+#guard ((corporate.run [] { id := "asm25_hi", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "artisanalMining"), ("turnoverRegime", Lean.Json.bool true)])], company := { profit := 1000000, turnover := 800001 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "asm26_in", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "smallScaleMining"), ("mineralRoyaltyPaid", Lean.Json.num 200000)])], company := { profit := 1000000, turnover := 5000000 } } []).map (·.due)) == [192000]
+#guard ((corporate26.run [] { id := "asm26_hi", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "smallScaleMining"), ("turnoverRegime", Lean.Json.bool true)])], company := { profit := 1000000, turnover := 5000001 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "asm26_no_to", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "artisanalMining")])], company := { profit := 1000000, turnover := 0 } } []).map (·.due)) == [300000]
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["sector & special CIT rates (2025 & 2026): agriculture / non-traditional agro-exports 10 % (Charging Schedule para 5 (b)-(c)), copper-cathode product manufacture 20 % (para 5 (f)), non-traditional exports 20 % (para 5 (c)), general PPP SPV 15 % for first 5 profitable years (para 5 (l), company.pppProfitYear 1-5), 2026 railway PPP SPV 0 %/10 %/12 %/30 % by company.pppOperationYear (para 5 (m), Act 17/2025 s. 17 (b)), and telecom 35 % (para 3 (1) (c), Act 24/2022 s. 13 (c) (i)) modelled via company.sector / company.flags; ZDA MFEZ/industrial-park holidays not modelled; small-business Turnover Tax (ITA s. 64A (2) & Ninth Schedule Part II: 0 % to K12 000 in 2025 / K30 000 in 2026, 5 % up to K5 000 000) modelled when company.turnoverRegime = true (mining and consultancy/profession excluded via company.sector / businessActivity)",
+  ["sector & special CIT rates (2025 & 2026): agriculture / non-traditional agro-exports 10 % (Charging Schedule para 5 (b)-(c)), copper-cathode product manufacture 20 % (para 5 (f)), non-traditional exports 20 % (para 5 (c)), general PPP SPV 15 % for first 5 profitable years (para 5 (l), company.pppProfitYear 1-5), 2026 railway PPP SPV 0 %/10 %/12 %/30 % by company.pppOperationYear (para 5 (m), Act 17/2025 s. 17 (b)), and telecom 35 % (para 3 (1) (c), Act 24/2022 s. 13 (c) (i)) modelled via company.sector / company.flags; ZDA MFEZ/industrial-park holidays not modelled; small-business Turnover Tax (ITA s. 64A (2) & Ninth Schedule Part II: 0 % to K12 000 in 2025 / K30 000 in 2026, 5 % up to K5 000 000) modelled when company.turnoverRegime = true (mining and consultancy/profession excluded via company.sector / businessActivity); Artisanal and Small-Scale Mining Presumptive Tax (ITA s. 64A (2A) (b) & Ninth Schedule Part IV, Act 24/2022 & Act 17/2025 s. 7 (c): 4 % of gross turnover less mineralRoyaltyPaid up to K800 000 in 2025 / K5 000 000 in 2026) modelled for artisanalMining / smallScaleMining",
    "Income Tax (Amendment) Act No. 10 of 2025 (published 19 Aug 2025) adds s. 14A, a minimum alternative tax of 1 % of turnover (Charging Schedule para 8) credited against income tax for five years; not modelled (regulations under s. 14A (6), application to the 2025 charge year not established)",
    "30 % tax EBITDA interest limitation (ITA Cap. 323 s. 29 (1) (a), Act 17/2018 s. 2, Act 43/2021 s. 5, Act 17/2025 s. 3): bank, insurer, and pension scheme exclusions (s. 29 (6)) modelled via company.sector (2025 & 2026) and 2026 railway PPP SPV 70 % cap (s. 29 (1C)) modelled via railwayPppSpv; non-bank BFSA institutions and disallowed-interest carry-forward (s. 29 (4)) not modelled",
    "50 % loss carry-forward cap (ITA Cap. 323 s. 30 (1)-(2), Act 22/2024 s. 3; 2026 railway PPP SPV 70 % cap s. 30 (1A) modelled via railwayPppSpv): same-source restriction and 5/10/12-year carry-forward horizon not modelled",

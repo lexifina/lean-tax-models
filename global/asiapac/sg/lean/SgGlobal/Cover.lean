@@ -8,8 +8,8 @@ A line without these keys computes exactly as before: the corporate family runs 
 family books nothing.
 
 * **Supplementary Retirement Scheme** (Income Tax Act 1947 s. 39 (2) (o): contributions deductible up to 15,300 for
-  citizens and permanent residents, 35,700 for foreigners (adult `srsContribution`, `foreigner`); s. 10L: 50 % of
-  withdrawals after the statutory retirement age taxable (`srsWithdrawal`)), stacked on the 1.x income tax.
+  citizens and permanent residents, 35,700 for foreigners (adult `srsContribution`, `foreigner`); s. 10G: 50 % of
+  qualifying withdrawals taxable (`srsWithdrawal`, `srsConcessionEligible`)), stacked on the 1.x income tax.
 * **Additional buyer's stamp duty** (Stamp Duties Act 1929 First Schedule Art. 3 (bi), rates from 27 April 2023):
   residential purchases with `buyerProfile`: citizen first 0, second 20 %, third 30 %; permanent resident 5 / 30 / 35 %;
   foreigner 60 %; entity 65 %; trustee 65 % (from 9 May 2022; `lawDate` before: the beneficial owner's profile,
@@ -84,7 +84,7 @@ def srsCharge (pit : List String → Canon → Json) (args : List String) (g : C
   let c' := facts.foldl (fun c (i, relief, taxable) => withSrsFacts c i relief taxable) g.household
   [flatCharge .pit "Income tax: SRS contributions and withdrawals"
     (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args g.household))
-    (statute := "Income Tax Act 1947 ss. 39(2)(o), 10G; IRAS SRS contribution and withdrawal guidance, 2025 and 2026 income years")]
+    (statute := "Income Tax Act 1947 s. 39(2)(o) (eligible contribution deduction subject to cap and account conditions), s. 10G (withdrawal taxable amount); IRAS SRS contribution and withdrawal guidance retrieved 27 Nov 2026; concession only with input qualification")]
 def extra (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   absdCharges g
   ++ srsCharge pit args g

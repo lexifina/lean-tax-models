@@ -14,9 +14,11 @@ threshold only within an explicitly confirmed ordinary eligible employer profile
 coEmployerOrdinaryExoneratedScopeConfirmed affirms ordinary private declaring
 income-tax employer, fully eligible under ET114-1, complete ordinary nonintegral
 salary base in twelve equal full-month periods. Company workers have uniform
-annual remuneration; payroll divided by employees must be exact. Household
+annual remuneration unless company.coEmployerOrdinaryEmployeeAnnualWages lists
+each ordinary annual remuneration. The list must match both the employee
+count and total payroll. Without the list payroll divided by employees must be exact. Household
 worker employer facts apply to every represented wage earner. Special employers,
-noneligible employers, payroll components, nonuniform periods/workforces and
+noneligible employers, other payroll components, nonuniform periods and
 payment rounding need other facts. Missing/false retains the legacy profile.
 Caja, pension, health and ARL remain untouched; above the current-year limit
 ordinary SENA/ICBF stay ON. No employer eligibility is inferred from entity kind.
@@ -38,37 +40,52 @@ def selected (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
     confirmed g
 
-def known (g : CanonGlobal) : Bool :=
-  if g.entity == .company then
-    g.company.payroll >= 0 && (g.company.payroll == 0 ||
-      (g.company.employees > 0 && g.company.payroll % (g.company.employees : Int) == 0))
-  else g.household.adults.all (fun a => a.wages >= 0)
-
 def workerDue (year : Nat) (w : Int) : Int :=
   if w < 12 * 10 * EmployeeContributions.minimumWage year then 0
   else divR .down (500 * w) BP
+
+/-- ET art. 114-1 and par. 1: assess the threshold per worker, not on mean pay. -/
+def companyDue (g : CanonGlobal) : Option Int :=
+  let company := g.raw.getObjValD "company"
+  match company.getObjVal? "coEmployerOrdinaryEmployeeAnnualWages" with
+  | .ok detail =>
+    match detail.getArr?.bind (fun records => records.toList.mapM Json.getInt?) with
+    | .error _ => none
+    | .ok wages =>
+      if wages.length == g.company.employees && wages.all (fun wage => wage >= 0) &&
+          wages.sum == g.company.payroll then some ((wages.map (workerDue g.year)).sum)
+      else none
+  | .error _ =>
+    let employees : Int := g.company.employees
+    let payroll := g.company.payroll
+    if payroll == 0 then some 0 else
+    if payroll > 0 && employees > 0 && payroll % employees == 0 then
+      some (employees * workerDue g.year (payroll / employees))
+    else none
+
+def known (g : CanonGlobal) : Bool :=
+  if g.entity == .company then (companyDue g).isSome else
+    g.household.adults.all (fun a => a.wages >= 0)
 
 def family (f : Family) : Family :=
   { f with run := fun args g ts =>
       let old := f.run args g ts
       if !selected g then old else
-      if !known g then old.filter (fun c => c.tax != "SENA 2 % and ICBF 3 %") else
+      let companyAmount := if g.entity == .company then companyDue g else some 0
+      if companyAmount.isNone || (g.entity != .company && !known g) then
+        old.filter (fun c => c.tax != "SENA 2 % and ICBF 3 %") else
       old.map fun c =>
         if c.tax != "SENA 2 % and ICBF 3 %" then c else
-        let amount := if g.entity == .company then
-          if g.company.employees == 0 then 0 else
-            (g.company.employees : Int) * workerDue g.year
-              (g.company.payroll / (g.company.employees : Int))
-          else workerDue g.year c.base
+        let amount := if g.entity == .company then companyAmount.getD 0 else workerDue g.year c.base
         let statute := "ET114-1/par1; Law21/1982 arts12(2)/17; Law89/1988 art1/par1; confirmed ordinary eligible employer with twelve equal salary periods, SENA2%+ICBF3% only at/above10current-yearSMMLV; no base floor/cap; official sources/conditions owners/CO/FIXES.md"
         { c with gross := amount, credit := 0, due := amount, statute } }
 
 def notes (g : CanonGlobal) : List String :=
   if !selected g then [] else
   if !known g then
-    ["3000 SENA/ICBF uncomputed: confirmed ordinary eligible employer requires nonnegative annual salary bases; company payroll must have a positive employee count and exact uniform per-worker division unless zero. Caja and other employer burdens retain prior behaviour."]
+    ["3000 SENA/ICBF uncomputed: supplied company worker wages must be nonnegative integers matching employee count and aggregate payroll. Without worker wages, company payroll must have exact uniform per-worker division unless zero. Caja and other employer burdens retain prior behaviour."]
   else
-    ["Employer payroll: declared ordinary private ET114-1 eligible income-tax employer, complete ordinary salary base in twelve equal full months, uniform company workers; ten-current-year-SMMLV threshold applies per worker. Special/noneligible employers and actual qualification/payment rounding are not inferred."]
+    ["Employer payroll: declared ordinary private ET114-1 eligible income-tax employer, complete ordinary salary base in twelve equal full months; ten-current-year-SMMLV threshold applies to each supplied worker wage, or to the confirmed uniform worker wage. Special/noneligible employers and actual qualification/payment rounding are not inferred."]
 
 /-- Ley 100 art. 17, as amended by Ley 797 art. 4. The adult flag confirms
 ordinary old-age pension eligibility throughout all reported wage periods and
