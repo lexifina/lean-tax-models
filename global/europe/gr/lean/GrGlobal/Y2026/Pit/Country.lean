@@ -12,15 +12,37 @@ def dependants (c : Canon) : Nat :=
   let edu := (c.bool? "gr_childrenInEducation").getD false
   (c.children.filter fun k => k.age < dependantAgeLimit || (edu && k.age < studentAgeLimit)).length
 
-/-- ΚΦΕ art. 28Α par. 2(α): the annual gross minimum wage (14 payments) raised by 10 % for each three-year period
-after the second, compounding. Runs only with `gr_minWageMonthly` and `gr_yearsInBusiness` given. -/
-def presumedMinimum (c : Canon) : Int :=
-  match c.int? "gr_minWageMonthly", c.int? "gr_yearsInBusiness" with
+/-- ΚΦΕ art. 28Α(2)(α): the annual minimum wage grows by 10 % for each three-year period after the second,
+compounding. Art. 28Γ(1), from tax year 2023: “δεν εφαρμόζονται για τα τρία (3) πρώτα έτη” from first start;
+“Για το τέταρτο έτος ... μειώνεται κατά δύο τρίτα (2/3)” and “Για το πέμπτο έτος ... μειώνεται κατά ένα τρίτο (1/3)”.
+The per-adult gr_art28CCountedBusinessYear1/2 input is the 1-based business year since first start, excluding
+interruption periods under art. 28Δ. Without it, the existing gr_yearsInBusiness base calculation is retained. -/
+def presumedMinimum (c : Canon) (i : Nat) : Int :=
+  let suffix := if i = 0 then "1" else "2"
+  let counted := c.int? ("gr_art28CCountedBusinessYear" ++ suffix)
+  let years := match counted with
+    | some y => some y
+    | none => c.int? "gr_yearsInBusiness"
+  match c.int? "gr_minWageMonthly", years with
   | some mw, some yrs =>
     let base := eur (14 * mw)
     let steps : Nat := if yrs ≥ 13 then 3 else if yrs ≥ 10 then 2 else if yrs ≥ 7 then 1 else 0
-    (List.range steps).foldl (fun a _ => divR .halfUp (a * 11) 10) base
+    let grown := (List.range steps).foldl (fun a _ => divR .halfUp (a * 11) 10) base
+    if counted.isSome && 1 ≤ yrs && yrs ≤ 3 then 0
+    else if counted.isSome && yrs = 4 then divR .down grown 3
+    else if counted.isSome && yrs = 5 then divR .down (2 * grown) 3
+    else grown
   | _, _ => 0
+
+/-- ΚΦΕ art. 28Α(6)(ζ), inserted by ν. 5246/2025 art. 5(2), from tax year 2025 (art. 47(2)):
+“σε μητέρες κατά το έτος του τοκετού ή της υιοθεσίας ή αναδοχής τέκνου και τα δύο (2) επόμενα έτη.”
+The per-adult gr_art28AMotherEventYear1/2 input asserts the adult is the mother and gives that event year. -/
+def art28AMotherException (c : Canon) (i : Nat) : Bool :=
+  let suffix := if i = 0 then "1" else "2"
+  let taxYear := Int.ofNat c.year
+  match c.int? ("gr_art28AMotherEventYear" ++ suffix) with
+  | some eventYear => c.year ≥ 2025 && eventYear ≤ taxYear && taxYear ≤ eventYear + 2
+  | none => false
 
 /-- Which adult (0 or 1) declares the children when the two adults are not married (default the first;
 `gr_childrenWith: 2` for the second). -/
@@ -30,9 +52,9 @@ def toPersons (c : Canon) : List Person :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 2 then (if i = 0 then half1 x else half2 x) else x
   let kids := dependants c
-  let pm := presumedMinimum c
   c.adults.zipIdx.map fun (a, i) =>
     let sfx := if i = 0 then "1" else "2"
+    let pm := presumedMinimum c i
     { wages := eur a.wages, pension := eur a.pension, selfEmp := eur a.selfEmployment, age := a.age,
       kids := if n = 2 && !c.married && i ≠ childrenWith c then 0 else kids,
       interest := share (eur c.interest) i, dividends := share (eur c.dividends) i,
@@ -40,7 +62,7 @@ def toPersons (c : Canon) : List Person :=
       substantial := (c.bool? "gr_substantialHolding").getD false,
       art5G := (c.bool? ("gr_art5G" ++ sfx)).getD false,
       cardSpent := (c.int? ("gr_cardSpending" ++ sfx)).map eur,
-      presumedMin := if a.selfEmployment ≠ 0 then pm else 0,
+      presumedMin := if a.selfEmployment ≠ 0 && !art28AMotherException c i then pm else 0,
       publicSector := (c.bool? ("gr_publicSector" ++ sfx)).getD false }
 
 def sumBy (l : List Int) : Int := l.foldl (· + ·) 0
@@ -58,7 +80,16 @@ def out (args : List String) (c : Canon) : Out :=
     else if c.isCouple then
       (1, match pk[childrenWith c]? with | some (p, k) => benefitIncome p k | none => 0)
     else (1, sumBy (pk.map fun (p, k) => benefitIncome p k))
-  let ben := childBenefit parents kids fam
+  let regularBen := childBenefit parents kids fam
+  -- ν. 4917/2022 art. 54(5): “το μηνιαίως χορηγούμενο ποσό του επιδόματος προσαυξημένο κατά το ήμισυ”.
+  -- ν. 4997/2022 art. 4(5): “πρόσθετη έκτακτη δόση για το έτος 2022 ... μηνιαίως χορηγούμενο ποσό του επιδόματος προσαυξημένο κατά το ήμισυ”.
+  -- ν. 5072/2023 art. 118(8): “μηνιαίως χορηγούμενο ποσό του επιδόματος προσαυξημένο κατά το ήμισυ”.
+  -- ν. 5162/2024 art. 18(7): “ισούται με το μηνιαίως χορηγούμενο ποσό του επιδόματος”.
+  -- The canonical household represents a full-year A21 beneficiary; these instalments apply only in their stated year.
+  let ben := if year = 2022 then regularBen + 2 * (divR .down regularBen 8)
+    else if year = 2023 then regularBen + divR .down regularBen 8
+    else if year = 2024 then regularBen + divR .down regularBen 12
+    else regularBen
   let detail : List (String × Json) :=
     [Out.d "taxableIncome_cents" (s (·.scaleBase)), Out.d "taxBeforeCredits_cents" (s (·.taxScale)),
      Out.d "art16Reduction_cents" (s (·.creditUsed)), Out.d "art16Full_cents" (s (·.creditFull)),
