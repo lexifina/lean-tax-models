@@ -18,28 +18,64 @@ This layer reads the original receipts before the existing participation layers
 remove them from taxable profit. N is the existing charge's relieved base.
 Residence, close investment-holding and ring-fence conditions are input facts;
 accountingPeriodMonths prorates limits (default full twelve-month period).
+Direct aggregate-payer ownership is beneficial ordinary share capital. The two
+s18M(2) economic entitlements are separate numeric inputs; neither is inferred
+from participationBp. They are statutory equity-holder results under s18M(9),
+not ordinary voting rights. Unknown facts do not establish the exclusion.
+Annual rate sources: Finance (No.2) Act2024 ss12-13 (FY2025) and Finance Act2025
+ss13-14 (FY2026): "25%", "standard small profits rate is 19%", "3/200ths".
+The rate and existing monetary rounding function are unchanged.
+Source register: global/loopholes/cover/Y26D/sources/uk_rights_20261127.json.
 -/
 namespace UkGlobal.AugmentedProfits
 open TaxKernel TaxKernel.Global Lean
 
 def coJ (g : CanonGlobal) : Json := g.raw.getObjValD "company"
 
-def receipts (g : CanonGlobal) : Int :=
+/-- Actual statutory entitlement in basis points; absence and invalid values are unknown. -/
+def entitlementBp? (co : Json) (key : String) : Option Int :=
+  match co.getObjVal? key >>= Json.getInt? with
+  | .ok n => if 0 ≤ n && n ≤ 10000 then some n else none
+  | .error _ => none
+
+/-- CTA 2010 s18M(2): capital plus both beneficial economic rights. -/
+def directSubsidiary? (g : CanonGlobal) : Option Bool :=
+  if g.company.participationBp ≤ 5000 then some false
+  else if g.company.participationBp > 10000 then none
+  else
+    let co := coJ g
+    let p := entitlementBp? co "augmentedDividendProfitRightsBp"
+    let a := entitlementBp? co "augmentedDividendWindingUpRightsBp"
+    if p.any (· ≤ 5000) || a.any (· ≤ 5000) then some false
+    else match p, a with
+      | some _, some _ => some true
+      | _, _ => none
+
+/-- Bounds differ only when the aggregate payer's direct-subsidiary status is unknown.
+Explicit net or excluded distributions are already determined statutory amounts.
+Indirect/common-parent/consortium cases retain those explicit input routes. -/
+def receiptBounds (g : CanonGlobal) : Int × Int :=
   let co := coJ g
   match co.getObjVal? "augmentedExemptDistributions" with
-  | .ok _ => pos (intField co "augmentedExemptDistributions")
+  | .ok _ =>
+    let n := pos (intField co "augmentedExemptDistributions")
+    (n, n)
   | _ =>
     let records := (arrField g.raw "incomes").toList.foldl (fun n r =>
       n + (if strField r "kind" == "dividend" && boolField r "exempt"
         && !boolField r "excludedFromAugmentedProfits" then pos (intField r "amount") else 0)) 0
-    -- f35 (2026-11-26): CTA 2010 s. 18L (3) (a) (legislation.gov.uk, read 26.11.2026): a distribution R receives from
-    -- C "is excluded if (a) C is a 51% subsidiary of R or of a company of which R is a 51% subsidiary". The line's
-    -- `participationBp` is R's holding in the payer of `dividendsReceived`: over 50 % (s. 1154 (2): more than 50 % of
-    -- the ordinary share capital) the dividend is excluded without `augmentedDistributionsExcluded` (the composer's
-    -- parent-subsidiary dividend lines carry the stake and nothing else). Common-parent and quasi-subsidiary cases
-    -- still need the explicit keys.
-    let fromSub51 := decide (g.company.participationBp > 5000)
-    pos ((if fromSub51 then 0 else g.company.dividendsReceived) + records - pos (intField co "augmentedDistributionsExcluded"))
+    let gross := pos g.company.dividendsReceived + records
+    match co.getObjVal? "augmentedDistributionsExcluded" with
+    | .ok _ =>
+      let n := pos (gross - pos (intField co "augmentedDistributionsExcluded"))
+      (n, n)
+    | _ =>
+      match directSubsidiary? g with
+      | some true => (records, records)
+      | some false => (gross, gross)
+      | none => (records, gross)
+
+def receipts (g : CanonGlobal) : Int := (receiptBounds g).2
 
 def tax (n d associates months : Int) : Int :=
   let a := n + d
@@ -63,14 +99,29 @@ def wrapF (f : Family) : Family :=
   { f with run := fun args g prev =>
     let cs := f.run args g prev
     if !applicable g then cs else
-    (cs.filter (fun c => c.tax != "Small profits limits shared with associated companies")).map fun c =>
-      if c.tax != "Corporation tax" || c.oecd != .cit || c.bearer != .entity then c else
-      let t := tax c.relieved (receipts g) (intField (coJ g) "associatedCompanies")
+    (cs.filter (fun c => c.tax != "Small profits limits shared with associated companies")).filterMap fun c =>
+      if c.tax != "Corporation tax" || c.oecd != .cit || c.bearer != .entity then some c else
+      let bounds := receiptBounds g
+      let lo := tax c.relieved bounds.1 (intField (coJ g) "associatedCompanies")
         (intField (coJ g) "accountingPeriodMonths" 12)
-      { c with gross := t, due := t - c.credit,
-               statute := c.statute ++ "; CTA 2010 ss. 18A, 18B, 18L, 18M (augmented profits)" } }
+      let hi := tax c.relieved bounds.2 (intField (coJ g) "associatedCompanies")
+        (intField (coJ g) "accountingPeriodMonths" 12)
+      let updated : Charge :=
+        { c with
+          gross := hi
+          due := hi - c.credit
+          statute := c.statute ++ "; CTA 2010 ss. 18A, 18B, 18L, 18M (augmented profits)" }
+      if lo != hi then none else some updated }
 
-def wrapModel (m : GlobalModel) : GlobalModel := { m with families := m.families.map wrapF }
+def rightsNotes (g : CanonGlobal) : List String :=
+  let b := receiptBounds g
+  if applicable g && b.1 != b.2 then
+    ["1200 Corporation tax: CTA 2010 s18M(2) direct-subsidiary classification requires company.augmentedDividendProfitRightsBp and company.augmentedDividendWindingUpRightsBp (statutory beneficial entitlements, integer0..10000); absent or invalid rights are unknown. Corporation tax is not computed where that uncertainty changes its amount. An amount is retained only where both receipt alternatives give the same tax. Explicit augmentedExemptDistributions or augmentedDistributionsExcluded supplies the determined result; indirect/common-parent/consortium ownership needs that explicit route."]
+  else []
+
+def wrapModel (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families.map wrapF,
+           unsupported := fun args g => m.unsupported args g ++ rightsNotes g }
 def dated (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 #guard tax 90000 8000 0 12 == 20406

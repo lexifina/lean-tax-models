@@ -32,9 +32,7 @@ def saerRules26 : List ExciseRule :=
    { good := .diesel, name := "Veibruksavgift på drivstoff (autodiesel)", perUnitNum := 228, perUnitDen := 100, validFrom := "2026-09-01", statute := "Stortingsvedtak om veibruksavgift på drivstoff for 2026 (FOR-2025-12-18-2759) § 1 b: autodiesel per liter kr 2,28 (from 1.9.2026, vedtak 26.3.2026 nr. 486 reversed)" }]
 
 private def roadFuelCarbon26 (spend : Spend) (raw : Lean.Json) : Option Charge := do
-  let exciseDate ← (raw.getObjValAs? String "noFuelExciseDate").toOption
-  if !validDate exciseDate || dateYear? exciseDate != some 2026 || spend.quantity <= 0 ||
-      strField raw "sub" "" != "fossilRoadFuel" then none else
+  let exciseDate ← verifiedRoadFuelExciseDate 2026 spend raw
   let day := dateKey exciseDate
   let (name, rate, statute) ← match spend.good with
     | .petrol => some ("CO2-avgift (bensin)", 380,

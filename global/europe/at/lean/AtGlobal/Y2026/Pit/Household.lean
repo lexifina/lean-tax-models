@@ -109,6 +109,9 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
         if AtTax.avAge63BirthdayEligible c.year pay c.raw raw then intField raw "atAvAge63BirthdayMonth" else 0,
       avAge63SpecialMonth1 := intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63SpecialMonth1",
       avAge63SpecialMonth2 := intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63SpecialMonth2",
+      combinedSocialCeiling :=
+        let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
+        AtTax.combinedSocialCeilingEligible c.year pay c.raw raw,
       -- § 51 Abs. 7: the person explicitly confirms every regular payment month qualifies.
       deferredPensionYear := boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
         AtTax.deferralUnmixed (((arrField c.raw "adults").toList).getD i Lean.Json.null) &&

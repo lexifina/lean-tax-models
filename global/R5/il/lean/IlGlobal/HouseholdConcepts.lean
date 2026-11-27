@@ -39,10 +39,11 @@ def sharePayrollEligible (a : Json) (is2026 : Bool) : Bool :=
     num a "studyFundEmployer" == 0 && num a "employeeShareBenefit" > 0
 
 /-- ITO s. 102(c), NI Law s. 344(a): the 2026 ordinary assessed-share
-insurance is included in the PIT and employer paths when no fund or
-termination payment is present; the concept family adds income tax only. -/
+insurance is included in the PIT and employer paths when no fund,
+termination payment or self-employment is present. Other combinations retain
+the income-delta path and may have incomplete nested insurance output. -/
 def shareSocialViaPit (a : Json) (is2026 : Bool) : Bool :=
-  is2026 && sharePayrollEligible a is2026 && num a "terminationPayment" == 0
+  is2026 && sharePayrollEligible a is2026 && num a "terminationPayment" == 0 && num a "selfEmployment" == 0
 def str (j : Json) (k : String) : String := strField j k
 def arr (j : Json) (k : String) : List Json := (arrField j k).toList
 def setI (j : Json) (k : String) (v : Int) : Json := j.setObjVal! k (toJson v)
@@ -288,8 +289,9 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
                (if g.entity == .company then [] else
                 if (arr (hhJ g) "adults").any (fun a =>
                      num a "employeeShareBenefit" > 0 && !flag a "employeeShareScheme" &&
-                     !(sharePayrollEligible a (m.year == "2026")))
-                then ["Insurance on employee shares with other insured ages or study-fund payments is not modelled"] else []) }
+                     (!(sharePayrollEligible a (m.year == "2026")) ||
+                      (m.year == "2026" && num a "selfEmployment" != 0)))
+                then ["Insurance on employee shares with other insured ages, self-employment or study-fund payments may be incomplete"] else []) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=

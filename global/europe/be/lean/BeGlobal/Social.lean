@@ -449,6 +449,24 @@ def principalIndependentAnnual2026 (income : Int) : Int :=
        divR .halfUp (1416 * pos (min p 11056242 - 7502454)) 10000)
   divR .halfUp dueCents 100
 
+/-- AR n°38 du 27.07.1967 art. 12 §2; INASTI Cotisations 2026 p. 5,
+«Indépendant en activité complémentaire», definitive annual net base:
+«inférieur à 1.922,16 EUR 0»; from that amount «20,50 % sur la partie du
+revenu professionnel ... n'excédant pas 75.024,54 EUR», then «14,16 %» to
+EUR110562.42, quarterly minimum «98,51» and maximum «5.103,05».
+https://www.rsvz-inasti.fgov.be/sites/rsvz/files/2024-01/folder_cotisations_sociales.pdf
+Held 2026 official PDF SHA256 49848ac79ba1deb7c69e4bb07b71c79b684ce47cd7cad01199af92d840e97148.
+The caller certifies continuing supplementary status for all four quarters,
+that the amount is the definitive net contribution base, no exemption or
+reduced-payment decision, and excludes fund-management charges. -/
+def secondaryIndependentAnnual2026 (income : Int) : Int :=
+  let p := pos income * 100
+  let dueCents := if p < 192216 then 0 else
+    max (4 * 9851) (min (4 * 510305)
+      (divR .halfUp (2050 * min p 7502454) 10000 +
+       divR .halfUp (1416 * pos (min p 11056242 - 7502454)) 10000))
+  divR .halfUp dueCents 100
+
 def principalIndependentCharges (g : CanonGlobal) : List Charge :=
   -- The global input may declare status at the root (existing profile) or
   -- within household, where the 2026 PIT art. 52(7°) profile reads it.
@@ -483,13 +501,30 @@ def principalIndependentCharges (g : CanonGlobal) : List Charge :=
     else []
   | _ => []
 
+/-- 2026 supplementary self-employment, separately certified from wage service. -/
+def secondaryIndependentCharges (g : CanonGlobal) : List Charge :=
+  let key := "beSecondaryIndependentNetBaseFourQuartersConfirmed"
+  let confirmed := (g.raw.getObjValAs? Bool key).toOption.getD false ||
+    (match g.raw.getObjVal? "household" with
+     | .ok j => (j.getObjValAs? Bool key).toOption.getD false
+     | .error _ => false)
+  if g.year != 2026 || g.entity == .company || !confirmed then [] else
+  match g.household.adults with
+  | [a] => if a.wages > 0 && a.selfEmployment > 0 && a.pension == 0 then
+      [charge .sscSelf "Cotisation sociale definitive de l'independant complementaire, 2026"
+        a.selfEmployment id (fun _ => secondaryIndependentAnnual2026 a.selfEmployment)
+        (event := "four complete 2026 quarters") (level := .social)
+        (statute := "ARno38of27July1967art12§2;INASTI Cotisations2026 p5:netbasebelowEUR1922.16zero,then20.50%toEUR75024.54,14.16%toEUR110562.42,quarterlyminimumEUR98.51/maximumEUR5103.05;certifiedsupplementarystatusandnetbase;fundfeesexcluded")]
+    else []
+  | _ => []
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
      run := fun args g prev =>
        householdCharges g ++ companyCharges g },
    { name := "2300 principal independent contributions", covers := [.sscSelf],
-     run := fun args g prev => principalIndependentCharges g }]
+     run := fun args g prev => principalIndependentCharges g ++ secondaryIndependentCharges g }]
 
 def absent : List Absent :=
   []

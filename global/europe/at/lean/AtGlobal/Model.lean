@@ -21,7 +21,8 @@ def avBirthdayRoute (g : CanonGlobal) : Canon :=
   if Social.avAge63YearOk g then g.household else
   let h := g.household
   let adults := (arrField h.raw "adults").map fun a =>
-    if boolField a "atAvAge63BirthdayConfirmed" then a.setObjVal! "atAvAge63BirthdayConfirmed" (Lean.Json.bool false) else a
+    let a := if boolField a "atAvAge63BirthdayConfirmed" then a.setObjVal! "atAvAge63BirthdayConfirmed" (Lean.Json.bool false) else a
+    if boolField a "atCombinedSocialCeilingConfirmed" then a.setObjVal! "atCombinedSocialCeilingConfirmed" (Lean.Json.bool false) else a
   { h with raw := h.raw.setObjVal! "adults" (Lean.Json.arr adults) }
 
 def model0 : GlobalModel :=
