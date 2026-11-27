@@ -401,7 +401,7 @@ def terminationYearOk (g : CanonGlobal) : Bool :=
 /-- ASVG §§ 49 Abs. 2, 54; EStG § 3 Abs. 1 Z 15 lit. b: one confirmed
 special share benefit, unused annual ceilings and exemption, full contribution
 rates, twelve regular payments, and one Vienna workplace. -/
-def shareSpecialCap (h : Json) : Int := if num h "year" == 2025 then 12900 else 13860
+def shareSpecialCap (h : Json) : Int := if num h "year" == 2026 then 13860 else 12900
 
 def shareSpecialEligible (a h : Json) : Bool :=
   let y := num h "year"
@@ -409,7 +409,7 @@ def shareSpecialEligible (a h : Json) : Bool :=
   let pay := num a "wages"
   flag a "atShareSpecialConfirmed" && flag a "atShareSpecialFullRatesConfirmed" &&
     flag a "atShareSpecialViennaConfirmed" && flag a "employeeShareScheme" &&
-    (y == 2025 || y == 2026) && num h "atPayments" == 12 &&
+    (y == 2025 || y == 2026 || (y == 0 && !(has h "year"))) && num h "atPayments" == 12 &&
     AtTax.wholeNumberOrAbsent h "year" && AtTax.wholeNumberOrAbsent h "atPayments" &&
     ["age", "wages", "employeeShareBenefit"].all (AtTax.wholeNumberOrAbsent a) &&
     0 < age && age < 60 && pay > 17520 && pos (num a "employeeShareBenefit" - 3000) >= shareSpecialCap h &&

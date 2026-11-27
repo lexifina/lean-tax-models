@@ -183,8 +183,14 @@ def publishedAmount (d : TransferDuty) (bands : List (Int × Int × Int)) (p : P
 def publishedCharges (d : TransferDuty) (bands : List (Int × Int × Int))
     (ps : List Purchase) (statute : String) (level : Level := .central) : List Charge :=
   (ps.zipIdx.filter fun (p, _) => d.kinds.contains p.kind).map fun (p, i) =>
-    charge .transactions d.name p.price (fun _ => d.base p) (fun _ => publishedAmount d bands p)
-      (event := s!"purchase {i + 1}") (level := level) (statute := statute ++ "; s.33AD published base")
+    let ordinary := publishedAmount d bands p
+    -- DutiesAct1997(NSW)s273(1)-(2): "less than $20 ... amount ... is $20",
+    -- per taxable resident transaction, even on a line with another foreign purchase.
+    -- Full exemptions remain zero; the foreign ordinary/surcharge interaction is separate.
+    let minimum := !p.nonResident && 0 < ordinary && ordinary < 20
+    charge .transactions d.name p.price (fun _ => d.base p) (fun _ => if minimum then 20 else ordinary)
+      (event := s!"purchase {i + 1}") (level := level)
+      (statute := statute ++ "; s.33AD published base" ++ if minimum then "; s. 273 minimum $20" else "")
 
 /-- The date of purchase `i` (`"date"` on the input record), as yyyymmdd. -/
 def purDay (g : CanonGlobal) (i : Nat) : Option Nat :=

@@ -71,21 +71,56 @@ def serviceContributionRules (rules : List HouseholdConcepts.Rule) : List Househ
           if simplifiedService adult then pos (HouseholdConcepts.num adult "businessRevenue") -- CRC art. 162(1)(a).
           else rule.taxable adult household }
 
+def carAgeFactor (age : Nat) : Int :=
+  ([10000, 8000, 6500, 5500, 4500, 3500, 3000, 2500, 2000, 1500] : List Int).getD age 1000  -- Portaria n.º 383/2003, tabela anexa.
+
+def carValue (adult : Json) (social : Bool) : Int :=
+  let listPrice := pos (HouseholdConcepts.num adult "companyCarListPrice")
+  let cost := ((adult.getObjValAs? Int "companyCarAcquisitionCost").toOption.map pos).getD listPrice
+  let months := min 12 (pos ((adult.getObjValAs? Int "companyCarMonthsUsed").toOption.getD 12))
+  let written := (adult.getObjValAs? Bool "companyCarWrittenPrivateUse").toOption.getD true
+  let permanent := (adult.getObjValAs? Bool "companyCarPermanentAssignment").toOption.getD true
+  let expenses := (adult.getObjValAs? Bool "companyCarEmployerPaysExpenses").toOption.getD true
+  if !written || (social && (!permanent || !expenses)) then 0
+  else if social then HouseholdConcepts.bp cost (75 * months)  -- CRC art. 46.º-A n.º 4.
+  else
+    match (adult.getObjValAs? Nat "companyCarAgeOnJanuary1").toOption with
+    | some age => cost * carAgeFactor age * 75 * months / 100000000  -- CIRS art. 24.º n.os 5 e 7.
+    | none => HouseholdConcepts.bp
+        (((adult.getObjValAs? Int "companyCarMarketValueOnJanuary1").toOption.map pos).getD listPrice) (75 * months)
+
+def carRules (rules : List HouseholdConcepts.Rule) (social : Bool) : List HouseholdConcepts.Rule :=
+  rules.flatMap fun rule => if rule.key != "companyCarListPrice" then [rule] else
+    let revised := { rule with
+      name := if social then "Contribuições: viatura atribuída ao trabalhador" else rule.name,
+      statute := if social then "CRC art. 46.º n.º 2 s) e art. 46.º-A n.os 1 e 4: 0,75 % do custo de aquisição"
+        else "CIRS art. 2.º n.º 3 b) 9), art. 24.º n.os 5 e 7 e Portaria n.º 383/2003: 0,75 % do valor de mercado a 1 de janeiro por mês",
+      taxable := fun adult _ => carValue adult social }
+    let acquisitionOnly := { revised with
+      key := "companyCarAcquisitionCost",
+      taxable := fun adult _ => if HouseholdConcepts.has adult rule.key then 0 else carValue adult social }
+    [revised, acquisitionOnly]
+
 def family (m : GlobalModel) (rs : List HouseholdConcepts.Rule) (ds : List HouseholdConcepts.DispRule) : Family :=
   let original := HouseholdConcepts.family m rs ds
-  let revised := HouseholdConcepts.family m (corrected rs) ds
-  let workerContributions := HouseholdConcepts.family m (serviceContributionRules rs) ds
+  let revised := HouseholdConcepts.family m (carRules (corrected rs) false) ds
+  let workerContributions := HouseholdConcepts.family m (carRules (serviceContributionRules rs) true) ds
   { original with run := fun args g previous =>
       let before := original.run args g previous
-      let pitActive := active g
-      let contributionActive := (g.year == 2025 || g.year == 2026) &&
-        (HouseholdConcepts.arr g.household.raw "adults").any fun adult =>
-          simplifiedService adult && HouseholdConcepts.num adult "businessRevenue" > 0
+      let supportedYear := g.year == 2025 || g.year == 2026
+      let adults := HouseholdConcepts.arr g.household.raw "adults"
+      let carActive := supportedYear && adults.any fun adult =>
+        HouseholdConcepts.has adult "companyCarListPrice" || HouseholdConcepts.has adult "companyCarAcquisitionCost"
+      let pitActive := active g || carActive
+      let contributionActive := carActive || (supportedYear && adults.any fun adult =>
+        simplifiedService adult && HouseholdConcepts.num adult "businessRevenue" > 0)
+      let revisedContribution (c : Charge) : Bool :=
+        (carActive && HouseholdConcepts.Heads.ssc.sel c) || (contributionActive && c.oecd == .sscEmployee)
       before.filter (fun charge => (!pitActive || charge.oecd != .pit) &&
-        (!contributionActive || charge.oecd != .sscEmployee)) ++
+        !revisedContribution charge) ++
         (if pitActive then (revised.run args g previous).filter (fun charge => charge.oecd == .pit) else []) ++
         (if contributionActive then
-          (workerContributions.run args g previous).filter (fun charge => charge.oecd == .sscEmployee) else []) }
+          (workerContributions.run args g previous).filter revisedContribution else []) }
 
 def wrap (rs : List HouseholdConcepts.Rule) (ds : List HouseholdConcepts.DispRule) (m : GlobalModel) : GlobalModel :=
   { m with families := m.families ++ [family m rs ds] }

@@ -163,6 +163,7 @@ def noBasketActive (g : CanonGlobal) : Bool :=
   (consumptionX g).any fun (_,x) => x.sub.startsWith "no"
 
 private def batteryElectricSaleClass : String := "noQualifiedBatteryElectricPassengerCarSale"
+private def batteryElectricLeaseClass : String := "noQualifiedBatteryElectricPassengerCarLease"
 
 private def electricPassengerSaleDue (g : CanonGlobal) (spend : Spend) (line : Lean.Json) : Option Int := do
   if g.entity != .household || spend.good != .other || spend.amount <= 0 ||
@@ -173,11 +174,29 @@ private def electricPassengerSaleDue (g : CanonGlobal) (spend : Spend) (line : L
   let allowance ← if saleYear == 2025 then some 500000 else if saleYear == 2026 then some 300000 else none
   some (divR .down (pos (spend.amount - allowance) * vat.standard) (BP + vat.standard))
 
+private def electricPassengerLeaseDue (g : CanonGlobal) (spend : Spend) (line : Lean.Json) : Option Int := do
+  if g.entity != .household || spend.good != .other || spend.amount <= 0 ||
+      !boolField line "verifiedOrdinaryDomesticPassengerCarLease" ||
+      (line.getObjValAs? Int "amount").toOption != some spend.amount then none else
+  let date := noLineDate line g
+  let delivery := strField line "firstDeliveredDate"
+  let (chargeYear, _, _) ← isoYmd? date
+  let (deliveryYear, _, _) ← isoYmd? delivery
+  let cost ← (line.getObjValAs? Int "lessorCostBasis").toOption
+  let days ← (line.getObjValAs? Nat "writtenLeaseDays").toOption
+  if chargeYear != g.year || (chargeYear != 2025 && chargeYear != 2026) ||
+      deliveryYear < 2025 || decide (delivery > date) || cost <= 0 || days < 30 then none else
+  let allowance := if deliveryYear == 2025 then 500000 else 300000
+  let weightedRate := pos (cost - allowance) * vat.standard
+  some (divR .down (spend.amount * weightedRate) (cost * BP + weightedRate))
+
 def noBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   let raw := arrField g.raw "consumption"
   g.consumption.zipIdx.map fun (s,i) =>
     let line := (raw[i]?).getD Lean.Json.null
-    if strField line "sub" == batteryElectricSaleClass then electricPassengerSaleDue g s line
+    let sub := strField line "sub"
+    if sub == batteryElectricSaleClass then electricPassengerSaleDue g s line
+    else if sub == batteryElectricLeaseClass then electricPassengerLeaseDue g s line
     else if g.year == 2025 then noDue s.good line (noLineDate line g) s.amount true else none
 
 def noBasketReady (g : CanonGlobal) : Bool :=
@@ -189,7 +208,19 @@ def noBasketReady (g : CanonGlobal) : Bool :=
   && (noBasketAmounts g).all (·.isSome)
 
 private def noBasketStatute (g : CanonGlobal) : String :=
-  if (consumptionX g).any (fun (_, extras) => extras.sub == batteryElectricSaleClass) then
+  let items := consumptionX g
+  let hasSale := items.any fun (_, extras) => extras.sub == batteryElectricSaleClass
+  let hasLease := items.any fun (_, extras) => extras.sub == batteryElectricLeaseClass
+  if hasLease then
+    let relief := if hasSale then "6-8(1) and 6-8(2)" else "6-8(2)"
+    let scope := "Merverdiavgiftsloven §§ 4-1, 4-2 and " ++ relief ++ "; FOR-2009-12-15-1540 § 1-3-1(a)."
+    if g.year == 2025 then noScopedStatute ++ "; " ++ scope ++ " LOV-2022-12-20-108 and LOV-2023-12-20-100."
+    else
+      let transition := (arrField g.raw "consumption").any fun line =>
+        strField line "sub" == batteryElectricLeaseClass && (strField line "firstDeliveredDate").startsWith "2025-"
+      scope ++ " LOV-2025-12-22-121" ++ (if transition then " (III, overgangsregel)" else "") ++
+        "; FOR-2025-12-18-2752 § 2."
+  else if hasSale then
     let scope := "Merverdiavgiftsloven §§ 4-1, 4-2 and 6-8(1); FOR-2009-12-15-1540 § 1-3-1(a)."
     if g.year == 2025 then noScopedStatute ++ "; " ++ scope ++ " LOV-2022-12-20-108 and LOV-2023-12-20-100."
     else scope ++ " LOV-2025-12-22-121; FOR-2025-12-18-2752 § 2."
