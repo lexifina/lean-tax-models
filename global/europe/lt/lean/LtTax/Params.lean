@@ -93,12 +93,18 @@ def y2022 : YP :=
   { year := 2022, mma := 73000, npdMax := 54000, c1 := 34, thrM := 170400, thrY := 2044800, vdu := 150410,
     emp := empSched2 150410, segs := [⟨5, 4200, 12900⟩, ⟨7, 4600, 14700⟩] }
 
-/-- 2026 (for the reform-timing scan only): NPD "747 – 0,49 × (... – MMA)" with no second formula [KPMG]; MMA 1 153
-[PWC26 "EUR 1,153 in 2026"]; VDU 2 312,14 (= 83 237 / 36, [PWC26]); three rates. Child benefits and the 2026
-individual-activity regime are not modelled. -/
+/-- 2026: GPMĮ 6 str., 18² str., 20 str. as amended by XV-343 (2025-06-26), XV-680 and XV-681 (2025-12-16), in force
+2026-01-01 (VMI "Mokesčių įstatymų pakeitimai nuo 2026-01-01", slides 4, 14-16, 22-23):
+* MMA 1 153 € ("2026-01-01 MMA = 1 153 eurai"); NPD "747 – 0,49 × (... – MMA)" with no second formula ("MNPD = 8 964 –
+  0,49 × (GMP – 13 836 eurai)").
+* VDU 2 312,15 € ("1 mėnesinio VDU dydis 2026 m. — 2 312,15 eurų"; 36 VDU = 83 237,40 €, 60 VDU = 138 729 €); three
+  rates 20 / 25 / 32 % on aggregated annual taxable income.
+* BSI 74 €, VRP 233 € (EC "Jūsų socialinės apsaugos teisės Lietuvoje", July 2026,
+  pp. 8, 33: "Išmoka vaikui yra 1,75 BSI (129,50 EUR per mėnesį)", "2 valstybės remiamų pajamų dydžio (466 EUR)",
+  "1,03 bazinės socialinės išmokos dydžio (76,22 EUR per mėnesį)", "Valstybės remiamų pajamų suma yra 233 EUR."). -/
 def y2026 : YP :=
   { year := 2026, mma := 115300, npdMax := 74700, c1 := 49, thrM := 1000000000, thrY := 1000000000,
-    second := false, vdu := 231214, emp := empSched3 231214, segs := [] }
+    second := false, vdu := 231215, emp := empSched3 231215, segs := [⟨12, 7400, 23300⟩] }
 
 def yearParams (y : Nat) : YP :=
   match y with

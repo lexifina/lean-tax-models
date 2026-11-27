@@ -35,7 +35,7 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 Pelno mokestis prie šaltinio (paslaugos) (8)" =>
     .replace (LtGlobal.Y2026.Corporate.whtFamilies.drop 1)
   | "2200/3000 employer contributions" =>
-    .same "Sodra 2026 employer rates unchanged: unemployment 1,31 %, accident 0,14 %, Guarantee Fund 0,16 %, Long-term Employment Fund 0,16 % (sodra.lt 2026 rates page, copy of 2026-11-11; lt 10-13)"
+    .replace LtGlobal.Social.families2026
   | "1100 GPM nuo turto pardavimo pajamų" => .replace LtGlobal.Y2026.Capital.families
   | "4300 Paveldimo turto mokestis" =>
     .same "Inheritance tax 5 % up to EUR 150 000 of taxable value, 10 % above; spouse, children, parents, grandparents, grandchildren, siblings exempt; EUR 3 000 untaxed; no gift tax (PwC 1.10.2026) = the 2025 model."
@@ -44,7 +44,7 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "GPMĮ 6 str. 2026: 20 / 25 / 32 % at 36 and 60 VDU (83 237,40 / 138 729 EUR; TEDB PIT LT 2026 and the 1.x y2026 from PwC/KPMG 2026, secondary); NPD 747, MMA 1 153 (1.x); 1.x line with the year forced to 2026; child benefits and the individual-activity regime 2026 not modelled",
+    pit := .line (fun args c => pitLine26 args c.raw) "GPMĮ 6, 18², 20 str. from 2026-01-01 (XV-343 / XV-680 / XV-681; VMI 2026 guides): 20 / 25 / 32 % at 36 and 60 VDU (83 237,40 / 138 729 EUR, VDU 2 312,15 EUR), non-employment ≤ 12 VDU at 15 %, IA credit to 42 500 EUR, NPD 747, MMA 1 153 EUR; child benefits at 2026 BSI 74 EUR / VRP 233 EUR (EC 2026)", 
     families := familyYear,
     absent := [{ oecd := .other, why := "TEDB 2026-07-01 lists the same other direct and other indirect taxes as on 2025-07-01 (taxIds 379, 387, 663, 867, 1521, 1581, 5740, 384, 385, 661, 5519; none added), none of them heading 6000: sti ..." }, { oecd := .transactions, why := "No real-estate transfer tax or stamp duty; only state and notary fees (PwC corporate other taxes 1.10.2026: \"There are no stamp duties applied in Lithuania\")." }, { oecd := .wealth, why := "\"There are no net wealth/worth taxes in Lithuania\" (PwC individual other taxes 1.10.2026)." }],
     notes := ["Lithuania 2026: kernel 2.10.0 dated model; family statuses in LtGlobal/Y2026/Model.lean"],

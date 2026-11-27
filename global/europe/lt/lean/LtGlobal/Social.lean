@@ -23,15 +23,41 @@ def contribs : List (Contribution × Oecd × String) :=
    (c2, .sscEmployer, "Sodra įmokų tarifai 2025: 0,16 proc."),
    (c3, .sscEmployer, "Sodra įmokų tarifai 2025: 0,16 proc.")]
 
-/-- On the household's wages: each adult, each contribution (borne by the employer). -/
-def householdCharges (g : CanonGlobal) : List Charge :=
+/-- Annual MMA in whole euros: 2025 = 12 × 1 038 € = 12 456 €; 2026 = 12 × 1 153 € = 13 836 € (Sodra įmokų tarifai
+2025 & 2026, `sodra_samdomi_wb.html`, `ia_sodra_tarifai_20261111.html`; VMI `ia_vmi_pakeitimai_2026.pdf` slide 22). -/
+def mma2025 : Int := 12456
+def mma2026 : Int := 13836
+
+/-- Combined employer rate on open-ended Group I employment: 1,31 % + 0,14 % + 0,16 % + 0,16 % = 1,77 % (177 bp, no
+ceiling since VSDĮ amendment XIV-123; EUROMOD CR LT §2.7.1-2.7.2). Under VSDĮ 10 str. 3 d. and SDĮ 17 str. 1 d. (VMI
+`ia_vmi_gpm_2026.pdf` p. 2: "Draudėjo ir apdraustojo valstybinio socialinio draudimo įmokos ... skaičiuojamos ir mokamos
+nuo nustatyto darbo užmokesčio, bet ne mažesnio kaip minimalioji mėnesinė alga, išskyrus atvejus, kai jie ... 2) gavo
+valstybinę socialinio draudimo senatvės ar netekto darbingumo (invalidumo) pensiją; 3) buvo ne vyresni kaip 24 metų"),
+when an adult employee's wage is below MMA and neither the under-24 nor the pensioner exception applies, the employer
+pays 1,77 % on MMA plus the 19,50 % (12,52 % VSD + 6,98 % PSD = 1950 bp) employee-rate supplement on (MMA − wage). -/
+def empDue (mmaAnnual : Int) (a : Adult) : Int × Int × Int :=
+  let floorOk : Bool := a.age ≥ 24 && a.pension ≤ 0
+  let base : Int := if floorOk then max a.wages mmaAnnual else a.wages
+  let shortfall : Int := base - a.wages
+  (base, divR .halfUp (177 * base) BP, if shortfall > 0 then divR .halfUp (1950 * shortfall) BP else 0)
+
+def householdChargesFor (mmaAnnual : Int) (yr : String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    contribs.map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st)
+    let (base, mainDue, floorDue) := empDue mmaAnnual a
+    let stMain := s!"Sodra įmokų tarifai {yr}: darbdavio įmokos 1,77 proc. (nedarbo 1,31 %, nelaimingų atsitikimų I gr. 0,14 %, Garantinis fondas 0,16 %, Ilgalaikio darbo išmokų fondas 0,16 %); VSDĮ 10 str. 3 d. MMA bazė"
+    let cMain := charge .sscEmployer "Darbdavio socialinio draudimo ir fondų įmokos (1,77 %)" a.wages (fun _ => base)
+      (fun _ => mainDue) (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := stMain)
+    if floorDue > 0 then
+      let stFl := s!"VSDĮ 10 str. 3 d., SDĮ 17 str. 1 d. ({yr}, metinė MMA {mmaAnnual} EUR): darbdavio mokamos VSD (12,52 %) ir PSD (6,98 %) įmokos nuo MMA ir darbo užmokesčio skirtumo"
+      [cMain, charge .sscEmployer "Darbdavio VSD ir PSD įmokos nuo MMA skirtumo (19,50 %)" (base - a.wages) id
+        (fun _ => floorDue) (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := stFl)]
+    else [cMain]
 
-/-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
+def householdCharges (g : CanonGlobal) : List Charge := householdChargesFor mma2025 "2025" g
+
+/-- On a company's payroll, spread evenly over its employees (employee ages/exemptions not in `Company`, so VSDĮ 10 str.
+3 d. per-employee MMA floor is not assumed on aggregate payroll). -/
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
@@ -44,17 +70,31 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
      run := fun args g prev =>
-       householdCharges g ++ companyCharges g }]
+       householdChargesFor mma2025 "2025" g ++ companyCharges g }]
+
+set_option linter.unusedVariables false in
+def families2026 : List Family :=
+  [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
+     run := fun args g prev =>
+       householdChargesFor mma2026 "2026" g ++ companyCharges g }]
 
 def absent : List Absent :=
   []
 
-def notes : List String := ["LT 2200/3000: Sodra page, 2025 section (copy of 2026-10-09)"]
+def notes : List String := ["LT 2200/3000: Sodra 2025 & 2026 rates pages (copy of 2026-10-09, 2026-11-11) and VMI 2026 GPM/VSD guide (VSDĮ 10 str. 3 d. MMA floor)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages) then ["fixed-term contracts (2,03 %), accident groups II-IV, the 60-average-wage ceiling and the minimum-wage floor of the long-term fund not modelled; indefinite contract and group I taken"] else [])
-  ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
+  (if g.household.adults.any (fun a => 0 < a.wages) then ["fixed-term contracts (2,03 %), accident groups II-IV, and multi-employer / disability / maternity-childcare exceptions to the VSDĮ 10 str. 3 d. MMA floor not modelled; indefinite contract and group I taken"] else [])
+  ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees; VSDĮ 10 str. 3 d. MMA floor not applied to aggregate company payroll (employee ages and other-employer insurance not given)"] else [])
+
+#guard empDue mma2025 { age := 41, wages := 399 } == (12456, 220, 2351)
+#guard empDue mma2025 { age := 22, wages := 6416 } == (6416, 114, 0)
+#guard empDue mma2025 { age := 68, wages := 6000, pension := 5000 } == (6000, 106, 0)
+#guard empDue mma2025 { age := 40, wages := 20603 } == (20603, 365, 0)
+#guard empDue mma2026 { age := 41, wages := 6000 } == (13836, 245, 1528)
+#guard empDue mma2026 { age := 22, wages := 6000 } == (6000, 106, 0)
+#guard empDue mma2026 { age := 40, wages := 20603 } == (20603, 365, 0)
 
 #guard c0.amount 50000 == 655
 #guard c0.amount 200000 == 2620
