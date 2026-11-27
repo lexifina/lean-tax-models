@@ -224,7 +224,7 @@ def surcharges (p : Params) (h : Household) (tis isps : List Int) : List Int :=
 FY2024-25 and FY2025-26: "1% of that total", plus "0.25"/"0.5 of a percentage point" for tiers2/3.
 `reportableFringeBenefitsTotal` is the already reported annual grossed-up statutory total, not net benefits.
 Annual indexed tier thresholds: ATO publication updated12June2025, both income-year tables.
-Section15(1)(c) own surcharge-income floor is27222 (2025) or28011 (2026), separately from the family tier.
+Section15(1)(c): "income ... exceeds $27,222" (2025), "$28,011" (2026), separately from the family tier.
 Full-year status/cover; prescribed person declaration excludes s.251VA treatment as non-prescribed. -/
 def fringeSurcharges (p : Params) (h : Household) (isps : List Int) : List Int :=
   if h.year ≠ 2025 && h.year ≠ 2026 then h.persons.map fun _ => 0 else
@@ -258,6 +258,7 @@ structure PersonResult where
   div293 : Int
   contribTax : Int
   help : Int
+  repaymentIncome : Int
   broadIncome : Int
   deriving Repr
 
@@ -271,6 +272,7 @@ def seniorOffsetsC (p : Params) (h : Household) : List Int :=
   if coupled h then
     match h.persons with
     | [x1, x2] =>
+      -- 2015Reg s.9(2)item2: spouse "base rebate amount ... $1 602", FY2024-25/FY2025-26.
       let base := aud 1602
       let excess := fun (donor recipient : Person) =>
         if donor.seniorRebateEntitled && recipient.seniorRebateEntitled && saptoC p recipient true < base then
@@ -316,6 +318,9 @@ def compute (h : Household) : Result :=
   let mls := (surcharges p h tis isps).zipWith (· + ·) (fringeSurcharges p h isps)
   let senior := seniorOffsetsC p h
   let rs := (h.persons.zip (tis.zip (levies.zip (mls.zip (broad.zip senior))))).map fun (x, ti, lv, ms, bi, so) =>
+    -- HESA s.154-5(1)(c): "the reportable fringe benefits total for the income year"
+    -- enters repayment income in both FY2024-25 and FY2025-26; native total is already reported.
+    let ri := bi + (if h.year = 2025 || h.year = 2026 then aud (pos x.reportableFringeBenefitsTotal) else 0)
     let bt := basicTaxC p ti
     let lo := litoC p ti + lmitoC p ti
     let fc := frankingCreditC (pos x.dividends) x.frankingRate
@@ -325,7 +330,7 @@ def compute (h : Household) : Result :=
     { taxable := ti, frankingCredit := fc, basicTax := bt, lito := min lo bt,
       seniorOffset := min so (pos (bt - lo)), incomeTax := it, levy := lv,
       surcharge := ms, div293 := div293C p x, contribTax := contribTaxC p x,
-      help := if x.helpDebt then helpRepaymentC p bi else 0, broadIncome := bi : PersonResult }
+      help := if x.helpDebt then helpRepaymentC p ri else 0, repaymentIncome := ri, broadIncome := bi : PersonResult }
   { persons := rs, ftb := ftb,
     incomeTax := sumBy rs (·.incomeTax), medicareLevy := sumBy rs (·.levy), mls := sumBy rs (·.surcharge),
     div293 := sumBy rs (·.div293), contribTax := sumBy rs (·.contribTax), help := sumBy rs (·.help),

@@ -71,11 +71,45 @@ def smeEligible (g : CanonGlobal) : Bool :=
 
 def citOf (g : CanonGlobal) : CorpRegime := if smeEligible g then citSme else cit
 
+/-- Capital Gains Tax on disposal of unlisted shares of a Malaysian-incorporated company by a company:
+ITA 1967 [Act 53] s. 2(1) ("capital asset" para. (b): "movable property situated in Malaysia which is a share of a
+company incorporated in Malaysia not listed on the stock exchange"), s. 4(aa), s. 65E(1)-(3), Schedule 1 Part XXI
+(official AGC text as at 2026-01-01, SHA-256 a5686ae61b81ce55ef36054149b98ccd1b04f73b937f5e44db8926484795416a;
+in force for YA 2025 and YA 2026):
+* acquired on or after 1 January 2024 (or unspecified): 10 % on chargeable income (net gain);
+* acquired before 1 January 2024: 10 % on net gain, or 2 % of gross disposal price where the company elects
+  (`electionMade = "gross2pct"`, s. 65E(3), Sch. 1 Part XXI(a)(ii)).
+Conditions: modelled — company entity, unlisted MY shares (`kind = unlistedShares`, not `listed`, not `foreign`),
+pre-2024 acquisition year, `electionMade = "gross2pct"`; not modelled — s. 65E(5)-(6) capital loss offset/carry-forward,
+s. 15C foreign RPC shares, remitted foreign capital assets under Part XXI(c), P.U.(A) restructuring/IPO exemptions. -/
+def cgtUnlistedCharges (g : CanonGlobal) : List Charge :=
+  let rawDisps := (arrField g.raw "disposals").toList
+  (g.disposals.zipIdx.filterMap fun (d, i) =>
+    let r := rawDisps.getD i Lean.Json.null
+    let isListed := d.listed || r.getObjValD "listed" == Lean.Json.bool true
+    let isForeign := boolField r "foreign"
+    if d.kind != .unlistedShares || isListed || isForeign then none
+    else
+      let pre2024 := d.acquiredYear > 0 && d.acquiredYear < 2024
+      let grossElect := pre2024 && strField r "electionMade" == "gross2pct"
+      if grossElect then
+        let gross := pos d.proceeds
+        some (charge .cit "Capital gains tax on unlisted shares (2 % gross election)" gross id
+          (fun b => divR .down (200 * b) BP)
+          (event := s!"disposal {i + 1}")
+          (statute := "ITA 1967 s. 4(aa), s. 65E(3), Sch. 1 Part XXI(a)(ii): 2 % of gross disposal price for unlisted MY shares acquired before 1 Jan 2024 where elected (AGC text as at 2026-01-01)"))
+      else
+        some (charge .cit "Capital gains tax on unlisted shares (10 % net gain)" d.gain pos
+          (fun b => divR .down (1000 * b) BP)
+          (event := s!"disposal {i + 1}")
+          (statute := "ITA 1967 s. 4(aa), s. 65E(1)-(2), Sch. 1 Part XXI(a)(i)/(b): 10 % on chargeable income from disposal of unlisted shares of a MY-incorporated company (AGC text as at 2026-01-01)")))
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        [(citOf g).citCharge g.company citStatute]
-       ++ wht.charges g.company }]
+       ++ wht.charges g.company
+       ++ cgtUnlistedCharges g }]
 
 def absent : List Absent :=
   []
@@ -85,8 +119,15 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if true then ["SME rates (Sch. 1 paras. 2A-2C): sme attests all eligibility conditions; explicit contrary facts disqualify. Petroleum income tax (38 %) and the global minimum tax not modelled"] else [])
+  ++ (if g.disposals.any (fun d => d.kind == .unlistedShares) then
+    ["CGT on unlisted shares (ITA 1967 s. 65E, Sch. 1 Part XXI): s. 65E(5)-(6) capital loss offset/10-year carry-forward, s. 15C foreign RPC shares, remitted foreign capital assets (Part XXI(c)) and P.U.(A) restructuring/IPO exemptions not modelled"] else [])
 
 #guard cit.citTax { profit := 1000000 } == 240000
+#guard (cgtUnlistedCharges { id := "t", entity := .company, household := { id := "t" }, disposals := [{ kind := .unlistedShares, proceeds := 1000000, cost := 400000, acquiredYear := 2024 }] }).map (·.due) == [60000]
+#guard (cgtUnlistedCharges { id := "t", entity := .company, household := { id := "t" }, disposals := [{ kind := .listedShares, proceeds := 1000000, cost := 400000 }] }).map (·.due) == []
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"profit\":0},\"disposals\":[{\"kind\":\"unlistedShares\",\"proceeds\":1000000,\"cost\":400000,\"acquiredYear\":2020,\"electionMade\":\"gross2pct\"}]}" with | .ok j => (match parseGlobal j with | .ok g => (cgtUnlistedCharges g).map (·.due) == [20000] | .error _ => false) | .error _ => false)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"profit\":0},\"disposals\":[{\"kind\":\"unlistedShares\",\"proceeds\":1000000,\"cost\":400000,\"acquiredYear\":2024,\"electionMade\":\"gross2pct\"}]}" with | .ok j => (match parseGlobal j with | .ok g => (cgtUnlistedCharges g).map (·.due) == [60000] | .error _ => false) | .error _ => false)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"profit\":0},\"disposals\":[{\"kind\":\"unlistedShares\",\"proceeds\":1000000,\"cost\":400000,\"listed\":true}]}" with | .ok j => (match parseGlobal j with | .ok g => (cgtUnlistedCharges g).isEmpty | .error _ => false) | .error _ => false)
 #guard citSme.citTax { profit := 1000000 } == 22500 + 76500 + 96000
 #guard wht.amount { kind := .interest, amount := 1000 } == 150
 #guard wht.amount { kind := .royalty, amount := 1000 } == 100

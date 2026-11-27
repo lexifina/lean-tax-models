@@ -10,8 +10,8 @@ a few grosze a year for a constant monthly wage). The art. 83 ust. 1 cap of the 
 computed under the 2021 law binds only below about 1 250 zł a month and is not modelled (reported as unsupported).
 
 Self-employed (SUS art. 18 ust. 8, art. 18a; art. 22): contributions on a declared monthly base (standard 60 % of
-8673 zł; preferential 30 % of 4666 zł), with sickness insurance only on a stated election under SUS art. 11 ust. 2,
-plus the Fundusz Pracy 2,45 % on the standard base. Health by tax regime (Zdrowotna art. 79, 79a, 81 ust. 2, 2e) on the annual figures; the
+8673 zł; preferential 30 % of 4666 zł), with voluntary chorobowe taken (the ZUS default table), plus the Fundusz Pracy
+2,45 % on the standard base. Health by tax regime (Zdrowotna art. 79, 79a, 81 ust. 2, 2e) on the annual figures; the
 health year runs February–January, here taken as the calendar year.
 -/
 
@@ -41,8 +41,8 @@ inductive ZusKind | standard | preferential | none
   deriving Repr, BEq, DecidableEq, Inhabited
 
 /-- Self-employed social contributions for the year: (social insurance, Fundusz Pracy), in grosze. Each month's
-contribution is rounded to the grosz; sickness insurance is included only when an application is specified
-(SUS art. 11 ust. 2, Dz.U. 2025 poz. 350 and Dz.U. 2026 poz. 199). -/
+contribution is rounded to the grosz, as ZUS publishes them (standard: 1015,78 + 416,30 + 86,90 + 127,49 = 1646,47 zł,
+FP 127,49 zł). -/
 -- SUS art. 11 ust. 2 (Dz.U. 2025 poz. 350; Dz.U. 2026 poz. 199): sickness insurance requires an application.
 def seZus (k : ZusKind) (y : Int := 2025) (sicknessElection : Bool := false) : Int × Int :=
   match k with
