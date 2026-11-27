@@ -362,9 +362,17 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- CSSS (loi 30.03.1994 art. 108): household income = Σ taxable income, joint or individual scale
   let hhIncome := sumInts pos0.taxable
   let hasWage := per.any fun (w, _, _, _, _, _) => w > 0
+  -- L30March1994art107(2), current provision effective2022: «sous déduction du montant des pensions,
+  -- rentes et allocations en tenant lieu, visées aux articles34 et228,§2,7°bis».
+  -- The ordinary pension field remains PIT income; it is excluded only from the CSSS base.
+  -- Both2025/2026; earlier-year computation retained. Other art107 exclusions/eligibility are not derived.
+  -- Official original, version and conditions: owners/BE/CSSS_PENSION_SOURCES.json.
+  let csssBases := if c.year == 2025 || c.year == 2026 then
+      (pos0.taxable.zip ads).map fun (t,a) => t - cents a.pension
+    else pos0.taxable
   let csss := if !hasWage then 0
-    else if joint? then csssJoint hhIncome
-    else sumInts ((pos0.taxable.zip per).map fun (t, (w, _, _, _, _, _)) => if w > 0 then csssIndividual t else 0)
+    else if joint? then csssJoint (sumInts csssBases)
+    else sumInts ((csssBases.zip per).map fun (t, (w, _, _, _, _, _)) => if w > 0 then csssIndividual t else 0)
   let onssTot := sumInts (per.map fun (_, _, _, _, ssc, _) => ssc)
   -- family allowances
   let mono := ads.length = 1 || (c.isCouple && !c.married && !cohab)
