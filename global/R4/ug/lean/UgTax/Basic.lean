@@ -23,8 +23,9 @@ Sources:
   unchanged for 2024/25.
 * National Social Security Fund Act (ULII version 2022-01-07, `nssf_2022-01-07.html`)
   s. 12(1): "the employee's share of a standard contribution of 5 percent calculated on the total wages paid during
-  that month"; s. 11(1): standard contribution "of 15 percent". No ceiling. The ITA has no deduction for it (no
-  provision on NSSF contributions was found in the Act's text).
+  that month"; s. 11(1): standard contribution "of 15 percent". No ceiling. Income Tax Act s. 22(3)(h) disallows "a contribution or similar
+  payment made to a retirement fund by the employee either for the benefit of the employee or for the benefit
+  of any other person"; the employee contribution remains outside deductions on both 2025/2026 keys.
 * Local service tax: Local Governments Act s. 83(2)(b) (Global law `uganda/national/acts/local-governments/sec-083.md`)
   levies it "on all persons in gainful employment"; its rates are not in the consolidated Act (Schedule not in the
   record): not modelled.
@@ -48,7 +49,12 @@ Ss. 17(1)(c), 20(1)(a): "property income" includes "interest".
 S. 139(a),(e): financial-institution interest to resident individuals and BoU
 Government-security interest are final and "not aggregated with the other income".
 S. 146(3): non-final tax "is credited against the tax assessed on the payee".
-These inclusion/finality rules apply to keys 2025 and 2026; key 2027 uses its own scale. -/
+These inclusion/finality rules apply to keys 2025 and 2026; key 2027 uses its own scale.
+2026 current-year confirmation: official URA Guide to Taxation FY2025/26, Eighth Edition,
+2025-12-09, https://ura.go.ug/wp-content/uploads/2025/12/TAXATION-HANDBOOK-FY-2025-26-1.pdf,
+SHA256
+2d217a0a4b787dc66e22b67ebcf00e46a61b66df5c4d6fbf15e512096b3dbd57,
+annual table and interest withholding/credit passages read. -/
 def interestString (j : Lean.Json) (key : String) : String :=
   match j.getObjValAs? String key with | .ok x => x | _ => ""
 

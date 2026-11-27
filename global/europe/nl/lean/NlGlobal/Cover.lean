@@ -119,7 +119,13 @@ def homeCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   let h' := addAdult h k "pension" e
   let pj' := Y.pit args h'
   let p' := person pj' k
-  let dOld := num p' "zelfstandigenaftrek" + num p' "mkbWinstvrijstelling" + num p' "persoonsgebondenAftrek"
+  -- WetIB2.10(3)(b),2025/2026: MKB relief is a rate-limited deduction only
+  -- "mits het gezamenlijke bedrag van de met de ondernemersaftrek verminderde
+  -- winst ... positief is". Negative MKB on a loss is not such a deduction;
+  -- otherwise subtracting its negative limit charge invents tax on a loss.
+  -- Official2025-07-19/2026-02-21 article2.10, URLs/full hashes/original words:
+  -- ownnl/negative_mkb_home_law.json. Existing year-specific rates retained.
+  let dOld := num p' "zelfstandigenaftrek" + pos (num p' "mkbWinstvrijstelling") + num p' "persoonsgebondenAftrek"
   let b := num p' "box1"
   let extra := bp (min (dOld + i) (pos (b + dOld + i - Y.thirdBracket))) Y.beperkBp
     - bp (min dOld (pos (b + dOld - Y.thirdBracket))) Y.beperkBp

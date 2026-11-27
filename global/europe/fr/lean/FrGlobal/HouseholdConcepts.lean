@@ -324,9 +324,17 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- CSS L. 136-8 II-III bis, ordonnance 96-50 arts. 14/19, CSS L. 137-41:
     -- combined pension CSG, CRDS and CASA, rounded once at annual model precision.
     let t := divR .halfUp (x * rateBp) BP
+    -- CGI art. 154 quinquies I (2023-03-11 to 2026-06-27, then 2026-06-27 onward):
+    -- « 3,8 points » at 3.8 % CSG, « 4,2 points » at 6.6 %, « 5,9 points » at
+    -- 8.3 %, deductible « du montant brut des sommes payées ».
+    let dedBp := if rateBp == 430 then 380 else if rateBp == 740 then 420 else 590
+    let deductible := divR .halfUp (x * dedBp) BP
+    let g' := withHh g (mapIdx h "adults" ai (fun a => addI a "pension" (-deductible)))
+    let pitDelta := delta m args g g' .pit "CSG déductible sur pension de retraite"
+      "CGI art. 154 quinquies I; CSS L. 136-8 II; ordinary pension CSG deductible from gross pension" deductible
     if t == 0 then st else
-    { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
-        (statute := r.statute) (base := x)] }
+    { st with g := g', out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
+        (statute := r.statute) (base := x)] ++ pitDelta }
   | .average name =>
     let a0 := (arr h "adults").getD ai Json.null
     let inc := pos (num a0 "wages" + num a0 "selfEmployment" + num a0 "pension")

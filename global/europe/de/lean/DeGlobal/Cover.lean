@@ -73,6 +73,21 @@ def carBenefit (a : Json) : Int :=
   let commute := lp * 3 * pos (num a "carCommuteKm") * 12 * carMonthBp a / 1000000
   pos (base + commute - pos (num a "carEmployeeContribution"))
 
+/-- SGB VI §168(1)1b: "im Übrigen vom Versicherten"; §6(1b): exemption application.
+The pension-status condition also applies to car-inclusive remuneration. Reuse the
+same year-specific assessment and its status warning, without inferring exemption.
+Held 2025 §168 archive (2025-02-19) and joint Geringfügigkeits-Richtlinien
+(2026-01-05), p.72; source hashes/conditions: owndeb/X-4b1ae05c-law.json. -/
+def carPensionUnsupported (Y : Yr) (args : List String) (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  let xs := (adults g).zipIdx.filter (fun (a, _) => has a "carListPrice")
+  if xs.isEmpty then [] else
+  let h' := xs.foldl (fun acc (a, i) => addAdult acc i "wages" (carBenefit a)) (hh g)
+  (arr (Y.pit args h') "unsupported").filterMap fun j =>
+    match j with
+    | .str s => if s == "Minijob employee pension not determined without confirmed minijobPensionInsured status" then some s else none
+    | _ => none
+
 def carCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGlobal) : List Charge :=
   let h := hh g
   let xs := (adults g).zipIdx.filter (fun (a, _) => has a "carListPrice")
@@ -243,7 +258,7 @@ def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
         (Json.mkObj [("buergergeld", toJson v), ("statute", Json.str "SGB II §§ 7, 9, 11, 11b (2)-(3), 19-22; RBEG/Regelbedarfe 2025 and 2026 (563/506/471/390/357 EUR); BKGG § 6 (Kindergeld 255/259 EUR as income of the child)")]),
     families := m.families.map overrideF ++ [extraFamily Y (m.families.filter (·.name == "2200/3000 employer contributions"))],
     unsupported := fun args g =>
-      let u := m.unsupported args g ++
+      let u := m.unsupported args g ++ carPensionUnsupported Y args g ++ -- SGB VI §§6(1b),168(1)1b
         (if flag g.household.raw "buergergeldClaim" then
           ["1100 incomplete: basic-support asset eligibility, dated asset allowances and local reasonable housing costs are not fully computed"] else [])
       if erbOverride g then u.filter (fun s => s != "ErbStG § 13 (1) Nr. 4b/4c family home and §§ 13a-13c business reliefs not modelled") else u }

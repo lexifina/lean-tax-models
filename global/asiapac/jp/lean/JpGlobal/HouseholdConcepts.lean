@@ -508,7 +508,55 @@ end JpGlobal.HouseholdConcepts
 namespace JpGlobal.HouseholdConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def dated (d : DatedModel) : DatedModel := wrapDated rules25 rules26 disp25 disp26 d
-def model (m : GlobalModel) : GlobalModel := wrap rules25 disp25 m
+private structure PensionAward where
+  month : Nat
+  standard : Int
+  employee : Int
+  employer : Int
+
+private def pensionAward? (adult : Json) : Option PensionAward := do
+  let profile ← (adult.getObjVal? "jpPensionShareBonus").toOption
+  let age ← (adult.getObjValAs? Nat "age").toOption
+  let benefit ← (adult.getObjValAs? Int "employeeShareBenefit").toOption
+  let month ← (profile.getObjValAs? Nat "paymentMonth").toOption
+  let value ← (profile.getObjValAs? Int "finalInKindValueYen").toOption
+  guard (age < 70 && benefit > 0 && value > 0 && month ≥ 1 && month ≤ 12)
+  guard (!(has adult "employeeShareScheme") || (adult.getObjValAs? Bool "employeeShareScheme").toOption == some false)
+  guard ((profile.getObjValAs? Bool "singleAnnualDirectAwardForWork").toOption == some true &&
+         (profile.getObjValAs? Bool "ordinaryNonExemptPensionMonth").toOption == some true)
+  -- 厚生年金保険法3(1)(4),24条の4,25,81,82: standardise the month's assessed in-kind award before splitting the premium.
+  let standard := min 1500000 (value / 1000 * 1000)
+  let premium := standard / 1000 * 183
+  let cashSettlement := (profile.getObjValAs? String "employeeSettlement").toOption == some "cashNoSpecialAgreement"
+  guard (premium % 2 == 0 || cashSettlement)
+  let employee := (premium + 1) / 2
+  return { month, standard, employee, employer := premium - employee }
+
+private def awardAdults (g : CanonGlobal) : List Json :=
+  if g.entity == .household && (g.year == 2025 || g.year == 2026) then arr (hhJ g) "adults" else []
+
+private def pensionAwardCharges (g : CanonGlobal) : List Charge :=
+  (awardAdults g).zipIdx.flatMap fun (adult, index) =>
+    match pensionAward? adult with
+    | none => []
+    | some award => if award.standard == 0 then [] else
+      let event := s!"adult {index + 1}, month {award.month}"
+      let statute := "厚生年金保険法3(1)(4),9,24条の4,25,81,82,84(2); JPS premium table: standard in-kind bonus, ordinary insured month"
+      [flatCharge .sscEmployee "厚生年金保険料 (現物賞与, employee)" award.employee event .social .entity statute award.standard,
+       flatCharge .sscEmployer "厚生年金保険料 (現物賞与, employer)" award.employer event .social .employer statute award.standard]
+
+private def withPensionAwards (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families ++ [{ name := "employee pension on annual in-kind remuneration", covers := [],
+                                         run := fun _ g _ => pensionAwardCharges g }],
+           unsupported := fun args g => m.unsupported args g ++
+             (if (awardAdults g).any (fun adult => has adult "jpPensionShareBonus" && (pensionAward? adult).isNone) then
+               ["Annual in-kind pension award uncomputed for an incomplete or conflicting record. Supply a single direct award for work, outside cash wages and the only bonus that month; ordinary nonexempt type-1 pension coverage for the payable month, no pension fund or multi-employer allocation, the final statutory in-kind value and month. For a half-yen split, ordinary cash settlement with no special agreement must be confirmed."] else []) ++
+             (if (awardAdults g).any (fun adult => (pensionAward? adult).isSome) then
+               ["The annual direct-share assessment covers pension only. Health, childcare and employment premiums and the date/amount actually paid for income-tax deduction are not computed from this award profile."] else []) }
+
+def model (m : GlobalModel) : GlobalModel := withPensionAwards (wrap rules25 disp25 m)
+def dated (d : DatedModel) : DatedModel :=
+  let wrapped := wrapDated rules25 rules26 disp25 disp26 d
+  { wrapped with base := withPensionAwards wrapped.base, years := wrapped.years.map withPensionAwards }
 
 end JpGlobal.HouseholdConcepts
