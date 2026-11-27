@@ -76,17 +76,41 @@ def capInputs (args : List String) (g : CanonGlobal) : Int × Int :=
   let d := match j.getObjVal? "detail" with | .ok x => x | _ => Lean.Json.null
   (jsonIncomeTax j + intField d "csgCrdsWages", intField d "rni")
 
+/-- CGI979 I (2018-12-31 onward, both rule years): "domicile fiscal en France";
+"au titre des revenus et produits de l'année précédente". These are supplied
+statutory aggregates, including the adjustments in CGI979 I-II. Fiscal domicile
+is at 1 January (CGI964). Zero income/tax is meaningful; absence selects the
+existing current-year convention. Source versions, hashes, full French text and
+conditions: owners/FR/IFI_PRIOR_SOURCES.md. -/
+def hasIfiCapFacts (g : CanonGlobal) : Bool :=
+  g.entity != .company && (g.year == 2025 || g.year == 2026) &&
+    ["frIfiTaxDomicileCountry", "frIfiIncomeYear", "frIfiPriorYearNetWorldwideIncome",
+     "frIfiPriorYearIncomeTaxes"].any (fun key => (g.raw.getObjVal? key).toOption.isSome)
+
+def statedCapInputs (g : CanonGlobal) : Option (Int × Int) :=
+  match (g.raw.getObjValAs? String "frIfiTaxDomicileCountry").toOption,
+    (g.raw.getObjValAs? Int "frIfiIncomeYear").toOption,
+    (g.raw.getObjValAs? Int "frIfiPriorYearNetWorldwideIncome").toOption,
+    (g.raw.getObjValAs? Int "frIfiPriorYearIncomeTaxes").toOption with
+  | some domicile, some incomeYear, some income, some taxes =>
+    if domicile != "FR" || incomeYear + 1 != Int.ofNat g.year || taxes < 0 then none
+    else some (taxes, income)
+  | _, _, _, _ => none
+
 def ifiCapped (args : List String) (g : CanonGlobal) : Int :=
-  let (t, inc) := capInputs args g
+  let (t, inc) := if hasIfiCapFacts g then (statedCapInputs g).getD (0, 0) else capInputs args g
   -- CGI979 (2018-12-31 onward): "75 % du total des revenus mondiaux".
-  -- Preserve the existing cap-input convention, but do not truncate its percentage
+  -- Use supplied prior-year facts when complete; otherwise the diagnosed legacy path.
+  -- Do not truncate the percentage
   -- or the uncapped amount before the single CGI1724 final rounding.
   divR .halfUp (min (ifiTicks (rpAssets g.assets)) (pos (ifiCap.capBp * pos inc - BP * t))) BP
 
 def chargesCapped (args : List String) (g : CanonGlobal) : List Charge :=
-  if g.entity == .company || !(g.assets.any (·.kind.isRealEstate)) then [] else
+  if g.entity == .company || !(g.assets.any (·.kind.isRealEstate)) ||
+    (hasIfiCapFacts g && (statedCapInputs g).isNone) then [] else
   [charge .wealth ifi.name (ifi.netWealth (rpAssets g.assets)) (fun _ => ifi.base (rpAssets g.assets)) (fun _ => ifiCapped args g)
-     (event := s!"1 January {g.year}") (statute := "CGI art. 964, 973 (30 % résidence principale, one home), 977 (tarif, décote), 979 (plafonnement 75 %); CGI964: net taxable wealth strictly above EUR1300000; conditions at 1 January of the supplied year; CGI1724: final IFI rounded to nearest EUR, 0.50 up after tariff, decote and cap")]
+     (event := s!"1 January {g.year}") (statute := "CGI art. 964, 973 (30 % résidence principale, one home), 977 (tarif, décote), 979 (plafonnement 75 %); CGI964: net taxable wealth strictly above EUR1300000; conditions at 1 January of the supplied year; CGI1724: final IFI rounded to nearest EUR, 0.50 up after tariff, decote and cap" ++
+       (if hasIfiCapFacts g then "; CGI979 I-II: French fiscal domicile at 1 January; supplied prior-year worldwide income and taxes due on that income, after statutory adjustments" else ""))]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -101,7 +125,13 @@ def notes : List String := ["FR 4200: IFI on real estate"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.assets.any (·.kind.isRealEstate) then ["IFI: the household is one foyer; shares of real-estate companies (art. 965 2°) and exempt business property (art. 975) not modelled; the first home is the résidence principale; the art. 979 cap reads the entity's own year (not the previous year), income tax + CSG/CRDS on wages"] else [])
+  (if g.assets.any (·.kind.isRealEstate) then
+    if hasIfiCapFacts g then
+      ["IFI: the household is one foyer; shares of real-estate companies (art. 965 2°) and exempt business property (art. 975) not modelled; the first home is the résidence principale; territorial/new-resident asset rules, debt restrictions, donation and foreign-IFI credits are not determined here",
+       if (statedCapInputs g).isSome then
+         "IFI CGI979: cap uses supplied income and taxes due on the previous year's income; professional costs, permitted deficits, exempt income, capital gains, controlled-company adjustments, foreign-tax credits/withholdings and foyer allocation must already be reflected in those statutory aggregates"
+       else "IFI unassessed: supplied cap facts require French fiscal domicile at 1 January, income year equal to IFI year minus one, integer worldwide net income and nonnegative integer taxes due on that income; a missing charge is not a tax exemption; nonresident territorial assessment is not represented"]
+    else ["IFI: the household is one foyer; shares of real-estate companies (art. 965 2°) and exempt business property (art. 975) not modelled; the first home is the résidence principale; the art. 979 cap reads the entity's own year (not the previous year), income tax + CSG/CRDS on wages"] else [])
 
 #guard ifiTax [{ kind := .realEstate, value := 1299999 }] == 0
 #guard ifiTax [{ kind := .realEstate, value := 1300000 }] == 0
