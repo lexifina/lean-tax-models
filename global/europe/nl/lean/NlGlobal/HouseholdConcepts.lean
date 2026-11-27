@@ -490,7 +490,18 @@ def rules25 : List Rule := [
     taxable := fun a _ => num a "farmIncome", acts := [.add "selfEmployment" .income] },
   { key := "businessRevenue", who := .adult, name := "Winst uit onderneming",
     statute := "Wet IB 2001 arts.3.2,3.8,3.76,3.79a; Wfsv8(1),Zvw43(2)(b): recognised operating profit after costs in income tax and contribution bases",
-    taxable := fun a _ => let r := num a "businessRevenue"; pos (r - num a "businessCosts"), acts := [.add "selfEmployment" .income] },
+    -- Wet IB3.8 and3.148(2), 2025/2026: "Indien de berekening van de
+    -- belastbare winst uit onderneming leidt tot een negatief bedrag".
+    -- Recognised operating revenue minus eligible costs is signed profit;
+    -- the existing Box1/MKB/credit/contribution calculation handles a loss.
+    -- This adds no cross-year loss carry or entitlement to disallowed costs.
+    -- https://wetten.overheid.nl/jci1.3:c:BWBR0011353&g=2025-07-01
+    --
+    -- SHA25602dd013826869b6940ec4adb7a2a330079fb5252a90d032d6578eb88be8e8f3c
+    -- https://wetten.overheid.nl/BWBR0011353/2026-01-01
+    --
+    -- SHA256e51ffd0438652c4d22aa7007564693dac6c927d1ce356701fe68bf896c3a6786
+    taxable := fun a _ => let r := num a "businessRevenue"; r - num a "businessCosts", acts := [.add "selfEmployment" .income] },
   { key := "terminationPayment", who := .adult, name := "Loonbelasting op ontslagvergoeding",
     statute := "Wet LB 1964 art. 10 (loon: ook een ontslagvergoeding), Wet IB 2001 art. 3.80, 3.81 (belastbaar loon in box 1)",
     taxable := fun a _ => num a "terminationPayment", acts := [.add "wages" .pit] },

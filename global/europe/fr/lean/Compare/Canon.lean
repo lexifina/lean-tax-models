@@ -75,7 +75,11 @@ def parseCanon (j : Json) : Except String Canon := do
     | _ => throw "missing id"
   let adults := (arrField j "adults").toList.map parseAdult
   if adults.isEmpty || adults.length > 2 then throw s!"{id}: 1 or 2 adults required"
-  pure { id, year := natField j "year" 2025, adults, married := boolField j "married",
+  -- CGI art. 6(5), in force in 2025 and 2026: « imposition commune ... pendant l'année du mariage ».
+  -- A marriage-year flag with two recorded adults establishes the joint default; a separate-return
+  -- election is applied by the French household concept rule.
+  let married := boolField j "married" || (boolField j "marriedThisYear" && adults.length == 2)
+  pure { id, year := natField j "year" 2025, adults, married,
          children := (arrField j "children").toList.map fun c => { age := natField c "age" },
          interest := intField j "interest", dividends := intField j "dividends",
          capitalGains := intField j "capitalGains", frCapitalScaleOption := boolField j "frCapitalScaleOption",
