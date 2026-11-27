@@ -224,6 +224,71 @@ def citExemptOrgStatute (is2026 : Bool) (g : CanonGlobal) : Option String :=
   else
     none
 
+/-- Company tax residency (`company.taxResident`, alias `company.resident`, fallback top-level `taxResident`, default `true`).
+Under ITA Cap. 323 s. 14 (1) (b) only a resident person (s. 2 (1) includes a company) is taxed on foreign-source dividends
+and interest and eligible for foreign tax credit under ss. 75 (2) & 76 (1). -/
+def companyIsResident (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  match co.getObjVal? "taxResident" with
+  | .ok (.bool b) => b
+  | _ =>
+    match co.getObjVal? "resident" with
+    | .ok (.bool b) => b
+    | _ =>
+      match g.raw.getObjVal? "taxResident" with
+      | .ok (.bool b) => b
+      | _ => true
+
+/-- Corporate ordinary foreign tax credit on foreign-source dividends & interest (2025 & 2026):
+ITA Cap. 323 ss. 75 (2) (DTA relief) & 76 (1), (3) (unilateral relief) (
+sha256 `ee9fc06fdd8bf7f88c345fbb26cb6cf7439731ae65114fe8af18d71aa0d950c2`; unchanged across held 2018-2025 Acts):
+`"the Zambian tax for that charge year in respect of the foreign income is reduced by the amount of foreign tax,
+but that reduction shall not exceed the amount of the foreign income included in the income liable to tax under this Act,
+multiplied by the Zambian tax before the reduction, divided by the sum of the income assessable under this Act and the
+income which the Commissioner-General is prohibited from including in an assessment under the provisos to subsection (1)
+of section sixty-three."`
+* Applies only to resident companies on foreign-source dividends (`company.foreignDividendsReceived`) and foreign-source
+  interest (`company.foreignInterestReceived`) taxable under s. 14 (1) (b) when `company.foreignTaxPaid > 0`, or on
+  foreign `.dividend`/`.interest` records in `incomes[]` with `withheld > 0`.
+* Capped at `floor(foreignInc * (citBefore + domDivWht) / (assessable + domDivs))` and at `citBefore` (non-refundable;
+  s. 76 (3) excludes domestic s. 63 (1) (i) dividends from refund). Zero-key clean when no foreign tax paid. -/
+def coForeignTaxCredit (g : CanonGlobal) (reg : CorpRegime) (co' : Company) : Int × String :=
+  if !companyIsResident g then (0, "") else
+  let coRaw := g.raw.getObjValD "company"
+  let fDiv := pos (intField coRaw "foreignDividendsReceived" 0)
+  let fInt := pos (intField coRaw "foreignInterestReceived" 0)
+  let coFTax := pos (intField coRaw "foreignTaxPaid" 0)
+  let rawIncs := arrField g.raw "incomes"
+  let recForeign (i : Nat) (x : Income) : Bool :=
+    if x.foreign then true else
+    let rj := if h : i < rawIncs.size then rawIncs[i] else Lean.Json.null
+    match rj.getObjVal? "payerResident" with
+    | .ok (.bool false) => true
+    | _ => false
+  let recQual := g.incomes.zipIdx.filter fun (x, i) =>
+    recForeign i x && (x.kind == .dividend || x.kind == .interest) && x.amount > 0 && x.withheld > 0
+  let recFInc := isum (recQual.map fun (x, _) => pos x.amount)
+  let recFTax := isum (recQual.map fun (x, _) => pos x.withheld)
+  let (fIncRaw, fTax) :=
+    if coFTax > 0 then (if fDiv + fInt > 0 then fDiv + fInt else recFInc, coFTax)
+    else if recFTax > 0 then (recFInc, recFTax)
+    else (0, 0)
+  if fIncRaw ≤ 0 || fTax ≤ 0 then (0, "") else
+  let assessable := R4.taxableStep reg 1 co'
+  let citBefore := R4.corpTax reg minT co' 1
+  if assessable ≤ 0 || citBefore ≤ 0 then (0, "") else
+  let fInc := min fIncRaw assessable
+  let rawDivs := max (pos g.company.dividendsReceived) (pos (intField coRaw "dividendsReceived" 0))
+  let domDivs := pos (rawDivs - fDiv)
+  let domDivWht := divR .down (1500 * domDivs) 10000
+  let denom := assessable + domDivs
+  let zmTaxTotal := citBefore + domDivWht
+  -- ITA Cap. 323 ss. 75 (2) & 76 (1), (3): ordinary credit capped at foreignInc * zmTaxTotal / (assessable + s. 63 (1) (i) dividends) and at CIT due
+  let statCap := if denom ≤ 0 then 0 else divR .down (fInc * zmTaxTotal) denom
+  let cr := min fTax (min statCap citBefore)
+  if cr ≤ 0 then (0, "") else
+  (cr, "; ITA Cap. 323 ss. 75 (2) & 76 (1): ordinary foreign tax credit on foreign-source dividends/interest")
+
 def corporateFor (exemptThr : Int) (totStatute : String) (privateFundFullExempt : Bool := false) : Family :=
   { name := "1200 Corporate income tax", covers := [.cit],
     run := fun _ g _ =>
@@ -244,7 +309,8 @@ def corporateFor (exemptThr : Int) (totStatute : String) (privateFundFullExempt 
             let cd := charitableDed g p2
             let co' := if fsp > 0 || fundEx > 0 || cd > 0 then { g.company with profit := p2 - cd } else g.company
             let (reg, st) := pickCorpRegime g
-            R4.citCharge reg minT co' (st ++ fundSt) (step := 1)
+            let (ftc, ftcSt) := coForeignTaxCredit g reg co'
+            R4.citCharge reg minT co' (st ++ fundSt ++ ftcSt) (credit := ftc) (step := 1)
       [mainCh] ++ whtR.charges g.company }
 
 def corporate : Family :=
@@ -294,6 +360,15 @@ def corporate26 : Family :=
 #guard ((corporate.run [] { id := "ex_pbo25", entity := .company, household := default, company := { profit := 1000000, flags := ["pbo"] } } []).map (·.due)) == [0]
 #guard ((corporate26.run [] { id := "ex_pbo26", entity := .company, household := default, raw := Lean.Json.mkObj [("entityKind", Lean.Json.str "charity")], company := { profit := 1000000 } } []).map (·.due)) == [0]
 #guard ((corporate26.run [] { id := "ex_pbo_bus26", entity := .company, household := default, company := { profit := 1000000, flags := ["pbo", "unrelatedBusiness"] } } []).map (·.due)) == [300000]
+-- ITA Cap. 323 ss. 75 (2) & 76 (1), (3): corporate ordinary foreign tax credit (2025 & 2026)
+#guard ((corporate.run [] { id := "cftc25_full", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("foreignDividendsReceived", Lean.Json.num 200000), ("foreignTaxPaid", Lean.Json.num 40000)])], company := { profit := 1000000, dividendsReceived := 200000 } } []).map (·.due)) == [260000]
+#guard ((corporate26.run [] { id := "cftc26_cap", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("foreignDividendsReceived", Lean.Json.num 200000), ("foreignTaxPaid", Lean.Json.num 80000)])], company := { profit := 1000000, dividendsReceived := 200000 } } []).map (·.due)) == [240000]
+#guard ((corporate26.run [] { id := "cftc26_mix", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("dividendsReceived", Lean.Json.num 400000), ("foreignDividendsReceived", Lean.Json.num 200000), ("foreignTaxPaid", Lean.Json.num 70000)])], company := { profit := 800000, dividendsReceived := 200000 } } []).map (·.due)) == [186000]
+#guard ((corporate.run [] { id := "cftc25_rec", entity := .company, household := default, incomes := [{ kind := .interest, amount := 100000, foreign := true, withheld := 15000 }], company := { profit := 1000000 } } []).map (·.due)) == [285000]
+#guard ((corporate26.run [] { id := "cftc26_nr", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("taxResident", Lean.Json.bool false), ("foreignDividendsReceived", Lean.Json.num 200000), ("foreignTaxPaid", Lean.Json.num 40000)])], company := { profit := 1000000, dividendsReceived := 200000 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "cftc26_nofinc", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("foreignTaxPaid", Lean.Json.num 40000)])], company := { profit := 1000000 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "cftc26_loss", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("foreignDividendsReceived", Lean.Json.num 200000), ("foreignTaxPaid", Lean.Json.num 40000)])], company := { profit := 0, dividendsReceived := 200000 } } []).map (·.due)) == [0]
+#guard ((corporate26.run [] { id := "cftc26_agri", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture"), ("foreignDividendsReceived", Lean.Json.num 200000), ("foreignTaxPaid", Lean.Json.num 40000)])], company := { profit := 1000000, dividendsReceived := 200000 } } []).map (·.due)) == [80000]
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
@@ -302,6 +377,7 @@ def corporateNotes (g : CanonGlobal) : List String :=
    "30 % tax EBITDA interest limitation (ITA Cap. 323 s. 29 (1) (a), Act 17/2018 s. 2, Act 43/2021 s. 5, Act 17/2025 s. 3): bank, insurer, and pension scheme exclusions (s. 29 (6)) modelled via company.sector (2025 & 2026); non-bank BFSA institutions, 2026 railway PPP SPV 70 % cap (s. 29 (1C)), and disallowed-interest carry-forward (s. 29 (4)) not modelled",
    "50 % loss carry-forward cap (ITA Cap. 323 s. 30 (1)-(2), Act 22/2024 s. 3; unchanged for general companies in 2026): same-source restriction, 5/10-year horizon, and 2026 railway PPP SPV 70 % cap (s. 30 (1A)) not modelled",
    "exempt organisations (ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (a), (c), (f), (j), (k), (l)-(n) & para 6 (1)-(2); Acts 1/2009, 17/2018, 43/2021, 22/2024, 17/2025): localAuthority, tradeUnion, approvedFund/medicalAidSociety, politicalParty, statutoryBody, SEC-approved income REIT, approved PBO/charity (unrelatedBusiness/commercialBusiness taxable under para 6 (2)), and collective investment scheme / private fund (2025 distributedBp, 2026 privateFund fully exempt) modelled for 2025 & 2026; statutory-body rent (para 6B), co-operative K800/member (para 5 (3)), non-profit clubs/societies (para 5 (1) (d)-(e)), reciprocal shipping/air (para 5 (4)), and Ministerial development orders (para 5 (5)) not separately modelled",
+   "ordinary foreign tax credit for resident companies (ITA Cap. 323 ss. 75 (2) & 76 (1), (3)): modelled on foreign-source dividends/interest (company.foreignDividendsReceived / company.foreignInterestReceived + company.foreignTaxPaid, or foreign incomes[] with withheld > 0) for 2025 & 2026, capped at foreignInc * (CIT + s. 81 domDivWht) / (assessable + s. 63 (1) (i) domDivs) and non-refundable",
    "royalties (para 7 (v)) and management/consultancy fees (para 7 (iv)) to non-residents 20 % final (Act No. 10 of 2012 p. 7); non-resident contractors 20 % (para 6 (1) (b) (ii), Act 17/2018)"]
 
 end ZmGlobal

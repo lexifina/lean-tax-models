@@ -3,6 +3,7 @@ import CoGlobal.CxxConcepts
 import CoGlobal.Y2026.Model
 import CoGlobal.CxeConcepts
 import CoGlobal.HouseholdConcepts
+import CoGlobal.EmployeeContributions
 import TaxKernel.Global2
 
 /-!
@@ -73,10 +74,40 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+/-- Ley 2277/2022 art. 89: assess each month on its net income and apply the 40% minimum IBC.
+Ley 100/1993 arts. 18–20 and 204: ordinary pension and health, before solidarity. -/
+def dividendRentierBase (minimum net : Int) : Int :=
+  if net < minimum then 0 else min (25 * minimum) (max minimum (pct 4000 net))
+
+def dividendRentierAmount (base : Int) : Int := pct 1600 base + pct 1250 base
+
+/-- `coDividendRentierMonthlyNet` supplies Jan–Dec amounts for one ordinary independent
+rentier subject to both contributions. The amounts follow the applicable accrual or
+receipt basis and are net of documented costs. Do not infer months from the annual
+dividend total, or assess this isolated profile on mixed contributions. -/
+def dividendRentierCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
+  let h := g.household
+  let some year := m.year.toNat? | []
+  if year != 2025 && year != 2026 then [] else
+  let [adult] := h.adults | []
+  if adult.wages != 0 || adult.selfEmployment != 0 || adult.pension != 0 || h.interest != 0 ||
+      h.rentalIncome != 0 || h.capitalGains != 0 || !g.incomes.isEmpty then [] else
+  let .ok values := (g.raw.getObjVal? "coDividendRentierMonthlyNet").bind Json.getArr? | []
+  let .ok months := values.toList.mapM Json.getInt? | []
+  if months.length != 12 || months.any (fun net => net < 0) || months.sum > h.dividends then [] else
+  let minimum := EmployeeContributions.minimumWage year
+  months.zipIdx.filterMap fun (net, month) =>
+    if net < minimum then none else
+    some (charge .sscSelf "Aportes ordinarios a pensión y salud sobre dividendos" net
+      (dividendRentierBase minimum) dividendRentierAmount
+      (event := s!"adult 1, month {month + 1}") (level := .social)
+      (statute := "Ley 2277 de 2022 art. 89; Ley 100 de 1993 arts. 18–20 y 204"))
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
+  dividendRentierCharges m g ++
   (if (m.year == "2025") then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then some (charge .sscSelf "Aportes a pensión (16 %) y salud (12,5 %) de trabajadores independientes" (pos a.selfEmployment) (fun y => min 427050000 (max 17082000 (pct 4000 (pos y)))) (fun y => pct 2850 y) (event := s!"adult {i + 1}") (level := .social) (statute := "Ley 100 de 1993 art. 20, 204; Ley 1955 de 2019 art. 244 (IBC 40 % of income, at least 1 and at most 25 SMMLV); SMMLV 2025 COP 1,423,500 (Decreto 1572 de 2024)")) else none) else [])
   ++ (if (m.year == "2026") then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then some (charge .sscSelf "Aportes a pensión (16 %) y salud (12,5 %) de trabajadores independientes" (pos a.selfEmployment) (fun y => min 525271500 (max 21010860 (pct 4000 (pos y)))) (fun y => pct 2850 y) (event := s!"adult {i + 1}") (level := .social) (statute := "Ley 100 de 1993 art. 20, 204; Ley 1955 de 2019 art. 244 (IBC 40 % of income, at least 1 and at most 25 SMMLV); SMMLV 2026 COP 1,750,905 (Decreto 1469 de 2025 art. 1, D.O. 53.350)")) else none) else [])
 
