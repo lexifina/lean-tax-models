@@ -157,8 +157,9 @@ def plrF (pitOf : List String → Canon → Int) (y : Nat) (inssOf : Int → Int
 
 /-! ## ITCMD (São Paulo) -/
 
-/-- UFESP (Lei SP 6.374/1989 art. 113): R$ 37.02 in 2025 (centavos); 2026 taken at the 2025 value (B). -/
-def ufesp (_ : Nat) : Int := 3702
+/-- UFESP (Lei SP 6.374/1989 art. 113): R$ 37.02 in 2025 (centavos); R$ 38.42 in 2026
+(Comunicado SRE 15/2025, DOE 23.12.2025, matching `Y2026.Property.ufesp2026Cents`). -/
+def ufesp (y : Nat) : Int := if y ≥ 2026 then 3842 else 3702
 
 /-- Statutory value: the market value; immovables at least the IPTU value (art. 13 I, `assessed`); unlisted quotas or
 shares not traded in the last 180 days at their book (patrimonial) value when given (art. 14 § 3, `bookValue`). -/
@@ -288,6 +289,26 @@ def adjProfit (g : CanonGlobal) : CanonGlobal :=
 
 def kindOf (i : Json) : String := strField i "kind"
 
+/-- Lei 11.033/2004 art. 3º III e § 1º I-III (Senado current compilation `l11033_senado_current.html`,
+SHA-256 e7256d570e3e2ecbfa6d990781415101c66513012da12f8ea8de2a765cd179b1, in force for 2025 and 2026):
+FII distributions to individuals are exempt only when:
+- art. 3º III: listed/traded exclusively on exchange or organized OTC (`listed`, default true);
+- § 1º I (Lei 14.754/2023): "no mínimo, 100 (cem) cotistas" (`quotaholders ≥ 100`);
+- § 1º II (Lei 14.130/2021): individual holder does not hold "10% (dez por cento) ou mais" of quotas
+  (`quotaholderShareBp`/`individualHoldingBp < 1000`) nor have right to "rendimento superior a 10%"
+  (`quotaholderIncomeShareBp ≤ 1000`);
+- § 1º III (Lei 14.754/2023): related individuals do not hold "30% (trinta por cento) ou mais" of quotas
+  (`relatedHoldingBp < 3000`) nor have right to "rendimento superior a 30%" (`relatedIncomeShareBp ≤ 3000`).
+Absent optional share fields default to 0 (preserving backward compatibility on existing FII inputs). -/
+def fiiExempt (inc : Json) : Bool :=
+  let indivQuota := intField inc "quotaholderShareBp" (intField inc "individualHoldingBp" 0)
+  let indivInc := intField inc "quotaholderIncomeShareBp" 0
+  let relQuota := intField inc "relatedHoldingBp" 0
+  let relInc := intField inc "relatedIncomeShareBp" 0
+  intField inc "quotaholders" 0 ≥ 100 && boolField inc "listed" true &&
+    indivQuota < 1000 && indivInc ≤ 1000 &&
+    relQuota < 3000 && relInc ≤ 3000
+
 def fundCharges (g : CanonGlobal) : List Charge :=
   (arr (g.raw.getObjValD "incomes")).zipIdx.flatMap fun (inc, i) =>
     let amt := pos (intField inc "amount")
@@ -305,9 +326,9 @@ def fundCharges (g : CanonGlobal) : List Charge :=
         [charge .pit "IRRF, FIP entidade de investimento" dist id (fun x => bp x 1500) (event := ev)
           (statute := "Lei 14.754/2023 arts. 18 I, 23, 24 (15 % on distribution, amortisation or redemption; § 1: no periodic taxation)")]
       else if t == "fii" then
-        let exempt := intField inc "quotaholders" 0 ≥ 100 && intField inc "relatedHoldingBp" 0 < 3000 && boolField inc "listed" true
+        let exempt := fiiExempt inc
         [charge .pit "IRRF, FII distributions" dist (fun x => if exempt then 0 else x) (fun x => bp x 2000) (event := ev)
-          (statute := "Lei 11.033/2004 art. 3 III, § 1 (Lei 14.754/2023 art. 41): exempt with at least 100 quotaholders, listed, related holders under 30 %; else 20 % (Lei 8.668/1993 art. 17)")]
+          (statute := "Lei 11.033/2004 art. 3º III, § 1º I-III (Lei 14.130/2021; Lei 14.754/2023 art. 41): exempt when listed, at least 100 quotaholders, individual holding < 10 % and income right ≤ 10 %, related holders < 30 % and income right ≤ 30 %; else 20 % (Lei 8.668/1993 art. 17)")]
       else
         [charge .pit "IRRF come-cotas" amt id (fun x => bp x (if boolField inc "shortTerm" then 2000 else 1500)) (event := ev)
           (statute := "Lei 14.754/2023 arts. 17 I-II, § 1 (open and closed funds: last working day of May and November, 15 %; 20 % short-term funds)")]
@@ -771,6 +792,19 @@ def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel
 #guard presumedBase 2025 1000000 3200 false == 320000
 #guard presumedBase 2026 6000000 3200 false == 1920000 + 32000
 #guard itcmdBase (Json.mkObj [("value", toJson (1000000 : Int)), ("assetKind", "unlistedShares"), ("bookValue", toJson (200000 : Int))]) == 200000
+#guard ufesp 2025 == 3702 && ufesp 2026 == 3842
+-- Lei 11.033/2004 art. 3º III, § 1º I-III (FII exemption boundaries, 2025 & 2026)
+#guard fiiExempt (Json.mkObj [("quotaholders", toJson (100 : Int)), ("listed", toJson true)])
+#guard !fiiExempt (Json.mkObj [("quotaholders", toJson (99 : Int)), ("listed", toJson true)])
+#guard !fiiExempt (Json.mkObj [("quotaholders", toJson (100 : Int)), ("listed", toJson false)])
+#guard fiiExempt (Json.mkObj [("quotaholders", toJson (100 : Int)), ("quotaholderShareBp", toJson (999 : Int))])
+#guard !fiiExempt (Json.mkObj [("quotaholders", toJson (100 : Int)), ("quotaholderShareBp", toJson (1000 : Int))])
+#guard fiiExempt (Json.mkObj [("quotaholders", toJson (100 : Int)), ("quotaholderIncomeShareBp", toJson (1000 : Int))])
+#guard !fiiExempt (Json.mkObj [("quotaholders", toJson (100 : Int)), ("quotaholderIncomeShareBp", toJson (1001 : Int))])
+#guard fiiExempt (Json.mkObj [("quotaholders", toJson (100 : Int)), ("relatedHoldingBp", toJson (2999 : Int))])
+#guard !fiiExempt (Json.mkObj [("quotaholders", toJson (100 : Int)), ("relatedHoldingBp", toJson (3000 : Int))])
+#guard fiiExempt (Json.mkObj [("quotaholders", toJson (100 : Int)), ("relatedIncomeShareBp", toJson (3000 : Int))])
+#guard !fiiExempt (Json.mkObj [("quotaholders", toJson (100 : Int)), ("relatedIncomeShareBp", toJson (3001 : Int))])
 -- Lei 9.250/1995 art. 6º-A boundaries: R$ 50,000 exempt; R$ 50,001 -> 10 % on full sum (R$ 5,000); § 3º I-III exempt only with all 3 conditions
 #guard dividendMonthTax 50000 == 0 && dividendMonthTax 50001 == 5000
 #guard dividendPaymentPriorExempt (Json.mkObj [("amount", toJson (80000 : Int)), ("resultYear", toJson (2025 : Int)), ("resultYearConfirmed", toJson true), ("distributionApprovedBy2025", toJson true), ("legallyEnforceableOriginalTerms", toJson true)]) == true
