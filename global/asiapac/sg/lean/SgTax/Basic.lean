@@ -68,7 +68,15 @@ def cpfMonthlyAt (age : Nat) (m : Int) : Int :=
 
 def cpfMonthly (m : Int) : Int := cpfMonthlyAt 40 m
 
-def cpfAnnual (age : Nat) (wages : Int) : Int := perPeriod 12 (cpfMonthlyAt age) wages
+-- CPF Act 1953 First Schedule; CPF Board Table 1 from 1 January 2025: "for the calendar month";
+-- "employee’s share of CPF contribution (rounded down to the nearest dollar)".
+-- https://www.cpf.gov.sg/content/dam/web/employer/employer-obligations/documents/CPFContributionRatesTable_1Jan2025.pdf
+-- Held official PDF SHA-256 9e4f1b61d69da62752d8b074fab16ad3b503700c5230edfc6752c8a453b50ce0. Wages are twelve equal monthly amounts.
+def cpfAnnual (age : Nat) (wages : Int) : Int :=
+  let (r, f) := cpfBand age
+  if wages ≤ 12 * 500 then 0
+  else if wages ≤ 12 * 750 then 12 * divR .down (f * (wages - 12 * 500)) (12 * BP)
+  else 12 * divR .down (r * min wages (12 * owCeiling)) (12 * BP)
 
 /-- One resident: tax on chargeable income after reliefs (capped at $80,000). -/
 def personTax (assessable reliefs : Int) : Int := sched.tax Rule.unitDown (pos (assessable - min reliefs reliefCap))

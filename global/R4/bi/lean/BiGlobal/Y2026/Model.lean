@@ -38,8 +38,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "both finance laws in force in 2026 read (OCR of the official scans on finances.gov.bi; tax titles screened article by article): the LF 2025/2026 modifiee (December 2025, January-June 2026) and the LF 2026/2027 (from 1.7.2026); finances.gov.bi lists no other finance law after June 2025."
   | "5111 Taxe sur la valeur ajoutée" =>
     .replace [BiGlobal.Y2026.vat26]
-  | "2200 INSS pensions, employer contribution (6 % up to 450 000 BIF a month)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
-  | "2200 INSS occupational risks, employer contribution (3 % up to 80 000 BIF a month)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | "2200 INSS pensions, employer contribution (6 % up to 450 000 BIF a month)" => .same "Unchanged ordinary civilian rates and ceilings confirmed by INSS, Calcul des Cotisations, modified 2026-04-13; Loi n° 1/011 du 29 novembre 2002, arts. 7-9; https://inss.gov.bi/calcul-des-cotisations/; sha256 629c98cd99dab6b10fba8ff72f8654fa95699938b78c4d37e462a69c30824e1c. Pension employer 6%, ceiling 450000 BIF/month; occupational risks 3%, ceiling 80000 BIF/month. Special categories and monthly variation not modelled."
+  | "2200 INSS occupational risks, employer contribution (3 % up to 80 000 BIF a month)" => .same "Unchanged ordinary civilian rates and ceilings confirmed by INSS, Calcul des Cotisations, modified 2026-04-13; Loi n° 1/011 du 29 novembre 2002, arts. 7-9; https://inss.gov.bi/calcul-des-cotisations/; sha256 629c98cd99dab6b10fba8ff72f8654fa95699938b78c4d37e462a69c30824e1c. Pension employer 6%, ceiling 450000 BIF/month; occupational risks 3%, ceiling 80000 BIF/month. Special categories and monthly variation not modelled."
   | _ => .unknown
 
 set_option linter.unusedVariables false in

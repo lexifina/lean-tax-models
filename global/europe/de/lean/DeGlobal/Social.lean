@@ -141,7 +141,10 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
   let cs := if avg ≤ minijobAnnual then
-    minijob.map (fun (c, st) => (c, Oecd.sscEmployer, st)) else contribs
+    -- AAG §§ 1, 3, 7, 11: company U1/U2 are calculated once by
+    -- MinijobLevies from the confirmed statutory participation flags.
+    (minijob.filter (fun (c, _) => c.name != mU1.name && c.name != mU2.name)).map
+      (fun (c, st) => (c, Oecd.sscEmployer, st)) else contribs
   cs.map fun (c, o, st) =>
     charge o c.name g.company.payroll id
       (fun _ => n * (if avg ≤ minijobAnnual then minijobAmount c avg else employerAmount2025 c avg))
