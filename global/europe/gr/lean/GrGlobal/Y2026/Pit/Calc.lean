@@ -78,7 +78,7 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   let t := sch.tax Rule.unitHalfUp base
   let wp := wt + p.pension
   let ws := wageShare t base wp
-  let cr := if wp > 0 then (creditTaper year p.kids).amount wp else 0
+  let cr := if wp > 0 then (creditTaper year p.kids em).amount wp else 0
   let used := min cr ws
   let real := wt0 + p.pension + pos p.selfEmp
   let pen := match p.cardSpent with
