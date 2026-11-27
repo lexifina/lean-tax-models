@@ -316,7 +316,19 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
         -- SHA256 7cd0bd7f398d131a4057cace83a6074f2fd7c74768b63607dbd5b10f879dd848;
         -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/socialsecuritycontributions/contributions/ordinarycontributions.html
         -- SHA256 218844e6fbe62c2fe84e1c1ca4288c312d5758af68dc57dd44263824dc5573cd.
-        let employee := (delta m args g g' hd r.name r.statute x).filter (fun c => c.oecd != .sscEmployer)
+        -- ONSS 2025/3 «13,07 %»: a certified Q3-only time-based
+        -- notice is assessed as its own occupation under RD 16.05.2003 art. 2.
+        -- There are no worked hours in the notice occupation for a work bonus;
+        -- keep the ordinary Q3 wage bonus on the original occupation only.
+        let q3Only := g.year == 2025 &&
+          (match g.raw.getObjVal? "household" with
+           | .ok j => flag j "bePayroll2025Q3OnlyFullTimeNoticeConfirmed"
+           | .error _ => false) && g.household.adults.length == 1
+        let employee := if q3Only then
+            [flatCharge .sscEmployee r.name (x * 1307 / 10000)
+              (level := .social) (bearer := .withheld)
+              (statute := "L29June1981art38§2;RD16May2003art2;ONSS2025/3:13.07% ordinary time-based notice occupation") (base := x)]
+          else (delta m args g g' hd r.name r.statute x).filter (fun c => c.oecd != .sscEmployer)
         let employerDue := x * 1988 / 10000 + x * 11988 * 427 / 100000000
         employee ++ (if employerDue == 0 then [] else
           [flatCharge .sscEmployer r.name employerDue (level := .social) (bearer := .employer)

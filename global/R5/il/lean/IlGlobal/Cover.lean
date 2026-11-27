@@ -44,6 +44,19 @@ def extra (pit : List String → Canon → Json) (args : List String) (g : Canon
   wageCharge pit args g ((adultsJ g).zipIdx.map fun (a, i) => (i, excess a)) "Income tax: study fund deposit above the ceiling"
     "Income Tax Ordinance s. 3 (e), s. 9 (16a) (7.5 % of salary up to 15,712 a month); rates: 1.x model" 
 
+/-- ITO s. 3(e), NI Law ss. 337, 342, 344(a): the 2026 ordinary
+worker category includes ages 60–61 and men younger than 67. For the
+latter, the existing per-adult sex field must explicitly identify a man.
+Other employment benefits and termination payments are excluded from this
+extension because their effect on qualifying salary is not modelled. -/
+def studySocialAgeSupported (c : Canon) (i : Nat) (a : Json) : Bool :=
+  let age := ((c.adults[i]?).map (·.age)).getD 0
+  let sex := (c.str? (if i == 0 then "adult1Sex" else "adult2Sex")).getD ""
+  let man := i < 2 && (sex == "M" || sex == "m")
+  (age >= 18 && age < 60) ||
+    (c.year == 2026 && age >= 60 && (age < 62 || (age < 67 && man)) &&
+      intField a "employeeShareBenefit" == 0 && intField a "terminationPayment" == 0)
+
 /-- ITO s. 3(e), NI Law s. 344(a): where an ordinary working-age
 employee has no cash wage, the employer's entire study-fund payment is
 employment income. The salary-dependent ceiling and other insurance
@@ -51,8 +64,7 @@ categories remain outside this additional calculation. Annual inputs are
 assumed to represent twelve equal monthly payments. -/
 def studySocialAdds (c : Canon) : List (Nat × Int) :=
   ((arrField c.raw "adults").toList.zipIdx).map fun (a, i) =>
-    let age := ((c.adults[i]?).map (·.age)).getD 0
-    (i, if age >= 18 && age < 60 && intField a "wages" == 0
+    (i, if studySocialAgeSupported c i a && intField a "wages" == 0
       then pos (intField a "studyFundEmployer") else 0)
 
 /-- Preserve the original income tax; replace only its insurance fields with
@@ -169,9 +181,8 @@ def withCover (m : GlobalModel) : GlobalModel :=
              (if g.companyOnly then [] else
               if ((arrField g.household.raw "adults").toList.zipIdx).any (fun (a, i) =>
                    intField a "studyFundEmployer" > 0 &&
-                   (intField a "wages" != 0 || ((g.household.adults[i]?).map (·.age)).getD 0 < 18 ||
-                    ((g.household.adults[i]?).map (·.age)).getD 0 >= 60))
-              then ["Insurance on study-fund payments with cash wages or other insured age categories is not modelled"] else []) }
+                   (intField a "wages" != 0 || !studySocialAgeSupported g.household i a))
+              then ["Insurance on study-fund payments with cash wages, other employment benefits or other insured age categories is not modelled"] else []) }
 
 def dated : DatedModel := { IlGlobal.dated with base := withCover IlGlobal.dated.base, years := IlGlobal.dated.years.map withCover }
 
