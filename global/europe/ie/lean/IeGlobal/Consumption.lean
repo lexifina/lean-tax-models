@@ -47,20 +47,6 @@ def vat : Vat :=
 
 def vatStatute : String := "VATCA 2010 s. 46 (1) (a) 23 %, (b) zero (Sch. 2), (c) 13.5 % (Sch. 3), (ca), (caa) 9 %; Sch. 1 (exempt); s. 2 (1) services threshold €42,500"
 
-/-- VATCA 2010 ss. 37(1), 46(1): aggregate VAT-inclusive spend by statutory rate class and compute
-embedded VAT in cents before rounding once to whole euros, avoiding per-line whole-euro truncation. -/
-def vatBasketDue (v : Vat) (xs : List Spend) : Int :=
-  let rates := [v.standard, v.reduced, v.reduced2]
-  let cents := rates.foldl (fun acc r =>
-    if r ≤ 0 then acc else
-    let tot := isum ((xs.filter fun s => v.rateOf s.good == r).map fun s => pos s.amount)
-    acc + divR .halfUp (tot * 100 * r) (BP + r)) 0
-  divR .halfUp cents 100
-
-def vatBasketCharge (v : Vat) (xs : List Spend) (statute : String) : Charge :=
-  charge .vat v.name (isum (xs.map (·.amount))) id (fun _ => vatBasketDue v xs)
-    (event := "basket") (bearer := .consumer) (statute := statute)
-
 /-- VATCA2010 ss2,6(1)(c)-(d),6(2)(b); FinanceAct2024s78; SI69/2025reg5.
 Official LawReformCommission text captured19June2025:
 https://revisedacts.lawreform.ie/eli/2010/act/31/revised/en/html
@@ -151,7 +137,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 VAT", covers := [.vat, .excise, .excise],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [vatBasketCharge vat g.consumption vatStatute])
+       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ businessCharges g
        ++ excise.charges (g.consumption.filter (fun s => s.good != .cigarettes &&
             (g.year != 2025 || (s.good != .petrol && s.good != .diesel))))

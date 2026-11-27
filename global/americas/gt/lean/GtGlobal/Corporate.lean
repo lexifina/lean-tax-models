@@ -14,6 +14,20 @@ in force for both 2025 and 2026:
   contrario la Administración Tributaria los inscribirá en el Régimen Sobre las Utilidades de Actividades Lucrativas."
 * **art. 36** (general/default regime): "Los contribuyentes inscritos a este régimen aplican a la base imponible
   determinada el tipo impositivo del veinticinco por ciento (25%)."
+* **art. 24** (interest limitation, régimen sobre las utilidades): "Sin perjuicio de otras normas en materia de
+  deducción de intereses, el monto deducible por dicho concepto no podrá exceder al valor de multiplicar la tasa de
+  interés referida en los párrafos siguientes por un monto de tres veces el activo neto total promedio presentado por
+  el contribuyente en su declaración jurada anual. ... Para efectos del presente artículo, se entiende como activo
+  neto total promedio, la suma del activo neto total del cierre del año anterior con la del activo neto total del
+  cierre del año actual ... dividida entre dos. El activo neto total corresponde al valor en libros de todos los
+  bienes que sean efectivamente de la propiedad del contribuyente. La limitación prevista en este artículo no será
+  de aplicación a entidades bancarias y sociedades financieras sujetas a la vigilancia e inspección de la
+  Superintendencia de Bancos y a las cooperativas legalmente autorizadas."
+  Modelled: `thinCapPct := 300` (interest on debt above 3 × equity disallowed, proxying the 3 × net-assets cap;
+  the Junta Monetaria semiannual maximum rate and the regulated-financial-entity exemption are not inputs).
+  Conditions met: (1) régimen sobre las utilidades only (not opcionalSimplificado, which taxes gross income without
+  expense deductions); (2) applies to deductible interest (arts. 16–24); (3) bank/financial/cooperative exemption
+  not modelled (flag not an input).
 * **arts. 43-45** (elected `"regime": "opcionalSimplificado"`):
   - **art. 43**: "deben determinar su renta imponible deduciendo de su renta bruta las rentas exentas."
   - **art. 44**: monthly taxable income "Q.0.01 a Q.30,000.00 | Importe fijo Q.0.00 | 5% sobre la renta imponible;
@@ -34,8 +48,12 @@ in force for both 2025 and 2026:
 namespace GtGlobal.Corporate
 open TaxKernel TaxKernel.Global AmerCommon GtGlobal
 
+/-- Art. 24: interest deductible up to Junta Monetaria rate × 3 × average net total assets.
+Modelled as thinCapPct = 300 (3:1 debt:equity proxy; JM rate not an input).
+In force for 2025 and 2026 (Decreto 10-2012 art. 24, SAT consolidated text 2026-04-17). -/
 def regime : CorpRegime :=
-  { name := "Impuesto sobre la renta (régimen sobre las utilidades)", sched := Schedule.flat 2500 }
+  { name := "Impuesto sobre la renta (régimen sobre las utilidades)", sched := Schedule.flat 2500,
+    thinCapPct := 300 }
 
 def citStatute : String :=
   "Decreto 10-2012 arts. 14 num. 1, 36, 50 (SAT consolidated text 2026-04-17): 25 % sobre la renta imponible"
@@ -88,12 +106,19 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   let r := electedRegime g
-  when (g.entity == .company && isUtilidades r) "losses brought forward (operating losses not carried forward in art. 21; capital losses art. 91), interest limitation (art. 24) and participation rules not modelled: taxable profit = profit + add-backs − exempt income"
+  when (g.entity == .company && isUtilidades r) "losses brought forward (operating losses not carried forward in art. 21; capital losses art. 91) and participation rules not modelled: taxable profit = profit + add-backs − exempt income; art. 24 interest limitation modelled as 3:1 debt:equity (thinCapPct 300; Junta Monetaria semiannual rate and regulated-financial-entity exemption are not inputs)"
   ++ when (g.entity == .company && isOpcional r) "régimen opcional simplificado (arts. 43-45): annual gross income less exempt income spread evenly across the 12 monthly liquidation periods"
   ++ (if g.entity == .company && !isUtilidades r && !isOpcional r then [s!"1200 cit: the elected regime \"{r}\" is not modelled (incomplete): no CIT charged"] else [])
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "Decreto 10-2012 art. 104: the num. 2 a. exception for loans from regulated foreign banks, 3 % for news and films, 5 % for transport, insurance and telecoms, and 25 % on other unspecified income (num. 4) not modelled; services are taken as fees or technical advice (15 %)"
 
+-- Art. 36: 25 % of profit with no interest
 #guard regime.citTax { profit := 1000000 } == 250000
+-- Art. 24 thin-cap proxy: debt = 200 × equity (debt 200000, equity 1000):
+-- allowed debt = 3 × 1000 = 3000; excess debt = 197000; disallowed fraction = 197000/200000
+-- interestExpense 9500, disallowed = 9500 × 197000 / 200000 = 9357 (floor)
+-- taxable = profit + disallowed = 500 + 9357 = 9857; CIT = 9857 × 25 % = 2464 (rounded down)
+#guard regime.citTax { profit := 500, interestExpense := 9500, debt := 200000, equity := 1000 } == 2464
+-- opcionalSimplificado guards (art. 44-45, not affected by thin-cap)
 #guard opcionalTax { turnover := 240000, profit := -50000 } == 12000
 #guard opcionalTax { turnover := 360000, profit := 0 } == 18000
 #guard opcionalTax { turnover := 35997512, profit := -100000 } == 2512626
