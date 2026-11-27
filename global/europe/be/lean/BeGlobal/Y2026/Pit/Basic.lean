@@ -418,7 +418,17 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- gross rentalIncome is not the tax base. Other property/use cases are outside.
   let rc : Nat := (c.raw.getObjValAs? Nat
     "bePrivateResidentialUnindexedCadastralEuros").toOption.getD 0
-  let privateLetting := (c.year == 2025 || c.year == 2026) && ads.length == 1 &&
+  -- CIR92 art. 126 §1: «le revenu imposable de chaque conjoint est fixé
+  -- séparément». A joint-return rental amount needs its legal owner; the
+  -- explicit index certifies separate-property ownership by that spouse.
+  -- Official Fisconet art. 126, 15-07-2026 / published 29-07-2026:
+  -- https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/e473a9fa-2846-4d43-8ea1-c7353d91c376
+  -- SHA256 3a33b99e439b0aebb7bdf968ea46a3893a972e346e965ca37a9059b19d4dc702.
+  let privateLettingOwner : Nat := (c.raw.getObjValAs? Nat
+    "bePrivateResidentialSeparatePropertyOwnerAdultIndex").toOption.getD 2
+  let privateLettingJoint := joint? && ads.length == 2 && privateLettingOwner < 2
+  let privateLetting := (c.year == 2025 || c.year == 2026) &&
+    (ads.length == 1 || privateLettingJoint) &&
     (c.bool? "bePrivateResidentialLettingBelgiumConfirmed").getD false &&
     rc > 0 && c.rentalIncome > 0 && c.nChildren == 0 &&
     -- CIR 92 art. 7 §1, 2° a): «biens donnés en location à une personne
@@ -432,7 +442,11 @@ def compute (o : Opts) (c : Canon) : Out :=
     -- income, including when its owner also receives a pension.
     c.interest == 0 &&
     c.charitable == 0 && c.pensionContributions == 0 &&
-    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0)
+    (if ads.length == 1 then
+       ads.all (fun a => a.wages > 0 && a.selfEmployment == 0)
+     else
+       (ads.filter (fun a => a.wages > 0)).length == 1 &&
+       ads.all (fun a => a.selfEmployment == 0 && a.pension == 0))
   -- CIR 92 art. 7 §1, 2° a): a separately certified amount is already
   -- the taxable net immovable income, not gross rent or cadastral income.
   -- Art. 147 al. 1, 2° then prorates pension relief against total net income.
@@ -556,13 +570,24 @@ def compute (o : Opts) (c : Canon) : Out :=
       cents a.selfEmployment else afterForfait (cents a.selfEmployment) P
     (w, onss, ba, bb, ssc, profW + profS + cents a.pension)
   let profs := per.map fun (_, _, _, _, _, p) => p
-  let profs := if privateLetting || assessedImmovable then
+  let profs := if (privateLetting && ads.length == 1) || assessedImmovable then
       profs.map (fun p => p + propertyTaxableCents) else profs
   let nK := c.nChildren
   let u3 := c.childrenUnder 3
   -- income tax position
   let pos0 : Position :=
-    if joint? then joint (profs.getD 0 0) (profs.getD 1 0) nK u3 P
+    if joint? then
+      if privateLettingJoint && privateLetting then
+        -- CIR92 arts. 87-88 determine the quotient on professional income;
+        -- art. 7 §1, 2° a) and art. 126 §1 then add the sole owner's
+        -- cadastral income to that spouse's separate taxable amount.
+        let professional := joint (profs.getD 0 0) (profs.getD 1 0) nK u3 P
+        let t0 := professional.taxable.getD 0 0 +
+          (if privateLettingOwner == 0 then propertyTaxableCents else 0)
+        let t1 := professional.taxable.getD 1 0 +
+          (if privateLettingOwner == 1 then propertyTaxableCents else 0)
+        jointPosition t0 t1 nK u3 professional.quotient 0 P
+      else joint (profs.getD 0 0) (profs.getD 1 0) nK u3 P
     else match profs with
       | [p] => single p p nK u3 true P
       | [p1, p2] =>

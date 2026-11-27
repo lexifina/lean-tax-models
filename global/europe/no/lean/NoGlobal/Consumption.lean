@@ -169,7 +169,8 @@ private def documentedLandSectorNoxFactorCharge (year : Nat) (source sourceFacto
       ("; " ++ scopeStatute ++ ", § 3-19-6 (2), § 3-19-7, § 3-19-10 (2) og (4), § 5-1 f")
   else none
 
-private def onshoreBoilerFallbackNoxCharge (year : Nat) (source : Lean.Json) : Option Charge := do
+private def onshoreStatutoryFallbackNoxCharge (year : Nat) (source : Lean.Json) : Option Charge := do
+  let ordinaryGasTurbine := (source.getObjValAs? Bool "verifiedOnshoreOrdinaryGasTurbineFallback").toOption.getD false
   let virginBiomass := (source.getObjValAs? Bool "verifiedOnshoreVirginBiomassBoilerFallback").toOption.getD false
   let recycledWood := (source.getObjValAs? Bool "verifiedOnshoreRecycledWoodBoilerFallback").toOption.getD false
   let hardCoal := (source.getObjValAs? Bool "verifiedOnshoreHardCoalBoilerFallback").toOption.getD false
@@ -182,9 +183,14 @@ private def onshoreBoilerFallbackNoxCharge (year : Nat) (source : Lean.Json) : O
   let nativeLpg := (source.getObjValAs? Bool "verifiedOnshoreNativeLpgBoilerFallback").toOption.getD false
   let convertedLpg := (source.getObjValAs? Bool "verifiedOnshoreConvertedLpgBoilerFallback").toOption.getD false
   let lpg := nativeLpg || convertedLpg
-  let fuelClaims := [virginBiomass, recycledWood, hardCoal, heavyOil, lightOil, marineDiesel, heavyDistillate,
-    naturalGas, convertedGas, nativeLpg, convertedLpg]
-  if (fuelClaims.filter id).length != 1 then none
+  let fallbackClaims := [ordinaryGasTurbine, virginBiomass, recycledWood, hardCoal, heavyOil, lightOil,
+    marineDiesel, heavyDistillate, naturalGas, convertedGas, nativeLpg, convertedLpg]
+  if (fallbackClaims.filter id).length != 1 then none
+  else if ordinaryGasTurbine then
+    let standardLitres ← (source.getObjValAs? Nat "onshoreTurbineGasStandardLitres").toOption
+    noxChargeOnMass year source (standardLitres * 16000) 1000000000 "b"
+      "onshore ordinary gas turbine NOx factor (ug NO2-equivalent)"
+      "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (3) a: 16 g NOx pr. Sm³ gass; § 5-1 f"
   else if lpg then
     let standardLitres ← (source.getObjValAs? Nat "onshoreLpgStandardLitres").toOption
     if convertedLpg then
@@ -241,7 +247,7 @@ private def landBasedNoxCharge (year : Nat) (company : Lean.Json) : Option Charg
   if !verified || capacity <= 10000000 then none else
     if actualNoxUnavailable source then
       match source.getObjVal? "documentedLandNoxSourceFactor" with
-      | .error _ | .ok .null => onshoreBoilerFallbackNoxCharge year source
+      | .error _ | .ok .null => onshoreStatutoryFallbackNoxCharge year source
       | .ok sourceFactor => do
         let fuelKg ← (source.getObjValAs? Nat "onshoreFuelKg").toOption
         documentedLandSectorNoxFactorCharge year source sourceFactor fuelKg "b"

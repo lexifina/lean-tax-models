@@ -94,7 +94,9 @@ def employerAmount2026 (c : Contribution) (w : Int) (rvExempt : Bool := false)
 
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+  g.household.adults.zipIdx.flatMap fun (member, i) =>
+    let a := { member with wages := member.wages + employerPensionPayrollOnly g i }
+    if a.wages ≤ 0 then [] else
     if a.wages ≤ minijobAnnual then
       -- AAG §§ 3(1), 7(1): confirmed nonparticipation removes only this employer's U1.
       (minijob26.filter (fun (c, _) => c.name != mU1_26.name || householdU1Applies g i)).map fun (c, st) =>

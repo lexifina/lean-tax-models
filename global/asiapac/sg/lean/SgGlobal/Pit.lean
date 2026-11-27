@@ -13,8 +13,12 @@ def base : GlobalModel :=
       let statute := match d.getObjVal? "cpfEmployerStatute" with
         | .ok (.str value) => value
         | _ => "CPF Act 1953 First Schedule; CPF Board year-specific Table 1"
-      -- Employer CPF is borne by the employer; the published Nil is a cited zero.
-      legacyCharges j ++ [flatCharge .sscEmployer "CPF employer contribution"
+      let employeeStatute := match d.getObjVal? "cpfEmployeeStatute" with
+        | .ok (.str value) => value
+        | _ => "CPF Act 1953 First Schedule; CPF Board year-specific Table 1"
+      -- Cite the employee rule as well as the employer rule, including published Nil.
+      (legacyCharges j).map (fun ch => if ch.oecd == .sscEmployee then
+        { ch with statute := employeeStatute } else ch) ++ [flatCharge .sscEmployer "CPF employer contribution"
         (jInt d "cpfEmployerContribution") (level := .social) (bearer := .employer)
         (statute := statute)] }
 

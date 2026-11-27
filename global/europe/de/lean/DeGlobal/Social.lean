@@ -133,10 +133,18 @@ def householdU1Applies (g : CanonGlobal) (idx : Nat) : Bool :=
   let adult := (arrField g.household.raw "adults")[idx]?.getD Lean.Json.null
   adult.getObjValD "deCommercialMinijobU1Eligible" != Lean.Json.bool false
 
+/-- SvEV §1(1) Nr.9: include the contributory portion not already in taxable pay. -/
+def employerPensionPayrollOnly (g : CanonGlobal) (idx : Nat) : Int :=
+  if g.year != 2025 && g.year != 2026 then 0 else
+  let adult := (arrField g.household.raw "adults")[idx]?.getD Lean.Json.null
+  max 0 (min (intField adult "employerPensionContribution") (intField adult "dePensionPayrollOnly"))
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+  g.household.adults.zipIdx.flatMap fun (member, i) =>
+    let a := { member with wages := member.wages + employerPensionPayrollOnly g i }
+    if a.wages ≤ 0 then [] else
     if a.wages ≤ minijobAnnual then
       (minijob.filter (fun (c, _) => c.name != mU1.name || g.year != 2025 || householdU1Applies g i)).map fun (c, st) =>
         charge .sscEmployer c.name a.wages id (fun x => minijobAmount c x) (event := s!"adult {i + 1}") (level := .social)

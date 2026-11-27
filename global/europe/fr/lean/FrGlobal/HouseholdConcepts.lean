@@ -91,6 +91,7 @@ inductive Act where
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   | realActivityLevy (pass rateBp : Int)
   | realActivityPension (pass minimumCents : Int) (complementary : Bool)
+  | realActivityInsurance (pass minimumBp capPass rateBp : Int)
   | pensionSocial (rateBp : Int)
   /-- Keep the cash salary before the CGI83(2°) income-tax inclusion. -/
   | capturePensionWages
@@ -105,6 +106,8 @@ inductive Act where
 
 structure Rule where
   key : String
+  /-- Alternative supplied inputs activate the rule once, retaining its fact conditions. -/
+  otherKeys : List String := []
   who : Who
   name : String
   statute : String
@@ -343,6 +346,17 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
         (statute := r.statute) (base := divR .halfUp baseCents 100)] }
+  | .realActivityInsurance pass minimumBp capPass rateBp =>
+    -- CSS L.136-3 III / D.136-5: « 26 % », with « 1,76 % » / « 130 % » PASS bounds.
+    let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
+    let baseCents := pos (x * 100 - abatCents)
+    -- CSS D.621-3 I: minimum « 40 % », cap « cinq fois » PASS, « 0,50 % ».
+    -- CSS D.632-1/2: minimum « 11,5 % », « dans la limite du plafond », « 1,3 % ».
+    let assessed := min (pass * 100 * capPass) (max (divR .halfUp (pass * minimumBp) 100) baseCents)
+    let t := divR .halfUp (assessed * rateBp) 1000000 -- CSS L.133-10, annual whole-euro contribution.
+    if t == 0 then st else
+    { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
+        (statute := r.statute) (base := divR .halfUp assessed 100)] }
   | .realActivityPension pass minimumCents complementary =>
     -- CSS L.136-3 III / D.136-5: « abattement de 26 % », bounded by « 1,76 % » / « 130 % » of PASS.
     let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
@@ -435,9 +449,15 @@ def people (r : Rule) (h : Json) : List (Nat × Json) :=
   | .child => (arr h "children").zipIdx.map (fun (a, i) => (i, a))
   | .household => [(0, h)]
 
+/-- CSSL136-3 I(1°): ordinary service profit may be supplied as receipts less
+costs or as an explicitly identified net amount before own contributions.
+Official versions/quotes: jobs/ownfr/service_trigger_sources.md. -/
+def ruleInputPresent (r : Rule) (p : Json) : Bool :=
+  has p r.key || r.otherKeys.any (has p)
+
 def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
   (people r h0).foldl (fun st (i, p) =>
-    if !has p r.key then st else
+    if !ruleInputPresent r p then st else
     let x := r.taxable p h0
     if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st
 
@@ -471,7 +491,7 @@ def runDisp (m : GlobalModel) (args : List String) (ds : List DispRule) (st : St
 
 def present (rs : List Rule) (ds : List DispRule) (g : CanonGlobal) : Bool :=
   let h := hhJ g
-  rs.any (fun r => (people r h).any (fun (_, p) => has p r.key)) || ds.any (fun r => (dispOf g).any (fun d => has d r.key))
+  rs.any (fun r => (people r h).any (fun (_, p) => ruleInputPresent r p)) || ds.any (fun r => (dispOf g).any (fun d => has d r.key))
 
 /-- The deductions claimed instead of a standard deduction, person by person: their sum less the standard deduction
 (the first such rule's `std`), taken from the first such rule's `against`. -/
@@ -698,10 +718,16 @@ def frMicroSocial (pass bnc : Int) : Rule :=
 additional ordinary net service profit, distinct from `businessRevenue` and
 before own social contributions; otherwise the two input fields may overlap. -/
 def frRealServiceProfit (a : Json) : Int :=
-  if has a "businessCosts" && has a "simplifiedRegime" && !flag a "simplifiedRegime" &&
+  if has a "simplifiedRegime" && !flag a "simplifiedRegime" &&
       str a "businessActivity" == "services" then
     let additional := if flag a "frServiceSelfEmploymentDistinct" then pos (num a "selfEmployment") else 0
-    pos (num a "businessRevenue" - num a "businessCosts" + additional)
+    -- CSSL136-3 I(1°): explicitly net service profit already includes necessary costs.
+    -- Unmatched nonzero costs require receipts; missing classification is unassessed.
+    if !has a "businessRevenue" then
+      if !has a "businessCosts" || num a "businessCosts" == 0 then additional else 0
+    else if has a "businessCosts" then
+      pos (num a "businessRevenue" - num a "businessCosts" + additional)
+    else 0
   else 0
 
 /-- CSS L. 136-3 I(1°) covers ordinary BIC products less necessary costs, excluding
@@ -711,7 +737,7 @@ CSS L. 136-8 I(1°): « 9,2 % » activity CSG. The supplied services receipts an
 costs must describe ordinary non-agricultural activity before own contributions;
 unknown regime or missing costs are not assessed by this rule. -/
 def frRealServiceCsg (pass : Int) : Rule :=
-  { key := "businessRevenue", who := .adult, name := "CSG sur revenu d'activité indépendante",
+  { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "CSG sur revenu d'activité indépendante",
     statute := "CSS L. 136-3 I(1°), III; D. 136-5 I-II; L. 136-8 I(1°); L. 133-10; ordinary non-agricultural services, real regime, gross activity base before own contributions",
     taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityLevy pass 920] }
@@ -720,7 +746,7 @@ def frRealServiceCsg (pass : Int) : Rule :=
 L. 136-1-1 to L. 136-4 conditions; art. 19: « 0,5 % ». The taxable
 base and explicit real-service input conditions match the CSG activity rule. -/
 def frRealServiceCrds (pass : Int) : Rule :=
-  { key := "businessRevenue", who := .adult, name := "CRDS sur revenu d’activité indépendante",
+  { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "CRDS sur revenu d’activité indépendante",
     statute := "Ordonnance n° 96-50 arts. 14 I, 19; CSS L. 136-3 I(1°), III; D. 136-5 I-II; L. 133-10; ordinary non-agricultural services, real regime, gross activity base before own contributions",
     taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityLevy pass 50] }
@@ -728,17 +754,31 @@ def frRealServiceCrds (pass : Int) : Rule :=
 /-- Ordinary full-year active BIC services, real regime, positive profit before own contributions.
 CSS D.633-2/3 and D.635-7; decree 2024-688 art.6: « à compter du 1er janvier 2025 ».
 Official DILA versions/hashes are in jobs/ownfrb/SOURCES.md.
-The existing explicit receipts/costs/regime contract is retained; part-year affiliation,
+The explicit real-regime/service contract covers receipts/costs or declared net profit; part-year affiliation,
 family helpers, RSA/prime-activité exceptions and contribution relief are outside this path. -/
 def frRealServicePensions (pass minimumCents : Int) : List Rule := [
-  { key := "businessRevenue", who := .adult, name := "Retraite de base sur activité indépendante",
+  { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "Retraite de base sur activité indépendante",
     statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; D.633-2; D.633-3 I-II; L.133-10; decree 2024-688 art.6, periods from 2025; ordinary full-year active real-regime BIC services, no contribution relief",
     taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityPension pass minimumCents false] },
-  { key := "businessRevenue", who := .adult, name := "Retraite complémentaire sur activité indépendante",
+  { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "Retraite complémentaire sur activité indépendante",
     statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; D.635-7(1°)-(2°); L.133-10; decree 2024-688 art.6, periods from 2025; ordinary full-year real-regime BIC services, no contribution relief",
     taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityPension pass 0 true] } ]
+
+/-- CSS D.621-3 I (both versions spanning 2025/2026), D.632-1 and D.632-2.
+Ordinary full-year active BIC services use the same express real-regime base contract
+as the pension rules. Rates/floors/caps verified from official DILA XML;
+SOURCES.md in ownfrb records dated URLs, hashes and operative French text. -/
+def frRealServiceInsurance (pass : Int) : List Rule := [
+  { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "Indemnités journalières sur activité indépendante",
+    statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; L.621-2; D.621-3 I; L.133-10; ordinary full-year real-regime BIC services, no contribution relief; 2025/2026",
+    taxable := fun a _ => frRealServiceProfit a,
+    acts := [.realActivityInsurance pass 4000 5 50] }, -- D.621-3 I: «40 %», «cinq fois», «0,50 %».
+  { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "Invalidité-décès sur activité indépendante",
+    statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; L.632-1; D.632-1; D.632-2; L.133-10; ordinary full-year real-regime BIC services, no contribution relief; 2025/2026",
+    taxable := fun a _ => frRealServiceProfit a,
+    acts := [.realActivityInsurance pass 1150 1 130] } ] -- D.632-1/2: «11,5 %», one PASS, «1,3 %».
 
 /-- CSS L. 136-8 II 2° « 8,3 % », III « 3,8 % », III bis « 6,6 % »;
 III's two-year rule holds the reduced rate when either of the two reference
@@ -786,12 +826,12 @@ def frCar (evCap : Int) : Rule :=
     acts := [.add "wages" .income] }
 
 -- January2025 SMIC: décret2024-951 art.1 « 11,88 euros » (1188 cents); D.633-2 « 450 fois ».
-def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frRealServiceCsg 47100, frRealServiceCrds 47100, frCar 4582] ++ frPensionSocialRules 2025 ++ frRealServicePensions 47100 (450 * 1188)
+def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frRealServiceCsg 47100, frRealServiceCrds 47100, frCar 4582] ++ frPensionSocialRules 2025 ++ frRealServicePensions 47100 (450 * 1188) ++ frRealServiceInsurance 47100
 /-- 2026 non-regulated liberal micro-social rate: Service-Public F36232, verified 1 January 2026:
 « Le montant des cotisations sociales pour les activités libérales non réglementées est égal à 25,6 % du chiffre d'affaires. »
 https://entreprendre.service-public.gouv.fr/vosdroits/F36232 (`businessActivity = profession` denotes this activity class). -/
 -- CLEISS2026 publishes pension minimum base « 5 409 € » = D.633-2 450 * January SMIC1202 cents.
-def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frRealServiceCsg 48060, frRealServiceCrds 48060, frCar 4641] ++ frPensionSocialRules 2026 ++ frRealServicePensions 48060 (450 * 1202)
+def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frRealServiceCsg 48060, frRealServiceCrds 48060, frCar 4641] ++ frPensionSocialRules 2026 ++ frRealServicePensions 48060 (450 * 1202) ++ frRealServiceInsurance 48060
 
 def disp25 : List DispRule := [
   { key := "acquiredBy", name := "Prix d'acquisition d'un bien reçu par donation ou succession",
