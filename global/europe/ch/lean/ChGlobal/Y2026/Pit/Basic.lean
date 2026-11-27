@@ -162,15 +162,16 @@ def rpToChf (x : Int) : Int := divR .halfUp x 100
 
 /-- FamZG entitlement of a household: an earner at or above the minimum income (Art. 13 Abs. 3, no income test),
 or else, as non-employed (Art. 19 Abs. 1bis), a taxable income of at most 45 360 (Art. 19 Abs. 2). -/
-def famzgEntitled (earnings : List Int) (taxableIncome : Int) (nKids : Nat) : Bool :=
-  nKids > 0 && (earnings.any (fun e => decide (e ≥ famzgMinIncome)) || decide (taxableIncome ≤ famzgNonEarnerMax))
+def famzgEntitled (yr : Nat) (earnings : List Int) (taxableIncome : Int) (nKids : Nat) : Bool :=
+  let F := fedFor yr
+  nKids > 0 && (earnings.any (fun e => decide (e ≥ F.famzgMinIncome)) || decide (taxableIncome ≤ F.famzgNonEarnerMax))
 
 def out (o : Opts) (c : Canon) : Out :=
   let cv : Conv := { berufBeforeBvg := o.oecd, insLiteral := o.insLiteral }
   let ps0 := (c.adults.zipIdx).map fun (a, i) => personOf o c i a
   let ps := allocate3a c ps0
   let n := c.nChildren
-  let earner := ps.any fun p => decide (p.wage + p.self ≥ famzgMinIncome)
+  let earner := ps.any fun p => decide (p.wage + p.self ≥ (fedFor c.year).famzgMinIncome)
   let full := sumInts (c.children.map fun k => famAllowance o.oecd k.age c.year)
   let qual := (c.bool? "qualifying").getD false
   let church := match o.church with | some s => some s | none => c.str? "church"
@@ -199,7 +200,7 @@ def out (o : Opts) (c : Canon) : Out :=
   -- FamZG Art. 19 Abs. 1bis-2: a household whose earners all stay below the minimum income counts as
   -- non-employed and gets the allowances only if its taxable income (here: federal, before the allowances)
   -- does not exceed 1.5 x the maximum full AHV old-age pension
-  let allow := if famzgEntitled (ps.map fun p => p.wage + p.self) (sumInts ((retsOf 0).map fun r => taxable cv (fedLayerY (fedFor r.yr)) r)) n then full else 0
+  let allow := if famzgEntitled c.year (ps.map fun p => p.wage + p.self) (sumInts ((retsOf 0).map fun r => taxable cv (fedLayerY (fedFor r.yr)) r)) n then full else 0
   let allowTx := if o.allowInIncome then allow else 0
   let rets := retsOf allowTx
   let res := rets.map (assess o cv church)
@@ -219,7 +220,7 @@ def out (o : Opts) (c : Canon) : Out :=
     ++ (if !earner && n > 0 then ["family allowances as a non-employed household (FamZG Art. 19): no EL assumed; income test on federal taxable income"] else [])
     ++ (if yearSupported c.year then [] else [s!"tax year {c.year} not implemented: 2025 law applied"])
     -- Y2026
-    ++ (if c.year = 2026 then ["Steuerperiode 2026: DBG married tariff 2026 (Art. 36 Abs. 2 at switzerland-law HEAD), Elternabzug CHF263 confirmed for2026 by DBG Art.36 Abs.2bis (Fedlex versions1January/2September2026); recipient and maintenance conditions unchanged; City of Zürich Steuerfuss 119% confirmed for 2026 (GR 2025/391, council decision 11 December 2025, Ziffer 3); BVG monetary limits confirmed for2026 by BVG Arts.7-9 and AHV/IV-BSV-SECO publication (1January2026); pension-plan allocation and eligibility assumptions unchanged; Zürich monthly family allowance amounts confirmed for2026 by EG FamZG ZH §4 (current Nachtrag127) and FamZG Art.5 (2026); annual income limits and recipient, education and monthly eligibility remain unverified"] else [])
+    ++ (if c.year = 2026 then ["Steuerperiode 2026: DBG married tariff 2026 (Art. 36 Abs. 2 at switzerland-law HEAD), Elternabzug CHF263 confirmed for2026 by DBG Art.36 Abs.2bis (Fedlex versions1January/2September2026); recipient and maintenance conditions unchanged; City of Zürich Steuerfuss 119% confirmed for 2026 (GR 2025/391, council decision 11 December 2025, Ziffer 3); BVG monetary limits confirmed for2026 by BVG Arts.7-9 and AHV/IV-BSV-SECO publication (1January2026); pension-plan allocation and eligibility assumptions unchanged; Zürich monthly family allowance amounts confirmed for2026 by EG FamZG ZH §4 (current Nachtrag127) and FamZG Art.5 (2026); annual income limits confirmed by FamZG Arts.13(3),19(2) and BSV2026 figures; recipient, education and monthly eligibility remain unverified"] else [])
     ++ ["wealth tax not modelled", "Fahrkosten/Verpflegung (DBG Art. 26 lit. a/b) not claimed", "BVG risk premiums not included"]
   Out.make c "CH" "CHF" (rpToChf fedRp) (localIncomeTax := rpToChf localRp) (employeeSocial := social)
     (benefits := allow)

@@ -1041,7 +1041,70 @@ def eschgZurichComputed (g : CanonGlobal) (i : Nat) : Bool :=
     | some t => t.relation != .otherRelative || eschgTax t == 0
     | none => false
 
+/- Geneva canton, ordinary resident net acquisitions, both 2025/2026.
+LDS D3 25 Art.19: "6% de 501 à 2000", "7,5% de 2001 à 5000",
+"8,5% de 5001 à 100000", "10% ... 200000", "11% au-dessus".
+Art.20: corresponding 8/9.5/10.5/12/13%; Art.21: 20/22/24/26%.
+Art.7(1)(c): "n'excédant pas 500 francs par ayant droit"; Art.23(2):
+"en tenant compte des taux applicables aux tranches inférieures".
+LDE D3 30 Art.21: "9% de 5001 à 100000", then10/11/12% at200000/300000;
+Art.22: "10,5% de 5001 à 100000", then12/13/14%; Art.23:24/26%.
+Art.27(1)(b): "donations n'excédant pas 5000 francs ... toute autre personne".
+LDS23(3)/LDE8(8): "de 10 en 10 francs ... sans fraction", minimum2 francs.
+LCACant D3 07 Art.4(a)(b): "110 centimes, par franc et fraction de franc".
+The 2019 act has "Modification : néant" in its fetched current text;
+this standing rate applies to both 2025 and 2026, not an indexed annual amount.
+Original official LDS/LDE current21March2026 tariff articles unchanged since2004:
+(SHA fcc682c4a6ee48cc1d48e9762a05102d8246b9f615837807b3f2f6f9fd2a8825),
+ge_registration_law.meta.json (SHA605d25b8caa72818ba80c7058c50bb348df1c50e66ec1333937b6666a7d0aea3).
+https://silgeneve.ch/legis/program/books/rsg/htm/rsg_d3_07.htm
+SHA84d291715c6c06d1fb6cec0a8df0b2ac8862042f9fd8134cea7d97efbaa68819.
+Assessment jurisdiction is expressly requested by taxCanton GE; supplied value is
+net statutory acquisition. Only ordinary sibling, niece/nephew, unrelated classes;
+prior aggregation, business/home valuation and declared nonresident/service cases
+are excluded. Direct-line expenditure-tax exemptions and other relatives uncomputed.
+-/
+def geEstateSchedule (t : Transfer) : Schedule :=
+  if t.kind == .gift then
+    match t.relation with
+    | .sibling => Schedule.ofList [(0,0),(5000,900),(100000,1000),(200000,1100),(300000,1200)]
+    | .nieceNephew => Schedule.ofList [(0,0),(5000,1050),(100000,1200),(200000,1300),(300000,1400)]
+    | _ => Schedule.ofList [(0,0),(5000,2400),(100000,2600)]
+  else
+    match t.relation with
+    | .sibling => Schedule.ofList [(0,0),(500,600),(2000,750),(5000,850),(100000,1000),(200000,1100)]
+    | .nieceNephew => Schedule.ofList [(0,0),(500,800),(2000,950),(5000,1050),(100000,1200),(200000,1300)]
+    | _ => Schedule.ofList [(0,0),(500,2000),(2000,2200),(5000,2400),(100000,2600)]
+
+def geEstateBase (t : Transfer) : Int :=
+  toMultiple .down 10 (pos t.statutoryValue)
+
+def geEstateTax (t : Transfer) : Int :=
+  let ticks := (geEstateSchedule t).ticks (geEstateBase t)
+  if ticks == 0 then 0 else
+    -- LDS23(3)/LDE8(8) minimum2; LCACant4 adds110 centimes to each franc/fraction.
+    divR .down (max (2 * BP) ticks * 210) (100 * BP)
+
+def statedGeEstate (g : CanonGlobal) : Bool :=
+  statedEstateCanton25 g "GE" && g.transfers.all (fun t =>
+    t.relation == .sibling || t.relation == .nieceNephew || t.relation == .unrelated) &&
+  let j := ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[])[0]?.getD Lean.Json.null
+  let donorDomicile := strField j "donorDomicile"
+  let estatePlace := strField j "successionOpenedCanton"
+  (donorDomicile.isEmpty || donorDomicile == "GE") &&
+  (estatePlace.isEmpty || estatePlace == "GE") &&
+  (j.getObjValAs? Bool "geNonresident").toOption != some true &&
+  (j.getObjValAs? Bool "geDomesticService").toOption != some true
+
+def geEstateCharges (g : CanonGlobal) : List Charge :=
+  g.transfers.zipIdx.map fun (t, i) =>
+    charge .estate (if t.kind == .gift then "Droits de donation Genève" else "Droits de succession Genève")
+      t.statutoryValue (fun _ => geEstateBase t) (fun _ => geEstateTax t)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
+      (statute := "GE LDS D3 25 arts7,19-23; LDE D3 30 arts8(8),21-27; LCACant D3 07 art4, standing110 centimes since9November2019, unchanged2025/2026; ordinary resident net acquisition")
+
 def eschgSupportedRoute (g : CanonGlobal) : Bool :=
+  statedGeEstate g ||
   statedVdSmallEstate g ||
   statedNoEstateCanton25 g ||
   statedLuInheritance25 g ||
@@ -1067,6 +1130,7 @@ def eschgSupportedRoute (g : CanonGlobal) : Bool :=
   statedGlEstate g
 
 def eschgCharges (g : CanonGlobal) : List Charge :=
+  if statedGeEstate g then geEstateCharges g else
   if statedVdSmallEstate g then vdSmallEstateCharges g else
   if statedNoEstateCanton25 g then [] else if statedLuInheritance25 g then luInheritanceCharges25 g else
   if statedBeEstate25 g then beEstateCharges25 g else if statedGrEstate25 g then grEstateCharges25 g else
