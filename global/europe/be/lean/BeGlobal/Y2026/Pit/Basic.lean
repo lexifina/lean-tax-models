@@ -396,10 +396,15 @@ def compute (o : Opts) (c : Canon) : Out :=
   let pensionAddition := if c.year == 2025 then 45723 else if c.year == 2026 then 46787 else 0
   let pensionAdditionFullLimit := if c.year == 2025 then 1963000 else if c.year == 2026 then 2011000 else 0
   let pensionFullBaseLimit := if c.year == 2025 then 2878000 else if c.year == 2026 then 2949000 else 0
+  -- LSF 16.01.1989 art. 5/2 § 2, 4° a): «la réduction pour pensions et revenus de remplacement»
+  -- applies to the progressive principal; § 2, 5° and 7° keep separately taxed interest outside it.
+  -- Official Fisconet historical text, modified 07-10-2019, effective from AI 2015:
+  -- https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/c779f105-9c83-4fab-90e6-8d75053e6489
+  -- SHA256 be6b125d65055b335eeca05e7714e6c08fcf3de83e2f6cc68f899efb4b9e8277.
   let purePension := (ads.length == 1 || joint?) &&
     (ads.filter (fun a => a.pension > 0)).length == 1 &&
     ads.all (fun a => a.wages == 0 && a.selfEmployment == 0) && nK == 0 &&
-    c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
+    c.dividends == 0 && c.capitalGains == 0 &&
     c.rentalIncome == 0 && c.charitable == 0 && c.pensionContributions == 0
   let pensionTaxable := sumInts pos0.taxable
   let pensionSingleLowIncome := purePension && ads.length == 1 && pensionBase > 0 &&
