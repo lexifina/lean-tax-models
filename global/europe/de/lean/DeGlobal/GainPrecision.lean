@@ -18,15 +18,20 @@ EStG §20(9): "Bei der Ermittlung der Einkünfte aus Kapitalvermögen" one
 Sparer-Pauschbetrag; §2(1), §21(1) supply the other existing income context.
 2025 annual ELSTER instructions and 2026 official consolidated text, quotes,
 hashes and scope: owners/DE/RECORD_GAIN27_LAW_READY.json.
-Negative-income/loss interactions retain their previous computation pending
-separate source review; this guard is a coverage limit, not an exemption. -/
+Interest records use their nonnegative net amount, including negative adjustments
+already present in annual PIT. ELSTER2025 Anlage KAP Zeile26: repaid interest
+"in Zeile 18 als negativen Betrag"; EStG §20(1)Nr7 and §20(9), both-year sources,
+versions/hashes/conditions: owners/DE/NET_INTEREST27_LAW_READY.json.
+Negative net interest, dividend/rent records, household aggregates and disposal
+losses retain their previous context; no new loss-bucket or carryforward rule. -/
 def assessmentHousehold (g : CanonGlobal) : Canon :=
   let c := g.household
-  let ks : List IncomeKind := [.interest, .dividend, .rent]
-  if (g.incomes.any (fun i => ks.contains i.kind && i.amount < 0)) ||
+  let interest := IncomeRecords.recordAmount g .interest
+  let otherKinds : List IncomeKind := [.dividend, .rent]
+  if interest < 0 || (g.incomes.any (fun i => otherKinds.contains i.kind && i.amount < 0)) ||
     c.interest < 0 || c.dividends < 0 || c.capitalGains < 0 || c.rentalIncome < 0 ||
     g.disposals.any (fun d => d.gain < 0) then c else
-  addToRaw c { interest := IncomeRecords.recordAmount g .interest,
+  addToRaw c { interest := interest,
                dividends := IncomeRecords.recordAmount g .dividend,
                rentalIncome := IncomeRecords.recordAmount g .rent }
 
