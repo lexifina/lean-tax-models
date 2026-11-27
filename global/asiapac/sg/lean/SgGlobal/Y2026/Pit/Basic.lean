@@ -113,15 +113,28 @@ def out (c : Canon) : Out :=
   -- CPF Board, What constitutes wages for CPF contributions (held 26 Nov 2026),
   -- SHA-256 4023b77d7ab55850c22c201c60f306144b294abe66b836756949cc81c17560db.
   let housingBenefit (i : Nat) : Int := pos (srsField i "housingTaxableBenefit")
+  -- ITA 1947 s. 10(1)(e): "any pension, charge or annuity" is income.
+  -- s. 13(1)(j),(ja),(x) exempts CPF sums, qualifying approved-fund pre-1993
+  -- portions, and resident government pensions; the exception facts are inputs.
+  -- Held SSO 1–14 Nov 2024 SHA-256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
+  -- IRAS Pension guidance (held 27 Nov 2026) confirms post-1992 approved-fund
+  -- payments taxable; SHA-256 4f41c6dc1351d056de5605a8121c4a48c4481d8ee0b8e559accaf44468d276d3.
+  let taxablePension (i : Nat) (a : Adult) : Int :=
+    let j := (arrField c.raw "adults").getD i Lean.Json.null
+    let n := pos a.pension
+    let exempt := if boolField j "pensionGovernment" || boolField j "pensionCpf" then n
+      else if boolField j "pensionApprovedPre1993Qualified" then
+        min n (pos (intField j "pensionExemptPre1993Portion")) else 0
+    n - exempt
   -- IRAS, Earned Income Relief (fetched 27 Nov 2026): "taxable earned income"
-  -- includes employment income; held SHA-256 2c8cdeb20e92d9257188c74a90cd0432d935e0a7804c5a7c97693bfeb355b154.
-  let earnedForRelief (i : Nat) (a : Adult) : Int := earned a + housingBenefit i
+  -- includes employment and pension income; held SHA-256 2c8cdeb20e92d9257188c74a90cd0432d935e0a7804c5a7c97693bfeb355b154.
+  let earnedForRelief (i : Nat) (a : Adult) : Int := earned a + housingBenefit i + taxablePension i a
   -- CPF Board, How much CPF contributions to pay (19 Oct 2026): "CPF contributions
   -- are payable to employees who are Singapore Citizens and Singapore Permanent Residents".
   -- Held official page SHA-256 496f5486dd5a841366e9c63147027835362a654fd2f2e5bacdf90fd6b60d6e84.
   let cpfMember (i : Nat) : Bool :=
     !boolField ((arrField c.raw "adults").getD i Lean.Json.null) "foreigner"
-  let assess (i : Nat) (a : Adult) : Int := earned a + share c.rentalIncome i + housingBenefit i + pos (srsField i "srsTaxableWithdrawal")
+  let assess (i : Nat) (a : Adult) : Int := earned a + taxablePension i a + share c.rentalIncome i + housingBenefit i + pos (srsField i "srsTaxableWithdrawal")
   -- spouse's annual income for the spouse-relief test (all income incl. exempt interest/dividends)
   let incomeOf (i : Nat) (a : Adult) : Int := earned a + a.pension + share c.rentalIncome i + share c.interest i + share c.dividends i + housingBenefit i + pos (srsField i "srsTaxableWithdrawal")
   let rows := (c.adults.zip idx).map fun (a, i) => (a, i, assess i a, incomeOf i a)
@@ -154,7 +167,7 @@ def out (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rows.map fun (a, i, x, _) => pos (x - min (reliefsOf a i x) reliefCap))),
       Out.dStr "note" "bank interest and dividends treated as tax-exempt (IRAS spouse-relief page); QCR split between two adults to minimise their tax (IRAS: agreed apportionment); no YA 2027 rebate (CPF table from 1 Jan 2026: OW ceiling $8,000, 55-60 18 %, 60-65 12.5 %)"])
     (unsupported := (if c.capitalGains ≠ 0 then ["gains on property/shares: taxable only if trading (IRAS); not modelled"] else []) ++
-      (if c.adults.any (fun a => a.pension ≠ 0) then ["pensions: exempt or taxable by scheme and accrual date (IRAS pension page); not modelled"] else []) ++
+      (if c.adults.any (fun a => a.pension ≠ 0) then ["pension assessed as taxable unless government, CPF or qualified approved-fund pre-1993 exemption facts are supplied"] else []) ++
       (if c.nChildren > 0 ∧ c.adults.any (fun a => a.wages > 0) then ["working mother's child relief (WMCR) not modelled (needs the mother and the child's birth year)"] else []) ++
       (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["self-employed MediSave contributions not modelled"] else []))
 

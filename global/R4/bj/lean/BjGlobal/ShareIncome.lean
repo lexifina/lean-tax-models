@@ -92,7 +92,7 @@ def companyAmount (g : CanonGlobal) : Int :=
       nonnegativeWhole j "turnover" none != some g.company.turnover ||
       !["addBacks", "exemptIncome", "dividendsReceived", "lossesForward", "dividendsPaid"].all
         (fun k => nonnegativeWhole j k == some 0) ||
-      !g.disposals.isEmpty || !g.incomes.isEmpty || !noCapital g then 0 else amount
+      !g.disposals.isEmpty || !emptyArrayField g.raw "disposals" || !g.incomes.isEmpty || !noCapital g then 0 else amount
 
 def companyReduction (g : CanonGlobal) : Int :=
   let amount := companyAmount g

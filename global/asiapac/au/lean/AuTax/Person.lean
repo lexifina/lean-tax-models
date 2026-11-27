@@ -42,7 +42,13 @@ structure Person where
   superContrib : Int := 0
   /-- `true`: `superContrib` is salary-sacrificed out of `wages` (the package before the sacrifice). -/
   sacrifice : Bool := false
+  /-- Appropriate hospital cover for taxpayer and relevant dependants throughout this income year. -/
   privateCover : Bool := true
+  /-- Declared whole-year prescribed person under ITAA1936 s.251U;
+  no s.251VA treatment as a non-prescribed person for surcharge purposes. -/
+  medicarePrescribedPerson : Bool := false
+  /-- FBTAA1986 statutory annual reported grossed-up total; valuation/reporting eligibility already established. -/
+  reportableFringeBenefitsTotal : Int := 0
   helpDebt : Bool := false
   /-- Corporate tax rate at which the dividends are franked (bp): 3000 (listed companies) or 2500 (a base rate
   entity, ITRA s. 23(2); ITAA 1997 s. 202-60 corporate tax rate for imputation purposes). -/

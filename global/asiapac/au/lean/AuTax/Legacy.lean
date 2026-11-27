@@ -62,6 +62,8 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
       gifts := share (getI j "charitable") n k + getI a "charitable",
       superContrib := share (getI j "pensionContributions") n k + getI a "superContrib",
       sacrifice := getB a "salarySacrifice", privateCover := getB a "privateHospitalCover" true,
+      medicarePrescribedPerson := getB a "medicarePrescribedPerson",
+      reportableFringeBenefitsTotal := getI a "reportableFringeBenefitsTotal",
       helpDebt := getB a "helpDebt", frankingRate := getI a "frankingRate" (getI j "frankingRate" 3000) : Person }
   { id := getS j "id", year := (getI j "year" 2025).toNat, persons := persons, married := getB j "married",
     children := (getArr j "children").toList.map fun c => (getI c "age" 0).toNat,
@@ -93,6 +95,12 @@ def unsupportedFor (h : Household) : List String :=
     ["excess concessional contributions (Div 291) not modelled: contributions capped"] else []) ++
   (if h.persons.any (fun p => p.pension > 0 && !p.taxedAccountBasedPension) then
     ["pension assessed as ordinary income; a qualifying taxed-fund account-based pension can be declared with taxedAccountBasedPension"] else []) ++
+  (if h.persons.any (fun p => p.reportableFringeBenefitsTotal > 0) then
+    ["declared reported fringe benefits used for MLS; HELP and family-benefit fringe adjustments remain separate"] else []) ++
+  (if (h.year < 2025 || h.year > 2026) && h.persons.any (fun p => p.reportableFringeBenefitsTotal > 0) then
+    ["reported fringe-benefit surcharge thresholds for this income year not read"] else []) ++
+  (if (h.year < 2025 || h.year > 2026) && h.persons.any (·.medicarePrescribedPerson) then
+    ["whole-year prescribed-person exemption for this income year not read"] else []) ++
   (if h.year < 2025 && h.persons.any (·.helpDebt) then ["HELP repayment bands of 2024-25 used for an earlier income year"] else []) ++
   (if h.year < 2022 then [s!"income year ending {h.year} not modelled: 2021-22 parameters used"] else [])
 

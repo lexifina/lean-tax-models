@@ -54,7 +54,13 @@ private def seafarerDeduction (year : Nat) (taxableWages : Int) (raw : Json) : I
   let parentalDays := (raw.getObjValAs? Nat "noQualifyingSeafarerParentalLeaveDays").toOption.getD 0
   let daysAfterParental := if daysAfterSickness + parentalDays ≤ 365 then daysAfterSickness + parentalDays else daysAfterSickness
   let unforeseenDays := (raw.getObjValAs? Nat "noQualifyingSeafarerUnforeseenDays").toOption.getD 0
-  let countableDays := if daysAfterParental + unforeseenDays ≤ 365 then daysAfterParental + unforeseenDays else daysAfterParental
+  let daysAfterUnforeseen := if daysAfterParental + unforeseenDays ≤ 365 then daysAfterParental + unforeseenDays else daysAfterParental
+  let shoreWork := (raw.getObjVal? "noSeafarerMedicalShoreWork").toOption.getD Json.null
+  let medicallyCertified := (shoreWork.getObjValAs? Bool "medicallyCertifiedInLieuOfSickLeave").toOption.getD false
+  let limitedPeriod := (shoreWork.getObjValAs? Bool "limitedPeriod").toOption.getD false
+  let shoreDays := if medicallyCertified && limitedPeriod then
+    (shoreWork.getObjValAs? Nat "qualifyingDays").toOption.getD 0 else 0
+  let countableDays := if daysAfterUnforeseen + shoreDays ≤ 365 then daysAfterUnforeseen + shoreDays else daysAfterUnforeseen
   let wages := (raw.getObjValAs? Int "noQualifyingSeafarerWages").toOption.getD 0
   let fullYearAgreement := (raw.getObjValAs? Bool "noFullYearSeafarerCollectiveAgreement").toOption.getD false
   let agreementDays := (raw.getObjValAs? Nat "noSeafarerCollectiveAverageDays").toOption.getD 0
