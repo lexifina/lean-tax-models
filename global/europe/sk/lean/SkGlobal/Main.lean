@@ -6,7 +6,7 @@ import SkGlobal.MF
 -- statutory corrections (cover/MF): SkGlobal.MF.dated wraps SkGlobal.dated; concept layers go above it
 -- concept layers (MF3, 2026-11-25): each applied once, above the MF layer: (SkGlobal.HouseholdConcepts.dated (SkGlobal.CxeConcepts.wrapD SkGlobal.MF.dated)); the company concepts rebuild the company record before MF's corrections apply to it, and the household concept rules re-run the model with MF's corrections; build further layers on this expression
 
-/-- `skglobal`: without `--global` exactly the 1.x exe; with `--global` kernel 2.0. -/
+/-- `skglobal`: household output without `--global`; dated global output with `--global`. -/
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain SkGlobal.model args
 /- Business disposals require the statutory asset classification and business-sale relief rules. -/
 def businessDisposalCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=

@@ -81,6 +81,7 @@ def personJson (x : Person) (r : PersonResult) : Json := Json.mkObj [
   ("incomeTaxAfterOffsets", money r.incomeTax), ("medicareLevy", money r.levy),
   ("medicareLevySurcharge", money r.surcharge), ("division293", money r.div293),
   ("superContributionsTax", money r.contribTax), ("helpRepayment", money r.help),
+  ("helpRepaymentIncome", money r.repaymentIncome),
   ("adjustedTaxableIncome", money r.broadIncome)]
 
 def unsupportedFor (h : Household) : List String :=
@@ -96,7 +97,7 @@ def unsupportedFor (h : Household) : List String :=
   (if h.persons.any (fun p => p.pension > 0 && !p.taxedAccountBasedPension) then
     ["pension assessed as ordinary income; a qualifying taxed-fund account-based pension can be declared with taxedAccountBasedPension"] else []) ++
   (if h.persons.any (fun p => p.reportableFringeBenefitsTotal > 0) then
-    ["declared reported fringe benefits used for MLS; HELP and family-benefit fringe adjustments remain separate"] else []) ++
+    ["declared reported fringe benefits used for MLS and HELP; family-benefit fringe adjustment remains separate"] else []) ++
   (if (h.year < 2025 || h.year > 2026) && h.persons.any (fun p => p.reportableFringeBenefitsTotal > 0) then
     ["reported fringe-benefit surcharge thresholds for this income year not read"] else []) ++
   (if (h.year < 2025 || h.year > 2026) && h.persons.any (·.medicarePrescribedPerson) then

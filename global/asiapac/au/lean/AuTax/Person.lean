@@ -105,9 +105,9 @@ def netInvestmentLossC (x : Person) : Int := aud (pos (-x.rental))
 /-- Reportable super contributions (s. 16-182): deducted personal contributions plus salary-sacrifice amounts. -/
 def reportableSuperC (p : Params) (x : Person) : Int := concessionalC p x
 
-/-- Income for surcharge purposes (s. 995-1), and the FTB adjusted taxable income (FA Act Sch 3 cl 2) and HELP
-repayment income (HESA s. 154-5), which for this household are the same sum: taxable income + reportable super
-contributions + total net investment loss (no fringe benefits, foreign income or tax-free pensions here). -/
+/-- Common component of surcharge, family-benefit and HELP income tests: taxable income,
+reportable super contributions and net investment loss. Declared fringe totals enter the separate tests
+under ITAA1997 s.995-1, FA Act Sch3 cl2 and HESA s.154-5. Foreign income and FHSS releases are separate. -/
 def broadIncomeC (p : Params) (x : Person) : Int :=
   taxableIncomeC p x + reportableSuperC p x + netInvestmentLossC x
 
