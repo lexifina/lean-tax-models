@@ -149,9 +149,10 @@ statement of qualified instalments of the same termination and payment category.
 The qualification flag supplies s82-130 timing/receipt/exclusions and the amount's
 correct component valuation: ordinary amounts are wholly taxable, with no invalidity
 or pre-July1983 segment; genuine redundancy is one qualified s83-175 entitlement.
-The category flag supplies uniform non-excluded ordinary ETP or that one genuine
-redundancy entitlement; completeness includes every life-benefit ETP in the year.
-Earlier-year genuine-redundancy cap histories require a separate calculation.
+The category flag supplies one uniform wholly taxable ETP category (non-excluded,
+or age-condition-only redundancy under82-10(6)(a)), or that one genuine redundancy
+entitlement; completeness includes every life-benefit ETP in the year.
+Earlier-year all-payment concession bases reduce the cap under82-10(8)(b).
 Do not collapse separate terminations, mixed years/categories or incomplete statements.
 Official vol3 2025-01-01 SHAce2a50385c1b984d4fa4a6142615aab6201f052ccec1a3f1e3ec0c4603cfbc4d;
 2026-07-01 SHAac968423f77aa83101f390cbcc5d8303911787a2dad561429a21b56160f4ff8f.
@@ -167,11 +168,9 @@ def auAnnualTerminationTotal (year : Int) (p : Json) : Option Int :=
   if has p "genuineRedundancyTaxFreeUsed" && auWholeAmount p "genuineRedundancyTaxFreeUsed" != some 0 then none else
   if flag p "genuineRedundancy" && (auWholeAmount p "wholeServiceYears").isNone then none else
   -- s82-10(4)(b): prior-year same-termination amounts also reduce the cap.
-  -- The existing historical calculation supports non-excluded ordinary ETPs;
-  -- excluded genuine-redundancy history requires a separate cap calculation.
+  -- s82-10(8)(b) imposes the all-payment history limit even on excluded components.
   if has p "etpEarlierYearsSameTermination" &&
-      ((auWholeAmount p "etpEarlierYearsSameTermination").isNone ||
-       (flag p "genuineRedundancy" && auWholeAmount p "etpEarlierYearsSameTermination" != some 0)) then none else
+      (auWholeAmount p "etpEarlierYearsSameTermination").isNone then none else
   match ys.mapM (fun j => auWholeAmount j "amount") with
   | none => none
   | some amounts =>
@@ -194,7 +193,7 @@ def auAnnualTerminationUnknown (m : GlobalModel) (rs : List Rule) (g : CanonGlob
   ((arr (hhJ g) "adults").zipIdx).filterMap fun (p, i) =>
     if !has p "terminationPayments" then none else
     if (has (hhJ g) "year" && num (hhJ g) "year" != yr) || (auAnnualTerminationTotal yr p).isNone then
-      some s!"1100 annual termination payments adult {i+1}: require a complete qualified same-category statement, one terminationId and income year2025/2026, nonnegative whole amounts, consistent scalar total, service years for genuine redundancy, no separately counted same-year tax-free instalments, and supported prior-year cap history (genuine-redundancy history separate); declared scalar tax remains computed"
+      some s!"1100 annual termination payments adult {i+1}: require a complete qualified same-category statement, one terminationId and income year2025/2026, nonnegative whole amounts, consistent scalar total, service years for genuine redundancy, no separately counted same-year tax-free instalments, and qualified prior-year all-payment concession history; declared scalar tax remains computed"
     else none
 
 def chargesOf (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge := (m.computeGlobal args g).charges
@@ -658,16 +657,24 @@ def auEtpCap (a : Json) (etpCap : Int) : Int :=
   -- worked out under(4) for earlier life-benefit payments from the same
   -- employment termination, "whether in the income year or an earlier income year".
   -- etpEarlierYearsSameTermination declares that qualified(4) total from years
-  -- before this one, not gross payments. Scope: non-excluded taxable component,
-  -- one current-year life-benefit payment, no current-year earlier payments.
+  -- before this one, not gross payments. Under(8)(b) the same all-payment limit
+  -- applies to ordinary and excluded taxable components. One current-year scalar
+  -- or complete uniform annual statement; mixed/incomplete current-year histories separate.
   -- Earlier-year amounts do not enter this year's whole-income-cap taxable income.
   -- Current-year aggregation, prior redundancy tax-free parts and mixed/excluded
   -- histories require separate rules. Both official2025-01-01/2026-07-01versions.
   let yr := num a "_auEtpRuleYear"
-  let history := if (yr == 2025 || yr == 2026) && !flag a "genuineRedundancy" then
+  -- s82-10(8)(b) applies to ALL life-benefit termination payments, including excluded payments.
+  let history := if yr == 2025 || yr == 2026 then
     pos (num a "etpEarlierYearsSameTermination") else 0
   let available := pos (etpCap - history)
-  if flag a "genuineRedundancy" then available
+  -- s82-10(6)(a): "would be genuine redundancy payments but for paragraph83-175(2)(a)".
+  -- Qualified redundancyAgeConditionOnly: satisfies every other s83-175 condition,
+  -- amount is the wholly taxable life-benefit ETP component (s82-130), not a genuine
+  -- tax-free redundancy payment under83-170. Ordinary taxable-income cap is absent;
+  -- the ETP cap and all earlier(4) concession bases still apply under(8).
+  let ageOnly := (yr == 2025 || yr == 2026) && flag a "redundancyAgeConditionOnly"
+  if flag a "genuineRedundancy" || ageOnly then available
   else
     -- s.82-10(4)(c): "$180,000, reduced ... by your taxable income"; s.82-10(5) excludes
     -- the current/later ETP components. The core ordinary-income return supplies the base.

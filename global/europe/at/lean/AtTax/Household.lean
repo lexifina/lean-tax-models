@@ -107,8 +107,13 @@ def avAge63BirthdayEligible (year : Nat) (pay : Int) (h a : Lean.Json) : Bool :=
   let specialOk := if pay == 12 then m1 == 0 && m2 == 0 else
     boolField a "atAvAge63SpecialPaymentsConfirmed" && 1 <= m1 && m1 <= 12 &&
       (if pay == 13 then m2 == 0 else m1 <= m2 && m2 <= 12)
+  -- AlVG Art. I § 1 Abs. 2 lit. e; KommStG § 9: one payment cannot have two different months.
+  let p1 := intField a "atPayrollSpecialPaymentMonth1"
+  let p2 := intField a "atPayrollSpecialPaymentMonth2"
+  let payrollDatesOk := !(boolField a "atViennaSoleEmployeeFullYear") ||
+    ((p1 == m1 && p2 == m2) || (pay == 14 && p1 == m2 && p2 == m1))
   (year == 2025 || year == 2026) && 12 <= pay && pay <= 14 && intField h "atPayments" == pay &&
-    intField a "age" == 63 && wages > 0 && wages % pay == 0 && specialOk &&
+    intField a "age" == 63 && wages > 0 && wages % pay == 0 && specialOk && payrollDatesOk &&
     1 <= month && month <= 12 && boolField a "atAvAge63BirthdayConfirmed" &&
     !(boolField a "atAvAge63FullYearExempt") && !(boolField a "atPensionDeferralFullYear") &&
     deferralUnmixed a

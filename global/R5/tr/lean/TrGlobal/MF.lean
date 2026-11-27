@@ -126,7 +126,7 @@ def domesticDividendRefundConfirmed (g : CanonGlobal) : Bool :=
 def domesticDividendSettlementRequested (g : CanonGlobal) : Bool :=
   domesticDividendFlag g "article121DividendSettlement" || domesticDividendRefundConfirmed g
 
-def domesticDividendRentalLossBase (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int) :=
+def domesticDividendRentalLossInputs (g : CanonGlobal) : Option (Int × Int) :=
   let loss := g.household.rentalIncome
   match TrGlobal.Cover.adultsJ g with
   | [facts] =>
@@ -136,15 +136,25 @@ def domesticDividendRentalLossBase (m : GlobalModel) (g : CanonGlobal) : Option 
         (incomeItems g .dividend).all (fun item =>
           (item.amount == 0 || boolField item.facts "regularDomesticCashDividend")) then
       let gross := domesticDividendRecordGross g 0 loss
-      let taxable := gross * TrTax.KR / 2 + loss * TrTax.KR
-      if taxable > domesticDividendLimit m * TrTax.KR then some (gross, taxable) else none
+      if gross > 0 then some (gross, loss) else none
     else none
   | _ => none
+
+def domesticDividendRentalLossBase (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int) := do
+  let (gross, loss) ← domesticDividendRentalLossInputs g
+  let taxable := gross * TrTax.KR / 2 + loss * TrTax.KR
+  if taxable > domesticDividendLimit m * TrTax.KR then some (gross, taxable) else none
 
 def positiveDomesticDividendWithholding (g : CanonGlobal) : Option Int :=
   if g.incomes.all (fun item => if item.amount > 0 then decide (0 < item.withheld ∧ item.withheld ≤ item.amount)
       else item.withheld == 0) then
     some (isum (g.incomes.map (·.withheld)))
+  else none
+
+def domesticDividendRentalLossFinal (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int) := do
+  let (gross, _) ← domesticDividendRentalLossInputs g
+  if gross * TrTax.KR / 2 ≤ domesticDividendLimit m * TrTax.KR && !domesticDividendSettlementRequested g then
+    return (gross, ← positiveDomesticDividendWithholding g)
   else none
 
 def domesticDividendTradeLossFinal (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int) := do
@@ -175,14 +185,21 @@ def domesticDividendRentalLossCharges (m : GlobalModel) (g : CanonGlobal) : List
   | some (gross, taxable) =>
     domesticDividendSettlementCharges m g "Gelir vergisi: kâr payı ve kira zararı"
       "GVK arts. 22(3), 74, 85, 86(1)(c), 88, 103" gross taxable (domesticDividendRecordedWithholding g)
-  | none => []
+  | none =>
+    match domesticDividendRentalLossFinal m g with
+    | some (gross, paid) =>
+      [recordedDomesticDividendSourceCharge gross paid
+        "GVK arts. 22(3), 74, 85, 86(1)(c), 88, 94(6)(b)(i), 121; dividend excluded from annual return; no annual dividend withholding credit"]
+    | none => []
 
 def domesticDividendRentalLossNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
   if g.companyOnly || !domesticDividendFlag g "article88DomesticRentalExpenseLoss" then []
   else
     match domesticDividendRentalLossBase m g with
     | none =>
-      ["1100 rental expense loss: mixed assessment requires an eligible net loss and resident corporate dividends remaining above the Art. 86 limit"]
+      if (domesticDividendRentalLossFinal m g).isSome then []
+      else
+        ["1100 rental expense loss: needs eligible net loss and resident corporate dividends; either the post-loss base must exceed the Art. 86 limit, or the taxable dividend half before the loss must be at or below the limit with actual Turkish withholding on each payment and no settlement request"]
     | some (_, taxable) =>
       if !domesticDividendSettlementRequested g then [] else
       match domesticDividendRecordedWithholding g with
