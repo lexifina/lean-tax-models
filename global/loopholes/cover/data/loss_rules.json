@@ -191,6 +191,20 @@
     "request": "E-5ca6f22c",
     "stagedBy": "er9"
    }
+  ],
+  "BR": [
+   {
+    "forwardCapBp": 3000,
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "statute": "Lei nº 8.981/1995 art. 42 (IRPJ) «o lucro líquido ajustado pelas adições e exclusões previstas ou autorizadas pela legislação do imposto de renda, poderá ser reduzido em, no máximo, trinta por cento»; Lei nº 8.981/1995 art. 58 (CSLL) «o lucro líquido ajustado poderá ser reduzido por compensação da base de cálculo negativa, apurada em períodos-base anteriores em, no máximo, trinta por cento»; Lei nº 9.065/1995 art. 15 / Decreto nº 9.580/2018 (RIR/2018) art. 580 «observado o limite máximo, para compensação, de trinta por cento do referido lucro líquido ajustado» (indefinite carry-forward, no carry-back).",
+    "url": "https://www2.camara.leg.br/legin/fed/decret/2018/decreto-9580-22-novembro-2018-787360-normaatualizada-pe.html",
+    "scope": "2025 and 2026 IRPJ and CSLL general lucro real 30% annual offset cap; rural-activity exception (RIR/2018 art. 583), non-operating loss segregation (art. 581), and control/activity-change bar (art. 584) not modelled.",
+    "addedBy": "eng45",
+    "request": "E-b20e0d93",
+    "stagedBy": "BR owner",
+    "read": "Lei 8.981/1995 art. 42 read in the copy 'A partir de 1o de janeiro de 1995, para efeito de determinar o lucro real, o lucro liquido ajustado ... podera ser reduzido em, no maximo, trinta por cento'; art. 58 (CSLL) the same limit; Decreto 9.580/2018 art. 580 read in the fetched camara.leg.br page: 'observado o limite maximo, para compensacao, de trinta por cento do referido lucro liquido ajustado (Lei 9.065/1995 art. 15)'. No time limit and no carry-back in these articles. In force from 1 January 1995 (art. 42 itself); the row's window is 2025-2026."
+   }
   ]
  }
 }

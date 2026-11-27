@@ -38,7 +38,10 @@ private def seafarerDeduction (year : Nat) (taxableWages : Int) (raw : Json) : I
   let cap := if year == 2025 then 83000 else if year == 2026 then 86300 else 0
   let days := (raw.getObjValAs? Nat "noQualifyingSeafarerDays").toOption.getD 0
   let wages := (raw.getObjValAs? Int "noQualifyingSeafarerWages").toOption.getD 0
-  if 130 ≤ days && days ≤ 365 && 0 < wages && wages ≤ taxableWages then
+  let fullYearAgreement := (raw.getObjValAs? Bool "noFullYearSeafarerCollectiveAgreement").toOption.getD false
+  let agreementDays := (raw.getObjValAs? Nat "noSeafarerCollectiveAverageDays").toOption.getD 0
+  let meetsDays := 130 ≤ days || (fullYearAgreement && 130 ≤ agreementDays && agreementDays ≤ 366)
+  if 0 < days && days ≤ 365 && meetsDays && 0 < wages && wages ≤ taxableWages then
     min cap (wages * 30 / 100) else 0
 
 def persons (c : Canon) : List PersonIn :=
