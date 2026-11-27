@@ -83,21 +83,15 @@ Sources, Swedish quotes and hashes: and
 -/
 def statePropertyRateCite (year : Nat) (kind : AssetKind) (cat : String) : Option (Int × String) :=
   let sfs := if year == 2026 then "SFS 2025:1372" else "SFS 2024:1152"
-  -- When no sePropertyCategory is supplied, apply the default statutory category for the kind:
-  -- generic realEstate → hyreshusenhet lokaler (3 § 1 c), 1,0 %; generic land → obebyggd småhustomt (3 § 1 a), 1,0 %.
-  -- (Lag (1984:1052) 3 §; referee description: PROPERTY_CATEGORY_CONTRACT.md)
-  let resolvedCat := if cat == "" then
-    if kind == .realEstate then "commercialPremises"
-    else if kind == .land then "undevelopedSmallHousePlot"
-    else cat
-  else cat
-  if kind == .land && resolvedCat == "undevelopedSmallHousePlot" then
+  -- Lag (1984:1052) 1-3 §§: the statutory assessment category is a separate input.
+  -- Source/version/condition record: Y26D/sources/se_property_category_source_read.json.
+  if kind == .land && cat == "undevelopedSmallHousePlot" then
     some (100, s!"Lag (1984:1052) om statlig fastighetsskatt 1, 2, 3 §§ första stycket 1 a), 8 § ({sfs}): 1,0 procent av taxeringsvärdet (småhusenhet, obebyggd tomtmark)")
-  else if (kind == .land || kind == .realEstate) && resolvedCat == "undevelopedRentalHousingPlot" then
+  else if (kind == .land || kind == .realEstate) && cat == "undevelopedRentalHousingPlot" then
     some (40, s!"Lag (1984:1052) om statlig fastighetsskatt 1, 2, 3 §§ första stycket 1 b), 8 § ({sfs}): 0,4 procent av taxeringsvärdet (hyreshusenhet, obebyggd tomtmark för bostäder)")
-  else if kind == .realEstate && resolvedCat == "commercialPremises" then
+  else if kind == .realEstate && cat == "commercialPremises" then
     some (100, s!"Lag (1984:1052) om statlig fastighetsskatt 1, 2, 3 §§ första stycket 1 c), 8 § ({sfs}): 1,0 procent av taxeringsvärdet (hyreshusenhet, lokaler)")
-  else if kind == .realEstate && resolvedCat == "industrialUnit" then
+  else if kind == .realEstate && cat == "industrialUnit" then
     some (50, s!"Lag (1984:1052) om statlig fastighetsskatt 1, 2, 3 §§ första stycket 1 d), 8 § ({sfs}): 0,5 procent av taxeringsvärdet (industrienhet)")
   else none
 
@@ -128,9 +122,10 @@ def statePropertyCharges (g : CanonGlobal) : List Charge :=
 
 def recurrentPropertyNotes (g : CanonGlobal) : List String :=
   let rawAs := arrField g.raw "assets"
-  -- generic realEstate/land now defaults to commercialPremises/undevelopedSmallHousePlot (Lag 1984:1052 3 §)
-  let hasUncatRe := false
-  let hasUncatLand := false
+  let hasUncatRe := (g.assets.zipIdx).any fun (a, i) =>
+    a.kind == .realEstate && strField (rawAs.getD i Lean.Json.null) "sePropertyCategory" == ""
+  let hasUncatLand := (g.assets.zipIdx).any fun (a, i) =>
+    a.kind == .land && strField (rawAs.getD i Lean.Json.null) "sePropertyCategory" == ""
   let hasBadCat := (g.assets.zipIdx).any fun (a, i) =>
     let cat := strField (rawAs.getD i Lean.Json.null) "sePropertyCategory"
     cat != "" && (statePropertyRateCite g.year a.kind cat).isNone
