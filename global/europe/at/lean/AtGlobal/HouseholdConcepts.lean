@@ -417,13 +417,17 @@ def shareSpecialEligible (a h : Json) : Bool :=
       "wagesForWorkAbroad", "socialContributionAssessmentBase", "selfEmployment", "farmIncome", "pension"].all
         (fun k => num a k == 0) && !(flag a "inboundRegimeElected") && !(flag a "atPensionDeferralFullYear")
 
+/-- ASVG §§ 45, 54: the separately capped award assumes no other special payment. -/
+def shareSpecialSchedule (args : List String) (g : CanonGlobal) : Bool :=
+  terminationYearOk g && ((AtTax.parseOpts args).payments.getD 12 == 12)
+
 def familyName : String := "household concepts (optional inputs)"
 
 def family (m : GlobalModel) (rs : List Rule) (ds : List DispRule) : Family :=
   { name := familyName, covers := [],
     run := fun args g _ => if g.entity == .company || !present rs ds g then [] else
       let terms := rs.filter fun r => (r.key != "terminationPayment" || terminationYearOk g) &&
-        (r.key != "employeeShareBenefit" || r.name == "Mitarbeiterbeteiligung über dem Freibetrag" || terminationYearOk g)
+        (r.key != "employeeShareBenefit" || r.name == "Mitarbeiterbeteiligung über dem Freibetrag" || shareSpecialSchedule args g)
       runAll m terms ds args g }
 
 /-- A line without the concept keys: the family books nothing. -/
@@ -441,7 +445,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
       (if (arr (hhJ g) "adults").any (fun a => flag a "atShareSpecialConfirmed" && num a "employeeShareBenefit" > 0) then
         ["EStG § 67: income tax on a confirmed special share benefit is not computed; the employeeShareBenefit input is not added to gross or net"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => flag a "atShareSpecialConfirmed" && num a "employeeShareBenefit" > 0 &&
-          !(terminationYearOk g && shareSpecialEligible a (hhJ g))) then
+          !(shareSpecialSchedule args g && shareSpecialEligible a (hhJ g))) then
         ["ASVG §§ 49, 54; FLAG § 41; KommStG § 9: special share benefit outside the confirmed contribution scope is not computed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => num a "farmIncome" != 0) then
         ["farmIncome: BSVG insurance, contributions and their deductibility depend on agricultural facts and are not computed"] else []) ++

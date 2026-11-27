@@ -69,7 +69,7 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true && (true) then viaRecord m args g "1100 Withholding tax on interest (resident)" .interest (h.interest) "household interest" else [])
+  interestCharges h.interest (UgTax.interestMeta g.raw) "household interest" -- ITA ss. 127, 139(a), 146(3); assessed by the PIT line.
   ++ (if true && (true) then viaRecord m args g "1100 Withholding tax on dividends (resident)" .dividend (h.dividends) "household dividends" else [])
   ++ (if true then (let a := seOf g; if a.any (0 < ·.2) then [flatCharge .pit "Income tax on business income" (stackedFrom m args g ([]) a) (event := "business income") (statute := "ITA s. 4, 6 (1), Schedule 4 Part I (resident individual rates, with employment income)") (base := sumInts (a.map (·.2)))] else []) else [])
   ++ (if true then ((let x := h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)); if 2820000 < x then [charge .pit "Rental tax (individual)" x (fun y => pos (y - 2820000)) (fun y => pct 1200 y) (event := "household rent") (statute := "ITA s. 5, 6 (2), Schedule 4 Part II: nil to UGX 2,820,000 of gross rental income a year, 12 % above")] else [])) else [])
@@ -103,7 +103,17 @@ def family (m : GlobalModel) : Family :=
   { name := "statutory corrections (household heads)", covers := [],
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families.map (wrapCit m) ++ [family m] }
+/-- Preserve ordinary interest as the general rule; payer/instrument data select only
+s. 139(a)'s express exception. Income records retain person ownership in UgTax.out. -/
+def interestRoute (m : GlobalModel) (g : CanonGlobal) : Canon :=
+  let c := m.route g
+  { c with raw := c.raw.setObjVal! "incomePayers"
+      (match g.raw.getObjVal? "incomePayers" with | .ok j => j | _ => Lean.Json.null)
+      |>.setObjVal! "incomes" (match g.raw.getObjVal? "incomes" with | .ok j => j | _ => Lean.Json.arr #[]) }
+
+def withMF (m : GlobalModel) : GlobalModel :=
+  let routed := { m with route := interestRoute m }
+  { routed with families := routed.families.map (wrapCit routed) ++ [family routed] }
 
 def dated : DatedModel := { UgGlobal.dated with base := withMF UgGlobal.dated.base, years := UgGlobal.dated.years.map withMF }
 

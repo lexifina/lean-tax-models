@@ -108,16 +108,21 @@ def corporate : Family :=
          (level := .local) (statute := "Law2024/020 art.C82,C83(1): 10 % of IS principal; joint local-tax circular paras298-304, effective1Jan2025; existing turnover minimum already includes CAC")]
       ++ (ircmFor co).charges co ++ tsr.charges co ++ tsrCacCharges co }
 
+/-- CGI art. 7B (both dated keys): interest paid to qualifying shareholders is
+subject to a registered written loan, fully paid subscribed capital, the
+central-bank advance rate plus two points, advances at most 1.5 times equity,
+and interest at most 25 % of pre-tax, pre-interest and pre-depreciation result.
+The parsed net expense does not establish those separate facts. -/
+def shareholderInterestNotes (g : CanonGlobal) : List String :=
+  if g.entity == .company && g.company.interestExpense > 0 then
+    ["CGI art. 7B: shareholder-interest deduction is not computed; verify ownership, registered written loan, fully paid subscribed capital, central-bank advance rate plus 2 points, advances at most 1.5 times equity and interest at most 25 % of pre-tax, pre-interest and pre-depreciation result"]
+  else []
+
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   ["CGI art.225ter: TSR general15 % plus communal addition5 % of TSR principal underLaw2024/020 C83(2), effective1Jan2025. Reduced10 % /3 % principal rates require their stated qualifications and are not applied"]
   ++ (if g.company.lossesForward ≠ 0 then ["CGI art. 12: losses carry forward 4 years; their age is not an input"] else [])
-  -- CGI art. 7B (2025 and 2026): the shareholder-financing deduction depends on
-  -- registered loan terms, paid capital, the central-bank rate, equity and the
-  -- statutory earnings base. A net interest-expense amount establishes none of them.
-  ++ (if g.company.interestExpense > 0 then
-    ["CGI art. 7B: shareholder-interest deduction is not computed; verify ownership, registered written loan, fully paid subscribed capital, central-bank advance rate plus 2 points, advances at most 1.5 times equity and interest at most 25 % of pre-tax, pre-interest and pre-depreciation result"]
-    else [])
+  ++ shareholderInterestNotes g
 
 #guard R4.corpTax is minimum { profit := 10000999, turnover := 100000000 } 1000 == 3000000
 #guard R4.corpTax is minimum { profit := 0, turnover := 100000000 } 1000 == 2200000

@@ -200,12 +200,32 @@ private def domesticHelicopterNoxCharge (year : Nat) (company : Lean.Json) : Opt
       "; § 3-19-2 (2), § 3-19-9 (5): 6,67 kg NOx per tonn forbrukt energivare; § 3-19-11 og § 5-1 f"
   else none
 
+private def airplaneLtoModeNoxNg (modes : Lean.Json) (name : String) : Option Nat := do
+  let mode ← (modes.getObjVal? name).toOption
+  let seconds ← (mode.getObjValAs? Nat "standardDurationSeconds").toOption
+  let fuelRate ← (mode.getObjValAs? Nat "fuelMilligramsPerSecond").toOption
+  let noxIndex ← (mode.getObjValAs? Nat "noxMilligramsPerKgFuel").toOption
+  if seconds > 0 && fuelRate > 0 then some (seconds * fuelRate * noxIndex) else none
+
+private def domesticAirplaneNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
+  let source ← (company.getObjVal? "noNoxDomesticAirplaneLto").toOption
+  let verified ← (source.getObjValAs? Bool "verifiedOrdinaryDomesticAirplaneLto").toOption
+  let propulsion ← (source.getObjValAs? Nat "installedNonElectricPropulsionW").toOption
+  let engineCount ← (source.getObjValAs? Nat "matchingEngineCount").toOption
+  let cycleCount ← (source.getObjValAs? Nat "ltoCycleCount").toOption
+  let averageHc ← (source.getObjValAs? Nat "averageHcMilligramsPerKn").toOption
+  if !verified || propulsion <= 750000 || averageHc > 19600 || engineCount == 0 || cycleCount == 0 then none else
+    let modes ← (source.getObjVal? "ltoModes").toOption
+    let modeMasses ← ["takeoff", "climb", "approach", "taxi"].mapM (airplaneLtoModeNoxNg modes)
+    noxChargeOnMass year source (modeMasses.sum * engineCount * cycleCount) 1000000000000 "a"
+      "domestic airplane LTO NOx (ng NO2-equivalent)" "; § 3-19-2 (2), § 3-19-8 (1): a = 1; § 3-19-11 og § 5-1 f"
+
 def documentedNoxCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
     let company := g.raw.getObjValD "company"
     (landBasedNoxCharge g.year company).toList ++ (flareNoxCharge g.year company).toList ++
       (railNoxCharge g.year company).toList ++ (domesticVesselNoxCharge g.year company).toList ++
-      (domesticHelicopterNoxCharge g.year company).toList
+      (domesticHelicopterNoxCharge g.year company).toList ++ (domesticAirplaneNoxCharge g.year company).toList
 
 def saerF : Family :=
   { name := "5121 Særavgifter (alkohol, tobakk, veibruksavgift)", covers := [.excise],

@@ -25,7 +25,9 @@ Betriebsgröße ... unabhängig vom Geschlecht".
 The optional flags `deCommercialMinijobU1Eligible` and
 `deCommercialMinijobU2Eligible` affirm the statutory participation and ordinary
 regular-pay conditions for each adult's employer, or all employees of a company
-payroll. False or absent leaves all existing charges unchanged.
+payroll. For household, an explicit negative U1 determination excludes
+that employer's U1; without a determination the base family assumes participation.
+For company payroll, only affirmative flags add the respective levy.
 Scope also follows Social's existing ordinary commercial, equal-monthly-pay Minijob
 interpretation (SGB IV §8(1) Nr.1); the household record is the employee's household.
 AAG §11(2) excluded agricultural family work, foreign military establishments,

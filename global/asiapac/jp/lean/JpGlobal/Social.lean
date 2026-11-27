@@ -160,9 +160,10 @@ def legacyFam0 : Family :=
       -- Employees Pension Insurance Act arts. 9, 14(5), supp. 4-3(1),(7):
       -- age 71 at year end was at least 70 throughout the year; a voluntary
       -- older member is charged only when employer sharing is explicitly confirmed.
-      ((g.household.adults.zipIdx.filter fun (a, k) => a.wages > 0 &&
+      let pensionAdults := g.household.adults.zipIdx.filter fun (a, k) => a.wages > 0 &&
         (g.year != 2025 || a.age < 71 ||
-          ((adultJson g k).getObjValAs? Bool "jpOlderVoluntaryPensionEmployerHalf").toOption.getD false)).map fun (a, k) =>
+          ((adultJson g k).getObjValAs? Bool "jpOlderVoluntaryPensionEmployerHalf").toOption.getD false)
+      (pensionAdults.map fun (a, k) =>
         charge .sscEmployer "厚生年金保険料 (employer, 9.15 %)" a.wages (pensionBaseFor g) (fun b => divR .down (915 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := if g.year == 2025 then "厚生年金保険法 arts.20-22,81,82; 令和2年政令246号 art.1: standard remuneration grades, employer half of18.3%" else "厚生年金保険法 art. 81 (4) (18.3 %, half)"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "健康保険料 (協会けんぽ Tokyo, employer 4.99 % Jan-Feb, 4.955 % from Mar 2025)" a.wages (fun w => 12 * JpTax.kenpoStd w) (fun b => divR .down (59530 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法 arts. 40, 160, 161; 協会けんぽ 東京 9.98 % (to Feb 2025), 9.91 % (from Mar 2025), by months"))
@@ -181,8 +182,9 @@ def legacyFam0 : Family :=
           (level := .social) (bearer := .employer)
           (statute := if numerator == 1095 then "労働保険徴収法 art. 12 (一般の事業: FY2024 15.5/1000, employer 9.5; FY2025 14.5/1000, employer 9), by months"
             else "労働保険徴収法 art.12; MHLW FY2025 LL070207保01: agriculture/forestry/fishery/sake employer 10.5 then 10 per thousand; construction 11.5 then 11; Jan-Mar/Apr-Dec weighting"))
-      ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "子ども・子育て拠出金 (0.36 %)" a.wages (fun w => min (pos w) 7800000) (fun b => divR .down (36 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "子ども・子育て支援法 art. 70 (0.36 %)")) }
+      -- 子ども・子育て支援法69,70(1): regular pay uses the insured pension standard remuneration.
+      ++ (pensionAdults.map fun (a, k) =>
+        charge .sscEmployer "子ども・子育て拠出金 (0.36 %)" a.wages (pensionBaseFor g) (fun b => divR .down (36 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "子ども・子育て支援法69,70(1); employer 0.36% on standard pension remuneration")) }
 
 /-- Explicit period and prefecture facts select R7 monthly health/pension charges. -/
 def fam0 : Family :=

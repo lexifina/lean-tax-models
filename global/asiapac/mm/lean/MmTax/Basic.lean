@@ -33,7 +33,13 @@ def basicRelief (total : Int) : Int := min (divR .down (2000 * pos total) BP) 10
 def spouseRelief : Int := 1000000
 def childRelief : Int := 500000
 
-/-- Salary tax of one resident (s. 19): nothing up to 4,800,000 of salary; above, bands on salary less reliefs. -/
+/-- UTL 2025/2026 s. 19(a): “လစာမှ နှစ်တစ်နှစ်အတွင်း ဝင်ငွေကျပ်ငွေ ၄၈ သိန်းအထိ”
+(MMK 4,800,000 annual salary per individual); s. 19(b)-(c) taxes salary above that limit.
+Original official PDFs: (6/2025, effective 2025-04-01,
+SHA256 5be17ba4b4fdeede41c2a8f1110ae415921f9ef406d1026f012ee1ecb373289c),
+(18/2026, effective 2026-04-01,
+SHA256 7633e46e26dc6d59147ccbe3264d6a8ff40908b524ee0160f4d6df2af35c29d3).
+URLs and publication dates-/
 def salaryTax (salary : Int) (spouse : Bool) (kids : Nat) : Int × Int :=
   if salary ≤ salaryExempt then (0, 0) else
   let ti := pos (salary - basicRelief salary - (if spouse then spouseRelief else 0) - childRelief * kids)
@@ -156,6 +162,10 @@ def out (c : Canon) : Out :=
     else salaryTax (sal a) sp (if i = top then c.childrenUnder 18 else 0)
   Out.make c "MM" "MMK" (sumInts (rs.map (·.1)))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2))),
+      -- UTL 2025/2026 s. 19(a): annual salary exemption per person, not per household.
+      Out.d "exemptSalaryIncome" (if nonresidentUncomputed c then 0 else
+        sumInts ((c.adults.zip idx).map fun (a, i) =>
+          if adultNonresident c i || sal a > salaryExempt then 0 else sal a)),
       Out.dStr "note" (if nonresidentUncomputed c then "household income tax not computed for non-resident facts"
         else if twoAdultNonresidentSalary c then "partial salary tax: explicit non-resident adult uncomputed; other adult assumed resident unless stated"
         else if ordinaryBusinessScope c then

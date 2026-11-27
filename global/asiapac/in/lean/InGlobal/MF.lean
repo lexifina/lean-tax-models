@@ -83,7 +83,8 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true then ((let r := pct 7000 (pos (h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount))));
+  -- 2026: Income-tax Act2025 s22(1)(a) is included in the core PIT; do not charge it twice.
+  (if g.year != 2026 then ((let r := pct 7000 (pos (h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount))));
  let c := InGlobal.Cover.withInterest g.household (InGlobal.Cover.otherIncome g);
  if r > 0 then [flatCharge .pit "Income tax on income from house property"
    (jsonIncomeTax (m.pit args (InGlobal.Cover.withInterest c r)) - jsonIncomeTax (m.pit args c))

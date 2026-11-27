@@ -147,7 +147,23 @@ def div7a (j : Json) : Int :=
 def frankAllowed (g : CanonGlobal) (p : Nat) (j : Json) : Bool :=
   let mine := (incomesOf g "frankedDividend").filter (natField · "person" == p)
   let credits := sumI mine (fun x => mulBp (pos (intField x "amount")) 4286)
-  (!(boolField j "washed") || lawDate g < "2013-07-01") && (natField j "dividendHoldingDays" (natField j "heldDays" 45) ≥ 45 || credits ≤ 5000)
+  -- ITAA1997s207-157(4): individual annual offset sum "$5000 or less";
+  -- (5): disregard this Subdivision for this individual, retain its application
+  -- to an entity through which a distribution flows indirectly. Both2025/2026.
+  -- Qualified declaration includes the complete statutory annual sum and other
+  -- distribution-credit conditions; the sum cannot contradict known direct credits.
+  let a := (arrField (hhRaw g) "adults").getD p Json.null
+  let annual := match a.getObjVal? "distributionOffsetAnnualSumCents" with
+    | .ok (.num _) => intField a "distributionOffsetAnnualSumCents" (-1)
+    | _ => -1
+  let potential := sumI mine (fun x => pos (intField x "amount"))
+  let h := bumpAdult (hhRaw g) p "dividends" potential
+  let person := (_root_.parseHousehold h false false).persons.getD p {}
+  let known := AuTax.personFrankingCreditC person
+  let small := (g.year == 2025 || g.year == 2026) &&
+    boolField a "distributionOffsetAnnualSumQualified" && 0 ≤ annual && annual ≤ 500000 && known ≤ annual
+  (!(boolField j "washed") || lawDate g < "2013-07-01" || small) &&
+    (natField j "dividendHoldingDays" (natField j "heldDays" 45) ≥ 45 || credits ≤ 5000)
 
 def personItems (g : CanonGlobal) (k : String) (p : Nat) : List Json := (incomesOf g k).filter (natField · "person" == p)
 

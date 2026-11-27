@@ -192,9 +192,17 @@ def personListedNew2026 (p : PersonIn) (gain : Int) : Option (Bool × Int × Int
 def compute (literal : Bool) (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
+  /- 2026: Income-tax Act2025 ss20(1),21,22(1)(a), effective1April2026.
+  Gazette21August2025 https://egazette.gov.in/WriteReadData/2025/265620.pdf
+  SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
+  "30% of the annual value as determined under section 21".
+  rentalIncome supplies the assessed annual value of owned, let, nonbusiness property,
+  after s21 valuation/vacancy/local-tax adjustments; those facts are input assumptions.
+  Borrowing deductions, arrears and ownership allocation are not computed here. -/
+  let propertyIncome := if c.year == 2026 then 7000 * pos c.rentalIncome / BP else 0
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
     ({ age := a.age, salary := a.wages + a.pension, business := a.selfEmployment,
-       other := share (c.interest + c.dividends) i, c80 := if i = 0 then c.pensionContributions else 0 } : PersonIn)
+       other := share (c.interest + c.dividends + propertyIncome) i, c80 := if i = 0 then c.pensionContributions else 0 } : PersonIn)
   let listedConfirmed := c.year == 2026 && n == 1 && c.capitalGains > 0 &&
     (match c.raw.getObjVal? "inListedShareLongTermCompleteFacts" with
      | .ok (.bool true) => true
@@ -211,7 +219,7 @@ def compute (literal : Bool) (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rs.map fun r => r.2.1)),
       Out.dStr "regime" (String.intercalate "," (rs.map fun r => if r.1 then "new(115BAC)" else "old")),
       Out.dStr "standardDeductionNew" (if literal then "50000 (literal s.16(ia))" else "75000")])
-    (unsupported := (if c.rentalIncome ≠ 0 then ["house property income (s. 24 deductions) not modelled; rentalIncome ignored"] else []) ++
+    (unsupported := (if c.rentalIncome ≠ 0 then [if c.year == 2026 then "House-property input is the assessed annual value under Income-tax Act2025 s21; valuation adjustments, borrowing deductions and ownership allocation are not computed" else "house property income (s. 24 deductions) not modelled; rentalIncome ignored"] else []) ++
       (if c.capitalGains ≠ 0 && !listedHandled then
         [if listedConfirmed then "Income-tax Act 2025 s.198: total income above INR20000000 or potential surcharge marginal relief remains outside the supported calculation; capitalGains not reached"
          else "capital gains (special rates s. 111A/112/112A) not modelled; capitalGains ignored"] else []) ++

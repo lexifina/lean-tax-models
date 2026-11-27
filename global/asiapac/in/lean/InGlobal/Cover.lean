@@ -179,13 +179,27 @@ def wrap (f : Family) : Family :=
     { f with run := fun a g p => f.run a (withoutFunds g) p }
   else f
 
+/-- 2026 ordinary-income records must share the same baseline as the routed PIT.
+House-property annual value: Income-tax Act2025 ss20-22; receipt taxation: s92. -/
+def ordinaryCanon2026 (g : CanonGlobal) : Canon :=
+  let c := g.household
+  if g.year != 2026 then c else
+  let s (k : IncomeKind) : Int := sumInts ((g.incomes.filter (·.kind == k)).map (·.amount))
+  let i := s .interest
+  let d := s .dividend
+  let r := s .rent
+  { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
+           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
+             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+
 def family (pit : List String → Canon → Json) : Family :=
   { name := "optional statutory inputs (IN)", covers := [],
     run := fun args g _ =>
+      let c := ordinaryCanon2026 g
       let gift := cashGiftIncome2026 g
       let o := if g.companyOnly then 0 else otherIncome g
       (if o != 0 then [flatCharge .pit "Income-tax: income from other sources (optional inputs)"
-          (jsonIncomeTax (pit args (withInterest g.household o)) - jsonIncomeTax (pit args g.household))
+          (jsonIncomeTax (pit args (withInterest c o)) - jsonIncomeTax (pit args c))
           (statute := "Income-tax Act s. 10 (10D), s. 56 (2) (xii), (xiii), s. 10 (11)-(12) with rule 9D, s. 50AA; rates: 1.x model" ++
             (if gift > 0 then "; qualifying cash receipts: Income-tax Act2025s92(2)(m)(i),(3),s202(1),s516; FinanceAct2026s3(4)(b),(5),(15)" else ""))
           (base := if gift > 0 then o else 0)] else [])

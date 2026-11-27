@@ -40,24 +40,66 @@ def nssfRate : Int := 500
 
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
-def person (a : Adult) : Int × Int × Int :=
+/-- National Uganda, Income Tax Act Cap. 338, held Revised Edition 2024-12-23:
+https://ulii.org/en/akn/ug/act/1997/11/eng@2024-12-23
+
+SHA256 6c32f938c0a3077fecaa696813843e70cc38f4fbc10b1b117e06393e526e5443.
+Ss. 17(1)(c), 20(1)(a): "property income" includes "interest".
+S. 139(a),(e): financial-institution interest to resident individuals and BoU
+Government-security interest are final and "not aggregated with the other income".
+S. 146(3): non-final tax "is credited against the tax assessed on the payee".
+These inclusion/finality rules apply to keys 2025 and 2026; key 2027 uses its own scale. -/
+def interestMeta (j : Lean.Json) : Lean.Json :=
+  match j.getObjVal? "incomePayers" with
+  | .ok o => match o.getObjVal? "interest" with | .ok x => x | _ => Lean.Json.null
+  | _ => Lean.Json.null
+
+def interestFinal (j : Lean.Json) : Bool :=
+  let payer := strField j "payer"
+  let instrument := strField j "instrument"
+  let excluded := boolField j "trustee" || boolField j "residentRetirementFund" || boolField j "exemptOrganisation"
+  !excluded && (payer == "bank" || payer == "financialInstitution" ||
+    (payer == "bankOfUganda" && (instrument == "treasuryBill" || instrument == "governmentSecurity")))
+
+/-- Sch. 4 Part IX: "15%" ordinary interest; Government securities "twenty percent"
+up to ten years / "ten percent" at least ten years. Exact ten-year overlap requires review. -/
+def interestRate (j : Lean.Json) : Int :=
+  if strField j "payer" == "bankOfUganda" && interestFinal j then
+    if 10 < intField j "maturityYears" then 1000 else 2000
+  else 1500
+
+/-- Aggregate ownership is split as in the existing household adapter; explicit income
+records retain their person's index. Foreign-source credits remain outside this rule. -/
+def interestShare (c : Canon) (i : Nat) : Int :=
+  let x := if interestFinal (interestMeta c.raw) then 0 else pos c.interest
+  let aggregate := if 2 ≤ c.adults.length then
+      if i == 0 then half1 x else if i == 1 then half2 x else 0
+    else if i == 0 then x else 0
+  aggregate + isum ((arrField c.raw "incomes").toList.filterMap fun j =>
+    if strField j "kind" == "interest" && !(boolField j "foreign") &&
+        intField j "person" == Int.ofNat i && !(interestFinal j) then
+      some (pos (intField j "amount")) else none)
+
+def personWithInterest (a : Adult) (interest : Int) : Int × Int × Int :=
   let w := pos a.wages
   let nssf := perPeriod 12 (fun m => pct nssfRate (pos m)) w
-  let ci := w
+  let ci := w + pos interest -- ITA ss. 15, 17(1)(c), 20(1)(a): ordinary interest is assessable.
   (sched.tax Rule.unitDown ci, ci, nssf)
 
+def person (a : Adult) : Int × Int × Int := personWithInterest a 0
+
 def out (c : Canon) : Out :=
-  let ps := c.adults.map person
+  let ps := c.adults.zipIdx.map fun (a, i) => personWithInterest a (interestShare c i)
   let unsup :=
     (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["business income not modelled"] else []) ++
-    (if c.interest ≠ 0 || c.dividends ≠ 0 then ["interest and dividends (final withholding tax) not modelled"] else []) ++
+    (if c.dividends ≠ 0 || interestFinal (interestMeta c.raw) then ["final withholding on dividends and specified interest is computed in the global interface"] else []) ++
     (if c.rentalIncome ≠ 0 then ["rental income: separate rental tax (Schedule 4 Part II) not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["capital gains not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
   Out.make c "UG" "UGX" (sumInts (ps.map (·.1))) (employeeSocial := sumInts (ps.map (·.2.2)))
     (detail := [Out.d "chargeableIncome" (sumInts (ps.map (·.2.1))),
       Out.dStr "year" "year of income 2024/25 (1 July 2024 - 30 June 2025)",
-      Out.dStr "note" "individual taxation; Schedule 4 Part I rates on employment income; NSSF 5 % not deductible"])
+      Out.dStr "note" "individual taxation; Schedule 4 Part I rates on employment and assessable interest income; NSSF 5 % not deductible"])
     (unsupported := unsup ++ ["local service tax (Local Governments Act s. 83): rates not in the consolidated Act",
       "Income Tax (Amendment) Act 2025 (if any) not reached: year 2024/25 modelled"])
 
