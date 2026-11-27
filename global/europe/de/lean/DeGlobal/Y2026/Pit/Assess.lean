@@ -70,6 +70,7 @@ structure Adult where
   minijobPensionInsured : Bool := false -- SGB VI §6(1b): confirmed insured
   voluntaryGkvNoSickPay : Bool := false -- confirmed voluntary coverage without sick pay
   voluntaryGkvAssessedIncomeComplete : Bool := false -- all relevant receipts supplied
+  voluntaryGkvPriorCapitalEqualsCurrent : Bool := false -- prior verified capital equals supplied amount
   voluntaryGkvHealthBp : Int := 0 -- confirmed full health rate including fund supplement
   voluntaryGkvCapitalExpenses : Int := 0 -- documented capital expenses above statutory amount
   progressionIncome : Int := 0 -- EStG §32b, outside taxable income
@@ -95,16 +96,17 @@ structure Household where
 
 /-- SGB V §240; GKV Selbstzahler §§3(1b),5(2): confirmed full-year
 voluntary cover, with a confirmed total health rate and complete receipts.
-Business, rent and accompanying interest can be combined; other mixes are unmodelled. -/
+Business, rent and capital may be combined; capital alone needs verified history. -/
 def voluntaryGkvOther (h : Household) (a : Adult) : Option Int :=
+  let capital := h.interest + h.dividends + h.capitalGains
   if (h.year == 2025 || h.year == 2026) && h.adults.length == 1 &&
       a.voluntaryGkvNoSickPay && a.voluntaryGkvAssessedIncomeComplete &&
       0 < a.voluntaryGkvHealthBp && a.voluntaryGkvHealthBp ≤ 10000 &&
       a.wages == 0 && a.pension == 0 && a.selfEmployment ≥ 0 &&
       a.progressionIncome == 0 && a.tariffInterest == 0 &&
-      h.rentalIncome ≥ 0 && h.interest ≥ 0 && h.dividends == 0 && h.capitalGains == 0 &&
-      (h.interest == 0 || h.rentalIncome > 0 || a.selfEmployment > 0) then
-    some (h.rentalIncome + max 0 (h.interest - max 51 a.voluntaryGkvCapitalExpenses))
+      h.rentalIncome ≥ 0 && h.interest ≥ 0 && h.dividends ≥ 0 && h.capitalGains ≥ 0 &&
+      (capital == 0 || h.rentalIncome > 0 || a.selfEmployment > 0 || a.voluntaryGkvPriorCapitalEqualsCurrent) then
+    some (h.rentalIncome + max 0 (capital - max 51 a.voluntaryGkvCapitalExpenses))
   else none
 
 structure Opts where

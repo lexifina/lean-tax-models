@@ -96,17 +96,6 @@ def deferralUnmixed (a : Lean.Json) : Bool :=
    "socialContributionAssessmentBase"].all (fun k => intField a k == 0) &&
     !(boolField a "inboundRegimeElected")
 
-/-- EStG §§ 25, 67 Abs. 10; ASVG § 49 Abs. 3 Z 7: the caller confirms
-the whole payment is ordinary employment income from a former employment,
-social-exempt, in annual assessment, with no current employment credit. -/
-def ordinaryTerminationCore (a : Lean.Json) : Bool :=
-  boolField a "atTerminationOrdinaryAssessmentConfirmed" &&
-    !(boolField a "atTerminationSixPercentAllConfirmed") &&
-    ["wages", "pension", "selfEmployment", "farmIncome", "employerPensionContribution",
-     "companyCarListPrice", "employeeShareBenefit", "employerHousingValue", "wagesForWorkAbroad",
-     "socialContributionAssessmentBase"].all (fun k => intField a k == 0) &&
-    !(boolField a "inboundRegimeElected")
-
 def personsOf (c : Canon) (o : Opts) : List PersonIn :=
   let pay := (o.payments.getD ((c.int? "atPayments").getD 14))
   let pay := clamp 12 14 pay
@@ -127,14 +116,6 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
         (100 * a.wages ≤ pay * (ypOf c.year).hbglMonth ||
           boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null)
             "atPensionDeferralSingleEmploymentConfirmed"), -- ASVG §§ 45, 54
-      -- EStG § 67 Abs. 10: annual ordinary assessment; no fictional social contributions.
-      terminationOrdinary :=
-        let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
-        let amount := intField raw "terminationPayment"
-        if (c.year == 2025 || c.year == 2026) && c.children.isEmpty && !o.withholding && !o.regel &&
-            c.rentalIncome == 0 && !(boolField raw "atRegelbesteuerung") &&
-            AtTax.ordinaryTerminationCore raw && amount > 0 &&
-            intField raw "atTerminationOrdinaryInternal" == amount then 100 * amount else 0,
       pensionPay := divR .halfUp (100 * a.pension) 14, self := 100 * a.selfEmployment,
       -- Internal farm-PIT base populated by the global household-concept layer (EStG § 21).
       farm := 100 * intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atFarmPitAmount",
