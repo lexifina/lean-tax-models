@@ -10,10 +10,9 @@ art. 2: "تطبق الضريبة بنسبة أساسية قدرها (15%) من �
 registration threshold to the Implementing Regulations ("تحدد اللائحة التوريدات المعفاة من الضريبة، والتوريدات الخاضعة
 للضريبة بنسبة الصفر"). Implementing Regulations (Board resolution 3839, 1438H, as amended to resolution 2-7-21,
 1443H; ZATCA English text archived 2025-04-20): Chapter Five exempts financial
-services (margin-based implicit fee, `financial`) and the lease or licence of residential real estate (`rent`); Chapter Six
-zero-rates qualifying medicines and medical goods (`medicines`). Art. 29(1): financial services with explicit fee/commission
-(`financial/explicitFee`) taxable at standard rate. Art. 29(7)-(8): life insurance (`insurance/qualifyingLifeContract`) exempt.
-Other insurance at 15 %. The business registration threshold is not applied. Excise Tax Law (Royal Decree M/86): text not reached (no GUID found in the boe listing): not computed.
+services (margin-based, `financial`) and the lease or licence of residential real estate (`rent`); Chapter Six
+zero-rates qualifying medicines and medical goods (`medicines`). Insurance other than life insurance stays taxable
+(`insurance` at 15 %, life cover not split out). The business registration threshold is not applied. Excise Tax Law (Royal Decree M/86): text not reached (no GUID found in the boe listing): not computed.
 -/
 
 namespace SaGlobal
@@ -21,18 +20,36 @@ open TaxKernel TaxKernel.Global R5Common
 
 def vat : Vat :=
   { name := "ضريبة القيمة المضافة", standard := 1500,
-    classOf := fun g =>
-      -- Implementing Regulations art. 29(1): financial services exempt except explicit fee/commission/discount
-      -- art. 29(7)-(8): life insurance contract (qualifyingLifeContract) is exempt
-      -- art. 29(1) exception: financial/explicitFee is taxable at standard rate
-      -- art. 30: residential lease exempt; art. 35: qualifying medicines zero-rated
-      match g with
-      | { good := .financial, sub := "explicitFee" } => .standard
-      | { good := .financial, .. } => .exempt
-      | { good := .insurance, sub := "qualifyingLifeContract" } => .exempt
-      | { good := .rent, .. } => .exempt
-      | { good := .medicines, .. } => .zero
+    classOf := fun g => match g with
+      | .financial | .rent => .exempt
+      | .medicines => .zero
       | _ => .standard }
+
+/-- VAT rate bp for a spend line, using sub-category.
+    Implementing Regulations art. 29(1): financial services exempt except where consideration
+    is by way of an explicit fee, commission or commercial discount — `financial/explicitFee`
+    is therefore taxable at the standard rate (15 %).
+    Art. 29(7)-(8): "The provision or transfer of a contract of life insurance ... is an Exempt
+    Supply of Financial Services" — `insurance/qualifyingLifeContract` is exempt.
+    All other insurance supplies remain taxable at 15 % (art. 29 applies only to Financial Services).
+    Source: ZATCA Implementing Regulations art. 29(1)(7)(8),
+    archived 2025-04-20. Year in force: 2025. -/
+def vatRateBp (s : Spend) (x : SpendX) : Int :=
+  if s.good == .financial && x.sub == "explicitFee" then 1500
+  else if s.good == .insurance && x.sub == "qualifyingLifeContract" then 0
+  else vat.rate (vat.classOf s.good)
+
+/-- VAT embedded in a tax-inclusive amount for a single line, using sub-category. -/
+def vatEmbedded (s : Spend) (x : SpendX) : Int :=
+  let r := vatRateBp s x
+  divR .down (pos s.amount * r) (BP + r)
+
+/-- Basket VAT charge using sub-category distinctions. -/
+def vatBasket (g : CanonGlobal) (statute : String) : Charge :=
+  let total := isum (g.consumption.map (·.amount))
+  let due := isum ((consumptionX g).map fun (s, x) => vatEmbedded s x)
+  charge .vat vat.name total id (fun _ => due) (event := "basket") (bearer := .consumer)
+    (statute := statute)
 
 def drink (sub : String) (bp : Int) (what : String) : ExciseRule :=
   { good := .nonAlcoholic, sub, name := "الضريبة الانتقائية", adValoremBp := bp, valueBase := .beforeTax, vatBp := 1500,
@@ -49,13 +66,12 @@ def excise : List ExciseRule :=
 def consumption : Family :=
   { name := "5111 ضريبة القيمة المضافة, 5121 الضريبة الانتقائية", covers := [.vat, .excise],
     run := fun _ g _ =>
-      (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption "VAT Law (M/113) art. 2 (15 %); Implementing Regulations ch. 5 (exempt), ch. 6 (zero)"])
+      (if g.consumption.isEmpty then [] else [vatBasket g "VAT Law (M/113) art. 2 (15 %); Implementing Regulations art. 29 (financial: exempt except explicit fee), art. 29(7)-(8) (life insurance exempt), ch. 6 (zero)"])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company "VAT Law (M/113) art. 2"] else [])
       ++ exciseRuleCharges excise g }
 
 def consumptionUnsupported (g : CanonGlobal) : List String :=
-  (if g.consumption.isEmpty then [] else
-    ["VAT: life insurance (exempt) not split from other insurance (15 %)"])
+  []
   ++ (if g.entity == .company then ["VAT registration threshold (Implementing Regulations) not applied"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther) then
     ["tobacco excise: the standard retail price list floor (higher of declared and listed price) not applied"] else [])

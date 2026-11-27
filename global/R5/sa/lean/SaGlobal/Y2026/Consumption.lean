@@ -34,7 +34,7 @@ def vatSt26 : String := "; 2026: text identical in the BOE capture of 16.11.2025
 def consumption26 : Family :=
   { SaGlobal.consumption with
     run := fun _ g _ =>
-      (if g.consumption.isEmpty then [] else [SaGlobal.vat.basketCharge g.consumption ("VAT Law (M/113) art. 2 (15 %); Implementing Regulations ch. 5 (exempt), ch. 6 (zero)" ++ vatSt26)])
+      (if g.consumption.isEmpty then [] else [SaGlobal.vatBasket g ("VAT Law (M/113) art. 2 (15 %); Implementing Regulations art. 29 (financial: exempt except explicit fee), art. 29(7)-(8) (life insurance exempt), ch. 6 (zero)" ++ vatSt26)])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then [SaGlobal.vat.businessCharge g.company ("VAT Law (M/113) art. 2" ++ vatSt26)] else [])
       ++ exciseRuleCharges excise26 g }
 
