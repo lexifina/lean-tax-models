@@ -468,14 +468,17 @@ def rules25 : List Rule := [
   { key := "employerPensionContribution", who := .adult, name := "Arbeitgeberbeiträge an die berufliche Vorsorge",
     statute := "BVG Art. 81 (1); DBG Art. 17 (1), Art. 22 (Arbeitgeberbeiträge an Vorsorgeeinrichtungen sind kein steuerbares Erwerbseinkommen; Besteuerung bei Auszahlung); AHVV Art. 8 Bst. a",
     taxable := fun a _ => num a "employerPensionContribution", acts := [] },
+  -- DBG25/33(1)(a), StGZH31(1)(a),2025/2026: "Von den Einkünften"
+  -- and "steuerbaren Vermögenserträge und weiterer 50 000 Franken".
+  -- Keep employment facts intact; joint/layer-specific cap belongs to Ret.
   { key := "homeLoanInterest", who := .household, name := "Abzug privater Schuldzinsen",
-    statute := "DBG Art. 33 (1) Bst. a (private Schuldzinsen im Umfang der Vermögenserträge und weiterer 50 000 CHF); Art. 21 (1) Bst. b (Eigenmietwert); vom gesamten Einkommen abgezogen (DBG Art. 25: Einkünfte abzüglich der Abzüge der Art. 26-33a)",
-    taxable := fun h _ => min (num h "homeLoanInterest") (chCap h), acts := [.deduct],
-    against := ["wages", "selfEmployment", "pension", "rentalIncome", "incomes:rent", "interest", "incomes:interest", "dividends", "incomes:dividend"] },
+    statute := "DBG Arts25,33(1)(a); StGZH31(1)(a),official2025/2026: combined qualifying private-interest deduction after earned-income expenses/contributions; taxable property-income plusCHF50000 ceiling; actual ordinary private debt interest input",
+    taxable := fun h _ => if flag h "chPrivateDebtInterestNonOrdinaryConnectedLoan" then 0 else pos (num h "homeLoanInterest"),
+    acts := [.add "chPrivateDebtInterest" .pit] },
   { key := "investmentLoanInterest", who := .household, name := "Abzug privater Schuldzinsen",
-    statute := "DBG Art. 33 (1) Bst. a (private Schuldzinsen im Umfang der Vermögenserträge und weiterer 50 000 CHF); vom gesamten Einkommen abgezogen (DBG Art. 25)",
-    taxable := fun h _ => min (num h "investmentLoanInterest") (pos (chCap h - num h "homeLoanInterest")), acts := [.deduct],
-    against := ["wages", "selfEmployment", "pension", "rentalIncome", "incomes:rent", "interest", "incomes:interest", "dividends", "incomes:dividend"] },
+    statute := "DBG Arts25,33(1)(a); StGZH31(1)(a),official2025/2026: same joint private-interest ceiling; do not reduce wages",
+    taxable := fun h _ => if flag h "chPrivateDebtInterestNonOrdinaryConnectedLoan" then 0 else pos (num h "investmentLoanInterest"),
+    acts := [.add "chPrivateDebtInterest" .pit] },
   { key := "childInvestmentIncome", who := .child, name := "Einkommen minderjähriger Kinder dem Inhaber der elterlichen Sorge zugerechnet",
     statute := "DBG Art. 9 (2) (das Einkommen Minderjähriger wird dem Inhaber der elterlichen Sorge zugerechnet, ausgenommen Erwerbseinkommen)",
     taxable := fun c _ => if num c "age" < 18 then num c "childInvestmentIncome" else 0, acts := [.add "interest" .pit] },

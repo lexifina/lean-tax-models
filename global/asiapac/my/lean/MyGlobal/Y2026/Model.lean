@@ -112,7 +112,7 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "Income Tax Act 1967 Sch. 1 Part I, s. 46 (1) (a)-(c), s. 48 and s. 6A untouched by Finance Act 2025 (Act 874); the s. 46 reliefs it changes are not in the 1.x model; EPF Act 452 Third Schedule Part A bands through RM100/month re-read from AGC as at 1 October 2025 and shared with 2025; remaining EPF/SOCSO/EIS tables carried forward",
+    pit := .same "Income Tax Act 1967 Sch. 1 Part I, s. 46 (1) (a)-(c), s. 48 and s. 6A untouched by Finance Act 2025 (Act 874); the s. 46 reliefs it changes are not in the 1.x model; EPF Act 452 Third Schedule Part A bands through RM100/month and RM1140.01-1160/month re-read from AGC as at 1 October 2025 and shared with 2025; remaining EPF/SOCSO/EIS tables carried forward",
     families := familyYear,
     extra := [],
     absent := [{ oecd := .estate, why := "PwC WTS Malaysia, last reviewed 16 June 2026. Individual other taxes: \"There are no inheritance, estate, or gift taxes in Malaysia.\"" }, { oecd := .wealth, why := "PwC WTS Malaysia, last reviewed 16 June 2026. Individual other taxes: \"There are no net wealth/worth taxes in Malaysia.\"" }],

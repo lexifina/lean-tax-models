@@ -60,7 +60,7 @@ def bonusCharges (pit : List String → Canon → Int) (args : List String) (g :
     let combined := { combined with raw := combinedRaw }
     let comp := pit args combined - pit args g.household
     flatCharge .pit s!"全年一次性奖金 (adult {i + 1}: {if sep ≤ comp then "separate" else "in comprehensive income"})" (min sep comp) (base := b)
-      (statute := "财政部 税务总局公告 2023年第30号 (separate, monthly table) or 个人所得税法 6条 (comprehensive income): the cheaper")
+      (statute := "财政部 税务总局公告 2023年第30号 I (separate), II (comprehensive), III (through 2027); 个人所得税法 6条(1): the cheaper")
 
 /- 实施条例 art.15 (2018-12-18; effective2019-01-01, both2025/2026):
 “取得经营所得的个人，没有综合所得的…应当减除费用6万元”.

@@ -95,9 +95,13 @@ def s7BLimit : Int := 5000000
 receipts do not fall under clause(b)'s "other than an individual". The gross5million ceiling is unchanged.
 NationalSavings/PostOffice and government-security source/status are declarations; other payer categories
 and exemption verification are not inferred. Held FBR31.07.2025/30.06.2026, URLs/hashes in attributedRentalIncome?. -/
+def profitOnDebtSupported (category : String) : Bool :=
+  category == "bankDeposit" || category == "nationalSavings" || category == "individualGovernmentSecurity"
+
+/-- ITO7B/151/DivisionIIIA: an explicit unhandled source does not establish a listed rate. -/
 def profitOnDebtRateFor (category : String) : Int :=
   if category == "nationalSavings" || category == "individualGovernmentSecurity" then 1500
-  else profitOnDebtRate
+  else if category == "bankDeposit" then profitOnDebtRate else 0
 
 /-- s. 15A (1)(a): "an allowance equal to one-fifth of the rent chargeable to tax". -/
 def repairsAllowance (rent : Int) : Int := rent / 5
@@ -148,7 +152,9 @@ structure PersonOut where
   businessLossSetoff : Int := 0
 
 def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
-  let podInTI := if p.pod > s7BLimit then p.pod else 0
+  -- ITO7B/151: only declared supported source classes establish a debt-tax computation.
+  let pod := if profitOnDebtSupported p.podCategory then p.pod else 0
+  let podInTI := if pod > s7BLimit then pod else 0
   -- ITO s.56(1): "except income under the head salary"; s.56(2): no property-loss carry-forward.
   -- Both TY2026/TY2027 FBR texts; signed negative rent declares an eligible net current loss.
   -- Explicit netPropertyIncome includes allowable s.15A expenses; no second repairs allowance.
@@ -195,15 +201,15 @@ def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
   -- ITO s.63(2): A/B require complete assessed-tax and taxable-income amounts.
   -- The new former-pension path supports a declared pension-only profile.
   let pensionOnlyVps := p.pensionFundEligible && taxablePension > 0 &&
-    p.salary == 0 && p.business == 0 && propNet == 0 && p.pod == 0 &&
+    p.salary == 0 && p.business == 0 && propNet == 0 && pod == 0 &&
     p.div == 0 && p.gains == 0 && p.taxableGains == 0 && p.taxableGiftReceipts == 0 && p.zakat == 0
   let cVps := if p.salary + pos p.business + ordinaryPension > 0 || pensionOnlyVps then avgRateCredit divI ti (min p.vps (divR .down (pensionFundCap * ti) BP)) else 0
   let cred := min divI (cDon + cVps)
-  let s7B := if p.pod > s7BLimit then 0 else divR .halfUp (profitOnDebtRateFor p.podCategory * pos p.pod) BP
+  let s7B := if pod > s7BLimit then 0 else divR .halfUp (profitOnDebtRateFor p.podCategory * pos pod) BP
   let s5 := divR .halfUp (dividendRate * pos p.div) BP
   -- ITO s. 4C(2)(i): "profit on debt, dividend, capital gains, brokerage and commission".
   -- FBR consolidations 31.07.2025 (TY2026) and 30.06.2026 (TY2027), URLs/hashes in FIXES.md.
-  let stInc := ti + pos p.pod - podInTI + pos p.div + pos p.gains
+  let stInc := ti + pos pod - podInTI + pos p.div + pos p.gains
   let eobi := match minWage with
     | some w => if p.salary > 0 && p.age < 60 then 12 * divR .halfUp (eobiRate * w) BP else 0
     | none => 0
@@ -303,12 +309,17 @@ def profitOnDebtCategoryFor (c : Canon) (i : Nat) : String :=
   let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
   let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
   let a := (rawAdults[i]?).getD Lean.Json.null
-  (a.getObjValAs? String "pkProfitOnDebtCategory").toOption.getD
-    ((rawHH.getObjValAs? String "pkProfitOnDebtCategory").toOption.getD "bankDeposit")
+  -- ITO7B/151: a supplied malformed class does not establish bank-deposit status.
+  let householdCategory := match (rawHH.getObjVal? "pkProfitOnDebtCategory").toOption with
+    | none => "bankDeposit"
+    | some _ => (rawHH.getObjValAs? String "pkProfitOnDebtCategory").toOption.getD ""
+  match (a.getObjVal? "pkProfitOnDebtCategory").toOption with
+  | none => householdCategory
+  | some _ => (a.getObjValAs? String "pkProfitOnDebtCategory").toOption.getD ""
 
 def profitOnDebtNotes (c : Canon) : List String :=
   if c.interest == 0 then [] else
-    ["ITO7B/151(1)(a)-(c)/DivisionIIIA, TY2026/TY2027: bankDeposit is the existing default20% gross source assumption. adult.pkProfitOnDebtCategory, or household.pkProfitOnDebtCategory, declares nationalSavings (NationalSavings/PostOffice) or individualGovernmentSecurity at15%. Individual receipt, eligible payer/account/security and absence of exemption are declared facts. Unknown categories retain the20% bank convention and do not prove eligibility. Mixed debt classes, other section151 payer categories and independent exemption/ownership verification are not computed. Gross debt return above5million remains ordinary taxable income before permitted current loss setoff."]
+    ["ITO7B/151(1)(a)-(c)/DivisionIIIA, TY2026/TY2027: bankDeposit is the existing default20% gross source assumption. adult.pkProfitOnDebtCategory, or household.pkProfitOnDebtCategory, declares nationalSavings (NationalSavings/PostOffice) or individualGovernmentSecurity at15%. Individual receipt, eligible payer/account/security and absence of exemption are declared facts. Explicit unknown categories receive no debt charge and an unsupported result; no listed source rate is inferred. Other supplied income heads remain active. Mixed debt classes, other section151 payer categories and independent exemption/ownership verification are not computed. Gross debt return above5million remains ordinary taxable income before permitted current loss setoff."]
 
 def compute (c : Canon) : Out :=
   let n := c.adults.length

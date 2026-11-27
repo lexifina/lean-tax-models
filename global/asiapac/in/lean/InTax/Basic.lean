@@ -328,7 +328,24 @@ def compute (literal : Bool) (c : Canon) : Out :=
   residence facts must be supplied; explicit incomplete facts stay unsupported.
   Source and SHA256 are recorded beside listedTaxParts2026 above. The 2025 key
   remains separate pending authentication of the amended 1961 Act s112A. -/
-  let listedConfirmed := c.year == 2026 && n == 1 && c.capitalGains > 0 &&
+  /- Act2025s198(1)-(3),(7): "tax payable by an assessee on his total income";
+  "such long-term capital gains shall be reduced by the amount by which the total income
+  as so reduced falls short of the maximum amount which is not chargeable to income-tax".
+  Gazette21August2025, effective1April2026, official265620 PDFpp222-223 (URL/hash above).
+  The scalar gain is the assessed income of the principal adult, person0 by default.
+  inCapitalGainsOwner may name another adult; it supplies final attribution after ownership,
+  transfer/clubbing conditions. Adding a person with no income does not assign that person a gain
+  or another share of the owner's annual threshold. The2025key remains unchanged. -/
+  let gainOwnerOpt : Option Nat :=
+    match c.raw.getObjVal? "inCapitalGainsOwner" with
+    | .error _ => some 0
+    | .ok _ => match c.raw.getObjValAs? Nat "inCapitalGainsOwner" with
+      | .ok i => some i
+      | .error _ => none
+  let gainOwner := gainOwnerOpt.getD 0
+  let capitalOwnerValid := gainOwnerOpt.isSome && gainOwner < n
+  let assignedGain (i : Nat) : Int := if i == gainOwner then c.capitalGains else 0
+  let listedConfirmed := c.year == 2026 && capitalOwnerValid && c.capitalGains > 0 &&
     boolField c.raw "inListedShareLongTermCompleteFacts" true &&
     (match c.raw.getObjValAs? String "capitalGainsAssetKind" with
      | .ok k => k == "listedShares" | .error _ => true) &&
@@ -338,14 +355,14 @@ def compute (literal : Bool) (c : Canon) : Out :=
     boolField c.raw "capitalGainsSttAcquisition" true &&
     boolField c.raw "capitalGainsSttTransfer" true &&
     boolField c.raw "resident" true &&
-    boolField ((arrField c.raw "adults").getD 0 Lean.Json.null) "resident" true
+    boolField ((arrField c.raw "adults").getD gainOwner Lean.Json.null) "resident" true
   -- Act2025s197(1)(b): long-term gain tax "at the rate of 12.5%"; s197(2) unused basic exemption.
   -- s2(101)(a): short-term means held "not more than twenty-four months"; the input period
   -- includes statutory acquisition-history adjustments. No s198 ₹125000 threshold for these shares.
   -- National India, taxyear2026, Gazette265620 pp20,221-223 (URL/hash above).
   -- Explicit unlisted equity and statutory holding period distinguish this from the listed route.
   -- The supplied net capital gain already reflects statutory basis and any applicable exemptions.
-  let unlistedConfirmed := c.year == 2026 && n == 1 && c.capitalGains > 0 &&
+  let unlistedConfirmed := c.year == 2026 && n == 1 && capitalOwnerValid && c.capitalGains > 0 &&
     (match c.raw.getObjValAs? String "capitalGainsAssetKind" with
      | .ok k => k == "unlistedShares" | .error _ => false) &&
     intField c.raw "capitalGainsHeldMonths" > 24 &&
@@ -356,15 +373,17 @@ def compute (literal : Bool) (c : Canon) : Out :=
   let annualGainExemption := if unlistedConfirmed then 0 else 125000
   let capitalConfirmed := listedConfirmed || unlistedConfirmed
   let capitalHandled := capitalConfirmed &&
-    ps.all (fun p => (personListedNew2026 p c.capitalGains annualGainExemption).isSome)
+    ps.zipIdx.all (fun (p, i) => assignedGain i == 0 ||
+      (personListedNew2026 p (assignedGain i) annualGainExemption).isSome)
   let rs := ps.zipIdx.map fun (p, i) =>
     let aj := (arrField c.raw "adults").getD i Lean.Json.null
-    let ag := if c.year == 2026 && c.capitalGains == 0 then
+    let ag := if c.year == 2026 && assignedGain i == 0 then
       pos (match aj.getObjVal? "agriculturalIncome" with
         | .ok _ => intField aj "agriculturalIncome"
         | _ => intField aj "farmIncome") else 0
     let ordinary := if c.year == 2026 then personBest2026 p ag else personBest literal p
-    if capitalHandled then (personListedNew2026 p c.capitalGains annualGainExemption).getD ordinary
+    if capitalHandled && assignedGain i > 0 then
+      (personListedNew2026 p (assignedGain i) annualGainExemption).getD ordinary
     else ordinary
   let it := sumInts (rs.map fun r => r.2.2.1)
   let sc := sumInts (rs.map fun r => r.2.2.2.1)

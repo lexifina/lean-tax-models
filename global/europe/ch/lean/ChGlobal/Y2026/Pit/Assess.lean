@@ -37,6 +37,8 @@ structure Ret where
   kidHalves : Nat := 0
   kidCredits : Nat := 0      -- DBG Art. 36 Abs. 2bis: 263 per child on this return
   interest : Int := 0
+  /-- Actual combined qualifying private-debt interest, before the layer-specific cap. -/
+  privateInterest : Int := 0
   dividends : Int := 0
   qualifying : Bool := false -- dividends from a participation of at least 10 %
   rental : Int := 0
@@ -138,10 +140,22 @@ def twoEarnerRp (cv : Conv) (L : Layer) (r : Ret) : Int :=
       L.twoEarner (min (earnedRp cv a) (earnedRp cv b)) else 0
   | _ => 0
 
+/-- DBG Arts25/33(1)(a), StGZH31(1)(a), official2025/2026 texts:
+"von den gesamten steuerbaren Einkünften"; "steuerbaren Vermögenserträge
+und weiterer 50 000 Franken". Deduct private interest from aggregate income
+after earned-income expenses and contributions, without changing wage.
+The ceiling uses the taxable participation fraction of this layer.
+Annual URLs/hashes/original quotations: ownch/interest_dbg_2025_operative.json,
+interest_dbg_2026_operative.json and interest_zh31_operative.json. -/
+def privateInterestRp (L : Layer) (r : Ret) : Int :=
+  let returnsRp := 100 * (r.interest + r.rental) +
+    (if r.qualifying then r.dividends * L.qualDivBp / 100 else 100 * r.dividends)
+  min (100 * pos r.privateInterest) (pos returnsRp + 5000000)
+
 /-- Net income before donations and social deductions: income minus Art. 26-33 (§§ 26-31). -/
 def netBeforeGiftsRp (cv : Conv) (L : Layer) (r : Ret) : Int :=
   incomeRp L r - sumInts (r.persons.map (berufRp cv)) - sumInts (r.persons.map contribRp) - insRp cv L r
-    - twoEarnerRp cv L r
+    - twoEarnerRp cv L r - privateInterestRp L r
 
 /-- DBG Art. 33a (StG ZH § 32 lit. b): gifts deductible "wenn diese Leistungen im Steuerjahr 100 Franken erreichen
 und insgesamt 20 Prozent der um die Aufwendungen (Art. 26–33) verminderten Einkünfte nicht übersteigen". -/

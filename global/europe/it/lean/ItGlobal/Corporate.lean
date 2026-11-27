@@ -55,14 +55,37 @@ def reducedCorporateDividend (year : Int) (payment : Payment) (raw : Lean.Json) 
     facts.getObjValD "subjectToCorporateTaxInResidence" == .bool true &&
     facts.getObjValD "connectedItalianPE" == .bool false && facts.getObjValD "profitFromPost2016Period" == .bool true
 
+def alternativeDividendBasis (payment : Payment) (raw : Lean.Json) : Bool :=
+  let facts := raw.getObjValD "itDividend27ter"
+  payment.kind == .dividend && raw.getObjValD "toCompany" == .bool true &&
+    facts.getObjValD "ordinaryCompanyShareholding" == .bool true &&
+    (facts.getObjValD "connectedItalianPE" == .bool true || facts.getObjValD "profitFromPost2016Period" == .bool false)
+
 def capitalPaymentCharges (g : CanonGlobal) : List Charge :=
   let raw := arrField (g.raw.getObjValD "company") "paymentsAbroad"
   g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
-    if reducedCorporateDividend g.year payment ((raw[index]?).getD .null) then
-      let reduced : WhtRule := { kind := .dividend, toCompany := some true, minStakeBp := 0, rateBp := 120, -- DPR 600/1973 art. 27(3-ter): «1,20 per cento».
-        statute := "DPR 600/1973 art. 27 c. 3-ter; L. 208/2015 art. 1 c. 62; 1,20 per cento on qualifying EU/listed-EEA corporate dividends not connected to an Italian PE" }
+    let attributes := (raw[index]?).getD .null
+    if reducedCorporateDividend g.year payment attributes then
+      let reduced : WhtRule :=
+        { kind := .dividend
+          toCompany := some true
+          minStakeBp := 0
+          rateBp := 120 -- DPR 600/1973 art. 27(3-ter): «1,20 per cento».
+          statute := "DPR 600/1973 art. 27 c. 3-ter; L. 208/2015 art. 1 c. 62; 1,20 per cento on qualifying EU/listed-EEA corporate dividends not connected to an Italian PE" }
       ({ p8wht2 with rules := [reduced] } : Wht).chargeOf payment index
+    else if alternativeDividendBasis payment attributes then
+      ({ p8wht2 with rules := [] } : Wht).chargeOf payment index
     else p8wht2.chargeOf payment index
+
+def dividendBasisNotes (g : CanonGlobal) : List String :=
+  let raw := arrField (g.raw.getObjValD "company") "paymentsAbroad"
+  if g.entity != .company then [] else g.company.paymentsAbroad.zipIdx.filterMap fun (payment, index) =>
+    let attributes := (raw[index]?).getD .null
+    if alternativeDividendBasis payment attributes then
+      some s!"1200 payment {index + 1} (dividend): Italian PE attribution or earlier-period profit requires separate treatment; no final withholding amount established (DPR 600/1973 art. 27 cc. 3, 3-ter; L. 208/2015 art. 1 c. 62)."
+    else if payment.kind == .dividend && payment.toCompany && !reducedCorporateDividend g.year payment attributes then
+      some s!"1200 payment {index + 1} (dividend): general nonresident rate; art. 27 c. 3-ter eligibility, any distinct recipient exemption and treaty relief are not inferred from company status or stake."
+    else none
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -83,7 +106,7 @@ def notes : List String := ["IT 1200: normattiva vigente 2025-07-01", "IT 1200 w
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
+  dividendBasisNotes g ++ (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding on services (DPR 600/1973 art. 25 c. 2; TUIR art. 23 c. 1 d)-e), c. 2 d)): B2B service payments to non-resident companies without an Italian PE carry 0 % domestic WHT (TUIR art. 23 c. 2 d) artistic/professional performances physically rendered in Italy via a foreign company not distinguished); payments to non-resident individuals assume lavoro autonomo performed in Italy (services performed abroad are excluded under art. 25 c. 2)"] else [])
 

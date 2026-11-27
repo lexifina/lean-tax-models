@@ -211,13 +211,15 @@ def out (o : Opts) (c : Canon) : Out :=
   let full := sumInts (c.children.map fun k => famAllowance o.oecd k.age c.year)
   let qual := (c.bool? "qualifying").getD false
   let church := match o.church with | some s => some s | none => c.str? "church"
+  -- DBG25/33(1)(a); StGZH31(1)(a),2025/2026: interest is a general deduction.
+  let privateInterest := pos ((c.int? "chPrivateDebtInterest").getD 0)
   let retsOf (allowTx : Int) : List Ret :=
     match ps with
     | [a, b] =>
       if c.married then
         [{ persons := [a, b], married := true, kidHalves := 2 * n, kidCredits := n, interest := c.interest,
            dividends := c.dividends, qualifying := qual, rental := c.rentalIncome, famAllow := allowTx,
-           charitable := c.charitable, yr := c.year }]
+           charitable := c.charitable, privateInterest := privateInterest, yr := c.year }]
       else
         -- concubinage: two returns; the higher earner supports the children (Elterntarif, 263 credits, the
         -- allowances); the child deductions are split in half (DBG Art. 35 Abs. 1 lit. a, StG ZH § 34)
@@ -226,13 +228,13 @@ def out (o : Opts) (c : Canon) : Out :=
           { persons := [p], married := false, parent := main && n > 0, kidHalves := n,
             kidCredits := if main then n else 0, interest := inv c.interest, dividends := inv c.dividends,
             qualifying := qual, rental := inv c.rentalIncome, famAllow := if main then allowTx else 0,
-            charitable := inv c.charitable, yr := c.year }
+            charitable := inv c.charitable, privateInterest := inv privateInterest, yr := c.year }
         [mk a aFirst half1, mk b (!aFirst) half2]
     | _ =>
       let p := ps.headD {}
       [{ persons := [p], parent := n > 0, kidHalves := 2 * n, kidCredits := n, interest := c.interest,
          dividends := c.dividends, qualifying := qual, rental := c.rentalIncome, famAllow := allowTx,
-         charitable := c.charitable, yr := c.year }]
+         charitable := c.charitable, privateInterest := privateInterest, yr := c.year }]
   -- FamZG Art. 19 Abs. 1bis-2: a household whose earners all stay below the minimum income counts as
   -- non-employed and gets the allowances only if its taxable income (here: federal, before the allowances)
   -- does not exceed 1.5 x the maximum full AHV old-age pension
