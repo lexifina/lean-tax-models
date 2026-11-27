@@ -52,7 +52,7 @@ def familyYear (n : String) : FamilyYear :=
   | "1100 Withholding tax on winnings from gaming, lotteries and betting (15 %, 2025)" =>
     .replace [] -- Abolished effective 1 Jan 2026 by Income Tax (Amendment) (No. 2) Act No. 17 of 2025 s. 12 ("Section 82A (1) of the principal Act is amended by the deletion of paragraph (g).")
   | "5126 Gambling and betting operator tax (Ninth Schedule Part III, 15 %)" =>
-    .same "Income Tax Act Cap. 323 Ninth Schedule Part III as substituted by Act No. 17 of 2025 s. 16 (c) (in operation 1 Jan 2026): brick-and-mortar lottery (15 % of net proceeds) and betting (15 % of gross takings) unchanged in 2026 (online gaming removed from Ninth Schedule Part III) (A)"
+    .replace [ZmGlobal.gamblingOperator26] -- Act No. 17 of 2025 s. 16 (c) (in operation 1 Jan 2026): keeps brick-and-mortar lottery (15 %) & betting (15 %), removes online casino/lottery/betting (20 %/25 %/35 % in 2025 under Act 22/2024 s. 14 (c)) from Ninth Schedule Part III
   | "5121 Betting services excise duty (10 % on stakes, from 19 Aug 2025)" =>
     .replace [ZmGlobal.bettingExcise26]
   | "1100 Withholding tax on dividends received by resident individuals (15 %, final)" =>
