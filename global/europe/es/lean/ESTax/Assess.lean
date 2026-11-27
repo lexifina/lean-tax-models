@@ -31,12 +31,15 @@ structure Member where
   hoursPerWeek : Option Int := none
   /-- optional Social Security contribution group 1–11 -/
   contributionGroup : Option Nat := none
+  /-- Ordinary General-Regime employee in the declared group for all twelve months. -/
+  fullYearFullTime : Bool := false
   /-- ejercicio (round 5): selects the `YP` record -/
   year : Nat := 2025
   deriving Repr, Inhabited
 
 def Member.yp (m : Member) : YP := ypFor m.year
-def Member.ss (m : Member) : Int := ssEmployeeProfileY m.yp m.wages m.hoursPerWeek m.contributionGroup
+def Member.ss (m : Member) : Int :=
+  ssEmployeeProfileY m.yp m.wages m.hoursPerWeek m.contributionGroup m.fullYearFullTime
 def Member.rit (m : Member) : Int := m.wages + m.pension
 /-- Rendimiento neto for art. 20 (after art. 19.2 a)-e); here only a), the contributions). -/
 def Member.rnt20 (m : Member) : Int := m.rit - m.ss

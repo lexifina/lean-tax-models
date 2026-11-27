@@ -398,6 +398,20 @@ def terminationYearOk (g : CanonGlobal) : Bool :=
     (!(has g.raw "year") || num g.raw "year" == (g.year : Int)) &&
     (!(has rawH "year") || num rawH "year" == (g.year : Int))
 
+/-- EStG § 26 Z 7 lit. a; ASVG § 49: a separately identified, fully wage-funded
+payment included in the stated total, not a split inferred from an indivisible payment. -/
+def pensionSplitValid (adult : Json) : Bool :=
+  let portion := num adult "atPensionConvertedWages"
+  flag adult "atPensionWageConversionTaxable" && has adult "atPensionConvertedWages" &&
+    AtTax.wholeNumberOrAbsent adult "atPensionConvertedWages" &&
+    AtTax.wholeNumberOrAbsent adult "employerPensionContribution" &&
+    0 < portion && portion ≤ num adult "employerPensionContribution"
+
+def pensionSplitYearOk (g : CanonGlobal) : Bool :=
+  let original := g.raw.getObjValD "household"
+  terminationYearOk g && AtTax.wholeNumberOrAbsent g.raw "year" &&
+    AtTax.wholeNumberOrAbsent original "year"
+
 /-- ASVG §§ 49 Abs. 2, 54; EStG § 3 Abs. 1 Z 15 lit. b: one confirmed
 special share benefit, unused annual ceilings and exemption, full contribution
 rates, twelve regular payments, and one Vienna workplace. -/
@@ -427,6 +441,7 @@ def family (m : GlobalModel) (rs : List Rule) (ds : List DispRule) : Family :=
   { name := familyName, covers := [],
     run := fun args g _ => if g.entity == .company || !present rs ds g then [] else
       let terms := rs.filter fun r => (r.key != "terminationPayment" || terminationYearOk g) &&
+        (r.key != "atPensionConvertedWages" || pensionSplitYearOk g) &&
         (r.key != "employeeShareBenefit" || r.name == "Mitarbeiterbeteiligung über dem Freibetrag" || shareSpecialSchedule args g)
       runAll m terms ds args g }
 
@@ -451,6 +466,12 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
         ["farmIncome: BSVG insurance, contributions and their deductibility depend on agricultural facts and are not computed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => flag a "atPensionWageConversionTaxable" && num a "employerPensionContribution" > 0) then
         ["Pension wage conversion: equal payment timing is assumed; deductibility of employee contributions is not computed; the employerPensionContribution input is not added to gross or net"] else []) ++
+      (if (arr (hhJ g) "adults").any (fun a => (a.getObjVal? "atPensionConvertedWages").isOk &&
+          !(pensionSplitYearOk g && pensionSplitValid a)) then
+        ["EStG § 26 Z 7 lit. a: stated converted wage amount, confirmation or year is invalid; no pension wage conversion is assessed"] else []) ++
+      (if pensionSplitYearOk g && (arr (hhJ g) "adults").any (fun a => pensionSplitValid a &&
+          num a "atPensionConvertedWages" < num a "employerPensionContribution") then
+        ["EStG § 26 Z 7 lit. a: only the separately identified wage-funded payment is assessed; the remaining pension contribution is not classified or assessed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => !(flag a "atPensionWageConversionTaxable") && num a "employerPensionContribution" > 0) then
         ["EStG § 26 Z 7 lit. a: employer pension contribution classification is not provided; tax and contributions on any converted wages are not computed"] else []) ++
       (if (arr (hhJ g) "adults").length >= 2 && num (hhJ g) "rentalIncome" != 0 &&
@@ -565,7 +586,12 @@ def atRules (hbgl : Int) : List Rule := [
   { key := "employerPensionContribution", who := .adult, name := "Beiträge an Pensionskassen aus Arbeitslohn",
     statute := "EStG 1988 § 26 Z 7 lit. a (bereits zustehender Arbeitslohn ohne Ausnahme nach § 68 Abs. 5 Z 1 bis 6); ASVG § 49 Abs. 1 und Abs. 3 Z 18",
     -- Attests prior entitlement, no § 68 exception, and exclusion from the wages input.
-    taxable := fun a _ => if flag a "atPensionWageConversionTaxable" then pos (num a "employerPensionContribution") else 0,
+    taxable := fun a _ => if flag a "atPensionWageConversionTaxable" && !(a.getObjVal? "atPensionConvertedWages").isOk
+      then pos (num a "employerPensionContribution") else 0,
+    acts := [.add "wages" .income] },
+  { key := "atPensionConvertedWages", who := .adult, name := "Gesondert bezifferter Arbeitslohn für Pensionskassenbeiträge",
+    statute := "EStG 1988 § 26 Z 7 lit. a; ASVG § 49 Abs. 1 und Abs. 3 Z 18 lit. b",
+    taxable := fun a _ => if pensionSplitValid a then num a "atPensionConvertedWages" else 0,
     acts := [.add "wages" .income] },
   { key := "companyCarListPrice", who := .adult, name := "Sachbezug Dienstwagen",
     statute := "EStG 1988 § 15 (2); Sachbezugswerteverordnung § 4 (1)-(1a) (2 % der Anschaffungskosten monatlich, höchstens 960 EUR; 1,5 % bis 126 g/km, höchstens 720 EUR; 0 für Fahrzeuge ohne CO2-Emission); ASVG § 49",

@@ -43,15 +43,21 @@ def ssHourlyMinimumBaseY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group 
   if hours <= 0 || 4000 <= hours then 0
   else min (12 * ssMinimumMonthlyY yp group) (divR .halfUp (ssMinimumHourlyY yp group * 52 * hours) 100)
 
-def ssBaseProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat) : Int :=
-  min yp.baseMaxima (max (pos w) (ssHourlyMinimumBaseY yp w hoursPerWeek group))
+def ssBaseProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
+    (fullYearFullTime : Bool := false) : Int :=
+  let category := group.getD 0
+  let floor := if fullYearFullTime && yp.year == 2025 && w > 0 && category >= 4 && category <= 7 then
+    12 * ssMinimumMonthlyY yp group -- Orden PJC/178/2025 arts. 2.2 y 3: «Bases mínimas – Euros/mes», 1.381,20.
+    else ssHourlyMinimumBaseY yp w hoursPerWeek group
+  min yp.baseMaxima (max (pos w) floor)
 
 def ssBaseY (yp : YP) (w : Int) : Int := ssBaseProfileY yp w none none
 
 /-- Each employee contribution, rounded to the cent separately: contingencias comunes, desempleo, formación
 profesional, MEI. -/
-def ssOrdinaryProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat) : Int :=
-  let base := ssBaseProfileY yp w hoursPerWeek group
+def ssOrdinaryProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
+    (fullYearFullTime : Bool := false) : Int :=
+  let base := ssBaseProfileY yp w hoursPerWeek group fullYearFullTime
   bpOf ssCC base + bpOf ssDesempleo base + bpOf ssFP base + bpOf yp.ssMEI base
 
 def ssOrdinaryY (yp : YP) (w : Int) : Int := ssOrdinaryProfileY yp w none none
@@ -64,14 +70,16 @@ def ssSolidaridad (w : Int) : Int :=
 /-- The cotización de solidaridad exists from 2025 only (its bands are the 2025 ones). -/
 def ssSolidaridadY (yp : YP) (w : Int) : Int := if yp.solidaridad then ssSolidaridad w else 0
 
-def ssEmployeeProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat) : Int :=
-  ssOrdinaryProfileY yp w hoursPerWeek group + ssSolidaridadY yp w
+def ssEmployeeProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
+    (fullYearFullTime : Bool := false) : Int :=
+  ssOrdinaryProfileY yp w hoursPerWeek group fullYearFullTime + ssSolidaridadY yp w
 
 def ssEmployeeY (yp : YP) (w : Int) : Int := ssEmployeeProfileY yp w none none
 
 /-- Employer contributions used for the art. 81 bis.2 limit (lower bound: no AT/EP, no FOGASA). -/
-def ssEmployerLBProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat) : Int :=
-  bpOf yp.ssEmployer (ssBaseProfileY yp w hoursPerWeek group)
+def ssEmployerLBProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat)
+    (fullYearFullTime : Bool := false) : Int :=
+  bpOf yp.ssEmployer (ssBaseProfileY yp w hoursPerWeek group fullYearFullTime)
 
 def ssEmployerLBY (yp : YP) (w : Int) : Int := ssEmployerLBProfileY yp w none none
 

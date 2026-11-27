@@ -78,11 +78,16 @@ def carValue (adult : Json) (social : Bool) : Int :=
   let listPrice := pos (HouseholdConcepts.num adult "companyCarListPrice")
   let cost := ((adult.getObjValAs? Int "companyCarAcquisitionCost").toOption.map pos).getD listPrice
   let months := min 12 (pos ((adult.getObjValAs? Int "companyCarMonthsUsed").toOption.getD 12))
-  let written := (adult.getObjValAs? Bool "companyCarWrittenPrivateUse").toOption.getD true
-  let permanent := (adult.getObjValAs? Bool "companyCarPermanentAssignment").toOption.getD true
+  let written := (adult.getObjValAs? Bool "companyCarWrittenPrivateUse").toOption
+  let permanent := (adult.getObjValAs? Bool "companyCarPermanentAssignment").toOption
   let expenses := (adult.getObjValAs? Bool "companyCarEmployerPaysExpenses").toOption.getD true
-  if !written || (social && (!permanent || !expenses)) then 0
-  else if social then HouseholdConcepts.bp cost (75 * months)  -- CRC art. 46.º-A n.º 4.
+  if !written.getD true then 0
+  else if social then
+    let restUse := written == some true && permanent == some true &&
+      TaxKernel.boolField adult "companyCarWeeklyRestUse"  -- CRC art. 46.º-A n.º 2: “expressa possibilidade de utilização nos dias de descanso semanal”.
+    let excluded := pos (HouseholdConcepts.num adult "companyCarRestOvertimeExcludedMonths")  -- CRC art. 46.º-A n.º 3: months meeting either overtime threshold.
+    let eligibleMonths := if restUse then pos (months - excluded) else if permanent.getD true && expenses then months else 0
+    HouseholdConcepts.bp cost (75 * eligibleMonths)  -- CRC art. 46.º-A n.º 4: “0,75% do custo de aquisição”.
   else
     match (adult.getObjValAs? Nat "companyCarAgeOnJanuary1").toOption with
     | some age => cost * carAgeFactor age * 75 * months / 100000000  -- CIRS art. 24.º n.os 5 e 7.
@@ -93,7 +98,7 @@ def carRules (rules : List HouseholdConcepts.Rule) (social : Bool) : List Househ
   rules.flatMap fun rule => if rule.key != "companyCarListPrice" then [rule] else
     let revised := { rule with
       name := if social then "Contribuições: viatura atribuída ao trabalhador" else rule.name,
-      statute := if social then "CRC art. 46.º n.º 2 s) e art. 46.º-A n.os 1 e 4: 0,75 % do custo de aquisição"
+      statute := if social then "CRC art. 46.º n.º 2 s) e art. 46.º-A n.os 1 a 4: 0,75 % do custo de aquisição"
         else "CIRS art. 2.º n.º 3 b) 9), art. 24.º n.os 5 e 7 e Portaria n.º 383/2003: 0,75 % do valor de mercado a 1 de janeiro por mês",
       taxable := fun adult _ => carValue adult social }
     let acquisitionOnly := { revised with
