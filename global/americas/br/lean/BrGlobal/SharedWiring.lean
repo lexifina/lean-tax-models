@@ -257,11 +257,13 @@ def evaluateBr (g : CanonGlobal) : BrSimplesOutcome :=
 
 def isSimplesReplacedPayrollFamily (name : String) : Bool :=
   -- LC 123/2006 art. 13 VI ("Contribuição Patronal Previdenciária - CPP ... de que trata o art. 22 da Lei nº 8.212")
-  -- replaces ordinary employer CPP (art. 22 I) and RAT/GILRAT (art. 22 II) for Anexo I Simples Nacional companies;
-  -- LC 123/2006 art. 13 § 3º ("ficam dispensadas do pagamento das demais contribuições instituídas pela União")
-  -- dispenses them from salário-educação (Lei 9.424/1996 art. 15). Ordinary companies remain unaffected.
+  -- replaces ordinary employer CPP (art. 22 I), RAT/GILRAT (art. 22 II), and individual-provider CPP (art. 22 III)
+  -- for Anexo I Simples Nacional companies; LC 123/2006 art. 13 § 3º ("ficam dispensadas do pagamento das demais
+  -- contribuições instituídas pela União") dispenses them from salário-educação (Lei 9.424/1996 art. 15).
+  -- Ordinary companies remain unaffected.
   name == "2200 contribuição patronal (Lei 8.212 art. 22 I)"
     || name == "2200 RAT/GILRAT (Lei 8.212 art. 22 II a))"
+    || name == "2200 company contribution on individual service providers (Lei 8.212 art. 22 III)"
     || name == "3000 salário-educação (Lei 9.424 art. 15)"
 
 def wrapModel (m : GlobalModel) : GlobalModel :=

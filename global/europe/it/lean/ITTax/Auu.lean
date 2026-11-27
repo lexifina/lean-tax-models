@@ -108,7 +108,8 @@ def auuYear (ages : List Nat) (isee : Int) (bothWork : Bool) (y : Nat := 2025) (
 
 /-- ISEE (cents) from the household's incomes: `incomes` per adult is (reddito for ISEE, employment income,
 pension income); children have no income. -/
-def isee (adults : List (Int × Int × Int)) (nChildren : Nat) (magB : Int) (year : Nat := 2025) : Int :=
+def isee (adults : List (Int × Int × Int)) (nChildren : Nat) (magB : Int) (year : Nat := 2025)
+    (comparisonIncrease : Option Int := none) : Int :=
   let red := adults.foldl (fun acc (r, dip, pen) =>
       let fr := if dip > 0 then min iseeDipCap (dip / 5) else if pen > 0 then min iseePenCap (pen / 5) else 0
       acc + pos (r - fr)) 0
@@ -122,7 +123,7 @@ def isee (adults : List (Int × Int × Int)) (nChildren : Nat) (magB : Int) (yea
   let magA : Int := if year = 2026 then
       (if nChildren = 2 then 10 else if nChildren = 3 then 25 else if nChildren = 4 then 40 else if nChildren ≥ 5 then 55 else 0)
     else if nChildren = 3 then 20 else if nChildren = 4 then 35 else if nChildren ≥ 5 then 50 else 0
-  let scala := scalaBase members + magA + magB
+  let scala := scalaBase members + comparisonIncrease.getD (magA + magB)
   divR .halfUp (red * 100) scala
 
 end ITTax

@@ -45,12 +45,16 @@ a qualquer título, no decorrer do mês, aos segurados contribuintes individuais
 The new amount key asserts that statutory recipient and service class; `ordinary` asserts that the
 company is outside Simples CPP aggregation and other payroll relief. The aggregate is for one tax year. -/
 def contractorEligible (g : CanonGlobal) : Bool :=
+  -- LC 123/2006 art. 13 VI includes Lei 8.212/1991 art. 22 (incisos I–III) inside Simples Nacional CPP
+  -- for non-Anexo IV activities; exclude both "simplesNacional" and "simples" regime strings/flags.
   let c := g.raw.getObjValD "company"
+  let reg := strField g.raw "regime"
+  let cReg := strField c "regime"
   strField c "socialContributionRegime" == "ordinary"
-    && strField g.raw "regime" != "simplesNacional"
-    && strField c "regime" != "simplesNacional"
-    && !(strList c "flags").contains "simplesNacional"
-    && !(strList g.raw "flags").contains "simplesNacional"
+    && reg != "simplesNacional" && reg != "simples"
+    && cReg != "simplesNacional" && cReg != "simples"
+    && !(strList c "flags").contains "simplesNacional" && !(strList c "flags").contains "simples"
+    && !(strList g.raw "flags").contains "simplesNacional" && !(strList g.raw "flags").contains "simples"
 
 def contractorF : Family :=
   { name := "2200 company contribution on individual service providers (Lei 8.212 art. 22 III)",
