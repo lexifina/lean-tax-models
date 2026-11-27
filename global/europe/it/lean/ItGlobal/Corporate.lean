@@ -34,7 +34,8 @@ Ordinary commercial/technical services paid to a non-resident company without an
 (TUIR art. 23 c. 1 e): taxable only via a PE), so domestic WHT is 0 %. -/
 def p8wht : Wht :=
   { name := "Ritenuta (lavoro autonomo)", rules := [
-    { kind := .services, toCompany := some false, minStakeBp := 0, rateBp := 3000, statute := "DPR 600/1973 art. 25 c. 2; TUIR art. 23 c. 1 d)-e), art. 151 c. 1-2 (vigenti 2025/2026): 30 % ritenuta a titolo d'imposta on lavoro autonomo performed in Italy by non-resident individuals; 0 % on B2B services paid to non-resident companies without an Italian PE" }] }
+    { kind := .services, toCompany := some false, minStakeBp := 0, rateBp := 3000, statute := "DPR 600/1973 art. 25 c. 2; TUIR art. 23 c. 1 d) (vigenti 2025/2026): 30 % ritenuta a titolo d'imposta on lavoro autonomo performed in Italy by non-resident individuals" },
+    { kind := .services, toCompany := some true, minStakeBp := 0, rateBp := 0, statute := "TUIR (DPR 917/1986) art. 23 c. 1 e), art. 151 c. 1-2; DPR 600/1973 art. 25 c. 2 (vigenti 2025/2026): 0 % domestic WHT on B2B commercial/technical services paid to non-resident companies without an Italian PE" }] }
 
 /-- DPR 600/1973 art. 25 c. 4, 26 c. 5, 27 c. 3 (rate 26 %: D.L. 66/2014 art. 3) -/
 def p8wht2 : Wht :=

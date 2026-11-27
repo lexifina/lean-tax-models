@@ -866,7 +866,7 @@
 "currency": "EUR",
 "exe": "global/europe/it/lean/.lake/build/bin/itglobal",
 "fx": 0.885,
-"mtime": 1795758447,
+"mtime": 1795758941,
 "years": [
 2025,
 2026
@@ -2019,7 +2019,7 @@
 "currency": "ZAR",
 "exe": "global/R4/za/lean/.lake/build/bin/zaglobal",
 "fx": 18.1,
-"mtime": 1795727097,
+"mtime": 1795758860,
 "years": [
 2025,
 2026
