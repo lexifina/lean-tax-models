@@ -63,11 +63,11 @@ def boxWages (a : Adult) (law : Nat := 0) : Int :=
     - Compare.Extra.hsaExcludedSalary xP a.age a.x + Compare.Extra.pos a.x.ministerHousingAllowance
     - Compare.Extra.ministerExcluded a.x + Compare.Extra.section83Income a.x law
 
-/-- Wages for FICA (§ 3121(a)): elective deferrals stay in (§ 3121(v)(1)(A)), cafeteria-plan HSA contributions do
-not (§ 3121(a)(5)(G)); a minister's pay is not FICA wages (§ 3121(b)(8)(A)). -/
+/-- Wages for FICA (26 U.S.C. §§ 3101(a)-(b), 3121(a)): elective deferrals stay in (§ 3121(v)(1)(A)), cafeteria-plan HSA contributions do
+not (§ 3121(a)(5)(G)); a minister's pay is not FICA wages (§ 3121(b)(8)(A)), while a non-minister's cash housing allowance is (§ 3121(a)). -/
 def ficaWages (a : Adult) (law : Nat := 0) : Int :=
   if a.x.minister then 0 else a.wages + a.x.tips + a.x.overtimePremium - Compare.Extra.hsaExcludedSalary xP a.age a.x
-    + Compare.Extra.section83Income a.x law
+    + Compare.Extra.pos a.x.ministerHousingAllowance + Compare.Extra.section83Income a.x law
 
 /-- A minister's net earnings from self-employment (26 U.S.C. §§ 1402(a)(8), (c)(4), 83(a), 457A(a)): active ministerial compensation (including vested property/nonqualified deferred compensation) and the whole rental allowance. -/
 def ministerSeBase (a : Adult) (law : Nat := 0) : Int :=

@@ -488,9 +488,10 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## United States (federal; uscode.house.gov, ecfr.gov, Rev. Proc. 2024-40, Rev. Proc. 2025-32, P.L. 119-21) -/
 
-/-- Treas. Reg. § 1.61-21 (d) (2) (iii): annual lease value table by the car's fair market value. -/
+/-- 26 U.S.C. § 61 (a) (1); Treas. Reg. § 1.61-21 (a) (1), (d) (2) (iii): annual lease value table by the car's fair market value (0 when no car value is provided). -/
 def usAlv (fmv : Int) : Int :=
-  if fmv < 26000 then 600 + 250 * (pos fmv / 1000)
+  if fmv ≤ 0 then 0
+  else if fmv < 26000 then 600 + 250 * (pos fmv / 1000)
   else if fmv < 60000 then 7250 + 500 * ((fmv - 26000) / 2000)
   else fmv / 4 + 500
 
@@ -502,10 +503,10 @@ def usQri (interest balance : Int) : Int :=
 
 def rules25 : List Rule := [
   { key := "businessRevenue", who := .adult, name := "Net profit from business (Schedule C)",
-    statute := "26 U.S.C. §§ 61 (a) (2), 162 (a) (gross income from business less ordinary and necessary expenses), § 1402 (a) (self-employment income)",
+    statute := "26 U.S.C. §§ 61 (a) (2), 162 (a) (gross income from business less ordinary and necessary expenses), § 1402 (a) (self-employment income); 26 U.S.C. §§ 32 (a), (c) (2) (A) (ii), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
     taxable := fun a _ => let r := num a "businessRevenue"; pos (r - num a "businessCosts"), acts := [.add "selfEmployment" .income] },
   { key := "terminationPayment", who := .adult, name := "Income tax and FICA on severance pay",
-    statute := "26 U.S.C. §§ 61 (a) (1), 3121 (a), 3401 (a) (severance pay is wages for income tax and FICA)",
+    statute := "26 U.S.C. §§ 61 (a) (1), 3121 (a), 3401 (a) (severance pay is wages for income tax and FICA); 26 U.S.C. §§ 32 (a), (c) (2) (A) (i), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
     taxable := fun a _ => num a "terminationPayment", acts := [.add "wages" .income] },
   { key := "retirementLumpSum", who := .adult, name := "Distribution from a retirement account",
     statute := "26 U.S.C. §§ 402 (a), 408 (d) (1) (distributions are income when received), § 72 (t) (additional tax before age 59 1/2)",
@@ -514,13 +515,13 @@ def rules25 : List Rule := [
     statute := "26 U.S.C. §§ 402 (a), 3121 (a) (5) (employer contributions to a qualified plan are not wages), § 415 (c) (annual additions limit)",
     taxable := fun a _ => num a "employerPensionContribution", acts := [.alias "employerPlanContributions"] },
   { key := "companyCarListPrice", who := .adult, name := "Personal use of an employer-provided automobile",
-    statute := "26 U.S.C. §§ 61 (a) (1), 3121 (a); Treas. Reg. § 1.61-21 (d) (annual lease value by fair market value; fuel not included)",
+    statute := "26 U.S.C. §§ 61 (a) (1), 3121 (a); Treas. Reg. § 1.61-21 (a) (1), (d) (annual lease value by fair market value; fuel not included); 26 U.S.C. §§ 32 (a), (c) (2) (A) (i), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
     taxable := fun a _ => usAlv (num a "companyCarListPrice"), acts := [.add "wages" .income] },
   { key := "employeeShareBenefit", who := .adult, name := "Property transferred in connection with services",
-    statute := "26 U.S.C. § 83 (a) (value less amount paid is wages when the property vests or the option is exercised), § 3121 (a); §§ 421 (a), 422 (incentive stock options: no income at exercise)",
+    statute := "26 U.S.C. § 83 (a) (value less amount paid is wages when the property vests or the option is exercised), § 3121 (a); §§ 421 (a), 422 (incentive stock options: no income at exercise); 26 U.S.C. §§ 32 (a), (c) (2) (A) (i), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
     taxable := fun a _ => if flag a "employeeShareScheme" then 0 else num a "employeeShareBenefit", acts := [.add "wages" .income] },
   { key := "farmIncome", who := .adult, name := "Income tax and self-employment tax on farm profit",
-    statute := "26 U.S.C. §§ 61, 162, 1402 (a) (net farm profit is self-employment income, Schedule F)",
+    statute := "26 U.S.C. §§ 61, 162, 1402 (a) (net farm profit is self-employment income, Schedule F); 26 U.S.C. §§ 32 (a), (c) (2) (A) (ii), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
     taxable := fun a _ => num a "farmIncome", acts := [.add "selfEmployment" .income] },
   { key := "homeLoanInterest", who := .household, name := "Qualified residence interest",
     statute := "26 U.S.C. § 163 (h) (2) (D), (3) (F) (i) (II); P.L. 119-21 § 70108 (interest on acquisition indebtedness of the principal residence up to $750,000, itemized)",
@@ -553,7 +554,7 @@ def rules25 : List Rule := [
     statute := "26 U.S.C. § 162 (a) (1) (reasonable compensation for services actually rendered), § 1402 (a)",
     taxable := fun c _ => if flag c "childEmployedByParent" then num c "childEarnings" else 0, acts := [.sub "selfEmployment" .income] },
   { key := "employerHousingValue", who := .adult, name := "Lodging provided by the employer",
-    statute := "26 U.S.C. § 61 (a) (1), Treas. Reg. § 1.61-21 (b) (fair market value is wages), § 3121 (a); § 119 (lodging on the business premises as a condition of employment excluded, not applied)",
+    statute := "26 U.S.C. § 61 (a) (1), Treas. Reg. § 1.61-21 (b) (fair market value is wages), § 3121 (a); § 119 (lodging on the business premises as a condition of employment excluded, not applied); 26 U.S.C. §§ 32 (a), (c) (2) (A) (i), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
     taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
   { key := "taxFavouredAccountIncome", who := .household, name := "Income arising in a Roth IRA, drawn as a qualified distribution (interest)",
     statute := "26 U.S.C. § 408A (d) (1) (a qualified distribution from a Roth IRA is not includible in gross income), (d) (2) (B) (not within the 5-taxable-year period from the first contribution)",
@@ -581,6 +582,7 @@ def disp25 : List DispRule := [
 def disp26 : List DispRule := disp25
 
 -- statutory values checked against the printed tables
+#guard usAlv 0 == 0
 #guard usAlv 40000 == 10750
 #guard usAlv 25500 == 6850
 #guard usAlv 80000 == 20500

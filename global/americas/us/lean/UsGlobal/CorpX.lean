@@ -311,14 +311,25 @@ def fedDistOk (g : CanonGlobal) : Bool :=
     - (if pre g 1997 then 0 else min (pos c.dividendsPaid) (pos (ci g "fastPayPreferredDividends")))
   cb g "distributionTestMet" true && 10 * dpd ≥ 9 * ti
 
+/-- Cal. R&TC §§ 23101 (a)-(b), 23151 (a): California franchise tax applies to a corporation doing business in California
+(stated California region or positive California sales, throwback, property, payroll, water's-edge, or PTET election). -/
+def hasCaNexus (g : CanonGlobal) : Bool :=
+  Corporate.inCalifornia g.company
+    || pos (ci g "salesCalifornia") + pos (ci g "salesThrowback") + pos (ci g "propertyCalifornia") + pos (ci g "payrollCalifornia") > 0
+    || cb g "watersEdgeElection" || cb g "ptetElected"
+
 /-- R&TC §§ 25120, 25128 (a), (b), 25128.7, 25135, 25110: the California share of the business income: single sales
 factor (sales in California, plus sales thrown back, § 25135 (a) (2) (B), over sales everywhere without treasury
 receipts, § 25120 (f) (2)); a qualified business activity uses property, payroll and double-weighted sales
 (§ 25128 (a), (b)); a worldwide combined report adds the foreign unitary affiliates' income and sales, a water's-edge
-election (§ 25110) leaves them out. Without `salesEverywhere` the whole profit is Californian (as before). -/
+election (§ 25110) leaves them out. Without `salesEverywhere` or California factors the whole profit is Californian. -/
 def caShare (g : CanonGlobal) (income : Int) : Int :=
-  let se := pos (ci g "salesEverywhere")
-  if se == 0 then income else
+  let se0 := pos (ci g "salesEverywhere")
+  if se0 == 0 || !Compare.Extra.hasAny (coJ g) ["salesCalifornia", "salesThrowback", "propertyCalifornia", "payrollCalifornia"] then
+    income
+  else
+  -- Cal. R&TC § 25120 (f) (1): "Sales" means all gross receipts of the taxpayer (at least stated turnover and California sales)
+  let se := max se0 (max (pos g.company.turnover) (pos (ci g "salesCalifornia") + pos (ci g "salesThrowback")))
   let we := cb g "watersEdgeElection"
   let inc := income + (if we then 0 else ci g "unitaryForeignIncome")
   let denom := pos (se - (if pre g 2011 then 0 else pos (ci g "treasuryReceipts")) + (if we then 0 else pos (ci g "unitaryForeignSales")))
@@ -417,8 +428,9 @@ def caCharges (g : CanonGlobal) : List Charge :=
   else if isPass g then
     [flatCharge .cit "California annual tax and LLC fee" (800 + (if kind g == "llc" then llcFee (pos c.turnover) else 0))
       (level := .state) (statute := statuteCa)] ++ ptet
+  else if !hasCaNexus g then []
   else
-    -- R&TC §§ 24870-24872: the deduction is given to a REIT or regulated investment company qualified under the IRC,
+    -- Cal. R&TC § 23151 (a) (corporation doing business within California); R&TC §§ 24870-24872: the deduction is given to a REIT or regulated investment company qualified under the IRC,
     -- i.e. meeting the federal distribution test (§§ 857 (a) (1), 852 (a) (1))
     let dpdCa := if (isReit g || isRic g) && fedDistOk g then
         pos c.dividendsPaid + pos (ci g "liquidatingDistributions") else 0

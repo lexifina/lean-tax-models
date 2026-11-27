@@ -141,22 +141,6 @@ def domesticDividendRentalLossBase (m : GlobalModel) (g : CanonGlobal) : Option 
     else none
   | _ => none
 
-def domesticDividendRentalLossCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
-  match domesticDividendRentalLossBase m g with
-  | some (gross, taxable) =>
-    [charge .pit "Gelir vergisi: kâr payı ve kira zararı" gross (fun _ => TrTax.toTL taxable)
-      (fun _ => domesticDividendTax m taxable)
-      (statute := "GVK arts. 22(3), 74, 85, 86(1)(c), 88, 103; annual assessment before Art. 121 withholding credit")]
-  | none => []
-
-def domesticDividendRentalLossNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
-  if g.companyOnly || !domesticDividendFlag g "article88DomesticRentalExpenseLoss" then []
-  else if (domesticDividendRentalLossBase m g).isNone then
-    ["1100 rental expense loss: mixed assessment requires an eligible net loss and resident corporate dividends remaining above the Art. 86 limit"]
-  else if domesticDividendSettlementRequested g then
-    ["1100 rental expense loss: Art. 121 settlement with a rental loss is not assessed; annual amount is before withholding credit"]
-  else []
-
 def positiveDomesticDividendWithholding (g : CanonGlobal) : Option Int :=
   if g.incomes.all (fun item => if item.amount > 0 then decide (0 < item.withheld ∧ item.withheld ≤ item.amount)
       else item.withheld == 0) then
@@ -185,6 +169,30 @@ def domesticDividendSettlementCharges (m : GlobalModel) (g : CanonGlobal) (name 
   if paid == 0 then [annual] else
     [recordedDomesticDividendSourceCharge gross paid
       "GVK arts. 22(3), 94(6)(b)(i), 121; recipient's tax already withheld, not a new payment", annual]
+
+def domesticDividendRentalLossCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
+  match domesticDividendRentalLossBase m g with
+  | some (gross, taxable) =>
+    domesticDividendSettlementCharges m g "Gelir vergisi: kâr payı ve kira zararı"
+      "GVK arts. 22(3), 74, 85, 86(1)(c), 88, 103" gross taxable (domesticDividendRecordedWithholding g)
+  | none => []
+
+def domesticDividendRentalLossNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
+  if g.companyOnly || !domesticDividendFlag g "article88DomesticRentalExpenseLoss" then []
+  else
+    match domesticDividendRentalLossBase m g with
+    | none =>
+      ["1100 rental expense loss: mixed assessment requires an eligible net loss and resident corporate dividends remaining above the Art. 86 limit"]
+    | some (_, taxable) =>
+      if !domesticDividendSettlementRequested g then [] else
+      match domesticDividendRecordedWithholding g with
+      | none =>
+        ["1100 rental expense loss: annual assessment before withholding credit; Art. 121 settlement requires a confirmed declaration and documented actual tax withheld on each payment"]
+      | some paid =>
+        let excess := paid - domesticDividendTax m taxable
+        if excess > 0 && !domesticDividendRefundConfirmed g then
+          [s!"1100 rental expense loss: TRY {excess} excess withholding; refund not recognized without confirmation of Art. 121 notice, timely application and approval"]
+        else []
 
 def projectDomesticCashDividendWithholding (g : CanonGlobal) : Bool :=
   !domesticDividendSettlementRequested g && g.disposals.isEmpty &&

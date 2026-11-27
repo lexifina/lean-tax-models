@@ -109,7 +109,8 @@ def parseAdultX (j : Json) : AdultX :=
     rothIraContribution := gi j "rothIraContribution", nondeductibleIraContribution := gi j "nondeductibleIraContribution",
     rothConversion := gi j "rothConversion", iraBasis := gi j "iraBasis", iraYearEndBalance := gi j "iraYearEndBalance",
     rothQualifiedDistributions := gi j "rothQualifiedDistributions",
-    minister := gb j "minister", ministerHousingAllowance := gi j "ministerHousingAllowance",
+    -- 26 U.S.C. §§ 107 (2), 1402 (a) (8), (c) (4): positive ministerHousingAllowance implies qualifying clergy status unless minister is explicitly false
+    minister := gb j "minister" (gi j "ministerHousingAllowance" > 0), ministerHousingAllowance := gi j "ministerHousingAllowance",
     housingFairRentalValue := gi j "housingFairRentalValue" (-1), housingCostsPaid := gi j "housingCostsPaid" (-1),
     partnershipShare := gi j "partnershipShare", limitedPartner := gb j "limitedPartner",
     guaranteedPayments := gi j "guaranteedPayments", sCorpShare := gi j "sCorpShare",
