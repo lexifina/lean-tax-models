@@ -42,10 +42,11 @@ open TaxKernel
 def sched : Schedule :=
   Schedule.ofList [(0, 0), (61200, 2000), (85200, 3000), (110400, 3700)]
 
-/-- NAPSA employee share: 5 % (500 bp) of gross earnings up to ZMW 34,164 a month (2025 notice), annual base. -/
-def napsa : Contribution := Contribution.flatCapped "NAPSA" 500 (34164 * 12)
+/-- NAPSA employee share: 5 % (500 bp) of gross earnings up to ZMW 34,164 a month (2025 notice, National Pension Scheme Act Cap. 256 & SI 22 of 2000), annual base; nearest whole Kwacha (statute specifies ngwee amounts, e.g. ZMW 1,708.20/mo, with no whole-Kwacha truncation). -/
+def napsa : Contribution := { Contribution.flatCapped "NAPSA" 500 (34164 * 12) with round := Rule.unitHalfUp }
 
-#guard napsa.amount (34164 * 12) = 20498   -- 12 x 1,708.20 (the notice's monthly maximum), whole kwacha down
+#guard napsa.amount (34164 * 12) = 20498   -- 12 x 1,708.20 = 20,498.40 -> 20,498 nearest whole kwacha
+#guard napsa.amount 1518 = 76              -- 5 % of 1,518 = 75.90 -> 76
 #guard napsa.amount 600000 = 20498
 #guard napsa.amount 100000 = 5000
 
@@ -85,7 +86,7 @@ def nhimaEmployee (c : Canon) (i : Nat) (a : Adult) : Int :=
     let base := match c.int? (if i = 0 then "zmBasicSalary1" else "zmBasicSalary2") with
       | some basic => min (pos basic) (pos a.wages)
       | none => pos a.wages
-    divR .down (100 * base) 10000
+    divR .halfUp (100 * base) 10000 -- National Health Insurance Act No. 2 of 2018 s. 15 & SI 63/2019 reg. 9 (1 % exact to ngwee; nearest whole Kwacha)
   else 0
 
 /-- Charitable donations to approved or Government-owned Public Benefit Organisations:

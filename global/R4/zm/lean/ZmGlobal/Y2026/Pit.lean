@@ -10,7 +10,8 @@ base in the 1.x (official ZRA PAYE guidance: deduction ceased1January2018), so o
 namespace ZmGlobal.Y2026.Pit
 open TaxKernel
 
-def napsa26 : Contribution := Contribution.flatCapped "NAPSA" 500 (37236 * 12)
+-- National Pension Scheme Act Cap. 256 & SI 22/2000; 2026 ceiling K37,236/mo (Gazette No. 7861 of 31 Dec 2025, SI Supp. p. 916): 5 % exact to ngwee (K1,861.80/mo = K22,341.60/yr), nearest whole Kwacha
+def napsa26 : Contribution := { Contribution.flatCapped "NAPSA" 500 (37236 * 12) with round := Rule.unitHalfUp }
 
 /-- Rental income turnover tax (2026): Charging Schedule para 5 (e) as amended by Income Tax (Amendment) (No. 2) Act No. 17 of 2025
 s. 17 (a) (in operation 1 Jan 2026; sha256
@@ -62,7 +63,7 @@ def hAge66 : Canon := { id := "a66", adults := [{ age := 66, wages := 100000 }] 
 #guard (k26.computeWith [] hM).incomeTax == (ZmTax.country.computeWith [] hM).incomeTax
 def hL : Canon := { id := "l", adults := [{ age := 40, wages := 300000 }] }
 #guard (k26.computeWith [] hL).employeeSocial == (ZmTax.country.computeWith [] hL).employeeSocial
-#guard napsa26.amount (37236 * 12) == 22341 ∧ ZmTax.napsa.amount (37236 * 12) == 20498
+#guard napsa26.amount (37236 * 12) == 22342 ∧ ZmTax.napsa.amount (37236 * 12) == 20498
 /- Rental income guards across 2025 (K12 000 zero band) vs 2026 (K30 000 zero band) and K800 000 top band. -/
 def hRent20 : Canon := { id := "r20", adults := [{ age := 40, wages := 0 }], rentalIncome := 20000 }
 #guard (ZmTax.country.computeWith [] hRent20).incomeTax == 320 ∧ (k26.computeWith [] hRent20).incomeTax == 0
