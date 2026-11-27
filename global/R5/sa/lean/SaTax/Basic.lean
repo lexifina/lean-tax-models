@@ -43,8 +43,15 @@ def annuities : Contribution := Contribution.flatCapped "annuities" 900 ceiling 
 contribution wage capped at 45,000 a month. -/
 def saned : Contribution := Contribution.flatCapped "SANED" 75 ceiling
 
+/-- Combined employee GOSI contribution (9 % annuities, SIL 1421H art. 18(2)(a), plus 0.75 % SANED,
+UI Law M/18 art. 7 as amended by M/160 / GOSI SANED guide 2025 p. 4 = 9.75 % = 975 bp) on the single
+contribution wage capped at SAR 45,000/month (SIL 1421H art. 19(1)(b); 2025 and 2026 unchanged).
+Computing the combined 975 bp rate avoids double downward integer truncation on small wages. -/
+def gosiCombined : Contribution := Contribution.flatCapped "GOSI+SANED" 975 ceiling
+
 #guard saned.amount 120000 = 900      -- 10,000 a month: 75 a month
 #guard saned.amount 600000 = 4050     -- capped at 45,000 a month: 337.50 a month
+#guard gosiCombined.amount 660 = 64   -- 660 * 9.75 % = 64.35 -> 64 (avoids 59 + 4 = 63 double truncation)
 
 def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
@@ -52,6 +59,10 @@ def out (c : Canon) : Out :=
   let newLaw := c.str? "saInsuredFrom" = some "new"
   let ann := if nat = "national" ∧ ¬ newLaw then sumInts (c.adults.map fun a => annuities.amount a.wages) else 0
   let san := if w5 ∧ nat = "national" then sumInts (c.adults.map fun a => saned.amount a.wages) else 0
+  let empSoc :=
+    if w5 ∧ nat = "national" ∧ ¬ newLaw then
+      sumInts (c.adults.map fun a => gosiCombined.amount a.wages)
+    else ann + san
   let wageEarners := c.adults.any (fun a => a.wages > 0)
   let se := c.adults.any (fun a => a.selfEmployment > 0)
   let uns :=
@@ -61,7 +72,7 @@ def out (c : Canon) : Out :=
     ++ (if nat ≠ "national" ∧ (se ∨ c.rentalIncome > 0) then
       ["non-Saudi resident's activity (professional, rental) is taxable under Income Tax Law art. 2(b): not modelled"] else [])
     ++ (if nat = "gcc" then ["GCC national: annuities follow the home state's law, not modelled"] else [])
-  Out.make c "SA" "SAR" 0 (employeeSocial := ann + san)
+  Out.make c "SA" "SAR" 0 (employeeSocial := empSoc)
     (detail := [Out.d "annuities" ann, Out.d "saned" san, Out.dStr "nationality" nat,
       Out.dStr "note" "no tax on wages: Income Tax Law art. 1-2 (activity = trade/profession for profit; Saudi natural persons not subject); SIL 1421 art. 18-19: 9 % up to 45,000 a month; SANED 0.75 % (UI Law art. 7, GOSI rate)"])
     (unsupported := uns)
