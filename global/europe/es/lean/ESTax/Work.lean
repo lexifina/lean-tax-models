@@ -119,7 +119,7 @@ def smiAmount (w otras : Int) : Int :=
 
 def red20Y (yp : YP) (rnt otras : Int) : Int :=
   if yp.r20Limite ≤ rnt then 0
-  else if yp.r20OtrasLim < otras then 0  -- RDL 4/2024 art. 20; Int.maxValue for 2022/2023 (Ley 6/2018 had no such condition)
+  else if r20Otras < otras then 0  -- LIRPF art. 20 (2022: Ley 6/2018 art. 59.Uno; 2023: Ley 31/2022 art. 59.Uno)
   else if rnt ≤ yp.r20T1 then yp.r20Max
   else if rnt ≤ yp.r20T2 then yp.r20Max - mulDiv (rnt - yp.r20T1) yp.r20K1 100
   else pos (yp.r20Mid - mulDiv (rnt - yp.r20T2) yp.r20K2 100)

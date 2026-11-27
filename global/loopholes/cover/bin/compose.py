@@ -46,6 +46,117 @@ SOURCE_SET = {"wages", "selfEmployment", "pension", "resident", "taxResident", "
 ENG44_EXTRA = {}     #: record -> {key: {"type", "readers"}} for the typed facts stated in this call
 
 
+# ----------------------------------------------------------------------------------------------: no waste
+import pickle as _pickle
+_ATOMS = frozenset((str, int, float, bool, type(None)))
+
+
+class _NotTree(Exception):
+    pass
+
+
+def _dc_tree(v, seen):
+    t = type(v)
+    if t is dict:
+        i = id(v)
+        if i in seen:
+            raise _NotTree()
+        seen.add(i)
+        out = {}
+        for k, x in v.items():
+            if type(k) is not str:
+                raise _NotTree()
+            out[k] = x if type(x) in _ATOMS else _dc_tree(x, seen)
+        return out
+    if t is list:
+        i = id(v)
+        if i in seen:
+            raise _NotTree()
+        seen.add(i)
+        return [x if type(x) in _ATOMS else _dc_tree(x, seen) for x in v]
+    raise _NotTree()
+
+
+def _dc(v):
+    """copy.deepcopy for a tree of dicts (string keys) and lists with atomic leaves; anything else (another
+    type, an object reached twice, a cycle) is handed to copy.deepcopy, so the result is always deepcopy's"""
+    if type(v) in _ATOMS:
+        return v
+    try:
+        return _dc_tree(v, set())
+    except (_NotTree, RecursionError):
+        return copy.deepcopy(v)
+
+
+_REG_C = {}
+
+
+def _reg_cached(path):
+    """the registry parsed once per state of the file (path, mtime, size, inode). Reg is only read."""
+    try:
+        st = os.stat(path)
+        k = (path, st.st_mtime_ns, st.st_size, st.st_ino)
+    except OSError:
+        return Reg(path)
+    r = _REG_C.get(k)
+    if r is None:
+        r = Reg(path)
+        _REG_C.clear()
+        _REG_C[k] = r
+    return r
+
+
+_DATA_C = {}
+
+
+def _data_sig():
+    sig = []
+    with os.scandir(DATA) as it:
+        for e in it:
+            n = e.name
+            if n.endswith((".json", ".jsonl")) and n not in ("meta.json", "probes.json"):
+                st = e.stat()
+                sig.append((n, st.st_mtime_ns, st.st_size, st.st_ino))
+    sig.sort()
+    return (tuple(sorted(PASS_OFF)), tuple(sig))
+
+
+def data():
+    """the tables parsed once per state of the table files and of PASS_OFF; every call still gets its own
+    objects (the parsed result is kept pickled and unpickled per call)"""
+    try:
+        k = _data_sig()
+    except OSError:
+        return _data_full()
+    b = _DATA_C.get(k)
+    if b is None:
+        d = _data_full()
+        try:
+            b = _pickle.dumps(d, _pickle.HIGHEST_PROTOCOL)
+        except Exception:
+            return d
+        _DATA_C.clear()
+        _DATA_C[k] = b
+        return d
+    return _pickle.loads(b)
+
+
+_MM = None      #: meta() entries of the _compose_core call in progress (None outside a call)
+
+
+def meta(cc):
+    mm = _MM
+    if mm is None:
+        return _meta_full(cc)
+    try:
+        return mm[cc]
+    except KeyError:
+        m = mm[cc] = _meta_full(cc)
+        return m
+    except TypeError:
+        return _meta_full(cc)
+
+
 class Reg:
     """the input registry (registry/inputs.jsonl), read fresh on every compose_all call: which keys each record has,
     their type, who reads them and the older keys a concept key replaces. Pass-through of scenario values to the
@@ -53,6 +164,7 @@ class Reg:
 
     def __init__(self, path):
         self.rec = {}            # record -> {top-level key: {"types", "read_by", "by", "subsumes"}}
+        self._subs = {}          #: record -> [(concept key, old key, value)]
         self.flow_asset = set()  # keys of a flow's `asset` read by the composer
         self.readers = {}        #: key -> models that read it (also rows that extend a key, which name no record)
         for r in _jsonl(path):
@@ -114,15 +226,17 @@ class Reg:
             for k, v in s.items():
                 if (is_flow and k in self.flow_skip) or k not in keys or k.startswith("_"):
                     continue
-                out.setdefault(k, copy.deepcopy(v))
-        for c, e in keys.items():
-            for old, val in e["subsumes"].items():
-                for s, is_flow in srcs:
-                    if not isinstance(s, dict) or old not in s or c in out:
-                        continue
-                    if old not in (self.rec.get("flow", {}) if is_flow else self.flow_asset):
-                        continue
-                    out[c] = copy.deepcopy(s[old]) if val is True else val
+                out.setdefault(k, _dc(v))
+        subs = self._subs.get(rec)
+        if subs is None:
+            subs = self._subs[rec] = [(c, old, val) for c, e in keys.items() for old, val in e["subsumes"].items()]
+        for c, old, val in subs:
+            for s, is_flow in srcs:
+                if not isinstance(s, dict) or old not in s or c in out:
+                    continue
+                if old not in (self.rec.get("flow", {}) if is_flow else self.flow_asset):
+                    continue
+                out[c] = _dc(s[old]) if val is True else val
         return out
 
 
@@ -187,7 +301,7 @@ def _jsonl(p):
 FX = _load(FXFILE, {})
 
 
-def data():
+def _data_full():
     """the data files, read fresh on every compose_all call (requests apply as soon as they are appended)"""
     d = {k: _load(f"{DATA}/{f}.json", {}) for k, f in
          [("treat", "entity_treatment"), ("rules", "flow_rules"), ("wht", "wht"), ("relief", "relief"),
@@ -510,7 +624,7 @@ def _hh(Y, W, **kw):
     return h
 
 
-def meta(cc):
+def _meta_full(cc):
     """{exe, mtime, years, currency, fx} for a country (cached in data/meta.json, refreshed when the exe changes)"""
     global _META
     cc = cc_norm(cc)
@@ -1635,7 +1749,7 @@ def build_nodes(D, sc, Y, notes):
                 alias[f"adult{p + 1}"] = ("household", p)
         else:   # adults resident in different countries (or in none, or in two): one line per adult and country
             for p, a in enumerate(ads):
-                one = copy.deepcopy(hh)
+                one = _dc(hh)
                 tgt = one.get("household") if isinstance(one.get("household"), dict) else one
                 tgt["adults"] = [a]
                 tgt["married"] = False
@@ -1659,7 +1773,7 @@ def build_nodes(D, sc, Y, notes):
                             q = r.get("person") if isinstance(r, dict) else None
                             q = q if isinstance(q, int) and not isinstance(q, bool) and 0 < q < len(ads) else 0
                             if q == p:
-                                r = copy.deepcopy(r)
+                                r = _dc(r)
                                 if p > 0:
                                     r["person"] = 0
                                 recs.append(r)
@@ -1680,7 +1794,7 @@ def build_nodes(D, sc, Y, notes):
                 alias[nid] = (nid, 0)
                 for extra in res[p][1:]:   # dual residence: also taxed there on worldwide income (no tie-breaker)
                     nid2 = f"{nid}@{extra}"
-                    n2 = Node(nid2, "household", extra, "household", copy.deepcopy(one))
+                    n2 = Node(nid2, "household", extra, "household", _dc(one))
                     n2.notes.append(f"also resident in {extra} under its residence test (dual residence)")
                     n2.twin = nid
                     nodes[nid2] = n2
@@ -3773,7 +3887,7 @@ def pass_through(D, sc, nodes, alias, notes, Y):
                     continue
                 if O.cc != n.cc:
                     raise ValueError("cross-border transparent assets require a source-property assessment")
-                part_asset = _scale_in(copy.deepcopy(asset), 10000 / share)
+                part_asset = _scale_in(_dc(asset), 10000 / share)
                 part_asset["person"] = a[1]
                 O.lists.setdefault("assets", []).append(part_asset)
             own = [(char, amt * share // 10000, m) for char, amt, m in items] + \
@@ -3839,7 +3953,7 @@ def _add_char_to_inner(inner, line, p, char, amount, cc, Y, f=None):
 
 
 def household_line(sc, n, Y, lid, foreign_mode=None, drop_foreign=()):
-    hh = copy.deepcopy(n.spec)
+    hh = _dc(n.spec)
     if isinstance(hh.get("household"), dict):
         line = {k: v for k, v in hh.items() if k != "household"}
         inner = hh["household"]
@@ -3881,14 +3995,14 @@ def household_line(sc, n, Y, lid, foreign_mode=None, drop_foreign=()):
             if REG is not None and REG.amount("adult", k) and isinstance(v, int) and k in a:
                 a[k] = int(a.get(k, 0)) + v
             else:
-                a.setdefault(k, copy.deepcopy(v))
+                a.setdefault(k, _dc(v))
     own = {k: inner.get(k, 0) for k in ("interest", "dividends")}
     for k, v in n.add.items():
         inner[k] = int(inner.get(k, 0)) + v
     line.update({"id": lid, "schema": "global/2.0", "entity": "household", "year": Y, "household": inner})
     for k, v in n.lists.items():
         if v:
-            line[k] = list(line.get(k) or []) + copy.deepcopy(v)
+            line[k] = list(line.get(k) or []) + _dc(v)
     # payers of the aggregates: the same decision for every line of the household (a foreign item left out of one
     # line, e.g. to limit a credit, still counts), so the lines differ only by the items they hold
     def fdsub(j, fr):
@@ -3905,7 +4019,7 @@ def household_line(sc, n, Y, lid, foreign_mode=None, drop_foreign=()):
         p = fr.get("person", 0)
         pf = {"_payer": fr["payerKind"], "_payerResident": False} if fr.get("payerKind") and not off("payer") else {}
         if (foreign_mode or {}).get(j) == "incomes":
-            rec = dict(copy.deepcopy(fr.get("recAttrs") or {}), kind=fr["pk"] or fr["char"], amount=fr["amount"],
+            rec = dict(_dc(fr.get("recAttrs") or {}), kind=fr["pk"] or fr["char"], amount=fr["amount"],
                        person=p, foreign=True, withheld=fr.get("withheld", 0))
             if pf:
                 rec.setdefault("payer", pf["_payer"])
@@ -4315,7 +4429,7 @@ def prop_limit(clp, n, js, T, W):
 
 
 def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
-    e = copy.deepcopy(n.spec)
+    e = _dc(n.spec)
     co = dict(e.get("company") or {})
     co.setdefault("profit", 0)
     co.setdefault("turnover", max(0, int(co.get("profit", 0))))
@@ -4524,7 +4638,7 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
         if REG is not None and REG.amount("company", k) and isinstance(v, int) and k in co:
             co[k] = int(co.get(k, 0)) + v
         else:
-            co.setdefault(k, copy.deepcopy(v))
+            co.setdefault(k, _dc(v))
     co.pop("entireIncome", None)                              # patch 2: read by the credit limit only
     lm_ = loss_use(D, n, Y, co, apply=(lid != "dry"))        # patch 1: losses across years
     if lm_ is not None and "nocredit" not in str(lid):
@@ -4533,7 +4647,7 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
     line.update({"id": lid, "schema": "global/2.0", "entity": "company", "year": Y, "company": co})
     for k in ("disposals", "purchases", "assets"):
         if n.lists.get(k):
-            line[k] = list(line.get(k) or []) + copy.deepcopy(n.lists[k])
+            line[k] = list(line.get(k) or []) + _dc(n.lists[k])
     if n.treat == "model":
         line["entityKind"] = n.ekind
     if n.treat == "pe":
@@ -4610,7 +4724,7 @@ class Plan:
                 if k in src and k not in ln:
                     if k == "date" and str(src[k])[:4] != str(self.Y):
                         continue
-                    ln[k] = copy.deepcopy(src[k])
+                    ln[k] = _dc(src[k])
         return ln
 
     def source_adult(self, n, p, ad, s):
@@ -4631,9 +4745,9 @@ class Plan:
             if not e or k in REG.residence_keys or "amount" in e["types"]:
                 continue
             if e["read_by"] & {cc, iso(cc), "kernel"}:
-                ad[k] = copy.deepcopy(v)
+                ad[k] = _dc(v)
         for k, v in (s.get("attrs") or {}).items():     # keys given on the salary flow
-            ad.setdefault(k, copy.deepcopy(v))
+            ad.setdefault(k, _dc(v))
         ad["taxResident"] = False
         if n.treat == "household":
             ad["residenceCountry"] = iso(n.cc)
@@ -5661,19 +5775,19 @@ def _scen_years(sc, year):
     if sc.get("years"):
         out = []
         for k, y in enumerate(sc["years"]):
-            s = copy.deepcopy(y)
+            s = _dc(y)
             fs = ["country", "household", "entities", "flows", "treaties", "date", "residenceDate", "lawBefore",
                   "law", "group", "socialSecurity"]
             if not off("scenario"):     # every other scenario key (lawAsOf, ...) is inherited by each year too
                 fs += [f for f in sc if f not in fs and f not in ("years", "id", "year")]
             for f in fs:
                 if f not in s and f in sc:
-                    s[f] = copy.deepcopy(sc[f])
+                    s[f] = _dc(sc[f])
             s.setdefault("year", (sc.get("year") or year) + k)
             out.append(s)
         estate_validation(out)
         return out
-    s = copy.deepcopy(sc)
+    s = _dc(sc)
     s.setdefault("year", year)
     estate_validation([s])
     return [s]
@@ -5735,7 +5849,7 @@ def _eng44_facts(scenarios):
             out.append(sc)
             notes.append([])
             continue
-        sc = copy.deepcopy(sc)
+        sc = _dc(sc)
         ccs, blocks, ns = set(), [], []
 
         def walk(x):
@@ -5879,7 +5993,7 @@ def _eng42_worlds(D, T, sc, year):
     states = sorted({c for h in hyb.values() for c, w in h["v"].items() if c != h["own"] and w != h["base"]})
     worlds = []
     for S in [None] + states:
-        w = copy.deepcopy(sc)
+        w = _dc(sc)
         w["id"] = f"{sc.get('id')}~{S or 'base'}"
         drop = set()
         wn = []
@@ -5956,17 +6070,17 @@ def _eng42_worlds(D, T, sc, year):
 
 def _eng42_merge(sc, worlds, outs, notes, views):
     import copy
-    res = copy.deepcopy(outs[0])
+    res = _dc(outs[0])
     res["id"] = sc.get("id")
     bn = list(res.get("notes") or [])
     for (S, _), o in zip(worlds[1:], outs[1:]):
         bc = o.get("byCountry") or {}
         if S in bc:
-            res.setdefault("byCountry", {})[S] = copy.deepcopy(bc[S])
+            res.setdefault("byCountry", {})[S] = _dc(bc[S])
         else:
             (res.get("byCountry") or {}).pop(S, None)
         res["entities"] = [x for x in (res.get("entities") or []) if x.get("country") != S] + \
-            [copy.deepcopy(x) for x in (o.get("entities") or []) if x.get("country") == S]
+            [_dc(x) for x in (o.get("entities") or []) if x.get("country") == S]
         bn += [f"[{S}] {x}" for x in (o.get("notes") or []) if x not in (outs[0].get("notes") or [])]
         res["errors"] = list(res.get("errors") or []) + [x for x in (o.get("errors") or []) if x not in (res.get("errors") or [])]
         res["gradeC"] = sorted(set(res.get("gradeC") or []) | set(o.get("gradeC") or []))
@@ -5990,6 +6104,16 @@ def _eng42_merge(sc, worlds, outs, notes, views):
 
 def _compose_core(scenarios, year=2026, jobs=4, explain=False, lines=False, treaties=True):
     """scenarios with an entity `viewedAs` are composed once per state view; all others take the old path"""
+    global _MM
+    prev, _MM = _MM, {}
+    try:
+        return _compose_core_inner(scenarios, year, jobs, explain, lines, treaties)
+    finally:
+        _MM = prev
+
+
+def _compose_core_inner(scenarios, year=2026, jobs=4, explain=False, lines=False, treaties=True):
+    """the body of _compose_core, with _MM already set"""
     if "eng42" in {x.strip() for x in os.environ.get("COVER_PASS_OFF", "").split(",")} or \
             not any(_eng42_on(s) for s in scenarios):
         return _compose_core0(scenarios, year, jobs, explain, lines, treaties)
@@ -6013,7 +6137,7 @@ def _compose_core0(scenarios, year=2026, jobs=4, explain=False, lines=False, tre
     """compose many scenarios; each exe runs once per phase over every line of every scenario"""
     global REG, PASS_OFF
     PASS_OFF = {x.strip() for x in os.environ.get("COVER_PASS_OFF", "").split(",") if x.strip()}
-    REG = Reg(f"{COVER}/registry/inputs.jsonl")
+    REG = _reg_cached(f"{COVER}/registry/inputs.jsonl")
     D = data()
     plans = []
     for k, sc in enumerate(scenarios):

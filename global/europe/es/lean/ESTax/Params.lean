@@ -79,7 +79,7 @@ def otrosGastos : Int := eur 2000
 
 /-- LIRPF art. 20 (RDL 4/2024, from 1-1-2024): thresholds and amounts. -/
 def r20Limite : Int := 1974750     -- "inferiores a 19.747,5 euros"
-def r20Otras : Int := eur 6500      -- "rentas ... distintas de las del trabajo superiores a 6.500 euros"
+def r20Otras : Int := eur 6500      -- LIRPF art. 20, 2022–2025: "rentas, excluidas las exentas, distintas de las del trabajo superiores a 6.500 euros"
 def r20T1 : Int := eur 14852        -- a) "iguales o inferiores a 14.852 euros: 7.302 euros"
 def r20Max : Int := eur 7302
 def r20T2 : Int := 1767352          -- b) "... 17.673,52 euros: 7.302 euros menos ... 1,75"
@@ -196,9 +196,6 @@ structure YP where
   r20Mid : Int
   r20K1 : Int
   r20K2 : Int
-  /-- LIRPF art. 20 (RDL 4/2024): “rentas distintas de las del trabajo superiores a 6.500 euros” blocks reducción;
-  Int.maxValue for 2022/2023 (Ley 6/2018 / Ley 31/2022 versions had no such condition). -/
-  r20OtrasLim : Int
   /-- Orden de cotización: tope máximo (annual), MEI worker share, employer total used by art. 81 bis.2 -/
   baseMaxima : Int
   ssMEI : Int
@@ -225,7 +222,6 @@ structure YP where
 def yp2025 : YP :=
   { year := 2025, escalaMadrid, escalaAhorro := escalaAhorroEstatal, minContribuyenteMad, minMas65Mad, minMas75Mad,
     minDescMad, minDescMenor3Mad, r20Limite, r20T1, r20Max, r20T2, r20Mid, r20K1, r20K2,
-    r20OtrasLim := r20Otras, -- RDL 4/2024 art. 20: “superiores a 6.500 euros”; applies from 2024
     baseMaxima, ssMEI,
     ssEmployer, solidaridad := true, da61 := true,
     annualSmi := eur 16576, -- RD 87/2025 art. 3: “cuantía anual inferior a 16 576 euros.”
@@ -271,7 +267,6 @@ def yp2023 : YP :=
   { yp2024 with
     year := 2023, r20Limite := 1974750, r20T1 := 1404750, r20Max := eur 6498, r20T2 := 1974750,
     r20Mid := 0, r20K1 := 114, r20K2 := 0,
-    r20OtrasLim := 999999999, -- Ley 31/2022 version: no “otras rentas > 6.500” condition before RDL 4/2024
     baseMaxima := 12 * 449550, ssMEI := 10, ssEmployer := 2360 + 550 + 60 + 50,
     annualSmi := eur 15120, -- RD 99/2023 art. 3: “cuantía anual inferior a 15.120 euros.”
     ssMinimumMonthlyByGroup := [162930, 135120, 117540, 116670, 116670, 116670, 116670, 116670, 116670, 116670, 116670], -- Orden PCM/74/2023 art. 3 (`boe_pcm74_2023.html` sha256 f75daef29b8eb3cc): “Bases mínimas – Euros/mes” 1: “1.629,30”, 2: “1.351,20”, 3: “1.175,40”, 4–7: “1.166,70”; 8–11 “38,89” euros/día × 30.
@@ -292,7 +287,6 @@ def yp2022 : YP :=
     minDescMad := [249840, 281070, eur 4400, eur 4950], minDescMenor3Mad := 291480,
     r20Limite := eur 16825, r20T1 := eur 13115, r20Max := eur 5565, r20T2 := eur 16825, r20Mid := 0, r20K1 := 150,
     r20K2 := 0,
-    r20OtrasLim := 999999999, -- Ley 6/2018 version: no “otras rentas > 6.500” condition before RDL 4/2024
     baseMaxima := 12 * 413940, ssMEI := 0, ssEmployer := 2360 + 550 + 60,
     madNacimiento := eur 600, madLimInd := eur 30000, madLimConj := eur 36200, madLimUnidad := eur 60000,
     madFam2Lim := eur 24000,
