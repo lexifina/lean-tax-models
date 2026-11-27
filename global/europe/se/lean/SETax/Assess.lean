@@ -132,7 +132,10 @@ def passiveRentalProfitAt (c : Canon) (i : Nat) : Int :=
 
 /-- IL 2 kap. 8/14/23 §§, 13 kap. 1 § and 42 kap. 30–32 §§: classification and base facts are needed. -/
 def rentalNotes (c : Canon) : List String :=
-  if c.rentalIncome ≤ 0 then [] else
+  if c.rentalIncome < 0 then [
+    "1100: negative rental income or a business loss is not modelled; the result is provisional (incomplete).",
+    "3000: the passive-business tax base may require loss adjustments; the result is provisional (incomplete)."]
+  else if decide (c.rentalIncome = 0) && !rentalBusinessDeclared c then [] else
   let privateEligible := (c.raw.getObjValAs? Bool "seRentalPrivatePropertyEligible").toOption == some true
   if rentalBusinessDeclared c then
     let adults := match c.raw.getObjVal? "adults" with | .ok (.arr a) => a.toList | _ => []

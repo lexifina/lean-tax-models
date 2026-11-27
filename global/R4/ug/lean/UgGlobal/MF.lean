@@ -111,7 +111,10 @@ s. 139(a)'s express exception. Income records retain person ownership in UgTax.o
 def interestRoute (m : GlobalModel) (g : CanonGlobal) : Canon :=
   let c := m.route g
   let payers := match g.raw.getObjVal? "incomePayers" with | .ok j => j | _ => Lean.Json.null
-  let incomes := Lean.Json.arr ((g.incomes.zipIdx.map fun (x, i) =>
+  -- ITA ss. 6(1), 7(1): "chargeable income of an individual" and "of a company" are assessed separately.
+  -- Company records belong to accounting profit; only household records enter the individual route (2025/2026).
+  let records := if g.entity == .company then [] else g.incomes
+  let incomes := Lean.Json.arr ((records.zipIdx.map fun (x, i) =>
     let source := (arrField g.raw "incomes").getD i (Lean.Json.mkObj [])
     let source := match source with | .obj _ => source | _ => Lean.Json.mkObj []
     let source := (source.setObjVal! "kind" (toJson x.kind.name)).setObjVal! "amount" (toJson x.amount)

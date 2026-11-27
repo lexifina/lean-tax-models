@@ -109,6 +109,25 @@ def principalIndependentDueCents26 (income : Int) : Int :=
       (divR .halfUp (2050 * min p 7502454) 10000 +
        divR .halfUp (1416 * pos (min p 11056242 - 7502454)) 10000)
 
+/-- CIR92 art. 52, 7° «les cotisations personnelles dues en exécution de
+la législation sociale» are professional costs for the confirmed income2026
+supplementary activity, just as for a confirmed principal activity above.
+Official Fisconet art52 SHA256 62c6030ae0a08b3f23b5f18e027b121d2013a1db3bd309d1ecb93e53baf027b4.
+INASTI Cotisations2026 p.5 «inférieur à 1.922,16 EUR 0», «20,50 %»
+through «75.024,54 EUR», then «14,16 %» through «110.562,42 EUR»;
+quarterly minimum «98,51 EUR» and maximum «5.103,05 EUR».
+https://rsvz-inasti.fgov.be/sites/rsvz/files/2024-01/folder_cotisations_sociales.pdf
+held SHA256 49848ac79ba1deb7c69e4bb07b71c79b684ce47cd7cad01199af92d840e97148.
+The caller confirms the definitive net contribution base before legally due
+social costs, full supplementary status in all four 2026 quarters, and no
+reduced-payment exemption or fund-management fee. -/
+def secondaryIndependentDueCents26 (income : Int) : Int :=
+  let p := pos income * 100
+  if p < 192216 then 0 else
+    max (4 * 9851) (min (4 * 510305)
+      (divR .halfUp (2050 * min p 7502454) 10000 +
+       divR .halfUp (1416 * pos (min p 11056242 - 7502454)) 10000))
+
 /-- CIR92 art. 289ter §§1-2 (resident, principal business profit only): «Lorsqu'une
 imposition commune est établie, le crédit d'impôt, les revenus et les limites
 sont calculés par contribuable, avant application des articles 86 à 89»;
@@ -486,6 +505,16 @@ def compute (o : Opts) (c : Canon) : Out :=
         b.wages == 0 && b.pension == 0 &&
         a.selfEmployment == 0 && a.wages == 0 && a.pension == 0)
      | _ => false)
+  -- CIR92 art. 52, 7°: deduct certified legally due supplementary social
+  -- costs from business income stated after other professional expenses.
+  -- Income2026 only; the 2025 indexed INASTI base is a distinct schedule.
+  let secondaryBeforeSocial := c.year == 2026 &&
+    (c.bool? "beSecondaryIndependentNetBaseFourQuartersConfirmed").getD false &&
+    (c.bool? "selfEmploymentNetBeforeSocialConfirmed").getD false &&
+    (match ads with
+     | [a] => a.wages > 0 && a.selfEmployment > 0 && a.pension == 0 &&
+       cents a.selfEmployment > secondaryIndependentDueCents26 a.selfEmployment
+     | _ => false)
   -- ONSS DmfA 2026/3 «S = (W/H) x U», «P = (H/U) x R».
   -- This flag certifies two ordinary full-year nonmanual workers with equal
   -- monthly pay: adult 1 works 3/8 and adult 2 works 1/2 of reference hours.
@@ -583,6 +612,8 @@ def compute (o : Opts) (c : Canon) : Out :=
     -- SHA256 53dd891c822c911c324cb9919bc05c69da92dc1dabcfc0568ce39608e0c3fe31.
     let profS := if principalBeforeSocial && a.selfEmployment > 0 then
       pos (cents a.selfEmployment - principalIndependentDueCents26 a.selfEmployment)
+    else if secondaryBeforeSocial && a.selfEmployment > 0 then
+      pos (cents a.selfEmployment - secondaryIndependentDueCents26 a.selfEmployment)
     else if (c.bool? "selfEmploymentNetTaxableConfirmed").getD false then
       cents a.selfEmployment else afterForfait (cents a.selfEmployment) P
     (w, onss, ba, bb, ssc, profW + profS + cents a.pension)
