@@ -11,9 +11,8 @@ through that input once. CIRS art. 28 supplies the existing regime selection.
 Under art. 32, the already determined accounting profit enters separately.
 Sources, versions, hashes and conditions
 
-This correction selects IRS charges only. Contribution outputs retain their
-existing calculation pending the separate contribution-law reading. Other
-business classes and the original contribution rules are preserved.
+Independent services contributions use gross receipts, not the simplified
+IRS base, under CRC arts. 162(1)(a) and 168(1).
 -/
 namespace PtGlobal.ProfessionalRevenue
 open Lean TaxKernel TaxKernel.Global
@@ -40,14 +39,31 @@ def corrected (rs : List HouseholdConcepts.Rule) : List HouseholdConcepts.Rule :
     let accountingPart := { r with taxable := accountingBase, acts := [.add "pt_accountingProfit" .pit] }
     [simplifiedPart, accountingPart]
 
+def simplifiedService (adult : Json) : Bool :=
+  HouseholdConcepts.ptSimpl adult && HouseholdConcepts.str adult "businessActivity" != "goods"
+
+def serviceContributionRules (rules : List HouseholdConcepts.Rule) : List HouseholdConcepts.Rule :=
+  rules.map fun rule =>
+    if rule.key != "businessRevenue" then rule else
+      { rule with taxable := fun adult household =>
+          if simplifiedService adult then pos (HouseholdConcepts.num adult "businessRevenue") -- CRC art. 162(1)(a).
+          else rule.taxable adult household }
+
 def family (m : GlobalModel) (rs : List HouseholdConcepts.Rule) (ds : List HouseholdConcepts.DispRule) : Family :=
   let original := HouseholdConcepts.family m rs ds
   let revised := HouseholdConcepts.family m (corrected rs) ds
+  let workerContributions := HouseholdConcepts.family m (serviceContributionRules rs) ds
   { original with run := fun args g previous =>
       let before := original.run args g previous
-      if !(active g) then before else
-        before.filter (fun c => c.oecd != .pit) ++
-          (revised.run args g previous).filter (fun c => c.oecd == .pit) }
+      let pitActive := active g
+      let contributionActive := (g.year == 2025 || g.year == 2026) &&
+        (HouseholdConcepts.arr g.household.raw "adults").any fun adult =>
+          simplifiedService adult && HouseholdConcepts.num adult "businessRevenue" > 0
+      before.filter (fun charge => (!pitActive || charge.oecd != .pit) &&
+        (!contributionActive || charge.oecd != .sscEmployee)) ++
+        (if pitActive then (revised.run args g previous).filter (fun charge => charge.oecd == .pit) else []) ++
+        (if contributionActive then
+          (workerContributions.run args g previous).filter (fun charge => charge.oecd == .sscEmployee) else []) }
 
 def wrap (rs : List HouseholdConcepts.Rule) (ds : List HouseholdConcepts.DispRule) (m : GlobalModel) : GlobalModel :=
   { m with families := m.families ++ [family m rs ds] }

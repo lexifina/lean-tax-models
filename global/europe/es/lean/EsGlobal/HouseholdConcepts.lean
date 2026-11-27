@@ -137,14 +137,18 @@ def sumOf (cs : List Charge) (o : Oecd) (b : Bearer) (l : Level) : Int :=
 def pitOf (cs : List Charge) : Int := isum ((cs.filter (fun c => c.oecd == .pit)).map (·.due))
 
 /-- The charges the model computes on `g'` less those on `g`, heading by heading. -/
-def delta (m : GlobalModel) (args : List String) (g g' : CanonGlobal) (hd : Heads) (name statute : String)
+def deltaWhere (m : GlobalModel) (args : List String) (g g' : CanonGlobal) (select : Charge → Bool) (name statute : String)
     (base : Int) : List Charge :=
-  let a := (chargesOf m args g').filter hd.sel
-  let b := (chargesOf m args g).filter hd.sel
+  let a := (chargesOf m args g').filter select
+  let b := (chargesOf m args g).filter select
   let keys := ((a ++ b).map (fun c => (c.oecd, c.bearer, c.level))).eraseDups
   keys.filterMap fun (o, br, lv) =>
     let d := sumOf a o br lv - sumOf b o br lv
     if d == 0 then none else some (flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base))
+
+def delta (m : GlobalModel) (args : List String) (g g' : CanonGlobal) (hd : Heads) (name statute : String)
+    (base : Int) : List Charge :=
+  deltaWhere m args g g' hd.sel name statute base
 
 /-- Deduct `x` from an adult's wages, then self-employment, then pension. -/
 def deductFrom (a : Json) (x : Int) : Json :=
@@ -202,9 +206,20 @@ def deductOn (g : CanonGlobal) (i : Nat) (fs : List String) (x : Int) : CanonGlo
 
 structure St where
   g : CanonGlobal
+  sscBase : CanonGlobal -- LGSS art. 147.1 and 147.2: the contribution base is independent of IRPF exemptions.
   out : List Charge := []
   /-- deductions claimed instead of a standard deduction: (adult index, amount, rule), deducted together at the end -/
   pool : List (Nat × Int × Rule) := []
+
+def rewriteIncome (m : GlobalModel) (args : List String) (r : Rule) (amount : Int) (st : St)
+    (hd : Heads) (rewrite : CanonGlobal → CanonGlobal) : St :=
+  let incomeBase := if hd == .ssc then st.g else rewrite st.g
+  let contributionBase := if hd == .pit then st.sscBase else rewrite st.sscBase
+  let income := if hd == .ssc then [] else
+    deltaWhere m args st.g incomeBase (fun tax => hd.sel tax && !Heads.ssc.sel tax) r.name r.statute amount
+  let contributions := if hd == .pit then [] else
+    delta m args st.sscBase contributionBase .ssc r.name r.statute amount
+  { st with g := incomeBase, sscBase := contributionBase, out := st.out ++ income ++ contributions }
 
 /-- The child's own return: the child as the only person of a household (same year, date, region). -/
 def childLine (g : CanonGlobal) (i : Nat) (age : Int) (field : String) (x : Int) : CanonGlobal :=
@@ -252,8 +267,8 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   let ai := if r.who == .adult then i else 0
   match a with
   | .add field hd =>
-    let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
-    { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
+    let adult := if r.who == .child && adultFields.contains field then 0 else ai
+    rewriteIncome m args r x st hd (fun basis => withHh basis (addTo (hhJ basis) adult field x))
   | .deduct =>
     match r.std with
     | some _ => { st with pool := st.pool ++ [(ai, x, r)] }
@@ -314,8 +329,8 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let t := if inc == 0 then 0 else x * pos (pitOf (chargesOf m args g)) / inc
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
   | .sub field hd =>
-    let g' := withHh g (mapIdx h "adults" ai (fun a => addI a field (-(min x (pos (num a field))))))
-    { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
+    rewriteIncome m args r x st hd (fun basis =>
+      withHh basis (mapIdx (hhJ basis) "adults" ai (fun adult => addI adult field (-(min x (pos (num adult field)))))))
 
 def people (r : Rule) (h : Json) : List (Nat × Json) :=
   match r.who with
@@ -354,8 +369,9 @@ def runDisp (m : GlobalModel) (args : List String) (ds : List DispRule) (st : St
     else ys.map parseDisposal
   let g1 := { g with disposals := ds1, raw := g.raw.setObjVal! "disposals" (Json.arr ys.toArray) }
   let g' := if chr == 0 then g1 else withHh g1 (addI (hhJ g1) "charitable" chr)
-  { g := g', out := st.out ++ delta m args g g' .every (String.intercalate ", " (used.map (·.name)))
-      (String.intercalate "; " (used.map (·.statute))) 0 }
+  let name := String.intercalate ", " (used.map (·.name))
+  let statute := String.intercalate "; " (used.map (·.statute))
+  { st with g := g', sscBase := g', out := st.out ++ delta m args g g' .every name statute 0 }
 
 def present (rs : List Rule) (ds : List DispRule) (g : CanonGlobal) : Bool :=
   let h := hhJ g
@@ -381,7 +397,7 @@ def runPool (m : GlobalModel) (args : List String) (h0 : Json) (st : St) : St :=
       { st with g := g', out := st.out ++ delta m args st.g g' .pit nm sta x }) st
 
 def runAll (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List String) (g : CanonGlobal) : List Charge :=
-  let st := runDisp m args ds { g := g }
+  let st := runDisp m args ds { g := g, sscBase := g }
   let st := rs.foldl (runRule m args (hhJ g)) st
   (if st.pool.isEmpty then st else runPool m args (hhJ g) st).out
 
