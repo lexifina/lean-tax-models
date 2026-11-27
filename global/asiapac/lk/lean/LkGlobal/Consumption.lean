@@ -63,15 +63,27 @@ def ssclShareBp (g : CanonGlobal) : Option Int :=
   else if s.contains "commercialTrading" then some 5000
   else if s.any (fun x => ["telecom", "tourism"].contains x) then some 10000
   else none
-/-- s. 3 (1): 2.5 % of the liable turnover; s. 4 (1) (c), 5 (1) (c): above Rs 60 million a year (from 2024). -/
+def ssclEffectiveDate (g : CanonGlobal) : String :=
+  let d := strField g.raw "date"
+  if d != "" then d else if g.year == 2026 then "2026-07-01" else "2025-07-01"
+
+/-- SSCL Act No. 25 of 2022 ss. 4 (1) (c), 5 (1) (c) (Act No. 15 of 2024): Rs 60,000,000 from 2024-01-01 prior to 2026-07-01;
+ss. 4 (1) (d), 5 (1) (d) inserted by SSCL (Amendment) Act, No. 10 of 2026 ss. 2 (2), 3 (3): Rs 36,000,000 on or after 2026-07-01. -/
+def ssclThreshold (g : CanonGlobal) : Int :=
+  if g.year == 2026 && ssclEffectiveDate g >= "2026-07-01" then 36000000 else 60000000
+
+/-- s. 3 (1): 2.5 % of the liable turnover; registration threshold Rs 60 million prior to 2026-07-01, Rs 36 million from 2026-07-01. -/
 def ssclCharges (g : CanonGlobal) : List Charge :=
-  if g.entity != .company || g.company.turnover ≤ 60000000 then [] else
+  let thr := ssclThreshold g
+  if g.entity != .company || g.company.turnover ≤ thr then [] else
   match ssclShareBp g with
   | none => []
   | some sh =>
+    let thrCite := if thr == 36000000 then "ss. 4 (1) (d), 5 (1) (d) as inserted by Act No. 10 of 2026 ss. 2-3 (Rs 36 million from 2026-07-01)"
+                   else "ss. 4 (1) (c), 5 (1) (c) as amended by Act No. 15 of 2024 (Rs 60 million)"
     [charge .salesTax "Social Security Contribution Levy (2.5 % of the liable turnover)" g.company.turnover
       (fun t => divR .down (t * sh) BP) (fun b => divR .down (250 * b) BP) (bearer := .entity)
-      (statute := s!"Social Security Contribution Levy Act, No. 25 of 2022 s. 3 (1), Second Schedule (liable turnover {sh / 100} %), s. 4 (1) (c) as amended by Act No. 15 of 2024")]
+      (statute := s!"Social Security Contribution Levy Act, No. 25 of 2022 s. 3 (1), Second Schedule (liable turnover {sh / 100} %), {thrCite}")]
 
 def familiesLegacy : List Family :=
   [{ name := "5111 Value added tax", covers := [.vat, .salesTax],
@@ -80,15 +92,18 @@ def familiesLegacy : List Family :=
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
        ++ ssclCharges g }]
 
-def lkDate (date : String) : Bool :=
+def lkDateForYear (y : Int) (date : String) : Bool :=
   match date.splitOn "-" with
   | [ys, ms, ds] =>
     let month := ms.toNat?.getD 0
     let day := ds.toNat?.getD 0
     let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
-    ys == "2025" && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    ((y == 2025 && ys == "2025") || (y == 2026 && ys == "2026"))
+    && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
     && day >= 1 && day <= (days[month-1]?).getD 0
   | _ => false
+
+def lkDate (date : String) : Bool := lkDateForYear 2025 date
 
 def lkLineDate (line : Lean.Json) (g : CanonGlobal) : String :=
   let date := strField line "date"
@@ -134,18 +149,18 @@ def lkBasketAmounts (g : CanonGlobal) : List (Option Int) :=
   g.consumption.zipIdx.map fun (s,i) => do
     let line := (raw[i]?).getD Lean.Json.null
     let date := lkLineDate line g
-    if s.amount < 0 || boolField line "imported" false || !lkDate date then none else
+    if s.amount < 0 || boolField line "imported" false || !lkDateForYear g.year date then none else
     let bp ← lkRate s.good (strField line "sub") date
     some (divR .down (s.amount*bp) (BP+bp))
 def lkBasketReady (g : CanonGlobal) : Bool :=
-  g.year == 2025 && lkDate (strField g.raw "date") && (lkBasketAmounts g).all (·.isSome)
+  (g.year == 2025 || g.year == 2026) && lkDateForYear g.year (strField g.raw "date") && (lkBasketAmounts g).all (·.isSome)
 def lkSmall (g : CanonGlobal) : Bool :=
   let co := g.raw.getObjValD "company"
   let period := intField co "vatTaxablePeriodSupplies" (-1)
   let annual := intField co "vatPrevious12MonthTaxableSupplies" (-1)
   let nextp := intField co "vatNextTaxablePeriodSupplies" (-1)
   let nexta := intField co "vatNext12MonthTaxableSupplies" (-1)
-  strField co "vatRegime" == "lkSmall2025"
+  ["lkSmall2025", "lkSmall2026", "lkSmall"].contains (strField co "vatRegime")
   && period >= isum (g.company.sales.map (·.net)) && period >= 0 && period <= 15000000
   && annual >= period && annual <= 60000000 && nextp >= 0 && nextp <= 15000000
   && nexta >= nextp && nexta <= 60000000
@@ -158,14 +173,14 @@ def lkBusinessAmounts (g : CanonGlobal) : List (Option Int) :=
   g.company.sales.zipIdx.map fun (s,i) => do
     let line := (raw[i]?).getD Lean.Json.null
     let date := lkLineDate line g
-    if s.net < 0 || s.exported || !lkDate date then none else
+    if s.net < 0 || s.exported || !lkDateForYear g.year date then none else
     let bp ← lkRate s.good (strField line "sub") date
     some (if lkSmall g then 0 else divR .down (s.net*bp) BP)
 def lkBusinessReady (g : CanonGlobal) : Bool :=
   let co := g.raw.getObjValD "company"
-  g.year == 2025 && lkDate (strField g.raw "date") && boolField co "vatDomesticResident" false
+  (g.year == 2025 || g.year == 2026) && lkDateForYear g.year (strField g.raw "date") && boolField co "vatDomesticResident" false
   && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
-  && (lkSmall g || (strField co "vatRegime" == "lkRegistered2025" && boolField co "vatLiabilityEstablished" false))
+  && (lkSmall g || (["lkRegistered2025", "lkRegistered2026", "lkRegistered"].contains (strField co "vatRegime") && boolField co "vatLiabilityEstablished" false))
   && (lkBusinessAmounts g).all (·.isSome)
 def lkStatute : String := "VATAct14/2002ss2/10andFirstScheduleIII;Act4/2025ss1/14yoghurtexemptfrom11Apr2025;qualified2025registered/smallfacts https://www.ird.gov.lk/en/publications/Value%20Added%20Tax_Acts/VAT_Act_No_04-2025_E.pdf"
 def families : List Family :=
@@ -196,8 +211,8 @@ def unsupportedLegacy (_ : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .medicines) then ["only pharmaceuticals bought on a physician's prescription (and ayurvedic preparations) are exempt (Part III (a) (iii)-(iv)); applied to the whole class"] else [])
   ++ (if g.consumption.any (fun s => s.good == .transport) then ["public passenger transport other than air, water, tourist and taxi services is exempt (Part III (b) (ii)); applied to the whole class"] else [])
   ++ (if g.consumption.any (fun s => s.good == .insurance) then ["only life, Agrahara and crop/livestock insurance are exempt (Part III (b) (viii) (I)); insurance is modelled as taxable"] else [])
-  ++ (if g.entity == .company && g.company.turnover > 60000000 && (ssclShareBp g).isNone then ["5113 SSCL: the liable share of turnover (Second Schedule) depends on the activity: company.sector absent or not one of manufacturing, commercialTrading, telecom, tourism (financial services: value addition basis): not booked (incomplete)"] else [])
-  ++ (if g.entity == .company && g.company.turnover > 60000000 then ["5113 SSCL: First Schedule exemptions (exports, fuel from 1 July 2025, electricity generation, healthcare, education and others) and the 25 % share for registered distributors not applied; imports (100 %) not in the company facts"] else [])
+  ++ (if g.entity == .company && g.company.turnover > ssclThreshold g && (ssclShareBp g).isNone then ["5113 SSCL: the liable share of turnover (Second Schedule) depends on the activity: company.sector absent or not one of manufacturing, commercialTrading, telecom, tourism (financial services: value addition basis): not booked (incomplete)"] else [])
+  ++ (if g.entity == .company && g.company.turnover > ssclThreshold g then ["5113 SSCL: First Schedule exemptions (exports, fuel from 1 July 2025, electricity generation, healthcare, education and others) and the 25 % share for registered distributors not applied; imports (100 %) not in the company facts"] else [])
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if (lkBasketActive g && !lkBasketReady g) || (g.entity == .company && lkBusinessActive g && !g.company.sales.isEmpty && !lkBusinessReady g) then
@@ -213,5 +228,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard (ssclCharges { id := "t", household := { id := "t" }, entity := .company, company := { turnover := 100000000, flags := ["commercialTrading"] } }).map (·.due) == [1250000]
 #guard (ssclCharges { id := "t", household := { id := "t" }, entity := .company, company := { turnover := 60000000, flags := ["manufacturing"] } }).length == 0
 #guard (ssclCharges { id := "t", household := { id := "t" }, entity := .company, company := { turnover := 100000000 } }).length == 0
+#guard (ssclCharges { id := "t", year := 2026, household := { id := "t" }, entity := .company, company := { turnover := 50000000, flags := ["manufacturing"] } }).map (·.due) == [1062500]
+#guard (ssclCharges { id := "t", year := 2026, household := { id := "t" }, entity := .company, company := { turnover := 36000000, flags := ["manufacturing"] } }).length == 0
 
 end LkGlobal.Consumption

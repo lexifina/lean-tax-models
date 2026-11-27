@@ -121,7 +121,7 @@ and arts. 23.1-23.5 (ordinary foreign tax credit capped at MN CIT due on the for
 def corpIncomesOf (g : CanonGlobal) : List Income :=
   if g.incomes.isEmpty then (arrField g.raw "incomes").toList.map parseIncome else g.incomes
 
-def corpIncomeCharges (g : CanonGlobal) (baseTp : Int) : List Charge :=
+def corpIncomeCharges (g : CanonGlobal) (baseTp : Int) : List Charge × Int :=
   let reg := cit (smallEntity g)
   let step (acc : Int × List Charge) (pair : Income × Nat) : Int × List Charge :=
     let (tp, out) := acc
@@ -158,7 +158,8 @@ def corpIncomeCharges (g : CanonGlobal) (baseTp : Int) : List Charge :=
         else [c0]
       (tp + amt, out ++ cs)
     else acc
-  ((corpIncomesOf g).zipIdx.foldl step (baseTp, [])).2
+  let (tp', out) := (corpIncomesOf g).zipIdx.foldl step (baseTp, [])
+  (out, tp')
 
 /-- CIT law (2019) arts. 10.1.1, 18.6.4, 20.2.2 (immovable property: 2 % of gross proceeds), arts. 10.1.3, 18.3,
 20.1 (shares/securities/bonds: net gain stacked on ordinary CIT schedule), and arts. 10.1.4, 18.5, 20.1 (movable
@@ -194,10 +195,11 @@ def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        let (citChs, baseTp) := corpCitCharges g
+       let (incChs, tpAfterInc) := corpIncomeCharges g baseTp
        wht.charges g.company
        ++ citChs
-       ++ corpIncomeCharges g baseTp
-       ++ corpDisposalCharges g baseTp
+       ++ incChs
+       ++ corpDisposalCharges g tpAfterInc
        ++ corpLotteryCharges g }]
 
 def absent : List Absent :=
@@ -271,6 +273,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ((corpCitCharges { id := "t", entity := .company, household := { id := "t" }, company := { profit := 100000000, dividendsReceived := 100000000, lossesForward := 100000000 } }).1.map (·.due)) == [0, 10000000]
 #guard ((corpCitCharges { id := "t", entity := .company, household := { id := "t" }, company := { profit := 1000000000, flags := ["mining"] }, raw := (Lean.Json.parse "{\"company\":{\"ringFencedLoss\":400000000}}").toOption.getD Lean.Json.null }).1.map (·.due)) == [100000000]
 #guard ((corpCitCharges { id := "t", entity := .company, household := { id := "t" }, company := { profit := 1000000000 }, raw := (Lean.Json.parse "{\"company\":{\"ringFencedLoss\":400000000}}").toOption.getD Lean.Json.null }).1.map (·.due)) == [60000000]
-#guard (corpIncomeCharges { id := "t", entity := .company, household := { id := "t" }, incomes := [{ kind := .dividend, amount := 1000000, foreign := true, withheld := 60000 }, { kind := .interest, amount := 1000000, foreign := true, withheld := 200000 }] } 0).map (·.due) == [100000, -60000, 100000, -100000]
+#guard (corpIncomeCharges { id := "t", entity := .company, household := { id := "t" }, incomes := [{ kind := .dividend, amount := 1000000, foreign := true, withheld := 60000 }, { kind := .interest, amount := 1000000, foreign := true, withheld := 200000 }] } 0).1.map (·.due) == [100000, -60000, 100000, -100000]
+-- Rent income stacks before share disposal across the 6 bn art. 20.1 threshold: 5.5 bn profit + 1 bn rent -> tpAfterInc = 6.5 bn, so 1 bn share gain taxed at 25 % = 250m
+#guard (let (incChs, tp1) := corpIncomeCharges { id := "t", entity := .company, household := { id := "t" }, company := { profit := 5500000000 }, incomes := [{ kind := .rent, amount := 1000000000 }] } 5500000000
+        (incChs.map (·.due), (corpDisposalCharges { id := "t", entity := .company, household := { id := "t" }, company := { profit := 5500000000 }, disposals := [{ kind := .unlistedShares, proceeds := 2000000000, cost := 1000000000 }] } tp1).map (·.due))) == ([175000000], [250000000])
 
 end MnGlobal.Corporate

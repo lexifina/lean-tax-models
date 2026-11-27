@@ -57,14 +57,14 @@ def rules : List ExciseRule :=
    { good := .diesel, name := "Excise duty (diesel)", perUnitNum := 50, validFrom := "2025-01-11",
      statute := s!"{espa}, HS 2710.19.42 (other diesel; a diesel item without sub 'super'): Rs. 50 per litre" },
    -- Gazette 2418/42 paras 6-11; sub establishes the stated production or relief conditions.
-   { (liquor .beer "documentedExport" 0 "para (10), actual export") with validTo := "2026-01-01" },
-   { (liquor .spirits "documentedExport" 0 "para (10), actual export") with validTo := "2026-01-01" },
-   { (liquor .wine "documentedExport" 0 "para (10), actual export") with validTo := "2026-01-01" },
-   { (liquor .beer "diplomaticForeignAccount" 0 "para (11), brewery issue to diplomatic mission paid from its foreign account") with validTo := "2026-01-01" },
-   { (liquor .wine "plantFermented" 5735 "para (6), non-distilled non-cereal plant liquor other than toddy") with validTo := "2026-01-01" },
-   { (liquor .wine "localPlantFermented" 1567 "para (7), solely local plants or potable local animal milk, non-distilled" (-1) 1800) with validTo := "2026-01-01" },
-   { (liquor .spirits "milkPunch" 3982 "para (8), country-made milk punch") with validTo := "2026-01-01" },
-   { (liquor .wine "countryCider" 4347 "para (9), country-made cider" (-1) 400) with validTo := "2026-01-01" },
+   liquor .beer "documentedExport" 0 "para (10), actual export",
+   liquor .spirits "documentedExport" 0 "para (10), actual export",
+   liquor .wine "documentedExport" 0 "para (10), actual export",
+   liquor .beer "diplomaticForeignAccount" 0 "para (11), brewery issue to diplomatic mission paid from its foreign account",
+   liquor .wine "plantFermented" 5735 "para (6), non-distilled non-cereal plant liquor other than toddy",
+   liquor .wine "localPlantFermented" 1567 "para (7), solely local plants or potable local animal milk, non-distilled" (-1) 1800,
+   liquor .spirits "milkPunch" 3982 "para (8), country-made milk punch",
+   liquor .wine "countryCider" 4347 "para (9), country-made cider" (-1) 400,
    liquor .spirits "specialArrack" 7244 "item (1) special arrack",
    liquor .spirits "arrack" 7752 "item (2) molasses, palmyrah, coconut and processed arrack",
    liquor .spirits "" 7969 "item (3) country-made foreign spirits (local spirits without sub specialArrack/arrack)",
@@ -82,7 +82,7 @@ def unsupported (g : CanonGlobal) : List String :=
     ["5121 Excise duty (petrol, diesel, liquor): 1-10 January 2025 (rates before Gazette 2418/42-43) not modelled (incomplete); an undated item is charged for 355/365 of the year"] else [])
   ++ (if xs.any (fun (s, x) => (s.good == .beer || s.good == .spirits) && x.imported) then
     ["5121 Excise duty on imported liquor (ESPA customs rates, ch. 22): not modelled (incomplete)"] else [])
-  ++ (if xs.any (fun (s, x) => s.good == .tobaccoOther || (s.good == .wine && !(g.year == 2025 && x.date >= "2025-01-11" && x.date < "2026-01-01" && ["plantFermented", "localPlantFermented", "countryCider", "documentedExport"].contains x.sub))) then
+  ++ (if xs.any (fun (s, x) => s.good == .tobaccoOther || (s.good == .wine && !((g.year == 2025 || g.year == 2026) && x.date >= "2025-01-11" && ["plantFermented", "localPlantFermented", "countryCider", "documentedExport"].contains x.sub))) then
     ["5121 Excise duty (unclassified wine, other tobacco): not modelled (incomplete)"] else [])
   ++ (if xs.any (fun (s, _) => s.good == .beer || s.good == .spirits) then
     ["5121 Excise duty: soft drinks, vehicles (ESPA Schedule I) and other liquor items of Notification 01/2025 not modelled"] else [])

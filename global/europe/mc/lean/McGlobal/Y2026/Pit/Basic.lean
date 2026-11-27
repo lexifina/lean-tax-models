@@ -57,7 +57,8 @@ def unempTicks (w : Int) : Int := sumInts (periods.map fun p => p.months * unemp
 def cmrcTicks (w : Int) : Int :=
   sumInts (periods.map fun p => p.months * (cmrcA * capA p.ta w + cmrcB * (capA (8 * p.ta) w - capA p.ta w)))
 
-def toEuros (t : Int) : Int := divR .down t (12 * 1000000)
+/-- Nearest-euro conversion (half-up): CSM Spécificités de l'Assurance Chômage (« le montant de la cotisation doivent être arrondis à l'euro le plus proche »); OS n° 13.827 art. 1 & CSM DSM schema (CAR/CMRC in euro cents, never floored to whole euros). -/
+def toEuros (t : Int) : Int := divR .halfUp t (12 * 1000000)
 
 def car (w : Int) : Int := toEuros (carTicks w)
 def unemp (w : Int) : Int := toEuros (unempTicks w)
