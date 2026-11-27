@@ -267,6 +267,23 @@ def simpleTermination (args : List String) (g : CanonGlobal) (person : Json) : B
     g.incomes.isEmpty && g.disposals.isEmpty &&
     !(args.any fun arg => arg.startsWith "--kist=")
 
+/-- EStG §34(1): isolated separately assessed adults keep their own payment.
+The model must independently verify that a supplied car does not change PIT. -/
+def simpleSeparateTerm (args : List String) (g : CanonGlobal) : Bool :=
+  let h := hhJ g
+  let persons := arr h "adults"
+  (g.year == 2025 || g.year == 2026) && persons.length == 2 &&
+    (!(flag h "married") || args.contains "--separate") && (arr h "children").isEmpty &&
+    !(args.contains "--32d6") && !(args.any fun arg => arg.startsWith "--kist=") &&
+    num h "interest" == 0 && num h "dividends" == 0 && num h "capitalGains" == 0 &&
+    num h "rentalIncome" == 0 && num h "charitable" == 0 && num h "pensionContributions" == 0 &&
+    g.incomes.isEmpty && g.disposals.isEmpty && persons.all (fun a =>
+      num a "age" < 65 && num a "wages" == 0 && num a "selfEmployment" == 0 && num a "pension" == 0 &&
+      num a "progressionIncome" == 0 && num a "deProgressionIncome" == 0 && num a "tariffInterest" == 0 &&
+      num a "disabilityDegree" == 0 && !(flag a "voluntaryGkvNoSickPay") && !(has a "businessRevenue") &&
+      !(has a "companyCarListPrice") &&
+      !( ["retirementLumpSum", "employerPensionContribution", "employeeShareBenefit", "employerHousingValue", "farmIncome"].any fun k => num a k != 0))
+
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
   let h := hhJ g
@@ -318,12 +335,32 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       min (rate * 100 * corrected) (marginal * 100 * (corrected - threshold)) / 1000
       else 0
     let correctedWithSoli := corrected + divR .halfUp soliCents 100
+    -- Separately assessed adults: probe only this adult, never a shared rental amount.
+    let singleH := h.setObjVal! "adults" (Json.arr #[person])
+    let singleG := withHh g singleH
+    let singleBase := (m.computeGlobal args singleG).pit
+    let singleUnit := ((arr (singleBase.getObjValD "detail") "units").getD 0 Json.null)
+    let singleRemaining := num singleUnit "zvE"
+    let singleFifth := pos (singleRemaining + pos (x - DeTax.P.arbeitnehmerPausch)) / 5
+    let singleProbe := withHh singleG (addTo singleH 0 "rentalIncome" (singleFifth - singleRemaining))
+    let singlePit := (m.computeGlobal args singleProbe).pit
+    let singleProbeUnit := ((arr (singlePit.getObjValD "detail") "units").getD 0 Json.null)
+    let singleCorrected := 5 * (num singlePit "incomeTax" - num singleBase "incomeTax")
+    let singleSoli := if singleCorrected > threshold then
+      min (rate * 100 * singleCorrected) (marginal * 100 * (singleCorrected - threshold)) / 1000
+      else 0
+    let singleTotal := singleCorrected + divR .halfUp singleSoli 100
+    let carNeutral := pitOf (chargesOf m args singleG) == jsonIncomeTax singleBase &&
+      pitOf (chargesOf m args singleProbe) == jsonIncomeTax singlePit
     -- EStG §§19,24,32a: if §34 relief is confirmed inapplicable, the
     -- ordinary tariff applies; §9a supplies the remaining wage allowance.
     let ordinary := r.key == "terminationPayment" && flag person "terminationPaymentNoRelief"
     let ordinaryG := withHh g (addTo h ai field (pos (x - DeTax.P.arbeitnehmerPausch)))
     let ordinaryTax := pitOf (chargesOf m args ordinaryG) - pitOf (chargesOf m args g)
+    let separate := r.key == "terminationPayment" && field == "rentalIncome" && n == 5 &&
+      simpleSeparateTerm args g && singleRemaining < 0 && num singleProbeUnit "zvE" == singleFifth && carNeutral
     let t := if ordinary then (if simple then ordinaryTax else 0)
+      else if separate then singleTotal
       else if simple && remaining < 0 && num probeUnit "zvE" == fifth then correctedWithSoli
       else standard
     let name := if ordinary then "Entlassungsentschädigung ohne Tarifermäßigung" else r.name

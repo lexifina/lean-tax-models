@@ -66,6 +66,13 @@ def keyed (g : CanonGlobal) : Bool :=
   || (arr (g.raw.getObjValD "incomes")).any (fun j => strField j "kind" == "capitalDistribution" || has j "firstCategoryRateBp")
   || has (g.raw.getObjValD "household") "dfl2Rent" || has (co g) "mergerStepUp" || has (co g) "ivaFixedAssetCredit"
 
+def dfl2ExemptRent (g : CanonGlobal) : Int :=
+  let household := g.raw.getObjValD "household"
+  let rent := household.getObjValD "dfl2Rent"
+  let homes := intField rent "homes" 1
+  if !has household "dfl2Rent" || homes ≤ 0 then 0
+  else divR .down (pos (intField rent "amount") * min 2 homes) homes
+
 def coverF (pitOf : List String → Canon → Int) : Family :=
   { name := "1100/5111 optional inputs (distributions, DFL-2 rent, VAT refunds)", covers := [],
     run := fun args g _ =>
@@ -87,10 +94,7 @@ def coverF (pitOf : List String → Canon → Int) : Family :=
         let gross := isum (items.map fun (d, t) => divR .down (d * BP) (BP - clamp 0 9000 t))
         let credit := gross - taxable
         let rest := isum (dist.map fun j => pos (intField j "amount")) - isum ((dist.map fun j => min (pos (intField j "amount")) (pos (intField j "payerRai"))))
-        let dr := (g.raw.getObjValD "household").getObjValD "dfl2Rent"
-        let homes := intField dr "homes" 1
-        let exempt := if !has (g.raw.getObjValD "household") "dfl2Rent" || homes ≤ 0 then 0
-                       else divR .down (pos (intField dr "amount") * min 2 homes) homes
+        let exempt := dfl2ExemptRent g
         (if items.isEmpty then [] else
           [charge .pit "Global complementario: dividends and distributions imputed to taxable retained profits" (taxable + rest) (fun _ => gross)
             (fun _ => stackedTax (pitOf args) g.household { rentalIncome := gross } - divR .down (credit * 6500) BP)

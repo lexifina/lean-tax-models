@@ -85,6 +85,10 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
               pos (intField payer "corporateTaxCredit" 0) else 0
   let restitution := decide (cr > 0) && boolField payer "creditSubjectToRestitution"
   let c := m.route g
+  let exemptRent := min (pos c.rentalIncome) (ClGlobal.Cover.dfl2ExemptRent g) -- DFL N° 2 art. 15; Ley 21.420 art. 4
+  let rent := c.rentalIncome - exemptRent
+  let c := if exemptRent == 0 then c else
+    { c with rentalIncome := rent, raw := c.raw.setObjVal! "rentalIncome" (toJson rent) }
   -- Add ordinary taxable income through the net-income input: no wage or professional-expense deduction.
   let c' : Canon :=
     { c with

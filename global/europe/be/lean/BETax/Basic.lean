@@ -62,6 +62,25 @@ def onssYear (wage : Int) (P : YearP := p2025) : Int × Int × Int :=
   let ms := P.wbMonths.map fun m => m.month s
   (12 * due, sumInts (ms.map (·.1)), sumInts (ms.map (·.2)))
 
+/-- ONSS 2025/3 work-bonus instruction for a declared full-year half-time
+schedule: «Travailleurs à temps partiel et assimilés: S = (W/H) x U» and
+«P = (H/U) x R». With H/U=0.50, the full-time reference is twice actual
+monthly pay and each monthly R component is halved and capped by actual due.
+https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/workers_reductions/workbonus.html
+Held official copy SHA256 df862a492baa35477498f5015927e4feaa04c5be680f3f3af371fc8f8f2c2ea6.
+The input flag certifies equal monthly pay and exact half-time service. -/
+def onssYearHalfTime (wage : Int) (P : YearP := p2025) : Int × Int × Int :=
+  if wage ≤ 0 then (0, 0, 0) else
+  let s := hu wage 12
+  let due := pctBp onssBp s
+  let ms := P.wbMonths.map fun m =>
+    let (ra, rb) := m.month (2 * s)
+    let a := hu ra 2
+    let b := hu rb 2
+    let excess := pos (a + b - due)
+    (a - pos (excess - b), pos (b - excess))
+  (12 * due, sumInts (ms.map (·.1)), sumInts (ms.map (·.2)))
+
 /-- Art. 289ter/1: the fiscal work bonus (cap per income year). -/
 def fiscalWorkBonus (a b : Int) (P : YearP := p2025) : Int :=
   min P.wbFiscalCap (hu (wbFiscalA * a) 100000 + hu (wbFiscalB * b) 100000)
@@ -333,6 +352,13 @@ def compute (o : Opts) (c : Canon) : Out :=
     ads.length > 0 && ads.length <= 2 && c.nChildren == 0 &&
     ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0 &&
       25 * a.wages > 327148 && 75 * a.wages >= 1123389)
+  -- ONSS 2025/3: «S = (W/H) x U» and «P = (H/U) x R» for the
+  -- certified 50% service of both ordinary employees; the Q1-Q4 tables
+  -- apply to their equal monthly pay. This flag is ignored in 2026.
+  let halfTimeAll := c.year == 2025 && !oneThird &&
+    (c.bool? "beStructuralQ32025HalfTimeAllWorkersConfirmed").getD false &&
+    ads.length == 2 &&
+    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
   -- CIR92 art7 §1, 2° a), arts13/518; official SPF Finances private letting
   -- guidance, captured 27.11.2026, income2025/AI2026 and income2026/AI2027:
   -- «Le montant imposable est calculé selon la formule : revenu cadastral
@@ -373,7 +399,8 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- social security and professional income per adult
   let per := ads.map fun a =>
     let w := cents a.wages
-    let (onss, ba0, bb0) := onssYear w P
+    let (onss, ba0, bb0) := if halfTimeAll then onssYearHalfTime w P
+      else onssYear w P
     let ba := if oneThird then 0 else ba0
     let bb := if oneThird then 0 else bb0
     let ssc := onss - ba - bb

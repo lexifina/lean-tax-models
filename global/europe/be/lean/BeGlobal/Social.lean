@@ -81,6 +81,29 @@ def structuralReductionCents2025Q3HalfTime (w : Int) : Int :=
     divR .halfUp (15 * pos (936000 - s)) 100
   4 * divR .halfUp (59 * r) 100
 
+/-- RD 16 May 2003 arts. 2(2)(g,i), 3(2°c): «S = W x (13 x U/H)»;
+ONSS 2025/1-4 category 1 publishes respectively
+«0,1400 x (11.013,62 – S) + 0,4000 x (6.943,32 - S)»,
+«0,1400 x (11.233,89 – S) + 0,2100 x (8.400,00 - S)», and
+Q3/Q4 «0,1400 x (11.233,89 – S) + 0,1500 x (9.360,00 - S)».
+At half time «Ps = R x µ x ßs», µ=0.50 and β=1.18, so Ps=0.59R.
+Held official ONSS Q1/Q2/Q3/Q4 copies SHA256 a0e7197550a4b4d20e77efb48b61d0022f2da9d545d87c244646bd9589809dba,
+dafd38338d60b51b4301ab37d76db7e99ac79727179713063f593176bb80f621,
+eeac11c127f520940f67efd37c93f0167548122f537afc890c122d6ff70a2ce0,
+d7109d9f5090f76a86e6e2c5020a5c840e508ebb0419dd10d632421a2b4f33ec.
+The nested two-worker input certifies half-time service and equal Q1-Q4 pay. -/
+def structuralReductionCents2025DatedHalfTime (w : Int) : Int :=
+  let qPay := pos w * 25
+  let s := 2 * qPay
+  let q1 := divR .halfUp (14 * pos (1101362 - s)) 100 +
+    divR .halfUp (40 * pos (694332 - s)) 100
+  let q2 := divR .halfUp (14 * pos (1123389 - s)) 100 +
+    divR .halfUp (21 * pos (840000 - s)) 100
+  let q3q4 := divR .halfUp (14 * pos (1123389 - s)) 100 +
+    divR .halfUp (15 * pos (936000 - s)) 100
+  divR .halfUp (59 * q1) 100 + divR .halfUp (59 * q2) 100 +
+    2 * divR .halfUp (59 * q3q4) 100
+
 /-- L29.06.1981 art.38 §1 (L18.07.2025 art.81): «Les cotisations visées à
 l'article 38, § 3, 1° ou 2° ou 3°, et § 3bis, ne sont pas dues sur la partie du
 salaire de base qui dépasse un montant limite trimestriel.» RD06.10.2025
@@ -145,14 +168,18 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) : List (String × Int ×
            divR .halfUp (512 * qPay) 10000)
     else 100 * coreGross
   let reduction := if oneThird then 0
-    else if halfTime then structuralReductionCents2025Q3HalfTime w
+    else if halfTime then
+      (if nestedHalfTimeAll then structuralReductionCents2025DatedHalfTime w
+       else structuralReductionCents2025Q3HalfTime w)
     else if eligible then
       (if dated then structuralReductionCents2025Dated w else structuralReductionCents2025 w)
     else 0
   let source := if oneThird then
       "RD16May2003art3(2c);ONSS2025/3:certifiedone-thirdQ3,referenceS=3W>S011233.89,no structural credit;ordinary19.88%+5.12%,quartercentrounding"
     else if halfTime then
-      "RD16May2003arts2(2)(g,i),3(2c);ONSS2025/3:certifiedhalf-timeQ3,referenceS=2W,mu0.50,beta1.18,category1S011233.89/S29360;ordinary19.88%+5.12%,quartercentrounding"
+      (if nestedHalfTimeAll then
+        "RD16May2003arts2(2)(g,i),3(2c);ONSS2025/1-4:certifiedhalf-timeequalquarters,datedS0/S2,referenceS=2W,mu0.50,beta1.18;ordinary19.88%+5.12%,quartercentrounding"
+       else "RD16May2003arts2(2)(g,i),3(2c);ONSS2025/3:certifiedhalf-timeQ3,referenceS=2W,mu0.50,beta1.18,category1S011233.89/S29360;ordinary19.88%+5.12%,quartercentrounding")
     else if highBaseCeilingQ3 g then
       "L29June1981art38§1;RD6October2025arts1/2/4;ONSS2025/3:Q3CR1/CR61coreceilingEUR85000,certifiedprofile;otherchargesfullbase"
     else if dated then

@@ -36,7 +36,7 @@ def councilTaxCharges26 (g : CanonGlobal) : List Charge :=
       a.statutoryValue (fun v => v) (fun v => councilTax26 v a.region)
       (event := s!"asset {i + 1}") (level := .local)
       (statute := if scotlandMapped26 a.region then "LGFA1992 s.74(1)-(2); Scottish Government CTAS2026, Council Tax by Band2026-27, local-authority statutory returns; excludes water/sewerage and reductions; wholeGBP down; source https://www.gov.scot/publications/council-tax-datasets/"
-        else if byAuthority then "LGFA1992 ss5(1)-(2),30,31A,36; MHCLG2026-27 Tables8a/8c authority own BandD excluding parish precepts, independently read26Nov2026; other authority precepts not added"
+        else if byAuthority then "LGFA 1992 ss. 5(1)-(2), 30(1)-(2), 31A, 36(1), 40; MHCLG 2026-27 CTR1 Line 17 area Band D council tax (incl. local and major precepts)"
         else "LGFA 1992 s. 5 (1), (2); Westminster Band D 2026-27 £1,049.55 (MHCLG Table 9 fallback)")
 def businessRateCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
