@@ -84,6 +84,47 @@ def divWhtT : CanonGlobal := { id := "h", household := { id := "h" }, incomes :=
 #guard ((divWht.run [] { id := "dpr", household := { id := "dpr" }, raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "dividend"), ("amount", Lean.Json.num 1000000), ("payerResident", Lean.Json.bool false)]])], incomes := [{ kind := .dividend, amount := 1000000 }] } []).map (·.due)) == []
 #guard ((divWht.run [] { id := "dprt", household := { id := "dprt" }, raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "dividend"), ("amount", Lean.Json.num 1000000), ("payerResident", Lean.Json.bool true)]])], incomes := [{ kind := .dividend, amount := 1000000 }] } []).map (·.due)) == [150000]
 
+/-- Final 20 % WHT on Zambian-source royalties and services (management/consultancy fees, non-resident contractor
+payments, public entertainment fees) received by non-resident individuals (`taxResident = false`), 2025 & 2026:
+* ITA Cap. 323 s. 63 (1) proviso (iv) (sha256 `ee9fc06f...`): non-resident
+  royalties from which s. 82A tax is deducted are excluded from progressive PIT assessment.
+* ITA Cap. 323 s. 82A (1) (a), (b), (e) as substituted by Act No. 43 of 2021 s. 10 (
+  sha256 `63634f44...`): management/consultancy fees, royalties, and non-resident public entertainment fees.
+* Charging Schedule para 6 (1) (b) (ii) (Act No. 17 of 2018 s. 17 (c), sha256
+  `cb11fb10...`: non-resident contractors 20 %) & para 7 items (iv)-(v) (Act No. 10 of 2012 p. 7, held
+  sha256 `0b4beba7...`; corroborated verbatim by ZRA WHT Leaflet 2023
+  royalties, management/consultancy & public entertainment fees to non-residents
+  20 % final; unchanged 2025 & 2026 across Acts 24/2022, 22/2023, 22/2024, 10/2025, 17/2025).
+* Resident individuals (`taxResident` omitted or `true`) are unaffected here (routed to progressive PIT in `Model.lean`).
+* Foreign-source records (`foreign = true` or `payerResident = false`) are excluded under territorial s. 14 (1) (a). -/
+def nonResIncomeWht : Family :=
+  { name := "1100 Final withholding tax on Zambian-source royalties and services received by non-resident individuals (20 %)",
+    covers := [],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      let nAdults := g.household.adults.length
+      (g.incomes.zipIdx).filterMap fun (x, i) =>
+        if x.amount ≤ 0 || recIsForeign g i x then none else
+        let idx := if x.person < nAdults then x.person else 0
+        if adultIsResident g idx then none else
+        match x.kind with
+        | .royalty =>
+          some (charge .pit "Withholding tax on royalties received by non-resident individuals (20 %, final)" x.amount id
+            (fun y => divR .down (2000 * pos y) 10000) (event := s!"income {i + 1} (royalty)") (bearer := .withheld)
+            (statute := "Income Tax Act Cap. 323 ss. 63 (1) proviso (iv), 82A (1) (b) (Act 43/2021 s. 10) & Charging Schedule para 7 (v) (Act 10/2012 p. 7; unchanged 2025 & 2026): 20 % final WHT on royalties to non-residents"))
+        | .services =>
+          some (charge .pit "Withholding tax on management, consultancy, contractor and public entertainment fees received by non-resident individuals (20 %, final)" x.amount id
+            (fun y => divR .down (2000 * pos y) 10000) (event := s!"income {i + 1} (services)") (bearer := .withheld)
+            (statute := "Income Tax Act Cap. 323 ss. 81A, 82A (1) (a), (e) (Act 43/2021 s. 10) & Charging Schedule para 6 (1) (b) (ii) (Act 17/2018 s. 17 (c)), para 7 (iv) (Act 10/2012 p. 7; unchanged 2025 & 2026): 20 % final WHT on services/management/contractor/public entertainment fees to non-residents"))
+        | _ => none }
+
+#guard ((nonResIncomeWht.run [] { id := "nr_roy", household := { id := "nr_roy", adults := [{ age := 40 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", Lean.Json.num 40), ("taxResident", Lean.Json.bool false)]])] }, incomes := [{ kind := .royalty, amount := 100000 }] } []).map (·.due)) == [20000]
+#guard ((nonResIncomeWht.run [] { id := "nr_svc", household := { id := "nr_svc", adults := [{ age := 40 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", Lean.Json.num 40), ("taxResident", Lean.Json.bool false)]])] }, incomes := [{ kind := .services, amount := 100000 }] } []).map (·.due)) == [20000]
+#guard ((nonResIncomeWht.run [] { id := "res_roy", household := { id := "res_roy", adults := [{ age := 40 }] }, incomes := [{ kind := .royalty, amount := 100000 }] } []).map (·.due)) == []
+#guard ((nonResIncomeWht.run [] { id := "nr_froy", household := { id := "nr_froy", adults := [{ age := 40 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", Lean.Json.num 40), ("taxResident", Lean.Json.bool false)]])] }, incomes := [{ kind := .royalty, amount := 100000, foreign := true }] } []).map (·.due)) == []
+#guard ((nonResIncomeWht.run [] { id := "nr_prroy", household := { id := "nr_prroy", adults := [{ age := 40 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", Lean.Json.num 40), ("taxResident", Lean.Json.bool false)]])] }, raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "royalty"), ("amount", Lean.Json.num 100000), ("payerResident", Lean.Json.bool false)]])], incomes := [{ kind := .royalty, amount := 100000 }] } []).map (·.due)) == []
+#guard ((nonResIncomeWht.run [] { id := "nr_mix", household := { id := "nr_mix", adults := [{ age := 40 }, { age := 38 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", Lean.Json.num 40), ("taxResident", Lean.Json.bool true)], Lean.Json.mkObj [("age", Lean.Json.num 38), ("taxResident", Lean.Json.bool false)]])] }, incomes := [{ kind := .royalty, amount := 100000, person := 0 }, { kind := .services, amount := 50000, person := 1 }] } []).map (·.due)) == [10000]
+
 /-- 2025 WHT (15 %) on player winnings from lotteries (gross winnings) and betting/gaming/online (winnings less stakes),
 excluding brick-and-mortar casinos (ITA Cap. 323 s. 82A (1) (g), (1C), (12) & Charging Schedule para 7 (viii), Act 22/2024 s. 15 (c)).
 Absent by default (`gambling` absent => `[]`). Replaced by `[]` on 2026 key (abolished by Act 17/2025 s. 12). -/
