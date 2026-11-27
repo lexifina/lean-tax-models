@@ -27,7 +27,9 @@ refunds and mixed-risk apportionment need additional facts and are not computed.
 namespace FrGlobal.Insurance
 open TaxKernel TaxKernel.Global
 
-def taxName : String := "Taxe sur les conventions d'assurances (incendie)"
+-- CGI art. 1001 (2025/2026): « Le tarif de la taxe spéciale sur les contrats d'assurances est fixé ».
+-- Keep the emitted tax label in sentence case for charge-name matching.
+def taxName : String := "taxe sur les conventions d'assurances (incendie)"
 
 def contract : RecordLevy :=
   { list := .documents, tax := taxName, kinds := ["insurancePolicy"],
