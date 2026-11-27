@@ -518,7 +518,32 @@ end NoGlobal.HouseholdConcepts
 namespace NoGlobal.HouseholdConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def dated (d : DatedModel) : DatedModel := wrapDated rules25 rules26 disp25 disp26 d
-def model (m : GlobalModel) : GlobalModel := wrap rules25 disp25 m
+private def privatePensionDeposit (minimumG : Int) (adult : Json) (index : Nat) : Option Json := do
+  let wages ← (adult.getObjValAs? Int "wages").toOption
+  let age ← (adult.getObjValAs? Int "age").toOption
+  if !flag adult "noVerifiedPrivateMinimumPensionPlan" || age < 13 || wages <= 0 || wages > 12 * minimumG then
+    none
+  else
+    some (Json.mkObj [("adult", toJson (index + 1)), ("pensionableWages", toJson wages),
+      ("grossDeposit", Json.num ⟨wages * 2, 2⟩)])
+
+private def withPrivatePensionDepositDetail (m : GlobalModel) : GlobalModel :=
+  let minimumG : Int := if m.year == "2025" then 124028 else if m.year == "2026" then 130160 else 0
+  { m with pit := fun args c =>
+      let line := m.pit args c
+      let deposits := (arr c.raw "adults").zipIdx.filterMap fun (adult, index) =>
+        privatePensionDeposit minimumG adult index
+      if deposits.isEmpty then line else
+        match line.getObjVal? "detail" with
+        | .ok (.obj detail) => line.setObjVal! "detail"
+            ((Json.obj detail).setObjVal! "noPrivateEmployerPensionDeposits" (Json.arr deposits.toArray))
+        | _ => line }
+
+def dated (d : DatedModel) : DatedModel :=
+  let wrapped := wrapDated rules25 rules26 disp25 disp26 d
+  { base := withPrivatePensionDepositDetail wrapped.base,
+    years := wrapped.years.map withPrivatePensionDepositDetail }
+
+def model (m : GlobalModel) : GlobalModel := withPrivatePensionDepositDetail (wrap rules25 disp25 m)
 
 end NoGlobal.HouseholdConcepts

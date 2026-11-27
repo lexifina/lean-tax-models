@@ -134,6 +134,16 @@ def residentialRate (region : String) (n : Int) : Option (Int × String) :=
     -- 二戶以內...百分之三點二;三戶至四戶...三點八;五戶至六戶...四點二;七戶以上...四點八
     some (if n <= 2 then 320 else if n <= 4 then 380 else if n <= 6 then 420 else 480,
       "桃園市房屋稅徵收率自治條例2(1)1(4),4;2024-12-25;effective2024-07-01")
+  else if ["I", "Chiayi City", "嘉義市"].contains region then
+    -- 嘉義市房屋稅徵收率自治條例2(1)1(4),3, effective2024-07-01:
+    -- 持有一戶者，為百分之二點六；持有二戶至四戶者，每戶均為百分之三點二；持有五至六戶者，每戶均為百分之三點八；持有七戶以上者，每戶均為百分之四點八。
+    some (if n == 1 then 260 else if n <= 4 then 320 else if n <= 6 then 380 else 480,
+      "嘉義市房屋稅徵收率自治條例2(1)1(4),3;effective2024-07-01")
+  else if ["J", "Hsinchu County", "新竹縣"].contains region then
+    -- 新竹縣房屋稅徵收率自治條例2(1)1(2)4,3, 2024-07-01 府行法字第1130031696號:
+    -- 第一級一戶稅率為百分之二點六，第二級二戶至四戶每戶稅率均為百分之三點二，第三級五戶至六戶每戶稅率均為百分之三點八，第四級七戶以上每戶稅率均為百分之四點八。
+    some (if n == 1 then 260 else if n <= 4 then 320 else if n <= 6 then 380 else 480,
+      "新竹縣房屋稅徵收率自治條例2(1)1(2)4,3;2024-07-01;effective2024-07-01")
   else none
 
 def residentialReady (g : CanonGlobal) : Bool :=
