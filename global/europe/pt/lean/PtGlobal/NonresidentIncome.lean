@@ -19,6 +19,14 @@ def residenceNotes (household : Canon) : List String :=
 
 def quarter (cents : Int) : Int := (max 0 cents + 2) / 4  -- CIRS art. 71.º(4)(a),(c): “taxa liberatória de 25 %”.
 
+def serviceBase (adult : Json) : Int :=
+  if isNonresident adult && (adult.getObjValAs? String "businessSourceCountry").toOption == some "PT" &&
+      ["services", "profession"].contains ((adult.getObjValAs? String "businessActivity").toOption.getD "") &&
+      (adult.getObjValAs? Bool "businessHasPermanentEstablishment").toOption == some false &&
+      intField adult "businessPayersRequiredToWithhold" > 1 && !boolField adult "businessTreatyRelief" then
+    max 0 (intField adult "businessRevenue")  -- CIRS arts. 18.º(1)(f), 71.º(4)(a),(8), 101.º(1): “incidem sobre os rendimentos ilíquidos”.
+  else 0
+
 def domestic (adult : Json) (field : String) : Bool :=
   ((adult.getObjValAs? String field).toOption.getD "PT").toUpper == "PT"  -- CIRS art. 71.º(4): “rendimentos obtidos em território português”.
 

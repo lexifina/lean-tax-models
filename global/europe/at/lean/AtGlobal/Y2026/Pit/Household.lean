@@ -128,7 +128,7 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
       avAge63SpecialMonth2 := intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63SpecialMonth2",
       combinedSocialCeiling :=
         let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
-        AtTax.combinedSocialCeilingEligible c.year pay c.raw raw,
+        AtTax.combinedSocialCeilingEligible c.year o.payments c.raw raw,
       -- § 51 Abs. 7: the person explicitly confirms every regular payment month qualifies.
       deferredPensionYear := boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
         AtTax.deferralUnmixed (((arrField c.raw "adults").toList).getD i Lean.Json.null) &&
@@ -321,7 +321,7 @@ def out (o : Opts) (c : Canon) : Out :=
       ["FLAG § 9a: confirmed prior income is missing or outside the supported 2025/2026 years"] else []) ++
     (if o.eurostat then ["--eurostat (Eurostat earn_net ESMS 3.4): a child aged 6-11 gets the most generous Familienbeihilfe of ages 6-11 (the amount from age 10); the Schulstartgeld is the same for ages 6-15; no 2025 EStG/ASVG/AMPFG parameter changes within the year, so the start-of-year rule changes nothing in 2025" ++ (if c.year < 2025 then "; for tax years before 2025 within-year changes (e.g. the 2022 tariff of § 124b Z 390) are not re-timed to 1 January" else "")] else []) ++
     -- Y2026
-    (if c.year = 2026 then ["tax year 2026: EStG § 33, § 41 Abs. 4, § 67 Abs. 1 and ASVG Höchstbeitragsgrundlage 2026, AMPFG § 2a AV income bands 2026; GSVG maximum and UV amount, FLAG amounts and Kinderabsetzbetrag are the 2025 values (2026 not read or frozen)"] else []) ++
+    (if c.year = 2026 then ["tax year 2026: EStG § 33, § 41 Abs. 4, § 67 Abs. 1 and ASVG Höchstbeitragsgrundlage 2026, AMPFG § 2a AV income bands 2026; GSVG § 48 maximum and ASVG § 74 Abs. 1 Z 1 accident contribution use BGBl. II Nr. 263/2025; FLAG amounts and Kinderabsetzbetrag are the 2025 values (2026 not read or frozen)"] else []) ++
     (if c.year < 2025 then
       ["tax year " ++ toString c.year ++ ": EStG, ASVG/AMPFG and FLAG amounts of that year (improve-central round 4); GSVG § 27 KV 6,8 % / PV 18,5 %, AKG § 61 Abs. 2 (at most 0,5 %), EStG § 27a Abs. 1 KESt 25 % / 27,5 % and the § 18 Abs. 1 Z 7 Spenden cap (10 %) read in the RIS versions of 2022-09-01, 2023-07-01 and 2024-07-01: the same as 2025 (round 5); the Wohnbauförderung rate is Land law (WBFG 2018 § 2 Abs. 2), taken as 0,5 % as for 2025"] ++
       (if c.year = 2022 then

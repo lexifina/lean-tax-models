@@ -32,15 +32,7 @@ def simplifiedService (adult : Json) : Bool :=
 
 def otherService (adult : Json) : Bool := simplifiedService adult && !professional adult
 
-def finalServiceBase (adult : Json) : Int :=
-  if NonresidentIncome.isNonresident adult &&
-      HouseholdConcepts.str adult "businessSourceCountry" == "PT" &&
-      ["services", "profession"].contains (HouseholdConcepts.str adult "businessActivity") &&
-      (adult.getObjValAs? Bool "businessHasPermanentEstablishment").toOption == some false &&
-      HouseholdConcepts.num adult "businessPayersRequiredToWithhold" > 1 &&
-      !HouseholdConcepts.flag adult "businessTreatyRelief" then
-    pos (HouseholdConcepts.num adult "businessRevenue")
-  else 0
+abbrev finalServiceBase := NonresidentIncome.serviceBase
 
 def active (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
@@ -60,11 +52,7 @@ def corrected (rs : List HouseholdConcepts.Rule) : List HouseholdConcepts.Rule :
     let simplifiedPart := { r with taxable := simplifiedBase }
     let accountingPart := { r with taxable := accountingBase, acts := [.add "pt_accountingProfit" .pit] }
     let otherServicePart := { r with taxable := otherServiceBase, acts := [.add "pt_otherServiceReceipts" .pit] }
-    let finalPart := { r with
-      statute := "CIRS arts. 18.º n.º 1 f), 71.º n.os 4 a), 5, 6 e 8, 101.º n.º 1",
-      taxable := fun adult _ => finalServiceBase adult,
-      acts := [.flat "IRS: retenção definitiva sobre serviços de não residente" 2500] }  -- CIRS art. 71.º n.os 4 a) e 8.
-    [simplifiedPart, accountingPart, otherServicePart, finalPart]
+    [simplifiedPart, accountingPart, otherServicePart]
 
 def serviceContributionRules (rules : List HouseholdConcepts.Rule) : List HouseholdConcepts.Rule :=
   rules.map fun rule =>

@@ -40,6 +40,7 @@ structure Person where
   independentFullYearDue : Bool := false
   pension : Int := 0
   finalWageTax : Option Int := none
+  finalServiceTax : Int := 0
   finalPensionGross : Int := 0
   monthlyWageApplied : Bool := false
   age : Nat := 40
@@ -119,7 +120,7 @@ def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
   let eG := if e.gains then p.gains else 0
   let eF := if e.rent then p.rent else 0
   let lib := if e.capital then 0 else p.interest + p.dividends
-  let auto := p.finalWageTax.getD 0 + PtGlobal.NonresidentIncome.pensionTax p.finalPensionGross y.dedEsp
+  let auto := p.finalWageTax.getD 0 + p.finalServiceTax + PtGlobal.NonresidentIncome.pensionTax p.finalPensionGross y.dedEsp
     + (if e.capital then 0 else bpOf rateLiberatoria (p.interest + p.dividends))
     + (if e.gains then 0 else bpOf rateGains (pos p.gains)) + (if e.rent then 0 else bpOf p.rentRateBp (pos p.rent))
   let workGross := ordinaryWages + bReceipts + bProfit + pos p.pension

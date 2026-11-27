@@ -150,7 +150,13 @@ def topAdult (h : Json) : Nat :=
 
 def homeCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   let h := hh g
-  if !has h "ownHomeMortgageInterest" then [] else
+  -- WetIB3.110/3.112(1),both2025/2026: "voordelen uit eigen woning"
+  -- arise from the declared principal home even without deductible interest.
+  -- Art3.123a(1): "geen of geringe eigenwoningschuld" expressly includes
+  -- debt-free homes. Absent interest means no declared deductible expense;
+  -- retain the existing home classification, valuation and national precedence.
+  -- Original dated articles, full hashes and profile: ownnlb/X58b2bbbe_law.json.
+  if !has h "ownHomeMortgageInterest" && !(g.assets.any (fun a => a.kind == .home)) then [] else
   let f := forfait Y (wozOf g)
   let qual := !has h "ownHomeDebtQualifies" || flag h "ownHomeDebtQualifies"
   let i := if qual then pos (num h "ownHomeMortgageInterest") else 0

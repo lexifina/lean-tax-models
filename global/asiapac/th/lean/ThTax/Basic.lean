@@ -211,11 +211,40 @@ https://www.rd.go.th/5937.html updated17Nov2026 SHA25636ca86ae05fded89d4390a352d
 https://www.rd.go.th/2502.html updated16Nov2026 SHA256b4541eb5d2e1396353f6cadeb526297210241b5c03b79adee2e40a4ff3a27bba.
 The flag confirms the eligible lender, residence acquisition/construction, mortgage
 security, payment and applicable Director-General conditions; amount is the final
-eligible claim. Multiple-taxpayer allocation is not computed. Code48(1): deduct
+eligible claim. A valid owner index assigns the whole claim to one taxpayer; joint-loan apportionment is not computed. Code48(1): deduct
 from assessable income after expenses, independently of the owned-rent flag. -/
+/-- Code57ฉ: "เงินได้พึงประเมินที่ตนได้รับ"; a half share is used only by the
+existing convention when no explicit recipient is supplied. Fixed2025/2026. -/
+def adultOwnerDeclared (c : Canon) (key : String) : Bool :=
+  match c.raw.getObjVal? key with
+  | .ok .null => false
+  | .ok _ => true
+  | .error _ => false
+
+def declaredAdultOwner (c : Canon) (key : String) : Option Nat :=
+  match c.int? key with
+  | some owner => if 0 ≤ owner && owner < (c.adults.length : Int) then some owner.toNat else none
+  | none => none
+
+def interestShare (c : Canon) (i : Nat) : Int :=
+  match declaredAdultOwner c "thInterestOwnerIndex" with
+  | some owner => if i == owner then c.interest else 0
+  | none => if c.adults.length == 1 then c.interest else if i == 0 then half1 c.interest else half2 c.interest
+
+/-- Code47(1)(ซ): "ดอกเบี้ยเงินกู้ยืมที่ผู้มีเงินได้จ่าย";
+MR1262(53) supplies the additional relief within the existing100000 combined cap.
+The owner index identifies the one entitled claimant; joint-loan apportionment is
+not inferred. The final qualified amount is deducted from that person's PIT base. -/
 def qualifiedHomeLoanInterest (c : Canon) : Int :=
-  if c.adults.length == 1 && (c.bool? "thHomeLoanInterestQualified").getD false then
+  let owner := declaredAdultOwner c "thHomeLoanInterestOwnerIndex"
+  let single := c.adults.length == 1 && !adultOwnerDeclared c "thHomeLoanInterestOwnerIndex"
+  if (single || owner.isSome) && (c.bool? "thHomeLoanInterestQualified").getD false then
     min (pos ((c.int? "homeLoanInterest").getD 0)) 100000
+  else 0
+
+def qualifiedHomeLoanInterestFor (c : Canon) (i : Nat) : Int :=
+  if c.adults.length == 1 || declaredAdultOwner c "thHomeLoanInterestOwnerIndex" == some i then
+    qualifiedHomeLoanInterest c
   else 0
 
 /-- Code47bis: "ให้นำอัตราภาษีเงินได้ ... หารด้วยผลต่างของหนึ่งร้อยลบด้วยอัตราภาษีเงินได้ดังกล่าวนั้น";
@@ -241,11 +270,9 @@ def dividendAnnualIncome (c : Canon) : Int :=
   if dividendCreditAssessmentSupported c then pos c.dividends + dividendAssessmentCredit c else 0
 
 def out (c : Canon) : Out :=
-  let n : Int := c.adults.length
   let w5 := (c.bool? "w5Contrib").getD true
   let excluded := ThTax.section4Excluded c
   let ssOf (a : Adult) : Int := if w5 && !excluded then socialSecurity a else 0
-  let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let idx := List.range c.adults.length
   let assess (a : Adult) (i : Nat) : Int := pos a.wages + pos a.selfEmployment + pension40_1 c a i
   let top : Nat := match c.adults with
@@ -260,8 +287,8 @@ def out (c : Canon) : Out :=
     let ch := if i = top then childrenAllowance (c.children.map (·.age)) 2025 (childDeductionExclusions c 2025) (childHigherEducation c) (childCourtCapacity c) else 0
     let employmentIncome := pos a.wages + pension40_1 c a i
     let base := employmentIncome - expenseDeduction employmentIncome + pos a.selfEmployment + ownedBuildingRentNet c
-    let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterest c + dividendAnnualIncome c -- Code47(1)(ซ), MR126(53), Code47bis gross-up, Code48(1).
-    let intr := share c.interest i
+    let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterestFor c i + dividendAnnualIncome c -- Code47(1)(ซ), MR126(53), Code47bis gross-up, Code48(1).
+    let intr := interestShare c i
     -- Code48(2): rental gross stays in the non-employment minimum-tax basis.
     let t := incomeTaxWithInterest net (pos a.selfEmployment + ownedBuildingRentGross c + dividendAnnualIncome c) intr
       (c.bool? "thInterestSeparateElection")
@@ -272,6 +299,7 @@ def out (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2))),
       Out.dStr "note" "interest: included under section48(1) unless an eligible section48(3)(a) separate-tax election is confirmed. Confirmed single-taxpayer owned-building standard rental expenses are included; self-employment is net of section40(8) expenses."])
     (unsupported := pensionContributionReliefUnsupported c ++
+      (if ["thInterestOwnerIndex", "thHomeLoanInterestOwnerIndex"].any (fun key => adultOwnerDeclared c key && !(declaredAdultOwner c key).isSome) then ["income or mortgage owner: declared adult index is invalid; recipient/claimant attribution unresolved"] else []) ++
       (if c.adults.any (fun a => a.wages > 0) ∧ !w5 ∧ !excluded then ["employee social security contributions and their s. 47 (1) (ฌ) deduction: ministerial regulations on rate and wage base not reached"] else []) ++
       (if c.dividends ≠ 0 && !dividendCreditAssessmentSupported c then ["dividends: annual credit requires confirmed eligible Thai-company income, recipient status and actual single company tax rate; other dividend classes and allocation are unresolved"] else []) ++
       (if c.rentalIncome ≠ 0 ∧ ownedBuildingRentSupported c = false then ["rent: owned-building standard expenses require confirmation and one taxpayer; other assets, subletting, proved actual expenses and allocation between taxpayers are not computed (Decree11s5)"] else []) ++
