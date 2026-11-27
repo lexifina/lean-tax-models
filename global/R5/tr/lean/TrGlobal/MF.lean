@@ -290,15 +290,16 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
     (base := pos g.household.dividends)
     (statute := "GVK 193 md. 22(3), 75(1)-(3), 103: resident corporate dividends half taxable, assessed at the income tariff; withholding is creditable")]
 
-def personalInterestRecords (g : CanonGlobal) (allowTradeLoss : Bool) : Option (List IncomeItem) :=
+def personalInterestRecords (g : CanonGlobal) (allowLoss : Bool) : Option (List IncomeItem) :=
   let h := g.household
   let items := incomeItems g .interest
   match h.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
     if boolField facts "resident" && adult.wages == 0 && adult.pension == 0 &&
-        (adult.selfEmployment == 0 || (allowTradeLoss && adult.selfEmployment < 0)) &&
+        (adult.selfEmployment == 0 || (allowLoss && adult.selfEmployment < 0)) &&
         intField facts "employerHousingValue" == 0 && h.interest == 0 && h.dividends == 0 &&
-        h.rentalIncome == 0 && h.capitalGains == 0 && h.charitable == 0 && h.pensionContributions == 0 &&
+        (h.rentalIncome == 0 || (allowLoss && h.rentalIncome < 0)) &&
+        h.capitalGains == 0 && h.charitable == 0 && h.pensionContributions == 0 &&
         !items.isEmpty && g.incomes.all (fun item => item.kind == .interest && item.person == 0 &&
           decide (0 ≤ item.amount)) && items.all (fun item => !item.foreign &&
           boolField item.facts "payerResident" && boolField item.facts "outsideBusinessActivity") then some items
