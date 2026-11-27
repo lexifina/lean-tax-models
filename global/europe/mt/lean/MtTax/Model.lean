@@ -822,7 +822,8 @@ def soleJobBelowEight (year : Nat) (household : Canon) (index : Nat) : Bool :=
   | .error _ => false
 
 def allowanceAssessment? (household : Canon) : Option (Int × Int) := do
-  guard (household.year == 2025 || household.year == 2026)
+  -- Cap. 318 art. 76(2): use the household's assessed yearly means for the award year.
+  guard (2022 ≤ household.year && household.year ≤ 2026)
   let assessment ← (household.raw.getObjVal? "mtChildAllowanceAssessment").toOption
   let amount := fun name => ((assessment.getObjVal? name).bind Lean.Json.getNat?).toOption
   let year ← amount "awardYear"
@@ -1046,7 +1047,7 @@ def outWith (args : List String) (c : Canon) : Out :=
         ["Cap.318 art.85(9): one national grant per reported registered birth or adoption, separate from the recurring allowance. Only same-year event, registration and claim with the identified parent's registered order, qualifying status and continuous ordinary residence immediately before claim are computed. Unresolved claims, cross-year events and international coordination are not determined."] else []) ++
       (if (c.year == 2025 || c.year == 2026) && (o.partTime1 > 0 || o.partTime2 > 0) then
         ["Cap.123 art.90A and S.L.123.39: registered pay assumes qualifying work, hours and payer; other wages and pension stand for registered full-time work and taxable pension. mtPartTimeStudy states full-time instruction or a qualifying apprenticeship. mtPartTimeFamilyPayer identifies the r.3(2) exclusion when relying solely on a spouse. mtPartTimeOrdinaryReturn declares all own part-time income under art.90A(2); liability excludes settlement of earlier withholding. Separate returns, mixed payers and FS4 withholding notices are not determined."] else []) ++
-      (if (c.year == 2025 || c.year == 2026) && n16 > 0 then
+      (if 2022 ≤ c.year && c.year ≤ 2026 && n16 > 0 then
         [(if basis.isSome then "Basic children's allowance: using the stated household assessment for the whole award year. "
           else "Basic children's allowance is an estimate: current totals stand in for assessed reference-period household means and employment income. ") ++
          "Cap.318 art.76, Second Schedule VII and Fourteenth Schedule VI A note 2. The under-16 maximum is distinct from the supplement; other dated limits and changes of custody or basis during the year are unresolved."] else []) ++

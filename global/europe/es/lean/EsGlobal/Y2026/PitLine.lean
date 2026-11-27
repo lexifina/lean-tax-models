@@ -15,7 +15,7 @@ def origLine (args : List String) (j : Json) : Json := EsGlobal.pitLine args j
 def copyLine (args : List String) (j : Json) : Json :=
   let force := if args.contains "--separate" then some ESTax26.Filing.separate
     else if args.contains "--joint" then some ESTax26.Filing.joint else none
-  match parseCanon j with
+  match parseCanon (EsGlobal.withResidentialRent j) with
   | .error e => Json.mkObj [("error", Json.str e)]
   | .ok c =>
     let f := match force with
