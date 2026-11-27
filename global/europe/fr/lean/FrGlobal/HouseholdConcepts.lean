@@ -90,6 +90,7 @@ inductive Act where
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   | realActivityLevy (pass rateBp : Int)
+  | pensionSocial (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
   | sub (field : String) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
@@ -319,6 +320,13 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
         (statute := r.statute) (base := divR .halfUp baseCents 100)] }
+  | .pensionSocial rateBp =>
+    -- CSS L. 136-8 II-III bis, ordonnance 96-50 arts. 14/19, CSS L. 137-41:
+    -- combined pension CSG, CRDS and CASA, rounded once at annual model precision.
+    let t := divR .halfUp (x * rateBp) BP
+    if t == 0 then st else
+    { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
+        (statute := r.statute) (base := x)] }
   | .average name =>
     let a0 := (arr h "adults").getD ai Json.null
     let inc := pos (num a0 "wages" + num a0 "selfEmployment" + num a0 "pension")
@@ -627,6 +635,42 @@ def frRealServiceCrds (pass : Int) : Rule :=
       else 0,
     acts := [.realActivityLevy pass 50] }
 
+/-- CSS L. 136-8 II 2° « 8,3 % », III « 3,8 % », III bis « 6,6 % »;
+III's two-year rule holds the reduced rate when either of the two reference
+incomes is at or below the indexed middle threshold. CNAV 2024/35 published
+mainland one-share 2025 thresholds « 12 817 € », « 16 755 € », « 26 004 € »;
+CNAV 2025/35 published 2026 « 13 048 € », « 17 057 € », « 26 472 € ».
+Ordonnance 96-50 arts. 14/19: « 0,5 % » CRDS; CSS L. 137-41 I: « 0,3 % »
+Casa, excluded by II when either reference income is at or below the middle threshold.
+Combined basis-point rates below are 3.8 + 0.5 = 4.3 %, 6.6 + 0.5 + 0.3 =
+7.4 %, and 8.3 + 0.5 + 0.3 = 9.1 %. Explicit prior-year RFRs, one tax share,
+mainland tax residence and French mandatory health insurance are required.
+The adult's pension is ordinary retirement pension before withholding. -/
+def frPensionSocialRate (year : Int) (h : Json) : Int :=
+  let recentKey := if year == 2025 then "rfr2023" else "rfr2024"
+  let earlierKey := if year == 2025 then "rfr2022" else "rfr2023"
+  if (arr h "adults").length != 1 || num h "frPensionTaxShares" != 1 ||
+      !flag h "frPensionMainlandResidence" || !flag h "frPensionFrenchInsurance" ||
+      !flag h "frPensionOrdinaryRetirement" || !has h recentKey || !has h earlierKey then 0 else
+  let recent := num h recentKey
+  let earlier := num h earlierKey
+  let exempt := if year == 2025 then 12817 else 13048
+  let reduced := if year == 2025 then 16755 else 17057
+  let normal := if year == 2025 then 26004 else 26472
+  if recent <= exempt then 0
+  else if recent <= reduced || earlier <= reduced then 430
+  else if recent < normal then 740
+  else 910
+
+def frPensionSocialRule (year rateBp : Int) : Rule :=
+  { key := "pension", who := .adult, name := "Prélèvements sociaux sur pension de retraite",
+    statute := "CSS L. 136-8 II 2°, III, III bis, III ter; ordonnance 96-50 arts. 14 I, 19; CSS L. 137-41; CNAV year-specific one-share mainland RFR thresholds; French mandatory health coverage, ordinary retirement pension",
+    taxable := fun a h => if frPensionSocialRate year h == rateBp then pos (num a "pension") else 0,
+    acts := [.pensionSocial rateBp] }
+
+def frPensionSocialRules (year : Int) : List Rule :=
+  [frPensionSocialRule year 430, frPensionSocialRule year 740, frPensionSocialRule year 910]
+
 /-- company car made available from 1 February 2025 (purchased, five years old or less) -/
 def frCar (evCap : Int) : Rule :=
   { key := "companyCarListPrice", who := .adult, name := "Avantage en nature véhicule (évaluation forfaitaire)",
@@ -636,11 +680,11 @@ def frCar (evCap : Int) : Rule :=
       if str a "carFuelType" == "electric" then v - min (bp v 7000) evCap else v,
     acts := [.add "wages" .income] }
 
-def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frRealServiceCsg 47100, frRealServiceCrds 47100, frCar 4582]
+def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frRealServiceCsg 47100, frRealServiceCrds 47100, frCar 4582] ++ frPensionSocialRules 2025
 /-- 2026 non-regulated liberal micro-social rate: Service-Public F36232, verified 1 January 2026:
 « Le montant des cotisations sociales pour les activités libérales non réglementées est égal à 25,6 % du chiffre d'affaires. »
 https://entreprendre.service-public.gouv.fr/vosdroits/F36232 (`businessActivity = profession` denotes this activity class). -/
-def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frRealServiceCsg 48060, frRealServiceCrds 48060, frCar 4641]
+def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frRealServiceCsg 48060, frRealServiceCrds 48060, frCar 4641] ++ frPensionSocialRules 2026
 
 def disp25 : List DispRule := [
   { key := "acquiredBy", name := "Prix d'acquisition d'un bien reçu par donation ou succession",

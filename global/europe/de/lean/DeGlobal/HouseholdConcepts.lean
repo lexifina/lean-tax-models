@@ -278,7 +278,7 @@ def simpleSeparateTerm (args : List String) (g : CanonGlobal) : Bool :=
     num h "interest" == 0 && num h "dividends" == 0 && num h "capitalGains" == 0 &&
     num h "rentalIncome" == 0 && num h "charitable" == 0 && num h "pensionContributions" == 0 &&
     g.incomes.isEmpty && g.disposals.isEmpty && persons.all (fun a =>
-      num a "age" < 65 && num a "wages" == 0 && num a "selfEmployment" == 0 && num a "pension" == 0 &&
+      num a "age" < 65 && num a "wages" ≥ 0 && num a "selfEmployment" == 0 && num a "pension" == 0 &&
       num a "progressionIncome" == 0 && num a "deProgressionIncome" == 0 && num a "tariffInterest" == 0 &&
       num a "disabilityDegree" == 0 && !(flag a "voluntaryGkvNoSickPay") && !(has a "businessRevenue") &&
       !(has a "companyCarListPrice") &&
@@ -341,15 +341,22 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let singleBase := (m.computeGlobal args singleG).pit
     let singleUnit := ((arr (singleBase.getObjValD "detail") "units").getD 0 Json.null)
     let singleRemaining := num singleUnit "zvE"
-    let singleFifth := pos (singleRemaining + pos (x - DeTax.P.arbeitnehmerPausch)) / 5
-    let singleProbe := withHh singleG (addTo singleH 0 "rentalIncome" (singleFifth - singleRemaining))
+    let singleMember := ((arr singleUnit "members").getD 0 Json.null)
+    let unusedAllowance := pos (DeTax.P.arbeitnehmerPausch - num singleMember "werbungskosten_19")
+    let eligible := pos (x - unusedAllowance)
+    let singleFifth := (if singleRemaining < 0 then pos (singleRemaining + eligible) else eligible) / 5
+    let added := if singleRemaining < 0 then singleFifth - singleRemaining else singleFifth
+    let singleTarget := if singleRemaining < 0 then singleFifth else singleRemaining + singleFifth
+    let singleProbe := withHh singleG (addTo singleH 0 "rentalIncome" added)
     let singlePit := (m.computeGlobal args singleProbe).pit
     let singleProbeUnit := ((arr (singlePit.getObjValD "detail") "units").getD 0 Json.null)
     let singleCorrected := 5 * (num singlePit "incomeTax" - num singleBase "incomeTax")
-    let singleSoli := if singleCorrected > threshold then
-      min (rate * 100 * singleCorrected) (marginal * 100 * (singleCorrected - threshold)) / 1000
-      else 0
-    let singleTotal := singleCorrected + divR .halfUp singleSoli 100
+    -- SolzG §§3,4: compare full assessed tariff including ordinary income.
+    let singleBaseTax := num singleBase "incomeTax"
+    let singleSoli (v : Int) : Int := if v > threshold then
+      min (rate * 100 * v) (marginal * 100 * (v - threshold)) / 1000 else 0
+    let singleTotal := singleCorrected + divR .halfUp (singleSoli (singleBaseTax + singleCorrected)) 100 -
+      divR .halfUp (singleSoli singleBaseTax) 100
     let carNeutral := pitOf (chargesOf m args singleG) == jsonIncomeTax singleBase &&
       pitOf (chargesOf m args singleProbe) == jsonIncomeTax singlePit
     -- EStG §§19,24,32a: if §34 relief is confirmed inapplicable, the
@@ -358,7 +365,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let ordinaryG := withHh g (addTo h ai field (pos (x - DeTax.P.arbeitnehmerPausch)))
     let ordinaryTax := pitOf (chargesOf m args ordinaryG) - pitOf (chargesOf m args g)
     let separate := r.key == "terminationPayment" && field == "rentalIncome" && n == 5 &&
-      simpleSeparateTerm args g && singleRemaining < 0 && num singleProbeUnit "zvE" == singleFifth && carNeutral
+      simpleSeparateTerm args g && num singleProbeUnit "zvE" == singleTarget && carNeutral
     let t := if ordinary then (if simple then ordinaryTax else 0)
       else if separate then singleTotal
       else if simple && remaining < 0 && num probeUnit "zvE" == fifth then correctedWithSoli

@@ -401,24 +401,16 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
     (base := pos g.household.dividends)
     (statute := "GVK 193 md. 22(3), 75(1)-(3), 103: resident corporate dividends half taxable, assessed at the income tariff; withholding is creditable")]
 
-def personalInterestRecords (g : CanonGlobal) (allowLoss : Bool) (additionalKind : IncomeKind := .interest)
-    (allowCertifiedPrivateGain : Bool := false) (allowExemptPensionWithLoss : Bool := false) : Option (List IncomeItem) :=
+def personalInterestRecords (g : CanonGlobal) (allowLoss : Bool) (additionalKind : IncomeKind := .interest) : Option (List IncomeItem) :=
   let h := g.household
   let items := incomeItems g .interest
   match h.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
-    let pensionWithLoss := allowExemptPensionWithLoss && adult.pension > 0 &&
-      boolField facts "article23ExemptSgkPension" && h.capitalGains == 0 &&
-      g.incomes.all (fun item => item.kind == .interest) &&
-      ((adult.selfEmployment < 0 && h.rentalIncome == 0 && boolField facts "article88DomesticTradeLoss") ||
-        (h.rentalIncome < 0 && adult.selfEmployment == 0 && boolField facts "article88DomesticRentalExpenseLoss"))
-    if boolField facts "resident" && adult.wages == 0 && (adult.pension == 0 || pensionWithLoss) &&
+    if boolField facts "resident" && adult.wages == 0 && adult.pension == 0 &&
         (adult.selfEmployment == 0 || (allowLoss && adult.selfEmployment < 0)) &&
         intField facts "employerHousingValue" == 0 && h.interest == 0 && h.dividends == 0 &&
         (h.rentalIncome == 0 || (allowLoss && h.rentalIncome < 0)) &&
-        (h.capitalGains == 0 || (allowCertifiedPrivateGain && h.capitalGains > 0 && h.rentalIncome < 0 &&
-          adult.selfEmployment == 0 && boolField facts "provisional67PrivateListedShareDisposal")) &&
-        h.charitable == 0 && h.pensionContributions == 0 &&
+        h.capitalGains == 0 && h.charitable == 0 && h.pensionContributions == 0 &&
         !items.isEmpty && g.incomes.all (fun item =>
           (item.kind == .interest || item.kind == additionalKind) && item.person == 0 &&
           decide (0 ≤ item.amount)) && items.all (fun item => !item.foreign &&
@@ -548,20 +540,21 @@ def documentedBankDepositItem (item : IncomeItem) : Bool :=
   strField item.facts "payer" == "bank" && strField item.facts "instrument" == "deposit" &&
   boolField item.facts "provisional67BankDepositWithholding"
 
-def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) := do
-  let items ← personalInterestRecords g true .dividend (allowCertifiedPrivateGain := true)
-    (allowExemptPensionWithLoss := true)
-  let dividends := incomeItems g .dividend
-  let payments := g.incomes.filter (·.kind == .interest)
-  let gross := isum (items.map (·.amount))
-  if gross > 0 && g.disposals.isEmpty && items.all documentedBankDepositItem &&
-      (g.household.capitalGains == 0 || dividends.isEmpty) &&
-      dividends.all (fun item => !item.foreign && strField item.facts "payer" == "company" &&
-        boolField item.facts "payerResident" && boolField item.facts "regularDomesticCashDividend") &&
-      payments.all (fun item => if item.amount > 0 then decide (0 < item.withheld ∧ item.withheld ≤ item.amount)
-        else item.withheld == 0) then
-    some (gross, isum (payments.map (·.withheld)))
-  else none
+def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) :=
+  let household := g.household
+  match household.adults, TrGlobal.Cover.adultsJ g with
+  | [_], [facts] =>
+    let items := incomeItems g .interest
+    let payments := g.incomes.filter (·.kind == .interest)
+    if !g.companyOnly && boolField facts "resident" && household.interest == 0 && !items.isEmpty &&
+        items.all (fun item => documentedBankDepositItem item && !item.foreign &&
+          boolField item.facts "payerResident" && boolField item.facts "outsideBusinessActivity") &&
+        payments.all (fun payment => payment.person == 0 &&
+          if payment.amount == 0 then payment.withheld == 0
+          else decide (0 < payment.withheld ∧ payment.withheld ≤ payment.amount)) then
+      some (isum (items.map (·.amount)), isum (payments.map (·.withheld)))
+    else none
+  | _, _ => none
 
 def recordedBankDepositCharge (gross paid : Int) : Charge :=
   flatCharge .pit "Gelir vergisi: mevduat faizi tevkifatı (belgelenen)" paid
@@ -574,8 +567,11 @@ def bankDepositInterestCharges (g : CanonGlobal) : List Charge :=
   | some (gross, paid) => [recordedBankDepositCharge gross paid]
 
 def privateListedShareAndRentNotes (g : CanonGlobal) : List String :=
-  if !g.companyOnly && g.household.capitalGains > 0 && (documentedBankDepositWithholding g).isSome then
-    ["1100 share disposal and rental deficit: separate securities taxation and rental-loss eligibility are not assessed by the bank withholding rule"]
+  if (g.household.capitalGains > 0 || !g.disposals.isEmpty) && (documentedBankDepositWithholding g).isSome then
+    if g.household.rentalIncome < 0 then
+      ["1100 share disposal and rental deficit: separate securities taxation and rental-loss eligibility are not assessed by the bank withholding rule"]
+    else
+      ["1100 securities disposal: not assessed by the separate bank withholding rule"]
   else []
 
 def separateDepositDividendGross (model : GlobalModel) (scenario : CanonGlobal) : Option Int := do

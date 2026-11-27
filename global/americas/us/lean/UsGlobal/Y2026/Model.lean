@@ -43,7 +43,7 @@ def familyYear (n : String) : FamilyYear :=
   | "5121 Missouri consumer motor fuel tax" => .same "RSMo142.803 current effective2021-08-28 text: ordinary motor fuel17c plus12.5c on/after2025-07-01; CNG/LNG/propane17c after2024, reciprocating aviation9c. Explicit year/month/category/eligibility facts; both2025and2026 rates read2026-11-26."
   | "5121 federal and California excises" => .replace (UsGlobal.States.wrapConsumption Consumption.families)
   | "1200 Federal corporate income tax" =>
-    .same (ev "26 U.S.C. §§ 11 (b) (21 %), 881 (a), 1442 not amended 2025-01-01..2026-11-22 (the Title 26 amending acts are Pub. L. 119-21 and six procedural acts; none touches them)")
+    .same (ev "26 U.S.C. §§ 11 (b) (21 %), 881 (a), 1442; § 163 (j) (1)-(3), (8) (A) (v) (Pub. L. 119-21 § 70303; Rev. Proc. 2025-32 § 4.30 $32,000,000 gross receipts test for 2026 read via g.year)")
   | "1100 capital income and gains (all disposals) stacked on the 1.x model" => .replace Capital.families
   | "2200 employer FICA and FUTA" => .replace (Social.families.map UsGlobal.SocialX.wrap)
   | "3000 California Employment Training Tax" =>

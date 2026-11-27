@@ -67,6 +67,12 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
         min (pos (getI a "wages")) (pos (getI a "lafhaAllowance")) else 0,
       pension := getI a "pension", taxedAccountBasedPension := getB a "taxedAccountBasedPension",
       seniorRebateEntitled := getB a "seniorRebateEntitled",
+      -- ITAA1936s102AC/ITRA1986s13: qualified resident prescribedperson, bothkeys.
+      prescribedMinor := (getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026) &&
+        getB a "taxResident" true && getB a "prescribedMinor",
+      minorOrdinaryAssessment := getB a "minorOrdinaryAssessment",
+      -- ITAA1936s102AD: declared net eligible annual component, not additional income.
+      minorEligibleTaxableIncome := pos (getI a "eligibleTaxableIncome"),
       -- ITAA1997s61-110(1)(a): "Australian resident at any time during the income year".
       -- An affirmative annual/payment-time residence establishes that condition;
       -- full-year nonresidence needs an explicit anytime declaration for a different period.

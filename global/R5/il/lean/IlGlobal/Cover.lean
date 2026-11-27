@@ -47,15 +47,16 @@ def extra (pit : List String → Canon → Json) (args : List String) (g : Canon
 /-- ITO s. 3(e), NI Law ss. 337, 342, 344(a): the 2026 ordinary
 worker category includes ages 60–61 and men younger than 67. For the
 latter, the existing per-adult sex field must explicitly identify a man.
-Other employment benefits and termination payments are excluded from this
-extension because their effect on qualifying salary is not modelled. -/
+Other employment benefits, termination payments and self-employment are
+excluded from this extension pending coordinated calculations. -/
 def studySocialAgeSupported (c : Canon) (i : Nat) (a : Json) : Bool :=
   let age := ((c.adults[i]?).map (·.age)).getD 0
   let sex := (c.str? (if i == 0 then "adult1Sex" else "adult2Sex")).getD ""
   let man := i < 2 && (sex == "M" || sex == "m")
   (age >= 18 && age < 60) ||
     (c.year == 2026 && age >= 60 && (age < 62 || (age < 67 && man)) &&
-      intField a "employeeShareBenefit" == 0 && intField a "terminationPayment" == 0)
+      intField a "employeeShareBenefit" == 0 && intField a "terminationPayment" == 0 &&
+      intField a "selfEmployment" == 0)
 
 /-- ITO s. 3(e), NI Law s. 344(a): where an ordinary working-age
 employee has no cash wage, the employer's entire study-fund payment is
@@ -195,8 +196,9 @@ def withCover (m : GlobalModel) : GlobalModel :=
              (if g.companyOnly then [] else
               if ((arrField g.household.raw "adults").toList.zipIdx).any (fun (a, i) =>
                    intField a "studyFundEmployer" > 0 &&
-                   (intField a "wages" != 0 || !studySocialAgeSupported g.household i a))
-              then ["Insurance on study-fund payments with cash wages, other employment benefits or other insured age categories is not modelled"] else []) }
+                   (intField a "wages" != 0 || intField a "selfEmployment" != 0 ||
+                    !studySocialAgeSupported g.household i a))
+              then ["Insurance on study-fund payments with cash wages, self-employment, other employment benefits or other insured age categories may be incomplete"] else []) }
 
 def dated : DatedModel := { IlGlobal.dated with base := withCover IlGlobal.dated.base, years := IlGlobal.dated.years.map withCover }
 
