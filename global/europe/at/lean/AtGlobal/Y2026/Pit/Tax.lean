@@ -33,6 +33,8 @@ structure PersonIn where
   payments : Int := 14
   /-- AlVG Art. I § 1(2)(e): confirmed full-year age-63 exemption. -/
   avAge63FullYear : Bool := false
+  /-- AlVG Art. I § 1 Abs. 2 lit. e: confirmed 63rd-birthday month, otherwise zero. -/
+  avAge63BirthdayMonth : Int := 0
   /-- ASVG § 51 Abs. 7: each of the 12 regular months qualifies for deferred pension increase. -/
   deferredPensionYear : Bool := false
   pensionPay : Int := 0
@@ -104,7 +106,12 @@ def base (p : PersonIn) (regel : Bool) : Base :=
       let cut := divR .halfUp (pvRate * min p.wagePay y.hbglMonth) (2 * BP)
       { sv0 with pv := sv0.pv - cut, tot := sv0.tot - cut }
     else sv0
-  let sv := svMonth1.scale 12
+  -- AlVG Art. I § 1 Abs. 2 lit. e: exemption begins after the birthday month.
+  let partialAv := (p.year == 2025 || p.year == 2026) && p.age == 63 && p.payments == 12 &&
+    1 <= p.avAge63BirthdayMonth && p.avAge63BirthdayMonth <= 12 && !p.avAge63FullYear && !defer
+  let sv := if partialAv then
+      (svMonth1.scale p.avAge63BirthdayMonth).add ((svMonth p.wagePay y true).scale (12 - p.avAge63BirthdayMonth))
+    else svMonth1.scale 12
   let svSZ0 := svSonder p.wagePay k y avExempt
   let svSZ := if defer then
       -- § 54: each special payment uses the remaining annual special-payment ceiling.

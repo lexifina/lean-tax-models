@@ -41,6 +41,11 @@ def parseAdult (j : Json) : Adult :=
     voluntaryGkvAssessedIncomeComplete := j.getObjValD "voluntaryGkvAssessedIncomeComplete" == Json.bool true,
     voluntaryGkvPriorCapitalEqualsCurrent := j.getObjValD "voluntaryGkvPriorCapitalEqualsCurrent" == Json.bool true,
     voluntaryGkvHealthBp := field j "voluntaryGkvHealthBp",
+    voluntaryGkvMainSelfEmployment := j.getObjValD "voluntaryGkvMainSelfEmployment" == Json.bool true,
+    voluntaryGkvEvenMonthlyIncome := j.getObjValD "voluntaryGkvEvenMonthlyIncome" == Json.bool true,
+    voluntaryGkvPensionHealthBp := field j "voluntaryGkvPensionHealthBp",
+    voluntaryGkvPensionSubsidyKnown := j.getObjValD "voluntaryGkvPensionSubsidyKnown" == Json.bool true,
+    voluntaryGkvPensionSubsidyCents := field j "voluntaryGkvPensionSubsidyCents",
     voluntaryGkvCapitalExpenses := field j "voluntaryGkvCapitalExpenses",
     -- EStG §32d(2)(1): no §20(9) allowance; actual earning expenses under §9 remain deductible.
     tariffInterest := field j "tariffInterest" - max 0 (field j "tariffInterestExpenses"),
@@ -113,7 +118,7 @@ def unsupportedFor (h : Household) (o : Opts) : List Json :=
           ["Minijob wages: employer's 2 % flat tax (§ 40a (2)) and flat contributions not shown"] else [])
     ++ (if h.adults.any (fun a => a.wages > 0 ∧ a.wages ≤ 12 * (ypFor h.year).minijobMonat ∧ !a.minijobPensionInsured) then
           ["Minijob employee pension not determined without confirmed minijobPensionInsured status"] else [])
-    ++ (if h.adults.any (fun a => a.voluntaryGkvNoSickPay && (voluntaryGkvOther h a).isNone) then
+    ++ (if h.adults.any (fun a => a.voluntaryGkvNoSickPay && (voluntaryGkvOther h a).isNone && !voluntaryGkvPensionCase h a) then
           ["Voluntary GKV not determined for the supplied rate, coverage, year or income mix"] else [])
     ++ (if h.adults.any (·.pension > 0) then
           ["pension taken as statutory Leibrente begun at 65; later increases not tracked"] else [])
@@ -134,6 +139,7 @@ def runHousehold (o : Opts) (j : Json) : Json :=
   let h := parseHousehold j
   if h.adults.isEmpty then Json.mkObj [("id", .str h.id), ("error", .str "no adults")] else
   let r := assess o h
+  let pensionSubsidy := (r.units.map fun (u, _) => (u.members.map fun (_, s) => s.kvTaxFreeSubsidy).foldl (· + ·) 0).foldl (· + ·) 0
   let separate : List (String × Json) :=
     if h.married ∧ h.adults.length = 2 ∧ o.joint then
       let s := assess { o with joint := false } h
@@ -151,11 +157,11 @@ def runHousehold (o : Opts) (j : Json) : Json :=
     ("surtaxes", Json.mkObj [("Soli", eur r.soli), ("Kirchensteuer", eur r.kist)]),
     ("localIncomeTax", whole 0),
     ("employeeSocial", eur r.employeeSocial),
-    ("benefits", eur (r.kindergeldPaid + ct (eppTotal h r))),
+    ("benefits", eur (r.kindergeldPaid + ct (eppTotal h r) + pensionSubsidy)),
     ("detail", Json.mkObj ([
       ("incomeTaxIs", .str "festzusetzende ESt (§ 2 (6): tariff after the § 31 Günstigerprüfung + the Kindergeld add-back of § 2 (6) Satz 3) + Abgeltungsteuer § 32d (1)"),
       ("kindergeldKept", eur r.kindergeldKept), ("energiepreispauschale", eur (ct (eppTotal h r))), ("kindergeldAddBack_2_6", eur (r.kindergeldPaid - r.kindergeldKept)),
-      ("kindergeldPaid", eur r.kindergeldPaid),
+      ("kindergeldPaid", eur r.kindergeldPaid), ("pensionHealthSubsidy", eur pensionSubsidy),
       ("employerSocial", eur r.employerSocial),
       ("totalSocial", eur (r.employeeSocial + r.employerSocial)),
       ("children",
