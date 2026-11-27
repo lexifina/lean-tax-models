@@ -148,10 +148,11 @@ def domesticDividendRentalLossBase (m : GlobalModel) (g : CanonGlobal) : Option 
   let taxable := gross * TrTax.KR / 2 + loss * TrTax.KR
   if taxable > domesticDividendLimit m * TrTax.KR then some (gross, taxable) else none
 
-def positiveDomesticDividendWithholding (g : CanonGlobal) : Option Int :=
-  if g.incomes.all (fun item => if item.amount > 0 then decide (0 < item.withheld ∧ item.withheld ≤ item.amount)
+def positiveDomesticDividendWithholding (g : CanonGlobal) (dividendsOnly : Bool := false) : Option Int :=
+  let records := if dividendsOnly then g.incomes.filter (·.kind == .dividend) else g.incomes
+  if records.all (fun item => if item.amount > 0 then decide (0 < item.withheld ∧ item.withheld ≤ item.amount)
       else item.withheld == 0) then
-    some (isum (g.incomes.map (·.withheld)))
+    some (isum (records.map (·.withheld)))
   else none
 
 def domesticDividendRentalLossFinal (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int) := do
@@ -377,19 +378,36 @@ def ordinaryLoanInterestNet (g : CanonGlobal) (allowDividends : Bool := false) :
 
 def ordinaryLoanInterestLimit (m : GlobalModel) : Int := if m.year == "2026" then 22000 else 18000
 
-def mixedDividendLoanBase (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int × Int) := do
+def mixedDividendLoanAmounts (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int × Int) := do
   let loan ← ordinaryLoanInterestNet g true
   let dividends := domesticDividendRecordGross g 0 0 true
   let taxable := dividends * TrTax.KR / 2 + loan * TrTax.KR
-  if dividends > 0 && loan > ordinaryLoanInterestLimit m && taxable > domesticDividendLimit m * TrTax.KR &&
+  if dividends > 0 && loan > ordinaryLoanInterestLimit m &&
       g.disposals.isEmpty && (incomeItems g .dividend).all (fun item =>
         boolField item.facts "regularDomesticCashDividend") then
     some (dividends, loan, taxable)
   else none
 
+def mixedDividendLoanBase (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int × Int) := do
+  let (dividends, loan, taxable) ← mixedDividendLoanAmounts m g
+  if taxable > domesticDividendLimit m * TrTax.KR then some (dividends, loan, taxable) else none
+
+def mixedDividendLoanFinal (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int × Int) := do
+  let (dividends, loan, taxable) ← mixedDividendLoanAmounts m g
+  if taxable ≤ domesticDividendLimit m * TrTax.KR then
+    return (dividends, loan, ← positiveDomesticDividendWithholding g true)
+  else none
+
 def mixedDividendLoanCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
   match mixedDividendLoanBase m g with
-  | none => []
+  | none =>
+    match mixedDividendLoanFinal m g with
+    | none => []
+    | some (dividends, loan, paid) =>
+      [recordedDomesticDividendSourceCharge dividends paid
+        "GVK arts. 22(3), 86(1)(c), 94(6)(b)(i), 121; dividend excluded from annual return; no annual withholding credit",
+        flatCharge .pit "Income tax on ordinary loan interest" (domesticDividendTax m (loan * TrTax.KR)) (base := loan)
+          (statute := "GVK arts. 75(2)(6), 78, 85, 86(1)(c)-(d), 103; annual assessment excludes dividends")]
   | some (dividends, loan, taxable) =>
     domesticDividendSettlementCharges m g "Gelir vergisi: kâr payı ve alacak faizi"
       "GVK arts. 22(3), 75(2)(1)-(3), 75(2)(6), 78, 85, 86(1)(c)-(d), 103" dividends taxable
@@ -398,7 +416,10 @@ def mixedDividendLoanCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :
 def mixedDividendLoanNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
   if g.companyOnly || !domesticDividendSettlementRequested g then [] else
   match mixedDividendLoanBase m g with
-  | none => []
+  | none =>
+    if (mixedDividendLoanFinal m g).isSome then
+      ["1100 dividends and receivable interest: dividends excluded from the return cannot receive Art. 121 credit or refund"]
+    else []
   | some (_, _, taxable) =>
     match domesticDividendRecordedWithholding g true with
     | none =>
@@ -473,7 +494,7 @@ def interestUnsupported (m : GlobalModel) (g : CanonGlobal) : List String :=
     ["1100 investment interest: income class or payer/recipient conditions are not established for this country rule (GVK art. 75(5)-(7), 86)"]) ++
   (if (g.incomes.any (fun item => item.kind == .interest && decide (0 < item.amount))) &&
       (ordinaryLoanInterestNet g).isNone && (documentedBankDepositWithholding g).isNone &&
-      (mixedDividendLoanBase m g).isNone then
+      (mixedDividendLoanBase m g).isNone && (mixedDividendLoanFinal m g).isNone then
     ["1100 interest records: needs eligible standalone domestic loan income without withholding, or personal domestic bank deposits with documented Turkish withholding on each payment (GVK art. 75(6)-(7), 86 and provisional art. 67)"] else [])
 
 /-- Full months of ordinary art. 4(1)(b) coverage assessed at the floor, and the subset that qualifies for art. 81(j).

@@ -62,6 +62,25 @@ def structuralReductionCents2025Dated (w : Int) : Int :=
     divR .halfUp (15 * pos (936000 - qCents)) 100
   q1 + q2 + 2 * q3q4
 
+/-- Certified 2025 Q3 ordinary category-1 occupation at half the weekly
+reference hours for every service week, with annual input equal to four times
+Q3 pay. RD16May2003 arts2(2)(g,i),3(2°)(c): «S = W x (13 x U/H)»,
+«beta est égal à 1,18» where mu(glob) < 0.55; ONSS2025/3:
+«Ps = R x µ x ßs» and category1 Q3 «0,1400 x (11.233,89 – S) +
+0,1500 x (9.360,00 - S)». Each R component and Ps round to cents.
+Official decree https://www.ejustice.just.fgov.be/eli/arrete/2003/05/16/2003012302/justel
+SHA256 0e38294c70466a4d35311064a0365e76d0f0c61f85830ddf70fbe4f9daa1d3e5;
+ONSS https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/structuralreduction_targetgroupreductions/structuralreduction.html
+SHA256 eeac11c127f520940f67efd37c93f0167548122f537afc890c122d6ff70a2ce0.
+The input flag certifies hours, full quarter, one ordinary nonmanual occupation,
+category1 entitlement and absence of targeted/additional relief. -/
+def structuralReductionCents2025Q3HalfTime (w : Int) : Int :=
+  let qPay := pos w * 25
+  let s := 2 * qPay
+  let r := divR .halfUp (14 * pos (1123389 - s)) 100 +
+    divR .halfUp (15 * pos (936000 - s)) 100
+  4 * divR .halfUp (59 * r) 100
+
 /-- L29.06.1981 art.38 §1 (L18.07.2025 art.81): «Les cotisations visées à
 l'article 38, § 3, 1° ou 2° ou 3°, et § 3bis, ne sont pas dues sur la partie du
 salaire de base qui dépasse un montant limite trimestriel.» RD06.10.2025
@@ -93,15 +112,32 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) : List (String × Int ×
   let coreGross := onssBase coreWage + onssModeration coreWage
   let eligible := (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD true
   let dated := (g.raw.getObjValAs? Bool "beStructuralDated2025FullQuartersConfirmed").toOption.getD false
-  let reduction := if eligible then
-    (if dated then structuralReductionCents2025Dated w else structuralReductionCents2025 w) else 0
-  let source := if highBaseCeilingQ3 g then
+  let halfTime := g.entity != .company && g.household.adults.length == 1 &&
+    (g.raw.getObjValAs? Bool "beStructuralQ32025HalfTimeConfirmed").toOption.getD false &&
+    !(highBaseCeilingQ3 g) &&
+    !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false)
+  -- ONSS2025/3 ordinary category1 «19,88 %» and «modération salariale
+  -- maximale de 5,12 %», each applied to Q3 pay and rounded to cents.
+  -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/socialsecuritycontributions/contributions/ordinarycontributions.html
+  -- SHA256 7cd0bd7f398d131a4057cace83a6074f2fd7c74768b63607dbd5b10f879dd848.
+  let qPay := pos w * 25
+  let grossCents := if halfTime then
+      4 * (divR .halfUp (1988 * qPay) 10000 +
+           divR .halfUp (512 * qPay) 10000)
+    else 100 * coreGross
+  let reduction := if halfTime then structuralReductionCents2025Q3HalfTime w
+    else if eligible then
+      (if dated then structuralReductionCents2025Dated w else structuralReductionCents2025 w)
+    else 0
+  let source := if halfTime then
+      "RD16May2003arts2(2)(g,i),3(2c);ONSS2025/3:certifiedhalf-timeQ3,referenceS=2W,mu0.50,beta1.18,category1S011233.89/S29360;ordinary19.88%+5.12%,quartercentrounding"
+    else if highBaseCeilingQ3 g then
       "L29June1981art38§1;RD6October2025arts1/2/4;ONSS2025/3:Q3CR1/CR61coreceilingEUR85000,certifiedprofile;otherchargesfullbase"
     else if dated then
       "Loi-programme24December2002arts326/329-332;RD16May2003arts2/3;ONSS2025/1-/4:datedQ1Q2Q3Q4category1fullquarters;reductioncappedbycoredues"
     else "Loi-programme24December2002arts326/329-332;RD16May2003arts2/3,as amendedRD2July2025art1;ONSS2025/3:S011233.89,S29360,alpha0.14,gamma0.15;annualisedQ3fulltimecategory1;reductioncappedbycoredues"
   let core := [("Cotisation patronale de base et moderation apres reduction structurelle",
-    divR .down (pos (100 * coreGross - reduction)) 100, source)]
+    divR .down (pos (grossCents - reduction)) 100, source)]
   -- Loi29June1981art38(3)(9),(3bis): additional1.60%, plus5.67% on that
   -- contribution. The4.27% category1 reduction does not apply to this addition.
   -- Eligibility includes the statutory prior-reference-period average>=10 and

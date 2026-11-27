@@ -329,6 +329,34 @@ def auEtpSimple (g : CanonGlobal) (person : Json) : Bool :=
     (arr h "adults").length == 1 && (arr h "children").isEmpty &&
     !flag h "married" && num person "age" ≥ 18 && !flag person "helpDebt"
 
+/-- Qualified ordinary non-resident Australian taxable life-benefit ETP, full income-year:
+nonResidentEtpOrdinary supplies normal PartII status (no working holiday/special averaging
+or treaty-exempt payment) and prescribed Medicare status for the whole year/dependants.
+Scope: one adult, no family/HELP, assessable receipts only ordinary wages plus this ETP,
+no other offsets/deductions. ITAA1997s82-10; ITRA1986Sch7PtIIcl1; ITAA1936ss251T/251U.
+Both2025/2026. A bare taxResident=false does not establish every extra condition. -/
+def auEtpForeignSimple (g : CanonGlobal) (person : Json) : Bool :=
+  let h := hhJ g
+  let zeroFields := ["selfEmployment", "pension", "interest", "dividends", "capitalGains",
+    "rentalIncome", "charitable", "superContrib", "pensionContributions", "frankingCredit",
+    "wagesForWorkAbroad"]
+  let zero (p : Json) := zeroFields.all (fun k => !has p k || auWholeAmount p k == some 0)
+  auEtpSimple g person && flag person "nonResidentEtpOrdinary" &&
+    person.getObjValD "taxResident" == Json.bool false && zero h && zero person &&
+    !has person "netSmallBusinessIncome" && !flag person "seniorRebateEntitled" &&
+    (if has person "wages" then (auWholeAmount person "wages").isSome else true) &&
+    g.incomes.isEmpty && g.disposals.isEmpty
+
+def auEtpForeignStatute : String :=
+  "; ITRA1986Sch7PtIIcl1: ordinary nonresident30/37/45%, ETP remainder45%; ITAA1997s82-10 maximum15/30%; ITAA1936ss251T(a),251U(1)(d)/(2),MLA1986s8B(1): qualified full-year prescribed status, no Medicare/MLS"
+
+def auEtpForeignUnknown (rs : List Rule) (g : CanonGlobal) : List String :=
+  if g.entity == .company || !(rs.any (fun r => r.key == "terminationPayment")) then [] else
+  ((arr (hhJ g) "adults").zipIdx).filterMap fun (p, i) =>
+    if p.getObjValD "taxResident" != Json.bool false ||
+        (!has p "terminationPayment" && !has p "terminationPayments") || auEtpForeignSimple g p then none else
+      some s!"1100 foreign-resident termination payment adult {i+1}: qualified ordinary Australian tax and full-year prescribed Medicare status required; other receipts, offsets, family or repayment treatments need separate assessment"
+
 /-- ITRA1986s.3 separates the remainder from ordinary income. Restrict split-rate assessment
     to full annual income with no remaining LITO/SAPTO phase and no declared small-business offset. -/
 def auEtpPartialReady (m : GlobalModel) (args : List String) (g : CanonGlobal) (person : Json) : Bool :=
@@ -364,7 +392,9 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let full := pos (if has person "_auEtpFullTaxableComponent" then
       num person "_auEtpFullTaxableComponent" else num person "terminationPayment")
     let simple := auEtpSimple g person && (x == full || auEtpPartialReady m args g person)
-    let (t, adjustment) := if !simple then (bp x (rate + 200), 0) else
+    let foreign := auEtpForeignSimple g person
+    -- PartII ordinary marginal rates are at least30%, so the15/30% ETP ceiling binds.
+    let (t, adjustment) := if foreign then (bp x rate, 0) else if !simple then (bp x (rate + 200), 0) else
       let g' := withHh g (addTo h ai "wages" x)
       let before := auEtpAssessment m args g
       let after := auEtpAssessment m args g'
@@ -389,7 +419,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       ((income + levy + surcharge) / 100,
         if annualOffsets then pos (annualDelta - rateCap) / 100 else 0)
     let cs := (if t == 0 then [] else
-      [flatCharge .pit name t (statute := r.statute) (base := x)]) ++
+      [flatCharge .pit name t (statute := r.statute ++ (if foreign then auEtpForeignStatute else "")) (base := x)]) ++
       (if adjustment == 0 then [] else
       [flatCharge .pit "Annual income tax offset adjustment for termination income" adjustment
         (statute := "ITAA 1997 ss.4-10(3),61-115,63-10; ITAA1936s.160AAAA: annual offset reduction on ordinary income separately from the ETP maximum rate")
@@ -401,7 +431,9 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let full := pos (num person "_auEtpFullTaxableComponent")
     let simple := auEtpSimple g person && has person "_auEtpFullTaxableComponent" &&
       x ≤ full && auEtpPartialReady m args g person
-    let t := if !simple then bp x (rate + 200) else
+    let foreign := auEtpForeignSimple g person
+    -- PartIIcl1(aa):45% on the remainder; prescribed status excludes levy/MLS.
+    let t := if foreign then bp x rate else if !simple then bp x (rate + 200) else
       let gWithin := withHh g (addTo h ai "wages" (full - x))
       let gFull := withHh g (addTo h ai "wages" full)
       let before := auEtpAssessment m args gWithin
@@ -409,14 +441,14 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       let levy := after.medicareLevy - before.medicareLevy
       let surcharge := after.mls - before.mls
       (x * rate / 100 + levy + surcharge) / 100
-    let adjustment := if !simple then 0 else
+    let adjustment := if foreign || !simple then 0 else
       -- ITAA1997s.61-110,63-10; ITAA1936s.160AAAA: ordinary income was initially
       -- assessed alone. Restore only offsets actually used there, now unavailable
       -- on full-year taxable/rebate income. No small-business offset in this scope.
       let base := auEtpAssessment m args g
       isum (base.persons.map (fun x => x.lito + x.seniorOffset)) / 100
     let cs := (if t == 0 then [] else
-      [flatCharge .pit name t (statute := r.statute) (base := x)]) ++
+      [flatCharge .pit name t (statute := r.statute ++ (if foreign then auEtpForeignStatute else "")) (base := x)]) ++
       (if adjustment == 0 then [] else
       [flatCharge .pit "Annual income tax offset adjustment for termination income" adjustment
         (statute := "ITAA 1997 ss.61-110(1)(b),63-10; ITAA1936s.160AAAA: full annual taxable/rebate income removes offsets initially used against ordinary income")
@@ -575,7 +607,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
   if rs.isEmpty && ds.isEmpty then m else
     { m with
       families := m.families ++ [family m rs ds]
-      unsupported := fun args g => m.unsupported args g ++ auAnnualTerminationUnknown m rs g }
+      unsupported := fun args g => m.unsupported args g ++ auAnnualTerminationUnknown m rs g ++ auEtpForeignUnknown rs g }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=

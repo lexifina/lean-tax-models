@@ -84,6 +84,47 @@ def studySocialEmployer (m : GlobalModel) (args : List String) (g : CanonGlobal)
         (event := "study fund") (level := .social) (bearer := .employer)
         (statute := "Income Tax Ordinance s. 3(e); National Insurance Law s. 344(a), Schedule X")]
 
+/-- The status input asserts the ordinary insured category for a worker
+aged 67–69 who does not receive an old-age pension. NI Law ss. 337, 342;
+NII dated employee-rate table. Other senior classifications remain unsupported. -/
+def seniorNonrecipient (c : Canon) (i : Nat) : Bool :=
+  match c.adults[i]? with
+  | none => false
+  | some a =>
+    let raw := ((arrField c.raw "adults")[i]?).getD Json.null
+    a.age >= 67 && a.age < 70 && boolField raw "ilSeniorOrdinaryNoOldAgePension"
+
+/-- NII table: 2025–26 employee NI is 0.70% (3.93% less 3.23%
+health) and 4.86% (10.03% less 5.17% health), for this category.
+Year-specific employee health is retained from the existing PIT. -/
+def seniorEmployeeNI (year : String) (wage : Int) : Int :=
+  if wage <= 0 then 0 else
+  let band := if year == "2026" then IlTax26.reducedBandMonth else IlTax.reducedBandMonth
+  let ceiling := if year == "2026" then IlTax26.niCeilingMonth else IlTax.niCeilingMonth
+  let months : List Nat := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  let m := fun (i : Nat) => min (wage * ((i : Int) + 1) / 12 - wage * (i : Int) / 12) ceiling
+  let ticks := sumInts (months.map fun i => let x := m i; min x band * 7000 + pos (x - band) * 48600)
+  divR .halfUp ticks (BP * 100)
+
+/-- Replace only the national-insurance portion for explicitly classified
+senior nonrecipients; other adults and health calculations stay unchanged. -/
+def seniorSocialPit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
+  let base := studySocialPit m args c
+  if m.year != "2025" && m.year != "2026" then base else
+  let correction := sumInts (c.adults.zipIdx.map fun (a, i) =>
+    if seniorNonrecipient c i then
+      let ordinary := if m.year == "2026" then (IlTax26.employeeContrib a.wages).1
+        else (IlTax.employeeContrib a.wages).1
+      ordinary - seniorEmployeeNI m.year a.wages
+    else 0)
+  if correction <= 0 then base else
+  let detail := match base.getObjVal? "detail" with | .ok d => d | .error _ => Json.mkObj []
+  let ni := jInt detail "nationalInsurance"
+  let total := jInt base "employeeSocial"
+  if ni < correction || total < correction then base else
+  let detail := detail.setObjVal! "nationalInsurance" (toJson (ni - correction))
+  (base.setObjVal! "employeeSocial" (toJson (total - correction))).setObjVal! "detail" detail
+
 def wrap (f : Family) : Family :=
   if isCit f then { f with run := fun a g p => if g.entity == .company && keyed g then f.run a (adjust g) p else f.run a g p } else f
 
@@ -121,7 +162,7 @@ def citedPitCharges (year : String) (j : Json) : List Charge :=
       (statute := "National Health Insurance Law s. 14; NII employee rate table, tax year " ++ year)]
 
 def withCover (m : GlobalModel) : GlobalModel :=
-  { m with pit := studySocialPit m,
+  { m with pit := seniorSocialPit m,
            pitCharges := citedPitCharges m.year,
            families := m.families.map wrap ++ [family m],
            unsupported := fun args g => m.unsupported args g ++

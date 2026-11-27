@@ -25,8 +25,13 @@ def ilCeil : Int := 5 * 10139 * 12
 def bandOn (name statute : String) (rateBp lo hi : Int) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter fun (a, _) => a.wages > lo).map fun (a, i) =>
-    charge .sscEmployer name a.wages (fun w => min (pos (w - lo)) (hi - lo)) (fun b => divR .down (rateBp * b) BP)
-      (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := statute)
+    let raw := ((arrField g.household.raw "adults")[i]?).getD Lean.Json.null
+    let senior := a.age >= 67 && a.age < 70 && boolField raw "ilSeniorOrdinaryNoOldAgePension"
+    -- NII 2025–26 employer table: 4.13% reduced, 6.96% full (NI Law ss. 337, 342).
+    let rate := if senior then (if lo == 0 then 413 else 696) else rateBp
+    let cite := if senior then "NI Law ss. 337, 342; NII 2025-2026 rates for age 67-69 nonrecipients of old-age pension" else statute
+    charge .sscEmployer name a.wages (fun w => min (pos (w - lo)) (hi - lo)) (fun b => divR .down (rate * b) BP)
+      (event := s!"adult {i + 1}") (level := .social) (bearer := .employer) (statute := cite)
 
 def social : Family :=
   { name := "2200 national insurance (employer)", covers := [.sscEmployer],
@@ -38,7 +43,7 @@ def social : Family :=
 
 def socialUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
-  ["employer NI: wages taken as earned evenly over 12 months; rates for employees past pension age, under 18, or non-residents (maternity and injury only, s. 335) not distinguished; no employer health tax exists (the health tax is the insured's)"]
+  ["employer NI: wages taken as earned evenly over 12 months; other rates for employees past pension age, under 18, or non-residents (maternity and injury only, s. 335) not distinguished; no employer health tax exists (the health tax is the insured's)"]
 
 #guard ilBand == 90264 && ilCeil == 608340
 #guard divR .down (451 * ilBand) BP + divR .down (760 * (120000 - ilBand)) BP == 4070 + 2259

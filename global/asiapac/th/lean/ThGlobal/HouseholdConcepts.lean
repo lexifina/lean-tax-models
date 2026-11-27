@@ -466,7 +466,10 @@ def rules25 : List Rule := [
     acts := [.add "selfEmployment" .pit] },
   { key := "homeLoanInterest", who := .household, name := "Deduction of housing loan interest",
     statute := "Revenue Code s. 47 (1) (Royal Decree/Ministerial Regulation: interest on a loan to buy a residence, up to THB 100,000); deducted after expenses from assessable income of every kind (s. 48 (1); rent of buildings s. 40 (5) with the 30 % standard expense)",
-    taxable := fun h _ => min (num h "homeLoanInterest") 100000, acts := [.deduct],
+    -- Code47(1)(ซ), MR126 clause2(53), Code48(1): a confirmed single taxpayer's
+    -- qualified claim is already deducted after expenses in the year's PIT base.
+    taxable := fun h _ => if (arr h "adults").length == 1 && flag h "thHomeLoanInterestQualified" then 0
+      else min (num h "homeLoanInterest") 100000, acts := [.deduct],
     against := ["wages", "selfEmployment", "pension", "rentalIncome*7000", "incomes:rent*7000"] },
   { key := "childInvestmentIncome", who := .child, name := "The child's own tax on interest",
     statute := "Revenue Code s. 56 (every person with assessable income), s. 40 (4) (a), s. 50 (2) (15 % withholding, final at election)",

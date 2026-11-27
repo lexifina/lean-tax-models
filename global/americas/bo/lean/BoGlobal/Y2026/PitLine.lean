@@ -65,8 +65,10 @@ def se (x : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.m
 -- Annual wage2400000: 2026 contribution675640, 2025 contribution625308, rounded once.
 #guard (pitLine26 [] (hh 2400000)).getObjValD "employeeSocial" == toJson (675640 : Int)
 #guard (pit25 [] (hh 2400000)).getObjValD "employeeSocial" == toJson (625308 : Int)
--- nothing changed: self-employment 13 % of gross (art. 19 g) in both years
-#guard jsonIncomeTax (pitLine26 [] (se 100000)) == 13000 && jsonIncomeTax (pit25 [] (se 100000)) == 13000
+-- D.S. 21531 art. 9 b), c) 2: "trece por ciento (13%)" and "dos (2)
+-- Salarios Mínimos Nacionales, por cada mes". Annual income100000: before13000;
+-- statutory declarer credit8580 in2025 and10296 in2026 (same source clauses).
+#guard jsonIncomeTax (pitLine26 [] (se 100000)) == 2704 && jsonIncomeTax (pit25 [] (se 100000)) == 4420
 -- the copy answers every other year as the 1.x
 #guard copyLine [] (hh 240000) == origLine [] (hh 240000)
 

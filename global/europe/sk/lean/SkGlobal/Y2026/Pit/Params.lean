@@ -314,7 +314,7 @@ and 1. 1. 2023; "10 %" in the version of 1. 1. 2024. -/
 def divRateFor (y : Nat) : Int := if y ≤ 2023 then 700 else divRateOld
 
 /-- ZDP595/2003§43(1)(a),§52zzz(4),§52zzzb(5), versions2025/2026;
-official Finančna správa article830591: "1.1.2017 - 31.12.2023" and
+official Finančná správa article830591: "1.1.2017 - 31.12.2023" and
 "začínajúce najskôr 1.1.2025" are "sadzbou dane vo výške 7%";
 2024 profits are "sadzbou dane vo výške 10%".
 URL:https://podpora.financnasprava.sk/830591-Pr%C3%ADjem-charakteru-dividend-podielov-na-zisku-zo-zahrani%C4%8Dia

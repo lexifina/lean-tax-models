@@ -83,22 +83,29 @@ def out25 (c : Canon) : Out :=
   -- Art. 9 c) 1: invoices "a nombre del contribuyente", within "ciento veinte
   -- (120) días". boIndependentInvoices supplies qualified invoice values;
   -- boInvoices is used here only when there are no wages, preventing reuse.
-  -- Equal monthly income and shared household ownership retained; actual filing
-  -- dates, invoice verification, additional invoice credits and UFV are not computed.
+  -- Aggregate income/expenses belong to the first adult unless boIndependentOwner=1;
+  -- boIndependentShared certifies equal shares. Eligibility/ownership are input facts.
+  -- Equal monthly income retained; actual filing dates, invoice verification,
+  -- other ownership splits, additional invoice credits and UFV are not computed.
   let taxableInterest := if (c.bool? "boInterestExempt").getD false then 0 else
     min (pos c.interest) (pos ((c.int? "boTaxableInterest").getD c.interest))
   let independentContrib := pos ((c.int? "boIndependentContrib").getD 0)
   let independentVAT := pos ((c.int? "boIndependentVAT").getD 0)
   let independentInvoices := pos ((c.int? "boIndependentInvoices").getD
     (if wsumS = 0 then inv else 0))
+  let otherShare := fun (x : Int) =>
+    if (c.bool? "boIndependentShared").getD false then sh x
+    else if n = 2 then
+      if (c.int? "boIndependentOwner").getD 0 = 1 then [0, x] else [x, 0]
+    else [x]
   let independent : List (Int × Int × Int) := (c.adults.zipIdx).map fun (a, i) =>
-    let gross := pos a.selfEmployment + pos ((sh c.rentalIncome).getD i 0) +
-      (sh taxableInterest).getD i 0
-    let taxable := pos (gross - (sh independentVAT).getD i 0 -
-      (sh independentContrib).getD i 0)
+    let gross := pos a.selfEmployment + pos ((otherShare c.rentalIncome).getD i 0) +
+      (otherShare taxableInterest).getD i 0
+    let taxable := pos (gross - (otherShare independentVAT).getD i 0 -
+      (otherShare independentContrib).getD i 0)
     let before := divR .halfUp (taxable * rcivaRate) BP
     let creditSMN := if gross > 0 then divR .halfUp (12 * 2 * smn * rcivaRate) BP else 0
-    let creditInvoices := divR .halfUp ((sh independentInvoices).getD i 0 * rcivaRate) BP
+    let creditInvoices := divR .halfUp ((otherShare independentInvoices).getD i 0 * rcivaRate) BP
     (before, creditSMN, pos (before - creditSMN - creditInvoices))
   let unsup :=
     (if given.isNone && w5 then ["SIP contributions computed (Ley 065, D.S. 778): monthly wage = annual / 12; ANS rates and thresholds: Ley 1582 art. 2 II, from 2024"] else
