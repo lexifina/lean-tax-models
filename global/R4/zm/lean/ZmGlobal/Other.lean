@@ -159,6 +159,84 @@ def carbonT8 : CanonGlobal :=
 #guard (vehicleTaxUnknown "Carbon emission surtax on motor vehicles (annual, by engine capacity)" carbonTaxes carbonT8).length == 1
 #guard (vehicleTaxUnknown "Carbon emission surtax on motor vehicles (annual, by engine capacity)" carbonTaxes carbonT6).length == 0
 
+/-! ## Presumptive tax on public service vehicles for the carriage of persons (ITA Cap. 323 s. 64A (1)-(1A) & Ninth Schedule Part I)
+* 2025: Income Tax (Amendment) Act No. 22 of 2024 s. 14 (a) (in operation 1 Jan 2025;
+  sha256 `9f0b2709b915ee4883871c1d63ded9208fc0ca81cef12910d8835065650126a2`, p. 366), Ninth Schedule Part I:
+  64+ seater K15,552; 50-63 seater K12,960; 36-49 seater K10,368; 22-35 seater K7,776; 18-21 seater K5,184;
+  12-17 seater K2,592; below 12 seater (including taxis) K1,296 per vehicle per annum.
+* 2026: Income Tax (Amendment) (No. 2) Act No. 17 of 2025 s. 7 (a) (inserting s. 64A (1A): `"Subsection (1) shall not apply
+  to income earned from a public service vehicle for the carriage of persons with a seating capacity of fifty seats and above."`)
+  & s. 16 (a) (substituting Ninth Schedule Part I; in operation 1 Jan 2026; sha256
+  `e8f7f240fb849438829eaf5495c86d758691e5877eb4eae02553a89d497d4d64`, pp. 271 & 274; corroborated by ZRA 2026 Budget Highlights §1.2.1):
+  50+ seater excluded from Part I presumptive tax (0 under Part I; income subject to Turnover Tax / CIT); bands below 50 seats
+  unchanged (36-49 K10,368; 22-35 K7,776; 18-21 K5,184; 12-17 K2,592; below 12 incl. taxis K1,296).
+* Triggers ONLY on explicit PSV vehicle assets (`vehicleKind == "taxi"`, or `publicServiceVehicle = true` / `psv = true` /
+  `commercialUse == "psv"` with `seatingCapacity` or `seats > 0`); private vehicles are untouched. -/
+def psvTaxAmount (is2026 : Bool) (seats : Int) : Int :=
+  if seats < 12 then 1296
+  else if seats ≤ 17 then 2592
+  else if seats ≤ 21 then 5184
+  else if seats ≤ 35 then 7776
+  else if seats ≤ 49 then 10368
+  else if is2026 then 0
+  else if seats ≤ 63 then 12960
+  else 15552
+
+def psvCharges (is2026 : Bool) (g : CanonGlobal) : List Charge :=
+  let oecd : Oecd := if g.entity == .company then .cit else .pit
+  let st :=
+    if is2026 then
+      "Income Tax Act Cap. 323 s. 64A (1)-(1A) & Ninth Schedule Part I (Act No. 17 of 2025 ss. 7 (a), 16 (a), in operation 1 Jan 2026): annual presumptive tax on PSVs <50 seats (K1,296 to K10,368); 50+ seaters excluded from Part I"
+    else
+      "Income Tax Act Cap. 323 s. 64A (1) & Ninth Schedule Part I (Act No. 22 of 2024 s. 14 (a), in operation 1 Jan 2025): annual presumptive tax on PSVs by seating capacity (K1,296 to K15,552)"
+  ((arrField g.raw "assets").toList.zipIdx).filterMap fun (a, i) =>
+    if strField a "kind" "" != "vehicle" then none else
+    let vk := strField a "vehicleKind" ""
+    let isPsv := vk == "taxi" || boolField a "publicServiceVehicle" false || boolField a "psv" false ||
+                 strField a "commercialUse" "" == "psv"
+    if !isPsv then none else
+    let seats := max (intField a "seatingCapacity" 0) (intField a "seats" 0)
+    if vk != "taxi" && seats ≤ 0 then none else
+    let due := psvTaxAmount is2026 seats
+    if due ≤ 0 then none else
+    let lbl := if vk.isEmpty then "psv" else vk
+    some (flatCharge oecd "Presumptive tax on public service vehicle (Ninth Schedule Part I)" due
+      (base := seats) (bearer := .entity) (event := s!"vehicle {i + 1} ({lbl}, {seats} seats)") (statute := st))
+
+def psvPresumptive : Family :=
+  { name := "1100 Presumptive tax on public service vehicles for the carriage of persons (Ninth Schedule Part I)",
+    covers := [],
+    run := fun _ g _ => psvCharges false g }
+
+def psvPresumptive26 : Family :=
+  { name := "1100 Presumptive tax on public service vehicles for the carriage of persons (Ninth Schedule Part I, 2026)",
+    covers := [],
+    run := fun _ g _ => psvCharges true g }
+
+#guard psvTaxAmount false 4 == 1296
+#guard psvTaxAmount false 12 == 2592
+#guard psvTaxAmount false 20 == 5184
+#guard psvTaxAmount false 30 == 7776
+#guard psvTaxAmount false 49 == 10368
+#guard psvTaxAmount false 50 == 12960
+#guard psvTaxAmount false 64 == 15552
+#guard psvTaxAmount true 49 == 10368
+#guard psvTaxAmount true 50 == 0
+#guard psvTaxAmount true 64 == 0
+#guard ((psvPresumptive.run [] carbonT4 []).map (·.due)) == []
+def psvT_taxi : CanonGlobal :=
+  match Lean.Json.parse "{\"id\": \"pt1\", \"schema\": \"global/2.0\", \"household\": {\"id\": \"pt1\", \"year\": 2025, \"adults\": [{\"age\": 40, \"wages\": 0}]}, \"assets\": [{\"kind\": \"vehicle\", \"vehicleKind\": \"taxi\", \"value\": 80000}]}" with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
+  | .error _ => default
+#guard ((psvPresumptive.run [] psvT_taxi []).map (·.due)) == [1296]
+#guard ((psvPresumptive26.run [] psvT_taxi []).map (·.due)) == [1296]
+def psvT_bus55 : CanonGlobal :=
+  match Lean.Json.parse "{\"id\": \"pt2\", \"schema\": \"global/2.0\", \"year\": 2025, \"entity\": \"company\", \"company\": {\"profit\": 0}, \"assets\": [{\"kind\": \"vehicle\", \"vehicleKind\": \"bus\", \"publicServiceVehicle\": true, \"seatingCapacity\": 55, \"value\": 900000}]}" with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
+  | .error _ => default
+#guard ((psvPresumptive.run [] psvT_bus55 []).map (·.due)) == [12960]
+#guard ((psvPresumptive26.run [] psvT_bus55 []).map (·.due)) == []
+
 def otherNotes (g : CanonGlobal) : List String :=
   vehicleTaxUnknown "Motor vehicle licence tax ('road tax': private motor cars by net weight, motor-cycles; in fee units)" roadTaxTaxes g
   ++ vehicleTaxUnknown "Carbon emission surtax on motor vehicles (annual, by engine capacity)" carbonTaxes g

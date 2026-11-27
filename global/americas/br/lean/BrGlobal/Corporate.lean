@@ -30,7 +30,37 @@ def regime : CorpRegime :=
     lossFull := 0
     lossExcessBp := 3000 }
 
+def hasField (j : Lean.Json) (k : String) : Bool :=
+  match j.getObjVal? k with | .ok Lean.Json.null => false | .ok _ => true | .error _ => false
+
+/-- Lei nº 9.249/1995 art. 3º §§ 1º–2º (Redação Lei nº 9.430/1996; held Planalto copy
+`wb20261020194523_l9249.htm`, SHA-256 `265cd7ba...`, in force 2025 and 2026):
+"A parcela do lucro real, presumido ou arbitrado, que exceder o valor resultante da multiplicação
+de R$ 20.000,00 (vinte mil reais) pelo número de meses do respectivo período de apuração,
+sujeita-se à incidência de adicional de imposto de renda à alíquota de dez por cento."
+Defaults to 12 months (R$ 240,000) when `periodMonths` / `assessmentMonths` is absent;
+clamped to 0..12 so partial-year periods (e.g. 3 or 6 months) or a second record of an
+already-exhausted taxpayer band (`0`) do not grant an extra R$ 240,000 band. -/
+def adicionalMonths (g : CanonGlobal) : Int :=
+  let c := g.raw.getObjValD "company"
+  let m :=
+    if hasField c "periodMonths" then intField c "periodMonths" 12
+    else if hasField c "assessmentMonths" then intField c "assessmentMonths" 12
+    else if hasField g.raw "periodMonths" then intField g.raw "periodMonths" 12
+    else if hasField g.raw "assessmentMonths" then intField g.raw "assessmentMonths" 12
+    else 12
+  max 0 (min 12 m)
+
+def regimeFor (months : Int) : CorpRegime :=
+  let m := max 0 (min 12 months)
+  { regime with sched := if m == 0 then Schedule.ofList [(0, 2500)] else Schedule.ofList [(0, 1500), (20000 * m, 2500)] }
+
 def citStatute : String := "Lei 9.249/1995 art. 3 (15 % + 10 % adicional above R$ 240.000)"
+
+def citStatuteFor (months : Int) : String :=
+  let m := max 0 (min 12 months)
+  if m == 12 then citStatute
+  else s!"Lei 9.249/1995 art. 3 §§ 1-2 (15 % + 10 % adicional above R$ {20000 * m} for {m} months)"
 
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := 0, statute := "Lei 9.249/1995 art. 10 (wording in force in 2025; the 10 % of § 4 inserted by Lei 15.270/2025 applies from 1 Jan 2026, its art. 8)" }, { kind := .interest, rateBp := 1500, statute := "Lei 9.249/1995 art. 28 (DL 5.844/1943 art. 100): 15 %" }, { kind := .royalty, rateBp := 1500, statute := "MP 2.159-70/2001 art. 3: royalties 15 %" }, { kind := .services, rateBp := 2500, statute := "Lei 9.779/1999 art. 7 (Lei 13.315/2016): services 25 %" }] }
@@ -90,7 +120,7 @@ def csllStatute (co : Company) : String :=
 -- and loss carryforward compensation under Lei 8.981/1995 art. 58), shared by 2025 and 2026 keys.
 def citFamilyFor (selected : Wht) (csllBpOf : Company → Int := csllBp)
     (csllStatuteOf : Company → String := csllStatute) : Family :=
-  corpFamily "1200 IRPJ" (fun _ => regime) (fun _ => citStatute) selected
+  corpFamily "1200 IRPJ" (fun g => regimeFor (adicionalMonths g)) (fun g => citStatuteFor (adicionalMonths g)) selected
     (fun g => [charge .cit "CSLL" (regime.beforeLosses g.company)
       (fun _ => regime.taxableProfit g.company)
       (fun b => divR .down (csllBpOf g.company * b) BP)
@@ -126,5 +156,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .services, amount := 1000000 } == 250000
 #guard csllBp {} == 900 && csllBp { flags := ["csllLc105I"] } == 2000 && csllBp { flags := ["csllArt3I"] } == 1500
 #guard csllBp { flags := ["csllArt3IIC"] } == 1500 && csllBp { flags := ["csllArt3IIB"] } == 900
+-- Lei 9.249/1995 art. 3 §§ 1-2: R$ 20,000/month IRPJ adicional band (0, 3, 6, 12 months)
+#guard (regimeFor 12).citTax { profit := 1000000 } == 226000
+#guard (regimeFor 6).citTax { profit := 500000 } + (regimeFor 6).citTax { profit := 500000 } == 226000
+#guard (regimeFor 3).citTax { profit := 200000 } == 44000
+#guard (regimeFor 0).citTax { profit := 200000 } == 50000
 
 end BrGlobal.Corporate

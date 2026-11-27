@@ -69,6 +69,8 @@ def familyYear (n : String) : FamilyYear :=
   | "2200 NAPSA employer contribution (5 % up to the 2025 ceiling K34 164 a month)" => .replace [ZmGlobal.Y2026.napsa26]
   | "2200 National Health Insurance contribution, employer share (1 % of basic salary)" =>
     .same "National Health Insurance Act No. 2 of 2018 s. 15 & SI 63 of 2019 reg. 9 / Third Schedule (1 % employer): National Health Insurance (Amendment) Act No. 25 of 2026 (sha256 515459cd...) amends Board composition (ss. 2, 6) only; 1 % rate unchanged in 2026 (A/B)"
+  | "1100 Presumptive tax on public service vehicles for the carriage of persons (Ninth Schedule Part I)" =>
+    .replace [ZmGlobal.psvPresumptive26] -- Act No. 17 of 2025 ss. 7 (a) (s. 64A (1A)) & 16 (a) (in operation 1 Jan 2026): excludes PSVs >=50 seats from Part I presumptive tax; <50 seats bands unchanged (K1,296 to K10,368)
   | "5200 Motor vehicle licence tax ('road tax': private motor cars by net weight, motor-cycles; in fee units)" =>
     .same "Road Traffic Act 2002 s. 42 & Second Schedule as substituted by Road Traffic (Amendment) Act No. 49 of 2021 s. 2 (sha256 3a0cd37a...); Road Traffic (Amendment) Act No. 8 of 2022 (held zm_node10311) did not amend the Second Schedule; no 2023-2026 Road Traffic amendment Act on Parliament of Zambia Acts index or ZambiaLII (checked 2026-11-27); fee unit K0.40 per SI 25 of 2024, no later fee-unit SI (A)"
   | "5123 customs import duties" =>

@@ -62,11 +62,33 @@ def classifiedContribs2025 (g : CanonGlobal) : List (Contribution × Oecd × Str
        "Wfsv36; BesluitWfsv2.19d; Stcrt2024,38722 arts.III/VI:2025 small-employer Aof6.28%, annual ceiling75864; statutory class declared")
     else (c, o, st)
 
+/-- Wfsv art.21, national Netherlands, 2025-01-01 and 2026-01-01:
+"Geen premies voor de werknemersverzekeringen zijn verschuldigd met ingang van
+ de eerste dag van de maand waarin de verzekerde de pensioengerechtigde leeftijd
+ ... zal bereiken".
+https://wetten.overheid.nl/BWBR0017745/2025-01-01
+ownnl/age_rule_wfsv_2025-01-01.html SHA256 59b4fa26ce46d43ba855e8a3a14124fb1a1caf2013a4aa0fce7b7c4dd54aec6c
+https://wetten.overheid.nl/BWBR0017745/2026-01-01
+owners/NL/wfsv-2026.html SHA256 b15ee46d10d89fe71da0793f7be60f7503841c79dcf62deed73cb9e173154c99
+AOW art.7a(1)(m),(n), 2025 version: "in 2024: 67 jaar"; "in 2025: 67 jaar".
+"Op pensioengerechtigden die in een bepaald kalenderjaar de pensioengerechtigde
+leeftijd hebben bereikt zijn ... in de kalenderjaren daarna niet van toepassing."
+https://wetten.overheid.nl/BWBR0002221/2025-01-01
+ownnl/age_rule_aow_2025-01-01.html SHA256 3a3b984c04927129cde8410fb904204ccda07dda0acbbd56054a2fbb0e3286b2
+Annual age 68 or greater establishes prior-year retirement age in both keys.
+The age-67 transition needs a birth month; partial-year premiums are not computed.
+Zvw is separate. Childcare surcharge remains pending the 2025 provision. -/
+def fullYearEmployeeInsuranceContribs (g : CanonGlobal) (age : Nat)
+    (xs : List (Contribution × Oecd × String)) : List (Contribution × Oecd × String) :=
+  if (g.year == 2025 || g.year == 2026) && age > 67 then
+    xs.filter fun (c, _, _) => c.name == c0.name || c.name == c3.name
+  else xs
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    (classifiedContribs2025 g).map fun (c, o, st) =>
+    (fullYearEmployeeInsuranceContribs g a.age (classifiedContribs2025 g)).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 

@@ -53,7 +53,7 @@ def classifiedContribs (g : CanonGlobal) : List (Contribution × Oecd × String)
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    (classifiedContribs g).map fun (c, o, st) =>
+    (NlGlobal.Social.fullYearEmployeeInsuranceContribs g a.age (classifiedContribs g)).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 

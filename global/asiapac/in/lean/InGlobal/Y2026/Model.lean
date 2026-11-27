@@ -45,7 +45,11 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .same "tax year 2026-27 (key 2026; 2025 = FY 2025-26): Income-tax Act 2025 as enacted (india-law tag income-tax-act/2026-04-01): s. 202 new-regime table, s. 156 rebates 60,000 (to 12 lakh, marginal relief) / 12,500, s. 19 standard deduction 75,000 / 50,000, s. 123 cap 150,000, all equal to the 1.x (A); old-regime tables unchanged and cess 4 % per Finance Bill 2026 Part I (enacted Act not in the repo); surcharge not re-read; s. 19 settles the 1.x --sd-literal doubt at 75,000",
+    -- Income-tax Act 2025 s. 19(1), Table 2(a), effective 2026-04-01:
+    -- "₹ 75000 or the salary, whichever is less, where income-tax is computed under section 202(1)".
+    -- Official Gazette 2025-08-21: https://egazette.gov.in/WriteReadData/2025/265620.pdf
+    -- SHA256 7acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
+    pit := .line (fun args c => InGlobal.model.pit (args.filter (fun a => a != "--sd-literal")) c) "tax year 2026-27 (key 2026; 2025 = FY 2025-26): Income-tax Act 2025 as enacted (india-law tag income-tax-act/2026-04-01): s. 202 new-regime table, s. 156 rebates 60,000 (to 12 lakh, marginal relief) / 12,500, s. 19 standard deduction 75,000 / 50,000, s. 123 cap 150,000, all equal to the 1.x (A); old-regime tables unchanged and cess 4 % per Finance Bill 2026 Part I (enacted Act not in the repo); surcharge not re-read; s. 19 settles the 1.x --sd-literal doubt at 75,000",
     families := familyYear,
     absent := [{ oecd := .estate, why := "PwC Worldwide Tax Summaries india, last reviewed 12 May 2026 (research/src/in/r14/pwc_*.html), individual other taxes: \"There is no inheritance tax in India.\" and no gift tax on the donor (gifts a ..." }, { oecd := .wealth, why := "PwC Worldwide Tax Summaries india, last reviewed 12 May 2026 (research/src/in/r14/pwc_*.html), individual other taxes: \"There are no wealth taxes in India.\"." }],
     notes := ["India 2026: kernel 2.10.0 dated model; family statuses in InGlobal/Y2026/Model.lean"],

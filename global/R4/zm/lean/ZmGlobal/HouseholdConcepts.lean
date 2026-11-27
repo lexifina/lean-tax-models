@@ -326,20 +326,29 @@ open TaxKernel TaxKernel.Global Lean
 * Otherwise (`simplifiedRegime` absent/false, or `businessRevenue > 5,000,000`): net business profit `pos (businessRevenue - businessCosts)`
   is taxed as self-employment income under ITA Cap. 323 ss. 14 (1), 17 (a), 29 (1) & Charging Schedule para 2 (1). -/
 
+def zmArtisanalMining (asmCap : Int) (a : Json) : Bool :=
+  -- ITA Cap. 323 s. 64A (2A) (b) & Ninth Schedule Part IV (Act No. 24 of 2022 ss. 4, 12 (b) [2025: <= K800,000]; Act No. 17 of 2025 s. 7 (c) [2026: <= K5,000,000])
+  let act := str a "businessActivity"
+  (act == "artisanalMining" || act == "smallScaleMining") && 0 < num a "businessRevenue" && num a "businessRevenue" ≤ asmCap
+
 def zmTot (a : Json) : Bool :=
   let act := str a "businessActivity"
   flag a "simplifiedRegime" && 0 ≤ num a "businessRevenue" && num a "businessRevenue" ≤ 5000000
-    && act != "profession" && act != "consultancy" && act != "mining" -- ITA Cap. 323 s. 64A (2) (Act 1/2005; Act 22/2024 s. 8 (a); Act 17/2025 s. 7 (b)): excludes consultancy services and mining operations
+    && act != "profession" && act != "consultancy" && act != "mining" && act != "artisanalMining" && act != "smallScaleMining" -- ITA Cap. 323 s. 64A (2) (Act 1/2005; Act 22/2024 s. 8 (a); Act 17/2025 s. 7 (b)): excludes consultancy services and mining operations
 
-def rulesFor (totExempt : Int) (totStatute : String) : List Rule := [
+def rulesFor (totExempt : Int) (totStatute : String) (asmCap : Int) (asmStatute : String) : List Rule := [
   { key := "businessRevenue", who := .adult, name := "Income tax on net business income",
     statute := "Income Tax Act, Cap. 323 ss. 14 (1), 17 (a), 29 (1) & Charging Schedule para 2 (1) (net business profit taxed at progressive individual bands)",
-    taxable := fun a _ => if zmTot a then 0 else pos (num a "businessRevenue" - num a "businessCosts"),
+    taxable := fun a _ => if zmTot a || zmArtisanalMining asmCap a then 0 else pos (num a "businessRevenue" - num a "businessCosts"),
     acts := [.add "selfEmployment" .pit] },
   { key := "businessRevenue", who := .adult, name := "Turnover Tax (5 % above exempt band, up to K5 000 000)",
     statute := totStatute,
     taxable := fun a _ => if zmTot a then pos (num a "businessRevenue" - totExempt) else 0,
     acts := [.flat "Turnover Tax (5 % on gross turnover above exempt band, up to K5 000 000)" 500] },
+  { key := "businessRevenue", who := .adult, name := "Presumptive Tax on Artisanal and Small-Scale Mining (4 % of turnover less mineral royalty paid)",
+    statute := asmStatute,
+    taxable := fun a _ => if zmArtisanalMining asmCap a then pos (num a "businessRevenue" - pos (num a "mineralRoyaltyPaid")) else 0,
+    acts := [.flat "Presumptive Tax on Artisanal and Small-Scale Mining (4 % of gross turnover less mineral royalty paid)" 400] },
   { key := "childInvestmentIncome", who := .child, name := "Parental attribution of unmarried minor child's settled investment income",
     statute := "Income Tax Act, Cap. 323 s. 19 (1) & (7) (sha256 ee9fc06f...; unchanged 2025 & 2026 across Acts 2009-2025): income under a settlement (including transfer of assets or income) for the benefit of an unmarried child of the settlor under age 21 is deemed income of the settlor and not of any other person (preserves household incomePayers.interest.payer WHT rules under s. 82A & Charging Schedule para 7)",
     taxable := fun c _ => if num c "age" < 21 then pos (num c "childInvestmentIncome") else 0,
@@ -394,10 +403,16 @@ def rulesFor (totExempt : Int) (totStatute : String) : List Rule := [
     acts := [.sub "selfEmployment" .pit] } ]
 
 def rules25 : List Rule :=
-  rulesFor 12000 "Income Tax Act, Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 22 of 2024 ss. 8, 14 (b), in operation 1 Jan 2025): 0 % to K12 000, 5 % above K12 000 up to K5 000 000 (excludes consultancy & mining)"
+  rulesFor 12000
+    "Income Tax Act, Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 22 of 2024 ss. 8, 14 (b), in operation 1 Jan 2025): 0 % to K12 000, 5 % above K12 000 up to K5 000 000 (excludes consultancy & mining)"
+    800000
+    "Income Tax Act, Cap. 323 s. 64A (2A) (b) & Ninth Schedule Part IV (Act No. 24 of 2022 ss. 4, 12 (b), unchanged for 2025): 4 % on gross turnover less mineral royalty paid up to K800 000"
 
 def rules26 : List Rule :=
-  rulesFor 30000 "Income Tax Act, Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 17 of 2025 ss. 7 (b), 16 (b), in operation 1 Jan 2026; ZRA Turnover Tax Guide June 2026 p. 3): 0 % to K30 000, 5 % above K30 000 up to K5 000 000 (excludes consultancy & mining)"
+  rulesFor 30000
+    "Income Tax Act, Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 17 of 2025 ss. 7 (b), 16 (b), in operation 1 Jan 2026; ZRA Turnover Tax Guide June 2026 p. 3): 0 % to K30 000, 5 % above K30 000 up to K5 000 000 (excludes consultancy & mining)"
+    5000000
+    "Income Tax Act, Cap. 323 s. 64A (2A) (b) & Ninth Schedule Part IV (Act No. 24 of 2022 ss. 4, 12 (b) as amended by Act No. 17 of 2025 s. 7 (c), in operation 1 Jan 2026): 4 % on gross turnover less mineral royalty paid up to K5 000 000"
 def disp25 : List DispRule := [
   { key := "buyerConnected", name := "Open market value on transfer to a connected person (PTT)",
     statute := "Property Transfer Tax Act Cap. 340 s. 5 (1)-(2) (held zm_ptt_cap340.pdf: realised value of land or shares is open market value as determined by the Commissioner-General; s. 5 (4) immediate-family actual-price exception not separately flagged)",

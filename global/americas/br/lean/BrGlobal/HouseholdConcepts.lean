@@ -496,11 +496,27 @@ def brStdAt (cap : Int) : Json → Json → Int := fun h _ =>
   let a := (arr h "adults").getD 0 Json.null
   let couple := (arr h "adults").length > 1
   let ti := num a "wages" + num a "selfEmployment" + num a "pension" + (if couple then num h "rentalIncome" / 2 else num h "rentalIncome")
-  let bands := if cap ≥ 17640 then [(0, 750), (1621, 900), (2903, 1200), (4354, 1400), (8476, 0)]
+  let is26 := cap ≥ 17640
+  let bands := if is26 then [(0, 750), (1621, 900), (2903, 1200), (4354, 1400), (8476, 0)]
     else [(0, 750), (1518, 900), (2794, 1200), (4191, 1400), (8157, 0)]
-  let teto := if cap ≥ 17640 then 8476 else 8157
-  let inss := 12 * bandTax bands (min (num a "wages" / 12) teto)
-  pos (min cap (bp ti 2000) - inss - 2275 * (arr h "children").length)
+  let teto := if is26 then 8476 else 8157
+  let floorC := if is26 then 162100 else 151800
+  let tetoC := if is26 then 847555 else 815741
+  let w := pos (num a "wages")
+  let se := pos (num a "selfEmployment")
+  let inss := 12 * bandTax bands (min (w / 12) teto)
+  -- Lei 8.212/1991 arts. 21, 28 III, §§ 3º, 5º; Lei 9.250/1995 art. 8º II d, art. 10 (held Câmara copy
+  -- l9250_camara_current.html, SHA-256 4c09de8f...): contribuinte individual INSS is an itemized
+  -- deduction on the complete return alongside employee INSS and dependants (2025 & 2026).
+  let ci :=
+    if se ≤ 0 then 0 else
+    let wm := w * 100 / 12
+    let sem := se * 100 / 12
+    let room := pos (tetoC - wm)
+    let rawBase := if wm + sem < floorC then pos (floorC - wm) else sem
+    let ciBase := min rawBase room
+    12 * 2000 * ciBase / (10000 * 100)
+  pos (min cap (bp ti 2000) - inss - ci - 2275 * (arr h "children").length)
 
 def brRules (sm : Int) : List Rule := [
   { key := "terminationPayment", who := .adult, name := "Indenização por despedida",
