@@ -102,12 +102,30 @@ def annualSpeculationPrepare (rules : List StackRule) (specCount : Nat) (g : Can
   let item : Income := { kind := .other, amount := net }
   ({ g with incomes := [item] }, pooled :: rules.drop specCount)
 
+/-- L.I.R. art. 102 (13)-(14), official coordinated 2025/2026 texts:
+«Les pertes ... des articles 99ter à 101 ... compensable ... article 99bis»;
+«Les pertes ... article 99bis ... compensable ... articles 99ter à 101».
+The cross-category compensation is not computed; such capital gains remain unpriced.
+Positive speculation below the article 99bis annual 500 EUR threshold stays exempt. -/
+def crossCategoryLoss (rules : List StackRule) (specCount : Nat) (g : CanonGlobal) : Bool :=
+  if g.entity != .household || !(g.year == 2025 || g.year == 2026) then false else
+  let net (rs : List StackRule) : Int := isum ((rs.flatMap (fun r => r.wItems g)).map (·.2.1))
+  let speculative := net (rules.take specCount)
+  let other := net (rules.drop specCount)
+  (speculative < 0 && other > 0) || (other < 0 && speculative ≥ 500)
+
+def crossCategoryLossNotes (rules : List StackRule) (specCount : Nat) (g : CanonGlobal) : List String :=
+  if crossCategoryLoss rules specCount g then
+    ["1100 gains: cross-category losses under L.I.R. art. 102 (13)-(14) require compensation between art. 99bis and art. 99ter-101 income; capital gains not computed (incomplete)"]
+  else []
+
 def p10luStack : List StackRule := [p10luMov, p10luRe]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1100 gains stacked on the 1.x income tax (10; art. 99ter / 100, 14; dated by the sale, one global rate, 17, kernel 2.7.0)", covers := [.pit],
      run := fun args g prev =>
+       if crossCategoryLoss (p10luStackFor g.household.married) 3 g then [] else
        let (input, rules) := annualSpeculationPrepare (p10luStackFor g.household.married) 3 g
        stackCharges base.pit base.route rules args input }]
 
@@ -120,6 +138,7 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   let (input, rules) := annualSpeculationPrepare (p10luStackFor g.household.married) 3 g
   (if !(stackUnknown base.pit base.route rules args input).isEmpty then ["1100 gains: a stacked rule could not be priced on the 1.x line (incomplete)"] else [])
+  ++ crossCategoryLossNotes (p10luStackFor g.household.married) 3 g
   ++ (if g.disposals.any (fun d => (d.kind == .home || d.kind == .realEstate || d.kind == .land || d.kind == .unlistedShares || d.kind == .listedShares) && 7 ≤ d.heldMonths) then ["1100 gains (art. 99ter / 100): the abattements granted in the ten earlier years (art. 130 (4)) and the 75 000 euros for a building inherited in the direct line (art. 130 (5)) are not known and not applied; the art. 102 (6) coefficient is the disposal's index (none given: 1)"] else [])
   ++ (if g.disposals.any (fun d => d.kind == .unlistedShares || d.kind == .listedShares) then ["1100 gains (art. 100): the stake is the one at the sale; a participation above 10 % at another time in the five years (art. 100 (2)) is not seen"] else [])
   ++ (if [g.disposals.any (fun d => p17luIsRe d && !d.mainHome && 25 ≤ d.heldMonths), g.disposals.any (fun d => (d.kind == .unlistedShares || d.kind == .listedShares) && 7 ≤ d.heldMonths && 1000 < d.stakeBp)].all id || ((p17luDated g).any (fun (d, s) => p17luIsRe d && !d.mainHome && 25 ≤ d.heldMonths && decide (s < "2025-10-01")) && (p17luDated g).any (fun (d, s) => p17luIsRe d && !d.mainHome && 61 ≤ d.heldMonths && !(decide (s < "2025-10-01")))) then ["1100 gains: the art. 130 (4) abattement is applied by each rule (real estate to 30.9.2025, real estate from 1.10.2025, participations); with two of them in one year it is counted more than once (incomplete)"] else [])

@@ -29,13 +29,15 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1100 gains stacked on the 1.x income tax (10; art. 99ter / 100, 14; dated by the sale, one global rate, 17, kernel 2.7.0)", covers := [.pit],
      run := fun args g prev =>
+       if crossCategoryLoss (stack26 g.household.married) 2 g then [] else
        let (input, rules) := annualSpeculationPrepare (stack26 g.household.married) 2 g
        stackCharges base26.pit base26.route rules args input }]
 
 def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
   let (input, rules) := annualSpeculationPrepare (stack26 g.household.married) 2 g
   (if !(stackUnknown base26.pit base26.route rules args input).isEmpty then ["1100 gains: a stacked rule could not be priced on the 2026 line (incomplete)"] else [])
-  ++ ((LuGlobal.Capital.unsupported args g).filter fun s => !(s.startsWith "1100 gains: a stacked rule") && (s.splitOn "2025").length == 1)
+  ++ crossCategoryLossNotes (stack26 g.household.married) 2 g
+  ++ ((LuGlobal.Capital.unsupported args g).filter fun s => !(s.startsWith "1100 gains: a stacked rule") && !(s.startsWith "1100 gains: cross-category losses") && (s.splitOn "2025").length == 1)
 
 #guard families.map (·.name) == LuGlobal.Capital.families.map (·.name)
 
