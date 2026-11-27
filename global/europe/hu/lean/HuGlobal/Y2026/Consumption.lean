@@ -32,21 +32,29 @@ def statuteSep : String := vatStatute ++ "; from 2026-09-01 3/B. számú mellék
 /-- 2026 alcohol duties (TEDB HU 4085, 1. 7. 2026; from 2026-01-01). -/
 def excise26 : Excise :=
   { rates := [
+      { good := .petrol, name := "Excise duty on petrol", perUnitNum := 1588, perUnitDen := 10, statute := "Jöt. 110. § (1) a) aa), (4)-(5); NAV 2026 I-II: 158 800 Ft/ezer liter benzin" }, -- Jöt. 110. §; NAV 2026 I-II: "158 800 Ft/ezer liter benzin"
       { good := .beer, name := "Excise duty on beer", perUnitNum := 1950, onPureAlcohol := true, statute := "Jöt. (2016. évi LXVIII.) beer: 1 950 HUF per hl and % vol from 2026-01-01 (TEDB HU 4085, 1. 7. 2026)" },
       { good := .wine, name := "Excise duty on still wine", statute := "TEDB HU still wine (1. 7. 2026): 0 HUF per hl of product (B)" },
       { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 61437, perUnitDen := 10, onPureAlcohol := true, statute := "Jöt. ethyl alcohol: 614 370 HUF per hl of pure alcohol from 2026-01-01 (TEDB HU 4085, 1. 7. 2026)" }] }
 
+/-- Jöt. 110. § (1) a) aa), (4)-(5); NAV 2026 III-IV: "165 630 Ft/ezer liter benzin". -/
+def excise26Jul : Excise :=
+  { rates := { good := .petrol, name := "Excise duty on petrol", perUnitNum := 16563, perUnitDen := 100, statute := "Jöt. 110. § (1) a) aa), (4)-(5); NAV 2026 III-IV: 165 630 Ft/ezer liter benzin" }
+      :: (excise26.rates.filter fun r => r.good != .petrol) }
+
 set_option linter.unusedVariables false in
-def fam (v : Vat) (st : String) : Family :=
+def fam (v : Vat) (st : String) (e : Excise) : Family :=
   { name := "5111 Általános forgalmi adó", covers := [.vat, .excise],
     run := fun args g prev =>
       (if g.consumption.isEmpty then [] else [v.basketCharge g.consumption st])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then [v.businessCharge g.company st] else [])
-      ++ excise26.charges g.consumption }
+      ++ e.charges g.consumption }
 
 def families : List Family :=
   [Family.dated "5111 Általános forgalmi adó" [.vat, .excise]
-    (versions [("2026-01-01", fam vat statuteJan), ("2026-09-01", fam vatSep statuteSep)])]
+    (versions [("2026-01-01", fam vat statuteJan excise26),
+               ("2026-07-01", fam vat statuteJan excise26Jul),
+               ("2026-09-01", fam vatSep statuteSep excise26Jul)])]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -55,7 +63,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.consumption.any (fun s => s.good == .medicines) then ["medicines: 5 % to 2026-08-31, 0 % from 2026-09-01 read as prescription-only (3/B. 2.); non-prescription medicines stay 5 % (not separated)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .newspapers) then ["newspapers read as daily newspapers (0 %, 3/B. 1.); periodicals 5 % (3. melléklet I. 16.) not distinguished"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther) then ["5121 HU tobacco excise: carried forward, 2026 unverified (incomplete; TEDB 1. 7. 2026: 33 690 HUF / 1 000 + 24 %, minimum 47 140 HUF, date of the step not read)"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil) then ["5121 HU fuel excise: carried forward, 2026 unverified (incomplete; the rate depends on the crude oil price, Jöt. 120. §)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .diesel || s.good == .heatingOil) then ["5121 HU diesel/heating-oil excise not modelled: Jöt. 110. §"] else [])
   ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas) then ["5121 HU: excise on electricity and natural gas not modelled"] else [])
 
 -- medicines: 5 % to 31. 8. 2026 (and in 2025), 0 % from 1. 9. 2026
@@ -63,6 +71,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard vatSep.embedded { good := .medicines, amount := 10500 } == 0
 #guard vatSep.embedded { good := .clothing, amount := 12700 } == 2700 && vatSep.embedded { good := .hotels, amount := 10500 } == 500
 -- beer 100 l at 5 %: 5 l of alcohol x 1 950 = 9 750 (2025: 9 350); spirits 100 l at 40 %: 40 x 6 143,7 = 245 748 (2025: 235 616)
+#guard excise26.duty { good := .petrol, amount := 281850, quantity := 1000000 } == 158800 -- NAV 2026 I-II: "158 800 Ft/ezer liter benzin"
+#guard excise26Jul.duty { good := .petrol, amount := 281850, quantity := 1000000 } == 165630 -- NAV 2026 III-IV: "165 630 Ft/ezer liter benzin"
 #guard excise26.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 9750
 #guard excise.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 9350
 #guard excise26.duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 245748

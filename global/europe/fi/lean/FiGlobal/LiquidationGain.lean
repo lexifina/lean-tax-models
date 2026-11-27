@@ -1,20 +1,20 @@
 import FiGlobal.ShareLoss
 
 /-!
-Finland, national corporate tax. EVL51d(2), read with6(1)(1),6b(1)-(3):
-"Purkautuvan yhtiön osakkeiden hankintameno ei ole6§:n1momentin1kohdassa
- tarkoitetulle yhteisölle purkautuvan yhtiön osakkaana vähennyskelpoinen meno
- eikä purkautuvasta yhtiöstä saatu jako-osa luovutushintana veronalaista tuloa,
- jos osakkeet ovat6b§:n1momentissa tarkoitettuja verovapaasti luovutettavia osakkeita."
+Finland, national corporate tax. EVL 51 d §(2), read with 6 §(1)(1), 6 b §(1)-(3):
+"Purkautuvan yhtiön osakkeiden hankintameno ei ole 6 §:n 1 momentin 1 kohdassa
+ tarkoitetulle yhteisölle purkautuvan yhtiön osakkaana vähennyskelpoinen meno eikä
+ purkautuvasta yhtiöstä saatu jako-osa luovutushintana veronalaista tuloa, jos osakkeet
+ ovat 6 b §:n 1 momentissa tarkoitettuja verovapaasti luovutettavia osakkeita."
 Official source https://www.finlex.fi/fi/lainsaadanto/1968/360, held current
-24April2026, captured26November2026; rawSHA256
+24 April 2026, captured 26 November 2026; raw SHA256
 1d125abcacf9eb1d8b4e9b5d16b94e63a39eed0cd7b05c36196a5ee010248653.
-51d(2) and6b entitlement wording from717/2004 applies in2025 and2026.
+51 d §(2) and 6 b § entitlement wording from 717/2004 applies in 2025 and 2026.
 Full source quotes and condition inventory: ownfi/liquidation_gain_law_evidence.json.
 
-Six explicit assertions supply eligible seller6(1)(1), full fixed-asset share
-entitlement6b(2) (calendar holding and share identity, property-company exclusion
-and issuer qualification), no taxable recapture6b(3), an ordinary realised fiscal
+Six explicit assertions supply eligible seller 6 §(1)(1), full fixed-asset share
+entitlement 6 b §(2) (calendar holding and share identity, property-company exclusion
+and issuer qualification), no taxable recapture 6 b §(3), an ordinary realised fiscal
 liquidation gain, inclusion in profit and absence of a prior exemption.
 Ownership days alone do not establish qualification. Missing facts retain prior
 arithmetic. A positive liquidationGain represents the ordinary fiscal gain already
@@ -34,7 +34,7 @@ def eligible (g : CanonGlobal) : Bool :=
     (fun key => boolField co key false) &&
   !boolField co "participationPropertyRich" false &&
   -- EVL6b(2)(1),2025/2026: "vähintään kymmenen prosentin" =1000basis points.
-  ((co.getObjVal? "participationBp").isError || intField co "participationBp" 0 >= 1000)
+  ((co.getObjVal? "participationBp").toOption.isNone || intField co "participationBp" 0 >= 1000)
 
 def exemption (g : CanonGlobal) : Int :=
   if eligible g then pos (intField (companyJ g) "liquidationGain" 0) else 0

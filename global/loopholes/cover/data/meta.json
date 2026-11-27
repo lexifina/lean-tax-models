@@ -582,7 +582,7 @@
 "currency": "EUR",
 "exe": "global/europe/fi/lean/.lake/build/bin/figlobal",
 "fx": 0.885,
-"mtime": 1795774467,
+"mtime": 1795781008,
 "years": [
 2025,
 2026
@@ -662,7 +662,7 @@
 "currency": "GHS",
 "exe": "global/R4/gh/lean/.lake/build/bin/ghglobal",
 "fx": 12.5,
-"mtime": 1795768822,
+"mtime": 1795781036,
 "years": [
 2025,
 2026
@@ -773,7 +773,7 @@
 "currency": "HUF",
 "exe": "global/europe/hu/lean/.lake/build/bin/huglobal",
 "fx": 360.0,
-"mtime": 1795779422,
+"mtime": 1795780942,
 "years": [
 2022,
 2023,
