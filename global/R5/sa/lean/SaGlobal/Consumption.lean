@@ -32,7 +32,7 @@ def drink (sub : String) (bp : Int) (what : String) : ExciseRule :=
 def excise : List ExciseRule :=
   [drink "softDrinks" 5000 "soft drinks 50 %", drink "sweetenedDrinks" 5000 "sweetened beverages 50 %",
    drink "energyDrinks" 10000 "energy drinks 100 %",
-   { good := .cigarettes, name := "الضريبة الانتقائية", adValoremBp := 10000, valueBase := .beforeTax, vatBp := 1500,
+   { good := .cigarettes, name := "الضريبة الانتقائية", adValoremBp := 10000, valueBase := .beforeTax, vatBp := 1500, minNum := 400, minDen := 1000,
      statute := "Excise Tax Law (M/86) art. 2; Implementing Regulations art. 3(1) (tobacco 100 %)" },
    { good := .tobaccoOther, name := "الضريبة الانتقائية", adValoremBp := 10000, valueBase := .beforeTax, vatBp := 1500,
      statute := "Excise Tax Law (M/86) art. 2; Implementing Regulations art. 3(1) (tobacco 100 %)" }]

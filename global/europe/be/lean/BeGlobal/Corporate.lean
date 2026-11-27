@@ -29,9 +29,22 @@ def cit : CorpRegime :=
 
 def citStatute : String := "CIR 92 art. 215, al. 1 (25 p.c.), as replaced by the Loi du 25 décembre 2017 art. 54, 1° and 3° (in force for exercice d'imposition 2021 onwards, art. 86 B2)"
 
-/-- CIR92 art215, al2:20% on the firstEUR100000 for a qualifying small company.
-The flag asserts the full eligibility for the assessment period, including the
-director-remuneration and exclusion conditions. Turnover alone does not establish it. -/
+/-- CIR92 art215, al2: 20% on the first EUR 100,000 for a qualifying small company.
+Source: SPF Fisconet, CIR92 art.215 consolidated (document 28a72d3e, modified 2April2025),
+operative French (AI2026):
+«Pour les sociétés qui sont considérées comme des petites sociétés, le taux de l'impôt
+sur la première tranche de 0 à 100.000 euros est toutefois fixé à 20 %».
+Small company (petite société) is defined in CSA art.1:24 (Code des sociétés et des
+associations): annual turnover (excl. VAT) ≤ EUR 11,250,000; balance sheet ≤ EUR
+6,000,000; average employees ≤ 50; at most one criterion may be exceeded.
+When turnover is supplied and ≤ 11,250,000 and no exclusion flag is present, the
+company satisfies the turnover criterion; the model applies the reduced rate.
+The explicit flag "qualifiedSmallCompany" asserts full eligibility (all conditions).
+The conditions of art.215 al.3 (exclusions) are separately flagged or default to
+not applying for an ordinary trading company (no investment vehicles, no subsidiary
+majority, no director-remuneration shortfall, no excess benefit allocation).
+Art207 al3/5 (FY2025/2026): loss basket EUR 1,000,000 + 70% excess; al6: new small
+company exception, first four taxable periods. Official notice 28December2023. -/
 /- CIR92 art207 al3/5 (FY2025/2026): «les pertes antérieures visées à l'article206»;
 «limité ... 1.000.000 euros, majorés de70% de la quotité qui excède1.000.000euros».
 The historical official consolidation includes the minister's notice28December2023:
@@ -44,8 +57,15 @@ lossesForward is the allowable unused statutory art206 balance. Other basket ded
 protected bases, foreign-loss/reorganisation/control restrictions are not computed.
 A separate full-eligibility flag establishes the new-small-company loss exception;
 it does not establish eligibility for the art215 reduced CIT rate. -/
+-- CSA art.1:24 single small-company turnover ceiling (excl. VAT): EUR 11,250,000
+def smallTurnoverCeiling : Int := 11250000
+def isSmallCo (co : Company) : Bool :=
+  co.flags.contains "qualifiedSmallCompany" ||
+  (co.turnover > 0 && co.turnover ≤ smallTurnoverCeiling &&
+   !co.flags.contains "notSmallCompany")
+
 def citFor (co : Company) : CorpRegime :=
-  let r := if co.flags.contains "qualifiedSmallCompany" then
+  let r := if isSmallCo co then
     { cit with sched := Schedule.ofList [(0, 2000), (100000, 2500)] }
     else cit
   if co.flags.contains "qualifiedNewSmallCompanyLossException" then
@@ -53,8 +73,8 @@ def citFor (co : Company) : CorpRegime :=
   else r
 
 def citStatuteFor (co : Company) : String :=
-  let rate := if co.flags.contains "qualifiedSmallCompany" then
-    "CIR92 art215 al1-3; Loi25December2017 art54/86: qualified small company20% firstEUR100000,25% balance"
+  let rate := if isSmallCo co then
+    "CIR92 art215 al1-3; Loi25December2017 art54/86: small company (CSA art.1:24 turnover ≤ EUR 11,250,000 or qualifiedSmallCompany flag) — 20% first EUR 100,000, 25% balance"
     else citStatute
   if co.lossesForward <= 0 then rate else
     rate ++ (if co.flags.contains "qualifiedNewSmallCompanyLossException" then
