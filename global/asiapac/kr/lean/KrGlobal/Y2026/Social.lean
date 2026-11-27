@@ -50,15 +50,21 @@ def employer : Family :=
       (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "고용안정·직업능력개발사업 보험료 (employer 0.25 %)" a.wages pos (fun b => divR .down (25 * b) BP)
           (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
-          (statute := "Currentofficial 고용보험료징수법 시행령 제12조①1가:25/10000 below150employees; actualclause read26November2026; employerassumedbelow150; larger/prioritysupport/grandfathercategoriesrequirefacts")) }
+          (statute := "Currentofficial 고용보험료징수법 시행령 제12조①1가:25/10000 below150employees; actualclause read26November2026; employerassumedbelow150; larger/prioritysupport/grandfathercategoriesrequirefacts")) ++ (if g.entity == .company then [] else
+      let iacBp := KrGlobal.Social.iacRateBp g
+      (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+        charge .sscEmployer "산재보험 (employer 1.47 % average: 1.41 % + 0.06 % commuting)" a.wages pos (fun b => divR .down (iacBp * b) BP)
+          (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
+          (statute := "고용보험 및 산업재해보상보험의 보험료징수 등에 관한 법률 §§13①2, 13⑤, 14③, 14⑦; 고용노동부고시 제2025-91호 (2026 사업종류별 평균 1.41 % + 출퇴근재해 전 업종 0.06 %)")) }
 
 def unsupported (g : CanonGlobal) : List String :=
   if g.entity != .company && g.household.adults.any (·.wages > 0) then
     ["2026household employer pension: steady full-year declared monthly earnings, ordinary workplace membership below60 including under18unlessoptedout; membership exceptions, changed employment and monthlybill117ten-won settlement not represented",
-     "2200 고용안정·직업능력개발사업 보험료:readDecree12(1)25/45/65/85per10000; householdemployerassumedbelow150employees, size/prioritysupport/grandfatherfactsnotprovided"] else []
+     "2200 고용안정·직업능력개발사업 보험료:readDecree12(1)25/45/65/85per10000; householdemployerassumedbelow150employees, size/prioritysupport/grandfatherfactsnotprovided",
+     "2200 산재보험: 고용노동부고시 제2025-91호 2026 사업종류별 평균 1.41 % + 출퇴근재해 0.06 % (industry rate via krIacIndustryRateBp; merit rating §15② not modelled)"] else []
 
-/- 50 m: 건강보험 1 797 500, 장기요양 236 200, 실업급여 450 000. -/
-#guard ((employer.run [] (hh 50000000) []).map (·.due)) == [1797500, 236200, 450000, 125000]
+/- 50 m: 건강보험 1 797 500, 장기요양 236 200, 실업급여 450 000, 고용안정 125 000, 산재보험 735 000. -/
+#guard ((employer.run [] (hh 50000000) []).map (·.due)) == [1797500, 236200, 450000, 125000, 735000]
 
 -- Same source/ordinarymembership as2025, with independently read2026figures.
 #guard ((npF.run [] (hh 1) []).map (·.due)) == [230850]

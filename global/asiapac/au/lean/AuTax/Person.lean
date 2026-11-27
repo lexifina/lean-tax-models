@@ -55,6 +55,11 @@ structure Person where
   payment-time declaration is supplied separately. Indirect trust distributions
   and part-year residency without payment-time status need separate inputs. -/
   frankingResidentAtPayment : Bool := true
+  /-- ITAA1997s207-75(2): recipient carries on Australian business at/through
+  a permanent establishment as defined by the applicable treaty, or s6(1) if
+  none, and this direct distribution is attributable to that establishment
+  at payment. Qualified declaration, not simply foreign residence. -/
+  frankingAustralianPermanentEstablishment : Bool := false
   /-- Gains on assets held at least 12 months (discount capital gains, ITAA 1997 s. 115-25). -/
   capitalGains : Int := 0
   /-- Net rent (negative: a rental loss, deductible against other income). -/
@@ -97,7 +102,8 @@ https://www.legislation.gov.au/C2004A05138/2025-01-01/2025-01-01/text/original/e
 -- Official vol5 2025-01-01 SHA2568f0f7c35ca990ef34cf531ef625e6e98a88bf0bfe9932bba05d928cbaaeb45f4;
 -- 2026-07-01 SHA2567878068dcbdc606f06846496f5b29e15dcccab3564a4a07f0bdec67638e052c7.
 def personFrankingCreditC (x : Person) : Int :=
-  if !x.frankingResidentAtPayment then 0 else
+  -- s207-75(2): qualifying Australian PE distributions also satisfy the requirement.
+  if !(x.frankingResidentAtPayment || x.frankingAustralianPermanentEstablishment) then 0 else
   pos (x.declaredFrankingCredit.getD (frankingCreditC (pos x.dividends) x.frankingRate))
 
 /-- Net capital gain: 50 % discount for an individual (s. 115-100(a)); a net capital loss is carried forward

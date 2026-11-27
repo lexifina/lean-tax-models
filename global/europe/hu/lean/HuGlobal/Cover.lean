@@ -21,6 +21,11 @@ def has (j : Json) (k : String) : Bool :=
 def co (g : CanonGlobal) : Json := g.raw.getObjValD "company"
 def bp (x r : Int) : Int := divR .down (x * r) BP
 def adultsOf (g : CanonGlobal) : List Json := arr (g.household.raw.getObjValD "adults")
+/-- Kata tv. §§ 2 point 2(b), 3, 5(1)(h): explicit supplemental status excludes the fixed regime; ordinary business facts remain necessary. -/
+def kataSupplementalUnsupported (g : CanonGlobal) : List String :=
+  if (adultsOf g).any (fun a => strField a "huRegime" "" == "kata" && boolField a "huPensioner") then
+    ["KATA unavailable for explicitly asserted supplemental activity; ordinary business taxation needs separate income facts"]
+  else []
 def flagged (g : CanonGlobal) (f : String) : Bool := (strList (co g) "flags").contains f
 
 /-- The line with adult `i`'s `wages` / `selfEmployment` / `pension` set by `f` (the Canon, its raw line and the
