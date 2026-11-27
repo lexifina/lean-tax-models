@@ -8,7 +8,8 @@ SHA256 3f84e8cf4237b523e4ea72214b129c18e8ac0f8befb07ffa467e61001e6b2852.
 Each row quotes the annual sheet's municipality and "Gemeindesteuerfüsse
 Total ohne Kirchen" / "In Prozent der einfachen Staatssteuer".
 Only municipalities with a uniform published total are represented here.
-Dietikon BFS243 is deferred until the simple-tax rounding difference is resolved.
+Dietikon BFS243 is deferred for2025 pending the simple-tax rounding difference;
+its2026 coefficient is included with the read2026 tariff.
 Uster and Turbenthal have multiple school-district totals and need a district input.
 Natural persons only; no church or corporate tax coefficients. -/
 namespace ChGlobal.ZhMunicipal
@@ -316,6 +317,7 @@ def data2026 (bfs : String) : Option (Int × String) :=
   | "231" => some (115, "Zell") -- STFUSS2026: "Zell" / "Total ohne Kirchen": 115%.
   | "241" => some (91, "Aesch") -- STFUSS2026: "Aesch" / "Total ohne Kirchen": 91%.
   | "242" => some (112, "Birmensdorf") -- STFUSS2026: "Birmensdorf" / "Total ohne Kirchen": 112%.
+  | "243" => some (121, "Dietikon") -- STFUSS2026: "Dietikon" / "Total ohne Kirchen": 121%.
   | "244" => some (112, "Geroldswil") -- STFUSS2026: "Geroldswil" / "Total ohne Kirchen": 112%.
   | "245" => some (109, "Oberengstringen") -- STFUSS2026: "Oberengstringen" / "Total ohne Kirchen": 109%.
   | "246" => some (107, "Oetwil a.d.L.") -- STFUSS2026: "Oetwil a.d.L." / "Total ohne Kirchen": 107%.

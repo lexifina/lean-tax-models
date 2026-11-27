@@ -12,7 +12,11 @@ Input: the shared contract's household (`cmp/shared/CONTRACT.md`). Czech-only op
   default 60), `czRegime` ("standard" | "pausal" | "sro"), `czPausalBand` (1–3; default the lowest eligible),
   `czSroSalary` (the owner's wage from the s.r.o.), `czStateInsured` (bool; default: pensioners, 65+, and the lower
   earner of a household with a child under 7), `czDppMonthly` (a DPP paid every month), `czDppInReturn`;
-* per household: `czChildClaimants` (explicit adult index per child, § 35c odst. 9; see Household for the default), `czMortgageInterest`
+* per household: `czFullPeriodCaregiver` (2022–25 employee minimum, 592/1992 §3(8)(c)): zero-based index of the
+  one parent or substitute providing qualifying full-day care throughout each month, including the attendance
+  limits; `null` confirms none. If omitted, the existing lower-earner estimate is used, not verified care.
+  In 2026 use `czStateInsured` for effective full-period state coverage. `czChildClaimants` (explicit adult index
+  per child, § 35c odst. 9; see Household for the default), `czMortgageInterest`
   (§ 15 odst. 3), `czShortGains` (§ 10 gains on securities held ≤ 3 years), `czCoopPct` (§ 13: percent of adult 0's § 7 income given to a cooperating spouse), `czDeductionsBy` (adult claiming the § 15 items, default 0), `czPridavekMonths` (months of
   přídavek na dítě under ZSSP §§ 17–18, default 12).
 Output: one object per line, in the same order.
@@ -63,6 +67,10 @@ def parseHousehold (j : Json) : Household :=
     rentalIncome := jInt j "rentalIncome", charitable := jInt j "charitable",
     pensionContributions := jInt j "pensionContributions",
     mortgageInterest := jInt j "czMortgageInterest", deductionsBy := (jInt j "czDeductionsBy").toNat,
+    fullPeriodCaregiver := match j.getObjVal? "czFullPeriodCaregiver" with
+      | .ok .null => some none
+      | .ok value => value.getNat?.toOption.map some
+      | .error _ => none,
     childClaimants := (jArr j "czChildClaimants").toList.map (fun x =>
       match x with
       | .num n => (numToInt n).toNat
