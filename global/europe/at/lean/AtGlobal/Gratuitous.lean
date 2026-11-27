@@ -37,7 +37,9 @@ def enabled (lawYear : Nat) (g : CanonGlobal) : Bool :=
     g.entity == .household && g.purchases.length == 1 &&
     g.assets.isEmpty && g.transfers.isEmpty && g.disposals.isEmpty &&
     (dateKey? d).isSome && decide (firstDate <= d && d <= lastDate) &&
-    0 < v && g.purchases.all (fun p => p.kind.isRealEstate && p.price == 0 &&
+    -- GrEStG 1987 § 3 (1) Z 1 lit. a (2025 and 2026):
+    -- "der für die Berechnung der Steuer maßgebende Wert 1 100 Euro nicht übersteigt".
+    1100 < v && g.purchases.all (fun p => p.kind.isRealEstate && p.price == 0 &&
       p.assessed == v && !p.firstHome) &&
     strField g.raw "atTransferClass" == "gratuitous_property" &&
     boolField g.raw "atOtherTaxCompleteFacts" && ruleConfirmed &&

@@ -286,17 +286,16 @@ structure FoyerRes where
   ps : Int
   resources : Int
 
-def foyer (p : Params) (y : Nat) (f : Foyer) : FoyerRes :=
+def foyer (p : Params) (y : Nat) (f : Foyer) (scaleElection : Bool) : FoyerRes :=
   let d0 := decl y f false
   let r0 := compute p d0
   let ps := socialLevies d0 + psAtSource y f
   let res0 := grossGlobal p d0 + flatBase d0
-  if f.interest + f.dividends + f.gains ≤ 0 then { r := r0, opt := false, ps, resources := res0 } else
+  -- CGI art. 200 A, 2: the progressive scale requires an express election (irrevocable for 2025 income).
+  if !scaleElection || f.interest + f.dividends + f.gains ≤ 0 then { r := r0, opt := false, ps, resources := res0 } else
   let d1 := decl y f true
   let r1 := compute p d1
-  if r1.net + r1.cehr + r1.cdhr < r0.net + r0.cehr + r0.cdhr then
-    { r := r1, opt := true, ps, resources := grossGlobal p d1 + flatBase d1 }
-  else { r := r0, opt := false, ps, resources := res0 }
+  { r := r1, opt := true, ps, resources := grossGlobal p d1 + flatBase d1 }
 
 def foyers (c : Canon) : List Foyer :=
   match c.adults with
@@ -338,7 +337,7 @@ def out (c : Canon) (args : List String := []) : Out :=
   let y := c.year
   let p := taxParams y args
   let fs := foyers c
-  let rs := fs.map (foyer p y)
+  let rs := fs.map (fun f => foyer p y f c.frCapitalScaleOption)
   let sum (g : FoyerRes → Int) : Int := rs.foldl (fun a x => a + g x) 0
   let cs := c.adults.map fun a => contribY y a.wages
   let ssc := cs.foldl (fun a x => a + x.ssc) 0

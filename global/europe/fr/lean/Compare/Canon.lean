@@ -32,6 +32,8 @@ structure Canon where
   interest : Int := 0
   dividends : Int := 0
   capitalGains : Int := 0
+  /-- CGI art. 200 A, 2: express global election for the progressive scale. -/
+  frCapitalScaleOption : Bool := false
   rentalIncome : Int := 0
   charitable : Int := 0
   pensionContributions : Int := 0
@@ -74,7 +76,8 @@ def parseCanon (j : Json) : Except String Canon := do
   pure { id, year := natField j "year" 2025, adults, married := boolField j "married",
          children := (arrField j "children").toList.map fun c => { age := natField c "age" },
          interest := intField j "interest", dividends := intField j "dividends",
-         capitalGains := intField j "capitalGains", rentalIncome := intField j "rentalIncome",
+         capitalGains := intField j "capitalGains", frCapitalScaleOption := boolField j "frCapitalScaleOption",
+         rentalIncome := intField j "rentalIncome",
          charitable := intField j "charitable", pensionContributions := intField j "pensionContributions" }
 
 /-- Gross income in the sense of the contract: earnings, pensions and investment and rental income. -/
