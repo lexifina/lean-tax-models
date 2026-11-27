@@ -153,23 +153,40 @@ def cappedEqualBase (args : List String) (g : CanonGlobal) (raw : Lean.Json)
   let special := min ((pay - 12) * monthly) (200 * monthCap)
   divR .halfUp (regular + special) 100
 
-/-- FLAG § 41 Abs. 4 lit. f: ordinary pay is included through the month
-of a 60th birthday and excluded from the following month. The explicit month
-only applies to 12 equal regular payments without other wage concepts. -/
+/-- FLAG § 41 Abs. 3 and Abs. 4 lit. f: wages are included through the
+60th-birthday month. Equal special payments require their explicit months. -/
 def flafBirthdayMonth (args : List String) (g : CanonGlobal) (a : Adult) (i : Nat) : Int :=
   let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
   let month := intField raw "atFlafBirthdayMonth"
+  let m1 := intField raw "atFlafSpecialPaymentMonth1"
+  let m2 := intField raw "atFlafSpecialPaymentMonth2"
+  let pay := equalPayments args g
+  let specialOk := if pay == 12 then m1 == 0 && m2 == 0
+    else if pay == 13 then 1 ≤ m1 && m1 ≤ 12 && m2 == 0
+    else 1 ≤ m1 && m1 ≤ 12 && 1 ≤ m2 && m2 ≤ 12
   if g.entity == .household && (g.year == 2025 || g.year == 2026) && a.age == 60 &&
-      equalPayments args g == 12 && AtTax.deferralUnmixed raw &&
+      specialOk && AtTax.deferralUnmixed raw &&
       !((g.household.bool? "atFlafAgeExemptFullYear").getD false) &&
       1 ≤ month && month ≤ 12 then month else 0
+
+/-- FLAG § 41: 12 regular payments and any dated special payments through the
+birthday month; the annual whole-euro base is a model rounding approximation. -/
+def flafPayableBase (args : List String) (g : CanonGlobal) (raw : Lean.Json)
+    (wages birthday : Int) : Int :=
+  let pay := equalPayments args g
+  let m1 := intField raw "atFlafSpecialPaymentMonth1"
+  let m2 := intField raw "atFlafSpecialPaymentMonth2"
+  let n1 : Int := if pay ≥ 13 && m1 ≤ birthday then 1 else 0
+  let n2 : Int := if pay ≥ 14 && m2 ≤ birthday then 1 else 0
+  wages * (birthday + n1 + n2) / pay
 
 /-- Do not silently infer special-payment months or reconcile contradictory flags. -/
 def unsupportedFlafBirthday (args : List String) (g : CanonGlobal) : List String :=
   if g.entity == .household && g.household.adults.zipIdx.any (fun (a, i) =>
-      intField (((arrField g.household.raw "adults").toList).getD i Lean.Json.null) "atFlafBirthdayMonth" != 0 &&
-      flafBirthdayMonth args g a i == 0) then
-    ["FLAG § 41 Abs. 4 lit. f: supplied 60th-birthday month outside the 12 equal regular-payment, unmixed, non-conflicting scope is not computed"]
+      let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
+      (intField raw "atFlafBirthdayMonth" != 0 || intField raw "atFlafSpecialPaymentMonth1" != 0 ||
+        intField raw "atFlafSpecialPaymentMonth2" != 0) && flafBirthdayMonth args g a i == 0) then
+    ["FLAG § 41 Abs. 4 lit. f: supplied birthday or special-payment months outside the dated equal-payment, unmixed, non-conflicting scope are not computed"]
   else []
 
 /-- ASVG § 51 Abs. 7 applies only for confirmed qualifying deferral months. This narrow
@@ -220,14 +237,14 @@ def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
     let birthday := flafBirthdayMonth args g a i
     if marginalEmployment args g a.wages then
       ((contribs.filter (fun (c, o, _) => o == Oecd.payroll && (g.year != 2025 || a.age < 60 || c.name != c2.name || birthday > 0))).map fun (c, o, st) =>
-        charge o c.name a.wages (fun x => if c.name == c2.name && birthday > 0 then x * birthday / 12 else x) (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+        charge o c.name a.wages (fun x => if c.name == c2.name && birthday > 0 then flafPayableBase args g raw x birthday else x) (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := st))
       ++ [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := "ASVG § 5 (2) (551,10 € a month in 2025), § 53a (1): Unfallversicherung 1,1% (geringfügig Beschäftigte)")]
     else
     ((contribs.filter (fun (c, _, _) => (g.year != 2025 || a.age < 60 || c.name != c2.name || birthday > 0) && (g.year != 2025 || a.age <= 63 || c.name != c4.name) && (g.year != 2025 || a.age <= 63 || c.name != c3.name))).map fun (c, o, st) =>
       let reduced := c.name == c1.name && pensionDeferralEligible args g a i 6450
-      charge o c.name a.wages (fun x => if c.name == c2.name && birthday > 0 then x * birthday / 12 else if c.ceiling < 0 then x else cappedEqualBase args g raw x 6450) (fun x => if reduced then pensionDeferralEmployer x else c.amount x) (event := s!"adult {i + 1}") (level := .social)
+      charge o c.name a.wages (fun x => if c.name == c2.name && birthday > 0 then flafPayableBase args g raw x birthday else if c.ceiling < 0 then x else cappedEqualBase args g raw x 6450) (fun x => if reduced then pensionDeferralEmployer x else c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := if reduced then st ++ "; ASVG § 51 Abs. 7: pension insurance funds half for qualified deferral months" else st))
     ++ (if a.age < 60 then [charge .sscEmployer cUV.name a.wages (fun x => cappedEqualBase args g raw x 6450) (fun x => cUV.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := "ASVG § 51 (1) Z 2, (3): 1,1% (Dienstgeber zur Gänze); (6): from age 60 paid by the Unfallversicherung")] else [])

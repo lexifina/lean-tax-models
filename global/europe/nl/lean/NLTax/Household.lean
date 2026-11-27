@@ -101,10 +101,13 @@ def eval (o : Opts) (p : PIn) (b2 b3 pga : Int) (iackOk single : Bool) : PRes :=
   let box1 := p.loon + p.pension + bw - pga
   -- art. 2.18: verzamelinkomen (a box-1 loss is carried, not set off against boxes 2 and 3: not modelled)
   let vi := p0 box1 + b2 + b3
-  -- Wet IB art.8.1(1)(e), 2025/2026: "winst uit een of meer ondernemingen".
+  -- Wet IB art.8.1(1)(e), 2022/2023/2025/2026: "winst uit een of meer ondernemingen".
   -- Active business profit precedes ondernemersaftrek and MKB-winstvrijstelling
   -- in earned income; taxable Box 1 profit above keeps those deductions.
-  let ai := p0 (p.loon + (if o.year = 2025 || o.year = 2026 || p.winst < 0 then p.winst else bw))
+  -- Held 2022/2023 official versions: ownnl/iack_2022.html.gz and iack_2023.html.gz;
+  -- dated URLs, full SHA256 and original words: ownnl/historical_ai_held_law.json.
+  -- The 2024 branch awaits its dated article; existing 2025/2026 bases are preserved.
+  let ai := p0 (p.loon + (if o.year = 2022 || o.year = 2023 || o.year = 2025 || o.year = 2026 || p.winst < 0 then p.winst else bw))
   let tbl := if pre1946 then y.t210a else y.t210
   let t1 := box1Tax tbl o.bandSum box1 + grondslagExtra box1 (za + p0 mkb + pga) y
   let t2 := (if o.bandSum then box2BandTicks b2 y else box2Ticks b2 y) / 10000
