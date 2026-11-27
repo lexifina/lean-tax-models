@@ -87,7 +87,8 @@ def hh25 (c : Canon) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc : 
     else sumInts ((List.range ps.length).map fun i =>
       let k := if i = 0 then nk else 0
       CaTax.ostc (1 + k) (k = 0) (nets.getD i 0) yb)
-  let wis := ps.map fun p => pos p.wages + p.se
+  -- ITA s. 122.7(1): working income includes "income ... from an office or employment", including non-cash s. 6 benefits.
+  let wis := ps.map fun p => pos (p.wages + p.employmentBenefit) + p.se
   -- ITA122.7(1)(c): the co-resident parent alternative also applies to optional income.
   -- Same first-parent reference as ordinary household; only the read 2025/2026 keys.
   -- Source/conditions: owners/CA/cwb_optional_age.json; dependent age/status unchanged.
@@ -153,7 +154,8 @@ def hh26 (c : Canon) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseIn
     else sumInts ((List.range ps.length).map fun i =>
       let k := if i = 0 then nk else 0
       CaTax26.ostc (1 + k) (k = 0) (nets.getD i 0) yb)
-  let wis := ps.map fun p => pos p.wages + p.se
+  -- ITA s. 122.7(1): working income includes "income ... from an office or employment", including non-cash s. 6 benefits.
+  let wis := ps.map fun p => pos (p.wages + p.employmentBenefit) + p.se
   -- ITA122.7(1)(c): the co-resident parent alternative also applies to optional income.
   -- Same first-parent reference as ordinary household; only the read 2025/2026 keys.
   -- Source/conditions: owners/CA/cwb_optional_age.json; dependent age/status unchanged.

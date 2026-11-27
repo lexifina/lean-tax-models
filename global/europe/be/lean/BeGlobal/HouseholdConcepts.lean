@@ -280,7 +280,30 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   | .add field hd =>
     let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
     let charges := if r.key == "companyCarListPrice" && hd == .pit then
-        companyCarPitDelta m args g g' r.name r.statute x
+        let pit := companyCarPitDelta m args g g' r.name r.statute x
+        -- Loi du 29 juin 1981 art. 38 §3quater; ONSS DmfA 2025/1 and
+        -- 2026/1: «Cet avantage est soumis à une cotisation patronale de
+        -- solidarité». For a petrol car at 90 g/km acquired after 30 June
+        -- 2023, the indexed minimum is «37,33 EUR»/month in 2025 and
+        -- «42,34 EUR»/month in 2026, or EUR447.96/EUR508.08 for 12 months.
+        -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-1/instructions/special_contributions/companycar.html
+        -- Held official SHA256 10ebdb452a96b3622d5ac5baa08b6c8d62419c355c1b4bfd073acc5b25e70b5e.
+        -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-1/instructions/special_contributions/companycar.html
+        -- Held official SHA256 e9b1221ea2e74666ec11da6f15bc7a96ff131202ae3091e4937ac227c239d43d.
+        -- Flags certify employer provision, private use for all 12 months,
+        -- post-June-2023 acquisition and no transitional pre-July lease option.
+        -- Other fuels, emissions and periods need their own calculation.
+        let carMinimum := (g.year == 2025 || g.year == 2026) &&
+          g.household.adults.length == 1 && num person "wages" > 0 &&
+          str person "carFuelType" == "petrol" && num person "carCo2" == 90 &&
+          flag person "companyCarPrivateUseAllYearConfirmed" &&
+          flag person "companyCarPostJune2023NoTransitionalContractConfirmed"
+        let annualWhole := if g.year == 2025 then 448 else 508
+        pit ++ (if carMinimum then
+          [flatCharge .sscEmployer "Cotisation de solidarité pour véhicule de société"
+            annualWhole (level := .social) (bearer := .employer)
+            (statute := "L29June1981art38§3quater;ONSS2025/1:minimumEUR37.33/month;ONSS2026/1:minimumEUR42.34/month;certifiedprivateuse12months,postJune2023acquisition,notransitionalcontract,petrol90g/km")]
+          else [])
       else if r.key == "terminationPayment" && hd == .ssc && flag person "terminationPaymentTimeBasedNotice" then
         -- AR 16.05.2003 art. 2: «Les périodes couvertes par une indemnité de rupture constituent des
         -- occupations distinctes»; «Les jours couverts ... ne sont pas pris en compte dans le calcul de J»;

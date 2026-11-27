@@ -174,7 +174,7 @@ def anyPit (g : CanonGlobal) : Bool :=
   pitKinds.any (fun k => !(incomesOf g k).isEmpty) || (arrField (hhRaw g) "adults").toList.any (has · "lafhaAllowance")
 
 def pitStatute : String :=
-  "ITAA 1997 s. 8-1, s. 26-31, s. 26-102, s. 40-27, s. 394-10, s. 30-15, s. 207-145, s. 207-157; ITAA 1936 ss. 82KZL-82KZMD, ss. 109D, 109E, 109N, 109Y, s. 160APHO, s. 160APHT; FBTAA 1986 s. 31 (allowance not meeting the conditions is salary); rates: ITRA 1986 (1.x model)"
+  "ITAA 1997 s. 8-1, s. 26-31, s. 26-102, s. 40-27, s. 394-10, s. 30-15, s. 207-145, s. 207-157; ITAA 1936 ss. 82KZL-82KZMD, ss. 109D, 109E, 109N, 109Y, s. 160APHO, s. 160APHT; ITAA 1936 s. 23L(1), FBTAA 1986 s. 30 (qualified fringe benefit excluded from employee assessable income; ss. 31-31B govern employer valuation); rates: ITRA 1986 (1.x model)"
 
 /-! ## Fringe benefits tax -/
 
