@@ -45,8 +45,11 @@ def persons (c : Canon) : List PersonIn :=
   let (f1, f2) := sp fAllowed "childcareShare1"
   let rawAdults := arrField c.raw "adults"
   let mk (a : Adult) (idx : Nat) (i d b g r di ip gf f : Int) (bsuK nwK apK : String) : PersonIn :=
-    { age := a.age, wages := a.wages, pension := a.pension, business := a.selfEmployment,
-      taWageRateOverride := NoGlobal.InboundPosting.taxableWageRate c.year a (rawAdults[idx]?.getD Json.null),
+    let raw := rawAdults[idx]?.getD Json.null
+    let nonTaxable := NoGlobal.InboundPosting.nonTaxableWageBase c.year a raw
+    { age := a.age, wages := a.wages - nonTaxable, pension := a.pension, business := a.selfEmployment,
+      taWageRateOverride := NoGlobal.InboundPosting.taxableWageRate c.year a raw,
+      nonTaxablePostingWages := nonTaxable,
       interest := i, dividends := d, skjerming := skjermingsrente * pos b / BP, gains := g, rental := r,
       debtInterest := di, ips := ip, gifts := gf, foreldre := f,
       bsu := (c.int? bsuK).getD 0, netWealth := (c.int? nwK).getD 0,

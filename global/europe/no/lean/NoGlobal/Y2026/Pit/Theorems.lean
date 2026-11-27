@@ -56,14 +56,14 @@ theorem pensionTaper_not_progressive : pensionCreditTaper.progressive = false :=
 
 /-- "Avgiften må ikke utgjøre mer enn 25 prosent av den del av inntekten som overstiger 99 650 kroner", for every
 person and every mix of wages, pensions and business income. -/
-theorem ta_le_cap (p : PersonIn) : taTicks p ≤ taCapRate * pos (personinntekt p - taFloor) := by
+theorem ta_le_cap (p : PersonIn) : taTicks p ≤ taCapRate * pos (taBase p - taFloor) := by
   unfold taTicks taCapTicks
   split
   · exact Int.mul_nonneg (by decide) (pos_nonneg _)
   · exact Int.min_le_right _ _
 
 /-- "Det skal ikke betales avgift når inntekten er inntil 99 650 kroner." -/
-theorem ta_zero_below (p : PersonIn) (h : personinntekt p ≤ taFloor) : taTicks p = 0 := by
+theorem ta_zero_below (p : PersonIn) (h : taBase p ≤ taFloor) : taTicks p = 0 := by
   unfold taTicks; rw [if_pos h]
 
 /-- The trygdeavgift never exceeds the plain rates. -/
@@ -73,7 +73,7 @@ theorem ta_le_rates (p : PersonIn) (h : 0 ≤ taRateTicks p) : taTicks p ≤ taR
   · exact Int.min_le_left _ _
 
 /-- No notch at the floor: one krone above it costs at most 25 øre of trygdeavgift (in ticks). -/
-theorem ta_no_notch (p : PersonIn) (h : personinntekt p = taFloor + 1) : taTicks p ≤ 2500 := by
+theorem ta_no_notch (p : PersonIn) (h : taBase p = taFloor + 1) : taTicks p ≤ 2500 := by
   have := ta_le_cap p; rw [h] at this; unfold pos taCapRate taFloor at this
   have e : max 0 (99650 + 1 - 99650 : Int) = 1 := by decide
   rw [e] at this; omega
@@ -84,8 +84,11 @@ def wageEarner (w : Int) : PersonIn := { wages := w }
 theorem pi_wageEarner {w : Int} (hw : 0 ≤ w) : personinntekt (wageEarner w) = w := by
   simp [personinntekt, wageEarner, pos]; omega
 
+theorem taBase_wageEarner {w : Int} (hw : 0 ≤ w) : taBase (wageEarner w) = w := by
+  simp [taBase, pi_wageEarner hw, wageEarner, personinntekt, pos]; omega
+
 theorem taRate_wageEarner {w : Int} (hw : 0 ≤ w) : taRateTicks (wageEarner w) = 770 * w := by
-  simp [taRateTicks, wageEarner, lowRateAge, pos, taMid, taLow, taHigh]; omega
+  simp [taRateTicks, taRateFor, wageEarner, lowRateAge, pos, taMid, taLow, taHigh]; omega
 
 /-- In the phase-in band (99 650, 144 002] the employee's trygdeavgift is 25 % of the excess: its marginal rate is
 25 %, not 7.7 %. -/
@@ -93,7 +96,7 @@ theorem ta_phase_in {w : Int} (h1 : taFloor < w) (h2 : w ≤ 144002) :
     taTicks (wageEarner w) = 2500 * (w - taFloor) := by
   have hw : 0 ≤ w := by unfold taFloor at h1; omega
   unfold taTicks
-  rw [pi_wageEarner hw, taRate_wageEarner hw]
+  rw [taBase_wageEarner hw, taRate_wageEarner hw]
   unfold taCapTicks taCapRate pos taFloor at *
   have hn : ¬ (w ≤ 99650) := by omega
   simp only [hn, ite_false]
@@ -103,7 +106,7 @@ theorem ta_phase_in {w : Int} (h1 : taFloor < w) (h2 : w ≤ 144002) :
 theorem ta_full_rate {w : Int} (h : 144003 ≤ w) : taTicks (wageEarner w) = 770 * w := by
   have hw : 0 ≤ w := by omega
   unfold taTicks
-  rw [pi_wageEarner hw, taRate_wageEarner hw]
+  rw [taBase_wageEarner hw, taRate_wageEarner hw]
   unfold taCapTicks taCapRate pos taFloor
   have hn : ¬ (w ≤ 99650) := by omega
   simp only [hn, ite_false]
@@ -205,9 +208,9 @@ theorem grunnlag_soleTrader (s : Int) : grunnlag (soleTrader s) = pos (s - 10855
 
 theorem ta_soleTrader {s : Int} (h1 : 99650 < s) (h2 : s ≤ 176684) :
     taTicks (soleTrader s) = 2500 * (s - 99650) := by
-  have hpi : personinntekt (soleTrader s) = s := by simp [personinntekt, soleTrader, pos]; omega
+  have hpi : taBase (soleTrader s) = s := by simp [taBase, personinntekt, soleTrader, pos]; omega
   have hr : taRateTicks (soleTrader s) = 1090 * s := by
-    simp [taRateTicks, soleTrader, lowRateAge, pos, taMid, taLow, taHigh]; omega
+    simp [taRateTicks, taRateFor, soleTrader, lowRateAge, pos, taMid, taLow, taHigh]; omega
   unfold taTicks; rw [hpi, hr]; unfold taCapTicks taCapRate taFloor pos
   have hn : ¬ (s ≤ 99650) := by omega
   simp only [hn, ite_false]; omega

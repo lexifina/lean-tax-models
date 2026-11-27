@@ -17,7 +17,15 @@ def stampConveyanceT : CanonGlobal := { id := "h", household := { id := "h" }, p
 
 /-- 2025: Tertiary Education Trust Fund Act 2011 s.1(2), substituted by Finance Act 2021 s.28: "assessable profit of a company registered in Nigeria, other than a small company as defined under the Companies Income Tax Act"; Finance Act 2023 s.26: substitutes "3%" for "2.5%"; CITA s.105, Finance Act 2019 s.22: "small company" earns gross turnover of "N25,000,000 or less". Official held LIRS/FIRS gazettes, URLs, version dates and SHA256 National registered-company scope; assessable-profit input represented by company.profit. TET repealed from 2026 by Nigeria Tax Act 2025 s.196(5), handled by the separate year plan. -/
 def tet : Family :=
-  R4.profitLevyFamily .cit "Tertiary education tax (3 % of assessable profit)" 300 "2025: Tertiary Education Trust Fund Act 2011 s.1(2), substituted by Finance Act 2021 s.28: \"assessable profit of a company registered in Nigeria, other than a small company as defined under the Companies Income Tax Act\"; Finance Act 2023 s.26: substitutes \"3%\" for \"2.5%\"; CITA s.105, Finance Act 2019 s.22: \"small company\" earns gross turnover of \"N25,000,000 or less\". Official held LIRS/FIRS gazettes, URLs, version dates and SHA256 National registered-company scope; assessable-profit input represented by company.profit. TET repealed from 2026 by Nigeria Tax Act 2025 s.196(5), handled by the separate year plan." (25000000) (-1)
+  -- TETFund Act 2011 s. 1(2) (FA 2021 s. 28; FA 2023 s. 26) & IDITRA Cap. I7 s. 16(1): 3 % of assessable profit (accounts profit + addBacks - exemptIncome, so pioneer-exempt profits under IDITRA s. 16(1) are excluded from assessable profit).
+  let st := "2025: Tertiary Education Trust Fund Act 2011 s.1(2), substituted by Finance Act 2021 s.28: \"assessable profit of a company registered in Nigeria, other than a small company as defined under the Companies Income Tax Act\"; Finance Act 2023 s.26: substitutes \"3%\" for \"2.5%\"; CITA s.105, Finance Act 2019 s.22: \"small company\" earns gross turnover of \"N25,000,000 or less\"; IDITRA Cap. I7 s. 16(1) excludes certified pioneer profits from assessable profits. Official held LIRS/FIRS/NIPC texts, URLs, version dates and SHA256 TET repealed from 2026 by Nigeria Tax Act 2025 s.196(5)."
+  { name := "1200 Tertiary education tax (3 % of assessable profit)", covers := [.cit],
+    run := fun _ g _ =>
+      if g.entity != .company then [] else
+      let co := g.company
+      let base := if co.profit ≤ 0 && co.addBacks == 0 && co.exemptIncome == 0 then co.profit else pos (co.profit + co.addBacks - co.exemptIncome)
+      if decide (co.turnover ≤ 25000000) || decide (base ≤ -1) then [] else
+      [charge .cit "Tertiary education tax (3 % of assessable profit)" base id (fun x => divR .down (300 * pos x) BP) (event := "year") (statute := st)] }
 
 def tetT0 : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { turnover := 100000000, profit := 10000000 } }
 #guard ((tet.run [] tetT0 []).map (·.due)) == [300000]

@@ -1,4 +1,5 @@
 import NOTax.Params
+import NoGlobal.InboundPosting
 
 /-!
 # NOTax.Person: one taxpayer's 2025 assessment
@@ -25,6 +26,7 @@ structure PersonIn where
   age : Nat := 40
   wages : Int := 0
   taWageRateOverride : Option Int := none
+  nonTaxablePostingWages : Int := 0
   pension : Int := 0
   /-- business income of an enkeltpersonforetak (no business capital: no skjermingsfradrag, § 12-12) -/
   business : Int := 0
@@ -97,18 +99,24 @@ def trinnskattOf (p : PersonIn) : Int := trinnskatt.tax Rule.unitDown (personinn
 /-- ftrl. § 23-3 (2) nr. 1 c: "personinntekt for personer under 17 år eller over 69 år" pays the low rate. -/
 def lowRateAge (age : Nat) : Bool := age < 17 || age > 69
 
+def taBase (p : PersonIn) : Int := personinntekt p + pos p.nonTaxablePostingWages
+
+def taRateFor (low middle high : Int) (p : PersonIn) : Int :=
+  let wageRate := p.taWageRateOverride.getD (if lowRateAge p.age then low else middle)
+  wageRate * pos p.wages + low * pos p.pension +
+    (if lowRateAge p.age then low else high) * pos p.business +
+    NoGlobal.InboundPosting.nonTaxableWageRate * pos p.nonTaxablePostingWages
+
 /-- Trygdeavgift at the rates of TA 2025, before the phase-in cap (ticks). -/
 def taRateTicks (p : PersonIn) : Int :=
-  let wageRate := p.taWageRateOverride.getD (if lowRateAge p.age then taLow else taMid)
-  wageRate * pos p.wages + taLow * pos p.pension +
-    (if lowRateAge p.age then taLow else taHigh) * pos p.business
+  taRateFor taLow taMid taHigh p
 
 /-- The phase-in cap of ftrl. § 23-3 (4) for personinntekt `pi` (ticks): 25 % of the excess over 99 650. -/
 def taCapTicks (pi : Int) : Int := taCapRate * pos (pi - taFloor)
 
 /-- Trygdeavgift (ticks): the rates, never more than the cap; nothing up to the floor. -/
 def taTicks (p : PersonIn) : Int :=
-  if personinntekt p ≤ taFloor then 0 else min (taRateTicks p) (taCapTicks (personinntekt p))
+  if taBase p ≤ taFloor then 0 else min (taRateTicks p) (taCapTicks (taBase p))
 
 def trygdeavgift (p : PersonIn) : Int := Rule.unitDown.ofTicks (taTicks p)
 
