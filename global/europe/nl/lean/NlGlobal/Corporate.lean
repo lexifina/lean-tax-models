@@ -58,6 +58,34 @@ def wht : Wht :=
   { name := "Dividendbelasting", rules := [
     { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 1500, statute := "Wet op de dividendbelasting 1965 art. 5: 15%" }] }
 
+/-- NL-AL treaty art. 10(2)(a)-(c), official BWBV0001759/2005-11-15,
+https://wetten.overheid.nl/BWBV0001759 (read 2026-11-27: in force through today,
+including 2025 and 2026; source SHA256 96bb3c9b9712d5e54ea98eefdaff21ebbf0fe1d269fa901cdcacb08ce785940c).
+Original English: "5 percent" where the beneficial owner is a company holding
+"at least 25 percent"; "0 percent" needs "at least 50 percent" and investment
+"more than $ 250.000"; "15 percent ... in all other cases".
+`treatyEntitled = true` on the payment explicitly declares beneficial ownership,
+treaty residence/eligibility, no effective connection under art. 10(6), and an
+ordinary company recipient (special pension-fund relief is outside this input).
+The existing `treaty` flag only declares that the agreement is available.
+Unknown or denied entitlement retains the domestic rate. Capital investment is
+an explicit whole-USD amount, with a strict greater-than boundary. -/
+def alDividendWht (rate : Int) : StateWht :=
+  { name := wht.name, rules := [
+      { rule := { kind := .dividend, toCompany := some true, minStakeBp := 2500, rateBp := rate, statute := "NL-AL treaty art. 10(2)(a)-(c), 10(6): eligible ordinary company dividends; 5 percent with at least 25 percent holding, 0 percent with at least 50 percent and more than USD 250000 invested; BWBV0001759, in force 2025 and 2026" },
+        tests := [.inStates ["AL"], .treaty true], ifUnknown := .general }]
+      ++ wht.rules.map StateRule.plain, round := wht.round }
+
+def dividendCharges (g : CanonGlobal) : List Charge :=
+  let cj := match g.raw.getObjVal? "company" with | .ok j => j | .error _ => Lean.Json.null
+  g.company.paymentsAbroad.zipIdx.map fun (p, i) =>
+    let pj := (arrField cj "paymentsAbroad").toList.getD i Lean.Json.null
+    let x := paymentXOf g i
+    if optBoolField pj "treatyEntitled" == some true then
+      let rate := if p.stakeBp >= 5000 && intField pj "capitalInvestedUsd" > 250000 then 0 else 500
+      (alDividendWht rate).chargeOf p x i
+    else (StateWht.ofWht wht).chargeOf p x i
+
 def citStatute : String := "Wet Vpb 1969 art. 22 lid 1 (19 % tot € 200.000, 25,8 %); art. 20 lid 2 (verliesverrekening tot € 1.000.000 + 50 %)"
 
 /-- Wet bronbelasting 2021 (conditional withholding on interest and royalties) -/
@@ -85,7 +113,7 @@ def families : List Family :=
   [{ name := "1200 Vennootschapsbelasting", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then [cit.citCharge g.company citStatute] else [])
-       ++ (if g.entity == .company then wht.charges g.company else []) },
+       ++ (if g.entity == .company then dividendCharges g else []) },
    { name := "1200 Bronbelasting (rente, royalty's) (8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p10nlSw.charges g else []) },
