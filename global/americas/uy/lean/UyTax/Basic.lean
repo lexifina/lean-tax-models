@@ -185,7 +185,15 @@ def out (c : Canon) : Out :=
     personFor yrBpc yrCap sc a.wages a.selfEmployment kids childShare useFrl depSpouse b
   let labourTax := sumInts (ps.map (·.irpf))
   let divTax := divR .halfUp (pos c.dividends * dividendRate) BP
-  let intTax := divR .halfUp (pos c.interest * otherCapitalRate) BP
+  -- T.O. 2023 Título 7 art. 37 A, Ley 20.075 art. 485, in force 2025 and 2026:
+  -- "En moneda nacional con tasa fija nominal A un año o menos 5,5%" for interest on deposits
+  -- at an institution of financial intermediation in Uruguay. Held official text:
+  -- https://www.impo.com.uy/bases/todgi-2023/7-2024 (04.04.2024),
+  -- SHA-256 cbeed04fc25e990b8c067b312a6d0b5b27d08030df6b7409f27d08030df6.
+  -- The input flag asserts all three conditions for the interest amount.
+  let nominalShortDeposit := (c.bool? "uyDomesticBankDepositNominalUYUUpToOneYear").getD false
+  let intRate := if nominalShortDeposit then 550 else otherCapitalRate
+  let intTax := divR .halfUp (pos c.interest * intRate) BP
   let rentTax := divR .halfUp (pos c.rentalIncome * otherCapitalRate) BP
   -- T.O. 2023 Título 7 arts. 35 B and 37 B, 2025 and 2026: "Restantes Rentas 12 %".
   -- Art. 38 E exempts shares meeting public-subscription, domestic-listing and pro-rata conditions

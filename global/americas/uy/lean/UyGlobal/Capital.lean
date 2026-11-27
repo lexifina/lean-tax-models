@@ -17,9 +17,10 @@ short holdings, and other income kinds, need the country's own gains rules: list
 for non-rural property acquired before 1 July 2007 the taxpayer may take 15 % of the price instead (taken when lower:
 `acquiredYear` <= 2006; 2007 acquisitions and an unknown year get no option). **Art. 32** (other transmissions): the same
 rules; for goods acquired before Ley 18.083 the option of 20 % of the price (taken when lower). **Art. 37**: "Restantes
-Rentas 12 %". Not charged here: listed shares (art. 38 E exempts shares listed at 30 Sep 2010 and others meeting its
-conditions; long-held listed shares stay in the 1.x route, which does not tax them), public-debt bonds (art. 38 A; all
-bonds read so), deposits and pension funds; the vivienda permanente (art. 38 L: price <= 1,200,000 UI and 50 % reinvested
+Rentas 12 %". Listed shares held over 12 months are routed to the 1.x ordinary-gain line; the household
+`uyCapitalGainExempt` input records an art. 38 E exemption (public subscription, domestic quotation and pro-rata
+allocation together, or shares listed at 30 Sep 2010). The direct disposal family does not charge listed shares.
+Not charged here: public-debt bonds (art. 38 A; all bonds read so), deposits and pension funds; the vivienda permanente (art. 38 L: price <= 1,200,000 UI and 50 % reinvested
 - reinvestment and the UI value are not inputs: incomplete); small transmissions of art. 38 I (30,000 / 90,000 UI: the UI
 value of the sale date not held - not applied, upper bound); loss offset (art. 34) not modelled.
 -/
@@ -67,7 +68,7 @@ def iassNote (g : CanonGlobal) : List String :=
 def unsupported (_ : List String) (g : CanonGlobal) : List String := iassNote g ++ stackUnsupported g ++ (if g.entity == .company then [] else
   when (g.disposals.any taxable) "incrementos patrimoniales: each disposal on its own (art. 34 loss offset not modelled); the disposal's costs read as the seller's ITP; the art. 38 I small-transmission exemption (30,000 / 90,000 UI) not applied (UI value of the sale date not held); land read as non-rural for the 15 % option"
   ++ when (g.disposals.any fun d => d.kind == .home && d.mainHome) "vivienda permanente (art. 38 L: exempt up to 1,200,000 UI if at least 50 % is reinvested in a new permanent home): reinvestment and the UI value are not inputs - not charged (incomplete)"
-  ++ when (g.disposals.any fun d => d.kind == .listedShares || d.kind == .bonds) "listed shares (art. 38 E) and bonds (art. 38 A, read as public debt): not charged")
+  ++ when (g.disposals.any fun d => d.kind == .listedShares || d.kind == .bonds) "listed shares held over 12 months: ordinary net gain routed to the 1.x line unless household.uyCapitalGainExempt records an art. 38 E exemption; shorter listed holdings and public-debt bonds are not charged by this family")
 
 example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
