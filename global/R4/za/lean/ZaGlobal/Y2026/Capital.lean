@@ -6,10 +6,9 @@ import TaxKernel.Global2.MultiYear
 /-! # South Africa 2026: capital gains tax stacked on the 2026 income tax (1100) and donations tax (4300)
 
 Key 2026 = year of assessment 2027 (1 March 2026 - 28 February 2027), as the 2026 PIT (`Y2026.Pit.k26`).
-* CGT (B: SARS 'CGT' page of 26/02/2026, official secondary; the Rates and Monetary Amounts
-  Act 2026 not read): inclusion rate 40 % unchanged; from the 2027 year of assessment the annual exclusion is R50 000
-  (R40 000) and the primary residence exclusion R3 000 000 (R2 000 000). The stacked family is rebuilt on the 2026 PIT
-  (`withStack`, PATTERN.md § 2), never reused. Death-year and small-business exclusions are not modelled (as in 2025).
+* CGT: Act 13 of 2016 ss. 11–12 retain the R40 000 annual exclusion and 40 % inclusion. The separate primary-residence
+  parameter still follows the SARS CGT page of 26/02/2026. The family is rebuilt on the 2026 PIT with `withStack`.
+  Death-year and small-business exclusions are not modelled (as in 2025).
 * Donations tax: retain the s. 56 (2) (b) annual exemption. Parliament showed Bill B34-2026 at Introduction on
   27 November 2026. A source note identifies computations that may be affected if clause 9 is enacted. -/
 
@@ -18,9 +17,8 @@ open Lean TaxKernel TaxKernel.Global
 
 def zaCgt26 : StackRule :=
   { zaCgt with
-    statute := "Income Tax Act 58 of 1962 s. 26A; Eighth Schedule para 5 (1) (annual exclusion R50 000 from the 2027 year of assessment), para 10 (a) (inclusion rate 40 %), para 45 (1) (primary residence: R3 000 000 disregarded from the 2027 year of assessment) (SARS 'CGT' page 26/02/2026); rates: the 2027 table (Y2026/Pit.lean)",
-    gainRule := { mainHomeExempt := true, mainHomeCap := 3000000 },
-    exclusion := { amount := 50000 } }
+    statute := "Income Tax Act 58 of 1962 s. 26A; Eighth Schedule paras. 5(1), 10(a) as amended by Act 13 of 2016 ss. 11–12 (R40 000 annual exclusion and 40 % inclusion for a natural person); primary residence parameter: SARS 'CGT' page 26/02/2026 (R3 000 000); rates: Y2026/Pit.lean",
+    gainRule := { mainHomeExempt := true, mainHomeCap := 3000000 } }
 
 def stackBase26 : GlobalModel := GlobalModel.ofCountry Pit.k26
 def stackProbe26 : GlobalModel := stackBase26.withStack [zaCgt26]
@@ -31,15 +29,15 @@ def stacked26 : List Family :=
 def stackDue26 (g : CanonGlobal) : List Int :=
   ((stackProbe26.computeGlobal [] g).charges.filter (·.tax == zaCgt26.name)).map (·.due)
 
--- Act 3 of 2026 Sch. I para. 1: on the 76 000 inclusion, 36 % to 673 000 and 39 % above.
-#guard stackDue26 zs1 == [27450] ∧ stackDue zs1 == [29010]
+-- Act 13 of 2016 ss. 11–12 and Act 3 of 2026 Sch. I para. 1: 80 000 included; 36 % to 673 000 and 39 % above.
+#guard stackDue26 zs1 == [29010] ∧ stackDue zs1 == [29010]
 #guard stackDue26 zs2 == [0]
 -- zs3: home gain 2 500 000 is below the R3 000 000 exclusion in 2026 (2025: 69 570)
 #guard stackDue26 zs3 == [0] ∧ stackDue zs3 == [69570]
 def zs4 : CanonGlobal := stackLine
   "{\"id\":\"z\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"z\",\"adults\":[{\"age\":40,\"wages\":600000}]},\"disposals\":[{\"kind\":\"home\",\"proceeds\":5000000,\"cost\":1500000,\"mainHome\":true}]}"
--- Act 3 of 2026 Sch. I para. 1: on the 180 000 inclusion, 36 % of 73 000 plus 39 % of 107 000.
-#guard stackDue26 zs4 == [68010]
+-- Act 13 of 2016 ss. 11–12 and Act 3 of 2026 Sch. I para. 1: 36 % of 73 000 plus 39 % of 111 000.
+#guard stackDue26 zs4 == [69570]
 -- the 2026 PIT line is untouched by the stack
 #guard (stackProbe26.computeGlobal [] zs1).pit == (stackBase26.computeGlobal [] zs1).pit
 

@@ -33,12 +33,13 @@ def out26 (c : Canon) : Out :=
   let rt25 := ZmTax.rentalTax25 c.rentalIncome
   let rt26 := rentalTax26 c.rentalIncome
   let it26 := o.incomeTax - rt25 + rt26
+  let itBefore26 := it26 + ZmTax.totalDisabilityCredit c
   { o with
     incomeTax := it26
     employeeSocial := o.employeeSocial - (if w5 then sumInts (c.adults.map fun a => ZmTax.napsa.amount a.wages) else 0) + np
     detail := o.detail.map fun (k, v) =>
       if k == "napsa" then (k, Lean.toJson np)
-      else if k == "taxBeforeCredits" then (k, Lean.toJson it26)
+      else if k == "taxBeforeCredits" then (k, Lean.toJson itBefore26)
       else if k == "rentalIncomeTax" then (k, Lean.toJson rt26)
       else (k, v)
     unsupported := (o.unsupported.map fun u =>
@@ -83,5 +84,15 @@ def hChar20 : Canon := { id := "ch20", adults := [{ age := 40, wages := 200000 }
 #guard (ZmTax.country.computeWith [] hChar20).incomeTax == 38112 ∧ (k26.computeWith [] hChar20).incomeTax == 38112
 def hCharCap : Canon := { id := "chcap", adults := [{ age := 40, wages := 200000 }], charitable := 50000 }
 #guard (ZmTax.country.computeWith [] hCharCap).incomeTax == 34412 ∧ (k26.computeWith [] hCharCap).incomeTax == 34412
+
+/- Persons-with-disability tax credit guards (ITA Cap. 323 s. 14 (2)-(3) & Charging Schedule para 1 (1) (b), Act 24/2022 s. 13 (a): K7 200/yr, non-refundable, per qualifying adult, 2025 & 2026). -/
+def hDisFull : Canon := { id := "d1", adults := [{ age := 40, wages := 100000 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", Lean.Json.num 40), ("wages", Lean.Json.num 100000), ("disabled", Lean.Json.bool true)]])] }
+#guard (ZmTax.country.computeWith [] hDisFull).incomeTax == 2040 ∧ (k26.computeWith [] hDisFull).incomeTax == 2040
+def hDisCap : Canon := { id := "d2", adults := [{ age := 40, wages := 85200 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", Lean.Json.num 40), ("wages", Lean.Json.num 85200), ("zapdRegistered", Lean.Json.bool true)]])] }
+#guard (ZmTax.country.computeWith [] hDisCap).incomeTax == 0 ∧ (k26.computeWith [] hDisCap).incomeTax == 0
+def hDisCouple : Canon := { id := "d3", adults := [{ age := 40, wages := 85200 }, { age := 38, wages := 100000 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", Lean.Json.num 40), ("wages", Lean.Json.num 85200), ("disabled", Lean.Json.bool true)], Lean.Json.mkObj [("age", Lean.Json.num 38), ("wages", Lean.Json.num 100000)]])] }
+#guard (ZmTax.country.computeWith [] hDisCouple).incomeTax == 9240 ∧ (k26.computeWith [] hDisCouple).incomeTax == 9240
+def hDisRent : Canon := { id := "d4", adults := [{ age := 40, wages := 85200 }], rentalIncome := 100000, raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", Lean.Json.num 40), ("wages", Lean.Json.num 85200), ("disabled", Lean.Json.bool true)]])] }
+#guard (ZmTax.country.computeWith [] hDisRent).incomeTax == 3520 ∧ (k26.computeWith [] hDisRent).incomeTax == 2800
 
 end ZmGlobal.Y2026.Pit

@@ -25,7 +25,7 @@ open TaxKernel TaxKernel.Global
 def irpjEv : String :=
   "; 2026: Lei 9.249/1995 art. 3 (15 % + 10 % adicional) and Lei 7.689/1988 art. 3 III (9 %) unchanged in the Planalto compiled texts (copy of 20.10.2026 and 3.10.2026); Lei 15.525/2026 and LC 224/2025 change only reinsurer and financial-sector rules (not modelled)"
 
-/-- `1200 IRPJ` split: IRPJ and CSLL kept; the withholding on payments abroad (entry 10: dividends 10 % from 1.1.2026 by Lei 15.270/2025, other rates not re-read) is dropped and listed incomplete. -/
+/-- Legacy helper (superseded by `BrGlobal.Y2026.Corporate.families`, which models full 2026 IRPJ, CSLL and non-resident WHT). -/
 def irpjKeep (t : String) : Bool := t == "IRPJ" || t == "CSLL"
 
 open AmerCommon in

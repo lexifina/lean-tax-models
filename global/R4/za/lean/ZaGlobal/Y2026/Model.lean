@@ -17,7 +17,7 @@ import ZaGlobal.Y2026.Consumption
 | 5111 VAT | unchanged (15 %; thresholds not modelled) |
 | 4400 STT, 2200 UIF, 3000 SDL, 4300 estate duty, 1100 dividends tax | unchanged (SARS pages) |
 | 4300 donations tax | unchanged: s. 56 (2) (b); the proposed amendment is not applied | `Transfers`, `donationsSourceNotes26` |
-| 1100 stacked CGT | changed: exclusions R50 000 / R3 000 000 from YoA 2027, on the 2026 PIT (withStack) | `Y2026.Capital` |
+| 1100 stacked CGT | annual exclusion R40 000 (Act 13 of 2016 s. 11); stacked on the 2026 PIT | `Y2026.Capital` |
 | 5121 Part 2A specific excise | changed: beer, wine, whisky, cigarette amounts from 25.2.2026 | `Y2026.Consumption` |
 -/
 

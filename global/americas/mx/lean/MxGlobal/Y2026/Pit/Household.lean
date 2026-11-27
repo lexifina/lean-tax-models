@@ -1,4 +1,5 @@
 import MxGlobal.Y2026.Pit.Annual
+import MxTax.ResicoRental
 
 -- Copied from the vendored 1.x `MxTax/Household.lean` (namespace MxTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -58,6 +59,7 @@ def personsOf (c : Canon) : List PersonIn :=
       regime := jStrD r "mxRegime" "general",
       interest := share interest i, dividends := share c.dividends i, capitalGains := share c.capitalGains i,
       rental := share c.rentalIncome i,
+      rentalResicoPayment := if c.year = 2026 then MxTax.rentalResicoPayment c r interest else none,
       charitable := if i = top then c.charitable else 0,
       ppr := if i = top then c.pensionContributions else 0,
       rentBlind, divCredit }
@@ -111,6 +113,8 @@ def out (c : Canon) : Out :=
      "salario mínimo rule of art. 96 (no withholding) not modelled; LSS art. 36 (employer pays the quota) is",
      "state taxes on income (cedular taxes on professional income or rent in some states) not modelled",
      "selfEmployment: net profit (general regime); IMSS for the self-employed is voluntary (not modelled)"]
+    ++ (if ps.any (fun p => p.regime == "resico" && p.rental > 0 && p.rentalResicoPayment.isNone) then
+      ["RESICO rent: ordinary rental treatment retained without a valid mxResicoRental declaration"] else [])
     ++ (if c.year = 2022 then ["2022: Anexo 8 RMF 2022 tarifas, the 2013 subsidy table (its cash payment of excess subsidy not modelled), 6 vacation days (LFT art. 76 before the DOF 27-12-2022 reform), January UMA 89.62 (INEGI, DOF 08-01-2021)"] else if c.year = 2023 then ["2023: the 2013 subsidy table all year; its cash payment of a subsidy larger than the month's tax (monthly bases up to 7,382.33) is not modelled; the 2023 monthly withholding tarifa taken equal to 2024's; salario mínimo 207.44 (CONASAMI, DOF 07-12-2022)"] else if c.year = 2024 then ["2024: January-April under the 2013 subsidy table (A8-2024), May-December SE-2024; the 2013 decree's cash payment of a subsidy larger than the month's tax (monthly bases up to 7,382.33) is not modelled; salario mínimo 248.93 (CONASAMI, DOF 12-12-2023)"]
         -- Y2026
         else if c.year = 2026 then ["2026: Anexo 8 RMF 2026 tarifas (DOF 28-12-2025, C.II annual and B.V monthly, official publication verified), UMA 2026 from February, subsidio para el empleo 2026; salario mínimo general 315.04 (CONASAMI, A); IMSS rates as in 2025 (2026 not read)"]

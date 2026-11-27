@@ -199,5 +199,8 @@ def dated : DatedModel := { before with base := withMF before.base, years := bef
 -- SE 60,000 + 3 children + rent 25,000 (2025 & 2026): completa (CI 12,000 + 3*2,275.08 = 18,825.24) beats simplificado
 #guard pitWithCi "2025" { id := "g", adults := [{ age := 35, selfEmployment := 60000 }], children := [{ age := 5 }, { age := 7 }, { age := 9 }], rentalIncome := 25000 } 12000 0 == 7344
 #guard pitWithCi "2026" { id := "g", adults := [{ age := 35, selfEmployment := 60000 }], children := [{ age := 5 }, { age := 7 }, { age := 9 }], rentalIncome := 25000 } 12000 0 == 6988
+-- Lei 9.250/1995 arts. 8º II "d", 10 caput & X, 11-A (Lei 15.270/2025 art. 2º): X-5991e5c9 exact cases
+#guard pitWithCi "2026" { id := "g", adults := [{ age := 35, selfEmployment := 96345 }] } 19269 0 == 10291
+#guard pitWithCi "2026" { id := "g", adults := [{ age := 35, selfEmployment := 87586 }] } 17517 0 == 8306
 
 end BrGlobal.MF

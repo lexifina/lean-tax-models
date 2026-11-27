@@ -26,6 +26,7 @@ structure PersonIn where
   dividends : Int := 0
   capitalGains : Int := 0
   rental : Int := 0
+  rentalResicoPayment : Option Int := none
   charitable : Int := 0
   ppr : Int := 0
   rentBlind : Bool := true
@@ -129,7 +130,8 @@ def personTax (p : PersonIn) : PersonOut :=
   let companyDiv := if company then cts (pos p.se) - cit else 0
   let seAcc := if company then 0 else if resicoApplies then mulDivHU (cts p.se) (12 - rm) 12 else cts p.se
   let pensionTaxable := pos (cts p.pension - pensionExempt (mxYearAll p.wage.yr))
-  let rentAcc := if p.rentBlind then cts p.rental - mulDivHU (cts p.rental) rentBlindPct BP else cts p.rental
+  let rentAcc := if p.rentalResicoPayment.isSome then 0 else
+    if p.rentBlind then cts p.rental - mulDivHU (cts p.rental) rentBlindPct BP else cts p.rental
   let divC := cts (pos p.dividends) + companyDiv
   let other := w.taxable + pensionTaxable + seAcc + rentAcc + cts p.interest
   let totalIncome := cts (pos w.wages + pos p.pension + pos p.rental + pos p.interest + pos p.dividends
@@ -145,7 +147,10 @@ def personTax (p : PersonIn) : PersonOut :=
     subsidyApplied := w.subsidyApplied, subsidyMonths := w.subsidyMonths, dividendCredit := v.credit,
     isr := v.isr, usedDividendCredit := useCredit,
     divAdditional := divC * divAddRate, cgTax := cts (pos p.capitalGains) * cgRate,
-    resicoTax := if resicoApplies then resicoTax (cts revenue) else 0, resicoApplies, resicoMonths := rm,
+    resicoTax := match p.rentalResicoPayment with
+      | some payment => cts payment * BP
+      | none => if resicoApplies then resicoTax (cts revenue) else 0,
+    resicoApplies, resicoMonths := rm,
     companyCit := cit, withheld := w.withheldTotal, imss := imssOf w }
 
 /-- The person's federal ISR in pesos: the annual tax and the definitive 10 % taxes and RESICO, each paid

@@ -207,6 +207,19 @@ def evalAlloc (c : Canon) (o : Opts) (ps : List PersonIn) (couple : Bool) (nKids
     let maintenance := if i == 1 then requestedMaintenanceCredit c couple else 0
     bestTax p { fbp, avab := avab i, maintenance, pabHigh := pabH i, kmb := if o.withholding then 0 else kmb, wh := o.withholding }
 
+/-- Klimabonusgesetz §§ 2, 3 and 8: the caller attests each represented
+person's 2022 residence and lawful-stay conditions, child payment recipient,
+and no taxable adult inflation surcharge. Children have not turned 18 in 2022. -/
+def climate2022Eligible (c : Canon) : Bool :=
+  c.year == 2022 && (c.bool? "atClimate2022AllMembersEligible").getD false &&
+    !c.adults.isEmpty && c.adults.all (fun a => a.age ≥ 18) &&
+    c.children.all (fun ch => ch.age < 18)
+
+/-- Klimabonusgesetz § 3 and § 8: 2022 EUR 500 per adult and EUR 250 per
+eligible under-18 child, including the untaxed inflation supplement. -/
+def climate2022Benefits (c : Canon) : Int :=
+  if climate2022Eligible c then 50000 * (c.adults.length : Int) + 25000 * (c.children.length : Int) else 0
+
 /-- FLAG § 9a Abs. 1: the supplied amount is the legally relevant preceding-year
 taxable income of the eligible parent and any partner counted by that provision. -/
 def mkzPriorConfirmed (c : Canon) : Bool :=
@@ -243,7 +256,7 @@ def household (c : Canon) (o : Opts) : HhResult :=
   let famE := sumInts (r.map fun x => x.2.1.einkommen)
   -- FLAG § 9a: use the confirmed preceding-year statutory income when supplied.
   { taxes := r.map (·.1), bases := r.map (·.2.1), regel := r.map (·.2.2), fbpAlloc := best.2.1,
-    benefits := familyBenefits kids o.oecd (mkzIncome c famE) y o.eurostat }
+    benefits := familyBenefits kids o.oecd (mkzIncome c famE) y o.eurostat + climate2022Benefits c }
 
 def toEur (cents : Int) : Int := divR .halfUp cents 100
 
@@ -269,6 +282,10 @@ def out (o : Opts) (c : Canon) : Out :=
         (o.fbp == "a2" || o.fbp == "half") &&
         !(secondAdultSoleClaimant c o false) && !(secondAdultMaintenanceEligible c false) then
       ["EStG § 33 Abs. 3a Z 3: requested second-adult allocation needs eligibility facts and is not computed"] else []) ++
+    (if c.year == 2022 && !(climate2022Eligible c) then
+      ["Klimabonusgesetz §§ 2, 3, 8: 2022 climate and inflation payments need per-person residence, eligibility and nontaxability facts and are not computed"] else []) ++
+    (if (c.bool? "atClimate2022AllMembersEligible").getD false && !(climate2022Eligible c) then
+      ["Klimabonusgesetz §§ 2, 3, 8: confirmed 2022 all-members payment is outside the supported year or adult/child age scope"] else []) ++
     (if (fbChildren c).length ≥ 3 && !(mkzPriorConfirmed c) then
       ["FLAG § 9a: preceding-year eligible-parent and qualifying-partner income is absent; current-year household income is an approximation"] else []) ++
     (if (c.bool? "atMehrkindzuschlagPriorIncomeConfirmed").getD false && !(mkzPriorConfirmed c) then

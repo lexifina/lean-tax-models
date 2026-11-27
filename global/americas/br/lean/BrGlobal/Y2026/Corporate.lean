@@ -9,7 +9,11 @@ research/src/br/lei15270_mj.html) gives Lei 9.249/1995 art. 10 a § 4: profits a
 IRRF at 10 % from 1.1.2026 (its art. 8). § 5 exempts results up to 2025 whose distribution was approved by 31.12.2025,
 foreign governments (reciprocity), sovereign funds and foreign pension entities, and art. 10-A gives a credit where the
 company's rate plus 10 % exceeds the nominal IRPJ + CSLL rates: none of these is an input, so they are listed, not
-applied. The other withholding rates (interest, royalties 15 %, services 25 %) were not re-read: kept as 2025, citing that. IRPJ and CSLL carry the evidence the 2026 key already cited.
+applied. The other 2026 withholding rates were verified from official held texts:
+* Interest 15 %: Lei nº 9.249/1995 art. 28 (held Planalto copy of 2026-10-20 copy `wb20261020194523_l9249.htm`, SHA-256 `265cd7ba91f3291d...`: "passa, a partir de 1º de janeiro de 1996, a ser de quinze por cento").
+* Royalties & qualified technical services 15 %: MP nº 2.159-70/2001 art. 3º (indefinite validity EC nº 32/2001 art. 2º; Senado Legis `https://legis.senado.leg.br/norma/558979/publicacao/15796472`, SHA-256 `681ae4423d31d47e...`, zero amendments to art. 3º in 2026 metadata).
+* General services 25 % & low-tax-jurisdiction recipients 25 %: Lei nº 9.779/1999 arts. 7º (redação Lei nº 13.315/2016) & 8º (Senado Legis Compilação Monovigente `https://legis.senado.leg.br/norma/551655/publicacao/34619772`, SHA-256 `21e1e68eeb01f7c1...`, zero 2017–2026 amendments in metadata).
+IRPJ and CSLL carry the evidence the 2026 key already cited.
 -/
 
 namespace BrGlobal.Y2026.Corporate
@@ -50,7 +54,10 @@ def csllStatute26Apr (co : Company) : String :=
 def whtRule26 (r : WhtRule) : WhtRule :=
   match r.kind with
   | .dividend => { r with rateBp := 1000, statute := "Lei 9.249/1995 art. 10 § 4 (Lei 15.270/2025, from 1.1.2026, its art. 8): 10 % on profits and dividends paid or remitted abroad (A)" }
-  | _ => { r with statute := r.statute ++ "; 2026: not re-read (B)" }
+  | .interest => { r with statute := r.statute ++ "; 2026: Lei 9.249/1995 art. 28 unchanged (held Planalto copy of 20.10.2026 copy wb20261020194523_l9249.htm, SHA-256 265cd7ba...)" }
+  | .royalty => { r with statute := r.statute ++ "; 2026: MP 2.159-70/2001 art. 3º unchanged (EC 32/2001 art. 2º; Senado Legis norma/558979/publicacao/15796472, SHA-256 681ae4423d31d47e...)" }
+  | .services => { r with statute := r.statute ++ "; 2026: Lei 9.779/1999 art. 7º (Lei 13.315/2016) / MP 2.159-70/2001 art. 3º unchanged (Senado Legis norma/551655/publicacao/34619772, SHA-256 21e1e68eeb01f7c1..., & norma/558979/publicacao/15796472)" }
+  | _ => r
 
 /-- Federal 2026 foreign-dividend withholding. Held official MJ copy of Lei 15.270/2025,
 art. 3 inserting Lei 9.249/1995 art. 10 § 5º I, DOU 27 November 2025,
@@ -117,13 +124,18 @@ def whtRule26For (co : Company) (r : WhtRule) (docHeld : Bool := true) : WhtRule
 def wht26 : Wht := { wht with rules := wht.rules.map whtRule26 }
 
 /-- Per-payment 2026 WHT charges supporting `paymentsAbroad[i].documentationHeld`
-(Lei nº 9.249/1995 art. 10 §§ 4º–5º I, Lei nº 15.270/2025 arts. 3º, 8º). -/
+(Lei nº 9.249/1995 art. 10 §§ 4º–5º I, Lei nº 15.270/2025 arts. 3º, 8º) and per-payment
+`lowTaxJurisdiction` (Lei nº 9.779/1999 art. 8º, 25 % on non-dividend remittances). -/
 def wht26Charges (g : CanonGlobal) : List Charge :=
   let base := whtFor g.company
   let wDoc := { base with rules := base.rules.map (fun r => whtRule26For g.company r true) }
   let wNoDoc := { base with rules := base.rules.map (fun r => whtRule26For g.company r false) }
+  let wLowDoc := { wDoc with rules := wDoc.rules.map whtRuleLowTax }
+  let wLowNoDoc := { wNoDoc with rules := wNoDoc.rules.map whtRuleLowTax }
   g.company.paymentsAbroad.zipIdx.map fun (p, i) =>
-    (if paymentDocumentationHeld g i then wDoc else wNoDoc).chargeOf p i
+    let doc := paymentDocumentationHeld g i
+    let low := paymentLowTax g i
+    (if low then (if doc then wLowDoc else wLowNoDoc) else (if doc then wDoc else wNoDoc)).chargeOf p i
 
 def citF26Version (apr : Bool) : Family :=
   let f := citFamilyFor wht26
@@ -184,5 +196,15 @@ def unsupported26 (g : CanonGlobal) : List String :=
   raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("paymentsAbroad",
     Lean.Json.arr #[Lean.Json.mkObj [("documentationHeld", Lean.Json.bool true)],
                     Lean.Json.mkObj [("documentationHeld", Lean.Json.bool false)]])])] } : CanonGlobal)).map (·.gross) == [0, 50000]
+-- Lei 9.779/1999 art. 8º (2026): per-payment lowTaxJurisdiction raises interest/royalty/qualified services to 25 %; dividends stay 10 % (Lei 9.249/1995 art. 10 § 4º)
+#guard (wht26Charges ({
+  id := "g", entity := .company, household := { id := "g", year := 2026 },
+  company := { flags := ["qualifiedTechnicalServices"],
+               paymentsAbroad := [{ kind := .interest, amount := 1000000 }, { kind := .royalty, amount := 1000000 }, { kind := .services, amount := 1000000 }, { kind := .dividend, amount := 1000000 }] },
+  raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("paymentsAbroad",
+    Lean.Json.arr #[Lean.Json.mkObj [("lowTaxJurisdiction", Lean.Json.bool true)],
+                    Lean.Json.mkObj [("lowTaxJurisdiction", Lean.Json.bool false)],
+                    Lean.Json.mkObj [("lowTaxJurisdiction", Lean.Json.bool true)],
+                    Lean.Json.mkObj [("lowTaxJurisdiction", Lean.Json.bool true)]])])] } : CanonGlobal)).map (·.gross) == [250000, 150000, 250000, 100000]
 
 end BrGlobal.Y2026.Corporate

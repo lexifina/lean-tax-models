@@ -104,6 +104,43 @@ def applyCharitable (rem : Int) : List Int → List Int × Int
     let (rs, d2) := applyCharitable (rem - ded) rest
     ((inc - ded) :: rs, ded + d2)
 
+/-- Persons-with-disability tax credit (2025 & 2026): K7 200 per annum per qualifying individual.
+* Income Tax Act Cap. 323 s. 14 (2)-(3) (sha256
+  `ee9fc06fdd8bf7f88c345fbb26cb6cf7439731ae65114fe8af18d71aa0d950c2`):
+  `"In the case of any individual, the charge of tax on any income referred to in subsection (2) shall be abated by the
+  amount of a tax credit, pursuant to the Charging Schedule."`
+* Charging Schedule para 1 (1) (b) as substituted by Income Tax (Amendment) Act No. 43 of 2021 s. 14 (a) (held
+  sha256 `63634f4422d67e262fb6bbc2e1861f15386759536ed223634394ad0bb42cf33d`, pp. 545-546)
+  and amended by Income Tax (Amendment) Act No. 24 of 2022 s. 13 (a) (sha256
+  `e86eebd91b5ae7cc4987f897afb5106402cae55ad65f750c74b93f61cf6540f8`, p. 539; verified unchanged for 2025 and 2026 across
+  Acts 22/2023, 22/2024, 10/2025 and 17/2025):
+  `"(b) seven thousand two hundred Kwacha per annum for a person with a disability registered by the Zambia Agency for
+  Persons with Disabilities."`
+* Non-refundable abatement of that individual's own progressive PIT (does not spill over to spouse's PIT or standalone
+  rental turnover tax). Triggered when adult `i` in `c.raw.adults` carries `disabled`, `personWithDisability`, or
+  `zapdRegistered` = `true`, or top-level `zmDisabled1` / `zmDisabled2` = `true` (default `false`). -/
+def adultIsDisabled (c : Canon) (i : Nat) : Bool :=
+  let topKey := if i = 0 then "zmDisabled1" else if i = 1 then "zmDisabled2" else ""
+  let topFlag := if topKey.isEmpty then false else (c.bool? topKey).getD false
+  let adultFlag :=
+    match c.raw.getObjVal? "adults" with
+    | .ok (.arr xs) =>
+      if h : i < xs.size then
+        let obj := xs[i]
+        let b (k : String) : Bool := match obj.getObjVal? k with | .ok (.bool v) => v | _ => false
+        b "disabled" || b "personWithDisability" || b "zapdRegistered"
+      else false
+    | _ => false
+  topFlag || adultFlag
+
+def adultDisabilityCredit (c : Canon) (i : Nat) (pit : Int) : Int :=
+  if adultIsDisabled c i then min 7200 (pos pit) else 0 -- Charging Schedule para 1 (1) (b) (Act 24/2022 s. 13 (a), 2025 & 2026)
+
+def totalDisabilityCredit (c : Canon) : Int :=
+  let rawIncs := c.adults.map fun a => pos (a.wages + a.selfEmployment)
+  let (tis, _) := applyCharitable (pos c.charitable) rawIncs
+  sumInts ((tis.zipIdx).map fun (ti, i) => adultDisabilityCredit c i (personTax ti))
+
 def out (c : Canon) : Out :=
   -- Pension benefits are exempt under Constitution of Zambia (Amendment) Act No. 2 of 2016 Arts. 188 (2) & 266
   -- (sha256 `2953365f...`) and ITA Cap. 323 Second Schedule
@@ -111,23 +148,28 @@ def out (c : Canon) : Out :=
   let rawIncs := c.adults.map fun a => pos (a.wages + a.selfEmployment)
   let (tis, charDed) := applyCharitable (pos c.charitable) rawIncs
   let rt := rentalTax25 c.rentalIncome
-  let it := sumInts (tis.map personTax) + rt
+  let adultPits := tis.map personTax
+  let disCr := sumInts ((adultPits.zipIdx).map fun (p, i) => adultDisabilityCredit c i p)
+  let itBefore := sumInts adultPits + rt
+  let it := itBefore - disCr
   let w5 := (c.bool? "w5Contrib").getD true
   let np := if w5 then sumInts (c.adults.map fun a => napsa.amount a.wages) else 0
   let health := sumInts ((c.adults.zipIdx).map fun (a, i) => nhimaEmployee c i a)
   Out.make c "ZM" "ZMW" it (employeeSocial := np + health)
-    (detail := [Out.d "napsa" np, Out.d "nhima" health, Out.d "taxableIncome" (sumInts tis + pos c.rentalIncome), Out.d "taxBeforeCredits" it] ++
+    (detail := [Out.d "napsa" np, Out.d "nhima" health, Out.d "taxableIncome" (sumInts tis + pos c.rentalIncome), Out.d "taxBeforeCredits" itBefore] ++
+      (if disCr > 0 then [Out.d "disabilityTaxCredit" disCr] else []) ++
       (if charDed > 0 then [Out.d "charitableDeduction" charDed] else []) ++
       (if c.rentalIncome ≠ 0 then [Out.d "rentalIncomeTax" rt] else []) ++
-      [Out.dStr "note" "Charging Schedule para 2 (1) (c)-(f) as amended by Act 22 of 2023 (unchanged for 2025 by Acts 22/2024 and 10/2025); s. 41 PBO donation deduction <=15 % (Act 1/2009); rental turnover tax para 5 (e) (Act 22/2024)"])
+      [Out.dStr "note" "Charging Schedule para 2 (1) (c)-(f) as amended by Act 22 of 2023 (unchanged for 2025 by Acts 22/2024 and 10/2025); para 1 (1) (b) K7 200/yr disability credit (Act 24/2022 s. 13 (a)); s. 41 PBO donation deduction <=15 % (Act 1/2009); rental turnover tax para 5 (e) (Act 22/2024)"])
     (unsupported := (if c.capitalGains ≠ 0 then ["Zambia levies no general capital gains tax (ITA Cap. 323 ss. 14, 17); transfers of Zambian land/buildings and unlisted domestic shares are taxed separately at 8 % under the Property Transfer Tax Act Cap. 340 (disposals / securitiesTrades)"] else []) ++
       (if c.pensionContributions ≠ 0 then ["employee contributions to approved pension funds (ITA Cap. 323 s. 37 (1)) are not deductible from employment income from 1 Jan 2018 (Act No. 16 of 2017 s. 5; Act No. 22 of 2024 s. 4)"] else []) ++
       (if c.adults.any (fun a => a.pension > 0) then ["pension income exempt under Constitution of Zambia (Amendment) Act No. 2 of 2016 Arts. 188 (2) & 266 and ITA Cap. 323 Second Schedule Part IV para 7 (b) & (q) (Act 43/2021 s. 11 (c))"] else []) ++
       (if c.charitable ≠ 0 then ["charitable donations deducted up to 15 % of assessable income under ITA Cap. 323 s. 41 (1) & (4) (Act No. 1 of 2009 s. 6); Minister-approved or Government-owned PBO status and no-consideration conditions assumed"] else []) ++
       (if c.rentalIncome ≠ 0 then ["rental income taxed under Charging Schedule para 5 (e) standalone graduated turnover tax (2025: 0 % to K12 000, 4 % to K800 000, 16 % above, Act 22/2024 s. 15 (a) (ii)) on household/partnership gross rent; licensed lodges, movable/intangible asset rentals, and commercial-property 16 % VAT not modelled"] else []) ++
+      (if disCr > 0 then ["Charging Schedule para 1 (1) (b) persons-with-disability tax credit (K7 200/yr, Act No. 24 of 2022 s. 13 (a)) applied: registration with the Zambia Agency for Persons with Disabilities (ZAPD) assumed when disability flag is set"] else []) ++
       ["NHIMA employee 1 % (Act No. 2 of 2018 ss. 13, 15, 16; SI 63 of 2019 reg. 9 & Third Schedule per NHIMA guidance): default eligible for resident employees aged 19-65 (zmNHIMA1/2 overrides); uses zmBasicSalary1/2 when supplied else wages",
        "NAPSA contributions do not reduce employment chargeable income: Income Tax (Amendment) Act No. 16 of 2017 s. 5 (from 1 Jan 2018) and Act No. 22 of 2024 s. 4 restrict ITA s. 37 (1) approved-fund deductions to employers; confirmed by ZRA PAYE guidance",
-       "Charging Schedule para 1 (1) (b) persons-with-disability tax credit (K7 200/yr, Act No. 24 of 2022 s. 13 (a), unchanged 2025-2026) not modelled (no disability flag in Canon)"])
+       "Charging Schedule para 1 (1) (b) persons-with-disability tax credit (K7 200/yr, Act No. 24 of 2022 s. 13 (a), unchanged 2025-2026) modelled when adult.disabled / personWithDisability / zapdRegistered or zmDisabled1/2 = true (default false)"])
 
 def country : Country := { code := "ZM", name := "Zambia (charge year 2025)", currency := "ZMW", year := "2025", compute := out }
 

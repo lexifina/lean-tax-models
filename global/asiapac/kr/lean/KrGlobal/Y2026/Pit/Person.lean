@@ -145,13 +145,13 @@ def personWith (p : PersonIn) (std : Bool) : PersonOut :=
   let spd := if std then 0 else min (soc.special workplace + if employee && !workplace then soc.employment else 0) ei
   let ded := min (personal + ppd + spd) total
   let taxable := pos (total - ded)
-  -- §55, §62
-  let (ct, divCr) :=
+  -- §55, §62 (소득세법 제62조, 시행령 제119조의3 제2항 원천징수세율 적용 금융소득 금액 wFin)
+  let (ct, divCr, wFin) :=
     if comp then
       let a := (natSchedY p.year).tax Rule.unitDown (pos (taxable - finThreshold)) + mulDiv finThreshold finRateBp 10000
       let b := mulDiv fin finRateBp 10000 + (natSchedY p.year).tax Rule.unitDown (pos (taxable - fi))
-      (max a b, if a > b then min gu (a - b) else 0)
-    else ((natSchedY p.year).tax Rule.unitDown (pos taxable), 0)
+      (max a b, if a > b then min gu (a - b) else 0, if a > b then finThreshold else fi)
+    else ((natSchedY p.year).tax Rule.unitDown (pos taxable), 0, 0)
   -- §59: the 근로소득 산출세액 = 산출세액 × 근로소득금액 / 종합소득금액
   let earnedPart := if total > 0 then mulDiv ct ei total else 0
   let ec := if p.wages ≤ 0 then 0 else min (earnedCreditRaw earnedPart) (earnedCreditLimitY p.year p.wages)
@@ -165,8 +165,11 @@ def personWith (p : PersonIn) (std : Bool) : PersonOut :=
     else mulDiv (min don 10000000) 15 100 + mulDiv (pos (don - 10000000)) 30 100
   let sc := if employee then (if std then stdCreditEmployee else 0)
     else if total > 0 then stdCreditOther else 0
-  -- §61: credits beyond the 산출세액 are lost
-  let det := pos (ct - divCr - ec - cc - pac - dc - sc)
+  -- 소득세법 제61조 제2항·제3항, 시행령 제119조의3 제2항: 제62조 원천징수세율 적용 이자·배당 산출세액은 자녀·연금계좌·특별(기부금·표준)세액공제 한도에서 제외
+  let exclFinTax := if comp && total > 0 then mulDiv ct wFin total else 0
+  let sec61Base := pos (ct - exclFinTax)
+  let sec61Cred := min (cc + pac + dc + sc) sec61Base
+  let det := pos (ct - divCr - ec - sec61Cred)
   { soc, earnedDed := ed, earnedInc := ei, pensionInc := pinc,
     finSeparate := if comp then 0 else fin, grossUp := gu, finInc := fi, comprehensive := total,
     personalDed := personal, pensionPremDed := ppd, specialDed := spd, taxable, calcTax := ct,

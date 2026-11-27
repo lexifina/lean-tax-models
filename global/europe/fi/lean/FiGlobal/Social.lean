@@ -21,11 +21,24 @@ def contribs : List (Contribution × Oecd × String) :=
    (c1, .sscEmployer, "Sairausvakuutuslaki 18 luku; Eläketurvakeskus 2025: 1,87 % palkasta"),
    (c2, .sscEmployer, "Laki työttömyysetuuksien rahoituksesta; Eläketurvakeskus 2025: 0,20 % (pienempi palkkasumma)")]
 
+/-- National Finland, 555/1998 section12a(1)(1)-(2), amendments1241/2020
+and1419/2019: "ajalta ennen sitä seuraavaa kalenterikuukautta, jona työntekijä
+täyttää 18 vuotta"; "sen kalenterikuukauden jälkeen, jona ennen vuotta 1965
+syntynyt työntekijä täyttää 65 vuotta". Official consolidated source
+https://www.finlex.fi/fi/lainsaadanto/1998/555, held2026-11-19,
+HTMLSHA256 d191ade4af9b27183c5dcf491e5979c2051608e209c52a50a3faafb4f80ddb3a.
+For2025/2026, age>=66 is a certain whole-year exclusion.
+Birthday-month facts and the age-date convention at lower/upper boundaries
+are not resolved here; lower-age rules and age65 retain existing treatment.
+Other statutory insurance/status exceptions need independent facts. -/
+def unemploymentHouseholdAgeEligible (year age : Nat) : Bool :=
+  !(year == 2025 || year == 2026) || age < 66 -- 12a(1)(1)-(2),2025/2026.
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    contribs.map fun (c, o, st) =>
+    (contribs.filter (fun (c, _, _) => c.name != c2.name || unemploymentHouseholdAgeEligible g.year a.age)).map fun (c, o, st) => -- 555/1998 12a(1)(1)-(2).
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
@@ -122,6 +135,7 @@ def notes : List String := ["FI 2200/3000: ETK leaflet for 2025"]
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => 0 < a.wages) then ["TyEL employer share taken at the 2025 average (it varies by employer size, insurer and the employee's age band); accident and group life insurance (insurer tariffs) not modelled"] else [])
+  ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["Unemployment employer charge: in2025/2026 ages above65 are whole-year age exclusions under555/1998 section12a(1)(2). Lower-age and birthday-month allocation, age-date convention at65, total employer payroll exemption and other insurance/status exclusions require further facts."] else [])
   ++ (if g.year != 2025 && g.entity == .company && g.company.payroll > 2000000 then ["unemployment insurance 0,80 % on the payroll above the threshold (the threshold is not in the leaflet) not modelled: 0,20 % on the whole payroll"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
   ++ (if g.year == 2025 && g.entity == .company then ["2025unemploymentcontribution uses total employer insurable payroll, with2455500EURthreshold. fiUnemploymentEmployerKind may be ordinary(default),stateEnterprise,university,partOwners(allpayqualifying). Mixedownership, small-employer exemption, age and foreign-insurance exclusions require further facts; company.payroll must already be insurable wages. Pension/health calculations and household employer profile remain as before."] else [])

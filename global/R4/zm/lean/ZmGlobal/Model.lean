@@ -135,7 +135,9 @@ def foreignTaxCreditCharges (g : CanonGlobal) : List Charge :=
       else if idx == 0 then hDiv else 0
     let rDiv := isum ((g.incomes.zipIdx.filter fun (r, i) => !recIsForeign g i r && r.kind == .dividend && idxOf r.person == idx).map (fun (r, _) => pos r.amount))
     hShare + rDiv
-  let pitOf (idx : Nat) : Int := ZmTax.personTax ((tis[idx]?).getD 0)
+  let pitOf (idx : Nat) : Int :=
+    let rawPit := ZmTax.personTax ((tis[idx]?).getD 0)
+    rawPit - ZmTax.adultDisabilityCredit c idx rawPit
   let assessOf (idx : Nat) : Int := (rawIncs[idx]?).getD 0
   let initRem : List Int := (List.range nAdults).map pitOf
   let (_, csRev) :=
