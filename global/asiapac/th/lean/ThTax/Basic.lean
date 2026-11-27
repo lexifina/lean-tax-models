@@ -127,11 +127,15 @@ while the remaining income still bears its own48(2) minimum. Compute complete
 alternatives before retaining the existing cheaper-election convention.
 Both2025/2026; official https://www.rd.go.th/5937.html updated17November2026;
 Decree480s3 leaves48(1) tax due. Sources/conditions: owners/TH/TH24_SOURCE_REVIEW.md. -/
-def incomeTaxWithInterest (net otherNonEmployment intr : Int) : Int :=
+def incomeTaxWithInterest (net otherNonEmployment intr : Int) (election : Option Bool := none) : Int :=
   let incl := max (progressive (net + intr)) (minTax (pos otherNonEmployment + pos intr))
   let sep := max (progressive net) (minTax (pos otherNonEmployment))
     + divR .down (1500 * pos intr) BP
-  min incl sep
+  -- Code48(3): "ผู้มีเงินได้จะเลือกเสียภาษี ... ก็ได้"; explicit true confirms eligible interest; false retains inclusion.
+  match election with
+  | some false => incl
+  | some true => sep
+  | none => min incl sep
 
 #guard incomeTaxWithInterest 0 999999 1000 = 150
 #guard incomeTaxWithInterest 0 1000000 100 = 15
@@ -183,6 +187,23 @@ def pensionContributionReliefUnsupported (c : Canon) : List String :=
     ["1100 incomplete: personal pension/provident contribution relief is not computed from pensionContributions; scheme qualification, paying taxpayer and shared retirement limits are required (Revenue Code47(1)(ช); MR1262(35),(61); DG194)."]
   else []
 
+/- Decree11s5(1)(ก): "ในกรณีเจ้าของเป็นผู้ให้เช่าให้หักค่าใช้จ่ายเป็นการเหมาร้อยละ 30".
+2025/2026 fixed rate; https://www.rd.go.th/2375.html updated13-02-2026,
+SHA2569adf70f8a1dcb47ae007534387951a0a63f98ae1cce2cad15fba5340d900e576.
+The flag confirms an owned building and the standard expense choice, not subletting
+or proved actual expenses. Rental allocation between taxpayers is not computed.
+rentalIncome is the final nonnegative gross assessable receipt (Code40(5),43). -/
+def ownedBuildingRentSupported (c : Canon) : Bool :=
+  (c.year == 2025 || c.year == 2026) && c.adults.length == 1 &&
+    (c.bool? "thOwnedBuildingRentStandard").getD false && decide (c.rentalIncome ≥ 0)
+
+def ownedBuildingRentGross (c : Canon) : Int :=
+  if ownedBuildingRentSupported c then pos c.rentalIncome else 0
+
+def ownedBuildingRentNet (c : Canon) : Int :=
+  let gross := ownedBuildingRentGross c
+  gross - divR .down (3000 * gross) BP -- Decree11s5(1)(ก): "ร้อยละ 30".
+
 def out (c : Canon) : Out :=
   let n : Int := c.adults.length
   let w5 := (c.bool? "w5Contrib").getD true
@@ -202,19 +223,21 @@ def out (c : Canon) : Out :=
     let sp := if c.isCouple ∧ c.married ∧ others.all (fun (b, j) => !hasIncome b j) then spouseAllowance else 0
     let ch := if i = top then childrenAllowance (c.children.map (·.age)) 2025 (childDeductionExclusions c 2025) (childHigherEducation c) (childCourtCapacity c) else 0
     let employmentIncome := pos a.wages + pension40_1 c a i
-    let base := employmentIncome - expenseDeduction employmentIncome + pos a.selfEmployment
+    let base := employmentIncome - expenseDeduction employmentIncome + pos a.selfEmployment + ownedBuildingRentNet c
     let net := base - personal - sp - ch - ssOf a
     let intr := share c.interest i
-    let t := incomeTaxWithInterest net (pos a.selfEmployment) intr
+    -- Code48(2): rental gross stays in the non-employment minimum-tax basis.
+    let t := incomeTaxWithInterest net (pos a.selfEmployment + ownedBuildingRentGross c) intr
+      (c.bool? "thInterestSeparateElection")
     (t, pos net)
   let rs := (c.adults.zip idx).map fun (a, i) => person a i
   Out.make c "TH" "THB" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (c.adults.map ssOf))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2))),
-      Out.dStr "note" "interest: cheaper of inclusion and the 15 % separate tax (s. 48 (3)); self-employment taken as net of the s. 40 (8) deduction"])
+      Out.dStr "note" "interest: explicit inclusion or section48(3) separate-tax election; otherwise the existing cheaper convention. Confirmed single-taxpayer owned-building standard rental expenses are included; self-employment is net of section40(8) expenses."])
     (unsupported := pensionContributionReliefUnsupported c ++
       (if c.adults.any (fun a => a.wages > 0) ∧ !w5 ∧ !excluded then ["employee social security contributions and their s. 47 (1) (ฌ) deduction: ministerial regulations on rate and wage base not reached"] else []) ++
       (if c.dividends ≠ 0 then ["dividends: 10 % final withholding or inclusion with the s. 47 bis credit not modelled"] else []) ++
-      (if c.rentalIncome ≠ 0 then ["rent (s. 40 (5)): expense deduction by royal decree not modelled"] else []) ++
+      (if c.rentalIncome ≠ 0 ∧ ownedBuildingRentSupported c = false then ["rent: owned-building standard expenses require confirmation and one taxpayer; other assets, subletting, proved actual expenses and allocation between taxpayers are not computed (Decree11s5)"] else []) ++
       (if c.capitalGains ≠ 0 then ["capital gains: depend on the asset (listed shares exempt; property s. 48 (4)); not modelled"] else []) ++
       (if (c.adults.zip idx).any (fun (a, i) => a.pension != 0 && (a.pension < 0 || (!(pensionClassified c i) && !(pensionExempt c i)))) then ["pensions: ordinary section40(1) treatment assumed without a specific exemption class; source/treaty and other exemption or age-relief conditions unresolved"] else []) ++
       (if c.adults.any (fun a => a.selfEmployment > 0) then ["s. 48 (2) minimum tax: assessable (gross) non-salary income is taken as the self-employment input, which the model also treats as net of expenses"] else []))

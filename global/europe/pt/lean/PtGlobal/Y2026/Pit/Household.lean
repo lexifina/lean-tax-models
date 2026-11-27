@@ -30,6 +30,7 @@ open TaxKernel
 structure Person where
   wages : Int := 0
   selfEmp : Int := 0
+  independentFullYearDue : Bool := false
   pension : Int := 0
   age : Nat := 40
   jovemYear : Int := 0
@@ -74,7 +75,9 @@ structure PersonCalc where
 
 def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
   let ssA := ssEmployee p.wages
-  let ss := ssA + ssIndependent p.selfEmp y
+  let independentDue := ssIndependent p.selfEmp y
+  let ss := ssA + (if y.year == 2026 && p.independentFullYearDue then
+    max independentDue (12 * eur 20) else independentDue)  -- CRC art. 163(2), (8): “inferior a € 20,00”; gov.pt 2026: “20€ por mês”.
   let bTax := pctOf coefProfessional (pos p.selfEmp)              -- art. 31 n.º 1 b)
   -- art. 12-B: exemption on A and B income, capped at 55 × IAS
   let pct := if y.jovem && decide (p.age ≤ jovemMaxAge) then jovemPct p.jovemYear else 0

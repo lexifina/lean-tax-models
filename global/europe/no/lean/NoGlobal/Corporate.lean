@@ -190,9 +190,14 @@ private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat)
   let facts := raw.getObjValD "noPhysicalLeaseWithholding"
   let asset := strField facts "assetClass"
   if !(g.year == 2025 || g.year == 2026) || payment.kind != .rent || payment.amount <= 0 ||
-      optBoolField raw "toCompany" != some true || recipient.lowTax != some true || payment.stakeBp < 5000 ||
+      optBoolField raw "toCompany" != some true ||
       recipient.recipientState == "" || recipient.recipientState == "NO" ||
-      !(["shipOrVessel", "rig", "aircraft"].contains asset) ||
+      !(["shipOrVessel", "rig", "aircraft"].contains asset) then none else
+  if recipient.lowTax == some false && optBoolField facts "recipientAttributionConfirmed" == some true then
+    return { p10noSw with rules := [StateRule.plain
+      { kind := .rent, toCompany := some true, rateBp := 0,
+        statute := "skatteloven § 10-81 (1), jf. § 10-63: mottakeren er ikke hjemmehørende i lavskatteland" }] }
+  if recipient.lowTax != some true || payment.stakeBp < 5000 ||
       optBoolField facts "ordinaryLiabilityConditionsConfirmed" != some true then none else
   let resolved : Option (Int × String) := match strField facts "shippingRegimeTreatment" with
     | "ordinary" =>
@@ -210,19 +215,60 @@ private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat)
   pure { p10noSw with rules := [StateRule.plain
     { kind := .rent, toCompany := some true, minStakeBp := 5000, rateBp := rate, statute := statute }] }
 
+private def payerParticipantFacts (g : CanonGlobal) : Lean.Json :=
+  (g.raw.getObjValD "company").getObjValD "noPayerParticipantAllocation"
+
+private def participantAssessedPayer (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) &&
+    optBoolField (payerParticipantFacts g) "verifiedNorwegianParticipantAssessment" == some true
+
+private def payerNetAllocation (g : CanonGlobal) : Option (Int × Int) := do
+  let facts := payerParticipantFacts g
+  let participants := (arrField facts "participants").toList
+  if optBoolField facts "netAllocationComplete" != some true || participants.isEmpty then none else
+  let weights ← participants.mapM fun participant => do
+    let units ← (participant.getObjValAs? Int "netAllocationUnits").toOption
+    let taxable ← optBoolField participant "taxableOnShareInNorway"
+    if units <= 0 then none else some (if taxable then units else 0, units)
+  pure (weights.map Prod.fst |>.sum, weights.map Prod.snd |>.sum)
+
+private def partnershipWithholding (g : CanonGlobal) (schedule : StateWht) (payment : Payment)
+    (recipient : PaymentX) (index : Nat) : Charge :=
+  let standard := schedule.chargeOf payment recipient index
+  if !participantAssessedPayer g || payment.amount <= 0 ||
+      !([.interest, .royalty, .rent] : List IncomeKind).contains payment.kind then standard else
+  match (whtPick payment recipient schedule.rules).1 with
+  | .rule rule false =>
+    if rule.rateBp <= 0 then standard else
+    match payerNetAllocation g with
+    | none => ({ schedule with rules := [] } : StateWht).chargeOf payment recipient index
+    | some (taxableUnits, totalUnits) =>
+      if taxableUnits == totalUnits then standard else
+      let provision := if payment.kind == .interest then "10-80" else "10-81"
+      let decision := if g.year == 2025 then "FOR-2024-12-13-3203" else "FOR-2025-12-18-2747"
+      let statute := if taxableUnits == 0 then
+        s!"skatteloven § {provision} (1) b: ingen deltaker skattlegges i Norge"
+      else s!"skatteloven § {provision} (1) b og (2) e, jf. § 10-41; {decision} § 3-5"
+      let allocated := payment.amount * taxableUnits
+      let divisor := totalUnits * BP * schedule.round.step
+      let amount := divR schedule.round.mode (allocated * rule.rateBp) divisor * schedule.round.step
+      charge standard.oecd standard.tax payment.amount (fun _ => allocated / totalUnits) (fun _ => amount)
+        (event := standard.event) (bearer := .withheld) (statute := statute)
+  | _ => standard
+
 private def withholdingCharges (g : CanonGlobal) : List Charge :=
   g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
     let schedule := if documentedEeaDividend g payment index then eeaDividendWht
       else if documentedEeaInterestOrRoyalty g payment index then eeaInterestRoyaltyWht payment.kind
       else if shippingFinanceLeaseInterest g payment index then shippingFinanceLeaseWht
       else (verifiedRecipientWht g payment index <|> physicalLeaseWht g payment index).getD p10noSw
-    schedule.chargeOf payment (paymentXOf g index) index
+    partnershipWithholding g schedule payment (paymentXOf g index) index
 
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Inntektsskatt for selskaper (skatt til staten)", covers := [.cit],
      run := fun args g prev =>
-       if g.entity == .company then
+       if g.entity == .company && !participantAssessedPayer g then
          let addback := employerAssociationDuesAddback g + occupationalAssociationDuesAddback g +
            specialEmployerAssociationDuesAddback g
          if addback == 0 then [cit.citCharge g.company citStatute]
@@ -241,6 +287,8 @@ def notes : List String := ["NO 1200: Stortingets skattevedtak, ikrafttredelse i
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
+  ++ (if g.entity == .company && participantAssessedPayer g then
+        ["partner income assessment under skatteloven §§ 2-2 (3) and 10-40 to 10-45 not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.zipIdx.any (fun (payment, index) =>
         payment.kind == .dividend && !documentedEeaDividend g payment index) then

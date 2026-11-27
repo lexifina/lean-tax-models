@@ -287,15 +287,19 @@ def aggregateDivisions (g : CanonGlobal) : CanonGlobal :=
 "acréscimo de 10% (dez por cento) nos percentuais de presunção" on gross revenue exceeding R$ 5,000,000
 in the calendar year, with § 5 I: "o limite proporcionalmente a cada período de apuração no ano,
 permitido o ajuste nos períodos seguintes" (R$ 5,000,000 × months / 12: R$ 1,250,000 per quarter,
-R$ 2,500,000 per 6 months, R$ 5,000,000 per 12 months). In force 2026 (IRPJ from 1 Jan 2026 per
-art. 14 III; CSLL from 1 Apr 2026 per art. 14 I a: 9/12 in 2026); 2025 unchanged (no uplift). -/
-def presumedBase (y : Nat) (rev pct : Int) (csll : Bool) (months : Int := 12) (divisor : Int := 1) : Int :=
+R$ 2,500,000 per 6 months, R$ 5,000,000 per 12 months). In force 2026:
+- IRPJ from 1 Jan 2026 per art. 14 III ("a partir de 1º de janeiro de 2026, em relação aos demais dispositivos");
+- CSLL from 1 Apr 2026 per art. 14 I "a" ("a partir do primeiro dia do quarto mês subsequente ao de sua publicação"):
+  0 uplift in Jan–Mar 2026 (`apr = false`), 9/12 on an annual 12-month 2026 assessment (`apr = true, m = 12`),
+  and full uplift on a post-April sub-annual 2026 assessment (`apr = true, m < 12`); 2025 unchanged (no uplift). -/
+def presumedBase (y : Nat) (rev pct : Int) (csll : Bool) (months : Int := 12) (divisor : Int := 1) (apr : Bool := true) : Int :=
   let m := max 0 (min 12 months)
   let d := max 1 divisor
   let limit := divR .down (5000000 * m) (12 * d)
   let above := pos (rev - limit)
   let extra := if y ≥ 2026 then bp above (pct / 10) else 0
-  bp rev pct + (if y == 2026 && csll then divR .down (extra * 9) 12 else extra)
+  let csllExtra := if !apr then 0 else if m == 12 then divR .down (extra * 9) 12 else extra
+  bp rev pct + (if y == 2026 && csll then csllExtra else extra)
 
 /-- Lei 7.689/1988 art. 3º I, II-B "a", III (held Planalto copy,
 capture 2026-10-03, SHA-256 7b4212b81f9cbf652707da4f7b163519e1480112aca39697f8829143d1b27822) &
@@ -321,7 +325,11 @@ def presumidoCsllStatute (y : Nat) (apr : Bool) (co : Company) : String :=
     else if y ≥ 2026 && !apr && BrGlobal.Corporate.csllArt3IIB co then
       "Lei 7.689/1988 art. 3 III (9 % in Jan-Mar 2026 prior to LC 224/2025 art. 7 effect on 1 Apr 2026 per art. 14 I b), Lei 9.249/1995 art. 20"
     else "Lei 7.689/1988 art. 3 III (9 %), Lei 9.249/1995 art. 20"
-  base ++ (if y ≥ 2026 then "; LC 224/2025 art. 4 §§ 4 VII, 5 I (from April 2026, prorated by assessment period)" else "")
+  base ++
+    if y == 2026 && !apr then "; LC 224/2025 art. 4 §§ 4 VII, 5 I not yet in effect for CSLL in Jan-Mar 2026 (effective 1 Apr 2026 per art. 14 I a)"
+    else if y == 2026 then "; LC 224/2025 art. 4 §§ 4 VII, 5 I (+10 % above R$ 5 million/year prorated, effective for CSLL from 1 Apr 2026 per art. 14 I a)"
+    else if y > 2026 then "; LC 224/2025 art. 4 §§ 4 VII, 5 I (+10 % above R$ 5 million/year prorated)"
+    else "" 
 
 def presumidoFVersion (y : Nat) (apr : Bool) : Family :=
   { name := "1200 IRPJ and CSLL, lucro presumido (optional input)", covers := [],
@@ -344,8 +352,8 @@ def presumidoFVersion (y : Nat) (apr : Bool) : Family :=
       -- IRPJ adicional band and the 2026 LC 224/2025 art. 4 § 5 I R$ 5,000,000/year threshold.
       let months := BrGlobal.Corporate.adicionalMonths g
       let div := BrGlobal.Corporate.adicionalDivisor g
-      let bI := presumedBase y rev pI false months div + other
-      let bC := presumedBase y rev pC true months div + other
+      let bI := presumedBase y rev pI false months div apr + other
+      let bC := presumedBase y rev pC true months div apr + other
       let thr := BrGlobal.Corporate.adicionalThreshold g
       let csllRate := presumidoCsllBp y apr g.company
       [charge .cit "IRPJ" bI id (fun b => bp b 1500 + bp (pos (b - thr)) 1000)
@@ -949,5 +957,11 @@ def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel
 #guard presumidoCsllBp 2026 true ({ flags := ["csllArt3IIB"] } : Company) == 1200
 #guard presumidoCsllBp 2026 true ({ flags := ["csllArt3I"] } : Company) == 1500
 #guard presumidoCsllBp 2026 true ({ flags := [] } : Company) == 900
+-- LC 224/2025 art. 14 I "a" (CSLL +10 % presumed-margin uplift effective 1 Apr 2026: 0 in Q1 2026, 9/12 annual 2026, full in Q2-Q4 2026)
+#guard presumedBase 2026 2000000 1200 true 3 1 false == 240000
+#guard presumedBase 2026 2000000 1200 true 3 1 true == 249000
+#guard presumedBase 2026 6000000 1200 true 12 1 true == 729000
+#guard presumedBase 2026 2000000 800 false 3 1 false == 166000
+#guard presumedBase 2025 2000000 1200 true 3 1 true == 240000
 
 end BrGlobal.Cover

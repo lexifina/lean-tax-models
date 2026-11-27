@@ -213,6 +213,21 @@ def unsupportedFlafBirthday (args : List String) (g : CanonGlobal) : List String
     ["FLAG § 41 Abs. 4 lit. f: supplied birthday or special-payment months outside the dated equal-payment, unmixed, non-conflicting scope are not computed"]
   else []
 
+/-- AlVG Art. I § 1 Abs. 2 lit. e and IESG § 12 Abs. 2: the caller
+attests that every wage month follows the 63rd birthday and the person's
+applicable minimum corridor-pension age is 62 (2025/2026 cohort). -/
+def avAge63Exempt (g : CanonGlobal) (a : Adult) (i : Nat) : Bool :=
+  let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
+  g.entity == .household && (g.year == 2025 || g.year == 2026) && a.age == 63 &&
+    boolField raw "atAvAge63FullYearExempt"
+
+def unsupportedAvAge63 (g : CanonGlobal) : List String :=
+  if g.entity == .household && g.household.adults.zipIdx.any (fun (a, i) =>
+      boolField (((arrField g.household.raw "adults").toList).getD i Lean.Json.null) "atAvAge63FullYearExempt" &&
+        !(avAge63Exempt g a i)) then
+    ["AlVG Art. I § 1(2)(e), IESG § 12(2): requested full-year age-63 exemption outside the 2025/2026 age-63 scope is not computed"]
+  else []
+
 /-- ASVG § 51 Abs. 7 and § 54 Abs. 3: confirmed qualifying deferral months,
 with 12 equal regular payments and at most two expressly confirmed equal special
 payments; the ordinary and special bases have separate statutory ceilings. -/
@@ -282,7 +297,7 @@ def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
       ++ [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := "ASVG § 5 (2) (551,10 € a month in 2025), § 53a (1): Unfallversicherung 1,1% (geringfügig Beschäftigte)")]
     else
-    ((contribs.filter (fun (c, _, _) => (g.year != 2025 || a.age < 60 || c.name != c2.name || birthday > 0) && (g.year != 2025 || a.age <= 63 || c.name != c4.name) && (g.year != 2025 || a.age <= 63 || c.name != c3.name))).map fun (c, o, st) =>
+    ((contribs.filter (fun (c, _, _) => (g.year != 2025 || a.age < 60 || c.name != c2.name || birthday > 0) && (g.year != 2025 || (a.age <= 63 && !(avAge63Exempt g a i)) || c.name != c4.name) && (g.year != 2025 || (a.age <= 63 && !(avAge63Exempt g a i)) || c.name != c3.name))).map fun (c, o, st) =>
       let reduced := c.name == c1.name && pensionDeferralEligible args g a i 6450
       charge o c.name a.wages (fun x => if c.name == c2.name && birthday > 0 then flafPayableBase args g raw x birthday else if c.ceiling < 0 then smallPayrollBase args g a i x else if reduced then pensionDeferralBase x (equalPayments args g) 6450 else cappedEqualBase args g raw x 6450) (fun x => if reduced then pensionDeferralEmployer a.wages (equalPayments args g) 6450 else c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := if reduced then st ++ "; ASVG § 51 Abs. 7: pension insurance funds half for qualified deferral months" else st))
@@ -321,6 +336,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .household && equalPayments args g != 14 && g.household.adults.zipIdx.any (fun (a, i) => divR .halfUp (100 * a.wages) (equalPayments args g) > 645000 && !(AtTax.deferralUnmixed (((arrField g.household.raw "adults").toList).getD i Lean.Json.null))) then ["ASVG §§ 45, 54: separate ceilings with additional wage concepts are not computed"] else [])
   ++ unsupportedSmallPayroll args g
   ++ unsupportedFlafBirthday args g
+  ++ unsupportedAvAge63 g
   ++ unsupportedDeferral args g 6450
 
 
