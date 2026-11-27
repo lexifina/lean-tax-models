@@ -15,8 +15,20 @@ Sources: Lei 9.249/1995 (Planalto, archived 2025-07-02) and Lei 7.689/1988 (arch
 namespace BrGlobal.Corporate
 open TaxKernel TaxKernel.Global AmerCommon BrGlobal
 
+-- Lei nº 8.981/1995 art. 42 (IRPJ) & art. 58 (CSLL) (held Planalto copy,
+-- SHA-256 459586ddbc9bba13bdc2b783a0187450c0d8de8109bccc437beda414b9b56cbe):
+--   art. 42: "o lucro líquido ajustado pelas adições e exclusões ... poderá ser reduzido em, no máximo, trinta por cento"
+--   art. 58: "o lucro líquido ajustado poderá ser reduzido por compensação da base de cálculo negativa ... em, no máximo, trinta por cento"
+-- Decreto nº 9.580/2018 (RIR/2018) art. 580 (Lei nº 9.065/1995 art. 15, caput; Câmara consolidation
+-- https://www2.camara.leg.br/legin/fed/decret/2018/decreto-9580-22-novembro-2018-787360-normaatualizada-pe.html,
+-- SHA-256 a00fc69696365e121d223ff26f209b9dccb9894278229e09e03c041f98e03e21):
+--   "observado o limite máximo, para compensação, de trinta por cento do referido lucro líquido ajustado"
+-- In force for 2025 and 2026 (shared with BrGlobal.Y2026.Corporate via citFamilyFor).
 def regime : CorpRegime :=
-  { name := "IRPJ", sched := Schedule.ofList [(0, 1500), (240000, 2500)] }
+  { name := "IRPJ"
+    sched := Schedule.ofList [(0, 1500), (240000, 2500)]
+    lossFull := 0
+    lossExcessBp := 3000 }
 
 def citStatute : String := "Lei 9.249/1995 art. 3 (15 % + 10 % adicional above R$ 240.000)"
 
@@ -73,11 +85,14 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.entity == .company && strField g.raw "regime" != "lucroPresumido" && !g.company.flags.contains "lucroPresumido") "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
+  when (g.entity == .company && strField g.raw "regime" != "lucroPresumido" && !g.company.flags.contains "lucroPresumido") "losses brought forward capped at 30 % of adjusted profit (Lei 8.981/1995 arts. 42, 58; Lei 9.065/1995 art. 15; RIR/2018 art. 580); rural-activity exception (RIR/2018 art. 583), non-operating loss segregation (art. 581), control/activity change bar (art. 584), separate CSLL negative-base stock, interest limitation and foreign participation exemptions not modelled"
   ++ when (g.entity == .company && !["", "lucroReal", "lucroPresumido", "simples", "simplesNacional"].contains (strField g.raw "regime")) "1200 cit: the elected regime named in the entity (\"regime\") is not modelled (incomplete for that regime): the model computes the general regime only"
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "qualifiedTechnicalServices asserts all foreign services payments meet MP 2.159-70 art. 3 (technical services or technical assistance) and have no low-tax recipient under Lei 9.779 art. 8: IRRF 15 %; otherwise general services 25 %. CIDE and the low-tax recipient classification are not computed"
 
 #guard regime.citTax { profit := 1000000 } == 36000 + 190000
+#guard regime.taxableProfit { profit := 200, lossesForward := 180 } == 140
+#guard regime.taxableProfit { profit := 1000000, lossesForward := 100000 } == 900000
+#guard regime.taxableProfit { profit := 1000000, lossesForward := 500000 } == 700000
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 0
 #guard wht.amount { kind := .interest, amount := 1000000 } == 150000
 #guard wht.amount { kind := .royalty, amount := 1000000 } == 150000

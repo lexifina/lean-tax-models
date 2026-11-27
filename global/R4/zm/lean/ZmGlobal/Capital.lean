@@ -16,11 +16,43 @@ import TaxKernel.Global2
 namespace ZmGlobal
 open TaxKernel TaxKernel.Global Lean
 
+/-- Whether `incomes[i]` is paid by a non-resident (`foreign = true` or `payerResident = false`; kernel 2.17.0).
+ITA Cap. 323 s. 14 (1) (b), s. 63 (1) (i), s. 81 (1) & s. 82A (1) (b) (sha256 `ee9fc06f...`):
+domestic s. 81/s. 82A WHT applies only to Zambian-incorporated/resident payers; foreign-source dividends and interest received by
+an ordinarily resident individual are assessable to progressive PIT under s. 14 (1) (b). -/
+def recIsForeign (g : CanonGlobal) (i : Nat) (x : Income) : Bool :=
+  if x.foreign then true else
+  let rawIncs := arrField g.raw "incomes"
+  if h : i < rawIncs.size then
+    match rawIncs[i].getObjVal? "payerResident" with
+    | .ok (.bool false) => true
+    | _ => false
+  else false
+
+/-- Whether the 1.x household aggregate (`incomePayers.<k>.payerResident = false`; kernel 2.17.0) is foreign-source. -/
+def aggIsForeign (g : CanonGlobal) (k : String) : Bool :=
+  match g.raw.getObjVal? "incomePayers" with
+  | .ok o => (match o.getObjVal? k with
+      | .ok f => (match f.getObjVal? "payerResident" with | .ok (.bool false) => true | _ => false)
+      | _ => false)
+  | _ => false
+
 def divWht : Family :=
-  R4.finalWhtFamily .dividend "Withholding tax on dividends received by resident individuals (15 %, final)" 1500 "Income Tax Act Cap. 323 s. 81 and Charging Schedule (rate), per the ZRA leaflet 'Withholding Taxes' (2023, copy of 2023-08-04, 'The rate of WHT on dividends is 15% for residents and 20% for non-residents and it is the final tax'); official secondary"
+  { name := "1100 Withholding tax on dividends received by resident individuals (15 %, final)",
+    covers := [],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      -- ITA Cap. 323 s. 81 (1) (domestic companies only; excludes foreign / payerResident = false) & Charging Schedule 15 % final
+      (g.incomes.zipIdx.filter (fun (x, i) => x.kind == .dividend && !recIsForeign g i x)).map fun (x, i) =>
+        charge .pit "Withholding tax on dividends received by resident individuals (15 %, final)" x.amount id
+          (fun y => divR .down (1500 * pos y) 10000) (event := s!"income {i + 1} (dividend)")
+          (statute := "Income Tax Act Cap. 323 s. 81 (1) (companies incorporated in the Republic) & Charging Schedule (15 % final for residents; foreign-payer dividends taxed under s. 14 (1) (b) progressive PIT; & ZRA WHT leaflet 2023)") }
 
 def divWhtT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .dividend, amount := 1000000 }] }
 #guard ((divWht.run [] divWhtT []).map (·.due)) == [150000]
+#guard ((divWht.run [] { id := "df", household := { id := "df" }, incomes := [{ kind := .dividend, amount := 1000000, foreign := true }] } []).map (·.due)) == []
+#guard ((divWht.run [] { id := "dpr", household := { id := "dpr" }, raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "dividend"), ("amount", Lean.Json.num 1000000), ("payerResident", Lean.Json.bool false)]])], incomes := [{ kind := .dividend, amount := 1000000 }] } []).map (·.due)) == []
+#guard ((divWht.run [] { id := "dprt", household := { id := "dprt" }, raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "dividend"), ("amount", Lean.Json.num 1000000), ("payerResident", Lean.Json.bool true)]])], incomes := [{ kind := .dividend, amount := 1000000 }] } []).map (·.due)) == [150000]
 
 /-- 2025 WHT (15 %) on player winnings from lotteries (gross winnings) and betting/gaming/online (winnings less stakes),
 excluding brick-and-mortar casinos (ITA Cap. 323 s. 82A (1) (g), (1C), (12) & Charging Schedule para 7 (viii), Act 22/2024 s. 15 (c)).
