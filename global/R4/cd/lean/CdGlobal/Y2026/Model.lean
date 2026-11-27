@@ -81,47 +81,18 @@ def roundCorporate26 (g : CanonGlobal) (ch : Charge) : Charge :=
     (statute := ch.statute ++ "; Law23/053 arts56,57,150: IS30%, minimum1% of declared turnover, whole-franc half-up then nearest100CDF half-up" ++
       (if isNotSubject26 g then "; full IS exclusion supplied under arts3-7" else ""))
 
-/-- Law23/053 art.42: « les intérêts payés à une entité liée » are deductible
-only when the principal is repaid within five years and the rate does not exceed
-the lender-country annual bank-rate average; « quinze pour cent (15%) du résultat
-retraité ». The supplied related-party interest identifies the art.53 relationship.
-`cdInterestAdjustedResult` is net ordinary result plus the four art.42 adjustments
-(eligible interest, IS/minimum tax, deductible impairment provisions, depreciation).
-The loan term and rate are supplied independently; unknown conditions are listed.
-Art.153 commences this rule in 2026, so the 2025 key keeps its own law.
-Official DGI Law23/053, 30.11.2023, JO29.12.2023, PDF pages21-22,44:
+/-- Law23/053 art42: « quinze pour cent (15%) du résultat retraité » limits
+related-entity interest subject to the loan-term and bank-rate conditions.
+Art153 effective2026. The general restriction remains unmodelled until existing
+company facts establish the statutory adjusted result and related-party scope;
+no new confirmation input gates the general rule (quality audit rule(a)).
+Official DGI PDF21-22,44, JO29December2023:
 https://dgi.gouv.cd/wp-content/uploads/2025/09/loi-is-et-Irpp.pdf
-SHA256 912180f40cb264b26a66a0b6f79aa710b1e838f4679f4c614f8ba890f5117402. -/
-def interestDenied26 (g : CanonGlobal) : Int :=
-  let co := g.raw.getObjValD "company"
-  let interest := pos (intField co "relatedPartyInterest")
-  let termInvalid := match co.getObjVal? "cdLoanRepaidWithinFiveYears" with
-    | .ok (.bool false) => true
-    | _ => false
-  let rateInvalid := match co.getObjVal? "cdRelatedInterestRateWithinLimit" with
-    | .ok (.bool false) => true
-    | _ => false
-  if termInvalid || rateInvalid then interest
-  else match co.getObjVal? "cdInterestAdjustedResult" with
-    | .ok _ => pos (interest - divR .down (1500 * pos (intField co "cdInterestAdjustedResult")) BP)
-    | .error _ => 0
-
-/-- The interest supplied in profit is already deducted; art.42 restores the
-disallowed part once, before applying IS and its ordinary turnover minimum. -/
-def interestCompany26 (g : CanonGlobal) : CanonGlobal :=
-  let denied := interestDenied26 g
-  if denied == 0 then g else
-  let profit := g.company.profit + denied
-  let co := (g.raw.getObjValD "company").setObjVal! "profit" (Lean.toJson profit)
-  { g with company := { g.company with profit := profit },
-           raw := g.raw.setObjVal! "company" co }
-
+SHA256912180f40cb264b26a66a0b6f79aa710b1e838f4679f4c614f8ba890f5117402. -/
 def corporate26Base : List Family :=
   (CdGlobal.model.families.filter (·.name == "1200 Impôt professionnel sur les bénéfices")).map fun f =>
-    { f with run := fun a g p =>
-        let g := interestCompany26 g
-        ((f.run a g p).filter fun ch => !(ch.statute.startsWith "Code des impôts 2023, Livre I IIe partie art. 13 8°")).map fun ch =>
-        { ch with statute := ch.statute ++ "; 2026: Loi 23/053 du 30.11.2023 (IS-IRPP; in force 1.1.2026 by its art.153) replaces the impôt professionnel sur les bénéfices by the impôt sur les sociétés (30 % kept) and the impôt professionnel on non-resident services by the prélèvement sur les prestations des non-résidents (PSPPNR, 14 % kept); non-resident dividends and interest 20 % (arts. 149 bis-quater; LF 2026 arts. 40-44 as reworded by LFR 26/032 arts. 14-18); Law23/053 art42: related-party interest deduction at most15% of supplied statutory adjusted result; art153 effective2026; disallowed interest added to profit" } |> roundCorporate26 g }
+    { f with run := fun a g p => ((f.run a g p).filter fun ch => !(ch.statute.startsWith "Code des impôts 2023, Livre I IIe partie art. 13 8°")).map fun ch =>
+        { ch with statute := ch.statute ++ "; 2026: Loi 23/053 du 30.11.2023 (IS-IRPP; in force 1.1.2026 by its art.153) replaces the impôt professionnel sur les bénéfices by the impôt sur les sociétés (30 % kept) and the impôt professionnel on non-resident services by the prélèvement sur les prestations des non-résidents (PSPPNR, 14 % kept); non-resident dividends and interest 20 % (arts. 149 bis-quater; LF 2026 arts. 40-44 as reworded by LFR 26/032 arts. 14-18); IS base rules not compared ('s reading)" } |> roundCorporate26 g }
 
 /-- Dated passive payments use the later20% levy instead of the active-service
 levy, preserving all other charges. Sources: official Ministry of Budget enacted LF25/060
@@ -170,8 +141,8 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => CdGlobal.Y2026.Capital.unsupported26 args g ++ CdGlobal.inppLevy.unknown g ++ droppedNotes args g ++
       (if (g.entity == .company || g.household.adults.any (·.wages > 0)) then ["ONEM: the model applies 0.5% to annual payroll under Order 028/2025 art. 1; later changes, exemptions and payment timing for 2026 are not independently determined (incomplete)."] else []) ++
-      (if g.entity == .company && intField (g.raw.getObjValD "company") "interestExpense" > 0 then
-        ["Law23/053 art42: related-party status and interest, statutory adjusted result, five-year principal repayment and lender-country annual bank-rate limit require supplied facts; absent facts are not inferred. Art40 controlling-shareholder capital and advance-rate conditions are not modelled."] else []) ++
+      (if g.entity == .company && g.company.interestExpense > 0 then
+        ["Law23/053 arts40,42,153: related-entity and controlling-shareholder interest restrictions are not modelled. The statutory adjusted-result base and loan conditions require established company facts; no generic EBITDA equivalence is inferred."] else []) ++
       (if g.entity == .company then ["IS: company profit and turnover are treated as the taxable CD amounts; legal form, partial exemptions and territorial allocation are not independently determined. company.cdISNotSubject=true asserts that the entire supplied entity or base is excluded or exempt under Law23/053 arts3-7."] else []) ++
       (if g.entity == .company && g.company.paymentsAbroad.zipIdx.any (fun (p, i) => p.kind == .royalty && !(passivePayment g i p)) then ["Royalties paid abroad: Law23/053 art72 and LF25/060 arts40-44 cover capital income; LFR26/032 arts14-18 adds passive royalties20% from7Aug2026 by art51. The later levy requires a dated eligible payment; no later-period allocation is inferred for an undated annual amount."] else []) ++ (if g.consumption.any (·.good == .cigarettes) then ["5121 Droits d'accises cigarettes: 2026 not read (2402.20 is not listed in Annexe XVIII of the LFR 2026 n 26/032; incomplete): carried forward, 2026 unverified"] else []) }
 

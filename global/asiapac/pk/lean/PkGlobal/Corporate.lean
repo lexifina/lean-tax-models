@@ -12,17 +12,11 @@ Source: Income Tax Ordinance 2001, FBR Income Tax Manual Part I "AMENDED UPTO 31
   model's `superTax` (≤ 150 m 0 %; to 200 m 1 %; 250 m 1.5 %; 300 m 2.5 %; 350 m 3.5 %; 400 m 5.5 %; 500 m 7.5 %; above 10 %).
 * **s. 5 + Division III (b)** (Finance Act 2025): dividends 15 % (paid abroad: withheld, s. 150).
 
-**Session 11 (year in force).** Calendar 2025 straddles tax year 2025 (to 30 June 2025, Finance Act 2024) and tax year 2026
-(from 1 July 2025, Finance Act 2025). Compared in the FBR consolidations "AMENDED UPTO 30.06.2024"
-and "AMENDED UPTO 31st JULY, 2025":
-* unchanged: Division II "Any other company 29%", "Small Company 20%"; Division III (b) 15 % (FA 2024 and FA 2025 texts:
-  only the mutual-fund cases moved, to (ba)); Division IV 15 % of royalties and fees for technical services; Part III
-  Division II (2) 20 %.
-* changed: Division II banking company "Tax Year 2025 44% / Tax Year 2026 43%" (Income Tax (Amendment) Act 2025); Division
-  IIB column "For tax year 2023, 2024 and 2025" 0 / 1 / 2 / 3 / 4 / 6 / 8 / 10 % against "2026 and onwards" 0 / 1 / 1.5 / 2.5
-  / 3.5 / 5.5 / 7.5 / 10 % (Finance Act 2025). The super tax is currently applied to the year's income by days: 181/365 at the tax year 2025
-  rate, 184/365 at the tax year 2026 rate; this period mapping remains to be checked (a company whose accounts follow the calendar year has a special tax year,
-  s. 74 (3): not modelled, flagged).
+**Normal tax-year period.** ITO s.74(1) says "a period of twelve months ending on the thirtieth day of June".
+Key2025 is normal TY2026 (1 July2025-30June2026): DivisionIIB "For tax year2026 and onwards" applies
+its whole-income rate to the entire normal year, rather than mixing the historical2023-2025 column by days.
+Key2026 uses the separate TY2027 table in Y2026/Super (ordinary >500million8%; defined special categories >150million10%).
+Special-year authorization/designation and statutory s.4C income adjustments beyond supplied taxable profit are not computed.
 -/
 
 namespace PkGlobal.Corporate
@@ -134,33 +128,18 @@ def wht : Wht :=
 
 /-- s. 4C super tax on high earning persons (First Schedule Part I Division IIB as substituted by the Finance Act 2025,
 column for tax year 2026): the 1.x model's own function `superTax` (a rate of the whole income by band), on the company's
-taxable income (income under s. 4C taken as taxable income). -/
+taxable income (income under s.4C taken as supplied taxable income; additional statutory income adjustments require declarations). -/
 def superTaxCharge (co : Company) : Charge :=
   let ti := (cit co).taxableProfit co
   charge .cit "Super tax (s. 4C)" ti id (fun x => PkTax.superTax x) (statute := "ITO 2001 s. 4C, First Schedule Part I Division IIB (Finance Act 2025)")
 
-/-- Division IIB, column "For tax year 2023, 2024 and 2025" (FBR consolidation to 31.07.2025, footnote text of the Table
-substituted by the Finance Act 2025; the 30.06.2024 consolidation column "2023 and onwards" is the same). -/
-def superTaxRate25 (inc : Int) : Int :=
-  if inc ≤ 150000000 then 0 else if inc ≤ 200000000 then 100 else if inc ≤ 250000000 then 200
-  else if inc ≤ 300000000 then 300 else if inc ≤ 350000000 then 400 else if inc ≤ 400000000 then 600
-  else if inc ≤ 500000000 then 800 else 1000
-def superTax25 (inc : Int) : Int := divR .halfUp (superTaxRate25 inc * pos inc) BP
-/-- Calendar 2025: 181 days of tax year 2025 (1 Jan - 30 Jun 2025) and 184 days of tax year 2026 (1 Jul - 31 Dec 2025). -/
-def split25 (ty25 ty26 : Int) : Int := divR .halfUp (181 * ty25 + 184 * ty26) 365
-/-- s. 4C super tax, split at 1 July 2025: tax year 2025 column on 181/365, tax year 2026 column (the 1.x `superTax`) on 184/365. -/
-def superTaxSplit (co : Company) : Charge :=
-  let ti := (cit co).taxableProfit co
-  charge .cit "Super tax (s. 4C), tax year 2025 rates to 30 June and tax year 2026 rates from 1 July 2025 (by days)" ti id
-    (fun x => split25 (superTax25 x) (PkTax.superTax x))
-    (statute := "ITO 2001 s. 4C, First Schedule Part I Division IIB: column for tax years 2023-2025 (to 30 June 2025) and for tax year 2026 (Finance Act 2025, from 1 July 2025)")
 
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        [minimum113Charge g ((cit g.company).citCharge g.company citStatute)]
        ++ wht.charges g.company
-       ++ [superTaxSplit g.company] }]
+       ++ [superTaxCharge g.company] }]
 
 def absent : List Absent :=
   []
@@ -170,7 +149,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   minimum113Notes g ++ ["alternative corporate tax (s. 113C) is not modelled"]
-  ++ (if true then ["s.4C currently uses a calendar-2025 day split; that period mapping remains to be checked. Banking-company ordinary tax uses the whole normal TY2026 rate; special tax-year authorization under s.74 is not modelled"] else [])
+  ++ (if true then ["ITO s.74: normalTY2026 rates apply for the whole1July2025-30June2026 period; special tax-year authorization and designation are not modelled"] else [])
   ++ (if !g.company.paymentsAbroad.isEmpty then ["Non-resident debt interest assumes no Pakistan permanent establishment and no exempt account under Second Schedule Part I clauses (78)/(79); account-specific exemptions, tax-status adjustments and sukuk returns are not separately computed" ] else [])
   ++ (if g.company.dividendsReceived > 0 && g.company.participationBp ≥ 10000 then ["Inter-corporate dividend exemption (ITO 2001 Second Schedule Part I clause (103A), s. 59AA) assumes locally incorporated companies in a 100% owned group that irrevocably opted for group taxation, hold SECP group designation, and filed the group return"] else [])
 
@@ -182,9 +161,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .royalty, amount := 1000 } == 150
 #guard wht.amount { kind := .interest, amount := 1000 } == 100
 #guard wht.amount { kind := .interest, amount := 1000, toCompany := false } == 100
-#guard (superTaxSplit { profit := 160000000 }).due == 1600000
-#guard (superTaxSplit { profit := 150000000 }).due == 0
-#guard (superTaxSplit { profit := 450000000 }).due == 34865753
-#guard (superTaxSplit { profit := 600000000 }).due == 60000000
+#guard (superTaxCharge { profit := 160000000 }).due == 1600000
+#guard (superTaxCharge { profit := 150000000 }).due == 0
+-- Division IIB, TY2026: "7.5% of the income" where income exceeds400million but does not exceed500million.
+#guard (superTaxCharge { profit := 450000000 }).due == 33750000
+#guard (superTaxCharge { profit := 600000000 }).due == 60000000
 
 end PkGlobal.Corporate

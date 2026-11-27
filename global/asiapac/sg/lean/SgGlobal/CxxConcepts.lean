@@ -215,8 +215,22 @@ def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args
     let c := g.household
     (adultsJ g).zipIdx.filterMap fun (a, i) =>
       if (optBool a ["taxResident"]) != some false then none else
-      let w := max 0 (((c.adults[i]?).map (·.wages)).getD 0)
-      let scale := jsonIncomeTax (pit args c) - jsonIncomeTax (pit args (withWages c i (-w)))
+      let cashWages := max 0 (((c.adults[i]?).map (·.wages)).getD 0)
+      -- ITA s.10(2)(a): employment remuneration "whether in money or otherwise";
+      -- s.10(2)(cb),10(6) include taxable housing and employment-share values.
+      -- s.40B(2)(a),(3): ordinary nonresident employment15% or resident tax if higher.
+      -- Both2025/2026: heldSSO1-14Nov2024, https://sso.agc.gov.sg/Act/ITA1947,
+      -- SHA2566551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
+      -- These values are employment income, while CPFAct2 excludes in-kind cash wages.
+      let w := cashWages + max 0 ((optInt a ["housingTaxableBenefit"]).getD 0)
+        + max 0 ((optInt a ["employeeShareTaxableBenefit"]).getD 0)
+      let cashRemoved := withWages c i (-cashWages)
+      let as := arrField cashRemoved.raw "adults"
+      let withoutEmployment : Canon := { cashRemoved with raw :=
+        cashRemoved.raw.setObjVal! "adults" (Json.arr (as.modify i fun j =>
+          (j.setObjVal! "housingTaxableBenefit" (toJson (0 : Int))).setObjVal!
+            "employeeShareTaxableBenefit" (toJson (0 : Int)))) }
+      let scale := jsonIncomeTax (pit args c) - jsonIncomeTax (pit args withoutEmployment)
       let alt := decide (n.altBp ≥ 0) && n.altStates.contains ((optStr a ["residenceCountry"]).getD "")
       let t := match n.kind with
         | .flat bp => mulBp (max 0 (w - n.deduction)) (if alt then n.altBp else bp)
