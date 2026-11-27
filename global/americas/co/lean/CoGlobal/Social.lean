@@ -49,22 +49,27 @@ def arlEmp (w : Int) : Int := divR .down (12 * 522 * ibc w) 100000
 def cajaEmp (w : Int) : Int := divR .down (400 * pos w) 10000
 
 /-- SENA 2 % + ICBF 3 % (Ley 21 art. 12 (2), Ley 89/1988 art. 1), only from 10 SMMLV a month (ET art. 114-1). -/
-def senaIcbf (w : Int) : Int := if pos w / 12 ≥ 10 * smmlv then divR .down (500 * pos w) 10000 else 0
+def senaIcbfAt (monthlyMinimum w : Int) : Int :=
+  if pos w / 12 ≥ 10 * monthlyMinimum then divR .down (500 * pos w) 10000 else 0
 
-def paraF : Family :=
+abbrev senaIcbf := senaIcbfAt smmlv
+
+def paraFamily (monthlyMinimum : Int) : Family :=
   { name := "3000 aportes parafiscales (Caja, SENA, ICBF)", covers := [.payroll],
     run := fun _ g _ =>
       if g.entity == .company then
         [charge .payroll "Caja de compensación familiar 4 %" g.company.payroll id (fun _ => payrollAmount cajaEmp g.company)
           (event := "payroll") (bearer := .entity) (statute := "Ley 21 de 1982 art. 12 (1)"),
-         charge .payroll "SENA 2 % and ICBF 3 %" g.company.payroll id (fun _ => payrollAmount senaIcbf g.company)
+         charge .payroll "SENA 2 % and ICBF 3 %" g.company.payroll id (fun _ => payrollAmount (senaIcbfAt monthlyMinimum) g.company)
           (event := "payroll") (bearer := .entity) (statute := "Ley 21 de 1982 art. 12 (2); Ley 89 de 1988 art. 1; ET art. 114-1")]
       else
         (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, i) =>
           [charge .payroll "Caja de compensación familiar 4 %" a.wages id cajaEmp (event := s!"adult {i + 1}")
              (bearer := .employer) (statute := "Ley 21 de 1982 art. 12 (1)"),
-           charge .payroll "SENA 2 % and ICBF 3 %" a.wages id senaIcbf (event := s!"adult {i + 1}")
+           charge .payroll "SENA 2 % and ICBF 3 %" a.wages id (senaIcbfAt monthlyMinimum) (event := s!"adult {i + 1}")
              (bearer := .employer) (statute := "Ley 21 de 1982 art. 12 (2); Ley 89 de 1988 art. 1; ET art. 114-1 (exonerated below 10 SMMLV)")] }
+
+def paraF : Family := paraFamily smmlv
 
 /-- Final risk class and final annual assessment base. Classification, wage
 components, floors/ceilings and integral-salary qualification are supplied facts.

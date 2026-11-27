@@ -8,8 +8,8 @@ Law21/1982 art12(2): SENA "dos por ciento (2%)"; Law89/1988 art1:
 ICBF "tres por ciento (3%) ... nómina mensual de salarios"; Law21 art17 base.
 Both current-year minimum wages and official original URLs/version/hashes/words
 are read candidate10 and SOURCES.json. No indexed figure
-is carried from 2025 to 2026. This replaces the 2026 .same family's old wage
-threshold only within an explicitly confirmed ordinary eligible employer profile.
+is carried from 2025 to 2026. The ordinary family uses the current-year threshold;
+this wrapper handles explicitly confirmed employer and individual worker inputs.
 
 coEmployerOrdinaryExoneratedScopeConfirmed affirms ordinary private declaring
 income-tax employer, fully eligible under ET114-1, complete ordinary nonintegral

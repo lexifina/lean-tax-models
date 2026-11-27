@@ -69,7 +69,7 @@ structure POut where
 § 2(7) (eligible tax already paid counts toward the floor, not against tax on the actual business base). Returns
 (social tax, SMS base, business income for income tax). -/
 def fie (noMinimum : Bool) (profit : Int) (y : Nat := 2025) (creditablePaid : Int := 0) : Int × Int × Int :=
-  if profit ≤ 0 then (0, 0, profit) else
+  if profit ≤ 0 then (0, 0, 0) else -- TuMS § 35(1): excess expenses carry forward against business income.
   let base0 := profit * fieDivNum / fieDivDen
   let minimumTax := if noMinimum then 0 else pos (pct socialTax (12 * kuumaarFor y) - pos creditablePaid)
   let floorB := mulDiv minimumTax BP socialTax

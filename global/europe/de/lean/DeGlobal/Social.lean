@@ -143,7 +143,7 @@ def employerPensionPayrollOnly (g : CanonGlobal) (idx : Nat) : Int :=
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   g.household.adults.zipIdx.flatMap fun (member, i) =>
-    let a := { member with wages := member.wages + employerPensionPayrollOnly g i }
+    let a : Adult := { member with wages := member.wages + employerPensionPayrollOnly g i }
     if a.wages ≤ 0 then [] else
     if a.wages ≤ minijobAnnual then
       (minijob.filter (fun (c, _) => c.name != mU1.name || g.year != 2025 || householdU1Applies g i)).map fun (c, st) =>

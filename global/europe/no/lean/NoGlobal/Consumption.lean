@@ -171,6 +171,7 @@ private def documentedLandSectorNoxFactorCharge (year : Nat) (source sourceFacto
 
 private def onshoreStatutoryFallbackNoxCharge (year : Nat) (source : Lean.Json) : Option Charge := do
   let ordinaryGasTurbine := (source.getObjValAs? Bool "verifiedOnshoreOrdinaryGasTurbineFallback").toOption.getD false
+  let lowNoxGasTurbine := (source.getObjValAs? Bool "verifiedOnshoreLowNoxGasTurbineFallback").toOption.getD false
   let virginBiomass := (source.getObjValAs? Bool "verifiedOnshoreVirginBiomassBoilerFallback").toOption.getD false
   let recycledWood := (source.getObjValAs? Bool "verifiedOnshoreRecycledWoodBoilerFallback").toOption.getD false
   let hardCoal := (source.getObjValAs? Bool "verifiedOnshoreHardCoalBoilerFallback").toOption.getD false
@@ -183,14 +184,22 @@ private def onshoreStatutoryFallbackNoxCharge (year : Nat) (source : Lean.Json) 
   let nativeLpg := (source.getObjValAs? Bool "verifiedOnshoreNativeLpgBoilerFallback").toOption.getD false
   let convertedLpg := (source.getObjValAs? Bool "verifiedOnshoreConvertedLpgBoilerFallback").toOption.getD false
   let lpg := nativeLpg || convertedLpg
-  let fallbackClaims := [ordinaryGasTurbine, virginBiomass, recycledWood, hardCoal, heavyOil, lightOil,
-    marineDiesel, heavyDistillate, naturalGas, convertedGas, nativeLpg, convertedLpg]
+  let fallbackClaims := [ordinaryGasTurbine, lowNoxGasTurbine, virginBiomass, recycledWood, hardCoal, heavyOil,
+    lightOil, marineDiesel, heavyDistillate, naturalGas, convertedGas, nativeLpg, convertedLpg]
   if (fallbackClaims.filter id).length != 1 then none
-  else if ordinaryGasTurbine then
+  else if ordinaryGasTurbine || lowNoxGasTurbine then
     let standardLitres ← (source.getObjValAs? Nat "onshoreTurbineGasStandardLitres").toOption
-    noxChargeOnMass year source (standardLitres * 16000) 1000000000 "b"
-      "onshore ordinary gas turbine NOx factor (ug NO2-equivalent)"
-      "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (3) a: 16 g NOx pr. Sm³ gass; § 5-1 f"
+    if lowNoxGasTurbine then
+      let documentation ← (source.getObjValAs? String "onshoreLowNoxTurbineDocumentation").toOption
+      if documentation == "manufacturerCertificate" || documentation == "verifiedByCompetentAuthority" then
+        noxChargeOnMass year source (standardLitres * 1800) 1000000000 "b"
+          "onshore low-NOx gas turbine factor (ug NO2-equivalent)"
+          "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (3) b: 1,8 g NOx pr. Sm³ gass; § 3-19-10 (5), § 5-1 f"
+      else none
+    else
+      noxChargeOnMass year source (standardLitres * 16000) 1000000000 "b"
+        "onshore ordinary gas turbine NOx factor (ug NO2-equivalent)"
+        "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (3) a: 16 g NOx pr. Sm³ gass; § 5-1 f"
   else if lpg then
     let standardLitres ← (source.getObjValAs? Nat "onshoreLpgStandardLitres").toOption
     if convertedLpg then

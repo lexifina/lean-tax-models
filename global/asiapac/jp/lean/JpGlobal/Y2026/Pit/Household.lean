@@ -67,6 +67,7 @@ structure Household where
   declaredDividends : Bool := false   -- 申告分離課税 (措置法第8条の4) instead of 確定申告不要
   declaredGains : Bool := false       -- gains declared under 措置法第37条の11 instead of the 特定口座 withholding
   singleParentMother : Bool := true
+  taxSpouseEquivalent : Bool := false
   /-- `jpSpouseClaimant`: "best" (default), "higher" or "lower" (see `compute`) -/
   spouseClaimant : String := "best"
   /-- `jptax --oecd` (convention mode, never the default): the OECD's flat social-insurance rates (`socialOecd`) and its
@@ -184,7 +185,7 @@ def computeClaim (h : Household) (flip : Bool) (kidsFlip : Bool := false) : Resu
       else none
     { p with ideco := idecos.getD i 0,
              donations := if i = top then pos h.charitable else 0,
-             singleParent := single,
+             singleParent := single && !h.taxSpouseEquivalent, -- 所得税法2(1)(31)ハ; 地方税法23(1)(12)ハ・292(1)(12)ハ.
              spouse,
              dependants := if i = holder then rels else [] }
   let outs := persons.map person

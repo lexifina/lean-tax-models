@@ -253,7 +253,28 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   match a with
   | .add field hd =>
     let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
-    { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
+    let ds := delta m args g g' hd r.name r.statute x
+    -- Ontario Taxation Act, 2007 s.24(0.1),(1),(2), Ontario province, 2025/2026:
+    -- “X” is the individual's taxable income; above $72,000 and at most $200,000,
+    -- the premium is $600 plus 25% of up to $600 above $72,000. Preserve this
+    -- named premium when a non-cash s.6(2) automobile benefit enters that income.
+    -- Official https://www.ontario.ca/laws/statute/07t11, consolidation 2026-07-01,
+    -- SHA256 45e0fd05eb21d2a984c40255e8cf61245c745f1b15db915757472673edb79cb1.
+    let ds := if field == "companyCarStandbyBenefit" then
+      let premium (gg : CanonGlobal) :=
+        isum (((chargesOf m args gg).filter fun c => c.oecd == .pit && c.tax == "OntarioHealthPremium").map (·.due))
+      let dPremium := premium g' - premium g
+      if dPremium == 0 then ds else
+        let rest := ds.filterMap fun c =>
+          if c.oecd == .pit && c.level == .central && c.bearer == .entity then
+            let ordinary := c.due - dPremium
+            if ordinary == 0 then none else some (flatCharge .pit r.name ordinary
+              (level := .central) (bearer := .entity) (statute := r.statute) (base := x))
+          else some c
+        rest ++ [flatCharge .pit "OntarioHealthPremium" dPremium
+          (statute := "Ontario province: Taxation Act, 2007 s.24(0.1),(1),(2); premium on taxable income including an employer automobile standby benefit") (base := x)]
+      else ds
+    { st with g := g', out := st.out ++ ds }
   | .deduct =>
     match r.std with
     | some _ => { st with pool := st.pool ++ [(ai, x, r)] }

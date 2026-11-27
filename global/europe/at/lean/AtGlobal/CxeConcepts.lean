@@ -270,6 +270,21 @@ def donParts (r : Don) (co : Json) (base0 : Int) : Int × Int × Int :=
   let allowed := if r.floorProfitBp < 0 then allowed0 else pos (allowed0 - bpOf inc r.floorProfitBp)
   (allowed, d - allowed, bpOf allowed r.extraBp)
 
+/-- KStG § 9 Abs. 4: „unmittelbar mehr als 50% des Grund-, Stamm- oder
+Genossenschaftskapitals und der Stimmrechte“. The confirmation denotes an established
+domestic group and a current-year attributable result (§ 9 Abs. 1, 5, 6, 8, 10). -/
+private def directGroupClaim (co : Json) (minimumBp : Int) : Bool :=
+  let source := co.getObjVal? "groupLossSource"
+  (source.isOk == false || source.toOption == some (Json.str "domestic")) &&
+    co.getObjValD "atDomesticGroupAttributionConfirmed" == Json.bool true &&
+    ["groupStakeBp", "groupVotingRightsBp"].all (fun key =>
+      (co.getObjValD key).getInt?.toOption.any (fun value => minimumBp ≤ value && value ≤ 10000)) &&
+    (co.getObjValD "groupLossClaimed").getInt?.toOption.any (fun value => value ≥ 0)
+
+private def directGroupScope (g : CanonGlobal) : Bool :=
+  g.entity == .company && (g.year == 2025 || g.year == 2026) &&
+    strField (coJ g) "groupLossSource" != "foreign"
+
 /-- (exempt, added back, dividends taken out of the model's own participation rule) -/
 def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
   let co := coJ g
@@ -350,7 +365,9 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
     | none => 0
   let e2 := e1 + eReit
   let eGrp := match p.grp with
-    | some r => if has co "groupLossClaimed" && decide (r.minStakeBp ≤ num co "groupStakeBp") then
+    | some r => if has co "groupLossClaimed" &&
+          (if directGroupScope g then directGroupClaim co r.minStakeBp
+           else decide (r.minStakeBp ≤ num co "groupStakeBp")) then
         let claimed := bpOf (pos (num co "groupLossClaimed")) r.lossShareBp
         let bounded := if r.foreignCapProfitBp >= 0 && strField co "groupLossSource" == "foreign" then
           if has co "foreignGroupLosses" then 0 else min claimed (bpOf (pos (num co "profit")) r.foreignCapProfitBp)
@@ -453,7 +470,14 @@ def extra (p : P) : Family :=
     run := fun _ g prev => if actsOn p g then extraCharges p g prev else [] }
 
 def wrap (p : P) (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families.map (wrapF p) ++ [extra p] }
+  { m with
+    families := m.families.map (wrapF p) ++ [extra p],
+    unsupported := fun args g => m.unsupported args g ++
+      (if directGroupScope g && has (coJ g) "groupLossClaimed" &&
+          ((coJ g).getObjValD "groupLossClaimed").getInt?.toOption != some 0 &&
+          p.grp.any (fun rule => !(directGroupClaim (coJ g) rule.minStakeBp)) then
+        ["KStG § 9: direct domestic group loss not applied. State the eligible current-year loss, confirm the established group and full-year connection with atDomesticGroupAttributionConfirmed, and provide qualifying capital and voting rights in basis points. Other financial connection routes are not determined by this input."]
+       else []) }
 
 theorem wrapF_off (p : P) (f : Family) (args : List String) (g : CanonGlobal) (prev : List Charge)
     (h : actsOn p g = false) : (wrapF p f).run args g prev = f.run args g prev := by
@@ -493,7 +517,7 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"dividendsReceived\":177000,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 177000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"shareGain\":265500,\"participationBp\":2500,\"participationHeldDays\":800}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 265500 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"shareGain\":265500,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
-#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"groupLossClaimed\":265500,\"groupStakeBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 265500 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"groupLossClaimed\":265500,\"groupStakeBp\":10000,\"groupVotingRightsBp\":10000,\"atDomesticGroupAttributionConfirmed\":true}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 265500 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"groupLossClaimed\":796500,\"groupStakeBp\":10000,\"groupLossSource\":\"foreign\"}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 663750 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"rdSpend\":354000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":4425000,\"profit\":885000,\"employees\":50,\"payroll\":885000,\"charitableDonations\":132750}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 30975 | .error _ => false) | .error _ => false)

@@ -64,7 +64,7 @@ def employerFloorGroup (g : CanonGlobal) (adultIndex : Option Nat) : Nat :=
     if full then group else 0
 
 def ordinaryPortions (annual : Bool) (pay : Int) (event : String) (payer : Bearer)
-    (parts : List (String × Int × String)) : List Charge := Id.run do
+    (parts : List (String × Int × String)) : List Charge × Int := Id.run do
   let mut carry : Int := if annual then 500000 else 0
   let mut charges := #[]
   for (name, numerator, statute) in parts do
@@ -73,7 +73,7 @@ def ordinaryPortions (annual : Bool) (pay : Int) (event : String) (payer : Beare
     carry := if annual then amount % 1000000 else 0
     charges := charges.push (charge .sscEmployer name pay id (fun _ => due)
       (event := event) (level := .social) (bearer := payer) (statute := statute))
-  return charges.toList
+  return (charges.toList, carry)
 
 def ordinaryEmployer2025 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Bearer)
     (adultIndex : Option Nat := none) : List Charge :=
@@ -85,15 +85,16 @@ def ordinaryEmployer2025 (g : CanonGlobal) (w n : Int) (ev : String) (payer : Be
   let band2 := pos (min (pos w * 100) (8837100 * n) - 6480540 * n)
   let band3 := pos (pos w * 100 - 8837100 * n)
   let mk := fun (name : String) (cents bp : Int) (st : String) => (name, bp * cents, st)
-  ordinaryPortions (floor > 0) w ev payer
-  [mk "Contingencias comunes (empresa)" common 2360 "PJC/178/2025 arts.1-4: employer23.60%, monthly group base",
+  let (ordinary, remainder) := ordinaryPortions (floor > 0) w ev payer [
+   mk "Contingencias comunes (empresa)" common 2360 "PJC/178/2025 arts.1-4: employer23.60%, monthly group base",
    mk "Desempleo (empresa)" professional (if temporary then 670 else 550)
      "PJC/178/2025 art.33(2)(a): employer5.50%; declared ordinary fixed-term6.70%, excluding listed reduced-rate categories",
    mk "Formacion profesional (empresa)" professional 60 "PJC/178/2025 art.33(2)(c): employer0.60%",
    mk "MEI (empresa)" common 67 "PJC/178/2025 art.16: employer0.67% on common-contingency base",
-   mk "FOGASA (empresa)" professional 20 "PJC/178/2025 art.33(2)(b): employer0.20%, ordinary General Regime"] ++
+   mk "FOGASA (empresa)" professional 20 "PJC/178/2025 art.33(2)(b): employer0.20%, ordinary General Regime"]
+  ordinary ++
    [flatCharge .sscEmployer "Cotizacion adicional de solidaridad (empresa)"
-     (divR .down (77 * band1 + 83 * band2 + 98 * band3) 1000000)
+     (divR .down (remainder + 77 * band1 + 83 * band2 + 98 * band3) 1000000) -- PJC/178/2025 art. 17.1: include the additional contribution before projecting annual employer dues to whole euros.
      (event := ev) (level := .social) (bearer := payer)
      (statute := "PJC/178/2025 art.17(1): employer0.77/0.83/0.98% above monthly4909.50/5400.45/7364.25; annual steady earnings")] ++
   officeEmployerCharges g w common professional ev 80 70 -- Ley 42/2006 DA 4 Cuadro II(a): «Personal en trabajos exclusivos de oficina. 0,80 0,70 1,50».

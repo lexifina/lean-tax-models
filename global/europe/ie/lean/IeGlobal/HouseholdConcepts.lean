@@ -41,6 +41,14 @@ def capAt (cap x : Int) : Int := if cap < 0 then x else min cap x
 def mapIdx (h : Json) (k : String) (i : Nat) (f : Json → Json) : Json :=
   h.setObjVal! k (Json.arr ((arr h k).zipIdx.map (fun (a, n) => if n == i then f a else a)).toArray)
 
+/-- Actual single-payment facts for the SWCA2005 s.13 employee share calculation. -/
+def hasDatedSharePayment (a : Json) : Bool :=
+  flag a "employeeSharePrsiClassA" &&
+    match (a.getObjValAs? Int "employeeSharePaymentMonth").toOption,
+          (a.getObjValAs? Int "employeeShareCashPayWeekCents").toOption with
+    | some month, some cash => month >= 1 && month <= 12 && cash >= 0
+    | _, _ => false
+
 /-- Tax on `x` by bands `[(lo, rate bp)]` (each rate from its `lo` to the next `lo`). -/
 def bandTax : List (Int × Int) → Int → Int
   | [], _ => 0
@@ -57,6 +65,8 @@ def deductDefault : List String := ["wages", "selfEmployment", "pension"]
 inductive Heads where
   /-- 1100 only -/
   | pit
+  /-- income tax and employee contributions, excluding employer charges -/
+  | pitEmployee
   /-- taxes on income, social contributions and payroll -/
   | income
   /-- every heading -/
@@ -67,6 +77,7 @@ inductive Heads where
 
 def Heads.sel : Heads → Charge → Bool
   | .pit, c => c.oecd == .pit
+  | .pitEmployee, c => c.oecd == .pit || c.oecd == .incomeOther || c.oecd == .sscEmployee
   | .income, c => c.oecd == .pit || c.oecd == .incomeOther || c.oecd == .sscEmployee || c.oecd == .sscEmployer
       || c.oecd == .sscSelf || c.oecd == .payroll
   | .every, _ => true
@@ -259,6 +270,11 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let h' := if r.who == .adult && r.key == "employerHousingValue" && field == "wages" then
       mapIdx h' "adults" ai (fun a => setI a "employerHousingValue" 0) else h'
     let g' := withHh g h'
+    -- SWCA2005 s.2 includes share remuneration in employee reckonable earnings;
+    -- s.13(2)(da)(iii) removes it for employer contributions only. Without dated
+    -- payment facts, retain the model's annual payroll profile and insurance inputs.
+    let hd := if r.key == "employeeShareBenefit" && !hasDatedSharePayment person then
+      Heads.pitEmployee else hd
     { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
   | .deduct =>
     match r.std with
@@ -403,7 +419,14 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
   simp [family, h]
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
-  if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds] }
+  if rs.isEmpty && ds.isEmpty then m else
+    { m with
+      families := m.families ++ [family m rs ds]
+      unsupported := fun args g => m.unsupported args g ++
+        (if (arr (hhJ g) "adults").any (fun a => num a "employeeShareBenefit" > 0 &&
+            !flag a "employeeShareScheme" && !hasDatedSharePayment a) then
+          ["Employee share remuneration: SWCA2005 s.2 includes the gain in employee reckonable earnings; employer PRSI is excluded by s.13(2)(da)(iii). Payment facts are missing, so employee PRSI uses the existing annual equal-pay profile and insurance inputs, not an exact option-exercise payroll calculation. For one actual Class A weekly event supply employeeSharePrsiClassA, employeeSharePaymentMonth and employeeShareCashPayWeekCents; that dated calculation replaces the annual share contribution."]
+         else []) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
@@ -579,7 +602,7 @@ def ieRules (evRed : Int) (a1 : Bool) : List Rule := [
     statute := "TCA 1997 s. 121 (2)-(3) (original market value less the temporary reductions, 10,000 EUR for categories A1-D and for electric cars a further 35,000 EUR to 2025 and 20,000 EUR in 2026, times the percentage of the CO2 category; category A1 15 % from 2026); Revenue TDM Part 05-01-01b paras. 4.1.3, 4.1.4, 6.3.1; USC and PRSI on the benefit",
     taxable := fun a _ => ieCar evRed a1 a, acts := [.add "wages" .income] },
   { key := "employeeShareBenefit", who := .adult, name := "Gains from employee share options and awards",
-    statute := "TCA 1997 s. 128 (gain on exercise of a share option is income), s. 112 (awards of shares are emoluments); s. 128F (KEEP options exempt on exercise)",
+    statute := "TCA 1997 s. 128 (gain on exercise of a share option is income), s. 112 (awards of shares are emoluments); s. 128F (KEEP options exempt on exercise); SWCA2005 ss.2,13: employee PRSI applies, employer share remuneration excluded under13(2)(da)(iii); undated inputs use existing annual payroll profile",
     taxable := fun a _ => if flag a "employeeShareScheme" then 0 else num a "employeeShareBenefit", acts := [.add "wages" .pit] },
   { key := "employeeSharePrsiClassA", who := .adult, name := "Employee PRSI on share remuneration",
     statute := "SWCA2005 ss.2,13(2)(b),(db),(da)(iii); SW(MP)A2024 s.3 Table rows1/4: actual Class A share remuneration, payment month and weekly other earnings required; employer share exclusion retained",
