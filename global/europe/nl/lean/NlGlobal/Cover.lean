@@ -240,10 +240,30 @@ def sevCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGloba
   let h := hh g
   let xs := (adults g).zipIdx.filter (fun (a, _) => has a "severanceToOwnCompany" && !(flag a "pre2014StamrechtRule" || lawBeforeD g "2014-04-01"))
   if xs.isEmpty then [] else
-  let h' := xs.foldl (fun acc (a, i) => addAdult acc i "wages" (pos (num a "severanceToOwnCompany"))) h
-  [flatCharge .pit "Loonbelasting/inkomstenbelasting: ontslagvergoeding" (taxPrem (Y.pit args h') - taxPrem (Y.pit args h))
-     (base := isum (xs.map (fun (a, _) => pos (num a "severanceToOwnCompany"))))
-     (statute := "Wet LB 1964 art. 10 (loon; the stamrecht exemption of art. 11 lid 1 g was repealed from 1 April 2014)")]
+  -- Wet IB art.8.1(1)(e), 2025/2026: "met tegenwoordige arbeid is genoten";
+  -- art.8.11(1): "De arbeidskorting geldt ... die arbeidsinkomen geniet".
+  -- Genuine former-employment severance is Box 1 income, not arbeidsinkomen.
+  -- The existing pension field carries non-current Box 1 pay internally;
+  -- its individual Zvw contribution is excluded by taxPrem below.
+  -- 2025 https://wetten.overheid.nl/jci1.3:c:BWBR0011353&g=2025-07-01
+  -- SHA25602dd013826869b6940ec4adb7a2a330079fb5252a90d032d6578eb88be8e8f3c
+  -- 2026 https://wetten.overheid.nl/BWBR0011353/2026-01-01
+  -- SHA256e51ffd0438652c4d22aa7007564693dac6c927d1ce356701fe68bf896c3a6786
+  -- Wfsv art.8(1),(3), 2025/2026: "het belastbare inkomen uit werk en woning";
+  -- ceiling: "het als eerste vermelde bedrag in kolom II van de tarieftabel".
+  -- The dated official Wfsv copies/hashes are recorded below at art.16.
+  let h' := xs.foldl (fun acc (a, i) => addAdult acc i "pension" (pos (num a "severanceToOwnCompany"))) h
+  let pj := Y.pit args h
+  let pj' := Y.pit args h'
+  let dt := jsonIncomeTax pj' - jsonIncomeTax pj
+  let dp := taxPrem pj' - taxPrem pj - dt
+  let tot := isum (xs.map (fun (a, _) => pos (num a "severanceToOwnCompany")))
+  [flatCharge .pit "Loonbelasting/inkomstenbelasting: ontslagvergoeding" dt
+     (base := tot)
+     (statute := "Wet LB 1964 art.10; Wet IB 2001 art.8.1(1)(e),8.11: genuine former-employment pay excluded from arbeidsinkomen"),
+   flatCharge .sscEmployee "Premies volksverzekeringen: ontslagvergoeding" dp
+     (base := tot) (level := .social)
+     (statute := "Wfsv art.8(1),(3): Box 1 assessment income and annual national-insurance ceiling; Wet IB art.8.1(1)(e),8.11")]
   -- Wfsv art.16(2)(a), 2025/2026: "Tot het loon behoren niet ... hetgeen uit
   -- een vroegere dienstbetrekking ... wordt genoten", with listed exceptions
   -- for employee-insurance benefits, wachtgeld and Toeslagenwet payments.

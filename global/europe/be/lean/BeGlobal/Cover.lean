@@ -56,9 +56,20 @@ def daily (cat : String) (wageDay : Int) (m : Int) : Int :=
 /-- Months of entitlement under the 2026 rule: 12 + one per 4 months worked, at most 24. -/
 def lastMonth (a : Json) : Int := min 24 (12 + pos (num a "workHistoryMonths") / 4)
 
-/-- Benefit for the year (cents): the twelve months from `unemploymentMonth`, months worked full time excluded. -/
+/-- Benefit for the year (cents): the twelve months from `unemploymentMonth`, months worked full time excluded.
+AR 25.11.1991 arts. 44-45 and 48; ONEM: «Pendant l’activité indépendante exercée à titre principal,
+vous n’avez pas droit aux allocations de chômage». An ordinary current-year independent-work amount
+without a qualifying end before the claim does not establish unemployment entitlement.
+`unemploymentIndependentWorkEndedBeforeClaimQualified` declares that the independent work ended,
+a new claim was filed and job-service registration was completed; authorized accessory work and
+its income offset are outside this profile.
+Official ONEM page, updated 25-03-2025, archived 11-10-2025,
+SHA256 cb2f959eb04316cdfedaf058e2ce974e08096b04573bb0d573c3113368173cd6;
+ONEM update 01-09-2026 at the same official URL, SHA256 d5c0ac60334585af7f7882ea60587de97a07a22829ccb322964af63e0a09c236. -/
+-- Official 2025 archive URL: https://www.onem.be/citoyens/chomage-complet/pouvez-vous-travailler-pendant-le-chomage-/pouvez-vous-exercer-une-activite-pendant-votre-chomage-complet
 def yearly (Y : Yr) (a : Json) : Int :=
-  if !flag a "unemploymentBenefitClaim" then 0 else
+  if !flag a "unemploymentBenefitClaim" ||
+      (num a "selfEmployment" != 0 && !flag a "unemploymentIndependentWorkEndedBeforeClaimQualified") then 0 else
   let start := max 1 (num a "unemploymentMonth")
   let months := pos (12 - pos (num a "monthsWorkedFullTime"))
   let limited := Y.y ≥ 2026 && !flag a "pre2026UnemploymentRule"
@@ -70,13 +81,14 @@ def withBenefits (Y : Yr) (pj : Json) (h : Json) : Json :=
   let as := arr h "adults"
   if !as.any (fun a => flag a "unemploymentBenefitClaim") then pj else
   let v := isum (as.map (yearly Y))
-  (pj.setObjVal! "benefits" (Json.num { mantissa := pence pj "benefits" + v, exponent := 2 })).setObjVal! "benefitsAdded"
-    (Json.mkObj [("unemploymentBenefit", Json.num { mantissa := v, exponent := 2 }),
-                 ("statute", Json.str "AR 25.11.1991 arts. 111-116; loi du 18 juillet 2025 (limitation in time from 1.3.2026); ONEM barèmes 1.9.2026")])
+  if v == 0 then pj else
+    (pj.setObjVal! "benefits" (Json.num { mantissa := pence pj "benefits" + v, exponent := 2 })).setObjVal! "benefitsAdded"
+      (Json.mkObj [("unemploymentBenefit", Json.num { mantissa := v, exponent := 2 }),
+                   ("statute", Json.str "AR 25.11.1991 arts. 44-48, 111-116; loi du 18 juillet 2025 (limitation in time from 1.3.2026); ONEM barèmes 1.9.2026")])
 
 def taxCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   let h := g.household.raw
-  let xs := (arr h "adults").zipIdx.filter (fun (a, _) => flag a "unemploymentBenefitClaim")
+  let xs := (arr h "adults").zipIdx.filter (fun (a, _) => yearly Y a > 0)
   if xs.isEmpty then [] else
   let h' := mapAdults h (fun i a => if xs.any (fun (_, k) => k == i) then addI a "pension" (yearly Y a / 100) else a)
   [flatCharge .pit "Impôt des personnes physiques sur les allocations de chômage" (jsonIncomeTax (Y.pit args h') - jsonIncomeTax (Y.pit args h))

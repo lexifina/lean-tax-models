@@ -404,6 +404,15 @@ def data():
                 else:
                     for q10 in r10.get("eng10tAdded") or []:
                         r10.pop(q10, None)
+    if off("eng43t"):      #: reload 52, new pairs (eng43Added) and new kinds (eng43Kinds) from quoted records
+        tw43 = d["twht"].get("rows") or {}
+        for k43, r43 in list(tw43.items()):
+            if isinstance(r43, dict):
+                if r43.get("eng43Added"):
+                    tw43.pop(k43)
+                else:
+                    for q43 in r43.get("eng43Kinds") or []:
+                        r43.pop(q43, None)
     for r in _jsonl(f"{DATA}/requests.jsonl"):
         cc, kind, t = cc_norm(r.get("cc") or r.get("country")), r.get("kind"), r.get("treatment")
         if cc and kind and t in ("opaque", "transparent", "exempt", "model", "pe"):

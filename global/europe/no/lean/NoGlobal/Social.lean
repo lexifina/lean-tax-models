@@ -92,6 +92,9 @@ private def charitableEmployerEligible (g : CanonGlobal) (adults : Array Lean.Js
     max (pos adult.wages) (charitableEmployeeAnnualPay (adults[idx]?.getD Lean.Json.null))).foldl (· + ·) 0
   0 < annual && represented <= annual && annual <= 800000
 
+private def nonmemberForeignWagesExempt (year : Nat) (adult : Lean.Json) : Bool :=
+  (year == 2025 || year == 2026) && (adult.getObjValAs? Bool "noNonmemberForeignWork").toOption.getD false
+
 /-- Both years' § 3(1): «Sone Ia: 14,1 pst., men likevel 10,6 pst. så lenge
 differansen … ikke overstiger grensene». On a single employer's declared base,
 subtract the rate difference up to the aid left, then round once to whole NOK. -/
@@ -118,7 +121,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     let pension := if declared then
       pos (intField rawAdult "employerPensionContribution") else 0
     let annual := charitableEmployeeAnnualPay rawAdult
-    let cashExempt : Bool := homePayExempt ||
+    let cashExempt : Bool := homePayExempt || nonmemberForeignWagesExempt g.year rawAdult ||
       (charitableEmployer && decide (0 < annual && wages <= annual && annual <= 80000))
     let cashBase := if cashExempt then 0 else wages - refund
     (cashBase + pension, idx, decide (pension > 0), decide (refund > 0 && !cashExempt))

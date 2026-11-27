@@ -73,12 +73,12 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
-def standaloneDomesticDividendGross (g : CanonGlobal) : Int :=
+def domesticDividendRecordGross (g : CanonGlobal) (tradeIncome : Int := 0) : Int :=
   let h := g.household
   let items := incomeItems g .dividend
   match h.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
-    if boolField facts "resident" && adult.wages == 0 && adult.selfEmployment == 0 && adult.pension == 0 &&
+    if boolField facts "resident" && adult.wages == 0 && adult.selfEmployment == tradeIncome && adult.pension == 0 &&
         h.interest == 0 && h.rentalIncome == 0 && h.capitalGains == 0 && h.charitable == 0 &&
         h.pensionContributions == 0 && g.incomes.all (·.kind == .dividend) &&
         items.all (fun item => !item.foreign && strField item.facts "payer" == "company" &&
@@ -87,17 +87,44 @@ def standaloneDomesticDividendGross (g : CanonGlobal) : Int :=
     else 0
   | _, _ => 0
 
+def domesticDividendLimit (m : GlobalModel) : Int := if m.year == "2026" then 400000 else 330000
+
+def domesticDividendTradeLossBase (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int) :=
+  match g.household.adults, TrGlobal.Cover.adultsJ g with
+  | [adult], [facts] =>
+    if boolField facts "article88DomesticTradeLoss" && adult.selfEmployment < 0 &&
+        g.household.dividends == 0 && intField facts "employerHousingValue" == 0 &&
+        g.incomes.all (fun item => item.person == 0 && decide (0 ≤ item.amount)) then
+      let gross := domesticDividendRecordGross g adult.selfEmployment
+      let taxable := gross * TrTax.KR / 2 + adult.selfEmployment * TrTax.KR
+      if taxable > domesticDividendLimit m * TrTax.KR then some (gross, taxable) else none
+    else none
+  | _, _ => none
+
+def domesticDividendTradeLossNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
+  if g.companyOnly || !(TrGlobal.Cover.adultsJ g).any (fun facts => boolField facts "article88DomesticTradeLoss") then []
+  else if (domesticDividendTradeLossBase m g).isSome then
+    ["1100 dividend and trade loss: annual assessment before withholding credit; Art. 121 settlement and refunds are not computed"]
+  else
+    ["1100 dividend and trade loss: requires one resident, classified domestic dividend records and an eligible current-year domestic trade loss, no other income or deductions, and a post-offset base above the Art. 86(1)(c) limit"]
+
 /-- GVK 22(3): half of dividends from an explicitly resident corporate payer is taxable. -/
 def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   let p := (g.raw.getObjValD "incomePayers").getObjValD "dividends"
-  let limit := if m.year == "2026" then 400000 else 330000
+  let limit := domesticDividendLimit m
   if g.household.dividends == 0 then
-    let gross := standaloneDomesticDividendGross g
-    if gross ≤ 2 * limit then [] else
-    let taxable := gross * TrTax.KR / 2
-    let tax := if m.year == "2026" then TrGlobal.Y2026.Pit.genT26 taxable else TrTax.genT taxable
-    [flatCharge .pit "Gelir vergisi: kâr payı" (TrTax.toTL tax) (base := gross)
-      (statute := "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 103; annual assessment before withholding credit")]
+    let tariff := if m.year == "2026" then TrGlobal.Y2026.Pit.genT26 else TrTax.genT
+    match domesticDividendTradeLossBase m g with
+    | some (gross, taxable) =>
+      [charge .pit "Gelir vergisi: kâr payı ve ticari zarar" gross (fun _ => TrTax.toTL taxable)
+        (fun _ => TrTax.toTL (tariff taxable))
+        (statute := "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 88, 103; annual assessment before Art. 121 withholding credit")]
+    | none =>
+      let gross := domesticDividendRecordGross g
+      if gross ≤ 2 * limit then [] else
+      let taxable := gross * TrTax.KR / 2
+      [flatCharge .pit "Gelir vergisi: kâr payı" (TrTax.toTL (tariff taxable)) (base := gross)
+        (statute := "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 103; annual assessment before withholding credit")]
   else if pos g.household.dividends / 2 ≤ limit || payerOf g "dividends" != "company" || !boolField p "payerResident" false then [] else
   [flatCharge .pit "Gelir vergisi: kâr payı"
     (stackedFrom m args g "selfEmployment" [] (split g (pos g.household.dividends / 2)))
@@ -252,7 +279,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
     families := m.families ++ [family assessed]
     route := fun g => foldRecords [.rent] g (m.route g)
     unsupported := fun args g =>
-      m.unsupported args g ++ interestUnsupported g ++ independentFloorNotes g ++
+      m.unsupported args g ++ interestUnsupported g ++ independentFloorNotes g ++ domesticDividendTradeLossNotes m g ++
         (if !g.companyOnly && (employerHousingValues g.household).any (· > 0) then
           ["Employer housing: supplied taxable rental value under GVK arts. 61 and 63, spread evenly; art. 23(9) eligibility is not assessed. In-kind value excluded from social premiums under Law 5510 art. 80(1)(b), unlike a cash allowance under (c)."] else []) }
 
