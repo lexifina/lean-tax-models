@@ -52,7 +52,7 @@ structure HhResult where
   deriving Repr, Inhabited
 
 def household (c : Canon) (es : Bool := false) (em : Bool := false)
-    (compareTwins : Bool := false) : HhResult :=
+    (compareAllowance : Bool := false) : HhResult :=
   let ps := persons c
   let y := c.year
   let cs := ps.map fun p => calcPerson p (seExpenseOf c) y es em
@@ -65,11 +65,22 @@ def household (c : Canon) (es : Bool := false) (em : Bool := false)
   let divTax := sumInts (cs.map (·.dividendTax))
   let ss := sumInts (cs.map fun k => k.eeSocial + k.seSocial)
   -- allowance: income per member (ЗСПД § 1, т. 2 ДР: gross taxable incomes and pensions)
-  let inc := sumInts (ps.map fun p => pos p.wages + pos p.selfEmployment + pos p.pension + pos p.rent
-    + pos p.dividends)
+  let incomeOf := fun (person : PersonIn) =>
+    pos person.wages + pos person.selfEmployment + pos person.pension + pos person.rent + pos person.dividends
   let n := reliefChildren c
-  let members := c.adults.length + n
-  let monthly := if compareTwins then
+  let pooled := (sumInts (ps.map incomeOf), c.adults.length + n)
+  let (inc, members) := match ps with
+    | [first, second] =>
+      let wageOnly := c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 && c.rentalIncome == 0 &&
+        ps.all (fun person => person.selfEmployment == 0 && person.pension == 0)
+      if compareAllowance && wageOnly && c.adults.length == 2 && !c.married then
+        -- EUROMOD tu_bchmt00_bg: an unlinked pair's dependents join one adult; this is not ЗСПД § 1, т. 1, б. „б“.
+        let parent := if first.wages > second.wages ||
+            (first.wages == second.wages && first.age ≥ second.age) then first else second
+        (incomeOf parent, n + 1)
+      else pooled
+    | _ => pooled
+  let monthly := if compareAllowance then
     some (allowanceMonthJByAge ((c.children.filter (·.age < 18)).map (·.age))) else none
   let allow := if em then allowanceYearJ y n members inc monthly else allowanceYearY y n members inc
   let grants := schoolGrant * ((if es then schoolGrantChildrenE y (c.children.map (·.age))
@@ -86,8 +97,8 @@ def outWithJune (args : List String) (c : Canon) (implicitJune : Bool) : Out :=
   let es := args.contains "--eurostat"
   let explicitEuromod := args.contains "--euromod"
   let em := explicitEuromod || implicitJune
-  let compareTwins := explicitEuromod && 2022 ≤ c.year && c.year ≤ 2025
-  let h := household c es em compareTwins
+  let compareAllowance := explicitEuromod && 2022 ≤ c.year && c.year ≤ 2025
+  let h := household c es em compareAllowance
   let taxable := sumInts (h.calcs.zip h.childUsed |>.map fun (k, u) => pos (k.room - min u k.room))
   Out.make c "BG" "BGN" h.incomeTax (employeeSocial := h.employeeSocial) (benefits := h.allowance + h.grants)
     (detail := [dLev "taxableIncome" taxable, dLev "sumOfAnnualBases" (sumInts (h.calcs.map (·.sumBases))),
@@ -107,7 +118,7 @@ def outWithJune (args : List String) (c : Canon) (implicitJune : Bool) : Out :=
       (if c.year < 2022 then ["tax year before 2022: computed with the 2022 parameters"] else []) ++
       (if es then ["--eurostat: Eurostat earn_net ESMS 3.4 convention, not statute (January ceiling and self-insured minimum all year; school grant for every child aged 6-11)"] else []) ++
       (if em then ["--euromod: EUROMOD 30 June convention, not statute (ceiling, self-insured minimum and child-allowance limits and amounts of June all year; 2022 child relief 4 500 / 9 000 / 13 500 lv. as in force on 30 June 2022)"] else []) ++
-      (if compareTwins then ["--euromod: equal-age grouping for the multiple-birth allowance is a comparison convention, not a statutory eligibility test"] else []))
+      (if compareAllowance then ["--euromod: equal-age grouping and the family assignment for wage-only unlinked pairs are comparison conventions, not statutory eligibility tests"] else []))
 
 def outWith (args : List String) (c : Canon) : Out := outWithJune args c false
 

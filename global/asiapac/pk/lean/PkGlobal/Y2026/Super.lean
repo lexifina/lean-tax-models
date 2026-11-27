@@ -23,11 +23,20 @@ def income (g : CanonGlobal) : Int :=
   | .ok _ => pos (intField g.raw "s4CIncome")
   | .error _ => (PkGlobal.Y2026.cit26 g.company).taxableProfit g.company
 
-def rate (co : Company) (x : Int) : Int :=
-  if co.flags.contains "bank" || co.flags.contains "fertilizerIncome"
-      || co.flags.contains "fifthSchedulePartIWithinRule4" then
+/- ITO s. 4C(1), First Schedule Part I Division IIB, Finance Act 2026,
+ tax year 2027: other persons "exceeding Rs. 500 million": "8% of the income";
+ banking, fertilizer-sale and qualifying Fifth Schedule Part I persons
+ "exceeding Rs. 150 million": "10% of the income". Sector eligibility is an input fact.
+ FBR consolidation 30.06.2026, PDF p. 533, URL in the header; SHA-256
+ 1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b. -/
+def rateFor (specialSector : Bool) (x : Int) : Int :=
+  if specialSector then
     if x > 150000000 then 1000 else 0
   else if x > 500000000 then 800 else 0
+
+def rate (co : Company) (x : Int) : Int :=
+  rateFor (co.flags.contains "bank" || co.flags.contains "fertilizerIncome"
+    || co.flags.contains "fifthSchedulePartIWithinRule4") x
 
 def family : Family :=
   { name := "1200 section 4C tax (Finance Act 2026)", covers := [.cit],

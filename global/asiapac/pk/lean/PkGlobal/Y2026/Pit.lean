@@ -1,4 +1,5 @@
 import PkTax.Basic
+import PkGlobal.Y2026.Super
 
 /-! # Pakistan: tax year 2027 (1 July 2026 - 30 June 2027), the year holding most of the second half of 2026
 
@@ -18,7 +19,7 @@ https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf, S
 consolidation amended through 30 June 2026: the general rule is “at the rate of ten percent of the income tax imposed
 under Division I of Part I of the First Schedule where the taxable income exceeds rupees ten million”; the proviso for
 an individual deriving Salary now says “no surcharge shall be payable.” FBR PDF SHA-256
-1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b. s. 4C super tax, s. 5, s. 7B, credits, and EOBI
+1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b. Section 4C uses the current Division IIB table below. s. 5, s. 7B, credits, and EOBI
 remain carried forward from tax year 2026 and flagged. -/
 
 namespace PkGlobal.Y2026.Pit
@@ -33,7 +34,27 @@ def salaried26 : Schedule :=
 #guard cum salaried 3200000 = 346000 ∧ cum salaried 7000000 = 1631000
 #guard cum salaried26 2200000 = cum salaried 2200000
 
-def person26 (minWage : Option Int) (p : PersonIn) : PersonOut :=
+/- ITO s. 4C(1)-(2), tax year 2027: "income of every person" includes
+ "profit on debt, dividend, capital gains, brokerage and commission", taxable income
+ excluding brought-forward depreciation/business losses, imputable income and the
+ specified Schedule income. Per-adult s4CIncome declares this complete statutory sum;
+ without it the existing salary/business/property/debt/dividend proxy is retained.
+ Division IIB sector conditions are per-adult input facts: fertilizerIncome means sale
+ of fertilizer; fifthSchedulePartIWithinRule4 means the full Part I/rule 4 condition.
+ The rule 4 limit and missing income components are not reconstructed. FBR official
+ consolidation 30.06.2026, s. 4C and Division IIB (PDF p. 533), tax year 2027,
+ https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf,
+ SHA-256 1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b. -/
+def superTax26 (specialSector : Bool) (income : Int) : Int :=
+  divR .halfUp (PkGlobal.Y2026.Super.rateFor specialSector income * pos income) BP
+
+#guard superTax26 false 500000000 = 0 ∧ superTax26 false 500000001 = 40000000
+#guard superTax26 true 150000000 = 0 ∧ superTax26 true 150000001 = 15000000
+/- The 2025 key remains on tax year 2026, Division IIB's preceding table. -/
+#guard superTax 500000000 = 37500000 ∧ superTax 500000001 = 50000000
+
+def person26 (minWage : Option Int) (p : PersonIn)
+    (specialSector : Bool := false) (statutoryIncome : Option Int := none) : PersonOut :=
   let podInTI := if p.pod > s7BLimit then p.pod else 0
   let prop := pos (p.rent - repairsAllowance p.rent)
   let tiRest := pos (p.salary + p.business + prop + podInTI - p.zakat)
@@ -54,7 +75,7 @@ def person26 (minWage : Option Int) (p : PersonIn) : PersonOut :=
   let eobi := match minWage with
     | some w => if p.salary > 0 && p.age < 60 then 12 * divR .halfUp (eobiRate * w) BP else 0
     | none => 0
-  { ti, salariedTable := salariedT, divI, credits := cred, surcharge := sur, superTax := superTax stInc, s7B, s5, eobi }
+  { ti, salariedTable := salariedT, divI, credits := cred, surcharge := sur, superTax := superTax26 specialSector (statutoryIncome.getD stInc), s7B, s5, eobi }
 
 def compute26 (c : Canon) : Out :=
   let n := c.adults.length
@@ -66,7 +87,14 @@ def compute26 (c : Canon) : Out :=
        rent := share c.rentalIncome i, pod := share c.interest i + childAttributedInterest c i, div := share c.dividends i,
        zakat := if i = 0 then zak else 0, donation := if i = 0 then c.charitable else 0,
        vps := if i = 0 then c.pensionContributions else 0 } : PersonIn)
-  let rs := ps.map (person26 minWage)
+  -- ITO s. 4C(2)/Division IIB: declarations belong to each individual, not the household.
+  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let rs := (ps.zip (List.range n)).map fun (p, i) =>
+    let a := (rawAdults[i]?).getD Lean.Json.null
+    let special := (a.getObjValAs? Bool "fertilizerIncome").toOption.getD false ||
+      (a.getObjValAs? Bool "fifthSchedulePartIWithinRule4").toOption.getD false
+    person26 minWage p special (a.getObjValAs? Int "s4CIncome").toOption
   let s (f : PersonOut → Int) := sumInts (rs.map f)
   Out.make c "PK" "PKR" (s fun r => r.divI - r.credits)
     (surtaxes := [("surcharge4AB", s (·.surcharge)), ("superTax4C", s (·.superTax)),
@@ -79,7 +107,7 @@ def compute26 (c : Canon) : Out :=
       (if minWage.isNone && c.adults.any (·.wages > 0) then ["EOBI employee contribution (EOBI Act s. 9B: 1 % of the notified minimum wage) needs pkMinWageMonthly; employeeSocial 0"] else []) ++
       (if c.interest ≠ 0 then ["profit on debt read as bank-deposit profit (Division IIIA (a), 20 %)"] else []) ++
       (if c.adults.any (·.pension > 0) then ["ITO s. 12(2A)(ii): continued work for the former employer or its associate requires ordinary Division I rates; the input does not identify this status and the former-employer pension table is assumed"] else []) ++
-      ["2026 (tax year 2027): salaried table and s. 4AB were read (Finance Act 2026); s. 4C super tax, Division I (1) general table, s. 5, s. 7B and EOBI carried forward from tax year 2026 and not re-read", "provincial social security and workers' funds are employer-side; Workers' Welfare/Participation Funds not modelled"])
+      ["2026 (tax year 2027): salaried table, s. 4AB and s. 4C Division IIB rates were read (Finance Act 2026); Division I (1) general table, s. 5, s. 7B and EOBI carried forward from tax year 2026 and not re-read", "Section 4C(2): per-adult s4CIncome supplies the complete statutory income; otherwise salary/business/property/debt/dividend proxy is used, without capital gains, brokerage/commission, imputable or Schedule income, or brought-forward adjustments. Per-adult fertilizerIncome and fifthSchedulePartIWithinRule4 declare the full sector conditions; rule 4 eligibility is not calculated", "provincial social security and workers' funds are employer-side; Workers' Welfare/Participation Funds not modelled"])
 
 def k26 : Country :=
   { PkTax.country with
@@ -87,7 +115,7 @@ def k26 : Country :=
     computeWith := fun _ c => compute26 c }
 
 def evidence : String :=
-  "Finance Act 2026: ITO 2001 s. 4AB for tax year 2027: general surcharge is ten percent where taxable income exceeds rupees ten million, but for an individual deriving income chargeable under Salary 'no surcharge shall be payable'; s. 12(2)(f) includes 'any pension or annuity' in Salary. FBR Income Tax Ordinance amended to 30.06.2026, s. 4AB p. 34 and s. 12 p. 48, https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf, SHA-256 1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b (A); salaried table as substituted by Finance Act 2026; general table carried from tax year 2026; pension schedule and age-70 rule cross-checked against the current FBR consolidation, s. 4C, s. 5, s. 7B and EOBI carried from tax year 2026 and not re-read"
+  "Finance Act 2026: ITO 2001 s. 4AB for tax year 2027: general surcharge is ten percent where taxable income exceeds rupees ten million, but for an individual deriving income chargeable under Salary 'no surcharge shall be payable'; s. 12(2)(f) includes 'any pension or annuity' in Salary. FBR Income Tax Ordinance amended to 30.06.2026, s. 4AB p. 34 and s. 12 p. 48, https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf, SHA-256 1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b (A); salaried table as substituted by Finance Act 2026; general table carried from tax year 2026; pension schedule and age-70 rule cross-checked against the current FBR consolidation, s. 4C Division IIB current Finance Act 2026 table: ordinary person income exceeding Rs. 500 million, 8% of the income; fertilizer-sale/qualifying Fifth Schedule Part I income exceeding Rs. 150 million, 10%; per-adult statutory-income and sector declarations with disclosed proxy limitations; s. 5, s. 7B and EOBI carried from tax year 2026 and not re-read"
 
 /- Salary 3 600 000: tax year 2027 316 000 + 25 % x 400 000 = 416 000 (tax year 2026: 346 000 + 30 % x 400 000 = 466 000). -/
 def h1 : Canon := { id := "p", adults := [{ age := 40, wages := 3600000 }] }

@@ -159,6 +159,13 @@ def out (c : Canon) : Out :=
   let n := c.adults.length
   let kids := c.childrenUnder 18
   let share : Int := if n == 2 then 5 else 10
+  -- Decreto 148/007 art. 57 (redacción Decreto 444/008):
+  -- "En defecto del acuerdo opcional de los padres ... será compartida en partes iguales".
+  -- An explicit parent index (0 or 1) records the optional agreement; absent it, the equal split applies.
+  let childElection : Option Int :=
+    match c.int? "uyChildDeductionBeneficiary" with
+    | some i => if n == 2 && (i == 0 || i == 1) then some i else none
+    | none => none
   let useFrl := (c.bool? "uyFrl").getD true
   let bonuses := (List.range n).map (adultBonus c.raw)
   let anyBonus := bonuses.any (· > 0)
@@ -171,7 +178,11 @@ def out (c : Canon) : Out :=
         | some oth => !hasOwnSnis oth (bonuses[othIdx]?.getD 0)
         | none => false
       else false
-    personFor yrBpc yrCap sc a.wages a.selfEmployment kids share useFrl depSpouse b
+    let childShare : Int :=
+      match childElection with
+      | some elected => if (idx : Int) == elected then 10 else 0
+      | none => share
+    personFor yrBpc yrCap sc a.wages a.selfEmployment kids childShare useFrl depSpouse b
   let labourTax := sumInts (ps.map (·.irpf))
   let divTax := divR .halfUp (pos c.dividends * dividendRate) BP
   let intTax := divR .halfUp (pos c.interest * otherCapitalRate) BP
@@ -179,8 +190,11 @@ def out (c : Canon) : Out :=
   let unsup :=
     (if anyBonus then [] else
       ["aguinaldo (SAC) and salario vacacional taxed at a proportional rate (T.O. 2023 Titulo 7 arts. 47-48) not separated unless adults[i].mandatoryBonus is given: all wages enter the scale"]) ++
-    ["montepio 15 % capped at 12 x BPS monthly tope ($ 272.564 in 2025, $ 288.836 in 2026; Ley 16.713 art. 7 C, Ley 20.130 art. 22); January pre-adjustment month not split from Feb-Dec",
-     "nucleo familiar elections (art. 48 B/C) not modelled; child deduction shared equally between two parents (Decreto 148/007 art. 57 default)"] ++
+    ["montepio 15 % capped at 12 x BPS monthly tope ($ 272.564 in 2025, $ 288.836 in 2026; Ley 16.713 art. 7 C, Ley 20.130 art. 22); January pre-adjustment month not split from Feb-Dec"] ++
+    (if childElection.isSome then
+      ["nucleo familiar elections (art. 48 B/C) not modelled"]
+     else
+      ["nucleo familiar elections (art. 48 B/C) not modelled; child deduction shared equally between two parents (Decreto 148/007 art. 57 default)"]) ++
     (if c.adults.any (·.pension != 0) then ["pensions: taxed by the IASS (Ley 18.314), not by the IRPF: not modelled in 1.x line"] else []) ++
     (if c.interest != 0 then ["interest: art. 37 A rates depend on currency and term (0,5 % to 12 %); 12 % (restantes rentas) applied"] else []) ++
     (if c.rentalIncome != 0 then ["rent: art. 37 B 12 % on gross rent (deductible costs and the 40 BPC exemption not modelled)"] else []) ++
