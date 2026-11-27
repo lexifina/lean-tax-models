@@ -58,7 +58,7 @@ structure PersonResult where
 /-- One adult. `kap` = this adult's capital surplus (negative: underskott); `gifts` = this adult's gifts. -/
 def person (p : Params) (stateFirst : Bool) (age : Nat) (wages selfEmp pension kap gifts : Int)
     (pensionOnlyContribution : Bool := false) (employeePensionWages : Option Int := none)
-    (passiveRentalProfit : Int := 0) : PersonResult :=
+    (passiveRentalProfit : Int := 0) (selfReductionEligible : Bool := false) : PersonResult :=
   let old := age ≥ p.oldAge
   -- SAL (2000:980) transition 6; Lag (1994:1744), transition 1998:680 point 3.
   -- SKV 433 2025/2026 section 7.4: "födda 1937 eller tidigare" pay no pension fee.
@@ -69,7 +69,7 @@ def person (p : Params) (stateFirst : Bool) (age : Nat) (wages selfEmp pension k
   -- also bounds the final base below 1000. Larger-profit base timing stays open.
   -- Both-year sources and scope: owners/SE/sources/SMALL_BUSINESS_THRESHOLD.md.
   let smallBusinessBase := (p.year == 2025 || p.year == 2026) && 0 < selfEmp && selfEmp < 1000
-  let eg := if exemptCohort || smallBusinessBase then 0 else egenavgifter age selfEmp p.year pensionOnlyContribution
+  let eg := if exemptCohort || smallBusinessBase then 0 else egenavgifter age selfEmp p.year pensionOnlyContribution selfReductionEligible
   let naring := pos selfEmp - eg
   let tjanst := pos wages + pos pension
   -- IL 13 kap. 1 §: declared passive taxable profit is earned income, not pensionable active income.
@@ -131,6 +131,21 @@ def passiveRentalProfitAt (c : Canon) (i : Nat) : Int :=
     | some j => (j.getObjValAs? Int "sePassiveRentalTaxableProfit").toOption.getD 0
     | none => 0
   | _ => 0
+
+/-- Lag (2023:748) 3 §: this adult declares all reduction eligibility conditions for the active business base. -/
+def selfEmploymentReductionAt (c : Canon) (i : Nat) : Bool :=
+  match c.raw.getObjVal? "adults" with
+  | .ok (.arr a) => match a[i]? with
+    | some j => (j.getObjValAs? Bool "seSelfEmploymentReductionEligible").toOption == some true
+    | none => false
+  | _ => false
+
+/-- IL 16 kap. 29–30 §§: the annual set-aside and actual assessed contributions are not a steady state. -/
+def selfEmploymentNotes (c : Canon) : List String :=
+  if c.adults.any (fun a => decide (a.selfEmployment > 0)) then [
+    "2100: self-employment contributions use a steady-state approximation; actual annual base and relief conditions remain incomplete (incomplete).",
+    "1100: the related self-employment deduction uses a steady-state approximation; the tax result is provisional (incomplete)."]
+  else []
 
 /-- IL 2 kap. 8/14/23 §§, 13 kap. 1 § and 42 kap. 30–32 §§: classification and base facts are needed. -/
 def rentalNotes (c : Canon) : List String :=
@@ -209,6 +224,7 @@ def household (p : Params) (stateFirst : Bool) (c : Canon) : HouseResult :=
       && fullSicknessOrActivityCompensationAt c i
     person p stateFirst a.age a.wages a.selfEmployment a.pension k g (fullPension || fullCompensation)
       (employeePensionWagesAt c i) (passiveRentalProfitAt c i)
+      ((p.year == 2025 || p.year == 2026) && selfEmploymentReductionAt c i)
   { persons := (c.adults.zipIdx).map fun (a, i) => one i a,
     barnbidrag := barnbidragYear (c.childrenUnder 16) }
 

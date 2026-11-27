@@ -12,7 +12,9 @@ def toPersons (c : Canon) : List Person :=
   let share (x : Int) (i : Nat) : Int := if n = 2 then (if i = 0 then half1 x else half2 x) else x
   c.adults.zipIdx.map fun (a, i) =>
     let rawAdult := rawAdults[i]?.getD Json.null
-    { wages := (c.int? (if i = 0 then "pt_wagesCents1" else "pt_wagesCents2")).getD (eur a.wages), selfEmp := eur a.selfEmployment, pension := eur a.pension, age := a.age,
+    let cashWages := (c.int? (if i = 0 then "pt_wagesCents1" else "pt_wagesCents2")).getD (eur a.wages)
+    let shareDiscount := eur (pos (intField rawAdult "pt_taxableShareDiscount"))
+    { wages := cashWages + shareDiscount, shareDiscount, selfEmp := eur a.selfEmployment, pension := eur a.pension, age := a.age,
       otherServiceReceipts := eur (intField rawAdult "pt_otherServiceReceipts"),
       accountingProfit := eur (intField rawAdult "pt_accountingProfit"),
       accountingAssessmentPriorProfit := ((rawAdult.getObjVal? "pt_accountingAssessmentPriorProfit").bind Json.getInt?).toOption.map eur,

@@ -27,6 +27,7 @@ open TaxKernel
 /-- One taxpayer's own income (cents). -/
 structure Person where
   wages : Int := 0
+  shareDiscount : Int := 0
   selfEmp : Int := 0
   otherServiceReceipts : Int := 0
   accountingProfit : Int := 0
@@ -79,7 +80,7 @@ structure PersonCalc where
   deriving Repr, Inhabited
 
 def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
-  let ssA := ssEmployee p.wages
+  let ssA := ssEmployee (p.wages - p.shareDiscount) -- CRC art. 48.º j); CIRS art. 25.º n.º 2: only compulsory contributions.
   let ssB := match p.accountingAssessmentPriorProfit with
     | some priorProfit => if (y.year == 2025 || y.year == 2026) && p.independentFullYearDue then ssAccounting priorProfit y
       else ssIndependent p.selfEmp y

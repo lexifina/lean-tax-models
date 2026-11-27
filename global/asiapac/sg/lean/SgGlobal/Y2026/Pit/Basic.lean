@@ -199,16 +199,26 @@ def out (c : Canon) : Out :=
   -- Held SSO 1–14 Nov 2024 SHA-256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
   -- IRAS Pension guidance (held 27 Nov 2026) confirms post-1992 approved-fund
   -- payments taxable; SHA-256 4f41c6dc1351d056de5605a8121c4a48c4481d8ee0b8e559accaf44468d276d3.
+  -- ITA s.43(1)(b)(ii): "for the year of assessment 2024 and subsequent years"
+  -- "tax at the rate of 24% on every dollar" for individuals not resident.
+  -- Applies to both income-year keys 2025/2026; SSO URL https://sso.agc.gov.sg/Act/ITA1947,
+  -- held consolidation 1-14 Nov 2024, SHA256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
+  let nonResident (i : Nat) : Bool :=
+    match ((arrField c.raw "adults").getD i Lean.Json.null).getObjVal? "taxResident" with
+    | .ok (.bool false) => true
+    | _ => false
   let taxablePension (i : Nat) (a : Adult) : Int :=
     let j := (arrField c.raw "adults").getD i Lean.Json.null
     let n := pos a.pension
-    let exempt := if boolField j "pensionGovernment" || boolField j "pensionCpf" then n
+    -- s.13(1)(x): government pension exemption requires "a person resident in Singapore".
+    -- CPF s.13(1)(j) and qualified fund s.13(1)(ja) remain separate exemptions.
+    let exempt := if (boolField j "pensionGovernment" && !nonResident i) || boolField j "pensionCpf" then n
       else if boolField j "pensionApprovedPre1993Qualified" then
         min n (pos (intField j "pensionExemptPre1993Portion")) else 0
     n - exempt
   -- IRAS, Earned Income Relief (fetched 27 Nov 2026): "taxable earned income"
   -- includes employment and pension income; held SHA-256 2c8cdeb20e92d9257188c74a90cd0432d935e0a7804c5a7c97693bfeb355b154.
-  let earnedForRelief (i : Nat) (a : Adult) : Int := earned a + housingBenefit i + shareBenefit i + taxablePension i a
+  let earnedForRelief (i : Nat) (a : Adult) : Int := earned a + housingBenefit i + shareBenefit i + (if nonResident i then 0 else taxablePension i a)
   -- CPF Board, How much CPF contributions to pay (19 Oct 2026): "CPF contributions
   -- are payable to employees who are Singapore Citizens and Singapore Permanent Residents".
   -- Held official page SHA-256 496f5486dd5a841366e9c63147027835362a654fd2f2e5bacdf90fd6b60d6e84.
@@ -241,7 +251,12 @@ def out (c : Canon) : Out :=
   let reliefsOf (a : Adult) (i : Nat) (assessable : Int) : Int :=
     let _ := assessable
     baseReliefs a i + (if i = 0 then q0 else qTotal - q0)
-  let taxes := rows.map fun (a, i, x, _) => personTax x (reliefsOf a i x)
+  let taxes := rows.map fun (a, i, x, _) =>
+    let pension := taxablePension i a
+    if nonResident i then
+      -- s.10(1)(e)/s.43(1)(b)(ii): pension is not employment subject to s.40B.
+      personTax (x - pension) (reliefsOf a i (x - pension)) + pension * 24 / 100
+    else personTax x (reliefsOf a i x)
   let cpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then cpfAnnual (cpfAgeForMonth c i a) a.wages else 0
   let employerCpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then employerCpfAnnual (cpfAgeForMonth c i a) a.wages else 0
   Out.make c "SG" "SGD" (sumInts taxes) (employeeSocial := sumInts cpfs)

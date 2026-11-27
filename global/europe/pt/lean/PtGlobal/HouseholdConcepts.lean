@@ -156,7 +156,7 @@ def deductFrom (a : Json) (x : Int) : Json :=
   addI (addI (addI a "wages" (-w)) "selfEmployment" (-s)) "pension" (-p)
 
 def adultFields : List String :=
-  ["wages", "selfEmployment", "pension", "age", "pt_accountingProfit", "pt_otherServiceReceipts"]
+  ["wages", "selfEmployment", "pension", "age", "pt_accountingProfit", "pt_otherServiceReceipts", "pt_taxableShareDiscount"]
 
 /-- Add to a field of adult `i` (an adult field) or of the household (any other field). -/
 def addTo (h : Json) (i : Nat) (field : String) (x : Int) : Json :=
@@ -482,7 +482,7 @@ def ptRules (rmmg14 : Int) : List Rule := [
     acts := [.copy "pt_unit"] },
   { key := "employeeShareBenefit", who := .adult, name := "Ganhos de planos de opções e de ações",
     statute := "CIRS art. 2.º n.º 3 b) 7) e art. 24.º n.º 4 (ganhos derivados de planos de opções, de subscrição ou de atribuição sobre valores mobiliários são rendimentos da categoria A)",
-    taxable := fun a _ => let x := num a "employeeShareBenefit"; x, acts := [.add "wages" .pit] },
+    taxable := fun a _ => num a "employeeShareBenefit", acts := [.add "pt_taxableShareDiscount" .pit] }, -- CRC art. 48.º j); CIRS art. 25.º n.º 2.
   { key := "terminationPayment", who := .adult, name := "IRS: compensação por cessação do contrato acima do limite",
     statute := "CIRS art. 2.º n.º 4 b) (tributação na parte que exceda o valor médio das remunerações regulares mensais sujeitas a imposto dos últimos 12 meses multiplicado pelo número de anos ou fração de antiguidade)",
     taxable := fun a _ => pos (num a "terminationPayment" - (num a "wages" / 12) * num a "serviceYears"),
