@@ -547,6 +547,16 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- 2026 work-bonus table applied to its own month. No hours are inferred.
   -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/deductions/workers_reductions/workbonus.html
   -- Held official copy SHA256 9624096ffebd4395af92302ceec04b28882bc31bfa9157ddc15e212521a7b93b.
+  -- ONSS 2026/3: «S = (W/H) x U», «P = (H/U) x R» for
+  -- certified one-third service of one wage worker, including a spouse
+  -- without wages, over twelve equal-pay months. Dated 2026 tables apply.
+  -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/deductions/workers_reductions/workbonus.html
+  -- Held SHA256 9624096ffebd4395af92302ceec04b28882bc31bfa9157ddc15e212521a7b93b.
+  let oneThirdService26 := c.year == 2026 &&
+    (c.bool? "bePayrollServiceOneThirdConfirmed").getD false &&
+    ads.length > 0 && ads.length <= 2 &&
+    (ads.filter (fun a => a.wages > 0)).length == 1 &&
+    ads.all (fun a => a.selfEmployment == 0 && a.pension == 0)
   let singleThreeFifths26 := c.year == 2026 &&
     (c.bool? "bePayrollServiceSingleThreeFifthsConfirmed").getD false &&
     ads.length == 1 &&
@@ -588,6 +598,7 @@ def compute (o : Opts) (c : Canon) : Out :=
     let w := cents a.wages
     let (onss, ba, bb) := if referencePair26 then
         onssYearWithService w P a.wages referenceDen26
+      else if oneThirdService26 then onssYearWithService w P 1 3
       else if halfTimeSingle26 || halfTimeAll26 then
         onssYearWithService w P 1 2
       else if pairFiveSixths26 then onssYearWithService w P 5 6

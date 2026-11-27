@@ -287,7 +287,7 @@ def domesticCashDividendWithholding (gross : Int) : Int :=
   TrTax.toTL (pct 1500 (gross * TrTax.KR))
 
 def projectedDomesticCashDividendCharges (m : GlobalModel) (name basis : String)
-    (gross : Int) (taxable : Option Int) : List Charge :=
+    (gross : Int) (taxable : Option Int) (otherBase : Int := 0) : List Charge :=
   let withheld := domesticCashDividendWithholding gross
   let source := flatCharge .pit "Gelir vergisi: kâr payı tevkifatı (hesaplanan)" withheld
     (event := "dividend withholding") (base := gross)
@@ -295,7 +295,7 @@ def projectedDomesticCashDividendCharges (m : GlobalModel) (name basis : String)
   match taxable with
   | none => [source]
   | some base =>
-    [source, charge .pit name gross (fun _ => TrTax.toTL base)
+    [source, charge .pit name (gross + otherBase) (fun _ => TrTax.toTL base)
       (fun _ => domesticDividendTax m base) (credit := withheld)
       (statute := basis ++ "; projected annual balance assuming statutory withholding, before any excess refund")]
 
@@ -499,6 +499,43 @@ def standaloneDomesticCashDividendAssessment (model : GlobalModel) (scenario : C
     else if taxable > domesticDividendLimit model * TrTax.KR then
       some (domesticDividendSettlementCharges model scenario "Gelir vergisi: kâr payı" basis gross taxable none)
     else none
+
+def homeRentDividendAmounts (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int × Int) := do
+  let rent := g.household.rentalIncome
+  let facts := (g.raw.getObjValD "incomePayers").getObjValD "rent"
+  let allowance := if m.year == "2026" then TrGlobal.Y2026.Pit.rentExemptTL26 else TrTax.rentExemptTL
+  let grossLimit := if m.year == "2026" then TrGlobal.Y2026.Pit.rentExemptLimitTL26 else TrTax.rentExemptLimitTL
+  if g.entity != .household || rent ≤ allowance || g.household.capitalGains != 0 ||
+      g.household.adults.any (fun adult => adult.pension != 0) || intField facts "person" (-1) != 0 ||
+      !boolField facts "article21NonWithheldHomeRent" || !boolField facts "article74RentalLumpSumElection" ||
+      boolField facts "article74NoRentalExpenseDeduction" then none
+  else
+    let gross := standaloneDomesticCashDividendGross g rent
+    if gross ≤ 0 then none else
+    let exemption ← match strField facts "article21HomeRentExemption" with
+      | "eligible" => if gross + rent ≤ grossLimit then some allowance else none
+      | "ineligible" => some 0
+      | _ => none
+    let base := (rent - exemption) * TrTax.KR
+    return (gross, rent, base - divR .down (base * TrTax.rentLumpRate) BP)
+
+def homeRentDividendCharges (m : GlobalModel) (g : CanonGlobal) (gross rent netRent : Int) : List Charge :=
+  let annualBase := gross * TrTax.KR / 2 + netRent
+  if annualBase > domesticDividendLimit m * TrTax.KR then
+    let name := "Gelir vergisi: kâr payı ve konut kirası"
+    let basis := "GVK arts. 21, 22(3), 74, 85, 86(1)(c), 103, 121"
+    if projectDomesticCashDividendWithholding g then
+      projectedDomesticCashDividendCharges m name basis gross (some annualBase) rent
+    else domesticDividendSettlementCharges m g name basis gross annualBase (domesticDividendRecordedWithholding g true) rent
+  else
+    let source := if projectDomesticCashDividendWithholding g then
+      projectedDomesticCashDividendCharges m "Gelir vergisi: kâr payı" "" gross none
+    else if let some paid := positiveDomesticDividendWithholding g true then
+      [recordedDomesticDividendSourceCharge gross paid
+        "GVK arts. 22(3), 86(1)(c), 94(6)(b)(i), 96; dividend not declared annually"]
+    else []
+    source ++ [domesticDividendSettlementCharges m g "Gelir vergisi: konut kirası"
+      "GVK arts. 21, 74, 85, 86(1)(c), 103; dividend excluded from the return" rent netRent none].flatten
 
 /-- GVK 22(3): half of dividends from an explicitly resident corporate payer is taxable. -/
 def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -876,7 +913,10 @@ def sgdpEmployerCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let rental := standaloneDividendRecipient g true
-  domesticDividendCharges m args g ++ domesticDividendRentalLossCharges m rental ++
+  let dividends := match homeRentDividendAmounts m g with
+    | some (gross, rent, netRent) => homeRentDividendCharges m g gross rent netRent
+    | none => domesticDividendCharges m args g
+  dividends ++ domesticDividendRentalLossCharges m rental ++
     domesticDividendRentalLossProjectedCharges m rental ++ ordinaryLoanInterestCharges m args g ++
     mixedDividendLoanCharges m g ++ bankDepositInterestCharges g ++ mixedDepositLoanCharges m g ++
       separateDepositDividendCharges m g ++
@@ -919,7 +959,10 @@ def withMF (m : GlobalModel) : GlobalModel :=
   { assessed with
     families := m.families ++ [family assessed]
     route := fun g =>
-      if (workplaceRentLoanBase g).isSome || (workplaceLumpRentGross g).isSome then m.route g
+      if (homeRentDividendAmounts m g).isSome then
+        let household := m.route g
+        { household with rentalIncome := 0, raw := household.raw.setObjVal! "rentalIncome" (toJson (0 : Int)) }
+      else if (workplaceRentLoanBase g).isSome || (workplaceLumpRentGross g).isSome then m.route g
       else foldRecords [.rent] g (m.route g)
     unsupported := fun args g =>
       TrGlobal.Y2026.treasuryNotes26 g (m.unsupported args g) ++

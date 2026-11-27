@@ -150,12 +150,13 @@ def base (p : PersonIn) (regel : Bool) : Base :=
   -- GSVG §§ 35a, 35b, 48: no additional KV/PV base when the ASVG base fills the joint ceiling.
   -- ASVG § 74 Abs. 1 Z 1: the separate confirmed full-year accident contribution remains due.
   let gsvgC := if p.combinedSocialCeiling && (p.year == 2025 || p.year == 2026) && p.payments == 14 &&
-      p.wagePay >= y.hbglMonth && p.self > 12 * y.geringfuegig && !defer then 12 * y.gsvgUvMonth else gsvg p.self y
+      p.wagePay >= y.hbglMonth && !defer then 12 * y.gsvgUvMonth else gsvg p.self y
   -- EStG §§ 10, 21, 39; BSVG § 2: farm profit is not GSVG self-employment.
   let selfProfit := p.self - gsvgC
   let gewinn := selfProfit + p.farm
   let allowanceBase := pos selfProfit + pos p.farm
-  let selfE := if p.self = 0 ∧ p.farm = 0 then 0 else gewinn - (if p.noGfb then 0 else grundfreibetrag allowanceBase y)
+  -- EStG § 4 Abs. 4 Z 1 lit. a: a compulsory accident contribution remains a business expense.
+  let selfE := if p.self = 0 ∧ p.farm = 0 ∧ gsvgC = 0 then 0 else gewinn - (if p.noGfb then 0 else grundfreibetrag allowanceBase y)
   let capital := p.interest + p.other27
   let other := selfE + p.rental
   let vfbUsed := if wageL + penL > 0 ∧ other > 0 ∧ ¬ p.noVfb then vfbAmount other else 0

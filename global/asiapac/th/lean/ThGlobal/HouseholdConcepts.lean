@@ -455,7 +455,17 @@ def thPct (a : Json) : Int := if str a "businessActivity" == "profession" then 3
 def rules25 : List Rule := [
   { key := "terminationPayment", who := .adult, name := "Severance pay above the exempt amount",
     statute := "Revenue Code s. 42 (17); Ministerial Regulation No. 126 clause 2 (51) as replaced by Ministerial Regulation No. 394 (2024, from 1 January 2023) (severance under the labour protection law exempt up to the last 400 days' wages, at most THB 600,000; not for retirement or the end of a fixed term)",
-    taxable := fun a _ => pos (num a "terminationPayment" - min 600000 (num a "wages" * 400 / 365)), acts := [.add "wages" .pit] },
+    -- MR126 clause2(51), replaced by MR394 clause1, from1January2023 (2025/2026):
+    -- "เฉพาะค่าชดเชยส่วนที่ไม่เกินค่าจ้างของการทำงานสี่ร้อยวันสุดท้ายแต่ไม่เกินหกแสนบาท".
+    -- The confirmed labour-law payment excludes retirement and contract expiry;
+    -- its historical final400workdays pay is independent of current-year wages.
+    taxable := fun a _ =>
+      let exempt := if has a "thLabourSeveranceQualified" then
+          if flag a "thLabourSeveranceQualified" && has a "thSeveranceLast400WorkdaysPay" then
+            min 600000 (pos (num a "thSeveranceLast400WorkdaysPay"))
+          else 0
+        else min 600000 (num a "wages" * 400 / 365)
+      pos (num a "terminationPayment" - exempt), acts := [.add "wages" .pit] },
   { key := "employerPensionContribution", who := .adult, name := "Employer contributions to a registered provident fund",
     statute := "Revenue Code s. 42 (17); Ministerial Regulation No. 126 clause 2 (provident fund contributions by the employer are not income of the employee when paid)",
     taxable := fun a _ => num a "employerPensionContribution", acts := [] },

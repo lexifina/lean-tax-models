@@ -3,6 +3,7 @@ import TaxKernel.Global2.MultiYear
 import DeTax.Params
 import DeGlobal.Y2026.Social
 import DeGlobal.Y2026.Pit.Years
+import DeGlobal.Cover
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -280,8 +281,11 @@ def ordinaryTerminationSupported (args : List String) (g : CanonGlobal) (person 
   (!(flag person "voluntaryGkvNoSickPay") ||
     (flag person "voluntaryGkvAssessedIncomeComplete" &&
      flag person "voluntaryGkvEvenMonthlyIncome" && flag person "voluntaryGkvFundSupplementKnown")) &&
-  simpleTermination args g ((person.setObjVal! "selfEmployment" (toJson (0 : Int))).setObjVal!
-    "voluntaryGkvNoSickPay" (Json.bool false))
+  -- EStG §§19,24 Nr.1(a),32a: retain car pay and compensation in the
+  -- ordinary assessment; §32d(6) does not remove employment income.
+  simpleTermination (args.filter (· != "--32d6")) g
+    (setI (setI ((person.setObjVal! "selfEmployment" (toJson (0 : Int))).setObjVal!
+      "voluntaryGkvNoSickPay" (Json.bool false)) "carListPrice" 0) "companyCarListPrice" 0)
 
 /-- EStG §34(1): isolated separately assessed adults keep their own payment.
 The model must independently verify that a supplied car does not change PIT. -/
@@ -298,7 +302,7 @@ def simpleSeparateTerm (args : List String) (g : CanonGlobal) : Bool :=
       num a "age" < 65 && num a "wages" ≥ 0 && num a "selfEmployment" == 0 && num a "pension" == 0 &&
       num a "progressionIncome" == 0 && num a "deProgressionIncome" == 0 && num a "tariffInterest" == 0 &&
       num a "disabilityDegree" == 0 && !(flag a "voluntaryGkvNoSickPay") && !(has a "businessRevenue") &&
-      !(has a "companyCarListPrice") &&
+      (!has a "companyCarListPrice" || a.getObjValD "companyCarListPrice" == toJson (0 : Int)) &&
       !( ["retirementLumpSum", "employerPensionContribution", "employeeShareBenefit", "employerHousingValue", "farmIncome"].any fun k => num a k != 0))
 
 /-- EStG §§20(2),(9),32d(1),34(1): a gain already assessed at the separate rate
@@ -452,7 +456,11 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       else standard
     let name := if ordinary then "Entlassungsentschädigung ohne Tarifermäßigung" else r.name
     let statute := if ordinary then "EStG §§9a,19,24 Nr.1,32a: ordentlicher Tarif ohne §34-Ermäßigung" else r.statute
-    if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := statute) (base := x)] }
+    -- EStG §§19,24,32a: later ordinary benefits include this compensation,
+    -- including where this increment itself is below the tariff allowance.
+    let nextG := if ordinary && ordinaryTerminationSupported args g person then ordinaryG else st.g
+    if t == 0 then { st with g := nextG }
+    else { st with g := nextG, out := st.out ++ [flatCharge .pit name t (statute := statute) (base := x)] }
   | .credit name rate cap refundable =>
     let c0 := capAt cap (bp x rate)
     let c := if refundable then c0 else min c0 (pos (pitOf (chargesOf m args g) + pitOf st.out))
@@ -522,7 +530,27 @@ def jointCurrentLoss (h : Json) : Bool :=
       (num person "selfEmployment" == 0 || !has person "deCurrentTradeLossFullyDeductible" || flag person "deCurrentTradeLossFullyDeductible") &&
       (num person "terminationPayment" == 0 || (flag person "terminationPaymentQualifiesForRelief" && !(flag person "terminationPaymentNoRelief"))))
 
+/-- EStG §§8(2),19,26b,34: for the annual compensation comparison only,
+use the same remuneration as the conventional private-use car assessment. -/
+def jointCarAssessment (g : CanonGlobal) : CanonGlobal :=
+  let h := hhJ g
+  let persons := arr h "adults"
+  let price (person : Json) := num person (if has person "carListPrice" then "carListPrice" else "companyCarListPrice")
+  if !(flag h "married") || persons.length != 2 || !(persons.any (fun person => price person > 0)) then g else
+  let ordinary (person : Json) := price person == 0 || (price person > 0 &&
+    (!(has person "carListPrice" && has person "companyCarListPrice") || num person "carListPrice" == num person "companyCarListPrice") &&
+    ["", "petrol", "diesel"].contains (str person "carFuelType") &&
+    (match person with
+      | .obj fields => fields.toList.all (fun field => !field.1.startsWith "car" || ["carFuelType", "carListPrice", "carCommuteKm", "carEmployeeContribution"].contains field.1)
+      | _ => false) && num person "carCommuteKm" == 0 && num person "carEmployeeContribution" == 0)
+  if !(persons.all ordinary) then g else
+  let asWages (person : Json) := if price person <= 0 then person else
+    let value := DeGlobal.Cover.carBenefit (setI person "carListPrice" (price person))
+    addI (setI (setI person "carListPrice" 0) "companyCarListPrice" 0) "wages" value
+  withHh g (h.setObjVal! "adults" (.arr ((persons.map asWages).toArray)))
+
 def jointTerminationScope (args : List String) (g : CanonGlobal) : Bool :=
+  let g := jointCarAssessment g
   let h := hhJ g
   let scopeAdults := if jointCurrentLoss h then (arr h "adults").map (fun person => setI person "selfEmployment" 0)
     else arr h "adults"
@@ -544,10 +572,11 @@ One joint compensation assessment; §9a uses each adult's remaining allowance,
 §10c is already in the baseline; §32a(5) and SolzG §§3–4 use joint parameters.
 Both 2025 and 2026 reuse their existing statutory tariff and surcharge figures. -/
 def jointTermination (m : GlobalModel) (args : List String) (st : St) (r : Rule) : Option (List Charge) :=
-  let g := st.g
+  if r.key != "terminationPayment" then none else
+  let g := jointCarAssessment st.g
   let h := hhJ g
   let persons := arr h "adults"
-  if r.key != "terminationPayment" || !(persons.any (fun person => num person r.key > 0)) ||
+  if !(persons.any (fun person => num person r.key > 0)) ||
       !(jointTerminationScope args g) then none else
   let ordinaryGross := isum (persons.map (fun person => if jointTerminationRelief person then 0 else num person r.key))
   let ordinaryH := if ordinaryGross == 0 then h else h.setObjVal! "adults" (Json.arr (persons.map (fun person =>

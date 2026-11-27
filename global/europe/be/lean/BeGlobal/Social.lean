@@ -190,6 +190,21 @@ def declaredFractionService (g : CanonGlobal) (i : Nat) : Int × Int × Int := I
   if referencePair26 then
     let wage := (g.household.adults.map (·.wages)).getD i 0
     return (wage, referenceDen26, divR .halfUp (11800 * wage) referenceDen26)
+  -- RD 16 May 2003 arts. 2(2°)(g,i), 3(2°)(c): at one-third
+  -- service, S=W/mu and below mu=0.55 «beta est égal à 1,18».
+  -- The certified profile has one ordinary category-1 nonmanual employee,
+  -- twelve equal-pay months/four complete quarters and no targeted relief.
+  -- Official decree SHA256 0e38294c70466a4d35311064a0365e76d0f0c61f85830ddf70fbe4f9daa1d3e5.
+  let oneThirdService := g.entity != .company &&
+    (g.year == 2025 || g.year == 2026) &&
+    (h.getObjValAs? Bool "bePayrollServiceOneThirdConfirmed").toOption.getD false &&
+    g.household.adults.length > 0 && g.household.adults.length <= 2 &&
+    (g.household.adults.filter (fun a => a.wages > 0)).length == 1 &&
+    g.household.adults.all (fun a => a.selfEmployment == 0 && a.pension == 0) &&
+    !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false)
+  if oneThirdService then
+    let wage := (g.household.adults.map (·.wages)).getD i 0
+    return if wage > 0 then (1, 3, 3933) else (0, 1, 0)
   let valid := g.entity != .company && (g.year == 2025 || g.year == 2026) &&
     !(highBaseCeilingQ3 g) &&
     !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false) &&
@@ -371,10 +386,11 @@ def structuralReductionCents2026DatedService (w num den factor : Int) : Int :=
 
 /-- Explicit qualification only; the existing2025default is retained separately. -/
 def declaredEmployerProfile26 (g : CanonGlobal) : Bool :=
-  let (num, _, _) := declaredFractionService g 0
+  let (num0, _, _) := declaredFractionService g 0
+  let (num1, _, _) := declaredFractionService g 1
   (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD false ||
   (g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false ||
-  num > 0
+  num0 > 0 || num1 > 0
 
 def contributionAmounts2026 (g : CanonGlobal) (w : Int) (i : Nat := 0) : List (String × Int × String) :=
   -- Income 2026 Q3: ONSS 2026/3 publishes the indexed quarterly limit EUR88,434.

@@ -1,4 +1,5 @@
 import PtGlobal.Pit
+import TaxKernel.Global2.WhtState
 
 /-!
 # PT 2025: Imposto sobre o Rendimento das Pessoas Coletivas (1200) and withholding on payments abroad
@@ -76,6 +77,25 @@ def p8wht : Wht :=
   { name := "Retenção na fonte de IRC (não residentes)", rules := [
     { kind := .dividend, toCompany := some true, minStakeBp := 0, rateBp := 2500, statute := "CIRC art. 94.º n.º 1 c), n.º 3 b), art. 87.º n.º 4: 25 % (definitive) on dividends" },   { kind := .interest, toCompany := some true, minStakeBp := 0, rateBp := 2500, statute := "CIRC art. 94.º n.º 1 c), n.º 3 b), art. 87.º n.º 4: 25 % (definitive) on interest" },   { kind := .royalty, toCompany := some true, minStakeBp := 0, rateBp := 2500, statute := "CIRC art. 94.º n.º 1 a), n.º 3 b), art. 87.º n.º 4: 25 % (definitive) on royalties" },   { kind := .services, toCompany := some true, minStakeBp := 0, rateBp := 2500, statute := "CIRC art. 94.º n.º 1 g), n.º 3 b), art. 87.º n.º 4: 25 % (definitive) on services performed or used in Portugal" }] }
 
+/-- Portaria 150/2004, lista; Portaria 292/2025/1 arts. 1.º–2.º: “produz efeitos a partir de 1 de janeiro de 2026”. -/
+def listedRecipientStates (year : Nat) : List String :=
+  if year != 2025 && year != 2026 then [] else
+    ["AI", "AG", "AW", "SH", "BS", "BH", "BB", "BZ", "BM", "BO", "BN", "GG", "JE", "KY", "CC",
+     "CK", "CR", "DJ", "DM", "AE", "FK", "FJ", "GM", "GD", "GI", "GU", "GY", "HN", "JM", "JO",
+     "KI", "KW", "LB", "LR", "MV", "IM", "MP", "MH", "MU", "MC", "MS", "NR", "CX", "NU", "NF",
+     "OM", "PW", "PA", "PN", "PF", "PR", "QA", "SB", "AS", "WS", "LC", "KN", "SM", "PM", "VC",
+     "SC", "SZ", "TK", "TO", "TT", "TC", "TV", "VU", "VG", "VI"] ++
+    (if year == 2025 then ["HK", "LI", "UY"] else [])
+
+def corporatePaymentWht (year : Nat) : StateWht :=
+  let ordinary := StateWht.ofWht p8wht
+  let statute := "CIRC arts. 87.º(4)(i), 94.º(1)(c),(3)(b); CIRS art. 5.º: rendimentos de capitais … em que a taxa é de 35%. Portaria 150/2004; Portaria 292/2025/1 arts. 1.º–2.º"
+  let listed := ([IncomeKind.dividend, .interest] : List IncomeKind).map fun kind =>
+    { rule := { kind := kind, toCompany := some true, rateBp := 3500, statute := statute }
+      tests := [.inStates (listedRecipientStates year)]
+      ifUnknown := .general : StateRule }
+  { ordinary with rules := listed ++ ordinary.rules }
+
 /-- CIRS art. 71.º n.º 1 a), n.º 4 a) -/
 def p9whti : Wht :=
   { name := "Retenção na fonte de IRS (não residentes)", rules := [
@@ -88,7 +108,7 @@ def families : List Family :=
        (if g.entity == .company then [cit.citCharge g.company citStatute, derramaCharge g.company] ++ municipalCharges 2025 g else []) },
    { name := "1200 Retenção na fonte de IRC (não residentes) (8)", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then p8wht.charges g.company else []) },
+       (if g.entity == .company then (corporatePaymentWht g.year).charges g else []) },
    { name := "1200 Retenção na fonte de IRS (não residentes) (9)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p9whti.charges g.company else []) }]
@@ -104,7 +124,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
   ++ (if g.entity == .company then ["Municipal tax: knownLisbonDeliberation602/AML/2025 remains effective until another decision underLei73/2013Art18(1), giving2025/2026default1.5%; the default does not charge explicitturnover<=EUR150000. A positive company.municipalRateBp<=150 asserts another applicableannualdecision; annualexemptions usemunicipalExempt. Missingturnover books the ordinarydefault. Multi-municipality allocation is not modelled; principalcommercial/industrial/agricultural activity is assumed"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taken as performed or used in Portugal and not transport, communications or financial"] else [])
-  ++ (if g.entity == .company && !g.company.paymentsAbroad.isEmpty then ["1200 withholding: 35 % to listed tax havens and the EU directive exemptions not applied"] else [])
+  ++ (if g.entity == .company && !g.company.paymentsAbroad.isEmpty then
+    ["1200 withholding: art. 87(4)(i) covers ordinary corporate dividends and interest for identified listed residences. Partial territories, other capital categories, special exemptions and income attributable to a Portuguese establishment are not priced separately."] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .royalty && !p.toCompany) then ["1200 withholding: royalties are taken as received by a holder other than the original author (capital income); an author's royalties are professional income at 25 % (n.º 4 a))"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .services && !p.toCompany) then ["1200 withholding: services are taken as performed or used in Portugal (CIRS art. 18.º)"] else [])
 

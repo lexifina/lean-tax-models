@@ -323,7 +323,7 @@ def unsupportedCombinedSocial (args : List String) (g : CanonGlobal) : List Stri
       let pay := equalPayments args g
       let h := if (g.household.int? "atPayments").isNone && pay == 14 then
         g.household.raw.setObjVal! "atPayments" (Lean.toJson (14 : Int)) else g.household.raw
-      !(boolField raw "atCombinedSocialCeilingConfirmed") && avAge63YearOk g &&
+      intField raw "selfEmployment" > 0 && !(boolField raw "atCombinedSocialCeilingConfirmed") && avAge63YearOk g &&
         AtTax.combinedSocialCeilingEligible g.year pay h (raw.setObjVal! "atCombinedSocialCeilingConfirmed" (Lean.Json.bool true))) then
     ["GSVG §§ 35a, 35b: combined social-insurance ceiling is not computed without full-year confirmation"] else []
 

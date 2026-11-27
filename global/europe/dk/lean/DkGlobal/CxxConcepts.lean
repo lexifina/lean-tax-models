@@ -419,13 +419,14 @@ def rules (_yr : String) : Rules :=
         part := fun w _ => w }],
     foreignWork := some (fw _yr) }
 
-def family (yr : String) (pit : List String → Canon → Json) : Family :=
+def family (yr : String) (pit : List String → Canon → Json) (route : CanonGlobal → Canon) : Family :=
   { name := "cross-border and time concepts (CXX)", covers := [],
     run := fun args g _ => if g.companyOnly then [] else
       let rs := rules yr
       let inbound := if (singleElectedWages rs (yr.toInt?.getD 2025) g.household).isSome then []
         else inboundCharges "DK" rs pit args g
-      let cs := inbound ++ foreignWorkCharges rs pit args g
+      -- SL § 4(1)(c), cf. § 5(1)(b), and PSL § 3: include declared cash gifts in the personal-income base when stacking foreign pay (2025/2026).
+      let cs := inbound ++ foreignWorkCharges rs pit args { g with household := route g }
         ++ nonResidentCharges rs pit args g ++ exitCharges rs pit args g
       -- a year whose income tax is not modelled (the PIT line is null) books nothing here either
       if cs.isEmpty then [] else
@@ -438,7 +439,7 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
   { m with
     pit := singleElectedPit rs (m.year.toInt?.getD 2025) m.pit
     unsupported := fun args g => m.unsupported args g ++ foreignWorkScope rs g
-    families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit] }
+    families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit m.route] }
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 end DkGlobal.CxxConcepts

@@ -563,6 +563,7 @@ def optionMinimum (y : Nat) (g : CanonGlobal) (r : Res) : List Charge :=
   let known := CaGlobal.MinimumTax.known
   let province := strField h "provinceDec31"
   let eligible := (y == 2025 || y == 2026) && g.entity == .household
+    && g.year == y && g.household.year == y
     && g.household.adults.length == 1 && g.household.adult1.age >= 25
     && g.household.adult1.age <= 64 && (province == "" || province == "ON")
     && intField a "wages" == 0 && intField a "stockOptionBenefit" > 0
@@ -728,14 +729,18 @@ def unsupported (g : CanonGlobal) : List String :=
 rows (page modified 2026-10-28) give $33,810 for 2025 and $35,390 for 2026.
 ITA s. 147.1(1) limits compensation to employment amounts included by ss. 5 or 6;
 s. 7(1) option benefits are not added to the reported-compensation estimate.
-Reported wages and the s. 6 company-car standby benefit form that estimate;
+Reported wages, ordinary taxable housing and the s. 6 company-car standby benefit form that estimate;
 actual pension adjustment, employer allocation, plan type and prescribed exceptions are
 not supplied. The review does not establish revocation or wage income. -/
 def pensionAdjustmentReview (g : CanonGlobal) : List String :=
   let annualLimit : Int := if g.year == 2026 then 35390 else 33810
   when (g.entity == .household && (g.year == 2025 || g.year == 2026) &&
     (adultsOf g.household).any (fun a =>
+      -- ITA147.1(1), compensation(a), and6(1)(a): ordinary taxable board/lodging is employer compensation.
+      -- "by section 5 or 6 to be included in computing the individual's income"; both2025/2026.
+      -- Official I-3.3 FullText, current2026-10-29, SHA25623e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e.
       let reportedComp := pos (intField a "wages") + pos (intField a "companyCarStandbyBenefit")
+        + pos (intField a "employerHousingValue")
       let reviewLimit := min annualLimit (divR .down (18 * reportedComp) 100)
       intField a "employerPensionContribution" > reviewLimit))
     "Employer registered-pension contribution above the lesser of the annual money-purchase limit and 18% of reported compensation: actual pension adjustment, employer allocation, plan type, prescribed exceptions and registration status unpriced (ITA s. 147.1(8)(a), incomplete); no wage payment inferred"

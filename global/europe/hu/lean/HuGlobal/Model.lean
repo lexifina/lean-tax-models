@@ -19,8 +19,9 @@ def model0 : GlobalModel :=
     families := base.families ++ Consumption.families ++ Corporate.families ++ Capital.families ++ Social.families ++ Property.families ++ Wealth.families ++ Other.families,
     absent := base.absent ++ Consumption.absent ++ Corporate.absent ++ Capital.absent ++ Social.absent ++ Property.absent ++ Wealth.absent ++ Other.absent,
     notes := base.notes ++ Consumption.notes ++ Corporate.notes ++ Capital.notes ++ Social.notes ++ Property.notes ++ Wealth.notes ++ Other.notes,
-    unsupported := fun args g => base.unsupported args g ++ Consumption.unsupported args g ++ Corporate.unsupported args g ++ Capital.unsupported args g ++ Social.unsupported args g ++ Property.unsupported args g ++ Wealth.unsupported args g ++ Other.unsupported args g ++ Cover.kataSupplementalUnsupported g ++ Cover.kataFullTimeUnsupported g ++ Cover.kataCompanyUnsupported g ++ (if (List.range g.household.adults.length).any (fun i => HuTax.flatRateOverLimit g.household (HuTax.rawAdult g.household i)) then
-      ["flat-rate receipts exceed the statutory limit; ordinary PIT includes a withdrawal only if huBookedWithdrawal is supplied; business profit, dividend and part-year minimum contributions without month-level dates remain unmodelled"] else []) }
+    unsupported := fun args g => base.unsupported args g ++ Consumption.unsupported args g ++ Corporate.unsupported args g ++ Capital.unsupported args g ++ Social.unsupported args g ++ Property.unsupported args g ++ Wealth.unsupported args g ++ Other.unsupported args g ++ Cover.kataSupplementalUnsupported g ++ Cover.kataFullTimeUnsupported g ++ Cover.kataCompanyUnsupported g ++ (if (g.household.adults.zip (List.range g.household.adults.length)).any
+        (fun (a, i) => HuTax.flatRateOverLimit g.household (HuTax.rawAdult g.household i) a.selfEmployment) then
+      ["flat-rate eligibility ends at the statutory receipts limit; stated gross receipts require booked withdrawal for ordinary PIT, while income that itself exceeds the limit is treated as ordinary personal income; other business profit, dividend and part-year minimum contributions without month-level dates remain unmodelled"] else []) }
 
 /-- The released 2025 model with the optional inputs of `HuGlobal.Cover` (absent: unchanged). -/
 def model : GlobalModel := Cover.wrapModel 2025 model0
