@@ -20,9 +20,11 @@ same operative96(1) words checked.
 For a household adult, fiForeignPensionInsuranceWages supplies a confirmed
 annual EUR foreign-only TyEL insurance salary not already in wages. Existing
 ordinary wages remain subject to their existing insurance assumptions.
-A supplied positive socialContributionAssessmentBase is the aggregate
-assessment and takes precedence. Otherwise set that existing assessment to
-ordinary wages plus the confirmed foreign-only base. Existing employee TyEL
+A supplied positive socialContributionAssessmentBase is the common aggregate
+assessment and takes precedence. A positive fiEmployeePensionInsuranceAssessmentBase
+is an employee-only eligible aggregate assessment. Otherwise set the employee-only
+assessment to ordinary wages plus the confirmed foreign-only base. The common
+assessment also reprices employer charges, so it is not generated here. Existing employee TyEL
 cash, statutory deduction, rates and age/YEL gates use this one assessment.
 The assessment is fixed before routed PIT and each family; taxable-income
 stacking changes wages but retains the original pension assessment.
@@ -34,7 +36,8 @@ open TaxKernel TaxKernel.Global Lean
 
 def eligibleAdult (j : Json) : Bool :=
   FiTax.centsField j "fiForeignPensionInsuranceWages" 0 > 0 &&
-  FiTax.centsField j "socialContributionAssessmentBase" 0 <= 0
+  FiTax.centsField j "socialContributionAssessmentBase" 0 <= 0 &&
+  FiTax.centsField j "fiEmployeePensionInsuranceAssessmentBase" 0 <= 0
 
 def markCanon (c : Canon) : Canon :=
   if c.year != 2025 && c.year != 2026 then c else
@@ -45,7 +48,7 @@ def markCanon (c : Canon) : Canon :=
     let fallback := 100 * ((c.adults[i]?).map (fun a => a.wages)).getD 0
     let wages := pos (FiTax.centsField j "wages" fallback)
     let foreign := pos (FiTax.centsField j "fiForeignPensionInsuranceWages" 0)
-    j.setObjVal! "socialContributionAssessmentBase"
+    j.setObjVal! "fiEmployeePensionInsuranceAssessmentBase"
       (.num { mantissa := wages + foreign, exponent := 2 }) -- TyEL72;TVL96(1).
   { c with raw := c.raw.setObjVal! "adults" (.arr marked.toArray) }
 

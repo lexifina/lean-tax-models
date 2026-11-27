@@ -58,7 +58,10 @@ def profile (g : CanonGlobal) : Bool :=
     && known ar ["age", "wages", "selfEmployment", "pension"]
     -- APITA48(1): full Alberta allocation; Ontario19.2 applies to full Ontario allocation.
     && (neutral 20 (field hr "provinceDec31") || province == "ON" || province == "AB")
-    && known hr ["id", "year", "adults", "capitalGains", "provinceDec31"]
+    -- ITA38(a): the legacy proposal flag has no tax effect, including under the declared minimum-tax profile.
+    && (neutral 20 (field hr "inclusionRateProposal2024") ||
+      (field hr "inclusionRateProposal2024").getBool?.toOption.isSome)
+    && known hr ["id", "year", "adults", "capitalGains", "provinceDec31", "inclusionRateProposal2024"]
     && known g.raw ["id", "schema", "year", "date", "entity", "household", "disposals", "caOrdinaryMinimumReturn"]
     && ((field g.raw "entity").getStr?.toOption == some "household" || neutral 20 (field g.raw "entity"))
     && g.incomes.isEmpty && g.disposals.all (fun d => !d.mainHome && d.gain >= 0)

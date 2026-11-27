@@ -93,7 +93,9 @@ def pensionBaseOf (c : Canon) (i : Nat) : Option Int :=
   if c.year != 2025 && c.year != 2026 then none else
   let j := ((rawAdults c)[i]?).getD Json.null
   let base := centsField j "socialContributionAssessmentBase" 0
-  if base > 0 then some base else none
+  let employeeBase := centsField j "fiEmployeePensionInsuranceAssessmentBase" 0
+  -- TyEL395/2006 5,72,153;TVL96(1): employee-only eligible assessment.
+  if base > 0 then some base else if employeeBase > 0 then some employeeBase else none
 
 /-- SVL 1224/2004 18:13, 18:15 and 11:4: confirmed YEL work income;
 not trading profit. This input profile covers a constant full insured year,

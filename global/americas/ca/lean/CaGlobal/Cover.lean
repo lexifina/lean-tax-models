@@ -290,11 +290,15 @@ def keyed (g : CanonGlobal) : Bool :=
        "trustDeemedDisposition"].any (has (co g) ·) || strField g.raw "entityKind" == "trust"
        || (arr ((co g).getObjValD "paymentsAbroad")).any (fun p => has p "armsLength" || has p "couponStrippingArrangement")))
 
-/-- `inclusionRateProposal2024`: the inclusion rate of two thirds on an individual's capital gains above $250,000 proposed
-in the Notice of Ways and Means Motion of 10 June 2024 (cancelled on 21 March 2025, never in force): the extra sixth of
-the gain above $250,000 is added as income. -/
-def propExtra (c : Canon) (cg : Int) : Int :=
-  if boolField c.raw "inclusionRateProposal2024" then divR .down (pos (cg - 25000000)) 6 else 0
+/-- ITA38(a), ordinary gains in 2025 and 2026: "is 1/2 of the taxpayer's capital gain".
+The legacy proposal field cannot change enacted inclusion; the existing statutory
+exceptions and minimum-tax rules remain separate. Official ITA current 2026-10-29:
+https://laws-lois.justice.gc.ca/eng/acts/I-3.3/FullText.html,
+SHA256 23e41fca7534ba64748ba496b52eb4e2d280a379a8e551ed93a190efd2a73f0e.
+CRA2025 Schedule3 line23 "Inclusion rate x 50%":
+https://www.canada.ca/content/dam/cra-arc/formspubs/pbg/5000-s3/5000-s3-25e.pdf,
+SHA256 ec701834cf36e16319a2d44cd208819f1508ca6a80ec9b95110dc481cdeaabc1. -/
+def propExtra (_c : Canon) (_cg : Int) : Int := 0
 
 /-- ITA146(5)(a)-(b), both2025/2026: eligible premiums paid after1990 and before the
 60-day deadline may be claimed except amounts previously deducted or otherwise excluded.
@@ -632,6 +636,8 @@ def wrapFam (f : Family) : Family :=
 def unsupported (g : CanonGlobal) : List String :=
   if !keyed g then [] else
   []
+  ++ when (boolField g.household.raw "inclusionRateProposal2024")
+    "Capital gains: legacy inclusionRateProposal2024 input does not change enacted ITA38(a) ordinary one-half inclusion; minimum-tax conditions are assessed separately"
   -- ITA s.110(1)(d)(i.1),(ii),(d.1): missing qualifying facts cannot establish the half deduction.
   ++ when ((adultsOf g.household).any (fun a => intField a "stockOptionBenefit" > 0 &&
       (!has a "stockOptionDeductionConditionsMet" ||

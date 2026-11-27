@@ -35,7 +35,7 @@ def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        [cit.citCharge g.company citStatute]
-       ++ (wht.charges g.company).map (fun ch => { ch with statute := ch.statute ++ whtEvidence26 })
+       ++ (whtCharges g).map (fun ch => { ch with statute := ch.statute ++ whtEvidence26 })
        ++ [localIncome g.company] }]
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=

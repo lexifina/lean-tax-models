@@ -10,7 +10,7 @@ is updated only to 31 Dec 2016 (25 %), so the rate is taken from the IRD page.
 Withholding: Income Tax Act Chap. 75:01, Third Schedule Part II (ss. 48, 50; RGD PDF updated to 31 Dec 2016, and the
 laws.gov.tt consolidation in force 2025-06-03 held): 15 % on payments to a company or other person
 (interest, royalties, fees): both texts agree. Distributions: the 2016 PDF reads 10 % (5 % to a parent
-company), the 2025 consolidation 8 % (3 %): the texts disagree and the amending Act was not read: not modelled.
+company), the official 2024 consolidation reads 8 % (3 % to a parent). The current rates are used; parent status is recognised for direct full corporate ownership.
 Business levy (0.6 % of gross sales, a minimum against corporation tax) and Green Fund Levy (0.3 % of gross sales) are
 on the same IRD page: not modelled.
 
@@ -36,8 +36,17 @@ def petrochemicalStatute : String := "Corporation Tax Act Chap. 75:02 s. 3 and F
 
 def naturalGasLiquefactionStatute : String := "Corporation Tax Act Chap. 75:02 s. 3 and First Schedule para. 3(1)(a): liquefaction of natural gas, thirty-five per cent per annum; Petroleum Taxes Act Chap. 75:04 s. 2(1) excludes liquefaction from production and refining business"
 
+/-- ITA Chap. 75:01, Third Schedule Part II(i), 2024 official consolidation:
+    "but where such distribution is made to a parent company the rate shall be 3 per cent".
+    Applies in 2025 and 2026; Finance Acts 14/2025 s. 15 and 16/2026 s. 21 do not amend this rate.
+    Recognise the sufficient case of a directly wholly owned corporate parent. Full ownership
+    is a coverage limit here, not a statutory minimum; other parent classifications remain open. -/
+def fullOwnershipParentRule : WhtRule :=
+  { kind := .dividend, toCompany := some true, minStakeBp := BP, rateBp := 300,
+    statute := "ITA Chap. 75:01 Third Schedule Part II(i): distribution to a parent company, 3 per cent; recipient company owns the whole payer" }
+
 def wht : Wht :=
-  { name := "Withholding tax (non-residents)", rules := [{ kind := .interest, rateBp := 1500, statute := "ITA Chap. 75:01 Third Sched. Part II (iii) (15 %)" }, { kind := .royalty, rateBp := 1500, statute := "ITA Chap. 75:01 Third Sched. Part II (iii) (15 %)" }, { kind := .services, rateBp := 1500, statute := "ITA Chap. 75:01 Third Sched. Part II (iii) (15 %)" }, { kind := .dividend, rateBp := 800, statute := "ITA Chap. 75:01 s. 50 (1) (a), Third Sched. Part II (i) (laws.gov.tt Recent Update, in force by 2025-06-03): distributions 8 %" }] }
+  { name := "Withholding tax (non-residents)", rules := [fullOwnershipParentRule, { kind := .interest, rateBp := 1500, statute := "ITA Chap. 75:01 Third Sched. Part II (iii) (15 %)" }, { kind := .royalty, rateBp := 1500, statute := "ITA Chap. 75:01 Third Sched. Part II (iii) (15 %)" }, { kind := .services, rateBp := 1500, statute := "ITA Chap. 75:01 Third Sched. Part II (iii) (15 %)" }, { kind := .dividend, rateBp := 800, statute := "ITA Chap. 75:01 s. 50 (1) (a), Third Sched. Part II (i) (laws.gov.tt Recent Update, in force by 2025-06-03): distributions 8 %" }] }
 
 def citF : Family :=
   let ordinary := corpFamily "1200 Corporation tax" (fun _ => regime) (fun _ => citStatute) wht
@@ -64,12 +73,19 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
   ++ when (g.entity == .company) "business levy 0.6 % of gross sales (minimum against corporation tax), Green Fund Levy 0.3 % and other First Schedule para. 3 activities not modelled"
-  ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "distributions to a parent company (3 %, ITA Third Sched. Part II (i)) not modelled: 8 % applied"
+  ++ when (g.entity == .company && g.company.paymentsAbroad.any (fun p =>
+      p.kind == .dividend && p.toCompany && p.stakeBp < BP))
+    "parent-company status outside direct full corporate ownership is not classified; ordinary 8 % withholding used for these distributions (ITA Third Schedule Part II(i))"
+
 
 #guard regime.citTax { profit := 1000000 } == 300000
 #guard wht.amount { kind := .interest, amount := 1000000 } == 150000
 #guard wht.amount { kind := .royalty, amount := 1000000 } == 150000
 #guard wht.amount { kind := .services, amount := 1000000 } == 150000
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 80000
+-- Third Schedule Part II(i): parent-company distribution 3%; ordinary distribution 8%.
+#guard wht.amount { kind := .dividend, amount := 1000000, toCompany := true, stakeBp := BP } == 30000
+#guard wht.amount { kind := .dividend, amount := 1000000, toCompany := true, stakeBp := 500 } == 80000
+#guard wht.amount { kind := .dividend, amount := 1000000, toCompany := false, stakeBp := BP } == 80000
 
 end TtGlobal.Corporate

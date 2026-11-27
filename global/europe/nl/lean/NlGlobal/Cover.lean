@@ -175,9 +175,16 @@ def homeCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
     match j.getObjValD k with
     | .num n => n.mantissa * 100 / (10 : Int) ^ n.exponent
     | _ => (0 : Int)
-  let socialAfter := cents pj' "employeeSocial" - cents (jv pj' "detail") "zvwBijdrage"
-    + cents (jv pj "detail") "zvwBijdrage"
-  let dp := numToInt ⟨socialAfter, 2⟩ - numToInt ⟨cents pj "employeeSocial", 2⟩
+  -- WetIB8.8 and Wfsv8: reconcile against the already-rounded separate
+  -- former-pay charge; rounding two independent marginal deltas can leave
+  -- positive or negative one euro when the combined assessment is zero.
+  -- Keep the original household's individual Zvw unchanged (not the artificial
+  -- Zvw attached to the internal former-pay pension counterfactual).
+  let pj0 := Y.pit args h
+  let premNet := fun j => cents j "employeeSocial" - cents (jv j "detail") "zvwBijdrage"
+  let sevDelta := numToInt ⟨premNet pj - premNet pj0, 2⟩
+  let socialAfter := premNet pj' + cents (jv pj0 "detail") "zvwBijdrage"
+  let dp := numToInt ⟨socialAfter, 2⟩ - numToInt ⟨cents pj0 "employeeSocial", 2⟩ - sevDelta
   [flatCharge .pit "Inkomstenbelasting: inkomsten uit eigen woning (box 1)" dt (base := e)
      (statute := s!"Wet IB 2001 art. 3.112 (forfait {f}), 3.119a, 3.120, 3.123a, 2.10 lid 2-3 (aftrekbeperking), 8.3, 8.8"),
    flatCharge .sscEmployee "Premies volksverzekeringen: inkomsten uit eigen woning" dp (base := e) (level := .social)
