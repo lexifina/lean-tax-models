@@ -186,17 +186,21 @@ s3(15) cess is "4% of such income-tax and surcharge". Source https://egazette.go
 Act4,30March2026,SHA256f01136356e61b2534328153941a68f13afd06fe8587d347757c89101d9cc564f.
 Supported total income is at most ₹20000000 and, above ₹5000000, requires the sufficient nonbinding-relief
 bound of s3(5),Tn=Rn+Sn, using monotone component bounds for threshold tax and surcharge.
-Cases where that certificate does not establish nonbinding relief and higher totals remain unsupported. -/
-def listedTaxParts2026 (p : PersonIn) (gain : Int) : Int × Int × Int :=
+Cases where that certificate does not establish nonbinding relief and higher totals remain unsupported.
+Shared 12.5% computation: s198(2)(a) uses the ₹125000 annual exemption;
+explicit long-term unlisted shares use zero under s197(1)(b). Both sections allow
+resident unused basic exemption (ss197(2),198(3)). Act2025, in force1April2026,
+Gazette265620 URL/hash above, pp221-223: "at the rate of 12.5%". -/
+def listedTaxParts2026 (p : PersonIn) (gain : Int) (annualExemption : Int := 125000) : Int × Int × Int :=
   let gain := pos gain
   let ordinary := pos (pos (p.salary - min (pos p.salary) sdNew) + p.business + p.other)
   let ti := round10 (ordinary + gain)
   let ordinary := ti - gain
   (ti, sched.ticks (pos ordinary) * BP,
-    1250 * pos (gain - pos (400000 - ordinary) - 125000) * BP)
+    1250 * pos (gain - pos (400000 - ordinary) - annualExemption) * BP)
 
-def personListedNew2026 (p : PersonIn) (gain : Int) : Option (Bool × Int × Int × Int × Int) :=
-  let (ti, ordinaryTax, gainTax) := listedTaxParts2026 p gain
+def personListedNew2026 (p : PersonIn) (gain : Int) (annualExemption : Int := 125000) : Option (Bool × Int × Int × Int × Int) :=
+  let (ti, ordinaryTax, gainTax) := listedTaxParts2026 p gain annualExemption
   if ti > 20000000 then none else
   let amountUnit := BP * BP
   let rebate := min ordinaryTax (rebateNew ti (ordinaryTax + gainTax) amountUnit)
@@ -213,7 +217,7 @@ def personListedNew2026 (p : PersonIn) (gain : Int) : Option (Bool × Int × Int
   let ordinaryFloor := pos (ti - pos gain - excess)
   let gainFloor := pos (gain - excess)
   let thresholdTaxFloor := sched.ticks ordinaryFloor * BP +
-    1250 * pos (gainFloor - pos (400000 - ordinaryFloor) - 125000) * BP
+    1250 * pos (gainFloor - pos (400000 - ordinaryFloor) - annualExemption) * BP
   let thresholdRate := if threshold == 10000000 then 1000 else 0
   let thresholdFloor := thresholdTaxFloor + divR .down (thresholdRate * thresholdTaxFloor) BP
   if ti > 5000000 && tax + sc > thresholdFloor + excess * amountUnit then none else
@@ -308,8 +312,9 @@ def compute (literal : Bool) (c : Canon) : Out :=
   /- Income-tax Act2025 s198(1)(b)-(c),(2),(3),(7), effective 1 April 2026:
   "securities transaction tax ... been paid on acquisition and transfer";
   "long-term capital gains exceeding ₹ 125000 at the rate of 12.5%".
-  The canonical capitalGains input denotes domestic long-held listed shares.
-  Its ordinary case is a resident's exchange transaction with STT paid; no blanket
+  India's default interpretation of an unclassified capitalGains aggregate is
+  domestic long-held listed shares, a resident exchange transaction with STT paid.
+  The shared aggregate field itself is not asset-specific. No blanket
   confirmation election is required. Nonstandard asset, holding-period, STT or
   residence facts must be supplied; explicit incomplete facts stay unsupported.
   Source and SHA256 are recorded beside listedTaxParts2026 above. The 2025 key
@@ -325,7 +330,24 @@ def compute (literal : Bool) (c : Canon) : Out :=
     boolField c.raw "capitalGainsSttTransfer" true &&
     boolField c.raw "resident" true &&
     boolField ((arrField c.raw "adults").getD 0 Lean.Json.null) "resident" true
-  let listedHandled := listedConfirmed && ps.all (fun p => (personListedNew2026 p c.capitalGains).isSome)
+  -- Act2025s197(1)(b): long-term gain tax "at the rate of 12.5%"; s197(2) unused basic exemption.
+  -- s2(101)(a): short-term means held "not more than twenty-four months"; the input period
+  -- includes statutory acquisition-history adjustments. No s198 ₹125000 threshold for these shares.
+  -- National India, taxyear2026, Gazette265620 pp20,221-223 (URL/hash above).
+  -- Explicit unlisted equity and statutory holding period distinguish this from the listed route.
+  -- The supplied net capital gain already reflects statutory basis and any applicable exemptions.
+  let unlistedConfirmed := c.year == 2026 && n == 1 && c.capitalGains > 0 &&
+    (match c.raw.getObjValAs? String "capitalGainsAssetKind" with
+     | .ok k => k == "unlistedShares" | .error _ => false) &&
+    intField c.raw "capitalGainsHeldMonths" > 24 &&
+    boolField c.raw "resident" true &&
+    boolField ((arrField c.raw "adults").getD 0 Lean.Json.null) "resident" true &&
+    ps.all (fun p => p.salary >= 0 && p.business >= 0 && p.other >= 0 && p.c80 == 0) &&
+    (arrField c.raw "adults").all (fun a => intField a "agriculturalIncome" <= 5000 && intField a "farmIncome" <= 5000)
+  let annualGainExemption := if unlistedConfirmed then 0 else 125000
+  let capitalConfirmed := listedConfirmed || unlistedConfirmed
+  let capitalHandled := capitalConfirmed &&
+    ps.all (fun p => (personListedNew2026 p c.capitalGains annualGainExemption).isSome)
   let rs := ps.zipIdx.map fun (p, i) =>
     let aj := (arrField c.raw "adults").getD i Lean.Json.null
     let ag := if c.year == 2026 && c.capitalGains == 0 then
@@ -333,7 +355,7 @@ def compute (literal : Bool) (c : Canon) : Out :=
         | .ok _ => intField aj "agriculturalIncome"
         | _ => intField aj "farmIncome") else 0
     let ordinary := if c.year == 2026 then personBest2026 p ag else personBest literal p
-    if listedHandled then (personListedNew2026 p c.capitalGains).getD ordinary
+    if capitalHandled then (personListedNew2026 p c.capitalGains annualGainExemption).getD ordinary
     else ordinary
   let it := sumInts (rs.map fun r => r.2.2.1)
   let sc := sumInts (rs.map fun r => r.2.2.2.1)
@@ -356,8 +378,8 @@ def compute (literal : Bool) (c : Canon) : Out :=
         (arrField c.raw "adults").any (fun a => intField a "agriculturalIncome" > 5000 || intField a "farmIncome" > 5000) then
         ["FinanceAct2026s3(2),(3): agricultural rate integration with special-rate capital gains is not computed"] else []) ++
       (if c.rentalIncome ≠ 0 then [if c.year == 2026 then "House-property input is the assessed annual value under Income-taxAct2025s21; qualifying current-year let-property borrowing interest is supported for one adult with nonnegative net property income; valuation adjustments, prior-period interest, property losses and multiple-owner borrowing are not computed" else "house property income (s. 24 deductions) not modelled; rentalIncome ignored"] else []) ++
-      (if c.capitalGains ≠ 0 && !listedHandled then
-        [if listedConfirmed then "Income-tax Act 2025 s.198: total income above INR20000000 or potential surcharge marginal relief remains outside the supported calculation; capitalGains not reached"
+      (if c.capitalGains ≠ 0 && !capitalHandled then
+        [if capitalConfirmed then "Income-tax Act 2025 ss197-198: total income above INR20000000 or potential surcharge marginal relief remains outside the supported calculation; capitalGains not reached"
          else "capital gains (special rates s. 111A/112/112A) not modelled; capitalGains ignored"] else []) ++
       ["employee provident fund (EPF Act 1952 / scheme para. 29) not reached: employeeSocial 0",
        "s. 80TTA/80TTB interest deductions not applied",

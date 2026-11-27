@@ -497,7 +497,8 @@ def rules25 : List Rule := [
     taxable := fun a _ => num a "employerHousingValue", acts := [.copy "housingTaxableBenefit"] },
   { key := "employeeShareBenefit", who := .adult, name := "Gains from employee share options and awards",
     statute := "Income Tax Act 1947 s. 10 (6) (gains from the exercise of share options or vesting of shares obtained by reason of employment are employment income)",
-    taxable := fun a _ => num a "employeeShareBenefit", acts := [.add "wages" .pit] },
+    -- ITA s.39(2)(g)/CPF Act s.2: shares received in kind do not create cash CPF wages or relief.
+    taxable := fun a _ => num a "employeeShareBenefit", acts := [.copy "employeeShareTaxableBenefit"] },
   { key := "childInvestmentIncome", who := .child, name := "The child's own tax on interest",
     statute := "Income Tax Act 1947 s. 10 (1) (d), s. 13 (1) (zd) (interest from deposits with approved banks or licensed finance companies received by individuals is exempt)",
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },
