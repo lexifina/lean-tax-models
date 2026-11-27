@@ -30,10 +30,39 @@ def pttRealisedValue (g : CanonGlobal) (i : Nat) (d : Disposal) : Int :=
   let p := pos d.proceeds
   if mv > 0 then max p mv else p
 
+/-- Property Transfer Tax Act Cap. 340 s. 6 (1) (a)-(f) (sha256 `d7c79e57...`;
+unchanged in 2025 by Act No. 27 of 2024 and in 2026 by Act No. 21 of 2025; confirmed verbatim on live ZRA Tax Information
+):
+* `"6. (1) The following shall be exempt from the provisions of this Act:"`
+  - `(a) the Government;` (`"government"`, `"public"`, `"publicService"`)
+  - `(b) any foreign government;` (`"foreignGovernment"`)
+  - `(c) such international organisation, foundation or agency as the Minister may approve for the purpose;` (`"internationalOrganisation"`, `"internationalOrganization"`)
+  - `(d) any charitable organisation or trust registered as such under the Income Tax Act;` / approved PBO (`"charity"`, `"pbo"`, `"publicBenefitOrganisation"`)
+  - `(e) any co-operative society registered under the Co-operative Societies Act;` (`"cooperative"`, `"co-operative"`, `"cooperativeSociety"`)
+  - `(f) the various organisations listed in paragraph 5 (1), 5 (2), 5 (2) (a) and 5 (2) (b) of the Second Schedule to the Income Tax Act;`
+    (ITA Cap. 323 Second Schedule Part III para 5 (1),: `(a) local authority`, `(c) registered trade unions`, `(f) approved fund or medical aid society` -> `"localAuthority"`, `"tradeUnion"`, `"pension"`, `"pensionFund"`).
+Ordinary commercial transferors and individuals (when no exempt tag is set) remain subject to 8 % PTT. -/
+def pttExemptTags : List String :=
+  ["government", "public", "publicService", "foreignGovernment",
+   "internationalOrganisation", "internationalOrganization",
+   "charity", "pbo", "publicBenefitOrganisation",
+   "cooperative", "co-operative", "cooperativeSociety",
+   "localAuthority", "tradeUnion", "pension", "pensionFund"]
+
+def pttHasExemptTag (tags : List String) : Bool :=
+  tags.any (fun s => pttExemptTags.contains s)
+
+def pttExemptTransferor (g : CanonGlobal) : Bool :=
+  -- Property Transfer Tax Act Cap. 340 s. 6 (1) (a)-(f) (unchanged 2025 & 2026)
+  let secs := (jsonStrings (g.raw.getObjValD "company") "sector").getD []
+  let ek := strField g.raw "entityKind" ""
+  pttHasExemptTag secs || pttHasExemptTag g.company.flags || pttExemptTags.contains ek
+
 def ptt : Family :=
   { name := "4400 Property Transfer Tax on land and buildings (8 % of the realised value, charged on the transferor)",
     covers := [.transactions],
     run := fun _ g _ =>
+      if pttExemptTransferor g then [] else
       (g.disposals.zipIdx).filterMap fun (d, i) =>
         let rv := pttRealisedValue g i d
         if [.home, .realEstate, .land].contains d.kind then
@@ -75,7 +104,8 @@ def pttShareLevies : List RecordLevy := [
 ]
 
 def pttShares : Family :=
-  recordLevyFamily "4400 Property Transfer Tax on unlisted Zambian shares (8 % of realised value, transferor)" pttShareLevies
+  let base := recordLevyFamily "4400 Property Transfer Tax on unlisted Zambian shares (8 % of realised value, transferor)" pttShareLevies
+  { base with run := fun args g ctx => if pttExemptTransferor g then [] else base.run args g ctx }
 
 def pttShareT (s : String) : CanonGlobal :=
   match Lean.Json.parse s with
@@ -105,7 +135,8 @@ def pttPropertyTransfers : List TransferLevy := [
 ]
 
 def pttPropTransfer : Family :=
-  propertyLevyFamily "4400 Property Transfer Tax on property transfers (8 %, seller)" [] pttPropertyTransfers
+  let base := propertyLevyFamily "4400 Property Transfer Tax on property transfers (8 %, seller)" [] pttPropertyTransfers
+  { base with run := fun args g ctx => if pttExemptTransferor g then [] else base.run args g ctx }
 
 #guard ((pttPropTransfer.run [] (pttShareT "{\"id\":\"pt1\",\"household\":{\"id\":\"pt1\",\"adults\":[{\"age\":40}]},\"property\":{\"transfers\":[{\"price\":1000000,\"role\":\"seller\"}]}}") []).map (·.due)) == [80000]
 #guard ((pttPropTransfer.run [] (pttShareT "{\"id\":\"pt2\",\"household\":{\"id\":\"pt2\",\"adults\":[{\"age\":40}]},\"property\":{\"transfers\":[{\"price\":1000000,\"role\":\"buyer\"}]}}") []).map (·.due)) == []
@@ -158,7 +189,7 @@ def pttGratuitousUnknown (g : CanonGlobal) : List String :=
 def pttGratuitous : Family :=
   { name := "4400 Property Transfer Tax on gratuitous transfers of land and unlisted shares (8 %, outside immediate family)",
     covers := [.transactions],
-    run := fun _ g _ => pttGratuitousCharges g }
+    run := fun _ g _ => if pttExemptTransferor g then [] else pttGratuitousCharges g }
 
 #guard ((pttGratuitous.run [] (pttShareT "{\"id\":\"gt1\",\"household\":{\"id\":\"gt1\",\"adults\":[{\"age\":40}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"sibling\",\"assetKind\":\"realEstate\"}]}") []).map (·.due)) == [80000]
 #guard ((pttGratuitous.run [] (pttShareT "{\"id\":\"gt2\",\"household\":{\"id\":\"gt2\",\"adults\":[{\"age\":40}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"spouse\",\"assetKind\":\"realEstate\"}]}") []).map (·.due)) == []
@@ -170,7 +201,18 @@ def pttGratuitous : Family :=
 #guard (pttGratuitousUnknown (pttShareT "{\"id\":\"gt7\",\"household\":{\"id\":\"gt7\",\"adults\":[{\"age\":40}]},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"unrelated\"}]}")).length == 1
 #guard ((pttGratuitous.run [] pttT []).map (·.due)) == []
 
+-- Cap. 340 s. 6 (1) (a)-(f) transferor entity exemptions across all four PTT families; ordinary companies remain taxed at 8 %
+#guard ((ptt.run [] (pttOmvT "{\"id\":\"ex1\",\"entity\":\"company\",\"entityKind\":\"pbo\",\"household\":{\"id\":\"ex1\"},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":1000000}]}") []).map (·.due)) == []
+#guard ((ptt.run [] (pttOmvT "{\"id\":\"ex2\",\"entity\":\"company\",\"household\":{\"id\":\"ex2\"},\"company\":{\"sector\":\"government\"},\"disposals\":[{\"kind\":\"unlistedShares\",\"proceeds\":500000}]}") []).map (·.due)) == []
+#guard ((pttShares.run [] (pttShareT "{\"id\":\"ex3\",\"entity\":\"company\",\"household\":{\"id\":\"ex3\"},\"company\":{\"flags\":[\"cooperative\"]},\"securitiesTrades\":[{\"kind\":\"share\",\"value\":1000000,\"domestic\":true,\"listed\":false,\"side\":\"sell\"}]}") []).map (·.due)) == []
+#guard ((pttPropTransfer.run [] (pttShareT "{\"id\":\"ex4\",\"entity\":\"company\",\"household\":{\"id\":\"ex4\"},\"company\":{\"sector\":\"localAuthority\"},\"property\":{\"transfers\":[{\"price\":1000000,\"role\":\"seller\"}]}}") []).map (·.due)) == []
+#guard ((pttPropTransfer.run [] (pttShareT "{\"id\":\"ex5\",\"entity\":\"company\",\"household\":{\"id\":\"ex5\"},\"company\":{\"sector\":\"pensionFund\"},\"property\":{\"transfers\":[{\"price\":1000000,\"role\":\"seller\"}]}}") []).map (·.due)) == []
+#guard ((pttGratuitous.run [] (pttShareT "{\"id\":\"ex6\",\"entity\":\"company\",\"entityKind\":\"charity\",\"household\":{\"id\":\"ex6\"},\"transfers\":[{\"kind\":\"gift\",\"value\":1000000,\"relation\":\"unrelated\",\"assetKind\":\"realEstate\"}]}") []).map (·.due)) == []
+#guard ((ptt.run [] (pttOmvT "{\"id\":\"tx1\",\"entity\":\"company\",\"household\":{\"id\":\"tx1\"},\"company\":{\"sector\":\"retail\"},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":1000000}]}") []).map (·.due)) == [80000]
+#guard ((pttPropTransfer.run [] (pttShareT "{\"id\":\"tx2\",\"entity\":\"company\",\"household\":{\"id\":\"tx2\"},\"company\":{\"sector\":\"mining\"},\"property\":{\"transfers\":[{\"price\":1000000,\"role\":\"seller\"}]}}") []).map (·.due)) == [80000]
+
 def propertyNotes (g : CanonGlobal) : List String :=
+  if pttExemptTransferor g then [] else
   recordLevyNotes pttShareLevies g ++ propertyLevyNotes [] pttPropertyTransfers g ++ pttGratuitousUnknown g
 
 end ZmGlobal

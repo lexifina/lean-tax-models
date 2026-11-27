@@ -103,7 +103,14 @@ open TaxKernel TaxKernel.Global
 
 def c0 : Contribution := { name := "Krankenversicherung (Dienstgeber)", sched := Schedule.flat 378, ceiling := 90300 }
 def c1 : Contribution := { name := "Pensionsversicherung (Dienstgeber)", sched := Schedule.flat 1255, ceiling := 90300 }
-def c2 : Contribution := { name := "Dienstgeberbeitrag zum FLAF", sched := Schedule.flat 370, ceiling := -1 }
+/- FLAG 1967 § 41 (5), 2025 and 2026: "Ab dem Kalenderjahr 2025 beträgt der Beitrag 3,7 v.H. der Beitragsgrundlage".
+RIS 2025-07-01: https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008220&FassungVom=2025-07-01
+SHA256 370b009ebffd35daf1a0bbfbef9b2e9ee715a184a64f22920daed38bfb7b0f75.
+RIS 2026-11-26: https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10008220&FassungVom=2026-11-26
+SHA256 dfd3539b8b64238ad2fc4f31cc5029cd83a3ad11014e67ab5ad7f34dc1488f11.
+The model uses whole euros: nearest is an approximation of the rate, not a statutory rounding rule.
+The existing age and employer-wide allowance qualifications remain unchanged. -/
+def c2 : Contribution := { name := "Dienstgeberbeitrag zum FLAF", sched := Schedule.flat 370, ceiling := -1, round := Rule.unitHalfUp }
 
 def c3 : Contribution := { name := "Arbeitslosenversicherung (Dienstgeber)", sched := Schedule.flat 295, ceiling := 90300 }
 def c4 : Contribution := { name := "IESG-Zuschlag", sched := Schedule.flat 10, ceiling := 90300 }
