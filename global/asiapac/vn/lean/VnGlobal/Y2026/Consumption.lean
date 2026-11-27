@@ -5,8 +5,8 @@ Research D2 (entries 3-4):
 * VAT: rates and the 2-point cut to 8 % (Nghị quyết 204/2025/QH15, to 31.12.2026) as in the 2025 model's second period;
   petrol and diesel not subject to output VAT from 16.4.2026 (Nghị quyết 19/2026/QH16 art. 2, B; to 31.12.2026 by Nghị
   quyết 34/2026/NQ-CP and 43/2026/NQ-CP art. 2).
-* SCT: Luật 66/2025/QH15 (from 1.1.2026, rates read from the OCR of the Công báo scan) keeps cigarettes 75 %, spirits
-  65 % / 35 %, beer 65 %, petrol 10 %, E5 8 % (E10 7 % not legible). Petrol 0 % from 16.4 to 30.6.2026 (Nghị quyết
+* SCT: Luật 66/2025/QH15 (from 1.1.2026), official consolidation111/VBHN-VPQH20May2026 art8(1), I.8:
+  petrol10%, E5 8%, E10 7% read from the original table; other product rates not re-read here. Petrol 0 % from 16.4 to 30.6.2026 (Nghị quyết
   19/2026/QH16 art. 3) and from 1.11.2026 (Nghị quyết 45/2026/NQ-CP art. 1); the Law 66 rates from 1.7 to 31.10.2026.
 * EPT: petrol 2,000, diesel 1,000 VND a litre to 15.4.2026 (Nghị quyết 109/2025/UBTVQH15); 0 from 16.4 to 31.12.2026
   (Nghị quyết 19/2026/QH16 art. 1; 34, 43/2026/NQ-CP). With EPT 0 and no VAT, the petrol SCT base from 1.7.2026 deducts
@@ -29,14 +29,19 @@ def vnVat26 : DatedVat :=
                 { start := "2026-04-16", vat := vatFuel0,
                   statute := vatStatute26 ++ "; Nghị quyết 19/2026/QH16 art. 2, Nghị quyết 43/2026/NQ-CP art. 2: petrol and diesel nooutputVAT 16.4-31.12.2026 withinputVATcredit retained; readofficialMOIT15April2026 quotingResolution19/2026/QH16art2, extendedby34/43" }] }
 
-def sctSt26 : String := "Luật Thuế tiêu thụ đặc biệt 66/2025/QH15 (from 1.1.2026; OCR of the Công báo scan) "
+/- Official111/VBHN-VPQH,20May2026, Law66 arts6,8(1), tableI.8:
+"a) Xăng | 10"; "b) Xăng E5 | 8"; "c) Xăng E10 | 7" (table header: percent).
+https://congbaocdn.chinhphu.vn/180507251028987904/2026/6/2/469594-1780306662_1780362419_signed.docx
+Held official copy SHA2569000aa87086ff5d4b9d6da6f31947e776fd095be1fb7fc94e9dc5beac2e77bdb.
+Article11(1)-(2) starts Law66 and repeals Law27 on1January2026;2025 rates remain under Law27. -/
+def sctSt26 : String := "Luật Thuế tiêu thụ đặc biệt 66/2025/QH15, official111/VBHN-VPQH20May2026 arts6,8(1), tableI.8 (petrol rates read; other product rates not re-read) "
 
 /-- Petrol SCT rules, Law 66 rates, in force on `[vf, vt)`; `ept` and `v` as the base deducts them on those dates. -/
 def petrol26 (vf vt note : String) (e5 e10 e0 : Int) (v : Vat) : List ExciseRule :=
   [({ VnGlobal.Consumption.sctRule .petrol "e5" "Thuế tiêu thụ đặc biệt (xăng E5)" "" 800 e5 with
       validFrom := vf, validTo := vt, statute := sctSt26 ++ "xăng E5 8 %" ++ note } : ExciseRule).withVat v,
    ({ VnGlobal.Consumption.sctRule .petrol "e10" "Thuế tiêu thụ đặc biệt (xăng E10)" "" 700 e10 with
-      validFrom := vf, validTo := vt, statute := sctSt26 ++ "xăng E10 7 % (not legible in the OCR: the 2025 rate kept)" ++ note } : ExciseRule).withVat v,
+      validFrom := vf, validTo := vt, statute := sctSt26 ++ "art8(1), tableI.8(c): xăng E10 7 %" ++ note } : ExciseRule).withVat v,
    ({ VnGlobal.Consumption.sctRule .petrol "" "Thuế tiêu thụ đặc biệt (xăng)" "" 1000 e0 with
       validFrom := vf, validTo := vt, statute := sctSt26 ++ "xăng 10 %" ++ note } : ExciseRule).withVat v]
 

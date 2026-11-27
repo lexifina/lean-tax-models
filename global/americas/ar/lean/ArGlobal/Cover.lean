@@ -44,8 +44,52 @@ def judgeF (pitOf : List String → Canon → Int) : Family :=
           (fun _ => pitOf args (lessWages g.household i x) - pitOf args g.household) (event := s!"adult {i + 1}")
           (statute := "Ley 27.346 art. 5 (LIG T.O. 2019 art. 82 a)): judicial salaries taxed only for appointments from 2017; earlier appointees exempt (former art. 20 p)); stacked on the 1.x model")) }
 
+/- National level, 2025 and 2026: Ley 24.018 arts. 8 and 31, substituted by
+Ley 27.546 arts. 1 and 6, enacted text (2020), Senate PDF pp. 1 and 4:
+https://www.senado.gob.ar/parlamentario/parlamentaria/73706/ley%20%20%28texto%20sancionado%29%20-%20ley%20nro.%2027546/descargarpdfparla
+Held
+SHA256 8733073a53da08a4b19c81d478189e8fbf511724343162a08215adf96d3ee4c9.
+Art. 8: "comprende exclusivamente a los magistrados y funcionarios del Poder Judicial de
+la Nación y del Ministerio Público de la Nación que desempeñen los cargos comprendidos
+en el Anexo I". Adult arLaw24018 is an explicit declaration of this coverage (input flag),
+not inferred from the appointment year or provincial judicial employment.
+Art. 31: "incrementada en siete (7) puntos porcentuales, sobre la remuneración total
+percibida en el desempeño de sus funciones" (700 basis points; total remuneration modelled).
+Ley 24.241 art. 11: "El aporte personal de los trabajadores en relación de dependencia
+será del once por ciento (11 %)" (1100 basis points), held consolidated official text:
+https://www.argentina.gob.ar/normativa/nacional/ley-24241-639/actualizacion
+
+SHA256 a7273aa5b4ddcdc6619cf475bf1de7b6109187e017a086491f8801c884f2a455.
+Both year keys use the statutory 11 + 7 = 18 percent, without indexed figures.
+This family handles explicitly additional judicial remuneration only: the adult must set
+arJudicialSalaryAdditional=true; wages then contains separate ordinary employment.
+Existing judicialSalary as a subset of wages retains its input meaning. Included salary,
+judicial health contributions, employer charges and PIT interaction need separate modelling.
+Private capital gains, pensions and independent receipts are outside this contribution base.
+-/
+def judicialPensionSalary (c : Canon) (i : Nat) : Int :=
+  let a := (adultsOf c).getD i Json.null
+  if (a.getObjValAs? Bool "arLaw24018").toOption.getD false &&
+     (a.getObjValAs? Bool "arJudicialSalaryAdditional").toOption.getD false
+  then pos (intField a "judicialSalary") else 0
+
+def judicialPensionF : Family :=
+  { name := "2100 aporte personal judicial nacional (Ley 24.018)", covers := [.sscEmployee],
+    run := fun _ g _ =>
+      if g.entity == .company || !(g.year == 2025 || g.year == 2026) then [] else
+      (List.range g.household.adults.length).filterMap fun i =>
+        let salary := judicialPensionSalary g.household i
+        if salary == 0 then none else
+        some (charge .sscEmployee "Aporte personal judicial nacional" salary id
+          (fun x => divR .halfUp ((1100 + 700) * x) BP) -- Ley 24.241 art.11 + Ley 24.018 art.31: 11% + 7 points.
+          (event := s!"adult {i + 1}") (level := .social)
+          (statute := "Ley 24.018 arts. 8, 31 (Ley 27.546 arts. 1, 6); Ley 24.241 art. 11: 18% sobre remuneracion judicial total; Anexo I declarado")) }
+
 def wrapModel (pitOf : List String → Canon → Int) (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [judgeF pitOf],
-           unsupported := fun a g => m.unsupported a g ++ (if keyed g then ["judicial salary: the whole of judicialSalary (default the adult's wages) read as the exempt remuneration"] else []) }
+  { m with families := m.families ++ [judgeF pitOf, judicialPensionF],
+           unsupported := fun a g => m.unsupported a g ++
+             (if keyed g then ["judicialSalary defaults to a wage subset for the appointment-date PIT rule; separately declared judicial remuneration is not added to PIT by the pension family"] else []) ++
+             (if (adultsOf g.household).any (fun j => has j "judicialSalary") then
+               ["Federal judicial pension: arLaw24018 declares current national Annex I coverage; arJudicialSalaryAdditional declares pay outside wages. Only this additional-pay pension component is computed; included judicial wages, judicial health/employer charges and PIT interactions are unrepresented."] else []) }
 
 end ArGlobal.Cover

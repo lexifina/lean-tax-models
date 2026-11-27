@@ -69,6 +69,8 @@ structure Adult where
   selfEmployment : Int := 0
   pension : Int := 0
   minijobPensionInsured : Bool := false -- SGB VI §6(1b): confirmed insured
+  minijobIndividuallyTaxed : Bool := false
+  minijobFlatTax : Bool := false
   agriculturalPensionInsured : Bool := false -- confirmed farmer coverage and no exemption
   agriculturalPensionFullYear : Bool := false -- twelve insured months
   agriculturalPensionNoSubsidy : Bool := false -- confirmed no contribution subsidy
@@ -215,7 +217,9 @@ def rentenbeginn (age : Int) (yr : Int := 2025) : Int :=
 /-- Einkünfte of one member, in cents: (wages § 19, self-employment § 18, pension § 22, wage counted for § 24a). -/
 def memberEinkuenfte (a : Adult) (s : Sv) (yr : Int := 2025) : Int × Int × Int × Int :=
   let P := ypFor yr
-  let w := (if s.minijob then 0 else a.wages) + pos a.ordinaryTermination -- EStG §§19,24,9a
+  -- EStG §§19(1),40(3) Satz 3,40a(2),(5): only flat-taxed wages are excluded.
+  let individual := (yr == 2025 || yr == 2026) && a.minijobIndividuallyTaxed && !a.minijobFlatTax
+  let w := (if s.minijob && !individual then 0 else a.wages) + pos a.ordinaryTermination -- EStG §§19,24,9a
   -- 2022: the Energiepreispauschale (EStG § 119 (1)) is part of an employee's Einnahmen
   let we := if w > 0 then w + P.epp else w
   let e19 := we - min P.arbeitnehmerPausch we

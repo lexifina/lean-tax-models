@@ -39,7 +39,6 @@ def anyKey (j : Json) (ks : List String) : Bool := ks.any (has j)
 abbrev Line := List String → Json → Json
 def hh (g : CanonGlobal) : Json := g.household.raw
 def coJ (g : CanonGlobal) : Json := jv g.raw "company"
-def taxAll (pj : Json) : Int := jsonIncomeTax pj + num pj "employeeSocial"
 def lineOf (m : GlobalModel) : Line := fun args j => match parseCanon j with | .ok c => m.pit args c | .error _ => Json.null
 def pence (j : Json) (k : String) : Int :=
   match j.getObjVal? k with
@@ -87,9 +86,19 @@ def prsaCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   let excess (a : Json) : Int := if flag a "pre2025PrsaRule" then 0 else pos (num a "employerPrsaContribution" - num a "wages")
   let h' := mapAdults h (fun i a => match xs.find? (fun (_, k) => k == i) with
     | some _ => addI a "wages" (excess a) | none => a)
-  [flatCharge .pit "Income tax, USC and PRSI on employer PRSA contributions above emoluments" (taxAll (Y.pit args h') - taxAll (Y.pit args h))
+  let before := Y.pit args h
+  let after := Y.pit args h'
+  -- TCA787E(1A) charges the excess as income; SWCA2005 ss.13,21,30F contributions
+  -- remain a separate liability. A contribution reduction cannot reduce income tax or USC.
+  [flatCharge .pit "Income tax and USC on employer PRSA contributions above emoluments"
+     (jsonIncomeTax after - jsonIncomeTax before)
      (base := isum (xs.map (fun (a, _) => num a "employerPrsaContribution")))
      (statute := "TCA 1997 ss.118(1), 118(5)(b), 787A(1), 787E(1A), as amended by FA2024 s.12(a)-(c) (ordinary employer limit: 100 % of the year's emoluments from that employer)")]
+  ++ (let employee := num after "employeeSocial" - num before "employeeSocial"
+      if employee == 0 then [] else
+      [flatCharge .sscEmployee "Employee PRSI on employer PRSA contributions above emoluments" employee
+        (level := .social) (base := isum (xs.map (fun (a, _) => excess a)))
+        (statute := "SWCA2005 ss.13,21,30F: employee and personal contributions are separate from income tax; TCA787E(1A) taxable PRSA excess")])
   ++ (let prsi := if Y.y ≥ 2026 then IeGlobal.Y2026.Social.prsiEmployer else IeGlobal.Social.prsiEmployer
       let er := isum (xs.map (fun (a, _) => prsi (num a "wages" + excess a) - prsi (num a "wages")))
       if er == 0 then [] else

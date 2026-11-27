@@ -261,10 +261,25 @@ def fbtOf (yr : Nat) (a : Json) : Int :=
 def fbtKeys : List String :=
   ["packagedBenefits", "mealEntertainment", "carBaseValue", "lafhaAllowance"]
 
+/-- FBTAA s.5B(1C): type 2 aggregate / (1 - FBT rate); FBTAct s.6: "is 47%".
+For an ordinary employer with only type 2 benefits, retain 47/53 until final whole-AUD rounding.
+ss.23,31B supply the declared taxable values; no GST-creditable benefit or s.57A cap here.
+Same 2025/2026 text; official URLs, versions and hashes in ownaub/report.md. -/
+def ordinaryType2Value (yr : Nat) (a : Json) : Option Int :=
+  let pk := pos (intField a "packagedBenefits")
+  let t1 := (if boolField a "packagedBenefitsGst" then pk else 0) + carValue yr a
+  let ordinary := strField a "employerKind" "other" == "other"
+  if ordinary && t1 == 0 && pos (intField a "mealEntertainment") == 0 then
+    some ((if boolField a "packagedBenefitsGst" then 0 else pk) + lafhaValue a)
+  else none
+
 def fbtCharges (yr : Nat) (g : CanonGlobal) : List Charge :=
   ((arrField (hhRaw g) "adults").toList.zipIdx.filter (fun (a, _) => fbtKeys.any (has a ·))).map fun (a, i) =>
-    charge .pit s!"Fringe benefits tax (employee {i + 1})" (fbtOf yr a) id (fun b => mulBp b fbtRate) (bearer := .employer)
-      (statute := "FBTAA 1986 ss. 5B, 8A, 9, 30-31F, 57A; Fringe Benefits Tax Act 1986 (47 %); ITAA 1936 s. 23L")
+    let (base, due) := match ordinaryType2Value yr a with
+      | some v => (v, divR .halfUp (v * 47) 53)
+      | none => let b := fbtOf yr a; (b, mulBp b fbtRate)
+    charge .pit s!"Fringe benefits tax (employee {i + 1})" base id (fun _ => due) (bearer := .employer)
+      (statute := "FBTAA 1986 ss. 5B(1C), 8A, 9, 23, 30-31F, 57A; Fringe Benefits Tax Act 1986 s. 6 (47 %); ITAA 1936 s. 23L")
 
 /-! ## Superannuation fund earnings -/
 

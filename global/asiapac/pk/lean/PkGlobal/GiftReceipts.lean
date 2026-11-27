@@ -9,7 +9,7 @@ SHA256 3eb83defefad0930b5d35dbbf6f3961f967a9330114f70058dac2f096a0b6812.
 FBR 30 June 2026: https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf
 SHA256 1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b.
 Global.Transfer describes completed receipts by the entity; explicit relation and recipient are used.
-An explicit adult.pkTaxableGiftReceipts is the adjudicated complete amount and overrides transfers.
+An explicit nonnegative adult.pkTaxableGiftReceipts is the adjudicated complete amount and overrides transfers.
 -/
 namespace PkGlobal.GiftReceipts
 open Lean TaxKernel TaxKernel.Global
@@ -17,9 +17,12 @@ open Lean TaxKernel TaxKernel.Global
 /-- The sole adult is the recipient unless a different index is supplied; multiple adults require an index. -/
 def recipient? (g : CanonGlobal) (t : Json) : Option Nat :=
   let n := g.household.adults.length
-  let i := (t.getObjValAs? Nat "person").toOption
-  match i with
-  | some k => if k < n then some k else none
+  -- ITO s.39(1)(la): receipt attribution is a fact; a supplied invalid index is not a missing index.
+  match (t.getObjVal? "person").toOption with
+  | some _ =>
+    match (t.getObjValAs? Nat "person").toOption with
+    | some k => if k < n then some k else none
+    | none => none
   | none => if n == 1 then some 0 else none
 
 /-- Ordinary non-relative receipts; exemption and other-head duplication are declared exclusions. -/
@@ -50,7 +53,9 @@ def route (g : CanonGlobal) : Canon :=
     let routed := (List.range c.adults.length).map fun i =>
       let a := (adults[i]?).getD Json.null
       match (a.getObjValAs? Int "pkTaxableGiftReceipts").toOption with
-      | some _ => a
+      -- ITO s.39(1)(la): a negative amount is not a completed receipt total.
+      | some declared => if declared >= 0 then a else
+          a.setObjVal! "pkTaxableGiftReceipts" (toJson (receiptAmount g i))
       | none =>
         let amount := receiptAmount g i
         if amount == 0 then a else a.setObjVal! "pkTaxableGiftReceipts" (toJson amount)
@@ -58,6 +63,6 @@ def route (g : CanonGlobal) : Canon :=
 
 def notes (g : CanonGlobal) : List String :=
   if g.entity != .household || g.transfers.isEmpty then [] else
-    ["ITO ss.39(1)(la),(3),(5),85(5): ordinary received gifts with explicit unrelated relation enter PIT at value (FMV). The sole adult or an explicit valid person index identifies the recipient. Multiple records need unique id values; ambiguous groups require adult.pkTaxableGiftReceipts as an adjudicated complete total. That total overrides transfer-derived income. pkGiftTaxExempt and pkGiftIncludedInOtherIncome declare exclusions. Related gifts potentially taxable under s.39(3), unidentified relationships, automatic exemption verification, duplicate cash-resource reconciliation and other-head duplication discovery are not calculated."]
+    ["ITO ss.39(1)(la),(3),(5),85(5): ordinary received gifts with explicit unrelated relation enter PIT at value (FMV). The sole adult or an explicit valid person index identifies the recipient. Multiple records need unique id values; ambiguous groups require adult.pkTaxableGiftReceipts as an adjudicated complete total. A nonnegative total overrides transfer-derived income; a negative total is invalid and does not suppress a valid ordinary receipt. Supplied malformed or out-of-range person indexes require adjudication. pkGiftTaxExempt and pkGiftIncludedInOtherIncome declare exclusions. Related gifts potentially taxable under s.39(3), unidentified relationships, automatic exemption verification, duplicate cash-resource reconciliation and other-head duplication discovery are not calculated."]
 
 end PkGlobal.GiftReceipts

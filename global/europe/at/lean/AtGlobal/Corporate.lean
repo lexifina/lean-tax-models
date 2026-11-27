@@ -24,9 +24,24 @@ open TaxKernel TaxKernel.Global
 def cit : CorpRegime :=
   { name := "Körperschaftsteuer",   sched := Schedule.flat 2300,   lossFull := 0,   lossExcessBp := 7500,   participationBp := 10000,   participationMinBp := 0,   minFixed := 500 }
 
+private def ordinaryDividend : WhtRule :=
+  { kind := .dividend, rateBp := 2750,
+    statute := "EStG § 27a Abs. 1 Z 2: „in allen anderen Fällen einem besonderen Steuersatz von 27,5%“; §§ 93, 95 Abs. 1 und 98 Abs. 1 Z 5 lit. a" }
+
 def wht : Wht :=
   { name := "withholding tax on payments abroad", rules := [
-    { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 2300, statute := "EStG 1988 § 93 (1a), RIS FassungVom 2025-07-01 and 2026-10-17: “Der Abzugsverpflichtete (§ 95 Abs. 2) kann bei inländischen Einkünften aus Kapitalvermögen stets Kapitalertragsteuer in Höhe von 23% für ab dem Kalenderjahr 2024 zugeflossene Einkünfte einbehalten, wenn der Schuldner der Kapitalertragsteuer (§ 95 Abs. 1) eine Körperschaft im Sinne des § 1 Abs. 1 des Körperschaftsteuergesetzes 1988 ist”; model applies this option" }] }
+    { kind := .dividend, toCompany := some true, minStakeBp := 0, rateBp := 2300, statute := "EStG 1988 § 93 (1a), RIS FassungVom 2025-07-01 and 2026-10-17: “Der Abzugsverpflichtete (§ 95 Abs. 2) kann bei inländischen Einkünften aus Kapitalvermögen stets Kapitalertragsteuer in Höhe von 23% für ab dem Kalenderjahr 2024 zugeflossene Einkünfte einbehalten, wenn der Schuldner der Kapitalertragsteuer (§ 95 Abs. 1) eine Körperschaft im Sinne des § 1 Abs. 1 des Körperschaftsteuergesetzes 1988 ist”; model applies this option" }, ordinaryDividend] }
+
+private def rawPayments (g : CanonGlobal) := arrField (g.raw.getObjValD "company") "paymentsAbroad"
+
+/-- EStG §§ 93 Abs. 1a, 95 Abs. 1: the option depends on the recipient,
+not the payer. An omitted recipient type is not an election for a corporation. -/
+private def dividendCharges (g : CanonGlobal) : List Charge :=
+  let source := rawPayments g
+  g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
+    let recipient := (source[index]?.getD Lean.Json.null).getObjValD "toCompany"
+    let rates := if recipient == Lean.Json.bool true then wht else { wht with rules := [ordinaryDividend] }
+    rates.chargeOf payment index
 
 def citStatute : String := "KStG 1988 § 22 (1) (23 % ab 2024), § 8 (4) Z 2 (75 %), § 10 (1), § 24 (4) Z 1 (Mindeststeuer)"
 
@@ -41,7 +56,7 @@ def families : List Family :=
      run := fun args g prev =>
        (if g.entity == .company then [cit.citCharge g.company citStatute] else [])
        ++ (if g.entity == .company then
-             if g.year == 2025 || g.year == 2026 then wht.charges g.company else []
+             if g.year == 2025 || g.year == 2026 then dividendCharges g else []
            else []) },
    { name := "1200 Abzugsteuer / KESt on payments abroad (8)", covers := [.cit],
      run := fun args g prev =>
@@ -50,12 +65,15 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["AT 1200 dividends: EStG § 93 (1a), RIS FassungVom 2025-07-01 and 2026-10-17; modelled keys 2025 and 2026", "AT 1200 withholding (interest, royalty, services): EStG RIS FassungVom 2025-07-01"]
+def notes : List String := ["AT dividend withholding: EStG §§ 27a, 93, 95; for 2025 and 2026 toCompany=true denotes a recipient corporation eligible for the section 93(1a) option, which the model exercises", "AT 1200 withholding (interest, royalty, services): EStG RIS FassungVom 2025-07-01"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
+  ++ (if g.entity == .company && (g.year == 2025 || g.year == 2026) && (rawPayments g).any (fun payment =>
+        strField payment "kind" == "dividend" && !(payment.getObjValD "toCompany").getBool?.isOk) then
+      ["Dividend recipient type not stated as a boolean: ordinary withholding used; the OECD heading follows the input parser, not a determination of recipient status"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taken as commercial or technical consulting carried out in Austria (§ 99 (1) Z 5): other services, or consulting done abroad, bear none"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .royalty) then ["1200 withholding: § 99a exemption for royalties to associated EU companies not applied"] else [])
 
@@ -65,6 +83,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard cit.taxableProfit { profit := 1000000, dividendsReceived := 400000, participationBp := 0 } == 600000
 #guard cit.citTax { profit := 0, turnover := 10000000 } == 500
 #guard wht.amount { kind := .dividend, amount := 100000, toCompany := true, stakeBp := 0 } == 23000
+#guard wht.amount { kind := .dividend, amount := 100000, toCompany := false, stakeBp := 2500 } == 27500
 #guard p8wht.amount { kind := .interest, amount := 100000, toCompany := true, stakeBp := 0 } == 0
 #guard p8wht.amount { kind := .interest, amount := 100000, toCompany := false, stakeBp := 0 } == 0
 #guard p8wht.amount { kind := .royalty, amount := 100000, toCompany := true, stakeBp := 0 } == 20000
