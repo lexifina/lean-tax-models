@@ -151,48 +151,115 @@ def bettingExcise26 : Family :=
 #guard ((bettingExcise26.run [] (gamT "{\"id\":\"b4\",\"household\":{\"id\":\"b4\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"kind\":\"casino\",\"winnings\":100000,\"stakes\":20000}]}") []).map (·.due)) == [2000]
 #guard ((bettingExcise26.run [] divWhtT []).map (·.due)) == []
 
-/-- Gambling and betting operator tax (15 % of gross takings / net proceeds, OECD 5126 `goodsOther`, `gambling` record `role = "operator"`):
-* 2025: Income Tax (Amendment) Act No. 22 of 2024 s. 14 (c) (in operation 1 Jan 2025;
-  lines 273-290, substituting Ninth Schedule Part III):
-  - Item 5: `"Lottery Winnings (Brick and Mortar): 15 percent of net proceeds"` (Note 1: `"gross proceeds less sums paid out for the prizes"`);
-  - Item 7: `"Betting: 15 percent of gross takings"` (Note 2: `"total amount staked by players less the winnings payable and redemptions"`).
-* 2026: Income Tax (Amendment) (No. 2) Act No. 17 of 2025 s. 16 (c) (in operation 1 Jan 2026;
-  lines 233-248): keeps brick-and-mortar Lottery (15 % of net proceeds) and Betting (15 % of gross takings) unchanged; removes
-  online casino/lottery/betting from Ninth Schedule Part III.
-* Brick-and-mortar casino (K5,000/table/month), gaming machines (K500/machine/month), and 2025 heterogeneous online sub-rates
-  (20 %/25 %/35 %) are not modelled. Zero-key clean when `gambling` is absent. -/
-def gamblingOperatorCharges (g : CanonGlobal) : List Charge :=
+/-- Gambling and betting operator tax (OECD 5126 `goodsOther`, kernel 2.16.0 `gambling` record `role = "operator"`):
+* 2025 (`is2026 = false`): Income Tax (Amendment) Act No. 22 of 2024 s. 14 (c) (assent 20 Dec 2024, in operation 1 Jan 2025;
+  sha256 `9f0b2709b915ee4883871c1d63ded9208fc0ca81cef12910d8835065650126a2`, p. 367,
+  substituting Ninth Schedule Part III):
+  - Item 1: `"Online Casino Live Games: 20 percent of gross takings"` (`kind = "casino", class = "onlineLive"` or `kind = "online", class = "casinoLive"`);
+  - Item 2: `"Online Casino Machine Games: 35 percent of gross takings"` (`kind = "casino", class = "onlineMachine"` or `kind = "online", class = "casinoMachine"`);
+  - Item 4: `"Online Lottery Winnings: 35 percent of net proceeds"` (`kind = "lottery", class = "online"` or `kind = "online", class = "lottery"`);
+  - Item 5: `"Lottery Winnings (Brick and Mortar): 15 percent of net proceeds"` (`kind = "lottery"`, brick-and-mortar; Note 1: `"gross proceeds less sums paid out for the prizes"`);
+  - Item 6: `"Online Betting: 25 percent of gross takings"` (`kind = "betting", class = "online"` or `kind = "online", class = "betting"`);
+  - Item 7: `"Betting: 15 percent of gross takings"` (`kind = "betting"`, brick-and-mortar; Note 2: `"total amount staked by players less the winnings payable and redemptions"`).
+* 2026 (`is2026 = true`): Income Tax (Amendment) (No. 2) Act No. 17 of 2025 s. 16 (c) (assent 23 Dec 2025, in operation 1 Jan 2026;
+  sha256 `e8f7f240fb849438829eaf5495c86d758691e5877eb4eae02553a89d497d4d64`, p. 274,
+  substituting Ninth Schedule Part III): keeps brick-and-mortar Lottery (Item 2, 15 % of net proceeds) and Betting (Item 3, 15 %
+  of gross takings); removes Online Casino Live/Machine Games, Online Lottery Winnings, and Online Betting from Ninth Schedule Part III (0 %).
+* Brick-and-mortar casino (K5,000/table/month) and gaming machines (K500/machine/month) require table/machine counts absent from
+  the canonical `gambling` record (not charged, noted in `unsupported` when present). Zero-key clean when `gambling` is absent. -/
+def gamblingOpSpec (is2026 : Bool) (kind cls : String) : Option (Int × String × String) :=
+  -- ITA Cap. 323 Ninth Schedule Part III (Act No. 22 of 2024 s. 14 (c) [2025] & Act No. 17 of 2025 s. 16 (c) [2026])
+  let isOnlineBet := (kind == "betting" && cls == "online") || (kind == "online" && cls == "betting")
+  let isOnlineLot := (kind == "lottery" && cls == "online") || (kind == "online" && cls == "lottery")
+  let isOnlineCasLive := (kind == "casino" && cls == "onlineLive") || (kind == "online" && cls == "casinoLive")
+  let isOnlineCasMach := (kind == "casino" && cls == "onlineMachine") || (kind == "online" && cls == "casinoMachine")
+  if isOnlineBet then
+    if is2026 then none
+    else some (2500, "Online betting operator tax (25 % of gross takings, 2025)",
+      "Income Tax Act Cap. 323 Ninth Schedule Part III item 6 (Act No. 22 of 2024 s. 14 (c), in operation 1 Jan 2025): Online Betting 25 % of gross takings (removed for 2026 by Act No. 17 of 2025 s. 16 (c))")
+  else if isOnlineLot then
+    if is2026 then none
+    else some (3500, "Online lottery operator tax (35 % of net proceeds, 2025)",
+      "Income Tax Act Cap. 323 Ninth Schedule Part III item 4 (Act No. 22 of 2024 s. 14 (c), in operation 1 Jan 2025): Online Lottery Winnings 35 % of net proceeds (removed for 2026 by Act No. 17 of 2025 s. 16 (c))")
+  else if isOnlineCasLive then
+    if is2026 then none
+    else some (2000, "Online casino live games operator tax (20 % of gross takings, 2025)",
+      "Income Tax Act Cap. 323 Ninth Schedule Part III item 1 (Act No. 22 of 2024 s. 14 (c), in operation 1 Jan 2025): Online Casino Live Games 20 % of gross takings (removed for 2026 by Act No. 17 of 2025 s. 16 (c))")
+  else if isOnlineCasMach then
+    if is2026 then none
+    else some (3500, "Online casino machine games operator tax (35 % of gross takings, 2025)",
+      "Income Tax Act Cap. 323 Ninth Schedule Part III item 2 (Act No. 22 of 2024 s. 14 (c), in operation 1 Jan 2025): Online Casino Machine Games 35 % of gross takings (removed for 2026 by Act No. 17 of 2025 s. 16 (c))")
+  else if kind == "lottery" && cls != "online" then
+    some (1500, "Lottery operator tax (15 % of net proceeds)",
+      "Income Tax Act Cap. 323 Ninth Schedule Part III (Act No. 22 of 2024 s. 14 (c) item 5 & Act No. 17 of 2025 s. 16 (c) item 2): Lottery Winnings (Brick and Mortar) 15 % of net proceeds (2025 & 2026)")
+  else if kind == "betting" && cls != "online" then
+    some (1500, "Betting operator tax (15 % of gross takings)",
+      "Income Tax Act Cap. 323 Ninth Schedule Part III (Act No. 22 of 2024 s. 14 (c) item 7 & Act No. 17 of 2025 s. 16 (c) item 3): Betting (Brick and Mortar) 15 % of gross takings (2025 & 2026)")
+  else none
+
+def gamblingOperatorCharges (is2026 : Bool) (g : CanonGlobal) : List Charge :=
   match propVal g.raw "gambling" with
   | some (.arr rs) =>
     (rs.toList.zipIdx).filterMap fun (r, i) =>
       let role := strField r "role" "player"
       let kind := strField r "kind" ""
-      if role != "operator" || !["betting", "lottery"].contains kind then none
-      else
-        let stk := pos (intField r "stakes" 0)
-        let win := pos (intField r "winnings" 0)
-        let base := pos (stk - win)
-        let due := divR .down (1500 * base) 10000
-        if due ≤ 0 then none else
-        let lbl := if kind == "lottery"
-          then "Lottery operator tax (15 % of net proceeds)"
-          else "Betting operator tax (15 % of gross takings)"
-        some (flatCharge .goodsOther lbl due
-          (base := base) (event := s!"gambling {i + 1}") (bearer := .entity)
-          (statute := "Income Tax Act Cap. 323 Ninth Schedule Part III (Act No. 22 of 2024 s. 14 (c) & Act No. 17 of 2025 s. 16 (c)): 15 % of gross takings (betting) / net proceeds (lottery) for brick-and-mortar operators (2025 & 2026)"))
+      let cls := strField r "class" ""
+      if role != "operator" then none
+      else match gamblingOpSpec is2026 kind cls with
+        | none => none
+        | some (rateBp, lbl, st) =>
+          let stk := pos (intField r "stakes" 0)
+          let win := pos (intField r "winnings" 0)
+          let base := pos (stk - win)
+          let due := divR .down (rateBp * base) 10000
+          if due ≤ 0 then none else
+          some (flatCharge .goodsOther lbl due
+            (base := base) (event := s!"gambling {i + 1}") (bearer := .entity) (statute := st))
   | _ => []
 
 def gamblingOperator : Family :=
   { name := "5126 Gambling and betting operator tax (Ninth Schedule Part III, 15 %)",
     covers := [.goodsOther],
-    run := fun _ g _ => gamblingOperatorCharges g }
+    run := fun _ g _ => gamblingOperatorCharges false g }
 
+def gamblingOperator26 : Family :=
+  { name := gamblingOperator.name,
+    covers := [.goodsOther],
+    run := fun _ g _ => gamblingOperatorCharges true g }
+
+-- Brick-and-mortar 2025 & 2026 (15 %)
 #guard ((gamblingOperator.run [] (gamT "{\"id\":\"op1\",\"household\":{\"id\":\"op1\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"role\":\"operator\",\"kind\":\"betting\",\"stakes\":100000,\"winnings\":40000}]}") []).map (·.due)) == [9000]
 #guard ((gamblingOperator.run [] (gamT "{\"id\":\"op2\",\"household\":{\"id\":\"op2\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"role\":\"operator\",\"kind\":\"lottery\",\"stakes\":200000,\"winnings\":100000}]}") []).map (·.due)) == [15000]
+#guard ((gamblingOperator26.run [] (gamT "{\"id\":\"op1_26\",\"household\":{\"id\":\"op1_26\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"role\":\"operator\",\"kind\":\"betting\",\"stakes\":100000,\"winnings\":40000}]}") []).map (·.due)) == [9000]
+#guard ((gamblingOperator26.run [] (gamT "{\"id\":\"op2_26\",\"household\":{\"id\":\"op2_26\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"role\":\"operator\",\"kind\":\"lottery\",\"stakes\":200000,\"winnings\":100000}]}") []).map (·.due)) == [15000]
+-- Online 2025 (Act 22/2024 s. 14 (c): 25 % betting, 35 % lottery, 20 % casino live, 35 % casino machine) vs 2026 (Act 17/2025 s. 16 (c): removed -> 0)
+#guard ((gamblingOperator.run [] (gamT "{\"id\":\"op_ob25\",\"household\":{\"id\":\"op_ob25\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"role\":\"operator\",\"kind\":\"betting\",\"class\":\"online\",\"stakes\":100000,\"winnings\":40000}]}") []).map (·.due)) == [15000]
+#guard ((gamblingOperator.run [] (gamT "{\"id\":\"op_ob25b\",\"household\":{\"id\":\"op_ob25b\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"role\":\"operator\",\"kind\":\"online\",\"class\":\"betting\",\"stakes\":100000,\"winnings\":40000}]}") []).map (·.due)) == [15000]
+#guard ((gamblingOperator26.run [] (gamT "{\"id\":\"op_ob26\",\"household\":{\"id\":\"op_ob26\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"role\":\"operator\",\"kind\":\"betting\",\"class\":\"online\",\"stakes\":100000,\"winnings\":40000}]}") []).map (·.due)) == []
+#guard ((gamblingOperator.run [] (gamT "{\"id\":\"op_ol25\",\"household\":{\"id\":\"op_ol25\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"role\":\"operator\",\"kind\":\"lottery\",\"class\":\"online\",\"stakes\":200000,\"winnings\":100000}]}") []).map (·.due)) == [35000]
+#guard ((gamblingOperator26.run [] (gamT "{\"id\":\"op_ol26\",\"household\":{\"id\":\"op_ol26\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"role\":\"operator\",\"kind\":\"lottery\",\"class\":\"online\",\"stakes\":200000,\"winnings\":100000}]}") []).map (·.due)) == []
+#guard ((gamblingOperator.run [] (gamT "{\"id\":\"op_ocl25\",\"household\":{\"id\":\"op_ocl25\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"role\":\"operator\",\"kind\":\"casino\",\"class\":\"onlineLive\",\"stakes\":100000,\"winnings\":40000}]}") []).map (·.due)) == [12000]
+#guard ((gamblingOperator.run [] (gamT "{\"id\":\"op_ocm25\",\"household\":{\"id\":\"op_ocm25\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"role\":\"operator\",\"kind\":\"online\",\"class\":\"casinoMachine\",\"stakes\":100000,\"winnings\":40000}]}") []).map (·.due)) == [21000]
+#guard ((gamblingOperator26.run [] (gamT "{\"id\":\"op_ocl26\",\"household\":{\"id\":\"op_ocl26\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"role\":\"operator\",\"kind\":\"casino\",\"class\":\"onlineLive\",\"stakes\":100000,\"winnings\":40000}]}") []).map (·.due)) == []
+-- Player role & absent gambling remain zero
 #guard ((gamblingOperator.run [] (gamT "{\"id\":\"op3\",\"household\":{\"id\":\"op3\",\"adults\":[{\"age\":40}]},\"gambling\":[{\"role\":\"player\",\"kind\":\"betting\",\"stakes\":100000,\"winnings\":40000}]}") []).map (·.due)) == []
 #guard ((gamblingOperator.run [] divWhtT []).map (·.due)) == []
 
-def capitalNotes (_ : CanonGlobal) : List String :=
-  []
+def capitalNotes (g : CanonGlobal) : List String :=
+  match propVal g.raw "gambling" with
+  | some (.arr rs) =>
+    (rs.toList.zipIdx).filterMap fun (r, i) =>
+      let role := strField r "role" "player"
+      let kind := strField r "kind" ""
+      let cls := strField r "class" ""
+      if role != "operator" then none
+      else if kind == "casino" && cls != "onlineLive" && cls != "onlineMachine" then
+        some s!"5126 Gambling operator tax (ITA Ninth Schedule Part III): gambling {i + 1} brick-and-mortar casino (K5,000/table/month) requires table count: not charged"
+      else if kind == "gamingMachine" then
+        some s!"5126 Gambling operator tax (ITA Ninth Schedule Part III): gambling {i + 1} gaming machines (K500/machine/month) requires machine count: not charged"
+      else if kind == "online" && !["betting", "lottery", "casinoLive", "casinoMachine"].contains cls then
+        some s!"5126 Gambling operator tax (ITA Ninth Schedule Part III): gambling {i + 1} kind 'online' requires class ('betting', 'lottery', 'casinoLive', or 'casinoMachine'): not charged"
+      else none
+  | _ => []
 
 end ZmGlobal
