@@ -91,7 +91,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["HU 5111: consolidated text (jogtar), current", "HU 5121: Excise duties (alcohol, tobacco, motor and heating fuel) (TEDB situation on 1.7.2025)"]
+def notes : List String := ["HU 5111: consolidated text (jogtar), current", "HU 5121: petrol follows the NAV 2025 published rate under Jöt. 110. §; alcohol and cigarettes follow TEDB 1.7.2025; diesel and heating oil are not modelled"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -99,7 +99,6 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ["5111 incomplete: valid2025 domestic small-enterprise status requires separate nonnegative prior/current qualifying turnover<=18000000 and ordinary domestic supplies; crossing dates/new businesses/special supplies unresolved"] else []) ++
   (if g.consumption.any (fun s => s.good == .food) then ["food at 27 %; milk, eggs, pork, poultry and other 3. melléklet foods are 5 %"] else [])
   ++ (if g.entity == .company && !smallActive g then ["alanyi adómentesség (small-business exemption, 188. §) not read: no threshold applied"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .diesel || s.good == .heatingOil) then ["5121 HU diesel and heating-oil excise not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .newspapers) then ["newspapers read as daily newspapers (0 %, 3/B. 1.); periodicals 5 % (3. melléklet I. 16.) not distinguished"] else [])
   ++ (if g.consumption.any (fun s => s.good == .diesel || s.good == .heatingOil) then ["5121 HU diesel/heating-oil excise not modelled: Jöt. 110. §"] else [])
   ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 HU: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
