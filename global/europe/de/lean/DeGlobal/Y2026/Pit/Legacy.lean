@@ -36,6 +36,7 @@ def field (j : Json) (k : String) : Int :=
 def parseAdult (j : Json) : Adult :=
   { age := field j "age", wages := field j "wages", selfEmployment := field j "selfEmployment",
     pension := field j "pension",
+    minijobPensionInsured := j.getObjValD "minijobPensionInsured" == Json.bool true,
     -- EStG §32d(2)(1): no §20(9) allowance; actual earning expenses under §9 remain deductible.
     tariffInterest := field j "tariffInterest" - max 0 (field j "tariffInterestExpenses"),
     progressionIncome :=
@@ -104,6 +105,8 @@ def unsupportedFor (h : Household) (o : Opts) : List Json :=
     (if h.children.any (· ≥ 25) then ["children aged 25+ not counted for Kindergeld/Freibeträge (§ 32 (4))"] else [])
     ++ (if h.adults.any (fun a => a.wages > 0 ∧ a.wages ≤ 12 * P.minijobMonat) then
           ["Minijob wages: employer's 2 % flat tax (§ 40a (2)) and flat contributions not shown"] else [])
+    ++ (if h.adults.any (fun a => a.wages > 0 ∧ a.wages ≤ 12 * (ypFor h.year).minijobMonat ∧ !a.minijobPensionInsured) then
+          ["Minijob employee pension not determined without confirmed minijobPensionInsured status"] else [])
     ++ (if h.adults.any (·.pension > 0) then
           ["pension taken as statutory Leibrente begun at 65; later increases not tracked"] else [])
     ++ (if h.adults.any (·.selfEmployment ≠ 0) then

@@ -200,16 +200,17 @@ def out (c : Canon) : Out :=
       | some elected => if (idx : Int) == elected then 10 else 0
       | none => share
     personFor yrBpc yrCap sc a.wages a.selfEmployment kids childShare useFrl depSpouse b
-  -- Ley 18.211 arts. 61 C and 62: 3% when monthly pension is at most 2.5 BPC.
-  -- Art. 61: "3% (tres por ciento) si las retribuciones no superan 2,5 BPC ... mensuales".
-  -- The annual pension input represents twelve equal monthly payments here. Other family
-  -- structures and higher monthly pensions require their own coverage and rate facts.
+  -- Ley 18.211 arts. 61 B-C and 62: "3% (tres por ciento) si las retribuciones no
+  -- superan 2,5 BPC ... mensuales"; above that limit, "4,5% (cuatro con cinco por ciento)"
+  -- for a person without dependent children. The annual pension represents twelve equal
+  -- monthly payments here. Other family structures require their own coverage facts.
   let retireeFonasa :=
     if n == 1 && !c.married && kids == 0 then
       sumInts (c.adults.zipIdx.map fun (a, i) =>
         let pension := pos a.pension
-        if adultRetireeContinuedSnis c.raw i && pension > 0 && pension ≤ 30 * yrBpc then
-          divR .halfUp (pension * fonasaLow) BP else 0)
+        if adultRetireeContinuedSnis c.raw i && pension > 0 then
+          let rate := if pension ≤ 30 * yrBpc then fonasaLow else fonasaNoChildren
+          divR .halfUp (pension * rate) BP else 0)
     else 0
   let labourTax := sumInts (ps.map (·.irpf))
   let divTax := divR .halfUp (pos c.dividends * dividendRate) BP
@@ -238,6 +239,9 @@ def out (c : Canon) : Out :=
      else
       ["nucleo familiar elections (art. 48 B/C) not modelled; child deduction shared equally between two parents (Decreto 148/007 art. 57 default)"]) ++
     (if c.adults.any (·.pension != 0) then ["pensions: taxed by the IASS (Ley 18.314), not by the IRPF: not modelled in 1.x line"] else []) ++
+    (if c.adults.any (·.pension != 0) && retireeFonasa == 0 then
+      ["retiree FONASA: Ley 18.211 arts. 61-62 requires prior SNIS coverage and family facts; modelled only for one unmarried adult without dependent children when adults[i].uyRetireeContinuedSnis is true, with pension in twelve equal monthly payments"]
+     else []) ++
     (if c.interest != 0 && !nominalShortDeposit then ["interest: art. 37 A rates depend on currency and term (0,5 % to 12 %); 12 % (restantes rentas) applied to unspecified interest"] else []) ++
     (if c.rentalIncome != 0 then ["rent: art. 37 B 12 % on gross rent (deductible costs and the 40 BPC exemption not modelled)"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: ordinary net gain taxed at 12 % unless uyCapitalGainExempt is true under T.O. 2023 Título 7 art. 38 E or I; art. 34 loss offsets not modelled"] else []) ++

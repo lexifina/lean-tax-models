@@ -82,7 +82,7 @@ def pvRateBp (full : Bool) (age : Int) (childless : Bool) (under25 : Int) (g : B
 
 /-- Contributions of one adult. `childless`: no child ever (we take: none in the household); `under25`: the
 household's children under 25. Amounts in euros. -/
-def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int) (g : Bool := false) : Sv :=
+def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int) (g : Bool := false) (miniPensionInsured : Bool := false) : Sv :=
   let wC := ct wages
   -- Regelaltersgrenze (SGB VI § 235 (2)): 66 years for those born in 1958, 66 and 2 months for 1959. Aged 67 or
   -- more at the end of 2025 (born 1958 or earlier), a person was past it all year: no AV (SGB III § 28 (1) Nr. 1)
@@ -102,7 +102,12 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
     if wages ≤ 12 * P.minijobMonat then
       let mRv := if wages > 0 then bpOf 1500 wC else 0
       let mKv := if wages > 0 && !selfMain then bpOf 1300 wC else 0
-      (0, 0, 0, 0, 0, 0, mRv, 0, mKv, 0, 0, if wages > 0 then 1 else 5)
+      -- SGB VI §§163(8),168(1)1b: for confirmed insured minijob work,
+      -- minimum 175 EUR per month, employer 15%, worker the remainder.
+      -- §6(1b): an employee released on application is not insured here.
+      let mRvWorker := if wages > 0 && !rvFree && miniPensionInsured && !g then
+        max 0 (bpOf (2 * P.rvEmployeeBp) (max wC (ct (12 * 175))) - mRv) else 0
+      (mRvWorker, 0, 0, 0, 0, 0, mRv, 0, mKv, 0, 0, if wages > 0 then 1 else 5)
     else
       let regular := wages > 12 * P.uebergangOG
       -- employee's base: full wage, or the Übergangsbereich formula 2000/1444 × (AE − 556) per month
@@ -184,10 +189,10 @@ def Sv.mix (a b : Sv) (ma : Int) : Sv :=
 
 /-- Contributions of one adult for year `yr` (2022: January-September and October-December rules, 9 : 3). -/
 def svPerson (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int) (g : Bool := false)
-    (yr : Int := 2025) : Sv :=
+    (yr : Int := 2025) (miniPensionInsured : Bool := false) : Sv :=
   if yr = 2022 then
-    Sv.mix (svPersonP y2022a age wages selfEmp pension childless under25 g)
-      (svPersonP y2022b age wages selfEmp pension childless under25 g) 9
-  else svPersonP (ypFor yr) age wages selfEmp pension childless under25 g
+    Sv.mix (svPersonP y2022a age wages selfEmp pension childless under25 g miniPensionInsured)
+      (svPersonP y2022b age wages selfEmp pension childless under25 g miniPensionInsured) 9
+  else svPersonP (ypFor yr) age wages selfEmp pension childless under25 g miniPensionInsured
 
 end DeTax26

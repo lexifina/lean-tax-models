@@ -465,6 +465,10 @@ open TaxKernel TaxKernel.Global Lean
 /-- Second Schedule para. 5-6: retirement fund lump sum benefits and severance benefits table. -/
 def zaLump : List (Int × Int) := [(0, 0), (550000, 1800), (770000, 2700), (1155000, 3600)]
 
+def zaS11FWageLimit (cap : Int) (adult : Json) : Int :=
+  let remuneration := pos (num adult "wages") + pos (num adult "employerPensionContribution")
+  min cap (min (bp remuneration 2750) remuneration)
+
 def zaRules (cap11F : Int) : List Rule := [
   { key := "terminationPayment", who := .adult, name := "Tax on a severance benefit (lump sum table)",
     statute := "Income Tax Act s. 1 (1) severance benefit, para. (d) of gross income; Second Schedule paras. 5-6 (0 % to R550,000, 18 % to R770,000, 27 % to R1,155,000, 36 % above)",
@@ -474,9 +478,16 @@ def zaRules (cap11F : Int) : List Rule := [
     taxable := fun a _ => num a "retirementLumpSum",
     acts := [.scaleIncrement "Tax on retirement lump sum" zaLump "zaPriorRetirementLumpSumTaxable"] },
   { key := "employerPensionContribution", who := .adult, name := "Employer retirement fund contributions above the deduction limit",
-    statute := "Income Tax Act Seventh Schedule para. 12D (employer contributions are a fringe benefit), s. 11F (deduction up to 27.5 % of remuneration, at most R350,000; R430,000 from the 2027 year of assessment)",
-    taxable := fun a _ => let x := num a "employerPensionContribution";
-      pos (x - min cap11F (bp (num a "wages" + x) 2750)), acts := [.add "wages" .pit] },
+    statute := "Income Tax Act Seventh Schedule para. 12D and s. 11F(2), (4): employer contributions included as a fringe benefit, with the deduction limited to R350 000, 27.5 % of remuneration and taxable income in this wage profile",
+    taxable := fun adult _ => pos (num adult "employerPensionContribution" - zaS11FWageLimit cap11F adult),
+    acts := [.add "wages" .pit] },
+  { key := "zaS11FUnusedWageOnlyContributions", who := .adult, name := "Deduction for prior unused retirement fund contributions",
+    statute := "Income Tax Act s. 11F(2)–(4): qualifying unused contributions deemed current, subject to the remaining deduction limits in the full-year wage profile",
+    taxable := fun adult _ =>
+      let unused := pos (num adult "zaS11FUnusedWageOnlyContributions")
+      let current := pos (num adult "employerPensionContribution")
+      min unused (pos (zaS11FWageLimit cap11F adult - current)),
+    acts := [.sub "wages" .pit] },
   { key := "companyCarListPrice", who := .adult, name := "Fringe benefit: right of use of a motor vehicle",
     statute := "Income Tax Act Seventh Schedule para. 7 (4) (3.5 % of the determined value for each month; 3.25 % with maintenance plan not applied)",
     taxable := fun a _ => bp (num a "companyCarListPrice") 4200, acts := [.add "wages" .pit] },
@@ -496,9 +507,9 @@ def zaRules (cap11F : Int) : List Rule := [
     statute := "Income Tax Act s. 5 (normal tax on the child's own taxable income)",
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
 
-/-- s. 11F cap: R350 000 to the 2026 year of assessment (key 2025), R430 000 from 1 March 2026 (key 2026; National Treasury Budget 2026). -/
+/-- Income Tax Act s. 11F(2)(a): enacted R350 000 cap; B34-2026 clause 7 is not applied pending enactment. -/
 def rules25 : List Rule := zaRules 350000
-def rules26 : List Rule := zaRules 430000
+def rules26 : List Rule := rules25
 
 def disp25 : List DispRule := [
   { key := "buyerConnected", name := "Disposal to a connected person",

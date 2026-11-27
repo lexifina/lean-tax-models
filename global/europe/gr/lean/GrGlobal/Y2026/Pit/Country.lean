@@ -120,7 +120,7 @@ def out (args : List String) (c : Canon) : Out :=
   -- Convention (--euromod): EUROMOD applies art. 16 credit jointly for spouses (ΚΦΕ art. 67 par. 4(α); EUROMOD GR convention: credits of both spouses offset the joint wageShareTax before flooring at zero)
   let em := args.contains "--euromod"
   let jointCreditAdj := if em && c.married && c.isCouple then
-    pos (min (s (·.wageShareTax)) (s (·.creditFull)) - s (·.creditUsed))
+    pos (min (s (·.taxScale)) (s (·.creditFull)) - s (·.creditUsed))  -- ΚΦΕ art. 67 par. 4(α); EUROMOD convention: pool credits against total joint tax
   else 0  -- art. 16: credit applied jointly by EUROMOD convention
   Out.make c "GR" "EUR" (s Calc.incomeTax - jointCreditAdj) (surtaxes := [("cardSpendingPenalty", s (·.cardPenalty)), ("solidarity43A", s (·.solidarity))])
     (employeeSocial := s (·.efka)) (benefits := ben) (detail := detail)

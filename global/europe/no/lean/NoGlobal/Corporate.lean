@@ -191,8 +191,7 @@ private def verifiedRecipientWht (g : CanonGlobal) (payment : Payment) (index : 
     { kind := payment.kind, toCompany := some true, minStakeBp := 5000, rateBp := 0,
       statute := statute }] }
 
-private def reviewedLeaseRelatedness (facts : Lean.Json) : Option Bool :=
-  let review := facts.getObjValD "relatedPartyReview"
+private def reviewedRelatedness (review : Lean.Json) : Option Bool :=
   let paths := ["payerOwnsOrControlsRecipient", "recipientOwnsOrControlsPayer", "commonOwnerOrController"]
   let results := paths.map (fun path => optBoolField review path)
   if optBoolField review "statutoryPeriodChecked" != some true then none
@@ -200,10 +199,25 @@ private def reviewedLeaseRelatedness (facts : Lean.Json) : Option Bool :=
   else if results.all (· == some false) then some false
   else none
 
-private def relatedRentAmount (review : Lean.Json) (gross : Int) : Option Int := do
-  if optBoolField review "periodRentAllocationComplete" != some true then none else
-  let amount ← (review.getObjValAs? Int "relatedPeriodRentNok").toOption
+private def verifiedPeriodAmount (review : Lean.Json) (completeField amountField : String) (gross : Int) : Option Int := do
+  if optBoolField review completeField != some true then none else
+  let amount ← (review.getObjValAs? Int amountField).toOption
   if 0 <= amount && amount < gross then some amount else none
+
+private def interestRoyaltyPeriodAmount (g : CanonGlobal) (payment : Payment) (index : Nat) : Option Int :=
+  if !(g.year == 2025 || g.year == 2026) || payment.amount <= 0 ||
+      (payment.kind != .interest && payment.kind != .royalty) then some payment.amount else
+  let raw := (outboundPayments g).getD index .null
+  let recipient := PaymentX.ofJson raw
+  let review := raw.getObjValD "noInterestRoyaltyRelatedPeriod"
+  if optBoolField raw "toCompany" == some true && recipient.lowTax == some true &&
+      recipient.recipientState != "" && recipient.recipientState != "NO" &&
+      optBoolField review "recipientAttributionConfirmed" == some true &&
+      optBoolField review "ordinaryLiabilityConditionsConfirmed" == some true &&
+      reviewedRelatedness review == some true &&
+      optBoolField review "entirePaymentFromRelatedPeriodConfirmed" == some false then
+    verifiedPeriodAmount review "periodAllocationComplete" "relatedPeriodAmountNok" payment.amount
+  else some payment.amount
 
 private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat) :
     Option (StateWht × Option Int) := do
@@ -228,16 +242,17 @@ private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat)
         statute := "skatteloven § 10-81 (1), jf. § 10-63: mottakeren er ikke hjemmehørende i lavskatteland" }] },
       some payment.amount)
   let ordinaryConfirmed := optBoolField facts "ordinaryLiabilityConditionsConfirmed" == some true
-  let relatedness := reviewedLeaseRelatedness facts
+  let review := facts.getObjValD "relatedPartyReview"
+  let relatedness := reviewedRelatedness review
   if attributed && !ordinaryConfirmed && relatedness == some false then
     return ({ p10noSw with rules := [StateRule.plain
       { kind := .rent, toCompany := some true, rateBp := 0,
         statute := "skatteloven § 10-81 (1), jf. § 10-82: mottaker og betaler er ikke nærstående" }] }, some payment.amount)
-  let review := facts.getObjValD "relatedPartyReview"
   let entirePeriod := optBoolField review "entireRentFromRelatedPeriodConfirmed"
   let reviewed := attributed && relatedness == some true && entirePeriod.isSome
   let minStake := if reviewed then 0 else 5000
-  let periodAmount := if reviewed && entirePeriod == some false then relatedRentAmount review payment.amount
+  let periodAmount := if reviewed && entirePeriod == some false then
+    verifiedPeriodAmount review "periodRentAllocationComplete" "relatedPeriodRentNok" payment.amount
     else some payment.amount
   if recipient.lowTax != some true || payment.stakeBp < minStake ||
       !ordinaryConfirmed then none else
@@ -300,8 +315,9 @@ private def allocatedWithholding (g : CanonGlobal) (schedule : StateWht) (paymen
         let basis := if taxableUnits == totalUnits then standard.statute
           else if taxableUnits == 0 then s!"skatteloven § {provision} (1) b: ingen deltaker skattlegges i Norge"
           else s!"skatteloven § {provision} (1) b og (2) e, jf. § 10-41; {decision} § 3-5"
+        let paymentLabel := if payment.kind == .interest then "renter" else if payment.kind == .royalty then "royalty" else "leie"
         let statute := if periodBase == payment.amount then basis
-          else basis ++ "; skatteloven § 10-82 (2): leie tilordnet nærståendeperioden"
+          else basis ++ s!"; skatteloven § 10-82 (2): {paymentLabel} tilordnet nærståendeperioden"
         let allocated := periodBase * taxableUnits
         let divisor := totalUnits * BP * schedule.round.step
         let amount := divR schedule.round.mode (allocated * rule.rateBp) divisor * schedule.round.step
@@ -315,7 +331,8 @@ private def withholdingCharges (g : CanonGlobal) : List Charge :=
       else if documentedEeaInterestOrRoyalty g payment index then eeaInterestRoyaltyWht payment.kind
       else if shippingFinanceLeaseInterest g payment index then shippingFinanceLeaseWht
       else (verifiedRecipientWht g payment index).getD p10noSw
-    let (schedule, periodAmount) := (physicalLeaseWht g payment index).getD (fallback, some payment.amount)
+    let (schedule, periodAmount) := (physicalLeaseWht g payment index).getD
+      (fallback, interestRoyaltyPeriodAmount g payment index)
     allocatedWithholding g schedule payment (paymentXOf g index) index periodAmount
 
 set_option linter.unusedVariables false in
