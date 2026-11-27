@@ -495,7 +495,13 @@ employee, dependants) do not reach: a deduction of the complete form saves tax o
 def brStdAt (cap : Int) : Json → Json → Int := fun h _ =>
   let a := (arr h "adults").getD 0 Json.null
   let couple := (arr h "adults").length > 1
-  let ti := num a "wages" + num a "selfEmployment" + num a "pension" + (if couple then num h "rentalIncome" / 2 else num h "rentalIncome")
+  -- Lei 8.134/1990 art. 6º §3 and Lei 7.739/1989 art. 14: activity expenses do not reduce
+  -- unrelated income (RFB IRPF2026 questions 428/445, official 2026-04-23 PDF,
+  -- SHA-256 f3740385c07fa4dc52f8614d009dd5bd038fbeb8bd935f89da4e9bc26ed2a3b0).
+  -- Lei 9.250/1995 art. 10: "do valor dos rendimentos tributáveis na Declaração de Ajuste Anual";
+  -- current Câmara text l9250_camara_current.html SHA-256 4c09de8f675241cef52d70a5cbadf69bb613366a64e6ac4fbe3d3252b69a0420.
+  -- Match BrTax.taxable's non-negative service and rental bases in both 2025 and 2026.
+  let ti := num a "wages" + pos (num a "selfEmployment") + num a "pension" + (if couple then pos (num h "rentalIncome") / 2 else pos (num h "rentalIncome"))
   let is26 := cap ≥ 17640
   let bands := if is26 then [(0, 750), (1621, 900), (2903, 1200), (4354, 1400), (8476, 0)]
     else [(0, 750), (1518, 900), (2794, 1200), (4191, 1400), (8157, 0)]

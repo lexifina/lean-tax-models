@@ -217,9 +217,9 @@ Mixed policy/PF/REIT/fund assessments retain the existing optional-income delta;
 def withCashReceiptIncome2026 (g : CanonGlobal) (c : Canon) : Canon :=
   let gift := cashGiftIncome2026 g
   if g.year != 2026 || gift <= 0 || otherIncome g != gift then c else
-  { c with raw := c.raw.setObjVal! "inReceiptIncomeByAdult"
-      (Json.arr (((cashGiftIncomeByAdult2026 g).map fun x =>
-        Json.mkObj [("amount", toJson x)]).toArray)) }
+  let amounts := Json.arr (((cashGiftIncomeByAdult2026 g).map fun x =>
+    Json.mkObj [("amount", toJson x)]).toArray)
+  { c with raw := c.raw.setObjVal! "inReceiptIncomeByAdult" amounts }
 
 /-- 2026 ordinary-income records and assessed cash receipts share the routed PIT baseline.
 House-property annual value: Income-tax Act2025 ss20-22; receipt taxation: s92. -/
@@ -230,9 +230,13 @@ def ordinaryCanon2026 (g : CanonGlobal) : Canon :=
   let i := s .interest
   let d := s .dividend
   let r := s .rent
-  withCashReceiptIncome2026 g { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
-           raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
-             (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+  let augmented : Canon := { c with
+    interest := c.interest + i
+    dividends := c.dividends + d
+    rentalIncome := c.rentalIncome + r
+    raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
+      (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
+  withCashReceiptIncome2026 g augmented
 
 /-- Act2025s92: cash receipts are ordinary income of the named individual,
 with no salary deduction and no distribution to other household members. -/

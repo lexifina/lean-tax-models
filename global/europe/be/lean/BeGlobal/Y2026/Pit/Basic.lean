@@ -838,6 +838,11 @@ def compute (o : Opts) (c : Canon) : Out :=
      else if c.rentalIncome ≠ 0 then ["rentalIncome (taxed on indexed cadastral income, art. 7-13: not modelled)"] else []) ++
     (if ads.any (·.pension > 0) && !pensionArt147Covered then ["pension: art. 147 reduction outside the covered pure-pension profile not modelled"] else []) ++
     (if principalBeforeSocial then ["Income2026 principal independent profile: CIR92 art52(7°) deducts certified legally due INASTI contributions; art289ter applies the AI2027 indexed activity credit before spouse quotient; actual provisional payments, fund fees and mixed income not represented"]
+     -- CIR92 art. 52, 7°: «les cotisations personnelles dues en exécution
+     -- de la législation sociale»; 2026 INASTI supplementary schedule p. 5
+     -- «20,50 %» to «75.024,54 EUR». The certified profile above deducts
+     -- these dues from before-social net business income in income year 2026.
+     else if secondaryBeforeSocial then ["Income2026 supplementary independent profile: CIR92 art52(7°) deducts certified legally due 2026 INASTI contributions from before-social net business income; actual provisional payments and fund fees not represented"]
      else if ads.any (·.selfEmployment > 0) then ["self-employed contribution payments and PIT deductibility not modelled; the certified 2026 principal minimum is a separate global charge"] else []) ++
     (if c.charitable ≠ 0 || c.pensionContributions ≠ 0 then ["federal tax reductions (gifts art. 145/33, pension savings art. 145/16) not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["capitalGains: shares held privately, normal management (art. 90, 1°): 0 in 2025"] else []) ++

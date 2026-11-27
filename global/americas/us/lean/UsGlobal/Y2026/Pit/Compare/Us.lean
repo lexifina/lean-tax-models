@@ -140,9 +140,9 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
         + Compare.Extra.pos p.x.inheritedIraDistribution),
       socialSecurity := sumP (fun p => p.x.socialSecurity),
       unemployment := hx.unemployment,
-      netRentalIncome := rents + Compare.Extra.residenceRentTaxable hx,
+      netRentalIncome := Compare.Extra.residenceRentTaxable hx,
       netPassiveIncome := sumP passiveBusiness + (if hx.oilGasWorkingInterest then 0 else Compare.Extra.pos og),
-      otherIncome := rents + sumP passThrough + sumP (fun p => Compare.Extra.pos p.x.hsaNonMedicalDistributions)
+      otherIncome := sumP passThrough + sumP (fun p => Compare.Extra.pos p.x.hsaNonMedicalDistributions)
         + sumP (fun p => Compare.Extra.excessAnnualAdditions xP p.x) + Compare.Extra.residenceRentTaxable hx
         + Compare.Extra.insuranceIncomeTaxable hx + Compare.Extra.activityOther hx
         + (if hx.oilGasWorkingInterest then 0 else Compare.Extra.pos og) - halfMin
@@ -171,13 +171,27 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
         + Compare.Extra.pos p.x.afterTaxPlanContributions),
       marketplacePremium := hx.marketplacePremium, benchmarkPremium := hx.benchmarkPremium }
   let rep := people.any (fun p => p.x.realEstateProfessional)
-  -- 26 U.S.C. § 199A(a)(2), (b)(2), (c)(1), (d)(1): actively conducted nonpassive rental business net income enters QBI
-  let h1 := if Compare.Extra.rentalNonpassive hx rep && rents != 0 then { h0 with qbi := h0.qbi + rents } else h0
-  if hx.rentalNet == 0 then h1 else
-  let rNet := Compare.Extra.rentalOnReturn hx rep mfs (A.agi h1)
-  { h1 with otherIncome := h1.otherIncome + rNet,
-            netRentalIncome := h1.netRentalIncome + rNet,
-            qbi := h1.qbi + (if Compare.Extra.rentalNonpassive hx rep then rNet else 0) }
+  -- IRC 469(a)(1),(c)(2),(d)(1),(i)(1)-(3): canonical and optional rental
+  -- amounts share the passive-loss limit. "The aggregate amount ... shall not
+  -- exceed $25,000", reduced by "50 percent" of modified AGI above "$100,000".
+  -- Official 2024 Code, us_usc2024_469.html SHA256
+  -- 91ccd3c2936c45f9a60da9fbfe2c0fcba06353f7dd755ac0574a4d4af625f175.
+  -- These nonindexed provisions apply in both 2025 and 2026.
+  let rentalTotal := rents + hx.rentalNet
+  if rentalTotal == 0 then h0 else
+  let nonpassive := Compare.Extra.rentalNonpassive hx rep
+  -- IRC 469(d)(1): losses first offset income from other passive activities.
+  let passiveOffset := if nonpassive then 0 else min (Compare.Extra.pos (-rentalTotal))
+    (Compare.Extra.pos h0.netPassiveIncome + Compare.Extra.residenceRentTaxable hx)
+  -- IRC 469(i)(3)(E)(i),(iii),(iv): exclude taxable Social Security, restore
+  -- IRA/student-loan deductions, and disregard the net passive/rental loss.
+  let magiHouse := { h0 with socialSecurity := 0, iraContributions := 0, studentLoanInterest := 0 }
+  let rh := { hx with rentalNet := rentalTotal + passiveOffset }
+  let rNet := Compare.Extra.rentalOnReturn rh rep mfs (A.agi magiHouse - passiveOffset) - passiveOffset
+  { h0 with otherIncome := h0.otherIncome + rNet,
+            netRentalIncome := h0.netRentalIncome + rNet,
+            -- IRC 199A(c)(1),(d)(1): retain the nonpassive rental business QBI result.
+            qbi := h0.qbi + (if nonpassive then rNet else 0) }
 
 /-- One return built from the canonical household. -/
 structure Ret where
