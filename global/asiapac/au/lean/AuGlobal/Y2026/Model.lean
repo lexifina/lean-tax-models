@@ -56,7 +56,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .sscEmployer, why := "Superannuation Guarantee (Administration) Act 1992 latest version 2022-02-23 in australia-law: super guarantee (12 % from 2025-26) stays a non-tax payment to private funds; no social security contributions" }, { oecd := .estate, why := "PwC Worldwide Tax Summaries Australia, individual other taxes, last reviewed 12.10.2026: 'Australia does not have inheritance, estate or gift taxes.' (B)" }, { oecd := .wealth, why := "PwC Worldwide Tax Summaries Australia, individual other taxes, last reviewed 12.10.2026: 'Australia does not have a net wealth tax.' (B)" }],
     notes := ["Australia 2026: kernel 2.10.0 dated model; family statuses in AuGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] ++ Duty.unsupported26 g ++ AuGlobal.Y2026.exciseNotes26 g }
+    unsupported := fun args g => [] ++ Duty.unsupported26 g ++ AuGlobal.Y2026.exciseNotes26 g ++ AuGlobal.Social.unsupported args g }
 
 def model : GlobalModel := AuGlobal.model.forYear plan
 

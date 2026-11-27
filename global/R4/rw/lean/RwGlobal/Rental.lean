@@ -1,4 +1,5 @@
 import TaxKernel.Global2
+import RwTax.Basic
 
 namespace RwGlobal.Rental
 open TaxKernel TaxKernel.Global Lean
@@ -43,7 +44,12 @@ def receipt? (g : CanonGlobal) (asset : Asset) (index : Nat) : Option Receipt :=
       letOK && 2 * interest.getD 0 ≤ rent.getD 0 }
 
 def receipts (g : CanonGlobal) : List Receipt :=
-  g.assets.zipIdx.filterMap fun (asset, index) => receipt? g asset index
+  let details := g.assets.zipIdx.filterMap fun (asset, index) => receipt? g asset index
+  -- Law 048/2023 arts. 39, 42-43: the ordinary canonical gross-rent profile has one adult owner.
+  if g.assets.isEmpty && g.incomes.isEmpty && RwTax.ordinaryRental g.household &&
+      RwTax.ordinaryRental { g.household with raw := g.raw } && g.household.rentalIncome > 0 then
+    [{ owner := some 0, gross := g.household.rentalIncome.toNat, complete := true }]
+  else details
 
 def otherRent (g : CanonGlobal) : Bool :=
   -- Law 048/2023 arts. 39, 42–43, OG Special 14/09/2023, both year keys:
@@ -57,8 +63,7 @@ def otherRent (g : CanonGlobal) : Bool :=
   (g.household.rentalIncome != 0 && !matched) ||
     g.incomes.any (fun item => item.kind == .rent && !item.foreign && item.amount != 0)
 
-def rentalDue (baseTwice : Nat) : Nat :=
-  ((min baseTwice 2000000 - 360000) * 20 + (baseTwice - 2000000) * 30) / 200
+def rentalDue (baseTwice : Nat) : Nat := RwTax.rentalDue baseTwice
 
 def charges (g : CanonGlobal) : List Charge := Id.run do
   if g.entity != .household || otherRent g then return []
@@ -79,7 +84,17 @@ def notes (g : CanonGlobal) : List String :=
 
 def wrap (model : GlobalModel) : GlobalModel :=
   { model with
+    -- Law 048/2023 arts. 39, 42-43: detailed receipts use the property assessment.
+    -- Keep the original gross resources; only the payroll adapter skips the scalar rent in this case.
+    route := fun g =>
+      let c := model.route g
+      if g.assets.isEmpty && g.incomes.isEmpty then c else { c with rentalIncome := 0 }
+    -- The local rental charge is booked by this family once, including the ordinary scalar profile.
+    -- Preserve the existing zero legacy line.
+    pitCharges := fun pj => (model.pitCharges pj).filter fun ch =>
+      ch.tax != "localIncomeTax" || ch.due == 0
     families := model.families ++ [{ name := "Local rental income tax", covers := [], run := fun _ g _ => charges g }]
+    notes := model.notes ++ [RwTax.rentalScope]
     unsupported := fun args g => model.unsupported args g ++ notes g }
 
 def dated (model : DatedModel) : DatedModel := { model with base := wrap model.base, years := model.years.map wrap }

@@ -25,7 +25,7 @@ def toPersons (c : Canon) : List Person :=
     let monthly := if nonresident && wageSource then PtGlobal.NonresidentIncome.monthlyWageTax c.year c.raw rawAdult wages else none
     let finalWageTax := if nonresident then some (if wageSource then monthly.getD (PtGlobal.NonresidentIncome.quarter wages) else 0) else none
     { wages, shareDiscount, finalWageTax, monthlyWageApplied := monthly.isSome,
-      finalServiceTax := if nonresident then PtGlobal.NonresidentIncome.quarter (eur (PtGlobal.NonresidentIncome.serviceBase rawAdult)) else 0,
+      finalServiceTax := if nonresident then (PtGlobal.NonresidentIncome.serviceTax c.year c.raw rawAdult).getD 0 else 0,
       finalPensionGross := if nonresident && pensionSource then eur (pos a.pension) else 0,
       pensionEmployeeDue := pensionAssessment.map (·.worker),
       exemptIndependent := dated && PtGlobal.ActivePension.independentExempt rawAdult, selfEmp := eur a.selfEmployment, pension := if nonresident then 0 else eur a.pension, age := a.age,
@@ -111,13 +111,13 @@ def out (args : List String) (c : Canon) : Out :=
      Out.d "firstDeclColetavel_cents" d0.coletavel]
     ++ (if persons.any (·.finalWageTax.isSome) then
         [Out.d "nonresidentWageWithholding_cents" ((persons.map fun person => person.finalWageTax.getD 0).sum),
-         Out.d "nonresidentServiceWithholding_cents" ((persons.map (·.finalServiceTax)).sum),
+         Out.d (if PtGlobal.NonresidentIncome.serviceIncomplete c then "knownNonresidentServiceWithholding_cents" else "nonresidentServiceWithholding_cents") ((persons.map (·.finalServiceTax)).sum),
          Out.d "nonresidentPensionWithholding_cents" ((persons.map fun person => PtGlobal.NonresidentIncome.pensionTax person.finalPensionGross y.dedEsp).sum),
          ("ptMonthlyWageThresholdApplied", toJson (persons.map (·.monthlyWageApplied)))] else [])
     ++ (if y.year == 2025 || y.year == 2026 then PtGlobal.ActivePension.details c else [])
     ++ (if homeLoanInterest > 0 then [Out.d "homeLoanInterestDeduction_cents" (sumD (·.homeLoanInterestDeduction))] else [])
     ++ (if homeLoanInterest > 0 && availableUnits == ["unmarried"] then [Out.dBool "homeLoanInterestAllocationValid" (!unmarriedInterest.isEmpty)] else [])
-    ++ (if h.complete then [] else [Out.dBool "irsModelled" false])
+    ++ (if h.complete && !PtGlobal.NonresidentIncome.serviceIncomplete c then [] else [Out.dBool "irsModelled" false])
     ++ (match bestOfUnit "joint", bestOfUnit "separate" with
         | some j, some s =>
           (if j.complete then [Out.d "irsJoint_cents" j.irs] else [Out.dBool "irsJointModelled" false])
@@ -131,6 +131,7 @@ def out (args : List String) (c : Canon) : Out :=
       "Azores/Madeira regional rates", "categoria B other than art. 151 professional services; organised accounts",
       "abono: garantia para a infância complement, bonificação por deficiência"]
       ++ PtGlobal.NonresidentIncome.residenceNotes c
+      ++ PtGlobal.NonresidentIncome.serviceNotes c
       ++ (if !h.complete then ["regular IRS uncomputed: aggregate general expenses do not establish per-holder deductions for this assessment; autonomous taxes and social contributions remain computed"] else [])
       ++ (if cands.any (fun v => !v.complete) && h.complete then ["separate-assessment comparison uncomputed for aggregate household invoice totals; the reported joint assessment is computed"] else [])
       ++ (if yearSupported c.year then [] else [s!"tax year {c.year} not implemented: 2025 rules applied"])

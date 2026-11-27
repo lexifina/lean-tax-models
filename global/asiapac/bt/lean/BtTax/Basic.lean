@@ -142,7 +142,24 @@ def interestTaxable2026 (raw : Lean.Json) (suffix : String) (amount : Int) : Int
   else pos amount
 def dividendExempt2026 : Int := 300000
 
-/-- One person in 2026: interest is the already-classified taxable interest base; s.280(1) finality retained. -/
+/-- ITA 2025 ss.74(2),76, national Bhutan, income year 2026:
+"an amount equal to 20 per cent of gross rental income for repairs and maintenance".
+The real property must not be self-occupied; s.76 caps subletting deductions at rent paid.
+Default household rentalIncome means gross real-property investment rent of an owner.
+btRentalSelfOccupied1/2 and btRentalSublet1/2 assert exceptions; btRentalRentPaid1/2
+supplies annual rent paid for subletting. Other s.74 expenses are separate, uncomputed.
+Official https://www.drc.gov.bt/wp-content/uploads/2025/09/Income-Tax-Act-of-Bhutan-2025.pdf
+Held,
+SHA256 d264ef946ff736fdacf46b9779851c9f1993a5f31237145b6bbbb29a5be4baa8. -/
+def rentalTaxable2026 (raw : Lean.Json) (suffix : String) (gross : Int) : Int :=
+  let rent := pos gross
+  let occupied := (raw.getObjValAs? Bool ("btRentalSelfOccupied" ++ suffix)).toOption.getD false
+  let sublet := (raw.getObjValAs? Bool ("btRentalSublet" ++ suffix)).toOption.getD false
+  let deduction := if occupied then 0 else divR .down (2000 * rent) BP -- s.74(2): 20 per cent.
+  let cap := if sublet then min rent (pos ((raw.getObjValAs? Int ("btRentalRentPaid" ++ suffix)).toOption.getD 0)) else rent -- s.76.
+  rent - min deduction cap
+
+/-- One person in 2026: rent and interest are the already-classified taxable bases; s.280(1) finality retained. -/
 def person2026 (wages se rent interest div health donation education : Int) : Int × Int × Int :=
   let emp := pos (pos wages - empDeduction wages)
   let adj := emp + pos se + pos rent
@@ -188,7 +205,8 @@ def compute2026 (c : Canon) : Out :=
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let edu := (c.int? "btEducation").getD 0
   let rs := (c.adults.zip (List.range n)).map fun (a, i) =>
-    person2026 a.wages a.selfEmployment (share c.rentalIncome i)
+    person2026 a.wages a.selfEmployment
+      (rentalTaxable2026 c.raw (toString (i + 1)) (share c.rentalIncome i)) -- ITA 2025 ss.74(2),76.
       (interestTaxable2026 c.raw (toString (i + 1)) (share c.interest i)) (share c.dividends i)
       ((c.int? (if i = 0 then "btHealth1" else "btHealth2")).getD 0)
       (if i = 0 then c.charitable else 0) (if i = 0 then edu else 0)
@@ -206,7 +224,7 @@ def compute2026 (c : Canon) : Out :=
     (unsupported := [employeePfNote, "employee NPPF/PF contributions: no deduction in the 2025 Act or Rules found; btPF1/btPF2 reported as employeeSocial only",
       "health contribution (Schedule 6 para 9) deducted only when btHealth1/btHealth2 are given (its rate is not in the tax law)",
       "child credit assumes citizen parents and children below 18; education relief (btEducation) replaces the credits (s. 161, reading)",
-      "rent: gross rent taken as property income; rental expenses (Rules) not modelled",
+      "2026 rentalIncome assumes gross real-property investment rent of an owner: s.74(2) 20% repairs/maintenance deduction, capped by s.76. btRentalSelfOccupied1/2=true excludes that deduction; btRentalSublet1/2=true caps it at positive annual btRentalRentPaid1/2 (missing means zero). Recognized-lender interest, property tax and licensed-insurer premiums under s.74 are not computed; other rental classifications require separate facts",
       "2026 interest: generic amounts are ordinary final-payment income (s.280(1)). btInterestKind1/2=fixedDeposit selects Schedule3 para8 only for nonbusiness receipts; btInterestBusiness1/2=true removes that exclusion. scheduledDeposit/withdrawableDeposit (para7) and governmentBond (para5) select their statutory exemptions. These classification fields assert the statutory facts; withholding cash/prepayment mechanics under ss.281-282 are not calculated",
       "presumptive taxation of small businesses (Schedule 2) not modelled"] ++
       (if c.adults.any (fun a => a.pension > 0) then

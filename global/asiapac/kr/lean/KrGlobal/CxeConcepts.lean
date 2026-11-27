@@ -87,6 +87,8 @@ structure Rd where
   creditBaseCap : Int := -1
   creditCap : Int := -1
   refundable : Bool := false
+  /-- 조세특례제한법 제10조 제1항 제3호 나목 (일반연구·인력개발비 세액공제) 및 제132조 제1항 제3호 (최저한세) -/
+  krGeneralRd : Bool := false
   tax : String := "R&D credit"
   statute : String
 structure Ring where
@@ -395,7 +397,32 @@ def extraCharges (p : P) (g : CanonGlobal) (prev : List Charge) : List Charge :=
   let base0 := num co "profit" + num co "addBacks" - num co "exemptIncome"
   let cit := (prev.filter isCit).foldl (fun s c => s + c.due) 0
   let rdC := match p.rd with
-    | some r => if has co "rdSpend" && r.creditBp != 0 then
+    | some r =>
+      if has co "rdSpend" && r.krGeneralRd then
+        -- 조세특례제한법 제10조 제1항 제3호 나목 (2025 & 2026, held staa_284389_body.html.gz sha256 3337ae3234b274ee):
+        -- 1) 중소기업: 100분의 25; 3) 중견기업: 100분의 8; 4) 일반법인: min(100분의 2, (일반연구·인력개발비/수입금액)×1/2)
+        -- 조세특례제한법 제132조 제1항 제3호: 최저한세는 중소기업이 아닌 자만 적용 (100억 이하 10 %, 1천억 이하 12 %, 초과 17 %)
+        -- 지방세법 제103조의22: 조세특례제한법 세액공제는 국세 법인세(.central)에만 적용
+        let b := pos (num co "rdSpend")
+        let isSme := kindIs g "smallCompany" || boolField co "sme"
+        let isMid := !isSme && (kindIs g "midSizedCompany" || boolField co "midSized")
+        let c0 :=
+          if isSme then bpOf b 2500
+          else if isMid then bpOf b 800
+          else
+            let rev := pos (num co "turnover")
+            if rev > 0 then min (bpOf b 200) (divR .down (b * b) (2 * rev)) else 0
+        let natCit := (prev.filter (fun c => isCit c && c.level == .central)).foldl (fun s c => s + c.due) 0
+        let avail :=
+          if isSme then pos natCit
+          else
+            let (eD, aD, _) := deltas p g
+            let tb := pos (base0 + aD - eD)
+            let minTax := tiers [(10000000000, 1000), (100000000000, 1200), (-1, 1700)] tb
+            pos (natCit - minTax)
+        let c := min c0 avail
+        if c == 0 then [] else [flatCharge .cit r.tax (0 - c) (statute := r.statute) (base := b)]
+      else if has co "rdSpend" && r.creditBp != 0 then
         let b := pos (num co "rdSpend")
         let b1 := if r.creditBaseCap < 0 then b else min b r.creditBaseCap
         let c0 := bpOf b1 r.creditBp
@@ -466,6 +493,8 @@ def params : P :=
     don := some { capProfitBp := 1000, statute := "법인세법 24조 (3) (일반기부금: 10 % of income)" },
     -- 법인세법 제18조의4 제1항·제4항 제1호·제2호, 시행령 제18조 제1항(배당기준일 현재 6개월[180일] 이상 계속 보유)·제2항(실제부담세액 15 % 이하 제외 -> > 1500 bp)·제3항(혼성금융상품 제외)
     -- Held 2025: 법인세법_20250701_267551.txt (lsiSeq=267551) & corporate_decree_2025_effective_body.html.gz (lsiSeq=269543, efYd=20250228)
+    -- 조세특례제한법 제10조 제1항 제3호 나목 (2025, held staa_284389_body.html.gz lsiSeq=284389 sha256 3337ae3234b274ee) & 제132조 제1항 제3호
+    rd := some { krGeneralRd := true, tax := "일반연구·인력개발비 세액공제", statute := "조세특례제한법 제10조 제1항 제3호 나목 (중소기업 25 %, 중견기업 8 %, 일반법인 수입금액 대비 비율×1/2·한도 2 %), 제132조 제1항 제3호 (비중소기업 최저한세 10/12/17 %)" },
     fdiv := some { tiers := [(1000, (-1), 180, 9500)], minSourceRateBp := 1501, antiHybrid := true, statute := "법인세법 제18조의4 제1항·제4항 제1호·제2호, 시행령 제18조 제1항·제2항·제3항 (외국자회사 의결권 10 % 이상·배당기준일 현재 6개월 이상 보유 시 95 % 익금불산입; 실제부담세액 15 % 이하 특정외국법인 및 혼성금융상품 제외)" } }
 
 /-- the 2026 key -/
@@ -478,6 +507,8 @@ def params26 : P :=
     don := some { capProfitBp := 1000, statute := "법인세법 24조 (3) (일반기부금: 10 % of income)" },
     -- 법인세법 제18조의4 제1항·제4항 제1호·제2호, 시행령 제18조 제1항·제2항·제3항 (2026 unchanged)
     -- Held 2026: 법인세법_20260701.txt (lsiSeq=280349) & corporate_decree_2026_body.html.gz (lsiSeq=290843, efYd=20261001)
+    -- 조세특례제한법 제10조 제1항 제3호 나목 (2026, held staa_284389_body.html.gz lsiSeq=284389 sha256 3337ae3234b274ee) & 제132조 제1항 제3호
+    rd := some { krGeneralRd := true, tax := "일반연구·인력개발비 세액공제", statute := "조세특례제한법 제10조 제1항 제3호 나목 (중소기업 25 %, 중견기업 8 %, 일반법인 수입금액 대비 비율×1/2·한도 2 %), 제132조 제1항 제3호 (비중소기업 최저한세 10/12/17 %)" },
     fdiv := some { tiers := [(1000, (-1), 180, 9500)], minSourceRateBp := 1501, antiHybrid := true, statute := "법인세법 제18조의4 제1항·제4항 제1호·제2호, 시행령 제18조 제1항·제2항·제3항 (외국자회사 의결권 10 % 이상·배당기준일 현재 6개월 이상 보유 시 95 % 익금불산입; 실제부담세액 15 % 이하 특정외국법인 및 혼성금융상품 제외)" } }
 
 def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years := d.years.map (wrap params26) }
@@ -498,5 +529,17 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":7100000000,\"profit\":1420000000,\"dividendsReceived\":100000000,\"foreignDividendsReceived\":100000000,\"participationBp\":1000,\"participationHeldDays\":179,\"dividendSourceTaxRateBp\":1501}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":7100000000,\"profit\":1420000000,\"dividendsReceived\":100000000,\"foreignDividendsReceived\":100000000,\"participationBp\":1000,\"participationHeldDays\":180,\"dividendSourceTaxRateBp\":1500}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":7100000000,\"profit\":1420000000,\"dividendsReceived\":100000000,\"foreignDividendsReceived\":100000000,\"participationBp\":1000,\"participationHeldDays\":180,\"dividendSourceTaxRateBp\":1501}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 95000000 | .error _ => false) | .error _ => false)
+
+-- 조세특례제한법 제10조 제1항 제3호 나목 & 제132조 제1항 제3호 guards (2025 & 2026)
+-- SME: 100m R&D -> 25% = 25m credit, capped at national CIT 18m (exempt from minimum tax under §132(1)(3))
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"entityKind\":\"smallCompany\",\"company\":{\"turnover\":1000000000,\"profit\":200000000,\"rdSpend\":100000000}}" with | .ok j => (match parseGlobal j with | .ok g => (extraCharges params g [flatCharge .cit "법인세" 18000000]).map (·.due) == [-18000000] | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"entityKind\":\"smallCompany\",\"company\":{\"turnover\":2000000000,\"profit\":500000000,\"rdSpend\":100000000}}" with | .ok j => (match parseGlobal j with | .ok g => (extraCharges params26 g [flatCharge .cit "법인세" 80000000]).map (·.due) == [-25000000] | .error _ => false) | .error _ => false)
+-- Mid-sized: 100m R&D -> 8% = 8m credit (subject to 10% minTax on 1,000m = 100m; natCit 170m -> headroom 70m)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"entityKind\":\"midSizedCompany\",\"company\":{\"turnover\":5000000000,\"profit\":1000000000,\"rdSpend\":100000000}}" with | .ok j => (match parseGlobal j with | .ok g => (extraCharges params g [flatCharge .cit "법인세" 170000000]).map (·.due) == [-8000000] | .error _ => false) | .error _ => false)
+-- General: 200m R&D / 10,000m turnover = 2% intensity -> rate 1% -> 2m credit; 500m R&D / 10,000m = 5% intensity -> capped at 2% -> 10m credit
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":10000000000,\"profit\":1000000000,\"rdSpend\":200000000}}" with | .ok j => (match parseGlobal j with | .ok g => (extraCharges params g [flatCharge .cit "법인세" 170000000]).map (·.due) == [-2000000] | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":10000000000,\"profit\":1000000000,\"rdSpend\":500000000}}" with | .ok j => (match parseGlobal j with | .ok g => (extraCharges params26 g [flatCharge .cit "법인세" 180000000]).map (·.due) == [-10000000] | .error _ => false) | .error _ => false)
+-- General blocked by minimum tax (§132(1)(3)): profit 100m, natCit 9m < 10% minTax 10m -> credit 0
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":1000000000,\"profit\":100000000,\"rdSpend\":50000000}}" with | .ok j => (match parseGlobal j with | .ok g => (extraCharges params g [flatCharge .cit "법인세" 9000000]).isEmpty | .error _ => false) | .error _ => false)
 
 end KrGlobal.CxeConcepts

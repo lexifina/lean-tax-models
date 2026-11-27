@@ -29,6 +29,8 @@ structure PersonIn where
   capitalGains : Int := 0
   rental : Int := 0
   rentalResicoPayment : Option Int := none
+  acquisitionGross : Int := 0
+  acquisitionTaxable : Int := 0
   charitable : Int := 0
   ppr : Int := 0
   rentBlind : Bool := true
@@ -135,9 +137,9 @@ def personTax (p : PersonIn) : PersonOut :=
   let rentAcc := if p.rentalResicoPayment.isSome then 0 else
     if p.rentBlind then cts p.rental - mulDivHU (cts p.rental) rentBlindPct BP else cts p.rental
   let divC := cts (pos p.dividends) + companyDiv
-  let other := w.taxable + pensionTaxable + seAcc + rentAcc + cts p.interest
+  let other := w.taxable + pensionTaxable + seAcc + rentAcc + cts p.interest + p.acquisitionTaxable
   let totalIncome := cts (pos w.wages + pos p.pension + pos p.rental + pos p.interest + pos p.dividends
-    + pos p.capitalGains) + (if resicoApplies then cts revenue else if company then companyDiv else cts p.se)
+    + pos p.capitalGains) + (if resicoApplies then cts revenue else if company then companyDiv else cts p.se) + p.acquisitionGross
   let vNo := variant p other totalIncome divC false
   let vYes := variant p other totalIncome divC true
   let useCredit := if p.divCredit == "credit" then true else if p.divCredit == "none" then false

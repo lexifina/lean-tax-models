@@ -1,6 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
-import MxGlobal.Y2026.Pit.Params
+import MxTax.Household
+import MxGlobal.Y2026.Pit.Household
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -314,9 +315,44 @@ def runDisp (m : GlobalModel) (args : List String) (ds : List DispRule) (st : St
   { g := g', out := st.out ++ delta m args g g' .every (String.intercalate ", " (used.map (·.name)))
       (String.intercalate "; " (used.map (·.statute))) 0 }
 
+/-- LISR arts. 93 XXIII(c), 130(I), 131 and 152: «Los demás donativos», valued by an authorized
+appraisal and aggregated by recipient over the calendar year. This path covers explicit unrelated
+or specified collateral gifts to Mexican residents, without acquisition expenses or provisional
+payment credits. Spouse, lineal, unknown-relation and nonresident cases are not routed here. -/
+def ordinaryGifts (g : CanonGlobal) : List (Nat × Int) :=
+  if (g.year != 2025 && g.year != 2026) || flag g.raw "nonResident" || flag (hhJ g) "nonResident" then [] else
+  (arr g.raw "transfers").filterMap fun transfer => do
+    if str transfer "kind" != "gift" || !["unrelated", "sibling", "nieceNephew"].contains (str transfer "relation") then
+      none else
+    let recipient ← (transfer.getObjValAs? Nat "person").toOption
+    let assessed ← (transfer.getObjValAs? Int "assessed").toOption
+    if assessed > 0 then some (recipient, assessed * 100) else none
+
+def giftChargesFor (recipients : List α) (general : α → Bool) (assess : α → Int → Int → Int)
+    (gifts : List (Nat × Int)) (exempt : Int) : List Charge :=
+  recipients.zipIdx.filterMap fun (recipient, idx) =>
+    let gross := isum ((gifts.filter (·.1 == idx)).map (·.2))
+    if gross == 0 || !general recipient then none else
+    let taxable := pos (gross - exempt)
+    let due := assess recipient gross taxable - assess recipient 0 0
+    if due == 0 then none else
+    some (flatCharge .pit "ISR por adquisición de bienes" due (base := taxable / 100)
+      (statute := "LISR arts. 93 XXIII(c), 130(I), 131 y 152; decreto DOF 27-01-2016, tercero transitorio"))
+
+def giftCharges (g : CanonGlobal) (gifts : List (Nat × Int)) : List Charge :=
+  if gifts.isEmpty then [] else
+  let exempt := 3 * (MxTax26.mxYearAll g.year).umaAnnual
+  if g.year == 2026 then
+    giftChargesFor (MxTax26.personsOf g.household) (·.regime == "general") (fun person gross taxable =>
+      (MxTax26.personTax { person with acquisitionGross := gross, acquisitionTaxable := taxable }).isrPesos) gifts exempt
+  else
+    giftChargesFor (MxTax.personsOf g.household) (·.regime == "general") (fun person gross taxable =>
+      (MxTax.personTax { person with acquisitionGross := gross, acquisitionTaxable := taxable }).isrPesos) gifts exempt
+
 def present (rs : List Rule) (ds : List DispRule) (g : CanonGlobal) : Bool :=
   let h := hhJ g
-  rs.any (fun r => (people r h).any (fun (_, p) => has p r.key)) || ds.any (fun r => (dispOf g).any (fun d => has d r.key))
+  rs.any (fun r => (people r h).any (fun (_, p) => has p r.key)) || ds.any (fun r => (dispOf g).any (fun d => has d r.key)) ||
+    !(ordinaryGifts g).isEmpty
 
 /-- The deductions claimed instead of a standard deduction, person by person: their sum less the standard deduction
 (the first such rule's `std`), taken from the first such rule's `against`. -/
@@ -340,7 +376,8 @@ def runPool (m : GlobalModel) (args : List String) (h0 : Json) (st : St) : St :=
 def runAll (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List String) (g : CanonGlobal) : List Charge :=
   let st := runDisp m args ds { g := g }
   let st := rs.foldl (runRule m args (hhJ g)) st
-  (if st.pool.isEmpty then st else runPool m args (hhJ g) st).out
+  let st := if st.pool.isEmpty then st else runPool m args (hhJ g) st
+  st.out ++ giftCharges st.g (ordinaryGifts g)
 
 def family (m : GlobalModel) (rs : List Rule) (ds : List DispRule) : Family :=
   { name := "household concepts (optional inputs)", covers := [],

@@ -68,8 +68,32 @@ private def expenseInput (input : CanonGlobal) : CanonGlobal :=
   | .error _ => input
   | .ok household => { input with household, raw := if has input.raw "household" then input.raw.setObjVal! "household" raw else raw }
 
+private def shortShareGain? (input : CanonGlobal) : Option Int := do
+  let household := input.household.raw
+  let profile ← (household.getObjVal? "czPrivateListedShareSale").toOption
+  let year := intField input.raw "year" (intField household "year")
+  guard ((year == 2025 || year == 2026) && input.entity != .company && input.household.adults.length == 1 &&
+    input.disposals.isEmpty && intField household "czShortGains" == 0)
+  let adult := (arrField household "adults")[0]?.getD .null
+  guard ([input.raw, household, adult].all fun record => optBoolField record "resident" != some false &&
+    strField record "residence" "CZ" == "CZ")
+  guard (["soleResidentPrivateSaleWithDocumentedNet", "heldAtMostThreeYears", "noOtherExemption"].all
+    fun key => optBoolField profile key == some true)
+  let gross ← (profile.getObjValD "annualGrossProceeds").getNat?.toOption
+  let net ← (household.getObjValD "capitalGains").getNat?.toOption
+  guard (net ≤ gross)
+  -- ZDP §4(1)(t),(u): “nepřesáhne … 100 000 Kč”, “přesáhne-li … dobu 3 let”; §10(1)(b)2,(4): documented net.
+  return if gross > 100000 then Int.ofNat net else 0
+
+private def shareGainInput (input : CanonGlobal) : CanonGlobal :=
+  match shortShareGain? input with
+  | none => input
+  | some net =>
+    let raw := (input.household.raw.setObjVal! "capitalGains" (toJson (0 : Int))).setObjVal! "czShortGains" (toJson net)
+    { input with household := { input.household with capitalGains := 0, raw }, raw := input.raw.setObjVal! "household" raw }
+
 private def assessmentInput (input : CanonGlobal) : CanonGlobal :=
-  let input := expenseInput input
+  let input := shareGainInput (expenseInput input)
   if input.entity == .company || !has input.raw "household" || (arrField input.raw "transfers").isEmpty then input else
   let raw := input.household.raw.setObjVal! "transfers" (input.raw.getObjValD "transfers")
   let raw := if !boolField input.raw "resident" true || strField input.raw "residence" "CZ" != "CZ" then
@@ -82,6 +106,8 @@ def wrapModel (_year : Nat) (model : GlobalModel) : GlobalModel :=
     families := model.families.map fun family =>
       { family with run := fun args input previous => family.run args (assessmentInput input) previous }
     unsupported := fun args input => model.unsupported args (expenseInput input) ++
+      (if has input.household.raw "czPrivateListedShareSale" && (shortShareGain? input).isNone then
+        ["ZDP §§4,10: aggregate share sale was not reclassified; use nonoverlapping itemized disposals for unconfirmed or mixed facts"] else []) ++
       (if input.entity != .company && (adultsOf input).any (fun adult => usesRevenue adult &&
           !recognizedRate (intField adult "flatExpenseBp")) then
         ["ZDP § 7 odst. 7 písm. b): ordinary trade assumed for selfEmploymentRevenue without a recognized flatExpenseBp; activity class not supplied"] else []) }

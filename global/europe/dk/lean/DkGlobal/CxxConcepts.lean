@@ -27,6 +27,9 @@ private employment, no Danish-work pay included and no treaty assigning the taxi
 fully liable resident whose only income is this salary, the latter gives full attribution, including when
 two expressly unmarried residents have only separate wages and no shared income or deductions. If the other
 resident's foreign salary is expressly ineligible, ordinary Danish tax remains due on that worker. A single
+adult can declare `privateHalf` instead when the same private assignment qualifies but a treaty assigns Denmark
+the right to tax the pay. For sole salary, stk. 3 then halves the attributable tax before the personal allowance.
+A single
 resident's ordinary pension and explicitly taxable cash gifts retain their share of progressive tax on combined personal income
 when there are no ATP contributions or other deductions to allocate. With Danish wages as well, the
 ordinary working-age calculation is available while the wage deduction is linear and no job deduction arises.
@@ -279,6 +282,26 @@ private def soleResidentForeignPay (g : CanonGlobal) (status : String) : Option 
   guard (pay > 0)
   return pay
 
+private def privateHalfCharge (args : List String) (g : CanonGlobal) (name : String) : Option Charge := do
+  let pay ← soleResidentForeignPay g "privateHalf"
+  guard (!args.contains "--oecd" && !args.contains "--euromod" && (g.household.year == 2025 || g.household.year == 2026))
+  let [adult] := adultsJ g | none
+  guard ((optInt adult ["age"]).getD 0 ≥ 18)
+  let household := DKTax.ofCanon (withWages g.household 0 pay)
+  let [salary] := household.results | none
+  guard (salary.taxable ≥ 0)
+  -- LL § 33 A, stk. 3: “halvdelen af det beløb, der forholdsmæssigt falder på den udenlandske indkomst”; before personfradrag.
+  let half (ticks : Int) := divR .halfUp ticks 2
+  let tax := salary.gross
+  let retained := { tax with bund := half tax.bund, top := half tax.top, mun := half tax.mun, ch := half tax.ch }
+  let remaining := (DKTax.stepPf household.P household.o { salary with final := retained }).1.final
+  let halfAm := half (salary.b.am * BP)
+  let credit := DKTax.kroner (tax.total - retained.total + halfAm)
+  let due := DKTax.kroner (remaining.total + halfAm)
+  let entry := flatCharge .pit s!"{name}: remuneration for work abroad (taxable part)" due (base := pay)
+    (statute := "Ligningsloven § 33 A, stk. 3: half proportional relief on qualifying private salary where a treaty assigns Denmark the taxing right; C.F.4.3.1")
+  return { entry with gross := due + credit, credit }
+
 private def foreignPersonalCharge (args : List String) (g : CanonGlobal) (name : String) : Option Charge := do
   guard (!args.contains "--oecd" && !args.contains "--euromod")
   let household := g.household
@@ -372,6 +395,7 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
   | none => []
   | some f =>
     let c := g.household
+    if let some halfCharge := privateHalfCharge args g f.name then [halfCharge] else
     if let some personalCharge := foreignPersonalCharge args g f.name then [personalCharge] else
     if let some salaries := separateForeignSalaries g then
       let pay := (salaries.qualifying ++ salaries.ordinary).foldl (fun total salary => total + salary.2) 0
@@ -393,7 +417,7 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
       | none => none
       | some fw => if fw == 0 then none else
         let days := (optInt a ["daysOutsideCountry"]).getD 0
-        let ex0 := if !ineligibleResident a && days ≥ f.minDays then mulBp (max 0 fw) f.exemptBp else 0
+        let ex0 := if !ineligibleResident a && optStr a ["section33AStatus"] != some "privateHalf" && days ≥ f.minDays then mulBp (max 0 fw) f.exemptBp else 0
         let ex := if f.cap < 0 then ex0 else min ex0 f.cap
         some (i, max 0 fw - ex)
     if adds.isEmpty then [] else
@@ -407,6 +431,10 @@ def foreignWorkScope (rs : Rules) (args : List String) (g : CanonGlobal) : List 
   | none => []
   | some rule => (adultsJ g).zipIdx.filterMap fun (adult, index) =>
     if (optInt adult ["wagesForWorkAbroad"]).getD 0 ≤ 0 then none else
+    if optStr adult ["section33AStatus"] == some "privateHalf" then
+      if (privateHalfCharge args g rule.name).isSome then none else
+      some s!"{rule.name} (adult {index + 1}): declared treaty half relief is not quantified with these facts; ordinary wages included before relief."
+    else
     if (separateForeignSalaries g).isSome || (foreignPersonalCharge args g rule.name).isSome || ineligibleResident adult then none else
     let basis := if (optInt adult ["daysOutsideCountry"]).isSome then
       "the annual day count is only a proxy for a qualifying stay"

@@ -54,8 +54,41 @@ def schenkbelasting : InheritanceTax :=
                 { allowance := 2690, sched := tariefKleinkind }, { allowance := 2690, sched := tariefII },
                 { allowance := 2690, sched := tariefII }] }
 
+/-- Successiewet27,both2025/2026: "door dezelfde schenker aan dezelfde
+begiftigde ... één schenking ten belope van het gezamenlijke bedrag".
+Art26(1): "Partners ... als één en dezelfde persoon"; art28 combines parental
+annual gifts. A per-transfer nlGiftDonorGroup declares the statutory donor unit
+AFTER those rules, not merely a person's identity. Same values mean one unit.
+Initial scope: all taxable gifts have unrelated recipient class and a nonempty
+statutory group. The caller supplies residence, identity, and article26 grouping;
+recipient-partner grouping and nonordinary reliefs remain outside this extension.
+Unknown/partial groups retain the existing combined calculation; no distinction
+is inferred from array positions. Netherlands national, official dated2025/2026
+articles21/24/26-29/33, annual publication and full hashes: ownnlb/X7aecb009_law.json. -/
+def giftInputs (g : CanonGlobal) : List (Transfer × Nat) :=
+  g.transfers.zipIdx.filter (fun p => p.1.kind == .gift && p.1.relation != .charity)
+
+def donorGroup (g : CanonGlobal) (i : Nat) : String :=
+  strField ((arrField g.raw "transfers").toList.getD i Lean.Json.null) "nlGiftDonorGroup"
+
+def donorGroupsKnown (g : CanonGlobal) : Bool :=
+  (giftInputs g).all (fun p => p.1.relation == .unrelated && !(donorGroup g p.2).isEmpty)
+
+def perDonorRecipient (g : CanonGlobal) : List Transfer :=
+  let gifts := giftInputs g
+  if !donorGroupsKnown g then perRecipient (gifts.map (·.1)) else
+  let grouped := gifts.foldl (fun acc p =>
+    let key := donorGroup g p.2
+    let same := fun q : String × Transfer => q.1 == key && sameRecipient q.2 p.1
+    if acc.any same then
+      acc.map (fun q => if same q then
+        (q.1, { q.2 with value := q.2.statutoryValue + p.1.statutoryValue, assessed := -1 })
+        else q)
+    else acc ++ [(key, p.1)]) ([] : List (String × Transfer))
+  grouped.map (·.2)
+
 def giftCharges (it : InheritanceTax) (g : CanonGlobal) (st : String) : List Charge :=
-  it.charges (perRecipient (g.transfers.filter fun t => t.kind == .gift && t.relation != .charity)) st
+  it.charges (perDonorRecipient g) (st ++ "; Successiewet art.27 annual statutory donor/recipient grouping")
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -71,6 +104,8 @@ def notes : List String := ["NL 4300: Successiewet 1956, geldend 2025"]
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.transfers.any (·.kind == .gift) then ["schenkbelasting: the raised one-off exemption for a child aged 18-40 (art. 33 5° a, b) and art. 12 (gifts within 180 days before death) not applied"] else [])
+  ++ (if (giftInputs g).any (fun p => !(donorGroup g p.2).isEmpty) && !donorGroupsKnown g then
+      ["4300: nlGiftDonorGroup requires a complete statutory donor-unit declaration on every taxable gift and unrelated recipient class; partial or unsupported grouping is uncomputed, existing combined amounts retained"] else [])
   ++ (if g.transfers.any (·.relation == .charity) then ["ANBI exemption (art. 32 lid 1 3°) not read: charities not charged"] else [])
   ++ (if g.transfers.any (fun t => t.homeValue ≠ 0 || t.businessValue ≠ 0) then ["bedrijfsopvolgingsregeling (art. 35b) not modelled"] else [])
 

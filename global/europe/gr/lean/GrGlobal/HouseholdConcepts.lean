@@ -271,8 +271,20 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
     (prev : List Charge) (h : present rs ds g = false) : (family m rs ds).run args g prev = [] := by
   simp [family, h]
 
+/-- ν.4387/2016 art.38(1), replaced by ν.4670/2020 art.34: «επί των πάσης φύσεως αποδοχών».
+    PD62/2025 art.152(1) requires voluntary operational supplies for its exception.
+    The art.13(2) income-tax list-price calculation does not establish the insurable benefit value.
+    Official sources: https://api.et.gr/apilaw/1/2020/4670/pdf (SHA256 618d8f0fa0d4f9c734d36cb090d59497528747ec09f5279589a46cf5fb6e1181),
+    https://api.et.gr/apilaw/2/2025/62/pdf (SHA256 c1468c507d5bb7720782984af44597e4db7fed9a50f55b978739b7ea1a4ac9dd). -/
+def carInsuranceUnsupported (g : CanonGlobal) : List String :=
+  if g.entity != .company && (arr (hhJ g) "adults").any (fun a => num a "wages" > 0 && num a "companyCarListPrice" > 0) then
+    ["2100/2200 GR employee-car contributions incomplete: contractual private-use remuneration is within ν.4387/2016 art.38(1). The insurable benefit value and contractual/operational classification are not supplied by companyCarListPrice (ΚΦΕ art.13(2) income-tax valuation). Additional car contributions are uncomputed; reported contributions cover cash wages. No PD62/2025 art.152(1) voluntary-operational exception is inferred."]
+  else []
+
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
-  if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds] }
+  if rs.isEmpty && ds.isEmpty then m else
+    { m with families := m.families ++ [family m rs ds],
+      unsupported := fun args g => m.unsupported args g ++ carInsuranceUnsupported g }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=

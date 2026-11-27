@@ -35,14 +35,22 @@ def homeAcquisition : InheritanceTax :=
 
 /-- Itv11(1)-(2),12(1),16(1)d,i,j,17(1)p,w,102(1)c; NAV2025booklets20/38.
 https://njt.jog.gov.hu/jogszabaly/1990-93-00-00
-Ordinary domestic cash: no-instrument gift exclusion through150000HUF;
+Ordinary domestic cash in 2025 and 2026: no-instrument gift exclusion through150000HUF;
 inheritance has300000HUF per-heir movable exempt portion. -/
-def cashAcquisitionScope25 (g : CanonGlobal) : Bool :=
+def cashAcquisitionScope (g : CanonGlobal) : Bool :=
   let f := (g.raw.getObjVal? "facts").toOption.getD Lean.Json.null
-  g.year == 2025 && g.transfers.length == 1 && boolField g.raw "resident" &&
-  boolField g.raw "singleOrdinaryCashAcquisition" &&
+  let one := g.transfers.length == 1 && boolField g.raw "singleOrdinaryCashAcquisition" &&
+    boolField f "singleFullOwnershipDomesticOrdinaryCashAcquisition" &&
+    boolField f "noEarlierGiftsDebtsOtherInheritanceOrForeignTaxClaimed"
+  -- Itv. 11. § (2): "a 150 000 forintot meghaladja"; 12. § (1): each recipient's gift net value.
+  let many := g.transfers.length > 1 && boolField g.raw "allOrdinaryCashAcquisitions" &&
+    boolField f "allFullOwnershipDomesticOrdinaryCashAcquisitions" &&
+    boolField f "noUnlistedGiftsDebtsOtherInheritanceOrForeignTaxClaimed" &&
+    (transfersX g).all (fun tx => tx.1.kind == .gift && tx.1.relation == .unrelated &&
+      tx.1.statutoryValue > 150000)
+  (g.year == 2025 || g.year == 2026) && boolField g.raw "resident" &&
+  (one || many) &&
   boolField f "residentNaturalPerson" &&
-  boolField f "singleFullOwnershipDomesticOrdinaryCashAcquisition" &&
   boolField f "cashIsPaymentInstrumentUnderItv102NotSavingsContractOrSecurity" &&
   boolField f "marketAndNetValueEqualDeclaredValue" &&
   boolField f "documentFactsExplicitlyKnown" &&
@@ -50,24 +58,24 @@ def cashAcquisitionScope25 (g : CanonGlobal) : Bool :=
   boolField f "noOtherMovablesOrVehiclesOrPersonalEffects" &&
   boolField f "noEmploymentIncomeOrPITOrSocialContributionLiabilityForAcquisition" &&
   boolField f "noCharitablePublicEntityAgriculturalDebtReleaseOrConditionalRelief" &&
-  boolField f "noEarlierGiftsDebtsOtherInheritanceOrForeignTaxClaimed" &&
   (transfersX g).all (fun tx => tx.1.prior.isEmpty && tx.2.assetKind == some .other &&
     (tx.1.relation == .unrelated ||
      (tx.1.relation == .sibling && boolField f "siblingRelationshipDocumented")))
 
-def cashAcquisition25 (g : CanonGlobal) : List Charge :=
-  (transfersX g).map fun (t, _) =>
+def cashAcquisition (g : CanonGlobal) : List Charge :=
+  (transfersX g).zipIdx.map fun (tx, i) =>
+    let t := tx.1
     let value := pos t.statutoryValue
     let base := if t.relation == .sibling then 0 else
       if t.kind == .inheritance then pos (value - 300000) else
       if boolField g.raw "giftInstrumentIssued" || value > 150000 then value else 0
     charge .estate "Öröklési illeték" value (fun _ => base)
       (fun b => divR .down (1800 * b) BP)
-      (event := if t.kind == .gift then "gift 1" else "inheritance 1")
-      (statute := "Itv11(2),12(1),16(1)d,j,17(1)w,102(1)c; NAV2025 ordinarycash:150000giftinstrumentthreshold,300000inheritanceexemptportion,18%")
+      (event := if t.kind == .gift then s!"gift {i + 1}" else s!"inheritance {i + 1}")
+      (statute := "Itv11(2),12(1),16(1)d,j,17(1)w,102(1)c; NAV2025/2026 ordinarycash:150000giftinstrumentthreshold,300000inheritanceexemptportion,18%")
 
 def acquisitionCharges (g : CanonGlobal) : List Charge :=
-  if cashAcquisitionScope25 g then cashAcquisition25 g else
+  if cashAcquisitionScope g then cashAcquisition g else
   (transfersX g).flatMap fun (t, x) =>
     if x.assetKind == some .home then
       homeAcquisition.charges [t] "Itv. 12(2), 16(1)i-j, 17(1)p,w; residential ownership9%; NAV2025 booklets20/38; https://njt.jog.gov.hu/jogszabaly/1990-93-00-00"
@@ -87,8 +95,8 @@ def notes : List String := ["HU 4300 Öröklési illeték: net.jogtar.hu Hatály
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !cashAcquisitionScope25 g && (transfersX g).any (fun tx => tx.2.assetKind != some .home) then ["4300 the 300 000 Ft movables exemption (16(1)d) and step-relatives 20 000 000 Ft (16(1)c) remain incomplete"] else [])
-  ++ (if !cashAcquisitionScope25 g && (transfersX g).any (fun tx => tx.1.kind == .gift && tx.2.assetKind != some .home) then ["4300 non-residential gift duty and instrument facts (Itv11,17) remain incomplete"] else [])
+  (if !cashAcquisitionScope g && (transfersX g).any (fun tx => tx.2.assetKind != some .home) then ["4300 the 300 000 Ft movables exemption (16(1)d) and step-relatives 20 000 000 Ft (16(1)c) remain incomplete"] else [])
+  ++ (if !cashAcquisitionScope g && (transfersX g).any (fun tx => tx.1.kind == .gift && tx.2.assetKind != some .home) then ["4300 non-residential gift duty and instrument facts (Itv11,17) remain incomplete"] else [])
 
 #guard p6orokl.tax { kind := .inheritance, value := 100000, relation := .spouse } == 0
 #guard p6orokl.tax { kind := .inheritance, value := 1000000, relation := .spouse } == 0
