@@ -41,21 +41,32 @@ def addSE (c : Canon) (i : Nat) (d : Int) : Canon :=
 소득세법 제19조 제1항 제12호 (부동산업 사업소득), 제14조 제2항, 제50조 제1항, 제55조 제1항, 제59조의4 제9항 제2호, 제61조 제2항·제3항
 (official copy `소득세법_20260701.txt`, lsiSeq=280405, efYd=20260701, sha256 b79d7324...; unchanged 2025 & 2026). -/
 def withNoIncentives (c : Canon) : Canon :=
-  { c with raw := match c.raw with
-      | .obj _ => c.raw.setObjVal! "krNoIncentives" (Json.bool true)
-      | _ => Json.mkObj [("krNoIncentives", Json.bool true)] }
+  let noBiz := c.adults.all (·.selfEmployment ≤ 0)
+  let r1 := match c.raw with
+    | .obj _ => c.raw.setObjVal! "krNoIncentives" (Json.bool true)
+    | _ => Json.mkObj [("krNoIncentives", Json.bool true)]
+  let r2 := if noBiz then r1.setObjVal! "krNoSelfPension" (Json.bool true) else r1
+  { c with raw := r2 }
 
-/-- Income tax (the 1100 charges of the year's PIT line) with `prev ++ adds` added to the adults' income, less with
-`prev` alone: the amounts taxed at the scale on top of the income already there. For `"selfEmployment"` (rental
-business income under 소득세법 제19조 제1항 제12호), EITC/CTC incentives are disabled so credits stay capped at
-산출세액 (제61조 제2항·제3항) and never produce a spurious negative tax refund. -/
-def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
-  if adds.all (·.2 == 0) then 0 else
+/-- Incremental national 종합소득세 (소득세법 제14조·제19조 제1항 제12호·제55조·제62조) and local 개인지방소득세
+(지방세법 제91조~제94조) with `prev ++ adds` added to the adults' income, less with `prev` alone. For
+`"selfEmployment"` (rental business income), EITC/CTC incentives are disabled so credits stay capped at 산출세액
+(소득세법 제61조 제2항·제3항), and uncharged regional NPS deduction is suppressed when the household has no prior
+self-employment income (소득세법 제51조의3). -/
+def stackedParts (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int × Int :=
+  if adds.all (·.2 == 0) then (0, 0) else
   let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let base0 := if fld == "selfEmployment" then withNoIncentives (m.route g) else m.route g
   let c0 := prev.foldl add base0
-  let diff := jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
-  if fld == "selfEmployment" then pos diff else diff
+  let j0 := m.pit args c0
+  let j1 := m.pit args (adds.foldl add c0)
+  let nat := jInt j1 "incomeTax" - jInt j0 "incomeTax"
+  let loc := jInt j1 "localIncomeTax" - jInt j0 "localIncomeTax"
+  if fld == "selfEmployment" then (pos nat, pos loc) else (nat, loc)
+
+def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : String) (prev adds : List (Nat × Int)) : Int :=
+  let (nat, loc) := stackedParts m args g fld prev adds
+  nat + loc
 
 /-- A household total split between the adults as the kernel splits investment income (half each for a couple). -/
 def split (g : CanonGlobal) (x : Int) : List (Nat × Int) :=
@@ -108,8 +119,9 @@ def isSingleExemptHomeRent (g : CanonGlobal) : Bool :=
     | [(a, i)] =>
       let j := ra.getD i Json.null
       let isDwelling := a.kind == .home || boolField j "residential"
-      let isForeign := boolField j "foreign"
-      let bench := if a.assessed ≥ 0 then a.assessed else a.value
+      let cty := strField j "country"
+      let isForeign := boolField j "foreign" || (cty != "" && cty != "KR")
+      let bench := if a.assessed > 0 then a.assessed else a.value
       homesOwnedOk && isDwelling && !isForeign && 0 < bench && bench ≤ 1200000000
     | _ => false
 
@@ -117,7 +129,15 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if !isSingleExemptHomeRent g then (let a := split g (h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount))); if a.any (0 < ·.2) then [flatCharge .pit "종합소득세 (부동산임대 사업소득)" (stackedFrom m args g "selfEmployment" ([]) a) (event := "household rent") (statute := "소득세법 제19조 제1항 제12호, 제12조 제2호 나목, 제14조 제2항, 제50조 제1항, 제55조 제1항, 제59조의4 제9항 제2호, 제61조 제2항·제3항") (base := sumInts (a.map (·.2)))] else []) else [])
+  (if !isSingleExemptHomeRent g then
+    let a := split g (h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)))
+    if a.any (0 < ·.2) then
+      let (nat, loc) := stackedParts m args g "selfEmployment" ([]) a
+      let b := sumInts (a.map (·.2))
+      (if nat != 0 || loc == 0 then [flatCharge .pit "종합소득세 (부동산임대 사업소득)" nat (event := "household rent") (statute := "소득세법 제19조 제1항 제12호, 제12조 제2호 나목, 제14조 제2항, 제50조 제1항, 제55조 제1항, 제59조의4 제9항 제2호, 제61조 제2항·제3항, 제62조") (base := b)] else [])
+      ++ (if loc != 0 then [flatCharge .pit "개인지방소득세 (부동산임대 사업소득)" loc (level := .local) (event := "household rent") (statute := "지방세법 제91조, 제92조, 제93조, 제94조 (개인지방소득세 10%)") (base := b)] else [])
+    else []
+  else [])
   ++ (if true then ((let gs := isum ((g.disposals.filter fun d => d.kind == .unlistedShares).map (·.gain)); if 0 < gs then (let t := pct 2000 (min gs 300000000) + pct 2500 (pos (gs - 300000000)); [flatCharge .pit "양도소득세 (비상장주식)" t (event := "disposals of unlisted shares") (statute := "소득세법 94조 1항 3호, 104조 1항 11호 (20 % / 25 % above KRW 300 million)") (base := gs), flatCharge .pit "지방소득세 (양도소득분)" (pct 1000 t) (level := .local) (event := "disposals of unlisted shares") (statute := "지방세법 103조의3 (10 % of the national tax)") (base := gs)]) else [])) else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate

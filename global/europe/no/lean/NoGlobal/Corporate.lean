@@ -31,6 +31,19 @@ def cit : CorpRegime :=
 
 def citStatute : String := "Stortingets skattevedtak for inntektsåret 2025 (FOR-2024-12-13-3203) § 3-3 første ledd (22 pst.)"
 
+private def employerAssociationDuesAddback (g : CanonGlobal) : Int :=
+  let dues := (g.raw.getObjValD "company").getObjValD "noEmployerAssociationDues"
+  let expensed := (dues.getObjValAs? Int "verifiedOrdinaryDuesExpensed").toOption.getD 0
+  let priorPayroll := (dues.getObjValAs? Int "priorYearQualifyingPayroll").toOption.getD (-1)
+  let onlyClaim := (dues.getObjValAs? Bool "verifiedOnlyEmployerAssociationClaim").toOption.getD false
+  let refusal := (dues.getObjValAs? Bool "refusedQualifyingCollectiveAgreement").toOption
+  if (g.year == 2025 || g.year == 2026) && onlyClaim && 0 < expensed && 0 <= priorPayroll then
+    match refusal with
+    | some true => expensed
+    | some false => pos (expensed - priorPayroll / 500)
+    | none => 0
+  else 0
+
 /-- Stortingets skattevedtak for 2025 §§ 3-5, 3-6; skatteloven § 2-3 (1) i, j, §§ 10-80, 10-81 -/
 def p8wht : Wht :=
   { name := "Kildeskatt", rules := [
@@ -45,7 +58,12 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Inntektsskatt for selskaper (skatt til staten)", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then [cit.citCharge g.company citStatute] else []) },
+       if g.entity == .company then
+         let addback := employerAssociationDuesAddback g
+         if addback == 0 then [cit.citCharge g.company citStatute]
+         else [cit.citCharge { g.company with addBacks := g.company.addBacks + addback }
+           (citStatute ++ "; skatteloven § 6-19 første ledd (employer association dues)")]
+       else [] },
    { name := "1200 Kildeskatt (8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p10noSw.charges g else []) }]

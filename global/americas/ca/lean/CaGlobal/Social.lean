@@ -80,10 +80,28 @@ rate "$1.25 per $100 of insurable payroll", on each insurable earnings up to the
 average rate is available only when --ca-wsib-average-reference is selected, without experience adjustment. The default leaves the actual assessment unpriced. Rounded down to whole dollars. -/
 def wsib (rateBp cap w : Int) : Int := divR .down (rateBp * min (pos w) cap) BP
 
+/-- Ontario WSIA 1997 s. 81 applies to an Ontario employment assessment;
+Alberta Workers' Compensation Act s. 14(1) applies to industries in Alberta.
+Official Alberta King’s Printer W-15, current 2025-12-18:
+https://kings-printer.alberta.ca/documents/Acts/W15.pdf, SHA256
+39d28505f1a0d1e6689d9ea201e76a2fa4c904b8c8efec1ff1eb9face4075968.
+The explicit work/employer province wins; absent that fact, an Alberta residence
+alone cannot establish Ontario employment for the optional Ontario average. -/
+def wsibOntarioWork (g : CanonGlobal) (i : Nat) : Bool :=
+  let h := g.household.raw
+  let a := (arrField h "adults").getD i Lean.Json.null
+  let work := strField a "workProvince"
+  let employer := strField a "employerProvince"
+  let shared := strField h "employerProvince"
+  if work != "" then work == "ON"
+  else if employer != "" then employer == "ON"
+  else if shared != "" then shared == "ON"
+  else strField h "provinceDec31" != "AB"
+
 def wsibFor (rateBp cap : Int) (st : String) : Family :=
   { name := "2200 WSIB premiums", covers := [.sscEmployer],
     run := fun args g _ => if g.entity == .company || !(args.contains "--ca-wsib-average-reference") then [] else
-      (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
+      (g.household.adults.zipIdx.filter fun (a, i) => a.wages > 0 && wsibOntarioWork g i).map fun (a, i) =>
         flatCharge .sscEmployer "WSIB premium (Ontario)" (wsib rateBp cap a.wages) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := st) (base := min (pos a.wages) cap) }
 
@@ -99,7 +117,9 @@ rate reflects experience. URLs/hashes/conditions: owners/CA/wsib_scope.json. -/
 def wsibNote (y : String) (args : List String) (g : CanonGlobal) : List String :=
   when (g.entity != .company && g.household.adults.any (·.wages > 0))
     (if args.contains "--ca-wsib-average-reference" then
-      s!"2200 WSIB premiums {y}: explicitly selected average-premium reference; employer coverage, class and experience assessment are not inputs, so this is not the employer's statutory liability"
+      if (g.household.adults.zipIdx).any (fun (a, i) => a.wages > 0 && wsibOntarioWork g i) then
+        s!"2200 WSIB premiums {y}: explicitly selected Ontario average-premium reference; employer coverage, class and experience assessment are not inputs, so this is not the employer's statutory liability"
+      else s!"2200 WSIB premiums {y}: Ontario employment not indicated; no Ontario average premium charged"
      else s!"2200 WSIB premiums {y}: actual assessment unpriced; WSIA81,82-83,87-88 require employer coverage and annual rate/method facts. The average-premium reference requires --ca-wsib-average-reference (incomplete)")
 
 def families : List Family := [sscF, ehtF, wsibF]
