@@ -13,7 +13,7 @@ import TaxKernel.Global2
 Thailand, Revenue Code s. 65 bis (10).
 
 * Company `dividendsReceived` from Thai companies: half is excluded from net profit when the shares are held at least three months before and after the dividend; the whole when the recipient holds at least 25 % of the payer's voting shares (no cross-holding) or is a listed company. The holding period is not an input (taken as met).
-Thailand, Revenue Code: household `dividends` from Thai companies: 10 % withheld (s. 50 (2)), final when the individual elects not to include them (s. 48 (8)); household `rentalIncome`: assessable income of s. 40 (5) (a) less the 30 % standard deduction (Royal Decree No. 11, s. 43), taxed at the s. 48 (1) rates with the other income.
+Thailand, Revenue Code: household `dividends` from Thai companies: 10 % withheld (s. 50 (2)), final when the individual elects not to include them (s. 48 (3)); household `rentalIncome`: assessable income of s. 40 (5) (a) less the 30 % standard deduction (Royal Decree No. 11, s. 43), taxed at the s. 48 (1) rates with the other income.
 * Share gains: Thailand, Revenue Code s. 40 (4) (g): the gain on the sale of shares not listed on the SET is assessable income taxed at the s. 48 (1) rates with the other income (stacked on the year's PIT line).
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
@@ -83,7 +83,8 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true then (let x := h.dividends; if 0 < x then [charge .pit "ภาษีเงินได้หัก ณ ที่จ่าย เงินปันผล (10 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (event := "household dividends") (statute := "Revenue Code s. 40 (4) (b), 48 (8), 50 (2) (10 %, final on election)")] else []) else [])
+  -- Code47bis annual gross-up/credit is already in PIT; Code48(3) separate final tax is elective.
+  (if !ThTax.dividendCreditAssessmentSupported (m.route g) then (let x := h.dividends; if 0 < x then [charge .pit "ภาษีเงินได้หัก ณ ที่จ่าย เงินปันผล (10 %)" x (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (event := "household dividends") (statute := "Revenue Code s. 40 (4) (b), 48 (3), 50 (2) (10 %, final on election)")] else []) else [])
   -- Code40(5),43,48(1), Decree11s5(1)(ก): confirmed owned rent is already
   -- in the routed PIT base; book the additional rent charge only for the old path.
   ++ (if !ThTax.ownedBuildingRentSupported (m.route g) then (let a := ((split g (h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)))).map fun (i, x) => (i, pct 7000 x)); if a.any (0 < ·.2) then [flatCharge .pit "ภาษีเงินได้บุคคลธรรมดา เงินได้ค่าเช่า (40 (5))" (stackedFrom m args g "wages" ([]) a) (event := "household rent") (statute := "Revenue Code s. 40 (5) (a), 43 (Royal Decree No. 11: 30 % standard deduction), 48 (1)") (base := sumInts (a.map (·.2)))] else []) else [])

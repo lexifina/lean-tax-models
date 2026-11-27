@@ -52,9 +52,9 @@ def hh (w : Nat) (r : Nat := 0) : Json := Json.mkObj [("id", "a"), ("rentalIncom
 -- 90 871,44 in 2025): 120 000 pays 12 453,26 in 2026, 12 149,51 on the 2025 ceiling; 90 000 (below both) the same in both years
 def soc (j : Json) : String := (j.getObjValD "employeeSocial").compress
 #guard soc (pitLine26 [] (hh 120000)) == "12453.26" && soc (origLine [] (hh 120000)) == "12149.51"
-#guard soc (origLine [] (at2026 (hh 120000))) == "12149.51"
+#guard soc (origLine [] (at2026 (hh 120000))) == "12453.26" -- Circular4/2026: same published2026ceiling in both entry points.
 #guard ((pitLine26 [] (hh 120000)).getObjValD "incomeTax").compress == "37620.57"
-#guard ((origLine [] (at2026 (hh 120000))).getObjValD "incomeTax").compress == "37754.22"
+#guard ((origLine [] (at2026 (hh 120000))).getObjValD "incomeTax").compress == "37620.57" -- KFE14(1)(δ): deduct the2026 statutory contribution.
 #guard soc (pitLine26 [] (hh 90000)) == soc (origLine [] (hh 90000))
 -- the copy answers every other year as the 1.x
 #guard copyLine [] (hh 120000) == origLine [] (hh 120000)

@@ -106,10 +106,10 @@ def model : GlobalModel :=
 #guard BrTax.toReais (inssAnnual26 (18000 + 12000) - inssAnnual26 18000) == 1058
 #guard BrTax.toReais (BrTax.inssAnnual (18000 + 12000) - BrTax.inssAnnual 18000) == 1077
 -- Lei 11.033/2004 arts. 2º I-II, 3º I & Lei 8.981/1995 art. 21 I: verified unchanged for 2026
-#guard BrGlobal.Capital.listedShareCharge 700 false 5000 "year" |>.amount == 0
-#guard BrGlobal.Capital.listedShareCharge 700 false 20000 "year" |>.amount == 0
-#guard BrGlobal.Capital.listedShareCharge 700 false 20001 "year" |>.amount == 105
-#guard BrGlobal.Capital.listedShareCharge 700 true 5000 "year" |>.amount == 140
+#guard (BrGlobal.Capital.listedShareCharge 700 false 5000 "year").due == 0
+#guard (BrGlobal.Capital.listedShareCharge 700 false 20000 "year").due == 0
+#guard (BrGlobal.Capital.listedShareCharge 700 false 20001 "year").due == 105
+#guard (BrGlobal.Capital.listedShareCharge 700 true 5000 "year").due == 140
 #guard BrGlobal.Capital.gcTax 700 == 105
 
 end BrGlobal.Y2026

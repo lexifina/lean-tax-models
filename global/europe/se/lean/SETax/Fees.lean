@@ -13,8 +13,8 @@ import SETax.Reductions
   (Stockholm: the municipality, 0,07 % in 2025).
 * Socialavgiftslagen (2000:980) 3 kap.: egenavgifter on income from self-employment (28,97 % in 2025). Modelled in
   the steady state: the deduction for egenavgifter (IL 16 kap. 29 §) equals the year's egenavgifter, so with profit
-  `P` before the deduction, `A = r·(P − A)`, i.e. `A = r·P/(1 + r)`. The 7,5 % nedsättning (3 kap. 15-16 §§) and
-  the schablonavdrag/återföring timing and other reliefs remain approximate or unmodelled.
+  `P` before the deduction, `A = r·(P − A)`, i.e. `A = r·P/(1 + r)`. Lag (2023:748) 3 § provides the 7,5 %
+  reduction when eligibility is declared; the schablonavdrag/återföring timing and other reliefs remain approximate or unmodelled.
 
 Rounding of the fees in kronor: öretal dropped (SKV 433 avsnitt 7.6 "Öretal bortfaller efter uträkningen").
 -/

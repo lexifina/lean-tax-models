@@ -66,6 +66,11 @@ structure AdultX where
   iraYearEndBalance : Int := 0
   rothQualifiedDistributions : Int := 0
   minister : Bool := false
+  -- IRC 3121(b)(8)(A): only service "in the exercise of his ministry" is excluded.
+  -- This amount is the covered nonministerial portion of the existing total `wages`.
+  nonministerWages : Int := 0
+  -- IRC 1402(a)(8): housing "provided after the individual retires" is outside SECA.
+  ministerHousingAfterRetirement : Bool := false
   ministerHousingAllowance : Int := 0
   -- IRC 107(1), 1402(a)(8): furnished parsonage value enters ministerial SECA, not gross income.
   ministerParsonageValue : Int := 0
@@ -112,7 +117,9 @@ def parseAdultX (j : Json) : AdultX :=
     rothConversion := gi j "rothConversion", iraBasis := gi j "iraBasis", iraYearEndBalance := gi j "iraYearEndBalance",
     rothQualifiedDistributions := gi j "rothQualifiedDistributions",
     -- 26 U.S.C. §§ 107(2), 1402(a)(8),(c)(4), 3121(a),(b)(8)(A): clergy status requires explicit `minister` flag
-    minister := gb j "minister", ministerHousingAllowance := gi j "ministerHousingAllowance",
+    minister := gb j "minister", nonministerWages := gi j "nonministerWages",
+    ministerHousingAfterRetirement := gb j "ministerHousingAfterRetirement",
+    ministerHousingAllowance := gi j "ministerHousingAllowance",
     ministerParsonageValue := gi j "ministerParsonageValue",
     housingFairRentalValue := gi j "housingFairRentalValue" (-1), housingCostsPaid := gi j "housingCostsPaid" (-1),
     partnershipShare := gi j "partnershipShare", limitedPartner := gb j "limitedPartner",
@@ -212,7 +219,7 @@ def adultKeys : List String :=
    "employerPlanContributions", "afterTaxPlanContributions", "activePlanParticipant", "hsaContributions",
    "hsaSalaryReduction", "hsaFamilyCoverage", "hsaNonMedicalDistributions", "rothIraContribution",
    "nondeductibleIraContribution", "rothConversion", "iraBasis", "iraYearEndBalance", "rothQualifiedDistributions",
-   "minister", "ministerHousingAllowance", "ministerParsonageValue", "housingFairRentalValue", "housingCostsPaid", "partnershipShare",
+   "minister", "nonministerWages", "ministerHousingAfterRetirement", "ministerHousingAllowance", "ministerParsonageValue", "housingFairRentalValue", "housingCostsPaid", "partnershipShare",
    "limitedPartner", "guaranteedPayments", "sCorpShare", "materialParticipation", "lumpSumEmployerStockValue",
    "lumpSumEmployerStockBasis", "employerStockSoldSameYear", "realEstateProfessional", "restrictedStockVestedValue",
    "restrictedStockPaid", "section83bElectedEarlier", "section83bGrantValue", "deferredCompNonqualifiedEntity",
@@ -407,6 +414,18 @@ def conversionTaxable (x : AdultX) : Int :=
 
 /-- § 107(2): the rental allowance is excluded to the extent used to provide a home and not above its fair rental
 value (furnished, plus utilities). -/
+-- IRC 3121(b)(8)(A), 1402(c)(4): covered wages of a minister are distinct from ministry pay.
+-- Official 2024 Code, us_usc2024_3121.html SHA256 17bef9602497afdf4c0792de0d89c81f417fee1a71e292f4e7dbc76d380903ab.
+def ministerCoveredWages (wages : Int) (x : AdultX) : Int :=
+  min (pos wages) (pos x.nonministerWages)
+
+-- IRC 1402(a)(8): active housing enters "without regard to section 107";
+-- parsonage/allowance "provided after the individual retires" does not.
+-- Official 2024 Code SHA256 557324ea7bd53515f953997ceaf912a1f161fe9d2daf8084315adc842a800275.
+def ministerActiveHousing (x : AdultX) : Int :=
+  if x.ministerHousingAfterRetirement then 0
+  else pos x.ministerHousingAllowance + pos x.ministerParsonageValue
+
 def ministerExcluded (x : AdultX) : Int :=
   if !x.minister then 0 else
   let a := pos x.ministerHousingAllowance

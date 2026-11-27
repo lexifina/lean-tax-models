@@ -75,14 +75,19 @@ def boxWages (a : Adult) (law : Nat := 0) : Int :=
 /-- Wages for FICA (26 U.S.C. §§ 3101(a)-(b), 3121(a)): elective deferrals stay in (§ 3121(v)(1)(A)), cafeteria-plan HSA contributions do
 not (§ 3121(a)(5)(G)); a minister's pay is not FICA wages (§ 3121(b)(8)(A)), while a non-minister's cash housing allowance is (§ 3121(a)). -/
 def ficaWages (a : Adult) (law : Nat := 0) : Int :=
-  if a.x.minister then 0 else a.wages + a.x.tips + a.x.overtimePremium - Compare.Extra.hsaExcludedSalary xP a.age a.x
+  -- IRC 3121(b)(8)(A): only ministry service is excluded; retain covered employment.
+  if a.x.minister then Compare.Extra.pos (Compare.Extra.ministerCoveredWages a.wages a.x
+    - Compare.Extra.hsaExcludedSalary xP a.age a.x)
+  else a.wages + a.x.tips + a.x.overtimePremium - Compare.Extra.hsaExcludedSalary xP a.age a.x
     + Compare.Extra.pos a.x.ministerHousingAllowance + Compare.Extra.section83Income a.x law + nonexemptPlanPay a law
 
 /-- A minister's net earnings from self-employment (26 U.S.C. §§ 1402(a)(8), (c)(4), 83(a), 457A(a)): active ministerial compensation (including vested property/nonqualified deferred compensation) and the whole rental allowance. -/
 def ministerSeBase (a : Adult) (law : Nat := 0) : Int :=
-  if a.x.minister then a.wages + a.x.tips + a.x.overtimePremium + Compare.Extra.pos a.x.ministerHousingAllowance
-    -- IRC 1402(a)(8): "without regard to section 107" includes the furnished parsonage.
-    + Compare.Extra.pos a.x.ministerParsonageValue + Compare.Extra.section83Income a.x law else 0
+  -- IRC 1402(a)(8),(c)(4): ministry cash excludes the covered-job portion;
+  -- active housing enters SECA, while post-retirement housing is excluded.
+  if a.x.minister then a.wages - Compare.Extra.ministerCoveredWages a.wages a.x
+    + a.x.tips + a.x.overtimePremium + Compare.Extra.ministerActiveHousing a.x
+    + Compare.Extra.section83Income a.x law else 0
 
 /-- Self-employment income: a general partner's distributive share and guaranteed payments are net earnings from
 self-employment; a limited partner's share is not (§ 1402(a)(13)); an S corporation share never is. -/

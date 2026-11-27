@@ -81,6 +81,34 @@ def dividendRentierBase (minimum net : Int) : Int :=
 
 def dividendRentierAmount (base : Int) : Int := pct 1600 base + pct 1250 base
 
+/-- DUR 780/2016 art. 2.1.4.1(1.4), Ley 2277/2022 art. 89, Ley 100/1993
+arts. 18 and 204. The twelve amounts certify one resident independent rent
+recipient's complete monthly contributory net rent and interest on the applicable
+receipt/accrual basis, after allowable costs. Any incidental disposal and personal
+home expense are outside that base. This is the ordinary minimum health basis,
+not a pension determination, a payment, or a PIT deduction. -/
+def rentalInterestHealthCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
+  let household := g.household
+  if (m.year != "2025" && m.year != "2026") || g.entity != .household || !g.incomes.isEmpty ||
+      household.rentalIncome <= 0 || household.interest < 0 || household.dividends != 0 then [] else
+  match household.adults with
+  | [adult] =>
+    if adult.wages != 0 || adult.selfEmployment != 0 || adult.pension != 0 then [] else
+    let schedule := (household.raw.getObjVal? "coResidentRentierMonthlyHealthNet").bind
+      (fun value => value.getArr?.bind (fun values => values.toList.mapM Json.getInt?))
+    match schedule with
+    | .error _ => []
+    | .ok months =>
+      if months.length != 12 || months.any (fun net => net < 0) ||
+          months.sum != household.rentalIncome + household.interest then [] else
+      let minimum := EmployeeContributions.minimumWage (if m.year == "2026" then 2026 else 2025)
+      months.zipIdx.filterMap fun (net, month) =>
+        if net < minimum then none else
+        some (charge .sscSelf "Salud sobre rentas de arrendamientos e intereses" net
+          (dividendRentierBase minimum) (pct 1250) (event := s!"adult 1, month {month + 1}")
+          (level := .social) (statute := "DUR 780/2016 art. 2.1.4.1; Ley 2277/2022 art. 89; Ley 100/1993 arts. 18 y 204"))
+  | _ => []
+
 /-- `coDividendRentierMonthlyNet` supplies Jan–Dec amounts for one ordinary independent
 rentier subject to both contributions. The amounts follow the applicable accrual or
 receipt basis and are net of documented costs. Do not infer months from the annual
@@ -156,7 +184,7 @@ def independentServiceCharges (m : GlobalModel) (g : CanonGlobal) : List Charge 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
-  dividendRentierCharges m g ++ independentServiceSolidarity m g ++ independentServiceCharges m g
+  dividendRentierCharges m g ++ rentalInterestHealthCharges m g ++ independentServiceSolidarity m g ++ independentServiceCharges m g
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -168,6 +196,8 @@ def family (m : GlobalModel) : Family :=
 
 def withMF (m : GlobalModel) : GlobalModel :=
   let unsupported := fun args g => m.unsupported args g ++
+    (if (g.household.raw.getObjVal? "coResidentRentierMonthlyHealthNet").toOption.isSome then
+      ["Independent rent and interest health: requires one resident, complete eligible monthly net amounts, no concurrent contributory income; health only, before PILA rounding. Pension liability and actual payments are not determined."] else []) ++
     (if (independentServiceSolidarity m g).isEmpty then [] else
       ["Independent personal services: 1 % solidarity component only; higher subsistence tiers and PILA payment rounding not modelled for this profile."])
   { m with families := m.families ++ [family m], unsupported }

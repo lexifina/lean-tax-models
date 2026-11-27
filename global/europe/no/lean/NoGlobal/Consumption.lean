@@ -334,6 +334,10 @@ private def flareNoxCharge (year : Nat) (company : Lean.Json) : Option Charge :=
           noxChargeOnMass year source (standardLitres * 2) 1000000 "c"
             "onshore landfill-gas flare NOx factor (mg NO2-equivalent)"
             ("; § 3-19-6 (3), § 3-19-9 (4) b: 2 g NOx pr. Sm³ gass" ++ registration)
+        else if flareClass == "other" then
+          noxChargeOnMass year source (standardLitres * 12) 1000000 "c"
+            "other onshore flare NOx factor (mg NO2-equivalent)"
+            ("; § 3-19-6 (3), § 3-19-9 (4) c: 12 g NOx pr. Sm³ gass" ++ registration)
         else none
       | .ok factor => do
         let documentation ← (factor.getObjValAs? String "documentation").toOption

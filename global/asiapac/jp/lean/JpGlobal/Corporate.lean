@@ -29,7 +29,7 @@ def wht : Wht :=
       { kind := .services, rateBp := 2042, statute := "所得税法 161 (1) 6, 213 (1) 1 + 復興 28" },
       { kind := .interest, rateBp := 2042, statute := "所得税法 161 (1) 10 (loan interest), 213 (1) 1 (20 %) + 復興財源確保法 28 (2.1 % of it)" }] }
 
-def documentedTreatyRule (raw : Lean.Json) (payment : Payment) : Option WhtRule :=
+def documentedTreatyRule (year : Int) (raw : Lean.Json) (payment : Payment) : Option WhtRule :=
   let facts := raw.getObjValD "treatyFacts"
   let stated := fun (key : String) => (facts.getObjValAs? Bool key).toOption
   let recipientCompany := (raw.getObjValAs? Bool "toCompany").toOption
@@ -53,6 +53,16 @@ def documentedTreatyRule (raw : Lean.Json) (payment : Payment) : Option WhtRule 
     | "industrial" => some { kind := .royalty, rateBp := 1000, statute := "Japan–Hungary art. 12(2)(a),(3)(a),(4)-(6): eligible industrial royalty, 10% source ceiling" }
     | "cultural" => some (WhtRule.zero .royalty "Japan–Hungary art. 12(2)(b),(3)(b),(4)-(6): eligible cultural royalty exempt in the source state")
     | _ => none
+  | "UA", .royalty =>
+    -- Japan–USSR art. 9(2) through 2025; Japan–Ukraine arts. 12(2)-(6), 27, 28(2),(4) from 2026.
+    if stated "sourceEstablishmentConnected" != some false || stated "specialRelationshipExcess" != some false ||
+        stated "principalPurpose" == some true then none else
+    match year, strField facts "treatyClass" with
+    | 2025, "copyrightRoyalty" => some (WhtRule.zero .royalty "Japan–USSR art. 9(2)(a): qualifying copyright royalties exempt in the source state")
+    | 2025, "patentRoyalty" => some { kind := .royalty, rateBp := 1000, statute := "Japan–USSR art. 9(2)(b): patent royalties, 10% source ceiling" }
+    | 2026, "copyrightRoyalty" | 2026, "patentRoyalty" =>
+      some { kind := .royalty, rateBp := 500, statute := "Japan–Ukraine arts. 12(2),(3), 28(2),(4): qualifying copyright or patent royalties, 5% source ceiling" }
+    | _, _ => none
   | _, _ => none
 
 def paymentWithholding (g : CanonGlobal) : List Charge :=
@@ -72,7 +82,7 @@ def paymentWithholding (g : CanonGlobal) : List Charge :=
       | .interest, "residentBankInterest" =>
         [WhtRule.zero .interest "Japan–Ceylon Convention VII(1),(3): interest received by a resident banking institution, not attributable to a Japanese PE" (some true)]
       | _, _ => []
-    let documented := if g.year == 2025 || g.year == 2026 then (documentedTreatyRule raw payment).toList else []
+    let documented := if g.year == 2025 || g.year == 2026 then (documentedTreatyRule g.year raw payment).toList else []
     ({ wht with rules := documented ++ rules ++ wht.rules } : Wht).chargeOf payment idx
 
 def cit : CorpRegime := { name := "法人税 (corporation tax)", sched := Schedule.flat 2320 }

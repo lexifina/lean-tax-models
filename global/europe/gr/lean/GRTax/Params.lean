@@ -175,7 +175,8 @@ quoted in e-ΕΦΚΑ Εγκύκλιος 8/13.02.2024 (ΑΔΑ 68Φ346ΜΑΠΣ-Θ�
 cited in e-ΕΦΚΑ Εγκύκλιος 5/2024, `egk5_2024.pdf`); 2024 €7.373,53 (Δ.15/Δ'/3201/16.1.2024, ΦΕΚ Β' 410/22.1.2024:
 "προσαυξάνεται κατά 3,46% και διαμορφώνεται στο ποσό των 7.373,53 ευρώ", Εγκύκλιος 8/2024); 2025 as above. -/
 def monthlyCeilingFor (year : Nat) : Int :=
-  if year ≤ 2022 then 650000 else if year = 2023 then 712694 else if year = 2024 then 737353 else monthlyCeiling
+  -- e-ΕΦΚΑ Circular4/30.01.2026 §1, ADA ΨΜ6Α46ΜΑΠΣ-ΚΤΥ: «από 01.01.2026, στο ποσό των 7.761,94 € μηνιαίως»; official PDF SHA256 1eeebead225d923a0c75a85fb548563447ea7b5874b7d6db3136b4c241d02b4e.
+  if year ≤ 2022 then 650000 else if year = 2023 then 712694 else if year = 2024 then 737353 else if year = 2026 then 776194 else monthlyCeiling
 
 def efka (year : Nat) : Contribution :=
   { name := "EFKA", sched := Schedule.flat (employeeRate year), ceiling := payments * monthlyCeilingFor year,

@@ -138,12 +138,14 @@ def selfEmploymentReductionAt (c : Canon) (i : Nat) : Bool :=
     | none => false
   | _ => false
 
-/-- IL 16 kap. 29–30 §§: the annual set-aside and actual assessed contributions are not a steady state. -/
+/-- IL 16 kap. 29–30 §§ and 40 kap. 2 §: annual contribution timing and business losses need further facts. -/
 def selfEmploymentNotes (c : Canon) : List String :=
-  if c.adults.any (fun a => decide (a.selfEmployment > 0)) then [
+  (if c.adults.any (fun a => decide (a.selfEmployment > 0)) then [
     "2100: self-employment contributions use a steady-state approximation; actual annual base and relief conditions remain incomplete (incomplete).",
-    "1100: the related self-employment deduction uses a steady-state approximation; the tax result is provisional (incomplete)."]
-  else []
+    "1100: the related self-employment deduction uses a steady-state approximation; the tax result is provisional (incomplete)."] else []) ++
+  (if c.adults.any (fun a => decide (a.selfEmployment < 0)) then [
+    "1100: self-employment losses and their carry-forward are not modelled; the tax result is provisional (incomplete).",
+    "2100: self-employment contribution bases with business losses are incomplete; the result is provisional (incomplete)."] else [])
 
 /-- IL 2 kap. 8/14/23 §§, 13 kap. 1 § and 42 kap. 30–32 §§: classification and base facts are needed. -/
 def rentalNotes (c : Canon) : List String :=

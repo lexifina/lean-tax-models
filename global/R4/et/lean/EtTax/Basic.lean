@@ -101,7 +101,7 @@ def out (c : Canon) : Out :=
   let tax := empTax + busTax + rentTax
   let pen := sumInts (c.adults.map fun a => pensionAnnual (pos a.wages))
   let unsup :=
-    (if !bEligible && (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["Category B gross-sales regime outside the explicitly confirmed first band and 2.5 % minimum alternative tax on turnover (Proclamation 1395/2025 arts. 50 and 23) not modelled; Schedule C art. 19(2) net rates applied"] else []) ++
+    (if !bEligible && ((c.adults.map (·.selfEmployment)).any (· ≠ 0) || (c.bool? "etCategoryBFirstBandEligible").getD false || (c.int? "etCategoryBGrossSales").isSome) then ["Category B gross-sales regime outside the explicitly confirmed first band and 2.5 % minimum alternative tax on turnover (Proclamation 1395/2025 arts. 50 and 23) not modelled; Schedule C art. 19(2) net rates applied"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.capitalGains ≠ 0 then ["Schedule D (other income) not modelled in 1.x PIT"] else []) ++
     (if c.rentalIncome ≠ 0 && !rentEligible then ["Schedule B rental: ordinary building and no-required-or-kept-books facts or single owner not established; not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])

@@ -486,7 +486,7 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"entityKind\":\"reit\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"distributedBp\":7500}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 1550000000 && (deltas params26 g).1 == 1550000000 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"entityKind\":\"reit\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"distributedBp\":7499}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params26 g).1 == 0 | .error _ => false) | .error _ => false)
+-- Nigeria Tax Act 2025 NASS s. 27(6)(b) & (7) / LIRS s. 27(5)(b) & (6): ring-fenced loss added back in 2026
+#guard (match Json.parse "{\"id\":\"ring26\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":300000000,\"profit\":50000000,\"ringFencedLoss\":20000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 && (deltas params26 g).2.1 == 20000000 | .error _ => false) | .error _ => false)
 
 end NgGlobal.CxeConcepts
-
-#guard (match Json.parse "{\"id\":\"ring26\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":300000000,\"profit\":50000000,\"ringFencedLoss\":20000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 && (deltas params26 g).2.1 == 20000000 | .error _ => false) | .error _ => false)

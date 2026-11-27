@@ -17,7 +17,7 @@ def rawAdults (g : CanonGlobal) : List Json :=
   | .ok (.arr a) => a.toList
   | _ => []
 
-def keys : List String := ["tips", "overtimePremium", "hsaSalaryReduction", "minister", "ministerHousingAllowance",
+def keys : List String := ["tips", "overtimePremium", "hsaSalaryReduction", "minister", "nonministerWages", "ministerHousingAfterRetirement", "ministerHousingAllowance",
   "restrictedStockVestedValue", "section83bGrantValue", "deferredCompNonqualifiedEntity", "optionSpreadRelatedTransfer",
   "employerPlanContributions"]
 
@@ -26,7 +26,9 @@ def touched (g : CanonGlobal) : Bool := (rawAdults g).any fun j => Compare.Extra
 -- 26 U.S.C. §§ 3111(a)-(b), 3121(a),(a)(5)(A),(b)(8)(A), 415(c)(1)(B), 402(b)(1): non-minister cash housing allowance and uncompensated nonexempt plan allocations are covered employment wages
 def payWages (year : Nat) (a : Adult) (j : Json) (law : Nat := 0) : Int :=
   let x := Compare.Extra.parseAdultX j
-  if x.minister then 0 else
+  -- IRC 3121(b)(8)(A): ministry exclusion does not remove the same covered job.
+  if x.minister then Compare.Extra.pos (Compare.Extra.ministerCoveredWages a.wages x
+    - Compare.Extra.hsaExcludedSalary (Compare.Extra.yp year) a.age x) else
   let se := a.selfEmployment + x.guaranteedPayments + (if x.limitedPartner then 0 else x.partnershipShare)
   -- 26 CFR § 1.415(c)-2(c)(2): unpaid nonqualified deferred compensation (§ 457A) is excluded from § 415(c)(3) compensation
   let s83 := Compare.Extra.section83Income x law - (if Compare.Extra.preLaw law 2009 then 0 else Compare.Extra.pos x.deferredCompNonqualifiedEntity)
