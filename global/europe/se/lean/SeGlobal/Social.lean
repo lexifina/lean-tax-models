@@ -53,7 +53,11 @@ def foreignSscNotes (g : CanonGlobal) : List String :=
     ((a.getObjValAs? Bool "seForeignWorkSscEligible").toOption == some true)
   (if missing && absentCoverage then ["Foreign-work employer contributions: Swedish coverage and contribution eligibility are not stated; foreign remuneration is unread (incomplete)."] else []) ++
   (if postedPending then ["Foreign-work employer contributions: posting coverage is declared; taxable status and other contribution conditions remain unconfirmed (incomplete)."] else []) ++
-  (if conflict then ["Foreign-work employer contributions: eligibility conflicts with the declared income-tax exemption; tax-free remuneration is excluded (SAL 2 kap. 12 §)."] else [])
+  (if conflict then ["Foreign-work employer contributions: eligibility conflicts with the declared income-tax exemption; tax-free remuneration is excluded (SAL 2 kap. 12 §)."] else []) ++
+  -- SAL 1 kap. 8 § and 2 kap. 4/12 §§: the computed domestic subtotal is not a complete assessment.
+  (if missing || conflict then [
+    "2200 employer contributions: foreign-work eligibility is incomplete or conflicting; the reported amount is provisional (incomplete).",
+    "3000 payroll tax: foreign-work eligibility is incomplete or conflicting; the reported amount is provisional (incomplete)."] else [])
 
 /-- Socialavgiftslagen2000:980,2kap14/26/27 andtransition2000:980point5;
 Lag1994:1920,1/3ss. Held parliamentary text dated2025-07-10,2024-12-11.

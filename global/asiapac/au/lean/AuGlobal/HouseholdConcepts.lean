@@ -136,6 +136,57 @@ def withHh (g : CanonGlobal) (h : Json) : CanonGlobal :=
   | .ok c => { g with household := c, raw := if has g.raw "household" then g.raw.setObjVal! "household" h else h }
   | .error _ => g
 
+/-- Qualified whole AUD amount; fractional or negative declarations are not collapsed. -/
+def auWholeAmount (j : Json) (k : String) : Option Int :=
+  match j.getObjVal? k with
+  | .ok (.num n) =>
+    let d : Int := (10 : Int) ^ n.exponent
+    if n.mantissa < 0 || n.mantissa % d != 0 then none else some (n.mantissa / d)
+  | _ => none
+
+/-- ITAA1997ss82-10/82-130,83-170(2)-(3),83-175: one complete income-year
+statement of qualified instalments of the same termination and payment category.
+The qualification flag supplies s82-130 timing/receipt/exclusions; the category
+flag supplies uniform ordinary ETP or one qualified genuine redundancy entitlement.
+Do not collapse separate terminations, mixed years/categories or incomplete statements.
+Official vol3 2025-01-01 SHAce2a50385c1b984d4fa4a6142615aab6201f052ccec1a3f1e3ec0c4603cfbc4d;
+2026-07-01 SHAac968423f77aa83101f390cbcc5d8303911787a2dad561429a21b56160f4ff8f.
+https://www.legislation.gov.au/C2004A05138/2025-01-01/2025-01-01/text/original/epub/OEBPS/document_3/document_3.html
+https://www.legislation.gov.au/C2004A05138/2026-07-01/2026-07-01/text/original/epub/OEBPS/document_3/document_3.html -/
+def auAnnualTerminationTotal (year : Int) (p : Json) : Option Int :=
+  let ys := arr p "terminationPayments"
+  let tid := str (ys.headD Json.null) "terminationId"
+  if (year != 2025 && year != 2026) || ys.isEmpty || tid == "" ||
+      !flag p "terminationPaymentsComplete" || !flag p "terminationPaymentsQualified" ||
+      !flag p "terminationPaymentsSameCategory" then none else
+  if !ys.all (fun j => str j "terminationId" == tid && auWholeAmount j "year" == some year) then none else
+  if has p "genuineRedundancyTaxFreeUsed" && auWholeAmount p "genuineRedundancyTaxFreeUsed" != some 0 then none else
+  if flag p "genuineRedundancy" && (auWholeAmount p "wholeServiceYears").isNone then none else
+  match ys.mapM (fun j => auWholeAmount j "amount") with
+  | none => none
+  | some amounts =>
+    let total := isum amounts
+    if has p "terminationPayment" && auWholeAmount p "terminationPayment" != some total then none else some total
+
+def auAnnualTerminationInput (m : GlobalModel) (g : CanonGlobal) : CanonGlobal :=
+  let yr : Int := (m.year.toNat?.getD 2025)
+  let h := hhJ g
+  if has h "year" && num h "year" != yr then g else
+  let ads := (arr h "adults").map fun p =>
+    match auAnnualTerminationTotal yr p with
+    | some total => setI p "terminationPayment" total
+    | none => p
+  withHh g (h.setObjVal! "adults" (Json.arr ads.toArray))
+
+def auAnnualTerminationUnknown (m : GlobalModel) (rs : List Rule) (g : CanonGlobal) : List String :=
+  if g.entity == .company || !(rs.any (fun r => r.key == "terminationPayment")) then [] else
+  let yr : Int := (m.year.toNat?.getD 2025)
+  ((arr (hhJ g) "adults").zipIdx).filterMap fun (p, i) =>
+    if !has p "terminationPayments" then none else
+    if (has (hhJ g) "year" && num (hhJ g) "year" != yr) || (auAnnualTerminationTotal yr p).isNone then
+      some s!"1100 annual termination payments adult {i+1}: require a complete qualified same-category statement, one terminationId and income year2025/2026, nonnegative whole amounts, consistent scalar total, service years for genuine redundancy, and no separately counted same-year tax-free instalments; declared scalar tax remains computed"
+    else none
+
 def chargesOf (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge := (m.computeGlobal args g).charges
 
 def sumOf (cs : List Charge) (o : Oecd) (b : Bearer) (l : Level) : Int :=
@@ -470,7 +521,7 @@ def runDisp (m : GlobalModel) (args : List String) (ds : List DispRule) (st : St
 
 def present (rs : List Rule) (ds : List DispRule) (g : CanonGlobal) : Bool :=
   let h := hhJ g
-  rs.any (fun r => (people r h).any (fun (_, p) => has p r.key)) || ds.any (fun r => (dispOf g).any (fun d => has d r.key))
+  rs.any (fun r => (people r h).any (fun (_, p) => has p r.key || (r.key == "terminationPayment" && has p "terminationPayments"))) || ds.any (fun r => (dispOf g).any (fun d => has d r.key))
 
 /-- The deductions claimed instead of a standard deduction, person by person: their sum less the standard deduction
 (the first such rule's `std`), taken from the first such rule's `against`. -/
@@ -502,7 +553,8 @@ def familyName : String := "household concepts (optional inputs)"
 
 def family (m : GlobalModel) (rs : List Rule) (ds : List DispRule) : Family :=
   { name := familyName, covers := [],
-    run := fun args g _ => if g.entity == .company || !present rs ds g then [] else runAll m rs ds args g }
+    run := fun args g _ => if g.entity == .company || !present rs ds g then [] else
+      runAll m rs ds args (auAnnualTerminationInput m g) }
 
 /-- A line without the concept keys: the family books nothing. -/
 theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List String) (g : CanonGlobal)
@@ -510,7 +562,9 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
   simp [family, h]
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
-  if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds] }
+  if rs.isEmpty && ds.isEmpty then m else
+    { m with families := m.families ++ [family m rs ds],
+      unsupported := fun args g => m.unsupported args g ++ auAnnualTerminationUnknown m rs g }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=

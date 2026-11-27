@@ -80,10 +80,10 @@ def exemption (ex : String) (w : Int) : Int :=
 def siEmployee (o : Opts) (w : Int) : Int :=
   mulBp (min (pos w) (siEmployeeCeilingFor o.year)) (siEmployeeRateFor o.year o.statuteSI)
 
-/-- SIL art. 12: self-employed contribution; base = profit up to what is left of the ceiling (simplification:
-the statute's notional minimum income per occupation is not modelled). -/
+/-- SIL art. 12 and K.D.P. 289/2010 regs. 16, 17(3), 24(2): annual proxy for assessed actual profit and
+the net ceiling after insured wages. Occupational minimums, actual-earnings assessment and refund timing are not modelled. -/
 def siSelf (o : Opts) (w s : Int) : Int :=
-  mulBp (min (pos s) (pos (siCeilingFor o.year - pos w))) (siSelfRateFor o.year o.statuteSI)
+  mulBp (min (pos s) (pos (siSelfCeilingFor o.year - pos w))) (siSelfRateFor o.year o.statuteSI)
 
 /-- GESY art. 19(4): the €180.000 cap, filled in the order emoluments (employment, self-employment), pensions,
 income. Returns the four bases. -/

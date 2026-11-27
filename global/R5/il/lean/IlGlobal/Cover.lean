@@ -42,13 +42,53 @@ def excess (a : Json) : Int :=
   pos (intField a "studyFundEmployer" - mulBp (min (intField a "wages") 188544) 750)
 def extra (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   wageCharge pit args g ((adultsJ g).zipIdx.map fun (a, i) => (i, excess a)) "Income tax: study fund deposit above the ceiling"
-    "Income Tax Ordinance s. 3 (e3), s. 9 (16a) (7.5 % of salary up to 15,712 a month); rates: 1.x model" 
+    "Income Tax Ordinance s. 3 (e), s. 9 (16a) (7.5 % of salary up to 15,712 a month); rates: 1.x model" 
+
+/-- ITO s. 3(e), NI Law s. 344(a): where an ordinary working-age
+employee has no cash wage, the employer's entire study-fund payment is
+employment income. The salary-dependent ceiling and other insurance
+categories remain outside this additional calculation. Annual inputs are
+assumed to represent twelve equal monthly payments. -/
+def studySocialAdds (c : Canon) : List (Nat × Int) :=
+  ((arrField c.raw "adults").toList.zipIdx).map fun (a, i) =>
+    let age := ((c.adults[i]?).map (·.age)).getD 0
+    (i, if age >= 18 && age < 60 && intField a "wages" == 0
+      then pos (intField a "studyFundEmployer") else 0)
+
+/-- Preserve the original income tax; replace only its insurance fields with
+the dated PIT calculation on wages including the covered employer payment. -/
+def studySocialPit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
+  let base := m.pit args c
+  let adds := studySocialAdds c
+  if (m.year != "2025" && m.year != "2026") || adds.all (·.2 == 0) then base else
+  let raised := m.pit args (adds.foldl (fun acc (i, d) => withWages acc i d) c)
+  let detail := match base.getObjVal? "detail" with | .ok d => d | .error _ => Json.mkObj []
+  let raisedDetail := match raised.getObjVal? "detail" with | .ok d => d | .error _ => Json.mkObj []
+  let detail := detail.setObjVal! "nationalInsurance" (toJson (jInt raisedDetail "nationalInsurance"))
+  let detail := detail.setObjVal! "healthInsurance" (toJson (jInt raisedDetail "healthInsurance"))
+  (base.setObjVal! "employeeSocial" (toJson (jInt raised "employeeSocial"))).setObjVal! "detail" detail
+
+/-- The employer's incremental contribution uses the same dated employer
+family as ordinary wages, retaining its band, ceiling and rounding. -/
+def studySocialEmployer (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
+  let adds := studySocialAdds g.household
+  if g.companyOnly || (m.year != "2025" && m.year != "2026") || adds.all (·.2 == 0) then [] else
+  match m.families.find? (fun f => f.name == "2200 national insurance (employer)") with
+  | none => []
+  | some f =>
+    let raised := adds.foldl (fun acc (i, d) => withWages acc i d) g.household
+    let due := fun (h : CanonGlobal) => sumInts (((f.run args h []).filter (fun t => t.oecd == .sscEmployer)).map (·.due))
+    let delta := due { g with household := raised } - due g
+    if delta == 0 then [] else
+      [flatCharge .sscEmployer "Employer national insurance on taxable study-fund payment" delta
+        (event := "study fund") (level := .social) (bearer := .employer)
+        (statute := "Income Tax Ordinance s. 3(e); National Insurance Law s. 344(a), Schedule X")]
 
 def wrap (f : Family) : Family :=
   if isCit f then { f with run := fun a g p => if g.entity == .company && keyed g then f.run a (adjust g) p else f.run a g p } else f
 
 def family (m : GlobalModel) : Family :=
-  { name := "optional statutory inputs (IL)", covers := [], run := fun args g _ => extra m.pit args g }
+  { name := "optional statutory inputs (IL)", covers := [], run := fun args g _ => extra m.pit args g ++ studySocialEmployer m args g }
 
 /-- NI Law s. 345(b)(1)(a): assessment income is reduced by the amount
     deductible under ITO s. 47A. NII states "52% מסכום דמי הביטוח הלאומי"
@@ -81,8 +121,16 @@ def citedPitCharges (year : String) (j : Json) : List Charge :=
       (statute := "National Health Insurance Law s. 14; NII employee rate table, tax year " ++ year)]
 
 def withCover (m : GlobalModel) : GlobalModel :=
-  { m with pitCharges := citedPitCharges m.year,
-           families := m.families.map wrap ++ [family m] }
+  { m with pit := studySocialPit m,
+           pitCharges := citedPitCharges m.year,
+           families := m.families.map wrap ++ [family m],
+           unsupported := fun args g => m.unsupported args g ++
+             (if g.companyOnly then [] else
+              if ((arrField g.household.raw "adults").toList.zipIdx).any (fun (a, i) =>
+                   intField a "studyFundEmployer" > 0 &&
+                   (intField a "wages" != 0 || ((g.household.adults[i]?).map (·.age)).getD 0 < 18 ||
+                    ((g.household.adults[i]?).map (·.age)).getD 0 >= 60))
+              then ["Insurance on study-fund payments with cash wages or other insured age categories is not modelled"] else []) }
 
 def dated : DatedModel := { IlGlobal.dated with base := withCover IlGlobal.dated.base, years := IlGlobal.dated.years.map withCover }
 
