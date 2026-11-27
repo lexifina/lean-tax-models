@@ -7,20 +7,25 @@ unchanged); wrapped by the exe's own per-line function (`GlobalModel.ofLine`; DE
 namespace FrGlobal
 open TaxKernel TaxKernel.Global Lean
 
-/-- Reporting allocation of existing ordinary income tax, for both rule years.
+/-- Reporting allocation of existing ordinary income tax and CEHR, for both rule years.
 CGI art. 28: "Le revenu net foncier est égal à la différence" between property
 receipts and charges; rentalIncome already represents that net amount.
 CGI arts. 197 and 200 A govern the existing scale and capital-income election.
-The signed counterfactual preserves those computations and all surtaxes; it
-does not establish a separate statutory levy or change the election convention.
-Dated official copies, hashes and conditions: owners/FR/SOURCES.md. -/
+The signed counterfactual preserves those computations and allocates the existing
+CGI art. 223 sexies contribution on the same income scope. No liability or
+election convention changes; CDHR and social levies remain separate.
+Dated official copies, hashes and conditions: owners/FR/SOURCES.md and
+owners/FR/CAPITAL_CEHR_SOURCES.md. -/
 def reportedPit (compute : Compare.Canon → Compare.Out) (c : Compare.Canon) : Json :=
   let result := compute c
   if c.interest == 0 && c.dividends == 0 && c.rentalIncome == 0 then result.toJson
   else
     let without := compute { c with interest := 0, dividends := 0, rentalIncome := 0 }
+    let cehr := fun (out : Compare.Out) =>
+      out.surtaxes.foldl (fun total entry => if entry.1 == "CEHR" then total + entry.2 else total) 0
     ({ result with detail := result.detail ++
-      [("capitalIncomeTax", toJson (result.incomeTax - without.incomeTax))] } : Compare.Out).toJson
+      [("capitalIncomeTax", toJson (result.incomeTax - without.incomeTax)),
+       ("capitalIncomeCehr", toJson (cehr result - cehr without))] } : Compare.Out).toJson
 
 /-- Supplied annual AF resource bases for each payment month, January to December.
 CSSR532-3: "L'année civile de référence est l'avant-dernière année précédant
@@ -84,14 +89,21 @@ def pitLine (args : List String) (j : Json) : Json :=
 /-- Split the existing charge without changing its sum, bearer or OECD category. -/
 def pitCharges (j : Json) : List Charge :=
   let component := intField (j.getObjValD "detail") "capitalIncomeTax"
-  if component == 0 then legacyCharges j else
+  let cehr := intField (j.getObjValD "detail") "capitalIncomeCehr"
+  if component == 0 && cehr == 0 then legacyCharges j else
     (legacyCharges j).map (fun c =>
-      if c.tax == "incomeTax" then
-        { c with base := c.base - component, relieved := c.relieved - component, gross := c.gross - component, due := c.due - component }
-      else c)
-    ++ [flatCharge .pit "Income tax on investment and property income" component
+      let allocated := if c.tax == "incomeTax" then component else if c.tax == "CEHR" then cehr else 0
+      if allocated == 0 then c else
+        { c with base := c.base - allocated, relieved := c.relieved - allocated,
+                 gross := c.gross - allocated, due := c.due - allocated })
+    ++ (if component == 0 then [] else
+        [flatCharge .pit "Income tax on investment and property income" component
           (event := "capital income")
-          (statute := "CGI arts. 28, 197 and 200 A; reporting allocation of existing ordinary income tax")]
+          (statute := "CGI arts. 28, 197 and 200 A; reporting allocation of existing ordinary income tax")])
+    ++ (if cehr == 0 then [] else
+        [flatCharge .pit "High-income contribution on investment and property income" cehr
+          (event := "capital income")
+          (statute := "CGI art. 223 sexies; reporting allocation of existing CEHR; unchanged liability")])
 
 def base : GlobalModel :=
   { GlobalModel.ofLine "FR" "France" "EUR" "2025" pitLine with pitCharges := pitCharges }
