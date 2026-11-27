@@ -65,7 +65,7 @@ def familyYear (n : String) : FamilyYear :=
   | "5200 Carbon emission surtax on motor vehicles (annual, by engine capacity)" =>
     .same "Customs and Excise Act Cap. 322 s. 77 & Fourth Schedule Part II (A) (Act No. 25 of 2022 s. 13 & App. III: Motor Cycles 616, 0-1500cc 616, 1501-2000cc 1232, 2001-3000cc 1760, >3000cc 2420 fee units; verified unchanged by Acts 25/2023, 24/2024, 11/2025, 18/2025 and confirmed verbatim in ZRA 2026 Customs Tariff Book p. 540); fee unit K0.40 (SI 25 of 2024), no subsequent fee-unit SI on ZambiaLII (A)"
   | "3000 Skills Development Levy (0,5 % of gross emoluments)" =>
-    .same "Skills Development Levy Act No. 46 of 2016 ss. 4 (1) (0.5 %) & 6 (1) (b) (< K800 000 annual turnover exemption), as amended by Acts 13/2017 & 24/2020 (zm_node7333, zm_node8676): no amendment in 2025-2026 Acts (ZambiaLII legislation index & 2026 Budget Highlights; unchanged in 2026) (A/B)"
+    .same "Skills Development Levy Act No. 46 of 2016 ss. 4 (1) (0.5 %) & 6 (1) (a)-(c) (public service/local authority, < K800 000 annual turnover, approved PBO exemptions), as amended by Acts 13/2017 s. 2 & 24/2020 s. 2 (zm_node7333, zm_node8676): no amendment in 2025-2026 Acts (ZambiaLII legislation index & 2026 Budget Highlights; unchanged in 2026) (A/B)"
   | "2200 NAPSA employer contribution (5 % up to the 2025 ceiling K34 164 a month)" => .replace [ZmGlobal.Y2026.napsa26]
   | "2200 National Health Insurance contribution, employer share (1 % of basic salary)" =>
     .same "National Health Insurance Act No. 2 of 2018 s. 15 & SI 63 of 2019 reg. 9 / Third Schedule (1 % employer): National Health Insurance (Amendment) Act No. 25 of 2026 (sha256 515459cd...) amends Board composition (ss. 2, 6) only; 1 % rate unchanged in 2026 (A/B)"
