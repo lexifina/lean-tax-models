@@ -126,7 +126,9 @@ def compute26 (c : Canon) : Out :=
     (surtaxes := [("surcharge4AB", s (·.surcharge)), ("superTax4C", s (·.superTax)),
                   ("profitOnDebt7B", s (·.s7B)), ("dividend5", s (·.s5))])
     (employeeSocial := s (·.eobi))
-    (detail := [Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeCredits" (s (·.divI)),
+    -- ITO s.39(1)(la),(3): disclose the actual declared gift amount consumed by PIT.
+    (detail := [Out.d "taxableGiftReceipts39" (sumInts (ps.map (·.taxableGiftReceipts))),
+      Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeCredits" (s (·.divI)),
       Out.d "credits61_63" (s (·.credits)),
       Out.dStr "table" (String.intercalate "," (rs.map fun r => if r.salariedTable then "salaried(Div I (2))" else "general(Div I (1))"))])
     (unsupported := (if ps.any (·.taxableGiftReceipts > 0) then ["ITO ss.39(1)(la),(3),85(5): adult.pkTaxableGiftReceipts is that adult's actual nonexempt received-gift amount, with receipt/valuation/relationship/payment and exemption conditions declared. It enters ordinary income, the Salary 75% test, section 4AB and section 4C. Loans, deposits, promised gifts, other-head income and automatically inferred relationship/payment eligibility are not computed. The generic gross/net cash convention does not automatically add this raw receipt; complete cash mapping remains unmodelled."] else []) ++ (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income and declares nonexempt gains for the section 4AB threshold; adult pkTaxableCapitalGains overrides the allocated nonexempt amount, including zero for exempt gains. Asset exemption eligibility is not calculated. Separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++

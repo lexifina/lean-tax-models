@@ -535,8 +535,10 @@ def rules25 : List Rule := [
     acts := [.add "wages" .ssc] },
   { key := "employerPensionContribution", who := .adult, name := "IRPF: contribuciones empresariales a planes de pensiones por encima del límite",
     statute := "LIRPF art. 17.1 e) (imputadas como rendimiento del trabajo), art. 51 y 52.1 (reducción: el menor del 30 % de los rendimientos netos del trabajo y 1.500 EUR incrementados en 8.500 EUR por contribuciones empresariales)",
-    taxable := fun a _ => let x := num a "employerPensionContribution";
-      pos (x - min 10000 (bp (num a "wages" + x) 3000)), acts := [.add "wages" .pit] },
+    taxable := fun a _ => match a.getObjValAs? Bool "taxResident" with
+      | .ok false => 0 -- TRLIRNR art. 24.1: the IRNR employment line uses gross income without resident reductions.
+      | _ => let x := num a "employerPensionContribution";
+        pos (x - min 10000 (bp (num a "wages" + x) 3000)), acts := [.add "wages" .pit] },
   { key := "employerPensionContribution", who := .adult, name := "Cotización sobre contribuciones empresariales a planes de pensiones",
     statute := "LGSS art. 147.1 (las contribuciones a planes de pensiones forman parte de la base de cotización)",
     taxable := fun a _ => num a "employerPensionContribution", acts := [.add "wages" .ssc] },

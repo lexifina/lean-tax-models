@@ -120,13 +120,44 @@ def personBest (literal : Bool) (p : PersonIn) : Bool × Int × Int × Int × In
   let (a', b', c') := r288B (regimeTax false p.age to)
   if a' + b' + c' < a + b + c then (false, to, a', b', c') else (true, tn, a, b, c)
 
+/-- Tax year 2026 only: resident single-adult default-new-regime gains explicitly confirmed as
+long-term domestic listed equity, with STT paid on acquisition and transfer, no other capital gains,
+losses, deductions or duplicated disposal records. Caller supplies inListedShareLongTermCompleteFacts.
+Income-tax Act 2025 ss.198(1)-(3),(6)-(7),156(2)-(3),202(1),516; Gazette 21 August 2025,
+https://egazette.gov.in/WriteReadData/2025/265620.pdf (SHA256 7acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c).
+s198(2)(a): "long-term capital gains exceeding ₹ 125000 at the rate of 12.5%";
+s198(3): reduce gains by the unused basic exemption; s156(3) caps rebate at ordinary-band tax.
+Supported total income is at most ₹5000000: Finance Act 2026 s3(4)(b), Table10 requires surcharge
+only where total income "exceeds ₹ 5000000"; s3(15) cess is "4% of such income-tax and surcharge".
+Higher totals require the special-rate surcharge/marginal-relief calculation and remain unsupported. -/
+def personListedNew2026 (p : PersonIn) (gain : Int) : Option (Bool × Int × Int × Int × Int) :=
+  let gain := pos gain
+  let ordinary := pos (pos (p.salary - min (pos p.salary) sdNew) + p.business + p.other)
+  let ti := round10 (ordinary + gain)
+  if ti > 5000000 then none else
+  let ordinary := ti - gain
+  let ordinaryTax := sched.tax Rule.unitDown (pos ordinary)
+  let gainTax := divR .down (1250 * pos (gain - pos (400000 - ordinary) - 125000)) BP
+  let rebate := min ordinaryTax (rebateNew ti (ordinaryTax + gainTax))
+  let tax := pos (ordinaryTax - rebate) + gainTax
+  let cess := divR .down (cessRate * tax) BP
+  let adjustment := round10 (tax + cess) - (tax + cess)
+  some (true, ti, tax + adjustment, 0, cess)
+
 def compute (literal : Bool) (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
     ({ age := a.age, salary := a.wages + a.pension, business := a.selfEmployment,
        other := share (c.interest + c.dividends) i, c80 := if i = 0 then c.pensionContributions else 0 } : PersonIn)
-  let rs := ps.map (personBest literal)
+  let listedConfirmed := c.year == 2026 && n == 1 && c.capitalGains > 0 &&
+    (match c.raw.getObjVal? "inListedShareLongTermCompleteFacts" with
+     | .ok (.bool true) => true
+     | _ => false)
+  let listedHandled := listedConfirmed && ps.all (fun p => (personListedNew2026 p c.capitalGains).isSome)
+  let rs := ps.map fun p =>
+    if listedHandled then (personListedNew2026 p c.capitalGains).getD (personBest literal p)
+    else personBest literal p
   let it := sumInts (rs.map fun r => r.2.2.1)
   let sc := sumInts (rs.map fun r => r.2.2.2.1)
   let ce := sumInts (rs.map fun r => r.2.2.2.2)
@@ -135,7 +166,9 @@ def compute (literal : Bool) (c : Canon) : Out :=
       Out.dStr "regime" (String.intercalate "," (rs.map fun r => if r.1 then "new(115BAC)" else "old")),
       Out.dStr "standardDeductionNew" (if literal then "50000 (literal s.16(ia))" else "75000")])
     (unsupported := (if c.rentalIncome ≠ 0 then ["house property income (s. 24 deductions) not modelled; rentalIncome ignored"] else []) ++
-      (if c.capitalGains ≠ 0 then ["capital gains (special rates s. 111A/112/112A) not modelled; capitalGains ignored"] else []) ++
+      (if c.capitalGains ≠ 0 && !listedHandled then
+        [if listedConfirmed then "Income-tax Act 2025 s.198: total income above INR5000000 requires special-rate surcharge and marginal relief; capitalGains not reached"
+         else "capital gains (special rates s. 111A/112/112A) not modelled; capitalGains ignored"] else []) ++
       ["employee provident fund (EPF Act 1952 / scheme para. 29) not reached: employeeSocial 0",
        "s. 80TTA/80TTB interest deductions not applied",
        "enacted Finance Act 2025 not reached: Finance Bill clauses + Department tables used (tier B)"])

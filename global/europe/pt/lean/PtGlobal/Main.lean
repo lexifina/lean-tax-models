@@ -20,10 +20,12 @@ import PtGlobal.ProfessionalRevenue
 def businessRegimeCoverage (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
   { m with unsupported := fun args g => m.unsupported args g ++
       (let ads := (TaxKernel.arrField g.household.raw "adults").toList
-       (if ads.any (fun a => PtGlobal.HouseholdConcepts.num a "businessRevenue" > 0 &&
+       let regular := ads.filter fun a => (g.year != 2025 && g.year != 2026) ||
+         PtGlobal.ProfessionalRevenue.finalServiceBase a == 0
+       (if regular.any (fun a => PtGlobal.HouseholdConcepts.num a "businessRevenue" > 0 &&
              !PtGlobal.HouseholdConcepts.has a "priorYearBusinessRevenue") then
          ["1100 incomplete: prior-year business revenue is missing; current revenue is a stated stand-in for regime continuity"] else []) ++
-       (if ads.any (fun a => PtGlobal.HouseholdConcepts.num a "businessRevenue" > 0 &&
+       (if regular.any (fun a => PtGlobal.HouseholdConcepts.num a "businessRevenue" > 0 &&
              !PtGlobal.HouseholdConcepts.ptSimpl a && !PtGlobal.HouseholdConcepts.has a "businessCosts") then
          ["1100 incomplete: organized-accounting business costs are missing; no business profit is computed"] else [])) }
 

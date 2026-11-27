@@ -54,8 +54,8 @@ def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental 
     q4 := intField j "huQ4" (-1), u30Months := natField j "huU30Months" 0,
     youthIncome := intField j "huYouthIncome" (-1), u30Income := intField j "huU30Income" (-1),
     pensioner := boolField j "huPensioner" (a.pension > 0 && 65 ≤ a.age),
-    -- Kata tv. §§ 2 (2) b), 3, 5 (1) h): only an explicit status assertion establishes full-month ineligibility.
-    kataSupplemental := boolField j "huPensioner" false,
+    -- Kata tv. § 2 point 2(b), Tbj. § 4 points 11,17 and Tny. § 18 (1) g): annual retired status after age 65 with pension asserts supplemental activity unless huPensioner is explicit.
+    kataSupplemental := boolField j "huPensioner" (boolField j "retired" false && a.pension > 0 && 65 ≤ a.age),
     kata, kataRevenue := if kata then (if rev ≥ 0 then rev else a.selfEmployment) else 0,
     kataMonths := natField j "huKataMonths" 12,
     ftMonths := intField j "huFullTimeMonths" (-1),

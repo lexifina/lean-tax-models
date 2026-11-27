@@ -55,9 +55,12 @@ def keyed (g : CanonGlobal) : Bool := (adultsOf g).any (has · "kataRevenue")
 def lawAsOf (g : CanonGlobal) : String :=
   strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" "9999-12-31"))
 def lawBeforeD (g : CanonGlobal) (d : String) : Bool := decide (lawAsOf g < d)
-/-- Kata tv. §§ 2 point 2(b), 3, 5(1)(h): explicit supplemental status excludes post-2022 KATA; ordinary income facts remain necessary. -/
+/-- Tbj. § 4 points 11,17 and Tny. § 18 (1) g): the annual retired flag with pension after age 65 asserts supplemental status unless huPensioner is explicit. -/
+def supplementalDeclared (a : Json) : Bool :=
+  boolField a "huPensioner" (boolField a "retired" && intField a "age" 0 ≥ 65 && intField a "pension" 0 > 0)
+/-- Kata tv. §§ 2 point 2(b), 3, 5(1)(h): asserted supplemental status excludes post-2022 KATA; ordinary income facts remain necessary. -/
 def kataSupplementalUnsupported (g : CanonGlobal) : List String :=
-  if (adultsOf g).any (fun a => boolField a "huPensioner" &&
+  if (adultsOf g).any (fun a => supplementalDeclared a &&
       !(boolField a "kataRulesBefore2022" || lawBeforeD g "2022-09-01") &&
       (strField a "huRegime" "" == "kata" || has a "kataRevenue")) then
     ["KATA unavailable for explicitly asserted supplemental activity; ordinary business taxation needs separate income facts"]
@@ -79,7 +82,7 @@ def coverF (m : GlobalModel) : Family :=
         let r := pos (intField a "kataRevenue")
         let old := boolField a "kataRulesBefore2022" || lawBeforeD g "2022-09-01"
         -- Kata tv. §§ 2 point 2(b), 3, 5(1)(h): no fixed charge for asserted Tbj supplemental activity.
-        if boolField a "huPensioner" && !old then none
+        if supplementalDeclared a && !old then none
         -- Kata tv. § 2 point 2(a), § 3: full-year 36-hour employment excludes the fixed assessment.
         else if intField a "huFullTimeMonths" (-1) ≥ 12 && !old then none
         else if boolField a "kataBusinessClients" && !old then
