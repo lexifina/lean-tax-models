@@ -308,7 +308,8 @@ def compute (literal : Bool) (c : Canon) : Out :=
   no agricultural income and no business losses. Ownership, transfer and clubbing facts
   must already be reflected in the confirmed final amounts; they are not derived here. -/
   let interestAllocation2025 := c.year == 2025 && c.dividends == 0 && c.rentalIncome == 0 &&
-    c.capitalGains == 0 && (arrField c.raw "adults").all (fun a =>
+    -- Keep legacy optional-source deltas outside this final ordinary-interest route.
+    !boolField c.raw "inInterestAllocationOtherSources" && c.capitalGains == 0 && (arrField c.raw "adults").all (fun a =>
       intField a "agriculturalIncome" == 0 && intField a "farmIncome" == 0 &&
       intField a "selfEmployment" >= 0)
   let allocated := (c.year == 2026 || interestAllocation2025) && allocationFlag && n > 0 && investments.size == n &&
@@ -433,7 +434,7 @@ def compute (literal : Bool) (c : Canon) : Out :=
          | _ => false)) then
         ["Income-taxAct2025s17(1)(a): assessed housing perquisite requires a nonnegative final taxable valuation, separate from annual rent and amounts already included in salary; explicit incomplete facts or a negative amount are not reached"] else []) ++
       (if (c.year == 2025 || c.year == 2026) && allocationFlag && !allocated then
-        ["Confirmed per-adult investment allocation requires one nonnegative entry per adult and exact agreement with household totals;2025 supports only interest investment income without capital gains, agricultural income or business losses; allocation not applied"] else []) ++
+        ["Confirmed per-adult investment allocation requires one nonnegative entry per adult and exact agreement with household totals;2025 supports only interest investment income without capital gains, agricultural income, business losses or optional other-source adjustments; allocation not applied"] else []) ++
       (if c.year == 2026 && c.capitalGains ≠ 0 &&
         (arrField c.raw "adults").any (fun a => intField a "agriculturalIncome" > 5000 || intField a "farmIncome" > 5000) then
         ["FinanceAct2026s3(2),(3): agricultural rate integration with special-rate capital gains is not computed"] else []) ++
