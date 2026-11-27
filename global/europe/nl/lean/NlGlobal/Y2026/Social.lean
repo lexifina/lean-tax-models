@@ -6,7 +6,7 @@ Belastingdienst, tabellen 2026 (RESEARCH_ERRATA nl 14, 15, A; RESUME 9):
 * Zvw art. 42-43 werkgeversheffing 2026: 6,10 % (2025: 6,51 %), maximum bijdrage-inkomen € 79.409 (2025: € 75.864);
 * Wfsv art. 27 AWf laag 2,74 % (unchanged), maximum premieloon € 79.409 (Wfsv art. 17 (1));
 * Wfsv art. 36 (1) Aof hoog 7,63 % (2025: 7,64 %);
-* Wet kinderopvang art. 1.10 (1) opslag 0,50 % (unchanged). Ufo 0,68 % and Whk not modelled (as 2025). -/
+* Wet kinderopvang art. 1.10 (1) opslag 0,50 % (unchanged). Ufo 0,68 % and Whk assessment-rate derivation not modelled; supplied applicable Whk rates computed as in2025. -/
 
 namespace NlGlobal.Y2026.Social
 open TaxKernel TaxKernel.Global
@@ -35,7 +35,7 @@ The flags declare final AWf qualification (including documentation, period and
 retrospective revision rules) and statutory Aof employer class (including prior
 payroll, sector, transfer and start-up rules). All workers share these facts for
 the full year. Benefits and social-work wages are outside this profile. Mixed or
-changing classifications, Whk and Ufo are not computed. Missing flags preserve
+changing classifications, Whk assessment-rate derivation and Ufo are not computed; supplied applicable Whk rates are priced. Missing flags preserve
 the existing low-AWf/high-Aof profile; no class is inferred from current payroll. -/
 def classifiedContribs (g : CanonGlobal) : List (Contribution × Oecd × String) :=
   if g.year != 2026 then contribs else
@@ -44,10 +44,10 @@ def classifiedContribs (g : CanonGlobal) : List (Contribution × Oecd × String)
   contribs.map fun (c, o, st) =>
     if c.name == c1.name && !awfLow then
       ({ c1 with name := "Premie Algemeen Werkloosheidsfonds (hoog)", sched := Schedule.flat 774 }, o,
-       "Wfsv art.27; Besluit Wfsv arts.2.2-2.4a; Stcrt.2025,42324 arts.III/IV:2026 AWf high7.74%, annual ceiling79409; final qualification declared for all workers and the full year; mixed/partial-year profiles, Whk and Ufo not computed")
+       "Wfsv art.27; Besluit Wfsv arts.2.2-2.4a; Stcrt.2025,42324 arts.III/IV:2026 AWf high7.74%, annual ceiling79409; final qualification declared for all workers and the full year; mixed/partial-year profiles, Whk assessment-rate derivation and Ufo not computed; supplied applicable Whk rates are priced")
     else if c.name == c2.name && aofSmall then
       ({ c2 with name := "Premie Arbeidsongeschiktheidsfonds (laag)", sched := Schedule.flat 627 }, o,
-       "Wfsv art.36; Besluit Wfsv art.2.19d; Stcrt.2025,42324 arts.III/VI:2026 Aof low6.27%, annual ceiling79409; statutory small-employer class declared for all ordinary employees and the full year; benefit/social-work wages, mixed/partial-year profiles, Whk and Ufo not computed")
+       "Wfsv art.36; Besluit Wfsv art.2.19d; Stcrt.2025,42324 arts.III/VI:2026 Aof low6.27%, annual ceiling79409; statutory small-employer class declared for all ordinary employees and the full year; benefit/social-work wages, mixed/partial-year profiles, Whk assessment-rate derivation and Ufo not computed; supplied applicable Whk rates are priced")
     else (c, o, st)
 
 def householdCharges (g : CanonGlobal) : List Charge :=
@@ -69,7 +69,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
      run := fun args g prev =>
-       householdCharges g ++ companyCharges g }]
+       householdCharges g ++ companyCharges g ++ NlGlobal.Social.whkCharges c1.ceiling g }]
 
 -- 50 000: 6,10 % = 3 050 (2025: 6,51 % = 3 255); 200 000: 6,10 % x 79 409 = 4 843,95, rounded down as the 2025 family (2025: 4 938)
 #guard c0.amount 50000 == 3050 && NlGlobal.Social.c0.amount 50000 == 3255

@@ -160,17 +160,29 @@ private def norwegianPaymentTaxBasis (raw : Lean.Json) (kind : IncomeKind) : Opt
     | "petroleum1-2" => some "petroleumsskatteloven § 1, jf. § 2"
     | _ => none
 
-private def otherNorwegianTaxWht (g : CanonGlobal) (payment : Payment) (index : Nat) : Option StateWht := do
+private def recipientWithholdingExemption (raw : Lean.Json) (kind : IncomeKind) : Option String :=
+  let provision := if kind == .interest then "10-80" else "10-81"
+  match norwegianPaymentTaxBasis raw kind with
+  | some basis => some (s!"skatteloven § {provision} (2) c: betalingen skattlegges etter {basis}")
+  | none =>
+    let facts := raw.getObjValD "noRecipientParticipantTaxation"
+    let participants := (arrField facts "participants").toList
+    if optBoolField facts "participantListComplete" == some true && !participants.isEmpty &&
+        (participants.all fun participant =>
+          optBoolField participant "qualifiesUnderSections10_60To10_68" == some true) then
+      some (s!"skatteloven § {provision} (2) b: alle deltakerne oppfyller vilkårene for skatt etter §§ 10-60 til 10-68")
+    else none
+
+private def verifiedRecipientWht (g : CanonGlobal) (payment : Payment) (index : Nat) : Option StateWht := do
   let raw := (outboundPayments g).getD index .null
   let recipient := PaymentX.ofJson raw
   if !(g.year == 2025 || g.year == 2026) || (payment.kind != .interest && payment.kind != .royalty) ||
       payment.amount <= 0 || optBoolField raw "toCompany" != some true || recipient.lowTax != some true ||
       payment.stakeBp < 5000 || recipient.recipientState == "" || recipient.recipientState == "NO" then none else
-  let basisStatute ← norwegianPaymentTaxBasis raw payment.kind
-  let withholdingStatute := if payment.kind == .interest then "10-80" else "10-81"
+  let statute ← recipientWithholdingExemption raw payment.kind
   pure { p10noSw with rules := [StateRule.plain
     { kind := payment.kind, toCompany := some true, minStakeBp := 5000, rateBp := 0,
-      statute := s!"skatteloven § {withholdingStatute} (2) c: betalingen skattlegges etter {basisStatute}" }] }
+      statute := statute }] }
 
 private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat) : Option StateWht := do
   let raw := (outboundPayments g).getD index .null
@@ -184,8 +196,8 @@ private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat)
       optBoolField facts "ordinaryLiabilityConditionsConfirmed" != some true then none else
   let resolved : Option (Int × String) := match strField facts "shippingRegimeTreatment" with
     | "ordinary" =>
-      match norwegianPaymentTaxBasis raw .rent with
-      | some basis => some (0, s!"skatteloven § 10-81 (2) c: betalingen skattlegges etter {basis}")
+      match recipientWithholdingExemption raw .rent with
+      | some statute => some (0, statute)
       | none =>
         let decision := if g.year == 2025 then "FOR-2024-12-13-3203" else "FOR-2025-12-18-2747"
         some (1500, s!"{decision} § 3-5: 15 pst.; skatteloven §§ 10-81 (1), 10-82")
@@ -203,7 +215,7 @@ private def withholdingCharges (g : CanonGlobal) : List Charge :=
     let schedule := if documentedEeaDividend g payment index then eeaDividendWht
       else if documentedEeaInterestOrRoyalty g payment index then eeaInterestRoyaltyWht payment.kind
       else if shippingFinanceLeaseInterest g payment index then shippingFinanceLeaseWht
-      else (otherNorwegianTaxWht g payment index <|> physicalLeaseWht g payment index).getD p10noSw
+      else (verifiedRecipientWht g payment index <|> physicalLeaseWht g payment index).getD p10noSw
     schedule.chargeOf payment (paymentXOf g index) index
 
 set_option linter.unusedVariables false in

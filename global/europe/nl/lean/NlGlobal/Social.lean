@@ -15,7 +15,7 @@ Artikel VI "Het hoge premiepercentage, bedoeld in artikel 36, eerste lid ... 7,6
 6,28%"; Artikel VII "De premieopslag, bedoeld in artikel 1.10, eerste lid, van de Wet kinderopvang, is voor het jaar
 2025 0,50%" ("een opslag op de premie voor het Aof", toelichting). The household's employee is taken on a written
 permanent contract (AWf low rate, Wfsv art. 27 (3)) and its employer as not small (Aof high rate, art. 36 (1)); the
-sector-differentiated Whk premium and the Ufo (government employers) are not modelled.
+Whk assessment-rate derivation and the Ufo (government employers) are not modelled; supplied applicable Whk rates are priced.
 -/
 
 namespace NlGlobal.Social
@@ -92,6 +92,39 @@ def fullYearEmployeeInsuranceContribs (g : CanonGlobal) (age : Nat)
   else xs
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
+/-- Wfsv16(1): "het loon en de gage overeenkomstig de Wet op de loonbelasting";
+17(1): "bij dezelfde werkgever tot geen hoger bedrag";38(3): "Elk jaar wordt
+met ingang van 1 januari een opslag of korting vastgesteld". Both2025/2026
+originals, dated official URLs and full SHA256: ownnl/X4dc_Whk_law.json.
+`nlWhkRateBp` supplies the applicable assessed combined rate for the represented
+insured wage class after self-insurance and other contribution exceptions.
+The rate is not inferred from employer size. Annual ordinary wages, including
+recognised taxable current-employment benefits, share the existing annual cap.
+Company payroll retains the existing uniform-wage, single-employer profile. -/
+def whkAt (ceiling : Int) (rateJ : Lean.Json) (wages units : Int)
+    (event : String) (bearer : Bearer) : List Charge :=
+  match rateJ with
+  | .num n =>
+    let rate := numToInt n
+    if rate < 0 || wages <= 0 then [] else
+    let c : Contribution := { name := "Premie Werkhervattingskas (Whk)",
+      sched := Schedule.flat rate, ceiling := ceiling }
+    [charge .sscEmployer c.name wages id (fun x => units * c.amount (x / units))
+      (event := event) (level := .social) (bearer := bearer)
+      (statute := "Wfsv16(1),17(1),38: applicable assessed Whk rate supplied in nlWhkRateBp; current-employment wages including taxable benefits, annual same-employer ceiling; full-year ordinary insured profile")]
+  | _ => []
+
+def whkCharges (ceiling : Int) (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 && g.year != 2026 then [] else
+  if g.entity == .company then
+    let n : Int := max 1 (g.company.employees : Int)
+    whkAt ceiling ((g.raw.getObjValD "company").getObjValD "nlWhkRateBp")
+      g.company.payroll n "payroll" .entity
+  else
+    g.household.adults.zipIdx.flatMap fun (a, i) =>
+      let aj := (arrField g.household.raw "adults").toList.getD i Lean.Json.null
+      whkAt ceiling (aj.getObjValD "nlWhkRateBp") a.wages 1 s!"adult {i + 1}" .employer
+
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
@@ -112,7 +145,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
      run := fun args g prev =>
-       householdCharges g ++ companyCharges g }]
+       householdCharges g ++ companyCharges g ++ whkCharges c1.ceiling g }]
 
 def absent : List Absent :=
   []
@@ -124,9 +157,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   if g.year == 2025 &&
       ((g.raw.getObjValAs? Bool "nlAwfLowEligible").toOption.getD true == false ||
        (g.raw.getObjValAs? Bool "nlAofSmallEmployer").toOption.getD false) then
-    ["2025 ordinary employment: final AWf low-rate qualification and statutory Aof small-employer class are explicit. All included workers share these facts. Eligibility includes retrospective AWf revision and Aof prior-year/transfer/start-up rules; excluded benefit/social-work payments need their own profile. Whk and Ufo remain outside these charges; company wages are spread evenly with per-worker annual ceilings."]
+    ["2025 ordinary employment: final AWf low-rate qualification and statutory Aof small-employer class are explicit. All included workers share these facts. Eligibility includes retrospective AWf revision and Aof prior-year/transfer/start-up rules; excluded benefit/social-work payments need their own profile. Whk assessment-rate derivation and Ufo remain outside these charges; supplied applicable Whk rates are computed; company wages are spread evenly with per-worker annual ceilings."]
   else
-    (if g.entity == .household then ["werknemersverzekeringen: AWf at the low rate (written permanent contract), Aof at the high rate (employer not small); Whk (sector-differentiated) and Ufo not modelled"] else [])
+    (if g.entity == .household then ["werknemersverzekeringen: AWf at the low rate (written permanent contract), Aof at the high rate (employer not small); Whk assessment-rate derivation and Ufo not modelled; supplied applicable Whk rates are computed"] else [])
     ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 

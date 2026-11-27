@@ -57,20 +57,23 @@ def person26 (minWage : Option Int) (p : PersonIn)
     (specialSector : Bool := false) (statutoryIncome : Option Int := none) : PersonOut :=
   let podInTI := if p.pod > s7BLimit then p.pod else 0
   let prop := pos (p.rent - repairsAllowance p.rent)
-  let tiRest := pos (p.salary + p.business + prop + podInTI - p.zakat)
-  let ti := tiRest + p.pension
+  -- ITO s.12(2A)(ii): continued employment pension is taxed at ordinary Division I rates.
+  let ordinaryPension := if p.continuesFormerEmployer then p.pension else 0
+  let tiRest := pos (p.salary + p.business + prop + podInTI + ordinaryPension - p.zakat)
+  let ti := tiRest + (p.pension - ordinaryPension)
   -- Division I (2): salary income (incl. pension) "exceeds seventy-five per cent of his taxable income"
   let salariedT := 4 * (p.salary + p.pension) > 3 * ti && ti > 0
   let main := (if salariedT then salaried26 else general).tax r219 tiRest
-  let pen := pensionTax p.age p.pension
+  let pen := pensionTax p.age (p.pension - ordinaryPension)
   let divI := main + pen
   let derivesSalary := p.salary + p.pension > 0
   -- ITO ss.9-11, 4AB/37A(4): nonexempt gains remain in the threshold;
   -- Finance Act 2026 retains "no surcharge shall be payable" for Salary.
-  let surchargeTI := pos (p.salary + p.business + prop + podInTI + pos p.taxableGains - p.zakat) + p.pension
+  let surchargeTI := pos (p.salary + p.business + prop + podInTI + ordinaryPension + pos p.taxableGains - p.zakat) + (p.pension - ordinaryPension)
   let sur := if surchargeTI > surchargeThreshold && !derivesSalary then divR .halfUp (surchargeRate false * divI) BP else 0
   let cDon := avgRateCredit divI ti (min p.donation (divR .down (donationCap * ti) BP))
-  let cVps := if p.salary + p.business > 0 then avgRateCredit divI ti (min p.vps (divR .down (pensionFundCap * ti) BP)) else 0
+  -- ITO s.63(1): eligible approved-fund contribution and income under Salary or Business.
+  let cVps := if p.salary + p.business + ordinaryPension > 0 then avgRateCredit divI ti (min p.vps (divR .down (pensionFundCap * ti) BP)) else 0
   let cred := min divI (cDon + cVps)
   let s7B := if p.pod > s7BLimit then 0 else divR .halfUp (profitOnDebtRate * pos p.pod) BP
   let s5 := divR .halfUp (dividendRate * pos p.div) BP
@@ -93,7 +96,8 @@ def compute26 (c : Canon) : Out :=
        zakat := if i = 0 then zak else 0, donation := if i = 0 then c.charitable else 0,
        vps := if i = 0 then c.pensionContributions else 0,
        gains := share c.capitalGains i,
-       taxableGains := taxableGainsFor c i (share c.capitalGains i) } : PersonIn)
+       taxableGains := taxableGainsFor c i (share c.capitalGains i),
+       continuesFormerEmployer := continuesFormerEmployerFor c i } : PersonIn)
   -- ITO s. 4C(2)/Division IIB: declarations belong to each individual, not the household.
   let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
   let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
@@ -113,7 +117,7 @@ def compute26 (c : Canon) : Out :=
     (unsupported := (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income and declares nonexempt gains for the section 4AB threshold; adult pkTaxableCapitalGains overrides the allocated nonexempt amount, including zero for exempt gains. Asset exemption eligibility is not calculated. Separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++
       (if minWage.isNone && c.adults.any (·.wages > 0) then ["EOBI employee contribution (EOBI Act s. 9B: 1 % of the notified minimum wage) needs pkMinWageMonthly; employeeSocial 0"] else []) ++
       (if c.interest ≠ 0 then ["profit on debt read as bank-deposit profit (Division IIIA (a), 20 %)"] else []) ++
-      (if c.adults.any (·.pension > 0) then ["ITO s. 12(2A)(ii): continued work for the former employer or its associate requires ordinary Division I rates; the input does not identify this status and the former-employer pension table is assumed"] else []) ++
+      (if c.adults.any (·.pension > 0) then ["ITO s. 12(2A)(ii): adult.pkContinuesFormerEmployer declares that the supplied pension is from an employer or associate for whom the adult continues to work; true uses ordinary Division I rates. The default false treats it as a former-employer pension. Mixed pension employment statuses and independent eligibility verification are not computed"] else []) ++
       ["2026 (tax year 2027): salaried table, s. 4AB and s. 4C Division IIB rates were read (Finance Act 2026); Division I (1) general table, s. 5, s. 7B and EOBI carried forward from tax year 2026 and not re-read", "Section 4C(2): per-adult s4CIncome supplies the complete statutory income; otherwise salary/business/property/debt/dividend/capital-gain proxy is used, without brokerage/commission, imputable or Schedule income, or brought-forward adjustments. Per-adult fertilizerIncome and fifthSchedulePartIWithinRule4 declare the full sector conditions; rule 4 eligibility is not calculated", "provincial social security and workers' funds are employer-side; Workers' Welfare/Participation Funds not modelled"])
 
 def k26 : Country :=

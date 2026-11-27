@@ -107,7 +107,8 @@ def eobiRate : Int := 100
 structure PersonIn where
   age : Nat
   salary : Int     -- head "Salary" other than pension
-  pension : Int    -- pension from a former employer (Division I (2) proviso)
+  pension : Int    -- pension; s.12(2A) classification uses the employment-status declaration
+  continuesFormerEmployer : Bool := false  -- s.12(2A)(ii), employer or associate
   business : Int
   rent : Int
   pod : Int        -- profit on debt (bank deposit)
@@ -132,21 +133,24 @@ structure PersonOut where
 def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
   let podInTI := if p.pod > s7BLimit then p.pod else 0
   let prop := pos (p.rent - repairsAllowance p.rent)
-  let tiRest := pos (p.salary + p.business + prop + podInTI - p.zakat)
-  let ti := tiRest + p.pension
+  -- ITO s.12(2A)(ii): continued employment pension is taxed at ordinary Division I rates.
+  let ordinaryPension := if p.continuesFormerEmployer then p.pension else 0
+  let tiRest := pos (p.salary + p.business + prop + podInTI + ordinaryPension - p.zakat)
+  let ti := tiRest + (p.pension - ordinaryPension)
   -- Division I (2): salary income (incl. pension) "exceeds seventy-five per cent of his taxable income"
   let salariedT := 4 * (p.salary + p.pension) > 3 * ti && ti > 0
   let main := (if salariedT then salaried else general).tax r219 tiRest
-  let pen := pensionTax p.age p.pension
+  let pen := pensionTax p.age (p.pension - ordinaryPension)
   let divI := main + pen
   let derivesSalary := p.salary + p.pension > 0
   -- ITO ss.9-11, 4AB: taxable income includes nonexempt Capital Gains;
   -- s.37A(4) keeps their tax in a separate block, not outside this threshold.
   -- FBR 31.07.2025 / 30.06.2026, official URLs/hashes and quotes in FIXES.md.
-  let surchargeTI := pos (p.salary + p.business + prop + podInTI + pos p.taxableGains - p.zakat) + p.pension
+  let surchargeTI := pos (p.salary + p.business + prop + podInTI + ordinaryPension + pos p.taxableGains - p.zakat) + (p.pension - ordinaryPension)
   let sur := if surchargeTI > surchargeThreshold then divR .halfUp (surchargeRate derivesSalary * divI) BP else 0
   let cDon := avgRateCredit divI ti (min p.donation (divR .down (donationCap * ti) BP))
-  let cVps := if p.salary + p.business > 0 then avgRateCredit divI ti (min p.vps (divR .down (pensionFundCap * ti) BP)) else 0
+  -- ITO s.63(1): eligible approved-fund contribution and income under Salary or Business.
+  let cVps := if p.salary + p.business + ordinaryPension > 0 then avgRateCredit divI ti (min p.vps (divR .down (pensionFundCap * ti) BP)) else 0
   let cred := min divI (cDon + cVps)
   let s7B := if p.pod > s7BLimit then 0 else divR .halfUp (profitOnDebtRate * pos p.pod) BP
   let s5 := divR .halfUp (dividendRate * pos p.div) BP
@@ -178,6 +182,13 @@ def taxableGainsFor (c : Canon) (i : Nat) (fallback : Int) : Int :=
   let a := (rawAdults[i]?).getD Lean.Json.null
   pos ((a.getObjValAs? Int "pkTaxableCapitalGains").toOption.getD fallback)
 
+/-- ITO s.12(2A)(ii): declaration covers all supplied pension from continued employment. -/
+def continuesFormerEmployerFor (c : Canon) (i : Nat) : Bool :=
+  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let a := (rawAdults[i]?).getD Lean.Json.null
+  (a.getObjValAs? Bool "pkContinuesFormerEmployer").toOption.getD false
+
 def compute (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -189,7 +200,8 @@ def compute (c : Canon) : Out :=
        zakat := if i = 0 then zak else 0, donation := if i = 0 then c.charitable else 0,
        vps := if i = 0 then c.pensionContributions else 0,
        gains := share c.capitalGains i,
-       taxableGains := taxableGainsFor c i (share c.capitalGains i) } : PersonIn)
+       taxableGains := taxableGainsFor c i (share c.capitalGains i),
+       continuesFormerEmployer := continuesFormerEmployerFor c i } : PersonIn)
   let rs := ps.map (person minWage)
   let s (f : PersonOut → Int) := sumInts (rs.map f)
   Out.make c "PK" "PKR" (s fun r => r.divI - r.credits)
@@ -202,7 +214,7 @@ def compute (c : Canon) : Out :=
     (unsupported := (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income and declares nonexempt gains for the section 4AB threshold; adult pkTaxableCapitalGains overrides the allocated nonexempt amount, including zero for exempt gains. Asset exemption eligibility is not calculated. Separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++
       (if minWage.isNone && c.adults.any (·.wages > 0) then ["EOBI employee contribution (EOBI Act s. 9B: 1 % of the notified minimum wage) needs pkMinWageMonthly; employeeSocial 0"] else []) ++
       (if c.interest ≠ 0 then ["profit on debt read as bank-deposit profit (Division IIIA (a), 20 %)"] else []) ++
-      (if c.adults.any (·.pension > 0) then ["ITO s. 12(2A)(ii): continued work for the former employer or its associate requires ordinary Division I rates; the input does not identify this status and the former-employer pension table is assumed"] else []) ++
+      (if c.adults.any (·.pension > 0) then ["ITO s. 12(2A)(ii): adult.pkContinuesFormerEmployer declares that the supplied pension is from an employer or associate for whom the adult continues to work; true uses ordinary Division I rates. The default false treats it as a former-employer pension. Mixed pension employment statuses and independent eligibility verification are not computed"] else []) ++
       ["provincial social security and workers' funds are employer-side; Workers' Welfare/Participation Funds not modelled"])
 
 def country : Country :=
