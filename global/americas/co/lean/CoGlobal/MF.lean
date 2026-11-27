@@ -205,6 +205,15 @@ bases below the solidarity threshold are determined. No PIT payment inferred. -/
 private def concurrentRentierCharges (m : GlobalModel) (g : CanonGlobal) : Option (List Charge) := do
   guard (concurrentRentier g && (m.year == "2025" || m.year == "2026"))
   let adult ← g.household.adults.head?
+  let actualHousehold := g.raw.getObjValD "household"
+  let adults := arrField g.household.raw "adults"
+  let adultRecord ← adults[0]?
+  guard (adults.size == 1 && EmployeeContributions.residentProfile g.raw &&
+    EmployeeContributions.residentProfile actualHousehold && EmployeeContributions.residentProfile adultRecord &&
+    EmployeeContributions.declaredYearMatches actualHousehold g.year && m.year.toNat? == some g.year &&
+    EmployeeContributions.noItems actualHousehold "incomes" && EmployeeContributions.noItems actualHousehold "disposals" &&
+    EmployeeContributions.noItems g.raw "incomes" && EmployeeContributions.noItems g.raw "disposals" &&
+    !boolField adultRecord "coEmployerOldAgePensionCessationConfirmed")
   let records ← (g.household.raw.getObjValAs? (Array Json) "coConcurrentRentierMonths").toOption
   guard (records.size == 12 && !independentServicePensionCeased g 0)
   let minimum := EmployeeContributions.minimumWage (if m.year == "2026" then 2026 else 2025)

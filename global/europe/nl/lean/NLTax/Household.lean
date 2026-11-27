@@ -211,7 +211,12 @@ def HRes.levy (h : HRes) : Int :=
 def ext (c : Canon) (k : String) : Int := eur ((c.int? k).getD 0)
 
 /-- Complete statutory annual net return (cents), accepted proof declared by the taxpayer.
-Single taxpayer only; partner attribution and reconstruction of returns are not computed.
+One taxpayer or a declared full-year married couple; for the couple this input
+is the COMPLETE JOINT statutory return, not one spouse's separate return.
+WetIB5.25(4),(5): "naar rato van ... toegepaste toerekening"; "van de
+belastingplichtige en zijn partner tezamen". Both2025/2026 original articles,
+URLs, versions and hashes: ownnlb/Xa387eb9b_law.json. Return reconstruction and
+other partner profiles are not computed.
 Wet IB 2001 art.5.25(1): "aannemelijk maakt ... lager is dan het voordeel uit sparen en beleggen";
 art.5.25(2): "ten minste op nihil". The declared amount includes all relevant assets/debts
 and any minor return attributed under art.5.25(3), per the applicable year's law.
@@ -219,7 +224,8 @@ Official2025-07-19/2026-02-21 art.5.25/2.13, original text and full SHA256:
 ownnl/actual_return_law.json; https://wetten.overheid.nl/BWBR0011353/2025-07-19
 and https://wetten.overheid.nl/BWBR0011353/2026-02-21. -/
 def provedActualBox3 (c : Canon) : Option Int :=
-  if (c.year == 2025 || c.year == 2026) && c.adults.length == 1 &&
+  if (c.year == 2025 || c.year == 2026) &&
+      (c.adults.length == 1 || (c.adults.length == 2 && c.married)) &&
       (c.bool? "nlBox3ActualReturnProven").getD false &&
       ((c.int? "nlBank").isSome || (c.int? "nlOtherAssets").isSome) then
     c.int? "nlBox3ActualReturnCents"
@@ -307,6 +313,11 @@ def assess (o0 : Opts) (c : Canon) : HRes :=
         box3 := b3a, giftDeduction := ga + gb, kb, kgb := 0, partner := false }
     else
       let b3 := box3 bank other debts 2 y
+      -- WetIB5.25(1),(2),(4),(5): lower proved JOINT return, at least zero,
+      -- allocated "naar rato" by the same box3Shares ratio used below.
+      let b3 := match provedActualBox3 c with
+        | some actual => { b3 with voordeel := min b3.voordeel (p0 actual) }
+        | none => b3
       -- art. 8.14a lid 1 c, lid 3: the partner with the lower arbeidsinkomen; equal: the older (then adult 1)
       let aiP := (eval o p 0 0 0 false false).ai
       let aiQ := (eval o q 0 0 0 false false).ai

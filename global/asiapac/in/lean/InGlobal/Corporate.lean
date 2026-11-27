@@ -63,12 +63,31 @@ def chileArticle10 : StateWht :=
       { rule := { kind := .dividend, rateBp := 1000, statute := "India-Chile agreement Article10(2)-(4), Article28 entitlement, complete stated treaty facts" }, tests := [.inStates ["CL"]], ifUnknown := .general }]
       ++ wht.rules.map StateRule.plain }
 
+/- India-Chile Article11(2), authentic English official SII treaty PDFpp14-15:
+"the tax so charged shall not exceed 10 per cent of the gross amount of the interest".
+10% is 1000 basis points; this non-indexed cap is in force for both2025 and2026 keys.
+Signed9March2020; current force/source URLs and hashes are recorded above for Article10.
+Caller inChileArticle11CompleteFacts attests every supplied CL-interest payment has:
+Chile-resident beneficial owner; Indian source under Article11(5); ordinary debt-claim
+interest under Article11(3), excluding Articles8/10 income; no effective Indian PE/fixed-base
+connection under Article11(4); no Article11(6) related-party excess (only the arm's-length
+amount is supplied); final Article28 entitlement; ordinary domestic tax higher than the cap.
+These are assessed input facts; the model does not independently infer these classifications.
+https://www.sii.cl/pagina/jurisprudencia/convenios/doble_imposicion_chile_india_ing.pdf
+SHA25654cc7488944e2be7dedb9d3c0d1a68b220e4e81afc584c986a1139e9d9a473ac. -/
+def chileArticle11 : StateWht :=
+  { name := wht.name, rules := [
+      { rule := { kind := .interest, rateBp := 1000, statute := "India-Chile agreement Article11(2)-(6), Article28 entitlement, complete stated treaty facts" }, tests := [.inStates ["CL"]], ifUnknown := .general }]
+      ++ wht.rules.map StateRule.plain }
+
 def withholdingCharges (g : CanonGlobal) : List Charge :=
   let inYear := g.year == 2025 || g.year == 2026
   let al := inYear && boolField g.raw "inAlbaniaArticle12CompleteFacts"
   let cl := inYear && boolField g.raw "inChileArticle10CompleteFacts"
-  if al || cl then
+  let cli := inYear && boolField g.raw "inChileArticle11CompleteFacts"
+  if al || cl || cli then
     let rules := (if cl then chileArticle10.rules.take 1 else []) ++
+      (if cli then chileArticle11.rules.take 1 else []) ++
       (if al then albaniaArticle12.rules.take 2 else []) ++ wht.rules.map StateRule.plain
     let treatyWht : StateWht := { name := wht.name, rules := rules }
     treatyWht.charges g
@@ -110,11 +129,22 @@ def chileArticle10MissingFacts (g : CanonGlobal) : List String :=
       ["India-Chile Article10/28 eligibility not asserted: residence, beneficial ownership, dividend classification, effective connection and final treaty entitlement require complete stated facts; domestic withholding applied"]
     else [])
 
+/-- Article11/28: unasserted interest entitlement retains the domestic calculation. -/
+def chileArticle11MissingFacts (g : CanonGlobal) : List String :=
+  if g.entity != .company then [] else
+  (if (g.year == 2025 || g.year == 2026) &&
+      !boolField g.raw "inChileArticle11CompleteFacts" &&
+      g.company.paymentsAbroad.zipIdx.any (fun (p, i) =>
+        (paymentXOf g i).recipientState == "CL" && p.kind == .interest) then
+      ["India-Chile Article11/28 eligibility not asserted: beneficial ownership, debt-claim classification, source, effective connection, related-party limits and final entitlement require complete stated facts; domestic withholding applied"]
+    else [])
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if true then ["companies not opting for s. 115BAA (30 %/25 % + 7/12 % surcharge), s. 115BAB, MAT (s. 115JB) not modelled"] else [])
   ++ albaniaArticle12MissingFacts g
   ++ chileArticle10MissingFacts g
+  ++ chileArticle11MissingFacts g
 
 #guard inTax 1000000 == 251680
 #guard wht.amount { kind := .dividend, amount := 1000, toCompany := true } == 208

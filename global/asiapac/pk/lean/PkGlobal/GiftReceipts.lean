@@ -47,7 +47,9 @@ Raw FMV, relationship, completed receipt, exemptions and no other-head duplicati
 Related gifts potentially charged by s.39(3), loans/deposits, unknown relations and ambiguous records
 require an explicit adjudicated adult total; they are not inferred here. -/
 def route (g : CanonGlobal) : Canon :=
-  if g.entity != .household || g.transfers.isEmpty then g.household else
+  -- ITO39(1)(la): the flat global compatibility parser preserves raw received-gift facts,
+  -- although it does not populate typed transfers. Apply the same bounded eligibility checks.
+  if g.entity != .household || (arrField g.raw "transfers").isEmpty then g.household else
     let c := g.household
     let adults := arrField c.raw "adults"
     let routed := (List.range c.adults.length).map fun i =>
@@ -62,7 +64,10 @@ def route (g : CanonGlobal) : Canon :=
     { c with raw := c.raw.setObjVal! "adults" (Json.arr routed.toArray) }
 
 def notes (g : CanonGlobal) : List String :=
-  if g.entity != .household || g.transfers.isEmpty then [] else
+  if g.entity != .household || (arrField g.raw "transfers").isEmpty then [] else
+    (if (g.raw.getObjVal? "household").toOption.isNone then
+      ["PK global compatibility: flat household received-gift records enter PIT under ITO39/85 using the same raw eligibility and recipient declarations. The shared flat parser does not populate typed transfers, so transfer gross/net resources and other transfer taxes are not represented by this country PIT route. Use a household object with top-level transfers for the full global transfer contract; unqualified or ambiguous receipts require an adjudicated adult.pkTaxableGiftReceipts total."]
+     else []) ++
     ["ITO ss.39(1)(la),(3),(5),85(5): ordinary received gifts with explicit unrelated relation enter PIT at value (FMV). The sole adult or an explicit valid person index identifies the recipient. Multiple records need unique id values; ambiguous groups require adult.pkTaxableGiftReceipts as an adjudicated complete total. A nonnegative total overrides transfer-derived income; a negative total is invalid and does not suppress a valid ordinary receipt. Supplied malformed or out-of-range person indexes require adjudication. pkGiftTaxExempt and pkGiftIncludedInOtherIncome declare exclusions. Related gifts potentially taxable under s.39(3), unidentified relationships, automatic exemption verification, duplicate cash-resource reconciliation and other-head duplication discovery are not calculated."]
 
 end PkGlobal.GiftReceipts

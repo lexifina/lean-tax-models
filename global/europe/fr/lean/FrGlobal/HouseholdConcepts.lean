@@ -537,21 +537,31 @@ For a purchased non-electric car, companyCarLegacyPlacement asserts continued
 eligibility for the earlier valuation (e.g. continuous availability from 1 January
 2025). BOI §240 gives « 9 % du coût d'achat TTC »; the Ministry's JO Sénat
 answer 05279 (5 November 2026) confirms earlier placements retain their treatment. -/
-def frCarLegacy (a : Json) : Bool :=
-  flag a "companyCarLegacyPlacement" && str a "carFuelType" != "electric"
+def frCarLegacy (year : Int) (a : Json) : Bool :=
+  if str a "carFuelType" == "electric" then false else
+  if has a "companyCarLegacyPlacement" then flag a "companyCarLegacyPlacement" else
+  -- CNAV2025/16 p5, arrêté25February2025 art3: full-year2025 availability
+  -- starts before1February, hence9%/12%. This is the annual input convention,
+  -- not an inferred date; an explicit cohort flag overrides it.
+  year == 2025 && (!has a "companyCarAvailableMonths" || num a "companyCarAvailableMonths" == 12)
 
 def frCarMonths? (year : Int) (a : Json) : Option Int :=
   if has a "companyCarAvailableMonths" then
     match (a.getObjValAs? Int "companyCarAvailableMonths").toOption with
-    | some months => if 0 ≤ months && months ≤ (if year == 2025 && !frCarLegacy a then 11 else 12) then some months else none
+    | some months => if 0 ≤ months && months ≤ (if year == 2025 && !frCarLegacy year a then 11 else 12) then some months else none
     | none => none
-  else if year == 2025 && !frCarLegacy a then none else some 12
+  else if year == 2025 && !frCarLegacy year a then none else some 12
 
 def frCarPeriodIssues (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
   if (arr (hhJ g) "adults").any (fun a => 0 < num a "companyCarListPrice" &&
       str a "carFuelType" != "electric" && (frCarMonths? g.year a).isNone) then
-    ["FR company-car benefit unassessed: the purchased non-electric route needs valid companyCarAvailableMonths (0 to 11 for a new placement in 2025, otherwise 0 to 12); a missing or inconsistent period does not establish a tax exemption. Declared legacy placements and the 2026 route without this field retain a full-year convention."]
+    ["FR company-car benefit unassessed: the purchased non-electric route needs valid companyCarAvailableMonths (0 to 11 for a new placement in 2025, otherwise 0 to 12); a missing or inconsistent period does not establish a tax exemption. An ordinary annual input represents full-year availability; an explicit new2025 placement needs its actual months."]
+  else if g.year == 2025 && (arr (hhJ g) "adults").any (fun a =>
+      0 < num a "companyCarListPrice" && str a "carFuelType" != "electric" &&
+      !has a "companyCarLegacyPlacement" &&
+      (!has a "companyCarAvailableMonths" || num a "companyCarAvailableMonths" == 12)) then
+    ["FR company-car annual-input convention: without a cohort declaration, a full-year2025 purchased non-electric car uses the legacy January valuation. This does not establish the actual placement date. For a placement from1February2025, supply companyCarLegacyPlacement=false and actual companyCarAvailableMonths; for partial-year legacy availability, supply companyCarLegacyPlacement=true and actual months."]
   else []
 
 /-- CSS L613-7 I and D613-4 I: the applicable contribution depends on the
@@ -895,16 +905,17 @@ def frPensionSocialRules (year : Int) : List Rule :=
   [frPensionSocialRule year 430, frPensionSocialRule year 740, frPensionSocialRule year 910]
 
 /-- Purchased company car, five years old or less; explicit legacy-placement flag
-selects the earlier annual forfait. Other inputs retain the post-February cohort.
+selects the earlier annual forfait. Full-year2025 inputs default to the January
+cohort; otherwise the ordinary route retains the post-February cohort.
 BOI-RSA-BASE-20-20 II-C-1-b §240 prorates the annual forfait by actual availability
 months. This period correction covers ordinary non-electric cars; existing electric
 valuation and annual cap are retained outside this period-specific calculation. -/
 def frCar (year evCap : Int) : Rule :=
   { key := "companyCarListPrice", who := .adult, name := "Avantage en nature véhicule (évaluation forfaitaire)",
-    statute := "CGI art. 82; CSS art. L242-1; arrêté du 10 décembre 2002 art. 3 as amended by the arrêté du 25 février 2025 (véhicule acheté mis à disposition depuis le 1er février 2025: 15 % du coût d'achat par an, 20 % lorsque l'employeur prend en charge le carburant; véhicule électrique respectant l'éco-score: abattement de 70 % dans la limite de 4 582 EUR en 2025 et 4 641,60 EUR en 2026); vehicles over five years (10 %), leased vehicles (50 % of the annual cost) not modelled; BOI-RSA-BASE-20-20 II-C-1-b §240 and JO Senat ministerial answer05279 (5November2026): explicit companyCarLegacyPlacement for a purchased non-electric car retains9% of TTC purchase price,12% with employer-paid fuel; annual forfait prorated by actual availability months; legacy and2026 defaults represent full-year availability, missing2025new-placement period remains unassessed",
+    statute := "CGI art. 82; CSS art. L242-1; arrêté du 10 décembre 2002 art. 3 as amended by the arrêté du 25 février 2025 (véhicule acheté mis à disposition depuis le 1er février 2025: 15 % du coût d'achat par an, 20 % lorsque l'employeur prend en charge le carburant; véhicule électrique respectant l'éco-score: abattement de 70 % dans la limite de 4 582 EUR en 2025 et 4 641,60 EUR en 2026); vehicles over five years (10 %), leased vehicles (50 % of the annual cost) not modelled; BOI-RSA-BASE-20-20 II-C-1-b §240 and JO Senat ministerial answer05279 (5November2026): explicit companyCarLegacyPlacement for a purchased non-electric car retains9% of TTC purchase price,12% with employer-paid fuel; annual forfait prorated by actual availability months; ordinary annual input means full-year availability (legacy January rate in2025; post-transition rate in2026); an explicit cohort flag overrides that convention; missing2025new-placement period remains unassessed",
     taxable := fun a _ =>
       -- BOI-RSA-BASE-20-20 §240: legacy « 9 % », « 12 % » with fuel.
-      let rate := if frCarLegacy a then (if flag a "carFuelProvided" then 1200 else 900)
+      let rate := if frCarLegacy year a then (if flag a "carFuelProvided" then 1200 else 900)
                   else if flag a "carFuelProvided" then 2000 else 1500
       let v := bp (num a "companyCarListPrice") rate
       if str a "carFuelType" == "electric" then v - min (bp v 7000) evCap else
