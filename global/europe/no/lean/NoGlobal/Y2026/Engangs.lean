@@ -11,6 +11,8 @@ Stortingsvedtak om engangsavgift på motorvogner mv. for 2026 (FOR-2025-12-18-27
 * § 5 vrakpantavgift, groups a, b, c, g, j: 2 400 kr per vehicle (2025: 2 400).
 * Original § 3(a) applies throughout 2026: 260 kr per kg above 1 200 kg and marginal CO₂ per g/km 800 (0–100),
   1 600 (101–150), 3 200 (151–225), 5 000 (above 225), with no NOₓ component. The September amendment changes § 3(b)(2), not § 3(a).
+* Verified ordinary class-2 piston-engined vans use § 3(b) instead of §§ 2 and 3(a): 30 kr/kg above 1 200 kg, and CO₂ rates
+  300 (0–100), 600 (101–150) and 1 200 (above 150); from 1 September the first band is 450 kr/g. Section 5 still applies.
 The ordinary factory-new petrol and diesel calculation requires verified registration and approved technical data.
 Electric and hydrogen cars remain on § 2 + § 5 only.
 -/
