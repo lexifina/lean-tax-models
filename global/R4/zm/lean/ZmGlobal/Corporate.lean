@@ -488,8 +488,19 @@ def citExemptOrgStatute (is2026 : Bool) (g : CanonGlobal) : Option String :=
     some "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (a): local authority exempt from income tax"
   else if has ["tradeUnion"] then
     some "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (c): registered trade union exempt from income tax"
+  else if has ["agriculturalSociety", "miningSociety", "commercialSociety", "tradeAssociation", "nonProfitSociety"] &&
+          !has ["forProfit", "privatePecuniaryGain", "commercialBusiness"] then
+    -- ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (d) (unchanged 2025 & 2026)
+    some "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (d): non-profit agricultural, mining, commercial or similar society exempt from income tax"
+  else if has ["socialWelfareClub", "recreationClub", "civicClub", "nonProfitClub"] &&
+          !has ["distributesToMembers", "forProfit", "commercialBusiness"] then
+    -- ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (e) (unchanged 2025 & 2026)
+    some "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (e): social welfare, civic, pleasure or recreation club/association (non-distributing) exempt from income tax"
   else if has ["approvedFund", "medicalAidSociety"] then
     some "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (f): approved fund or medical aid society exempt from income tax"
+  else if has ["employeesSavingsScheme", "approvedEmployeesSavingsFund"] then
+    -- ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (h) (unchanged 2025 & 2026)
+    some "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (h): Commissioner-General-approved employees' savings scheme or fund exempt from income tax"
   else if has ["politicalParty"] then
     some "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (j): registered political party exempt from income tax"
   else if has ["statutoryBody"] then
@@ -499,6 +510,12 @@ def citExemptOrgStatute (is2026 : Bool) (g : CanonGlobal) : Option String :=
       "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (n) (Act No. 43 of 2021 s. 11 (a); renumbered by Act No. 17 of 2025 s. 15 (c)): SEC-approved income REIT exempt from income tax"
     else
       "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (m) (Act No. 43 of 2021 s. 11 (a)): SEC-approved income REIT exempt from income tax")
+  else if has ["approvedPensionScheme", "pensionScheme"] then
+    -- ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (n) [2025] / (o) [2026] (Act No. 24 of 2022 s. 8 (a), p. 535; renumbered (o) by Act No. 17 of 2025 s. 15 (c), p. 274)
+    some (if is2026 then
+      "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (o) (Act No. 24 of 2022 s. 8 (a); renumbered by Act No. 17 of 2025 s. 15 (c)): pension scheme approved under the Pension Scheme Regulation Act, 1996 exempt from income tax"
+    else
+      "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (n) (Act No. 24 of 2022 s. 8 (a)): pension scheme approved under the Pension Scheme Regulation Act, 1996 exempt from income tax")
   else if has ["pbo", "publicBenefitOrganisation", "approvedPbo", "charity"] &&
           !has ["unrelatedBusiness", "commercialBusiness"] then
     some "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 6 (1)-(2) (Act No. 17 of 2018 s. 13): Minister-approved Public Benefit Organisation exempt from income tax (excluding unrelated commercial business)"
@@ -1021,7 +1038,7 @@ def corporateNotes (g : CanonGlobal) : List String :=
    "Income Tax (Amendment) Act No. 10 of 2025 (published 19 Aug 2025) adds s. 14A, a minimum alternative tax of 1 % of turnover (Charging Schedule para 8) credited against income tax for five years; not modelled (regulations under s. 14A (6), application to the 2025 charge year not established)",
    "30 % tax EBITDA interest limitation (ITA Cap. 323 s. 29 (1) (a), Act 17/2018 s. 2, Act 43/2021 s. 5, Act 17/2025 s. 3): bank, insurer, and pension scheme exclusions (s. 29 (6)) modelled via company.sector (2025 & 2026), 2026 railway PPP SPV 70 % cap (s. 29 (1C)) modelled via railwayPppSpv, and disallowed-interest carry-forward (s. 29 (4) & (4A): 2025 5-yr general / 10-yr mining & electricity vs 2026 unlimited within EBITDA headroom) modelled via company.disallowedInterestForward; non-bank BFSA institutions not modelled",
    "50 % loss carry-forward cap (ITA Cap. 323 s. 30 (1)-(2), Act 22/2024 s. 3; 2026 railway PPP SPV 70 % cap s. 30 (1A) modelled via railwayPppSpv) & carry-forward time-limits (s. 30 (2) proviso (i) 5-yr general, proviso (ii) Act 1/2009 s. 4 (b) 10-yr hydro/thermal power generation, 2026 s. 30 (3A) Act 17/2025 s. 4 (c) 12-yr railway PPP SPV) modelled via company.lossAgeYears; same-source restriction and mining 10-yr carry-forward not separately modelled",
-   "exempt organisations (ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (a), (c), (f), (j), (k), (l)-(n), para 5 (4), para 6 (1)-(2) & para 6B; Acts 1/2009, 17/2018, 43/2021, 22/2024, 17/2025): localAuthority, tradeUnion, approvedFund/medicalAidSociety, politicalParty, statutoryBody (with para 6B rental income carve-out), SEC-approved income REIT, approved PBO/charity (unrelatedBusiness/commercialBusiness taxable under para 6 (2)), collective investment scheme / private fund (2025 distributedBp, 2026 privateFund fully exempt), and non-resident reciprocal shipping/air transport (para 5 (4)) modelled for 2025 & 2026; co-operative society (para 5 (3)), non-profit clubs/societies (para 5 (1) (d)-(e)), and Ministerial development orders (para 5 (5)) not separately modelled",
+   "exempt organisations (ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (a), (c), (d), (e), (f), (h), (j), (k), (l)-(o), para 5 (4), para 6 (1)-(2) & para 6B; Acts 1/2009, 17/2018, 43/2021, 24/2022, 22/2024, 17/2025): localAuthority, tradeUnion, non-profit agricultural/mining/commercial society (para 5 (1) (d)), non-distributing social/recreation club (para 5 (1) (e)), approvedFund/medicalAidSociety, approved employees' savings scheme (para 5 (1) (h)), politicalParty, statutoryBody (with para 6B rental income carve-out), SEC-approved income REIT, approved pension scheme (para 5 (1) (n)/(o)), approved PBO/charity (unrelatedBusiness/commercialBusiness taxable under para 6 (2)), collective investment scheme / private fund (2025 distributedBp, 2026 privateFund fully exempt), and non-resident reciprocal shipping/air transport (para 5 (4)) modelled for 2025 & 2026; co-operative society per-member gross-income threshold (para 5 (3)) and Ministerial development orders (para 5 (5)) not separately modelled",
    "corporate & statutory-body Rental Income Tax (ITA Cap. 323 Charging Schedule para 5 (e) & Second Schedule Part III para 6B; Act 43/2021 s. 11 (b), Act 22/2024 s. 15 (a) (ii) [2025: 0 % <= K12 000, 4 % to K800 000, 16 % above], Act 17/2025 s. 17 (a) [2026: 0 % <= K30 000]) modelled on domestic company.rentalIncome & incomes[] rent; ordinary CIT deductions modelled for 2025 & 2026: s. 43D disability employment (K2 000 / K2 500 per full-time employee, Act 17/2025 s. 5), s. 43E SDL (Act 22/2024 s. 5), s. 43B mineral royalty payable and paid (Act 43/2021 s. 6), and s. 37 (1)-(3) employer approved-fund contributions (Act 16/2017 s. 5 & Act 22/2024 s. 4; 20 % emoluments cap modelled in aggregate against company.taxableEmoluments / payroll, per-employee split not modelled)",
    "ordinary foreign tax credit for resident companies (ITA Cap. 323 ss. 75 (2) & 76 (1), (3)): modelled on foreign-source dividends/interest (company.foreignDividendsReceived / company.foreignInterestReceived + company.foreignTaxPaid, or foreign incomes[] with withheld > 0) for 2025 & 2026, capped at foreignInc * (CIT + s. 81 domDivWht) / (assessable + s. 63 (1) (i) domDivs) and non-refundable",
    "royalties (para 7 (v)) and management/consultancy fees (para 7 (iv)) to non-residents 20 % final (Act No. 10 of 2012 p. 7); non-resident contractors 20 % (para 6 (1) (b) (ii), Act 17/2018)"]
@@ -1099,5 +1116,14 @@ def corporateNotes (g : CanonGlobal) : List String :=
 #guard ((corporate26.run [] { id := "gb26_ok", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("paymentsAbroad", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "interest"), ("amount", Lean.Json.num 500000), ("instrument", Lean.Json.str "greenBond"), ("listedOnZambianExchange", Lean.Json.bool true), ("maturityYears", Lean.Json.num 5)]])])], company := { profit := 1000000, paymentsAbroad := [{ kind := .interest, amount := 500000 }] } } []).map (·.due)) == [300000, 0]
 #guard ((corporate26.run [] { id := "gb26_short", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("paymentsAbroad", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "interest"), ("amount", Lean.Json.num 500000), ("greenBond", Lean.Json.bool true), ("listed", Lean.Json.bool true), ("maturityYears", Lean.Json.num 2)]])])], company := { profit := 1000000, paymentsAbroad := [{ kind := .interest, amount := 500000 }] } } []).map (·.due)) == [300000, 100000]
 #guard ((corporate26.run [] { id := "gb26_unlisted", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("paymentsAbroad", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "interest"), ("amount", Lean.Json.num 500000), ("greenBond", Lean.Json.bool true), ("listed", Lean.Json.bool false), ("maturityYears", Lean.Json.num 5)]])])], company := { profit := 1000000, paymentsAbroad := [{ kind := .interest, amount := 500000 }] } } []).map (·.due)) == [300000, 100000]
+
+-- ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (d), (e), (h) & (n)/(o) exempt organisations (2025 & 2026)
+#guard ((corporate.run [] { id := "ex5d", entity := .company, household := default, company := { profit := 500000, flags := ["agriculturalSociety"] } } []).map (·.due)) == [0]
+#guard ((corporate26.run [] { id := "ex5d26", entity := .company, household := default, company := { profit := 500000, flags := ["commercialSociety", "privatePecuniaryGain"] } } []).map (·.due)) == [150000]
+#guard ((corporate.run [] { id := "ex5e", entity := .company, household := default, company := { profit := 500000, flags := ["recreationClub"] } } []).map (·.due)) == [0]
+#guard ((corporate26.run [] { id := "ex5e_dist", entity := .company, household := default, company := { profit := 500000, flags := ["recreationClub", "distributesToMembers"] } } []).map (·.due)) == [150000]
+#guard ((corporate.run [] { id := "ex5h", entity := .company, household := default, company := { profit := 500000, flags := ["employeesSavingsScheme"] } } []).map (·.due)) == [0]
+#guard ((corporate.run [] { id := "ex5n25", entity := .company, household := default, company := { profit := 500000, flags := ["approvedPensionScheme"] } } []).map (·.due)) == [0]
+#guard ((corporate26.run [] { id := "ex5o26", entity := .company, household := default, company := { profit := 500000, flags := ["approvedPensionScheme"] } } []).map (·.due)) == [0]
 
 end ZmGlobal

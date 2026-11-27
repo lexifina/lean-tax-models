@@ -27,7 +27,7 @@ def contribs26 : List (Contribution × Oecd × String) :=
 def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    contribs26.map fun (c, o, st) =>
+    (contribs26.filter (fun (c, _, _) => c.name != c2_26.name || unemploymentHouseholdAgeEligible g.year a.age)).map fun (c, o, st) => -- 555/1998 12a(1)(1)-(2); same age provision in2026.
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
@@ -62,6 +62,7 @@ def families : List Family :=
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.household.adults.any (fun a => 0 < a.wages) then ["TyEL employer share 2026 taken as ETK's total 24,4 % less the employee's 7,3 % (it varies by employer size and insurer); accident and group life insurance (insurer tariffs) not modelled"] else [])
+  ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["Unemployment employer charge: in2025/2026 ages above65 are whole-year age exclusions under555/1998 section12a(1)(2). Lower-age and birthday-month allocation, age-date convention at65, total employer payroll exemption and other insurance/status exclusions require further facts."] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["2026 unemployment contribution uses total employer insurable payroll and the 2509500 EUR threshold. fiUnemploymentEmployerKind: ordinary (default), stateEnterprise, university, partOwners (all wages qualifying). Mixed ownership, small-employer exemption, age and foreign-insurance exclusions require further facts; company.payroll must already be insurable wages."] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 

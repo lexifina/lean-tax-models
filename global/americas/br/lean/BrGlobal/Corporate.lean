@@ -105,6 +105,43 @@ def whtFor (co : Company) : Wht :=
     { wht with rules := wht.rules.map (fun r => if r.kind == .services then { r with rateBp := 1500, statute := "MP 2.159-70/2001 art. 3: technical services or technical assistance IRRF 15 %; qualification supplied" } else r) }
   else wht
 
+/-- Per-payment `lowTaxJurisdiction` flag on `paymentsAbroad[i]` (default `false` when absent),
+implementing Lei nº 9.779/1999 art. 8º (official Senado Legis Compilação Monovigente
+`https://legis.senado.leg.br/norma/551655/publicacao/34619772`, SHA-256 `21e1e68eeb01f7c1...`,
+unchanged for 2025 and 2026):
+"os rendimentos decorrentes de qualquer operação, em que o beneficiário seja residente ou
+domiciliado em país que não tribute a renda ou que a tribute à alíquota máxima inferior a
+vinte por cento, a que se refere o art. 24 da Lei nº 9.430, de 27 de dezembro de 1996,
+sujeitam-se à incidência do imposto de renda na fonte à alíquota de vinte e cinco por cento."
+Lei nº 9.481/1997 art. 1º V/VIII/IX/X/XI carveouts are not modelled. -/
+def paymentLowTax (g : CanonGlobal) (idx : Nat) : Bool :=
+  let rawArr :=
+    match (g.raw.getObjValD "company").getObjVal? "paymentsAbroad" with
+    | .ok (.arr arr) => arr
+    | _ =>
+      match g.raw.getObjVal? "paymentsAbroad" with
+      | .ok (.arr arr) => arr
+      | _ => #[]
+  match rawArr[idx]? with
+  | some obj =>
+    match obj.getObjVal? "lowTaxJurisdiction" with
+    | .ok (.bool b) => b
+    | _ => false
+  | none => false
+
+/-- Lei nº 9.779/1999 art. 8º (25 % IRRF on non-dividend remittances to a low-tax-jurisdiction
+beneficiary under Lei nº 9.430/1996 art. 24); dividends remain governed by Lei nº 9.249/1995 art. 10. -/
+def whtRuleLowTax (r : WhtRule) : WhtRule :=
+  match r.kind with
+  | .dividend => r
+  | _ => { r with rateBp := 2500, statute := "Lei 9.779/1999 art. 8º (Lei 9.430/1996 art. 24): 25 % IRRF for beneficiary in low-tax jurisdiction (país que não tribute a renda ou a tribute à alíquota máxima inferior a 20 %; Lei 9.481/1997 art. 1º V/VIII/IX/X/XI carveouts not modelled)" }
+
+def whtCharges25 (g : CanonGlobal) : List Charge :=
+  let base := whtFor g.company
+  let wLow := { base with rules := base.rules.map whtRuleLowTax }
+  g.company.paymentsAbroad.zipIdx.map fun (p, i) =>
+    (if paymentLowTax g i then wLow else base).chargeOf p i
+
 /-- An explicit company flag asserts the legal class in LC 105 art. 1 § 1 I.
 Lei 7.689 art. 3 II-A: 20 % from 1 Jan 2022 (Lei 14.183/2021);
 LC 224/2025 arts. 7 and 14 preserves 20 % from 1 Apr 2026. -/
@@ -170,7 +207,13 @@ def citFamilyFor (selected : Wht) (csllBpOf : Company → Int := csllBp)
 
 def citF : Family :=
   let standard := citFamilyFor wht
-  { standard with run := fun a g p => (citFamilyFor (whtFor g.company)).run a g p }
+  { standard with run := fun a g p =>
+      let irpjAndCsll := (citFamilyFor (whtFor g.company)).run a { g with company := { g.company with paymentsAbroad := [] } } p
+      if g.entity == .company then
+        match irpjAndCsll with
+        | irpj :: rest => irpj :: (whtCharges25 g ++ rest)
+        | [] => whtCharges25 g
+      else irpjAndCsll }
 
 def families : List Family := [citF]
 
@@ -186,7 +229,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   let effReg := if reg != "" then reg else coReg
   when (g.entity == .company && !isPres) "losses brought forward capped at 30 % of adjusted profit (Lei 8.981/1995 arts. 42, 58; Lei 9.065/1995 art. 15; RIR/2018 art. 580); rural-activity exception (RIR/2018 art. 583), non-operating loss segregation (art. 581), control/activity change bar (art. 584), separate CSLL negative-base stock, interest limitation and foreign participation exemptions not modelled"
   ++ when (g.entity == .company && !["", "lucroReal", "lucroPresumido", "simples", "simplesNacional"].contains effReg) "1200 cit: the elected regime named in the entity (\"regime\") is not modelled (incomplete for that regime): the model computes the general regime only"
-  ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "qualifiedTechnicalServices asserts all foreign services payments meet MP 2.159-70 art. 3 (technical services or technical assistance) and have no low-tax recipient under Lei 9.779 art. 8: IRRF 15 %; otherwise general services 25 %. CIDE and the low-tax recipient classification are not computed"
+  ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "qualifiedTechnicalServices asserts foreign services payments meet MP 2.159-70 art. 3 (technical services or technical assistance): IRRF 15 %; otherwise general services 25 % (Lei 9.779/1999 art. 7º). Explicit per-payment lowTaxJurisdiction applies 25 % IRRF on non-dividend remittances (Lei 9.779/1999 art. 8º, Lei 9.430/1996 art. 24); CIDE and Lei 9.481/1997 art. 1º V/VIII/IX/X/XI carveouts are not computed"
   ++ when (g.entity == .company) "IRPJ adicional (R$ 20,000/month, Lei 9.249/1995 art. 3 § 1 as amended by Lei 9.430/1996 art. 4; Lei 9.430/1996 art. 2 § 3) applies once per legal entity per assessment period; internal divisions of one company do not receive separate thresholds (aggregate in company.divisions or allocate via periodMonths, divisionCount or adicionalThreshold)"
 
 #guard regime.citTax { profit := 1000000 } == 36000 + 190000
@@ -208,6 +251,16 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 -- with R$ 1,119,520 profit owes R$ 255,880; two internal divisions (R$ 559,760 each) share one R$ 240,000 band
 #guard (regimeFor 12).citTax { profit := 1119520 } == 255880
 #guard (regimeForThreshold 120000).citTax { profit := 559760 } + (regimeForThreshold 120000).citTax { profit := 559760 } == 255880
+-- Lei 9.779/1999 art. 8º: per-payment lowTaxJurisdiction raises interest/royalty/qualified services to 25 % while leaving dividends unchanged (0 % in 2025)
+#guard (whtCharges25 ({
+  id := "g", entity := .company, household := { id := "g", year := 2025 },
+  company := { flags := ["qualifiedTechnicalServices"],
+               paymentsAbroad := [{ kind := .interest, amount := 1000000 }, { kind := .royalty, amount := 1000000 }, { kind := .services, amount := 1000000 }, { kind := .dividend, amount := 1000000 }] },
+  raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("paymentsAbroad",
+    Lean.Json.arr #[Lean.Json.mkObj [("lowTaxJurisdiction", Lean.Json.bool true)],
+                    Lean.Json.mkObj [("lowTaxJurisdiction", Lean.Json.bool false)],
+                    Lean.Json.mkObj [("lowTaxJurisdiction", Lean.Json.bool true)],
+                    Lean.Json.mkObj [("lowTaxJurisdiction", Lean.Json.bool true)]])])] } : CanonGlobal)).map (·.gross) == [250000, 150000, 250000, 0]
 #guard (regimeForThreshold 240000).citTax { profit := 559760 } + (regimeForThreshold 0).citTax { profit := 559760 } == 255880
 
 end BrGlobal.Corporate

@@ -502,7 +502,17 @@ service amount for each completed year of service (indexed); the rest of the pay
 payment (ETP) -/
 def auEtp (a : Json) (grBase grPer : Int) : Int :=
   let t := pos (num a "terminationPayment")
-  if flag a "genuineRedundancy" then pos (t - (grBase + grPer * pos (num a "serviceYears"))) else t
+  if flag a "genuineRedundancy" then
+    -- ITAA1997s.83-170(2): "So much of the relevant payment as does not exceed"
+    -- the(3) amount; s.83-175(1) one redundancy entitlement. For instalments
+    -- of that same qualified entitlement in the same income year, declare
+    -- genuineRedundancyTaxFreeUsed: the earlier wholly tax-free part already
+    -- allocated under(2). No earlier taxable ETPs, other redundancies or years.
+    -- Qualification under83-175 remains supplied by genuineRedundancy.
+    let used := pos (num a "genuineRedundancyTaxFreeUsed")
+    let available := pos (grBase + grPer * pos (num a "serviceYears") - used)
+    pos (t - available)
+  else t
 /-- the cap that limits the concessional rate: the ETP cap for an excluded ETP (a genuine redundancy payment above
 its tax-free part, s. 82-10 (4)), else the smaller of the ETP cap and the whole-of-income cap of 180,000 AUD less
 the other taxable income of the year -/

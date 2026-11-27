@@ -76,6 +76,7 @@ inductive Act where
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
+  | scaleIncrement (name : String) (bands : List (Int × Int)) (priorKey : String)
   | spread (field : String) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
   | own (field : String)
@@ -267,6 +268,11 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   | .scale name bands mult =>
     let t := bp (bandTax bands x) mult
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
+  | .scaleIncrement name bands priorKey =>
+    let prior := pos (num person priorKey)
+    let schedule := Schedule.ofList bands
+    let due := (schedule.ticks (prior + pos x) - schedule.ticks prior) / 10000
+    if due == 0 then st else { st with out := st.out ++ [flatCharge .pit name due (statute := r.statute) (base := x)] }
   | .spread field n =>
     let n := max 1 n
     let g' := withHh g (addTo h ai field (x / n))
@@ -464,8 +470,9 @@ def zaRules (cap11F : Int) : List Rule := [
     statute := "Income Tax Act s. 1 (1) severance benefit, para. (d) of gross income; Second Schedule paras. 5-6 (0 % to R550,000, 18 % to R770,000, 27 % to R1,155,000, 36 % above)",
     taxable := fun a _ => num a "terminationPayment", acts := [.scale "Tax on severance benefit" zaLump 10000] },
   { key := "retirementLumpSum", who := .adult, name := "Tax on a retirement fund lump sum benefit",
-    statute := "Income Tax Act Second Schedule paras. 2, 5 (retirement fund lump sum benefits table)",
-    taxable := fun a _ => num a "retirementLumpSum", acts := [.scale "Tax on retirement lump sum" zaLump 10000] },
+    statute := "Income Tax Act Second Schedule paras. 2, 5; Act 3 of 2026 Schedule I para. 9(b)(i)-(ii): tax the current and qualifying prior taxable benefits together and subtract tax on the prior taxable benefits",
+    taxable := fun a _ => num a "retirementLumpSum",
+    acts := [.scaleIncrement "Tax on retirement lump sum" zaLump "zaPriorRetirementLumpSumTaxable"] },
   { key := "employerPensionContribution", who := .adult, name := "Employer retirement fund contributions above the deduction limit",
     statute := "Income Tax Act Seventh Schedule para. 12D (employer contributions are a fringe benefit), s. 11F (deduction up to 27.5 % of remuneration, at most R350,000; R430,000 from the 2027 year of assessment)",
     taxable := fun a _ => let x := num a "employerPensionContribution";
