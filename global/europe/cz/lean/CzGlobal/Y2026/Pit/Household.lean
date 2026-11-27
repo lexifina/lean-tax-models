@@ -124,6 +124,7 @@ structure Result where
   benefits : Int
   withheld : Int
   pridavekEligible : Bool
+  meansTestMonths : List Nat
   familyNetMonthly : Int
   zmFamily : Int
   notes : List String
@@ -387,7 +388,7 @@ def compute (h : Household) : Result :=
   let netM := net / 12
   let y := h.year
   let pY := yearP y
-  let zm := zmFamilyAt h (zmP y 1)
+  let zm := zmFamilyAt h (zmP y (if h.june30 then 6 else 1))
   let kids := h.children.filter (fun c => c.age < 26)
   -- ZSSP §§ 17–18 month by month with that month's životní minimum (in 2022 it changed on 1 April and 1 July)
   let monthAmt (m : Nat) : Int :=
@@ -395,17 +396,16 @@ def compute (h : Household) : Result :=
     let ok := !kids.isEmpty && decide (netM * 100 ≤ zmFamilyAt h z * pridavekCoefPct)
     let raisedM := ps.any (fun q => decide (q.workWageMonthly ≥ z.single) || q.workOther)
     if ok then (kids.map (fun c => pY.pridavek raisedM c.age)).foldl (· + ·) 0 else 0
-  let total12 := ((List.range 12).map (fun k => monthAmt (k + 1))).foldl (· + ·) 0
-  let eligible := !kids.isEmpty && decide (netM * 100 ≤ zm * pridavekCoefPct)
-  let raised := ps.any (·.workIncomeMonthly)
-  let perMonth := (kids.map (fun c => if raised then pridavekRaised c.age else pridavekBasic c.age)).foldl (· + ·) 0
-  let ben := if y = 2025 then (if eligible then perMonth * h.pridavekMonths else 0) else total12 * h.pridavekMonths / 12
+  let awards := (List.range 12).map fun index => (index + 1, monthAmt (index + 1))
+  let meansTestMonths := awards.filterMap fun (month, award) => if award > 0 then some month else none
+  let ben := (awards.map Prod.snd).foldl (· + ·) 0 * h.pridavekMonths / 12
   let notes :=
     (if h.adults.any (fun a => a.regime = .pausal) && ps.any (fun p => p.regime = .pausal && p.pausalBand = 0)
       then ["czRegime pausal requested but not eligible (§ 2a): taxed in the standard regime"] else [])
     ++ (if y ≠ 2025 then [if y = 2026 then "tax year 2026: ZDP, ZPSZ and ZSSP of 2026 (Params.yearP); the minimum wage, DPP limit, OSVČ minimum bases, rozhodná částka and maximum base of 2026 (Params monitor block); the paušální režim uses the annual 2026 bases; the životní minimum amounts are the 2025 values" else s!"tax year {y}: ZDP, ZPSZ, ZSSP and the životní minimum of {y} (Params.yearP, zmP); OSVČ minimum bases, the paušální režim and the DPP limit are the 2025 values"] else [])
     ++ ["ZSSP 117/1995 přídavek na dítě applied for czPridavekMonths months (default 12, the OECD convention); from 2025-10-01 the zákon č. 152/2025 Sb. reform moved it toward the dávka státní sociální pomoci"]
   { persons := ps, incomeTax := pit + wht, employeeSocial := soc, benefits := ben, withheld := wht,
-    pridavekEligible := eligible, familyNetMonthly := netM, zmFamily := zm, notes := notes }
+    pridavekEligible := !meansTestMonths.isEmpty, meansTestMonths := meansTestMonths,
+    familyNetMonthly := netM, zmFamily := zm, notes := notes }
 
 end CzTax26
