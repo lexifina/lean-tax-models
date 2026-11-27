@@ -271,7 +271,7 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
     (base := pos g.household.dividends)
     (statute := "GVK 193 md. 22(3), 75(1)-(3), 103: resident corporate dividends half taxable, assessed at the income tariff; withholding is creditable")]
 
-def standaloneOrdinaryLoanInterestNet (g : CanonGlobal) : Option Int :=
+def standalonePersonalInterestRecords (g : CanonGlobal) : Option (List IncomeItem) :=
   let h := g.household
   let items := incomeItems g .interest
   match h.adults, TrGlobal.Cover.adultsJ g with
@@ -280,14 +280,37 @@ def standaloneOrdinaryLoanInterestNet (g : CanonGlobal) : Option Int :=
         intField facts "employerHousingValue" == 0 && h.interest == 0 && h.dividends == 0 &&
         h.rentalIncome == 0 && h.capitalGains == 0 && h.charitable == 0 && h.pensionContributions == 0 &&
         !items.isEmpty && g.incomes.all (fun item => item.kind == .interest && item.person == 0 &&
-          item.withheld == 0 && decide (0 ≤ item.amount)) &&
-        items.all (fun item => !item.foreign && strField item.facts "payer" == "company" &&
-          boolField item.facts "payerResident" && strField item.facts "instrument" == "loan" &&
-          boolField item.facts "outsideBusinessActivity") then
-      some (pos (isum (items.map (·.amount)) -
-        isum (items.map (fun item => pos (intField item.facts "article78CollectionCosts")))))
+          decide (0 ≤ item.amount)) && items.all (fun item => !item.foreign &&
+          boolField item.facts "payerResident" && boolField item.facts "outsideBusinessActivity") then some items
     else none
   | _, _ => none
+
+def standaloneOrdinaryLoanInterestNet (g : CanonGlobal) : Option Int := do
+  let items ← standalonePersonalInterestRecords g
+  if g.incomes.all (·.withheld == 0) && items.all (fun item => strField item.facts "payer" == "company" &&
+      strField item.facts "instrument" == "loan") then
+    some (pos (isum (items.map (·.amount)) -
+      isum (items.map (fun item => pos (intField item.facts "article78CollectionCosts")))))
+  else none
+
+def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) := do
+  let items ← standalonePersonalInterestRecords g
+  let gross := isum (items.map (·.amount))
+  if gross > 0 && g.disposals.isEmpty && items.all (fun item =>
+      strField item.facts "payer" == "bank" && strField item.facts "instrument" == "deposit" &&
+      boolField item.facts "provisional67BankDepositWithholding") &&
+      g.incomes.all (fun item => if item.amount > 0 then decide (0 < item.withheld ∧ item.withheld ≤ item.amount)
+        else item.withheld == 0) then
+    some (gross, isum (g.incomes.map (·.withheld)))
+  else none
+
+def bankDepositInterestCharges (g : CanonGlobal) : List Charge :=
+  match documentedBankDepositWithholding g with
+  | none => []
+  | some (gross, paid) =>
+    [flatCharge .pit "Gelir vergisi: mevduat faizi tevkifatı (belgelenen)" paid
+      (event := "bank deposit withholding") (base := gross)
+      (statute := "GVK art. 75(7), provisional art. 67(4), (7), (19); documented final withholding, no annual assessment")]
 
 /-- Ordinary receivable interest outside business activity (GVK 193 arts. 75(6), 78(2)-(3), 85, 86(1)(d), 103).
 The annual declaration limit per resident person is 18,000 TRY in 2025 (GVGT 329 art. 3(2)(i):
@@ -324,8 +347,6 @@ def ordinaryLoanInterestCharges (m : GlobalModel) (args : List String) (g : Cano
         (stackedFrom m args g "selfEmployment" [] assessable)
         (base := isum (assessable.map (·.2))) (statute := statute)]
 
-/-- A positive household interest amount outside the explicitly classified ordinary-loan branch is unread.
-GVK art. 75(5)-(7) names bond, receivable and deposit interest separately. -/
 def interestUnsupported (g : CanonGlobal) : List String :=
   let p := (g.raw.getObjValD "incomePayers").getObjValD "interest"
   if g.companyOnly then [] else
@@ -335,8 +356,8 @@ def interestUnsupported (g : CanonGlobal) : List String :=
        strField p "instrument" == "loan") then [] else
     ["1100 investment interest: income class or payer/recipient conditions are not established for this country rule (GVK art. 75(5)-(7), 86)"]) ++
   (if (g.incomes.any (fun item => item.kind == .interest && decide (0 < item.amount))) &&
-      (standaloneOrdinaryLoanInterestNet g).isNone then
-    ["1100 interest records: the ordinary loan branch needs classified domestic income of one resident recipient, without withholding or other income (GVK arts. 75(6), 86)"] else [])
+      (standaloneOrdinaryLoanInterestNet g).isNone && (documentedBankDepositWithholding g).isNone then
+    ["1100 interest records: needs eligible standalone domestic loan income without withholding, or personal domestic bank deposits with documented Turkish withholding on each payment (GVK art. 75(6)-(7), 86 and provisional art. 67)"] else [])
 
 /-- Full months of ordinary art. 4(1)(b) coverage assessed at the floor, and the subset that qualifies for art. 81(j).
 The input states insurance, basis and relief eligibility, not income. Zero month inputs retain the fallback. -/
@@ -381,7 +402,8 @@ def independentFloorNotes (g : CanonGlobal) : List String :=
 
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
-  domesticDividendCharges m args g ++ ordinaryLoanInterestCharges m args g ++ independentWorkerCharges m g
+  domesticDividendCharges m args g ++ ordinaryLoanInterestCharges m args g ++
+    bankDepositInterestCharges g ++ independentWorkerCharges m g
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
