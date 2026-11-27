@@ -20,6 +20,10 @@ taxable Spanish ordinary wages, pension, property rent and ordinary interest, no
 receipts also require `esArt93TaxableEntrepreneurReceiptsConfirmed`. The rule computes gross liability, not net settlement.
 A resident spouse with no income or separate election may be present on the elector's individual assessment. In that case,
 nonzero household rent or interest requires `esArt93DomesticReceiptsOwner`: the zero-based adult index of the sole legal owner.
+For one nonresident individual, `esIrnrTaxableSpanishShareGainConfirmed` declares that `household.capitalGains` is
+the final taxable net gain on a single Spanish-resident issuer's share sale, with no PE, EU/EEA or treaty relief,
+other exemption, deferred gain or losses to apply. It is not the proceeds. Simultaneous ordinary Spanish wages
+at 24% require `esIrnrOrdinarySpanishWages24Confirmed`; neither amount is repeated.
 For art. 94, a transfer alone is insufficient: without a per-disposal qualification
 assertion the disposal remains in the ordinary capital-gain computation and is listed as unsupported.
 -/
@@ -177,7 +181,26 @@ private def irnrPensionReceipts (g : CanonGlobal) : Option (List Int) := do
   else some [wages, pension, if treatment == "ordinaryTaxable" then interest else 0,
     if treatment == "nonresidentAccount14f" then interest else 0, service] -- TRLIRNR arts. 14.1(f), 15.1, 24.2: separately declared Spanish service accrual, without PE or treaty relief, net only of eligible costs.
 
+private def irnrShareSignal (adult : Json) : Bool := boolField adult "esIrnrTaxableSpanishShareGainConfirmed"
+
+private def irnrShareBases (g : CanonGlobal) : Option (List Int) := do
+  let [adult] := adultsOf g | none
+  let household := g.household.raw
+  guard ((g.year == 2025 || g.year == 2026) && g.entity != .company && declaredNonresident adult && irnrShareSignal adult &&
+    g.household.children.isEmpty && g.incomes.isEmpty && g.disposals.isEmpty && g.assets.isEmpty && g.transfers.isEmpty)
+  guard (onlyReceiptFields g.raw ["schema", "id", "year", "entity", "country", "region", "household"] &&
+    onlyReceiptFields household ["id", "year", "kind", "country", "region", "adults", "capitalGains"] &&
+    onlyReceiptFields adult ["id", "age", "residenceCountry", "taxResident", "esIrnrTaxableSpanishShareGainConfirmed",
+      "wages", "esIrnrOrdinarySpanishWages24Confirmed"])
+  let residence := (strField adult "residenceCountry").toUpper
+  guard (residence != "ES" && !(EsGlobal.CxxConcepts.nr (toString g.year)).altStates.contains residence) -- TRLIRNR arts. 13.1(i).1.º and 14.1(c), (i): only a confirmed taxable Spanish issue, without an exemption.
+  let gain ← ESTax.optionalCentsField household "capitalGains"
+  let wages ← if has adult "wages" then ESTax.optionalCentsField adult "wages" else some 0
+  guard (gain > 0 && wages >= 0 && (wages == 0 || boolField adult "esIrnrOrdinarySpanishWages24Confirmed"))
+  return [gain, wages, 0] -- TRLIRNR arts. 15.1, 24.4: «a cada alteración patrimonial»; no aggregation with gross wages.
+
 private def irnrBases (g : CanonGlobal) : Option (List Int) :=
+  if (adultsOf g).any irnrShareSignal then irnrShareBases g else
   if (adultsOf g).any irnrReceiptSignal then irnrPensionReceipts g else
     ((irnrRentPensionBases g).map fun (rent, pension) => [rent, pension]).orElse fun _ =>
       ((irnrPensionWithActivityBase g).map fun pension => [0, pension]).orElse fun _ => irnrPensionReceipts g
@@ -260,6 +283,8 @@ def irnrRouteKey : String := "_esIrnrRentPensionRoutedBases"
 def irnrRentPensionRegime : String := "IRNR: rentas inmobiliarias y pensión"
 private def irnrPensionReceiptsRegime : String := "IRNR: pensión y rendimientos declarados"
 
+private def irnrShareRegime := "IRNR: transmisión de acciones"
+
 def bookNationalPit (ordinary detail : Json) (due : Int) : Json :=
   let national := ordinary.setObjVal! "incomeTax" (ESTax.jc due)
   let noLocal := national.setObjVal! "localIncomeTax" (toJson (0 : Int))
@@ -285,6 +310,12 @@ def wrapArt93 (m : GlobalModel) : GlobalModel :=
     pit := fun args canon =>
       let ordinary := m.pit args canon
       match (canon.raw.getObjValAs? (List Int) irnrRouteKey).toOption with
+      | some [gain, wages, 0] =>
+        let gainDue := divR .halfUp (gain * 1900) BP -- TRLIRNR art. 25.1(f).3.º: «El 19 por ciento … transmisiones de elementos patrimoniales».
+        let wagesDue := divR .halfUp (wages * 2400) BP -- TRLIRNR art. 25.1(a): «Con carácter general el 24 por 100».
+        let detail := Json.mkObj [("regime", toJson irnrShareRegime), ("netShareGain", ESTax.jc gain),
+          ("shareGainTax", ESTax.jc gainDue), ("grossWages", ESTax.jc wages), ("employmentTax", ESTax.jc wagesDue)]
+        bookNationalPit ordinary detail (gainDue + wagesDue)
       | some [rent, pension] =>
         let rentDue := irnrRentDue rent
         let pensionDue := irnrPensionDue pension
@@ -312,8 +343,9 @@ def wrapArt93 (m : GlobalModel) : GlobalModel :=
         | _ => ordinary
     pitCharges := fun result =>
       let regime := strField (result.getObjValD "detail") "regime"
-      if regime == irnrRentPensionRegime || regime == irnrPensionReceiptsRegime || regime == "IRNR: servicios y demás rentas declaradas" then
-        let statute := if regime == irnrRentPensionRegime then
+      if regime == irnrShareRegime || regime == irnrRentPensionRegime || regime == irnrPensionReceiptsRegime || regime == "IRNR: servicios y demás rentas declaradas" then
+        let statute := if regime == irnrShareRegime then "TRLIRNR arts. 13.1(c), (i), 14.1(c), (i), 15.1, 24.1, 24.4, 25.1(a), (f).3.º: trabajo y ganancia de transmisión declarados"
+          else if regime == irnrRentPensionRegime then
             "TRLIRNR arts. 13.1(d), (g), 24.1, 25.1(a), (b): cuota íntegra sobre las rentas declaradas"
           else "TRLIRNR arts. 13.1(b), (c), (d), (f), 14.1(f), 15.1, 24.1–2 y 25.1(a), (b), (f): servicios, pensión, trabajo y rendimientos de cuentas declarados"
         let irnr := flatCharge .pit regime (jInt result "incomeTax") (statute := statute)
@@ -325,6 +357,10 @@ def wrapArt93 (m : GlobalModel) : GlobalModel :=
       else m.pitCharges result
     families := m.families.map art93Family
     unsupported := fun args g => m.unsupported args g ++
+      (if (g.year == 2025 || g.year == 2026) && g.entity != .company && g.incomes.isEmpty && g.disposals.isEmpty &&
+          ((adultsOf g).any fun adult => declaredNonresident adult && (irnrShareSignal adult || ESTax.centsField adult "pension" > 0 ||
+            ["rentalIncome", "capitalGains"].any (fun key => ESTax.centsField g.household.raw key > 0))) && (irnrBases g).isNone then
+        ["1100 TRLIRNR arts. 13–15, 24–25: source, entitlement or taxable nonresident receipt scope not established; ordinary PIT is not an IRNR assessment (incomplete)"] else []) ++
       (if (adultsOf g).any (fun adult => declaredNonresident adult && art93Signal adult) then
         ["1100 LIRPF art. 93.1: declared nonresidence precludes the election; an IRNR liability requires separate source and rate facts"] else []) ++ (
       if (irnrPensionReceipts g).isSome then []

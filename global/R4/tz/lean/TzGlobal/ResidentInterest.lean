@@ -24,7 +24,7 @@ assessment classification is unresolved, rather than an asserted final tax.
 namespace TzGlobal.ResidentInterest
 open TaxKernel TaxKernel.Global Lean
 
-def meta (g : CanonGlobal) : Json :=
+def payerMeta (g : CanonGlobal) : Json :=
   (g.raw.getObjValD "incomePayers").getObjValD "interest"
 
 def items (g : CanonGlobal) : List (Income × Json × String) :=
@@ -33,9 +33,9 @@ def items (g : CanonGlobal) : List (Income × Json × String) :=
     if x.kind == .interest && x.amount > 0 then
       some (x, raw.getD i Json.null, s!"income {i + 1}") else none
   let aggregate := (TzGlobal.MF.split g g.household.interest).filterMap fun (i, x) =>
-    if x > 0 then some ({ kind := .interest, amount := x, person := i,
-      foreign := boolField (meta g) "foreign", withheld := 0 } : Income,
-      meta g, s!"household interest adult {i + 1}") else none
+    if x > 0 then some (({ kind := .interest, amount := x, person := i,
+      foreign := boolField (payerMeta g) "foreign", withheld := 0 } : Income),
+      payerMeta g, s!"household interest adult {i + 1}") else none
   detailed ++ aggregate
 
 def bool? (j : Json) (k : String) : Option Bool :=

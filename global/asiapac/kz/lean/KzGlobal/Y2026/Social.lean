@@ -69,7 +69,7 @@ def householdSocialFundBase26 (annualWage : Int) : Int :=
   KzGlobal.Social.companyAnnualBase (pos (monthly - opvMonthly)) 85000 595000 1
 
 def fam26 : Family :=
-  { name := "2200 employer social contributions", covers := [.sscEmployer],
+  { name := "2200 employer social contributions", covers := [.sscEmployer, .sscSelf],
     run := fun _ g _ => if g.entity == .company then companyContributions26 g else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "Социальные отчисления (5 %)" a.wages (fun w => householdSocialFundBase26 w) (fun b => divR .down (500 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Code (2023) arts. 244(1), 245(1); 2026 5 %, monthly OPV-reduced base, 1-7 MZP/month"))
@@ -78,7 +78,8 @@ def fam26 : Family :=
           charge .sscEmployer "ОПВР (employer 3.5 %)" a.wages (fun w => min (max (pos w) (12 * 85000)) opvrCap26) (fun b => divR .down (350 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Code (2023) arts. 248(6), 251(1)-(2); 2026 3.5 %, 1-50 MZP monthly base, annualized over 12 equal months"))
        else [])
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "ОСМС (employer 3 %)" a.wages (fun w => min (pos w) 40800000) (fun b => divR .down (300 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on OSMS (2015) art. 27; 2026: unchanged")) }
+        charge .sscEmployer "ОСМС (employer 3 %)" a.wages (fun w => min (pos w) 40800000) (fun b => divR .down (300 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on OSMS (2015) art. 27; 2026: unchanged"))
+      ++ KzTax.OwnSocial.charges g }
 
 def families26 : List Family := [fam26]
 
@@ -135,7 +136,7 @@ def socTaxF26 : Family :=
       charge .payroll "Социальный налог (6 %)" a.wages (fun w => householdSocialTaxBase26 w) (fun b => divR .down (600 * b) BP) (event := s!"adult {i + 1}") (bearer := .employer) (statute := "Tax Code 2025 (No. 214-VIII) arts. 556(2)-(3), 557(1), 558(1); 2026 6 %, OPV/VOSMS exclusions, 14-MRP payer floor, no contribution offset") }
 
 def notes26 (g : CanonGlobal) : List String :=
-  KzGlobal.Social.companyProfileNotes g ++
+  KzGlobal.Social.companyProfileNotes g ++ (if g.entity == .company then [] else KzTax.OwnSocial.notes g.household) ++
     (if g.entity != .company && g.household.adults.any (fun a => a.wages > 0) then
       ["3000 social tax: the 1.8 % rate for agricultural producers and processors is not applied (no input); the minimum base of 14 МРП a month is read on the year's wages (12 months), without the exception for the month of hire or dismissal"]
      else [])

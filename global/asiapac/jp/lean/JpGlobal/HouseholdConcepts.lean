@@ -512,8 +512,8 @@ open TaxKernel TaxKernel.Global Lean
 private structure PensionAward where
   month : Nat
   standard : Int
-  employee : Int
-  employer : Int
+  premium : Int
+  employee : Option Int
 
 private structure DirectAward where
   month : Nat
@@ -539,9 +539,9 @@ private def pensionAward? (adult : Json) : Option PensionAward := do
   -- 厚生年金保険法3(1)(4),24条の4,25,81,82: standardise the month's assessed in-kind award before splitting the premium.
   let standard := min 1500000 (award.value / 1000 * 1000)
   let premium := standard / 1000 * 183
-  guard (premium % 2 == 0 || award.cashSettlement)
-  let employee := (premium + 1) / 2
-  return { month := award.month, standard, employee, employer := premium - employee }
+  -- 厚生年金保険法81,82(1),84(2): collection determines the whole-yen split, not the assessed premium.
+  let employee := if premium % 2 == 0 || award.cashSettlement then some ((premium + 1) / 2) else none
+  return { month := award.month, standard, premium, employee }
 
 private def awardAdults (g : CanonGlobal) : List Json :=
   if g.entity == .household && (g.year == 2025 || g.year == 2026) then arr (hhJ g) "adults" else []
@@ -551,10 +551,11 @@ private def pensionAwardCharges (g : CanonGlobal) : List Charge :=
     match pensionAward? adult with
     | none => []
     | some award => if award.standard == 0 then [] else
+      let some employee := award.employee | []
       let event := s!"adult {index + 1}, month {award.month}"
       let statute := "厚生年金保険法3(1)(4),9,24条の4,25,81,82,84(2); JPS premium table: standard in-kind bonus, ordinary insured month"
-      [flatCharge .sscEmployee "厚生年金保険料 (現物賞与, employee)" award.employee event .social .entity statute award.standard,
-       flatCharge .sscEmployer "厚生年金保険料 (現物賞与, employer)" award.employer event .social .employer statute award.standard]
+      [flatCharge .sscEmployee "厚生年金保険料 (現物賞与, employee)" employee event .social .entity statute award.standard,
+       flatCharge .sscEmployer "厚生年金保険料 (現物賞与, employer)" (award.premium - employee) event .social .employer statute award.standard]
 
 private def tokyoCalendarProfile (g : CanonGlobal) (adult : Json) : Bool :=
   [g.raw, hhJ g, adult].all fun site => !(has site "jpContributionBasis") &&
@@ -665,7 +666,11 @@ private def withShareInsurance (m : GlobalModel) : GlobalModel :=
                  !has adult "jpMonthlySharePay" && !has adult "jpPensionShareBonus") then
                ["Employee share benefit: employee and employer social insurance is unassessed on this benefit, not determined to be zero. If shares were paid for work, supply payment frequency, final insurance valuation, coverage and assessed grade or bonus month. Use jpMonthlySharePay for twelve regular direct payments or jpPensionShareBonus for a single annual direct award; the tax benefit amount alone does not identify either case."] else []) ++
              (if (awardAdults g).any (fun adult => has adult "jpPensionShareBonus" && (pensionAward? adult).isNone) then
-               ["Annual in-kind pension award uncomputed for an incomplete or conflicting record. Supply a single direct award for work, outside cash wages and the only bonus that month; ordinary nonexempt type-1 pension coverage for the payable month, no pension fund or multi-employer allocation, the final statutory in-kind value and month. For a half-yen split, ordinary cash settlement with no special agreement must be confirmed."] else []) ++
+               ["Annual in-kind pension award uncomputed for an incomplete or conflicting record. Supply a single direct award for work, outside cash wages and the only bonus that month; ordinary nonexempt type-1 pension coverage for the payable month, no pension fund or multi-employer allocation, the final statutory in-kind value and month."] else []) ++
+             ((awardAdults g).zipIdx.filterMap fun (adult, index) => do
+               let award ← pensionAward? adult
+               guard award.employee.isNone
+               return s!"Annual in-kind pension bonus (adult {index + 1}, month {award.month}), standard JPY {award.standard}: JPY {award.premium} total, JPY {award.premium / 2}.50 per side before settlement. The cash collection method or agreement is not confirmed; no whole-yen allocation is booked.") ++
              (if (awardAdults g).any (fun adult => (pensionAward? adult).isSome) then
                ["Annual direct-share pension assessment does not establish Tokyo health coverage or the remaining fiscal health cap. Health requires the separate tokyoHealth facts. Employer pension-based childcare, employment insurance and the amount actually paid for an income-tax deduction are outside this profile."] else []) ++
              ((awardAdults g).zipIdx.flatMap fun (adult, index) => (healthAwardResult g adult index).2) ++

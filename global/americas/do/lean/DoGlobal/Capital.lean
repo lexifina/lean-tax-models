@@ -24,7 +24,10 @@ income = 112,995 by hand from the DGII 2025 table.
 namespace DoGlobal.Capital
 open TaxKernel TaxKernel.Global AmerCommon DoGlobal
 
-def capF : Family := stackFamily pitOf "1.x model income tax on household interest, dividends, rentalIncome, capitalGains (stackedTax)"
+/-- Detailed disposals are handled once by cgF (inflation-adjusted basis), including long-held listed shares. -/
+def capF : Family :=
+  let f := stackFamily pitOf "1.x model income tax on additional household income (stackedTax)"
+  { f with run := fun a g p => f.run a { g with disposals := [] } p }
 
 /-- CT art. 289: each gain (cost adjusted by inflation: `indexBp`) enters the renta bruta and the art. 296 scale; the 1.x
 model taxes each adult's `selfEmployment` in full at that scale (no credit that falls with income); art. 299 m): the first
@@ -53,7 +56,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String := (if g.entit
   ++ when (g.disposals.any fun d => d.kind == .deposits || d.kind == .pensionFund) "deposits and pension-fund rights: not a capital-gain disposal here (incomplete)")
   ++ when (g.entity != .company && g.incomes.any fun i => (!i.foreign && (i.kind == .wages || i.kind == .pension)) || (i.foreign && i.kind != .interest && i.kind != .dividend)) "additional income items (wages/pension records, or foreign-source non-investment items outside CT art. 269): not taxed here"
 
-example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy _ _ args c []
+example (args : List String) (c : Canon) : capF.run args (CanonGlobal.ofCanon c) [] = [] := stackFamily_legacy pitOf "1.x model income tax on additional household income (stackedTax)" args c []
 #guard (capF.run [] { id := "g", household := { id := "g" } } []).length == 0
 -- gain 1,000,000 on no other income: 79,776 + 25 % x (1,000,000 - 867,123) = 112,995
 #guard ((cgF.run [] (gx { kind := .realEstate, proceeds := 2000000, cost := 1000000 }) []).map (·.due)) == [112995]

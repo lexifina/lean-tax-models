@@ -123,7 +123,7 @@ def householdSocialFundBase25 (annualWage : Int) : Int :=
 
 /-- OSMS Law art. 29(3) in 2025: employer object `не должен превышать 10-кратный минимальный размер заработной платы`; the annual cap is 10 × 85,000 × 12. -/
 def fam0 : Family :=
-  { name := "2200 employer social contributions", covers := [.sscEmployer],
+  { name := "2200 employer social contributions", covers := [.sscEmployer, .sscSelf],
     run := fun _ g _ => if g.entity == .company then companyContributions25 g else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "Социальные отчисления (5 %)" a.wages (fun w => householdSocialFundBase25 w) (fun b => divR .down (500 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Code (2023) arts. 244(1), 245(1); 2025 5 %, annualized 1-7 MZP monthly base"))
@@ -132,7 +132,8 @@ def fam0 : Family :=
           charge .sscEmployer "ОПВР (employer 2.5 %)" a.wages (fun w => min (max (pos w) (12 * 85000)) opvrCap25) (fun b => divR .down (250 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Code (2023) arts. 248(6), 251(1)-(2); 2025 2.5 %, 1-50 MZP monthly base, annualized over 12 equal months"))
        else [])
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "ОСМС (employer 3 %)" a.wages (fun w => min (pos w) 10200000) (fun b => divR .down (300 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on OSMS (2015)")) }
+        charge .sscEmployer "ОСМС (employer 3 %)" a.wages (fun w => min (pos w) 10200000) (fun b => divR .down (300 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Law on OSMS (2015)"))
+      ++ KzTax.OwnSocial.charges g }
 
 /-- 2025 Tax Code art. 484(4): the monthly object uses the “14-кратного размера месячного расчетного показателя” floor; Budget Law 141-VIII art. 9: “месячный расчетный показатель – 3 932 тенге”. -/
 def householdSocialTaxBase25 (annualWage : Int) : Int :=
@@ -160,7 +161,7 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String := companyProfileNotes g
+def unsupported (_ : List String) (g : CanonGlobal) : List String := companyProfileNotes g ++ (if g.entity == .company then [] else KzTax.OwnSocial.notes g.household)
 
 
 private def hhCategory (w : Int) (category : String) : CanonGlobal :=
