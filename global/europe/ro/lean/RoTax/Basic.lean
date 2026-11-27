@@ -25,7 +25,8 @@ Household mapping (stated choices):
 * the contractual base salary equals the gross wage unless `"roBaseWage"` (monthly lei) is given: with
   `"roBaseWage": 4050` a wage of up to 4.300 lei a month receives the 300 lei of OUG nr. 156/2024;
 * for the existing-contract branch of OUG 67/2022 art. 1(1)(a), an adult's `ro2022SalaryIncrease` records
-  `fullTimeMainJob`, `voluntary`, `june1BaseWage`, `raisedBaseWage` and the qualifying `wholeMonths` at that base;
+  `fullTimeMainJob`, `voluntary`, `june1BaseWage`, `raisedBaseWage` and the qualifying `wholeMonths` at that base.
+  For a full year on ordinary full-time pay, `monthlyGrossWages` optionally records all twelve gross payments in lei;
 * `"roDividendYear"`: 2024 (8 %), 2025 (default, 10 %) or 2026 (16 %), the year the dividend is distributed;
   `"roGains"`: `"long"` (default, 1 %), `"short"` (3 %) or `"foreign"` (10 % of the net gain, non-resident broker).
 -/
@@ -42,7 +43,7 @@ structure Person where
   dividends : Int := 0
   gains : Int := 0
   rent : Int := 0
-  increaseMonths2022 : List Nat := []
+  increase2022 : Increase2022 := {}
   deriving Repr, Inhabited
 
 def Person.monthlyIncome (p : Person) : Int :=
@@ -124,7 +125,7 @@ def personCalc (o : Opts) (p : Person) (deps school : Nat)
   let law : Nat → MonthLaw := lawFor o.year
   let w := wageYear (if o.es then (fun _ => law 1) else if o.em then (fun _ => law 6) else law) p.wages baseOf deps
     (decide (p.age < youngAge))
-    (if o.year ≤ 2022 then 0 else school) depsOf p.increaseMonths2022
+    (if o.year ≤ 2022 then 0 else school) depsOf p.increase2022
   -- Law 141/2025 VII(3): pension CASS applies "între 1 august 2025 și 31 decembrie 2027".
   -- Fiscal Code 157^6: "3.000 lei, pentru fiecare drept de pensie"; 100(1) deducts CASS.
   -- Official held 2026 text and SHA256: Params.cassPfaCapForYear; ordinary monthly pension.
@@ -160,14 +161,27 @@ def optsOf (c : Canon) : Opts :=
     year := c.year,
     mw := if c.year ≥ 2025 then minWage2025 else (lawFor c.year 1).mw }
 
-private def declaredIncreaseMonths2022 (adult : Lean.Json) : List Nat :=
+/-- OUG 67/2022 art. 1(1)(a),(2)–(4), HG 1071/2021 art. 1: use actual full-month gross when documented. -/
+private def declaredIncrease2022 (adult : Lean.Json) (annual : Int) : Increase2022 :=
   let fact := (adult.getObjVal? "ro2022SalaryIncrease").toOption.getD .null
   if boolField fact "fullTimeMainJob" false && boolField fact "voluntary" false &&
       (fact.getObjValAs? Int "june1BaseWage").toOption == some juneBase2022 &&
       (fact.getObjValAs? Int "raisedBaseWage").toOption == some increasedBase2022 then
-    ((arrField fact "wholeMonths").toList.filterMap (fun value => value.getNat?.toOption)).filter
+    let wholeMonths := ((arrField fact "wholeMonths").toList.filterMap (fun value => value.getNat?.toOption)).filter
       (fun month => 6 ≤ month && month ≤ 12)
-  else []
+    if wholeMonths.isEmpty then {} else
+    match (fact.getObjVal? "monthlyGrossWages").toOption with
+    | none => { wholeMonths }
+    | some supplied =>
+      let payroll := supplied.getArr?.toOption.bind fun values => values.toList.mapM (fun value => value.getInt?.toOption)
+      match payroll with
+      | some gross =>
+        if gross.length == 12 && gross.sum == annual && gross.all (fun month => juneBase2022 ≤ month) &&
+            wholeMonths.all (fun month => increasedBase2022 ≤ gross[month - 1]?.getD 0) then
+          { wholeMonths, payroll := some gross }
+        else {}
+      | none => {}
+  else {}
 
 def outWith (args : List String) (c : Canon) : Out :=
   let o := { optsOf c with es := args.contains "--eurostat", em := args.contains "--euromod" }
@@ -179,8 +193,8 @@ def outWith (args : List String) (c : Canon) : Out :=
   let persons : List Person := (c.adults.zip (List.range n)).map fun (a, i) =>
     { age := a.age, wages := a.wages, se := a.selfEmployment, pension := a.pension,
       interest := share c.interest i, dividends := share c.dividends i, gains := share c.capitalGains i,
-      rent := share c.rentalIncome i, increaseMonths2022 := if c.year == 2022 then
-        declaredIncreaseMonths2022 (rawAdults[i]?.getD .null) else [] }
+      rent := share c.rentalIncome i, increase2022 := if c.year == 2022 then
+        declaredIncrease2022 (rawAdults[i]?.getD .null) a.wages else {} }
   let minors := c.childrenUnder minorAge
   -- Codul fiscal art. 77(10)(b): "dacă acesta este înscris într-o unitate de învățământ".
   let rawChildren := arrField c.raw "children"
@@ -251,7 +265,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       "voluntary pension/health deductions (art. 78 alin. (2) lit. a) (iii)-(v))",
       "income norms (art. 69), IP income (art. 72-73), second jobs (art. 78 alin. (2) lit. b))",
       "child allowance for disabled children and pupils over 18"] ++
-      (if c.year == 2022 && c.adults.any (fun a => a.wages > 0) then ["OUG 67/2022 art. 1: only explicitly declared whole months at the qualifying increased contractual base are represented. New hires under (1)(b) and partial months under (4) are not represented."] else []) ++
+      (if c.year == 2022 && c.adults.any (fun a => a.wages > 0) then ["OUG 67/2022 art. 1: only explicitly declared whole months at the qualifying increased contractual base are represented. For a full year of ordinary full-time pay, monthlyGrossWages must contain twelve whole-lei amounts, at least the statutory base for each declared period, summing to annual wages. Without it annual gross is spread evenly; an inconsistent supplied payroll does not establish relief. New hires and partial months are not represented."] else []) ++
       (if c.year ≥ 2023 && minors > 0 then ["Art. 77(6), (10)(b), (12): absent child-specific facts, both parents are treated as maintaining the child, enrolment is an age scenario, and the school claim is assigned where it reduces tax most. No midyear changes represented."] else []) ++
       (if c.year ≥ 2022 && c.married then ["Art. 77 and HG 1/2016 pct. 13: an income-eligible spouse is assumed claimed unless roClaimsSpouse is false on the claiming adult. No filing documents are checked. dependantsAdult1 reports January; payroll uses the applicable month's eligibility."] else []) ++
       (if c.year == 2026 && c.adults.any (fun a => a.wages > 0) then ["2026 ordinary wages: annual income spread over twelve full months at the main job; contractual base defaults to each monthly gross unless roBaseWage is supplied. OUG89/2025 III relief assumes full-time employment/service, no contractual salary reduction, and no meal/vacation/food extras in the ceiling. Partial-month relief, hours, salary history and other job categories are not represented. The dependant count in detail is the January count; the calculation uses each month's minimum."] else []) ++
