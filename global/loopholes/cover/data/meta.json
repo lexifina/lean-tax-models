@@ -866,7 +866,7 @@
 "currency": "EUR",
 "exe": "global/europe/it/lean/.lake/build/bin/itglobal",
 "fx": 0.885,
-"mtime": 1795779205,
+"mtime": 1795780691,
 "years": [
 2025,
 2026
@@ -1603,7 +1603,7 @@
 "currency": "SEK",
 "exe": "global/europe/se/lean/.lake/build/bin/seglobal",
 "fx": 9.9,
-"mtime": 1795766616,
+"mtime": 1795780587,
 "years": [
 2024,
 2025,

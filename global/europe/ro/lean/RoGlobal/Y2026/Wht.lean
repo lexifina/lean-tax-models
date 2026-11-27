@@ -29,10 +29,10 @@ def wht26 : StateWht :=
 
 def famName : String := "1200 Impozit pe veniturile obținute din România de nerezidenți (9)"
 
-/-- the 2025 family (`if company then p10roSw.charges g`) with the 2026 rules -/
+/-- The same art. 223 source test as in 2025, with the 2026 withholding rates. -/
 def families : List Family :=
   (RoGlobal.model0.families.filter (·.name == famName)).map fun f =>
-    { f with run := fun args g prev => if g.entity == .company then wht26.charges g else [] }
+    { f with run := fun args g prev => if g.entity == .company then RoGlobal.Corporate.sourceWhtCharges wht26 g else [] }
 
 -- dividend of 100 000 lei to a company abroad: 16 000 in 2026, 10 000 under the 2025 rules
 #guard (wht26.chargeOf { kind := .dividend, amount := 100000, toCompany := true, stakeBp := 0 } {} 0).due == 16000
