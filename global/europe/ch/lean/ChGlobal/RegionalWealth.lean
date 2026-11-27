@@ -422,7 +422,8 @@ def vdBaseCents (g : CanonGlobal) : Int :=
 
 def vdOrdinaryEnabled (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) && g.entity == .household &&
-  strField g.raw "canton" == "VD" && strField g.raw "municipality" == "5586" &&
+  strField g.raw "canton" == "VD" &&
+  (strField g.raw "municipality" == "5586" || strField g.raw "municipality" == "5589") &&
   strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
   !g.assets.isEmpty &&
   g.assets.all (fun a => a.kind == .listedShares && a.debt == 0 && a.region == "VD" && a.statutoryValue >= 0) &&
@@ -435,14 +436,24 @@ def vdOrdinaryEnabled (g : CanonGlobal) : Bool :=
   strField g.raw "chWealthAssessmentStage" != "after income-dependent limitation"
 
 def vdOrdinaryCharges (g : CanonGlobal) : List Charge :=
+  -- VD LI art.59(1), official ESTV2025/2026 annual coefficients:
+  -- Prilly BFS5589 "FortuneRateCanton":155, "FortuneRateCity":72.5.
+  -- Lausanne BFS5586 "FortuneRateCity":78.5. Municipalities in cantonVaud.
+  -- API_exportManySimpleRates, TaxGroupID23, each TaxYear read independently.
+  -- 2025 rawSHA84ebdf99a415924acdda75f46558b8708cf7cc254c78d287c868949f6e391380;
+  -- 2026 rawSHA2145e3ac7c18792d3b0ff02cf680568215dd17c2d3dd1756b077805436f6a772.
+  -- SourceURL https://swisstaxcalculator.estv.admin.ch/delegate/ost-integration/v1/lg-proxy/operation/c3b67379_ESTV/API_exportManySimpleRates
+  let prilly := strField g.raw "municipality" == "5589"
+  let cityName := if prilly then "Prilly" else "Lausanne"
+  let cityPct := if prilly then 7250 else 7850
   let b := nominalBase g
   let due := fun pct => divR .halfUp (pct * vdBaseCents g) 1000000
   [charge .wealth "Impôt sur la fortune Vaud (canton)" b id (fun _ => due 15500)
     (event := s!"31 December {g.year}") (level := .state)
     (statute := s!"VD LI art.59(1); indexed tariff {g.year}; cantonal coefficient155%; ordinary tariff before income-dependent limitation under LICom art.8(3)/LI art.29"),
-   charge .wealth "Impôt sur la fortune Lausanne (commune)" b id (fun _ => due 7850)
+   charge .wealth s!"Impôt sur la fortune {cityName} (commune)" b id (fun _ => due cityPct)
     (event := s!"31 December {g.year}") (level := .local)
-    (statute := s!"VD LI art.59(1); Lausanne BFS5586; published {g.year} communal coefficient78.5%; ordinary tariff before income-dependent limitation; supplied final net taxable wealth; church tax excluded")]
+    (statute := s!"VD LI art.59(1); {cityName} BFS{strField g.raw "municipality"}; published {g.year} communal coefficient{cityPct}/100%; ordinary tariff before income-dependent limitation; supplied final net taxable wealth; church tax excluded")]
 
 #guard vdTariffCents 2025 60000 == 3265
 #guard vdTariffCents 2026 60000 == 3265
