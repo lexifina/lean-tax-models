@@ -303,6 +303,9 @@ def zhCity2026 : Multiplier := { name := "cityZurich", rate := 11900 }
 def fed2026 : FedYear :=
   { fed2025 with
     year := 2026
+    -- DBG36(2bis), official2026 consolidation: "Der so ermittelte Steuerbetrag ermässigt sich um 263 Franken für jedes Kind oder jede unterstützungsbedürftige Person."
+    -- Annual input: Y26D/generator_inputs/ch_child_credit2026.json; scope unchanged.
+    childCreditRp := 26300
     single := fedSingleRows2026
     singleSched := fedSingleSched2026
     married := fedMarriedRows2026

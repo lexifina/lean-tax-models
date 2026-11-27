@@ -57,6 +57,8 @@ def pensionCap : Int := 360000
 /-- NSSF Act 2013 s. 20(1)(b) and Third Schedule (year 3 Lower Earnings Limit). -/
 def nssfRate : Int := 600
 def nssfLEL : Int := 8000
+/-- NSSF Act Third Schedule [s. 20(2)], Year 2 row: “2 | 7,000 | 1 times National Average Earnings”; applies in January 2025. Official NSSF Act (Cap. 258), revised 31 December 2022: https://www.nssf.or.ke/download/download-the-nssf-act?wpdmdl=3590, SHA-256 10dce6536209bc6230c55b63087d652ed2b9502c32121ceb856d41ad3b701625. -/
+def nssfLELYear2 : Int := 7000
 /-- Social Health Insurance Regulations 2024 reg. 17. -/
 def shifRate : Int := 275
 def shifMin : Int := 300
@@ -68,6 +70,7 @@ def pct (bp x : Int) : Int := divR .down (bp * x) BP
 /-- Monthly NSSF employee contribution: 6 % of pensionable earnings = min(wage, UEL). Without the UEL (input
     `nssfUEL`, monthly KES), Tier II cannot be computed: the UEL then defaults to the LEL (Tier I only). -/
 def nssfMonth (uel m : Int) : Int := pct nssfRate (min (pos m) (max nssfLEL uel))
+def nssfTierIMonth (lel m : Int) : Int := pct nssfRate (min (pos m) lel)
 def shifMonth (m : Int) : Int := if m ≤ 0 then 0 else max shifMin (pct shifRate m)
 def ahlMonth (m : Int) : Int := pct ahlRate (pos m)
 
@@ -88,7 +91,10 @@ def person (uel : Int) (a : Adult) (w5 : Bool := false) : Person :=
     else perPeriod 12 (nssfMonth uel) w
   let shif := perPeriod 12 shifMonth w
   let ahl := perPeriod 12 ahlMonth w
-  let penDed := min nssf (min (pct pensionPct w) pensionCap)
+  let tierIDeductible := if w5 then perPeriodIdx 12 (fun i m => nssfTierIMonth (if i = 0 then nssfLELYear2 else nssfLEL) m) w
+    else perPeriod 12 (nssfTierIMonth nssfLEL) w
+  /- ITA s. 22A limits employee deductions to contributions to registered funds. NSSF Act s. 20(3) says “Tier I contributions shall be credited to the employee’s Tier I Fund Credit” and Tier II contributions to the Tier II Fund Credit; s. 21(2)(c)-(d) requires approval and transfer for a contracted-out Tier II scheme. With no contracted-out scheme fact in the input, only Tier I is included. NSSF Act source and hash as above; Income Tax Act (Cap. 470), legislation as at 1 July 2026: https://www.kra.go.ke/images/publications/Income-Tax-Act-2026.pdf, SHA-256 ef818d43b034941e98c03fd53a544eb4e494698f92b39e605ef744d8722a8d81. -/
+  let penDed := min tierIDeductible (min (pct pensionPct w) pensionCap)
   let ti := pos (w - penDed - shif - ahl)
   let t := pos (sched.tax Rule.unitDown ti - (if ti > 0 then personalRelief else 0))
   { tax := t, taxable := ti, nssf := nssf, shif := shif, ahl := ahl }
@@ -115,6 +121,7 @@ def out (c : Canon) : Out :=
       Out.d "shif" (sumInts (ps.map (·.shif))), Out.d "nssfUELMonthly" (max nssfLEL uel),
       Out.dStr "note" "individual taxation (s. 45 repealed); annual Head B bands less personal relief 28,800; NSSF, SHIF and AHL deducted (ss. 15(2)(ac),(ae), 22A)"])
     (unsupported := unsup ++ [if w5 then "NSSF: January at year-2 limits (7,000 / 36,000), February-December at year 3 (8,000 / 72,000, the UEL inferred from the NSSF year-2 and year-4 notices)" else "NSSF Tier II: Upper Earnings Limit (2 x KNBS National Average Earnings) not reached; pass nssfUEL (monthly KES), default = LEL 8,000 (Tier I only)",
+      "NSSF Tier II deduction requires an approved contracted-out scheme; scheme status is not an input",
       "insurance relief (Head A para. 2), post-retirement medical fund and mortgage interest deductions need inputs not in the contract",
       "wages paid evenly over 12 months (NSSF, SHIF minimum and AHL are monthly)"])
 
