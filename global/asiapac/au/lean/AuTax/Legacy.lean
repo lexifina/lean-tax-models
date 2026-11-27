@@ -77,6 +77,10 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
       deductibleChildMaintenance := share (getI j "deductibleChildMaintenance") n k + getI a "deductibleChildMaintenance",
       interest := share (getI j "interest") n k + getI a "interest",
       dividends := share (getI j "dividends") n k + getI a "dividends",
+      -- ITAA1936s128B(3)(ga)(i)/128D: qualified cash amount already in dividends;
+      -- household amount follows the same ownership split. BothFY2024-25/FY2025-26.
+      nonResidentFrankedDividendCash := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
+        share (pos (getI j "nonResidentFrankedDividendCash")) n k + pos (getI a "nonResidentFrankedDividendCash") else 0,
       -- s.207-20 actual eligible distribution credit; household credit follows declared equal ownership.
       declaredFrankingCredit := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
         if (getCreditC a).isSome || (getCreditC j).isSome then

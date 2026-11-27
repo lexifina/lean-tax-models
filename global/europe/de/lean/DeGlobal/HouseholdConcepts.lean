@@ -464,7 +464,10 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
     unsupported := fun args g => m.unsupported args g ++
       (if (arr (hhJ g) "adults").any (fun a => flag a "terminationPaymentNoRelief" &&
           has a "terminationPayment" && !(simpleTermination args g a)) then
-        ["Ordinary termination-payment assessment not determined for the supplied income, coverage or household mix"] else []) }
+        ["Ordinary termination-payment assessment not determined for the supplied income, coverage or household mix"] else []) ++
+      (if (arr (hhJ g) "adults").any (fun a => has a "carListPrice" && has a "companyCarListPrice" &&
+          num a "carListPrice" != num a "companyCarListPrice") then
+        ["Conflicting car list-price aliases: carListPrice used; multiple cars not determined"] else []) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
@@ -577,7 +580,8 @@ def deRules (bbg minijobLimit : Int) : List Rule := [
     taxable := fun a _ => pos (num a "employerPensionContribution" - bp bbg 400), acts := [.add "wages" .ssc] },
   { key := "companyCarListPrice", who := .adult, name := "Dienstwagen (geldwerter Vorteil)",
     statute := "EStG § 8 (2) S. 2-5, § 6 (1) Nr. 4 S. 2 (1 % des Listenpreises im Monat, 0,03 % je km; Elektro- und Hybridfahrzeuge ein Viertel oder die Hälfte); SvEV § 1",
-    taxable := fun a _ => num a "companyCarListPrice", acts := [.alias "carListPrice"] },
+    -- EStG §8(2): a single car represented by two field names is valued once.
+    taxable := fun a _ => if has a "carListPrice" then 0 else num a "companyCarListPrice", acts := [.alias "carListPrice"] },
   { key := "minijobFlatTax", who := .adult, name := "Einheitliche Pauschsteuer bei geringfügiger Beschäftigung",
     statute := "EStG §40a(2), §40(3): gewählte einheitliche Pauschsteuer einschließlich Solidaritätszuschlag und Kirchensteuer, vom Arbeitgeber getragen",
     taxable := fun a h =>

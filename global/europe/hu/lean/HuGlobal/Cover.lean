@@ -6,7 +6,7 @@ import HuGlobal.Corporate
 
 | Key (adult) | Provision |
 |---|---|
-| `kataRevenue`, `kataBusinessClients`, `kataRulesBefore2022` | Katv. (2022. évi XIII. tv.) §§ 2-3 (only sole traders selling to private individuals), § 8 (HUF 50,000 a month, 40 % on revenue above HUF 18 million); `kataRulesBefore2022` applies the rule in force before 1 September 2022 (2012. évi CXLVII. tv.: business clients allowed, 40 % tax on the payer above HUF 3 million a year from one taxpayer, § 8 (6)) |
+| `kataRevenue`, `kataBusinessClients`, `kataRulesBefore2022` | Katv. (2022. évi XIII. tv.) §§ 2-3 (only sole traders selling to private individuals), § 7 (1), (4)-(5) (HUF 50,000 a month, 40 % on revenue above HUF 18 million); `kataRulesBefore2022` applies the rule in force before 1 September 2022 (2012. évi CXLVII. tv.: business clients allowed, 40 % tax on the payer above HUF 3 million a year from one taxpayer, § 8 (6)) |
 
 A line without these keys gives the same output as before (compat evidence: cover/WA/compat/HU.txt). "As if" amounts
 are the released model's own total on the line with the stated change, less its total on the line as given.
@@ -21,11 +21,6 @@ def has (j : Json) (k : String) : Bool :=
 def co (g : CanonGlobal) : Json := g.raw.getObjValD "company"
 def bp (x r : Int) : Int := divR .down (x * r) BP
 def adultsOf (g : CanonGlobal) : List Json := arr (g.household.raw.getObjValD "adults")
-/-- Kata tv. §§ 2 point 2(b), 3, 5(1)(h): explicit supplemental status excludes the fixed regime; ordinary business facts remain necessary. -/
-def kataSupplementalUnsupported (g : CanonGlobal) : List String :=
-  if (adultsOf g).any (fun a => strField a "huRegime" "" == "kata" && boolField a "huPensioner") then
-    ["KATA unavailable for explicitly asserted supplemental activity; ordinary business taxation needs separate income facts"]
-  else []
 def flagged (g : CanonGlobal) (f : String) : Bool := (strList (co g) "flags").contains f
 
 /-- The line with adult `i`'s `wages` / `selfEmployment` / `pension` set by `f` (the Canon, its raw line and the
@@ -60,22 +55,32 @@ def keyed (g : CanonGlobal) : Bool := (adultsOf g).any (has · "kataRevenue")
 def lawAsOf (g : CanonGlobal) : String :=
   strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" "9999-12-31"))
 def lawBeforeD (g : CanonGlobal) (d : String) : Bool := decide (lawAsOf g < d)
+/-- Kata tv. §§ 2 point 2(b), 3, 5(1)(h): explicit supplemental status excludes post-2022 KATA; ordinary income facts remain necessary. -/
+def kataSupplementalUnsupported (g : CanonGlobal) : List String :=
+  if (adultsOf g).any (fun a => boolField a "huPensioner" &&
+      !(boolField a "kataRulesBefore2022" || lawBeforeD g "2022-09-01") &&
+      (strField a "huRegime" "" == "kata" || has a "kataRevenue")) then
+    ["KATA unavailable for explicitly asserted supplemental activity; ordinary business taxation needs separate income facts"]
+  else []
 def coverF (m : GlobalModel) : Family :=
   { name := "1100 itemised tax of small taxpayers (optional input)", covers := [],
     run := fun args g _ =>
       if g.entity == .company || !keyed g then [] else
       (adultsOf g).zipIdx.filterMap fun (a, i) =>
-        if !has a "kataRevenue" then none else
+        -- Kata tv. § 7 (1), (4)-(5): the household regime already charges this person's fixed and excess tax.
+        if !has a "kataRevenue" || strField a "huRegime" "" == "kata" then none else
         let r := pos (intField a "kataRevenue")
         let old := boolField a "kataRulesBefore2022" || lawBeforeD g "2022-09-01"
-        if boolField a "kataBusinessClients" && !old then
+        -- Kata tv. §§ 2 point 2(b), 3, 5(1)(h): no fixed charge for asserted Tbj supplemental activity.
+        if boolField a "huPensioner" && !old then none
+        else if boolField a "kataBusinessClients" && !old then
           some (flatCharge .pit "Income from services to businesses taxed as self-employment (not eligible for the itemised tax)"
             (asIf m args g (setAdult g i "selfEmployment" (· + r))) (event := s!"adult {i + 1}")
             (statute := "Katv. 2022 § 2: only sole traders whose revenue comes from private individuals; otherwise SZJA and contributions (as if self-employment income)"))
         else
           let payer := if old && boolField a "kataBusinessClients" then bp (pos (r - 3000000)) 4000 else 0
           some (flatCharge .pit "Kisadózó vállalkozások tételes adója" (600000 + bp (pos (r - 18000000)) 4000 + payer) (event := s!"adult {i + 1}")
-            (statute := "Katv. § 8 (1) HUF 50,000 a month, (4) 40 % above HUF 18 million" ++ (if old then "; before 1.9.2022 (2012. évi CXLVII. tv. § 8 (6)): 40 % on the payer above HUF 3 million a year" else ""))) }
+            (statute := "Katv. § 7 (1) HUF 50,000 a month, (4)-(5) 40 % above HUF 18 million" ++ (if old then "; before 1.9.2022 (2012. évi CXLVII. tv. § 8 (6)): 40 % on the payer above HUF 3 million a year" else ""))) }
 
 def wrapModel (_y : Nat) (m : GlobalModel) : GlobalModel := { m with families := m.families ++ [coverF m] }
 

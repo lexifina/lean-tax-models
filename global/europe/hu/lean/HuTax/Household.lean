@@ -38,7 +38,8 @@ def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental 
   let j := rawAdult c i
   let regime := strField j "huRegime" "atalany"
   let ordinary := regime == "ordinary"
-  let rev := intField j "huSelfRevenue" (-1)
+  -- Kata tv. § 7 (4)-(5): when the household KATA regime is selected, read the optional receipt field for the excess-tax base.
+  let rev := intField j "huSelfRevenue" (if regime == "kata" then intField j "kataRevenue" (-1) else -1)
   let cost := intField j "huCostRatio" 40 * 100
   -- Szja tv. §§ 16 (4), 49/B: ordinary business income uses booked withdrawal, never flat-rate revenue.
   let selfInc := if ordinary then a.selfEmployment
