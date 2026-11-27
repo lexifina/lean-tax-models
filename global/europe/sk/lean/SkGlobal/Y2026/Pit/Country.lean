@@ -7,6 +7,13 @@ import SkGlobal.Y2026.Pit.Household
 
 Amounts in the contract are whole euros; the model computes in cents and reports euros rounded by § 47 (and the cent
 values in `detail`). Slovak-only optional input fields:
+* per adult social: `skSocialHistory` object (2025/2026, ZSP461/2003§139(2)):
+  `earlierProfit` is the adjusted pre-contribution base of year−2; `priorProfit` and
+  `priorReceipts` are the adjusted pre-contribution base and actual receipts of year−1, inEUR;
+  `insuredJanuary` is actual compulsory insurance at year start; `extendedReturn` (defaultfalse)
+  states the extended filing deadline. Ordinary adult proprietor active throughout the year,
+  no interruptions or pension/disability exception; wages retain the even-month profile.
+  Incomplete history gives an explicitly disclosed steady-income estimate.
 * per adult: `skReceipts` (§ 6 ods. 1, 2 receipts, €), `skExpenses` (actual expenses, €; without it the § 6 ods. 10
   paušálne výdavky 60 % up to 20 000 € are used); without `skReceipts`, `selfEmployment` is the profit before
   contributions and also stands for the receipts; `skDds` (§ 11 ods. 8 contributions);
@@ -155,7 +162,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       "prídavok: the príplatok k prídavku (§ 8 ods. 2) not modelled; the 110 € school-entry increase (§ 8 ods. 1 písm. b)) only with skSchoolEntry or --school-entry-at-6",
       "§ 33 ods. 9 (90 % domestic income) assumed met; §11(4) spouse qualification: ordinary full-year care of a child under3, or actual qualifying status via skSpouseEligible; §11(5) partial-year claims and under6 special conditions not modelled"] ++
       -- Y2026
-      (if yearOf c = 2026 then ["tax year 2026: § 15 písm. a) bands 19/25/30/35 % (ŽM 284,13) and employee health 5 % applied; § 11 NCZD (taxpayer and spouse: 21 / 91,8 / 51,6 x ŽM, ZD/3; 19,2 / 154,8 / 70,8 x ŽM) and the employee social ceiling 16 764 / month (B) applied; § 33 bonus and its taper (27 432 EUR, 1,5 x 12 x 1 524; FS2026 official indexed amount) applied, prídavok, the minimum bases (SZČO 914,40 not applied), SZČO social rates, the § 15 písm. a) bod 2 15 % band and the dividend rate at 2025 values (not read for 2026: incomplete, builder_query)"] else []) ++
+      (if yearOf c = 2026 then ["tax year 2026: § 15 písm. a) bands 19/25/30/35 % (ŽM 284,13) and employee health 5 % applied; § 11 NCZD (taxpayer and spouse: 21 / 91,8 / 51,6 x ŽM, ZD/3; 19,2 / 154,8 / 70,8 x ŽM) and the employee social ceiling 16 764 / month (B) applied; § 33 bonus and its taper (27 432 EUR, 1,5 x 12 x 1 524; FS2026 official indexed amount) applied; SZČO social uses existing2026 minimum/special-base parameters and actual prior returns with skSocialHistory, or an explicitly disclosed steady-income estimate without that history; prídavok, the § 15 písm. a) bod 2 15 % band and the dividend rate at 2025 values (not read for 2026: incomplete, builder_query)"] else []) ++
       (if yearOf c ≤ 2024 then ["tax year " ++ toString (yearOf c) ++ ": § 11, § 15, § 33/§ 52zzn/§ 52zzp, prídavok, employee contributions and the dividend rate are year-specific (dated texts in refs/slovlex); the social ceiling uses the ŠÚ average wage of t-2 (no dated legal text held); SZČO bases, the § 6 ods. 10 / § 15 písm. a) bod 2 business amounts and the bonus meal-subsidy exclusion use 2025 rules"] else []))
 
 def country : Country :=
