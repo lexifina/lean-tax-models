@@ -1,5 +1,6 @@
 import NoGlobal.Pit
 import NoGlobal.Property
+import NoGlobal.Social
 import TaxKernel.Global2
 
 /-!
@@ -31,6 +32,10 @@ def cit : CorpRegime :=
   { name := "Inntektsskatt for selskaper (skatt til staten)",   sched := Schedule.flat 2200 }
 
 def citStatute : String := "Stortingets skattevedtak for inntektsåret 2025 (FOR-2024-12-13-3203) § 3-3 første ledd (22 pst.)"
+
+private def financialCitStatute (year : Nat) : String :=
+  let decision := if year == 2026 then "FOR-2025-12-18-2747" else "FOR-2024-12-13-3203"
+  s!"Stortingets skattevedtak {decision} § 3-3 annet ledd: «som svarer finansskatt på lønn, jf. folketrygdloven § 23-2 a, svarer skatt til staten med 25 pst. av inntekten»; annet ledd gjelder i stedet for ordinær sats i første ledd."
 
 private def employerAssociationDuesAddback (g : CanonGlobal) : Int :=
   let dues := (g.raw.getObjValD "company").getObjValD "noEmployerAssociationDues"
@@ -364,9 +369,12 @@ def families : List Family :=
          let addback := employerAssociationDuesAddback g + occupationalAssociationDuesAddback g +
            specialEmployerAssociationDuesAddback g
          let propertyTax := NoGlobal.Property.osloUnexpensedBusinessPropertyTax g
-         let statute := citStatute ++ (if addback == 0 then "" else "; skatteloven § 6-19 (association dues)") ++
+         let financial := NoGlobal.Social.hasVerifiedFinancialPayrollLiability g
+         let regime := if financial then { cit with sched := Schedule.flat 2500 } else cit
+         let rateStatute := if financial then financialCitStatute g.year else citStatute
+         let statute := rateStatute ++ (if addback == 0 then "" else "; skatteloven § 6-19 (association dues)") ++
            (if propertyTax == 0 then "" else "; skatteloven §§ 6-1, 6-15 («fradrag for skatt og avgift på fast eiendom») and 14-2 (unconditional current-year obligation)")
-         [cit.citCharge { g.company with addBacks := g.company.addBacks + addback - propertyTax } statute]
+         [regime.citCharge { g.company with addBacks := g.company.addBacks + addback - propertyTax } statute]
        else [] },
    { name := "1200 Kildeskatt (8)", covers := [.cit],
      run := fun args g prev =>

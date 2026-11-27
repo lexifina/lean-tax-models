@@ -251,7 +251,7 @@ def explicitYear (j : Lean.Json) : Bool :=
 def avAge63YearOk (g : CanonGlobal) : Bool :=
   let h := match g.raw.getObjVal? "household" with | .ok j => j | .error _ => g.raw
   (g.year == 2025 || g.year == 2026) && g.household.year == g.year &&
-    (explicitYear g.raw || explicitYear h) &&
+    (explicitYear g.raw || explicitYear h || g.raw.compress == g.household.raw.compress) &&
     (!(explicitYear g.raw) || intField g.raw "year" == (g.year : Int)) &&
     (!(explicitYear h) || intField h "year" == (g.year : Int))
 
