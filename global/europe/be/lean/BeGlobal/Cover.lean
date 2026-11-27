@@ -65,15 +65,15 @@ principal-work condition. The separate rules for authorized accessory work and i
 offset are outside this profile.
 Official ONEM page, updated 25-03-2025, archived 11-10-2025,
 SHA256 cb2f959eb04316cdfedaf058e2ce974e08096b04573bb0d573c3113368173cd6;
-ONEM update 01-09-2026 at the same official URL, SHA256 d5c0ac60334585af7f7882ea60587de97a07a22829ccb322964af63e0a09c236. -/
--- Official 2025 archive URL: https://www.onem.be/citoyens/chomage-complet/pouvez-vous-travailler-pendant-le-chomage-/pouvez-vous-exercer-une-activite-pendant-votre-chomage-complet
-/-- AR 25.11.1991 art. 64, al. 1: «Le chômeur ne peut plus bénéficier des allocations à partir
+ONEM update 01-09-2026 at the same official URL, SHA256 d5c0ac60334585af7f7882ea60587de97a07a22829ccb322964af63e0a09c236.
+AR 25.11.1991 art. 64, al. 1: «Le chômeur ne peut plus bénéficier des allocations à partir
  du premier jour du mois civil qui suit ... celui de son 65ème anniversaire, s'il est né au plus
  tard le 31 décembre 1959». The full-year conservative age bounds below cover that cohort in
  2025 and 2026; birth-month cases and the art. 64 exceptions need explicit facts.
  Official Justel consolidation updated 14-10-2026:
  https://www.ejustice.just.fgov.be/eli/arrete/1991/11/25/1991013192/justel
  SHA256 0f9fc139ba00050fa5b6bccfc788f04b4719c6ddc521e62b06e87317fef01050. -/
+-- Official 2025 archive URL: https://www.onem.be/citoyens/chomage-complet/pouvez-vous-travailler-pendant-le-chomage-/pouvez-vous-exercer-une-activite-pendant-votre-chomage-complet
 def yearly (Y : Yr) (a : Json) : Int :=
   let fullYearAgeCutoff := (Y.y == 2025 && num a "age" ≥ 66) || (Y.y == 2026 && num a "age" ≥ 67)
   if !flag a "unemploymentBenefitClaim" ||

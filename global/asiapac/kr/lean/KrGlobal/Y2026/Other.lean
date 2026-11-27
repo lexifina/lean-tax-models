@@ -80,8 +80,8 @@ def nhisAnnualLtc (basis : Int) : Int := nhisMonthlyLtc basis * 12
     §69⑥, 시행령 §32·§33, 보건복지부고시 제2025-222호 제2조·제3조 (시행 2026-01-01): 하한 20,160원 (보수월액 280,500원),
     상한 9,183,480원 (보수월액 127,725,730원).
     시행령 §44①: 7.19 %; 노인장기요양보험법 §9①, 시행령 §4: 0.9448 % of pay (0.9448 / 7.19 of health premium), from 2026-01-01.
-    Truncation: monthly premium truncated to nearest 10 won (국민건강보험법 §84). -/
-/-- Emit named 2100 직장가입자 monthly-basis charges ONLY when `krMonthlyPay > 0` is supplied;
+    Truncation: monthly premium truncated to nearest 10 won (국민건강보험법 §84).
+    Emit named 2100 직장가입자 monthly-basis charges ONLY when `krMonthlyPay > 0` is supplied;
     on ordinary household inputs without `krMonthlyPay`, `pitLine26` (`KrTax26.social`) already computes and
     books employee 건강보험 + 장기요양보험 under OECD 2100 (국민건강보험법 §76①, 노인장기요양보험법 §9①),
     so omitting them here avoids double-counting 2100 on ordinary 2026 households. -/
