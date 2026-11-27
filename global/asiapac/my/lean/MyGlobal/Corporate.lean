@@ -1,4 +1,5 @@
 import MyGlobal.Pit
+import MyGlobal.Capital
 
 /-!
 # Malaysia YA 2025: income tax on companies and withholding (1200)
@@ -104,12 +105,38 @@ def cgtUnlistedCharges (g : CanonGlobal) : List Charge :=
           (event := s!"disposal {i + 1}")
           (statute := "ITA 1967 s. 4(aa), s. 65E(1)-(2), Sch. 1 Part XXI(a)(i)/(b): 10 % on chargeable income from disposal of unlisted shares of a MY-incorporated company (AGC text as at 2026-01-01)")))
 
+/-- Real Property Gains Tax on Malaysian real property disposed by a company
+(RPGT Act 1976 [Act 169] ss. 2(1), 3(1), 4(1), Sch. 5 Part II & Part III; official HASiL CKHT rates page
+`https://www.hasil.gov.my/ckht/kadar-cukai-keuntungan-harta-tanah/` updated 2026-06-23, in force 2025 & 2026;
+AGC reprint SHA-256 `61879bbdd175900ea73ecef9112f6ab4cae7c66675bf17f1ee6f993fbefc7974`):
+* Part II (company incorporated in Malaysia): 30 % (<=3y), 20 % (4th y), 15 % (5th y), 10 % (6th y+);
+* Part III (company not incorporated in Malaysia: `nonResident` or company `foreign`): 30 % (<=5y), 10 % (6th y+).
+Schedule 4 para. 2 exemption applies to individuals only (not companies). Foreign real property (`foreign: true`) excluded. -/
+def rpgtCompanyCharges (g : CanonGlobal) : List Charge :=
+  let rawDisps := (arrField g.raw "disposals").toList
+  let coObj := g.raw.getObjValD "company"
+  let isForeignCo := boolField g.raw "nonResident" || boolField coObj "nonResident" || boolField coObj "foreign"
+  g.disposals.zipIdx.filterMap fun (d, i) =>
+    let r := rawDisps.getD i Lean.Json.null
+    if !d.kind.isRealEstate || boolField r "foreign" then none
+    else
+      let rate := if isForeignCo then MyGlobal.Capital.rpgtRatePartIII d.heldMonths else MyGlobal.Capital.rpgtRatePartII d.heldMonths
+      let stat := if isForeignCo then
+          "RPGT Act 1976 [Act 169] ss. 3(1), 4(1), Sch. 5 Part III (company not incorporated in Malaysia): 30 % (<=5y) / 10 % (6y+), no Sch. 4 exemption (HASiL updated 2026-06-23)"
+        else
+          "RPGT Act 1976 [Act 169] ss. 3(1), 4(1), Sch. 5 Part II (company incorporated in Malaysia): 30 %/20 %/15 %/10 %, no Sch. 4 exemption (HASiL updated 2026-06-23)"
+      some (charge .cit "Real property gains tax (company)" d.gain pos
+        (fun b => divR .down (rate * b) BP)
+        (event := s!"disposal {i + 1}")
+        (statute := stat))
+
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        [(citOf g).citCharge g.company citStatute]
        ++ wht.charges g.company
-       ++ cgtUnlistedCharges g }]
+       ++ cgtUnlistedCharges g
+       ++ rpgtCompanyCharges g }]
 
 def absent : List Absent :=
   []
@@ -133,5 +160,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .royalty, amount := 1000 } == 100
 #guard wht.amount { kind := .services, amount := 1000 } == 100
 #guard wht.amount { kind := .dividend, amount := 1000 } == 0
+-- RPGT Act 1976 Sch. 5 Part II (MY company) & Part III (foreign company): no Sch. 4 exemption
+#guard (rpgtCompanyCharges { id := "t", entity := .company, household := { id := "t" }, disposals := [{ kind := .realEstate, proceeds := 1000000, cost := 600000, heldMonths := 40 }] }).map (·.due) == [80000]
+#guard (rpgtCompanyCharges { id := "t", entity := .company, household := { id := "t" }, disposals := [{ kind := .realEstate, proceeds := 1000000, cost := 600000, heldMonths := 72 }] }).map (·.due) == [40000]
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"nonResident\":true,\"company\":{\"profit\":0},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":1000000,\"cost\":600000,\"heldMonths\":40}]}" with | .ok j => (match parseGlobal j with | .ok g => (rpgtCompanyCharges g).map (·.due) == [120000] | .error _ => false) | .error _ => false)
+#guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"profit\":0},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":1000000,\"cost\":600000,\"heldMonths\":40,\"foreign\":true}]}" with | .ok j => (match parseGlobal j with | .ok g => (rpgtCompanyCharges g).isEmpty | .error _ => false) | .error _ => false)
 
 end MyGlobal.Corporate

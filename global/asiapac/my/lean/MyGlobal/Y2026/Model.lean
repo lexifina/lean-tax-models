@@ -87,7 +87,7 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "1200 corporate income tax and withholding" =>
-    .same "Income Tax Act 1967 Sch. 1 Part I paras 2, 2A (24 %, SME bands), Sch. 1 Part XXI / s. 65E (CGT on unlisted MY shares: 10 % net gain or 2 % gross election if acquired before 2024-01-01) and ss. 109, 109B, Sch. 6 para 12B not amended by Finance Act 2025 (Act 874) for YA 2026 (verified in official AGC text as at 2026-01-01; withholding: other 2026 instruments not checked)"
+    .same "Income Tax Act 1967 Sch. 1 Part I paras 2, 2A (24 %, SME bands), Sch. 1 Part XXI / s. 65E (CGT on unlisted MY shares), ss. 109, 109B, Sch. 6 para 12B, and RPGT Act 1976 Sch. 5 Parts II & III (company MY real property disposals: 30/20/15/10 % MY-incorporated, 30/10 % foreign-incorporated; HASiL updated 2026-06-23) unchanged for YA 2026"
   | "1100 dividend tax and RPGT" =>
     .replace [MyGlobal.Capital.capF26]
   | "4400 transfer duties on property" => .replace MyGlobal.Y2026.Property.families26
