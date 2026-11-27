@@ -37,13 +37,42 @@ def structuralReductionCents2025 (w : Int) : Int :=
   4 * (divR .halfUp (14 * pos (1123389 - qCents)) 100 +
        divR .halfUp (15 * pos (936000 - qCents)) 100)
 
+/-- A confirmed four-full-quarter 2025 calendar profile with equal quarterly wages.
+ONSS 2025/1 Q1 «0,1400 x (11.013,62 – S) + 0,4000 x (6.943,32 - S)»:
+https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-1/instructions/deductions/structuralreduction_targetgroupreductions/structuralreduction.html
+SHA256 a0e7197550a4b4d20e77efb48b61d0022f2da9d545d87c244646bd9589809dba.
+ONSS 2025/2 Q2 «0,1400 x (11.233,89 – S) + 0,2100 x (8.400,00 - S)»:
+https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-2/instructions/deductions/structuralreduction_targetgroupreductions/structuralreduction.html
+SHA256 dafd38338d60b51b4301ab37d76db7e99ac79727179713063f593176bb80f621.
+ONSS 2025/3 and 2025/4 Q3/Q4 «0,1400 x (11.233,89 – S) + 0,1500 x (9.360,00 - S)»:
+https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/structuralreduction_targetgroupreductions/structuralreduction.html
+SHA256 eeac11c127f520940f67efd37c93f0167548122f537afc890c122d6ff70a2ce0;
+2025/4 https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-4/instructions/deductions/structuralreduction_targetgroupreductions/structuralreduction.html
+SHA256 d7109d9f5090f76a86e6e2c5020a5c840e508ebb0419dd10d632421a2b4f33ec.
+The beStructuralDated2025FullQuartersConfirmed input certifies each full quarter,
+equal pay by quarter, ordinary category 1 and all service factors; partial service
+and unequal quarters are outside this profile. -/
+def structuralReductionCents2025Dated (w : Int) : Int :=
+  let qCents := pos w * 25
+  let q1 := divR .halfUp (14 * pos (1101362 - qCents)) 100 +
+    divR .halfUp (40 * pos (694332 - qCents)) 100
+  let q2 := divR .halfUp (14 * pos (1123389 - qCents)) 100 +
+    divR .halfUp (21 * pos (840000 - qCents)) 100
+  let q3q4 := divR .halfUp (14 * pos (1123389 - qCents)) 100 +
+    divR .halfUp (15 * pos (936000 - qCents)) 100
+  q1 + q2 + 2 * q3q4
+
 def contributionAmounts2025 (g : CanonGlobal) (w : Int) : List (String × Int × String) :=
   let gross := onssBase w + onssModeration w
   let eligible := (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD true
-  let reduction := if eligible then structuralReductionCents2025 w else 0
+  let dated := (g.raw.getObjValAs? Bool "beStructuralDated2025FullQuartersConfirmed").toOption.getD false
+  let reduction := if eligible then
+    (if dated then structuralReductionCents2025Dated w else structuralReductionCents2025 w) else 0
+  let source := if dated then
+      "Loi-programme24December2002arts326/329-332;RD16May2003arts2/3;ONSS2025/1-/4:datedQ1Q2Q3Q4category1fullquarters;reductioncappedbycoredues"
+    else "Loi-programme24December2002arts326/329-332;RD16May2003arts2/3,as amendedRD2July2025art1;ONSS2025/3:S011233.89,S29360,alpha0.14,gamma0.15;annualisedQ3fulltimecategory1;reductioncappedbycoredues"
   let core := [("Cotisation patronale de base et moderation apres reduction structurelle",
-    divR .down (pos (100 * gross - reduction)) 100,
-    "Loi-programme24December2002arts326/329-332;RD16May2003arts2/3,as amendedRD2July2025art1;ONSS2025/3:S011233.89,S29360,alpha0.14,gamma0.15;annualisedQ3fulltimecategory1;reductioncappedbycoredues")]
+    divR .down (pos (100 * gross - reduction)) 100, source)]
   -- Loi29June1981art38(3)(9),(3bis): additional1.60%, plus5.67% on that
   -- contribution. The4.27% category1 reduction does not apply to this addition.
   -- Eligibility includes the statutory prior-reference-period average>=10 and

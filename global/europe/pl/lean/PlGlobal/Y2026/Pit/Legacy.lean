@@ -63,6 +63,7 @@ def parseHousehold (j : Json) : Household :=
         commuter := jBool a "plCommuter", returning := jBool a "plReturning" },
     married := jBool j "married",
     children := (jArr j "children").toList.map fun c => jInt c "age",
+    dobryStartFullAwards := ((jArr j "children").toList.filter fun c => jBool c "plDobryStartFullAwardConfirmed").length,
     interest := jInt j "interest", dividends := jInt j "dividends", capitalGains := jInt j "capitalGains",
     rentalIncome := jInt j "rentalIncome", charitable := jInt j "charitable",
     pensionContributions := jInt j "pensionContributions",

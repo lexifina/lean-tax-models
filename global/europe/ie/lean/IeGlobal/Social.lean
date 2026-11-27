@@ -67,9 +67,12 @@ inconsiderable extent (Class J, occupational injuries only). On the 52-equal-wee
 convention, weekly pay < €38 iff annual wages < 52 * 38 (€1,976). -/
 def prsiClassJThresholdYear : Int := 52 * 38
 
+-- SWCA 2005 ss. 3(1)(a),(c), 12(1)(a)-(b), Sch. 1 Pt. 2 para. 5 & S.I. No. 312/1996 arts. 88(1), 90:
+-- under age 16 (occupational injuries only) or < EUR 38/week (inconsiderable extent) is Class J.
 def isHouseholdClassJ (year : Int) (h : Canon) (i : Nat) (w : Int) : Bool :=
+  let under16 := match h.adults[i]? with | some a => a.age < 16 | none => false
   IeTax.prsiClassJEmployment h i ||
-    ((year == 2025 || year == 2026) && 0 < w && w < prsiClassJThresholdYear)
+    ((year == 2025 || year == 2026) && 0 < w && (w < prsiClassJThresholdYear || under16))
 
 /-- SI312/1996 art.88(2)(a)(ii), amended by SI534/2024 art.4, Table19:
 "0.6 percent" from 1Oct2024, "0.7 percent" from 1Oct2025,

@@ -11,7 +11,7 @@ import MyGlobal.Pit
   Conditions: modelled — individual entity, Malaysian-sourced dividend (`!foreign`), RM 100,000 threshold, 2 % rate;
   not modelled — Sch. 1 Part XXII para. 2 prescribed apportionment `(A / B) * C` with other income/reliefs.
 * **LLP profit distribution tax (YA 2026 only)**: ITA 1967 [Act 53] s. 6(1)(s) and Schedule 1 Part XXIII (inserted by Finance Act 2025
-  [Act 874]; same official AGC text as at 2026-01-01, corroborated by MOF Budget 2026 Tax Measures Appendix 11, SHA-256
+  [Act 874]; same official AGC text as at 2026-01-01, corroborated by MOF Budget 2026 Tax Measures Appendix 7, SHA-256
   `930ace0fa999eff2948ff9a6d7c7230772ae74f3eb20e981f914c91c77efa406`; exempt in YA 2025 under Sch. 6 para. 12C):
   "income tax shall be charged upon the income of an individual, who is a partner of a limited liability partnership, which consists of
   profits derived from Malaysia paid, credited or distributed, whether in cash or in kind, to the individual by the limited liability

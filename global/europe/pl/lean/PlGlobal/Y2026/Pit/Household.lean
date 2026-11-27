@@ -79,6 +79,8 @@ structure Household where
   adults : List PersonIn := []
   married : Bool := false
   children : List Int := []
+  /-- Children with a confirmed full Dobry Start award under Dz.U. 2021 poz. 1092 §§3–6, as amended by Dz.U. 2026 poz. 866. -/
+  dobryStartFullAwards : Nat := 0
   interest : Int := 0
   dividends : Int := 0
   capitalGains : Int := 0
@@ -334,12 +336,14 @@ def compute (h : Household) : Result :=
   let soc := (s2.map (fun x => x.s.emp.total + x.s.emp.health + x.s.pensionHealth + x.s.seSocial + x.s.seFP
     + x.s.seHealth)).foldl (· + ·) 0
   let b800 := benefitChildAnnual h.year * minors.length
-  let ds := 300 * (h.children.filter (fun a => 6 ≤ a && a ≤ 19)).length
+  -- Dz.U. 2021 poz. 1092 §§3–6; Dz.U. 2026 poz. 866 §1 pkt 2 retains “uczące się w szkole”; §5: “300 zł”.
+  let ds := 300 * Int.ofNat h.dobryStartFullAwards
   let uns : List String :=
     (if h.year = 2024 then ["tax year 2024: SUS ceiling 234 720 zł (M.P. 2023 poz. 1342); IKZE limits are the 2025 values"] else if h.year = 2023 then ["tax year 2023: SUS ceiling 208 050 zł (M.P. 2022 poz. 1014), 500 zł świadczenie wychowawcze; IKZE limits are the 2025 values"] else if h.year = 2022 then ["tax year 2022: 12 % scale with the art. 26 refund of Dz.U. 2022 poz. 1265 (hypothetical Polski Ład tax with the ulga dla pracowników), SUS ceiling 177 660 zł (M.P. 2021 poz. 1056), 500 zł świadczenie wychowawcze; IKZE limits and the January-June withholding are not modelled"] else if h.year ≠ 2025 ∧ h.year ≠ 2026 then [s!"tax year {h.year} not modelled: the 2025 law was applied"] else []) ++
     (if h.adults.any (fun p => p.age = 25) then [s!"art. 21 ust. 1 pkt 148: an adult aged 25 turns 26 during {if h.year = 2026 then 2026 else 2025}; exemption taken for the whole year"] else []) ++
     (if h.children.any (fun a => a = 17) then [s!"a child aged 17 turns 18 during {if h.year = 2026 then 2026 else 2025}: 800+ and art. 27f taken for the whole year"] else []) ++
     (if h.children.any (fun a => 18 ≤ a && a ≤ 24) then ["children aged 18-24 taken to be in school (art. 6 ust. 4c pkt 3); art. 27f ust. 6 relief for them not modelled"] else []) ++
+    (if h.children.any (fun a => 6 ≤ a && a ≤ 24) && h.dobryStartFullAwards = 0 then ["Dobry Start: school attendance, qualifying claimant, application and full-award conditions are not inferred from age (Dz.U. 2021 poz. 1092 §§3–6; Dz.U. 2026 poz. 866)"] else []) ++
     (if h.adults.any (fun p => 0 < p.wages && p.wages < 15000) then ["Zdrowotna art. 83 ust. 1 cap of the health contribution at the 2021-law advance not modelled (binds below about 1 250 zł a month)"] else []) ++
     (if (s2.map (fun x => x.gift)).foldl (· + ·) 0 < gTot then ["charitable gifts above the 6 % limit (or by liniowy/ryczałt taxpayers) not deducted"] else []) ++
     (if (s2.map (fun x => x.ikzeSkala + x.ikzeFlat)).foldl (· + ·) 0 < h.pensionContributions * 100 then ["pensionContributions above the IKZE limits or income not deducted"] else []) ++
