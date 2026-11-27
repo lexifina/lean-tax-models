@@ -180,8 +180,10 @@ def outWith (args : List String) (c : Canon) : Out :=
   -- Art. 77(6): "fiecărui contribuabil în întreținerea căruia/cărora se află aceștia".
   let minorsOf (i : Nat) := (children.filter fun (child, raw) =>
     child.age < minorAge && (soleParent raw).getD i == i).length
+  -- Art. 77(10)(b), from 2023: "părintelui care realizează venituri din salarii".
+  let salaried (i : Nat) : Bool := (persons[i]?).any fun person => decide (0 < person.wages)
   -- Art. 77(12): "se acordă unuia dintre părinți ... a unei declarații ... din partea părintelui beneficiar".
-  let schoolOf (fallback i : Nat) := (children.filter fun (child, raw) =>
+  let schoolOf (fallback i : Nat) := if c.year < 2023 || !(salaried i) then 0 else (children.filter fun (child, raw) =>
     let name := childField raw "roSchoolClaimant"
     let parent := soleParent raw
     child.age < minorAge && boolField raw "roSchoolEnrolled" (decide (o.schoolMinAge ≤ child.age)) &&
@@ -208,7 +210,8 @@ def outWith (args : List String) (c : Canon) : Out :=
   let optA := runAll 0
   let optB := runAll 1
   let totTax (l : List PersonOut) := sumInts (l.map PersonOut.tax)
-  let (res, schoolTo) := if n == 2 && totTax optB < totTax optA then (optB, 1) else (optA, 0)
+  let (res, schoolTo) := if n == 2 && (totTax optB < totTax optA ||
+    (c.year ≥ 2023 && !(salaried 0) && salaried 1)) then (optB, 1) else (optA, 0)
   let firstSchool := schoolOf schoolTo 0
   let secondSchool := schoolOf schoolTo 1
   let tax := totTax res

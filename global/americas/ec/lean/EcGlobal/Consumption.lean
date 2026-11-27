@@ -4,11 +4,9 @@ import TaxKernel.Global2
 /-!
 # Ecuador 2025: IVA (5111); ICE (5121) unsupported
 
-Source: Ley de Régimen Tributario Interno, SRI consolidation "Última reforma: 24 de octubre de 2025"
-which carries every 2024-2025 amendment note.
+Source: Ley de Régimen Tributario Interno, official SRI consolidation "Última reforma: 24 de octubre de 2025" (PDF metadata 2025-10-31; SHA-256 850ced1bc295596c2519dfdae69363f91a19c9e728b7d663e7ca631a064b4a32; https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/67a341b5-cb7d-4de3-bd9b-b1f0a25b603d/Ley%20de%20R%c3%a9gimen%20Tributario%20Interno.pdf), which carries every 2024-2025 amendment note.
 * **art. 65**: "La tarifa del impuesto al valor agregado es del 13%" … "En ningún caso la tarifa podrá ser inferior al
-  13% ni mayor al 15%"; note: "Decreto Ejecutivo No. 470, publicado en Registro Oficial Suplemento 700 de 10 de
-  Diciembre del 2024 … se mantiene la modificación de la tarifa general … del 13% al 15% para el año 2025": 15 %.
+  13% ni mayor al 15%"; D.E. 470, Registro Oficial Suplemento 700 (10 Dec 2024): "se mantiene la modificación de la tarifa general … del 13% al 15% para el año 2025": 15% (2025).
 * **art. 55** (tarifa cero, goods): 1-3 food in its natural state, milk, bread, sugar, oils and listed staples (the
   basket's food line is read as these: processed food is taxed, flagged); 6 medicines; 7 "Papel bond, papel periódico
   y libros"; 11 "Energía Eléctrica".
@@ -29,7 +27,7 @@ def vat : Vat :=
       | .financial | .insurance => .exempt
       | _ => .standard }
 
-def vatStatute : String := "LRTI art. 65 (15 % for 2025, D.E. 470), art. 55 num. 1-3, 6, 7, 11, art. 56 num. 1-5"
+def vatStatute : String := "LRTI art. 65 (2025: 15%; text: \"La tarifa del impuesto al valor agregado es del 13%\"; \"En ningún caso la tarifa podrá ser inferior al 13% ni mayor al 15%\"; D.E. 470, R.O. Suplemento 700, 10 Dec 2024: 15% for 2025); arts. 55 num. 1-3, 6, 7, 11 and 56 num. 1-5; SRI official consolidation (last reform 24 Oct 2025, PDF metadata 2025-10-31, SHA-256 850ced1bc295596c2519dfdae69363f91a19c9e728b7d663e7ca631a064b4a32): https://www.sri.gob.ec/o/sri-portlet-biblioteca-alfresco-internet/descargar/67a341b5-cb7d-4de3-bd9b-b1f0a25b603d/Ley%20de%20R%c3%a9gimen%20Tributario%20Interno.pdf"
 
 /-- SRI LRTI2025 arts55/56/65: explicit qualified domestic supplies through24October2025. No input credits or threshold inference. -/
 def ecDate (date : String) : Bool :=
