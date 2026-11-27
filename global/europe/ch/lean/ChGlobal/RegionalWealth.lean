@@ -23,7 +23,9 @@ open TaxKernel TaxKernel.Global
 from ESTV TaxYear2025 legal-scale metadata (not calculator tax answers).
 LCACant D3 07 Art.2 adds 47.5 plus 1 cantonal centime; LGCP Art.291-294
 authorises commune centimes. Additional wealth tax bears no centimes.
-Only nominal assessments proved below Art.60's minimum cap are enabled.
+Ordinary tariff amounts are priced before Art.60 income-dependent limitation.
+Final limited assessments require separately supplied income, net wealth yield
+and Swiss domicile facts; ordinary output is not a final limited assessment.
 The 2026 regulation is not used for 2025 limits. -/
 def geBaseTicks (x : Int) : Int :=
   ([(0,1490,0),(118399,1910,176400000),(236796,2340,402550000),(355194,2550,679600000),(473592,2760,981500000),(710388,2980,1635050000),(947183,3190,2340700000),(1183978,3400,3096100000),(1420774,3610,3901200000),(1775967,3830,5183450000)] : List (Int × Int × Int)).foldl
@@ -33,6 +35,55 @@ def geAdditionalTicks (x : Int) : Int :=
   (Schedule.ofList [(0,0),(118399,956),(236796,1169),(355194,2550),
     (473592,2763),(710388,4463),(947183,4781),(1183978,6800),
     (1420774,7225),(1775967,9563),(3551933,11475)]).ticks x / 10
+
+/- RCEPF D3 08.05, 8 October2025, effective1January2026, Art.18(1).
+Original "Tranches / Taux de la tranche / Impôt total":
+"1 fr. à 118 722 fr. / 1,49 ‰ / 176,90 fr.";
+"118 723 fr. à 237 443 fr. / 1,91 ‰ / 403,65 fr.";
+"237 444 fr. à 356 165 fr. / 2,34 ‰ / 681,45 fr.";
+"356 166 fr. à 474 886 fr. / 2,55 ‰ / 984,20 fr.";
+"474 887 fr. à 712 330 fr. / 2,76 ‰ / 1 639,55 fr.";
+"712 331 fr. à 949 772 fr. / 2,98 ‰ / 2 347,15 fr.";
+"949 773 fr. à 1 187 215 fr. / 3,19 ‰ / 3 104,60 fr.";
+"1 187 216 fr. à 1 424 658 fr. / 3,40 ‰ / 3 911,90 fr.";
+"1 424 659 fr. à 1 780 823 fr. / 3,61 ‰ / 5 197,65 fr.";
+"plus de 1 780 823 fr. / 3,83 ‰".
+Official https://silgeneve.ch/legis/program/books/rsg/htm/rsg_d3_08p05.htm,
+held othertax/wo1/sources/ch_statutes/GE/published_indexation.gz,
+raw SHA2563177d51c6bd07d6ed5810282158e1df2554b587220c0b3e7bb02ead620e5ff22. -/
+def geBaseTicks26 (x : Int) : Int :=
+  ([(0,1490,0),(118723,1910,176900000),(237444,2340,403650000),
+    (356166,2550,681450000),(474887,2760,984200000),
+    (712331,2980,1639550000),(949773,3190,2347150000),
+    (1187216,3400,3104600000),(1424659,3610,3911900000),
+    (1780824,3830,5197650000)] : List (Int × Int × Int)).foldl
+    (fun total (b,q,t) => if x >= b then t+(x-b)*q else total) 0
+
+/- Same official2026 RCEPF Art.18(2), "Tranches / Taux de la tranche / Impôt total":
+"1 fr. à 118 722 fr. / 0,0000 ‰ / 0,00 fr.";
+"118 723 fr. à 237 443 fr. / 0,0956 ‰ / 11,35 fr.";
+"237 444 fr. à 356 165 fr. / 0,1169 ‰ / 25,25 fr.";
+"356 166 fr. à 474 886 fr. / 0,2550 ‰ / 55,50 fr.";
+"474 887 fr. à 712 330 fr. / 0,2763 ‰ / 121,10 fr.";
+"712 331 fr. à 949 772 fr. / 0,4463 ‰ / 227,05 fr.";
+"949 773 fr. à 1 187 215 fr. / 0,4781 ‰ / 340,55 fr.";
+"1 187 216 fr. à 1 424 658 fr. / 0,6800 ‰ / 502,00 fr.";
+"1 424 659 fr. à 1 780 823 fr. / 0,7225 ‰ / 759,35 fr.";
+"1 780 824 fr. à 3 561 646 fr. / 0,9563 ‰ / 2 462,35 fr.";
+"plus de 3 561 646 fr. / 1,1475 ‰".
+LIPP Art.59(2): "Il n'est perçu aucun centime additionnel sur cet impôt
+supplémentaire sur la fortune." Prefixes use the separately published cumulative amounts. -/
+def geAdditionalTicks26 (x : Int) : Int :=
+  ([(0,0,0),(118723,956,0),(237444,1169,11350000),
+    (356166,2550,25250000),(474887,2763,55500000),
+    (712331,4463,121100000),(949773,4781,227050000),
+    (1187216,6800,340550000),(1424659,7225,502000000),
+    (1780824,9563,759350000),(3561647,11475,2462350000)] : List (Int × Int × Int)).foldl
+    (fun total (b,q,t) => if x >= b then t+(x-b)*q/10 else total) 0
+
+-- Official Art.18(1) cumulative amounts at the next band's lower bound.
+#guard geBaseTicks26 118723 == 176900000
+#guard geBaseTicks26 1780824 == 5197650000
 
 def nominalTicks (cc : String) (x : Int) (married : Bool := false) : Int :=
   let sched := fun xs => (Schedule.ofList xs).ticks x
@@ -112,7 +163,7 @@ def locationMultipliers (g : CanonGlobal) : Option (Int × Int) :=
 def legalReference (cc : String) : String :=
   match cc with
   | "BS" => "StG 640.100 §§2(3),50-52; https://www.gesetzessammlung.bs.ch/api/de/texts_of_law/640.100/versions/6558; Basel city has no separate municipal tax"
-  | "GE" => "LIPP D3 08 Art.59,60,67; LCACant D3 07 Art.2; LGCP Art.291-294; https://silgeneve.ch/legis/program/books/rsg/htm/rsg_d3_08.htm; ESTV TaxYear2025 indexed limits"
+  | "GE" => "LIPP D3 08 Art.59,60,67; LCACant D3 07 Art.2; LGCP Art.291-294; https://silgeneve.ch/legis/program/books/rsg/htm/rsg_d3_08.htm; RCEPF D3 08.05 Art.18 annual indexed limits"
   | "NE" => "LCdir 631.0 Art.53; 631.00 Art.1(6); https://rsn.ne.ch/DATA/program/books/rsne/htm/631.0.htm"
   | "JU" => "LI Art.48, Arrêté 641.111.23 Art.3 (2025); https://rsju.jura.ch/fr/viewdocument.html?idn=20113&id=39175&v=1&Download=1"
   | "TI" => "LT 640.100 Art.49(1)-(3),49a; https://www3.ti.ch/CAN/RLeggi/public/index.php/raccolta-leggi/legge-piatta/num/580"
@@ -173,16 +224,16 @@ def bsNominalSupported (g : CanonGlobal) : Bool :=
     (!bsAssessedZeroYield g || bsReducedTicks g <= 5000 * nominalBase g)
 
 def geNominalSupported (g : CanonGlobal) : Bool :=
-  if strField g.raw "canton" != "GE" then true else
-    match locationMultipliers g with
-    | none => false
-    | some (s,c) =>
-      let b := nominalBase g
-      (s+c)*geBaseTicks b + 10000*geAdditionalTicks b <= 60000000*b
+  -- LIPP Art.60: "60% du revenu net imposable"; "domiciliés en Suisse".
+  -- This route prices the ordinary tariff; a final income-limited assessment
+  -- is a separate input stage, requiring facts not supplied by taxable wealth.
+  strField g.raw "canton" != "GE" ||
+  strField g.raw "chWealthAssessmentStage" != "after income-dependent limitation"
 
 def enabled (g : CanonGlobal) : Bool :=
-  -- BS StG640.100 §50: identical ordinary tariffs in the 2025 and 2026 editions.
-  (g.year == 2025 || (g.year == 2026 && strField g.raw "canton" == "BS")) &&
+  -- BS StG640.100 §50 is unchanged; GE RCEPF Art.18 supplies separate2026 bands.
+  (g.year == 2025 || (g.year == 2026 &&
+    (strField g.raw "canton" == "BS" || strField g.raw "canton" == "GE"))) &&
   g.entity != .company &&
   strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
   (locationMultipliers g).isSome && geNominalSupported g && bsNominalSupported g
@@ -194,10 +245,14 @@ def charges (g : CanonGlobal) : List Charge :=
   | none => []
   | some (statePct, cityPct) =>
     let b := nominalBase g
+    let geTicks := if g.year == 2026 then geBaseTicks26 b else geBaseTicks b
+    let geAdditional := if g.year == 2026 then geAdditionalTicks26 b else geAdditionalTicks b
     let collectible := !(zeroStatedIncome g &&
       ((cc == "SG" && nominalTicks cc b <= 20000000) ||
        (cc == "TG" && nominalTicks cc b < 30000000)))
-    let due := fun pct => if collectible then divR .halfUp (pct * nominalTicks cc b (g.household.married || boolField g.raw "wealthChildTariff")) 10000000000 else 0
+    let due := fun pct => if collectible then divR .halfUp
+      (pct * (if cc == "GE" then geTicks else nominalTicks cc b
+        (g.household.married || boolField g.raw "wealthChildTariff"))) 10000000000 else 0
     -- BS StG640.100 §2(3): no separate municipal tax; ESTV 2025 reports unified tax
     -- split 50/50 state/commune by ESTV reporting convention (BS Steueranlage §§50-52).
     -- bsTotal = bsReducedTicks/1000000; state = ceil(bsTotal/2), commune = floor(bsTotal/2).
@@ -205,7 +260,7 @@ def charges (g : CanonGlobal) : List Charge :=
     let bsStateDue := divR .halfUp bsTotal 2
     let bsCityDue := bsTotal - bsStateDue
     let stateDue := if cc == "BS" then bsStateDue else if cc == "GE" then
-      divR .halfUp (statePct * geBaseTicks b + 10000 * geAdditionalTicks b) 10000000000
+      divR .halfUp (statePct * geTicks + 10000 * geAdditional) 10000000000
       else due statePct
     let cityDue := if cc == "BS" then bsCityDue else due cityPct
     [charge .wealth s!"Vermögenssteuer {cc} (Staat)" b id (fun _ => stateDue)

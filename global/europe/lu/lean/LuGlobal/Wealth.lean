@@ -25,12 +25,18 @@ def successionDue25 (value : Int) : Int :=
   let full := v * 15 * (10 + increment) / 1000
   if v ≤ 1250 then 0 else min full ((v - 1250) / 2)
 
+/-- Loi du 13 juin 1984, art. 10(2)(e): for one unrelated inheritance, a bare transfer represents the net
+share of the sole beneficiary of an ordinary resident estate. Supplied estate facts must agree with that scope. -/
 def successionScope25 (g : CanonGlobal) : Bool :=
-  (g.year == 2025 || g.year == 2026) && g.transfers.length == 1 && boolField g.raw "singleResidentEstate" &&
-  strField g.raw "eventDate" == s!"{g.year}-12-31" &&
-  (g.raw.getObjValAs? Int "estateRecipientCount").toOption == some 1 &&
-  g.transfers.all (fun t => t.kind == .inheritance && t.relation == .unrelated && t.prior.isEmpty &&
-    (g.raw.getObjValAs? Int "netEstateValue").toOption == some t.statutoryValue)
+  let missing (key : String) := (g.raw.getObjVal? key).toOption.isNone
+  (g.year == 2025 || g.year == 2026) && g.entity != .company && g.transfers.length == 1 &&
+  (missing "estateRenunciation" || (g.raw.getObjValAs? Bool "estateRenunciation").toOption == some false) &&
+  (missing "singleResidentEstate" || (g.raw.getObjValAs? Bool "singleResidentEstate").toOption == some true) &&
+  (missing "eventDate" || strField g.raw "eventDate" == s!"{g.year}-12-31") &&
+  (missing "estateRecipientCount" || (g.raw.getObjValAs? Int "estateRecipientCount").toOption == some 1) &&
+  g.transfers.all (fun transfer => transfer.kind == .inheritance && transfer.relation == .unrelated &&
+    transfer.prior.isEmpty && transfer.statutoryValue >= 0 &&
+    (missing "netEstateValue" || (g.raw.getObjValAs? Int "netEstateValue").toOption == some transfer.statutoryValue))
 
 /-- Loi1817 art.24(2): "Tout ce qui est recueilli ou acquis entre époux" is exempt from both
 succession and mutation duties. Explicit spouse inheritances need no estate-value or residence assumption.
@@ -101,6 +107,8 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if siblingSuccessionScope g then
     ["4300 sibling inheritance: ordinary resident net estate convention; legalShareValue when supplied, otherwise entire received amount treated as the legal share of a sole sibling; deceased family, domicile, ownership division and valuation facts not computed"]
+   else if successionScope25 g then
+    ["4300 unrelated inheritance: a single transfer is treated as the net share of the sole beneficiary of an ordinary resident estate when estate details are omitted; domicile, valuation, foreign assets and ownership division are not inferred"]
    else if (!g.transfers.isEmpty || !g.assets.isEmpty) && !(successionScope25 g || spouseOnlyInheritanceScope g) then
     ["4300 Inheritance and gift tax: not modelled (incomplete: recipient relationship, estate scope or gift registration conditions not computed)"]
    else [])

@@ -1,4 +1,5 @@
 import InGlobal.Pit
+import TaxKernel.Global2.WhtState
 
 /-!
 # India 2025-26: income-tax on companies and on non-residents' dividends, interest and royalties (1200)
@@ -22,6 +23,31 @@ def wht : Wht :=
       { kind := .royalty, rateBp := 2080, statute := "s. 115A (1) (b)" },
       { kind := .services, rateBp := 2080, statute := "s. 115A (1) (b) (fees for technical services)" }] }
 
+/-- India--Albania agreement signed 2013-07-08, Article 12(2):
+"tatimi i vendosur nuk do të tejkalojë 10 për qind të shumës bruto".
+Official Albanian Tax Administration in-force list and authenticated Albanian text:
+https://tatime.gov.al/legjislacioni/marreveshje-nderkombetare/
+https://tatime.gov.al/wp-content/uploads/2026/01/Indi.pdf
+PDF SHA256 68a47381300057b4afb12a0219c8de169dd1b80eb3e6215062cb2b9902b7b15b.
+The complete-facts flag states that the agreement is in force for the supplied
+year and the recipient is the beneficial owner,
+Article 12(3) classifies the payment, Article 12(4) effective connection to a
+source-state permanent establishment/fixed base is absent, and the supplied
+amount excludes any Article 12(6) related-party excess. Recipient residence
+is separately supplied through recipientState = AL. No rate is inferred when
+these treaty facts are not supplied. The non-indexed treaty rate is the same
+on the 2025 and 2026 model keys. -/
+def albaniaArticle12 : StateWht :=
+  { name := wht.name, rules := [
+      { rule := { kind := .royalty, rateBp := 1000, statute := "India-Albania agreement Article 12(2)-(6), complete stated treaty facts" }, tests := [.inStates ["AL"]], ifUnknown := .general },
+      { rule := { kind := .services, rateBp := 1000, statute := "India-Albania agreement Article 12(2)-(6), managerial/technical/consultancy services, complete stated treaty facts" }, tests := [.inStates ["AL"]], ifUnknown := .general }]
+      ++ wht.rules.map StateRule.plain }
+
+def withholdingCharges (g : CanonGlobal) : List Charge :=
+  if (g.year == 2025 || g.year == 2026) &&
+      boolField g.raw "inAlbaniaArticle12CompleteFacts" then albaniaArticle12.charges g
+  else wht.charges g.company
+
 def cit : CorpRegime := { name := "Income-tax on domestic companies (s. 115BAA)", sched := Schedule.flat 2200 }
 /-- s. 115BAA 22 %, surcharge 10 % of it, cess 4 % of tax + surcharge. -/
 def inTax (x : Int) : Int := let t := divR .down (2200 * x) BP; let s := t / 10; t + s + (t + s) * 4 / 100
@@ -31,7 +57,7 @@ def citIn (co : Company) : Charge :=
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       wht.charges g.company
+       withholdingCharges g
        ++ [citIn g.company] }]
 
 def absent : List Absent :=
