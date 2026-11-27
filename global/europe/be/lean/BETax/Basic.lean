@@ -180,11 +180,21 @@ def joint (p1 p2 : Int) (nKids u3 : Nat) (P : YearP := p2025) : Position :=
       let h := jointPosition th tl nKids u3 qq hiIdx P
       let l := jointPosition tl th nKids u3 qq (1 - hiIdx) P
       h :: l :: acc) []
-  -- the default (no quotient, supplements at the higher income) unless another reading lowers the impôt Etat;
-  -- ties keep the earlier (default) reading; equal tax prefers the larger refundable credit
-  cands.foldl (fun best c =>
-      if c.impotEtat - c.childCredit < best.impotEtat - best.childCredit then c else best)
-    (cands.headD (single 0 0 0 0 false))
+  -- Income2025/2026: CIR87/88 «une quote-part ... est imputée ... sauf si l'impôt Etat ... s'en trouve majoré»;
+  -- CIR134§4al3 lower-spouse supplements only «si de ce fait l'impôt Etat ... s'en trouve diminué».
+  -- LSF5/2 State tax precedes refundable child credit. On a State-tax tie the quotient remains imputed;
+  -- equal-State-tax child allocations retain the higher-income spouse, the first candidate for each quotient.
+  -- Held official originals/versions/conditions
+  if P.year == 2025 || P.year == 2026 then
+    cands.foldl (fun best c =>
+        if c.impotEtat < best.impotEtat ||
+            (c.impotEtat == best.impotEtat && c.quotient > best.quotient) then c else best)
+      (cands.headD (single 0 0 0 0 false))
+  else
+    -- Earlier-year algorithm retained; this correction does not certify their statutory choice criteria.
+    cands.foldl (fun best c =>
+        if c.impotEtat - c.childCredit < best.impotEtat - best.childCredit then c else best)
+      (cands.headD (single 0 0 0 0 false))
 
 /-! ## Regional and municipal -/
 
