@@ -15,19 +15,21 @@ open TaxKernel TaxKernel.Global Lean
 def tabla2026 : Schedule := Schedule.ofList [(0, 0), (22832432, 1500), (34815410, 2000), (80966075, 2500)]
 
 /-- As `HnTax.person`, on the 2026 scale. -/
-def person26 (wage se rent : Int) (age : Nat) : HnTax.Person :=
+def person26 (wage se rent : Int) (age : Nat) (pensionPaid : Int := 0) : HnTax.Person :=
   let gross := pos wage + pos se + pos rent
   let ded := if age > 65 then HnTax.art13DeductionOver65 else HnTax.art13Deduction
-  let base := pos (gross - ded)
+  let base := pos (gross - ded - pos pensionPaid) -- LISR art. 10(h): "aportaciones hechas"; SAR 2026 AF -> AI -> AN -> AJ.
   { base, tax := divR .halfUp (tabla2026.ticks (base * 100)) (BP * 100) }
 
 /-- As `HnTax.out`, on the 2026 scale (same unsupported texts, plus the deduction note). -/
 def out26 (c : Canon) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
-  let ps := (c.adults.zip (sh c.rentalIncome)).map fun (a, r) => person26 a.wages a.selfEmployment r a.age
+  let pensionPaid := (List.range n).map fun i => HnTax.pensionPaidInput c i 0
+  let ps := ((c.adults.zip (sh c.rentalIncome)).zip pensionPaid).map fun ((a, r), p) =>
+    person26 a.wages a.selfEmployment r a.age p
   let unsup :=
-    ["employee contributions (IHSS, RAP): the laws were not reached; employeeSocial = 0",
+    ["employee contributions (IHSS, RAP): current liability figures unread; employeeSocial = 0; hnIVMPaid1/2 declare qualifying actual annual IVM pension payments for LISR art. 10(h)",
      "the 13th and 14th month salaries are taxed with the rest of the wage (their exemptions, Codigo del Trabajo / LISR art. 10, not modelled)",
      "2026: LISR art. 13 a) deductions (L 40,000; L 80,000 over 65) as read for 2025, not re-read for 2026"] ++
     (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then ["interest, dividends and capital gains: final withholding regimes (10 %) not read; ignored"] else []) ++
@@ -35,7 +37,7 @@ def out26 (c : Canon) : Out :=
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: gross taxed; art. 13 b) expenses not modelled"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pensions: not modelled"] else [])
   Out.make c "HN" "HNL" (sumInts (ps.map (·.tax)))
-    (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base)))])
+    (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.base))), Out.d "ivmPensionDeduction" (sumInts pensionPaid)])
     (unsupported := unsup)
 
 def k26 : Country := { HnTax.country with year := "2026", compute := out26, computeWith := fun _ c => out26 c }

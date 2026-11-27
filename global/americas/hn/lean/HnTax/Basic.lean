@@ -84,12 +84,24 @@ def employeeContribution2025 (ihss rap : Bool) (annualWage : Int) : Int :=
 def employeePension2025 (ihss : Bool) (annualWage : Int) : Int :=
   employeeContributionAt2025 250 ihss false annualWage
 
+/- National LISR art. 10(h), SAR consolidation dated 5 Feb 2025:
+   "Las aportaciones hechas a las correspondientes instituciones ... también
+   serán deducibles de la renta bruta gravable del contribuyente."
+   hnIVMPaid1/2 declare annual HNL amounts actually paid by that adult to the
+   qualifying IVM pension institution; no sickness/maternity or RAP savings.
+   Zero is an explicit payment fact. Missing fields retain the existing estimate.
+   SAR withholding workbook 2026 v_12_02_2026: "Pensiones y previsión social
+   (Público) anual", deducted in total deductions (AF -> AI -> AN -> AJ).
+   Held source URLs, versions and SHA256 are recorded -/
+def pensionPaidInput (c : Canon) (i : Nat) (fallback : Int) : Int :=
+  pos ((c.int? (if i = 0 then "hnIVMPaid1" else "hnIVMPaid2")).getD fallback)
+
 def out (c : Canon) : Out :=
   let n := c.adults.length
   let sh := fun (x : Int) => if n == 2 then [half1 x, half2 x] else [x]
   let pensionPaid := (c.adults.zip (List.range n)).map fun (a, i) =>
-    if c.year = 2025 then employeePension2025
-      ((c.bool? (if i = 0 then "hnIHSSMember1" else "hnIHSSMember2")).getD true) a.wages else 0
+    pensionPaidInput c i (if c.year = 2025 then employeePension2025
+      ((c.bool? (if i = 0 then "hnIHSSMember1" else "hnIHSSMember2")).getD true) a.wages else 0)
   /- Decreto 59-2020 arts. 1-2, La Gaceta 35,273 (4 June 2020): "renta bruta
      hasta de TRESCIENTOS CINCUENTA MIL LEMPIRAS (L. 350,000.00)" for a
      taxpayer in the tax year turning 65; separately taxed interest and
@@ -112,7 +124,7 @@ def out (c : Canon) : Out :=
       ((c.bool? (if i = 0 then "hnIHSSMember1" else "hnIHSSMember2")).getD true)
       ((c.bool? (if i = 0 then "hnRAPMember1" else "hnRAPMember2")).getD false) a.wages) else 0
   let unsup :=
-    [(if c.year == 2025 then "employee contributions: 2025 wage workers default to IHSS coverage; hnIHSSMember1/2 = false declares a statutory exclusion, hnRAPMember1/2 declares RAP membership; IVM pension deduction included for covered workers; RAP savings PIT deductibility unread" else "employee contributions: 2026 IHSS board ceiling and current RAP rate unread; employeeSocial not calculated; the 2025 ceiling is not carried forward"),
+    [(if c.year == 2025 then "employee contributions: 2025 wage workers default to IHSS coverage; hnIHSSMember1/2 = false declares a statutory exclusion, hnRAPMember1/2 declares RAP membership; IVM pension deduction estimated for covered workers unless hnIVMPaid1/2 declare qualifying actual annual payments; RAP savings PIT deductibility unread" else "employee contributions: 2026 IHSS board ceiling and current RAP rate unread; employeeSocial not calculated; the 2025 ceiling is not carried forward"),
      "the 13th and 14th month salaries are taxed with the rest of the wage (their exemptions, Codigo del Trabajo / LISR art. 10, not modelled)"] ++
     (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then ["interest, dividends and capital gains: final withholding regimes (10 %) not read; ignored"] else []) ++
     (if c.rentalIncome != 0 then ["rent: taxed in the global base; the cedular tax on residential rent (Codigo 106) not modelled"] else []) ++

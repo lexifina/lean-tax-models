@@ -125,7 +125,7 @@ def domesticDividendTradeLossInputs (g : CanonGlobal) : Option (Int × Int) :=
     else none
   | _, _ => none
 
-def domesticTradeDividendScenario (g : CanonGlobal) : CanonGlobal :=
+def domesticAggregateDividendScenario (g : CanonGlobal) : CanonGlobal :=
   let gross := g.household.dividends
   let facts := (g.raw.getObjValD "incomePayers").getObjValD "dividends"
   let paid := intField facts "withheld" (-1)
@@ -137,8 +137,11 @@ def domesticTradeDividendScenario (g : CanonGlobal) : CanonGlobal :=
     let record := ((facts.setObjVal! "kind" (toJson "dividend")).setObjVal! "person" (toJson (0 : Nat))).setObjVal! "amount" (toJson gross)
     let household := { g.household with dividends := 0, raw := g.household.raw.setObjVal! "dividends" (toJson (0 : Int)) }
     let raw := g.raw.setObjVal! "incomes" (toJson [record])
-    let scenario : CanonGlobal := { g with household := household, incomes := [{ kind := .dividend, person := 0, amount := gross, withheld := pos paid }], raw := raw }
-    if (domesticDividendTradeLossInputs scenario).isSome then scenario else g
+    { g with household := household, incomes := [{ kind := .dividend, person := 0, amount := gross, withheld := pos paid }], raw := raw }
+
+def domesticTradeDividendScenario (g : CanonGlobal) : CanonGlobal :=
+  let scenario := domesticAggregateDividendScenario g
+  if (domesticDividendTradeLossInputs scenario).isSome then scenario else g
 
 def domesticDividendTradeLossBase (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int) := do
   let (gross, trade) ← domesticDividendTradeLossInputs g
@@ -989,12 +992,18 @@ def sgdpEmployerCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
        (base := TrTax.toTL (isum (TrTax.months.map gap))) (event := s!"adult {index + 1}") (level := .social) (bearer := .employer)
        (statute := "5510 art. 82(3), provisional art. 14(a): employer bears the 7.5% employee share on the declared insured-day floor shortfall")]
 
+def domesticRentalDividendScenario (g : CanonGlobal) : CanonGlobal :=
+  if g.household.dividends <= 0 then g else
+  let scenario := domesticAggregateDividendScenario g
+  if (domesticDividendRentalLossInputs (standaloneDividendRecipient scenario true)).isSome then scenario else g
+
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
-  let rental := standaloneDividendRecipient g true
+  let dividend := domesticRentalDividendScenario g
+  let rental := standaloneDividendRecipient dividend true
   let dividends := match homeRentDividendAmounts m g with
     | some (gross, rent, netRent) => homeRentDividendCharges m g gross rent netRent
-    | none => domesticDividendCharges m args g
+    | none => domesticDividendCharges m args dividend
   dividends ++ domesticDividendRentalLossCharges m rental ++
     domesticDividendRentalLossProjectedCharges m rental ++ ordinaryLoanInterestCharges m args g ++
     mixedDividendLoanCharges m g ++ bankDepositInterestCharges g ++ mixedDepositLoanCharges m g ++
@@ -1074,7 +1083,8 @@ def withMF (m : GlobalModel) : GlobalModel :=
     unsupported := fun args g =>
       TrGlobal.Y2026.treasuryNotes26 g (m.unsupported args g) ++
         interestUnsupported m g ++ mixedDividendLoanNotes m g ++ independentFloorNotes g ++ domesticDividendTradeLossNotes m g ++
-        standaloneDomesticCashDividendNotes m g ++ domesticDividendRentalLossNotes m (standaloneDividendRecipient g true) ++
+        standaloneDomesticCashDividendNotes m g ++
+        domesticDividendRentalLossNotes m (standaloneDividendRecipient (domesticRentalDividendScenario g) true) ++
         privateListedShareAndRentNotes g ++ separateDepositDividendNotes m g ++
         (if !g.companyOnly && (employerHousingValues g.household).any (· > 0) then
           ["Employer housing: supplied taxable rental value under GVK arts. 61 and 63, spread evenly; art. 23(9) eligibility is not assessed. In-kind value excluded from social premiums under Law 5510 art. 80(1)(b), unlike a cash allowance under (c)."] else []) }

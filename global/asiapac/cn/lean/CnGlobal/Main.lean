@@ -57,6 +57,23 @@ def qualificationDated (d : TaxKernel.Global.DatedModel) : TaxKernel.Global.Date
 namespace CnGlobal.Resources
 open TaxKernel TaxKernel.Global Lean
 
+/-- Beijing decree183 art12 / IIT art6(1): pass the explicitly supplied municipal
+scope to the household pension calculation, including the bonus alternative.
+Only an absent nested region inherits root CN-BJ for an explicit household entity.
+Source/conditions:; both2025/2026. -/
+def municipalityInput (input : String) : String :=
+  match Json.parse input with
+  | .error _ => input
+  | .ok j =>
+    if strField j "entity" != "household" || strField j "region" != "CN-BJ" then input else
+    match j.getObjVal? "household" with
+    | .ok (.obj fields) =>
+      let h := Json.obj fields
+      match h.getObjVal? "region" with
+      | .ok _ => input
+      | .error _ => Json.compress (j.setObjVal! "household" (h.setObjVal! "region" (toJson ("CN-BJ" : String))))
+    | _ => input
+
 /-- Country-specific additional gross receipts belong in both resource totals.
 Tax computation is unchanged; retain the generic parser/year/date guards. -/
 def line (input output : String) : String :=
@@ -78,7 +95,7 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
     (h o : IO.FS.Stream) : IO Unit := do
   let input ← h.getLine
   if input.isEmpty then return
-  let t := input.trimAscii.toString
+  let t := municipalityInput input.trimAscii.toString
   if !t.isEmpty then
     o.putStrLn (line t (guardLine lawDate (yearsLine dm.base dm.forYear args lawDate) t))
   loop dm args lawDate h o

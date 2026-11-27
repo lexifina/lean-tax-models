@@ -48,9 +48,8 @@ cannot establish membership. The existing confirmed voluntary inputs retain
 def membershipUnsupported (g : CanonGlobal) : List String :=
   let h := g.household.raw
   let adults := (arrField h "adults").toList
-  if g.entity != .company && (g.year == 2025 || g.year == 2026) && adults.length == 1 &&
-      h.getObjValD "married" != Lean.Json.bool true && adults.any (fun a =>
-        intField a "age" >= 25 && intField a "selfEmployment" > 0 &&
+  if g.entity != .company && (g.year == 2025 || g.year == 2026) && adults.any (fun a =>
+        intField a "selfEmployment" > 0 &&
         intField a "wages" == 0 && intField a "pension" == 0 &&
         a.getObjValD "voluntaryGkvNoSickPay" != Lean.Json.bool true) then
     ["Health and care insurance not determined: business income alone does not establish family insurance or voluntary membership; confirmed coverage and fund rate are required"]

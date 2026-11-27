@@ -57,6 +57,8 @@ structure Part where
   /-- dividends from a company resident elsewhere are charged only for a company with this status (a boolean
   company key); for other companies they are outside the charge. Empty: every company -/
   onlyFlag : String := ""
+  /-- foreign-source dividends (`foreignDividendsReceived`) exempt when brought into Nigeria through approved channels (`CITA Cap. C21 s. 23(1)(k)` as substituted by `Finance Act 2021 s. 7(a)`; `Nigeria Tax Act 2025 NASS s. 162(1)(s) / LIRS s. 163(1)(s)`) or received by a non-resident company (`CITA s. 23(1)(j)`; `NTA 2025 s. 6(1)`) -/
+  approvedChannelEx : Bool := false
 /-- IP regime: share of the qualifying income (times the nexus fraction) taken out of the base, by tiers of income -/
 structure Ip where
   tiers : List (Int × Int)
@@ -271,7 +273,17 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
         (match p.fdiv with
          | some f =>
            let fo := min tot (pos (num co "foreignDividendsReceived"))
-           bpOf (tot - fo) (partBp r co) + (if f.onlyFlag != "" && !boolField co f.onlyFlag then fo
+           let appOk := boolField co "ngApprovedChannelRemittance" || boolField co "documentationHeld" ||
+             boolField co "ngForeignApprovedChannelDividend" ||
+             boolField g.raw "ngApprovedChannelRemittance" || boolField g.raw "documentationHeld" ||
+             boolField g.raw "ngForeignApprovedChannelDividend" ||
+             boolField co "nonResident" || boolField g.raw "ngNonResident" ||
+             (has co "resident" && !boolField co "resident") ||
+             (has co "taxResident" && !boolField co "taxResident") ||
+             (has co "registeredInNigeria" && !boolField co "registeredInNigeria") ||
+             (has g.raw "resident" && !boolField g.raw "resident")
+           bpOf (tot - fo) (partBp r co) + (if f.approvedChannelEx && appOk then fo
+             else if f.onlyFlag != "" && !boolField co f.onlyFlag then fo
              else if srcOk f co then bpOf (hybOf f co fo) (partBp f co) else 0)
          | none => bpOf (hybOf r co tot) (partBp r co))
       else 0
@@ -463,7 +475,8 @@ theorem adj_off (p : P) (g : CanonGlobal) (h : actsOn p g = false) : adj p g = g
 /-- the 2025 model -/
 def params : P :=
   { divAlways := true,
-    div := some { tiers := [(0, (-1), 0, 10000)], statute := "Nigeria Tax Act 2025: dividends received from Nigerian resident companies exempt from further CIT (WHT at source is final)" },
+    div := some { tiers := [(0, (-1), 0, 10000)], statute := "Companies Income Tax Act Cap. C21 s. 80(3) (Finance Act 2019 s. 20): dividends received from Nigerian companies after deduction of withholding tax are franked investment income exempt from further CIT" },
+    fdiv := some { tiers := [], approvedChannelEx := true, statute := "Companies Income Tax Act Cap. C21 s. 23(1)(k) (as substituted by Finance Act 2021 s. 7(a)) & s. 23(1)(j): foreign-source dividend derived by a Nigerian company is chargeable unless brought into Nigeria through Government approved channels" },
     hol := some { sched := [(1, 5, 10000)], statute := "Industrial Development (Income Tax Relief) Act 1971 ss. 10-11 (pioneer period of three years, extendable by two; profits exempt)" },
     reit := some { minDistBp := 7500, exempt := true, statute := "Companies Income Tax Act Cap. C21 s. 23(1)(s) & s. 23(1B)(c) (inserted by Finance Act 2019 s. 9(a)(iii), amended by Finance Act 2020 s. 10(a), substituted by Finance Act 2021 s. 7(a)): dividend and rental income received by a real estate investment company on behalf of its shareholders exempt where a minimum of 75 % is distributed within 12 months of financial year-end" },
     don := some { capProfitBp := 1000, statute := "Companies Income Tax Act s. 25 (1), (3) (donations up to 10 % of total profits before the deduction)" } }
@@ -471,7 +484,8 @@ def params : P :=
 /-- the 2026 key -/
 def params26 : P :=
   { divAlways := true,
-    div := some { tiers := [(0, (-1), 0, 10000)], statute := "Nigeria Tax Act 2025: dividends received from Nigerian resident companies exempt from further CIT (WHT at source is final)" },
+    div := some { tiers := [(0, (-1), 0, 10000)], statute := "Nigeria Tax Administration Act 2025 (Act No. 5) s. 51(3) & Nigeria Tax Act 2025 (Act No. 7) ss. 7(1), 8(1): dividend distributed by a Nigerian company after deduction at source is franked investment income not charged to further tax" },
+    fdiv := some { tiers := [], approvedChannelEx := true, statute := "Nigeria Tax Act 2025 (Act No. 7, in force 1 January 2026) ss. 6(1), 8(1) & NASS s. 162(1)(s) / LIRS s. 163(1)(s): foreign-source dividend of a Nigerian company is chargeable unless brought into Nigeria through approved channels" },
     hol := some { sched := [(1, 5, 10000)], statute := "Nigeria Tax Act 2025 (Act No. 7) NASS s. 182(2) / LIRS s. 183(2) transitional saving & Industrial Development (Income Tax Relief) Act Cap. I7 LFN 2004 ss. 10(1)-(2), 16(1): unexpired pre-2026 pioneer tax holiday (3 years, extendable by 2) excludes certified pioneer profits from assessable and total profits and exempts them from income tax" },
     rd := some { capTurnoverBp := 500, statute := "Nigeria Tax Act 2025 (Act No. 7, in force 1 January 2026) NASS s. 164(1)-(2) / LIRS s. 165(1)-(2): 'The deduction to be allowed to a company under subsection (1) of this section for any year of assessment shall not exceed an amount which is equal to 5% of the turnover for that year'" },
     ring := some { statute := "Nigeria Tax Act 2025 (Act No. 7, in force 1 January 2026) NASS s. 27(6)(b) & (7) / LIRS s. 27(5)(b) & (6): 'loss can only be deducted from the trade or business in which the loss was incurred'; digital-asset transaction losses deductible only against digital/virtual-asset business profits" },
@@ -485,12 +499,15 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"employees\":50,\"payroll\":1550000000,\"incentiveYear\":1}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 1550000000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"employees\":50,\"payroll\":1550000000,\"charitableDonations\":232500000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 54250000 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"employees\":50,\"payroll\":1550000000,\"dividendsReceived\":310000000,\"participationBp\":2500}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 310000000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
-#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"employees\":50,\"payroll\":1550000000,\"dividendsReceived\":310000000,\"foreignDividendsReceived\":77500000,\"participationBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 310000000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+-- CITA Cap. C21 s. 23(1)(k) (FA 2021 s. 7(a)) & s. 80(3) (2025) and NTA 2025 ss. 6(1), 8(1), NASS s. 162(1)(s) / LIRS s. 163(1)(s) & NTAA 2025 s. 51(3) (2026): unremitted foreignDividendsReceived (77,500,000) is taxable (only domestic 232,500,000 exempt); approved-channel foreignDividendsReceived is exempt (310,000,000).
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"employees\":50,\"payroll\":1550000000,\"dividendsReceived\":310000000,\"foreignDividendsReceived\":77500000,\"participationBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 232500000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"employees\":50,\"payroll\":1550000000,\"dividendsReceived\":310000000,\"foreignDividendsReceived\":77500000,\"ngApprovedChannelRemittance\":true,\"participationBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 310000000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"employees\":50,\"payroll\":1550000000,\"dividendsReceived\":310000000,\"participationBp\":2500,\"participationHeldDays\":800,\"participationCost\":46500000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 310000000 && (deltas params26 g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"employees\":50,\"payroll\":1550000000,\"dividendsReceived\":310000000,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 310000000 && (deltas params26 g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"employees\":50,\"payroll\":1550000000,\"charitableDonations\":232500000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 && (deltas params26 g).2.1 == 54250000 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"employees\":50,\"payroll\":1550000000,\"dividendsReceived\":310000000,\"participationBp\":2500}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 310000000 && (deltas params26 g).2.1 == 0 | .error _ => false) | .error _ => false)
-#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"employees\":50,\"payroll\":1550000000,\"dividendsReceived\":310000000,\"foreignDividendsReceived\":77500000,\"participationBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 310000000 && (deltas params26 g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"employees\":50,\"payroll\":1550000000,\"dividendsReceived\":310000000,\"foreignDividendsReceived\":77500000,\"participationBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 232500000 && (deltas params26 g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"employees\":50,\"payroll\":1550000000,\"dividendsReceived\":310000000,\"foreignDividendsReceived\":77500000,\"documentationHeld\":true,\"participationBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 310000000 && (deltas params26 g).2.1 == 0 | .error _ => false) | .error _ => false)
 
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"entityKind\":\"reit\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"distributedBp\":7500}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 1550000000 && (deltas params26 g).1 == 1550000000 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"entityKind\":\"reit\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"distributedBp\":7499}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params26 g).1 == 0 | .error _ => false) | .error _ => false)

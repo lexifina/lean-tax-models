@@ -256,13 +256,14 @@ def wrap (pit : List String → Canon → Json) (f : Family) : Family :=
   if f.name == "1200 corporate income tax and withholding" then
     { f with run := fun a g p => if g.entity == .company && entityKinds.contains (kind g) then [] else f.run a g p }
   else if f.name == "1100 capital gains on listed equity (s. 111A, 112A)" then
-    { f with run := fun a g p =>
-      let g0 := withoutFunds g
-      let c := listedDisposalCanon2026 g0 g0.household
-      let included := (listedDisposalAssessment2026 g0).isSome &&
-        strField ((pit a c).getObjValD "detail") "listedGainsInPersonalTax" == "true"
-      -- Leave securities transaction tax in its separate family; remove only the duplicated PIT.
-      f.run a (if included then { g0 with disposals := [] } else g0) p }
+    { f with
+      run := fun a g p =>
+        let g0 := withoutFunds g
+        let c := listedDisposalCanon2026 g0 g0.household
+        let included := (listedDisposalAssessment2026 g0).isSome &&
+          strField ((pit a c).getObjValD "detail") "listedGainsInPersonalTax" == "true"
+        -- Keep securities transaction tax in its separate family.
+        f.run a (if included then { g0 with disposals := [] } else g0) p }
   else f
 
 /-- Act2025s92(2)(m)(i), effective1April2026: "any sum of money without consideration,

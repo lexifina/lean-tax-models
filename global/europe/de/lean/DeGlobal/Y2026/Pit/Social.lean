@@ -100,11 +100,12 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
   -- SGB V §5(5) sentences 1–2; BT18/4095 pp.70–71: principal activity
   -- "von der wirtschaftlichen Bedeutung und dem zeitlichen Aufwand her ...
   -- deutlich übersteigt". A confirmed status controls both year keys.
-  -- Missing status retains a conditional estimate, explicitly marked unsupported.
   let incomeEstimate : Bool := selfEmp > 12 * P.familienversicherungMonat &&
     (wages ≤ 12 * P.minijobMonat || selfEmp > wages) && pension ≤ 0
   let selfMain := if !g && (P.year == 2025 || P.year == 2026) && pension <= 0 then
-      principalSelfEmployment.getD incomeEstimate else incomeEstimate
+      -- SGB V §§10(1),240(4); Selbstzahler §2(1): profit alone does not establish contributory membership.
+      if wages == 0 && pension == 0 then voluntaryOther.isSome else principalSelfEmployment.getD incomeEstimate
+    else incomeEstimate
   -- wages
   let (rv, av, kv, kvBasis, pv, rvEmp, erRv, erAv, erKv, erPv, kvBaseUsedC, kind) :
       Int × Int × Int × Int × Int × Int × Int × Int × Int × Int × Int × Nat :=
