@@ -641,17 +641,21 @@ def unsupported (g : CanonGlobal) : List String :=
   ++ when (strField g.household.raw "provinceDec31" == "AB") "Alberta allocation: income earned in Ontario and other provincial establishments is not represented by the input"
   ++ when (strField g.raw "entityKind" == "trust") "trust: graduated rates of a graduated rate estate, the s. 104 (13) designations and the s. 107 (2) roll-out are not modelled; distributions read from distributedToBeneficiaries"
 
-/-- ITA s. 147.1(8)(a): a non-multi-employer registered plan "becomes ... a revocable plan"
-when the pension adjustment exceeds the lesser of the annual money-purchase limit and
-"18% of the member’s compensation". CRA's annual "Money purchase limit" rows publish
-$33,810 for 2025 and $35,390 for 2026 (table modified 2026-10-28). A reported
-contribution above that annual amount warrants review; it does not establish the
-pension adjustment, plan status, or a wage payment under ITA s. 5(1). -/
+/-- ITA s. 147.1(8)(a)(i)-(ii), held I-3.3.txt current 2026-10-29:
+"pension adjustment ... exceeds the lesser of ... the money purchase limit ... and ...
+18% of the member’s compensation from the employer". CRA annual "Money purchase limit"
+rows (page modified 2026-10-28) give $33,810 for 2025 and $35,390 for 2026.
+Reported wages and current employment benefits form a review estimate of compensation;
+actual pension adjustment, employer allocation, plan type and prescribed exceptions are
+not supplied. The review does not establish revocation or wage income. -/
 def pensionAdjustmentReview (g : CanonGlobal) : List String :=
   let annualLimit : Int := if g.year == 2026 then 35390 else 33810
   when (g.entity == .household && (g.year == 2025 || g.year == 2026) &&
-    (adultsOf g.household).any (fun a => intField a "employerPensionContribution" > annualLimit))
-    "Employer registered-pension contribution above annual money-purchase limit: actual pension adjustment, plan type, compensation, corrections and registration status unpriced (ITA s. 147.1(8), incomplete); no wage payment inferred"
+    (adultsOf g.household).any (fun a =>
+      let reportedComp := pos (intField a "wages") + (stockOption a).1 + pos (intField a "companyCarStandbyBenefit")
+      let reviewLimit := min annualLimit (divR .down (18 * reportedComp) 100)
+      intField a "employerPensionContribution" > reviewLimit))
+    "Employer registered-pension contribution above the lesser of the annual money-purchase limit and 18% of reported compensation: actual pension adjustment, employer allocation, plan type, prescribed exceptions and registration status unpriced (ITA s. 147.1(8)(a), incomplete); no wage payment inferred"
 
 def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
   { m with

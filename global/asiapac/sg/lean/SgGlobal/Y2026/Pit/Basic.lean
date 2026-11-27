@@ -98,6 +98,30 @@ def bestQcrSplit (x0 b0 x1 b1 q dflt : Int) : Int :=
     schedEdges.map (fun e => x0 - b0 - e) ++ schedEdges.map (fun e => q - (x1 - b1 - e))
   (cands.map (fun r => max 0 (min q r))).foldl (fun best r => if tot r < tot best then r else best) dflt
 
+/-- ITA 1947 s. 10(1)(d), "dividends, interest or discounts"; IRAS Interest
+page updated 15 October 2026,
+SHA256 f76ae44f0e4243bca12d548b4906b2f5f7b0790806c6d59d0c2e4d825be5ebb2:
+"Loans to companies, persons, etc." are taxable. "Deposits with approved banks
+in Singapore" and licensed finance companies are exempt. Debt securities are
+exempt except partnership ownership or trading inventory. Foreign company or
+business interest is exempt except partnership income; a Singapore branch is
+Singapore-sourced. interestSource and the exception fields state these facts. -/
+def classifiedInterest (c : Canon) : Option Int :=
+  let amount := pos c.interest
+  let partnership := boolField c.raw "interestOwnedByPartnership"
+  let source := match c.raw.getObjVal? "interestSource" with
+    | .ok (.str value) => value
+    | _ => ""
+  match source with
+  | "domesticLoan" | "nonApprovedBankSingapore" | "unlicensedFinanceCompanySingapore"
+    | "pawnshopSingapore" => some amount
+  | "approvedBankSingapore" | "licensedFinanceCompanySingapore" => some 0
+  | "debtSecurity" =>
+    some (if partnership || boolField c.raw "interestTradingInventory" then amount else 0)
+  | "foreignCompany" | "foreignBusiness" =>
+    some (if partnership || boolField c.raw "interestPaidBySingaporeBranch" then amount else 0)
+  | _ => if amount == 0 then some 0 else none
+
 def out (c : Canon) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -134,7 +158,7 @@ def out (c : Canon) : Out :=
   -- Held official page SHA-256 496f5486dd5a841366e9c63147027835362a654fd2f2e5bacdf90fd6b60d6e84.
   let cpfMember (i : Nat) : Bool :=
     !boolField ((arrField c.raw "adults").getD i Lean.Json.null) "foreigner"
-  let assess (i : Nat) (a : Adult) : Int := earned a + taxablePension i a + share c.rentalIncome i + housingBenefit i + pos (srsField i "srsTaxableWithdrawal")
+  let assess (i : Nat) (a : Adult) : Int := earned a + taxablePension i a + share c.rentalIncome i + share ((classifiedInterest c).getD 0) i + housingBenefit i + pos (srsField i "srsTaxableWithdrawal")
   -- spouse's annual income for the spouse-relief test (all income incl. exempt interest/dividends)
   let incomeOf (i : Nat) (a : Adult) : Int := earned a + a.pension + share c.rentalIncome i + share c.interest i + share c.dividends i + housingBenefit i + pos (srsField i "srsTaxableWithdrawal")
   let rows := (c.adults.zip idx).map fun (a, i) => (a, i, assess i a, incomeOf i a)
@@ -165,8 +189,9 @@ def out (c : Canon) : Out :=
   let cpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then cpfAnnual a.age a.wages else 0
   Out.make c "SG" "SGD" (sumInts taxes) (employeeSocial := sumInts cpfs)
     (detail := [Out.d "taxableIncome" (sumInts (rows.map fun (a, i, x, _) => pos (x - min (reliefsOf a i x) reliefCap))),
-      Out.dStr "note" "bank interest and dividends treated as tax-exempt (IRAS spouse-relief page); QCR split between two adults to minimise their tax (IRAS: agreed apportionment); no YA 2027 rebate (CPF table from 1 Jan 2026: OW ceiling $8,000, 55-60 18 %, 60-65 12.5 %)"])
-    (unsupported := (if c.capitalGains ≠ 0 then ["gains on property/shares: taxable only if trading (IRAS); not modelled"] else []) ++
+      Out.dStr "note" "interest classified by source under IRAS Interest guidance; dividends treated as tax-exempt; QCR split between two adults to minimise their tax (IRAS: agreed apportionment); no YA 2027 rebate (CPF table from 1 Jan 2026: OW ceiling $8,000, 55-60 18 %, 60-65 12.5 %)"])
+    (unsupported := (if (classifiedInterest c).isNone then ["interest source not supplied or recognised: loan, bank, security and foreign-source taxability not determined"] else []) ++
+      (if c.capitalGains ≠ 0 then ["gains on property/shares: taxable only if trading (IRAS); not modelled"] else []) ++
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pension assessed as taxable unless government, CPF or qualified approved-fund pre-1993 exemption facts are supplied"] else []) ++
       (if c.nChildren > 0 ∧ c.adults.any (fun a => a.wages > 0) then ["working mother's child relief (WMCR) not modelled (needs the mother and the child's birth year)"] else []) ++
       (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["self-employed MediSave contributions not modelled"] else []))

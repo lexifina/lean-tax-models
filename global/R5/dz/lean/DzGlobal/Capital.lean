@@ -21,9 +21,13 @@ rates checked on the page image), wording from the 2023 French edition:
   **15 %**, final, **5 %** if the gain is reinvested by 31 December of the next year.
 Model (households): per disposal of a home, real estate or land: gain = proceeds − cost − costs (costs taken as the
 sale and acquisition costs, the latter within 30 % of the cost); abatement 5 % per full year held beyond two, at most
-50 %; 15 %; halved for a disposal flagged `mainHome` when the household holds no other home or real estate. Unlisted
-shares: 15 % of proceeds − cost − costs. Listed shares: not charged (the exemption for listed securities was not
-read; listed). Interest, dividends and rents stay with the 1.x model. (2025 code text read).
+50 %; 15 %; halved for a disposal flagged `mainHome` when the household holds no other home or real estate.
+Resident private sales of domestic listed or unlisted equity: art. 104 II.5(b), LF 2025 art. 8, unchanged by
+LF 2026 art. 11: « imposition au taux de 15%, libératoire »; « Un taux réduit fixé à 5% est applicable si le
+contribuable prend l’engagement de réinvestir ». `qualifiedReinvestmentCommitment` means the prescribed undertaking
+is attached to the art. 80(2) return, for full qualifying reinvestment by the statutory deadline. LF 2019 art. 44
+(LF 2003 art. 63), renewed by LF 2024 art. 67: « les produits des actions et titres assimilés cotés en bourse »;
+« les produits et les plus-values de cession des obligations » is a separate paragraph on qualifying debt.
 -/
 
 namespace DzGlobal
@@ -41,30 +45,55 @@ def dzPropertyTax (g : CanonGlobal) (d : Disposal) (b : Int) : Int :=
   let t := b * 1500 / 10000
   if dzSoleHome g d then t / 2 else t
 
+private def dzOptBool (j : Json) (k : String) : Option Bool :=
+  match j.getObjVal? k with
+  | .ok (.bool b) => some b
+  | _ => none
+
+/-- Non-resident household line (`resident: false` on line/household, or every adult `taxResident: false`). -/
+def dzNonResidentHousehold (g : CanonGlobal) : Bool :=
+  let topRes := dzOptBool g.raw "resident"
+  let hhRes := dzOptBool g.household.raw "resident"
+  let as := (arrField g.household.raw "adults").toList
+  let allAdultsNR := !as.isEmpty && as.all (fun a => dzOptBool a "taxResident" == some false)
+  topRes == some false || hhRes == some false || allAdultsNR
+
+private def dzDomesticResidentSale (g : CanonGlobal) (disposal : Disposal) (facts : Json) : Bool :=
+  let holder := ((arrField g.household.raw "adults")[disposal.person]?).getD Json.null
+  let issuer := strField facts "issuerCountry" (strField facts "sourceCountry" (strField facts "country" "DZ"))
+  !dzNonResidentHousehold g && dzOptBool holder "taxResident" != some false && issuer.toUpper == "DZ"
+
 def capital : Family :=
   { name := "1100 الضريبة على الدخل الإجمالي: فوائض القيمة", covers := [.pit],
     run := fun _ g _ =>
       if g.entity == .company then [] else
       g.disposals.zipIdx.filterMap fun (d, i) =>
+        let facts := ((arrField g.raw "disposals")[i]?).getD Json.null
         if d.kind.isRealEstate then
           some (charge .pit "IRG: plus-value de cession immobilière" (dzPropertyGain d)
             (fun v => v - v * dzAbatementBp d.heldMonths / 10000) (fun b => dzPropertyTax g d b)
             (event := s!"disposal {i + 1}")
             (statute := "CIDTA art. 77, 78, 79 (5 % a year from the 3rd year, at most 50 %), 104-5-a (15 % final; 50 % less for the only home; LF 2025 art. 8)"))
-        else if d.kind == .unlistedShares && !d.listed then
+        else if d.kind.isShares && !boolField facts "businessAsset" &&
+            (dzDomesticResidentSale g d facts || (d.kind == .unlistedShares && !d.listed)) then
+          let rate := if dzDomesticResidentSale g d facts && boolField facts "qualifiedReinvestmentCommitment" then 500 else 1500
           some (charge .pit "IRG: plus-value de cession d'actions" (pos (d.proceeds - d.cost - d.costs)) pos
-            (fun b => b * 1500 / 10000) (event := s!"disposal {i + 1}")
-            (statute := "CIDTA art. 77 bis, 79 bis, 104-5-b (15 % final)"))
+            (fun base => base * rate / 10000) (event := s!"disposal {i + 1}")
+            (statute := "CIDTA arts. 77 bis, 79 bis, 104 II.5(b): 15 % final; 5 % avec engagement de réinvestir (LF 2025 art. 8; LF 2026 art. 11)"))
         else none }
 
 private def dzDisposalUnsupported (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
-  (if g.disposals.any (fun d => d.kind == .listedShares || (d.kind.isShares && d.listed)) then
-    ["IRG on share gains: listed shares not charged (the exemption for securities listed on the stock exchange was not read)"] else []) ++
+  (if g.disposals.zipIdx.any (fun (disposal, index) =>
+      let facts := ((arrField g.raw "disposals")[index]?).getD Json.null
+      disposal.kind.isShares && (boolField facts "businessAsset" ||
+        ((disposal.kind == .listedShares || disposal.listed) && !dzDomesticResidentSale g disposal facts))) then
+    ["IRG: professional share sales and listed sales outside the domestic resident rule are not assessed by the private share-sale rule"] else []) ++
   (if g.disposals.any (·.kind.isRealEstate) then
     ["IRG on property gains: costs taken within 30 % of the cost (art. 78 caps acquisition and upkeep costs only); 'from the third year' read as 5 % per full year beyond two; a gift or inheritance value replacing the cost must be given as cost; Mourabaha/Ijara and co-ownership exits (art. 80 bis 1) not identified"] else []) ++
-  (if g.disposals.any (fun d => d.kind == .unlistedShares && !d.listed) then
-    ["IRG on share gains: the 5 % rate for a reinvested gain (art. 104-5-b) not applied (reinvestment not in the record)"] else [])
+  (if g.disposals.zipIdx.any (fun (disposal, index) => disposal.kind.isShares &&
+      boolField (((arrField g.raw "disposals")[index]?).getD Json.null) "qualifiedReinvestmentCommitment") then
+    ["CIDTA art. 104 II.5(b): subsequent verification of reinvestment and assessment on non-performance are not modelled"] else [])
 
 #guard dzAbatementBp 36 == 500 && dzAbatementBp 24 == 0 && dzAbatementBp 240 == 5000
 
@@ -93,19 +122,6 @@ private def dzDisposalUnsupported (g : CanonGlobal) : List String :=
     `arts. 58, 85` and not creditable under `art. 106` al. 2); any excess above `50 000 DA` bears the `10 %` domestic
     withholding and enters annual global net income under `art. 104-I` with that `10 %` withholding credited once.
 -/
-
-private def dzOptBool (j : Json) (k : String) : Option Bool :=
-  match j.getObjVal? k with
-  | .ok (.bool b) => some b
-  | _ => none
-
-/-- Non-resident household line (`resident: false` on line/household, or every adult `taxResident: false`). -/
-def dzNonResidentHousehold (g : CanonGlobal) : Bool :=
-  let topRes := dzOptBool g.raw "resident"
-  let hhRes := dzOptBool g.household.raw "resident"
-  let as := (arrField g.household.raw "adults").toList
-  let allAdultsNR := !as.isEmpty && as.all (fun a => dzOptBool a "taxResident" == some false)
-  topRes == some false || hhRes == some false || allAdultsNR
 
 private def dzAggPayerNonRes (g : CanonGlobal) (key : String) : Bool :=
   match g.raw.getObjVal? "incomePayers" with

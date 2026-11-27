@@ -456,6 +456,21 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Hungary (1995. évi CXVII. törvény (Szja tv.); 2012. évi CXLVII. törvény (Katv.); njt.hu) -/
 
+/-- Szja tv. § 65 (1) a): “jóváírt és/vagy tőkésített kamat”; § 67/B (5) a):
+“nulla százalék az ötéves lekötési időszak utolsó napjára”. The qualified return
+is separate unless an input states the portion already included in ordinary
+interest or dividends. Invalid or excessive overlap does not reduce either base.
+The same rule applies to 2025 and 2026 because `rules26` uses `rules25`. -/
+def qualifiedOverlap (h : Json) (field : String) : Int :=
+  let interestPart := num h "huTaxFavouredInterestIncluded"
+  let dividendPart := num h "huTaxFavouredDividendsIncluded"
+  let qualified := pos (num h "taxFavouredAccountIncome")
+  if interestPart < 0 || dividendPart < 0 ||
+      interestPart + dividendPart > qualified ||
+      interestPart > pos (num h "interest") ||
+      dividendPart > pos (num h "dividends") then 0
+  else if field == "interest" then interestPart else dividendPart
+
 def rules25 : List Rule := [
   { key := "terminationPayment", who := .adult, name := "Végkielégítés adója és járuléka",
     statute := "Szja tv. 24. § (1) a) (nem önálló tevékenységből származó jövedelem, a végkielégítés is); Tbj. 27. § (1) (járulékalap); Szja tv. 29/F. § (2) b) (a törvényes végkielégítést meghaladó rész nem jogosult a fiatalok kedvezményére)",
@@ -475,10 +490,10 @@ def rules25 : List Rule := [
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
   { key := "taxFavouredAccountIncome", who := .household, name := "Income from a long-term investment contract held for the five-year period (interest)",
     statute := "Szja tv. 67/B. § (tartós befektetésből származó jövedelem: az ötéves lekötési időszak utolsó napján megállapított lekötési hozam után az adó mértéke nulla százalék)",
-    taxable := fun h _ => 0 - min (pos (num h "taxFavouredAccountIncome")) (pos (num h "interest")), acts := [.add "interest" .income] },
+    taxable := fun h _ => 0 - qualifiedOverlap h "interest", acts := [.add "interest" .income] },
   { key := "taxFavouredAccountIncome", who := .household, name := "Income from a long-term investment contract held for the five-year period (dividends)",
     statute := "Szja tv. 67/B. § (tartós befektetésből származó jövedelem: az ötéves lekötési időszak utolsó napján megállapított lekötési hozam után az adó mértéke nulla százalék)",
-    taxable := fun h _ => 0 - min (pos (num h "taxFavouredAccountIncome" - pos (num h "interest"))) (pos (num h "dividends")), acts := [.add "dividends" .income] } ]
+    taxable := fun h _ => 0 - qualifiedOverlap h "dividends", acts := [.add "dividends" .income] } ]
 
 def rules26 : List Rule := rules25
 def disp25 : List DispRule := []

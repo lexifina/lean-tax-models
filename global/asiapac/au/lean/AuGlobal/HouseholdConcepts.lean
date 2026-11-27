@@ -752,8 +752,13 @@ def auRules (lct grBase grPer etpCap : Int) : List Rule := [
     acts := [.add "wages" .pit, .credit "Excess concessional contributions offset" 1500 (-1) false] },
   { key := "employerPensionContribution", who := .adult, name := "Division 293 tax",
     statute := "ITAA 1997 Div 293, s. 293-20 (15 % on concessional contributions above the 250,000 AUD threshold)",
+    -- ITAA 1997 s.291-15(a): excess "is included in your assessable income";
+    -- s.293-20(1): "income for surcharge purposes" + low tax contributions, "exceeds $250,000".
+    -- s.293-25(b) subtracts excess only from low tax contributions, not assessable income.
+    -- Same operative text in held 2025-01-01 and 2026-07-01 vol.6; evidence: ownaub/law-*.txt.
     taxable := fun a _ => let x := min (num a "employerPensionContribution") 30000;
-      min x (pos (num a "wages" + num a "selfEmployment" + x - 250000)), acts := [.flat "Division 293 tax" 1500] },
+      let excess := pos (num a "employerPensionContribution" - x)
+      min x (pos (num a "wages" + num a "selfEmployment" + excess + x - 250000)), acts := [.flat "Division 293 tax" 1500] },
   { key := "companyCarListPrice", who := .adult, name := "Fringe benefits tax: car (statutory formula)",
     statute := "FBTAA 1986 s. 9 (20 % of the base value), s. 5B (type 1 gross-up 2.0802), s. 5 (47 %); s. 8A (zero or low emission cars below the luxury car tax threshold exempt)",
     taxable := fun a _ => let p := num a "companyCarListPrice";

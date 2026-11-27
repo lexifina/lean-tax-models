@@ -602,7 +602,14 @@ def compute (o : Opts) (c : Canon) : Out :=
   let purePension := (ads.length == 1 || joint?) &&
     (ads.filter (fun a => a.pension > 0)).length == 1 &&
     ads.all (fun a => a.wages == 0 && a.selfEmployment == 0) && nK == 0 &&
-    c.dividends == 0 && c.capitalGains == 0 &&
+    -- CIR92 art. 147 al. 1, 1°: «lorsque le revenu net se compose
+    -- exclusivement de pensions» for the progressive pension principal.
+    -- A CIR92 art. 90 al. 1, 9° c) financial gain is separately assessed
+    -- under art. 171 2° e), or unpriced pending class/basis facts; its raw
+    -- amount does not remove the pension reduction. The SPF AI2027 indexed
+    -- art. 96/2 allowance «10.000» exempts the first EUR10,000 of an
+    -- eligible ordinary gain in income year 2026.
+    c.dividends == 0 &&
     c.rentalIncome == 0 && c.charitable == 0 && c.pensionContributions == 0
   -- CIR 92 art. 147, al. 1, 2° b): «à l'exclusion ... des revenus d'activités»
   -- where a legal pension is received at legal retirement age below the indexed 10,160-euro amount.

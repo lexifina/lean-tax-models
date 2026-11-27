@@ -175,7 +175,8 @@ Table10(ii): "exceeds ₹ 10000000 but does not exceed ₹ 20000000, at the rate
 s3(15) cess is "4% of such income-tax and surcharge". Source https://egazette.gov.in/WriteReadData/2026/271439.pdf,
 Act4,30March2026,SHA256f01136356e61b2534328153941a68f13afd06fe8587d347757c89101d9cc564f.
 Supported total income is at most ₹20000000 and, above ₹5000000, requires the sufficient nonbinding-relief
-bound of s3(5),Tn=Rn+Sn. General mixed-income marginal relief and higher totals remain unsupported. -/
+bound of s3(5),Tn=Rn+Sn, using monotone component bounds for threshold tax and surcharge.
+Cases where that certificate does not establish nonbinding relief and higher totals remain unsupported. -/
 def listedTaxParts2026 (p : PersonIn) (gain : Int) : Int × Int × Int :=
   let gain := pos gain
   let ordinary := pos (pos (p.salary - min (pos p.salary) sdNew) + p.business + p.other)
@@ -194,8 +195,18 @@ def personListedNew2026 (p : PersonIn) (gain : Int) : Option (Bool × Int × Int
   let rate := if ti > 10000000 then 1500 else if ti > 5000000 then 1000 else 0
   let sc := divR .down (rate * tax) BP
   let threshold := if ti > 10000000 then 10000000 else 5000000
-  -- s3(5):Tn=Rn+Sn, Rn is nonnegative threshold tax+surcharge. This sufficient test proves relief cannot bind.
-  if ti > 5000000 && tax + sc > (ti - threshold) * amountUnit then none else
+  -- FinanceAct2026s3(5): "Tn = Rn + Sn", Rn is threshold income-tax and surcharge.
+  -- At the threshold each income component is at least its current amount less the total excess.
+  -- Ordinary tax and s198(2)-(3) gain tax are monotone in these components; their separate
+  -- lower bounds give a conservative certificate, without choosing a threshold allocation.
+  let excess := pos (ti - threshold)
+  let ordinaryFloor := pos (ti - pos gain - excess)
+  let gainFloor := pos (gain - excess)
+  let thresholdTaxFloor := sched.ticks ordinaryFloor * BP +
+    1250 * pos (gainFloor - pos (400000 - ordinaryFloor) - 125000) * BP
+  let thresholdRate := if threshold == 10000000 then 1000 else 0
+  let thresholdFloor := thresholdTaxFloor + divR .down (thresholdRate * thresholdTaxFloor) BP
+  if ti > 5000000 && tax + sc > thresholdFloor + excess * amountUnit then none else
   let cess := divR .down (cessRate * (tax + sc)) BP
   let (it, sc, ce) := taxAmounts2026 (tax, sc, cess) amountUnit
   some (true, ti, it, sc, ce)
