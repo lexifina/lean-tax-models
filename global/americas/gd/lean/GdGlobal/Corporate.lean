@@ -125,10 +125,20 @@ def paymentClassUnsupported (g : CanonGlobal) : List String :=
   when (g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .other || p.kind == .pension))
     "withholding on an unclassified other or pension payment to a non-resident left uncomputed: Income Tax Act Cap. 149 s. 50(1), Third Schedule para. 1(1)(b),(e) as amended by Act 27/2015 list lease premium, franchise fee, licence, annuity or similar periodic payment; the statutory payment class is unavailable"
 
-/-- The Act 8/2016 commencement order and qualifying investment facts have not been established. -/
+/-- Act 8/2016 s. 4 inserts Cap. 149 s. 50(4A)-(4C), effective for 2025 and 2026.
+Official Act: https://laws.gov.gd/index.php/acts/842-act-no-8-of-2016-income-tax-amendment/download
+SHA-256 041894329334769e4f86dfe49f847a56d3fb1828841f209c81aad86fe6aa1a66.
+Official commencement order, gazetted 27 April 2016:
+https://laws.gov.gd/index.php/s-r-o/252-sr-o-26-of-2016-income-tax-amendment-act-commencment-order/download
+SHA-256 7c67c4727dce03a0d9bb8f73158dc04a16f763e3dd65b946a97a8b4e39684c2d.
+Order s. 2: "The Income Tax (Amendment) Act No. 8 of 2016 shall come
+into force on the 1st day of May, 2016."
+Payment kind and company entity are modelled. Qualifying investment and sector,
+qualifying cost, financing purpose, unrelated-party status, and later recovery
+conditions are not modelled; the statutory relief is not computed. -/
 def waiverStatusUnsupported (g : CanonGlobal) : List String :=
   when (g.entity == .company && g.company.paymentsAbroad.any
-    (fun p => p.kind == .interest || p.kind == .royalty)) "Act 8/2016 s. 4 inserts Cap. 149 s. 50(4A)-(4C) for qualifying tourism-accommodation or health-and-wellness investment interest/royalty payments; commencement under s. 1(2) and investment, cost, financing and unrelated-party facts are not established; no waiver computed"
+    (fun p => p.kind == .interest || p.kind == .royalty)) "Act 8/2016 s. 4 inserts Cap. 149 s. 50(4A)-(4C), effective 1 May 2016 under SRO 26/2016 s. 2, for qualifying tourism-accommodation or health-and-wellness investment interest/royalty payments; investment, cost, financing and unrelated-party facts are not established; no waiver computed"
 
 /-- A stated assessed loss needs origin and age before it can reduce the charge.
 Official Income Tax (Amendment) Act 27/2015 s. 7, in force for basis periods

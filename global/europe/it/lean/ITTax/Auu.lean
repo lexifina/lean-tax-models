@@ -26,6 +26,20 @@ def inpsContribution : Contribution :=
 
 def inps (wages : Int) : Int := if wages ≤ 0 then 0 else inpsContribution.amount wages
 
+/-- JRC CR Italy 2022–25, Table 2.17 «Monthly Minimum ... Employees»: «Min 912.05 985.96
+1037.58 1047.55»; §4.2.2 «we apply the minimum contribution on an annual basis».
+Comparison mode only: D.L. 463/1983 art. 7(1) governs pension credit, not a universal payroll floor. -/
+def comparisonEmployeePay (year : Nat) (wages : Int) : Int :=
+  if wages ≤ 0 then wages else
+    let monthly : Int := match year with
+      | 2022 => 91205 | 2023 => 98596 | 2024 => 103758 | 2025 => 104755 | _ => 0
+    max wages (12 * monthly)
+
+#guard comparisonEmployeePay 2022 0 == 0
+#guard comparisonEmployeePay 2025 1257059 == 1257060
+#guard comparisonEmployeePay 2025 1257061 == 1257061
+#guard comparisonEmployeePay 2026 1257059 == 1257059
+
 /-- INPS by year (`Params.inpsBandY`, `Params.esoneroBp13`): the contribution with that year's band and massimale,
 less the IVS exemption for pay of at most 13 × 2.692 (13 × 1.923 for the extra point) a year in 13 equal
 instalments, the exemption = pay × (points summed over the 13 periods) / 13, to the cent. -/
@@ -62,7 +76,7 @@ def auuTable2022 (amounts : Int × Int) (isee : Int) : Int :=
 #guard auuTable2022 auuMinor (eur 40000 + 1) == 5000
 
 /-- One family's AUU for the year, cents. `isee` in cents. Children: `ages`; `bothWork`: art. 4 c. 8. -/
-def auuYear (ages : List Nat) (isee : Int) (bothWork : Bool) (y : Nat := 2025) (oecd : Bool := false) : Int :=
+def auuYear (ages : List Nat) (isee : Int) (bothWork : Bool) (y : Nat := 2025) (oecd em : Bool := false) : Int :=
   -- 2022-terms ISEE i = isee / F = isee * Fden / Fnum, kept as the fraction iNum / s with s = Fnum
   let fnum := auuFnumY y
   let iNum := isee * auuFden
@@ -72,7 +86,8 @@ def auuYear (ages : List Nat) (isee : Int) (bothWork : Bool) (y : Nat := 2025) (
   let adults := ages.filter (fun a => 18 ≤ a ∧ a < 21)
   let n := minors.length + adults.length
   let amountNum (amounts : Int × Int) :=
-    if y = 2022 then auuTable2022 amounts isee * w else auuNum amounts iNum s
+    -- D.Lgs. 230/2021 art. 4 Tabella 1; JRC CR Italy 2022–25 §2.5.18.2 Table 2.12 interpolates instead.
+    if y = 2022 && !em then auuTable2022 amounts isee * w else auuNum amounts iNum s
   let perChild (a : Nat) (idx : Nat) : Int :=
     let base := amountNum (if a < 18 then auuMinor else auuAdult)
     -- c. 1: +50 % under one year; and for children aged 1-3 in families with three or more children (ISEE <= 40.000)
@@ -85,7 +100,11 @@ def auuYear (ages : List Nat) (isee : Int) (bothWork : Bool) (y : Nat := 2025) (
   let total := (eligible.zipIdx.map fun (a, i) => perChild a i).foldl (· + ·) 0
   -- D.Lgs. 230/2021 arts. 1(1), 4: «beneficio economico attribuito, su base mensile».
   let monthly := divR .halfUp (total * fnum) (w * auuFden)
-  monthly * auuMonthsY y oecd
+  monthly * auuMonthsY y (oecd || em)
+
+#guard auuYear [8] (eur 15050) false 2022 == 174500
+#guard auuYear [8] (eur 15050) false 2022 true == 209400
+#guard auuYear [8] (eur 15050) false 2022 false true == 209700
 
 /-- ISEE (cents) from the household's incomes: `incomes` per adult is (reddito for ISEE, employment income,
 pension income); children have no income. -/
