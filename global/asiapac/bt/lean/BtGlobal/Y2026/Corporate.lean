@@ -63,10 +63,19 @@ only of interest disallowed under s.47; s.49: cap "does not apply to a bank or a
 Annual interestExpense must represent the total interest/equivalent amount deducted in
 accounting profit. btInterestForward is a prior s.47 balance, positively identified by
 btInterestForwardSection47; it is not a balance of s.46-ineligible interest. -/
+/- National Bhutan, 2026: Income Tax Act2025 s.42:
+"No deduction is allowed under section 40 for an expense of a capital nature".
+s.43 includes an expense that "secures a benefit lasting longer than 12 months".
+Official bilingual edition, in force1 January2026:
+https://www.drc.gov.bt/wp-content/uploads/2025/09/Income-Tax-Act-of-Bhutan-2025.pdf
+SHA256 d264ef946ff736fdacf46b9779851c9f1993a5f31237145b6bbbb29a5be4baa8.
+btCapitalInterest asserts that the entire positive interestExpense is legally an
+expense of a capital nature. It is a classification input, not inferred from
+the 2025 pre-commissioning timing flag. No asset depreciation is imputed here. -/
 def interestAdjusted26 (g : CanonGlobal) : Company :=
   let co := g.company
   let current := pos co.interestExpense
-  let eligible := if interestEligible26 co then current else 0
+  let eligible := if interestEligible26 co && !co.flags.contains "btCapitalInterest" then current else 0
   let raw := (g.raw.getObjVal? "company").toOption.getD (Lean.Json.mkObj [])
   let forward := if co.flags.contains "btInterestForwardSection47" then
     pos ((raw.getObjValAs? Int "btInterestForward").toOption.getD 0) else 0
@@ -82,7 +91,7 @@ def interestNeedsEbitda26 (g : CanonGlobal) : Bool :=
   let co := g.company
   let raw := (g.raw.getObjVal? "company").toOption.getD (Lean.Json.mkObj [])
   !co.flags.contains "btBank" && !co.flags.contains "btInsuranceEntity" &&
-  ((interestEligible26 co && co.interestExpense > 0) ||
+  ((interestEligible26 co && !co.flags.contains "btCapitalInterest" && co.interestExpense > 0) ||
     (co.flags.contains "btInterestForwardSection47" &&
       ((raw.getObjValAs? Int "btInterestForward").toOption.getD 0) > 0)) &&
   (raw.getObjValAs? Int "ebitda").toOption.isNone
@@ -90,14 +99,14 @@ def interestNeedsEbitda26 (g : CanonGlobal) : Bool :=
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       (if explicitNonresident g.company || interestNeedsEbitda26 g then [] else [cit26.citCharge (interestAdjusted26 g) (citStatute26 ++ "; ss.45-50: interest eligibility before 30% EBITDA limit; eligible s.47 carryforward; bank/insurance cap exception")])
+       (if explicitNonresident g.company || interestNeedsEbitda26 g then [] else [cit26.citCharge (interestAdjusted26 g) (citStatute26 ++ "; ss.45-50: interest eligibility before 30% EBITDA limit; eligible s.47 carryforward; bank/insurance cap exception" ++ (if g.company.flags.contains "btCapitalInterest" then "; s.42: classified capital interest excluded from current deduction" else ""))])
        ++ wht26.charges g.company }]
 
 def notes26 (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   if explicitNonresident g.company then
     ["1200 annual corporate income tax: explicit nonresident company needs source/PE/SEP treatment; not computed; resident participation exemption not applied"] else
-    ["1200 ITA 2025: trusts (30 %) and the significant-economic-presence option (5 % of turnover) not modelled; the company rate 22 % applied", "1200 interest ss.45-50: company.flags must establish btDebtBorrowerNamed, btDebtIncomePurpose and btRecognizedFinancialLender OR btAssociatedCompanyLender/btDebtCompaniesRegistered/btDebtArmsLength/btDebtRecipientTaxable. Unestablished current interest is added back. interestExpense is total interest/equivalent expenses already deducted in profit; ebitda must be explicit statutory tax EBITDA; zero remains zero, and eligible interest without EBITDA leaves annual CIT uncomputed (s.50). btBank/btInsuranceEntity removes only the s.47 cap. btInterestForward with btInterestForwardSection47 identifies prior eligible cap-disallowed amounts; year-to-year balance tracking is an input"]
+    ["1200 ITA 2025: trusts (30 %) and the significant-economic-presence option (5 % of turnover) not modelled; the company rate 22 % applied", "1200 interest ss.45-50: company.flags must establish btDebtBorrowerNamed, btDebtIncomePurpose and btRecognizedFinancialLender OR btAssociatedCompanyLender/btDebtCompaniesRegistered/btDebtArmsLength/btDebtRecipientTaxable. Unestablished current interest is added back. interestExpense is total interest/equivalent expenses already deducted in profit; ebitda must be explicit statutory tax EBITDA; zero remains zero, and eligible interest without EBITDA leaves annual CIT uncomputed (s.50). btBank/btInsuranceEntity removes only the s.47 cap. btInterestForward with btInterestForwardSection47 identifies prior eligible cap-disallowed amounts; year-to-year balance tracking is an input"] ++ (if g.company.flags.contains "btCapitalInterest" then ["1200 BT2026 ss.42-43: btCapitalInterest identifies the entire positive interestExpense as an expense of a capital nature; it receives no current interest deduction. The ordinary CIT remains calculated without EBITDA when no eligible current/prior capped interest remains. Asset capitalization/depreciation is not calculated; the 2025 timing flag alone does not establish the 2026 legal classification"] else [])
 
 -- every changed value, 2026 and 2025 (the 2025 definitions in BtGlobal.Corporate)
 #guard cit26.citTax { profit := 1000000 } == 220000

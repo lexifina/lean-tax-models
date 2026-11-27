@@ -67,6 +67,8 @@ structure AdultX where
   rothQualifiedDistributions : Int := 0
   minister : Bool := false
   ministerHousingAllowance : Int := 0
+  -- IRC 107(1), 1402(a)(8): furnished parsonage value enters ministerial SECA, not gross income.
+  ministerParsonageValue : Int := 0
   housingFairRentalValue : Int := -1
   housingCostsPaid : Int := -1
   partnershipShare : Int := 0
@@ -111,6 +113,7 @@ def parseAdultX (j : Json) : AdultX :=
     rothQualifiedDistributions := gi j "rothQualifiedDistributions",
     -- 26 U.S.C. §§ 107(2), 1402(a)(8),(c)(4), 3121(a),(b)(8)(A): clergy status requires explicit `minister` flag
     minister := gb j "minister", ministerHousingAllowance := gi j "ministerHousingAllowance",
+    ministerParsonageValue := gi j "ministerParsonageValue",
     housingFairRentalValue := gi j "housingFairRentalValue" (-1), housingCostsPaid := gi j "housingCostsPaid" (-1),
     partnershipShare := gi j "partnershipShare", limitedPartner := gb j "limitedPartner",
     guaranteedPayments := gi j "guaranteedPayments", sCorpShare := gi j "sCorpShare",
@@ -209,7 +212,7 @@ def adultKeys : List String :=
    "employerPlanContributions", "afterTaxPlanContributions", "activePlanParticipant", "hsaContributions",
    "hsaSalaryReduction", "hsaFamilyCoverage", "hsaNonMedicalDistributions", "rothIraContribution",
    "nondeductibleIraContribution", "rothConversion", "iraBasis", "iraYearEndBalance", "rothQualifiedDistributions",
-   "minister", "ministerHousingAllowance", "housingFairRentalValue", "housingCostsPaid", "partnershipShare",
+   "minister", "ministerHousingAllowance", "ministerParsonageValue", "housingFairRentalValue", "housingCostsPaid", "partnershipShare",
    "limitedPartner", "guaranteedPayments", "sCorpShare", "materialParticipation", "lumpSumEmployerStockValue",
    "lumpSumEmployerStockBasis", "employerStockSoldSameYear", "realEstateProfessional", "restrictedStockVestedValue",
    "restrictedStockPaid", "section83bElectedEarlier", "section83bGrantValue", "deferredCompNonqualifiedEntity",

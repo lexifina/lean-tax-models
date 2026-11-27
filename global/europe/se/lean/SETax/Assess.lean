@@ -34,6 +34,7 @@ structure PersonResult where
   old : Bool
   tjanst : Int
   naring : Int
+  passiveRental : Int
   egenavg : Int
   ffi : Int
   ga : Int
@@ -54,7 +55,8 @@ structure PersonResult where
 
 /-- One adult. `kap` = this adult's capital surplus (negative: underskott); `gifts` = this adult's gifts. -/
 def person (p : Params) (stateFirst : Bool) (age : Nat) (wages selfEmp pension kap gifts : Int)
-    (pensionOnlyContribution : Bool := false) (employeePensionWages : Option Int := none) : PersonResult :=
+    (pensionOnlyContribution : Bool := false) (employeePensionWages : Option Int := none)
+    (passiveRentalProfit : Int := 0) : PersonResult :=
   let old := age ≥ p.oldAge
   -- SAL (2000:980) transition 6; Lag (1994:1744), transition 1998:680 point 3.
   -- SKV 433 2025/2026 section 7.4: "födda 1937 eller tidigare" pay no pension fee.
@@ -68,7 +70,9 @@ def person (p : Params) (stateFirst : Bool) (age : Nat) (wages selfEmp pension k
   let eg := if exemptCohort || smallBusinessBase then 0 else egenavgifter age selfEmp pensionOnlyContribution
   let naring := pos selfEmp - eg
   let tjanst := pos wages + pos pension
-  let f := ffi (tjanst + naring)
+  -- IL 13 kap. 1 §: declared passive taxable profit is earned income, not pensionable active income.
+  let passive := pos passiveRentalProfit
+  let f := ffi (tjanst + naring + passive)
   let g := ga p old f
   let b := pos (f - g)
   let kt := (municipalSchedule p).ticks b / BP
@@ -88,7 +92,7 @@ def person (p : Params) (stateFirst : Bool) (age : Nat) (wages selfEmp pension k
   -- lag (2021:930) 6-7 §§: made after the IL reductions, against municipal and state income tax
   let (usedTemporary, left2) := useBoth stateFirst (tempCredit p.year (arbetsinkomst (pos wages + naring))) u0.left
   let u := { u0 with temporary := usedTemporary, left := left2 }
-  { old, tjanst, naring, egenavg := eg, ffi := f, ga := g, bfi := b, kapital := kap, municipalTax := kt,
+  { old, tjanst, naring, passiveRental := passive, egenavg := eg, ffi := f, ga := g, bfi := b, kapital := kap, municipalTax := kt,
     stateTaxEarned := st, stateTaxCapital := ct, fee, jsaAmount := j, fiAmount := fi, deficitAmount := dc,
     giftAmount := gc, used := u, publicServiceFee := publicService p (age ≥ 19) b,
     burialFee := begravningsavgift p b }
@@ -103,12 +107,44 @@ def PersonResult.social (r : PersonResult) : Int := r.fee + r.egenavg
 def PersonResult.total (r : PersonResult) : Int :=
   r.municipalNet + r.stateNet + r.social + r.publicServiceFee + r.burialFee
 
-/-- Capital surplus of the household before splitting (IL 42 kap.): interest, dividends, capital gains, rental
-income after the 42 kap. 30-31 §§ deductions, less interest paid. -/
+/-- IL 2 kap. 8, 14 and 23 §§: an explicit declaration identifies passive business property. -/
+def rentalBusinessDeclared (c : Canon) : Bool :=
+  (c.raw.getObjValAs? Bool "seRentalBusinessProperty").toOption == some true
+
+/-- IL 42 kap. 30–32 §§: the private-property deduction applies only when its conditions hold. -/
 def capitalSurplus (c : Canon) : Int :=
   let r := pos c.rentalIncome
-  let rentNet := pos (r - min r (40000 + 20 * r / 100))
-  c.interest + c.dividends + c.capitalGains + rentNet - pos ((c.int? "interestPaid").getD 0)
+  let business := rentalBusinessDeclared c
+  let rentNet := if business then 0 else pos (r - min r (40000 + 20 * r / 100))
+  let paid := pos ((c.int? "interestPaid").getD 0)
+  -- IL 16 kap. 1 §: declared business interest already included in the net business profit is not a capital expense.
+  let businessInterest := if business then min paid (pos ((c.int? "seRentalBusinessInterestInInterestPaid").getD 0)) else 0
+  c.interest + c.dividends + c.capitalGains + rentNet - (paid - businessInterest)
+
+/-- IL 13 kap. 1 §: supplied net taxable profit after business deductions, by owner. -/
+def passiveRentalProfitAt (c : Canon) (i : Nat) : Int :=
+  if !rentalBusinessDeclared c then 0 else
+  match c.raw.getObjVal? "adults" with
+  | .ok (.arr a) => match a[i]? with
+    | some j => (j.getObjValAs? Int "sePassiveRentalTaxableProfit").toOption.getD 0
+    | none => 0
+  | _ => 0
+
+/-- IL 2 kap. 8/14/23 §§, 13 kap. 1 § and 42 kap. 30–32 §§: classification and base facts are needed. -/
+def rentalNotes (c : Canon) : List String :=
+  if c.rentalIncome ≤ 0 then [] else
+  let privateEligible := (c.raw.getObjValAs? Bool "seRentalPrivatePropertyEligible").toOption == some true
+  if rentalBusinessDeclared c then
+    let adults := match c.raw.getObjVal? "adults" with | .ok (.arr a) => a.toList | _ => []
+    let missingBase := adults.any fun a =>
+      match (a.getObjValAs? Int "sePassiveBusinessTaxBase").toOption with
+      | none => true
+      | some x => decide (x < 0)
+    ["1100: business rental income and deductions require declared net profit, interest allocation and other business adjustments; the result is provisional (incomplete)."] ++
+      (if missingBase || privateEligible then ["3000: the final passive-business tax base or property classification is incomplete; the result is provisional (incomplete)."] else [])
+  else if privateEligible then [] else [
+    "1100: rental property classification and private-property deduction conditions are unstated; the result is provisional (incomplete).",
+    "3000: passive-business property and its payroll-tax base are unstated; the result is provisional (incomplete)."]
 
 /-- Household result. -/
 structure HouseResult where
@@ -167,7 +203,7 @@ def household (p : Params) (stateFirst : Bool) (c : Canon) : HouseResult :=
     let fullCompensation := (p.year == 2025 || p.year == 2026)
       && fullSicknessOrActivityCompensationAt c i
     person p stateFirst a.age a.wages a.selfEmployment a.pension k g (fullPension || fullCompensation)
-      (employeePensionWagesAt c i)
+      (employeePensionWagesAt c i) (passiveRentalProfitAt c i)
   { persons := (c.adults.zipIdx).map fun (a, i) => one i a,
     barnbidrag := barnbidragYear (c.childrenUnder 16) }
 

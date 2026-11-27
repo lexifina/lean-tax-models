@@ -173,6 +173,23 @@ def declaredFractionService (g : CanonGlobal) (i : Nat) : Int × Int × Int := I
   let fiveSixths := (h.getObjValAs? Bool "bePayrollServicePairFiveSixthsConfirmed").toOption.getD false
   let pairThirtyEightFifty := (h.getObjValAs? Bool
     "bePayrollServicePairNineteenFiftiethsHalfConfirmed").toOption.getD false
+  -- RD 16 May 2003 arts. 2(2°)(g,i), 3(2°)(c): S = W/mu;
+  -- below mu 0.55, «beta est égal à 1,18». The separately confirmed
+  -- full-time monthly pay and same hourly rate establish each worker's
+  -- actual fraction for twelve equal-pay months and four complete quarters.
+  -- Official decree SHA256 0e38294c70466a4d35311064a0365e76d0f0c61f85830ddf70fbe4f9daa1d3e5.
+  let reference26 : Nat := (h.getObjValAs? Nat
+    "bePayroll2026FullTimeReferenceMonthlyEuros").toOption.getD 0
+  let referenceDen26 : Int := 12 * (reference26 : Int)
+  let referencePair26 := g.year == 2026 && g.entity != .company &&
+    (h.getObjValAs? Bool "bePayroll2026TwoWorkersReferenceHoursConfirmed").toOption.getD false &&
+    g.household.adults.length == 2 && referenceDen26 > 0 &&
+    g.household.adults.all (fun a => a.wages > 0 && a.selfEmployment == 0 &&
+      a.pension == 0 && a.wages < referenceDen26 &&
+      20 * a.wages < 11 * referenceDen26)
+  if referencePair26 then
+    let wage := (g.household.adults.map (·.wages)).getD i 0
+    return (wage, referenceDen26, divR .halfUp (11800 * wage) referenceDen26)
   let valid := g.entity != .company && (g.year == 2025 || g.year == 2026) &&
     !(highBaseCeilingQ3 g) &&
     !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false) &&

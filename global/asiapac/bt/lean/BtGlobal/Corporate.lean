@@ -47,16 +47,22 @@ btPrivateIndividualLoan asserts that the entire positive interestExpense is ordi
 loan interest paid to a private natural person, outside recognized financial institutions,
 holding/subsidiary-company loans, legally recognized negotiable instruments and security deposits.
 Such ordinary private-person loan interest is not a current allowable expense.
-This flag does not classify other financing or calculate the separate 3:1 debt-equity rule. -/
+This flag does not classify other financing or calculate the separate 3:1 debt-equity rule.
+Rule10(4)(l)(v): "Interest paid prior to the commissioning of a project
+(or commencement of a business) shall be capitalised, and depreciated as part of the asset".
+btPreCommissioningInterest asserts that the entire positive interestExpense is that
+pre-commissioning/commencement cost already deducted in accounting profit.
+It is added back once, including when the private-loan classification also applies.
+Asset-cost capitalization and subsequent depreciation are separate, uncomputed channels. -/
 def interestAdjusted2025 (co : Company) : Company :=
-  if co.flags.contains "btPrivateIndividualLoan" then
+  if co.flags.contains "btPrivateIndividualLoan" || co.flags.contains "btPreCommissioningInterest" then
     { co with interestExpense := 0, addBacks := co.addBacks + pos co.interestExpense }
   else co
 
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [if isStateEnterprise g.company then citState.citCharge (interestAdjusted2025 g.company) (citStatuteState ++ "; Rule10(4)(l): classified private-individual ordinary loan interest added back") else cit.citCharge (interestAdjusted2025 g.company) (citStatute ++ "; Rule10(4)(l): classified private-individual ordinary loan interest added back")]
+       [if isStateEnterprise g.company then citState.citCharge (interestAdjusted2025 g.company) (citStatuteState ++ "; Rule10(4)(l): classified private-individual ordinary loan interest added back" ++ (if g.company.flags.contains "btPreCommissioningInterest" then "; Rule10(4)(l)(v): pre-commissioning interest capitalized; no current interest deduction" else "")) else cit.citCharge (interestAdjusted2025 g.company) (citStatute ++ "; Rule10(4)(l): classified private-individual ordinary loan interest added back" ++ (if g.company.flags.contains "btPreCommissioningInterest" then "; Rule10(4)(l)(v): pre-commissioning interest capitalized; no current interest deduction" else ""))]
        ++ wht.charges g.company }]
 
 def absent : List Absent :=
@@ -65,9 +71,12 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  if g.entity == .company && g.company.flags.contains "btPrivateIndividualLoan" then
+  (if g.entity == .company && g.company.flags.contains "btPrivateIndividualLoan" then
     ["1200 BT2025 Rule10(4)(l): btPrivateIndividualLoan identifies the entire positive interestExpense as ordinary private-natural-person loan interest, outside recognized institutions/company loans/negotiable instruments/security deposits. This amount is added back. Other loan eligibility and the annual-average 3:1 debt-equity restriction remain unmodelled"]
-  else []
+  else []) ++
+  (if g.entity == .company && g.company.flags.contains "btPreCommissioningInterest" then
+    ["1200 BT2025 Rule10(4)(l)(v): btPreCommissioningInterest identifies the entire positive interestExpense as interest paid before project commissioning or business commencement. The current interest deduction is added back once. Asset capitalization and depreciation are not calculated; accounting profit must already contain separately determined allowable asset depreciation"]
+  else [])
 
 #guard cit.citTax { profit := 1000000 } == 250000
 #guard citState.citTax { profit := 1000000 } == 300000

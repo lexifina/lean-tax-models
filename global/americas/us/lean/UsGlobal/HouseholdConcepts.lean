@@ -555,7 +555,12 @@ def rules25 : List Rule := [
     taxable := fun c _ => if flag c "childEmployedByParent" then num c "childEarnings" else 0, acts := [.sub "selfEmployment" .income] },
   { key := "employerHousingValue", who := .adult, name := "Lodging provided by the employer",
     statute := "26 U.S.C. § 61 (a) (1), Treas. Reg. § 1.61-21 (b) (fair market value is wages), § 3121 (a); § 119 (lodging on the business premises as a condition of employment excluded, not applied); 26 U.S.C. §§ 32 (a), (c) (2) (A) (i), 24 (d), 6401 (b) (refundable earned income and additional child tax credits on earned income)",
-    taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
+    -- IRC 107(1), 1402(a)(8): a minister's furnished parsonage is routed separately below.
+    taxable := fun a _ => if flag a "minister" then 0 else num a "employerHousingValue", acts := [.add "wages" .income] },
+  { key := "employerHousingValue", who := .adult, name := "Parsonage furnished for current ministerial services",
+    statute := "26 U.S.C. §§ 107(1) (rental value of a home furnished as compensation excluded), 1402(a)(8),(c)(4) (ministerial earnings computed without regard to section 107), 3121(b)(8)(A) (ministry outside FICA)",
+    taxable := fun a _ => if flag a "minister" then num a "employerHousingValue" else 0,
+    acts := [.alias "ministerParsonageValue"] },
   -- IRC 61(a)(4),(7), 408A(a), 408(e)(1): separate income retained inside an exempt IRA
   -- does not reduce the household's ordinary bank interest or dividends (2025 and 2026).
   -- IRC 408A(d)(1) excludes a qualified distribution itself, not unrelated outside income.

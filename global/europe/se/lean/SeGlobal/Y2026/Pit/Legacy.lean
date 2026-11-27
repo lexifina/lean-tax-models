@@ -31,6 +31,7 @@ open TaxKernel Lean
 
 def personJson (r : PersonResult) : Json :=
   Json.mkObj [("fyllt66VidAretsIngang", Json.bool r.old), ("tjanst", toJson r.tjanst), ("naring", toJson r.naring),
+    ("passivtHyresoverskott", toJson r.passiveRental),
     ("egenavgifter", toJson r.egenavg), ("faststalldForvarvsinkomst", toJson r.ffi), ("grundavdrag", toJson r.ga),
     ("beskattningsbarForvarvsinkomst", toJson r.bfi), ("kapital", toJson r.kapital),
     ("kommunalInkomstskatt", toJson r.municipalTax), ("statligInkomstskatt", toJson r.stateTaxEarned),
@@ -54,7 +55,7 @@ def out (base : Params) (stateFirst : Bool) (oecd : Bool) (c : Canon) : Out :=
   let munNet := sumBy ps PersonResult.municipalNet
   let stNet := sumBy ps PersonResult.stateNet
   let psFee := sumBy ps (·.publicServiceFee)
-  let uns : List String := localityNotes c ++ (if oecd then [] else stockholmBurialSourceNotes c) ++
+  let uns : List String := localityNotes c ++ rentalNotes c ++ (if oecd then [] else stockholmBurialSourceNotes c) ++
     (if c.pensionContributions ≠ 0 then ["pensionContributions: not deductible for employees with pension rights "
       ++ "(IL 59 kap. 3 §); ignored"] else [])
     ++ (if ps.any (fun r => r.naring > 0) then ["self-employment: egenavgifter in the steady state; nedsättning "

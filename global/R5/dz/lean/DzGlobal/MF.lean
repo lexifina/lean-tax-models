@@ -79,6 +79,10 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let h := g.household
   (if true then (DzGlobal.dzDividendCharges m.year g) else [])
   ++ (if true then (DzGlobal.dzInterestCharges m.year g) else [])
+  ++ (if g.entity != .household || DzGlobal.dzNonResidentHousehold g then [] else h.adults.zipIdx.filterMap fun (_, person) =>
+    (DzTax.standardIFU h person).map fun assessment =>
+      flatCharge .other "Impôt forfaitaire unique" assessment.due (base := assessment.turnover) (event := s!"adult {person + 1}")
+        (statute := "CIDTA arts. 282 bis, 282 ter, 282 sexies, 365 bis; LF 2025 arts. 22, 29: IFU ordinaire, minimum 30 000 DA"))
   ++ (if (m.year == "2025") then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then some (charge .sscSelf "Cotisation de sécurité sociale des non-salariés (CASNOS, 15 %)" (pos a.selfEmployment) (fun y => min 4800000 (max 240000 (pct 10000 (pos y)))) (fun y => pct 1500 y) (event := s!"adult {i + 1}") (level := .social) (statute := "Décret exécutif n° 15-289 (15 % du revenu annuel imposable, entre 1 et 20 fois le SNMG annuel); SNMG 20 000 DA (2025)")) else none) else [])
   ++ (if (m.year == "2026") then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then some (charge .sscSelf "Cotisation de sécurité sociale des non-salariés (CASNOS, 15 %)" (pos a.selfEmployment) (fun y => min 5760000 (max 288000 (pct 10000 (pos y)))) (fun y => pct 1500 y) (event := s!"adult {i + 1}") (level := .social) (statute := "Décret exécutif n° 15-289 (15 % du revenu annuel imposable, entre 1 et 20 fois le SNMG annuel); SNMG 24 000 DA (Décret présidentiel n° 26-01)")) else none) else [])
 
@@ -87,7 +91,7 @@ def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Ch
   if g.entity == .company then [] else []
 
 def family (m : GlobalModel) : Family :=
-  { name := "statutory corrections (household heads)", covers := [.sscSelf],
+  { name := "statutory corrections (household heads)", covers := [.sscSelf, .other],
      run := fun args g _ => charges m args g ++ coCharges m args g }
 
 
@@ -107,7 +111,10 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
 private def routedHousehold (m : GlobalModel) (g : CanonGlobal) : Canon :=
   let household := foldRecords [.rent] g (m.route g)
   if g.entity == .company || DzGlobal.dzNonResidentHousehold g then
-    { household with capitalGains := 0 }
+    let data := match household.raw with
+      | .obj _ => household.raw.setObjVal! "resident" (Lean.toJson false)
+      | _ => Lean.Json.mkObj [("resident", Lean.toJson false)]
+    { household with capitalGains := 0, raw := data }
   else household
 
 def withMF (m : GlobalModel) : GlobalModel :=

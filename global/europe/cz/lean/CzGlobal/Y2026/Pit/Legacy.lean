@@ -56,6 +56,7 @@ def parseHousehold (j : Json) : Household :=
     adults := (jArr j "adults").toList.zipIdx.map fun (a, person) =>
       { age := jInt a "age" 40, wages := jInt a "wages", selfEmployment := jInt a "selfEmployment",
         taxableCashGifts := CzTax.GiftReceipts.taxableFor j a person (jInt j "year" 2026),
+        disposalBase := max 0 (jInt a "czDisposalBase"), disposalReceipts := max 0 (jInt a "czDisposalReceipts"),
         pension := jInt a "pension", selfReceipts := jInt a "czSelfReceipts", expenseRate := jInt a "czExpenseRate" 60,
         regime := parseRegime (jStr a "czRegime" "standard"), pausalBand := (jInt a "czPausalBand").toNat,
         sroSalary := jInt a "czSroSalary",

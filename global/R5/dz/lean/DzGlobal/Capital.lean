@@ -144,7 +144,8 @@ private def dzAdultBaseGlobal (g : CanonGlobal) (n k : Nat) (a : Adult) : Int :=
   let rentTot := h.rentalIncome + isum ((g.incomes.filter (fun x => x.kind == IncomeKind.rent)).map (·.amount))
   let rShare := dzAdultShare n k rentTot
   let globRent := if rShare > 1800000 then pos rShare - pos rShare * 25 / 100 else 0
-  taxW + pos a.pension + pos a.selfEmployment + globRent
+  let ordinaryProfit := if g.entity == .household && !dzNonResidentHousehold g && (DzTax.standardIFU h k).isSome then 0 else pos a.selfEmployment
+  taxW + pos a.pension + ordinaryProfit + globRent
 
 private def dzForeignDivPerAdult (g : CanonGlobal) (n : Nat) : List Int :=
   let h := g.household

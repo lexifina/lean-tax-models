@@ -526,8 +526,17 @@ def inRules (y26 : Bool) : List Rule := [
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
   { key := "employerHousingValue", who := .adult, name := "Accommodation provided by the employer (perquisite)",
     statute := inCite y26 "Income-tax Act s. 17 (2) (i)-(ii); Income-tax Rules, 1962 rule 3 (1), Table I Sl. No. (2) (10 % of salary in cities over 40 lakh population, or the lease rental paid by the employer if lower)"
-      "Income-tax Act, 2025 s. 17 (1) (a)-(b); Income-tax Rules, 2026 rule 15 (2) (a), Table I Sl. No. (2) (10 % of salary in cities over 40 lakh population, or the lease rental paid by the employer if lower)",
-    taxable := fun a _ => min (num a "employerHousingValue") (bp (num a "wages") 1000), acts := [.add "wages" .pit] } ]
+      "Income-tax Act, 2025 s. 17 (1) (a)-(b); Income-tax Rules, 2026 rule 15 (2) Table I Sl. No. (2) (b), column C (unfurnished leased accommodation: actual lease rental or 10 % of salary, whichever is lower); rule 15 (8) (k) (ordinary periodic employer pension included in monetary salary)",
+    taxable := fun a _ =>
+      -- Rule 15(8)(k): "any monetary payment, by whatever name called, from one or more employers".
+      -- Ordinary pension is salary here (InTax.PersonIn); the distinct retirementLumpSum is not included.
+      -- Rule 15(8)(k)(vi) excludes "commutation of pension and similar payments".
+      -- Rule 15(2) Table I(2)(b), C: "lease rental ... or 10% of salary ... whichever is lower".
+      -- G.S.R. 198(E), 20 March 2026, effective 1 April 2026, official PDF pp.9,16:
+      -- https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-03/En-Notified-IT-Rules-2026-20-03-2026.pdf
+      -- SHA256 30bc85bf9d3ff23f378d5ddd2ca1d2e3d223134471fc8163aa5e2feecacb7e51.
+      let salary := num a "wages" + (if y26 then pos (num a "pension") else 0)
+      min (num a "employerHousingValue") (bp salary 1000), acts := [.add "wages" .pit] } ]
 
 def rules25 : List Rule := inRules false
 def rules26 : List Rule := inRules true

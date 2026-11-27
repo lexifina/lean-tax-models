@@ -533,6 +533,12 @@ def rules25 : List Rule := [
   { key := "employerHousingValue", who := .adult, name := "Förmån av bostad",
     statute := "IL 61 kap. 2 § (förmåner värderas till marknadsvärdet), 11 kap. 1 §; SAL 2 kap. 10 §",
     taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
+  -- Lag (1990:659) 2 §: an explicitly supplied aggregate Swedish passive-business tax base.
+  { key := "sePassiveBusinessTaxBase", who := .adult, name := "Särskild löneskatt på passiv näringsverksamhet",
+    statute := "Lag (1990:659) 2 §: 24,26 procent på svenskt passivt underlag; ingen skatt under 1 000 kronor",
+    taxable := fun a h => let x := num a "sePassiveBusinessTaxBase"
+      if flag h "seRentalBusinessProperty" then if x >= 1000 then x else 0 else 0,
+    acts := [.levy .payroll .entity .central "Särskild löneskatt på passiv näringsverksamhet" 2426] },
   { key := "farmIncome", who := .adult, name := "Inkomst av näringsverksamhet (jordbruk)",
     statute := "IL 13 kap. 1 § (näringsverksamhet), 14 kap.; SAL 3 kap. (egenavgifter)",
     taxable := fun a _ => num a "farmIncome", acts := [.add "selfEmployment" .income] } ]

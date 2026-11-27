@@ -82,7 +82,8 @@ def ficaWages (a : Adult) (law : Nat := 0) : Int :=
 /-- A minister's net earnings from self-employment (26 U.S.C. §§ 1402(a)(8), (c)(4), 83(a), 457A(a)): active ministerial compensation (including vested property/nonqualified deferred compensation) and the whole rental allowance. -/
 def ministerSeBase (a : Adult) (law : Nat := 0) : Int :=
   if a.x.minister then a.wages + a.x.tips + a.x.overtimePremium + Compare.Extra.pos a.x.ministerHousingAllowance
-    + Compare.Extra.section83Income a.x law else 0
+    -- IRC 1402(a)(8): "without regard to section 107" includes the furnished parsonage.
+    + Compare.Extra.pos a.x.ministerParsonageValue + Compare.Extra.section83Income a.x law else 0
 
 /-- Self-employment income: a general partner's distributive share and guaranteed payments are net earnings from
 self-employment; a limited partner's share is not (§ 1402(a)(13)); an S corporation share never is. -/
@@ -296,7 +297,15 @@ def Res.add (r : Res) (x : Ret) : Res :=
     (Compare.Extra.pos (x.h.taxableInterest + Compare.Extra.pos x.x.shortTermGains + Compare.Extra.pos (Compare.Extra.insuranceIncomeTaxable x.x))) else 0
   let niit := if Compare.Extra.preLaw x.x.law 2013 then 0 else niitWithRents x.h l.agi (x.rents + niiExtra x) invDed
   { incomeTax := r.incomeTax + (l.incomeTaxAfterCredits - l.refundableCredits) + xt.1, niit := r.niit + niit,
-    addl := r.addl + l.additionalMedicare,
+    -- IRC 1401(b)(2)(A)-(B), 1402(a)(8), 3121(b)(8)(A): all ministry earnings enter
+    -- Additional Medicare as self-employment; only covered wages reduce the shared threshold.
+    addl := r.addl + (if x.people.any (fun p => p.x.minister) then
+      if Compare.Extra.preLaw x.x.law 2013 then 0 else
+      A.additionalMedicareCore x.h.filing
+        (x.people.foldl (fun acc p => acc + ficaWages p x.x.law) 0)
+        (A.seIncome10k x.h.seIncome + x.people.foldl
+          (fun acc p => acc + A.seIncome10k (ministerSeBase p x.x.law)) 0)
+      else l.additionalMedicare),
     fica := r.fica + x.people.foldl (fun a p => a + Compare26.Us.fica (ficaWages p x.x.law)) 0,
     se := r.se + l.seTax + xt.2, agi := r.agi + l.agi, ti := r.ti + l.taxableIncome, regular := r.regular + l.regularTax,
     amt := r.amt + l.amt, nonref := r.nonref + l.nonrefundableCredits,

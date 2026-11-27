@@ -170,8 +170,10 @@ private def documentedLandSectorNoxFactorCharge (year : Nat) (source sourceFacto
   else none
 
 private def onshoreStatutoryFallbackNoxCharge (year : Nat) (source : Lean.Json) : Option Charge := do
+  let engine := (source.getObjValAs? Bool "verifiedOnshoreEngineFallback").toOption.getD false
   let ordinaryGasTurbine := (source.getObjValAs? Bool "verifiedOnshoreOrdinaryGasTurbineFallback").toOption.getD false
   let lowNoxGasTurbine := (source.getObjValAs? Bool "verifiedOnshoreLowNoxGasTurbineFallback").toOption.getD false
+  let liquidFuelTurbine := (source.getObjValAs? Bool "verifiedOnshoreLiquidFuelTurbineFallback").toOption.getD false
   let virginBiomass := (source.getObjValAs? Bool "verifiedOnshoreVirginBiomassBoilerFallback").toOption.getD false
   let recycledWood := (source.getObjValAs? Bool "verifiedOnshoreRecycledWoodBoilerFallback").toOption.getD false
   let hardCoal := (source.getObjValAs? Bool "verifiedOnshoreHardCoalBoilerFallback").toOption.getD false
@@ -184,9 +186,26 @@ private def onshoreStatutoryFallbackNoxCharge (year : Nat) (source : Lean.Json) 
   let nativeLpg := (source.getObjValAs? Bool "verifiedOnshoreNativeLpgBoilerFallback").toOption.getD false
   let convertedLpg := (source.getObjValAs? Bool "verifiedOnshoreConvertedLpgBoilerFallback").toOption.getD false
   let lpg := nativeLpg || convertedLpg
-  let fallbackClaims := [ordinaryGasTurbine, lowNoxGasTurbine, virginBiomass, recycledWood, hardCoal, heavyOil,
-    lightOil, marineDiesel, heavyDistillate, naturalGas, convertedGas, nativeLpg, convertedLpg]
+  let fallbackClaims := [engine, ordinaryGasTurbine, lowNoxGasTurbine, liquidFuelTurbine, virginBiomass,
+    recycledWood, hardCoal, heavyOil, lightOil, marineDiesel, heavyDistillate, naturalGas, convertedGas,
+    nativeLpg, convertedLpg]
   if (fallbackClaims.filter id).length != 1 then none
+  else if engine then
+    let maxRpm ← (source.getObjValAs? Nat "onshoreEngineDocumentedMaxRpm").toOption
+    let documentation ← (source.getObjValAs? String "onshoreEngineSpeedDocumentation").toOption
+    let documented := documentation == "certificate" || documentation == "equivalentVerifiedEvidence"
+    if documented && maxRpm > 0 && maxRpm < 200 then
+      let fuelKg ← (source.getObjValAs? Nat "onshoreEngineFuelKg").toOption
+      noxChargeOnMass year source (fuelKg * 100000) 1000000 "b"
+        "onshore below-200-rpm engine NOx factor (mg NO2-equivalent)"
+        ("; § 3-19-2 (4), § 3-19-3 k, § 3-19-6 (3), § 3-19-9 (1) a: Turtall lavere enn 200 rpm, " ++
+          "100 kg NOx pr. tonn energivare; § 3-19-10 (3) og (4), § 5-1 f")
+    else none
+  else if liquidFuelTurbine then
+    let fuelKg ← (source.getObjValAs? Nat "onshoreTurbineLiquidFuelKg").toOption
+    noxChargeOnMass year source (fuelKg * 25000) 1000000 "b"
+      "onshore liquid-fuel turbine NOx factor (mg NO2-equivalent)"
+      "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (3) a: 25 kg NOx pr. tonn flytende energivare; § 3-19-10 (4), § 5-1 f"
   else if ordinaryGasTurbine || lowNoxGasTurbine then
     let standardLitres ← (source.getObjValAs? Nat "onshoreTurbineGasStandardLitres").toOption
     if lowNoxGasTurbine then

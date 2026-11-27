@@ -41,6 +41,8 @@ structure Adult where
   age : Int := 40
   wages : Int := 0
   taxableCashGifts : Int := 0
+  disposalBase : Int := 0
+  disposalReceipts : Int := 0
   selfEmployment : Int := 0
   pension : Int := 0
   selfReceipts : Int := 0      -- czSelfReceipts (0 = selfEmployment is the profit)
@@ -159,7 +161,7 @@ def pausalBandAtReceipts (h : Household) (i : Nat) (a : Adult) (receipts : Int) 
   -- Both-year indexed sources and scope: owners/CZ/PENSION_LIMIT_LAW.md.
   let pensionOther := if h.year == 2025 || h.year == 2026 then
     pos (a.pension - (yearP h.year).pensionExempt) else 0
-  let other := shareOf h h.rentalIncome i + pensionOther + a.taxableCashGifts
+  let other := shareOf h h.rentalIncome i + pensionOther + a.taxableCashGifts + a.disposalReceipts
   -- ZDP §§6(4)(a),7a(1)(b): only separately withheld employment is compatible.
   -- Full-year DPP input; owned-year sources and conditions: owners/CZ/DPP_TAX_LAW.md.
   let dppOrdinary := (h.year == 2025 || h.year == 2026) && a.dppMonthly ≥ dppLimit
@@ -200,7 +202,7 @@ investment income; benefits excluded under odst. 4). -/
 def ownIncome (h : Household) (i : Nat) : Int :=
   let a := h.adults.getD i default
   pos a.wages + pos (seLinesH h i).1 + pos a.pension + pos a.sroSalary + 12 * pos a.dppMonthly + a.taxableCashGifts
-    + shareOf h (h.interest + h.dividends + h.rentalIncome + h.capitalGains) i
+    + shareOf h (h.interest + h.dividends + h.rentalIncome + h.capitalGains) i + a.disposalBase
 
 /-- Paušální režim eligibility (§ 2a odst. 1 písm. b)–c), § 7a odst. 1 písm. b)): no employment, receipts within a
 band, other (capital, rent) income at most 50 000 Kč besides withheld income. -/
@@ -261,7 +263,7 @@ private def personWithChildCredits (h : Household) (i : Nat) (credits : Int) : P
   let mine := h.deductionsBy = i
   let tin : TaxIn :=
     { wages := wagesAll, seProfit := seProfit, seReceipts := seRec, rentBase := rentBase,
-      otherBase := pensionTaxable + gainsTaxable + shareOf h h.shortGains i + a.taxableCashGifts, -- ZDP § 10 odst. 1 písm. n): „bezúplatný příjem“.
+      otherBase := pensionTaxable + gainsTaxable + shareOf h h.shortGains i + a.taxableCashGifts + a.disposalBase, -- ZDP § 5(3), § 10(1)(b),(n): §§ 7–10, not § 6.
       gifts := if mine then h.charitable else 0, mortgage := if mine then h.mortgageInterest else 0,
       retirement := if mine then h.pensionContributions else 0,
       spouseCredit := spouseCredit, childCredits := credits, noRound := h.oecd,

@@ -32,7 +32,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1100 gains stacked on the 1.x income tax (10)", covers := [.pit],
      run := fun args g prev =>
-       stackCharges base26.pit base26.route stack26 args (CzGlobal.Capital.applySecurityProceedsExemption g) }]
+       (CzGlobal.Capital.disposalSlices base26 stack26 args g).flatMap (·.charges) }]
 
 def gLine (s : String) : CanonGlobal :=
   match Json.parse s with
@@ -42,9 +42,9 @@ def gLine (s : String) : CanonGlobal :=
   | .error _ => default
 
 def due26 (g : CanonGlobal) : List Int :=
-  (stackCharges base26.pit base26.route stack26 [] (CzGlobal.Capital.applySecurityProceedsExemption g)).map (·.due)
+  ((CzGlobal.Capital.disposalSlices base26 stack26 [] g).flatMap (·.charges)).map (·.due)
 def due25 (g : CanonGlobal) : List Int :=
-  (stackCharges CzGlobal.base.pit CzGlobal.base.route CzGlobal.Capital.p10czStack [] g).map (·.due)
+  ((CzGlobal.Capital.disposalSlices CzGlobal.base CzGlobal.Capital.p10czStack [] g).flatMap (·.charges)).map (·.due)
 
 def g1 : CanonGlobal := gLine "{\"id\":\"c\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"c\",\"adults\":[{\"age\":45,\"wages\":1500000}]},\"disposals\":[{\"kind\":\"listedShares\",\"proceeds\":1000000,\"cost\":600000,\"heldMonths\":12},{\"kind\":\"realEstate\",\"proceeds\":2000000,\"cost\":1500000,\"heldMonths\":60}]}"
 def g2 : CanonGlobal := gLine "{\"id\":\"c\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"c\",\"adults\":[{\"age\":45,\"wages\":300000}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":800000,\"cost\":700000,\"heldMonths\":60}]}"

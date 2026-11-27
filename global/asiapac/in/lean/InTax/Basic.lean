@@ -234,8 +234,22 @@ def compute (literal : Bool) (c : Canon) : Out :=
   "30% of the annual value as determined under section 21".
   rentalIncome supplies the assessed annual value of owned, let, nonbusiness property,
   after s21 valuation/vacancy/local-tax adjustments; those facts are input assumptions.
-  Borrowing deductions, arrears and ownership allocation are not computed here. -/
-  let propertyIncome := if c.year == 2026 then 7000 * pos c.rentalIncome / BP else 0
+  inLetPropertyBorrowingInterest, with inLetPropertyInterestConfirmed, supplies current-year
+  interest payable on borrowing used for acquisition/construction of the owned, let, nonbusiness
+  property under s22(1)(b): "the amount of any interest payable on such capital".
+  This distinct input excludes main-home borrowing and prior-period instalments under s22(1)(c).
+  The current calculation accepts one adult and a nonnegative property base after interest;
+  multi-person borrowing, property losses and arrears require separate computations. -/
+  let propertyBeforeInterest := if c.year == 2026 then 7000 * pos c.rentalIncome / BP else 0
+  let interestSupplied := match c.raw.getObjVal? "inLetPropertyBorrowingInterest" with
+    | .ok (.num _) => true | _ => false
+  let interestConfirmed := boolField c.raw "inLetPropertyInterestConfirmed"
+  let interestAmount := intField c.raw "inLetPropertyBorrowingInterest"
+  let interestRequested := c.year == 2026 && (interestSupplied || interestConfirmed)
+  let interestValid := c.year == 2026 && n == 1 && interestSupplied && interestConfirmed &&
+    interestAmount >= 0 && interestAmount <= propertyBeforeInterest
+  let letInterest := if interestValid then interestAmount else 0
+  let propertyIncome := propertyBeforeInterest - letInterest
   -- Income-tax Act2025 s92(2)(m)(i): confirmed cash receipts belong to their recipient.
   -- Cover supplies the per-adult amounts after the statutory annual threshold and exclusions.
   let receipts := arrField c.raw "inReceiptIncomeByAdult"
@@ -263,7 +277,8 @@ def compute (literal : Bool) (c : Canon) : Out :=
   let investmentIncome (i : Nat) : Int :=
     if allocated then
       let a := investments.getD i Lean.Json.null
-      intField a "interest" + intField a "dividends" + 7000 * intField a "rentalIncome" / BP + share sharedOther i
+      intField a "interest" + intField a "dividends" + 7000 * intField a "rentalIncome" / BP -
+        (if n == 1 && i == 0 then letInterest else 0) + share sharedOther i
     else share (c.interest + c.dividends + propertyIncome + sharedOther) i
   /- Income-taxAct2025s16(e): "salary includes ... perquisites"; s17(1)(a):
   "the value of rent-free accommodation ... computed in such manner as may be prescribed".
@@ -323,7 +338,9 @@ def compute (literal : Bool) (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rs.map fun r => r.2.1)),
       Out.dStr "regime" (String.intercalate "," (rs.map fun r => if r.1 then "new(115BAC)" else "old")),
       Out.dStr "standardDeductionNew" (if literal then "50000 (literal s.16(ia))" else "75000")])
-    (unsupported := (if c.year == 2026 && (arrField c.raw "adults").any (fun a =>
+    (unsupported := (if interestRequested && !interestValid then
+        ["Income-taxAct2025s22(1)(b): let-property borrowing interest requires confirmed current-year acquisition/construction facts, one assessed adult and a nonnegative resulting property base; property losses and multiple-owner borrowing are not computed"] else []) ++
+      (if c.year == 2026 && (arrField c.raw "adults").any (fun a =>
         (match a.getObjVal? "inAssessedHousingPerquisite" with
          | .ok _ => !boolField a "inAssessedHousingPerquisiteConfirmed" ||
              intField a "inAssessedHousingPerquisite" < 0
@@ -334,7 +351,7 @@ def compute (literal : Bool) (c : Canon) : Out :=
       (if c.year == 2026 && c.capitalGains ≠ 0 &&
         (arrField c.raw "adults").any (fun a => intField a "agriculturalIncome" > 5000 || intField a "farmIncome" > 5000) then
         ["FinanceAct2026s3(2),(3): agricultural rate integration with special-rate capital gains is not computed"] else []) ++
-      (if c.rentalIncome ≠ 0 then [if c.year == 2026 then "House-property input is the assessed annual value under Income-tax Act2025 s21; valuation adjustments, borrowing deductions and ownership allocation are not computed" else "house property income (s. 24 deductions) not modelled; rentalIncome ignored"] else []) ++
+      (if c.rentalIncome ≠ 0 then [if c.year == 2026 then "House-property input is the assessed annual value under Income-taxAct2025s21; confirmed current-year let-property borrowing interest is supported for one adult with nonnegative net property income; valuation adjustments, prior-period interest, property losses and multiple-owner borrowing are not computed" else "house property income (s. 24 deductions) not modelled; rentalIncome ignored"] else []) ++
       (if c.capitalGains ≠ 0 && !listedHandled then
         [if listedConfirmed then "Income-tax Act 2025 s.198: total income above INR20000000 or potential surcharge marginal relief remains outside the supported calculation; capitalGains not reached"
          else "capital gains (special rates s. 111A/112/112A) not modelled; capitalGains ignored"] else []) ++

@@ -97,11 +97,11 @@ def compulsorySaving (scale : Int → Int) (taxable netTax paid : Int) : Int :=
 #guard compulsorySaving (ITTax.lorda · 2025) 1554800 250000 454900 == 104627
 #guard compulsorySaving (ITTax26.lorda · 2026) 1710300 250000 454900 == 104627
 
-def contributionDeductions (model : GlobalModel) (args : List String) (household : Canon) : List Charge :=
+def contributionDeductions (model : GlobalModel) (args : List String) (household : Canon) (active : Bool) : List Charge :=
   let rawAdults := (arrField household.raw "adults").toList
   let payments := household.adults.zipIdx.filterMap fun (adult, index) =>
     let raw := rawAdults.getD index Json.null
-    let professional := ItGlobal.HouseholdConcepts.recognizedProfessional raw adult.selfEmployment
+    let professional := ItGlobal.HouseholdConcepts.recognizedProfessional active raw adult.selfEmployment
     let trader := (traderAssessment model.year (adult.selfEmployment - professional)).2
     let assessed := trader + (if professional > 0 then ItGlobal.HouseholdConcepts.professionalDue model.year raw (100 * professional) else 0)
     let paid := compulsoryPaid raw assessed
@@ -124,13 +124,17 @@ def contributionDeductions (model : GlobalModel) (args : List String) (household
 def charges (model : GlobalModel) (args : List String) (entity : CanonGlobal) : List Charge :=
   if entity.companyOnly then [] else
   let rawAdults := (arrField entity.household.raw "adults").toList
-  let social := entity.household.adults.zipIdx.filterMap fun (adult, index) =>
-    let professional := ItGlobal.HouseholdConcepts.recognizedProfessional (rawAdults.getD index Json.null) adult.selfEmployment
+  let active := entity.year == 2025 || entity.year == 2026
+  let social := entity.household.adults.zipIdx.flatMap fun (adult, index) =>
+    let person := rawAdults.getD index Json.null
+    let direct := ItGlobal.HouseholdConcepts.directProfessionalNet active person adult.selfEmployment
+    let professional := ItGlobal.HouseholdConcepts.recognizedProfessional active person adult.selfEmployment
     let (base, due) := traderAssessment model.year (adult.selfEmployment - professional) -- L. 335/1995 art. 2(26),(29): separate from L. 233/1990 trading income.
-    if due == 0 then none else
-      some (flatCharge .sscSelf "Contributi IVS Gestione commercianti" due (event := s!"adult {index + 1}")
-        (level := .social) (statute := "L. 233/1990 art. 1 c. 3-4 (minimale, massimale); 24,48 % (25,48 % oltre la prima fascia, DL 384/1992 art. 3-ter); maternità EUR 0,62 al mese; INPS circ. 38/2025, 14/2026") (base := base))
-  social ++ contributionDeductions model args (model.route entity)
+    let trade := if due == 0 then [] else
+      [flatCharge .sscSelf "Contributi IVS Gestione commercianti" due (event := s!"adult {index + 1}")
+        (level := .social) (statute := "L. 233/1990 art. 1 c. 3-4 (minimale, massimale); 24,48 % (25,48 % oltre la prima fascia, DL 384/1992 art. 3-ter); maternità EUR 0,62 al mese; INPS circ. 38/2025, 14/2026") (base := base)]
+    trade ++ (if direct > 0 then ItGlobal.HouseholdConcepts.professionalCharges model.year person (index + 1) direct (100 * direct) else [])
+  social ++ contributionDeductions model args (model.route entity) active
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
