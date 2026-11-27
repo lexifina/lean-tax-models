@@ -357,6 +357,13 @@ def data():
                     r.get("chargeOnDenied"), dict) and r["chargeOnDenied"].get("deductionKept"))]
                 if not tab33c[cc33]:
                     tab33c.pop(cc33)
+    if off("eng34r"):      #: rows tabled (addedBy "eng34": company_exit SE; group_relief PT, TW)
+        for tab34 in ((d.get("cx") or {}).get("rules") or {}, d["grp"].get("rules") or {}):
+            for cc34 in list(tab34):
+                if isinstance(tab34[cc34], list):
+                    tab34[cc34][:] = [r for r in tab34[cc34] if not (isinstance(r, dict) and r.get("addedBy") == "eng34")]
+                    if not tab34[cc34]:
+                        tab34.pop(cc34)
     if off("eng33r"):      #: rows tabled (addedBy "eng33": interest_limits, company_exit, group_relief)
         for tab33 in (d["ilr"].get("rules") or {}, (d.get("cx") or {}).get("rules") or {}, d["grp"].get("rules") or {}):
             for cc33 in list(tab33):

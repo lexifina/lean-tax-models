@@ -232,6 +232,15 @@
     "dateRead": "2026-11-27",
     "addedBy": "eng33"
    }
+  ],
+  "SE": [
+   {
+    "statute": "Inkomstskattelagen (1999:1229) 22 kap. 5 § 2 (\"Som uttag räknas också att ... skattskyldigheten för inkomsten från en näringsverksamhet helt eller delvis upphör\"); 22 kap. 7 § (\"Uttag av en tillgång eller en tjänst ska behandlas som om den avyttras mot en ersättning som motsvarar marknadsvärdet (uttagsbeskattning)\")",
+    "read": "read on 2026-11-27 lines 2560-2569 (riksdagen.se, consolidated t.o.m. SFS 2026:1393, fetched that day). Same effect as the EU fallback the composer applied before (gain taxed as a disposal at market value); the deferral rules and the exceptions of 22 kap. 9-12 §§ not read.",
+    "url": "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/inkomstskattelag-19991229_sfs-1999-1229/",
+    "dateRead": "2026-11-27",
+    "addedBy": "eng34"
+   }
   ]
  }
 }
