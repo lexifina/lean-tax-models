@@ -55,12 +55,21 @@ def allowanceYearY (y n members : Nat) (inc : Int) : Int :=
 /-- EUROMOD convention (`--euromod`, round 15; 30 June rule, see `Social.lean`): the limits and amounts in force in
 June (month index 5) for all twelve months (2022: 510 / 610 лв. and 50 / 110 / 165 / 175 лв. from 1 April; 2025:
 760 / 860 лв. from 1 April). -/
-def allowanceYearJ (y n members : Nat) (inc : Int) : Int :=
+def allowanceYearJ (y n members : Nat) (inc : Int) (monthly : Option Int := none) : Int :=
   if n = 0 || members = 0 then 0 else
   let full := (if y ≥ 2025 then allowanceFullLimit 5 else allowanceFullLimitY y 5) * 12 * (members : Int)
   let part := (if y ≥ 2025 then allowancePartLimit 5 else allowancePartLimitY y 5) * 12 * (members : Int)
-  let amt := if y ≥ 2025 then allowanceFull n else allowanceFullY y 5 n
+  let amt := monthly.getD (if y ≥ 2025 then allowanceFull n else allowanceFullY y 5 n)
   12 * (if inc ≤ full then amt else if inc ≤ part then stRound.ofTicks (allowancePartRate * amt) else 0)
+
+/-- EUROMOD BG_2022–BG_2025 `i_twins`: dependent children of equal age use the multiple-birth amount
+instead of the ordinary amount for their birth-order rank. This is not a statutory test for multiple births. -/
+def allowanceMonthJByAge (ages : List Nat) : Int :=
+  let ordered := ages.mergeSort (fun older younger => decide (younger ≤ older))
+  ordered.zipIdx.foldl (fun total (age, index) =>
+    total + (if (ages.filter (· == age)).length > 1 then
+      -- EUROMOD $CB_pertwin; ЗДБРБ 2025 чл. 64, ал. 7: „Размерът ... е 75 лв.“
+      75 * LEV else allowanceFull (index + 1) - allowanceFull index)) 0
 
 /-- School grants of year `y`: in 2022 (ЗСПД чл. 10а before ДВ 102/2022) first grade only (age 6 on 1 January,
 turning 7) and grade 8; from 2023 grades 1-4 and grade 8. -/

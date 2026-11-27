@@ -51,7 +51,8 @@ structure HhResult where
   members : Nat
   deriving Repr, Inhabited
 
-def household (c : Canon) (es : Bool := false) (em : Bool := false) : HhResult :=
+def household (c : Canon) (es : Bool := false) (em : Bool := false)
+    (compareTwins : Bool := false) : HhResult :=
   let ps := persons c
   let y := c.year
   let cs := ps.map fun p => calcPerson p (seExpenseOf c) y es em
@@ -68,7 +69,9 @@ def household (c : Canon) (es : Bool := false) (em : Bool := false) : HhResult :
     + pos p.dividends)
   let n := reliefChildren c
   let members := c.adults.length + n
-  let allow := if em then allowanceYearJ y n members inc else allowanceYearY y n members inc
+  let monthly := if compareTwins then
+    some (allowanceMonthJByAge ((c.children.filter (·.age < 18)).map (·.age))) else none
+  let allow := if em then allowanceYearJ y n members inc monthly else allowanceYearY y n members inc
   let grants := schoolGrant * ((if es then schoolGrantChildrenE y (c.children.map (·.age))
     else schoolGrantChildrenY y (c.children.map (·.age))) : Int)
   { calcs := cs, childUsed := used, pits, incomeTax := sumInts pits + divTax, dividendTax := divTax,
@@ -79,10 +82,12 @@ def dLev (k : String) (st : Int) : String × Json := (k, Json.num ⟨st, 2⟩)
 
 /-- `--eurostat`: Eurostat earn_net ESMS 3.4 convention (contribution ceiling and self-insured minimum of 1 January
 all year; the most generous school grant for children aged 6-11). Not statute. -/
-def outWith (args : List String) (c : Canon) : Out :=
+def outWithJune (args : List String) (c : Canon) (implicitJune : Bool) : Out :=
   let es := args.contains "--eurostat"
-  let em := args.contains "--euromod"
-  let h := household c es em
+  let explicitEuromod := args.contains "--euromod"
+  let em := explicitEuromod || implicitJune
+  let compareTwins := explicitEuromod && 2022 ≤ c.year && c.year ≤ 2025
+  let h := household c es em compareTwins
   let taxable := sumInts (h.calcs.zip h.childUsed |>.map fun (k, u) => pos (k.room - min u k.room))
   Out.make c "BG" "BGN" h.incomeTax (employeeSocial := h.employeeSocial) (benefits := h.allowance + h.grants)
     (detail := [dLev "taxableIncome" taxable, dLev "sumOfAnnualBases" (sumInts (h.calcs.map (·.sumBases))),
@@ -101,7 +106,10 @@ def outWith (args : List String) (c : Canon) : Out :=
       "interest other than on EU/EEA bank deposits or bonds (taxable under art. 35)"] ++
       (if c.year < 2022 then ["tax year before 2022: computed with the 2022 parameters"] else []) ++
       (if es then ["--eurostat: Eurostat earn_net ESMS 3.4 convention, not statute (January ceiling and self-insured minimum all year; school grant for every child aged 6-11)"] else []) ++
-      (if em then ["--euromod: EUROMOD 30 June convention, not statute (ceiling, self-insured minimum and child-allowance limits and amounts of June all year; 2022 child relief 4 500 / 9 000 / 13 500 lv. as in force on 30 June 2022)"] else []))
+      (if em then ["--euromod: EUROMOD 30 June convention, not statute (ceiling, self-insured minimum and child-allowance limits and amounts of June all year; 2022 child relief 4 500 / 9 000 / 13 500 lv. as in force on 30 June 2022)"] else []) ++
+      (if compareTwins then ["--euromod: equal-age grouping for the multiple-birth allowance is a comparison convention, not a statutory eligibility test"] else []))
+
+def outWith (args : List String) (c : Canon) : Out := outWithJune args c false
 
 def out (c : Canon) : Out := outWith [] c
 
