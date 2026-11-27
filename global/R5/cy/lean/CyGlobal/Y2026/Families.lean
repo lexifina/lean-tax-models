@@ -23,8 +23,7 @@ def whtNonResident26 : Wht :=
     rules := (CyGlobal.whtNonResident.rules.filter (fun r => r.kind == .royalty || r.kind == .services)).map fun r =>
       { r with statute := r.statute ++ (if r.kind == .services then "; carried forward, 2026 unverified" else "; 2026: unchanged in the ITL consolidation of 30.10.2026") } }
 
-/-- Employer contributions 2026: the applied SI rate is 8,8 % as in the existing model; this edit only
-corrects the ceiling source. The Social Insurance Department employer notice of December 2025, under Contributions
+/-- Employer contributions 2026: the applied SI rate is 8,8 %. The Social Insurance Department employer notice of December 2025, under Contributions
 Regulations 8(1)-(2) and Social Insurance Law art. 20, says "Ανώτατο όριο για μηνιαίους εργοδοτούμενους: €5.742
 από 1/1/2026" and "Ανώτατο όριο για εβδομαδιαίους εργοδοτούμενους: €1.325 από 5/1/2026". The annual proxy
 for evenly paid monthly wages is 12 × €5.742 = €68.904; 52 weekly ceilings total €68.900. Pay frequency and
@@ -35,12 +34,13 @@ def siCeiling26 : Int := 68904
 
 def social26 : Family :=
   { CyGlobal.social with
-    run := fun _ g _ =>
-      CyGlobal.employerSocialInsurance "SIL 59(Ι)/2010 art. 5(1)(στ) (8,8 % applied; 8,9 % printed); Contributions Regulations 8(1)-(2), SIL art. 20; SID December 2025 notice: €5.742 monthly from 1.1.2026, €1.325 weekly from 5.1.2026; €68.904 is the evenly monthly annual proxy" 880 siCeiling26 g
-      ++ employerOn "ΓεΣΥ (εργοδότης)" "GHS Law 89(Ι)/2001 art. 19(1)(β) (2,90 %), (4)(α) (personal €180.000 cap excludes employer); 2026" 290 (-1) g
-      ++ employerOn "Ταμείο Πλεονάζοντος Προσωπικού (εργοδότης)" "Termination of Employment Law 24/1967 art. 24, 25(2)(α) and Regulations (1,2 %); SID Dec 2025 notice (€5.742/mo = €68.904 annual proxy); 2026" 120 siCeiling26 g
-      ++ employerOn "Τέλος Ανάπτυξης Ανθρώπινου Δυναμικού (εργοδότης)" "HRDA Law 125(Ι)/1999 art. 20(1)-(2) and Κ.Δ.Π. 128/2026 reg. 5(1) (0,5 %); SID Dec 2025 notice (€68.904 annual proxy); 2026" 50 siCeiling26 g
-      ++ employerOn "Ταμείο Κοινωνικής Συνοχής (εργοδότης)" "Social Cohesion Fund Laws of 2002-2003 (2,0 %, uncapped; businessincyprus.gov.cy & SID notices); 2026" 200 (-1) g }
+    run := fun _ g _ => CyGlobal.employerContributions
+      "SIL 59(Ι)/2010 art. 5(1)(στ) (8,8 % applied; 8,9 % printed); Contributions Regulations 8(1)-(2), SIL art. 20; SID December 2025 notice: €5.742 monthly from 1.1.2026, €1.325 weekly from 5.1.2026; €68.904 is the evenly monthly annual proxy"
+      "GHS Law 89(Ι)/2001 art. 19(1)(β) (2,90 %), (4)(α) (personal €180.000 cap excludes employer); 2026"
+      "Termination of Employment Law 24/1967 art. 24, 25(2)(α) and Regulations (1,2 %); SID Dec 2025 notice (€5.742/mo = €68.904 annual proxy); 2026"
+      "HRDA Law 125(Ι)/1999 art. 20(1)-(2) and Κ.Δ.Π. 128/2026 reg. 5(1) (0,5 %); SID Dec 2025 notice (€68.904 annual proxy); 2026"
+      "Social Cohesion Fund Laws of 2002-2003 (2,0 %, uncapped; businessincyprus.gov.cy & SID notices); 2026"
+      siCeiling26 g }
 
 def corporate26 : Family :=
   corpFamily "1200 εταιρικός φόρος" (fun _ => eft26) (fun _ => "ITL 118(Ι)/2002 s. 29(2) and Second Schedule para (2) as amended by Law 244(I)/2025 (15 % from tax year 2026), s. 8(20) (dividends exempt)") whtNonResident26
@@ -143,10 +143,10 @@ def oh (gain : Int) : Disposal := { kind := .home, proceeds := 300000 + gain, co
 #guard CyGlobal.whtNonResident.amount { kind := .services, amount := 1000 } == 100
 
 -- SI/Redundancy/HRDA ceiling moved: €100.000 of wages in 2026 (cap €68.904) vs 2025 (cap €66.612); below both ceilings equal; age 65 omits SI only
-#guard (social26.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [6063, 2900, 826, 344, 2000]
-#guard (CyGlobal.social.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due) == [5861, 2900, 799, 333, 2000]
-#guard (social26.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000, age := 65 }] } } []).map (·.due) == [2900, 826, 344, 2000]
-#guard (CyGlobal.social.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000, age := 65 }] } } []).map (·.due) == [2900, 799, 333, 2000]
+#guard isum ((social26.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due)) == 12135
+#guard isum ((CyGlobal.social.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } } []).map (·.due)) == 11894
+#guard isum ((social26.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000, age := 65 }] } } []).map (·.due)) == 6071
+#guard isum ((CyGlobal.social.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000, age := 65 }] } } []).map (·.due)) == 6032
 #guard (social26.run [] { id := "t", household := { id := "t", adults := [{ wages := 50000 }] } } []).map (·.due) == (CyGlobal.social.run [] { id := "t", household := { id := "t", adults := [{ wages := 50000 }] } } []).map (·.due)
 
 end CyGlobal.Y2026

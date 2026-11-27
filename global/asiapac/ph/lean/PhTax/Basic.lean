@@ -79,10 +79,15 @@ def out (c : Canon) : Out :=
   let n : Int := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let ben : Int := (c.int? "benefits13").getD 0
+  -- phBIRWithholding: BIR withholding-tax mode (RR 2-98 Sec. 2.79 / BIR WTC annualised method).
+  -- Contributions computed but NOT deducted from withholding base; Sec. 32(B)(7)(f)
+  -- exclusion still applies to 13th-month/benefits only (non-taxable items per Annex E).
+  let birWH := (c.bool? "phBIRWithholding").getD false
   let rs := (c.adults.zip idx).map fun (a, i) =>
     let excl := if i = 0 then min benefitsCap (pos ben) else 0
     let ctr := if w5 then contributions a.wages else 0
-    let ti := pos (pos a.wages - excl - ctr + a.selfEmployment)
+    let ti := if birWH then pos (pos a.wages - excl + a.selfEmployment)
+              else pos (pos a.wages - excl - ctr + a.selfEmployment)
     (sched.tax Rule.unitDown ti, ti, ctr)
   let fin := sumInts (idx.map fun i => divR .down (interestRate * pos (share c.interest i)) BP +
     divR .down (dividendRate * pos (share c.dividends i)) BP)

@@ -402,12 +402,27 @@ open TaxKernel TaxKernel.Global Lean
 def czPct (a : Json) : Int :=
   if str a "businessActivity" == "profession" then 4000 else 6000
 
+private def carMonths? (adult : Json) : Option Nat := do
+  if has adult "czCompanyCarMonths" then
+    let months ← ((adult.getObjVal? "czCompanyCarMonths").bind Json.getNat?).toOption
+    if months > 12 then none
+    else if months == 0 then some 0
+    else
+      let _ ← ((adult.getObjVal? "companyCarListPrice").bind Json.getNat?).toOption
+      some months
+  else if !has adult "companyCarListPrice" then some 0
+  else
+    let price ← ((adult.getObjVal? "companyCarListPrice").bind Json.getNat?).toOption
+    some (if price > 0 then 12 else 0)
+
 def czCar (a : Json) : Int :=
   let p := num a "companyCarListPrice"
+  let months : Int := Int.ofNat ((carMonths? a).getD 0)
   let fuel := str a "carFuelType"
   let zero := fuel == "electric" || fuel == "hydrogen" || (has a "carCo2" && num a "carCo2" == 0)
   let rate := if zero then 25 else if has a "carCo2" && num a "carCo2" ≤ 50 then 50 else 100
-  max 12000 (bp p (rate * 12))
+  -- ZDP § 6 odst. 6: „za každý i započatý kalendářní měsíc poskytnutí vozidla“; no minimum without provision.
+  max (1000 * months) (bp p (rate * months))
 
 def rules25 : List Rule := [
   { key := "employeeShareBenefit", who := .adult, name := "Nepeněžní příjem z podílu zaměstnance",
@@ -455,7 +470,14 @@ end CzGlobal.HouseholdConcepts
 namespace CzGlobal.HouseholdConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def dated (d : DatedModel) : DatedModel := wrapDated rules25 rules26 disp25 disp26 d
-def model (m : GlobalModel) : GlobalModel := wrap rules25 disp25 m
+private def withCarNotice (model : GlobalModel) : GlobalModel :=
+  { model with unsupported := fun args input => model.unsupported args input ++
+      (if input.entity == .household && (arr input.household.raw "adults").any (fun adult => (carMonths? adult).isNone) then
+        ["ZDP § 6 odst. 6: company car benefit requires a nonnegative price in CZK and 0–12 supplied months"] else []) }
+
+def dated (d : DatedModel) : DatedModel :=
+  let wrapped := wrapDated rules25 rules26 disp25 disp26 d
+  { wrapped with base := withCarNotice wrapped.base, years := wrapped.years.map withCarNotice }
+def model (m : GlobalModel) : GlobalModel := withCarNotice (wrap rules25 disp25 m)
 
 end CzGlobal.HouseholdConcepts
