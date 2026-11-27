@@ -386,30 +386,118 @@ def coForeignTaxCredit (g : CanonGlobal) (reg : CorpRegime) (co' : Company) : In
   if cr ≤ 0 then (0, "") else
   (cr, "; ITA Cap. 323 ss. 75 (2) & 76 (1): ordinary foreign tax credit on foreign-source dividends/interest")
 
+/-- Corporate & statutory-body Rental Income Tax (ITA Cap. 323 s. 2 (1), s. 14 (1) (a), Charging Schedule para 5 (e)
+& Second Schedule Part III para 6B):
+* 2025: Income Tax (Amendment) Act No. 22 of 2024 s. 15 (a) (ii) (in operation 1 Jan 2025;
+  sha256 `9f0b2709b915ee4883871c1d63ded9208fc0ca81cef12910d8835065650126a2`, p. 368; graduated bands confirmed by ZRA Rental
+  Income Tax 2025 brochure, sha256 `3c5dba31...`):
+  `"(e) the maximum rate of tax for the turnover received by a person or partnership from the letting of property shall be—
+  (i) zero percent per annum on turnover as does not exceed twelve thousand kwacha;
+  (ii) four percent per annum on turnover between twelve thousand and eight hundred thousand kwacha;
+  (iii) sixteen percent per annum on turnover as exceeds eight hundred thousand kwacha;"`
+* 2026: Income Tax (Amendment) (No. 2) Act No. 17 of 2025 s. 17 (a) (in operation 1 Jan 2026;
+  sha256 `e8f7f240fb849438829eaf5495c86d758691e5877eb4eae02553a89d497d4d64`, p. 274):
+  exempt band raised to `K30,000` (`0 % <= K30,000`, `4 % K30,000-K800,000`, `16 % > K800,000`).
+* Statutory body rental carve-out (both 2025 & 2026): Second Schedule Part III para 6B, substituted by Income Tax (Amendment)
+  Act No. 43 of 2021 s. 11 (b) (sha256
+  `63634f4422d67e262fb6bbc2e1861f15386759536ed223634394ad0bb42cf33d`, p. 544):
+  `"6B. Despite paragraph 5 (1) or any other provision of this Act, any rent received by a statutory body referred to in that
+  paragraph is subject to tax at the rates set out in the Charging Schedule."`
+* Territorial source (ITA s. 14 (1) (a)): only domestic (`!foreign`, `payerResident != false`) property rental turnover is
+  taxed; other para 5 (1) / para 6 (1) exempt organisations (local authorities, REITs, approved PBOs) remain exempt on rent. -/
+def coRentalSched25 : Schedule :=
+  Schedule.ofList [(0, 0), (12000, 400), (800000, 1600)]
+
+def coRentalSched26 : Schedule :=
+  Schedule.ofList [(0, 0), (30000, 400), (800000, 1600)]
+
+def companyDomesticRent (g : CanonGlobal) : Int :=
+  let coRaw := g.raw.getObjValD "company"
+  let aggRent := pos (intField coRaw "rentalIncome" 0)
+  let rawIncs := arrField g.raw "incomes"
+  let recRent :=
+    if !rawIncs.isEmpty then
+      isum (rawIncs.toList.map fun rj =>
+        let k := strField rj "kind" ""
+        let isF := boolField rj "foreign" false ||
+          match rj.getObjVal? "payerResident" with | .ok (.bool false) => true | _ => false
+        if !isF && k == "rent" then pos (intField rj "amount" 0) else 0)
+    else
+      isum ((g.incomes.filter fun x => !x.foreign && x.kind == .rent).map fun x => pos x.amount)
+  aggRent + recRent
+
+def companyRentalCharges (is2026 : Bool) (g : CanonGlobal) (isExempt : Bool) : List Charge :=
+  let rent := companyDomesticRent g
+  if rent ≤ 0 then []
+  else if isExempt && !(citEntityTags g).contains "statutoryBody" then []
+  else
+    let due := (if is2026 then coRentalSched26 else coRentalSched25).tax Rule.unitDown rent
+    let stBase :=
+      if is2026 then
+        "Income Tax Act Cap. 323 s. 14 (1) (a) & Charging Schedule para 5 (e) (Act No. 17 of 2025 s. 17 (a), in operation 1 Jan 2026): standalone Rental Income Tax (0 % <= K30 000, 4 % K30 000-K800 000, 16 % > K800 000)"
+      else
+        "Income Tax Act Cap. 323 s. 14 (1) (a) & Charging Schedule para 5 (e) (Act No. 22 of 2024 s. 15 (a) (ii), in operation 1 Jan 2025): standalone Rental Income Tax (0 % <= K12 000, 4 % K12 000-K800 000, 16 % > K800 000)"
+    let (nm, st) :=
+      if isExempt then
+        ("Rental Income Tax (statutory body, Second Schedule Part III para 6B & Charging Schedule para 5 (e))",
+         "Income Tax Act Cap. 323 Second Schedule Part III para 6B (Act No. 43 of 2021 s. 11 (b)): statutory body rent remains taxable; " ++ stBase)
+      else
+        ("Rental Income Tax (Charging Schedule para 5 (e))", stBase)
+    [flatCharge .cit nm due (base := rent) (bearer := .entity) (statute := st)]
+
+/-- Corporate deduction for full-time employment of persons with disabilities (ITA Cap. 323 s. 43D (1)-(2)):
+* ITA Cap. 323 s. 43D (1) (sha256 `ee9fc06f...`):
+  `"A deduction shall be allowed in ascertaining the gains or profits of a business in respect of each handicapped person who
+  has been employed full-time by such business for the whole or substantial part of the charge year for which the deduction
+  is claimed."`
+* 2025 amount (`K2,000` per qualifying employee): official ZRA 2026 Budget Highlights §1.1.7 (held
+  sha256 `d921802bd4ce207a11b069df742152718f649539b7e137f2eba92bfeb45e2bd1`:
+  `"Increase the allowable income tax deduction for companies that employ Persons with Disabilities to K2,500 from K2,000 per
+  annum. Currently, an employer who employs a person with a disability on a full-time basis is entitled to an allowance of
+  K2,000 per employee as a credit against the employer's taxable income."`).
+* 2026 amount (`K2,500` per qualifying employee): Income Tax (Amendment) (No. 2) Act No. 17 of 2025 s. 5 (in operation 1 Jan
+  2026; sha256 `e8f7f240fb849438829eaf5495c86d758691e5877eb4eae02553a89d497d4d64`, p. 270):
+  `"(2) The amount of the deduction referred to under subsection (1) shall be two thousand five hundred Kwacha."`
+* Applied to ordinary CIT business profit (`company.disabledEmployees` count, default 0); not applicable to Turnover Tax,
+  Artisanal Mining Presumptive Tax, or exempt organisations. -/
+def disabledEmpDed (is2026 : Bool) (g : CanonGlobal) (zmProfit : Int) : Int × String :=
+  let n := pos (intField (g.raw.getObjValD "company") "disabledEmployees" 0)
+  if n ≤ 0 || zmProfit ≤ 0 then (0, "") else
+  let perEmp := if is2026 then 2500 else 2000
+  let ded := min zmProfit (n * perEmp)
+  let st :=
+    if is2026 then
+      "; ITA Cap. 323 s. 43D (1)-(2) (Act No. 17 of 2025 s. 5, in operation 1 Jan 2026): K2 500 deduction per full-time employee with a disability"
+    else
+      "; ITA Cap. 323 s. 43D (1)-(2) (ZRA 2026 Budget Highlights §1.1.7): K2 000 deduction per full-time employee with a disability"
+  (ded, st)
+
 def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false) : Family :=
   { name := "1200 Corporate income tax", covers := [.cit],
     run := fun _ g _ =>
       if g.entity != .company then [] else
-      let mainCh :=
+      let (mainCh, isExempt) :=
         match citExemptOrgStatute is2026 g with
         | some exSt =>
           -- ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) / para 6 (1)-(2): exempt organisation 0 % CIT
-          flatCharge .cit "Corporate income tax (exempt organisation, Second Schedule Part III)" 0
-            (base := pos g.company.profit) (bearer := .entity) (statute := exSt)
+          (flatCharge .cit "Corporate income tax (exempt organisation, Second Schedule Part III)" 0
+            (base := pos g.company.profit) (bearer := .entity) (statute := exSt), true)
         | none =>
-          if isArtisanalMiningEligible is2026 g then artisanalMiningCharge is2026 g
-          else if isTurnoverEligible g then turnoverTaxCharge exemptThr totStatute g
+          if isArtisanalMiningEligible is2026 g then (artisanalMiningCharge is2026 g, false)
+          else if isTurnoverEligible g then (turnoverTaxCharge exemptThr totStatute g, false)
           else
             let fsp := foreignProfitExcl g
             let p1 := g.company.profit - fsp
             let (fundEx, fundSt) := fundExemptAmt is2026 g p1
             let p2 := p1 - fundEx
-            let cd := charitableDed g p2
-            let co' := if fsp > 0 || fundEx > 0 || cd > 0 then { g.company with profit := p2 - cd } else g.company
+            let (disDed, disSt) := disabledEmpDed is2026 g p2
+            let p3 := p2 - disDed
+            let cd := charitableDed g p3
+            let co' := if fsp > 0 || fundEx > 0 || disDed > 0 || cd > 0 then { g.company with profit := p3 - cd } else g.company
             let (reg, st) := pickCorpRegime is2026 g
             let (ftc, ftcSt) := coForeignTaxCredit g reg co'
-            R4.citCharge reg minT co' (st ++ fundSt ++ ftcSt) (credit := ftc) (step := 1)
-      [mainCh] ++ whtR.charges g.company }
+            (R4.citCharge reg minT co' (st ++ fundSt ++ disSt ++ ftcSt) (credit := ftc) (step := 1), false)
+      [mainCh] ++ companyRentalCharges is2026 g isExempt ++ whtR.charges g.company }
 
 def corporate : Family :=
   corporateFor 12000 "Income Tax Act Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 22 of 2024 ss. 8, 14 (b), in operation 1 Jan 2025): 0 % up to K12 000, 5 % above K12 000 up to K5 000 000 (excludes consultancy & mining)" false
@@ -488,6 +576,21 @@ def corporate26 : Family :=
 #guard ((corporate26.run [] { id := "asm26_in", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "smallScaleMining"), ("mineralRoyaltyPaid", Lean.Json.num 200000)])], company := { profit := 1000000, turnover := 5000000 } } []).map (·.due)) == [192000]
 #guard ((corporate26.run [] { id := "asm26_hi", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "smallScaleMining"), ("turnoverRegime", Lean.Json.bool true)])], company := { profit := 1000000, turnover := 5000001 } } []).map (·.due)) == [300000]
 #guard ((corporate26.run [] { id := "asm26_no_to", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "artisanalMining")])], company := { profit := 1000000, turnover := 0 } } []).map (·.due)) == [300000]
+-- ITA Cap. 323 Charging Schedule para 5 (e) & Second Schedule Part III para 6B: Corporate & statutory-body Rental Income Tax (2025 & 2026)
+#guard ((corporate.run [] { id := "corent25_ex", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("rentalIncome", Lean.Json.num 12000)])], company := { profit := 0 } } []).map (·.due)) == [0, 0]
+#guard ((corporate.run [] { id := "corent25_1m", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("rentalIncome", Lean.Json.num 1000000)])], company := { profit := 0 } } []).map (·.due)) == [0, 63520]
+#guard ((corporate26.run [] { id := "corent26_ex", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("rentalIncome", Lean.Json.num 30000)])], company := { profit := 0 } } []).map (·.due)) == [0, 0]
+#guard ((corporate26.run [] { id := "corent26_1m", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("rentalIncome", Lean.Json.num 1000000)])], company := { profit := 0 } } []).map (·.due)) == [0, 62800]
+#guard ((corporate26.run [] { id := "corent26_mix", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("rentalIncome", Lean.Json.num 800000)])], company := { profit := 500000 } } []).map (·.due)) == [150000, 30800]
+#guard ((corporate26.run [] { id := "corent26_for", entity := .company, household := default, raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "rent"), ("amount", Lean.Json.num 1000000), ("foreign", Lean.Json.bool true)]])], company := { profit := 0 } } []).map (·.due)) == [0]
+#guard ((corporate.run [] { id := "sb_rent25", entity := .company, household := default, raw := Lean.Json.mkObj [("entityKind", Lean.Json.str "statutoryBody"), ("company", Lean.Json.mkObj [("rentalIncome", Lean.Json.num 1000000)])], company := { profit := 2000000 } } []).map (·.due)) == [0, 63520]
+#guard ((corporate26.run [] { id := "sb_rent26", entity := .company, household := default, raw := Lean.Json.mkObj [("entityKind", Lean.Json.str "statutoryBody"), ("company", Lean.Json.mkObj [("rentalIncome", Lean.Json.num 1000000)])], company := { profit := 2000000 } } []).map (·.due)) == [0, 62800]
+#guard ((corporate26.run [] { id := "reit_rent26", entity := .company, household := default, raw := Lean.Json.mkObj [("entityKind", Lean.Json.str "reit"), ("company", Lean.Json.mkObj [("rentalIncome", Lean.Json.num 1000000)])], company := { profit := 2000000 } } []).map (·.due)) == [0]
+#guard ((corporate26.run [] { id := "la_rent26", entity := .company, household := default, raw := Lean.Json.mkObj [("entityKind", Lean.Json.str "localAuthority"), ("company", Lean.Json.mkObj [("rentalIncome", Lean.Json.num 1000000)])], company := { profit := 2000000 } } []).map (·.due)) == [0]
+-- ITA Cap. 323 s. 43D (1)-(2): Corporate deduction for employing persons with disabilities (2025: K2 000; 2026: K2 500 per employee)
+#guard ((corporate.run [] { id := "dis25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("disabledEmployees", Lean.Json.num 10)])], company := { profit := 1000000 } } []).map (·.due)) == [294000]
+#guard ((corporate26.run [] { id := "dis26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("disabledEmployees", Lean.Json.num 10)])], company := { profit := 1000000 } } []).map (·.due)) == [292500]
+#guard ((corporate26.run [] { id := "dis26_tot", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true), ("disabledEmployees", Lean.Json.num 10)])], company := { profit := 100000, turnover := 1000000 } } []).map (·.due)) == [48500]
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
@@ -495,7 +598,8 @@ def corporateNotes (g : CanonGlobal) : List String :=
    "Income Tax (Amendment) Act No. 10 of 2025 (published 19 Aug 2025) adds s. 14A, a minimum alternative tax of 1 % of turnover (Charging Schedule para 8) credited against income tax for five years; not modelled (regulations under s. 14A (6), application to the 2025 charge year not established)",
    "30 % tax EBITDA interest limitation (ITA Cap. 323 s. 29 (1) (a), Act 17/2018 s. 2, Act 43/2021 s. 5, Act 17/2025 s. 3): bank, insurer, and pension scheme exclusions (s. 29 (6)) modelled via company.sector (2025 & 2026) and 2026 railway PPP SPV 70 % cap (s. 29 (1C)) modelled via railwayPppSpv; non-bank BFSA institutions and disallowed-interest carry-forward (s. 29 (4)) not modelled",
    "50 % loss carry-forward cap (ITA Cap. 323 s. 30 (1)-(2), Act 22/2024 s. 3; 2026 railway PPP SPV 70 % cap s. 30 (1A) modelled via railwayPppSpv): same-source restriction and 5/10/12-year carry-forward horizon not modelled",
-   "exempt organisations (ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (a), (c), (f), (j), (k), (l)-(n) & para 6 (1)-(2); Acts 1/2009, 17/2018, 43/2021, 22/2024, 17/2025): localAuthority, tradeUnion, approvedFund/medicalAidSociety, politicalParty, statutoryBody, SEC-approved income REIT, approved PBO/charity (unrelatedBusiness/commercialBusiness taxable under para 6 (2)), and collective investment scheme / private fund (2025 distributedBp, 2026 privateFund fully exempt) modelled for 2025 & 2026; statutory-body rent (para 6B), co-operative K800/member (para 5 (3)), non-profit clubs/societies (para 5 (1) (d)-(e)), reciprocal shipping/air (para 5 (4)), and Ministerial development orders (para 5 (5)) not separately modelled",
+   "exempt organisations (ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (a), (c), (f), (j), (k), (l)-(n), para 6 (1)-(2) & para 6B; Acts 1/2009, 17/2018, 43/2021, 22/2024, 17/2025): localAuthority, tradeUnion, approvedFund/medicalAidSociety, politicalParty, statutoryBody (with para 6B rental income carve-out), SEC-approved income REIT, approved PBO/charity (unrelatedBusiness/commercialBusiness taxable under para 6 (2)), and collective investment scheme / private fund (2025 distributedBp, 2026 privateFund fully exempt) modelled for 2025 & 2026; co-operative society (para 5 (3)), non-profit clubs/societies (para 5 (1) (d)-(e)), reciprocal shipping/air (para 5 (4)), and Ministerial development orders (para 5 (5)) not separately modelled",
+   "corporate & statutory-body Rental Income Tax (ITA Cap. 323 Charging Schedule para 5 (e) & Second Schedule Part III para 6B; Act 43/2021 s. 11 (b), Act 22/2024 s. 15 (a) (ii) [2025: 0 % <= K12 000, 4 % to K800 000, 16 % above], Act 17/2025 s. 17 (a) [2026: 0 % <= K30 000]) modelled on domestic company.rentalIncome & incomes[] rent; ITA s. 43D deduction for employing persons with disabilities (2025: K2 000, 2026: K2 500 per full-time employee, Act 17/2025 s. 5) modelled via company.disabledEmployees",
    "ordinary foreign tax credit for resident companies (ITA Cap. 323 ss. 75 (2) & 76 (1), (3)): modelled on foreign-source dividends/interest (company.foreignDividendsReceived / company.foreignInterestReceived + company.foreignTaxPaid, or foreign incomes[] with withheld > 0) for 2025 & 2026, capped at foreignInc * (CIT + s. 81 domDivWht) / (assessable + s. 63 (1) (i) domDivs) and non-refundable",
    "royalties (para 7 (v)) and management/consultancy fees (para 7 (iv)) to non-residents 20 % final (Act No. 10 of 2012 p. 7); non-resident contractors 20 % (para 6 (1) (b) (ii), Act 17/2018)"]
 

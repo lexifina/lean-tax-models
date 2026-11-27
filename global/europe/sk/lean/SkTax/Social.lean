@@ -90,8 +90,41 @@ def seHealthBase (receipts profit : Int) (employee : Bool) : Int :=
   if receipts ≤ 0 ∧ profit ≤ 0 then 0 else
     max ((pos profit * 1000) / seCoef) (if employee then 0 else 12 * healthMinMonthly)
 
-def seHealthYearY (y : Nat) (receipts profit : Int) (employee : Bool) : Int :=
-  pctD (seHealthBase receipts profit employee) (healthOtherRateY y)
+/-- ZZP 580/2004 §13(10): "50 % z priemernej mesačnej mzdy".
+VšZP annual notices: 2025 "Pre rok 2025 je minimálna výška preddavku: 107,25 eur";
+2026 "Pre rok 2026 je minimálna výška preddavku: 121,92 eura" (ordinary insured SZČO).
+Divide the published minimum contribution by §38ezg(4)(b)/§38ezk(b)'s 15/16% rate.
+Official URLs and dated hashes: ownsk/partial-employment-annual-minima.json. -/
+def seHealthMinMonthlyY (y : Nat) : Int :=
+  if y = 2025 then 10725 * 10000 / healthOtherRateY y else
+  if y = 2026 then 12192 * 10000 / healthOtherRateY y else healthMinMonthly
+
+/-- Calendar months for the supported 2025/2026 monthly assessment. -/
+def healthMonthDaysY (y : Nat) : List Int :=
+  [31, if y % 4 = 0 then 29 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+/-- ZZP §11(3): employment is a day-level status; §13(8),(9): minimum for each calendar month;
+§13(11)(a): "Minimálny základ podľa odseku 10 sa znižuje o pomernú časť prislúchajúcu
+k počtu kalendárnych dní, počas ktorých ... bol poistenec zamestnancom".
+The optional twelve monthly day counts describe actual employment in the ordinary full-year SZČO
+profile. Without duration facts, the existing full-year employment profile remains the default.
+State-insured days, missing-person status and interruptions need their own status facts. -/
+def seHealthBaseY (y : Nat) (receipts profit : Int) (employee : Bool)
+    (employmentDays : Option (List Int) := none) : Int :=
+  if y != 2025 && y != 2026 then seHealthBase receipts profit employee else
+  if receipts ≤ 0 ∧ profit ≤ 0 then 0 else
+    let monthly := seHealthMinMonthlyY y
+    let minimum := match employmentDays with
+      | some ds => if ds.length = 12 then
+          ((healthMonthDaysY y).zip ds).foldl (fun total p =>
+            total + monthly * (p.1 - min p.1 (pos p.2)) / p.1) 0
+        else if employee then 0 else 12 * monthly
+      | none => if employee then 0 else 12 * monthly
+    max ((pos profit * 1000) / seCoef) minimum
+
+def seHealthYearY (y : Nat) (receipts profit : Int) (employee : Bool)
+    (employmentDays : Option (List Int) := none) : Int :=
+  pctD (seHealthBaseY y receipts profit employee employmentDays) (healthOtherRateY y)
 
 def otherHealthYearY (y : Nat) (base8 : Int) : Int := pctD (pos base8) (healthOtherRateY y)
 

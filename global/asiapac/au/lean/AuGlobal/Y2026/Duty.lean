@@ -7,8 +7,9 @@ Duties Act 1997 (NSW) s. 32 (rates unchanged) with the thresholds indexed from 1
 $18,000 / $38,000 / $103,000 / $387,000 / $1,290,000, bases $225 / $525 / $1,662 / $11,602 / $52,237, premium (s. 32A)
 above $3,870,000 ($194,137 + $7 per $100). A purchase dated before 1 July 2026 keeps the 2025-26 thresholds (`duty25`);
 an undated purchase takes the line's event date. Purchases in one arrangement are one dutiable transaction
-(Duties Act s. 25; `AuGlobal.Property.aggregate`, 22.11.2026). Surcharge purchaser duty (s. 104U) was not re-read for 2026: not
-charged, listed incomplete.
+(Duties Act s. 25; `AuGlobal.Property.aggregate`, 22.11.2026). Surcharge purchaser duty on a foreign
+person's home acquisition (s. 104U) is 9%, as on the 2025 key. Non-home purchases require residential status
+before this surcharge is computed; they remain listed incomplete.
 -/
 
 namespace AuGlobal.Y2026.Duty
@@ -47,13 +48,24 @@ def dutyF26 : Family :=
       -- Held:, SHA256
       -- 37334d338f7d1cc6ba07b759ce0bcb7f797d5565623318b9ab5afcd68e1324d8.
       -- Ordinary resident transactions; first-home exemptions remain zero.
-      if g.purchases.all (fun p => !p.nonResident) then
+      let ordinary := if g.purchases.all (fun p => !p.nonResident) then
         regular.map (fun c => if 0 < c.due && c.due < 20 then
           { c with due := 20, gross := 20, statute := c.statute ++ "; s. 273 minimum $20" } else c)
-      else regular }
+        else regular
+      -- Duties Act 1997 (NSW) s. 104U(1): "at a rate of 9% of the dutiable value".
+      -- Held official Act 2025-04-30, SHA256 37334d338f7d1cc6ba07b759ce0bcb7f797d5565623318b9ab5afcd68e1324d8;
+      -- s. 104U legislative history read through the held 2026-05-05 capture: no amendment after 2024 No 38.
+      -- Revenue NSW, updated 20 August 2026, confirms current 9% and its $90,000 surcharge on a $1m home:
+      -- https://www.revenue.nsw.gov.au/taxes-duties-levies-royalties/transfer-duty/surcharge-purchaser-duty/what-is-surcharge-purchaser-duty
+      -- SHA256 a0fc6a80f3cca2cf059c90702fa1424c93fbae8e8191041cba9667b9728bce11.
+      -- `nonResident` is the declared foreign-person status for the purchaser; home means residential property.
+      -- The purchase price represents that purchaser's acquired interest; non-home residential status is not inferred.
+      ordinary ++ ({ surcharge with kinds := [.home] } : TransferDuty).charges
+        (g.purchases.filter (·.nonResident)) "Duties Act 1997 (NSW) s. 104U(1) (9%)" (level := .state) }
 
 def unsupported26 (g : CanonGlobal) : List String :=
-  (if g.purchases.any (·.nonResident) then ["4400 Surcharge purchaser duty (NSW): 2026 not modelled (incomplete)"] else [])
+  (if g.purchases.any (fun p => p.nonResident && p.kind != .home) then
+    ["4400 Surcharge purchaser duty (NSW): non-home residential status not specified (incomplete)"] else [])
   ++ aggNotes g
 
 -- 2026/27 bases: $225 at 18 000, $525 at 38 000, $11,602.50 at 387 000 (Revenue NSW)

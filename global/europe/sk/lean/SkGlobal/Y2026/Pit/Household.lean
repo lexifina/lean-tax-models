@@ -25,6 +25,7 @@ structure Person where
   gains : Int := 0         -- § 8 ods. 1 písm. e) (gains on securities, taxable part before § 9 ods. 1 písm. i))
   dds : Int := 0           -- § 11 ods. 8 contributions
   healthAllowanceExcludedDays : Int := 0 -- §13a(3): non-eligible days
+  employmentDaysByMonth : Option (List Int) := none -- ZZP §11(3), §13(11)(a): actual monthly employment days
   healthMinimumExcludedDays : Int := 0   -- §13b(2): exempt/non-employment days
   /-- tax year (2022-2025) -/
   year : Nat := 2025
@@ -51,7 +52,7 @@ def PersonOut.ownIncome (p : PersonOut) (x : Person) : Int := p.zd5 + p.zd6 + po
 def personBases (x : Person) : PersonOut :=
   let es := eeSocialYearY x.year x.wages
   let ss := seSocialYear x.receipts x.profit (min (pos x.wages / 12) socMaxMonthly)
-  let sh := seHealthYearY x.year x.receipts x.profit (0 < x.wages)
+  let sh := seHealthYearY x.year x.receipts x.profit (0 < x.wages) x.employmentDaysByMonth
   let exR := min (pos x.rental) smallIncomeExempt
   let exG := min (pos x.gains) (smallIncomeExempt - exR)
   let rt := pos x.rental - exR
@@ -59,7 +60,7 @@ def personBases (x : Person) : PersonOut :=
   let oh := otherHealthYearY x.year gt
   -- Ordinary annual employment profile; pension health-status facts are not inferred.
   let eh := if 0 < x.pension then pctD (pos x.wages) (healthEmployeeRateY x.year) else
-    eeHealthAssessedY x.year x.wages (seHealthBase x.receipts x.profit (0 < x.wages) + gt)
+    eeHealthAssessedY x.year x.wages (seHealthBaseY x.year x.receipts x.profit (0 < x.wages) x.employmentDaysByMonth + gt)
       (sh + oh) x.healthAllowanceExcludedDays x.healthMinimumExcludedDays
   { eeSocial := es, eeHealth := eh, seSocial := ss, seHealth := sh, otherHealth := oh,
     zd5 := pos x.wages - es - eh, zd6 := pos (x.profit - ss - sh), rentalTaxable := rt, gainsTaxable := gt }
