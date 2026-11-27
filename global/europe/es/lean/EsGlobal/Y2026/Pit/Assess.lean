@@ -40,9 +40,9 @@ structure Member where
 def Member.yp (m : Member) : YP := ypFor m.year
 def Member.ss (m : Member) : Int := ssEmployeeProfileY m.yp m.wages m.hoursPerWeek m.contributionGroup
 def Member.rit (m : Member) : Int := m.wages + m.pension
-/-- Rendimiento neto for art. 20 (after art. 19.2 a)-e); here only a), the contributions). -/
-def Member.rnt20 (m : Member) : Int := m.rit - m.ss
 def Member.otros (m : Member) : Int := otrosGastosApplied m.rit m.ss
+/-- Rendimiento neto for art. 20 (after art. 19.2 a)-e); LIRPF art. 20, includes letters a)–e) via rntPre. -/
+def Member.rnt20 (m : Member) : Int := m.rit - m.ss - m.otros
 /-- Rendimiento neto del trabajo before the art. 20 reducción (art. 19.1). -/
 def Member.rntPre (m : Member) : Int := m.rit - m.ss - m.otros
 /-- Rentas distintas de las del trabajo (art. 20, DA 61.ª), net. -/
