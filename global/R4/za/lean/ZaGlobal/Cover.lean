@@ -58,9 +58,13 @@ def lawDate (g : CanonGlobal) : String :=
 def keyed (g : CanonGlobal) : Bool := has (coRaw g) "preferenceDividends"
 def adjust (g : CanonGlobal) : CanonGlobal :=
   if cb g "thirdPartyBacked" && !(cb g "qualifyingPurpose") then setProfit g (g.company.profit + pos (ci g "preferenceDividends")) else g
+private def fullDaysAbroad (adult : Json) : Int :=
+  intField adult "daysOutsideCountry" (intField adult "daysAbroad" 0)
+private def exceedsForeignEmploymentDays (adult : Json) : Bool :=
+  decide (fullDaysAbroad adult > 183) -- s. 10 (1) (o) (ii) (aa) (a): "exceeding 183 full days"
 def feiTaxable (g : CanonGlobal) (a : Json) : Int :=
   let f := pos (intField a "wagesForWorkAbroad" (intField a "foreignEmploymentIncome"))
-  if intField a "daysOutsideCountry" (intField a "daysAbroad" 0) > 183 then -- s. 10 (1) (o) (ii) (aa) (a): "exceeding 183 full days"
+  if exceedsForeignEmploymentDays a then
     if lawDate g < "2020-03-01" then 0 else pos (f - 1250000)
   else if a.getObjValD "taxResident" == toJson false then f
   else pos (intField a "wagesForWorkAbroad") + pos (intField a "foreignEmploymentIncome") -- Income Tax Act s. 1, gross income
@@ -87,8 +91,21 @@ def extra (pit : List String → Canon → Json) (args : List String) (g : Canon
   ++ (if g.entity == .company && has (coRaw g) "etiEmployees" then [flatCharge .pit "Employment tax incentive (reduces employees' tax)" (-(eti g)) (bearer := .employer)
         (statute := "Employment Tax Incentive Act 26 of 2013 s. 7 (from 1 March 2022)")] else [])
 
+/-- With a declared `employerPayroll`, `wagesForWorkAbroad` may give separate cash salary for a short assignment
+by that same employer. `foreignEmploymentIncome` does not identify the payer and is not added to this payroll. -/
+private def sdlAssignmentHousehold (g : CanonGlobal) : Canon :=
+  (adultsJ g).zipIdx.foldl (fun household (adult, idx) =>
+    let assignmentPay := pos (intField adult "wagesForWorkAbroad")
+    if assignmentPay == 0 || exceedsForeignEmploymentDays adult || (employerOf g idx).payroll < 0 then household
+    else withWages household idx assignmentPay) g.household -- Skills Development Levies Act s. 3 (4)
+
 def wrap (f : Family) : Family :=
-  if isCit f then { f with run := fun a g p => if g.entity == .company && keyed g then f.run a (adjust g) p else f.run a g p } else f
+  if isCit f then { f with run := fun a g p => if g.entity == .company && keyed g then f.run a (adjust g) p else f.run a g p }
+  else if f.name == ZaGlobal.sdl.name then
+    { f with run := fun args g prev =>
+      if g.entity == .company then f.run args g prev
+      else f.run args { g with household := sdlAssignmentHousehold g } prev }
+  else f
 
 def family (m : GlobalModel) : Family :=
   { name := "optional statutory inputs (ZA)", covers := [], run := fun args g _ => extra m.pit args g }

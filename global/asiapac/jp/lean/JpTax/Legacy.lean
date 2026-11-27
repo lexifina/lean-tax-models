@@ -52,6 +52,7 @@ def parseHousehold (j : Json) : Household :=
     declaredDividends := jStr j "jpDividends" "separate" == "declared",
     declaredGains := jStr j "jpGains" "withheld" == "declared",
     singleParentMother := jStr j "jpSingleParentSex" "F" != "M",
+    taxSpouseEquivalent := jBool j "jpTaxSpouseEquivalentConfirmed",
     spouseClaimant := jStr j "jpSpouseClaimant" "best",
     healthPrefecture := jStr j "jpHealthPrefecture",
     fullTimeOfficer := jBool j "jpFullTimeOfficer" }

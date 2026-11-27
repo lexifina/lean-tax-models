@@ -76,6 +76,7 @@ def Heads.sel : Heads → Charge → Bool
 
 inductive Act where
   | add (field : String) (heads : Heads)
+  | fundedPension (ceiling : Int)
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
@@ -305,6 +306,20 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   let h := hhJ g
   let ai := if r.who == .adult then i else 0
   match a with
+  | .fundedPension ceiling =>
+    -- EStG §3 Nr.63: “8 Prozent”; SvEV §1(1) Nr.9: “insgesamt 4 Prozent”.
+    if (g.year != 2025 && g.year != 2026) || person.getObjValD "deCurrentServicePensionQualified" == Json.bool false then st else
+    let taxable := pos (x - ceiling * 8 / 100)
+    let insurable := pos (x - ceiling * 4 / 100)
+    if insurable == 0 then st else
+    let next := withHh g (mapIdx h "adults" ai fun adult =>
+      setI (addI adult "wages" taxable) "dePensionPayrollOnly" (insurable - taxable))
+    let before := chargesOf m args g
+    let after := chargesOf m args next
+    let changes (heads : Heads) (name : String) (base : Int) :=
+      deltaCs (after.filter heads.sel) (before.filter heads.sel) name r.statute base
+    { st with g := next, out := st.out ++ changes .pit "Einkommensteuer auf laufende Arbeitgeberbeiträge zur bAV" taxable ++
+        changes .ssc "Sozialversicherung auf laufende Arbeitgeberbeiträge zur bAV" insurable }
   | .add field hd =>
     let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
     { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
@@ -608,6 +623,9 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
   { m with
     families := m.families ++ [family m rs ds],
     unsupported := fun args g => m.unsupported args g ++
+      (if (g.year == 2025 || g.year == 2026) && (arr (hhJ g) "adults").any (fun person =>
+          num person "employerPensionContribution" > 0 && person.getObjValD "deCurrentServicePensionQualified" != Json.bool true) then
+        ["Employer pension funding: assumes eligible current-service funding from first employment unless explicitly denied; nonqualifying plans, catch-up, termination and elections not determined"] else []) ++
       (if jointTerminationScope args g && (arr (hhJ g) "adults").any (fun a => num a "terminationPayment" > 0 &&
           !(flag a "terminationPaymentNoRelief") && !([Json.bool true, Json.bool false].contains (a.getObjValD "terminationPaymentQualifiesForRelief"))) then
         ["Joint assessment uses the ordinary tariff: extraordinary compensation and concentration under EStG §34 have not been confirmed"] else []) ++
@@ -729,12 +747,9 @@ def deRules (bbg minijobLimit : Int) : List Rule := [
     statute := "EStG § 22 Nr. 5 S. 1 (Leistungen aus Pensionsfonds, Pensionskassen und Direktversicherungen aus steuerfreien Beiträgen sind voll steuerpflichtig), § 9a S. 1 Nr. 3 (Werbungskosten-Pauschbetrag 102 EUR)",
     taxable := fun a _ => pos (num a "retirementLumpSum" - pos (102 - pos (num a "pension"))),
     acts := [.add "rentalIncome" .pit] },
-  { key := "employerPensionContribution", who := .adult, name := "Arbeitgeberbeiträge zur bAV über 8 % der BBG",
-    statute := "EStG § 3 Nr. 63 (steuerfrei bis 8 % der Beitragsbemessungsgrenze der Rentenversicherung)",
-    taxable := fun a _ => pos (num a "employerPensionContribution" - bp bbg 800), acts := [.add "wages" .pit] },
-  { key := "employerPensionContribution", who := .adult, name := "Sozialversicherung auf Arbeitgeberbeiträge zur bAV über 4 % der BBG",
-    statute := "SvEV § 1 (1) S. 1 Nr. 9 (beitragsfrei bis 4 % der Beitragsbemessungsgrenze der Rentenversicherung)",
-    taxable := fun a _ => pos (num a "employerPensionContribution" - bp bbg 400), acts := [.add "wages" .ssc] },
+  { key := "employerPensionContribution", who := .adult, name := "Laufender Arbeitgeberbeitrag zur kapitalgedeckten betrieblichen Altersversorgung",
+    statute := "EStG §3 Nr.63 Satz 1; SvEV §1 Abs.1 Satz 1 Nr.9: laufende Beiträge aus dem ersten Dienstverhältnis",
+    taxable := fun a _ => pos (num a "employerPensionContribution"), acts := [.fundedPension bbg] },
   { key := "companyCarListPrice", who := .adult, name := "Dienstwagen (geldwerter Vorteil)",
     statute := "EStG § 8 (2) S. 2-5, § 6 (1) Nr. 4 S. 2 (1 % des Listenpreises im Monat, 0,03 % je km; Elektro- und Hybridfahrzeuge ein Viertel oder die Hälfte); SvEV § 1",
     -- EStG §8(2): a single car represented by two field names is valued once.

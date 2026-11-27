@@ -112,8 +112,14 @@ def domesticDividendTradeLossInputs (g : CanonGlobal) : Option (Int × Int) :=
       let regularDividends := (incomeItems g .dividend).all (fun item => boolField item.facts "regularDomesticCashDividend")
       let allowBankDeposits := regularDividends && (incomeItems g .interest).all privateDomesticBankDepositItem
       let allowExemptPension := regularDividends && g.disposals.isEmpty
-      let gross := domesticDividendRecordGross g adult.selfEmployment 0 allowBankDeposits allowExemptPension
-      if gross > 0 then some (gross, adult.selfEmployment) else none
+      -- GVK 193 art. 88(1),(3), 2025/2026: "gider fazlalığından doğanlar" may offset other income.
+      -- The input confirms an eligible domestic rental expense loss, not a decrease in capital.
+      let rental := g.household.rentalIncome
+      let rentalEligible := rental == 0 || (rental < 0 && regularDividends && g.disposals.isEmpty &&
+        boolField facts "article88DomesticRentalExpenseLoss")
+      let gross := if rentalEligible then
+        domesticDividendRecordGross g adult.selfEmployment rental allowBankDeposits allowExemptPension else 0
+      if gross > 0 then some (gross, adult.selfEmployment + rental) else none
     else none
   | _, _ => none
 

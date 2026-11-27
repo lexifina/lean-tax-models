@@ -45,7 +45,7 @@ def familyYear (n : String) : FamilyYear :=
     .replace [CoGlobal.Y2026.Transfers.predialF26]
   | "4400 gravamen a los movimientos financieros (GMF)" => .same "ET arts. 871, 872 (4 x 1.000), 874, 879 num. 1 as in the DIAN normograma copy of 2026-11-22: unchanged; the 350 UVT cap uses UVT 2026 = 52 374 (Res. DIAN 000238/2025) inside the family (kernel maintainer K1)"
   | "3000 aportes parafiscales (Caja, SENA, ICBF)" =>
-    .same "PwC WWTS Colombia (pages last reviewed 21.7.2026; the 2026 emergency-decree measures listed touch VAT, liquor and tobacco consumption taxes and the equity tax, not the taxes below)."
+    .replace [CoGlobal.Social.paraFamily CoGlobal.Y2026.Social.smmlv26] -- ET art. 114-1: «menos de diez (10) salarios mínimos mensuales legales vigentes»; Decretos 1469/2025 y 0159/2026, art. 1: «$1.750.905».
   | "4300 Ganancia ocasional (herencias, legados y donaciones) (F1)" => .same "ganancia ocasional 15 % unchanged in 2026 (PwC Colombia 21.7.2026; the 2026 emergency-decree measures touch VAT, liquor and tobacco and the equity tax only)"
   | _ => .unknown
 

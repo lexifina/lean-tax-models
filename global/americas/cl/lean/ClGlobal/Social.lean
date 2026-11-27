@@ -82,21 +82,27 @@ def soleIndependentProfile25 (adult : Adult) : Bool :=
   adult.wages == 0 && adult.pension == 0 && adult.age < 57
 
 def independentHealth25 : Family :=
-  { name := "2300 cotizacion legal de salud (honorarios)", covers := [.sscSelf], run := fun _ g _ =>
+  { name := "2300 cotizaciones de trabajadores independientes (honorarios)", covers := [.sscSelf], run := fun args g _ =>
       if g.entity != .household || g.year != 2025 then [] else
       let records := arrField g.household.raw "adults"
-      g.household.adults.zipIdx.filterMap fun (adult, index) =>
+      g.household.adults.zipIdx.flatMap fun (adult, index) =>
         let record := records.getD index .null
-        if !soleIndependentProfile25 adult || boolField record "clIndependentLegacyRegime" false then none else
+        if !soleIndependentProfile25 adult || boolField record "clIndependentLegacyRegime" false then [] else
         let basis := independentHealthBaseCents25 adult.selfEmployment (boolField record "clIndependentPartial" false)
-        if basis == 0 then none else
-        some (flatCharge .sscSelf "Cotizacion legal de salud (honorarios)" (divR .halfUp (basis * 7) 10000) -- DL 3.500 art. 92: «un siete por ciento […] destinado a financiar prestaciones de salud».
-          (event := s!"adult {index + 1}") (level := .social) (base := divR .halfUp basis 100)
-          (statute := "DL 3.500 arts. 89, 90, 92 and 92 I; SII Operacion Renta 2026 (2025 honorarios); statutory health only, full coverage unless partial elected")) }
+        if basis == 0 then [] else
+        let event := s!"adult {index + 1}"
+        let base := divR .halfUp basis 100
+        let health := flatCharge .sscSelf "Cotizacion legal de salud (honorarios)" (divR .halfUp (basis * 7) 10000) -- DL 3.500 art. 92: «un siete por ciento […] destinado a financiar prestaciones de salud».
+          (event := event) (level := .social) (base := base)
+          (statute := "DL 3.500 arts. 89, 90, 92 and 92 I; SII Operacion Renta 2026 (2025 honorarios); full coverage unless partial elected")
+        [health] ++ (if args.contains "--oecd" then [] else
+          [flatCharge .sscSelf "Cotizacion obligatoria a cuenta individual AFP (honorarios)" (divR .halfUp (basis * 10) 10000) -- DL 3.500 art. 17 inc. 1: «en su cuenta de capitalización individual el 10 por ciento de sus remuneraciones y rentas imponibles».
+            (event := event) (level := .social) (base := base)
+            (statute := "DL 3.500 arts. 17, 89, 90 and 92; SII Operacion Renta 2026 (2025 honorarios); basic individual AFP contribution, excluding commissions and insurance")]) }
 
 def independentHealthNotes25 (g : CanonGlobal) : List String :=
   when (g.entity == .household && g.household.adults.any fun adult => adult.selfEmployment > 0)
-    "2025 honorarios: legal health is separate (2300) for ordinary independent workers under age 57 with no wages or pension; adult clIndependentPartial selects partial coverage, and clIndependentLegacyRegime excludes legacy schemes. Cases with mixed wages, older workers or pensions, AFP, SIS and other insurance, and remittance are not computed here."
+    "2025 honorarios: legal health and basic AFP are separate lines for ordinary independent workers under age 57 with no wages or pension. The AFP amount is excluded in --oecd mode. Adult clIndependentPartial selects partial coverage; clIndependentLegacyRegime excludes legacy schemes. Mixed wages, older workers or pensions, AFP commissions, SIS and other insurance, and remittance are not computed here."
 
 def empNotes (g : CanonGlobal) : List String :=
   when (g.household.adults.any fun a => 0 < a.wages) "employer contributions (2200): indefinite contract assumed (seguro de cesantia 2,4 %; fixed-term 3 % and casa particular not distinguished); SIS at the Superintendencia de Pensiones rate; accident insurance (Ley 16.744) not computed"
