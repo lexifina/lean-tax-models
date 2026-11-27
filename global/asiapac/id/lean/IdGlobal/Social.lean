@@ -68,7 +68,7 @@ def riskClassNotes (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
     (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (_, k) =>
       match IdTax.employerRiskClassInput g.household k with
-      | none => [s!"2200 BPJS JKK: adult {k + 1}: employerRiskClass is absent; PP 44/2015 sets no missing-class default; lowest-risk class I is assumed"]
+      | none => [s!"2200 BPJS JKK: adult {k + 1}: employerRiskClass is absent; PP 44/2015 sets no missing-class default; low-risk class II is assumed"]
       | some cls => if (IdTax.employerJkkRateForClass cls).isSome then [] else
           [s!"2200 BPJS JKK: adult {k + 1}: class {cls} is outside I-V; JKK not computed"]
 
@@ -86,7 +86,7 @@ private def numericClassProbe (w : Int) (cls : Nat) : CanonGlobal :=
 
 def classProbeDues (w : Int) (cls : String) : List Int := (fam0.run [] (classProbe w cls) []).map (·.due)
 
-#guard classProbeDues 100000000 "" == [3700000, 2000000, 240000, 300000, 4000000]
+#guard classProbeDues 100000000 "" == [3700000, 2000000, 540000, 300000, 4000000]  -- PP 44/2015 class II default (0.54%)
 #guard classProbeDues 100000000 "I" == [3700000, 2000000, 240000, 300000, 4000000]
 #guard classProbeDues 100000000 "II" == [3700000, 2000000, 540000, 300000, 4000000]
 #guard classProbeDues 100000000 "III" == [3700000, 2000000, 890000, 300000, 4000000]
@@ -98,6 +98,6 @@ def classProbeDues (w : Int) (cls : String) : List Int := (fam0.run [] (classPro
 #guard classProbeDues 100000000 "9" == [3700000, 2000000, 300000, 4000000]
 #guard (riskClassNotes (classProbe 100000000 "9")).length == 1
 
-#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000000 }] } } []).map (·.due) == [3700000, 2000000, 240000, 300000, 4000000]
+#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000000 }] } } []).map (·.due) == [3700000, 2000000, 540000, 300000, 4000000]  -- PP 44/2015 class II default
 
 end IdGlobal.Social

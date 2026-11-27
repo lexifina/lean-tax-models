@@ -13,8 +13,10 @@ theorem pension2023_at_cap : pension2023 840000 = 92400 := by decide
 theorem pension2023_above_cap : pension2023 2000000 = 92400 := by decide
 /-- The Dh3,000 minimum contribution salary: a part-time salary of 12,000 a year pays as if it were 36,000. -/
 theorem pension2023_floor : pension2023 12000 = 3960 := by decide
-/-- FL 7/1999: 5 % up to Dh50,000 a month. -/
-theorem pension1999_at_cap : pension1999 600000 = 30000 := by decide
+/-- FL 7/1999 rate with FDL 57/2023 art. 5(2) ceiling Dh70,000/month: 5 % × 840,000 = 42,000. -/
+theorem pension1999_at_cap : pension1999 840000 = 42000 := by decide
+/-- Below the ceiling, 600,000 annual salary: 5 % × 600,000 = 30,000. -/
+theorem pension1999_below_cap : pension1999 600000 = 30000 := by decide
 
 /-- The ILOE premium doubles when the basic salary passes 16,000 a month: one more dirham costs 60 a year (a notch). -/
 theorem iloe_notch : iloe (iloeThreshold + 1) - iloe iloeThreshold = 60 := by decide

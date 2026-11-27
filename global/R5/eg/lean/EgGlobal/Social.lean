@@ -21,10 +21,10 @@ the floor is applied in the 2025 ordinary private employee profile below; compan
 namespace EgGlobal
 open TaxKernel TaxKernel.Global R5Common
 
-def egCap : Int := 14500 * 12
+def egCap : Int := 16700 * 12
 
 /-- Law 148/2019 arts. 1(8), 19, 36, 46, 70, 86 and 115.
-NOSI's 30 November 2025 notice states the prior monthly limits, EGP 2,300/14,500:
+NOSI's 30 November 2025 notice states the monthly limits, EGP 2,700/16,700:
 https://www.nosi.gov.eg/ar/News/Pages/2025-11-30.aspx
 Held primary text
 The profile is a private employee with ordinary Law 148 coverage, outside the
@@ -36,19 +36,22 @@ def employerWage2025 (w : Int) : Int :=
 
 def employerCharges2025 (g : CanonGlobal) : List Charge :=
   let name := "اشتراكات التأمين الاجتماعي (صاحب العمل)"
-  let statute := "Law148/2019 arts1(8),19,36,46,70,86,115; NOSI notice2025-11-30: monthly contribution wage2300..14500; ordinary private coverage,18.75%"
+  let statute := "Law148/2019 arts1(8),19,36,46,70,86,115; NOSI notice2025-11-30: monthly contribution wage2700..16700; capped18.75%+uncapped health3.25% art70(1)(a)(2)"
   if g.entity == .company then
     if g.company.payroll <= 0 || g.company.employees == 0 then [] else
     let n : Int := g.company.employees
     let wage := g.company.payroll / n
+    let cappedBase := n * employerWage2025 wage
+    let healthBase := g.company.payroll -- art 70(1)(a)(2): uncapped 3.25% on actual wages
     [charge .sscEmployer name g.company.payroll
-      (fun _ => n * employerWage2025 wage)
-      (fun _ => n * divR .down (1875 * employerWage2025 wage) BP)
+      (fun _ => cappedBase + healthBase)
+      (fun _ => n * divR .down (1875 * employerWage2025 wage) BP + divR .down (325 * healthBase) BP)
       (level := .social) (bearer := .entity) (statute := statute)]
   else
     (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
-      charge .sscEmployer name a.wages employerWage2025
-        (fun b => divR .down (1875 * b) BP)
+      charge .sscEmployer name a.wages
+        (fun w => employerWage2025 w + w) -- capped base + uncapped health base; art 70(1)(a)(2)
+        (fun b => divR .down (1875 * employerWage2025 (a.wages) + 325 * a.wages) BP)
         (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := statute)
 
@@ -57,7 +60,7 @@ def social : Family :=
     run := fun _ g _ =>
       if g.year == 2025 then employerCharges2025 g else
       employerOn "اشتراكات التأمين الاجتماعي (صاحب العمل)"
-        "Law 148/2019 art. 19(1)(a) 12 %, 36(2) 1 %, 46 1 % + 0.5 %, 70(1)(a)(2) 3.25 %, 86(1) 1 % (EGP 14,500 a month)" 1875 egCap g }
+        "Law 148/2019 art. 19(1)(a) 12 %, 36(2) 1 %, 46 1 % + 0.5 %, 70(1)(a)(2) 3.25 %, 86(1) 1 % (EGP 16,700 a month)" 1875 egCap g }
 
 def socialUnsupported (g : CanonGlobal) : List String :=
   if g.year == 2025 then
@@ -65,6 +68,6 @@ def socialUnsupported (g : CanonGlobal) : List String :=
   else if g.entity == .company || !(g.household.adults.any (·.wages > 0)) then [] else
   ["employer social insurance: contribution-wage floor not applied; injury cash rate at the 0.5 % minimum; government employers (items 1-2) not distinguished"]
 
-#guard egCap == 174000
+#guard egCap == 200400
 
 end EgGlobal

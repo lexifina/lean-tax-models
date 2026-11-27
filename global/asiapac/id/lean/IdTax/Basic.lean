@@ -97,7 +97,7 @@ def employerJkkRateForClass (cls : String) : Option Int :=
 
 def employerJkkRateForAdult (c : Canon) (adultIndex : Nat) : Option Int :=
   match employerRiskClassInput c adultIndex with
-  | none => some 24
+  | none => some 54  -- PP 44/2015 Pasal 16: class II "rendah: 0,54%" as default when no class given
   | some cls => employerJkkRateForClass cls
 
 /-- PMK 168/2023 Pasal 5 (3) d-e makes employer-paid JKK, JKM and health premiums income.
@@ -142,7 +142,7 @@ def employerRiskClassNotes (c : Canon) : List String :=
   c.adults.zipIdx.flatMap fun (a, k) =>
     if a.wages ≤ 0 then [] else
       match employerRiskClassInput c k with
-      | none => [s!"BPJS JKK: adult {k + 1}: employerRiskClass absent; PP 44/2015 sets no absent-class default; very low risk/class I (0.24%) assumed"]
+      | none => [s!"BPJS JKK: adult {k + 1}: employerRiskClass absent; PP 44/2015 sets no absent-class default; low risk/class II (0.54%) assumed"]
       | some cls => if (employerJkkRateForClass cls).isSome then [] else
           [s!"BPJS JKK: adult {k + 1}: employerRiskClass {cls} is not one of I-V; JKK not computed"]
 
@@ -157,13 +157,13 @@ private def employerProbe (year : Nat) (cls : String) : Canon :=
 #guard employerJkkRateForClass "III" == some 89
 #guard employerJkkRateForClass "IV" == some 127
 #guard employerJkkRateForClass "V" == some 174
-#guard employerJkkRateForAdult (employerProbe 2025 "") 0 == some 24
+#guard employerJkkRateForAdult (employerProbe 2025 "") 0 == some 54  -- PP 44/2015 class II default
 #guard employerJkkRateForAdult (employerProbe 2025 "5") 0 == some 174
 #guard employerJkkRateForAdult (employerProbe 2025 "unknown") 0 == none
-#guard employerPaid (bpjsFor (employerProbe 2025 "")) 120000000 (employerJkkRateForAdult (employerProbe 2025 "") 0) == 5448000
-#guard employerPaid (bpjsFor (employerProbe 2026 "")) 120000000 (employerJkkRateForAdult (employerProbe 2026 "") 0) == 5448000
-#guard employerPaid (bpjsFor (employerProbe 2025 "")) 240000000 (employerJkkRateForAdult (employerProbe 2025 "") 0) == 7056000
-#guard employerPaid (bpjsFor (employerProbe 2026 "")) 240000000 (employerJkkRateForAdult (employerProbe 2026 "") 0) == 7056000
+#guard employerPaid (bpjsFor (employerProbe 2025 "")) 120000000 (employerJkkRateForAdult (employerProbe 2025 "") 0) == 5808000
+#guard employerPaid (bpjsFor (employerProbe 2026 "")) 120000000 (employerJkkRateForAdult (employerProbe 2026 "") 0) == 5808000
+#guard employerPaid (bpjsFor (employerProbe 2025 "")) 240000000 (employerJkkRateForAdult (employerProbe 2025 "") 0) == 7776000
+#guard employerPaid (bpjsFor (employerProbe 2026 "")) 240000000 (employerJkkRateForAdult (employerProbe 2026 "") 0) == 7776000
 #guard employerJkkRateForAdult (employerProbe 2026 "V") 0 == some 174
 #guard employerPaid (bpjsFor (employerProbe 2026 "V")) 120000000 (employerJkkRateForAdult (employerProbe 2026 "V") 0) == 7248000
 #guard employerPaid (bpjsFor (employerProbe 2025 "V")) 120000000 (employerJkkRateForAdult (employerProbe 2025 "V") 0) == 7248000

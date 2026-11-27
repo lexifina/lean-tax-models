@@ -46,8 +46,8 @@ def out (args : List String) (c : Canon) : Out :=
   -- J2.0+.xlsx, sheet PT, "Tax credit: household general expenses").
   let gMax := args.contains "--despesas-gerais-max"
   let despGer := eur ((c.int? "pt_despesasGerais").getD
-    (if gMax then 1000000 else if args.contains "--taxben-despesas-gerais" then 2000 else 0))
-  let despGer2 := if gMax then eur 1000000 else 0
+    (if gMax then 1000000 else if args.contains "--taxben-despesas-gerais" then 2000 else 1000000))  -- art. 78-B n.º 1: default full cap (EUROMOD CR PT 2.7.1.6 table 2.54 note 2)
+  let despGer2 := if gMax then eur 1000000 else eur 1000000  -- art. 78-B: each SP gets full cap by default
   -- Existing invoice conventions establish per-spouse expenses. An explicit
   -- aggregate overrides the convention default and supplies no attribution.
   let separateInvoiceConvention := (gMax || args.contains "--taxben-despesas-gerais") &&
