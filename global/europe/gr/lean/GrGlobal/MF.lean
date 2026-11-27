@@ -116,8 +116,9 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   -- ν.4387/2016 art.39(1)-(2), replaced by ν.4670/2020 art.35: «Η κατάταξη σε μία από τις έξι είναι υποχρεωτική»; a signed trade loss still denotes activity.
   let rawAdults := (h.raw.getObjValAs? (Array Json) "adults").toOption.getD #[]
   h.adults.zipIdx.filterMap fun (a, i) =>
-    if a.selfEmployment ≠ 0 then
-      let raw := (rawAdults[i]?).getD Json.null
+    let raw := (rawAdults[i]?).getD Json.null
+    -- ν.4387/2016 art.39(1)-(2), ν.4670/2020 art.35: explicitly insured months retain category duty when the financial result is zero.
+    if a.selfEmployment ≠ 0 || 0 < intField raw "gr_selfEmploymentMonths" 0 then
       some (flatCharge .sscSelf "Εισφορές e-ΕΦΚΑ μη μισθωτών και Κλάδος Ανεργίας"
         (seAmount m.year a.wages raw) (event := s!"adult {i + 1}") (level := .social)
         (statute := "ν.4387/2016 arts.36(1)(γ)(i),36(4)(β),39; ν.3986/2011 art.44(2); FEK B241/2025 and e-EFKA Circular6/2026: ordinary categories, separate pension/health deficits during overlapping cover")

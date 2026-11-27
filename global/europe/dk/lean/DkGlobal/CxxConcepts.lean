@@ -1,5 +1,5 @@
 import TaxKernel.Global2
-import DKTax.Params
+import DKTax.Person
 
 /-!
 # DK: cross-border and time concepts (CXX; optional inputs, absent by default)
@@ -24,7 +24,9 @@ qualifying employment income abroad is reduced proportionally. For a declared re
 (no relief under this section) or `privateFull` (the qualifying stay and permissible interruptions are established,
 private employment, no Danish-work pay included and no treaty assigning the taxing right to Denmark). For a
 fully liable resident whose only income is this salary, the latter gives full attribution, including when
-two expressly unmarried residents have only separate wages and no shared income or deductions. The annual
+two expressly unmarried residents have only separate wages and no shared income or deductions. A single
+resident's separately taxable pension is retained when the combined personal income is below or at the
+first progressive band, and there are no ATP contributions or other income or deductions to allocate. The annual
 day-count fallback is an estimate, not a determination of eligibility or mixed-income proportional relief.
 -/
 
@@ -269,9 +271,27 @@ private def solePrivateForeignPay (g : CanonGlobal) : Option Int := do
   guard (pay > 0)
   return pay
 
-private def separateForeignSalaries (g : CanonGlobal) : Option (List (Canon × Int)) := do
+private def foreignSalaryWithPension (args : List String) (g : CanonGlobal) : Option (Canon × Int) := do
+  guard (!args.contains "--oecd" && !args.contains "--euromod")
+  let household := g.household
+  let [person] := household.adults | none
+  let [adult] := adultsJ g | none
+  guard (person.age ≥ 18 && person.pension > 0 && optInt adult ["pension"] == some person.pension)
+  guard (optInt adult ["atpOwn"] == some 0 && optInt adult ["atpEmployer"] == some 0)
+  let salary := { household with
+    adults := [{ person with pension := 0 }]
+    raw := household.raw.setObjVal! "adults" (.arr #[adult.setObjVal! "pension" (toJson (0 : Int))]) }
+  let pay ← solePrivateForeignPay { g with household := salary }
+  let params := DKTax.paramsFor household.year
+  let wageBase := DKTax.personBase params false { age := person.age, wages := pay }
+  -- LL § 33 A, stk. 1; C.F.4.3.1: with linear taxes, the foreign share is the tax on the net salary base before personfradrag.
+  guard (wageBase.taxable ≥ 0 && wageBase.personal + person.pension ≤ params.topThreshold)
+  return (salary, pay)
+
+private def separateForeignSalaries (args : List String) (g : CanonGlobal) : Option (List (Canon × Int)) := do
   let household := g.household
   if let some pay := solePrivateForeignPay g then return [(household, pay)]
+  if let some salary := foreignSalaryWithPension args g then return [salary]
   let adults := adultsJ g
   guard (adults.length == 2 && household.adults.length == 2 && optBool household.raw ["married"] == some false)
   guard (adults.any fun adult => optStr adult ["section33AStatus"] == some "privateFull")
@@ -299,15 +319,15 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
   | none => []
   | some f =>
     let c := g.household
-    if let some salaries := separateForeignSalaries g then
+    if let some salaries := separateForeignSalaries args g then
       let pay := salaries.foldl (fun total salary => total + salary.2) 0
       let gross := salaries.foldl (fun total salary =>
         let stacked := pit args (withWages salary.1 0 salary.2)
         let detail := stacked.getObjValD "detail"
         total + jInt detail "taxBeforeCredits" + jInt detail "kommuneKirkeGross" + jInt (stacked.getObjValD "surtaxes") "AMbidrag") 0
-      -- LL § 33 A, stk. 1; C.F.4.3.1: each component before the personal allowance is entirely foreign here.
+      -- LL § 33 A, stk. 1; C.F.4.3.1: value only the components attributable to the qualifying pay, before the allowance.
       let entry := flatCharge .pit s!"{f.name}: remuneration for work abroad (taxable part)" 0 (base := pay)
-        (statute := "Ligningsloven § 33 A, stk. 1: full proportional relief on the sole qualifying private foreign salary; C.F.4.3.1")
+        (statute := "Ligningsloven § 33 A, stk. 1: full proportional relief on the qualifying private foreign salary; C.F.4.3.1")
       [{ entry with gross, credit := gross }]
     else
     let adds := (adultsJ g).zipIdx.filterMap fun (a, i) =>
@@ -323,13 +343,13 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
     [flatCharge .pit s!"{f.name}: remuneration for work abroad (taxable part)"
       (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args c)) (base := adds.foldl (fun s (_, d) => s + d) 0) (statute := f.statute)]
 
-def foreignWorkScope (rs : Rules) (g : CanonGlobal) : List String :=
+def foreignWorkScope (rs : Rules) (args : List String) (g : CanonGlobal) : List String :=
   if g.companyOnly then [] else
   match rs.foreignWork with
   | none => []
   | some rule => (adultsJ g).zipIdx.filterMap fun (adult, index) =>
     if (optInt adult ["wagesForWorkAbroad"]).getD 0 ≤ 0 then none else
-    if (separateForeignSalaries g).isSome || ineligibleResident adult then none else
+    if (separateForeignSalaries args g).isSome || ineligibleResident adult then none else
     let basis := if (optInt adult ["daysOutsideCountry"]).isSome then
       "the annual day count is only a proxy for a qualifying stay"
       else "daysOutsideCountry not supplied as a number; the estimate includes the pay as ordinary wages"
@@ -475,7 +495,7 @@ def wrapModel (m : GlobalModel) : GlobalModel :=
   let rs := rules m.year
   { m with
     pit := singleElectedPit rs (m.year.toInt?.getD 2025) m.pit
-    unsupported := fun args g => m.unsupported args g ++ foreignWorkScope rs g
+    unsupported := fun args g => m.unsupported args g ++ foreignWorkScope rs args g
     families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit m.route] }
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 

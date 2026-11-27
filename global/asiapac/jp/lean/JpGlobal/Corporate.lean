@@ -33,10 +33,36 @@ def documentedTreatyRule (year : Int) (raw : Lean.Json) (payment : Payment) : Op
   let facts := raw.getObjValD "treatyFacts"
   let stated := fun (key : String) => (facts.getObjValAs? Bool key).toOption
   let recipientCompany := (raw.getObjValAs? Bool "toCompany").toOption
+  let state := strField raw "recipientState"
   if (raw.getObjValAs? Bool "treaty").toOption != some true || recipientCompany.isNone ||
-      stated "beneficialOwner" != some true || stated "jpReliefAtSourceConfirmed" != some true ||
+      stated "jpReliefAtSourceConfirmed" != some true ||
       stated "sourceEstablishmentConnected" == some true then none
-  else match strField raw "recipientState", payment.kind with
+  else if state == "SK" && payment.kind == .royalty then
+    -- Japan–Czechoslovakia art. 12(1)-(6): resident recipient, arm's-length royalties not attributable to a Japanese PE.
+    if stated "sourceEstablishmentConnected" != some false || stated "specialRelationshipExcess" != some false ||
+        stated "principalPurpose" == some true then none else
+    match strField facts "treatyClass" with
+    | "industrial" | "patentRoyalty" => some { kind := .royalty, rateBp := 1000, statute := "Japan–Czechoslovakia art. 12(2)(a),(3)(a): industrial royalties, 10% source ceiling" }
+    | "cultural" | "copyrightRoyalty" => some (WhtRule.zero .royalty "Japan–Czechoslovakia art. 12(2)(b),(3)(b): cultural royalties exempt in the source state")
+    | _ => none
+  else if stated "beneficialOwner" != some true then none
+  else match state, payment.kind with
+  | "QA", .dividend =>
+    -- Japan–Qatar art. 10(2),(4),(6), Protocol 5: measure votes or issued shares throughout the six months ending on entitlement.
+    if stated "sourceEstablishmentConnected" != some false || stated "sourceFixedBaseConnected" != some false ||
+        stated "qatarWhollyGovernmentOwnedInstitution" != some false || stated "principalPurpose" == some true then none else
+    let qualifies := fun (key : String) => match facts.getObjValD key with
+      | .num _ => (facts.getObjValAs? Nat key).toOption.bind fun ratio =>
+        if ratio ≤ 10000 then some (decide (1000 ≤ ratio)) else none
+      | _ => none
+    let votes := qualifies "sixMonthMinimumVotingPowerBp"
+    let shares := qualifies "sixMonthMinimumIssuedSharesBp"
+    let deductible := stated "payerDividendDeductible"
+    if recipientCompany == some false || deductible == some true || (votes == some false && shares == some false) then
+      some { kind := .dividend, rateBp := 1000, statute := "Japan–Qatar art. 10(2)(b),(4): ordinary eligible dividend, 10% source ceiling" }
+    else if deductible == some false && (votes == some true || shares == some true) then
+      some { kind := .dividend, rateBp := 500, statute := "Japan–Qatar art. 10(2)(a): eligible corporate owner of at least 10% of votes or issued shares for six months, 5% source ceiling" }
+    else none
   | "LV", .dividend =>
     -- Japan–Latvia arts. 10(2),(3),(5),(7), 22: the corporate exemption is not a stake threshold.
     let deductible := stated "payerDividendDeductible"

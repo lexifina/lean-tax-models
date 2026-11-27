@@ -82,10 +82,11 @@ def out (args : List String) (c : Canon) : Out :=
   let separateInvoiceConvention := (gMax || args.contains "--taxben-despesas-gerais") &&
     (c.int? "pt_despesasGerais").isNone
   let availableUnits := units c args
-  let homeLoanInterest := if (c.year == 2025 || c.year == 2026) && (persons.length == 1 || availableUnits == ["joint"]) then
+  let homeLoanInterest := if (c.year == 2025 || c.year == 2026) && (persons.length == 1 || availableUnits == ["joint"] || availableUnits == ["unmarried"]) then
     eur (PtGlobal.HomeLoan.eligibleInterest c.raw) else 0
+  let unmarriedInterest := PtGlobal.HomeLoan.unmarriedPayments c.raw homeLoanInterest
   let cands := availableUnits.flatMap fun u => (englobFrom args c).map fun e =>
-    houseCalc persons ages despGer u e (args.contains "--bandsum") y despGer2 separateInvoiceConvention homeLoanInterest
+    houseCalc persons ages despGer u e (args.contains "--bandsum") y despGer2 separateInvoiceConvention homeLoanInterest unmarriedInterest
   let h := bestOf cands
   let bestOfUnit (u : String) : Option HouseCalc :=
     let l := cands.filter (·.unit == u); if l.isEmpty then none else some (bestOf l)
@@ -108,7 +109,8 @@ def out (args : List String) (c : Canon) : Out :=
      Out.d "taxYear" (y.year : Int), Out.dBool "abonoModelled" y.abono,
      Out.d "abonoEscalao" esc,
      Out.d "firstDeclColetavel_cents" d0.coletavel]
-    ++ (if homeLoanInterest > 0 then [Out.d "homeLoanInterestDeduction_cents" d0.homeLoanInterestDeduction] else [])
+    ++ (if homeLoanInterest > 0 then [Out.d "homeLoanInterestDeduction_cents" (sumD (·.homeLoanInterestDeduction))] else [])
+    ++ (if homeLoanInterest > 0 && availableUnits == ["unmarried"] then [Out.dBool "homeLoanInterestAllocationValid" (!unmarriedInterest.isEmpty)] else [])
     ++ (if h.complete then [] else [Out.dBool "irsModelled" false])
     ++ (match bestOfUnit "joint", bestOfUnit "separate" with
         | some j, some s =>

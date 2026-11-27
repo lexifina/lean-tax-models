@@ -360,6 +360,9 @@ def runDisp (m : GlobalModel) (args : List String) (ds : List DispRule) (st : St
       (xs.zip (rs.zip g.disposals)).filterMap (fun (x, r, o) => r.1.map (fun y => if y == x then o else parseDisposal y))
     else ys.map parseDisposal
   let g1 := { g with disposals := ds1, raw := g.raw.setObjVal! "disposals" (Json.arr ys.toArray) }
+  let g1 := if ds1.isEmpty && !g.disposals.isEmpty && g.household.capitalGains != 0 then
+    withHh g1 (setI (hhJ g1) "capitalGains" 0)
+    else g1
   let g' := if chr == 0 then g1 else withHh g1 (addI (hhJ g1) "charitable" chr)
   { g := g', out := st.out ++ delta m args g g' .every (String.intercalate ", " (used.map (·.name)))
       (String.intercalate "; " (used.map (·.statute))) 0 }
@@ -403,7 +406,23 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
     (prev : List Charge) (h : present rs ds g = false) : (family m rs ds).run args g prev = [] := by
   simp [family, h]
 
+/-- A net realised gain for one resident adult can stand in for disposal detail. Structured
+disposals take precedence; a household aggregate cannot allocate gains between taxpayers. -/
+private def withAggregateGain (stack : Family) : Family :=
+  if stack.name != "1100 income stacked on the 1.x income tax" then stack else
+  { stack with run := fun args g prev =>
+      match arr (hhJ g) "adults" with
+      | [adult] =>
+        if g.entity != .company && g.disposals.isEmpty && g.household.capitalGains > 0 &&
+            adult.getObjValD "taxResident" != Json.bool false then
+          let netGain : Disposal := { kind := .other, proceeds := g.household.capitalGains, cost := 0 }
+          (stack.run args { g with disposals := [netGain] } prev).map fun charge =>
+            { charge with event := "household capital gains" } -- Income Tax Act s. 26A; Eighth Schedule paras. 5(1), 10(a)
+        else stack.run args g prev
+      | _ => stack.run args g prev }
+
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
+  let m := { m with families := m.families.map withAggregateGain }
   if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds] }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/

@@ -378,6 +378,11 @@ def foreignWorkNotes (g : CanonGlobal) : List String :=
       (optBool a ["seForeignEmployeePensionCovered"]).isNone &&
       (optBool a ["seForeignWorkSscEligible"] != some true ||
        optBool a ["seForeignWorkExemptionEligible"] == some true)
+  -- Lag (1994:1744) 3 §: the tax-liability condition's scope for exempt employment needs confirmation.
+  let exemptFeeUnresolved := adults.any fun a =>
+    decide (((optInt a ["wagesForWorkAbroad"]).getD 0) > 0) &&
+      optBool a ["seForeignWorkExemptionEligible"] == some true &&
+      optBool a ["seForeignEmployeePensionCovered"] != some false
   let otherUnresolved := adults.any fun a =>
     decide (((optInt a ["wagesForWorkAbroad"]).getD 0) > 0) &&
       (optBool a ["taxResident"] == some false || decide (((optInt a ["wages"]).getD 0) < 0))
@@ -385,8 +390,8 @@ def foreignWorkNotes (g : CanonGlobal) : List String :=
     ["Foreign work: partial foreign taxation, one-year and special ship rules, and changed circumstances are not modelled (IL 3 kap. 9–13 §§).",
      "gross/net: wagesForWorkAbroad is not automatically included in gross resources; totals are incomplete unless the income is separately represented (incomplete)."] ++
     (if missing then ["1100: foreign-work exemption eligibility is not stated; foreign remuneration is treated as taxable pending confirmation (incomplete)."] else []) ++
-    (if coverageUnknown || otherUnresolved then [
-      "2100: foreign employee pension coverage is incomplete; the contribution is provisional (incomplete).",
+    (if coverageUnknown || exemptFeeUnresolved || otherUnresolved then [
+      "2100: foreign employee pension coverage or the fee on tax-exempt employment is incomplete; the contribution is provisional (incomplete).",
       "1100: the related foreign employee pension-fee credit is incomplete; the tax total is provisional (incomplete)."] else [])
 
 def wrapModel (m : GlobalModel) : GlobalModel :=

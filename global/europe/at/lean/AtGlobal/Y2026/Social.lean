@@ -106,10 +106,8 @@ def contribs26 : List (Contribution × String) :=
 def charges (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then
     if g.company.payroll ≤ 0 then [] else
-    let n : Int := max 1 (g.company.employees : Int)
-    let avg := g.company.payroll / n
     contribs26.map fun (c, st) =>
-      charge .sscEmployer c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social) (statute := st)
+      AtGlobal.Social.companyContribution args g c .sscEmployer st 6930
   else
     (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages && !(AtGlobal.Social.marginalEmployment args g a.wages))).flatMap fun (a, i) =>
       contribs26.map fun (c, st) =>
@@ -180,10 +178,8 @@ def employerWbf (args : List String) (g : CanonGlobal) (adult : Lean.Json) (wage
 def moreCharges (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then
     if g.company.payroll ≤ 0 then [] else
-    let n : Int := max 1 (g.company.employees : Int)
-    let avg := g.company.payroll / n
     [(c2, st2, Oecd.payroll), (c3, st3, .sscEmployer), (c4, st4, .sscEmployer)].map fun (c, st, o) =>
-      charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social) (statute := st)
+      AtGlobal.Social.companyContribution args g c o st 6930
   else
     (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
       let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null

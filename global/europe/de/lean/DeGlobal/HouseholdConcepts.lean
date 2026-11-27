@@ -288,6 +288,13 @@ def ordinaryTerminationSupported (args : List String) (g : CanonGlobal) (person 
     (setI (setI ((person.setObjVal! "selfEmployment" (toJson (0 : Int))).setObjVal!
       "voluntaryGkvNoSickPay" (Json.bool false)) "carListPrice" 0) "companyCarListPrice" 0)
 
+/-- EStG §§24 Nr.1(a),32a,34(1),(2) Nr.2: receiving compensation alone
+does not establish extraordinary concentration. -/
+def isolatedTermination (args : List String) (g : CanonGlobal) (person : Json) : Bool :=
+  simpleTermination args g person && num person "terminationPayment" > 0 &&
+    num (hhJ g) "rentalIncome" == 0 && num (hhJ g) "interest" == 0 &&
+    ["wages", "selfEmployment", "employeeShareBenefit", "employerHousingValue"].all (fun key => num person key == 0)
+
 /-- EStG §34(1): isolated separately assessed adults keep their own payment.
 The model must independently verify that a supplied car does not change PIT. -/
 def simpleSeparateTerm (args : List String) (g : CanonGlobal) : Bool :=
@@ -443,7 +450,10 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       pitOf (chargesOf m args singleProbe) == jsonIncomeTax singlePit
     -- EStG §§19,24,32a: if §34 relief is confirmed inapplicable, the
     -- ordinary tariff applies; §9a supplies the remaining wage allowance.
-    let ordinary := r.key == "terminationPayment" && flag person "terminationPaymentNoRelief"
+    let eligibility := person.getObjValD "terminationPaymentQualifiesForRelief"
+    let ordinary := r.key == "terminationPayment" && (flag person "terminationPaymentNoRelief" ||
+      ((arr h "adults").length == 1 && eligibility == Json.bool false) ||
+      (isolatedTermination args g person && eligibility != Json.bool true))
     -- EStG §§19,24,9a: add gross taxable compensation to employment income;
     -- its own assessment supplies the unused allowance and keeps regular SSC unchanged.
     let ordinaryG := withHh g (mapIdx h "adults" ai (fun a =>
@@ -742,6 +752,13 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
         if !(jointTerminationScope args g) then ["Joint compensation with a business loss: current offset or eligible joint assessment not determined"]
         else if (arr (hhJ g) "adults").any (fun a => num a "selfEmployment" < 0 && !has a "deCurrentTradeLossFullyDeductible") then
           ["Joint compensation: selfEmployment is treated as currently deductible net income; restricted losses and carryforwards not determined"] else [] else []) ++
+      (if (arr (hhJ g) "adults").any (fun person => isolatedTermination args g person &&
+          !(flag person "terminationPaymentNoRelief") &&
+          !([Json.bool true, Json.bool false].contains (person.getObjValD "terminationPaymentQualifiesForRelief"))) then
+        ["Single assessment uses the ordinary tariff: extraordinary compensation and concentration under EStG §34 have not been confirmed"] else []) ++
+      (if (arr (hhJ g) "adults").length == 1 && (arr (hhJ g) "adults").any (fun person =>
+          num person "terminationPayment" > 0 && flag person "terminationPaymentNoRelief" && flag person "terminationPaymentQualifiesForRelief") then
+        ["Conflicting single termination-payment eligibility facts: preferential treatment not applied"] else []) ++
       (if jointTerminationScope args g && (arr (hhJ g) "adults").any (fun a => num a "terminationPayment" > 0 &&
           !(flag a "terminationPaymentNoRelief") && !([Json.bool true, Json.bool false].contains (a.getObjValD "terminationPaymentQualifiesForRelief"))) then
         ["Joint assessment uses the ordinary tariff: extraordinary compensation and concentration under EStG §34 have not been confirmed"] else []) ++
@@ -750,7 +767,8 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
         ["Conflicting joint termination-payment eligibility facts: ordinary tariff used"] else []) ++
       (if separateCompensationLossScope args g && (arr (hhJ g) "adults").any (fun person => num person "terminationPayment" > 0) then
         ["Separate compensation: ordinary tariff unless extraordinary eligibility is confirmed; selfEmployment is current deductible net income, not a restricted loss or carryforward"] else []) ++
-      (if !(jointTerminationScope args g) && (arr (hhJ g) "adults").any (fun a => flag a "terminationPaymentNoRelief" &&
+      (if !(jointTerminationScope args g) && (arr (hhJ g) "adults").any (fun a => (flag a "terminationPaymentNoRelief" ||
+          ((arr (hhJ g) "adults").length == 1 && a.getObjValD "terminationPaymentQualifiesForRelief" == Json.bool false)) &&
           num a "terminationPayment" > 0 && !(ordinaryTerminationSupported args g a)) && !separateCompensationLossScope args g then
         ["Ordinary termination-payment assessment not determined for the supplied income, coverage or household mix"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => has a "carListPrice" && has a "companyCarListPrice" &&
