@@ -2,7 +2,7 @@ import HuGlobal.Pit
 import TaxKernel.Global2
 
 /-!
-# HU 2025: Általános forgalmi adó (5111); excises not modelled
+# HU 2025: Általános forgalmi adó (5111) and published excise rates (5121)
 
 Source: 2007. évi CXXVII. törvény az általános forgalmi adóról, net.jogtar.hu (Wolters Kluwer, private publisher of the consolidated text; njt.hu reset the connection).
 * 82. § (1): "Az adó mértéke az adó alapjának 27 százaléka"
@@ -74,6 +74,7 @@ def businessCharges (g : CanonGlobal) : List Charge :=
 
 def excise : Excise :=
   { rates := [
+      { good := .petrol, name := "Excise duty on petrol", perUnitNum := 1588, perUnitDen := 10, statute := "Jöt. 110. § (1) a) aa), (4)-(5); NAV 2025 I-IV: 158 800 Ft/ezer liter benzin" }, -- Jöt. 110. §; NAV 2025: "158 800 Ft/ezer liter benzin"
       { good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 323, perUnitDen := 10, adValoremBp := 2400, minNum := 226, minDen := 5, statute := "TEDB HU manufactured tobacco (1.7.2025): 32300 HUF per 1 000 cigarettes + 24.0 % of the retail selling price, at least 45200 HUF per 1 000" },
       { good := .beer, name := "Excise duty on beer", perUnitNum := 1870, onPureAlcohol := true, statute := "TEDB HU beer (1.7.2025): 1870 HUF per hl and % vol (= per litre of pure alcohol)" },
       { good := .wine, name := "Excise duty on still wine", statute := "TEDB HU still wine (1.7.2025): 0 HUF per hl of product" },
@@ -98,9 +99,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ["5111 incomplete: valid2025 domestic small-enterprise status requires separate nonnegative prior/current qualifying turnover<=18000000 and ordinary domestic supplies; crossing dates/new businesses/special supplies unresolved"] else []) ++
   (if g.consumption.any (fun s => s.good == .food) then ["food at 27 %; milk, eggs, pork, poultry and other 3. melléklet foods are 5 %"] else [])
   ++ (if g.entity == .company && !smallActive g then ["alanyi adómentesség (small-business exemption, 188. §) not read: no threshold applied"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Jövedéki adóról szóló 2016. évi LXVIII. törvény) not modelled"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .diesel || s.good == .heatingOil) then ["5121 HU diesel and heating-oil excise not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .newspapers) then ["newspapers read as daily newspapers (0 %, 3/B. 1.); periodicals 5 % (3. melléklet I. 16.) not distinguished"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil) then ["5121 HU fuel excise not modelled: the rate depends on the world market crude oil price (Jöt. 120. §, two rates in the TEDB)"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .diesel || s.good == .heatingOil) then ["5121 HU diesel/heating-oil excise not modelled: Jöt. 110. §"] else [])
   ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 HU: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
 
 #guard vat.embedded { good := .clothing, amount := 12700 } == 2700
@@ -109,6 +110,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .newspapers, amount := 10500 } == 0
 #guard vat.embedded { good := .restaurants, amount := 10500 } == 500
 #guard vat.embedded { good := .transport, amount := 12700 } == 2700
+#guard excise.duty { good := .petrol, amount := 281850, quantity := 1000000 } == 158800 -- NAV 2025 I-IV: "158 800 Ft/ezer liter benzin"
 #guard excise.duty { good := .cigarettes, amount := 5000, quantity := 1000000 } == 45200
 #guard excise.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 9350
 #guard excise.duty { good := .wine, amount := 800, quantity := 100000, abvBp := 1200 } == 0

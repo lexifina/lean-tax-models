@@ -55,11 +55,7 @@ def person26 (chain : Bool) (a : Adult) (relief : Int) : Person :=
 def out26 (c : Canon) : Out :=
   let chain := (c.str? "gh1111Reading").getD "" == "next"
   let inSchool := Int.ofNat (min ((c.int? "childrenInSchool").getD 0).toNat reliefEducationMax)
-  let kids := c.childrenUnder 18
-  let spouseDependant := match c.adult2? with
-    | some b => c.married && b.wages + b.selfEmployment ≤ 0
-    | none => false
-  let r1 := (if spouseDependant || kids ≥ 2 then reliefFamily else 0) + reliefEducation * inSchool +
+  let r1 := GhTax.familyReliefFor c + reliefEducation * inSchool +
             (if c.adult1.age ≥ 60 then reliefAged else 0)
   let p1 := person26 chain c.adult1 r1
   let ps := p1 :: (match c.adult2? with
@@ -73,7 +69,8 @@ def out26 (c : Canon) : Out :=
     (detail := [Out.d "chargeableIncome" (sumInts (ps.map (·.chargeable))), Out.d "reliefs" (sumInts (ps.map (·.relief))),
       Out.dStr "reading" "2026: 8/12 of the Act 1111 bands (January-August) + 4/12 of the Act 1178 bands (from 1 September 2026, GRA PAYE page)",
       Out.dStr "note" "individual taxation; employee SSNIT contribution 5.5 % exempt (Act 766 s. 89) and capped at 2026 MIE GHS69,000; Fifth Schedule reliefs (spouse/children 200, aged 200, education 200 per child up to 3)"])
-    (unsupported := unsup ++ ["education relief needs input childrenInSchool (default 0)", "disability and dependant-relative reliefs need inputs not in the contract",
+    (unsupported := unsup ++ ["family relief needs ghFamilyReliefEligible for the first adult's confirmed dependency and eligibility (default false)",
+      "education relief needs input childrenInSchool (default 0)", "disability and dependant-relative reliefs need inputs not in the contract",
       "business income taxed on the same scale without business deductions",
       "2026: Act 1178 bands from the GRA PAYE page (Act text not read); January-August taken at the 2025 bands; relief amounts not re-read",
       "SSNIT cap uses annual wages divided into 12 equal monthly periods; basic-salary components, joining-age history, and section 60 transition status are not inputs"])

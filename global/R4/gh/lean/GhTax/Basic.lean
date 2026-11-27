@@ -53,6 +53,10 @@ def reliefAged : Int := 200
 def reliefEducation : Int := 200
 def reliefEducationMax : Nat := 3
 
+/-- Act 896 s. 51 and Fifth Schedule para. 1(a): the claimant must have "a dependant spouse or at least two dependant children". -/
+def familyReliefFor (c : Canon) : Int :=
+  if (c.bool? "ghFamilyReliefEligible").getD false then reliefFamily else 0
+
 def pct (bp x : Int) : Int := divR .down (bp * x) BP
 
 structure Person where
@@ -77,12 +81,8 @@ def person (chain : Bool) (a : Adult) (relief : Int) : Person :=
 def out (c : Canon) : Out :=
   let chain := (c.str? "gh1111Reading").getD "" == "next"
   let inSchool := Int.ofNat (min ((c.int? "childrenInSchool").getD 0).toNat reliefEducationMax)
-  let kids := c.childrenUnder 18
-  let spouseDependant := match c.adult2? with
-    | some b => c.married && b.wages + b.selfEmployment ≤ 0
-    | none => false
   -- the family and education reliefs go to the first adult (one relief per child, Fifth Schedule para. 2)
-  let r1 := (if spouseDependant || kids ≥ 2 then reliefFamily else 0) + reliefEducation * inSchool +
+  let r1 := familyReliefFor c + reliefEducation * inSchool +
             (if c.adult1.age ≥ 60 then reliefAged else 0)
   let p1 := person chain c.adult1 r1
   let ps := p1 :: (match c.adult2? with
@@ -96,7 +96,8 @@ def out (c : Canon) : Out :=
     (detail := [Out.d "chargeableIncome" (sumInts (ps.map (·.chargeable))), Out.d "reliefs" (sumInts (ps.map (·.relief))),
       Out.dStr "reading" (if chain then "Act 1111 bands as a chain of Next amounts (35 % above 605,000)" else "Act 1111 row 7 threshold (35 % above 600,000)"),
       Out.dStr "note" "individual taxation; employee SSNIT 5.5 % exempt (Act 766 s. 89) and capped at 2025 MIE GHS61,000/month (Act 766 s. 63(3)); Fifth Schedule reliefs (spouse/children 200, aged 200, education 200 per child up to 3)"])
-    (unsupported := unsup ++ ["education relief needs input childrenInSchool (default 0)", "disability and dependant-relative reliefs need inputs not in the contract",
+    (unsupported := unsup ++ ["family relief needs ghFamilyReliefEligible for the first adult's confirmed dependency and eligibility (default false)",
+      "education relief needs input childrenInSchool (default 0)", "disability and dependant-relative reliefs need inputs not in the contract",
       "business income taxed on the same scale without business deductions"])
 
 def country : Country := { code := "GH", name := "Ghana (Income Tax Act 2015, Act 896)", currency := "GHS", year := "2025", compute := out }
