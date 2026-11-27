@@ -78,11 +78,51 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+/-- Annual contribuinte individual INSS contribution (reais) for year `yr` (2025 or 2026),
+matching `BrGlobal.Social.ciAnnual` / `BrGlobal.Y2026.Social.ciAnnual26` (Lei 8.212/1991 arts. 21, 28 III, §§ 3º e 5º). -/
+def ciAnnualFor (yr : String) (a : Adult) : Int :=
+  if yr == "2026" then BrGlobal.Y2026.Social.ciAnnual26 a.selfEmployment a.wages
+  else BrGlobal.Social.ciAnnual a.selfEmployment a.wages
+
+/-- Annual IRPF (reais) for household `c` in year `yr` (2025 or 2026) when adult 1 and adult 2
+have additional deductible official social security contributions `ci1`, `ci2` (reais) under
+Lei 9.250/1995 art. 8º, II, "d". Evaluated through `BrTax.decl` / `BrGlobal.Y2026.decl26` so that:
+(1) the desconto simplificado (Lei 9.250/1995 art. 10: "substituirá todas as deduções admitidas na
+legislação") is compared against, never stacked with, the art. 8º II "d" deduction; and
+(2) in 2026, the art. 11-A annual reduction (Lei 15.270/2025) stays on gross "rendimentos tributáveis
+sujeitos ao ajuste anual" rather than on post-deduction income. -/
+def pitWithCi (yr : String) (c : Canon) (ci1 ci2 : Int) : Int :=
+  let n := c.nChildren
+  let a1 := c.adult1
+  let prev1 := (if yr == "2026" then BrGlobal.Y2026.inssAnnual26 a1.wages else BrTax.inssAnnual a1.wages) + pos ci1 * 100
+  let declYr := if yr == "2026" then BrGlobal.Y2026.decl26 else BrTax.decl
+  match c.adult2? with
+  | none =>
+    BrTax.toReais (declYr (BrTax.taxable a1 c.rentalIncome) prev1 n).1
+  | some a2 =>
+    let prev2 := (if yr == "2026" then BrGlobal.Y2026.inssAnnual26 a2.wages else BrTax.inssAnnual a2.wages) + pos ci2 * 100
+    let ti1 := BrTax.taxable a1 (half1 c.rentalIncome)
+    let ti2 := BrTax.taxable a2 (half2 c.rentalIncome)
+    let optA := (declYr ti1 prev1 n).1 + (declYr ti2 prev2 0).1
+    let optB := (declYr ti1 prev1 0).1 + (declYr ti2 prev2 n).1
+    BrTax.toReais (min optA optB)
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
-  let h := g.household
-  (if true then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then (let teto : Int := (if m.year == "2026" then 101707 else 97889); let piso : Int := (if m.year == "2026" then 19452 else 18216); let b := min (pos (teto - pos a.wages)) (max (pos (piso - pos a.wages)) (pos a.selfEmployment)); let c := pct 2000 b; let d := stackedFrom m args g "selfEmployment" [] [(i, -(min c (pos a.selfEmployment)))]; if d != 0 then some (flatCharge .pit "IRPF: dedução da contribuição previdenciária oficial" d (event := s!"adult {i + 1}") (statute := "Lei 9.250/1995 art. 8, II, d (contribuições para a Previdência Social)") (base := c)) else none) else none) else [])
+  let c := m.route g
+  if !c.adults.any (fun a => 0 < a.selfEmployment) then [] else
+  let ci1 := if 0 < c.adult1.selfEmployment then ciAnnualFor m.year c.adult1 else 0
+  let ci2 := match c.adult2? with | some a2 => if 0 < a2.selfEmployment then ciAnnualFor m.year a2 else 0 | none => 0
+  let p0 := pitWithCi m.year c 0 0
+  let p1 := pitWithCi m.year c ci1 0
+  let p2 := pitWithCi m.year c ci1 ci2
+  let d1 := p1 - p0
+  let d2 := p2 - p1
+  let st := "Lei 9.250/1995 art. 8º, II, d (contribuições para a Previdência Social), art. 10 (desconto simplificado substitui todas as deduções)" ++
+    (if m.year == "2026" then " e art. 11-A (Lei 15.270/2025: redução anual sobre rendimentos tributáveis)" else "")
+  (if 0 < ci1 && d1 != 0 then [flatCharge .pit "IRPF: dedução da contribuição previdenciária oficial" d1 (event := "adult 1") (statute := st) (base := ci1)] else [])
+  ++ (if 0 < ci2 && d2 != 0 then [flatCharge .pit "IRPF: dedução da contribuição previdenciária oficial" d2 (event := "adult 2") (statute := st) (base := ci2)] else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
@@ -128,5 +168,21 @@ def withMF (m : GlobalModel) : GlobalModel := { m with families := m.families.ma
 def before : DatedModel := BrGlobal.dated
 
 def dated : DatedModel := { before with base := withMF before.base, years := before.years.map withMF }
+
+-- Lei 9.250/1995 art. 8º II d, art. 10, art. 11-A (Lei 15.270/2025) boundary checks (2025 & 2026)
+-- Pure SE R$ 60,000 (no children): CI INSS = 12,000 == simplified 20% = 12,000 -> no extra reduction over simplificado
+#guard pitWithCi "2025" { id := "g", adults := [{ age := 40, selfEmployment := 60000 }] } 12000 0 == 2745
+#guard pitWithCi "2025" { id := "g", adults := [{ age := 40, selfEmployment := 60000 }] } 0 0 == 2745
+-- Pure SE R$ 60,000 + 1 child (2025): completa (12,000 + 2,275.08) beats simplificado (12,000) -> 2,233 (saves 512)
+#guard pitWithCi "2025" { id := "g", adults := [{ age := 40, selfEmployment := 60000 }], nChildren := 1 } 12000 0 == 2233
+-- Pure SE R$ 120,000 (2025): CI INSS = 19,577 > simplified cap 16,754.34 -> completa 16,762 (vs simplificado 17,539)
+#guard pitWithCi "2025" { id := "g", adults := [{ age := 40, selfEmployment := 120000 }] } 19577 0 == 16762
+#guard pitWithCi "2025" { id := "g", adults := [{ age := 40, selfEmployment := 120000 }] } 0 0 == 17539
+-- Pure SE R$ 80,000 (2026): art. 11-A reduction uses gross 80,000 (not 80,000 - 15,999), tax = 5,912
+#guard pitWithCi "2026" { id := "g", adults := [{ age := 40, selfEmployment := 80000 }] } 15999 0 == 5912
+#guard pitWithCi "2026" { id := "g", adults := [{ age := 40, selfEmployment := 80000 }] } 0 0 == 5912
+-- Pure SE R$ 120,000 (2026): CI INSS = 20,341 > simplified cap 17,640 -> completa 16,502 (vs simplificado 17,244)
+#guard pitWithCi "2026" { id := "g", adults := [{ age := 40, selfEmployment := 120000 }] } 20341 0 == 16502
+#guard pitWithCi "2026" { id := "g", adults := [{ age := 40, selfEmployment := 120000 }] } 0 0 == 17244
 
 end BrGlobal.MF
