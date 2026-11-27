@@ -141,10 +141,21 @@ def absent : List Absent :=
 
 def notes : List String := []
 
+def isSimplesCompany (g : CanonGlobal) : Bool :=
+  if g.entity != .company then false else
+  let c := g.raw.getObjValD "company"
+  let reg := strField g.raw "regime"
+  let cReg := strField c "regime"
+  reg == "simplesNacional" || reg == "simples"
+    || cReg == "simplesNacional" || cReg == "simples"
+    || (strList c "flags").contains "simplesNacional" || (strList c "flags").contains "simples"
+    || (strList g.raw "flags").contains "simplesNacional" || (strList g.raw "flags").contains "simples"
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  when (g.household.adults.any (·.wages > 0) || (g.entity == .company && g.company.payroll > 0))
-    "employer 20 % (art. 22 I) and salário-educação 2.5 % charged; RAT only for a stated risk class, with FAP not applied; Sistema S and INCRA (sector-dependent) and the Simples Nacional regime not modelled"
-  ++ when (if g.entity == .company then g.company.payroll > 0 && (ratForRisk (companyEmployer g).riskClass).isNone
+  -- LC 123/2006 art. 13 VI and § 3º: Simples Nacional Anexo I replaces art. 22 I-III CPP/RAT and dispenses salário-educação
+  when (g.household.adults.any (·.wages > 0) || (g.entity == .company && g.company.payroll > 0 && !isSimplesCompany g))
+    "employer 20 % (art. 22 I) and salário-educação 2.5 % charged; RAT only for a stated risk class, with FAP not applied; Sistema S and INCRA (sector-dependent) not modelled"
+  ++ when (if g.entity == .company then g.company.payroll > 0 && !isSimplesCompany g && (ratForRisk (companyEmployer g).riskClass).isNone
        else (g.household.adults.zipIdx).any fun (a, i) => a.wages > 0 && (ratForRisk (employerOf g i).riskClass).isNone)
     "RAT/GILRAT: activity risk class absent or unrecognized; no rate selected"
   ++ when (g.household.adults.any (·.selfEmployment > 0))

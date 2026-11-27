@@ -84,6 +84,8 @@ def annex1MonthlyTotal (rbt12 rpa : Int) : Int := (annex1Month rbt12 rpa).total
 -- Verified against Receita Federal Perguntas e Respostas Simples Nacional § 5.3.1 (p. 52):
 -- RBT12 = 220,000, current month RPA = 25,000 => effective rate 4.60 %, monthly DAS = 1,150
 #guard annex1MonthlyTotal 220000 25000 == 1150
+-- LC 123/2006 art. 18 § 2º: startup with R$ 50,000/month has proportionalized RBT12 = 600,000 (Faixa 3: 9.50%, PD 13,860 -> 7.19%, DAS 3,595)
+#guard annex1MonthlyTotal (50000 * 12) 50000 == 3595
 
 def periodShape : Shape :=
   .object [
@@ -242,10 +244,23 @@ def evaluateBr (g : CanonGlobal) : BrSimplesOutcome :=
       -- LC 123/2006 art. 13-A ("o limite máximo ... será de R$ 3.600.000,00" for ICMS/ISS) and Anexo I Faixa 6
       -- ("De 3.600.000,01 a 4.800.000,00", ICMS = 0 % in DAS): federal taxes (IRPJ, CSLL, Cofins, PIS/Pasep, CPP)
       -- remain inside Simples Nacional up to R$ 4,800,000; state ICMS above R$ 3,600,000 is noted as outside PGDAS-D.
+      -- LC 123/2006 art. 18 § 2º (redação LC 155/2016; 2025 & 2026 per LC 214/2025 art. 544 III):
+      -- "Em caso de início de atividade, os valores de receita bruta acumulada constantes dos Anexos I a V
+      -- desta Lei Complementar devem ser proporcionalizados ao número de meses de atividade no período."
+      -- Month 1 of activity: RBT12 = 12 * RPA; months 2..12: RBT12 = 12 * (sum of prior active months / count);
+      -- month 13 onward: exact 12-month trailing sum.
       let history24 := prior12 ++ cur12
       let comps := (List.range 12).map fun idx =>
+        let m := idx + 1
         let rpa := cur12.getD idx 0
-        let rbt12 := (history24.drop idx |>.take 12).foldl (· + ·) 0
+        let rawRbt12 := (history24.drop idx |>.take 12).foldl (· + ·) 0
+        let rbt12 :=
+          if g.year < startY || (g.year == startY && m < startM) then 0
+          else
+            let monthsBefore : Nat := (g.year - startY) * 12 + m - startM
+            if monthsBefore == 0 then rpa * 12
+            else if monthsBefore < 12 then (rawRbt12 * 12) / Int.ofNat monthsBefore
+            else rawRbt12
         annex1MonthCents rbt12 rpa
       let toBrl (x : Int) : Int := (pos x + 50) / 100
       let totIrpj := toBrl (comps.foldl (fun n c => n + c.irpj) 0)

@@ -56,7 +56,7 @@ def decl26 (ti prev : Int) (deps : Nat) : Int × Bool :=
 def unsup26 (c : Canon) : List String :=
   (if c.interest ≠ 0 then ["interest: taxed exclusively at source (Lei 11.033/2004 art. 1, rate by term) - not modelled, not included"] else []) ++
   (if c.capitalGains ≠ 0 then ["capital gains: taxed separately (ganho de capital) - not modelled"] else []) ++
-  (if c.dividends ≠ 0 then ["dividends aggregate 2026: excluded from the ordinary annual PIT return; this aggregate alone cannot establish Lei 9.250 art. 6º-A payer-month withholding; a complete optional payer-month series is assessed separately; art. 16-A annual minimum and withholding credit not computed"] else []) ++
+  (if c.dividends ≠ 0 then ["dividends aggregate 2026: excluded from the ordinary annual PIT return; this aggregate alone cannot establish Lei 9.250 art. 6º-A payer-month withholding or art. 16-A annual minimum IRPFM; complete optional inputs are assessed separately (Lei 15.270/2025)"] else []) ++
   (if (c.adults.map (·.selfEmployment)).any (· ≠ 0) then ["self-employed INSS is outside this PIT/employeeSocial result; self-employment income is taxed in the annual table"] else []) ++
   ["13o salario (exclusive source taxation and separate INSS) not a contract input: wages assumed in 12 equal months",
    "medical, education, alimony, private-pension (PGBL) deductions: no contract input",
