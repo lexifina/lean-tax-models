@@ -8,7 +8,7 @@ import BaTax.Params
   3 600: član 24 (3)), and 0,5 / 0,7 / 0,9 × 3 600 for the first / second / third and further child. When both parents
   support the children the child deductions are shared equally (član 24 (4) "ravnomjerno se raspoređuje").
 * Dividends are not income (član 5-6: "prihodi na osnovu učešća u raspodjeli dobiti ... (dividende ili udjeli)"), and
-  interest on bank savings and accounts is not taxed (član 12 list, point 12): both 0.
+  interest on bank savings/accounts and state bonds is exempt under PIT Article 6(11): “prihode na osnovu kamate na štednju u bankama, štedionicama ... i kamate na državne obveznice”; loan interest is a separate class under Article 22(1)(1) (“kamata od zajmova”) and is not represented by the aggregate input.
 * Rent of immovable property: 10 % of 70 % of the rent (član 21 (2), withholding final under član 31).
 -/
 
@@ -68,7 +68,7 @@ def out (c : Canon) : Out :=
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as net income (član 12-16); the self-employed's contributions not modelled"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: treatment of pensions not modelled"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: not modelled"] else []) ++
-    (if c.interest != 0 then ["interest: taken as interest on bank savings/accounts, not taxed (član 12 point 12); interest on loans (član 22, 10 %) not modelled"] else []) ++
+    (if c.interest != 0 then ["interest: aggregate input is treated as exempt bank savings/account or state-bond interest (član 6(11)); loan interest (član 22(1)(1), “kamata od zajmova”) is a separate class the aggregate input cannot distinguish; the Article 33(1) withholding is not modelled"] else []) ++
     ["contributions: the minimum base (Zakon o doprinosima član 7, the lowest wage) is not applied to low pay"]
   Out.make c "BA" "BAM" (empT + rentT) (employeeSocial := sumInts (ps.map (·.contrib)))
     (detail := [Out.d "taxableIncome" (sumInts (ps.map (·.taxable))), Out.d "personalDeductions" (sumInts (ps.map (·.ded))),
