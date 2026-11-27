@@ -24,7 +24,8 @@ without them gives the same output as before (evidence).
 | `incomes[]` kind "interest", class "brDER" or "brMortgageLetter"; or single-source `incomePayers.interest` with the same class | Lei 8.981/1995 art. 68 III (individual income from qualified special remunerated deposits and mortgage letters exempt) |
 | `company.art22Para1Institution`, `socialContributionRegime="ordinary"`, `art22Para1TaxableBaseConfirmed`, employee `payroll` and/or `insuredIndividualServiceRemuneration` | Lei 8.212/1991 art. 22 § 1 (additional 2.5 % for listed institution classes on bases I and III) |
 | `stockTradingMonths[]` with BR exchange, month, class, net gain, complete month/loss facts and share-sales total | Lei 11.033/2004 arts. 2 I-II, 3 I (day trade 20 %, other gains 15 %, spot-share monthly-sales exemption up to R$ 20,000) |
-| `brDividendPayerMonths[]` with one complete 2026 payer/recipient/month series of dated, post-2025-result payments | Lei 9.250/1995 art. 6º-A (Lei 15.270/2025): withholding above R$ 50,000 in one payer-month at 10 % of the whole sum; the annual minimum art. 16-A remains separate |
+| `brDividendPayerMonths[]` with one complete 2026 payer/recipient/month series of dated, post-2025-result payments | Lei 9.250/1995 art. 6º-A (Lei 15.270/2025): withholding above R$ 50,000 in one payer-month at 10 % of the whole sum, with art. 6º-A § 3º I-III historical-profit exception |
+| `brIrpfmAnnual` with complete 2026 annual income, § 1º/§ 7º exclusions, § 3º credits, optional art. 16-B payer financial-statement reducer, and art. 6º-A advance withholding credit/refund | Lei 9.250/1995 arts. 13, 16-A and 16-B (Lei 15.270/2025): annual minimum tax IRPFM above R$ 600,000 (linear to 10 % at R$ 1,200,000), art. 16-B reducer conditioned on § 4º financial statements or § 6º simplified non-lucro-real records, and refundable art. 6º-A credit under § 5º-§ 6º |
 -/
 
 namespace BrGlobal.Cover
@@ -559,9 +560,159 @@ def dividendMonthF : Family :=
           (event := s!"payer-month {i + 1}")
           (statute := "Lei 9.250/1995 art. 6º-A caput, §§ 1º-3º (Lei 15.270/2025): same payer and resident individual in one 2026 month above R$ 50,000; 10 % on the full taxable monthly sum, no deductions; art. 6º-A § 3º I-III historical-profit exception applied only where all three conditions are proven")] }
 
+/-! ## Annual minimum income tax IRPFM and reducer (2026+, Lei 9.250/1995 arts. 13, 16-A, 16-B) -/
+
+/- Lei 9.250/1995 arts. 13, 16-A and 16-B, inserted by Lei 15.270/2025 art. 2º (DOU 27.11.2025,
+art. 8º effects from 1.1.2026; official MJ copy
+https://dspace.mj.gov.br/bitstream/1/16356/1/LEI_PR_2025_15270.html,
+SHA-256 ed5d15afd498bffcd68aabab88337209247858ff0fee8f81e2207ed703a60c5d):
+- art. 16-A caput: "A partir do exercício de 2027, ano-calendário de 2026, a pessoa física cuja soma
+  de todos os rendimentos recebidos no ano-calendário seja superior a R$ 600.000,00 (seiscentos mil
+  reais) fica sujeita à tributação mínima do Imposto sobre a Renda das Pessoas Físicas".
+- art. 16-A § 1º I-XII and § 7º: base includes rural activity result (Lei 8.023 arts. 4, 5, 14) and
+  all annual incomes including exclusive/definitive and exempt/zero/reduced, excluding strictly
+  items I-XII (including XII: pre-2026 profits approved until 31.12.2025 and paid/credited in
+  2026-2028 on approved terms) and § 7º mandatory statutory notary/registry transfers.
+- art. 16-A § 2º: I - REND >= R$ 1.200.000,00 -> 10%; II - R$ 600.000,00 < REND < R$ 1.200.000,00 ->
+  linear Alíquota % = (REND / 60.000) - 10, so tax = REND * (REND - 600.000) / 6.000.000.
+- art. 16-A § 3º I-V and § 4º: deduct DAA PIT (art. 12), exclusive IRRF on included income,
+  Lei 14.754/2023 arts. 1-13 tax, other definitive IRPF on included income, and art. 16-B reducer;
+  if negative, IRPFM due under §§ 3º-4º is 0.
+- art. 16-A §§ 5º-6º and art. 13: deduct art. 6º-A advance withholding from the §§ 3º-4º amount;
+  a negative balance is refundable in the annual adjustment return.
+- art. 16-B §§ 1º-8º: reducer where (effCorp + effPf) exceeds the nominal IRPJ+CSLL cap (34%
+  general, 40% insurance/capitalization and LC 105 art. 1º § 1º II-VII, IX-X, 45% banks LC 105
+  art. 1º § 1º I), conditioned on § 4º corporate financial statements (or § 6º simplified profit
+  for non-lucro-real entities); Prouni scholarships (§ 8º) count as corporate tax paid.
+2025 remains on prior Lei 9.249/1995 art. 10 (no IRPFM). Whole-BRL amounts. -/
+
+/-- Lei 9.250/1995 art. 16-A § 2º I-II: gross IRPFM before §§ 3º-5º credits and reducer (whole BRL). -/
+def irpfmSchedule (rend : Int) : Int :=
+  if rend ≤ 600000 then 0
+  else if rend ≥ 1200000 then bp rend 1000
+  else divR .down (rend * (rend - 600000)) 6000000
+
+/-- Lei 9.250/1995 art. 16-A § 1º XII (a)-(c): prior-2025 dividend excluded only with all three conditions proven. -/
+def irpfmDivPriorExempt (d : Json) : Bool :=
+  let ry := intField d "resultYear" (-1)
+  ry > 0 && ry ≤ 2025 && boolField d "resultYearConfirmed" &&
+    boolField d "distributionApprovedBy2025" &&
+    (boolField d "paid2026To2028OriginalTerms" || boolField d "legallyEnforceableOriginalTerms")
+
+def irpfmDivItemValid (d : Json) : Bool :=
+  let ry := intField d "resultYear" (-1)
+  let priorOk := ry > 0 && ry ≤ 2025 &&
+    (irpfmDivPriorExempt d || boolField d "priorProfitExceptionEvaluated")
+  intField d "amount" > 0 && boolField d "resultYearConfirmed" && (ry == 2026 || priorOk)
+
+def irpfmExclusions (j : Json) : Int :=
+  pos (intField j "exclCapitalGainsNonExchange") +
+  pos (intField j "exclRraExclusive") +
+  pos (intField j "exclInheritanceGiftAdvance") +
+  pos (intField j "exclSavingsDeposit") +
+  pos (intField j "exclExemptSecuritiesV") +
+  pos (intField j "exclExemptAgroSecurities") +
+  pos (intField j "exclRuralExemptPortion") +
+  pos (intField j "exclIndemnities") +
+  pos (intField j "exclLei7713Art6XIVXXI") +
+  pos (intField j "exclOtherExemptSecuritiesNonEquity") +
+  pos (intField j "exclNotaryMandatoryTransfers")
+
+def irpfmAllDividendsGross (j : Json) : Int :=
+  isum ((arr (j.getObjValD "dividends")).map fun d => pos (intField d "amount")) +
+    pos (intField j "taxableDividends")
+
+def irpfmTaxableDividends (j : Json) : Int :=
+  isum ((arr (j.getObjValD "dividends")).map fun d =>
+    if irpfmDivPriorExempt d then 0 else pos (intField d "amount")) +
+    pos (intField j "taxableDividends")
+
+def irpfmNonDivGross (j : Json) : Int :=
+  if has j "nonDividendGrossIncome" then pos (intField j "nonDividendGrossIncome")
+  else pos (pos (intField j "grossIncome") - irpfmAllDividendsGross j)
+
+def irpfmValid (j : Json) : Bool :=
+  let ds := arr (j.getObjValD "dividends")
+  boolField j "residentIndividualConfirmed" &&
+    boolField j "allAnnualIncomeIncluded" &&
+    boolField j "exclusionsEvaluated" &&
+    boolField j "creditsEvaluated" &&
+    ds.all irpfmDivItemValid
+
+/-- Lei 9.250/1995 art. 16-B § 1º I-III nominal IRPJ+CSLL cap percentage (34, 40, or 45). -/
+def irpfmCapPct (cat : String) : Int :=
+  match cat with
+  | "bank" => 45
+  | "insuranceOrOtherFinancial" => 40
+  | _ => 34
+
+/-- Lei 9.250/1995 art. 16-B §§ 3º III, 4º, 6º: accounting profit if financial statements (§ 4º)
+or simplified non-lucro-real records (§ 6º) are supplied; otherwise 0 (no reducer granted). -/
+def irpfmCorpProfit (d : Json) : Int :=
+  if boolField d "financialStatementsProvided" then
+    pos (intField d "corpAccountingProfit")
+  else if boolField d "simplifiedProfitOpted" && boolField d "notLucroReal" &&
+      boolField d "simplifiedRecordsConfirmed" then
+    pos (pos (intField d "revenue") -
+      pos (intField d "payrollAndCharges") -
+      pos (intField d "cogs") -
+      pos (intField d "rawMaterialsPackaging") -
+      pos (intField d "qualifyingRent") -
+      pos (intField d "qualifyingBankInterest") -
+      pos (intField d "industrialDepreciation"))
+  else 0
+
+/-- Lei 9.250/1995 art. 16-B §§ 1º-4º, 6º, 8º: per-payer reducer in whole BRL. -/
+def irpfmItemReducer (totalTaxableDiv deltaIrpfm : Int) (d : Json) : Int :=
+  if irpfmDivPriorExempt d || totalTaxableDiv ≤ 0 || deltaIrpfm ≤ 0 then 0 else
+  let amt := pos (intField d "amount")
+  let corpProfit := irpfmCorpProfit d
+  if amt ≤ 0 || corpProfit ≤ 0 then 0 else
+  let corpTax := pos (intField d "corpIrpjCsllDue") + pos (intField d "prouniScholarships")
+  let capNum := irpfmCapPct (strField d "payerCategory" "general")
+  let num := 100 * corpTax * totalTaxableDiv + 100 * deltaIrpfm * corpProfit -
+    capNum * corpProfit * totalTaxableDiv
+  let den := 100 * corpProfit * totalTaxableDiv
+  if num ≤ 0 then 0 else divR .down (amt * num) den
+
+/-- Sum of art. 6º-A withholding across valid `brDividendPayerMonths` groups on the same input. -/
+def irpfmSeriesAdvance6A (g : CanonGlobal) : Int :=
+  let groups := dividendMonths g
+  isum (groups.map fun j =>
+    if dividendMonthValid groups j then dividendMonthTax (dividendMonthTotal j) else 0)
+
+def irpfmF (pitOf : List String → Canon → Int) : Family :=
+  { name := "1100 IRPFM annual minimum tax and art. 16-B reducer (2026 optional input)", covers := [],
+    run := fun args g _ =>
+      if g.entity == .company || !has g.raw "brIrpfmAnnual" then [] else
+      let j := g.raw.getObjValD "brIrpfmAnnual"
+      if !irpfmValid j then [] else
+      let nonDivGross := irpfmNonDivGross j
+      let allDivGross := irpfmAllDividendsGross j
+      let grossTotal := nonDivGross + allDivGross
+      let nonDivBase := pos (nonDivGross - irpfmExclusions j)
+      let taxableDiv := irpfmTaxableDividends j
+      let rend := nonDivBase + taxableDiv
+      let daaTax := if has j "irpfDaaDue" then pos (intField j "irpfDaaDue") else pos (pitOf args g.household)
+      let preReducerCredits := daaTax +
+        pos (intField j "irrfExclusiveOnIncluded") +
+        pos (intField j "lei14754Tax") +
+        pos (intField j "otherDefinitiveTaxOnIncluded")
+      let irpfmBeforeReducer := pos (irpfmSchedule rend - preReducerCredits)
+      let irpfmWithoutDiv := pos (irpfmSchedule nonDivBase - preReducerCredits)
+      let deltaIrpfm := pos (irpfmBeforeReducer - irpfmWithoutDiv)
+      let totalReducer := isum ((arr (j.getObjValD "dividends")).map (irpfmItemReducer taxableDiv deltaIrpfm))
+      let dueBeforeAdvance := pos (irpfmSchedule rend - preReducerCredits - totalReducer)
+      let advance6A := if has j "art6AWithheld" then pos (intField j "art6AWithheld") else irpfmSeriesAdvance6A g
+      if dueBeforeAdvance == 0 && advance6A == 0 then [] else
+      [charge .pit "IRPFM, tributação anual de altas rendas (Lei 9.250 art. 16-A)" grossTotal
+        (fun _ => rend) (fun _ => dueBeforeAdvance) (credit := advance6A) (refundable := true)
+        (event := "year")
+        (statute := s!"Lei 9.250/1995 arts. 13, 16-A (caput, §§ 1º-7º) and 16-B (Lei 15.270/2025): base R$ {rend} after § 1º/§ 7º exclusions; pre-reducer credits R$ {preReducerCredits} (§ 3º I-IV); art. 16-B reducer R$ {totalReducer} (§ 3º V, conditioned on § 4º financial statements or § 6º simplified records); refundable art. 6º-A advance credit R$ {advance6A} (§§ 5º-6º)")] }
+
 def families (pitOf : List String → Canon → Int) (y : Nat) : List Family :=
   [icmsF y, plrF pitOf y, itcmdF y, itbiContribF, presumidoF y, fundF, jurosF y, ruralInsuranceRecordF, BrGlobal.Social.contractorF, financialEmployerF, stockMonthF y] ++
-    (if y ≥ 2026 then [dividendMonthF] else [])
+    (if y ≥ 2026 then [dividendMonthF, irpfmF pitOf] else [])
 
 def unsupported (g : CanonGlobal) : List String :=
   if !keyed g then [] else
@@ -577,17 +728,33 @@ def dividendRecordNotes (y : Nat) (g : CanonGlobal) : List String :=
       (arr (g.raw.getObjValD "incomes")).any (fun i => kindOf i == "dividend"))
     "2026 standalone dividend income record: cannot be linked to a confirmed complete payer-month series; any withholding for this record and Lei 9.250 art. 16-A annual minimum/credit need separate facts"
 
+def irpfmAnnualPresentValid (y : Nat) (g : CanonGlobal) : Bool :=
+  y ≥ 2026 && g.entity != .company && has g.raw "brIrpfmAnnual" &&
+    irpfmValid (g.raw.getObjValD "brIrpfmAnnual")
+
 def dividendMonthNotes (y : Nat) (g : CanonGlobal) : List String :=
   let groups := dividendMonths g
   if y < 2026 || g.entity == .company || groups.isEmpty then [] else
-  ["2026 resident dividend payer-month: annual minimum under Lei 9.250 art. 16-A and withholding credit not computed from this series"] ++
+  when (!irpfmAnnualPresentValid y g)
+    "2026 resident dividend payer-month: annual minimum under Lei 9.250 art. 16-A and withholding credit not computed from this series" ++
     (groups.zipIdx.filterMap fun (j, i) =>
       if dividendMonthValid groups j then none else
       some s!"resident dividend payer-month {i + 1}: complete unique payer, resident individual, month, dated payments and post-2025 result facts not all confirmed; withholding not computed")
 
+def irpfmNotes (y : Nat) (g : CanonGlobal) : List String :=
+  if y < 2026 || g.entity == .company || !has g.raw "brIrpfmAnnual" then [] else
+  let j := g.raw.getObjValD "brIrpfmAnnual"
+  if !irpfmValid j then
+    ["2026 brIrpfmAnnual: resident status, complete annual income, § 1º exclusions, § 3º credits or dividend result-year facts not all confirmed; IRPFM not computed"]
+  else
+    (arr (j.getObjValD "dividends")).zipIdx.filterMap fun (d, i) =>
+      if boolField d "reducerClaimed" && !irpfmDivPriorExempt d && irpfmCorpProfit d ≤ 0 then
+        some s!"2026 brIrpfmAnnual dividend {i + 1}: Lei 9.250 art. 16-B reducer not granted without § 4º corporate financial statements or § 6º simplified non-lucro-real profit records"
+      else none
+
 def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel) : GlobalModel :=
   { m with families := m.families.map wrapFam ++ families pitOf y,
-           unsupported := fun a g => m.unsupported a g ++ unsupported g ++ dividendRecordNotes y g ++ dividendMonthNotes y g ++ jurosUnsupported y g ++ financialEmployerUnsupported g ++ stockMonthUnsupported y g }
+           unsupported := fun a g => m.unsupported a g ++ unsupported g ++ dividendRecordNotes y g ++ dividendMonthNotes y g ++ irpfmNotes y g ++ jurosUnsupported y g ++ financialEmployerUnsupported g ++ stockMonthUnsupported y g }
 
 /-! ## Checks -/
 #guard interstateBp "SP" "BA" false == 700
@@ -604,5 +771,17 @@ def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel
 #guard dividendMonthTax 50000 == 0 && dividendMonthTax 50001 == 5000
 #guard dividendPaymentPriorExempt (Json.mkObj [("amount", toJson (80000 : Int)), ("resultYear", toJson (2025 : Int)), ("resultYearConfirmed", toJson true), ("distributionApprovedBy2025", toJson true), ("legallyEnforceableOriginalTerms", toJson true)]) == true
 #guard dividendPaymentPriorExempt (Json.mkObj [("amount", toJson (80000 : Int)), ("resultYear", toJson (2025 : Int)), ("resultYearConfirmed", toJson true), ("distributionApprovedBy2025", toJson true), ("legallyEnforceableOriginalTerms", toJson false)]) == false
+-- Lei 9.250/1995 art. 16-A § 2º boundaries: <= 600k -> 0; 600,001 -> 0 (0.10 BRL floor); 606k -> 606; 900k -> 45,000 (5 %); 1.2M -> 120,000 (10 %); 1.5M -> 150,000 (10 %)
+#guard irpfmSchedule 600000 == 0 && irpfmSchedule 600001 == 0 && irpfmSchedule 606000 == 606
+#guard irpfmSchedule 900000 == 45000 && irpfmSchedule 1200000 == 120000 && irpfmSchedule 1500000 == 150000
+-- Lei 9.250/1995 art. 16-A § 1º XII historical-profit exclusion: all 3 conditions required
+#guard irpfmDivPriorExempt (Json.mkObj [("amount", toJson (700000 : Int)), ("resultYear", toJson (2025 : Int)), ("resultYearConfirmed", toJson true), ("distributionApprovedBy2025", toJson true), ("paid2026To2028OriginalTerms", toJson true)]) == true
+#guard irpfmDivPriorExempt (Json.mkObj [("amount", toJson (700000 : Int)), ("resultYear", toJson (2025 : Int)), ("resultYearConfirmed", toJson true), ("distributionApprovedBy2025", toJson false), ("paid2026To2028OriginalTerms", toJson true)]) == false
+-- Lei 9.250/1995 art. 16-B reducer: 34 % general cap (full & partial), § 4º financial-statement gate, 45 % bank cap, § 6º simplified profit
+#guard irpfmItemReducer 1200000 120000 (Json.mkObj [("amount", toJson (1200000 : Int)), ("resultYear", toJson (2026 : Int)), ("resultYearConfirmed", toJson true), ("payerCategory", "general"), ("financialStatementsProvided", toJson true), ("corpIrpjCsllDue", toJson (680000 : Int)), ("corpAccountingProfit", toJson (2000000 : Int))]) == 120000
+#guard irpfmItemReducer 1200000 120000 (Json.mkObj [("amount", toJson (1200000 : Int)), ("resultYear", toJson (2026 : Int)), ("resultYearConfirmed", toJson true), ("payerCategory", "general"), ("financialStatementsProvided", toJson true), ("corpIrpjCsllDue", toJson (560000 : Int)), ("corpAccountingProfit", toJson (2000000 : Int))]) == 48000
+#guard irpfmItemReducer 1200000 120000 (Json.mkObj [("amount", toJson (1200000 : Int)), ("resultYear", toJson (2026 : Int)), ("resultYearConfirmed", toJson true), ("payerCategory", "general"), ("financialStatementsProvided", toJson false), ("corpIrpjCsllDue", toJson (680000 : Int)), ("corpAccountingProfit", toJson (2000000 : Int))]) == 0
+#guard irpfmItemReducer 1200000 120000 (Json.mkObj [("amount", toJson (1200000 : Int)), ("resultYear", toJson (2026 : Int)), ("resultYearConfirmed", toJson true), ("payerCategory", "bank"), ("financialStatementsProvided", toJson true), ("corpIrpjCsllDue", toJson (800000 : Int)), ("corpAccountingProfit", toJson (2000000 : Int))]) == 60000
+#guard irpfmItemReducer 1200000 120000 (Json.mkObj [("amount", toJson (1200000 : Int)), ("resultYear", toJson (2026 : Int)), ("resultYearConfirmed", toJson true), ("payerCategory", "general"), ("simplifiedProfitOpted", toJson true), ("notLucroReal", toJson true), ("simplifiedRecordsConfirmed", toJson true), ("revenue", toJson (3000000 : Int)), ("payrollAndCharges", toJson (1000000 : Int)), ("corpIrpjCsllDue", toJson (560000 : Int))]) == 48000
 
 end BrGlobal.Cover
