@@ -65,13 +65,61 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+/-- Domestic interest WHT charge for a given tax year, payer, date and amount (ITA Cap. 323 s. 82A (1) (b) & Charging Schedule
+para 7 (i) [0 % BFSA bank accounts, Act 43/2021 s. 13 (g) (i)], para 7 (ii) [15 % non-bank/other], para 7 (xi) [20 % Treasury
+Bills & Government bonds from 19 Aug 2025 & 2026, Act 10/2025 s. 4 (a) (ii), unchanged by Act 17/2025]). -/
+def interestWhtCharge (yr p dt : String) (x : Int) (event : String) : List Charge :=
+  if x ≤ 0 then []
+  else if p == "company" || p == "individual" || p == "fund" || p == "other" then
+    [charge .pit "Withholding tax on interest received by resident individuals (15 %, final)" x id (fun y => pct 1500 y)
+      (event := event)
+      (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (ii) (Act 43/2021 s. 13 (g) (i)): 15 %, final; individual bank savings/deposit accounts exempt under para 7 (i)")]
+  else if p == "government" then
+    if yr == "2026" then
+      [charge .pit "Withholding tax on Treasury Bills and Government bonds interest (20 %, final)" x id (fun y => pct 2000 y)
+        (event := event)
+        (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (xi) (Act 10/2025 s. 4 (a) (ii), unchanged 2026 per Act 17/2025): 20 % on Treasury Bills and Government bonds")]
+    else if dt != "" && dt < "2025-08-19" then
+      [charge .pit "Withholding tax on Treasury Bills and Government bonds interest (15 %, to 18 Aug 2025)" x id (fun y => pct 1500 y)
+        (event := event)
+        (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (ii) (Act 43/2021 s. 13 (g) (i)): 15 % prior to 19 Aug 2025")]
+    else if dt != "" then
+      [charge .pit "Withholding tax on Treasury Bills and Government bonds interest (20 %, from 19 Aug 2025)" x id (fun y => pct 2000 y)
+        (event := event)
+        (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (xi) (Act 10/2025 s. 4 (a) (ii), from 19 Aug 2025): 20 % on Treasury Bills and Government bonds")]
+    else
+      [charge .pit "Withholding tax on Treasury Bills and Government bonds interest (2025 pro-rata 15 % / 20 %)" x id
+        (fun y => divR .down (230 * 1500 * y + 135 * 2000 * y) (365 * 10000))
+        (event := event)
+        (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (ii) (15 %, 1 Jan-18 Aug 2025) & para 7 (xi) (20 %, from 19 Aug 2025, Act 10/2025 s. 4 (a) (ii))")]
+  else []
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true && (true) then viaRecord m args g "1100 Withholding tax on dividends received by resident individuals (15 %, final)" .dividend (h.dividends) "household dividends" else [])
-  -- ITA Cap. 323 s. 82A (1) (b) & Charging Schedule para 7 (i)-(ii), (xi): domestic interest only (!r.foreign); foreign interest routed to progressive PIT under s. 14 (1) (b)
-  ++ (if true then ((let x := h.interest + isum ((g.incomes.filter (fun r => r.kind == .interest && !r.foreign)).map (·.amount)); let p := payerOf g "interest"; if 0 < x && (p == "company" || p == "individual" || p == "fund" || p == "other") then [charge .pit "Withholding tax on interest received by resident individuals (15 %, final)" x id (fun y => pct 1500 y) (event := "household interest") (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (ii) (Act 43/2021 s. 13 (g) (i)): 15 %, final; individual bank savings/deposit accounts exempt under para 7 (i)")] else if 0 < x && p == "government" then (let dt := strField g.raw "date" ""; if m.year == "2026" then [charge .pit "Withholding tax on Treasury Bills and Government bonds interest (20 %, final)" x id (fun y => pct 2000 y) (event := "household interest") (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (xi) (Act 10/2025 s. 4 (a) (ii), unchanged 2026): 20 % on Treasury Bills and Government bonds")] else if dt != "" && dt < "2025-08-19" then [charge .pit "Withholding tax on Treasury Bills and Government bonds interest (15 %, to 18 Aug 2025)" x id (fun y => pct 1500 y) (event := "household interest") (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (ii) (Act 43/2021 s. 13 (g) (i)): 15 % prior to 19 Aug 2025")] else if dt != "" then [charge .pit "Withholding tax on Treasury Bills and Government bonds interest (20 %, from 19 Aug 2025)" x id (fun y => pct 2000 y) (event := "household interest") (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (xi) (Act 10/2025 s. 4 (a) (ii), from 19 Aug 2025): 20 % on Treasury Bills and Government bonds")] else [charge .pit "Withholding tax on Treasury Bills and Government bonds interest (2025 pro-rata 15 % / 20 %)" x id (fun y => divR .down (230 * 1500 * y + 135 * 2000 * y) (365 * 10000)) (event := "household interest") (statute := "Income Tax Act Cap. 323 s. 82A (1) (b), Charging Schedule para 7 (ii) (15 %, 1 Jan-18 Aug 2025) & para 7 (xi) (20 %, from 19 Aug 2025, Act 10/2025 s. 4 (a) (ii))")]) else [])) else [])
+  let lineDt := strField g.raw "date" ""
+  -- ITA Cap. 323 s. 81 (1) & s. 63 (1) (i): domestic dividend WHT only (!aggIsForeign); foreign dividends routed to progressive PIT under s. 14 (1) (b)
+  let domDivCs :=
+    if !ZmGlobal.aggIsForeign g "dividends" then
+      viaRecord m args g "1100 Withholding tax on dividends received by resident individuals (15 %, final)" .dividend (h.dividends) "household dividends"
+    else []
+  -- ITA Cap. 323 s. 82A (1) (b) & Charging Schedule para 7 (i)-(ii), (xi): domestic aggregate interest + per-record incomes[i] (respecting per-record payer, payerResident & date)
+  let aggIntCs :=
+    if 0 < h.interest && !ZmGlobal.aggIsForeign g "interest" then
+      interestWhtCharge m.year (payerOf g "interest") lineDt h.interest "household interest"
+    else []
+  let rawIncs := arrField g.raw "incomes"
+  let fallbackPayer := payerOf g "interest"
+  let recIntCs :=
+    (g.incomes.zipIdx).foldl (fun acc (r, i) =>
+      if r.kind != .interest || r.amount ≤ 0 || ZmGlobal.recIsForeign g i r then acc else
+      let rj := if hi : i < rawIncs.size then rawIncs[i] else Json.null
+      let rp := let s := strField rj "payer" ""; if s != "" then s else fallbackPayer
+      let rdt := let s := strField rj "date" ""; if s != "" then s else lineDt
+      acc ++ interestWhtCharge m.year rp rdt r.amount s!"income {i + 1} (interest)"
+    ) []
+  domDivCs ++ aggIntCs ++ recIntCs
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
@@ -129,11 +177,16 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
+def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.rent] g (ZmGlobal.routeForeignAggs g (m.route g)), families := m.families.map (wrapCit m) ++ [family m] }
 
 def dated : DatedModel := { ZmGlobal.Cover.dated with base := withMF ZmGlobal.Cover.dated.base, years := ZmGlobal.Cover.dated.years.map withMF }
 
 #guard (foldRecords [.rent] { id := "fr1", household := { id := "fr1", adults := [{ age := 40 }] }, incomes := [{ kind := .rent, amount := 200000, foreign := false }] } { id := "fr1", adults := [{ age := 40 }] }).rentalIncome == 200000
 #guard (foldRecords [.rent] { id := "fr2", household := { id := "fr2", adults := [{ age := 40 }] }, incomes := [{ kind := .rent, amount := 200000, foreign := true }] } { id := "fr2", adults := [{ age := 40 }] }).rentalIncome == 0
+#guard (interestWhtCharge "2025" "company" "" 100000 "income 1 (interest)").map (·.due) == [15000]
+#guard (interestWhtCharge "2025" "bank" "" 100000 "income 1 (interest)").map (·.due) == []
+#guard (interestWhtCharge "2025" "government" "2025-08-18" 100000 "income 1 (interest)").map (·.due) == [15000]
+#guard (interestWhtCharge "2025" "government" "2025-08-19" 100000 "income 1 (interest)").map (·.due) == [20000]
+#guard (interestWhtCharge "2026" "government" "2026-03-01" 100000 "income 1 (interest)").map (·.due) == [20000]
 
 end ZmGlobal.MF

@@ -65,15 +65,28 @@ def routeIncomes (g : CanonGlobal) : Canon :=
   | [] => g.household
   | xs =>
     if g.entity == .company then g.household
-    else xs.foldl (fun c x =>
-      if x.foreign then
-        -- ITA Cap. 323 s. 14 (1) (b) & s. 63 (1) proviso (i): resident foreign-source dividends & interest -> progressive PIT
+    else (xs.zipIdx).foldl (fun c (x, i) =>
+      if recIsForeign g i x then
+        -- ITA Cap. 323 s. 14 (1) (b) & s. 63 (1) proviso (i): resident foreign-source dividends & interest (foreign = true or payerResident = false) -> progressive PIT
         match x.kind with
         | .dividend | .interest => addAdultIncome c x.person x.kind x.amount
         | _ => c
       else match x.kind with
         | .wages | .selfEmployment | .services | .royalty | .pension => addAdultIncome c x.person x.kind x.amount
         | _ => c) g.household
+
+/-- Route 1.x household aggregate `dividends` / `interest` with `incomePayers.<k>.payerResident = false` (kernel 2.17.0)
+to progressive PIT (split equally across spouses for a couple), per ITA Cap. 323 s. 14 (1) (b), s. 63 (1) (i) & s. 81 (1).
+Called in `ZmGlobal.MF.withMF` (preserving `theorem model_pit` by `rfl` on `ZmGlobal.model`). -/
+def routeForeignAggs (g : CanonGlobal) (c : Canon) : Canon :=
+  if g.entity == .company then c else
+  let addAgg (acc : Canon) (k : String) (ik : IncomeKind) (amt : Int) : Canon :=
+    if amt ≤ 0 || !aggIsForeign g k then acc else
+    if 2 ≤ acc.adults.length then
+      addAdultIncome (addAdultIncome acc 0 ik (half1 amt)) 1 ik (half2 amt)
+    else addAdultIncome acc 0 ik amt
+  let c1 := addAgg c "dividends" .dividend (pos g.household.dividends)
+  addAgg c1 "interest" .interest (pos g.household.interest)
 
 /-- Foreign tax credit for resident individuals on foreign-source dividends and interest (2025 & 2026):
 Income Tax Act Cap. 323 ss. 75 (2) (DTA relief) & 76 (1) (unilateral relief) (
@@ -90,22 +103,22 @@ of section sixty-three."`
   s. 81 final domestic dividend WHT; excess foreign tax is non-refundable). Zero-key clean when no foreign `withheld > 0`. -/
 def foreignTaxCreditCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  let hasQual := g.incomes.any fun x =>
-    x.foreign && (x.kind == .dividend || x.kind == .interest) && x.amount > 0 && x.withheld > 0
+  let hasQual := g.incomes.zipIdx.any fun (x, i) =>
+    recIsForeign g i x && (x.kind == .dividend || x.kind == .interest) && x.amount > 0 && x.withheld > 0
   if !hasQual then [] else
-  let c := routeIncomes g
+  let c := routeForeignAggs g (routeIncomes g)
   let nAdults := c.adults.length
   if nAdults == 0 then [] else
   let rawIncs := c.adults.map fun a => pos (a.wages + a.selfEmployment)
   let (tis, _) := ZmTax.applyCharitable (pos c.charitable) rawIncs
   let idxOf (p : Nat) : Nat := if p < nAdults then p else 0
   let domDivOf (idx : Nat) : Int :=
-    let hDiv := pos g.household.dividends
+    let hDiv := if aggIsForeign g "dividends" then 0 else pos g.household.dividends
     let hShare :=
       if nAdults ≥ 2 then
         if idx == 0 then (hDiv + 1) / 2 else if idx == 1 then hDiv / 2 else 0
       else if idx == 0 then hDiv else 0
-    let rDiv := isum ((g.incomes.filter fun r => !r.foreign && r.kind == .dividend && idxOf r.person == idx).map (fun r => pos r.amount))
+    let rDiv := isum ((g.incomes.zipIdx.filter fun (r, i) => !recIsForeign g i r && r.kind == .dividend && idxOf r.person == idx).map (fun (r, _) => pos r.amount))
     hShare + rDiv
   let pitOf (idx : Nat) : Int := ZmTax.personTax ((tis[idx]?).getD 0)
   let assessOf (idx : Nat) : Int := (rawIncs[idx]?).getD 0
@@ -114,7 +127,7 @@ def foreignTaxCreditCharges (g : CanonGlobal) : List Charge :=
     (g.incomes.zipIdx).foldl (fun (acc : List Int × List Charge) (pair : Income × Nat) =>
       let (rems, out) := acc
       let (x, i) := pair
-      if !x.foreign || !(x.kind == .dividend || x.kind == .interest) || x.amount ≤ 0 || x.withheld ≤ 0 then
+      if !recIsForeign g i x || !(x.kind == .dividend || x.kind == .interest) || x.amount ≤ 0 || x.withheld ≤ 0 then
         (rems, out)
       else
         let idx := idxOf x.person
@@ -170,6 +183,9 @@ def model : GlobalModel :=
 #guard ((foreignTaxCredit.run [] { id := "ftc6", household := { id := "ftc6", adults := [{ age := 40 }] }, incomes := [{ kind := .dividend, amount := 50000, foreign := true, withheld := 10000 }] } []).map (·.due)) == []
 #guard ((foreignTaxCredit.run [] { id := "ftc7", household := { id := "ftc7", adults := [{ age := 40, wages := 200000 }, { age := 38 }] }, incomes := [{ kind := .interest, amount := 100000, person := 1, foreign := true, withheld := 15000 }] } []).map (·.due)) == [-9240]
 #guard ((foreignTaxCredit.run [] { id := "ftc8", household := { id := "ftc8", adults := [{ age := 40, wages := 100000 }], dividends := 100000 }, incomes := [{ kind := .dividend, amount := 100000, foreign := true, withheld := 30000 }] } []).map (·.due)) == [-20170]
+#guard ((foreignTaxCredit.run [] { id := "ftc9", household := { id := "ftc9", adults := [{ age := 40 }] }, raw := Lean.Json.mkObj [("incomes", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "dividend"), ("amount", Lean.Json.num 200000), ("payerResident", Lean.Json.bool false), ("withheld", Lean.Json.num 30000)]])], incomes := [{ kind := .dividend, amount := 200000, withheld := 30000 }] } []).map (·.due)) == [-30000]
+#guard (routeForeignAggs { id := "fa1", household := { id := "fa1", adults := [{ age := 40 }], dividends := 150000 }, raw := Lean.Json.mkObj [("incomePayers", Lean.Json.mkObj [("dividends", Lean.Json.mkObj [("payer", Lean.Json.str "company"), ("payerResident", Lean.Json.bool false)])])] } { id := "fa1", adults := [{ age := 40 }], dividends := 150000 }).adults.head!.selfEmployment == 150000
+#guard (routeForeignAggs { id := "fa2", household := { id := "fa2", adults := [{ age := 40 }, { age := 38 }], interest := 100001 }, raw := Lean.Json.mkObj [("incomePayers", Lean.Json.mkObj [("interest", Lean.Json.mkObj [("payer", Lean.Json.str "bank"), ("payerResident", Lean.Json.bool false)])])] } { id := "fa2", adults := [{ age := 40 }, { age := 38 }], interest := 100001 }).adults.map (·.selfEmployment) == [50001, 50000]
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/
 theorem model_pit (args : List String) (c : Canon) :
