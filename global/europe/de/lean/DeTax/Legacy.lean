@@ -38,7 +38,10 @@ def parseAdult (j : Json) : Adult :=
     progressionIncome :=
       let p := field j "deProgressionIncome"
       if j.getObjValD "deProgressionAssetPurchaseLoss" == Json.bool true &&
-          j.getObjValD "pre2013ProgressionRule" != Json.bool true then max 0 p else p }
+          j.getObjValD "pre2013ProgressionRule" != Json.bool true then max 0 p else p,
+    disabilityDegree := max (field j "disabilityDegree") (field j "behinderungsgrad"),
+    helplessOrBlind := j.getObjValD "helplessOrBlind" == Json.bool true ||
+      j.getObjValD "hilflos" == Json.bool true || j.getObjValD "blind" == Json.bool true }
 
 def parseHousehold (j : Json) : Household :=
   let arr (k : String) : Array Json := match j.getObjVal? k with
@@ -50,32 +53,48 @@ def parseHousehold (j : Json) : Household :=
     children := (arr "children").toList.map (fun c => field c "age"),
     interest := field j "interest", dividends := field j "dividends", capitalGains := field j "capitalGains",
     rentalIncome := field j "rentalIncome", charitable := field j "charitable",
-    pensionContributions := field j "pensionContributions" }
+    pensionContributions := field j "pensionContributions",
+    childDisabilityPauschC := ((arr "children").toList.map fun c =>
+      if field c "age" < 25 then
+        ct (behindertenPauschbetrag33b (max (field c "disabilityDegree") (field c "behinderungsgrad"))
+          (c.getObjValD "helplessOrBlind" == Json.bool true || c.getObjValD "hilflos" == Json.bool true ||
+           c.getObjValD "blind" == Json.bool true))
+      else 0).foldl (· + ·) 0 }
 
 /-- Cents as a JSON number in euros. -/
 def eur (c : Int) : Json := Json.num ⟨c, 2⟩
 def whole (e : Int) : Json := Json.num ⟨e, 0⟩
 
-def svJson (a : Adult) (s : Sv) : Json :=
+def svJson (a : Adult) (s : Sv) (m : MemberResult := {}) : Json :=
   let kind := match s.kind with
     | 0 => "employee" | 1 => "minijob" | 2 => "uebergangsbereich" | 3 => "pensioner"
     | 4 => "selfEmployedVoluntaryGKV" | _ => "none"
   Json.mkObj [("age", whole a.age), ("status", .str kind), ("RV", eur s.rv), ("AV", eur s.av), ("KV", eur s.kv),
     ("onPension", eur s.onPension), ("onSelfEmployment", eur s.onSelfEmployment),
-    ("PV", eur s.pv), ("employerRV", eur s.rvEmployer)]
+    ("PV", eur s.pv), ("employerRV", eur s.rvEmployer),
+    ("employerRV_total", eur s.erRv), ("employerAV", eur s.erAv),
+    ("employerKV", eur s.erKv), ("employerPV", eur s.erPv),
+    ("employerSocial", eur s.erTotal), ("totalSocial", eur (s.total + s.erTotal)),
+    ("werbungskosten_19", eur m.wk19), ("einkuenfte19_wages", eur m.e19),
+    ("steuerpflichtigeRente_22", eur m.steuerpflichtigeRente22), ("einkuenfte22_rente", eur m.e22),
+    ("summeDerEinkuenfte", eur m.summe), ("altersentlastungsbetrag_24a", eur m.alte),
+    ("gesamtbetragDerEinkuenfte", eur m.gdE), ("behindertenPauschbetrag_33b", eur m.behinderung33b)]
 
 def unitJson (u : VUnit) (r : UnitResult) : Json :=
   Json.mkObj [
     ("joint", .bool u.joint), ("kidsCounted", whole u.kids), ("kidsWithFreibetrag", whole r.kidsFB),
+    ("kinderfreibetrag_32_6", whole (u.kids * u.fbPerChild)),
+    ("kinderfreibetragDeducted_32_6", whole (r.kidsFB * u.fbPerChild)),
     ("capitalInTariff_32d6", .bool r.capInTariff),
     ("summeDerEinkuenfte", eur r.summeEinkuenfte), ("altersentlastungsbetrag_24a", eur r.altersentlastung),
     ("entlastungsbetragAlleinerziehende_24b", eur r.entlastungAE), ("gesamtbetragDerEinkuenfte", eur r.gesamtbetrag),
     ("vorsorgeaufwendungen_10", eur r.vorsorge), ("sonderausgabenOther_10b_10c", eur r.sonderausgabenOther),
+    ("behindertenPauschbetrag_33b", eur r.behinderung33b),
     ("einkommen", eur r.einkommen), ("zvE", whole r.zve), ("tariffTax_32a", whole r.tarif),
     ("kindergeldAddedBack_2_6", eur r.kindergeldAddBack), ("abgeltungsteuer_32d", eur r.abgeltung),
     ("festzusetzendeEinkommensteuer", eur (ct r.tarif + r.kindergeldAddBack + r.abgeltung)),
     ("soliBase_SolZG3_2", whole r.soliBase), ("soli", eur r.soli), ("kirchensteuer", eur r.kist),
-    ("members", Json.arr (u.members.map fun (a, s) => svJson a s).toArray)]
+    ("members", Json.arr (u.members.zipIdx.map fun ((a, s), idx) => svJson a s (r.memberResults.getD idx {})).toArray)]
 
 def unsupportedFor (h : Household) (o : Opts) : List Json :=
   let l : List String :=
@@ -123,6 +142,18 @@ def runHousehold (o : Opts) (j : Json) : Json :=
       ("incomeTaxIs", .str "festzusetzende ESt (§ 2 (6): tariff after the § 31 Günstigerprüfung + the Kindergeld add-back of § 2 (6) Satz 3) + Abgeltungsteuer § 32d (1)"),
       ("kindergeldKept", eur r.kindergeldKept), ("energiepreispauschale", eur (ct (eppTotal h r))), ("kindergeldAddBack_2_6", eur (r.kindergeldPaid - r.kindergeldKept)),
       ("kindergeldPaid", eur r.kindergeldPaid),
+      ("employerSocial", eur r.employerSocial),
+      ("totalSocial", eur (r.employeeSocial + r.employerSocial)),
+      ("children",
+        let P := ypFor h.year
+        let (_, cs) := h.children.foldl (fun (rk, acc) cAge =>
+          if cAge < 25 then
+            let mKg := P.kgRank (rk + 1)
+            (rk + 1, acc ++ [Json.mkObj [("age", whole cAge), ("kindergeldMonth_66", whole mKg),
+              ("kindergeldYear", whole (12 * mKg + P.kinderbonus))]])
+          else
+            (rk, acc ++ [Json.mkObj [("age", whole cAge), ("kindergeldMonth_66", whole 0), ("kindergeldYear", whole 0)]])) (0, [])
+        Json.arr cs.toArray),
       ("employeeSocialOnPensions", eur ((r.units.map fun (u, _) => (u.members.map fun (_, s) => s.onPension).foldl (· + ·) 0).foldl (· + ·) 0)),
       ("employeeSocialOnSelfEmployment", eur ((r.units.map fun (u, _) => (u.members.map fun (_, s) => s.onSelfEmployment).foldl (· + ·) 0).foldl (· + ·) 0)),
       ("units", Json.arr (r.units.map fun (u, x) => unitJson u x).toArray)] ++ separate)),
