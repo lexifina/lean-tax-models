@@ -27,6 +27,8 @@ def familyYear (n : String) : FamilyYear :=
   | "2200 employer contributions (gap)" =>
     .replace [BaGlobal.Y2026.Social.family26]
   | "5111 Porez na dodanu vrijednost" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"
+  | "1100 Share disposal income (property rights; FBiH PIT)" =>
+    .same "FBiH PIT Arts. 9 and 21 unchanged in 2026: the 2025 FMF opinion (PDF dated 2025-04-30) cites the Act through Official Gazette FBiH 65/13 and applies compensated share/capital-interest transfers to Article 21 property-right income; the existing 2026 PIT year plan records no later PIT amendment through 2026-11."
   | _ => .unknown
 
 set_option linter.unusedVariables false in

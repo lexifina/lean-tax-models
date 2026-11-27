@@ -8,7 +8,7 @@ nothing. Statute (wetten.overheid.nl texts geldend 2025-01-01, 2026):
 * **Eigen woning (box 1).** Wet IB 2001 art. 3.112 (eigenwoningforfait: 0 / 0,10 / 0,20 / 0,25 / 0,35 % by WOZ band;
   above € 1.330.000 (2026: € 1.350.000) € 4.655 (€ 4.725) plus 2,35 %), art. 3.120 (aftrekbare kosten: rente on the
   eigenwoningschuld, art. 3.119a, which must meet the aflossingseis, art. 3.119c), art. 3.123a (aftrek wegens geen of
-  geringe eigenwoningschuld: 76 2/3 % of forfait less costs in 2025, 73 1/3 % in 2026), art. 2.10 lid 2-3 (aftrekbare
+  geringe eigenwoningschuld: 76 2/3 % of forfait less costs in 2025, 71.867 % in 2026), art. 2.10 lid 2-3 (aftrekbare
   kosten eigen woning are a grondslagverminderende post: tax raised by 12,02 % (2026: 11,94 %) of the part above the
   third bracket, € 76.817 (€ 78.426)). The net income is booked as box-1 income of the partner with the highest
   wages (art. 2.17 lets partners allocate).
@@ -83,8 +83,13 @@ def y26 : Yr where
   pit := NlGlobal.Y2026.pitLine26
   forfaitTop := 1350000
   forfaitFixed := 4725
-  hillenNum := 220
-  hillenDen := 300
+  -- Wet IB3.123a(2),2026: "gelijk aan 71,867% van het verschil".
+  -- https://wetten.overheid.nl/BWBR0011353/2026-01-01
+  -- held ownnl/iack_2026.html.gz,uncompressed SHA256
+  -- b0175b1a1366e6458285dd18ad2a8e8620a0e9c1e9910a69817a612fbf6903f1.
+  -- 2025 remains art3.123a "76 2/3%"; dated originals: ownnlb/Xc0d4f186_hillen.json.
+  hillenNum := 71867
+  hillenDen := 100000
   beperkBp := 1194
   thirdBracket := 78426
   evBp := 1800

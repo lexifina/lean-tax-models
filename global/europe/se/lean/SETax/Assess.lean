@@ -76,8 +76,8 @@ def person (p : Params) (stateFirst : Bool) (age : Nat) (wages selfEmp pension k
   let ct := (dual p).capitalTicks kap / BP
   -- SFB 59:22 point 2 and Lag (1994:1744) 3 § exclude that business component;
   -- pension fees on wages and ordinary income taxes are retained.
-  -- Lag (1994:1744) 2–3 §§ and SFB 59 kap. 8 §: the internal base can differ from taxable wages.
-  let feeWages := min (pos wages) (pos (employeePensionWages.getD wages))
+  -- Lag (1994:1744) 2–3 §§ and SFB 59 kap. 8, 34 §§: covered wages can be income-tax exempt.
+  let feeWages := pos (employeePensionWages.getD wages)
   let fee := if exemptCohort then 0 else pensionFeeOn p feeWages (if smallBusinessBase then 0 else naring)
   -- 67 kap. 6 §: arbetsinkomster are wages (SFB 59 kap. 8-12 §§) and self-employment income, not pensions
   let j := jsa p old (pos wages + naring) g

@@ -1,5 +1,6 @@
 import LuTax.Years
 import LuTax.MonthlyWageCredit
+import LuTax.PropertyDependence
 
 /-!
 # Luxembourg personal income tax 2025 (residents), on the shared kernel
@@ -584,7 +585,8 @@ def outWith (args : List String) (c : Canon) : Out :=
   let taxFEC := sumInts (as.map (·.taxFE))
   let feC := sumInts (as.map (·.feE))
   let creditsC := sumInts (as.map (·.creditsC))
-  let socialC := sumInts (as.map (·.socialC))
+  let propertyDep := LuTax.PropertyDependence.amountC c depRate ((us.headD default).capitalC)
+  let socialC := sumInts (as.map (·.socialC)) + propertyDep.getD 0
   let relibiC := rateC relibiRate (pos c.interest * 100)
   let kidsRaw : Array Json := match c.raw.getObjVal? "children" with | .ok (.arr a) => a | _ => #[]
   -- `--euromod` (convention, never statute mode; round 15): EUROMOD assigns the transitional regime by birth date.
@@ -611,10 +613,12 @@ def outWith (args : List String) (c : Canon) : Out :=
       Out.d "fondsEmploiC" feC, Out.d "creditsC" creditsC, Out.d "riaC" (sumInts (as.map (·.riaC))),
       Out.d "abattementC" (sumInts (as.map (·.abattC))), Out.d "depensesSpecialesC" (sumInts (as.map (·.dsC))),
       Out.d "socialC" socialC, Out.d "allocFamC" afC, Out.d "rentreeC" rsC, Out.d "relibiC" relibiC,
-      Out.dBool "oecdConventions" oecd] ++ (if eurostat then [Out.dBool "eurostatConvention" true] else []) ++ probe c)
+      Out.dBool "oecdConventions" oecd] ++ (if eurostat then [Out.dBool "eurostatConvention" true] else []) ++ probe c ++
+      (if propertyDep.getD 0 > 0 then [Out.d "propertyDependenceC" (propertyDep.getD 0)] else []))
     (unsupported := ["capital gains: long-held non-substantial shares exempt (art. 99bis, 100); speculative/substantial gains not modelled",
       "RELIBI 250 EUR per-agent de minimis not applied", "bonification d'impôt pour enfant (art. 123bis) not modelled",
       "frais de déplacement (art. 105bis/107bis) not modelled", "self-employed social base simplified"] ++ LuTax.MonthlyWageCredit.notes c ++
+      (if propertyDep.isNone then ["property-income dependence contribution (CSS art. 378): coverage or positive net categories not established"] else []) ++
       (if euromod then ["--euromod (EUROMOD J2.0+ convention, not statute): maximum cotisable, SSM and the allocation-familiale index of June for all twelve months (EUROMOD reference date 30 June: Nowcasting prices note Feb 2025, 1.3-1.4; CR LU General remark 'as of June 30th, when relevant'); in 2022 the wage energy credit uses August through December (LU_2022 tintengee_lu; L.I.R. art. 154septies timing unchanged in statutory mode); children born before 1 August 2016 (y - age <= 2015) on the transitional group amounts (CR LU 2.5.1.4, Table 15)"] else []) ++
       (if eurostat then ["--eurostat (Eurostat earn_net ESMS 3.4): contribution ceiling and SSM of January for all twelve months; allocations familiales: the art. 272 amounts are the same for every age 6-11 (majoration 6-11), so the most-generous-within-6-11 rule changes nothing" ++ (if (yearP? c.year).isSome then "; for tax years before 2025 the tax credits introduced or ended within the year (CIE 2022, CIC 2023) are not re-timed to 1 January" else "")] else []) ++
       (if (yearP? c.year).isSome then ["tax year " ++ toString c.year ++ ": tarif, class 1a, CIS/CIP/CII, CI-CO2, CIM, CISSM, CIE, CIC (2023), contribution ceilings and allocations familiales by year (Years.lean); the 2022 CIE start month and the EMAF allocation months (July 2022, February 2023) follow from loi du 25.3.2015 art. 3 (2)-(4) and STATEC semestrial averages (Years.lean Index); allocation de rentrée scolaire and the other amounts as in 2025"] else []))

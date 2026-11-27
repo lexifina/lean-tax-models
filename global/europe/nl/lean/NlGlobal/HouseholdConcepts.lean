@@ -340,7 +340,12 @@ def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Ru
   (people r h0).foldl (fun st (i, p) =>
     if !has p r.key then st else
     let x := r.taxable p h0
-    if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st
+    -- WetIB3.112/3.120/3.123a,2025/2026: an explicitly declared zero
+    -- qualifying home-interest amount still invokes the own-home assessment,
+    -- including the forfait and low-debt deduction. Preserve this alias at zero.
+    if x == 0 && !(r.key == "homeLoanInterest" &&
+        (st.g.year == 2025 || st.g.year == 2026)) then st
+    else r.acts.foldl (runAct m args r i p x) st) st
 
 def dispOf (g : CanonGlobal) : List Json := arr g.raw "disposals"
 

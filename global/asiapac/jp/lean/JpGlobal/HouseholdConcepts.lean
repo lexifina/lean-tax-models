@@ -568,6 +568,16 @@ private def tokyoMedicalCareBp (year month : Nat) (care : Bool) : Int :=
 
 private def tokyoSupportBp (year month : Nat) : Int := if year == 2026 && month ≥ 4 then 23 else 0
 
+private def premiumShares (numerator : Int) (cash standalone : Bool) : Option Int × Option Int :=
+  if numerator % 20000 != 0 && !cash then (none, none) else
+  let employee := (numerator + 10000) / 20000
+  (some employee, if numerator % 10000 == 0 || standalone then some (numerator / 10000 - employee) else none)
+
+private def halfYenText (numerator : Int) : String :=
+  let cents := numerator / 200
+  let remainder := cents % 100
+  s!"{cents / 100}." ++ (if remainder < 10 then "0" else "") ++ toString remainder
+
 private def healthAward? (g : CanonGlobal) (adult health : Json) (index : Nat) : Option (List Charge × String) := do
   let award ← directAward? adult
   let prior ← (health.getObjValAs? Int "priorFiscalStandardBonusYen").toOption
@@ -579,23 +589,17 @@ private def healthAward? (g : CanonGlobal) (adult health : Json) (index : Nat) :
   let standard := min (5730000 - prior) (award.value / 1000 * 1000)
   let rate := tokyoMedicalCareBp g.year award.month care + tokyoSupportBp g.year award.month
   let grossNumerator := standard * rate
-  let employeeKnown := grossNumerator % 20000 == 0 || award.cashSettlement
-  let invoiceKnown := grossNumerator % 10000 == 0 || (health.getObjValAs? Bool "onlyHealthPremiumOnInvoice").toOption == some true
-  let employee := (grossNumerator + 10000) / 20000
-  let employer := grossNumerator / 10000 - employee
+  let (employee, employer) := premiumShares grossNumerator award.cashSettlement
+    ((health.getObjValAs? Bool "onlyHealthPremiumOnInvoice").toOption == some true)
   let event := s!"adult {index + 1}, month {award.month}"
   let statute := "健康保険法3(6),45,46,156,160,161,167(2); Tokyo Kyokai Kenpo bonus and settlement table" ++
     (if tokyoSupportBp g.year award.month > 0 then "; 健康保険法160条の2 (child support included)" else "")
-  let charges := (if standard > 0 && employeeKnown then
-      [flatCharge .sscEmployee "健康保険料 (東京・標準賞与, employee)" employee event .social .entity statute standard] else []) ++
-    (if standard > 0 && employeeKnown && invoiceKnown then
-      [flatCharge .sscEmployer "健康保険料 (東京・標準賞与, employer)" employer event .social .employer statute standard] else [])
-  let cents := grossNumerator / 200
-  let remainder := cents % 100
-  let fraction := (if remainder < 10 then "0" else "") ++ toString remainder
-  let note := s!"Tokyo health bonus ({event}), standard JPY {standard}: JPY {cents / 100}.{fraction} per side before settlement." ++
-    (if employeeKnown then "" else " The fractional employee allocation needs the cash settlement method; neither integer share is booked.") ++
-    (if invoiceKnown || !employeeKnown then "" else " The employer allocation needs the full insurer invoice; no integer employer share is booked.")
+  let charges := if standard == 0 then [] else
+    employee.toList.map (fun due => flatCharge .sscEmployee "健康保険料 (東京・標準賞与, employee)" due event .social .entity statute standard) ++
+    employer.toList.map (fun due => flatCharge .sscEmployer "健康保険料 (東京・標準賞与, employer)" due event .social .employer statute standard)
+  let note := s!"Tokyo health bonus ({event}), standard JPY {standard}: JPY {halfYenText grossNumerator} per side before settlement." ++
+    (if employee.isSome then "" else " The fractional employee allocation needs the cash settlement method; neither integer share is booked.") ++
+    (if employer.isSome || employee.isNone then "" else " The employer allocation needs the full insurer invoice; no integer employer share is booked.")
   return (charges, note)
 
 private def healthAwardResult (g : CanonGlobal) (adult : Json) (index : Nat) : List Charge × List String :=
@@ -605,7 +609,7 @@ private def healthAwardResult (g : CanonGlobal) (adult : Json) (index : Nat) : L
   | some (charges, note) => (charges, [note])
   | none => ([], [s!"Tokyo health bonus for adult {index + 1} unassessed: confirm the ordinary insured payable month, statutory value, category-2 care at payment and cumulative standard bonuses already used in this April–March fiscal year."])
 
-private def monthlyShareCharges? (g : CanonGlobal) (adult : Json) (index : Nat) : Option (List Charge) := do
+private def monthlyShareResult? (g : CanonGlobal) (adult : Json) (index : Nat) : Option (List Charge × List String) := do
   let profile ← (adult.getObjVal? "jpMonthlySharePay").toOption
   let age ← (adult.getObjValAs? Nat "age").toOption
   let value ← (profile.getObjValAs? Int "finalAnnualInKindValueYen").toOption
@@ -621,24 +625,36 @@ private def monthlyShareCharges? (g : CanonGlobal) (adult : Json) (index : Nat) 
   let pension := JpTax.kouseiStd value
   let earlyRate := tokyoMedicalCareBp g.year 1 true
   let lateRate := tokyoMedicalCareBp g.year 3 true
+  let supportRate := tokyoSupportBp g.year 4
+  -- 健康保険法156(1): assess the combined April health rate before settlement; pension is independent under 厚生年金保険法81,82.
   let periods : List (String × Int × Int × Int) :=
-    [("厚生年金保険料", pension, 1830, 12), ("健康・介護保険料 Jan-Feb", health, earlyRate, 2),
-     ("健康・介護保険料 Mar-Dec", health, lateRate, 10)] ++
-    (if g.year == 2026 then [("子ども・子育て支援金 Apr-Dec", health, tokyoSupportBp g.year 4, 9)] else [])
-  guard (periods.all fun (_, grade, rate, _) => grade * rate % 20000 == 0)
+    [("厚生年金保険料", pension, 1830, 12), ("健康・介護保険料 Jan-Feb", health, earlyRate, 2)] ++
+    (if supportRate > 0 && (health * lateRate % 20000 != 0 || health * supportRate % 20000 != 0) then
+      [("健康・介護保険料 Mar", health, lateRate, 1), ("健康・介護・支援金 Apr-Dec", health, lateRate + supportRate, 9)]
+     else [("健康・介護保険料 Mar-Dec", health, lateRate, 10)] ++
+       (if supportRate > 0 then [("子ども・子育て支援金 Apr-Dec", health, supportRate, 9)] else []))
+  let cash := (profile.getObjValAs? String "employeeSettlement").toOption == some "cashNoSpecialAgreement"
+  let standalone := (profile.getObjValAs? Bool "onlyHealthPremiumOnMonthlyInvoices").toOption == some true
   let event := s!"adult {index + 1}"
   let statute := "健康保険法3(5),40,46,156,160,161; 介護保険法9(2); 厚生年金保険法3(1)(3),20,25,81,82; Tokyo Kyokai Kenpo and JPS regular remuneration tables" ++
     (if g.year == 2026 then "; 健康保険法160条の2" else "")
-  return periods.flatMap fun (label, grade, rate, months) =>
-    let half := (grade * rate / 20000) * months
-    [flatCharge .sscEmployee (label ++ " (月例現物報酬, employee)") half event .social .entity statute (grade * months),
-     flatCharge .sscEmployer (label ++ " (月例現物報酬, employer)") half event .social .employer statute (grade * months)]
+  let results := periods.map fun (label, grade, rate, months) =>
+    let numerator := grade * rate
+    let (employee, employer) := premiumShares numerator cash standalone
+    let charges := employee.toList.map (fun due => flatCharge .sscEmployee (label ++ " (月例現物報酬, employee)") (due * months) event .social .entity statute (grade * months)) ++
+      employer.toList.map (fun due => flatCharge .sscEmployer (label ++ " (月例現物報酬, employer)") (due * months) event .social .employer statute (grade * months))
+    let notes := if numerator % 20000 == 0 then [] else
+      [s!"{event}, {label}: JPY {halfYenText numerator} per side per month before settlement." ++
+        (if employee.isNone then " Cash settlement or an agreement is needed to allocate integer yen."
+         else if employer.isNone then " Employer allocation needs the insurer invoice." else " Ordinary cash settlement applied.")]
+    (charges, notes)
+  return (results.flatMap Prod.fst, results.flatMap Prod.snd)
 
 private def withShareInsurance (m : GlobalModel) : GlobalModel :=
   let socialFamily : Family :=
     { name := "social insurance on in-kind remuneration", covers := [],
       run := fun _ g _ => pensionAwardCharges g ++ (awardAdults g).zipIdx.flatMap fun (adult, index) =>
-        (monthlyShareCharges? g adult index).getD [] ++ (healthAwardResult g adult index).1 }
+        ((monthlyShareResult? g adult index).getD ([], [])).1 ++ (healthAwardResult g adult index).1 }
   { m with families := m.families ++ [socialFamily],
            unsupported := fun args g => m.unsupported args g ++
              (if (awardAdults g).any (fun adult => has adult "jpPensionShareBonus" && (pensionAward? adult).isNone) then
@@ -646,8 +662,9 @@ private def withShareInsurance (m : GlobalModel) : GlobalModel :=
              (if (awardAdults g).any (fun adult => (pensionAward? adult).isSome) then
                ["Annual direct-share pension assessment does not establish Tokyo health coverage or the remaining fiscal health cap. Health requires the separate tokyoHealth facts. Employer pension-based childcare, employment insurance and the amount actually paid for an income-tax deduction are outside this profile."] else []) ++
              ((awardAdults g).zipIdx.flatMap fun (adult, index) => (healthAwardResult g adult index).2) ++
+             ((awardAdults g).zipIdx.flatMap fun (adult, index) => ((monthlyShareResult? g adult index).getD ([], [])).2) ++
              (if (awardAdults g).any (fun adult => has adult "jpMonthlySharePay") then
-               ["Monthly direct-share premiums cover only ordinary full-year Tokyo Kyokai Kenpo and pension membership, unchanged category-2 care and confirmed stable assessed grades. The sole regular pay must be the twelve direct awards at final in-kind values. Conflicting or incomplete records and fractional monthly shares are uncomputed, not exempt. Employment insurance, the employer pension-based childcare levy and actual deductible payments are outside this profile."] else []) }
+               ["Monthly direct-share premiums cover only ordinary full-year Tokyo Kyokai Kenpo and pension membership, unchanged category-2 care and confirmed stable assessed grades. The sole regular pay must be the twelve direct awards at final in-kind values. Incomplete eligibility records are unassessed. A fractional health allocation does not remove an independently determined pension. Employment insurance, the employer pension-based childcare levy and actual deductible payments are outside this profile."] else []) }
 
 def model (m : GlobalModel) : GlobalModel := withShareInsurance (wrap rules25 disp25 m)
 def dated (d : DatedModel) : DatedModel :=
