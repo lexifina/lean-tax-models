@@ -19,6 +19,8 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 corporate income tax and withholding" => .replace UzGlobal.Y2026.Corporate.families26
   | "2200 employer social contributions" =>
     .same "Tax Code art. 405 (social tax 12 %): no 2025-26 amendment note (lex.uz text in force)"
+  | "1200 funded-pension employee contribution (0.1 %)" =>
+    .same "Tax Code art. 385 ch. 7; Law 702-II art. 10: rate 0.1 % (10 bp) set annually; no 2025-26 amendment in lex.uz text in force"
   | "5111 НДС, 5121 акцизный налог" => .replace UzGlobal.Y2026.consumptionFamilies26
   | "1100 capital income (final/schedular)" =>
     .same "Tax Code art. 381 part 2: dividends and interest 5 %, no 2024-26 amendment note in the lex.uz consolidated text"
