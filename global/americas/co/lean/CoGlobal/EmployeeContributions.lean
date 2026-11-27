@@ -222,7 +222,7 @@ def out (args : List String) (original : Canon) : Out :=
   let statedHome := (PaidPensionHealth.integerField c.raw "homeLoanInterest").getD 0
   let eligibleHome := c.adults.length == 1 && (arrField c.raw "adults").size == 1 && residentProfile c.raw &&
     (arrField c.raw "adults").all residentProfile && noItems c.raw "incomes" && noItems c.raw "disposals" &&
-    !(c.adults.any (fun adult => adult.wages > 0 || adult.selfEmployment > 0) && (original.interest > 0 || original.rentalIncome != 0)) &&
+    !(c.adults.any (fun adult => adult.wages > 0 || adult.selfEmployment > 0) && original.rentalIncome != 0) && -- ET arts. 119, 336(1)–(3): unrelated interest is included in the same cédula.
     original.rentalIncome >= 0
   let yearUvt := if c.year == 2026 then CoTax26.uvtFor c.year else CoTax.uvt
   let homeInterest := if eligibleHome then min statedHome (1200 * yearUvt) else 0 -- ET 119: «Hoy 1.200 Uvt».

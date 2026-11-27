@@ -132,6 +132,15 @@ def select26 (dm : DatedModel) (g : CanonGlobal) (readDate : Bool) : DatedModel 
         families := fs
         unsupported := fun args entity => (m.unsupported args entity) ++ [notice] }) }
 
+/-- PTTA2(1),3: registration and the statutory fair-market-value basis must be
+established before a supplied BC acquisition can be priced. This predicate
+identifies a household acquisition for an uncomputed diagnostic; it does not
+establish liability or an exemption. Both2025/2026 selectors use it.
+Held official source/date/hash: Y26D/sources/ca_bc_registration_diagnostic_read.json. -/
+def declaredBcAcquisition (g : CanonGlobal) : Bool :=
+  g.entity == .household &&
+    g.purchases.any (fun p => p.region == "BC" && p.kind.isRealEstate)
+
 def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedModel :=
   match Json.parse line >>= parseGlobal with
   | .error _ => dm
@@ -144,7 +153,12 @@ def select (dm : DatedModel) (lawDate : Option String) (line : String) : DatedMo
           unsupported := fun args entity =>
             (dm.base.unsupported args entity).filter (fun n => !("Ontario LTT:".isPrefixOf n)) ++
               ["4400 British Columbia: explicit stated2025 property/classification/eligibility facts; valuation, six-month aggregation, leases and other relief/recovery decisions outside this interface"] } }
-    else if w.year == 2026 && w.eventYear == 2026 && boolField g.raw "bcTransferCompleteFacts" then
+    else if w.year == 2025 && w.eventYear == 2025 && declaredBcAcquisition g then
+      { dm with base := { dm.base with
+          unsupported := fun args entity => (dm.base.unsupported args entity) ++
+            ["4400 British Columbia: declared2025 acquisition has incomplete registration, fair-market-value, ownership, classification or relief facts, or is outside the stated transaction profile; unpriced (incomplete)"] } }
+    else if w.year == 2026 && w.eventYear == 2026 &&
+        (boolField g.raw "bcTransferCompleteFacts" || declaredBcAcquisition g) then
       select26 dm g (decide (dateKey "2026-04-16" <= dateKey w.date))
     else dm
 end CaGlobal.BcTransfer

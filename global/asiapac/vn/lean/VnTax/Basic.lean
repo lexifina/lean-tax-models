@@ -105,6 +105,29 @@ def contributoryWages (c : Canon) (i : Nat) (w : Int) : Int :=
   let base := (a.getObjValAs? Int "vnContributoryWages").toOption.getD w
   if 0 ≤ base && base ≤ w then base else w
 
+/-- Declared Vietnamese Social Insurance Fund old-age pension in payment for
+all twelve months. A pension amount or age alone does not establish this fact.
+Law58/2014 art123(9): "không thuộc đối tượng tham gia bảo hiểm xã hội bắt buộc";
+Law41/2024 art2(7)(a) applies from 1 July 2025. EmploymentLaw38/2013 art43(2)
+and Law74/2025 art31(2), from 1 January 2026, exclude pensioners from UI.
+Only the explicit per-adult eligibility declaration is used. -/
+def statutoryOldAgePensionAllYear (c : Canon) (i : Nat) : Bool :=
+  let adults := (c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]
+  let a := (adults[i]?).getD Lean.Json.null
+  (c.year == 2025 || c.year == 2026) &&
+    ((a.getObjValAs? Bool "vnSifOldAgePensionAllYear").toOption.getD false)
+
+def siForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
+  if VnTax.statutoryOldAgePensionAllYear c i then 0 else siWith p w
+
+def uiForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
+  if VnTax.statutoryOldAgePensionAllYear c i then 0 else uiWith p w
+
+-- PIT Law103 art21(1), Law109 art8(2): only contributions actually assessed
+-- in this declared participation profile are deducted; HI calculation is retained.
+def insForAdult (c : Canon) (i : Nat) (p : Params) (w : Int) : Int :=
+  siForAdult c i p w + hiWith p w + uiForAdult c i p w
+
 def out (c : Canon) : Out :=
   let idx := List.range c.adults.length
   let n : Int := c.adults.length
@@ -120,17 +143,18 @@ def out (c : Canon) : Out :=
                       uiCapMonthly := (c.int? "vnUiBaseCapMonthly").getD uiCapRegionI }
   let rs := (c.adults.zip idx).map fun (a, i) =>
     let deps : Int := if i = top then (c.childrenUnder 18 : Nat) else 0
-    let ti := pos (pos a.wages - insWith p (contributoryWages c i a.wages) - 12 * p.selfMonthly - 12 * p.depMonthly * deps)
+    let ti := pos (pos a.wages - insForAdult c i p (contributoryWages c i a.wages) - 12 * p.selfMonthly - 12 * p.depMonthly * deps)
     (sched.tax Rule.unitDown ti, ti)
   let divTax := sumInts (idx.map fun i => divR .down (dividendRate * pos (share c.dividends i)) BP)
   Out.make c "VN" "VND" (sumInts (rs.map (·.1))) (surtaxes := [("dividendTax", divTax)])
-    (employeeSocial := sumInts ((c.adults.zip idx).map fun (a, i) => insWith p (contributoryWages c i a.wages)))
+    (employeeSocial := sumInts ((c.adults.zip idx).map fun (a, i) => insForAdult c i p (contributoryWages c i a.wages)))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2))),
-      Out.d "socialInsurance" (sumInts ((c.adults.zip idx).map fun (a, i) => siWith p (contributoryWages c i a.wages))),
+      Out.d "socialInsurance" (sumInts ((c.adults.zip idx).map fun (a, i) => siForAdult c i p (contributoryWages c i a.wages))),
       Out.d "healthInsurance" (sumInts ((c.adults.zip idx).map fun (a, i) => hiWith p (contributoryWages c i a.wages))),
-      Out.d "unemploymentInsurance" (sumInts ((c.adults.zip idx).map fun (a, i) => uiWith p (contributoryWages c i a.wages))),
-      Out.dStr "note" "bank interest and Social-Insurance-Fund pensions exempt (art. 4 (7), (10))"])
-    (unsupported := (if c.adults.any (fun a => a.wages > 0) then [(if (c.int? "vnUiBaseCapMonthly").isSome then "unemployment insurance uses the declared monthly base ceiling; wages assumed fully insurable and spread over 12 months" else "unemployment insurance base uses region I cap 99.2 million monthly; other workplace regions and public-sector employees need vnUiBaseCapMonthly; wages assumed fully insurable and spread over 12 months")] else []) ++
+      Out.d "unemploymentInsurance" (sumInts ((c.adults.zip idx).map fun (a, i) => uiForAdult c i p (contributoryWages c i a.wages))),
+      Out.dStr "note" "bank interest and Social-Insurance-Fund pensions exempt (art. 4 (7), (10))"] ++ (if idx.any (fun i => VnTax.statutoryOldAgePensionAllYear c i) then
+        [Out.dStr "pensionContributionScope" "Declared full-year Social Insurance Fund old-age pension excludes SI and UI participation for the declared adult; existing health-insurance payroll assessment is retained; health category and labour-law cash compensation are not assessed here"] else []))
+    (unsupported := (if (c.adults.zip idx).any (fun ai => ai.1.wages > 0 && !(VnTax.statutoryOldAgePensionAllYear c ai.2)) then [(if (c.int? "vnUiBaseCapMonthly").isSome then "unemployment insurance uses the declared monthly base ceiling; wages assumed fully insurable and spread over 12 months" else "unemployment insurance base uses region I cap 99.2 million monthly; other workplace regions and public-sector employees need vnUiBaseCapMonthly; wages assumed fully insurable and spread over 12 months")] else []) ++
       (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["business income of individuals: presumptive (turnover-based) regime not modelled"] else []) ++
       (if c.rentalIncome ≠ 0 then ["rent: turnover-based tax not modelled"] else []) ++
       (if c.capitalGains ≠ 0 then ["capital gains: 0.1 % of proceeds (securities) / 2 % (real estate) need the price"] else []))

@@ -51,19 +51,22 @@ https://vanban.chinhphu.vn/?pageid=27160&docid=210537
 https://vanban.chinhphu.vn/?pageid=27160&docid=214515
 https://vanban.chinhphu.vn/?pageid=27160&docid=212479 -/
 def ordinaryCharges2025 (g : CanonGlobal) (w : Int) (n : Nat)
-    (event : String) (bearer : Bearer) : List Charge :=
+    (event : String) (bearer : Bearer) (pensionAllYear : Bool := false) : List Charge :=
   if n == 0 || w <= 0 then [] else
+  -- Law84/2015 art43(1), as amended by Law41/2024 art139(1)(b):
+  -- occupational insurance requires compulsory SI participation.
+  let siCap : Int := if pensionAllYear then 0 else 561600000
   let accident : Int := if (g.raw.getObjValAs? Bool "vnInjuryReducedApproved").toOption.getD false then 30 else 50
   -- EmploymentLaw38/2013 arts58(1)-(2): "hai mươi tháng lương cơ sở" or
   -- "hai mươi tháng lương tối thiểu vùng"; a household supplies its final applicable ceiling.
-  let uiCap := if g.entity == .company then 240 * regionalMinimum2025 g
+  let uiCap := if pensionAllYear then 0 else if g.entity == .company then 240 * regionalMinimum2025 g
     else 12 * ((explicitUiCapMonthly g).getD (20 * regionalMinimum2025 g))
   let parts : List (String × Int × Int × String) :=
-    [("BHXH sickness and maternity (employer)", 300, 561600000,
+    [("BHXH sickness and maternity (employer)", 300, siCap,
       "Law58/2014 art86(1)(a); Law41/2024 art34(1)(a)"),
-     ("BHXH retirement and survivorship (employer)", 1400, 561600000,
+     ("BHXH retirement and survivorship (employer)", 1400, siCap,
       "Law58/2014 art86(1)(c); Law41/2024 art34(1)(b)"),
-     ("BHXH occupational injury and disease (employer)", accident, 561600000,
+     ("BHXH occupational injury and disease (employer)", accident, siCap,
       "Law84/2015 art44; Decree58/2020 arts4,5,8,9"),
      ("BHYT health insurance (employer)", 300, 561600000,
       "HealthInsuranceLaw arts13,14; Decree146/2018 art7; Decree188/2025 art6(1)(a)"),
@@ -72,6 +75,8 @@ def ordinaryCharges2025 (g : CanonGlobal) (w : Int) (n : Nat)
   let q := pos w / (n : Int)
   let r := pos w % (n : Int)
   parts.map fun (nm, rate, cap, citation) =>
+    let citation := citation ++ (if pensionAllYear && nm != "BHYT health insurance (employer)" then
+      "; declared SIF old-age pension all year: Law58/2014 art123(9), Law41/2024 arts2(7)(a),139(1)(b), Law84/2015 art43(1), EmploymentLaw38/2013 art43(2); participation excluded" else "")
     charge .sscEmployer nm w
       (fun _ => ((n : Int) - r) * min q cap + r * min (q + 1) cap)
       (fun b => divR .down (rate * b) BP)
@@ -85,10 +90,15 @@ def fam0 : Family :=
           ordinaryCharges2025 g g.company.payroll g.company.employees "company workforce" .entity
         else
           (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, k) =>
-            ordinaryCharges2025 g a.wages 1 s!"adult {k + 1}" .employer
+            ordinaryCharges2025 g a.wages 1 s!"adult {k + 1}" .employer (VnTax.statutoryOldAgePensionAllYear g.household k)
       else if g.entity == .company then [] else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, k) =>
-        [charge .sscEmployer "BHXH + BHYT (employer 20.5 %)" a.wages (fun w => min (pos w) 561600000) (fun b => divR .down (2050 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Luật BHXH 41/2024 art. 34; Luật BHYT art. 13"),
+        if VnTax.statutoryOldAgePensionAllYear g.household k then
+          [charge .sscEmployer "BHYT health insurance (employer)" a.wages (fun w => min (pos w) 561600000)
+            (fun b => divR .down (300 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
+            (statute := "Retained ordinary payroll HI3% under HealthInsuranceLaw art13; SI and occupational participation excluded by Law58/2014 art123(9), Law41/2024 arts2(7)(a),139(1)(b), Law84/2015 art43(1); UI excluded by EmploymentLaw38/2013 art43(2)")]
+        else
+          [charge .sscEmployer "BHXH + BHYT (employer 20.5 %)" a.wages (fun w => min (pos w) 561600000) (fun b => divR .down (2050 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Luật BHXH 41/2024 art. 34; Luật BHYT art. 13"),
          -- Employment Law38/2013 arts57(1)(b),58(2): employer 1%, cap20 regional minimum wages.
          charge .sscEmployer "BHTN unemployment insurance (employer)" a.wages
            (fun w => perPeriod 12 (fun m => min (pos m) ((explicitUiCapMonthly g).getD VnTax.uiCapRegionI)) w)
@@ -103,7 +113,9 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  if g.entity != .company && !ordinaryAssessment2025 g && g.household.adults.any (fun a => a.wages > 0) then
+  if g.entity != .company && (g.household.adults.zipIdx).any (fun ai => VnTax.statutoryOldAgePensionAllYear g.household ai.2) then
+    ["Declared full-year SIF old-age pension excludes employer SI, occupational and UI participation; health insurance retains the existing ordinary payroll assumption; labour-law cash compensation is not imputed"]
+  else if g.entity != .company && !ordinaryAssessment2025 g && g.household.adults.any (fun a => a.wages > 0) then
     ["employer contributions assume fully insured wages spread across twelve months; unemployment insurance uses Region I unless vnUiBaseCapMonthly is supplied; public-sector pay requires its applicable ceiling"]
   else []
 

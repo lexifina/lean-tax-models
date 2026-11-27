@@ -154,9 +154,13 @@ def homeCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   -- arise from the declared principal home even without deductible interest.
   -- Art3.123a(1): "geen of geringe eigenwoningschuld" expressly includes
   -- debt-free homes. Absent interest means no declared deductible expense;
-  -- retain the existing home classification, valuation and national precedence.
+  -- retain the existing home classification, valuation and interest calculation.
   -- Original dated articles, full hashes and profile: ownnlb/X58b2bbbe_law.json.
-  if !has h "ownHomeMortgageInterest" && !(g.assets.any (fun a => a.kind == .home)) then [] else
+  -- WetIB3.111(1): "de belastingplichtige ... zijn huishouden". The home's
+  -- declared owner must refer to an adult present in this household input.
+  let declaredHome := (g.assets.find? (fun a => a.kind == .home)).any
+    (fun a => a.person < g.household.adults.length)
+  if !has h "ownHomeMortgageInterest" && !declaredHome then [] else
   let f := forfait Y (wozOf g)
   let qual := !has h "ownHomeDebtQualifies" || flag h "ownHomeDebtQualifies"
   let i := if qual then pos (num h "ownHomeMortgageInterest") else 0
