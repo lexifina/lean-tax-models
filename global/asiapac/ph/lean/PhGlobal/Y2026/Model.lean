@@ -44,6 +44,7 @@ def familyYear (n : String) : FamilyYear :=
   | "2300 PhilHealth self-employed contributions" => .replace []
   | "2200 employer social contributions" => .replace (carriedSocial "2200 employer social contributions")
   | "2200 SSS employer contribution (social security part)" => .replace (carriedSocial "2200 SSS employer contribution (social security part)")
+  | "2200 Pag-IBIG (HDMF) employer contribution" => .replace (carriedSocial "2200 Pag-IBIG (HDMF) employer contribution")
   | "4100 recurrent taxes on immovable property" =>
     .same "RA 7160 ss. 218, 233, 235 (as amended by RA 12001) untouched in 2025-26; Metro Manila ordinances and 2026 market values not read; 2025-26 Republic Acts read in full (lawphil ra2025/ra2026 to RA 12325, 4 Sep 2026; philippines-law laws.csv): NIRC amended only by RA 12214 (in the 2025 model), RA 12235, RA 12253, RA 12316"
   | "4400 transfer duties on property" =>

@@ -466,10 +466,20 @@ def bsZeroYieldEnabled (g : CanonGlobal) : Bool :=
   nominalTicks "BS" (nominalBase g) g.household.married > 5000 * intField g.raw "chTaxableFortune"
 
 def bsZeroYieldCharges (g : CanonGlobal) : List Charge :=
+  -- BS StG640.100 §2(3): no separate municipal tax; ESTV splits 50/50 by reporting convention.
+  -- ESTV does not apply §52 floor when stated wealth yield is zero (50% of 0 would eliminate the tax).
+  -- Ordinary bsReducedTicks/1000000 split halfUp(total/2) state, remainder commune.
+  let bsTotal := divR .halfUp (bsReducedTicks g) 1000000
+  let stateDue := divR .halfUp bsTotal 2
+  let cityDue := bsTotal - stateDue
   let wealth := intField g.raw "chTaxableFortune"
   [charge .wealth "Vermögenssteuer Basel-Stadt (Staat)" wealth id
-    (fun _ => divR .halfUp (5 * wealth) 1000)
+    (fun _ => stateDue)
     (event := s!"31 December {g.year}") (level := .state)
-    (statute := s!"BS StG640.100 §§2(3),50-53; official 1 January{g.year} edition; explicitly stated zero wealth yield, §52 reduction stops at5‰ of supplied final taxable wealth; Basel city2701 has no municipal tax; whole-CHF display")]
+    (statute := s!"BS StG640.100 §§2(3),50-53; official 1 January{g.year} edition; zero stated income, §52 not applied (50% of zero yield=0); ordinary tariff 50/50 ESTV convention; whole-CHF display"),
+   charge .wealth "Vermögenssteuer Basel-Stadt (Gemeinde)" wealth id
+    (fun _ => cityDue)
+    (event := s!"31 December {g.year}") (level := .local)
+    (statute := s!"BS StG640.100 §2(3),50-53; no municipal tax; ESTV 50/50 reporting convention")]
 
 end ChGlobal.RegionalWealth

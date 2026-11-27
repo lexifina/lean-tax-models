@@ -43,6 +43,12 @@ def vatRateBp (s : Spend) (x : SpendX) : Int :=
   --   "The Supply of residential real estate through lease or license" [exempt].
   --   Year in force: 2025 (amended BoD Resolution 1-5-20, 14/02/1442H = 01/10/2020).
   else if s.good == .rent && x.sub == "commercialLease" then 1500
+  -- Implementing Regulations Chapter Six art. 1: only *Qualifying* Medicines are zero-rated;
+  -- non-qualifying medicines (sub = "nonqualifyingMedicine") are standard-rated supplies at 15 %.
+  -- Source: ZATCA VAT Implementing Regulations Chapter Six (Medicines and Medical Equipment) art. 1,
+  --   line 1022: "the Supply of any Qualifying Medicines ... is zero-rated".
+  --   Year in force: 2025.
+  else if s.good == .medicines && x.sub == "nonqualifyingMedicine" then 1500
   else vat.rate (vat.classOf s.good)
 
 /-- VAT embedded in a tax-inclusive amount for a single line, using sub-category. -/
