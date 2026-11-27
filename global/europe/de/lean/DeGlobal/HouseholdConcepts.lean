@@ -334,12 +334,17 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let threshold := if g.year == 2026 then p26.soliFreigrenze false else DeTax.P.soliFreigrenze false
     let rate := if g.year == 2026 then p26.soliRate else DeTax.P.soliRate
     let marginal := if g.year == 2026 then p26.soliMilderung else DeTax.P.soliMilderung
-    -- SolzG §§3,4: subtract ordinary-income solidarity already in the baseline.
+    -- SolzG §§3,4: combine tariff and separate-capital solidarity before
+    -- cent and ledger rounding, then subtract the baseline solidarity.
     let baseTariff := num unit "tariffTax_32a"
-    let soliOnTariff (v : Int) : Int := if v > threshold then
-      min (rate * 100 * v) (marginal * 100 * (v - threshold)) / 1000 else 0
-    let correctedWithSoli := corrected + divR .halfUp (soliOnTariff (baseTariff + corrected)) 100 -
-      divR .halfUp (soliOnTariff baseTariff) 100
+    let sparer := if g.year == 2026 then p26.sparerPausch else DeTax.P.sparerPausch
+    let capitalRate := if g.year == 2026 then p26.abgeltungBp else DeTax.P.abgeltungBp
+    let capitalTaxCents := (100 * pos (num h "interest" - sparer) * capitalRate) / 10000
+    let soliWithCapital (v : Int) : Int :=
+      ((if v > threshold then min (rate * 100 * v) (marginal * 100 * (v - threshold)) else 0) +
+        rate * capitalTaxCents) / 1000
+    let correctedWithSoli := corrected + divR .halfUp (soliWithCapital (baseTariff + corrected)) 100 -
+      divR .halfUp (soliWithCapital baseTariff) 100
     -- Separately assessed adults: probe only this adult, never a shared rental amount.
     let singleH := h.setObjVal! "adults" (Json.arr #[person])
     let singleG := withHh g singleH

@@ -294,7 +294,11 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
         -- post-June-2023 acquisition and no transitional pre-July lease option.
         -- Other fuels, emissions and periods need their own calculation.
         let carMinimum := (g.year == 2025 || g.year == 2026) &&
-          g.household.adults.length == 1 && num person "wages" > 0 &&
+          -- Loi du 29 juin 1981 art. 38 §3quater: «Une cotisation de solidarité
+          -- est due par l'employeur qui met à la disposition de son travailleur»;
+          -- apply the certified vehicle charge to each car.
+          (g.household.adults.length == 1 || g.household.adults.length == 2) &&
+          num person "wages" > 0 &&
           str person "carFuelType" == "petrol" && num person "carCo2" == 90 &&
           flag person "companyCarPrivateUseAllYearConfirmed" &&
           flag person "companyCarPostJune2023NoTransitionalContractConfirmed"
