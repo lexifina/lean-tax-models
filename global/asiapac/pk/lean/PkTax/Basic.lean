@@ -113,6 +113,7 @@ structure PersonIn where
   pod : Int        -- profit on debt (bank deposit)
   div : Int
   gains : Int := 0  -- ITO s. 4C(2)(i): capital gains in statutory super-tax income
+  taxableGains : Int := 0  -- ITO ss.9-11: declared nonexempt gains for the s.4AB threshold
   zakat : Int
   donation : Int
   vps : Int
@@ -139,7 +140,11 @@ def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
   let pen := pensionTax p.age p.pension
   let divI := main + pen
   let derivesSalary := p.salary + p.pension > 0
-  let sur := if ti > surchargeThreshold then divR .halfUp (surchargeRate derivesSalary * divI) BP else 0
+  -- ITO ss.9-11, 4AB: taxable income includes nonexempt Capital Gains;
+  -- s.37A(4) keeps their tax in a separate block, not outside this threshold.
+  -- FBR 31.07.2025 / 30.06.2026, official URLs/hashes and quotes in FIXES.md.
+  let surchargeTI := pos (p.salary + p.business + prop + podInTI + pos p.taxableGains - p.zakat) + p.pension
+  let sur := if surchargeTI > surchargeThreshold then divR .halfUp (surchargeRate derivesSalary * divI) BP else 0
   let cDon := avgRateCredit divI ti (min p.donation (divR .down (donationCap * ti) BP))
   let cVps := if p.salary + p.business > 0 then avgRateCredit divI ti (min p.vps (divR .down (pensionFundCap * ti) BP)) else 0
   let cred := min divI (cDon + cVps)
@@ -164,6 +169,15 @@ def childAttributedInterest (c : Canon) (i : Nat) : Int :=
     if TaxKernel.intField k "age" < 18 && idx == Int.ofNat i then
       pos (TaxKernel.intField k "childInvestmentIncome") else 0)
 
+/-- ITO ss.9-11: capitalGains declares the allocated nonexempt amount for 4AB;
+ an adult pkTaxableCapitalGains supplies the actual nonexempt amount (including zero).
+ Automatic asset exemption eligibility and allocation are not computed. -/
+def taxableGainsFor (c : Canon) (i : Nat) (fallback : Int) : Int :=
+  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let a := (rawAdults[i]?).getD Lean.Json.null
+  pos ((a.getObjValAs? Int "pkTaxableCapitalGains").toOption.getD fallback)
+
 def compute (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -174,7 +188,8 @@ def compute (c : Canon) : Out :=
        rent := share c.rentalIncome i, pod := share c.interest i + childAttributedInterest c i, div := share c.dividends i,
        zakat := if i = 0 then zak else 0, donation := if i = 0 then c.charitable else 0,
        vps := if i = 0 then c.pensionContributions else 0,
-       gains := share c.capitalGains i } : PersonIn)
+       gains := share c.capitalGains i,
+       taxableGains := taxableGainsFor c i (share c.capitalGains i) } : PersonIn)
   let rs := ps.map (person minWage)
   let s (f : PersonOut → Int) := sumInts (rs.map f)
   Out.make c "PK" "PKR" (s fun r => r.divI - r.credits)
@@ -184,7 +199,7 @@ def compute (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeCredits" (s (·.divI)),
       Out.d "credits61_63" (s (·.credits)),
       Out.dStr "table" (String.intercalate "," (rs.map fun r => if r.salariedTable then "salaried(Div I (2))" else "general(Div I (1))"))])
-    (unsupported := (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income; separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++
+    (unsupported := (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income and declares nonexempt gains for the section 4AB threshold; adult pkTaxableCapitalGains overrides the allocated nonexempt amount, including zero for exempt gains. Asset exemption eligibility is not calculated. Separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++
       (if minWage.isNone && c.adults.any (·.wages > 0) then ["EOBI employee contribution (EOBI Act s. 9B: 1 % of the notified minimum wage) needs pkMinWageMonthly; employeeSocial 0"] else []) ++
       (if c.interest ≠ 0 then ["profit on debt read as bank-deposit profit (Division IIIA (a), 20 %)"] else []) ++
       (if c.adults.any (·.pension > 0) then ["ITO s. 12(2A)(ii): continued work for the former employer or its associate requires ordinary Division I rates; the input does not identify this status and the former-employer pension table is assumed"] else []) ++

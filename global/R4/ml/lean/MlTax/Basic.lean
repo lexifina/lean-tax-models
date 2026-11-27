@@ -84,8 +84,8 @@ def out (c : Canon) : Out :=
   let irvm := divR .down (pos c.dividends * dividendRate + pos c.interest * depositInterestRate) BP
   let adultFacts := arrField c.raw "adults"
   let trades := c.adults.zipIdx.map fun (adult, idx) =>
-    let facts := adultFacts[idx]?.getD .null
-    soleTradeTax (if facts == .null then adult.selfEmployment else intField facts "selfEmployment") facts
+    let facts : Lean.Json := adultFacts[idx]?.getD Lean.Json.null
+    soleTradeTax (if facts == Lean.Json.null then adult.selfEmployment else intField facts "selfEmployment") facts
   let businessTax := sumInts (trades.filterMap fun result => result.toOption)
   let businessNotes := trades.filterMap fun | .error message => some message | .ok _ => none
   let hasBusiness := c.adults.any (·.selfEmployment != 0) ||

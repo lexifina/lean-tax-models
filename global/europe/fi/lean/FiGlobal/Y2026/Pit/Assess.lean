@@ -47,6 +47,9 @@ structure Person where
   household input validation is in yelDailyBaseOf. SVL 18:13, 18:15, 11:4. -/
   yelWorkIncome : Option Int := none
   yelYear : Nat := 2025
+  /-- Final-source-taxed interest in the capital cash aggregate, excluded from
+  Yle's income-tax-income base (1341/1990 §3; 484/2012 §2(1)). -/
+  yleExcludedInterest : Int := 0
   /-- TyEL72 insurance remuneration in cents, after contribution-law coverage
   tests. TVL96 deducts the resulting actual statutory employee contribution.
   Source/provenance in Household.pensionBaseOf; absent uses ordinary wages. -/
@@ -173,7 +176,13 @@ def capitalTax (p : Person) : Int := capitalSchedule.tax Rule.unitHalfUp (pos p.
 def yleLevy : Surcharge :=
   { rate := yleRate, exempt := yleThreshold, deduct := yleThreshold, round := Rule.unitHalfUp }
 
-def yleBase (p : Person) : Int := netEarned p + pos p.capital
+/-- 1341/1990 §3: "Korkotulo, josta on peritty ... lähdevero, ei ole ...
+tuloverotuksessa veronalaista tuloa"; 484/2012 §2(1) uses income-tax net income.
+Official texts fetched2026-11-27, hashes5a292f0546ae7505/4ffb7aff043ad904;
+full URLs/hashes/scope
+Both2025/2026 year policies call this base. Separate source-tax cash accounting
+is outside this base correction. -/
+def yleBase (p : Person) : Int := netEarned p + pos (p.capital - p.yleExcludedInterest)
 
 def yle (p : Person) : Int := if p.age < 18 then 0 else min yleMax (yleLevy.amount (yleBase p))
 

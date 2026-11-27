@@ -58,11 +58,32 @@ shared maximum by an employment base `eeVz`. -/
 def seVzMonthly (profit eeVz : Int) : Int :=
   min (max ((pos profit * 1000) / (seCoef * 12)) socMinMonthly) (pos (socMaxMonthly - eeVz))
 
+/-- Actual returns and January insurance status for an ordinary proprietor active throughout
+the year. ZSP 461/2003 §139(2): "kalendárny rok, ktorý dva roky predchádza" / "kalendárny
+rok predchádzajúci"; §21(1),(2)2025 and §293gma2026 govern insurance and filing extensions.
+Profit is the adjusted base before compulsory contributions (§138(2)); all amounts are cents.
+Official dated texts/hashes: ownsk/prior-return-social-law[-2025].json. -/
+structure SeSocialHistory where
+  earlierProfit : Int
+  priorProfit : Int
+  priorReceipts : Int
+  insuredJanuary : Bool
+  extendedReturn : Bool := false
+  deriving Repr, Inhabited
+
 def seSocialMonth (b : Int) : Int := pctD b sickSE + pctD b oldSE + pctD b invSE + pctD b reserveSE
 
 /-- SZČO social contributions for the year (zero below the § 21 ods. 1 income test). -/
 def seSocialYear (receipts profit eeVz : Int) : Int :=
   if seThreshold < receipts then 12 * seSocialMonth (seVzMonthly profit eeVz) else 0
+
+/-- §139(2), §138(2),(3), §21(1),(2), version1January2025: January uses the
+earlier return, July (October with an extended filing deadline) uses the prior return.
+January insurance status is a supplied fact, never inferred from current income. -/
+def seSocialHistoryYear (h : SeSocialHistory) (eeVz : Int) : Int :=
+  let first := if h.insuredJanuary then seSocialMonth (seVzMonthly h.earlierProfit eeVz) else 0
+  let later := if seThreshold < h.priorReceipts then seSocialMonth (seVzMonthly h.priorProfit eeVz) else 0
+  if h.extendedReturn then 9 * first + 3 * later else 6 * first + 6 * later
 
 /-- SZČO health contributions for the year (ZZP § 13 ods. 2, 10, 11). `employee`: also an employee all year, so the
 minimum base is reduced to nothing (§ 13 ods. 11 písm. a)). -/

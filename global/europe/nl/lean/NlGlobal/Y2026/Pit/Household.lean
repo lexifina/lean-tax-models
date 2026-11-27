@@ -15,7 +15,7 @@ Mapping of the canonical household (`cmp/shared/CONTRACT.md`) to Dutch law, stat
   wages. Under `--oecd` an adult's contribution is the OECD's own convention (`Params.oecdPensionRate`).
 * **selfEmployment** is winst uit onderneming; the urencriterium is taken as met (extension `nlUrencriterium`);
   zelfstandigenaftrek (art. 3.76, no starters' increase), MKB-winstvrijstelling (art. 3.79a), Zvw 5,26 %.
-  For 2025/2026, arbeidsinkomen uses active business profit before entrepreneur deductions and MKB; earlier-year treatment is retained.
+  For 2022/2023/2025/2026, arbeidsinkomen uses active business profit before entrepreneur deductions and MKB; the 2024 treatment is retained pending its dated article.
 * **pension** (AOW and other pensions) is box-1 income that is not arbeidsinkomen; Zvw 5,26 % is withheld from it.
 * **interest, dividends, capitalGains, rentalIncome** are *not* the Dutch tax base: box 3 taxes a deemed return on
   wealth at 1 January (art. 5.2). Wealth is given by the extension fields `nlBank`, `nlOtherAssets`, `nlDebts`

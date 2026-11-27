@@ -62,6 +62,19 @@ shared maximum by an employment base `eeVz`. -/
 def seVzMonthly (profit eeVz : Int) : Int :=
   min (max ((pos profit * 1000) / (seCoef * 12)) seSocialMin2026) (pos (seSocialMax2026 - eeVz))
 
+/-- Actual returns and January insurance status for an ordinary proprietor active throughout
+the year. ZSP 461/2003 §139(2): "kalendárny rok, ktorý dva roky predchádza" / "kalendárny
+rok predchádzajúci"; §21(1),(2)2025 and §293gma2026 govern insurance and filing extensions.
+Profit is the adjusted base before compulsory contributions (§138(2)); all amounts are cents.
+Official dated texts/hashes: ownsk/prior-return-social-law[-2025].json. -/
+structure SeSocialHistory where
+  earlierProfit : Int
+  priorProfit : Int
+  priorReceipts : Int
+  insuredJanuary : Bool
+  extendedReturn : Bool := false
+  deriving Repr, Inhabited
+
 def seSocialMonth (b : Int) : Int := pctD b sickSE + pctD b oldSE + pctD b invSE + pctD b reserveSE
 
 /-- SZČO social contributions for the year (zero below the § 21 ods. 1 income test). -/
@@ -73,6 +86,21 @@ def seSocialYear (receipts profit eeVz : Int) : Int :=
     else if receipts > seMicroThreshold2026 then
       6 * seSocialMonth (min seMicroBase2026 (pos (seSocialMax2026 - eeVz))) else 0
   first + later
+
+/-- ZSP461/2003 §139(2), §138(2),(3), §293gma(1)-(5), version1January2026.
+§293gma(2): "povinné ... poistenie ... vzniká 1. júla 2026" for an existing active
+proprietor; §138(2)(b): the special base applies "ak nemá vymeriavací základ podľa písmena a)".
+There is no additional lower current-receipts cutoff in this historical assessment.
+An extended2025 return keeps the prior assessment throughSeptember; an uninsured January
+proprietor uses the special base inJuly-September (§293gma(5)(b)). -/
+def seSocialHistoryYear (h : SeSocialHistory) (eeVz : Int) : Int :=
+  let first := if h.insuredJanuary then seSocialMonth (seVzMonthly h.earlierProfit eeVz) else 0
+  let special := seSocialMonth (min seMicroBase2026 (pos (seSocialMax2026 - eeVz)))
+  let later := if seOrdinaryThreshold2026 < h.priorReceipts then
+      seSocialMonth (seVzMonthly h.priorProfit eeVz) else special
+  if h.extendedReturn then
+    6 * first + 3 * (if h.insuredJanuary then first else special) + 3 * later
+  else 6 * first + 6 * later
 
 /-- SZČO health contributions for the year (ZZP § 13 ods. 2, 10, 11). `employee`: also an employee all year, so the
 minimum base is reduced to nothing (§ 13 ods. 11 písm. a)). -/
