@@ -180,6 +180,8 @@ structure HouseX where
   charitableWithStateCredit : Int := 0
   stateCreditBp : Int := 0
   ownQualifiedTuition : Int := 0
+  -- 26 U.S.C. §§ 61(a)(10), 402(a), 408(d)(1): household-level retirement distributions included in federal gross income
+  retirementIncome : Int := 0
   stateIncomeTaxPaid : Int := 0
   ssiCountableResources : Int := 0
   medicaidCoverage : Bool := false
@@ -221,7 +223,8 @@ def houseKeys : List String :=
    "oilGasCostDepletion", "oilGasWorkingInterest", "investmentInterestPaid", "conservationEasementValue",
    "easementViaPartnership", "easementPartnershipBasis", "athleticSeatingPayment", "charitableWithStateCredit",
    "stateCreditBp", "ownQualifiedTuition", "law", "ssiCountableResources", "medicaidCoverage", "medicaidValue",
-   "medicareMagiTwoYearsBack", "crtContributedValue", "crtAnnuity", "crtTermYears", "crtRateBp", "stateIncomeTaxPaid"]
+   "medicareMagiTwoYearsBack", "crtContributedValue", "crtAnnuity", "crtTermYears", "crtRateBp", "stateIncomeTaxPaid",
+   "retirementIncome"]
 
 def hasAny (j : Json) (ks : List String) : Bool := ks.any fun k => (j.getObjVal? k).toOption.isSome
 
@@ -259,7 +262,7 @@ def parseHouseX (j : Json) : HouseX :=
     conservationEasementValue := gi j "conservationEasementValue", easementViaPartnership := gb j "easementViaPartnership",
     easementPartnershipBasis := gi j "easementPartnershipBasis", athleticSeatingPayment := gi j "athleticSeatingPayment",
     charitableWithStateCredit := gi j "charitableWithStateCredit", stateCreditBp := gi j "stateCreditBp",
-    ownQualifiedTuition := gi j "ownQualifiedTuition", law := lawYear j,
+    ownQualifiedTuition := gi j "ownQualifiedTuition", retirementIncome := gi j "retirementIncome", law := lawYear j,
     ssiCountableResources := gi j "ssiCountableResources", stateIncomeTaxPaid := gi j "stateIncomeTaxPaid", medicaidCoverage := gb j "medicaidCoverage",
     medicaidValue := gi j "medicaidValue", medicareMagiTwoYearsBack := gi j "medicareMagiTwoYearsBack",
     crtContributedValue := gi j "crtContributedValue", crtAnnuity := gi j "crtAnnuity",
@@ -286,7 +289,7 @@ def HouseX.split (h : HouseX) (f : Int → Int) : HouseX :=
     conservationEasementValue := f h.conservationEasementValue, easementPartnershipBasis := f h.easementPartnershipBasis,
     athleticSeatingPayment := f h.athleticSeatingPayment, charitableWithStateCredit := f h.charitableWithStateCredit,
     crtContributedValue := f h.crtContributedValue, crtAnnuity := f h.crtAnnuity,
-    stateIncomeTaxPaid := f h.stateIncomeTaxPaid }
+    stateIncomeTaxPaid := f h.stateIncomeTaxPaid, retirementIncome := f h.retirementIncome }
 
 /-! ## Year parameters -/
 

@@ -83,7 +83,8 @@ def noWageTax : List String := ["TX", "FL", "NV", "WA", "SD", "WY", "AK", "TN", 
 
 /-- Household income (the 1.x gross plus extra income items); `ingTrustIncome` is the part of it earned in an
 incomplete-gift trust. -/
-def gross (g : CanonGlobal) : Int := g.household.gross + isum (g.incomes.map (·.amount))
+-- 26 U.S.C. § 61(a)(10); 35 ILCS 5/203(a)(2)(F): federal AGI base includes household retirementIncome before state subtraction
+def gross (g : CanonGlobal) : Int := g.household.gross + pos (intField (hr g) "retirementIncome") + isum (g.incomes.map (·.amount))
 
 /-- O.C.G.A. § 48-7-27(a)(5): Georgia retirement income exclusion for taxpayers age 62 or older.
   - Age 65+: up to $65,000 of retirement income

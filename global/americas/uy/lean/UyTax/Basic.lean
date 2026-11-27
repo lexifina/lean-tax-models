@@ -67,6 +67,13 @@ def deductionRateLimitBPC : Int := 180
 def selfEmployedExpenseRate : Int := 3000
 /-- Ley 16.713 art. 181: "la tasa de aportación personal jubilatoria (montepío) ... será del 15% (quince por ciento)". -/
 def montepioRate : Int := 1500
+/-- DGI, Base ficta de contribución, Enero/2025 "$ 1.744,40" and Enero/2026 "$ 1.847,96".
+2025 https://www.gub.uy/direccion-general-impositiva/comunicacion/publicaciones/base-ficta-contribucion-bfc-2025
+SHA-256 30801b4a68a38c5c8e03b18da13a5af2c122c29a688f2b145aa729c2807f7891;
+2026 https://www.gub.uy/direccion-general-impositiva/comunicacion/publicaciones/base-ficta-contribucion-bfc-2026
+SHA-256 0ec955cba968393774b859dce6135a3c5367ff145c2aa253a64302012dde2908. Amounts in cents. -/
+def bfcCents (year : Nat) : Int :=
+  if year == 2025 then 174440 else if year == 2026 then 184796 else 0
 /-- Ley 18.211 art. 61: 6 % above 2,5 BPC/month with minor children, 4,5 % above without, 3 % at or below;
 Ley 18.211 art. 66 & Decreto 318/010 arts. 1, 8, 9: +2 % when spouse/concubine has no own SNIS coverage. -/
 def fonasaChildren : Int := 600
@@ -104,7 +111,8 @@ structure Person where
 
 /-- Categoría II for one person for a given year BPC, scale and BPS jubilatorio cap. -/
 def personFor (yrBpc yrMonthlyCap : Int) (sc : Schedule) (wage se : Int) (nKids : Nat) (childShareTenths : Int)
-    (useFrl : Bool := true) (depSpouse : Bool := false) (mandatoryBonus : Int := 0) : Person :=
+    (useFrl : Bool := true) (depSpouse : Bool := false) (mandatoryBonus : Int := 0)
+    (independentPension : Int := 0) : Person :=
   let regWage := pos wage
   let bonus := pos mandatoryBonus
   let totWage := regWage + bonus
@@ -126,7 +134,8 @@ def personFor (yrBpc yrMonthlyCap : Int) (sc : Schedule) (wage se : Int) (nKids 
     if totWage > 0 then divR .halfUp (totWage * fonasaRateFor yrBpc (regWage / 12) (nKids > 0) depSpouse) BP else 0
   let frl := if useFrl then divR .halfUp (totWage * frlRate) BP else 0
   let childDed := divR .down (childDeductionBPC * yrBpc * (nKids : Int) * childShareTenths) 10
-  let deductions := montepio + fonasa + frl + childDed
+  -- T.O. 2023 Título 7 art. 49 A: "Los aportes jubilatorios al Banco de Previsión Social (BPS)".
+  let deductions := montepio + fonasa + frl + childDed + independentPension
   let rate := if regularLabour ≤ deductionRateLimitBPC * yrBpc then deductionRateLow else deductionRateHigh
   let credit := divR .halfUp (deductions * rate) BP
   { labour, taxBefore, montepio, fonasa, frl, childDed, deductions, deductionRate := rate, credit,
@@ -150,6 +159,31 @@ def adultBonus (raw : Json) (i : Nat) : Int :=
 
 def hasOwnSnis (a : Adult) (bonus : Int) : Bool :=
   a.wages > 0 || bonus > 0 || a.selfEmployment > 0 || a.pension > 0
+
+-- Ley 16.713 art. 173: "(Trabajadores no dependientes que no ocupan personal)"
+-- and "1ª) Once veces la Base Ficta de Contribución". Official text
+-- https://www.impo.com.uy/bases/leyes/16713-1995, SHA-256
+-- df086c23f7a76bf013ba57ad4415a7042363851a55d267e4b81fcf256e901689.
+-- The flag asserts BPS industry-and-commerce affiliation, registered nondependent status,
+-- no dependent staff, first fictive-pay category, and activity for all twelve months.
+def adultBpsFirstCategoryFullYear (raw : Json) (i : Nat) : Bool :=
+  match raw.getObjVal? "adults" with
+  | .ok (.arr as) =>
+    match as[i]? with
+    | some aj =>
+      match aj.getObjVal? "uyBpsFirstCategoryFullYear" with
+      | .ok (.bool true) => true
+      | _ => false
+    | none => false
+  | _ => false
+
+-- Ley 16.713 arts. 155, 173 and 181: first category = 11 BFC/month;
+-- "la tasa de aportación personal jubilatoria ... será del 15%" (2025 and 2026).
+def independentPensionFor (year : Nat) (raw : Json) (i : Nat) : Int :=
+  let cents := bfcCents year
+  if cents > 0 && adultBpsFirstCategoryFullYear raw i then
+    divR .halfUp (11 * 12 * cents * montepioRate) (100 * BP)
+  else 0
 
 -- Ley 18.211 art. 62, in force in 2025 and 2026: "Los trabajadores dependientes y no
 -- dependientes incorporados al Seguro Nacional de Salud que se acojan al beneficio de la
@@ -186,6 +220,7 @@ def out (c : Canon) : Out :=
   let useFrl := (c.bool? "uyFrl").getD true
   let bonuses := (List.range n).map (adultBonus c.raw)
   let anyBonus := bonuses.any (· > 0)
+  let ownPensions := c.adults.zipIdx.map fun (_, idx) => independentPensionFor c.year c.raw idx
   let ps := c.adults.zipIdx.map fun (a, idx) =>
     let b := bonuses[idx]?.getD 0
     let depSpouse :=
@@ -200,6 +235,7 @@ def out (c : Canon) : Out :=
       | some elected => if (idx : Int) == elected then 10 else 0
       | none => share
     personFor yrBpc yrCap sc a.wages a.selfEmployment kids childShare useFrl depSpouse b
+      (ownPensions[idx]?.getD 0)
   -- Ley 18.211 arts. 61 B-C and 62: "3% (tres por ciento) si las retribuciones no
   -- superan 2,5 BPC ... mensuales"; above that limit, "4,5% (cuatro con cinco por ciento)"
   -- for a person without dependent children. The annual pension represents twelve equal
@@ -245,11 +281,12 @@ def out (c : Canon) : Out :=
     (if c.interest != 0 && !nominalShortDeposit then ["interest: art. 37 A rates depend on currency and term (0,5 % to 12 %); 12 % (restantes rentas) applied to unspecified interest"] else []) ++
     (if c.rentalIncome != 0 then ["rent: art. 37 B 12 % on gross rent (deductible costs and the 40 BPC exemption not modelled)"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: ordinary net gain taxed at 12 % unless uyCapitalGainExempt is true under T.O. 2023 Título 7 art. 38 E or I; art. 34 loss offsets not modelled"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: art. 45 30 % deduction applied; IRAE option and BPS contributions of non-dependents not modelled"] else [])
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: art. 45 30 % expense deduction applied; BPS first-category pension contributions require adults[i].uyBpsFirstCategoryFullYear; FONASA, IRAE option and other nondependent regimes not modelled"] else [])
   Out.make c "UY" "UYU" (labourTax + cgTax)
     (surtaxes := [("IRPF_CatI_dividendos", divTax), ("IRPF_CatI_intereses", intTax), ("IRPF_CatI_arrendamientos", rentTax)])
-    (employeeSocial := sumInts (ps.map fun p => p.montepio + p.fonasa + p.frl) + retireeFonasa)
-    (detail := [Out.d "retireeFonasa" retireeFonasa,
+    (employeeSocial := sumInts (ps.map fun p => p.montepio + p.fonasa + p.frl) + retireeFonasa + sumInts ownPensions)
+    (detail := [Out.d "independentPension" (sumInts ownPensions),
+                Out.d "retireeFonasa" retireeFonasa,
                 Out.d "taxableIncome" (sumInts (ps.map (·.labour))),
                 Out.d "taxBeforeCredits" (sumInts (ps.map (·.taxBefore))),
                 Out.d "deductionsBase" (sumInts (ps.map (·.deductions))),
