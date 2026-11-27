@@ -22,8 +22,15 @@ Sources:
 * National Pensions Act 2008 (Act 766) (Global law `ghana/national/acts/act/2008/766`, official text on
   repository.parliament.gh) s. 3(1): "contribution of an amount equal to five and half per centum of the
   salary"; s. 89(1): "Tax is not payable by an employer or employee in respect of contribution towards
-  retirement or pension schemes under this Act". Later amendments of Act 766 (any ceiling on insurable earnings) are
-  not in the record: none modelled.
+  retirement or pension schemes under this Act". s. 63(3): "Despite subsection (1) the maximum contribution shall not exceed thirteen and half per centum of a
+  maximum amount that may be determined periodically by the Trust in consultation with the Board of the Authority"
+  (official Parliament copy, 12 Dec 2008, SHA-256 b6d33af177a4b1b2f91a8346fc3bc88c6e990e22fcca93a94e745dcc85830e86).
+  The official SSNIT Public Notice of 13 January 2026 ("Maximum and Minimum Insurable Earnings for 2026",
+  gh_ssnit_minmax_2026_notice.pdf, SHA-256 71df42f118d1f7aefa135d3aa57c4ab6a846e0298cc1a8f3af506785bba756ba) states
+  that SSNIT "has increased the maximum insurable earning for 2026 from GHS 61,000.00 to GHS 69,000.00", stating the
+  2025 monthly maximum insurable earning of GHS 61,000 (annual 732,000, worker 5.5 % cap 40,260; corroborated by NPRA
+  Annual Report 2025 p. 16, SHA-256 ab9599f487a8362cac7f80ac2b480540c1398338963b5b100df37df0ebf31381). Annual wages
+  are treated as 12 equal monthly periods; basic-salary components and s. 59-60 age/membership history are not inputs.
 -/
 
 namespace GhTax
@@ -38,6 +45,8 @@ def schedChain : Schedule :=
   Schedule.ofList [(0, 0), (5880, 500), (7200, 1000), (8760, 1750), (46760, 2500), (238760, 3000), (605000, 3500)]
 /-- Act 766 s. 3(1). -/
 def ssnitRate : Int := 550
+/-- Act 766 s. 63(3); SSNIT Public Notice of 13 Jan 2026 ("from GHS 61,000.00 to GHS 69,000.00"): 2025 monthly MIE. -/
+def mie25 : Int := 61000
 /-- Fifth Schedule (currency points = cedis). -/
 def reliefFamily : Int := 200
 def reliefAged : Int := 200
@@ -54,7 +63,7 @@ structure Person where
 
 def person (chain : Bool) (a : Adult) (relief : Int) : Person :=
   let w := pos a.wages
-  let ssnit := pct ssnitRate w
+  let ssnit := pct ssnitRate (min w (12 * mie25))
   let assessable := pos (w + a.selfEmployment - ssnit)
   let ci := pos (assessable - relief)
   let s := if chain then schedChain else schedExplicit
@@ -62,6 +71,8 @@ def person (chain : Bool) (a : Adult) (relief : Int) : Person :=
 
 /- Act 766 s. 3(1) (2025): “contribution of an amount equal to five and half per centum of salary for the period.” For the DEV input GHS5,166 (annual wages), summing the linear 5.5% across twelve assumed equal periods gives GHS284.13; the whole-GHS output is GHS284. These are test input/output values, not statutory figures. -/
 #guard (person false { age := 34, wages := 5166 } 0).ssnit = 284
+#guard (person false { age := 40, wages := 12 * 61000 } 0).ssnit = 40260
+#guard (person false { age := 40, wages := 12 * 70000 } 0).ssnit = 40260
 
 def out (c : Canon) : Out :=
   let chain := (c.str? "gh1111Reading").getD "" == "next"
@@ -84,7 +95,7 @@ def out (c : Canon) : Out :=
   Out.make c "GH" "GHS" (sumInts (ps.map (·.tax))) (employeeSocial := sumInts (ps.map (·.ssnit)))
     (detail := [Out.d "chargeableIncome" (sumInts (ps.map (·.chargeable))), Out.d "reliefs" (sumInts (ps.map (·.relief))),
       Out.dStr "reading" (if chain then "Act 1111 bands as a chain of Next amounts (35 % above 605,000)" else "Act 1111 row 7 threshold (35 % above 600,000)"),
-      Out.dStr "note" "individual taxation; SSNIT 5.5 % exempt (Act 766 s. 89); Fifth Schedule reliefs (spouse/children 200, aged 200, education 200 per child up to 3)"])
+      Out.dStr "note" "individual taxation; employee SSNIT 5.5 % exempt (Act 766 s. 89) and capped at 2025 MIE GHS61,000/month (Act 766 s. 63(3)); Fifth Schedule reliefs (spouse/children 200, aged 200, education 200 per child up to 3)"])
     (unsupported := unsup ++ ["education relief needs input childrenInSchool (default 0)", "disability and dependant-relative reliefs need inputs not in the contract",
       "business income taxed on the same scale without business deductions"])
 

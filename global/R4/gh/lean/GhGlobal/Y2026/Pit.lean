@@ -23,10 +23,9 @@ SHA-256 71df42f118d1f7aefa135d3aa57c4ab6a846e0298cc1a8f3af506785bba756ba). The w
 monthly salary at that 2026 MIE. The annual `wages` input is divided into 12 equal monthly periods. Basic-salary
 components and worker membership or transition-exemption status are not inputs.
 
-The 2025 key remains as built: the official NPRA Annual Report 2025 says the MIE increased “from GHS52,000 in 2024 to
-GHS61,000.00 in 2025” (PDF p. 16; https://npra-live.s3.amazonaws.com/public/documents/NPRA_AR_25.pdf; retrieved
-2026-11-26; SHA-256 ab9599f487a8362cac7f80ac2b480540c1398338963b5b100df37df0ebf31381), but does not state the
-effective date within 2025. Annual wages have no monthly dates to allocate a mid-year ceiling change. -/
+The 2025 key caps monthly insurable earnings at GHS 61,000 (`GhTax.mie25`, SSNIT notice of 13 Jan 2026 "from GHS
+61,000.00 to GHS 69,000.00"; NPRA Annual Report 2025 p. 16); the 2026 key applies the GHS 69,000 MIE effective
+1 January 2026 (`mie26`). -/
 
 namespace GhGlobal.Y2026.Pit
 open TaxKernel GhTax
@@ -99,14 +98,13 @@ def h0 : Canon := { id := "a", adults := [{ age := 40, selfEmployment := 7000 }]
 #guard (k26.computeWith [] h0).incomeTax = 37
 #guard (GhTax.country.computeWith [] h0).incomeTax = 56
 
-/- Same annual salary boundary probes: the 2025 key is unchanged because the 2025 MIE report has no effective date;
-the 2026 key applies the dated GHS69,000 MIE for all twelve monthly periods. At GHS70,000 per month the employee
-contribution is GHS46,200 under the unchanged 2025 code and GHS45,540 under the 2026 cap. -/
+/- Same annual salary boundary probes on both year keys: 2025 caps at GHS61,000/month (annual 40,260); 2026 caps at
+GHS69,000/month (annual 45,540). -/
 def mieBoundary : Adult := { age := 40, wages := 12 * 69000 }
 def mieAbove : Adult := { age := 40, wages := 12 * 70000 }
 #guard (person26 false mieBoundary 0).ssnit = 45540
 #guard (person26 false mieAbove 0).ssnit = 45540
 #guard (GhTax.person false { age := 40, wages := 12 * 61000 } 0).ssnit = 40260
-#guard (GhTax.person false mieAbove 0).ssnit = 46200
+#guard (GhTax.person false mieAbove 0).ssnit = 40260
 
 end GhGlobal.Y2026.Pit
