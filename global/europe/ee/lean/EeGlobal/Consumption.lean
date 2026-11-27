@@ -46,16 +46,16 @@ def vatStatute : String := "Käibemaksuseadus § 15 (1) 24 % (from 1.7.2025), (1
 
 def excise : Excise :=
   { rates := [
-      { good := .beer, name := "Excise duty on beer", perUnitNum := 14, onPureAlcohol := true, statute := "TEDB EE beer (1.7.2025): 14 EUR per hl and % vol (= per litre of pure alcohol)" },
-      { good := .wine, name := "Excise duty on still wine", perUnitNum := 16297, perUnitDen := 10000, statute := "TEDB EE still wine (1.7.2025): 162.97 EUR per hl of product" },
-      { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 1037, perUnitDen := 50, onPureAlcohol := true, statute := "TEDB EE ethyl alcohol (1.7.2025): 2074 EUR per hl of pure alcohol" }] }
+      { good := .beer, name := "Excise duty on beer", perUnitNum := 14, onPureAlcohol := true, statute := "ATKEAS (`rt_atkeas_121062024009.xml` / `rt_atkeas_102012025004.xml`) § 46 lg 1: 14,00 EUR per hl and % vol" },
+      { good := .wine, name := "Excise duty on still wine", perUnitNum := 16297, perUnitDen := 10000, statute := "ATKEAS (`rt_atkeas_121062024009.xml` / `rt_atkeas_102012025004.xml`) § 46 lg 4: 162,97 EUR per hl (> 6 % vol)" },
+      { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 1037, perUnitDen := 50, onPureAlcohol := true, statute := "ATKEAS (`rt_atkeas_121062024009.xml` / `rt_atkeas_102012025004.xml`) § 46 lg 6: 20,74 EUR per hl and % vol (2 074 EUR / hl pure alcohol)" }] }
 
 /-- January-June 2025: standard rate 22 % (the § 15 (1) wording before RT I, 2024 amendment in force 1.7.2025). -/
 def vatH1 : Vat := { vat with standard := 2200 }
 
 /-- Kernel 2.1 `DatedVat`: 22 % to 30 June, 24 % from 1 July 2025; an undated basket is split by days. -/
 def vatDated : DatedVat :=
-  { periods := [{ vat := vatH1, statute := "Käibemaksuseadus § 15 (1) 22 % (to 30.6.2025)" },               { start := "2025-07-01", vat := vat, statute := "Käibemaksuseadus § 15 (1) 24 % (from 1.7.2025)" }],   undatedSupplies := .split }
+  { periods := [{ vat := vatH1, statute := "Käibemaksuseadus (`rt_kms_111122024009.xml`) § 15 (1) 22 % (to 30.6.2025)" },               { start := "2025-07-01", vat := vat, statute := "Käibemaksuseadus (`rt_kms_102012025013.xml`) § 15 (1) 24 % (from 1.7.2025)" }],   undatedSupplies := .split }
 
 /-- Aktsiisid, mille 2025. aasta määr muutus aasta jooksul (sigaretid, bensiin, diislikütus, kerge kütteõli) (kernel 2.1 `ExciseRule` date windows). -/
 def gxDated0 : ExciseRule :=
@@ -63,7 +63,7 @@ def gxDated0 : ExciseRule :=
 def gxDated1 : ExciseRule :=
   { good := .cigarettes,   name := "Tubakaaktsiis (sigaretid)",   perUnitNum := 11150,   perUnitDen := 100000,   adValoremBp := 3000,   minNum := 18670,   minDen := 100000,   validFrom := "2025-07-01",   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 56 lg 1, 1¹ (111,50 EUR / 1 000 + 30 %, at least 186,70; 145 SE § 1 p. 10, 13, brought forward to 1.7.2025 by 510 SE § 2 p. 3)" }
 def gxDated2 : ExciseRule :=
-  { good := .petrol,   name := "Kütuseaktsiis (pliivaba bensiin)",   perUnitNum := 563,   perUnitDen := 1000,   validTo := "2025-07-01",   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 66 lg 1 (563 EUR / 1 000 l: TEDB 1.1.2025; the act setting it not read)" }
+  { good := .petrol,   name := "Kütuseaktsiis (pliivaba bensiin)",   perUnitNum := 563,   perUnitDen := 1000,   validTo := "2025-07-01",   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus (`rt_atkeas_121062024009.xml`) § 66 lg 1 (563 EUR / 1 000 l, to 30.6.2025)" }
 def gxDated3 : ExciseRule :=
   { good := .petrol,   name := "Kütuseaktsiis (pliivaba bensiin)",   perUnitNum := 591,   perUnitDen := 1000,   validFrom := "2025-07-01",   statute := "Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus § 66 lg 1 (591 EUR / 1 000 l; 510 SE § 1 p. 21, § 4 (1): from 1.7.2025)" }
 def gxDated4 : ExciseRule :=
@@ -109,8 +109,8 @@ def notes : List String := ["EE 5111: standard rate 22 % to 30 June and 24 % fro
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if !g.consumption.isEmpty then ["undated basket lines split by days between the 22 % and 24 % periods; the 22 % wording of § 15 (1) is taken from the rate change, not from a capture dated before July 2025"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus not read"] else [])
+  (if g.year == 2025 && !g.consumption.isEmpty then ["undated 2025 basket lines split by days between the 22 % (`rt_kms_111122024009.xml`) and 24 % (`rt_kms_102012025013.xml`) KMS § 15 (1) periods"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .beer || s.good == .wine) then ["5121 EE: ATKEAS § 46 (1¹) small-brewery 50 % rate and § 46 (2) ≤6 % vol wine/fermented-beverage rate not separated"] else [])
   ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 EE: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
 
 #guard vat.embedded { good := .clothing, amount := 124 } == 24

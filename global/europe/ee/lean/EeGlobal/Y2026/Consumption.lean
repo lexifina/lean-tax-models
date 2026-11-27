@@ -2,38 +2,44 @@ import EeGlobal.Consumption
 import TaxKernel.Global2
 
 /-!
-# EE 2026: käibemaks (5111) and aktsiisid (5121) (y2026 S3)
+# EE 2026: käibemaks (5111) and aktsiisid (5121)
 
-* Käibemaksuseadus § 15 (1) 24 % all of 2026 (in force from 1. 7. 2025; TEDB VAT EE 2026: 24 %, reduced categories
-  unchanged): one period. § 19 (1) 40 000 eurot kept.
-* Alkoholi-, tubaka-, kütuse- ja elektriaktsiisi seadus, TEDB EE situation 1. 7. 2026 (secondary, B; the date inside 2026 not read: used for the whole year as the 2025 model used 1. 7. 2025): beer 15,40 EUR per hl and % vol,
-  still wine 179,27 EUR / hl, ethyl alcohol 2 281 EUR / hl pure alcohol; cigarettes 123,50 EUR / 1 000 + 30 %, at least
-  209,95 EUR (confirmed by 510 SE § 1 p. 6, 9, § 4 lg 2, from 1. 1. 2026: estonia-law 44e3cd725). Fuels (§ 66): unleaded
-  petrol 591 and diesel / light heating oil 428 EUR per 1 000 l all of 2026: the 621 / 459 that 510 SE set for 1. 5. 2026
-  were cancelled by 857 SE (adopted 15. 4. 2026, in force 1. 5. 2026) (estonia-law 44e3cd725).
+Official sources (Riigi Teataja XML, in force 2026):
+* (in force 2026-01-01..2026-09-30, SHA-256 `488b1c8160558d47bcedd6c6ea49545ebcbd5529c032c54db8c268cfdf39baf6`): KMS § 15 (1) `24 %`, (1¹) `13 %`, (2) `9 %`; § 19 (1) `40 000 eurot`.
+* (in force 2026-01-01..2026-04-30, SHA-256 `e2baa5defbecff2efdbe2e689c4cb4101ca503c835d0f970d2e18ad9b391b13f`) and `rt_atkeas_129042026012.xml` (in force 2026-05-01, SHA-256 `c7a17cc7d94ff580d4c01d5195388033ded980e786bb13e3a07f45fd800118b9`):
+  - **ATKEAS § 46**: (1) beer `15,40 EUR` per hl and % vol; (4) wine > 6 % vol `179,27 EUR` / hl; (6) ethyl alcohol `22,81 EUR` per hl and % vol (`2 281 EUR` / hl pure alcohol), all from `2026-01-01`.
+  - **ATKEAS § 56 (1), (1¹)**: cigarettes `123,50 EUR` / 1 000 + `30 %` of maximum retail price, at least `209,95 EUR` / 1 000 (from `2026-01-01`), components summed before whole-EUR rounding (`cigaretteDue2025`).
+  - **ATKEAS § 66 (1), (6), (7¹)**: unleaded petrol `591 EUR` / 1 000 l, diesel `428 EUR` / 1 000 l, light heating oil `428 EUR` / 1 000 l all year (`01.05.2026 jõustuma pidanud muudatus välja jäetud [RT I, 29.04.2026, 1]`).
 -/
 
 namespace EeGlobal.Y2026.Consumption
 open TaxKernel TaxKernel.Global EeGlobal.Consumption
 
-def tedb : String := "TEDB EE situation 1. 7. 2026 (secondary, B; the date inside 2026 not read: used for the whole year as the 2025 model used 1. 7. 2025)"
+def atkeas26 : String := "`rt_atkeas_112072025003.xml` (from 1.1.2026) & `rt_atkeas_129042026012.xml` (from 1.5.2026)"
 
 def vatDated26 : DatedVat :=
-  { periods := [{ vat := vat, statute := "Käibemaksuseadus § 15 (1) 24 % (from 1. 7. 2025; 2026: TEDB VAT EE 2026 unchanged), (1¹) 13 %, (2) 9 %; § 19 (1) 40 000 eurot" }],
+  { periods := [{ vat := vat, statute := "Käibemaksuseadus (`rt_kms_130122025021.xml`) § 15 (1) 24 %, (1¹) 13 %, (2) 9 %; § 19 (1) 40 000 eurot (A)" }],
     undatedSupplies := .split }
 
 def excise : Excise :=
   { rates := EeGlobal.Consumption.excise.rates.map fun r => match r.good with
-      | .beer => { r with perUnitNum := 154, perUnitDen := 10, statute := "ATKEAS: beer 15.40 EUR per hl and % vol; " ++ tedb }
-      | .wine => { r with perUnitNum := 17927, perUnitDen := 10000, statute := "ATKEAS: still wine 179.27 EUR per hl; " ++ tedb }
-      | .spirits => { r with perUnitNum := 2281, perUnitDen := 100, statute := "ATKEAS: ethyl alcohol 2 281 EUR per hl of pure alcohol; " ++ tedb }
+      | .beer => { r with perUnitNum := 154, perUnitDen := 10, statute := "ATKEAS § 46 lg 1: beer 15,40 EUR per hl and % vol (from 1.1.2026; " ++ atkeas26 ++ ", A)" }
+      | .wine => { r with perUnitNum := 17927, perUnitDen := 10000, statute := "ATKEAS § 46 lg 4: wine (> 6 % vol) 179,27 EUR per hl (from 1.1.2026; " ++ atkeas26 ++ ", A)" }
+      | .spirits => { r with perUnitNum := 2281, perUnitDen := 100, statute := "ATKEAS § 46 lg 6: other alcohol 22,81 EUR per hl and % vol (2 281 EUR / hl pure alcohol, from 1.1.2026; " ++ atkeas26 ++ ", A)" }
       | _ => r }
 
-def cig26 : ExciseRule := { gxDated1 with perUnitNum := 12350, minNum := 20995, validFrom := "", statute := "ATKEAS § 56 lg 1, 1¹: 123.50 EUR per 1 000 cigarettes + 30 % of the maximum retail price, at least 209.95 EUR; " ++ tedb ++ "; 2026 rate in 510 SE § 1 p. 6, 9, § 4 lg 2 (estonia-law 44e3cd725)" }
+def cig26 : ExciseRule := { gxDated1 with perUnitNum := 12350, minNum := 20995, validFrom := "", statute := "ATKEAS § 56 lg 1, 1¹: 123,50 EUR per 1 000 cigarettes + 30 % of maximum retail price, at least 209,95 EUR (from 1.1.2026; " ++ atkeas26 ++ ", A)" }
 
-/-- ATKEAS § 66 lg 1, 6, 7¹ in 2026: the rates in force since 1. 7. 2025 (petrol) and 1. 5. 2025 (diesel, light heating
-oil), the 1. 5. 2026 steps of 510 SE cancelled by 857 SE (estonia-law 44e3cd725); no date window: all of 2026. -/
-def fuelEv : String := "; 2026: 591 / 428 EUR per 1 000 l all year, the 1. 5. 2026 steps (621 / 459, 510 SE) cancelled by 857 SE, in force 1. 5. 2026 (estonia-law 44e3cd725)"
+def cigCharges26 (g : CanonGlobal) : List Charge :=
+  (consumptionX g).flatMap fun (s, x) =>
+    if cig26.appliesTo g.year s x then
+      let sx := cig26.scaled g.year s x
+      [charge .excise cig26.name sx.1.quantity id (fun _ => cigaretteDue2025 cig26 sx.1)
+        (event := "cigarettes") (bearer := .consumer)
+        (statute := cig26.statute ++ "; component addition before whole-EUR rounding")]
+    else []
+
+def fuelEv : String := "; 2026: 591 / 428 EUR per 1 000 l all year (`rt_atkeas_129042026012.xml` § 66 lg 1, 6, 7¹; RT I, 29.04.2026, 1 cancelled the 1.5.2026 step)"
 def fuel26 : List ExciseRule :=
   [{ gxDated3 with validFrom := "", statute := gxDated3.statute ++ fuelEv },
    { gxDated5 with validFrom := "", statute := gxDated5.statute ++ fuelEv },
@@ -45,20 +51,22 @@ def families : List Family :=
      run := fun args g prev =>
        vatDated26.charges g
        ++ excise.charges g.consumption
-       ++ exciseRuleCharges ([cig26] ++ fuel26) g }]
+       ++ cigCharges26 g
+       ++ exciseRuleCharges fuel26 g }]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  ([] : List String)
+  (if g.consumption.any (fun s => s.good == .beer || s.good == .wine) then ["5121 EE: ATKEAS § 46 (1¹) small-brewery 50 % rate and § 46 (2) ≤6 % vol wine/fermented-beverage rate not separated"] else [])
+  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 EE: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
 
 #guard excise.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 77
 #guard EeGlobal.Consumption.excise.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 70
 #guard excise.duty { good := .wine, amount := 800, quantity := 100000, abvBp := 1200 } == 179
 #guard excise.duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 912
 #guard vat.embedded { good := .clothing, amount := 12400 } == 2400
+#guard cigaretteDue2025 cig26 { good := .cigarettes, amount := 5002, quantity := 1000000 } == 1624
+#guard cigaretteDue2025 cig26 { good := .cigarettes, amount := 200, quantity := 1000000 } == 209
 
--- fuels: 1 000 l at 591 / 428 / 428 in 2026; the 2025 rules before their steps: 563 (petrol to 30.6.2025),
--- 399 (diesel, light heating oil to 30.4.2025)
 #guard fuel26.map (fun r => r.dutyOn { good := r.good, amount := 1700, quantity := 1000000 } {}) == [591, 428, 428]
 #guard fuel26.all (fun r => r.validFrom == "" && r.validTo == "")
 #guard [gxDated2, gxDated4, gxDated6].map (fun r => r.dutyOn { good := r.good, amount := 1700, quantity := 1000000 } {}) == [563, 399, 399]

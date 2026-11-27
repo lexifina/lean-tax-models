@@ -51,9 +51,9 @@ def notes : List String := ["EE 1200: distribution tax (no tax on retained profi
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity == .company then ["other profit distributions of §§ 49-52 (gifts, fringe benefits, non-business expenses) and the § 50 (1¹) reduction for dividends from taxed income not modelled"] else [])
-  ++ (if g.entity == .company && !g.company.paymentsAbroad.isEmpty then ["withholding on payments to non-residents not modelled"] else [])
-  ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taxed only when provided in Estonia (§ 29 (3)); all are taken as provided in Estonia; payments to a non-cooperative jurisdiction (§ 41 p. 11) not separated"] else [])
+  (if g.entity == .company then ["other profit distributions of §§ 48-52 (fringe benefits, gifts, non-business expenses) and the § 50 (1¹) pass-through exemption for qualifying ≥10 % subsidiary dividends not modelled"] else [])
+  ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .interest) then ["1200 withholding: real-estate fund interest exception under TuMS § 29 (7) and § 41 p. 4 not separated"] else [])
+  ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taxed only when provided in Estonia (§ 29 (3)); all are taken as provided in Estonia; service payments to a non-cooperative jurisdiction (§ 29 (8), § 41 p. 11) not separated"] else [])
 
 #guard grossedBase 78000 == 100000
 #guard citOnDistribution 78000 == 22000
