@@ -50,7 +50,7 @@ def plan : YearPlan :=
     absent := [] ++ [{ oecd := .wealth, why := "4200: not levied in 2025 and 2026: Not levied in 2025 and 2026: montenegro-law ACTS.md at HEAD 16.11.2026, the complete list of acts (36,001, Sluzbeni list to 27.10.2026), screened by title: no act in force levies a net wealth tax; the only porezi na imovinu acts are 1994-1999 amendments of a Yugoslav-era law superseded by the Zakon o porezu na nepokretnosti (4100) and the Zakon o porezu na promet nepokretnosti (4400); R8 and R19 screens of 2024-26 found none." }],
     notes := ["ME 2026: kernel 2.10.0 dated model; family statuses in MeGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => MeGlobal.K4Excise8.notes26 g ++ MeGlobal.G3Vehicles7.notes26 g ++ [] ++ droppedNotes args g ++ MeGlobal.Social.unsupported args g ++ MeGlobal.Property.unsupported args g ++ MeGlobal.Capital.unsupported args g }
+    unsupported := fun args g => MeGlobal.K4Excise8.notes26 g ++ MeGlobal.G3Vehicles7.notes26 g ++ [] ++ droppedNotes args g ++ MeGlobal.Consumption.waterNotes g ++ MeGlobal.Social.unsupported args g ++ MeGlobal.Property.unsupported args g ++ MeGlobal.Capital.unsupported args g }
 
 def model : GlobalModel := MeGlobal.model.forYear plan
 
@@ -102,6 +102,116 @@ def municipalNotes (context : CanonGlobal) (notes : List String) : List String :
 def localGainScope (prior : GlobalModel) : GlobalModel :=
   { prior with pit := municipalPit prior, unsupported := fun args context => municipalNotes context (prior.unsupported args context) }
 
-def municipalDated : DatedModel := { dated with base := localGainScope dated.base, years := dated.years.map localGainScope }
+def seatCount (value : Lean.Json) : Option Nat := do
+  let number ← value.getNum?.toOption
+  if number.mantissa < 0 then none else
+  let digits := number.mantissa.toNat
+  if digits == 0 then return 0
+  if number.exponent > (toString digits).length then none else
+  let divisor := 10 ^ number.exponent
+  if digits % divisor == 0 then some (digits / divisor) else none
+
+def vehicleScopeReason (vehicle : Vehicle) (record : Lean.Json) : Option String := Id.run do
+  if vehicle.kind != "car" then return none
+  let seats := (record.getObjVal? "seats").toOption
+  if seats.any (fun value => (seatCount value).any (· > 9)) then return some "outside the passenger-car class: more than nine seats including the driver"
+  let capacity := (record.getObjVal? "payloadKg").toOption
+  if capacity.any (fun value => value.getNum?.toOption.any (fun number => number.mantissa > 0 && Lean.JsonNumber.lt 250 number)) then
+    return some "outside the passenger-car class: permitted cargo payload exceeds 250 kg"
+  if seats.any (fun value => (seatCount value).isNone) || capacity.any (fun value => !(value.getNum?.toOption.any (·.mantissa ≥ 0))) then
+    return some "passenger-car classification unresolved: invalid seat count or permitted cargo payload"
+  return none
+
+def scopedVehicles (context : CanonGlobal) : List (Vehicle × Option String) :=
+  let assets := context.assets.zipIdx.filterMap fun (asset, index) =>
+    if asset.kind == .vehicle then some (assetJson context index) else none
+  let company := if context.entity == .company then (arrField (context.raw.getObjValD "company") "vehicles").toList else []
+  (context.vehicles.zip (assets ++ company)).map fun (vehicle, record) => (vehicle, vehicleScopeReason vehicle record)
+
+def passengerFamily (tables : List VehicleTax) (original : Family) : Family :=
+  if original.name != G3Vehicles7.name then original else
+  { original with run := fun args context previous =>
+    let vehicles := scopedVehicles context
+    if !vehicles.any (fun row => row.2.isSome) then original.run args context previous else
+    vehicles.zipIdx.flatMap fun ((vehicle, reason), index) =>
+      if reason.isSome then [] else
+      (tables.filter (·.computesIn context vehicle)).map (·.toChargeIn context vehicle index) }
+
+def passengerNotes (context : CanonGlobal) (prior : List String) : List String :=
+  let exclusions := (scopedVehicles context).zipIdx.filterMap fun ((vehicle, reason), index) => do
+    let message ← reason
+    return (s!"5200 Porez na upotrebu putnickih motornih vozila: vehicle {index + 1} ({vehicle.source},",
+      s!"5200 vehicle {index + 1} ({vehicle.source}): {message}; passenger-car use tax not assessed (Zakon o porezu na upotrebu putničkih motornih vozila čl. 3)")
+  if exclusions.isEmpty then prior else
+  (prior.filter fun message => !exclusions.any (fun row => message.startsWith row.1)) ++ exclusions.map Prod.snd
+
+def withPassengerScope (tables : List VehicleTax) (prior : GlobalModel) : GlobalModel :=
+  { prior with
+    families := prior.families.map (passengerFamily tables)
+    unsupported := fun args context => passengerNotes context (prior.unsupported args context) }
+
+inductive CoffeeMeasure where
+  | unchanged
+  | measured (grams : Int)
+  | unresolved (reason : String)
+
+def coffeeMeasure (spend : Spend) (extra : SpendX) (record : Lean.Json) : CoffeeMeasure :=
+  if K4Excise8.empty spend then .unchanged else
+  let legacy := spend.good == .food && extra.sub == "coffeeProducts"
+  let food := spend.good == .food && (extra.sub == "coffeeSubstitute09019090" || extra.sub == "coffeePreparation210112")
+  let drink := (spend.good == .nonAlcoholic || spend.good == .food) && extra.sub == "coffeeBeverage2202"
+  if spend.good == .nonAlcoholic && extra.sub == "coffeeProducts" then
+    .unresolved "finished beverage tariff class not identified" else
+  if !(legacy || food || drink) then .unchanged else
+  let value := (record.getObjVal? "coffeeContentG").toOption
+  let grams := value.bind (fun field => field.getInt?.toOption)
+  if legacy && (value.isNone || grams == some 0) then .unchanged else
+  match grams with
+  | some amount =>
+    if amount ≤ 0 then .unresolved "positive contained coffee mass not established" else
+    match (record.getObjVal? "massG").toOption with
+    | none => .measured amount
+    | some mass => match mass.getInt?.toOption with
+      | some total => if total == -1 || amount ≤ total then .measured amount else .unresolved "contained coffee exceeds the declared net product mass"
+      | none => .unresolved "net product mass is invalid"
+  | none => .unresolved "contained coffee mass in grams not established"
+
+def coffeeRun (original : Family) (args : List String) (context : CanonGlobal) (prior : List Charge) : List Charge :=
+  let items := (consumptionX context).zipIdx.map fun ((spend, extra), index) =>
+    let record := Consumption.itemRecord context.raw "consumption" index
+    (spend, record, coffeeMeasure spend extra record)
+  let unchanged := items.all fun (_, _, measure) => match measure with | .unchanged => true | _ => false
+  if unchanged then original.run args context prior else
+  items.flatMap fun (spend, record, measure) =>
+    let assess := fun (item : Spend) (line : Lean.Json) => original.run args
+      { context with consumption := [item], raw := context.raw.setObjVal! "consumption" (.arr #[line]) } prior
+    match measure with
+    | .unchanged => assess spend record
+    | .unresolved _ => []
+    | .measured grams =>
+      let line := ((record.setObjVal! "good" (.str "food")).setObjVal! "sub" (.str "coffeeProducts")).setObjVal! "massG" (Lean.toJson grams)
+      (assess { spend with good := .food } line).map fun row =>
+        { row with statute := row.statute ++ "; Zakon o porezu na kafu čl. 3(2)(5–7), 5(2): 2,50 Eura za jedan kilogram neto mase kafe sadržane u gotovom proizvodu" }
+
+def coffeeFamily (original : Family) : Family :=
+  if original.name != K4Excise8.family25.name then original else { original with run := coffeeRun original }
+
+def coffeeContentNotes (context : CanonGlobal) (prior : List String) : List String :=
+  let changes := (consumptionX context).zipIdx.filterMap fun ((spend, extra), index) =>
+    let remove := s!"6000 Porez na kafu: gotovi proizvodi: not computed: input absent (\"consumption\"[{index}].\"massG\")"
+    match coffeeMeasure spend extra (Consumption.itemRecord context.raw "consumption" index) with
+    | .unchanged => none
+    | .measured _ => some (remove, none)
+    | .unresolved reason => some (remove, some s!"6000 Porez na kafu: consumption[{index}]: {reason}; coffee tax component not computed (čl. 3, 5)")
+  if changes.isEmpty then prior else
+    (prior.filter fun message => !message.startsWith "6000 Other taxes: not modelled" && !changes.any (fun item => message == item.1)) ++ changes.filterMap Prod.snd
+
+def withCoffeeContent (prior : GlobalModel) : GlobalModel :=
+  { prior with families := prior.families.map coffeeFamily
+               unsupported := fun args context => coffeeContentNotes context (prior.unsupported args context) }
+
+def municipalDated : DatedModel := { dated with
+  base := withCoffeeContent (withPassengerScope G3Vehicles7.taxes25 (localGainScope dated.base)),
+  years := dated.years.map fun model => withCoffeeContent (withPassengerScope G3Vehicles7.taxes26 (localGainScope model)) }
 
 end MeGlobal
