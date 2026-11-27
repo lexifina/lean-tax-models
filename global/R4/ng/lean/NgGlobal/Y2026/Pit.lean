@@ -49,15 +49,18 @@ def interestPayer (raw : Lean.Json) : String :=
 def adultNonResident (raw j : Lean.Json) : Bool :=
   jBoolFalse j "resident" || boolField j "ngNonResident" || jBoolFalse raw "resident" || boolField raw "ngNonResident"
 
+-- NTA 2025 NASS s. 162(1)(n) / LIRS s. 163(1)(n): Federal/State bond interest exempt (including typedFacts assetKind="governmentSecurity").
 def govBondInterestExempt (raw : Lean.Json) : Bool :=
-  interestPayer raw == "government" || boolField raw "ngGovBondInterest"
+  interestPayer raw == "government" || boolField raw "ngGovBondInterest" || jStr raw "assetKind" == "governmentSecurity"
 
 def foreignApprovedInterestExempt (raw : Lean.Json) : Bool :=
   boolField raw "ngForeignApprovedChannelInterest"
 
+-- NTAA 2025 s. 51(5): 10 % deduction at source is final on individual short-term securities and corporate bonds (including typedFacts assetKind).
 def qualifyingSecurityInterestFinal (raw : Lean.Json) : Bool :=
   boolField raw "ngShortTermOrCorpBondInterest" ||
-    (let sk := jStr raw "interestSecurityKind"; sk == "shortTermSecurity" || sk == "corporateBond")
+    (let sk := jStr raw "interestSecurityKind"; let ak := jStr raw "assetKind"
+     sk == "shortTermSecurity" || sk == "corporateBond" || ak == "shortTermSecurity" || ak == "corporateBond")
 
 /-- (tax, chargeable income, total income, pension) of one person.
 NTA 2025 ss. 28(1), 28(2)(a)(iii) ("income from investing activities"), 28(2)(b)(iii)-(iv), 58 & Fourth Schedule;

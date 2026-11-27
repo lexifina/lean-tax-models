@@ -33,7 +33,7 @@ def copyJsonKey (src dst : Lean.Json) (k : String) : Lean.Json :=
 
 def route26Meta (g : CanonGlobal) (c : Canon) : Canon :=
   let ks := ["incomePayers", "ngGovBondInterest", "ngForeignApprovedChannelInterest",
-             "ngShortTermOrCorpBondInterest", "interestSecurityKind", "ngNonResident", "resident"]
+             "ngShortTermOrCorpBondInterest", "interestSecurityKind", "assetKind", "ngNonResident", "resident"]
   { c with raw := ks.foldl (fun acc k => copyJsonKey g.raw acc k) c.raw }
 
 def interestStatuteOrd26 : String :=
@@ -66,13 +66,15 @@ def interestWht26 : Family :=
       let allItems := synthHhItems ++ recItems
       if allItems.isEmpty then [] else
       let adultJs := (arrField cBase.raw "adults").toList
+      -- NTA 2025 NASS s. 162(1)(n),(s) / LIRS s. 163(1)(n),(s) & NTAA 2025 s. 51(2),(5) (supports typedFacts assetKind & documentationHeld on incomes[]).
       let classify (x : Income) (ij : Lean.Json) : Nat × Int :=
         let p := let s := Pit.jStr ij "payer"; if s.isEmpty then Pit.interestPayer cBase.raw else s
-        let govEx := p == "government" || boolField ij "ngGovBondInterest" || Pit.govBondInterestExempt cBase.raw
-        let forEx := x.foreign && (boolField ij "ngApprovedChannelRemittance" || boolField ij "ngForeignApprovedChannelInterest" || Pit.foreignApprovedInterestExempt cBase.raw)
+        let ak := Pit.jStr ij "assetKind"
+        let govEx := p == "government" || ak == "governmentSecurity" || boolField ij "ngGovBondInterest" || Pit.govBondInterestExempt cBase.raw
+        let forEx := x.foreign && (boolField ij "ngApprovedChannelRemittance" || boolField ij "documentationHeld" || boolField ij "ngForeignApprovedChannelInterest" || Pit.foreignApprovedInterestExempt cBase.raw)
         if govEx || forEx then (0, 0) else
         let sk := Pit.jStr ij "securityKind"
-        let secFin := (!x.foreign) && (boolField ij "ngShortTermOrCorpBondInterest" || sk == "shortTermSecurity" || sk == "corporateBond" || Pit.qualifyingSecurityInterestFinal cBase.raw)
+        let secFin := (!x.foreign) && (boolField ij "ngShortTermOrCorpBondInterest" || sk == "shortTermSecurity" || sk == "corporateBond" || ak == "shortTermSecurity" || ak == "corporateBond" || Pit.qualifyingSecurityInterestFinal cBase.raw)
         let aj := (adultJs[x.person]?).getD Lean.Json.null
         let nr := Pit.adultNonResident cBase.raw aj || boolField ij "ngNonResident" || Pit.jBoolFalse ij "resident"
         if secFin then (1, pos x.amount)
