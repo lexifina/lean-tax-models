@@ -72,6 +72,11 @@ structure Adult where
   voluntaryGkvAssessedIncomeComplete : Bool := false -- all relevant receipts supplied
   voluntaryGkvPriorCapitalEqualsCurrent : Bool := false -- prior verified capital equals supplied amount
   voluntaryGkvHealthBp : Int := 0 -- confirmed full health rate including fund supplement
+  voluntaryGkvMainSelfEmployment : Bool := false -- insurer confirmed main occupation
+  voluntaryGkvEvenMonthlyIncome : Bool := false -- confirmed full-year monthly amounts
+  voluntaryGkvPensionHealthBp : Int := 0 -- confirmed general rate and fund supplement
+  voluntaryGkvPensionSubsidyKnown : Bool := false
+  voluntaryGkvPensionSubsidyCents : Int := 0 -- confirmed annual tax-free subsidy
   voluntaryGkvCapitalExpenses : Int := 0 -- documented capital expenses above statutory amount
   progressionIncome : Int := 0 -- EStG §32b, outside taxable income
   tariffInterest : Int := 0 -- net capital income governed by EStG §32d(2)(1), euros
@@ -108,6 +113,26 @@ def voluntaryGkvOther (h : Household) (a : Adult) : Option Int :=
       (capital == 0 || h.rentalIncome > 0 || a.selfEmployment > 0 || a.voluntaryGkvPriorCapitalEqualsCurrent) then
     some (h.rentalIncome + max 0 (capital - max 51 a.voluntaryGkvCapitalExpenses))
   else none
+
+/-- GKV Selbstzahler §7(3), §8: confirmed main business and pension,
+full-year even income, known rates and subsidy; no floor or ceiling allocation. -/
+def voluntaryGkvPensionCase (h : Household) (a : Adult) : Bool :=
+  let P := ypFor h.year
+  (h.year == 2025 || h.year == 2026) && h.adults.length == 1 &&
+    a.voluntaryGkvNoSickPay && a.voluntaryGkvAssessedIncomeComplete &&
+    a.voluntaryGkvMainSelfEmployment && a.voluntaryGkvEvenMonthlyIncome &&
+    a.voluntaryGkvPensionSubsidyKnown && a.wages == 0 &&
+    a.selfEmployment > 0 && a.pension > 0 &&
+    ct (a.selfEmployment + a.pension) ≥ P.mindestBemessungJahrC &&
+    a.selfEmployment + a.pension ≤ P.bbgKV &&
+    P.kvErmaessigtBp ≤ a.voluntaryGkvHealthBp && a.voluntaryGkvPensionHealthBp ≤ 10000 &&
+    a.voluntaryGkvPensionHealthBp - a.voluntaryGkvHealthBp == 2 * P.kvEmployeeBp - P.kvErmaessigtBp &&
+    0 ≤ a.voluntaryGkvPensionSubsidyCents &&
+    a.voluntaryGkvPensionSubsidyCents ≤ 12 * (rndHalf (2 * P.kvEmployeeBp * ct a.pension) 120000 +
+      rndHalf ((a.voluntaryGkvHealthBp - P.kvErmaessigtBp) * ct (a.selfEmployment + a.pension)) 120000 -
+      rndHalf ((a.voluntaryGkvHealthBp - P.kvErmaessigtBp) * ct a.selfEmployment) 120000) &&
+    a.progressionIncome == 0 && a.tariffInterest == 0 && h.rentalIncome == 0 &&
+    h.interest == 0 && h.dividends == 0 && h.capitalGains == 0
 
 structure Opts where
   /-- Kirchensteuer rate in basis points (800 Bavaria/Baden-Württemberg, 900 elsewhere); 0: not a member. -/
@@ -277,7 +302,7 @@ def vorsorgeC (u : VUnit) : Int :=
   -- (3) Satz 4-6: 94 % of the capped amount in 2022 (100 % from 2023), less the employer's share
   let nr2 := (P.altQuoteBp * min (rvAll + u.basisrente) (ct (n * P.hb10_3))) / 10000 - rvEmployer
   let nr3 := (u.members.map fun (_, s) => s.kvBasis + s.pv).foldl (· + ·) 0
-  let nr3a := (u.members.map fun (_, s) => s.av + (s.kv - s.kvBasis)).foldl (· + ·) 0
+  let nr3a := (u.members.map fun (_, s) => s.av + (s.kv - s.kvBasis - s.kvTaxFreeSubsidy)).foldl (· + ·) 0
   let hb4 := ct ((u.members.map fun (_, s) => s.hb4).foldl (· + ·) 0)
   -- (4) Satz 4: if Nr. 3 alone exceeds the cap, it is deducted in full and Nr. 3a not at all
   let nr34 := max nr3 (min (nr3 + nr3a) hb4)
@@ -386,8 +411,21 @@ def units (o : Opts) (h : Household) : List VUnit :=
   let under25 : Int := (h.children.filter (· < 25)).length
   let kgL : List Int := (List.range kids.toNat).map fun i => 12 * P.kgRank (i + 1) + P.kinderbonus
   let svs := h.adults.map fun a =>
-    (a, svPerson a.age a.wages a.selfEmployment a.pension childless under25 (o.g || o.gSv)
-      h.year a.minijobPensionInsured (voluntaryGkvOther h a) a.voluntaryGkvHealthBp)
+    let s := svPerson a.age a.wages a.selfEmployment a.pension childless under25 (o.g || o.gSv)
+      h.year a.minijobPensionInsured (voluntaryGkvOther h a) a.voluntaryGkvHealthBp
+    let s := if voluntaryGkvPensionCase h a && !(o.g || o.gSv) then
+      -- GKV Selbstzahler §9: monthly base-rate rounding; fund supplement on combined base.
+      let extra := a.voluntaryGkvHealthBp - P.kvErmaessigtBp
+      let extraAll := rndHalf (extra * ct (a.selfEmployment + a.pension)) 120000
+      let extraBusiness := rndHalf (extra * ct a.selfEmployment) 120000
+      let kb := 12 * (rndHalf (P.kvErmaessigtBp * ct a.selfEmployment) 120000 + extraBusiness)
+      let kp := 12 * (rndHalf (2 * P.kvEmployeeBp * ct a.pension) 120000 + extraAll - extraBusiness)
+      let careRate := pvRateP P true a.age childless under25 false
+      let pb := 12 * rndHalf (careRate * ct a.selfEmployment) 12000000
+      let pp := 12 * (rndHalf (careRate * ct (a.selfEmployment + a.pension)) 12000000 - rndHalf (careRate * ct a.selfEmployment) 12000000)
+      { s with kv := kb + kp, pv := pb + pp, kvBasis := kb + kp - a.voluntaryGkvPensionSubsidyCents, kvTaxFreeSubsidy := a.voluntaryGkvPensionSubsidyCents, hb4 := P.hb10_4, onPension := kp + pp, onSelfEmployment := kb + pb, onVoluntaryOther := 0, kind := 4 }
+      else s
+    (a, s)
   let capital := h.interest + h.dividends + h.capitalGains
   let n : Int := h.adults.length
   if h.adults.length = 2 ∧ h.married ∧ o.joint then

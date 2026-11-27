@@ -102,7 +102,11 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
     let sel := fun (x : Int) => if i = 0 then inv1 x else if i = 1 then inv2 x else 0
     { age := a.age, wagePay := divR .halfUp (100 * a.wages) pay, payments := pay,
       avAge63FullYear := (c.year == 2025 || c.year == 2026) && a.age == 63 &&
-        boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63FullYearExempt", -- AlVG Art. I § 1(2)(e)
+        boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63FullYearExempt" &&
+        intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63BirthdayMonth" == 0, -- AlVG Art. I § 1(2)(e)
+      avAge63BirthdayMonth :=
+        let raw := ((arrField c.raw "adults").toList).getD i Lean.Json.null
+        if AtTax.avAge63BirthdayEligible c.year pay c.raw raw then intField raw "atAvAge63BirthdayMonth" else 0,
       -- § 51 Abs. 7: the person explicitly confirms every regular payment month qualifies.
       deferredPensionYear := boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
         AtTax.deferralUnmixed (((arrField c.raw "adults").toList).getD i Lean.Json.null) &&

@@ -1,43 +1,44 @@
 import NoGlobal.Pit
 
 /-!
-# NO 2025: Property family not reached (incomplete)
+# NO property taxes
 
-* 4400 Real-estate transfer and stamp duties (Dokumentavgiftsloven (2,5 %)): tried not read; would unlock: the act's 2025 rate articles (and the reference region's rate where regional)
-* 4100 Recurrent property tax (Eigedomsskattelova (Oslo)): tried not read; would unlock: the act and the reference municipality's 2025 rate (registry choice)
-
-
-## 4400 Dokumentavgift
-Source: PwC Worldwide Tax Summaries, Norway, Corporate - Other taxes, accessed 2025-05-15 (archived copy).
-* dokumentavgift 2,5 % of market value on registration of a real estate title transfer
-
-* **4100 Recurrent property tax (incomplete)**: Eigedomsskattelova (Oslo): eiendomsskatt is optional and set by each municipality (homes 1-4 per mille, a basic deduction may apply); Oslo's vedtak not read ((PwC WWTS 2025 captures on disk))
+* 4400 Dokumentavgift: ordinary taxable registration of title to real estate in 2025 and 2026.
+* 4100 Recurrent municipal property tax: not modelled.
 -/
 
 namespace NoGlobal.Property
 open TaxKernel TaxKernel.Global
 
-/-- Stortingets vedtak om dokumentavgift (2,5 % of market value) -/
-def p6dok : TransferDuty := { name := "Dokumentavgift", sched := Schedule.flat 250, kinds := [.home, .realEstate, .land] }
+def dokRoundedBase (price : Int) : Int :=
+  if price > 0 then price / 1000 * 1000 else price
 
-set_option linter.unusedVariables false in
+def dokDuty (price roundedBase : Int) : Int :=
+  if price > 0 then max 250 (roundedBase * 250 / 10000 / 10 * 10) else 0
+
+def dokCharges (purchases : List Purchase) : List Charge :=
+  (purchases.zipIdx.filter fun (purchase, _) =>
+    ([.home, .realEstate, .land] : List AssetKind).contains purchase.kind).map fun (purchase, index) =>
+      charge .transactions "Dokumentavgift" purchase.price dokRoundedBase (dokDuty purchase.price)
+        (event := s!"purchase {index + 1}")
+        (statute := "Stortingets vedtak om dokumentavgift 2025 nr. 146 § 1: «2,5 pst. av avgiftsgrunnlaget, men minst kr 250»; FOR-1975-12-16-1 § 2-3: «Avgiftsgrunnlag avrundes nedover til nærmeste kr. 1.000»; «Avgiftsbeløp avrundes nedover til nærmeste kr. 10».")
+
 def families : List Family :=
   [{ name := "4400 Dokumentavgift", covers := [.transactions],
-     run := fun args g prev =>
-       p6dok.charges g.purchases "Stortingets vedtak om dokumentavgift (2,5 % of market value)" }]
+     run := fun _ g _ => dokCharges g.purchases }]
 
 def absent : List Absent :=
   []
 
-def notes : List String := ["NO 4400 Dokumentavgift: PwC WWTS Corporate - Other taxes, 2025-05-15 (archived copy)"]
+def notes : List String := ["NO 4400 Dokumentavgift: annual Storting decisions § 1, dokumentavgiftsloven § 7 and FOR-1975-12-16-1 § 2-3 (ordinary taxable title registration)."]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !g.purchases.isEmpty || g.assets.any (·.kind.isRealEstate) then ["4100 Recurrent property tax: not modelled (incomplete: not read)"] else [])
-  ++ (if !g.purchases.isEmpty then ["4400 share transfers and cooperative flats are outside (not separated)"] else [])
+  ++ (if !g.purchases.isEmpty then ["4400: price represents the verified positive taxable market value of the rights acquired on an ordinary taxable title registration; exemptions and special cases are not separated."] else [])
 
-#guard p6dok.amount { kind := .home, price := 200000 } == 5000
-#guard p6dok.amount { kind := .home, price := 2000000 } == 50000
-#guard p6dok.amount { kind := .vehicle, price := 100000 } == 0
+#guard dokDuty 200000 (dokRoundedBase 200000) == 5000
+#guard dokDuty 2000000 (dokRoundedBase 2000000) == 50000
+#guard (dokCharges [{ kind := .vehicle, price := 100000 }]).isEmpty
 
 end NoGlobal.Property

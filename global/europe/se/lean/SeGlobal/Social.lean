@@ -18,23 +18,42 @@ def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "Socialavgiftslagen (2000:980) 2 kap. 26 §: 19,80 procent (Lag 2018:2085)"),
    (c1, .payroll, "Lag (1994:1920) om allmän löneavgift 3 §: 11,62 procent (Lag 2023:749)")]
 
-/-- SAL 2 kap. 4 § 2 and 12 §: the adult flag declares Swedish insurance under EU/EEA law
-or an agreement, taxable remuneration, no other applicable exemption, and the same payer as `wages`.
-`wagesForWorkAbroad` is separate from `wages`; a missing flag leaves its contribution base unread. -/
+/-- SFB 6 kap. 4 § and SAL 1 kap. 8 §: the flag declares a posting by the same employer,
+whose business is in Sweden, expected to last at most one year, without overriding coverage rules. -/
+def postedWork (a : Lean.Json) : Bool :=
+  (a.getObjValAs? Bool "sePostingBySwedishEmployerExpectedMaxOneYear").toOption.getD false
+
+/-- IL 3 kap. 9–12 §§: this separate declaration covers the full foreign remuneration. -/
+def exemptForeignWork (a : Lean.Json) : Bool :=
+  (a.getObjValAs? Bool "seForeignWorkExemptionEligible").toOption.getD false
+
+/-- SAL 1 kap. 8 §, 2 kap. 4 and 12 §§: an explicit eligible flag covers other cases; a
+qualifying posting also supplies coverage. Exempt remuneration is excluded. `wagesForWorkAbroad`
+is separate from `wages`; remaining eligibility conditions must be declared or are unread. -/
 def householdSscWage (g : CanonGlobal) (i : Nat) (w : Int) : Int :=
   match (arrField g.household.raw "adults")[i]? with
   | none => w
   | some a =>
-    if (a.getObjValAs? Bool "seForeignWorkSscEligible").toOption.getD false then
+    let eligibility := (a.getObjValAs? Bool "seForeignWorkSscEligible").toOption
+    if !exemptForeignWork a && eligibility.getD (postedWork a) then
       w + max 0 ((a.getObjValAs? Int "wagesForWorkAbroad").toOption.getD 0)
     else w
 
 def foreignSscNotes (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
-  let missing := (arrField g.household.raw "adults").toList.any fun a =>
-    decide (0 < (a.getObjValAs? Int "wagesForWorkAbroad").toOption.getD 0) &&
-      (a.getObjValAs? Bool "seForeignWorkSscEligible").toOption.isNone
-  if missing then ["Foreign-work employer contributions: Swedish insurance and contribution eligibility are not stated; foreign remuneration is unread (incomplete)."] else []
+  let adults := (arrField g.household.raw "adults").toList
+  let hasWage := fun a => decide (0 < (a.getObjValAs? Int "wagesForWorkAbroad").toOption.getD 0)
+  let missing := adults.any fun a => hasWage a &&
+    (a.getObjValAs? Bool "seForeignWorkSscEligible").toOption.isNone && !exemptForeignWork a
+  let absentCoverage := adults.any fun a => hasWage a &&
+    (a.getObjValAs? Bool "seForeignWorkSscEligible").toOption.isNone && !postedWork a && !exemptForeignWork a
+  let postedPending := adults.any fun a => hasWage a &&
+    (a.getObjValAs? Bool "seForeignWorkSscEligible").toOption.isNone && postedWork a && !exemptForeignWork a
+  let conflict := adults.any fun a => hasWage a && exemptForeignWork a &&
+    ((a.getObjValAs? Bool "seForeignWorkSscEligible").toOption == some true)
+  (if missing && absentCoverage then ["Foreign-work employer contributions: Swedish coverage and contribution eligibility are not stated; foreign remuneration is unread (incomplete)."] else []) ++
+  (if postedPending then ["Foreign-work employer contributions: posting coverage is declared; taxable status and other contribution conditions remain unconfirmed (incomplete)."] else []) ++
+  (if conflict then ["Foreign-work employer contributions: eligibility conflicts with the declared income-tax exemption; tax-free remuneration is excluded (SAL 2 kap. 12 §)."] else [])
 
 /-- Socialavgiftslagen2000:980,2kap14/26/27 andtransition2000:980point5;
 Lag1994:1920,1/3ss. Held parliamentary text dated2025-07-10,2024-12-11.

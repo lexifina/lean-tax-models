@@ -48,6 +48,7 @@ structure Sv where
   onPension : Int := 0
   onSelfEmployment : Int := 0
   onVoluntaryOther : Int := 0
+  kvTaxFreeSubsidy : Int := 0 -- EStG §3 Nr.14, §10(2) Nr.1
   /-- Employer contributions by branch (cents): SGB VI §§ 168, 172; SGB III § 346; SGB V §§ 249, 249b; SGB XI § 58. -/
   erRv : Int := 0
   erAv : Int := 0
@@ -195,6 +196,7 @@ def Sv.mix (a b : Sv) (ma : Int) : Sv :=
     onPension := w a.onPension b.onPension
     onSelfEmployment := w a.onSelfEmployment b.onSelfEmployment
     onVoluntaryOther := w a.onVoluntaryOther b.onVoluntaryOther
+    kvTaxFreeSubsidy := w a.kvTaxFreeSubsidy b.kvTaxFreeSubsidy
     erRv := w a.erRv b.erRv
     erAv := w a.erAv b.erAv
     erKv := w a.erKv b.erKv

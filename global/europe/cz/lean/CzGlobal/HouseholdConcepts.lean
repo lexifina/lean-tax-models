@@ -403,17 +403,16 @@ def czPct (a : Json) : Int :=
   if str a "businessActivity" == "profession" then 4000 else 6000
 
 private def carMonths? (adult : Json) : Option Nat := do
+  let price := ((adult.getObjVal? "companyCarListPrice").bind Json.getNum?).toOption.filter (·.mantissa ≥ 0)
   if has adult "czCompanyCarMonths" then
-    let months ← ((adult.getObjVal? "czCompanyCarMonths").bind Json.getNat?).toOption
-    if months > 12 then none
-    else if months == 0 then some 0
-    else
-      let _ ← ((adult.getObjVal? "companyCarListPrice").bind Json.getNat?).toOption
-      some months
+    let count ← ((adult.getObjVal? "czCompanyCarMonths").bind Json.getNum?).toOption
+    let months := num adult "czCompanyCarMonths"
+    if months < 0 || months > 12 || count.mantissa != months * (10 : Int) ^ count.exponent ||
+        (months > 0 && price.isNone) then none else some months.toNat
   else if !has adult "companyCarListPrice" then some 0
   else
-    let price ← ((adult.getObjVal? "companyCarListPrice").bind Json.getNat?).toOption
-    some (if price > 0 then 12 else 0)
+    let value ← price
+    some (if value.mantissa > 0 then 12 else 0)
 
 def czCar (a : Json) : Int :=
   let p := num a "companyCarListPrice"
