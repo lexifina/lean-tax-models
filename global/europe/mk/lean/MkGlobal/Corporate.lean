@@ -59,13 +59,17 @@ def serviceNotes (g : CanonGlobal) : List String :=
     ++ (if g.company.paymentsAbroad.any (fun payment => payment.kind == .services && payment.amount > 0 && !payment.toCompany) then
       ["1100 withholding on individual service payments: indicative amount; the recipient's personal income tax classification and treaty conditions are not established"] else [])
 
-def withServiceNotes (model : DatedModel) : DatedModel :=
+def interestNotes (g : CanonGlobal) : List String :=
+  if g.entity == .company && g.company.interestExpense > 0 then
+    ["1200 interest deductibility (Закон за данокот на добивка, чл. 15): adjustment for qualifying nonresident shareholder loans is not computed by the standalone model"] else []
+
+def datedNotes (model : DatedModel) : DatedModel :=
   { model with years := model.years.map fun yearModel =>
-    { yearModel with unsupported := fun args g => yearModel.unsupported args g ++ serviceNotes g } }
+    { yearModel with unsupported := fun args g => yearModel.unsupported args g ++ serviceNotes g ++ interestNotes g } }
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
+  interestNotes g
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
   ++ serviceNotes g
 
