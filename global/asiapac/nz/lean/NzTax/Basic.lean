@@ -195,7 +195,7 @@ def out (c : Canon) : Out :=
         "Best Start and paid parental leave interaction not modelled"]
   let pie := pieTax c
   Out.make c "NZ" "NZD" (toDollars it) (surtaxes := if pie = 0 then [] else [("PIEtax", toDollars pie)])
-    (employeeSocial := toDollars acc) (benefits := toDollars (h.wff.total + costOfLiving2022 c h))
+    (benefits := toDollars (h.wff.total + costOfLiving2022 c h))
     (detail := [
       ("incomeYear", Json.str p.year),
       ("taxableIncome", money ti), ("taxBeforeCredits", money t0), ("ietc", money ie),

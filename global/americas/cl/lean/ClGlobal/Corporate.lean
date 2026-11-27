@@ -8,7 +8,7 @@ import ClGlobal.Pit
     contenido en la letra D) del artículo 14, la tasa será de 25%. En el caso de los contribuyentes sujetos al
     régimen del artículo 14 letra A, el impuesto será de 27%".
   - art. 14 D N° 1 (b): Pro Pyme if the 3-year average of gross income ≤ 75.000 UF (one year seen: that year's
-    turnover, with the `proPyme` flag, the regime being an option of the company).
+    turnover ≤ 75,000 UF (LIR art. 14 D N° 1 letra (b)); the proPyme flag is accepted but not required).
   - art. 58 N° 2: impuesto adicional "con tasa del 35%" on dividends to non-residents; art. 63: credit = the
     first-category rate on the amounts in the base, and the non-treaty restitution "una cantidad equivalente al 35%
     del monto del referido crédito"; art. 59: royalties 30 % (inc. 1), interest 35 % (inc. 4); services N° 2 15 % (engineering, technical and
@@ -18,7 +18,7 @@ import ClGlobal.Pit
 namespace ClGlobal.Corporate
 open TaxKernel TaxKernel.Global ClGlobal
 
-def isProPyme (co : Company) : Bool := co.flags.contains "proPyme" && decide (co.turnover ≤ ufToPesos 75000)
+def isProPyme (co : Company) : Bool := decide (co.turnover > 0 && co.turnover ≤ ufToPesos 75000)
 /-- 2025 fix (2026-11-22, found by the 2026 work, FIXES_2025.md cl): Ley 21.755 (D.O. 11.07.2025) art. 25, as noted under
 LIR art. 20 in LeyChile (idNorma 6368, version of 2026-11-22): the Pro Pyme rate falls "a 12,5 % para las rentas que se
 perciban o devenguen durante los ejercicios 2025, 2026, y 2027" if the Ley 21.735 art. cuarto transitorio contribution
@@ -48,7 +48,7 @@ def whtOther : Wht :=
   { name := "Impuesto adicional (retención)",
     rules := [{ kind := .royalty, rateBp := 3000, statute := "LIR art. 59 inc. 1 (30 %)" },
               { kind := .interest, rateBp := 3500, statute := "LIR art. 59 inc. 4 (35 %)" },
-              { kind := .services, rateBp := 3500, statute := "LIR art. 59 inc. 4 (35 %): servicios prestados al exterior; art. 59 N° 2 rate of 15 % for engineering/technical/professional services not separately distinguished" }] }
+              { kind := .services, rateBp := 1500, statute := "LIR art. 59 inc. 4 N° 2: trabajos de ingeniería o técnicos y servicios profesionales o técnicos, en Chile o el exterior (15 %)" }] }
 
 def corporate : Family :=
   { name := "1200 primera categoría, impuesto adicional", covers := [.cit],
@@ -73,12 +73,12 @@ def notes : List String := ["Chile 2025 (pilot integrated in R2): LIR, DL 825 an
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.company.lossesForward ≠ 0 then ["loss carryforward: supplied balance is assumed eligible and CPI-adjusted; identify foreign dividends separately; first-paragraph evidence, ownership-change conditions, year ordering and unused balance are not computed"] else [])
   ++ (if g.company.debt ≠ 0 then ["thin capitalisation (LIR art. 41 F, 35 % on excess interest) not modelled"] else [])
-  ++ (if g.company.paymentsAbroad.any (·.kind == .services) then ["services charged at 35 % (LIR art. 59 inc. 4); art. 59 N° 2 rate of 15 % for engineering/technical/professional services and the N° 2 exemptions (freight, commissions on exports) not distinguished"] else [])
+  ++ (if g.company.paymentsAbroad.any (·.kind == .services) then ["services abroad taken as technical or professional (LIR art. 59 N° 2, 15 %): other services 35 % and the art. 59 N° 2 exemptions (freight, commissions on exports ...) not distinguished"] else [])
 
 #guard (idpc { profit := 100000000 }).citTax { profit := 100000000 } == 27000000
 -- 2025 fix (2026-11-22): Pro Pyme 12,5 % (was 25 000 000 at 25 %)
 #guard (idpc { profit := 100000000, flags := ["proPyme"], turnover := 500000000 }).citTax { profit := 100000000 } == 12500000
 
-#guard whtOther.amount { kind := .services, amount := 1000000 } == 350000
+#guard whtOther.amount { kind := .services, amount := 1000000 } == 150000
 
 end ClGlobal.Corporate
