@@ -71,19 +71,37 @@ def preFundCharges (g : CanonGlobal) : List Charge :=
 company paid dividend distribution tax (s. 115-O: 15 % grossed up, surcharge 12 %, cess 4 %) -/
 def preDdt (g : CanonGlobal) : Bool := lawDate g < "2020-04-01"
 
-/-- Tax year2026: independently assessed resident recipients on the default regime. Each flagged transfer is cash received
-in this tax year without consideration, from a statutory nonrelative, with no section92(3) exclusion
-(marriage, will/inheritance, contemplation of death, local authority, nonprofit, exempt transfer,
-relative-benefit trust or prescribed exempt class). These conditions are attested by
-transfers[].inCashGiftCompleteFacts; person explicitly indexes an adult. Property gifts remain outside this rule.
-Income-tax Act2025s92(2)(m)(i),(3), effective1April2026, Gazette21August2025:
-https://egazette.gov.in/WriteReadData/2025/265620.pdf, SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
-Operative words: "any sum of money without consideration, the total of which exceeds ₹ 50000,
-the whole of such sum". The annual sum is modelled; cash/receipt/exclusion facts are input flags. -/
+/-- Tax year 2026: a gift record denotes a receipt. For this country's monetary input,
+an unrelated gift with only a value denotes ordinary money received without consideration;
+use assetKind for property, and inGiftExclusion for a section 92(3) excluded receipt.
+The legacy inCashGiftCompleteFacts flag is optional; explicit false records incomplete facts.
+An explicit property component, consideration or exclusion takes precedence over that flag.
+Income-tax Act 2025 s.92(2)(m)(i),(3), effective 1 April 2026, Gazette 21 August 2025:
+https://egazette.gov.in/WriteReadData/2025/265620.pdf,
+SHA256 7acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
+"any sum of money without consideration, the total of which exceeds ₹ 50000,
+the whole of such sum". Annual aggregation and named recipient are modelled.
+Section 92(3) exclusions are represented by inGiftExclusion: relative, marriage,
+will, inheritance, contemplationOfDeath, localAuthority, nonprofit, exemptTransfer,
+relativeBenefitTrust or prescribedClass; absent/none means an ordinary receipt.
+Property valuation under s.92(2)(m)(ii)-(iii) is not modelled here.
+The 2025 key remains separate pending authentication of the 1961 Act s.56(2)(x). -/
+def cashGiftExcluded2026 (j : Json) : Bool :=
+  -- Section 92(3): "shall not apply to any sum of money or any property received".
+  let ex := strField j "inGiftExclusion" "none"
+  (ex != "none" && ex != "") || strField j "occasion" == "marriage" ||
+    strField j "occasion" == "contemplationOfDeath" ||
+    strField j "donorKind" == "localAuthority" || strField j "donorKind" == "nonprofit"
+
 def cashGiftEligible2026 (g : CanonGlobal) (j : Json) : Bool :=
   g.year == 2026 && !g.companyOnly &&
     strField j "kind" == "gift" && strField j "relation" == "unrelated" &&
-    boolField j "inCashGiftCompleteFacts" &&
+    -- Section 92(2)(m)(i): ordinary monetary receipts require no general confirmation election.
+    boolField j "inCashGiftCompleteFacts" true &&
+    (["", "cash", "money"].contains (strField j "assetKind")) &&
+    intField j "realPropertyValue" <= 0 && intField j "homeValue" <= 0 &&
+    intField j "businessValue" <= 0 && intField j "consideration" == 0 &&
+    !(cashGiftExcluded2026 j) &&
       (match j.getObjValAs? Nat "person" with | .ok i => i < g.household.adults.length | _ => false)
 
 /-- Act2025s92(2)(m)(i): "where any person receives in any tax year";
@@ -100,7 +118,8 @@ def cashGiftIncome2026 (g : CanonGlobal) : Int := sumInts (cashGiftIncomeByAdult
 
 def cashGiftNeedsFacts2026 (g : CanonGlobal) : Bool :=
   g.year == 2026 && !g.companyOnly && (jArr g.raw "transfers").any (fun j =>
-    strField j "kind" == "gift" && strField j "relation" == "unrelated" && !cashGiftEligible2026 g j)
+    strField j "kind" == "gift" && strField j "relation" == "unrelated" &&
+      !(cashGiftExcluded2026 j) && !cashGiftEligible2026 g j)
 
 def otherIncome (g : CanonGlobal) : Int :=
   let pol := sumI (incomesOf g "lifePolicyMaturity") fun j =>
@@ -235,7 +254,7 @@ def withCover (m : GlobalModel) : GlobalModel :=
     families := m.families.map wrap ++ [family m.pit]
     unsupported := fun args g => m.unsupported args g ++
       (if cashGiftNeedsFacts2026 g then
-        ["Income-tax Act2025s92 cash-gift income requires confirmed cash, receipt, exclusion and sole-recipient facts; unclassified gift amounts not reached"]
+        ["Income-tax Act2025s92: property valuation, consideration, incomplete facts or an invalid recipient is outside the ordinary cash-receipt rule"]
        else []) }
 
 def dated : DatedModel := { InGlobal.dated with base := withCover InGlobal.dated.base, years := InGlobal.dated.years.map withCover }

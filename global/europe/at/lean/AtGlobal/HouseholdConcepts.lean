@@ -1,6 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
 import AtTax.Household
+import AtGlobal.TerminationAssessment
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -384,7 +385,10 @@ def runPool (m : GlobalModel) (args : List String) (h0 : Json) (st : St) : St :=
 def runAll (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List String) (g : CanonGlobal) : List Charge :=
   let st := runDisp m args ds { g := g }
   let st := rs.foldl (runRule m args (hhJ g)) st
-  (if st.pool.isEmpty then st else runPool m args (hhJ g) st).out
+  let final := if st.pool.isEmpty then st else runPool m args (hhJ g) st
+  match TerminationAssessment.amount m.year args g with
+  | some payment => final.out ++ TerminationAssessment.charges payment final.g
+  | none => final.out
 
 /-- EStG § 67 Abs. 6: explicit confirmation that the entire amount qualifies
 for 6% and that no contribution deduction is required. -/
@@ -455,7 +459,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
     families := m.families ++ [family m rs ds],
     unsupported := fun args g => m.unsupported args g ++
       (if (arr (hhJ g) "adults").any (fun a => num a "terminationPayment" > 0 &&
-          !(terminationYearOk g && terminationSixEligible a)) then
+          !(terminationYearOk g && terminationSixEligible a) && (TerminationAssessment.amount m.year args g).isNone) then
         ["EStG § 67; ASVG § 49 Abs. 3 Z 7: termination-payment classification, assessment or payment-month facts outside the confirmed scopes are not computed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => flag a "atShareSpecialConfirmed" && num a "employeeShareBenefit" > 0) then
         ["EStG § 67: income tax on a confirmed special share benefit is not computed; the employeeShareBenefit input is not added to gross or net"] else []) ++

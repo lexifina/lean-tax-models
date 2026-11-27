@@ -79,7 +79,8 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true then (h.adults.zipIdx.filterMap fun (a, i) => if 0 < a.selfEmployment then some (flatCharge .sscSelf "Εισφορές e-ΕΦΚΑ μη μισθωτών (1η ασφαλιστική κατηγορία) και Κλάδος Ανεργίας" (if m.year == "2026" then 3129 else 3056) (event := s!"adult {i + 1}") (level := .social) (statute := "ν. 4670/2020 άρθρα 35, 39 (1η κατηγορία: 244,65 ευρώ/μήνα το 2025, 250,77 το 2026) και 10 ευρώ/μήνα Κλάδος Ανεργίας; e-ΕΦΚΑ Εγκύκλιος 2/2025") (base := pos a.selfEmployment)) else none) else [])
+  -- ν.4387/2016 art.39(1)-(2), replaced by ν.4670/2020 art.35: «Η κατάταξη σε μία από τις έξι είναι υποχρεωτική»; a signed trade loss still denotes activity.
+  (if true then (h.adults.zipIdx.filterMap fun (a, i) => if a.selfEmployment ≠ 0 then some (flatCharge .sscSelf "Εισφορές e-ΕΦΚΑ μη μισθωτών (1η ασφαλιστική κατηγορία) και Κλάδος Ανεργίας" (if m.year == "2026" then 3129 else 3056) (event := s!"adult {i + 1}") (level := .social) (statute := "ν. 4670/2020 άρθρα 35, 39 (1η κατηγορία: 244,65 ευρώ/μήνα το 2025, 250,77 το 2026) και 10 ευρώ/μήνα Κλάδος Ανεργίας; e-ΕΦΚΑ Εγκύκλιος 2/2025") (base := pos a.selfEmployment)) else none) else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by

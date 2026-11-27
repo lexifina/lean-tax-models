@@ -108,7 +108,8 @@ def personBase (P : Params) (oecd : Bool) (x : PIn) : PBase :=
   -- business; a loss gives no (negative) contribution
   let amSE := P.amRate * pos x.selfEmp / BP
   let am := amWage + amSE
-  let amPension := if oecd then 0 else P.amRate * (x.ownPension + x.employerPension) / BP
+  let amPension := if oecd || (P.year >= 2026 && x.age < 18) then 0 -- AMBL § 1, stk. 2 (lov 96/2025 § 1)
+    else P.amRate * (x.ownPension + x.employerPension) / BP
   let ratepenDed := min x.ratepension P.ratepenCap
   let personal := (amBase - amWage) + (x.selfEmp - amSE) + x.pension + x.groupLife - ratepenDed + pos x.taxableCashGifts
   let kapital := x.interestIncome - x.interestExpense

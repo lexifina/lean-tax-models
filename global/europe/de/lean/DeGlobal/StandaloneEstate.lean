@@ -89,7 +89,7 @@ def output (g : CanonGlobal) : OutGlobal :=
     notes := ["Separately stated ErbStG section 19 tariff stage before credits and elections; no PIT household supplied."],
     unsupported := ["1100 PIT not computed (incomplete): this standalone assessed inheritance/gift tariff request supplies no PIT household."] }
 
-def line (dm : DatedModel) (args : List String) (lawDate : Option String) (text : String) : String :=
+def assessedLine (dm : DatedModel) (args : List String) (lawDate : Option String) (text : String) : String :=
   match Json.parse text with
   | .error _ => yearsLine dm.base dm.forYear args lawDate text
   | .ok j =>
@@ -102,6 +102,36 @@ def line (dm : DatedModel) (args : List String) (lawDate : Option String) (text 
       else
         let o := output (w.applyEvent g)
         (if w.is2025 then o.toJson else datedJson o w dm.forYear).compress
+
+/-- EStG §32d(6) sentence 1: "wenn dies zu einer niedrigeren Einkommensteuer
+ einschließlich Zuschlagsteuern führt". Compare complete assessments, including
+ §34 household charges, before accepting the application (2025 and 2026).
+ Official 2026 §32d: https://www.gesetze-im-internet.de/estg/__32d.html,
+ consolidation 15 October 2026, SHA256
+ 2e31697f9d0ec13e81ddac8ebe78237a46bef83054e577e8b57c8a45f30a06a7.
+ Annual ELSTER 2025 Anlage KAP application instructions: SHA256
+ 406b107183d290fae710093eddca4999a2088edf38c292a1ca6a665a60681349.
+ Head 1100 contains income tax and its surcharges. Return the whole selected
+ assessment so its ledger, PIT detail, totals and net resources agree. -/
+def line (dm : DatedModel) (args : List String) (lawDate : Option String) (text : String) : String :=
+  let elected := assessedLine dm args lawDate text
+  if !args.contains "--32d6" || args.contains "--no-32d6" ||
+      args.contains "--gettsim-compat" then elected else
+  match Json.parse text with
+  | .error _ => elected
+  | .ok j =>
+    let year := natField j "year" (natField (j.getObjValD "household") "year" 2025)
+    if !(year == 2025 || year == 2026) || strField j "entity" "household" != "household" then elected else
+    let ordinaryArgs := (args.filter (· != "--32d6")) ++ ["--no-32d6"]
+    let ordinary := assessedLine dm ordinaryArgs lawDate text
+    match Json.parse elected, Json.parse ordinary with
+    | .ok e, .ok o =>
+      match e.getObjVal? "byOecd", o.getObjVal? "byOecd" with
+      | .ok (.obj _), .ok (.obj _) =>
+        if intField (e.getObjValD "byOecd") "1100" < intField (o.getObjValD "byOecd") "1100"
+        then elected else ordinary
+      | _, _ => elected
+    | _, _ => elected
 
 partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String)
     (input out : IO.FS.Stream) : IO Unit := do

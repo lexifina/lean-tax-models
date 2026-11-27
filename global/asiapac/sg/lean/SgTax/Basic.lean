@@ -162,7 +162,11 @@ def out (c : Canon) : Out :=
   Out.make c "SG" "SGD" (sumInts taxes) (employeeSocial := sumInts cpfs)
     (detail := [Out.d "taxableIncome" (sumInts (rows.map fun (a, i, x, _) => pos (x - min (reliefsOf a i x) reliefCap))),
       Out.dStr "note" "bank interest and dividends treated as tax-exempt (IRAS spouse-relief page); QCR split between two adults to minimise their tax (IRAS: agreed apportionment); no YA 2026 rebate"])
-    (unsupported := (if c.capitalGains ≠ 0 then ["gains on property/shares: taxable only if trading (IRAS); not modelled"] else []) ++
+    -- ITA 1947 s. 10(1)(d): the current IRAS source classification is read for
+    -- 2026; the exact 2025 amendment/exception chain is unread. Preserve this
+    -- key's amounts and disclose the unresolved positive-interest assessment.
+    (unsupported := (if c.interest != 0 then ["2025 interest source classification: amendment and exemption chain unread; interest assessment not resolved"] else []) ++
+      (if c.capitalGains ≠ 0 then ["gains on property/shares: taxable only if trading (IRAS); not modelled"] else []) ++
       (if c.adults.any (fun a => a.pension ≠ 0) then ["pension assessed as taxable unless government, CPF or qualified approved-fund pre-1993 exemption facts are supplied"] else []) ++
       (if c.nChildren > 0 ∧ c.adults.any (fun a => a.wages > 0) then ["working mother's child relief (WMCR) not modelled (needs the mother and the child's birth year)"] else []) ++
       (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["self-employed MediSave contributions not modelled"] else []))

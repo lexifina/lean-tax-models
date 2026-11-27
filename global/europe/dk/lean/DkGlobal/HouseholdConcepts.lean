@@ -317,7 +317,18 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Denmark (ligningsloven, personskatteloven, arbejdsmarkedsbidragsloven, pensionsbeskatningsloven; retsinformation.dk) -/
 
-def rules25 : List Rule := [
+/-- KSL §§ 49 A(3)(1), 49 D(1); AMBL §§ 1, 2(1)(4). Both fields denote gross
+ordinary qualifying employer payments, not pension distributions or transfers. -/
+def employerPensionLevy (key : String) (year : Nat) : Rule :=
+  { key, who := .adult, name := "AM-bidrag af arbejdsgiverindbetalt pensionsbidrag",
+    statute := "Kildeskatteloven §§ 49 A, stk. 3, nr. 1 og 49 D; arbejdsmarkedsbidragsloven §§ 1 og 2, stk. 1, nr. 4: 8 pct. af grundlaget; lov nr. 96/2025 § 1: 0 pct. til og med det indkomstår, hvor personen fylder 17 år, fra 2026",
+    taxable := fun adult _ =>
+      let age := (adult.getObjValAs? Nat "age").toOption.getD 40
+      if (year >= 2026 && age < 18) || (key == "employerPension" && num adult "employerPensionContribution" > 0)
+      then 0 else pos (num adult key),
+    acts := [.levy .pit .entity .central "Arbejdsmarkedsbidrag (8 %)" 800] }
+
+def rulesFor (year : Nat) : List Rule := [
   { key := "employeeShareBenefit", who := .adult, name := "Aktier og købeoptioner i ansættelsesforhold",
     statute := "ligningsloven § 28 (værdien er personlig indkomst); § 7 P (ordning efter aftale: beskattes først ved afståelse som aktieindkomst)",
     taxable := fun a _ => let x := num a "employeeShareBenefit"; if flag a "employeeShareScheme" then 0 else x, acts := [.add "wages" .income] },
@@ -326,7 +337,12 @@ def rules25 : List Rule := [
     taxable := fun a _ => pos (num a "terminationPayment" - 8000), acts := [.add "wages" .income] },
   { key := "employerPensionContribution", who := .adult, name := "AM-bidrag af arbejdsgiverindbetalt pensionsbidrag",
     statute := "pensionsbeskatningsloven § 19 (bidrag til arbejdsgiveradministreret ordning medregnes ikke i indkomsten); arbejdsmarkedsbidragsloven §§ 1-2 (8 %); ligningsloven §§ 9 J, 9 L (fradragsgrundlag omfatter kvalificerende pensionsbidrag)",
-    taxable := fun a _ => num a "employerPensionContribution", acts := [.alias "employerPension", .levy .pit .entity .central "Arbejdsmarkedsbidrag (8 %)" 800] },
+    taxable := fun adult _ =>
+      let gross := num adult "employerPensionContribution"
+      if gross > 0 then gross - num adult "employerPension" else 0,
+    acts := [.alias "employerPension"] },
+  employerPensionLevy "employerPensionContribution" year,
+  employerPensionLevy "employerPension" year,
   { key := "homeLoanInterest", who := .household, name := "Renteudgifter i kapitalindkomst",
     statute := "personskatteloven § 4 (1) nr. 1; § 11 (negativ nettokapitalindkomst, 50.000 kr pr. person, ægtefælleoverførsel); kommuneskat efter native bopæl",
     taxable := fun h _ => -num h "homeLoanInterest", acts := [.add "interest" .income] },
@@ -340,7 +356,8 @@ def rules25 : List Rule := [
     statute := "ligningsloven § 16 (1), (3) (fri helårsbolig: almindelig markedsværdi; stk. 9 har særregel for bestemmende indflydelse); arbejdsmarkedsbidragsloven § 2",
     taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] } ]
 
-def rules26 : List Rule := rules25
+def rules25 : List Rule := rulesFor 2025
+def rules26 : List Rule := rulesFor 2026
 def disp25 : List DispRule := []
 def disp26 : List DispRule := []
 

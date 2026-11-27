@@ -705,7 +705,13 @@ def pensionFundingNeedsReview (year : Int) (a : Json) : Bool :=
     | _ => (0 : Int)
   let classified := flag a "pensionFundingFromCollectibleWages" ||
     (flag a "pensionOrdinaryFullYearFullTimeCashSplit" && has a "pensionableAnnualPay")
-  !classified && decide (ordinaryPensionAllowanceCents year 13780000 < contribution)
+  -- WetLB18a(2),18ga(1): use declared pensionable pay before the statutory cap.
+  let pay := if has a "pensionableAnnualPay" then
+      match a.getObjValD "pensionableAnnualPay" with
+      | .num n => n.mantissa * 100 / (10 : Int) ^ n.exponent
+      | _ => (0 : Int)
+    else 13780000
+  !classified && decide (ordinaryPensionAllowanceCents year pay < contribution)
 
 /-- Pension input coverage under WetLB11/18a/18ga/19b and the uncommenced
 Pensioenwet69a election; supported years retain their respective annual limits. -/
