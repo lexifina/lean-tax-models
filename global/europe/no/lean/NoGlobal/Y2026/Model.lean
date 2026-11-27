@@ -37,7 +37,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "Stortingsvedtak om avgifter til folketrygden 2026 § 3: Sone I 14,1 pst."
   | "4400 Dokumentavgift" =>
     .same "Stortingets vedtak om dokumentavgift 2026 nr. 242 § 1: «2,5 pst. av avgiftsgrunnlaget, men minst kr 250»; FOR-1975-12-16-1 § 2-3: «Avgiftsgrunnlag avrundes nedover til nærmeste kr. 1.000»; «Avgiftsbeløp avrundes nedover til nærmeste kr. 10»."
-  | "4100 Eiendomsskatt (Oslo)" => .replace [NoGlobal.Property.osloResidential26]
+  | "4100 Eiendomsskatt (Oslo)" => .replace [NoGlobal.Property.osloProperty26]
   | "4200 Formuesskatt (stat 0,475/0,575 %, kommune 0,525 %)" => .replace NoGlobal.Y2026.Wealth.families
   | "1200 Kildeskatt (8)" =>
     .same "skattevedtak for 2026 (FOR-2025-12-18-2747) § 3-5 dividends 25 pst., §§ 10-80/10-81 interest and royalties 15 pst., § 3-6 artists 15 pst. (no 4)"

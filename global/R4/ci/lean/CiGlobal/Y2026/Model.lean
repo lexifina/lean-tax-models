@@ -59,7 +59,8 @@ def plan : YearPlan :=
     absent := [{ oecd := .wealth, why := "2026-11-23: OECD Global Revenue Statistics (dataflow DSD_REV_COMP_GLOBAL@DF_RSGLOBAL, CIV, general government S13, heading 4200, % of GDP): 2022 0.000, 2023 0.000, 2024 0.000; nil (under 0.001 % o ..." }],
     notes := ["Cote d'Ivoire 2026: kernel 2.10.0 dated model; family statuses in CiGlobal/Y2026/Model.lean", "2026 impôt sur le patrimoine foncier des propriétés non bâties not computed: CGI art. 165(1), as amended by annexe fiscale 2026 art. 34(3), limits the amount using the tax issued for 2024, which is absent from this input", "CI 2026 domestic cigarette declared-base charge: CGI arts. 418, 419, 1085, 1133 and enacted fiscal annex art. 26; imported origin/base pending"],
     keepUnsupported := false,
-    unsupported := fun args g => CiGlobal.Y2026.propertyNotes26 g ++ CiGlobal.Y2026.exciseNotes26 g }
+    -- CGI 2026 arts. 34(1), 45 retain the turnover-based business regimes; DGI-linked https://cgici.com/V2026/page-5.html (SHA256 e297ab967de21438bea5740a88b637c960418f472b514d75cedde487f10f8dc9) and page-6.html (SHA256 b3bbeacda64a32a22b7147ea2e077a9f2fdb8024acdc8cd3875a53737e0e296b).
+    unsupported := fun args g => CiGlobal.Y2026.propertyNotes26 g ++ CiGlobal.Y2026.exciseNotes26 g ++ CiGlobal.selfEmploymentNotes g }
 
 def model : GlobalModel := CiGlobal.model.forYear plan
 

@@ -105,6 +105,8 @@ structure Person where
   u30Income : Int := -1
   /-- a pensioner in their own right: no TB on wages (Tbj. § 6 (1): "kiegészítő tevékenységet folytató") -/
   pensioner : Bool := false
+  /-- Kata tv. §§ 2 (2) b), 3, 5 (1) h): explicit full-month supplemental status excludes KATA. -/
+  kataSupplemental : Bool := false
   kata : Bool := false
   kataRevenue : Int := 0
   kataMonths : Nat := 12
@@ -200,9 +202,9 @@ private def hp (w : Int) (m : Int := -1) : Person := { (default : Person) with w
 #guard notFullTimeShare (hp 4000000 3) 1200 = 900
 #guard notFullTimeShare (hp 42277) (tbMinYearFor 2025 false) = 3447323
 
-/-- KATA: 50 000 a month plus 40 % above 1.5 million revenue per month of liability. -/
+/-- Kata tv. §§ 2 (2) b), 3, 5 (1) h): “kiegészítő tevékenységet folytatónak minősül” excludes the fixed charge for asserted full-month status. -/
 def kataTax (p : Person) : Int :=
-  if p.kata then kataMonthly * p.kataMonths + pct kataExcessRate (pos (p.kataRevenue - kataRevenuePerMonth * p.kataMonths))
+  if p.kata && !p.kataSupplemental then kataMonthly * p.kataMonths + pct kataExcessRate (pos (p.kataRevenue - kataRevenuePerMonth * p.kataMonths))
   else 0
 
 /-- Szja on separately taxed capital income (§§ 65-67: 15 %) and the individual's szocho: interest uncapped

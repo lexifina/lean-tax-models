@@ -76,6 +76,7 @@ structure Adult where
   voluntaryGkvFundSupplementBp : Int := 0 -- confirmed fund supplement
   voluntaryGkvMainSelfEmployment : Bool := false -- insurer confirmed main occupation
   voluntaryGkvEvenMonthlyIncome : Bool := false -- confirmed full-year monthly amounts
+  voluntaryGkvSingleMinijob : Bool := false -- confirmed single regular minijob
   voluntaryGkvPensionHealthBp : Int := 0 -- confirmed general rate and fund supplement
   voluntaryGkvPensionSubsidyKnown : Bool := false
   voluntaryGkvPensionSubsidyCents : Int := 0 -- confirmed annual tax-free subsidy
@@ -111,7 +112,9 @@ def voluntaryGkvOther (h : Household) (a : Adult) : Option Int :=
       a.voluntaryGkvEvenMonthlyIncome && a.voluntaryGkvFundSupplementKnown &&
       0 ≤ a.voluntaryGkvFundSupplementBp && a.voluntaryGkvFundSupplementBp < a.voluntaryGkvHealthBp &&
       a.voluntaryGkvHealthBp ≤ 10000 &&
-      a.wages == 0 && a.pension == 0 && a.selfEmployment ≥ 0 &&
+      (a.wages == 0 || (h.year == 2026 && a.voluntaryGkvSingleMinijob &&
+        a.wages > 0 && a.wages ≤ 12 * (ypFor h.year).minijobMonat && a.selfEmployment == 0)) &&
+      a.pension == 0 && a.selfEmployment ≥ 0 &&
       a.progressionIncome == 0 && a.tariffInterest == 0 &&
       h.rentalIncome ≥ 0 && h.interest ≥ 0 && h.dividends ≥ 0 && h.capitalGains ≥ 0 &&
       (capital == 0 || h.rentalIncome > 0 || a.selfEmployment > 0 || a.voluntaryGkvPriorCapitalEqualsCurrent) then

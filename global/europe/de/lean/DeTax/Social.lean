@@ -206,7 +206,9 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
   let monthlyHealth (base : Int) : Int := 12 * (rndHalf ((healthRate - voluntaryFundRate) * base) 120000 + rndHalf (voluntaryFundRate * base) 120000)
   let monthlyCare (base : Int) : Int := 12 * rndHalf (pvRateP P true age childless under25 g * base) 12000000
   let kvS := if explicitVoluntary then monthlyHealth seBase else if selfMain then bpOf healthRate seBase else 0
-  let pvS := if explicitVoluntary then monthlyCare seBase else if selfMain then bpOf100 (pvRateP P true age childless under25 g) seBase else 0
+  -- GKV 2026 income catalogue p.5: voluntary-care base includes minijob pay; health base excludes it.
+  let careBase := if explicitVoluntary && wages > 0 then min (max (ct (selfEmp + other + wages)) P.mindestBemessungJahrC) (ct P.bbgKV) else seBase
+  let pvS := if explicitVoluntary then monthlyCare careBase else if selfMain then bpOf100 (pvRateP P true age childless under25 g) seBase else 0
   -- GKV §§3,5: attribute the minimum-capped business-only amount first;
   -- the remainder of the combined contribution is shown as other income.
   let selfOnlyBase := min (max (ct selfEmp) P.mindestBemessungJahrC) (ct P.bbgKV)

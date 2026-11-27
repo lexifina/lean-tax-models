@@ -42,6 +42,7 @@ def parseAdult (j : Json) : Adult :=
     voluntaryGkvFundSupplementBp := field j "voluntaryGkvFundSupplementBp",
     voluntaryGkvMainSelfEmployment := j.getObjValD "voluntaryGkvMainSelfEmployment" == Json.bool true,
     voluntaryGkvEvenMonthlyIncome := j.getObjValD "voluntaryGkvEvenMonthlyIncome" == Json.bool true,
+    voluntaryGkvSingleMinijob := j.getObjValD "voluntaryGkvSingleMinijob" == Json.bool true,
     voluntaryGkvPensionHealthBp := field j "voluntaryGkvPensionHealthBp",
     voluntaryGkvPensionSubsidyKnown := j.getObjValD "voluntaryGkvPensionSubsidyKnown" == Json.bool true,
     voluntaryGkvPensionSubsidyCents := field j "voluntaryGkvPensionSubsidyCents",
