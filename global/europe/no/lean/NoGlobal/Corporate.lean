@@ -132,6 +132,21 @@ private def eeaInterestRoyaltyWht (kind : IncomeKind) : StateWht :=
     { kind := kind, toCompany := some true, minStakeBp := 5000, rateBp := 0,
       statute := s!"skatteloven § {provision} (2) a, jf. § 10-64 b; skattebetalingsloven § 5-4b: dokumentert etablering og økonomisk aktivitet i EØS" }] }
 
+private def shippingFinanceLeaseInterest (g : CanonGlobal) (payment : Payment) (index : Nat) : Bool :=
+  let raw := (outboundPayments g).getD index .null
+  let recipient := PaymentX.ofJson raw
+  let facts := raw.getObjValD "noShippingFinanceLeaseInterest"
+  (g.year == 2025 || g.year == 2026) && payment.kind == .interest && 0 < payment.amount &&
+    optBoolField raw "toCompany" == some true && recipient.lowTax == some true && 5000 <= payment.stakeBp &&
+    recipient.recipientState != "" && recipient.recipientState != "NO" &&
+    (["physicalAssetFinanceLeaseInterest", "payerTaxedUnderShippingRegime", "assetWithinShippingRegime"].all
+      fun field => optBoolField facts field == some true)
+
+private def shippingFinanceLeaseWht : StateWht :=
+  { p10noSw with rules := [StateRule.plain
+    { kind := .interest, toCompany := some true, minStakeBp := 5000, rateBp := 0,
+      statute := "skatteloven § 10-80 (2) d, jf. §§ 8-10 til 8-20: rentebetaling ved leasing av fysiske eiendeler" }] }
+
 private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat) : Option StateWht := do
   let raw := (outboundPayments g).getD index .null
   let recipient := PaymentX.ofJson raw
@@ -159,6 +174,7 @@ private def withholdingCharges (g : CanonGlobal) : List Charge :=
   g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
     let schedule := if documentedEeaDividend g payment index then eeaDividendWht
       else if documentedEeaInterestOrRoyalty g payment index then eeaInterestRoyaltyWht payment.kind
+      else if shippingFinanceLeaseInterest g payment index then shippingFinanceLeaseWht
       else (physicalLeaseWht g payment index).getD p10noSw
     schedule.chargeOf payment (paymentXOf g index) index
 

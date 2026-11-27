@@ -122,7 +122,7 @@ vom 22.11.2026; charged as in 2025 (company payroll spread over employees; each 
 def komm26 : String :=
   "KommStG 1993 § 9: 3% der Bemessungsgrundlage (§ 5); 2026: § 9 unchanged since 19.12.2001 (RIS Fassung vom 22.11.2026)"
 
-def kommCharges (g : CanonGlobal) : List Charge :=
+def kommCharges (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then
     if g.company.payroll ≤ 0 then [] else
     let n : Int := max 1 (g.company.employees : Int)
@@ -131,7 +131,7 @@ def kommCharges (g : CanonGlobal) : List Charge :=
       (level := .social) (statute := komm26)]
   else
     (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).map fun (a, i) =>
-      charge .payroll AtGlobal.Social.c5.name a.wages id (fun x => AtGlobal.Social.c5.amount x) (event := s!"adult {i + 1}")
+      charge .payroll AtGlobal.Social.c5.name a.wages (AtGlobal.Social.smallPayrollBase args g a i) (fun x => AtGlobal.Social.c5.amount x) (event := s!"adult {i + 1}")
         (level := .social) (bearer := .employer) (statute := komm26)
 
 /-- 2026 Dienstgeber contributions beside KV and PV: the 2025 rates (c2 FLAF 3,7 %, no ceiling; c3 AV 2,95 %, c4 IESG-Zuschlag 0,10 %, cUV 1,1 %) on the 2026 ceiling, WBF 0,5 % to 12 x 6 930. -/
@@ -167,7 +167,7 @@ def moreCharges (args : List String) (g : CanonGlobal) : List Charge :=
       let fullYearAgeExempt := a.age > 60 ||
         (a.age >= 60 && (g.household.bool? "atFlafAgeExemptFullYear").getD false)
       let flaf := if fullYearAgeExempt then [] else
-        [charge .payroll c2.name a.wages (fun x => if birthday > 0 then AtGlobal.Social.flafPayableBase args g raw x birthday else x) (fun x => c2.amount x) (event := ev_)
+        [charge .payroll c2.name a.wages (fun x => if birthday > 0 then AtGlobal.Social.flafPayableBase args g raw x birthday else AtGlobal.Social.smallPayrollBase args g a i x) (fun x => c2.amount x) (event := ev_)
           (level := .social) (bearer := .employer) (statute := st2)]
       if AtGlobal.Social.marginalEmployment args g a.wages then
         flaf ++ [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stUVg)]
@@ -181,12 +181,12 @@ def moreCharges (args : List String) (g : CanonGlobal) : List Charge :=
 #guard AtGlobal.Social.c5.name == "Kommunalsteuer"
 
 def families : List Family :=
-  [{ name := "2200/3000 employer contributions", covers := [.payroll, .sscEmployer], run := fun args g _ => charges args g ++ moreCharges args g ++ kommCharges g }]
+  [{ name := "2200/3000 employer contributions", covers := [.payroll, .sscEmployer], run := fun args g _ => charges args g ++ moreCharges args g ++ kommCharges args g }]
 
 def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
   (if (g.entity == .company && g.company.payroll > 0) || g.household.adults.any (fun a => 0 < a.wages) then
     ["2026 employer contributions: KV, PV, AV, IESG-Zuschlag, Unfallversicherung on the 2026 ceiling 97 020 €, Dienstgeberbeitrag zum FLAF, Wohnbauförderungsbeitrag (83 160 €), Kommunalsteuer (added FLAF, AV, IESG, UV, WBF); IESG-ZuschlagsVO § 1: 0,1 vH read for 2026; IESG § 12 (2): full-year age 64+ exempt, age 63 requires monthly birthday facts; apprentices' AV 2,3 % and pension-entitlement/within-year AV age exemptions not applied; household full-year age 64+ exempt from employer AV; geringfügige Beschäftigung (up to 14 x 551,10 €): FLAF and UV only"]
-  else []) ++ (if g.entity == .household && AtGlobal.Social.equalPayments args g != 14 && g.household.adults.zipIdx.any (fun (a, i) => divR .halfUp (100 * a.wages) (AtGlobal.Social.equalPayments args g) > 693000 && !(AtTax.deferralUnmixed (((arrField g.household.raw "adults").toList).getD i Lean.Json.null))) then ["ASVG §§ 45, 54: separate ceilings with additional wage concepts are not computed"] else []) ++ AtGlobal.Social.unsupportedFlafBirthday args g ++ AtGlobal.Social.unsupportedDeferral args g 6930
+  else []) ++ (if g.entity == .household && AtGlobal.Social.equalPayments args g != 14 && g.household.adults.zipIdx.any (fun (a, i) => divR .halfUp (100 * a.wages) (AtGlobal.Social.equalPayments args g) > 693000 && !(AtTax.deferralUnmixed (((arrField g.household.raw "adults").toList).getD i Lean.Json.null))) then ["ASVG §§ 45, 54: separate ceilings with additional wage concepts are not computed"] else []) ++ AtGlobal.Social.unsupportedSmallPayroll args g ++ AtGlobal.Social.unsupportedFlafBirthday args g ++ AtGlobal.Social.unsupportedDeferral args g 6930
 
 #guard hbgl26 == 97020
 -- below both ceilings nothing changes; at and above 97 020 the 2026 ceiling binds (2025: 90 300)
