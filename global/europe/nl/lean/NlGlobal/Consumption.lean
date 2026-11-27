@@ -2,7 +2,7 @@ import NlGlobal.Pit
 import TaxKernel.Global2
 
 /-!
-# NL 2025: Omzetbelasting (5111); excises not modelled
+# NL 2025/2026: Omzetbelasting (5111); excise duties (5121)
 
 Source: Wet op de omzetbelasting 1968 (BWBR0002629), wetten.overheid.nl (official), version "Geldend van 01-01-2025 t/m 31-12-2025".
 * art. 9: "1 De belasting bedraagt 21 percent. 2 In afwijking van het eerste lid bedraagt de belasting: a. 9 percent voor leveringen van goederen en diensten, genoemd in de bij deze wet behorende tabel I"
@@ -29,7 +29,30 @@ def vat : Vat :=
       | .health | .education | .financial | .insurance | .rent => .exempt
       | _ => .standard }
 
+/-- Wet OB9(1): "De belasting bedraagt 21 percent";9(2)a:"9 percent ... tabel I".
+TableI.b11(2025): "het verstrekken van logies binnen het kader van het hotel-,
+pension- en vakantiebestedingsbedrijf ... slechts voor een korte periode".
+TableI.b11 is removed in2026; b10 camping and b12 food remain separate categories.
+The canonical hotels category denotes hotel-night accommodation (kernel API).
+Domestic short stays:11(1)b2 excludes this letting from the property exemption;
+6b locates the service where the property is. No camping or meal reclassification.
+https://wetten.overheid.nl/BWBR0002629/2025-01-01 (held2025 SHA497484246c721f74e4f11152b822efaae68dce70c8b8cc9f61c4790ec56ae21c)
+https://wetten.overheid.nl/BWBR0002629/2026-01-01 (SHA4a087e954cce057af5f3a36b4101d488a3957882ad2639800d640a2808174b7d)
+Full wording/conditions: owners/NL/HOTEL_VAT_REVIEW.md. -/
+def vatForYear (year : Nat) : Vat :=
+  if year == 2026 then
+    { vat with classOf := fun gd => if gd == .hotels then .standard else vat.classOf gd }
+  else vat
+
 def vatStatute : String := "Wet op de omzetbelasting 1968 art. 9 lid 1 (21 %), lid 2 onderdeel a (9 %, tabel I); art. 11 (vrijstellingen); art. 25a (KOR)"
+
+def vatStatuteFor (g : CanonGlobal) : String :=
+  vatStatute ++
+  (if g.year == 2026 &&
+      (g.consumption.any (fun s => s.good == .hotels) ||
+       (g.company.sales ++ g.company.inputs).any (fun s => s.good == .hotels)) then
+    "; 2026 hotel accommodation: Wet OB art.9(1),11(1)b2; TableI.b11 removed from2026-01-01, standard21%; TableI.b10 camping and b12 food unchanged; https://wetten.overheid.nl/BWBR0002629/2026-01-01"
+  else "")
 
 /-- Wet OB 1968 art. 25a(1),(4),(5),(7),(9), versions 2025-01-01 and 2026-01-01:
 "niet meer bedraagt dan € 20.000"; "heeft geen recht op aftrek van belasting".
@@ -51,7 +74,7 @@ def businessCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
   -- Art. 25a(9): an unestablished or ineligible election leaves the ordinary charge in place.
   -- A current-year crossing still needs transaction timing; smallWarnings states that limit.
-  if !smallActive g || !smallReady g then [vat.businessCharge g.company vatStatute] else
+  if !smallActive g || !smallReady g then [(vatForYear g.year).businessCharge g.company (vatStatuteFor g)] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id (fun _ => 0)
     (event := "supplies") (bearer := .consumer) (statute := s!"Wet OB 1968 art. 25a(1),(4),(5),(7),(9): effective domestic exemption, turnover at most EUR 20000, no input deduction; https://wetten.overheid.nl/BWBR0002629/{g.year}-01-01")]
 
@@ -65,26 +88,36 @@ def excise : Excise :=
       { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 413, perUnitDen := 800, statute := "TEDB NL energy products (1.7.2025): gas oil used as propellant 516.25 EUR per 1 000 l" },
       { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 413, perUnitDen := 800, statute := "TEDB NL energy products (1.7.2025): gas oil used as heating fuel (non-business use) 516.25 EUR per 1 000 l" }] }
 
-/-- Wet op de accijns article35(1)b,(2):specific plus retail component on taxinclusive price; enactedstructure read in official Staatsblad1991/561, confirmed by Directive2011/64/EU7;2025rates362.12EUR/1000+5%retail,minimum390.42 fromdated officialTEDB; currentconsolidatednationalwording remainsunread
-https://zoek.officielebekendmakingen.nl/stb-1991-561.pdf
-The specific and retail components are combined before final whole-currency reporting. -/
-def cigaretteDue2025 (s : Spend) : Int :=
+/-- Wet op de accijns35(1)b, separately read2025-01-01 and2026-01-01:
+"een ad-valoremaccijns van 5% van de kleinhandelsprijs alsmede een specifieke
+accijns van € 362,12 per 1000 stuks ... in totaal ten minste € 390,42".
+Art35(2): "de prijs, met inbegrip van alle belastingen en de kosten van de verpakking".
+The canonical quantity represents cigarette equivalents; art35(4) long-roll conversion
+and art35(3) comparable price for warehouse consumption require upstream facts.
+Combine the specific and retail components before existing whole-EUR reporting.
+https://wetten.overheid.nl/BWBR0005251/2025-01-01 SHA6ce82b0a4f1c6d30a26ff88cfbf01beba804536e17b539c664018a9221169d60
+https://wetten.overheid.nl/BWBR0005251/2026-01-01 SHA65b6636da6475322eeb568f681264a111937ac20de7e996e4120decd2421c11d
+Full conditions and rounding distinction: owners/NL/CIGARETTE_YEAR_REVIEW.md. -/
+def cigaretteDue (s : Spend) : Int :=
   let ordinary := divR .down (pos s.quantity * 9053 * 10000 + pos s.amount * 500 * 25000 * 1000) (25000 * 1000 * 10000)
   let minimum := divR .down (pos s.quantity * 19521) (50000 * 1000)
   max ordinary minimum
 
+def cigaretteCharge (year : Nat) (s : Spend) : Charge :=
+  charge .excise "Excise duty on cigarettes" s.quantity id
+    (fun _ => cigaretteDue s) (event := "cigarettes") (bearer := .consumer)
+    (statute := s!"Wet op de accijns35(1)b,(2):5% of tax-inclusive retail price plus EUR362.12/1000, minimumEUR390.42/1000; components combined before whole-EUR reporting; https://wetten.overheid.nl/BWBR0005251/{year}-01-01")
+
 def cigaretteCharges (g : CanonGlobal) : List Charge :=
   let lines := g.consumption.filter (fun s => s.good == .cigarettes)
   if g.year != 2025 then excise.charges lines else
-  lines.map fun s => charge .excise "Excise duty on cigarettes" s.quantity id
-    (fun _ => cigaretteDue2025 s) (event := "cigarettes") (bearer := .consumer)
-    (statute := "Wet op de accijns article35(1)b,(2):specific plus retail component on taxinclusive price; enactedstructure read in official Staatsblad1991/561, confirmed by Directive2011/64/EU7;2025rates362.12EUR/1000+5%retail,minimum390.42 fromdated officialTEDB; currentconsolidatednationalwording remainsunread; https://zoek.officielebekendmakingen.nl/stb-1991-561.pdf")
+  lines.map (cigaretteCharge 2025)
 
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Omzetbelasting", covers := [.vat, .excise],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
+       (if g.consumption.isEmpty then [] else [(vatForYear g.year).basketCharge g.consumption (vatStatuteFor g)])
        ++ businessCharges g
        ++ excise.charges (g.consumption.filter (fun s => s.good != .cigarettes))
        ++ cigaretteCharges g }]
