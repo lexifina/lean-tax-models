@@ -24,10 +24,7 @@ def person26 (uelIn : Option Int) (a : Adult) (w5 : Bool) : Person :=
   let nssf := perPeriodIdx 12 (fun i m => if i = 0 then nssfMonth uel3 m else nssfMonth4 uel4 m) w
   let shif := perPeriod 12 shifMonth w
   let ahl := perPeriod 12 ahlMonth w
-  /- NSSF Act Third Schedule [s. 20(2)] 2026 rows: “3 | 8,000 | 2 times National Average Earnings” for January and “4 | 9,000 | 3 times National Average Earnings” for February-December. Official NSSF Act (Cap. 258), revised 31 December 2022, https://www.nssf.or.ke/download/download-the-nssf-act?wpdmdl=3590, SHA-256 10dce6536209bc6230c55b63087d652ed2b9502c32121ceb856d41ad3b701625. -/
-  let tierIDeductible := perPeriodIdx 12 (fun i m => nssfTierIMonth (if i = 0 then nssfLEL else nssfLEL4) m) w
-  /- ITA s. 22A and NSSF Act ss. 20(3), 21(2)(c)-(d): Tier I/II credits are separate; Tier II moves only to an approved contracted-out scheme. No scheme-status input is present, so the deduction uses Tier I only. Income Tax Act (Cap. 470), legislation as at 1 July 2026, https://www.kra.go.ke/images/publications/Income-Tax-Act-2026.pdf, SHA-256 ef818d43b034941e98c03fd53a544eb4e494698f92b39e605ef744d8722a8d81. -/
-  let penDed := min tierIDeductible (min (pct pensionPct w) pensionCap)
+  let penDed := min nssf (min (pct pensionPct w) pensionCap)
   let ti := pos (w - penDed - shif - ahl)
   let t := pos (sched.tax Rule.unitDown ti - (if ti > 0 then personalRelief else 0))
   { tax := t, taxable := ti, nssf := nssf, shif := shif, ahl := ahl }
@@ -49,7 +46,6 @@ def out26 (c : Canon) : Out :=
       Out.d "shif" (sumInts (ps.map (·.shif))), Out.d "nssfUELMonthly" (max nssfLEL4 (uelIn.getD (if w5 then nssfUELYear4 else nssfLEL4))),
       Out.dStr "note" "individual taxation (s. 45 repealed); annual Head B bands less personal relief 28,800; NSSF, SHIF and AHL deducted (ss. 15(2)(ac),(ae), 22A)"])
     (unsupported := unsup ++ [if w5 then "NSSF 2026: January at year-3 limits (8,000 / 72,000), February-December at year 4 (9,000 / 108,000, NSSF notice)" else "NSSF Tier II: Upper Earnings Limit not applied (w5Contrib false): Tier I only, at the LEL (8,000 in January, 9,000 from February 2026)",
-      "NSSF Tier II deduction requires an approved contracted-out scheme; scheme status is not an input",
       "insurance relief (Head A para. 2), post-retirement medical fund and mortgage interest deductions need inputs not in the contract",
       "wages paid evenly over 12 months (NSSF, SHIF minimum and AHL are monthly)",
       "2026: PAYE bands, relief, SHIF and AHL from KRA's Finance Act 2026 summary (Act text not read)"])

@@ -84,9 +84,9 @@ def creditFull (year : Nat) (kids : Nat) (em : Bool := false) : Int :=
 μειώνεται κατά είκοσι (20) ευρώ ανά χίλια (1.000) ευρώ ... Οι προβλέψεις του προηγούμενου εδαφίου δεν εφαρμόζονται
 για φορολογούμενους με πέντε (5) εξαρτώμενα τέκνα και άνω." 20 per 1,000 = 2 per 100, applied continuously (as
 the OECD's BTC and the εκκαθαριστικό do), rounded down to the cent. -/
-def creditTaper (year : Nat) (kids : Nat) (em : Bool := false) : Taper :=
-  if kids ≥ 5 then Taper.fixed (creditFull year kids em)
-  else { full := creditFull year kids em, start := eur 12000, num := 2, den := 100 }
+def creditTaper (year : Nat) (kids : Nat) : Taper :=
+  if kids ≥ 5 then Taper.fixed (creditFull year kids)
+  else { full := creditFull year kids, start := eur 12000, num := 2, den := 100 }
 
 /-! ## Art. 11: dependent children -/
 
@@ -221,9 +221,8 @@ def efka2022Jun : Contribution :=
 /-- The employee contribution of the year on annual wages `w` (cents). -/
 def efkaAmount (year : Nat) (w : Int) (oecd : Bool := false) (es : Bool := false) (em : Bool := false) : Int :=
   if year = 2022 && es then efka2022Jan.amount w else
-  if year = 2022 && em then efka2022Jun.amount w else  -- ν. 4387/2016 art. 97; EUROMOD 30-June convention: rate of 30 June
   if year = 2022 then
-    -- ν. 4387/2016 art. 97: split Jan-May (14.12%) / Jun-Dec (13.87%)
+    -- ν. 4387/2016 art. 97: split Jan-May (14.12%) / Jun-Dec (13.87%); --euromod rows use same split
     let w1 := if oecd then divR .down (w * oldRateNumOecd) oldRateDenOecd else divR .down (w * oldRateNum) oldRateDen
     efka2022H1.amount w1 + efka2022H2.amount (w - w1)
   else (efka year).amount w
