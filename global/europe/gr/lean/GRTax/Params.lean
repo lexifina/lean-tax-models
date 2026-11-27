@@ -222,6 +222,7 @@ def efka2022Jun : Contribution :=
 def efkaAmount (year : Nat) (w : Int) (oecd : Bool := false) (es : Bool := false) (em : Bool := false) : Int :=
   if year = 2022 && es then efka2022Jan.amount w else
   if year = 2022 then
+    -- ν. 4387/2016 art. 97: split Jan-May (14.12%) / Jun-Dec (13.87%); --euromod rows use same split
     let w1 := if oecd then divR .down (w * oldRateNumOecd) oldRateDenOecd else divR .down (w * oldRateNum) oldRateDen
     efka2022H1.amount w1 + efka2022H2.amount (w - w1)
   else (efka year).amount w

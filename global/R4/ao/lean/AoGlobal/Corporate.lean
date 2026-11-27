@@ -75,11 +75,17 @@ def citSecT3 : CanonGlobal :=
 #guard ((citSecCharges citSecT3).map (·.due)) == [250000]
 def whtR : Wht :=
   { name := "Retenções sobre pagamentos a não residentes (Imposto Industrial e IAC)",
-    rules := [{ kind := .services, rateBp := 1500, statute := "CII art. 64 n.º 6 (Lei 26/20): 15 % liberatory" },
+    -- CII art. 73.º(1), as replaced by Lei 27/22 art. 1.º, effective 1 Jan 2023:
+    -- "Sobre a matéria colectável, apurada nos termos do artigo anterior, incide o imposto à taxa de 6,5%."
+    -- Art. 71.º(1): non-resident legal persons rendering occasional services in Angola or to an Angola-established entity;
+    -- art. 71.º(3): education, health, passenger transport and equipment rental treated as royalties are outside this regime.
+    -- Held Diário da República copy: https://lex.ao/docs/assembleia-nacional/2022/lei-n-o-27-22-de-22-de-agosto/
+    -- PDF SHA-256 f9f97619cab6eaab3e03e10d69bba4fe14e4132eef8fb59a1da181def9169e20 (22 Aug 2022).
+    rules := [{ kind := .services, rateBp := 650, statute := "CII art. 73.º(1) as amended by Lei 27/22 art. 1.º, effective 2023: 6,5 % on art. 72.º service value" },
               { kind := .dividend, rateBp := 1000, statute := "IAC art. 27 n.º 2, art. 9 n.º 1 a) (10 %)" },
               { kind := .royalty, rateBp := 1000, statute := "IAC art. 27 n.º 2, art. 9 n.º 1 i) (10 %)" },
               { kind := .interest, rateBp := 1500, statute := "IAC art. 27 n.º 1, art. 3 n.º 1 a) loan interest (15 %)" }] }
-#guard whtR.amount { kind := .services, amount := 1000000 } == 150000
+#guard whtR.amount { kind := .services, amount := 1000000 } == 65000
 #guard whtR.amount { kind := .dividend, amount := 1000000 } == 100000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 100000
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 150000

@@ -41,7 +41,8 @@ def pitLine26 (args : List String) (j : Json) : Json := copyLine args (at2026 j)
 
 /-! Guards: employee by annual wages. 50 892 (4 241 a month): above the 2025 ПСП limit 4 240, under the 2026 limit
 4 660: 18 % x (4 241 - 1 664) x 12 = 5 566 + military levy 5 % 2 545 = 8 111 (2025: 9 161 + 2 545). 120 000: no ПСП. -/
-def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
+-- ПКУ 169.2.2: these benefit guards declare employer receipt of the application and documents.
+def hh (w : Nat) : Json := Json.mkObj [("id", "a"), ("uaPsp", Json.bool true), ("adults", Json.arr #[Json.mkObj [("age", (40 : Nat)), ("wages", w)]])]
 #guard [48000, 50892, 120000].map (fun w => jsonIncomeTax (pitLine26 [] (hh w))) == [7446, 8111, 27600]
 #guard [48000, 50892, 120000].map (fun w => jsonIncomeTax (origLine [] (hh w))) == [7770, 11706, 27600]
 #guard copyLine [] (hh 50892) == origLine [] (hh 50892)
