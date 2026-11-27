@@ -68,11 +68,30 @@ def cigaretteCharges (g : CanonGlobal) : List Charge :=
     (fun _ => cigaretteDue2025 s) (event := "cigarettes") (bearer := .consumer)
     (statute := "Loi3avril1997art3sections1(2),2(a),3: specific189.7803EUR/1000 plus31.5percentretail; minimum353.9129EUR/1000 from officialTEDB1July2025. Sum components before final wholeEUR reporting; https://www.ejustice.just.fgov.be/eli/loi/1997/04/03/1997003241/justel")
 
+/-- Code TVA art. 37, ordinary standard VAT «21 %» (SPF Finances,
+2025 rate page https://fin.belgium.be/fr/entreprises/tva/assujettissement/taux-tva,
+SHA256
+3524da7fcd9c7ad76bf3aeb1a0bb0a1cca1ed7363e111bc62c01029dbfcd4357).
+For a basket solely of standard-rated supplies, retain cents through each
+21/121 gross-price extraction before the contract's whole-euro display. -/
+def standardBasketCharge (v : Vat) (xs : List Spend) (statute : String) : Charge :=
+  let gross := isum (xs.map (·.amount))
+  let cents := isum (xs.map fun s =>
+    let r := v.rateOf s.good
+    divR .halfUp (pos s.amount * r * 100) (BP + r))
+  charge .vat v.name gross id (fun _ => divR .halfUp cents 100)
+    (event := "basket") (bearer := .consumer) (statute := statute)
+
+def basketCharge (v : Vat) (xs : List Spend) (statute : String) : Charge :=
+  if xs.all (fun s => s.good == .clothing || s.good == .other) then
+    standardBasketCharge v xs statute
+  else v.basketCharge xs statute
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Taxe sur la valeur ajoutée", covers := [.vat, .excise],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
+       (if g.consumption.isEmpty then [] else [basketCharge vat g.consumption vatStatute])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
        ++ excise.charges (g.consumption.filter (fun s => s.good != .cigarettes))
        ++ cigaretteCharges g

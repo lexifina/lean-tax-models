@@ -29,7 +29,7 @@ set_option linter.unusedVariables false in
 def vatFamily (v : Vat) (st : String) : Family :=
   { name := "5111 Taxe sur la valeur ajoutée", covers := [.vat],
     run := fun args g prev =>
-      (if g.consumption.isEmpty then [] else [v.basketCharge g.consumption st])
+      (if g.consumption.isEmpty then [] else [basketCharge v g.consumption st])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then [v.businessCharge g.company st] else []) }
 
 def families : List Family :=

@@ -40,9 +40,11 @@ def selected (g : CanonGlobal) : Bool :=
   (g.year == 2025 || g.year == 2026) &&
     confirmed g
 
+private def ordinarySenaIcbf (salary : Int) : Int := divR .down (500 * salary) BP
+
 def workerDue (year : Nat) (w : Int) : Int :=
   if w < 12 * 10 * EmployeeContributions.minimumWage year then 0
-  else divR .down (500 * w) BP
+  else ordinarySenaIcbf w
 
 def companyWageInput (g : CanonGlobal) : Option Json :=
   let company := g.raw.getObjValD "company"
@@ -130,10 +132,11 @@ ET 114-1 eligible employer. Cash wages and the additional vested allocation
 are the complete remuneration; the allocation is not already in wages.
 `salary` confirms direct consideration (CST 127); `nonSalary` confirms a
 qualifying expressly agreed benefit (CST 128), not disguised direct pay.
-In a mixed ten-SMMLV case the health exemption is a separate worker fact. -/
+In a mixed ten-SMMLV case the ET 114-1 exemption is a separate worker fact. -/
 private structure AllocationBase where
   annualIBC : Int
-  healthExempt : Option Bool
+  payrollSalary : Int
+  exempt114 : Option Bool
 
 private def allocationBases (g : CanonGlobal) : List (String × AllocationBase) :=
   if g.entity == .company || (g.year != 2025 && g.year != 2026) then [] else
@@ -150,25 +153,32 @@ private def allocationBases (g : CanonGlobal) : List (String × AllocationBase) 
     let covered := max salary (total * (100 - 40) / 100)
     let annualIBC := 12 * (if g.year == 2026 then Y2026.Social.ibc26 covered else Social.ibc covered)
     let cutoff := 12 * 10 * EmployeeContributions.minimumWage g.year
-    let healthExempt := if salary >= cutoff then some false else if total < cutoff then some true
+    let exempt114 := if salary >= cutoff then some false else if total < cutoff then some true
       else (record.getObjValAs? Bool "coEmployerHealthExemptForWorker").toOption
-    return (s!"adult {index + 1}", { annualIBC, healthExempt })
+    return (s!"adult {index + 1}", { annualIBC, payrollSalary := salary, exempt114 })
 
 private def allocationCharge (year : Nat) (basis : AllocationBase) (assessment : Charge) : Option Charge := do
+  if assessment.tax == "Caja de compensación familiar 4 %" || assessment.tax == "SENA 2 % and ICBF 3 %" then
+    let salary := basis.payrollSalary -- Ley 21/1982 art. 17: «la totalidad de los pagos ... integrantes del salario».
+    let amount ← if assessment.tax == "Caja de compensación familiar 4 %" then some (Social.cajaEmp salary)
+      else basis.exempt114.map (fun exempt => if exempt then 0 else ordinarySenaIcbf salary)
+    let statute := assessment.statute ++ "; CST arts. 127–128; Ley 21/1982 arts. 12, 17; Ley 89/1988 art. 1; ET art. 114-1 (worker salary payroll, without the social insurance floor or cap)"
+    return { assessment with base := salary, gross := amount, credit := 0, due := amount, statute }
   if !["Pension contribution (employer)", "Health contribution (employer)", "ARL premium (employer, class I)"].contains assessment.tax then
     return assessment
   let base := basis.annualIBC
   let healthDue := divR .down (850 * base) BP -- Ley 100 art. 204: «a cargo del empleador será del 8.5%».
   let amount ← if assessment.tax == "Health contribution (employer)" then
-      basis.healthExempt.map (fun exempt => if exempt then 0 else healthDue)
+      basis.exempt114.map (fun exempt => if exempt then 0 else healthDue)
     else if assessment.tax == "Pension contribution (employer)" then
       some (if year == 2026 then Y2026.Social.pensionEmp26 base else Social.pensionEmp base)
     else some (if year == 2026 then Y2026.Social.arlEmp26 base else Social.arlEmp base)
   let statute := assessment.statute ++ "; CST arts. 127–128; Ley 1393/2010 art. 30; Decreto 1295/1994 art. 17; annualised monthly contribution base"
   return { assessment with base, gross := amount, due := amount, statute }
 
-def pensionFamily (f : Family) : Family :=
+private def workerFamily (f : Family) : Family :=
   { f with run := fun args g ts =>
+      if f.name == Social.paraF.name && g.entity != .household then f.run args g ts else
       let events := oldAgePensionerEvents g
       let allocations := allocationBases g
       (f.run args g ts).filterMap fun assessment =>
@@ -181,13 +191,13 @@ def pensionFamily (f : Family) : Family :=
 
 def wrap (m : GlobalModel) : GlobalModel :=
   let families := m.families.map fun f =>
-    if f.name == CoGlobal.Social.paraF.name then family f else
-    if f.name == CoGlobal.Social.sscF.name then pensionFamily f else f
+    if f.name == CoGlobal.Social.paraF.name then workerFamily (family f) else
+    if f.name == CoGlobal.Social.sscF.name then workerFamily f else f
   let unsupported := fun args g => Id.run do
     let allocations := allocationBases g
     return m.unsupported args g ++ notes g ++
-    (allocations.filterMap fun (event, basis) => if basis.healthExempt.isSome then none else
-      some (event ++ ": employer health uncomputed: confirm ET art. 114-1 exemption for the worker; the pension IBC is not the exemption threshold.")) ++
+    (allocations.filterMap fun (event, basis) => if basis.exempt114.isSome then none else
+      some (event ++ ": employer health uncomputed: confirm ET art. 114-1 exemption for the worker; SENA/ICBF is also undetermined. The pension IBC is not the exemption threshold.")) ++
     (if g.entity == .company then [] else (arrField g.household.raw "adults").toList.zipIdx.filterMap fun (record, index) =>
       if intField record "employerPensionContribution" > 0 && (allocations.lookup s!"adult {index + 1}").isNone then
         some (s!"adult {index + 1}: employer contribution base uses wages only; private pension allocation requires confirmed ordinary salary or qualifying nonsalary treatment (CST arts. 127–128; Ley 1393/2010 art. 30).")

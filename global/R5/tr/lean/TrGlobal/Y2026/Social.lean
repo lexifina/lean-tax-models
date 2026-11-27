@@ -38,7 +38,8 @@ def sgkPart26 (name statute : String) (bp : Int) (g : CanonGlobal) (gapOnly : Bo
     if n == 0 || (g.company.payroll <= 0 && !full) then [] else
     [charge .sscEmployer name g.company.payroll (fun w => amountBase w n)
       (fun b => divR .down (bp * b) BP) (level := .social) (bearer := .entity) (statute := statute)]
-  else (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0 || full).map fun (a, k) =>
+  else (g.household.adults.zipIdx.filter fun (a, k) =>
+      (a.wages > 0 || full) && !TrGlobal.sgdpEligible g.household k).map fun (a, k) =>
     charge .sscEmployer name a.wages (fun w => amountBase w 1)
       (fun b => divR .down (bp * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
       (credit := divR .down (500 * amountBase a.wages 1 * treasuryMonths) (12 * BP)) (statute := statute)

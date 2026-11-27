@@ -412,10 +412,39 @@ def standaloneDividendRecipient (g : CanonGlobal) (ownedRentalLoss : Bool := fal
       | _, _ => g
   | [] => g
 
+def twoOwnerDividendSource (m : GlobalModel) (g : CanonGlobal) : Option (List Charge) := do
+  let household := g.household
+  let adults := TrGlobal.Cover.adultsJ g
+  if household.adults.length != 2 || adults.length != 2 || g.incomes.length != 2 ||
+      household.dividends != 0 || household.interest != 0 || household.rentalIncome != 0 ||
+      household.capitalGains != 0 || household.charitable != 0 || household.pensionContributions != 0 ||
+      !g.disposals.isEmpty || domesticDividendSettlementRequested g then none else
+  let forOwner := fun (owner : Nat) => do
+    let adult ← household.adults[owner]?
+    let facts ← adults[owner]?
+    let item ← (incomeItems g .dividend).find? (fun item => intField item.facts "person" (-1) == Int.ofNat owner)
+    if !boolField facts "resident" || adult.wages != 0 || adult.selfEmployment != 0 ||
+        intField facts "employerHousingValue" != 0 ||
+        !(adult.pension == 0 || (adult.pension > 0 && boolField facts "article23ExemptSgkPension")) ||
+        item.foreign || strField item.facts "payer" != "company" || !boolField item.facts "payerResident" ||
+        !boolField item.facts "regularDomesticCashDividend" || item.amount ≤ 0 ||
+        item.amount > 2 * domesticDividendLimit m then none else
+    let paid := intField item.facts "withheld" (-1)
+    let source ← if !TrGlobal.Cover.has item.facts "withheld" then
+      (standaloneDomesticCashDividendCharges m item.amount).head?
+    else if 0 < paid && paid ≤ item.amount then
+      some (recordedDomesticDividendSourceCharge item.amount paid
+        "GVK arts. 22(3), 86(1)(c), 94(6)(b)(i), 96; dividend of identified owner not included in annual return")
+    else none
+    some { source with event := s!"dividend withholding adult {owner + 1}" }
+  let first ← forOwner 0
+  let second ← forOwner 1
+  some [first, second]
+
 def standaloneDomesticCashDividendNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
   let g := standaloneDividendRecipient g
   let gross := standaloneDomesticCashDividendGross g
-  if g.companyOnly then []
+  if g.companyOnly || (twoOwnerDividendSource m g).isSome then []
   else if g.household.dividends > 0 && payerOf g "dividends" == "" then
     ["1100 dividend aggregate: payer classification needed to determine annual assessment and source withholding"]
   else if g.household.adults.length > 1 &&
@@ -477,6 +506,7 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
   let p := (g.raw.getObjValD "incomePayers").getObjValD "dividends"
   let limit := domesticDividendLimit m
   if let some assessment := standaloneDomesticCashDividendAssessment m g then assessment
+  else if let some source := twoOwnerDividendSource m g then source
   else if g.household.dividends == 0 then
     match domesticDividendTradeLossBase m g with
     | some (gross, taxable) =>
@@ -818,6 +848,31 @@ def independentFloorNotes (g : CanonGlobal) : List String :=
     ["2300 ordinary independent contributions: month inputs invalid or wages stated; concurrent insurance is not assessed (Law 5510 arts. 53, 80–82)"]
   else []
 
+/-- 5510 provisional art. 14(a): "yüzde 30" × 3/4 employer plus art. 81(c) "%2,25’idir".
+The employee's quarter is assessed in the wage/PIT calculation. Article 82(3): the employer
+pays all premiums on the insured-day floor shortfall; sgkFullYear states 360 insured days.
+Both years use their existing minimum and ceiling. Monthly equal-pay/cent rounding matches wages. -/
+def sgdpEmployerCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
+  if g.entity != .household then [] else
+  let floor := if m.year == "2026" then TrGlobal.Y2026.Pit.minWage26 else TrTax.minWage
+  let ceiling := if m.year == "2026" then TrGlobal.Y2026.Pit.ssCeiling26 else TrTax.ssCeiling
+  let full := boolField g.raw "sgkFullYear"
+  g.household.adults.zipIdx.flatMap fun (adult, index) =>
+    if !TrGlobal.sgdpEligible g.household index then [] else
+    let assessed := fun month => min ceiling
+      (if full then max floor (TrTax.monthOf (adult.wages * TrTax.KR) month)
+       else TrTax.monthOf (adult.wages * TrTax.KR) month)
+    let bases := TrTax.months.map assessed
+    let gap := fun month => if full then pos (floor - TrTax.monthOf (adult.wages * TrTax.KR) month) else 0
+    let employer := TrTax.toTL (isum (bases.map fun b => divR .halfUp (2475 * b) BP))
+    let floorShare := TrTax.toTL (isum (TrTax.months.map fun month => divR .halfUp (750 * gap month) BP))
+    [flatCharge .sscEmployer "SGDP (işveren)" employer
+       (base := TrTax.toTL (isum bases)) (event := s!"adult {index + 1}") (level := .social) (bearer := .employer)
+       (statute := "5510 provisional art. 14(a), arts. 81(c), 82: employer 22.5% plus short-term 2.25%, both 2025/2026"),
+     flatCharge .sscEmployer "SGDP lower-base employee-share adjustment" floorShare
+       (base := TrTax.toTL (isum (TrTax.months.map gap))) (event := s!"adult {index + 1}") (level := .social) (bearer := .employer)
+       (statute := "5510 art. 82(3), provisional art. 14(a): employer bears the 7.5% employee share on the declared insured-day floor shortfall")]
+
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let rental := standaloneDividendRecipient g true
@@ -825,7 +880,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
     domesticDividendRentalLossProjectedCharges m rental ++ ordinaryLoanInterestCharges m args g ++
     mixedDividendLoanCharges m g ++ bankDepositInterestCharges g ++ mixedDepositLoanCharges m g ++
       separateDepositDividendCharges m g ++
-      workplaceRentLoanCharges m g ++ workplaceLumpRentCharges m g ++ independentWorkerCharges m g
+      workplaceRentLoanCharges m g ++ workplaceLumpRentCharges m g ++ independentWorkerCharges m g ++ sgdpEmployerCharges m g
 
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
@@ -853,9 +908,11 @@ def employerHousingValues (c : Canon) : List Int :=
 
 def housingPit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
   let values := employerHousingValues c
-  if values.all (· == 0) then m.pit args c else
-  if m.year == "2026" then (TrGlobal.Y2026.Pit.out26WithHousing c values).toJson
-  else (TrTax.outWithHousing c values).toJson
+  -- 5510 provisional art. 14(a) and GVK art. 63(2): deduct the actual 7.5% employee share.
+  let rates := c.adults.zipIdx.map fun (_, index) => if TrGlobal.sgdpEligible c index then 750 else TrTax.rateEmployee
+  if values.all (· == 0) && rates.all (· == TrTax.rateEmployee) then m.pit args c else
+  if m.year == "2026" then (TrGlobal.Y2026.Pit.out26WithHousing c values rates).toJson
+  else (TrTax.outWithHousing c values rates).toJson
 
 def withMF (m : GlobalModel) : GlobalModel :=
   let assessed := { m with pit := housingPit m }

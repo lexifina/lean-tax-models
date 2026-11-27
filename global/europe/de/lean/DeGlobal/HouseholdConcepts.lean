@@ -475,10 +475,27 @@ def people (r : Rule) (h : Json) : List (Nat × Json) :=
   | .child => (arr h "children").zipIdx.map (fun (a, i) => (i, a))
   | .household => [(0, h)]
 
+/-- EStG §§2(2),26b,34(1) sentence 3: this input is current assessable net income,
+not a gross business deficit, a restricted partnership loss or a loss carryforward. -/
+def jointCurrentLoss (h : Json) : Bool :=
+  let persons := arr h "adults"
+  persons.any (fun person => num person "selfEmployment" < 0) && persons.all (fun person =>
+    let ordinary := match person with
+      | .obj fields => fields.toList.all (fun field =>
+        ["id", "age", "wages", "selfEmployment", "pension", "terminationPayment",
+         "terminationPaymentNoRelief", "terminationPaymentQualifiesForRelief", "deCurrentTradeLossFullyDeductible"].contains field.1)
+      | _ => false
+    ordinary && num person "wages" == 0 && num person "selfEmployment" <= 0 &&
+      (num person "selfEmployment" == 0 || !has person "deCurrentTradeLossFullyDeductible" || flag person "deCurrentTradeLossFullyDeductible") &&
+      (num person "terminationPayment" == 0 || (flag person "terminationPaymentQualifiesForRelief" && !(flag person "terminationPaymentNoRelief"))))
+
 def jointTerminationScope (args : List String) (g : CanonGlobal) : Bool :=
   let h := hhJ g
+  let scopeAdults := if jointCurrentLoss h then (arr h "adults").map (fun person => setI person "selfEmployment" 0)
+    else arr h "adults"
+  let ordinaryScope := (h.setObjVal! "married" (Json.bool false)).setObjVal! "adults" (.arr scopeAdults.toArray)
   flag h "married" && !(args.contains "--separate") && str h "assessmentUnit" != "separate" &&
-    simpleSeparateTerm args (withHh g (h.setObjVal! "married" (Json.bool false))) &&
+    simpleSeparateTerm args (withHh g ordinaryScope) &&
     (arr h "adults").all (fun person => num person "terminationPayment" >= 0 && num person "carListPrice" == 0)
 
 /-- EStG §34(1),(2) Nr.2: relief requires extraordinary compensation, including
@@ -626,6 +643,12 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
       (if (g.year == 2025 || g.year == 2026) && (arr (hhJ g) "adults").any (fun person =>
           num person "employerPensionContribution" > 0 && person.getObjValD "deCurrentServicePensionQualified" != Json.bool true) then
         ["Employer pension funding: assumes eligible current-service funding from first employment unless explicitly denied; nonqualifying plans, catch-up, termination and elections not determined"] else []) ++
+      (if flag (hhJ g) "married" && !(args.contains "--separate") && str (hhJ g) "assessmentUnit" != "separate" &&
+          (arr (hhJ g) "adults").any (fun a => num a "terminationPayment" > 0) &&
+          (arr (hhJ g) "adults").any (fun a => num a "selfEmployment" < 0) then
+        if !(jointTerminationScope args g) then ["Joint compensation with a business loss: current offset or eligible joint assessment not determined"]
+        else if (arr (hhJ g) "adults").any (fun a => num a "selfEmployment" < 0 && !has a "deCurrentTradeLossFullyDeductible") then
+          ["Joint compensation: selfEmployment is treated as currently deductible net income; restricted losses and carryforwards not determined"] else [] else []) ++
       (if jointTerminationScope args g && (arr (hhJ g) "adults").any (fun a => num a "terminationPayment" > 0 &&
           !(flag a "terminationPaymentNoRelief") && !([Json.bool true, Json.bool false].contains (a.getObjValD "terminationPaymentQualifiesForRelief"))) then
         ["Joint assessment uses the ordinary tariff: extraordinary compensation and concentration under EStG §34 have not been confirmed"] else []) ++

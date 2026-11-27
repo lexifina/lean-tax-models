@@ -18,6 +18,20 @@ open TaxKernel TaxKernel.Global R5Common
 
 def annualCeiling : Int := 12 * TrTax.ssCeiling / TrTax.KR
 
+/-- 5510 provisional art. 14(a), both 2025/2026: the input confirms pre-October-2008 insurance,
+ordinary old-age SGK pension continuing during private-sector art. 4(1)(a) employment,
+and SGDP coverage rather than ordinary long-term insurance. Not inferred from age or pension alone.
+"Yüzde 30 oranının dörtte biri sigortalı, dörtte üçü işveren hissesidir."
+Held official:, consolidated 2026-11-13, provisional art. 14(a). -/
+def sgdpEligible (c : Canon) (index : Nat) : Bool :=
+  match c.adults[index]? with
+  | none => false
+  | some adult =>
+    let facts := (arrField c.raw "adults").toList.getD index Lean.Json.null
+    adult.wages > 0 && adult.pension > 0 && adult.selfEmployment == 0 &&
+      boolField facts "sgkProvisional14PrivatePensionEmployment"
+
+
 /-- 2025 statutory branches, excluding Treasury subsidies and special-sector surcharges.
 Law5510 arts81(a),(c),(f),82; Law4447 art49. Official text:
 https://www.mevzuat.gov.tr/MevzuatMetin/1.5.5510.pdf
@@ -35,7 +49,8 @@ def sgkPart2025 (name statute : String) (bp : Int) (g : CanonGlobal) (gapOnly : 
     if n == 0 || (g.company.payroll <= 0 && !full) then [] else
     [charge .sscEmployer name g.company.payroll (fun w => amountBase w n)
       (fun b => divR .down (bp * b) rateDenom) (level := .social) (bearer := .entity) (statute := statute)]
-  else (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0 || full).map fun (a, k) =>
+  else (g.household.adults.zipIdx.filter fun (a, k) =>
+      (a.wages > 0 || full) && !TrGlobal.sgdpEligible g.household k).map fun (a, k) =>
     charge .sscEmployer name a.wages (fun w => amountBase w 1)
       (fun b => divR .down (bp * b) rateDenom) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := statute)
 
