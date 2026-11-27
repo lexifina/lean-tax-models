@@ -1081,10 +1081,11 @@ def geEstateBase (t : Transfer) : Int :=
   toMultiple .down 10 (pos t.statutoryValue)
 
 def geEstateTax (t : Transfer) : Int :=
-  let ticks := (geEstateSchedule t).ticks (geEstateBase t)
-  if ticks == 0 then 0 else
-    -- LDS23(3)/LDE8(8) minimum2; LCACant4 adds110 centimes to each franc/fraction.
-    divR .down (max (2 * BP) ticks * 210) (100 * BP)
+  -- LDS7(1)(c)/LDE27(1)(b): test the actual acquisition against its exemption;
+  -- LDS23(3)/LDE8(8) minimum2 still applies just above a CHF10-rounded boundary.
+  if t.statutoryValue <= (if t.kind == .gift then 5000 else 500) then 0 else
+    let ticks := (geEstateSchedule t).ticks (geEstateBase t)
+    divR .down (max (2 * BP) ticks * 210) (100 * BP) -- LCACant4 adds110 centimes.
 
 def statedGeEstate (g : CanonGlobal) : Bool :=
   statedEstateCanton25 g "GE" && g.transfers.all (fun t =>

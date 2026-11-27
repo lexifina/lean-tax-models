@@ -189,8 +189,8 @@ def pctIncomeYear (year : Nat) (p x : Int) : Int :=
   (official PDF, ANAF): the same, 200 lei, 4.000 lei, "ianuarie - decembrie 2024"; OUG nr.
   59/2024 art. II: "Începând cu veniturile ... aferente lunii iulie 2024, suma de 200
   lei/lună ... prevăzută la art. LXXIII alin. (1), (4) şi (5) din [OUG nr. 115/2023] ... se majorează la nivelul de
-  300 lei/lună" (the 4.000 lei ceiling of alin. (1) lit. b) is unchanged). 2022: no such sum found (Global law phrase
-  search, all acts; OUG nr. 130/2021 read in full): none modelled.
+  300 lei/lună" (the 4.000 lei ceiling of alin. (1) lit. b) is unchanged). In June–December 2022, OUG nr. 67/2022
+  art. 1(1)(a), (2)–(4) instead provides a conditional exclusion for a documented voluntary contractual increase.
 * Personal deduction: 2023 and 2024 have the OG nr. 16/2022 wording (art. 77 as in force 2024-06-30: "Last changed by
   OG nr. 16/2022, in force 2023-01-01"), i.e. the 2025 table, young and school deductions with that month's minimum
   wage; 2022: `Deduction2022.lean`.
@@ -205,6 +205,12 @@ def pctIncomeYear (year : Nat) (p x : Int) : Int :=
   the previous year (2021: 5,1 %; 2022: 13,8 %) and alin. (5) rounds up, which gives exactly 631 / 256 and 719 / 292
   (`allowance_indexation`). The two rates are INS's December press releases (ipc12r21, ipc12r22); so the rates are still taken as reported by the EUROMOD CR
   RO Y16 (Table 2.4), which prints the same indexed amounts. -/
+
+/-- OUG 67/18.05.2022 art. 1(1)(a): “de la 2.550 de lei la 2.750 de lei”; these are contractual bases. -/
+def juneBase2022 : Int := 2550
+def increasedBase2022 : Int := 2750
+/-- Art. 1(1)–(2): “pentru o sumă de 200 de lei”; excluded also from gross for the personal deduction. -/
+def voluntaryIncrease2022 : Int := 200
 
 def allowanceUnder2Y (y : Nat) : Int :=
   if y ≤ 2022 then 600 else if y = 2023 then 631 else allowanceUnder2

@@ -56,6 +56,7 @@ structure WageIn where
   young : Bool
   /-- children in education claimed by this parent (art. 77 alin. (10) lit. b), alin. (12)) -/
   schoolKids : Nat
+  documentedIncrease2022 : Bool := false
   deriving Repr
 
 structure WageOut where
@@ -99,17 +100,17 @@ def wageMonth (L : MonthLaw) (w : WageIn) : WageOut :=
   { untaxed := s, cas, cass, dedBase := dB, dedYoung := dY, dedSchool := dS, ded, base,
     tax := wageWithholding base }
 
-/-- One month of wages under the 2022 law (art. 77 alin. (2) in the OUG nr. 79/2017 wording; no non-taxable sum). -/
+/-- Art. 77 alin. (2) in 2022; OUG 67/2022 art. 1(1)(a), (2) excludes the qualifying sum before table lookup. -/
 def wageMonth2022 (L : MonthLaw) (w : WageIn) : WageOut :=
-  let b := pos w.gross
+  let exempt := if w.documentedIncrease2022 && increasedBase2022 ≤ w.gross then L.untaxed else 0
+  let b := pos (w.gross - exempt)
   let cas := pctOf casRate b
   let cass := pctOf cassRate b
   let net := b - cas - cass
-  let dB := deduction2022 w.gross w.deps
+  let dB := deduction2022 b w.deps
   let ded := min (pos net) dB
   let base := pos (net - ded)
-  let _ := L
-  { untaxed := 0, cas, cass, dedBase := dB, dedYoung := 0, dedSchool := 0, ded, base, tax := wageWithholding base }
+  { untaxed := exempt, cas, cass, dedBase := dB, dedYoung := 0, dedSchool := 0, ded, base, tax := wageWithholding base }
 
 /-- The month's computation under its law. -/
 def wageMonthAny (L : MonthLaw) (w : WageIn) : WageOut :=
@@ -118,7 +119,8 @@ def wageMonthAny (L : MonthLaw) (w : WageIn) : WageOut :=
 /-- The law of month `m` (1..12) of year `y` (`Params`: HG on the minimum wage, OUG nr. 168/2022 art. XXXVII, OUG
 nr. 115/2023 art. LXXIII, OUG nr. 59/2024 art. II); 2026: HG146/2026 and OUG89/2025 III. -/
 def lawFor (y m : Nat) : MonthLaw :=
-  if y ≤ 2022 then { mw := 2550, untaxed := 0, untaxedCeiling := 0, pre2023 := true }
+  if y ≤ 2022 then { mw := juneBase2022, untaxed := if y == 2022 && 6 ≤ m && m ≤ 12 then voluntaryIncrease2022 else 0,
+                      untaxedCeiling := 0, pre2023 := true }
   else if y = 2023 then { mw := if m ≤ 9 then 3000 else 3300, untaxed := 200, untaxedCeiling := 4000 }
   else if y = 2024 then
     (if m ≤ 6 then { mw := 3300, untaxed := 200, untaxedCeiling := 4000 }
@@ -148,10 +150,12 @@ structure WageYear where
 /-- A year of wages: each month under that month's law (`lawOf` month 1..12). `baseOf` gives the contractual base
 salary for a month's gross (default: the gross itself, no bonuses). -/
 def wageYear (lawOf : Nat → MonthLaw) (annual : Int) (baseOf : Int → Int) (deps : Nat) (young : Bool)
-    (school : Nat) (depsOf : Nat → Nat := fun _ => deps) : WageYear :=
+    (school : Nat) (depsOf : Nat → Nat := fun _ => deps) (increaseMonths2022 : List Nat := []) : WageYear :=
   if annual ≤ 0 then {} else
   ((months annual).zip (List.range 12)).foldl (fun acc (g, i) =>
-    let o := wageMonthAny (lawOf (i + 1)) { gross := g, baseWage := baseOf g, deps := depsOf (i + 1), young, schoolKids := school }
+    let o := wageMonthAny (lawOf (i + 1))
+      { gross := g, baseWage := baseOf g, deps := depsOf (i + 1), young, schoolKids := school,
+        documentedIncrease2022 := increaseMonths2022.contains (i + 1) }
     { untaxed := acc.untaxed + o.untaxed, cas := acc.cas + o.cas, cass := acc.cass + o.cass,
       ded := acc.ded + o.ded, base := acc.base + o.base, tax := acc.tax + o.tax }) {}
 
