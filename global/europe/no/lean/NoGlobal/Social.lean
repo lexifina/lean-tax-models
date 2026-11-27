@@ -173,13 +173,24 @@ def householdCharges (g : CanonGlobal) : List Charge :=
 Preserve the previous per-employee approximation when no supported zone is declared. -/
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
-  if let some remaining := zoneIaAid g then [zoneIaCharge g.year g.company.payroll remaining] else
+  let crewHire := if g.year == 2025 || g.year == 2026 then
+    intField (g.raw.getObjValD "company") "noFishingCrewHire" else 0
+  let verifiedHire := if 0 < crewHire && crewHire ≤ g.company.payroll then crewHire else 0
+  let ordinaryPayroll := g.company.payroll - verifiedHire
+  if ordinaryPayroll ≤ 0 then [] else
+  let fishingStatute := if verifiedHire == 0 then "" else
+    if g.year == 2025 then "Folketrygdloven § 23-5; Stortingsvedtak 13. desember 2024 nr. 120 VI bokstav b; "
+    else "Folketrygdloven § 23-5; FOR-2025-12-18-2751 bokstav b; "
+  if let some remaining := zoneIaAid g then
+    let assessed := zoneIaCharge g.year ordinaryPayroll remaining
+    [{ assessed with statute := fishingStatute ++ assessed.statute }]
+  else
   let n : Int := max 1 (g.company.employees : Int)
-  let avg := g.company.payroll / n
-  let declared := (declaredEmployerZone g).isSome
+  let avg := ordinaryPayroll / n
+  let declared := (declaredEmployerZone g).isSome || 0 < verifiedHire
   (contribsFor g).map fun (c, o, st) =>
-    charge o c.name g.company.payroll id (fun x => if declared then c.amount x else n * c.amount avg)
-      (event := "payroll") (level := .social) (statute := st)
+    charge o c.name ordinaryPayroll id (fun x => if declared then c.amount x else n * c.amount avg)
+      (event := "payroll") (level := .social) (statute := fishingStatute ++ st)
 
 /-- Folketrygdloven23-2a, introduced2016 and unchanged in the official
 consolidation read26November2026, imports reportable remuneration and the
