@@ -73,10 +73,14 @@ def monthlyWagesFloorBase (g : CanonGlobal) (y : Nat) (i : Nat) : Option Int :=
     some (active.foldl (fun acc mw => acc + max km mw) 0)
   | none => none
 
-/-- SMS § 2 (2) binds employees/officials (not § 2 (1) p. 4 management-board fees), except § 2 (4) p. 3 (raising a
-child under 3 or ≥ 3 children under 19) and § 2 (4) p. 6 (state pension recipient, pension > 0). -/
-def noMinObligation (g : CanonGlobal) (a : Adult) : Bool :=
-  boolField g.household.raw "boardMember" || 0 < a.pension
+/-- SMS § 2 (2) and (4) pp. 3, 6: a pension amount alone does not remove the minimum.
+Per-adult p. 6 inputs attest to actual status in all modelled wage months: pension from the Estonian state,
+a social-security treaty or EU coordination, or partial/absent work ability determined under the Work Ability Allowance Act. -/
+def noMinObligation (g : CanonGlobal) (adultIdx : Nat) : Bool :=
+  let facts := adultJsonAt g adultIdx
+  boolField g.household.raw "boardMember"
+    || boolField facts "employerSmsStatePensionRecipient"
+    || boolField facts "employerSmsReducedWorkAbility"
     || g.household.children.any (·.age < 3)
     || (g.household.children.filter (·.age < 19)).length ≥ 3
 
@@ -95,7 +99,7 @@ def householdChargesAt (yMin : Nat) (g : CanonGlobal) : List Charge :=
   let bm := boolField g.household.raw "boardMember"
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     let baseFn := fun w =>
-      if noMinObligation g a then w else
+      if noMinObligation g i then w else
       match monthlyWagesFloorBase g y i with
       | some mb => max mb w
       | none => max (monthsWorkedOf g i * kuumaarMonthly y) w
@@ -135,7 +139,7 @@ def notes : List String := ["EE 2200/3000: Sotsiaalmaksuseadus §§ 2, 2^1, 7, 8
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages) then ["social tax minimum obligation (SMS § 2 (2)-(4)): m × kuumäär applied (monthsWorked 1..12 or monthlyWages, default 12; except boardMember, pension > 0 or child < 3 / >= 3 children < 19); mid-month day proration (§ 2 (3)), reduced work ability, students and shortened hours not in input"] else [])
+  (if g.household.adults.any (fun a => 0 < a.wages) then ["social tax minimum obligation (SMS § 2 (2)-(4)): m × kuumäär applied (monthsWorked 1..12 or monthlyWages, default 12; existing boardMember and child exceptions); p. 6 status from adult employerSmsStatePensionRecipient or employerSmsReducedWorkAbility across wage months; changes of status, mid-month day proration (§ 2 (3)), students and shortened hours not modelled"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 #guard c0.amount 50000 == 16500

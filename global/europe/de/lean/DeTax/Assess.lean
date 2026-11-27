@@ -93,7 +93,7 @@ structure Household where
 
 /-- SGB V §240; GKV Selbstzahler §§3(1b),5(2): confirmed full-year
 voluntary cover, with a confirmed total health rate and complete receipts.
-Separate-business-only or rent with optional interest; other mixes are unmodelled. -/
+Business, rent and accompanying interest can be combined; other mixes are unmodelled. -/
 def voluntaryGkvOther (h : Household) (a : Adult) : Option Int :=
   if (h.year == 2025 || h.year == 2026) && h.adults.length == 1 &&
       a.voluntaryGkvNoSickPay && a.voluntaryGkvAssessedIncomeComplete &&
@@ -101,8 +101,7 @@ def voluntaryGkvOther (h : Household) (a : Adult) : Option Int :=
       a.wages == 0 && a.pension == 0 && a.selfEmployment ≥ 0 &&
       a.progressionIncome == 0 && a.tariffInterest == 0 &&
       h.rentalIncome ≥ 0 && h.interest ≥ 0 && h.dividends == 0 && h.capitalGains == 0 &&
-      (a.selfEmployment == 0 || (h.rentalIncome == 0 && h.interest == 0)) &&
-      (h.interest == 0 || h.rentalIncome > 0) then
+      (h.interest == 0 || h.rentalIncome > 0 || a.selfEmployment > 0) then
     some (h.rentalIncome + max 0 (h.interest - max 51 a.voluntaryGkvCapitalExpenses))
   else none
 
