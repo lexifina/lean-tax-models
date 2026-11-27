@@ -59,11 +59,20 @@ structure CLevy where
 def baseOf (l : CLevy) (co : Company) : Int :=
   if l.base == 3 then pos co.profit else if l.base == 0 then pos (co.profit + co.addBacks - co.exemptIncome) else if l.base == 1 then co.turnover else co.payroll
 
-/-- `some true`: the levy applies; `some false`: not; `none`: the sector decides and `company.sector` is not given. -/
+-- NITDA Act 2007 s. 12(2)(a) & Third Sch.; NASENI Act Cap. N3 s. 20(2)(b) (FA 2021 s. 37): also reads typedFacts activityKind on company when sector is absent.
+def sectorsOrActivity (g : CanonGlobal) : Option (List String) :=
+  match companySectors g with
+  | some ss => some ss
+  | none =>
+    let cj := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+    let ak := let s := strField cj "activityKind"; if s.isEmpty then strField g.raw "activityKind" else s
+    if ak.isEmpty then none else some [ak]
+
+/-- `some true`: the levy applies; `some false`: not; `none`: the sector decides and `company.sector` / `activityKind` is not given. -/
 def holds (l : CLevy) (g : CanonGlobal) : Option Bool :=
   if !(l.flags.all g.company.flags.contains) || l.notFlags.any g.company.flags.contains || (0 ≤ l.minTurnover && g.company.turnover < l.minTurnover) then some false
   else if l.sectors.isEmpty then some true
-  else match companySectors g with
+  else match sectorsOrActivity g with
     | none => none
     | some ss =>
       if ss.any l.sectors.contains then some true
@@ -99,7 +108,7 @@ def charges (ls : List CLevy) (w : Wht) (g : CanonGlobal) : List Charge := levie
 def notesOf (ls : List CLevy) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   ls.flatMap fun l =>
-    (if holds l g == none && l.base == 3 && (companySectors g).isSome then
+    (if holds l g == none && l.base == 3 && (sectorsOrActivity g).isSome then
       [l.oecd.code ++ " " ++ l.name ++ ": generic telecom does not establish mobile telecommunication scope; give the mobileTelecom sector when applicable (not computed, incomplete)"]
     else if holds l g == none then [l.oecd.code ++ " " ++ l.name ++ ": the sector decides the levy and \"company.sector\" is not given (not computed, incomplete)"] else [])
     ++ (if 0 ≤ l.minTurnover && g.company.turnover == 0 && 0 < baseOf l g.company then [l.oecd.code ++ " " ++ l.name ++ ": a turnover test applies and turnover is not given (not charged, incomplete)"] else [])
@@ -113,6 +122,7 @@ def notes26 (g : CanonGlobal) : List String := notesOf levies26 g
 #guard dues family25 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"profit\":1000000,\"turnover\":100000000,\"payroll\":400000,\"sector\":\"telecom\"}}") == [10000, 50]
 #guard (notes25 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"profit\":1000000,\"turnover\":100000000,\"flags\":[]}}")).length ≥ 1
 #guard dues family25 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"profit\":1000000,\"turnover\":100000000,\"payroll\":400000,\"sector\":\"bank\"}}") == [10000, 2500, 50]
+#guard dues family25 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"profit\":1000000,\"turnover\":100000000,\"payroll\":400000,\"activityKind\":\"bank\"}}") == [10000, 2500, 50]
 #guard (notes25 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"profit\":1000000,\"turnover\":100000000,\"flags\":[]}}")).length ≥ 1
 #guard dues family25 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{\"profit\":1000000,\"turnover\":5000000,\"payroll\":400000}}") == [50]
 #guard dues family25 (gl "{\"id\":\"f3\",\"schema\":\"global/2.0\",\"year\":2025,\"entity\":\"company\",\"company\":{}}") == []

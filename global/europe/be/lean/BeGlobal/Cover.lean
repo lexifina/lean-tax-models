@@ -75,7 +75,16 @@ AR 25.11.1991 art. 64, al. 1: «Le chômeur ne peut plus bénéficier des alloca
 -- Official 2025 archive URL: https://www.onem.be/citoyens/chomage-complet/pouvez-vous-travailler-pendant-le-chomage-/pouvez-vous-exercer-une-activite-pendant-votre-chomage-complet
 def yearly (Y : Yr) (a : Json) : Int :=
   let fullYearAgeCutoff := (Y.y == 2025 && num a "age" ≥ 66) || (Y.y == 2026 && num a "age" ≥ 67)
+  -- AR 25.11.1991 arts. 44-45: «privé de travail et de rémunération»;
+  -- own-account commercial activity and remunerated work for a third party count as work.
+  -- Annual wage/business inputs alone cannot establish a separate unemployment spell
+  -- or the conditions for approved accessory/part-time concurrent benefits, including
+  -- the art. 131bis income guarantee; those profiles require period and authorization facts.
+  -- Official Justel consolidation updated 14-10-2026:
+  -- https://www.ejustice.just.fgov.be/eli/arrete/1991/11/25/1991013192/justel
+  -- SHA256 0f9fc139ba00050fa5b6bccfc788f04b4719c6ddc521e62b06e87317fef01050.
   if !flag a "unemploymentBenefitClaim" ||
+      num a "wages" > 0 || num a "selfEmployment" > 0 ||
       flag a "unemploymentIndependentWorkPrincipalContinuing" ||
       (fullYearAgeCutoff && !flag a "unemploymentAgeLimitExceptionQualified") then 0 else
   let start := max 1 (num a "unemploymentMonth")
