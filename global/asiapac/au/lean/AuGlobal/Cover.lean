@@ -266,7 +266,10 @@ def childCharges (pit : List String → Json → Json) (args : List String) (g :
       -- ITAA1936s102AC/AD/AG; ITRA1986s13(2): "whichever is the greater";
       -- ITAA1997s61-115(2) caps LITO to non-eligible liability, both2025/2026.
       -- Qualified annual ordinary resident case; exceptedTrustIncome and unearnedIncome
-      -- are net statutory components. Employment income has a separate owner path.
+      -- are net statutory components. The ordinary-assessment declaration includes
+      -- s102AG(2)(a)(i)/(2AA) estate-derived property/accumulations, with (3)/(4)
+      -- restrictions already applied to exceptedTrustIncome; no inference from
+      -- trust formation alone. Employment income has a separate owner path.
       let qualified := (g.year == 2025 || g.year == 2026) &&
         boolField c "prescribedMinor" && boolField c "minorOrdinaryAssessment" &&
         intField c "age" 10 < 18 && c.getObjValD "taxResident" != Json.bool false &&
@@ -281,7 +284,7 @@ def childCharges (pit : List String → Json → Json) (args : List String) (g :
         (if qualified then pitTax pit args annual else ord + div6aa u)
         (statute := if qualified then
           "ITAA1936ss102AC/102AD/102AG: qualified net components; ITRA1986s13/Sch11PartI annual ordinary/eligible assessment; ITAA1997s61-115(2) LITOcap; MedicareLevyAct1986ss6/7 combined annual taxable income"
-          else "ITAA 1936 Div 6AA (s. 102AC, s. 102AG (2) (c) (i): income of a trust created by will is excepted); ITRA 1986 s. 13, Sch 11 (nil to $416, 66 % of the excess to $1,307, then 45 % of the whole); excepted income at ordinary rates (1.x model)")
+          else "ITAA 1936 Div 6AA (s. 102AC, s. 102AG (2) (a) (i), (2AA), (3), (4): declared qualifying estate-derived trust income is excepted); ITRA 1986 s. 13, Sch 11 (nil to $416, 66 % of the excess to $1,307, then 45 % of the whole); excepted income at ordinary rates (1.x model)")
 
 /-! ## Early stage investors -/
 

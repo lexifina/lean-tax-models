@@ -56,7 +56,7 @@ private def roadFuelCarbonCharges26 (g : CanonGlobal) : List Charge :=
 
 def saerF26 : Family :=
   { name := "5121 Særavgifter (alkohol, tobakk, veibruksavgift)", covers := [.excise],
-    run := fun _ g _ => exciseRuleCharges saerRules26 g ++ roadFuelCarbonCharges26 g ++ tobaccoMassCharges g }
+    run := fun _ g _ => exciseRuleCharges saerRules26 g ++ roadFuelCarbonCharges26 g ++ tobaccoMassCharges g ++ mineralOilSulfurCharges g }
 
 def dueOn (rs : List ExciseRule) (y : Nat) (s : Spend) (d : String) : List Int :=
   (rs.filter (·.appliesTo y s { date := d })).map (·.dutyOn s { date := d })

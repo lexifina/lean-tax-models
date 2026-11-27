@@ -147,7 +147,10 @@ contribution base to euros. Other cases retain the prior model approximation. -/
 def cappedEqualBase (args : List String) (g : CanonGlobal) (raw : Lean.Json)
     (wages monthCap : Int) : Int :=
   let pay := equalPayments args g
-  if pay == 14 || !(AtTax.deferralUnmixed raw) then wages else
+  -- EStG § 26 Z 7 lit. a; ASVG §§ 45, 54: confirmed converted wages share the stated payment schedule.
+  let regularRaw := if boolField raw "atPensionWageConversionTaxable" then
+    raw.setObjVal! "employerPensionContribution" (Lean.toJson (0 : Int)) else raw
+  if pay == 14 || !(AtTax.deferralUnmixed regularRaw) then wages else
   let monthly := divR .halfUp (100 * wages) pay
   let regular := 12 * min monthly (100 * monthCap)
   let special := min ((pay - 12) * monthly) (200 * monthCap)

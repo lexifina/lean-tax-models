@@ -313,23 +313,65 @@ def structuralReductionCents2026Q3 (w : Int) : Int :=
   4 * (divR .halfUp (1400 * pos (1168774 - qCents)) 10000 +
        divR .halfUp (1600 * pos (973814 - qCents)) 10000)
 
+/-- ONSS 2026 category1 dated structural schedules with four equal-pay
+quarters. Q1 «0,1400 x (11.458,57 – S) + 0,1500 x (9.547,20 - S)»:
+https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-1/instructions/deductions/structuralreduction_targetgroupreductions/structuralreduction.html
+held SHA256 c19d072ce6914d8cb95ef160ff4452b447d760dcdcbd93fe1102f1926bf5ff94.
+Q2 «0,1400 x (11.458,57 – S) + 0,1600 x (9.547,20 - S)»:
+https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-2/instructions/deductions/structuralreduction_targetgroupreductions/structuralreduction.html
+held SHA256 be02bbd5ac76cf482af26923b838e73590c958b857de50e77bd20c09bbd418fa.
+Q3 «A partir du 3 ème trimestre 2026» and «0,1400 x (11.687,74 – S)
++ 0,1600 x (9.738,14 - S)»; the standing Q3 rule also applies in Q4:
+https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/deductions/structuralreduction_targetgroupreductions/structuralreduction.html
+held SHA256 052965a4ad0baad48d63280d5c0273d2d60d678ce09f55e68ea6c4b7efe33a60.
+The /2026-4/ URL returned an Error 404 page on 27 Nov 2026; no later
+published change was assumed. Quarter components and service factor round to
+cents, with RD16May2003 arts2-3 beta conditions quoted above. -/
+def structuralReductionCents2026DatedService (w num den factor : Int) : Int :=
+  let qPay := pos w * 25
+  let s := divR .halfUp (qPay * den) num
+  let q1 := divR .halfUp (14 * pos (1145857 - s)) 100 +
+    divR .halfUp (15 * pos (954720 - s)) 100
+  let q2 := divR .halfUp (14 * pos (1145857 - s)) 100 +
+    divR .halfUp (16 * pos (954720 - s)) 100
+  let q3q4 := divR .halfUp (14 * pos (1168774 - s)) 100 +
+    divR .halfUp (16 * pos (973814 - s)) 100
+  divR .halfUp (factor * q1) 10000 +
+    divR .halfUp (factor * q2) 10000 +
+    2 * divR .halfUp (factor * q3q4) 10000
+
 /-- Explicit qualification only; the existing2025default is retained separately. -/
 def declaredEmployerProfile26 (g : CanonGlobal) : Bool :=
+  let (num, _, _) := declaredFractionService g 0
   (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD false ||
-  (g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false
+  (g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false ||
+  num > 0
 
-def contributionAmounts2026 (g : CanonGlobal) (w : Int) : List (String × Int × String) :=
+def contributionAmounts2026 (g : CanonGlobal) (w : Int) (i : Nat := 0) : List (String × Int × String) :=
   -- Income 2026 Q3: ONSS 2026/3 publishes the indexed quarterly limit EUR88,434.
   let coreWage := if highBaseCeilingQ3 g then min w 353736 else w
   let gross := onssBase coreWage + onssModeration coreWage
+  let (serviceNum, serviceDen, serviceFactor) := declaredFractionService g i
+  let fractionalService := serviceNum > 0
+  let qPay := pos w * 25
+  let grossCents := if fractionalService then
+      4 * (divR .halfUp (1988 * qPay) 10000 +
+           divR .halfUp (512 * qPay) 10000)
+    else 100 * gross
   let structural := (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD false
-  let reduction := if structural then structuralReductionCents2026Q3 w else 0
+  let reduction := if fractionalService then
+      structuralReductionCents2026DatedService w serviceNum serviceDen serviceFactor
+    else if structural && g.entity != .company then
+      structuralReductionCents2026DatedService w 1 1 10000
+    else if structural then structuralReductionCents2026Q3 w else 0
   let core := [("Cotisation patronale de base et moderation apres reduction structurelle",
-    divR .down (pos (100 * gross - reduction)) 100,
+    divR .down (pos (grossCents - reduction)) 100,
     (if highBaseCeilingQ3 g then
       "L29June1981art38§1;ONSS2026/3:Q3CR1/CR61indexedcoreceilingEUR88434,certifiedprofile;otherchargesfullbase"
      else
-      "L2002arts326/329-332;RD2003arts2/3;ONSS2026/3 datedQ3 ordinarycategory1 full-quarter profile,expliciteligibility;separatecomplementcentrounding;corecap;source/conditions owners/BE/EMPLOYER_2026_SOURCE_PARAMETERS.json"))]
+      (if fractionalService || (structural && g.entity != .company) then
+        "L2002arts326/329-332;RD2003arts2/3;ONSS2026/1-3:certifiedequalquarters,datedQ1Q2Q3andstandingQ4category1S0/S2,servicebeta;quartercentrounding"
+       else "L2002arts326/329-332;RD2003arts2/3;ONSS2026/3 datedQ3 ordinarycategory1 full-quarter profile,expliciteligibility;separatecomplementcentrounding;corecap")))]
   let additional := (g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false
   -- L1981art38§3(9): «1,60 p.c. du montant de la rémunération du travailleur».
   -- §3bis: «5,67 %»; «La diminution du taux ... n'est pas d'application à ces cotisations».
@@ -416,7 +458,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
         charge .sscEmployer nm a.wages id (fun _ => due) (event := s!"adult {i + 1}")
           (level := .social) (bearer := .employer) (statute := st))
     else if g.year == 2026 && declaredEmployerProfile26 g then
-      (contributionAmounts2026 g a.wages).map fun (nm, due, st) =>
+      (contributionAmounts2026 g a.wages i).map fun (nm, due, st) =>
         charge .sscEmployer nm a.wages id (fun _ => due) (event := s!"adult {i + 1}")
           (level := .social) (bearer := .employer) (statute := st)
     else

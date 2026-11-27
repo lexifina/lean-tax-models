@@ -47,7 +47,8 @@ one employer, ordinary non-disabled/non-pensioner employee, full covered months,
 days, special insurance class, retrospective adjustment or exempt compensation. Other profiles
 need their actual insured-class/day/base facts; annual wages alone do not establish twelve months. -/
 def employerMonthlyBases (g : CanonGlobal) (i : Nat) (wages : Int) : Option (List Int) := do
-  let a ← ((arrField g.raw "adults").toList)[i]?
+  -- ZSP461/2003§138(11)2025/§138(10)2026: use actual per-adult monthly bases from the canonical household.
+  let a ← ((arrField g.household.raw "adults").toList)[i]?
   let values ← match a.getObjVal? "skEmployerMonthlyBases" with
     | .ok (.arr ds) => some ds.toList
     | _ => none

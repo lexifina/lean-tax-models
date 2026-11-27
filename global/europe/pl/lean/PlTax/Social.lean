@@ -64,13 +64,21 @@ def Regime.name : Regime → String
   | .liniowy => "liniowy 19% (art. 30c)"
   | .ryczalt => "ryczałt od przychodów ewidencjonowanych"
 
+/-- Health Act art. 81 ust. 2d and transition Dz.U. 2024 poz. 1915 art. 4 ust. 2 lit. a:
+"rok składkowy obejmujący okres od dnia 1 lutego 2025 r. do dnia 31 stycznia 2026 r.".
+For calendar 2025 the January period uses the prior contribution-year minimum;
+February–December use the 2025 minimum (2024/2025 wage decrees § 1). -/
+def healthMinAnnualY (y : Int) : Int :=
+  if y = 2025 then healthMinMonthlyY 2024 + 11 * healthMinMonthlyY 2025
+  else 12 * healthMinMonthlyY y
+
 /-- Health contribution of the self-employed for the year (grosze). `income` is business income after costs (incl.
 Fundusz Pracy) and after the social contributions paid (Zdrowotna art. 81 ust. 2, 2b); `revenue` the ryczałt revenue
 after those contributions (art. 81 ust. 2g). -/
 def seHealth (r : Regime) (income revenue : Int) (y : Int := 2025) : Int :=
   match r with
-  | .skala => max (pctGr (pos income) healthRate) (12 * healthMinMonthlyY y)
-  | .liniowy => max (pctGr (pos income) healthLiniowyRate) (12 * healthMinMonthlyY y)
+  | .skala => max (pctGr (pos income) healthRate) (healthMinAnnualY y)
+  | .liniowy => max (pctGr (pos income) healthLiniowyRate) (healthMinAnnualY y)
   | .ryczalt =>
     if revenue ≤ ryczBand1 then 12 * ryczHealthY y 1
     else if revenue ≤ ryczBand2 then 12 * ryczHealthY y 2

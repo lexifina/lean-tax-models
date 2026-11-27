@@ -286,14 +286,21 @@ def domesticDividendTradeLossNotes (m : GlobalModel) (g : CanonGlobal) : List St
           [s!"1100 dividend and trade loss: TRY {excess} excess withholding; refund not recognized without confirmation of Art. 121 notice, timely application and approval"]
         else []
 
-def standaloneDomesticCashDividendGross (g : CanonGlobal) (rentalIncome : Int := 0)
-    (allowExemptSgkPension : Bool := false) : Int :=
+def documentedBankDepositItem (item : IncomeItem) : Bool :=
+  strField item.facts "payer" == "bank" && strField item.facts "instrument" == "deposit" &&
+  boolField item.facts "provisional67BankDepositWithholding"
+
+def standaloneDomesticCashDividendGross (g : CanonGlobal) (rentalIncome : Int := 0) : Int :=
   let records := incomeItems g .dividend
+  let allowBankDeposits := rentalIncome == 0 && (incomeItems g .interest).all (fun item =>
+    documentedBankDepositItem item && !item.foreign && boolField item.facts "payerResident" &&
+    boolField item.facts "outsideBusinessActivity")
   if (g.household.dividends == 0 || g.incomes.isEmpty) && g.disposals.isEmpty &&
       (TrGlobal.Cover.adultsJ g).all (fun facts => intField facts "employerHousingValue" == 0) &&
-      g.incomes.all (fun item => item.person == 0 && decide (0 ≤ item.amount)) &&
+      g.incomes.all (fun item => item.person == 0 && decide (0 ≤ item.amount) &&
+        (item.amount != 0 || item.withheld == 0)) &&
       records.all (fun record => boolField record.facts "regularDomesticCashDividend") then
-    domesticDividendRecordGross g 0 rentalIncome false allowExemptSgkPension
+    domesticDividendRecordGross g 0 rentalIncome allowBankDeposits true
   else 0
 
 def standaloneAggregateWithholding (scenario : CanonGlobal) (gross minimum : Int) : Option Int :=
@@ -303,7 +310,7 @@ def standaloneAggregateWithholding (scenario : CanonGlobal) (gross minimum : Int
 
 def standaloneDomesticCashDividendSettlement (m : GlobalModel) (g : CanonGlobal) (gross : Int) : Option Int :=
   if gross * TrTax.KR / 2 > domesticDividendLimit m * TrTax.KR then
-    if g.household.dividends == 0 then domesticDividendRecordedWithholding g
+    if g.household.dividends == 0 then domesticDividendRecordedWithholding g true
     else if domesticDividendFlag g "article121DividendSettlement" then standaloneAggregateWithholding g gross 0
     else none
   else none
@@ -311,7 +318,7 @@ def standaloneDomesticCashDividendSettlement (m : GlobalModel) (g : CanonGlobal)
 def standaloneDomesticCashDividendFinal (m : GlobalModel) (g : CanonGlobal) (gross : Int) : Option Int :=
   if gross > 0 && gross * TrTax.KR / 2 ≤ domesticDividendLimit m * TrTax.KR &&
       !domesticDividendSettlementRequested g then
-    if g.household.dividends == 0 then positiveDomesticDividendWithholding g
+    if g.household.dividends == 0 then positiveDomesticDividendWithholding g true
     else standaloneAggregateWithholding g gross 1
   else none
 
@@ -322,13 +329,13 @@ def standaloneDomesticCashDividendCharges (m : GlobalModel) (gross : Int) : List
     (if taxable > domesticDividendLimit m * TrTax.KR then some taxable else none)
 
 def standaloneDomesticCashDividendNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
+  let gross := standaloneDomesticCashDividendGross g
   if g.companyOnly then []
   else if g.household.dividends > 0 && payerOf g "dividends" == "" then
     ["1100 dividend aggregate: payer classification needed to determine annual assessment and source withholding"]
-  else if domesticDividendRecordGross g == 0 ||
+  else if (gross == 0 && domesticDividendRecordGross g == 0) ||
       !(incomeItems g .dividend).any (fun record => boolField record.facts "regularDomesticCashDividend") then []
   else
-    let gross := standaloneDomesticCashDividendGross g
     let taxable := gross * TrTax.KR / 2
     if domesticDividendSettlementRequested g then
       match standaloneDomesticCashDividendSettlement m g gross with
@@ -350,7 +357,7 @@ def exemptSgkRentalDividendAtCutoff (model : GlobalModel) (scenario : CanonGloba
   let loss := scenario.household.rentalIncome
   if loss < 0 && !domesticDividendSettlementRequested scenario &&
       scenario.household.adults.any (fun adult => adult.pension > 0) then
-    let gross := standaloneDomesticCashDividendGross scenario loss true
+      let gross := standaloneDomesticCashDividendGross scenario loss
     if gross ≤ 2 * domesticDividendLimit model then gross else 0
   else 0
 
@@ -358,15 +365,19 @@ def standaloneDomesticCashDividendAssessment (model : GlobalModel) (scenario : C
   let standalone := standaloneDomesticCashDividendGross scenario
   let gross := if standalone > 0 then standalone else exemptSgkRentalDividendAtCutoff model scenario
   if gross ≤ 0 then none else
+  let taxable := gross * TrTax.KR / 2
+  let basis := "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 103"
   match standaloneDomesticCashDividendSettlement model scenario gross with
   | some paid =>
     some (domesticDividendSettlementCharges model scenario "Gelir vergisi: kâr payı"
-      "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 103" gross (gross * TrTax.KR / 2) (some paid))
+      basis gross taxable (some paid))
   | none =>
     if let some paid := standaloneDomesticCashDividendFinal model scenario gross then
       some [recordedDomesticDividendSourceCharge gross paid
         "GVK arts. 22(3), 86(1)(c), 94(6)(b)(i), 121; dividend is not declared annually; no annual withholding credit"]
     else if projectDomesticCashDividendWithholding scenario then some (standaloneDomesticCashDividendCharges model gross)
+    else if taxable > domesticDividendLimit model * TrTax.KR then
+      some (domesticDividendSettlementCharges model scenario "Gelir vergisi: kâr payı" basis gross taxable none)
     else none
 
 /-- GVK 22(3): half of dividends from an explicitly resident corporate payer is taxable. -/
@@ -536,10 +547,6 @@ def mixedDividendLoanNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
         [s!"1100 dividends and receivable interest: TRY {excess} excess withholding; refund not recognized without confirmation of Art. 121 notice, timely application and approval"]
       else []
 
-def documentedBankDepositItem (item : IncomeItem) : Bool :=
-  strField item.facts "payer" == "bank" && strField item.facts "instrument" == "deposit" &&
-  boolField item.facts "provisional67BankDepositWithholding"
-
 def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) :=
   let household := g.household
   match household.adults, TrGlobal.Cover.adultsJ g with
@@ -579,7 +586,8 @@ def separateDepositDividendGross (model : GlobalModel) (scenario : CanonGlobal) 
   let allowRentalLoss := rental < 0 && domesticDividendFlag scenario "article88DomesticRentalExpenseLoss"
   let deposits ← personalInterestRecords scenario allowRentalLoss .dividend
   let dividend := domesticDividendRecordGross scenario 0 rental true
-  if dividend > 0 && dividend ≤ 2 * domesticDividendLimit model && scenario.disposals.isEmpty &&
+  if dividend > 0 && standaloneDomesticCashDividendGross scenario == 0 &&
+      dividend ≤ 2 * domesticDividendLimit model && scenario.disposals.isEmpty &&
       !domesticDividendSettlementRequested scenario && deposits.all documentedBankDepositItem &&
       scenario.incomes.all (fun item => item.amount > 0 || item.withheld == 0) &&
       (incomeItems scenario .dividend).all (fun item => boolField item.facts "regularDomesticCashDividend") then
@@ -599,7 +607,8 @@ def separateDepositDividendCharges (model : GlobalModel) (scenario : CanonGlobal
 
 def separateDepositDividendNotes (model : GlobalModel) (scenario : CanonGlobal) : List String :=
   if !scenario.companyOnly && (incomeItems scenario .dividend).any (fun item => item.amount > 0) &&
-      (documentedBankDepositWithholding scenario).isSome && (separateDepositDividendGross model scenario).isNone then
+      (documentedBankDepositWithholding scenario).isSome && standaloneDomesticCashDividendGross scenario == 0 &&
+      (separateDepositDividendGross model scenario).isNone then
     ["1100 dividends with bank deposits: documented bank withholding is separate; the dividend and any loss are not assessed by this route"]
   else []
 

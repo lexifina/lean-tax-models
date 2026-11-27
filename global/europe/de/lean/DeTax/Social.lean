@@ -124,13 +124,18 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
   let (rv, av, kv, kvBasis, pv, rvEmp, erRv, erAv, erKv, erPv, kvBaseUsedC, kind) :
       Int × Int × Int × Int × Int × Int × Int × Int × Int × Int × Int × Nat :=
     if wages ≤ 12 * P.minijobMonat then
-      let mRv := if wages > 0 then bpOf 1500 wC else 0
+      -- BVV §§1(1),(2),2(1): with confirmed insurance, round each monthly share.
+      let mRv := if wages > 0 then
+        if miniPensionInsured && !g then 12 * rndHalf (1500 * wC) 120000 else bpOf 1500 wC
+        else 0
       let mKv := if wages > 0 && !selfMain then bpOf 1300 wC else 0
-      -- SGB VI §§163(8),168(1)1b: for confirmed insured minijob work,
-      -- minimum 175 EUR per month, employer 15%, worker the remainder.
-      -- §6(1b): an employee released on application is not insured here.
+      -- SGB VI §§163(8),168(1)1b; BVV §2(1): on the minimum base,
+      -- subtract the rounded employer share; otherwise round the worker share.
       let mRvWorker := if wages > 0 && !rvFree && miniPensionInsured && !g then
-        max 0 (bpOf (2 * P.rvEmployeeBp) (max wC (ct (12 * 175))) - mRv) else 0
+        if wC ≤ ct (12 * 175) then
+          max 0 (12 * rndHalf (2 * P.rvEmployeeBp * ct (12 * 175)) 120000 - mRv)
+        else 12 * rndHalf ((2 * P.rvEmployeeBp - 1500) * wC) 120000
+        else 0
       (mRvWorker, 0, 0, 0, 0, 0, mRv, 0, mKv, 0, 0, if wages > 0 then 1 else 5)
     else
       let regular := wages > 12 * P.uebergangOG

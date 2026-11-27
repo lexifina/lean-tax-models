@@ -413,7 +413,9 @@ def oasRecovery (y : Nat) (c : Canon) (r : Res) : List Int :=
     min (pos (intField a "oasPension")) (bp (pos (divR .down (nthD r.nets i) 100 - oasThreshold y)) 1500)
 
 def pitCharges (y : Nat) (args : List String) (g : CanonGlobal) : List Charge :=
-  let c := g.household
+  -- ITA ss. 3, 7(1), 38(a), 110(1)(d), 117; Ontario Taxation Act, 2007 ss. 6, 16:
+  -- employment benefits and taxable capital income enter the same annual tax base.
+  let c := addToRaw g.household (CaGlobal.Capital.addAll (forCapital g))
   let si := spouseIncome c
   let r0 := resOf y c plainAdj 0
   let rGross := resOf y c (adjOf g) si true

@@ -73,7 +73,7 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   let wt := wt0 - ex
   -- art. 28Α applies from the tax year 2023 (ν. 5073/2023 art. 15)
   let bus := businessAfterMin p.selfEmp (if year ≥ 2023 then p.presumedMin else 0)
-  let base := pos (wt + p.pension + bus)
+  let base := pos (wt + p.pension) + pos bus  -- ΚΦΕ art. 27(1): «η ζημία αυτή μεταφέρεται για να συμψηφισθεί με τα επιχειρηματικά κέρδη διαδοχικά στα επόμενα πέντε (5) φορολογικά έτη».
   let sch := scaleFor year p.kids p.age
   let t := sch.tax Rule.unitHalfUp base
   let wp := wt + p.pension
@@ -94,7 +94,7 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
 
 /-- Income counted for the child benefit: income before tax after contributions (art. 214 par. 3). -/
 def benefitIncome (p : Person) (k : Calc) : Int :=
-  k.scaleBase + k.exempt5G + p.interest + p.dividends + rentNet p.rent + p.gains
+  pos (k.wageTaxable + p.pension + k.business) + k.exempt5G + p.interest + p.dividends + rentNet p.rent + p.gains
 
 /-- The household's child benefit: `parents` is 1 for a lone parent (or an unmarried parent claiming alone),
 2 for spouses / partners. -/

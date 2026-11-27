@@ -73,6 +73,30 @@ def carbonCharges25 (g : CanonGlobal) : List Charge :=
             (·.toCharge g.year spend selected)
       | none => []
 
+private def mineralOilSulfurCharge (year : Nat) (rate : Int) (statute : String)
+    (spend : Spend) (raw : Lean.Json) : Option Charge := do
+  let facts ← (raw.getObjVal? "noMineralOilSulfur").toOption
+  let verified ← (facts.getObjValAs? Bool "verifiedOrdinaryLot").toOption
+  let sulfurPpm ← (facts.getObjValAs? Nat "sulfurPpm").toOption
+  let volume ← (raw.getObjValAs? Nat "quantity").toOption
+  let exciseDate ← (raw.getObjValAs? String "noFuelExciseDate").toOption
+  if spend.good != .heatingOil || !verified || sulfurPpm <= 500 || sulfurPpm > 1000000 ||
+      volume == 0 || !validDate exciseDate || dateYear? exciseDate != some year then none else
+    let bands := Int.ofNat ((sulfurPpm + 999) / 1000)
+    some (charge .excise "Svovelavgift på mineralolje" (Int.ofNat volume) id
+      (fun standardMl => divR .down (standardMl * bands * rate) 1000000)
+      (event := "verifiedOrdinaryMineralOilLot") (bearer := .consumer) (statute := statute))
+
+def mineralOilSulfurCharges (g : CanonGlobal) : List Charge :=
+  let regulation := "; FOR-2001-12-11-1451 §§ 2-1 og 3-7-1 til 3-7-4"
+  let lots := g.consumption.zip (arrField g.raw "consumption").toList
+  match g.year with
+  | 2025 => lots.filterMap fun (spend, raw) => mineralOilSulfurCharge 2025 157
+      ("FOR-2024-12-13-3223 §§ 1–2: over 0,05 pst., 15,70 øre per standardliter per påbegynt 0,1 pst." ++ regulation) spend raw
+  | 2026 => lots.filterMap fun (spend, raw) => mineralOilSulfurCharge 2026 160
+      ("FOR-2025-12-18-2767 §§ 1–2: over 0,05 pst., 16,00 øre per standardliter per påbegynt 0,1 pst." ++ regulation) spend raw
+  | _ => []
+
 private def taxableTobaccoMass (year : Nat) (line : Spend × SpendX) (raw : Lean.Json) : Option Int := do
   let (spend, facts) := line
   let mass ← (raw.getObjValAs? Int "massG").toOption
@@ -112,7 +136,7 @@ def tobaccoMassCharges (g : CanonGlobal) : List Charge :=
 
 def saerF : Family :=
   { name := "5121 Særavgifter (alkohol, tobakk, veibruksavgift)", covers := [.excise],
-    run := fun _ g _ => exciseRuleCharges saerRules25 g ++ carbonCharges25 g ++ tobaccoMassCharges g }
+    run := fun _ g _ => exciseRuleCharges saerRules25 g ++ carbonCharges25 g ++ tobaccoMassCharges g ++ mineralOilSulfurCharges g }
 
 /-- Official 2025 rateorder and MVAL/VATReg selected provisions; URLs below.
 Restaurant consumption on premises is 25%, retail food 15%; passenger/hotelroom
@@ -353,9 +377,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !noBasketActive g && g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies taken from the act's structure (EU/EEA standard exemptions), not quoted item by item"] else [])
   ++ (if !noBasketActive g && g.consumption.any (fun s => s.good == .water) then ["water from waterworks at 25 % (the 15 % in vedtak II applies from a date the ministry sets)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil || s.good == .gas) then
+        let scope := if (mineralOilSulfurCharges g).isEmpty then
+          "Blends, special uses, exemptions and sulfur duty are not calculated."
+        else "Blends, special uses and exemptions are not calculated. Sulfur duty applies only to verified ordinary heating-oil lots with standard volume, an excise date and sulfur content."
         if g.year == 2026 then
-          ["5121 CO2-avgift: standard taxable fossil petrol and road diesel require a verified excise date and standard volume. Blends, special uses, exemptions and sulfur duty are not calculated."]
-        else ["5121 CO2-avgift: standard taxable fossil petrol and road diesel require a verified excise date and standard volume; the existing dated January 2025 convention remains available. Blends, special uses, exemptions and sulfur duty are not calculated."]
+          ["5121 CO2-avgift: standard taxable fossil petrol and road diesel require a verified excise date and standard volume. " ++ scope]
+        else ["5121 CO2-avgift: standard taxable fossil petrol and road diesel require a verified excise date and standard volume; the existing dated January 2025 convention remains available. " ++ scope]
       else [])
   ++ (if (tobaccoLines g).any (fun (line, raw) =>
         !(["noTaxableSnus", "noTaxableSmokingTobacco", "noTaxableCigar", "noTaxableHeatedTobacco",
