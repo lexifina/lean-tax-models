@@ -45,7 +45,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .vat, why := "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026." }, { oecd := .payroll, why := "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026." }, { oecd := .wealth, why := "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026. PwC individual other taxes: \"There are no net wealth/worth taxes in Macau SAR.\"" }, { oecd := .estate, why := "Lei n.o 13/2025 (Orcamento de 2026, signed 19.12.2025) read; PwC Macau SAR pages reviewed 2 June 2026. PwC individual other taxes: \"There are no inheritance, estate, or gift taxes in Macau SAR.\"" }],
     notes := ["Macao SAR 2026: kernel 2.10.0 dated model; family statuses in CnmoGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] ++ droppedNotes args g }
+    unsupported := fun args g => CnmoGlobal.Consumption.spirits2026Notes g ++ droppedNotes args g }
 
 def model : GlobalModel := CnmoGlobal.model.forYear plan
 

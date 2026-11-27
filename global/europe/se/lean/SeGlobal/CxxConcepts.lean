@@ -17,8 +17,9 @@ adjusted wages less the 1.x income tax without (stacked), plus a flat-rate tax w
 who are not Swedish citizens and were not resident in Sweden in any of the five calendar years before the work began
 (stay intended for at most seven years); the conditions are met when the pay exceeds 1.5 times the prisbasbelopp a
 month (2025: 58,800 kr; 2026: 59,200 kr), otherwise on Forskarskattenämnden's decision (`inboundRegimeElected`);
-23 §: 25 % of the pay is not taxed, for at most seven years. 3 kap. 9 § (six-month rule): pay for employment abroad
-is exempt when the stay abroad lasts at least six months (taxed in the state of work: taken as met).
+23 §: 25 % of the pay is not taxed, for at most seven years. IL 3 kap. 9–12 §§: foreign employment income is
+exempt under the first paragraph only when `seForeignWorkExemptionEligible` declares all its conditions for the full
+foreign wage, including lawful taxation abroad, the qualifying employment stay and interruptions, and exclusions.
 Disposals: the holding period (`heldMonths`) and the year acquired are counted from `acquisitionDate` to the date of sale, for the model's own holding-period rules.
 -/
 
@@ -73,12 +74,10 @@ structure Inbound where
   part : Int → Bool → Int
   deriving Inhabited
 
-/-- remuneration for work abroad: exempt in the share `exemptBp` (at most `cap` a year, `cap` < 0: none) when the adult
-spent at least `minDays` days outside the country; the rest is taxed as wages -/
+/-- Foreign remuneration: the declared eligible share is exempt (IL 3 kap. 9–12 §§); the rest is taxed as wages. -/
 structure ForeignWork where
   name : String
   statute : String
-  minDays : Int
   exemptBp : Int := 10000
   cap : Int := -1
   deriving Inhabited
@@ -203,8 +202,9 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
       match optInt a ["wagesForWorkAbroad"] with
       | none => none
       | some fw => if fw == 0 then none else
-        let days := (optInt a ["daysOutsideCountry"]).getD 0
-        let ex0 := if days ≥ f.minDays then mulBp (max 0 fw) f.exemptBp else 0
+        -- IL 3 kap. 9–12 §§: a day count does not establish the complete statutory conditions.
+        let eligible := optBool a ["seForeignWorkExemptionEligible"] == some true
+        let ex0 := if eligible then mulBp (max 0 fw) f.exemptBp else 0
         let ex := if f.cap < 0 then ex0 else min ex0 f.cap
         some (i, max 0 fw - ex)
     if adds.isEmpty then [] else
@@ -320,8 +320,7 @@ def acqNotes (rs : Rules) (g : CanonGlobal) : List String :=
 def pbb (yr : String) : Int := if yr == "2026" then 59200 else 58800
 def fw (_yr : String) : ForeignWork :=
   { name := "Sexmånadersregeln (IL 3 kap. 9 §)",
-      statute := "Inkomstskattelagen 3 kap. 9 §: pay for employment abroad exempt when the stay abroad lasts at least six months (taxation in the state of work taken as met)",
-      minDays := 183 }
+      statute := "Inkomstskattelagen 3 kap. 9–12 §§: foreign employment exemption when all first-paragraph conditions are declared for the full income" }
 def rules (_yr : String) : Rules :=
   { inbound := [
       { name := "Skattelättnad för utländska nyckelpersoner (IL 11 kap. 22-23 §§)",
@@ -341,9 +340,21 @@ def family (yr : String) (pit : List String → Canon → Json) : Family :=
       | .null => []
       | _ => cs }
 
+/-- IL 3 kap. 9–13 §§: partial foreign taxation, the one-year and special ship rules, and changed circumstances
+are not determined by a single wage or day count. A missing declaration leaves eligibility unread. -/
+def foreignWorkNotes (g : CanonGlobal) : List String :=
+  let hasForeign := (adultsJ g).any fun a => decide (((optInt a ["wagesForWorkAbroad"]).getD 0) > 0)
+  let missing := (adultsJ g).any fun a =>
+    decide (((optInt a ["wagesForWorkAbroad"]).getD 0) > 0) &&
+      (optBool a ["seForeignWorkExemptionEligible"]).isNone
+  if !hasForeign then [] else
+    ["Foreign work: partial foreign taxation, one-year and special ship rules, and changed circumstances are not modelled (IL 3 kap. 9–13 §§)."] ++
+    (if missing then ["Foreign work: exemption eligibility is not stated; foreign remuneration is treated as taxable pending confirmation (incomplete)."] else [])
+
 def wrapModel (m : GlobalModel) : GlobalModel :=
   let rs := rules m.year
-  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit] }
+  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit],
+           unsupported := fun a g => m.unsupported a g ++ foreignWorkNotes g }
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 end SeGlobal.CxxConcepts
