@@ -109,9 +109,10 @@ def resultJson (h : Household) (r : Result) : Json :=
       ("taxYear", Json.str "zdaňovací období 2025 (calendar year), ZDP 586/1992 Sb. as in force 2025"),
       ("persons", Json.arr (r.persons.map personJson).toArray),
       ("withheld36", ji r.withheld),
-      ("pridavekNaDite", Json.mkObj [("eligible", toJson r.pridavekEligible),
+      ("pridavekNaDite", Json.mkObj ([("eligible", toJson r.pridavekEligible),
         ("familyNetMonthly", ji r.familyNetMonthly), ("zivotniMinimumRodiny", ji r.zmFamily),
-        ("limit3_4", ji (r.zmFamily * 340 / 100))]),
+        ("limit3_4", ji (r.zmFamily * 340 / 100))] ++ (if h.year == 2022 then
+          [("meansTestMonths", toJson r.meansTestMonths), ("limitMonth", ji (if h.june30 then 6 else 1))] else []))),
       ("notes", Json.arr (r.notes.map Json.str).toArray)]),
     ("unsupported", Json.arr #[Json.str "ZTP/P and invalidity slevy", Json.str "state-insured status beyond the default rule (job seekers, students): use czStateInsured",
       Json.str "foreign income", Json.str "loss carry-forward (§ 34)"])]
