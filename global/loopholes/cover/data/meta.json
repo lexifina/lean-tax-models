@@ -284,7 +284,7 @@
 "currency": "CAD",
 "exe": "global/americas/ca/lean/.lake/build/bin/caglobal",
 "fx": 1.39,
-"mtime": 1795791379,
+"mtime": 1795791780,
 "years": [
 2022,
 2023,
@@ -1450,7 +1450,7 @@
 "currency": "PKR",
 "exe": "global/asiapac/pk/lean/.lake/build/bin/pkglobal",
 "fx": 282.0,
-"mtime": 1795790911,
+"mtime": 1795791765,
 "years": [
 2025,
 2026

@@ -46,6 +46,7 @@ structure Res where
   employerCpp : Int := 0
   nets : List Int := []
   taxables : List Int := []
+  grossUps : List Int := []
   fedBasic : List Int := []
   onPlus : List Int := []
   credits : List Int := []
@@ -111,6 +112,7 @@ def res25 (c : Canon) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc :
     social := CaTax.toDollars h.social, socialParts := h.persons.map (fun p => p.inc.social.total),
     employerCpp := CaTax.toDollars (sumInts (h.persons.map (fun p => p.inc.social.base + p.inc.social.enhanced))),
     nets := h.persons.map (·.inc.net), taxables := h.persons.map (·.inc.taxable),
+    grossUps := h.persons.map (·.inc.grossUp),
     fedBasic := h.persons.map (·.fed.tax), onPlus := h.persons.map (fun r => r.on.tax + r.on.ohp),
     credits := h.persons.map (fun r => r.inc.social.creditBase),
     -- OASA s. 2 income (d), ITA ss. 121, 126(7)(a): credit in excess of federal tax before s. 121.
@@ -176,6 +178,7 @@ def res26 (c : Canon) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseI
     social := CaTax26.toDollars h.social, socialParts := h.persons.map (fun p => p.inc.social.total),
     employerCpp := CaTax26.toDollars (sumInts (h.persons.map (fun p => p.inc.social.base + p.inc.social.enhanced))),
     nets := h.persons.map (·.inc.net), taxables := h.persons.map (·.inc.taxable),
+    grossUps := h.persons.map (·.inc.grossUp),
     fedBasic := h.persons.map (·.fed.tax), onPlus := h.persons.map (fun r => r.on.tax + r.on.ohp),
     credits := h.persons.map (fun r => r.inc.social.creditBase),
     -- OASA s. 2 income (d), ITA ss. 121, 126(7)(a): credit in excess of federal tax before s. 121.
@@ -311,9 +314,12 @@ def abSched (y : Nat) : Schedule :=
   else Schedule.ofList [(0, 800), (6000000, 1000), (15123400, 1200), (18148100, 1300), (24197400, 1400), (36296100, 1500)]
 /-- Alberta tax of one person (cents): the 2025-2026 tariff less 8 % of the basic personal amount ($22,323; 2026 $22,769)
 and the CPP/EI credit base, plus the 2 % supplemental credit on credit amounts above $60,000. -/
-def abTax (y : Nat) (taxable creditBase : Int) : Int :=
+def abTax (y : Nat) (taxable creditBase eligibleDividendGrossUp : Int) : Int :=
   let amt := (if y ≥ 2026 then 2276900 else 2232300) + creditBase
-  pos ((abSched y).tax {} (pos taxable) - bp amt 800 - bp (pos (amt - 6000000)) 200)
+  let beforeDividendCredit := pos ((abSched y).tax {} (pos taxable) - bp amt 800 - bp (pos (amt - 6000000)) 200)
+  -- Alberta Personal Income Tax Act s. 21(c)(ii), 2021 and subsequent years: ITA s. 121(b) "6/11"
+  -- is read as "227/770" on the eligible-dividend gross-up; the credit cannot exceed tax payable.
+  pos (beforeDividendCredit - divR .halfUp (227 * pos eligibleDividendGrossUp) 770)
 
 /-! ## The family -/
 
@@ -421,7 +427,7 @@ def pitCharges (y : Nat) (args : List String) (g : CanonGlobal) : List Charge :=
   let dOn := if alberta then -r0.onTax else rawOnDelta
   let dOhp := if alberta then -r0.ohp else rawOhpDelta
   let ab := if alberta then divR .halfUp
-      (isum ((List.range r1.taxables.length).map fun i => abTax y (nthD r1.taxables i) (nthD r1.credits i))) 100 else 0
+      (isum ((List.range r1.taxables.length).map fun i => abTax y (nthD r1.taxables i) (nthD r1.credits i) (nthD r1.grossUps i))) 100 else 0
   let oas := ads.zipIdx.filterMap fun (a, i) =>
     if !has a "oasPension" then none else
     let o := pos (intField a "oasPension")
@@ -448,7 +454,7 @@ def pitCharges (y : Nat) (args : List String) (g : CanonGlobal) : List Charge :=
     [flatCharge .pit "OntarioHealthPremium" dOhp
       (statute := "Ontario province: Taxation Act, 2007 s. 24(0.1),(1),(2); premium on combined income")])
   ++ (if ab == 0 then [] else [flatCharge .pit "Alberta income tax in place of Ontario (residence on 31 December)" ab (level := .state)
-      (statute := "Income Tax Regulations s. 2601 (1) (residence on the last day of the year); Alberta Personal Income Tax Act s. 4 (8 % to $60,000 / $61,200; 10, 12, 13, 14, 15 %), BPA $22,323 / $22,769, supplemental credit; Ontario tax and health premium removed")])
+      (statute := "Income Tax Regulations s. 2601 (1) (residence on the last day of the year); Alberta Personal Income Tax Act ss. 4, 21(c)(ii) (8 % to $60,000 / $61,200; 10, 12, 13, 14, 15 %; eligible-dividend credit 227/770 of gross-up), BPA $22,323 / $22,769, supplemental credit; Ontario tax and health premium removed")])
   ++ (if r1.social == r0.social then [] else
       [flatCharge .sscEmployee "CPP on employment option benefits" (r1.social - r0.social) (level := .social)
         (statute := "Canada Pension Plan ss.8,12; ITA s.7; stock option benefits are not EI insurable earnings")])
