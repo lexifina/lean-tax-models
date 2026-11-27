@@ -76,6 +76,121 @@
     "statute": "법인세법 제13조 제1항 단서: 이월결손금 공제는 각 사업연도 소득의 100분의 80을 한도로 한다 (중소기업 등은 100분의 100); 제1호 가목: 15년 이내에 개시한 사업연도의 결손금",
     "read": "text, art. 13 (1), read 2026-11-26. A small or medium company (100 %) gives lossSetAgainst or a lower lossBroughtForward; the 15-year age of losses is not tested"
    }
+  ],
+  "SL": [
+   {
+    "forwardCapBp": 5000,
+    "forwardYears": 10,
+    "statute": "Income Tax Act 2000, ss. 32(1)(c), 32A(2)–(5) and 88, s. 32A inserted by Finance Act 2017 s. 17(b): « a maximum of 10 years after the year of assessment in which the loss was originally incurred »; « shall not exceed 50% of the chargeable income for the year of assessment, calculated as if no deduction for a carried forward loss is made ». Section 32A(2)–(3): « Subject to section 88 ».",
+    "url": "http://webtestcms.nra.gov.sl/uploads/Income_Tax_Act_2000_as_amended_to_Finance_Act_2017_1_83760e046c.pdf",
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "scope": "Ordinary company in the two reviewed years only; use one eligible same-taxpayer dated loss stock and apply the annual ceiling on positive adjusted pre-loss chargeable income after s.35, subject to s.88 ownership/continuity restrictions and original vintage expiry, without duplicating the native deduction or folding in a partnership loss, sector regime or MAT.",
+    "addedBy": "eng45",
+    "read": "s. 32A (2) and (5) read in the fetched Income Tax Act 2000 as amended to Finance Act 2017 (copy =; same text): 'a maximum of 10 years after the year of assessment in which the loss was originally incurred'; 'shall not exceed 50% of the chargeable income for the year of assessment calculated as if no deduction for a carried forward loss is made'. The held Finance Acts 2018-2026 were searched for '32A': Finance Act 2024 (s. 7A) still refers to an allowable loss under s. 32A; none amends it. Start date is the row's (the modelled window), s. 32A dates from Finance Act 2017.",
+    "request": "E-ff24a43e",
+    "stagedBy": "er1"
+   }
+  ],
+  "ZW": [
+   {
+    "forwardYears": 6,
+    "statute": "Income Tax Act s.15(3) proviso (iv)(a)–(b): «the balance of the assessed loss shall be carried forward to the next year of assessment»; «except in the case of an assessed loss or any part thereof arising from mining operations, no part of an assessed loss shall be deducted which was first determined in respect of a year of assessment more than 6 years before the year of assessment in which the deduction is made».",
+    "url": "https://www.zimra.co.zw/legislation/17-acts?download=4233:income-tax-act-updated-to-1st-dec-2024",
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "scope": "Ordinary assessed trading losses only; preserve oldest-first order, mining exception, income and activity ring-fences, continuity and insolvency conditions, and avoid duplicate deductions; a generic cap or carryback is not established.",
+    "addedBy": "eng45",
+    "read": "s. 15 (3) proviso read in the fetched ZIMRA Income Tax Act updated to 1 December 2024 (copy =): 'no part of an assessed loss shall be deducted which was first determined in respect of a year of assessment more than 6 years before the year of assessment in which the deduction is' claimed; losses from mining operations are excepted (not expressed in the row). Start date is the row's (the modelled window).",
+    "request": "E-04de2da3",
+    "stagedBy": "er2"
+   }
+  ],
+  "GD": [
+   {
+    "forwardCapBp": 10000,
+    "forwardYears": 7,
+    "statute": "Income Tax (Amendment) Act 27/2015 s.7 substituting Income Tax Act s.39(1)-(4): «if such excess arises from a business or rental, the excess may be deducted only from business or rental income»; «be allowed as a deduction in ascertaining the assessable income of the subsequent year of assessment (but only to the extent of the business and rental income in such subsequent year)»; «carried forward and deducted in like manner in ascertaining the assessable income of the next following six years of assessment or until the amount of the assessed loss has been fully allowed, whichever is earlier»; «No loss arising during a period in which the person benefited from a tax holiday is allowed as a deduction under subsection (2)».",
+    "url": "https://laws.gov.gd/index.php/acts/818-act-no-27-of-2015-income-tax-amendment/download",
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "scope": "Only assessed business/rental losses against business/rental income, oldest vintage first, excluding holiday-period losses; carryback was not established, and later amendments must be fully checked before use; Act dated 2015-09-04 SHA-256 720d7d108a2b51c7ce15a7d6371e370c333852be7e4193cb58f5aafb0965b5d0.",
+    "addedBy": "eng45",
+    "read": "Income Tax (Amendment) Act 27 of 2015 read in the copy the assessed loss is '(a) allowed as a deduction in ascertaining the assessable income of the subsequent year of assessment but only to the extent of the business and rental income' and '(b) carried forward and deducted in like manner in ascertaining the assessable income of the next following six years of assessment' = 1 + 6 = 7 years; no percentage cap. No other held Grenada act names an assessed loss. Start date is the row's (the modelled window); the act is of 2015.",
+    "request": "E-4d2f13b0",
+    "stagedBy": "er4"
+   }
+  ],
+  "BN": [
+   {
+    "statute": "Brunei Income Tax Act, Cap. 35, s. 30(1A), (2)(a)–(b), (3), s. 8A(6)(b)(ii) «the amount of a loss similarly incurred by him in any such trade, business, profession or vocation during any of the 6 years preceding the year of assessment which has not been allowed against his statutory income of a prior year … in no circumstances shall the aggregate deduction from statutory income in respect of any such loss exceed the amount of such loss … a deduction under this paragraph shall be made as far as possible from the statutory income of the first year of assessment after that in which the loss was incurred» [Brunei Cap. 35, B.L.R.O. 1/2024; SHA-256 ad50ed528b50e727a6b89ce06446144a60c69c7c7c39c6fd6a98ead2df4a7334]",
+    "url": "https://www.agc.gov.bn/wp-content/uploads/2026/07/CAP-35-2024-ED-INCOME-TAX-ACT.pdf",
+    "from": "2025-01-01",
+    "scope": "Reviewed 2025 and 2026 assessment years only, not a claimed original enactment date; use same-taxpayer unused assessable-trade losses in earliest available year, with actual vintages, prior use, special-rate apportionment and final-tax export exclusions not computable from a scalar and no duplicate country deduction.",
+    "forwardYears": 6,
+    "addedBy": "eng45",
+    "read": "s. 30 (2) read in the fetched Income Tax Act, Cap. 35, 2024 edition (copy =): 'the amount of a loss similarly incurred by him in any such trade, business, profession or vocation during any of the 6 years preceding the year of assessment which has not been allowed against his statutory income of a prior year'. Start date is the row's (the modelled window).",
+    "request": "E-61c08df3",
+    "stagedBy": "er5"
+   }
+  ],
+  "PY": [
+   {
+    "statute": "Paraguay Ley 6380/2019 art. 18 «Realizadas las deducciones admitidas, si la renta neta fuera negativa, esta pérdida fiscal se podrá compensar con las rentas netas de los próximos ejercicios hasta un máximo de cinco, contados en forma consecutiva e ininterrumpida a partir del ejercicio fiscal siguiente en que se produjo la misma. … Las pérdidas de ejercicios anteriores podrán compensarse en forma anual hasta el importe que represente el 20% (veinte por ciento) de la renta neta de futuros ejercicios fiscales. … Esta disposición regirá para las pérdidas fiscales que se generen a partir de la vigencia del presente impuesto.» [Ley 6380/2019, 2019-09-25; DNIT copy held 2026-11-26; SHA-256 b25dca84562552ecee71a80e2d1c7c28a47e7cd35ece05b12f5f8eddbf43937c]",
+    "url": "https://www.dnit.gov.py/web/portal-institucional/w/d-ley-n-6380-19",
+    "from": "2020-01-01",
+    "scope": "2025 and 2026; 20% of current net IRE income is the annual ceiling (not 20% of the loss); the input must be unused fiscal loss arising under IRE within five consecutive periods, with dated vintage/balance tracking not represented.",
+    "forwardCapBp": 2000,
+    "forwardYears": 5,
+    "addedBy": "eng45",
+    "read": "art. 18 read in the fetched Ley 6380/2019 on dnit.gov.py (copy =): 'se podra compensar con las rentas netas de los proximos ejercicios hasta un maximo de cinco'; 'hasta el importe que represente el 20% (veinte por ciento) de la renta neta de futuros ejercicios fiscales'; 'regira para las perdidas fiscales que se generen a partir de la vigencia del presente impuesto'. Start 2020-01-01 is the row's; the commencement clause was not read.",
+    "request": "E-3fe94de2",
+    "stagedBy": "er5"
+   }
+  ],
+  "TO": [
+   {
+    "forwardCapBp": 10000,
+    "statute": "Tonga Income Tax Act, Cap. 11.05 (2020 Revised Edition); s 37(1) «carried forward to the following fiscal year and allowed as a deduction against the business income of the person for that following year»; s 37(2) «the excess shall be carried forward to the next following fiscal year and deducted as specified in subsection (1) in that year, and so on until the loss is fully deducted»; s 58(2) «If there is a change of 50 per cent or more in the underlying ownership of an entity, any carry forward loss incurred for a fiscal year before the change shall not be allowed as a deduction in a fiscal year after the change»; s 58(2)(a) «carries on the same business after the change as it carried on before the change until the loss has been fully deducted»; s 58(2)(b) «does not, until the loss has been fully deducted, engage in any new business or investment after the change if the principal purpose of the entity or the owners of the entity is to utilise the loss so as to reduce the income tax payable on the income arising from the new business or investment»; s 63(3) «deduction against the person’s foreign-source business income derived in that following year»; s 63(6) «the amount of the excess shall not be carried forward to the following fiscal year»",
+    "url": "https://ago.gov.to/cms/images/LEGISLATION/PRINCIPAL/2007/2007-0010/IncomeTaxAct_3.pdf",
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "scope": "Ordinary eligible domestic business loss of the same taxpayer offsets up to all eligible business income with no expiry (forwardYears omitted) and no carry-back; tax-loss amount and qualifying business income are inputs, while loss origin, pre-change vintage, underlying ownership and the same-business and purpose exceptions and separate resident foreign business/nonbusiness pools are not modelled by this row; dates are the 2025/2026 review window.",
+    "addedBy": "eng45",
+    "read": "s. 37 (1)-(2) read in the fetched Income Tax Act, Cap. 11.05, 2020 Revised Edition (copy =): 'carried forward to the following fiscal year and allowed as a deduction against the business income'; 'the excess shall be carried forward to the next following fiscal year ... and so on until the loss is fully deducted': no time limit, no percentage cap. Start date is the row's (the modelled window).",
+    "request": "E-3afc7f51",
+    "stagedBy": "er7"
+   }
+  ],
+  "MC": [
+   {
+    "forwardCapBp": 5000,
+    "forwardAllowance": 1000000,
+    "statute": "Ordonnance souveraine 3.152 du 19 mars 1964, art. 7(1) et 7 bis: «En cas de déficit subi pendant un exercice, ce déficit est considéré comme une charge de l'exercice suivant et déduit du bénéfice réalisé pendant ledit exercice dans la limite d'un montant de 1 000 000 euro(s) majoré de 50% du montant correspondant au bénéfice imposable dudit exercice excédant ce premier montant.»; «Si ce bénéfice n'est pas suffisant pour que la déduction puisse être intégralement opérée, l'excédent du déficit est reporté dans les mêmes conditions sur les exercices suivants.»; «être considéré comme une charge déductible de l'exercice précédent, dans la limite de la fraction non distribuée de ce bénéfice.». 2024-06-21 and 2026-05-08 official consolidations SHA-256 8db81f54c46b0d1c36f9a205c23c81e7d648b2309ea26964da3fe6dfb47be3a8 and 2288516e837f3d2fe501b691a6ecb460581cb6e1c6393d4e60e41a5a1d795195.",
+    "url": "https://legimonaco.mc/tnc/ordonnance/1964/03-19-3.152/",
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "scope": "Ordinary cap is EUR 1m plus 50% of excess profit, not 50% of all profit; qualifying insolvency debt waivers can increase allowance; separate optional one-year carryback concerns undistributed profit, is capped at EUR 1m and generates a conditional tax credit rather than immediate refund; prevent duplicate national and composer deduction.",
+    "carryBackYears": 1,
+    "addedBy": "eng45",
+    "read": "art. 7 (1) and 7 bis read in the fetched consolidated Ordonnance souveraine 3.152 on legimonaco.mc (copy =): 'dans la limite d'un montant de 1 000 000 euros majore de 50 % du montant correspondant au benefice imposable dudit exercice excedant ce premier montant'; 'l'excedent du deficit est reporte dans les memes conditions sur les exercices suivants'; carry-back 'sur option ... charge deductible de l'exercice precedent dans la limite de la fraction non distribuee de ce benefice' (that limit is not expressed in the row). In force: art. 4 of Ordonnance 4.335 of 13 June 2013, financial years closed from 31 December 2012.",
+    "request": "E-12bd21e1",
+    "stagedBy": "er8"
+   }
+  ],
+  "SM": [
+   {
+    "forwardCapBp": 7000,
+    "statute": "L. 166/2013 Art. 46(5), as amended by L. 141/2025 Art. 16, effective under Art. 54(1): «La perdita documentata di un periodo d’imposta, determinata in base alle disposizioni del presente Titolo III, può essere computata, senza alcun limite di tempo, in diminuzione del reddito dei periodi d’imposta successivi in misura non superiore al 70 per cento del reddito imponibile d’impresa per ciascun periodo d’imposta» «a decorrere dal periodo d’imposta 2026»; superseded 2025 ordinary Art. 46(5): «La perdita documentata di un periodo d’imposta, determinata in base alle norme del presente Titolo, può essere portata in deduzione dal reddito imponibile nella misura massima dell’80% nei tre periodi d’imposta successivi»",
+    "url": "https://www.consigliograndeegenerale.sm/on-line/home/archivio-leggi-decreti-e-regolamenti/documento17155359.html",
+    "from": "2026-01-01",
+    "until": "2026-12-31",
+    "scope": "2026 ordinary documented eligible pool only, with neither time limit nor carryback; 2025 ordinary cap/term was separately 80%/three later periods (https://www.consigliograndeegenerale.sm/on-line/home/archivio-leggi-decreti-e-regolamenti/documento17062620.html, SHA-256 3ba7cadca8f7db62aa79b655c3fb15f2a9e518ae1a59d36cc9bb14708bf80cf2); expired-vintage revival and 2025 Article 72 exceptional eligibility or annual cap are not determined by this row.",
+    "addedBy": "eng45",
+    "read": "art. 16 and art. 54 read in the fetched Legge 141/2025 of 12 November 2025 (copy =): art. 46 (5) of Legge 166/2013 now reads 'puo essere computata senza alcun limite di tempo in diminuzione del reddito dei periodi d'imposta successivi in misura non superiore al 70 per cento del reddito imponibile'; art. 54: 'si applicano a decorrere dal periodo d'imposta 2026'. 2026 only (the 2025 rule, 80 % within three periods, is not tabled).",
+    "request": "E-5ca6f22c",
+    "stagedBy": "er9"
+   }
   ]
  }
 }

@@ -271,12 +271,13 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
     (base := pos g.household.dividends)
     (statute := "GVK 193 md. 22(3), 75(1)-(3), 103: resident corporate dividends half taxable, assessed at the income tariff; withholding is creditable")]
 
-def standalonePersonalInterestRecords (g : CanonGlobal) : Option (List IncomeItem) :=
+def personalInterestRecords (g : CanonGlobal) (allowTradeLoss : Bool) : Option (List IncomeItem) :=
   let h := g.household
   let items := incomeItems g .interest
   match h.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
-    if boolField facts "resident" && adult.wages == 0 && adult.selfEmployment == 0 && adult.pension == 0 &&
+    if boolField facts "resident" && adult.wages == 0 && adult.pension == 0 &&
+        (adult.selfEmployment == 0 || (allowTradeLoss && adult.selfEmployment < 0)) &&
         intField facts "employerHousingValue" == 0 && h.interest == 0 && h.dividends == 0 &&
         h.rentalIncome == 0 && h.capitalGains == 0 && h.charitable == 0 && h.pensionContributions == 0 &&
         !items.isEmpty && g.incomes.all (fun item => item.kind == .interest && item.person == 0 &&
@@ -286,7 +287,7 @@ def standalonePersonalInterestRecords (g : CanonGlobal) : Option (List IncomeIte
   | _, _ => none
 
 def standaloneOrdinaryLoanInterestNet (g : CanonGlobal) : Option Int := do
-  let items ← standalonePersonalInterestRecords g
+  let items ← personalInterestRecords g false
   if g.incomes.all (·.withheld == 0) && items.all (fun item => strField item.facts "payer" == "company" &&
       strField item.facts "instrument" == "loan") then
     some (pos (isum (items.map (·.amount)) -
@@ -294,7 +295,7 @@ def standaloneOrdinaryLoanInterestNet (g : CanonGlobal) : Option Int := do
   else none
 
 def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) := do
-  let items ← standalonePersonalInterestRecords g
+  let items ← personalInterestRecords g true
   let gross := isum (items.map (·.amount))
   if gross > 0 && g.disposals.isEmpty && items.all (fun item =>
       strField item.facts "payer" == "bank" && strField item.facts "instrument" == "deposit" &&

@@ -23,6 +23,9 @@ structure Person where
   this input is its assessable component; from age 60 the whole benefit is non-assessable.
   Other pension receipts retain their ordinary income classification. -/
   taxedAccountBasedPension : Bool := false
+  /-- Declared entitlement for this income year to ITAA1936 s.160AAAA rebate;
+  age alone does not establish entitlement. Higher levy thresholds supported for 2025/2026. -/
+  seniorRebateEntitled : Bool := false
   interest : Int := 0
   /-- Cash dividends from Australian listed companies, assumed fully franked at the 30 % corporate rate. -/
   dividends : Int := 0
@@ -142,6 +145,13 @@ def mlSurcharge (p : Params) : TaxKernel.Surcharge := { rate := p.mlRate, exempt
 
 /-- The levy before the family reduction (s. 8) and the surcharge (ss. 8B-8D), cents. -/
 def levyS7C (p : Params) (ti : Int) : Int := (mlSurcharge p).ticks (ti / 100) / 100
+
+/-- MLA ss.3(1),7: "for a person who is entitled to a rebate under section 160AAAA";
+"$43,020" (FY2024-25), "$44,268" (FY2025-26). Higher family threshold s.8(7) remains separate. -/
+def levyPersonC (p : Params) (x : Person) (ti : Int) : Int :=
+  if x.seniorRebateEntitled && p.mlSeniorThreshold > 0 then
+    ({ rate := p.mlRate, exempt := p.mlSeniorThreshold, glide := p.mlShadeRate } : TaxKernel.Surcharge).ticks (ti / 100) / 100
+  else levyS7C p ti
 
 /-- s. 7 read literally, with the phase-in limit as written (`Theorems.levy_kernel_eq` proves it equal to the
 kernel form on whole dollars). -/

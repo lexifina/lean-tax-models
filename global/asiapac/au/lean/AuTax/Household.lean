@@ -128,7 +128,7 @@ def ftbCalc (p : Params) (h : Household) (atis : List Int) (onIncomeSupport : Bo
 /-- The levy of every person after MLA ss. 7 and 8 (in cents), given taxable incomes `tis` and whether FTB is
 payable (s. 8(6): a single person's threshold rises for a child only if FTB was payable for that child). -/
 def familyLevies (p : Params) (h : Household) (tis : List Int) (ftbPayable : Bool) : List Int :=
-  let base := tis.map (levyS7C p)
+  let base := (h.persons.zip tis).map fun (x, ti) => levyPersonC p x ti
   let kids := levyChildren h
   let family := coupled h || (kids > 0)
   if !family then base else

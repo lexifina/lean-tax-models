@@ -53,6 +53,7 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
   let persons := ((List.range n).zip ads).map fun (k, a) =>
     { age := (getI a "age" 40).toNat, wages := getI a "wages", selfEmployment := getI a "selfEmployment",
       pension := getI a "pension", taxedAccountBasedPension := getB a "taxedAccountBasedPension",
+      seniorRebateEntitled := getB a "seniorRebateEntitled",
       interest := share (getI j "interest") n k + getI a "interest",
       dividends := share (getI j "dividends") n k + getI a "dividends",
       capitalGains := share (getI j "capitalGains") n k + getI a "capitalGains",

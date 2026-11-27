@@ -103,9 +103,18 @@ def out (c : Canon) : Out :=
   -- IRAS, SRS contributions and tax relief, retrieved 27 Nov 2026, SHA-256 8488406f281ae8739fc642704fbf13ec3b3cdf2327a0f8f5b00faf7f6f5f8da6.
   let srsField (i : Nat) (key : String) : Int :=
     intField ((arrField c.raw "adults").getD i Lean.Json.null) key
-  let assess (i : Nat) (a : Adult) : Int := earned a + share c.rentalIncome i + pos (srsField i "srsTaxableWithdrawal")
+  -- ITA 1947 s. 10(2)(cb)(i): employer-paid rent is employment income, separate
+  -- from cash wages; it does not enlarge compulsory CPF wages or earned-income relief.
+  -- Held SSO version in force 1–14 Nov 2024, SHA-256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
+  let housingBenefit (i : Nat) : Int := pos (srsField i "housingTaxableBenefit")
+  -- CPF Board, How much CPF contributions to pay (19 Oct 2026): "CPF contributions
+  -- are payable to employees who are Singapore Citizens and Singapore Permanent Residents".
+  -- Held official page SHA-256 496f5486dd5a841366e9c63147027835362a654fd2f2e5bacdf90fd6b60d6e84.
+  let cpfMember (i : Nat) : Bool :=
+    !boolField ((arrField c.raw "adults").getD i Lean.Json.null) "foreigner"
+  let assess (i : Nat) (a : Adult) : Int := earned a + share c.rentalIncome i + housingBenefit i + pos (srsField i "srsTaxableWithdrawal")
   -- spouse's annual income for the spouse-relief test (all income incl. exempt interest/dividends)
-  let incomeOf (i : Nat) (a : Adult) : Int := earned a + a.pension + share c.rentalIncome i + share c.interest i + share c.dividends i + pos (srsField i "srsTaxableWithdrawal")
+  let incomeOf (i : Nat) (a : Adult) : Int := earned a + a.pension + share c.rentalIncome i + share c.interest i + share c.dividends i + housingBenefit i + pos (srsField i "srsTaxableWithdrawal")
   let rows := (c.adults.zip idx).map fun (a, i) => (a, i, assess i a, incomeOf i a)
   -- the adult who claims QCR: the higher assessable income (first on a tie)
   let top : Nat := match rows with
@@ -114,7 +123,7 @@ def out (c : Canon) : Out :=
   let others (i : Nat) : List Int := rows.filterMap fun (_, j, _, inc) => if j ≠ i then some inc else none
   let baseReliefs (a : Adult) (i : Nat) : Int :=
     let eir := min (eirMax a.age) (earned a)
-    let cpf := cpfAnnual a.age a.wages
+    let cpf := if cpfMember i then cpfAnnual a.age a.wages else 0
     let sp := if c.isCouple ∧ c.married ∧ earned a > 0 ∧ (others i).all (· ≤ spouseIncomeLimit) ∧ i = top then spouseRelief else 0
     eir + cpf + sp + pos (srsField i "srsRelief")
   -- QCR: "You may share the QCR ... on the same child with your spouse/ex-spouse based on an agreed apportionment ...
@@ -131,7 +140,7 @@ def out (c : Canon) : Out :=
     let _ := assessable
     baseReliefs a i + (if i = 0 then q0 else qTotal - q0)
   let taxes := rows.map fun (a, i, x, _) => personTax x (reliefsOf a i x)
-  let cpfs := c.adults.map fun a => cpfAnnual a.age a.wages
+  let cpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then cpfAnnual a.age a.wages else 0
   Out.make c "SG" "SGD" (sumInts taxes) (employeeSocial := sumInts cpfs)
     (detail := [Out.d "taxableIncome" (sumInts (rows.map fun (a, i, x, _) => pos (x - min (reliefsOf a i x) reliefCap))),
       Out.dStr "note" "bank interest and dividends treated as tax-exempt (IRAS spouse-relief page); QCR split between two adults to minimise their tax (IRAS: agreed apportionment); no YA 2026 rebate"])

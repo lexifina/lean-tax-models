@@ -549,16 +549,16 @@ def rules25 : List Rule := [
   -- SHA25602dd013826869b6940ec4adb7a2a330079fb5252a90d032d6578eb88be8e8f3c
   -- https://wetten.overheid.nl/BWBR0011353/2026-02-21
   -- owners/NL/ib-2026-february.html SHA2567dfc78ef5d2156d0043c46df7c7a55d7708298fcf8096d120c0059a15004f11f
-  { key := "ownCompanyDividends", who := .adult, name := "Inkomen uit aanmerkelijk belang (gezamenlijke voordelen)",
+  { key := "ownCompanyDividends", who := .adult, name := "Inkomstenbelasting box 2 (aanmerkelijk belang)",
     statute := "Wet IB 2001 arts.4.6/4.12/4.19/4.47; art.2.12, 2025: gezamenlijke voordelen, 24,5% tot EUR67.804, vaste voet EUR16.611, daarna31%; actuele verliesverrekening, geen verliesoverdracht; https://wetten.overheid.nl/BWBR0011353/2025-07-01",
     taxable := fun a _ => if 0 < num a "ownCompanyDividends" then ownCompanyBox2Total a else 0,
     acts := [.add "nlBox2" .income] },
-  { key := "ownCompanyShareGain", who := .adult, name := "Inkomen uit aanmerkelijk belang (gezamenlijke voordelen)",
+  { key := "ownCompanyShareGain", who := .adult, name := "Inkomstenbelasting box 2 (aanmerkelijk belang)",
     statute := "Wet IB 2001 arts.4.6/4.12/4.19/4.47; art.2.12, 2025: gezamenlijke voordelen, 24,5% tot EUR67.804, vaste voet EUR16.611, daarna31%; actuele verliesverrekening, geen verliesoverdracht; https://wetten.overheid.nl/BWBR0011353/2025-07-01",
     taxable := fun a _ => if 0 < num a "ownCompanyDividends" || num a "ownCompanyShareGain" == 0 then 0
       else ownCompanyBox2Total a,
     acts := [.add "nlBox2" .income] },
-  { key := "ownCompanyLiquidationGain", who := .adult, name := "Inkomen uit aanmerkelijk belang (gezamenlijke voordelen)",
+  { key := "ownCompanyLiquidationGain", who := .adult, name := "Inkomstenbelasting box 2 (aanmerkelijk belang)",
     statute := "Wet IB 2001 arts.4.6/4.12/4.19/4.47; art.2.12, 2025: gezamenlijke voordelen, 24,5% tot EUR67.804, vaste voet EUR16.611, daarna31%; actuele verliesverrekening, geen verliesoverdracht; https://wetten.overheid.nl/BWBR0011353/2025-07-01",
     taxable := fun a _ => if 0 < num a "ownCompanyDividends" || num a "ownCompanyShareGain" != 0 then 0
       else ownCompanyBox2Total a,

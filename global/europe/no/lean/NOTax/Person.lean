@@ -27,6 +27,7 @@ structure PersonIn where
   wages : Int := 0
   taWageRateOverride : Option Int := none
   nonTaxablePostingWages : Int := 0
+  wagesOutsideNorwegianInsurance : Int := 0
   pension : Int := 0
   /-- business income of an enkeltpersonforetak (no business capital: no skjermingsfradrag, § 12-12) -/
   business : Int := 0
@@ -99,11 +100,14 @@ def trinnskattOf (p : PersonIn) : Int := trinnskatt.tax Rule.unitDown (personinn
 /-- ftrl. § 23-3 (2) nr. 1 c: "personinntekt for personer under 17 år eller over 69 år" pays the low rate. -/
 def lowRateAge (age : Nat) : Bool := age < 17 || age > 69
 
-def taBase (p : PersonIn) : Int := personinntekt p + pos p.nonTaxablePostingWages
+def taCoveredWages (p : PersonIn) : Int := pos (p.wages - pos p.wagesOutsideNorwegianInsurance)
+
+def taBase (p : PersonIn) : Int :=
+  taCoveredWages p + pos p.pension + pos p.business + pos p.nonTaxablePostingWages
 
 def taRateFor (low middle high : Int) (p : PersonIn) : Int :=
   let wageRate := p.taWageRateOverride.getD (if lowRateAge p.age then low else middle)
-  wageRate * pos p.wages + low * pos p.pension +
+  wageRate * taCoveredWages p + low * pos p.pension +
     (if lowRateAge p.age then low else high) * pos p.business +
     NoGlobal.InboundPosting.nonTaxableWageRate * pos p.nonTaxablePostingWages
 

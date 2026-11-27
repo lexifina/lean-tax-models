@@ -26,6 +26,12 @@ def shareOf (c : Canon) (k : String) : Int := (c.int? k).getD 5000
 /-- Foreldrefradrag cap for `n` children under 12 (SV 2025 § 6-2). -/
 def foreldreCap (n : Nat) : Int := if n = 0 then 0 else foreldreFirst + foreldreNext * ((n : Int) - 1)
 
+private def wagesOutsideInsurance (year : Nat) (adult : Adult) (raw : Json) : Int :=
+  let declared := (raw.getObjValAs? Int "noWagesOutsideNorwegianSocialInsurance").toOption.getD 0
+  if (year == 2025 || year == 2026) && !NoGlobal.InboundPosting.applies year raw &&
+      adult.pension == 0 && adult.selfEmployment == 0 && 0 < declared && declared <= adult.wages then
+    declared else 0
+
 def persons (c : Canon) : List PersonIn :=
   let two := c.isCouple
   let sp (x : Int) (k : String) : Int × Int := if two then shareSplit x (shareOf c k) else (x, 0)
@@ -48,6 +54,7 @@ def persons (c : Canon) : List PersonIn :=
     { age := a.age, wages := a.wages - nonTaxable, pension := a.pension, business := a.selfEmployment,
       taWageRateOverride := wageRate,
       nonTaxablePostingWages := nonTaxable,
+      wagesOutsideNorwegianInsurance := wagesOutsideInsurance c.year a raw,
       interest := i, dividends := d, skjerming := skjermingsrente * pos b / BP, gains := g, rental := r,
       debtInterest := di, ips := ip, gifts := gf, foreldre := f,
       bsu := (c.int? bsuK).getD 0, netWealth := (c.int? nwK).getD 0,
