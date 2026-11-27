@@ -114,7 +114,17 @@ def eval (o : Opts) (p : PIn) (b2 b3 pga : Int) (iackOk single : Bool) : PRes :=
   let t2 := (if o.bandSum then box2BandTicks b2 y else box2Ticks b2 y) / 10000
   let t3 := y.box3Rate * b3 / 10000
   let prem := premie aowAged pre1946 box1 y
-  let zvw := y.zvwRate * min (p0 (bw + p.pension)) y.zvwMax / 10000
+  -- Zvw art.43(5), ordinary wages charged under art.42, 2025/2026:
+  -- "het in het derde lid bedoelde bedrag, verminderd met het loon,
+  -- bedoeld in artikel 42". Individual assessment income uses the residual
+  -- annual ceiling after current-employment wages; existing rates/caps retained.
+  -- Ordinary pension/business assessment income; withholding and foreign
+  -- insurance exceptions require their existing separate classification.
+  -- https://wetten.overheid.nl/BWBR0018450/2025-01-01
+  -- owners/NL/zvw-2025-01-01.html SHA2565944921ba840420b50df66d4b69d0a4e3a67e062d2fce54c14a5b19c9fc840ca
+  -- https://wetten.overheid.nl/BWBR0018450/2026-01-01
+  -- owners/NL/zvw-2026-01-01.html SHA2568ee1ffd404e0bfe437aed8189c216563e8f1d79088f0c00f3455872bb21c69f2
+  let zvw := y.zvwRate * min (p0 (bw + p.pension)) (p0 (y.zvwMax - p0 p.loon)) / 10000
   let ahk := ofPcm (ahkNum (if y.ahkOnVi then vi else p0 box1) y)
   let ak := if ai > 0 then ofPcm (akNum ai y) else 0
   let ik := if iackOk && ai > y.iackStart then ofPcm (iackNum ai y) else 0

@@ -225,7 +225,16 @@ def onTax (p : Person) (inc : Income) (f : Family) (y : YP := y2025) : OnResult 
   let d := min liftMax (pct onLowRate p.employment)
   let e := pct liftRate (max (pos (inc.net - liftPersonal)) (pos (f.familyNet - liftFamily)))
   let lift := min t81 (pos (d - e))
+  -- Ontario Taxation Act, 2007 ss. 6, 9, 19.1(b), 20(1): calculate the tax
+  -- after the dividend credit and the basic reduction before rounding to cents.
+  -- Schedule ticks and credit ticks use basis points; multiply by 100 to use
+  -- millionths of a cent alongside the 36.3158 % dividend-credit rate.
+  let preReductionMicros := pos (100 * (y.onSchedule.ticks inc.taxable - onLowRate * amounts)
+    - onDtcPpm * inc.grossUp)
+  let reductionMicros := min preReductionMicros (pos (2 * pa * 1000000 - preReductionMicros))
+  let preciseTax := divR .halfUp (preReductionMicros - reductionMicros) 1000000
+  let payable := if g == 0 && surtax == 0 && lift == 0 then preciseTax else t81 - lift
   { basicTax := basic, nrtc, afterCredits := t53, surtax, dtc, beforeReduction := t73, reduction := red, lift,
-    tax := t81 - lift, ohp := ohp inc.taxable }
+    tax := payable, ohp := ohp inc.taxable }
 
 end CaTax

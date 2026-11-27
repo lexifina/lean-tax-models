@@ -4,8 +4,8 @@ import TaxKernel.Global2.MultiYear
 /-!
 # Tokyo 2026: ordinary small land parcels with prior-year assessment facts
 
-Local Tax Act 349-3-2(2), 702-3(2), supplementary arts. 18(1)-(3), 25(1)-(3):
-https://laws.e-gov.go.jp/api/2/law_data/325AC0000000226?asof=2025-07-01&law_full_text_format=xml
+Local Tax Act 349-3-2(2), 702-3(2), supplementary arts. 18(1)-(4), 25(1)-(4):
+https://laws.e-gov.go.jp/api/2/law_data/325AC0000000226?asof=2026-07-01&law_full_text_format=xml
 Tokyo Tax Ordinance arts. 122, 134(1)(4), 188-27, 188-30 and supplementary
 arts. 15-3, 20, 20-3 (2026 text): https://www.reiki.metro.tokyo.lg.jp/
 Governor's small non-residential land remission instrument, amended 2026-03-27,
@@ -19,7 +19,7 @@ are the effective preceding-year bases, including any deemed base carried under
 the ordinance's annual cap. smallNonResidentialRelief asserts granted relief
 and its owner/application/non-overlap conditions; it is not inferred from area.
 
-Scope: whole parcels <=200 m2; commercial prior burden below 60%; positive prior
+Scope: whole parcels <=200 m2; commercial prior burden at or below 60%; positive prior
 bases. Ordinary annual adjustments and the 110% cap precede the applicable
 half city-tax relief or 20% remission. Per-parcel equivalent amounts use yen
 flooring (remission rounded up), as the authority's published parcel convention;
@@ -33,6 +33,9 @@ open TaxKernel TaxKernel.Global Lean
 def priorEvidence : String :=
   "地方税法 350 (固定資産税 1.4 %) and 702の4 (都市計画税, max 0.3 %) identical in e-Gov texts as of 2025-07-01 and 2026-07-01"
 
+/-- Supplementary18(4)/25(4): "〇・六以上〇・七以下" includes equality.
+At60%, the existing60% ceiling equals the statutory unchanged prior base.
+Owned scoped generator: cover/Y26D/generator_inputs/jp_tokyo_boundary.json. -/
 def eligible (a : Asset) (j : Json) : Bool :=
   let area := intField j "landAreaM2"
   let fp := intField j "priorFixedAssetTaxBase"
@@ -41,7 +44,7 @@ def eligible (a : Asset) (j : Json) : Bool :=
     area > 0 && area <= 200 && fp > 0 && cp > 0 &&
     (boolField j "residential" ||
       (boolField j "smallNonResidentialRelief" &&
-        fp * 100 < a.statutoryValue * 60 && cp * 100 < a.statutoryValue * 60))
+        fp * 100 <= a.statutoryValue * 60 && cp * 100 <= a.statutoryValue * 60))
 
 def annualBase (price prior : Int) (residential city : Bool) : Int :=
   let standard := if residential then price / (if city then 3 else 6) else price

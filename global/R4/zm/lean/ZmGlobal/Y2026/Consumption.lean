@@ -38,12 +38,17 @@ def vatX26 : Vat :=
       | _ => ZmGlobal.vatX.classOf gd }
 
 def vat26 : Family :=
-  { (R4.vatFamily vatX26 "Value Added Tax Act Cap. 331 (16 % standard; Act 19/2025 amends s. 19 remission only); VAT (Exemption) Order Groups 2, 3, 6, 7 & VAT (Zero-Rating) Order Groups 5, 6; mains water zero-rated in 2026 per ZRA 2026 Budget Highlights §2.1.2")
+  { (ZmGlobal.zmVatFamily vatX26 "Value Added Tax Act Cap. 331 ss. 8 (1) (a) (Act 27/2023 s. 3) & 28 (16 % standard; K800 000 statutory / >K400 000 voluntary registration threshold unchanged in 2026; Act 19/2025 amends s. 19 remission only); VAT (Exemption) Order Groups 2, 3, 6, 7 & VAT (Zero-Rating) Order Groups 5, 6; mains water zero-rated in 2026 per ZRA 2026 Budget Highlights §2.1.2")
     with name := ZmGlobal.vat.name }
 
 #guard vatX26.classOf .water == .zero ∧ ZmGlobal.vatX.classOf .water == .exempt
 #guard vatX26.proRataBp [{ good := .water, net := 10000 }] == 10000 ∧ ZmGlobal.vatX.proRataBp [{ good := .water, net := 10000 }] == 0
 #guard vat26.name == ZmGlobal.vat.name
+-- 2026 VAT registration threshold boundary checks (same K800 000 statutory / >K400 000 voluntary rule as 2025)
+#guard (vat26.run [] { id := "v26_1", entity := .company, household := { id := "v26_1" }, company := { turnover := 800000, sales := [{ good := .other, net := 100000 }] } } []).map (·.due) == [0]
+#guard (vat26.run [] { id := "v26_2", entity := .company, household := { id := "v26_2" }, company := { turnover := 800001, sales := [{ good := .other, net := 100000 }] } } []).map (·.due) == [16000]
+#guard (vat26.run [] { id := "v26_3", entity := .company, household := { id := "v26_3" }, company := { turnover := 500000, flags := ["voluntaryVat"], sales := [{ good := .other, net := 100000 }] } } []).map (·.due) == [16000]
+#guard (vat26.run [] { id := "v26_4", entity := .company, household := { id := "v26_4" }, company := { sales := [{ good := .other, net := 100000 }] } } []).map (·.due) == [16000]
 
 def excise26 : Family := R4.exciseFamily "Excise duty (Customs and Excise Act, Second Schedule)" accises26
 
@@ -51,7 +56,7 @@ def exciseFamilies26 : List Family := [excise26]
 
 def exciseNotes26 (g : CanonGlobal) : List String :=
   if g.consumption.isEmpty then [] else
-  ["VAT exempt/zero-rated classes modelled per VAT (Exemption) Order & VAT (Zero-Rating) Order (ZRA VAT Liability Guide & 2026 Budget Highlights §2.1.2): medicines, books & mains water zero-rated in 2026; health, education, residential rent, financial & insurance (5 % IPL applies) exempt; partial-scope groups (.food, .transport), commercial-property 16 % rent, bottled water, and K800 000 VAT threshold not separately distinguished",
+  ["VAT exempt/zero-rated classes & K800 000 statutory / >K400 000 voluntary registration threshold modelled per VAT Act Cap. 331 ss. 8 (1) (a), 28, VAT (Exemption) & (Zero-Rating) Orders (ZRA VAT Guide 2023 pp. 15-16, VAT Liability Guide & 2026 Budget Highlights §2.1.2): medicines, books & mains water zero-rated in 2026; health, education, residential rent, financial & insurance (5 % IPL applies) exempt; partial-scope groups (.food, .transport), commercial-property 16 % rent, and bottled water not separately distinguished",
    "Zambia 2026 excise: clear beer 40 % (Act No. 18 of 2025), wine and spirits 80 % (Act No. 11 of 2025), petrol K2.34/ltr, diesel K0.75/ltr, other fuel oils / heating oil K1.05/ltr (2710.19.20, Act No. 24 of 2024; domestic kerosene K0.54/ltr & VAT-exempt not separately distinguished), cigarettes K750/mille (Act No. 11 of 2025), electricity 3 % (Second Schedule heading 10), airtime/electronic communications 17.5 % (Eighth Schedule heading 1, ZRA 2026 Tariff Book p. 542); non-alcoholic drinks (heterogeneous subheadings) and opaque beer (K0.25/ltr) not modelled"]
 
 /- 10 000 paid, VAT 16 % and excise inside; the kernel part rounds down at each step (net of VAT 8 620, as the 2025
