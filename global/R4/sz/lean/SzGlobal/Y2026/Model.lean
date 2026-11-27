@@ -12,6 +12,7 @@ import SzGlobal.Y2026.Consumption
 |---|---|
 | 5123 customs import duties | same: WTO IDB applied tariff notified for 2026 (HS 2022, member C748) read --year 2026 (cache customs/ |
 | 5121 Excise duties (SACU common excise tariff, Schedule No. 1 Part 2A) | changed: SACU common amounts from 25.2.2026 (Y2026/Consumption.lean) |
+| 1200 Corporate income tax | changed: interest WHT 10 % → 15 % from year of assessment 2026 (ITO 1975 s. 27, as amended by Income Tax (Amendment) Act 2023 s. 11; ERS Rates and Thresholds live 2026-11-27) |
 -/
 
 namespace SzGlobal.Y2026
@@ -24,6 +25,20 @@ def droppedNotes (args : List String) (g : CanonGlobal) : List String :=
     fun ch => ["Withholding on payments to non-residents", "Corporate income tax", "Eswatini National Provident Fund, employer contribution (5 % of wages up to E4 000 a month)", "Value Added Tax"].any fun t => ch.tax.startsWith t).map (fun ch => ch.tax) |>.eraseDups.map
     fun t => s!"{t}: 2026 not modelled (incomplete)"
 
+/-- 2026 WHT: interest WHT raised from 10 % to 15 % (ITO 1975 s. 27 as amended by Income Tax
+(Amendment) Act 2023 s. 11: "by deleting the word 'ten' between 'to' and 'per' and replacing it
+with 'fifteen'"; ERS Rates and Thresholds (https://www.ers.org.sz/IncomeTax/RatesandThres, fetched
+2026-11-27): "Non-resident tax on interest I Outside SACU 15%"; OECD CIT Stats
+TIME_PERIOD=2026 OBS_VALUE=15, TIME_PERIOD=2025 OBS_VALUE=10 — transition after year of assessment 2025.) -/
+def whtR26 : Wht :=
+  { name := "Withholding on payments to non-residents",
+    rules := [{ kind := .royalty, rateBp := 1500, statute := "ITO 1975 (ERS guide): royalties 15 %" },
+              { kind := .services, rateBp := 1500, statute := "ITO 1975 (ERS guide): management fees and services contracts 15 %" },
+              { kind := .interest, rateBp := 1500, statute := "ITO 1975 s. 27, as amended by Income Tax (Amendment) Act 2023 s. 11 (fifteen per cent); ERS Rates and Thresholds 2026-11-27: Outside SACU 15 %" },
+              { kind := .dividend, rateBp := 1500, statute := "Income Tax Order 1975 s. 21 (2) (non-resident shareholders tax 15 %)" }] }
+
+#guard whtR26.amount { kind := .interest, amount := 1000000 } == 150000
+
 set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
@@ -33,7 +48,11 @@ def familyYear (n : String) : FamilyYear :=
   | "5111 Value Added Tax" =>
     .same "PwC Eswatini (Last reviewed 17.11.2026) corporate and individual other taxes: VAT standard rate 15 %."
   | "1200 Corporate income tax" =>
-    .same "PwC Eswatini (Last reviewed 17.11.2026) corporate significant developments: new income tax legislation effective 1.7.2024 decreased the corporate rate from 27.5 % to 25 % (and ...; PwC Eswatini (Last reviewed 17.11.2026) withholding taxes: dividends 15 %, interest 10 %, royalties and management fees 15 %, entertainers 15 %, contractors/professionals 15 % ..."
+    .replace [{ SzGlobal.corporate with
+        run := fun _ g _ => if g.entity != .company then [] else
+          [R4.citCharge SzGlobal.citR SzGlobal.minT g.company
+            "Income Tax Act 2023 (in force 1 July 2024): company rate 25 %; ITO 1975 s. 27 amended by Act 2023 s. 11: interest WHT 15 % from year of assessment 2026 (ERS Rates 2026-11-27)" (step := 1)] ++
+          whtR26.charges g.company }]
   | "2200 Eswatini National Provident Fund, employer contribution (5 % of wages up to E4 000 a month)" =>
     .replace SzGlobal.Y2026.Social.families
   | "4400 Stamp duty on transfer deeds of immovable property (0,35 % up to E7 000, 0,85 % of the whole value above)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"

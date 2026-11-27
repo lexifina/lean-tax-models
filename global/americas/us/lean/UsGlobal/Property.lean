@@ -81,7 +81,16 @@ def caVlf : VehicleTax :=
     minAmount := 1, proRata := false, level := .state,
     statute := "Cal. R&TC § 10751 (fee for the privilege of operating a registered vehicle), § 10752 (a) (3) (0.65 % of market value, registrations due on and after 1 July 2011), § 10753 (a) (cost price to the purchaser), § 10753.2 (c) (depreciation schedule by registration year; minimum $1)" }
 
-def vlfF : Family := vehicleTaxFamily "California vehicle license fee" [caVlf]
+/-- California VLF fires for assets in California (region "CA" or no region given; not for explicit
+other-state regions such as "OR", "IN", "PA"). R&TC § 10751: "privilege of operating a registered vehicle
+upon California highways"; assets with an explicit non-CA region are not registered in California. -/
+def vlfF : Family :=
+  let base := vehicleTaxFamily "California vehicle license fee" [caVlf]
+  { base with run := fun a g p =>
+      -- filter out assets with an explicit non-CA region (e.g. region = "OR", "IN", "PA");
+      -- assets with no region (region = "") remain: they are CA vehicles in the CA VLF grids.
+      let g' := { g with assets := g.assets.filter fun v => v.region == "" || v.region == "CA" }
+      base.run a g' p }
 
 def families : List Family := [estateF, vlfF]
 
