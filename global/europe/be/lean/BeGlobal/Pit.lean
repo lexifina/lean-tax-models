@@ -42,15 +42,17 @@ def fixFam (args : List String) (c : Canon) (o : Out) : Out :=
   let P := if op.janTable then P1.janOnly else P1
   let cohab := c.isCouple && !c.married && (c.bool? "cohabiting").getD false
   let mono := c.adults.length = 1 || (c.isCouple && !c.married && !cohab)
-  match o.detail.lookup "taxableIncomeCents" with
-  | some (Json.num n) =>
-    let hh : Int := n.mantissa
-    let (fam, oldReg) := famiris25 hh (c.children.map (·.age)) mono op.frozenAge P
-    if fam == (BETax.famiris hh (c.children.map (·.age)) mono op.frozenAge P).1 then o else
-    { o with benefits := BETax.euros fam,
-             detail := o.detail.map fun (k, v) =>
-               if k == "familyAllowanceCents" then Out.d k fam else if k == "famirisTransitional" then Out.dBool k oldReg else (k, v) }
-  | _ => o
+  let famIncome := sumInts (c.adults.map fun a =>
+    let w := BETax.cents a.wages
+    let (onss, ba, bb) := BETax.onssYear w P
+    let ssc := onss - ba - bb
+    let profS := BETax.afterForfait (BETax.cents a.selfEmployment) P
+    pos (w - ssc) + BETax.hu (pos profS * 100) 80 + pos (BETax.cents a.pension))
+  let (fam, oldReg) := famiris25 famIncome (c.children.map (·.age)) mono op.frozenAge P
+  if fam == (BETax.famiris famIncome (c.children.map (·.age)) mono op.frozenAge P).1 then o else
+  { o with benefits := BETax.euros fam,
+           detail := o.detail.map fun (k, v) =>
+             if k == "familyAllowanceCents" then Out.d k fam else if k == "famirisTransitional" then Out.dBool k oldReg else (k, v) }
 
 /-- CIR92 art133 al2, first indent, income2025/2026: «aucune personne autre
 que les enfants, ascendants et collatéraux jusqu'au deuxième degré ... ne fait

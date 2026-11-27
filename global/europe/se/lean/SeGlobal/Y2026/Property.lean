@@ -1,4 +1,5 @@
 import SeGlobal.Property
+import TaxKernel.Global2
 
 /-!
 # SE 2026: kommunal fastighetsavgift for småhus (4100)
@@ -24,7 +25,14 @@ def charges26 (as : List Asset) : List Charge :=
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4100 Kommunal fastighetsavgift", covers := [.propertyRecurrent],
-     run := fun args g prev => charges26 g.assets }]
+     run := fun args g prev => charges26 g.assets ++ SeGlobal.Property.statePropertyCharges g }]
+
+def withPropertyNotes (m : GlobalModel) : GlobalModel :=
+  { m with unsupported := fun a g =>
+      m.unsupported a g ++ (if g.year == 2026 then SeGlobal.Property.recurrentPropertyNotes g else []) }
+
+def datedPropertyNotes (d : DatedModel) : DatedModel :=
+  { d with base := withPropertyNotes d.base, years := d.years.map withPropertyNotes }
 
 def gl (s : String) : CanonGlobal :=
   match Lean.Json.parse s with
@@ -41,5 +49,6 @@ def dues (g : CanonGlobal) : List Int := ((families.flatMap fun f => f.run [] g 
 #guard dues (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"date\":\"2026-07-01\",\"assets\":[{\"kind\":\"home\",\"value\":5000000}]}") == [10425]
 #guard dues (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"date\":\"2026-07-01\",\"assets\":[{\"kind\":\"home\",\"value\":1000000}]}") == [7500]
 #guard dues (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"date\":\"2026-07-01\"}") == []
+#guard dues (gl "{\"id\":\"y1\",\"schema\":\"global/2.0\",\"year\":2026,\"household\":{\"id\":\"y1\",\"adults\":[{\"age\":40,\"wages\":1000000}]},\"assets\":[{\"kind\":\"realEstate\",\"value\":332500,\"assessed\":250000,\"sePropertyCategory\":\"commercialPremises\"},{\"kind\":\"land\",\"value\":1330000,\"assessed\":1000000,\"sePropertyCategory\":\"undevelopedSmallHousePlot\"}]}") == [2500, 10000]
 
 end SeGlobal.Y2026.Property

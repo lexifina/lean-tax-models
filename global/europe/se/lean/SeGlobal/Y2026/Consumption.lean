@@ -67,17 +67,30 @@ def gl (s : String) : CanonGlobal :=
   | .ok j => match parseGlobal j with | .ok x => x | .error _ => default
   | .error _ => default
 
+/-- Lag (2022:155) om tobaksskatt 2 kap. 2, 3, 11 §§; Förordning (2025:885) 1 § 1 (in force 2026-01-01):
+"1. Skatt på cigaretter tas ut med 2 kronor och 8 öre per styck" plus "1 procent av detaljhandelspriset" (2 kap. 2 §).
+Combined before whole-SEK floor, matching 2025 `cigaretteDue2025`. Sources/hashes: owners/SE/sources/TOBACCO_2026_COMBINED_ROUNDING.md. -/
+def cigaretteDue2026 (s : Spend) : Int :=
+  divR .down (pos s.quantity * 104 * 10000 + pos s.amount * 100 * 50 * 1000) (50 * 1000 * 10000)
+
+def cigaretteCharges26 (g : CanonGlobal) : List Charge :=
+  (g.consumption.filter (fun s => s.good == .cigarettes)).map fun s =>
+    charge .excise "Excise duty on cigarettes" s.quantity id
+      (fun _ => cigaretteDue2026 s) (event := "cigarettes") (bearer := .consumer)
+      (statute := "Lag (2022:155) om tobaksskatt 2 kap. 2, 3, 11 §§; Förordning (2025:885) 1 § 1 (from 2026-01-01): 2 kronor och 8 öre per styck + 1 procent av detaljhandelspriset")
+
 def vatFamily (v : Vat) (st : String) : Family :=
   { name := "5111 mervärdesskatt", covers := [.vat, .excise],
-    run := fun args g prev =>
+    run := fun _args g _prev =>
       (if g.consumption.isEmpty then [] else [v.basketCharge g.consumption st])
       ++ (if g.entity == .company && !g.company.sales.isEmpty then [v.businessCharge g.company st] else [])
-      ++ excise26.charges g.consumption
+      ++ excise26.charges (g.consumption.filter (fun s => s.good != .cigarettes))
+      ++ cigaretteCharges26 g
       ++ SeGlobal.FuelClasses.charges fuelRules26 g
       ++ exciseRuleCharges heatingRules26 g }
 
 def families : List Family :=
-  [Family.dated "5111 mervärdesskatt" [.vat]
+  [Family.dated "5111 mervärdesskatt" [.vat, .excise]
     (versions [("2026-01-01", vatFamily vat (vatStatute ++ "; 2026: 9 kap. as in force to 2026-03-31")),
                ("2026-04-01", vatFamily vatApr vatStatuteApr)])]
 
@@ -94,6 +107,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 -- errata H3 se 2: 1 000 cigarettes at 5 000 kr: 2 080 + 1 % = 2 130 in 2026 (2 060 + 50 = 2 110 in 2025); beer,
 -- wine and ethyl alcohol: the same duty in both years
 #guard excise26.duty { good := .cigarettes, amount := 5000, quantity := 1000000 } == 2130
+#guard cigaretteDue2026 { good := .cigarettes, amount := 5000, quantity := 1000000 } == 2130
+#guard cigaretteDue2026 { good := .cigarettes, amount := 69, quantity := 20000 } == 42
 #guard excise.duty { good := .cigarettes, amount := 5000, quantity := 1000000 } == 2110
 #guard excise26.duty { good := .beer, amount := 500, quantity := 10000, abvBp := 500 } == excise.duty { good := .beer, amount := 500, quantity := 10000, abvBp := 500 }
 #guard excise26.duty { good := .spirits, amount := 3000, quantity := 7000, abvBp := 4000 } == excise.duty { good := .spirits, amount := 3000, quantity := 7000, abvBp := 4000 }

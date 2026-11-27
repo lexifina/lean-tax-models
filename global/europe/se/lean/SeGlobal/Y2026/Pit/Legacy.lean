@@ -15,8 +15,8 @@ municipal tax is reported before the skattereduktioner, which are all booked aga
 (`incomeTax` = statlig skatt − every reduction used, may be negative); the public service-avgift is not counted
 (kept in `detail.publicServiceAvgiftNotCounted`)). Round 1 (2026-11-19): the split and the fee are OECD
 presentation conventions, not statute: IL 67 kap. 2 § sets the reductions against "kommunal inkomstskatt, statlig
-inkomstskatt ..." (statute mode keeps them there), and the fee is levied under lag (2018:1893) 3-5 §§ (statute
-mode keeps it in `surtaxes`).
+inkomstskatt ..." (statute mode keeps them there), and the 2026 fee is levied under lag (2025:986) 5 kap. 3-5 §§,
+as amended by lag (2025:1448) (statute mode keeps it in `surtaxes`).
 `--state-first`: two-tax credits consume the state tax first (67 kap. 2 § does not fix the order; default
 municipal first).
 
@@ -39,6 +39,7 @@ def personJson (r : PersonResult) : Json :=
     ("skattereduktionUnderskott", toJson r.deficitAmount), ("skattereduktionGava", toJson r.giftAmount),
     ("usedPension", toJson r.used.pension), ("usedJobb", toJson r.used.jobb), ("usedForvarv", toJson r.used.forvarv),
     ("usedUnderskott", toJson r.used.underskott), ("usedGava", toJson r.used.gava),
+    ("usedTemporary", toJson r.used.temporary),
     ("kommunalNet", toJson r.municipalNet), ("statligNet", toJson r.stateNet),
     ("publicServiceAvgift", toJson r.publicServiceFee), ("begravningsavgift", toJson r.burialFee),
     ("total", toJson r.total)]
@@ -81,7 +82,7 @@ def out (base : Params) (stateFirst : Bool) (oecd : Bool) (c : Canon) : Out :=
       Out.d "statligSkattKapitalGross" (sumBy ps (·.stateTaxCapital)),
       Out.d "creditsPensionJobbForvarv" (sumBy ps (fun r => r.used.pension + r.used.jobb + r.used.forvarv)),
       Out.d "creditsAll" (sumBy ps (fun r => r.used.pension + r.used.jobb + r.used.forvarv + r.used.underskott
-        + r.used.gava)),
+        + r.used.gava + r.used.temporary)),
       Out.d "kommunBp" p.kommun, Out.d "begravningBp" p.begravning,
       Out.dStr "region" (if p.kommun = 3060 then "Stockholm (0180)" else "custom municipal rate"),
       Out.dStr "creditOrder" (if stateFirst then "state first" else "municipal first"),

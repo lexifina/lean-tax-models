@@ -402,9 +402,17 @@ def compute (o : Opts) (c : Canon) : Out :=
     else if joint? then csssJoint (sumInts csssBases)
     else sumInts ((csssBases.zip per).map fun (t, (w, _, _, _, _, _)) => if w > 0 then csssIndividual t else 0)
   let onssTot := sumInts (per.map fun (_, _, _, _, ssc, _) => ssc)
-  -- family allowances
+  -- family allowances (Ordonnance du 25 avril 2019 réglant l'octroi des prestations familiales,
+  -- Commission communautaire commune de Bruxelles-Capitale, art. 3, 7°, consolidated Justel 20-02-2026,
+  -- SHA256 e472da4f2edffa95e273f6c4621da47d1aaa4e3f357ffd5249b8c43fe6ece5a8): «revenus annuels du ménage :
+  -- les revenus imposables, liés à l'activité professionnelle exercée, ainsi que les revenus de remplacement
+  -- imposables, avant déduction de toute charge professionnelle ... les revenus professionnels d'un travailleur
+  -- indépendant sont ceux visés à l'article 11, § 2, de l'arrêté royal n° 38 du 27 juillet 1967 ... multipliés
+  -- par une fraction égale à 100/80»
   let mono := ads.length = 1 || (c.isCouple && !c.married && !cohab)
-  let (fam, oldReg) := famiris hhIncome (c.children.map (·.age)) mono o.frozenAge P
+  let famIncome := sumInts ((per.zip ads).map fun ((w, _, _, _, ssc, _), a) =>
+    pos (w - ssc) + hu (pos (afterForfait (cents a.selfEmployment) P) * 100) 80 + pos (cents a.pension))
+  let (fam, oldReg) := famiris famIncome (c.children.map (·.age)) mono o.frozenAge P
   let unsupported : List String :=
     (if c.rentalIncome ≠ 0 then ["rentalIncome (taxed on indexed cadastral income, art. 7-13: not modelled)"] else []) ++
     (if ads.any (·.pension > 0) then ["pension: taxed as professional income without the art. 147 reduction"] else []) ++

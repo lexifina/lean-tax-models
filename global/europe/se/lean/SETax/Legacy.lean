@@ -37,6 +37,7 @@ def personJson (r : PersonResult) : Json :=
     ("skattereduktionUnderskott", toJson r.deficitAmount), ("skattereduktionGava", toJson r.giftAmount),
     ("usedPension", toJson r.used.pension), ("usedJobb", toJson r.used.jobb), ("usedForvarv", toJson r.used.forvarv),
     ("usedUnderskott", toJson r.used.underskott), ("usedGava", toJson r.used.gava),
+    ("usedTemporary", toJson r.used.temporary),
     ("kommunalNet", toJson r.municipalNet), ("statligNet", toJson r.stateNet),
     ("publicServiceAvgift", toJson r.publicServiceFee), ("begravningsavgift", toJson r.burialFee),
     ("total", toJson r.total)]
@@ -75,7 +76,7 @@ def out (base : Params) (stateFirst : Bool) (oecd : Bool) (c : Canon) : Out :=
       Out.d "statligSkattKapitalGross" (sumBy ps (·.stateTaxCapital)),
       Out.d "creditsPensionJobbForvarv" (sumBy ps (fun r => r.used.pension + r.used.jobb + r.used.forvarv)),
       Out.d "creditsAll" (sumBy ps (fun r => r.used.pension + r.used.jobb + r.used.forvarv + r.used.underskott
-        + r.used.gava)),
+        + r.used.gava + r.used.temporary)),
       Out.d "kommunBp" p.kommun, Out.d "begravningBp" p.begravning,
       Out.dStr "region" (if p.kommun = 3060 then "Stockholm (0180)" else "custom municipal rate"),
       Out.dStr "creditOrder" (if stateFirst then "state first" else "municipal first"),

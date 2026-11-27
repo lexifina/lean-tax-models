@@ -221,6 +221,70 @@
     "read": "tabled from the owner's record (### FI-GROUP-0240, line 119)",
     "addedBy": "eng25"
    }
+  ],
+  "IS": [
+   {
+    "mechanism": "consolidation",
+    "minStakeBp": 9000,
+    "maxShareOfLossBp": 10000,
+    "consortium": false,
+    "statute": "Lög um tekjuskatt nr. 90/2003, 55. gr.: «Ríkisskattstjóri getur heimilað að tvö eða fleiri hlutafélög ... séu skattlögð saman.» «Skilyrði samsköttunar eru að eigi minna en 90% hlutafjár í dótturfélögum sé í eigu móðurfélagsins sem óskar samsköttunar eða annarra dótturfélaga sem einnig taka þátt í samsköttuninni.» «Samsköttun skal að lágmarki standa í fimm ár ...»",
+    "read": "read in the official texton 2026-11-27 (art nr 55, version 2025-09-01). On application; the five-year minimum and the other sentences of the article are not applied.",
+    "url": "https://www.althingi.is/lagas/nuna/2003090.html",
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "readAgainstText": "ENG31",
+    "dateRead": "2026-11-27",
+    "addedBy": "eng31"
+   }
+  ],
+  "BB": [
+   {
+    "mechanism": "surrender",
+    "minStakeBp": 7500,
+    "maxShareOfLossBp": 10000,
+    "consortium": false,
+    "statute": "Income Tax Act s. 23N (inserted by Income Tax (Amendment and Validation) Act, 2024-15): «Group relief is available where a surrendering company and a claimant company are members of the same group.» «two companies are regarded as being members of the same group where (a) one company is a 75 per cent subsidiary of the other company; or (b) both companies are 75 per cent subsidiaries of a third company.» s. 23M: «\"75 per cent subsidiary\" means a body corporate of which (a) 75 per cent or more of the ordinary share capital ... is beneficially owned, whether directly or indirectly, by another body corporate; and (b) 75 per cent or more of the voting rights are attached to its share capital»",
+    "read": "read in the official texton 2026-11-27 (lines 268-304; Act commenced 24 May 2024). The first income year of the relief, any cap on the loss surrendered and ss. 23O-23X were not read: the row runs from 2025 only and takes the whole loss.",
+    "url": "https://bra.gov.bb/attachment?file=Attachments%2fIncome+Tax+(Amendment+and+Validation)+Act%2c+2024-15.pdf&name=x",
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "readAgainstText": "ENG31",
+    "dateRead": "2026-11-27",
+    "addedBy": "eng31"
+   }
+  ],
+  "AD": [
+   {
+    "mechanism": "consolidation",
+    "minStakeBp": 7500,
+    "maxShareOfLossBp": 10000,
+    "consortium": false,
+    "statute": "Llei 95/2010, de l'impost sobre societats, art. 25.2: «Formen part d'un grup fiscal totes aquelles societats que participin en altres societats, tant si és de forma directa o indirecta, en un grau igual o superior al 75 per cent del seu capital o dels drets de vot. ... L'esmentada participació s'ha de mantenir de forma ininterrompuda durant tot el període»",
+    "read": "read in the official texton 2026-11-27 (art. 25; the text as enacted in 2010: later amendments of the article not read). Direct holdings only in the engine.",
+    "url": "https://www.consellgeneral.ad/fitxers/documents/lleis-2010/llei-95-2010.pdf/at_download/file",
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "readAgainstText": "ENG31",
+    "dateRead": "2026-11-27",
+    "addedBy": "eng31"
+   }
+  ],
+  "MX": [
+   {
+    "mechanism": "consolidation",
+    "minStakeBp": 8001,
+    "maxShareOfLossBp": 10000,
+    "consortium": false,
+    "statute": "Ley del Impuesto sobre la Renta arts. 59-60 (Del régimen opcional para grupos de sociedades): «El grupo de sociedades que reúnan los requisitos ... podrá solicitar autorización para aplicar el régimen opcional consistente en calcular y enterar su impuesto sobre la renta conforme a lo dispuesto en el artículo 64» art. 60 II: «Que sea propietaria de más del 80% de las acciones con derecho a voto de otra u otras sociedades integradas»",
+    "read": "read in the official texton 2026-11-27 (última reforma DOF 01-04-2024, arts. 59, 60). CAVEAT: the regime defers tax through the integrated result factor of art. 64 (not read in detail) and the deferred tax falls due later; the engine computes a surrender of the year's loss, which is the first-year effect only.",
+    "url": "https://www.diputados.gob.mx/LeyesBiblio/pdf/LISR.pdf",
+    "from": "2025-01-01",
+    "until": "2026-12-31",
+    "readAgainstText": "ENG31",
+    "dateRead": "2026-11-27",
+    "addedBy": "eng31"
+   }
   ]
  }
 }

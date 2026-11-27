@@ -124,6 +124,7 @@ structure CreditsUsed where
   forvarv : Int
   underskott : Int
   gava : Int
+  temporary : Int := 0
   left : Pots
   deriving Repr, Inhabited
 

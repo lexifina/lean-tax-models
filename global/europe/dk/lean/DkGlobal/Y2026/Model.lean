@@ -40,7 +40,9 @@ def familyYear (n : String) : FamilyYear :=
   | "4300 Boafgift og tillægsboafgift" => .replace DkGlobal.Y2026.Wealth.families
   | "4100 Ejendomsværdiskat" => .replace DkGlobal.Y2026.Property.families
   | "5111 Merværdiafgift (moms)" => .replace ((DkGlobal.model.families.filter (·.name == "5111 Merværdiafgift (moms)")).map fun f =>
-      { f with run := fun a g p => ((f.run a g p).filter fun ch => !([].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ (if ch.tax.startsWith "Excise" then "; 2026: Excise on the model goods unchanged in 2026: cigarettes 193,54 øre/stk. + 1 pct. and spiritus 150,00 kr./l ren alkohol in the Skatteministeriet 2026 rate tables of 22.5.2026 (research/src/dk/skm_tobaksafgiftsloven.html, skm_spiritusafgiftsloven.html), equal to the 2025 values 1 935,4 DKK per 1 000 + 1 % and 15 000 DKK per hl; beer and still wine: EC TEDB tax 4065 identical on 1.7.2025 and 1.7.2026 (research/src/tedb/DK). The 2026 change is the indexation of the energy and CO2 rates (gasolie 6 522 -> 6 588 DKK per 1 000 l), on fuels the model charges in neither year (B; comparison)" else "; 2026: SKM momsloven table 2026: § 33 25 pct.; registreringsgrænse 50 000 kr.; TEDB VAT 2026 rate categories identical to 2025.") } })
+      { f with run := fun a g p => ((f.run a g p).filter fun ch => !([].any fun t => ch.tax.startsWith t)).map fun ch =>
+          if ch.tax.startsWith "Energiafgift og CO2-afgift" then ch
+          else { ch with statute := ch.statute ++ (if ch.tax.startsWith "Excise" then "; 2026: Excise on tobacco and alcohol unchanged in 2026: cigarettes 193,54 øre/stk. + 1 pct. and spiritus 150,00 kr./l ren alkohol in the Skatteministeriet 2026 rate tables of 22.5.2026 (research/src/dk/skm_tobaksafgiftsloven.html, skm_spiritusafgiftsloven.html), equal to the 2025 values 1 935,4 DKK per 1 000 + 1 % and 15 000 DKK per hl; beer and still wine: EC TEDB tax 4065 identical on 1.7.2025 and 1.7.2026 (research/src/tedb/DK)" else "; 2026: SKM momsloven table 2026: § 33 25 pct.; registreringsgrænse 50 000 kr.; TEDB VAT 2026 rate categories identical to 2025.") } })
   | "1200 Kildeskat, personer (udbytte, renter, royalty, tjenesteydelser) (9)" =>
     .same "None touches § 2 stk. 1 nr. 6-8, § 65 stk. 1 (27 %) or the 22 % of § 65 C stk. 1."
   | "3000 Lønsumsafgift financial sector" => .replace []
@@ -59,7 +61,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .wealth, why := "Formueskat not levied in 2026 (abolished from 1997): the PSL / SKM 2026 rate tables show no formueskat" }],
     notes := ["Denmark 2026: kernel 2.10.0 dated model; family statuses in DkGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => DkGlobal.Corporate.unsupported args g ++ DkGlobal.Property.unsupported args g ++ DkGlobal.Y2026.Wealth.unsupported g ++ droppedNotes args g ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil) then ["5121 DK 2026: excise on petrol, diesel and heating oil not charged, as in 2025 (incomplete); the 2026 energy and CO2 rates are indexed (gasolie 6 588 DKK per 1 000 l, TEDB)"] else []) }
+    unsupported := fun args g => DkGlobal.Corporate.unsupported args g ++ DkGlobal.Property.unsupported args g ++ DkGlobal.Y2026.Wealth.unsupported g ++ droppedNotes args g }
 
 def model : GlobalModel := DkGlobal.model.forYear plan
 

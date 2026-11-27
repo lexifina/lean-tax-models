@@ -86,8 +86,8 @@ def person (p : Params) (stateFirst : Bool) (age : Nat) (wages selfEmp pension k
   let gc := giftCredit gifts
   let u0 := applyReductions stateFirst { municipal := kt, state := st + ct } fee j fi dc gc
   -- lag (2021:930) 6-7 §§: made after the IL reductions, against municipal and state income tax
-  let (_, left2) := useBoth stateFirst (tempCredit p.year (arbetsinkomst (pos wages + naring))) u0.left
-  let u := { u0 with left := left2 }
+  let (usedTemporary, left2) := useBoth stateFirst (tempCredit p.year (arbetsinkomst (pos wages + naring))) u0.left
+  let u := { u0 with temporary := usedTemporary, left := left2 }
   { old, tjanst, naring, egenavg := eg, ffi := f, ga := g, bfi := b, kapital := kap, municipalTax := kt,
     stateTaxEarned := st, stateTaxCapital := ct, fee, jsaAmount := j, fiAmount := fi, deficitAmount := dc,
     giftAmount := gc, used := u, publicServiceFee := publicService p (age ≥ 19) b,
