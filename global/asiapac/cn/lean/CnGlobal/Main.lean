@@ -1,4 +1,3 @@
-import CnGlobal.OffshoreTrustResidence
 import CnGlobal.RestrictedShareIncome
 import CnGlobal.Model
 import CnGlobal.Y2026.Model
@@ -94,4 +93,4 @@ def run (dm : DatedModel) (args : List String) : IO UInt32 := do
 end CnGlobal.Resources
 
 def main (args : List String) : IO UInt32 :=
-  CnGlobal.Resources.run (CnGlobal.OffshoreTrustResidence.dated (CnGlobal.RestrictedShareIncome.dated (qualificationDated (datedBusinessDisposalCoverage (CnGlobal.HouseholdConcepts.dated (CnGlobal.CxeConcepts.wrapD CnGlobal.MF.dated)))))) args
+  CnGlobal.Resources.run (CnGlobal.RestrictedShareIncome.dated (qualificationDated (datedBusinessDisposalCoverage (CnGlobal.HouseholdConcepts.dated (CnGlobal.CxeConcepts.wrapD CnGlobal.MF.dated))))) args

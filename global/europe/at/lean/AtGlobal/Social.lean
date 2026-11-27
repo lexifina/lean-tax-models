@@ -168,7 +168,7 @@ def smallPayrollEligible (args : List String) (g : CanonGlobal) (a : Adult) (i :
   let ageOk := a.age != 60 || (a.age == 60 && 1 ≤ birthday && birthday ≤ 12 &&
     !((g.household.bool? "atFlafAgeExemptFullYear").getD false) &&
     intField raw "atFlafSpecialPaymentMonth1" == m1 && intField raw "atFlafSpecialPaymentMonth2" == m2)
-  g.entity == .household && (g.year == 2025 || g.year == 2026) && ageOk && specialOk &&
+  g.entity == .household && (g.year == 2025 || g.year == 2026) && a.age > 0 && ageOk && specialOk &&
     boolField raw "atViennaSoleEmployeeFullYear" && AtTax.deferralUnmixed raw &&
     (g.household.int? "atPayments").isSome && (g.household.int? "atPayments").getD 14 == pay
 
@@ -197,7 +197,7 @@ def unsupportedSmallPayroll (args : List String) (g : CanonGlobal) : List String
   if g.entity == .household && g.household.adults.zipIdx.any (fun (a, i) =>
       boolField (((arrField g.household.raw "adults").toList).getD i Lean.Json.null) "atViennaSoleEmployeeFullYear" &&
         !(smallPayrollEligible args g a i)) then
-    ["FLAG § 41(4), KommStG § 9: requested sole-employee Vienna allowance outside the dated equal-payment, confirmed age-60 and unmixed scope is not computed"]
+    ["FLAG § 41(4), KommStG § 9: requested sole-employee Vienna allowance outside the known-age, dated equal-payment, confirmed age-60 and unmixed scope is not computed"]
   else []
 
 /-- FLAG § 41 Abs. 3 and Abs. 4 lit. f: wages are included through the

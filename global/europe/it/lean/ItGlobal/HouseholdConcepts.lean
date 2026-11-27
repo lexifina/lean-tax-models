@@ -74,6 +74,7 @@ def Heads.sel : Heads → Charge → Bool
 
 inductive Act where
   | add (field : String) (heads : Heads)
+  | forfetSocial
   | employerPensionIncome
   | deduct
   | flat (name : String) (rateBp : Int)
@@ -248,6 +249,9 @@ def deltaCs (a b : List Charge) (name statute : String) (base : Int) : List Char
     let d := sumOf a o br lv - sumOf b o br lv
     if d == 0 then none else some (flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base))
 
+def itCoeff (a : Json) : Int :=
+  if str a "businessActivity" == "goods" then 4000 else if str a "businessActivity" == "profession" then 7800 else 6700
+
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
   let h := hhJ g
@@ -262,6 +266,28 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   | .add field hd =>
     let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
     { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
+  | .forfetSocial =>
+    let professional := str person "businessActivity" == "profession"
+    let scheme := str person "itProfessionalScheme"
+    let covered := num person "wages" > 0 || num person "pension" > 0 || flag person "itOtherCompulsoryPensionCoverage"
+    if professional && scheme == "professionalFund" then
+      let stated := has person "itProfessionalFundContributionDue"
+      let name := if stated then "Contributo alla cassa professionale dichiarato" else "Cassa professionale: importo non determinato"
+      let due := pos (num person "itProfessionalFundContributionDue")
+      { st with out := st.out ++ [flatCharge .sscSelf name due (level := .social) (event := s!"adult {ai + 1}")
+          (statute := "L. 335/1995 art. 2 cc. 25-26; cassa professionale distinta, importo da dichiarare") (base := x)] }
+    else if professional && covered && (scheme == "" || scheme == "gestioneSeparata") then
+      let maximum := if m.year == "2026" then 122295 else 120607
+      let remaining := pos (maximum - pos (num person "itSeparateSchemeBaseAlreadyAssessed"))
+      let cents := min (100 * remaining) (bp (100 * pos (num person "businessRevenue")) (itCoeff person))
+      let due := divR .halfUp (cents * 2400) (100 * BP) -- L. 335/1995 art. 2(26),(29); L. 247/2007 art. 1(79), as amended by L. 92/2012 art. 2(57).
+      if due == 0 then st else
+        { st with out := st.out ++ [flatCharge .sscSelf "Contributi Gestione separata, professionista con altra copertura" due
+            (level := .social) (event := s!"adult {ai + 1}") (base := divR .halfUp cents 100)
+            (statute := "L. 335/1995 art. 2 cc. 18, 26, 29; L. 247/2007 art. 1 c. 79, L. 92/2012 art. 2 c. 57: 24% sul reddito effettivo") ] }
+    else
+      let updated := withHh g (addTo h ai "selfEmployment" x)
+      { st with g := updated, out := st.out ++ delta m args g updated .ssc r.name r.statute x }
   | .deduct =>
     match r.std with
     | some _ => { st with pool := st.pool ++ [(ai, x, r)] }
@@ -477,9 +503,6 @@ def itOneriCeil (inc : Int) (nKids : Nat) : Int :=
   let coeff := if nKids == 0 then 50 else if nKids == 1 then 70 else if nKids == 2 then 85 else 100
   base * coeff / 100
 
-def itCoeff (a : Json) : Int :=
-  if str a "businessActivity" == "goods" then 4000 else if str a "businessActivity" == "profession" then 7800 else 6700
-
 def itForf (a : Json) : Bool := flag a "simplifiedRegime" && num a "businessRevenue" ≤ 85000
 
 def itRules (y26 : Bool) : List Rule :=
@@ -517,7 +540,7 @@ def itRules (y26 : Bool) : List Rule :=
   { key := "businessRevenue", who := .adult, name := "Imposta sostitutiva del regime forfetario",
     statute := "L. 190/2014 art. 1 c. 54 (ricavi fino a 85.000 EUR), c. 64 (reddito: ricavi per il coefficiente di redditività, allegato 4: commercio 40 %, professioni 78 %, altre attività 67 %; imposta sostitutiva 15 %)",
     taxable := fun a _ => if itForf a then bp (num a "businessRevenue") (itCoeff a) else 0,
-    acts := [.flat "Imposta sostitutiva (regime forfetario)" 1500, .add "selfEmployment" .ssc] },
+    acts := [.flat "Imposta sostitutiva (regime forfetario)" 1500, .forfetSocial] },
   { key := "homeLoanInterest", who := .household, name := "Detrazione interessi passivi sul mutuo per l'abitazione principale",
     statute := homeCite,
     taxable := fun h _ =>

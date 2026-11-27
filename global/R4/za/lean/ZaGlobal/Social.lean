@@ -10,14 +10,12 @@ Skills Development Levy (1 % of remuneration) (Skills Development Levies Act 9 o
 -- Exemption-year and hours validation: owners/ZA/work/render_social.py
 -- Input: owners/ZA/social_exemptions.json; law: owners/ZA/SOCIAL_LAW.md.
 namespace ZaGlobal
-open TaxKernel TaxKernel.Global
+open TaxKernel TaxKernel.Global Lean
 
 def uifLegacy : Family :=
   R4.payrollCapFamily .sscEmployer "Unemployment Insurance Fund, employer contribution (1 % up to R17 712 a month)" 100 (212544) "Unemployment Insurance Contributions Act 4 of 2002 s. 6; earnings ceiling from 1 June 2021 (SARS page 'Unemployment Insurance Fund', fetched 2026-11-21)" (level := .social)
 
-/-- Final legal employer/worker facts for the 2025 and 2026 keys. The common flags apply to
-every represented employee; mixed eligibility and changing monthly hours are
-outside this profile. False/missing flags preserve the existing computation. -/
+/-- Common legal employer/worker facts for the 2025 and 2026 keys. -/
 def flagSocial (g : CanonGlobal) (k : String) : Bool :=
   (g.year == 2025 || g.year == 2026) && (g.raw.getObjValAs? Bool k).toOption.getD false
 
@@ -26,17 +24,31 @@ Act45/2003 section208: national/provincial PublicServiceAct1(1) officers and
 employees only. Less than24hours/month is exempt;24 is included.
 https://www.gov.za/sites/default/files/gcis_document/201409/a4-02.pdf
 https://www.gov.za/sites/default/files/gcis_document/201409/a45-03.pdf -/
-def uifExempt (g : CanonGlobal) : Bool :=
+def uifExempt (g : CanonGlobal) (workerHours : Option Int := none) : Bool :=
   flagSocial g "zaPublicServiceEmployment" ||
-    (flagSocial g "zaUifMonthlyHoursKnown" &&
-      match (g.raw.getObjValAs? Int "zaUifMonthlyHours").toOption with
+    ((g.year == 2025 || g.year == 2026) &&
+      match workerHours with
       | some hours => decide (0 ≤ hours ∧ hours < 24)
-      | none => false)
+      | none => flagSocial g "zaUifMonthlyHoursKnown" &&
+          match (g.raw.getObjValAs? Int "zaUifMonthlyHours").toOption with
+          | some hours => decide (0 ≤ hours ∧ hours < 24)
+          | none => false)
+
+/-- UIC Act s. 4(1)(a): valid hours on this adult override common hours, not the public-service exemption. -/
+def uifAdultExempt (g : CanonGlobal) (idx : Nat) : Bool :=
+  let worker := ((arrField g.household.raw "adults")[idx]?).getD Json.null
+  let hours := (worker.getObjValAs? Int "zaUifMonthlyHours").toOption.filter (fun value => decide (value >= 0))
+  uifExempt g hours
 
 def uif : Family :=
   { uifLegacy with
     run := fun args g prev =>
-      if (uifExempt g) then [] else uifLegacy.run args g prev }
+      if g.entity == .company then
+        if uifExempt g then [] else uifLegacy.run args g prev
+      else
+        let workers := g.household.adults.zipIdx.map fun (worker, idx) =>
+          if uifAdultExempt g idx then { worker with wages := 0 } else worker
+        uifLegacy.run args { g with household := { g.household with adults := workers } } prev }
 
 def uifT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 425088, employees := 1 } }
 #guard ((uif.run [] uifT []).map (·.due)) == [2125]
@@ -94,6 +106,6 @@ def sdlT4 : CanonGlobal :=
 #guard ((sdl.run [] sdlT4 []).map (·.due)) == []
 
 def socialNotes (g : CanonGlobal) : List String :=
-  if g.year == 2025 || g.year == 2026 then ["UIF/SDL final exemptions: zaPublicServiceEmployment means national/provincial PublicServiceAct officers/employees; zaUifMonthlyHoursKnown enables constant monthly hours, exempt below24. zaSdlNationalProvincialEntity and zaSdlVotedExpenditureBp>=8000 gives SDL4(d); zaSdlPboExempt requires final SDL4(c)qualified PBO status. Facts apply to all represented workers/employer; mixed profiles, changing hours, municipal exemptions and employee UIF inside PIT are not changed. SDL500000threshold continues to use existing employer-payroll facts as a proxy for expected next12months."] else []
+  if g.year == 2025 || g.year == 2026 then ["UIF/SDL final exemptions: zaPublicServiceEmployment means national/provincial Public Service Act officers/employees. UIF Act s. 4(1)(a) exempts constant hours below 24 per month; an adult's nonnegative integer zaUifMonthlyHours overrides common hours set with zaUifMonthlyHoursKnown. The hours rule applies to employee and employer UIF, not SDL. Changing monthly hours and municipal exemptions are not represented. SDL s. 4(d) uses zaSdlNationalProvincialEntity and zaSdlVotedExpenditureBp >= 8000; zaSdlPboExempt requires qualifying SDL s. 4(c) PBO status. The SDL threshold uses employer payroll as a proxy for expected next 12 months."] else []
 
 end ZaGlobal

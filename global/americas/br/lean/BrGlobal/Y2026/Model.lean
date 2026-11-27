@@ -71,7 +71,8 @@ def familyYear (n : String) : FamilyYear :=
   | "3000 salário-educação (Lei 9.424 art. 15)" =>
     .same "Planalto compiled text, copy of 15.10.2026: Lei 9.424/1996 art. 15 2,5 % (wording of Lei 10.832/2003); no later note."
   | "1100 ganho líquido em ações e ganho de capital agregado (Lei 11.033 art. 2; Lei 14.754 art. 2; Lei 8.981 art. 21)" =>
-    .same "F3 (2026-11-25): Lei 11.033/2004 art. 2 II and Lei 14.754/2023 arts. 2, 3 (15 %) and Lei 8.981/1995 art. 21 as in 2025: the Medida Provisória 1.303/2025 (a single 17,5 % rate from 2026) lost its effect on 8.10.2025 without conversion"
+    -- Senado Legis official texts verified 2026-11-27: Lei 11.033/2004 arts. 2º I-II, 3º I (norma 570482/34620905), Lei 14.754/2023 arts. 2º § 1º, 3º (norma 37911511/37928599), Lei 8.981/1995 art. 21 I-IV (norma 550857/34619605); MP 1.303/2025 vigência encerrada (Ato PCN 67/2025, DOU 15/10/2025).
+    .same "Senado Legis official compiled texts (read 2026-11-27): Lei 11.033/2004 arts. 2º I-II (20 % day trade; 15 % demais hipóteses) e 3º I (isenção <= R$ 20.000/mês mercado à vista, norma 570482/34620905), Lei 14.754/2023 arts. 2º § 1º e 3º (15 % aplicações/controladas no exterior, norma 37911511/37928599), e Lei 8.981/1995 art. 21 I-IV (15-22,5 %, norma 550857/34619605) inalterados em 2026; MP 1.303/2025 teve vigência encerrada pelo Ato do Presidente do Congresso Nacional nº 67/2025 (DOU 15/10/2025)"
   | "1200 IRPJ" =>
     .replace BrGlobal.Y2026.Corporate.families
   | "5120 IOF-Seguros (K3)" => .same "RIOF art. 22 with its amendment notes (Câmara norma atualizada, 22.11.2026): no 2026 decree touches the 7,38 / 2,38 / 0,38 % rates; VGBL: 5 % above R$ 600 000 a year from 1.1.2026 (Decreto 12.499/2025), listed"
@@ -104,6 +105,12 @@ def model : GlobalModel :=
 #guard BrTax.toReais (BrTax.inssAnnual (96000 + 12000) - BrTax.inssAnnual 96000) == 264
 #guard BrTax.toReais (inssAnnual26 (18000 + 12000) - inssAnnual26 18000) == 1058
 #guard BrTax.toReais (BrTax.inssAnnual (18000 + 12000) - BrTax.inssAnnual 18000) == 1077
+-- Lei 11.033/2004 arts. 2º I-II, 3º I & Lei 8.981/1995 art. 21 I: verified unchanged for 2026
+#guard BrGlobal.Capital.listedShareCharge 700 false 5000 "year" |>.amount == 0
+#guard BrGlobal.Capital.listedShareCharge 700 false 20000 "year" |>.amount == 0
+#guard BrGlobal.Capital.listedShareCharge 700 false 20001 "year" |>.amount == 105
+#guard BrGlobal.Capital.listedShareCharge 700 true 5000 "year" |>.amount == 140
+#guard BrGlobal.Capital.gcTax 700 == 105
 
 end BrGlobal.Y2026
 
