@@ -287,9 +287,10 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
     | some r => if has co "liquidationGain" && propOk r co then bpOf (pos (num co "liquidationGain")) (partBp r co) else 0
     | none => 0
   -- CGI art. 238; BOI-BIC-BASE-110-30 §§340, 380: remove the full eligible net result
-  -- from the ordinary base before separately assessing it at 10%.
+  -- from the ordinary base before separately assessing it at 10%. The "rapport d’assujettissement"
+  -- must be stated; no 100% nexus ratio is inferred when ipNexusBp is absent.
   let eIp := match p.ip with
-    | some r => if has co "ipRegimeIncome" then
+    | some r => if has co "ipRegimeIncome" && (!r.nexus || has co "ipNexusBp") then
         let nx := if r.nexus && has co "ipNexusBp" then max 0 (min 10000 (num co "ipNexusBp")) else 10000
         tiers r.tiers (bpOf (pos (num co "ipRegimeIncome")) nx)
       else 0
@@ -407,7 +408,7 @@ def extraCharges (p : P) (g : CanonGlobal) (prev : List Charge) : List Charge :=
   -- losses may offset the eligible result "euro pour euro" on the company's
   -- election. ipCompensateCurrentLoss asserts that full compensation decision.
   let ipC := match p.ip with
-    | some r => if has co "ipRegimeIncome" then
+    | some r => if has co "ipRegimeIncome" && (!r.nexus || has co "ipNexusBp") then
         let nx := if r.nexus && has co "ipNexusBp" then max 0 (min 10000 (num co "ipNexusBp")) else 10000
         let eligible := tiers r.tiers (bpOf (pos (num co "ipRegimeIncome")) nx)
         let d := deltas p g

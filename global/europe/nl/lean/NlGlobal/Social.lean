@@ -91,7 +91,6 @@ def fullYearEmployeeInsuranceContribs (g : CanonGlobal) (age : Nat)
     xs.filter fun (c, _, _) => c.name == c0.name
   else xs
 
-/-- On the household's wages: each adult, each contribution (borne by the employer). -/
 /-- Wfsv16(1): "het loon en de gage overeenkomstig de Wet op de loonbelasting";
 17(1): "bij dezelfde werkgever tot geen hoger bedrag";38(3): "Elk jaar wordt
 met ingang van 1 januari een opslag of korting vastgesteld". Both2025/2026
@@ -107,8 +106,7 @@ def whkAt (ceiling : Int) (rateJ : Lean.Json) (wages units : Int)
   | .num n =>
     let rate := numToInt n
     if rate < 0 || wages <= 0 then [] else
-    let c : Contribution := { name := "Premie Werkhervattingskas (Whk)",
-      sched := Schedule.flat rate, ceiling := ceiling }
+    let c : Contribution := { name := "Premie Werkhervattingskas (Whk)", sched := Schedule.flat rate, ceiling := ceiling }
     [charge .sscEmployer c.name wages id (fun x => units * c.amount (x / units))
       (event := event) (level := .social) (bearer := bearer)
       (statute := "Wfsv16(1),17(1),38: applicable assessed Whk rate supplied in nlWhkRateBp; current-employment wages including taxable benefits, annual same-employer ceiling; full-year ordinary insured profile")]
@@ -125,6 +123,7 @@ def whkCharges (ceiling : Int) (g : CanonGlobal) : List Charge :=
       let aj := (arrField g.household.raw "adults").toList.getD i Lean.Json.null
       whkAt ceiling (aj.getObjValD "nlWhkRateBp") a.wages 1 s!"adult {i + 1}" .employer
 
+/-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
