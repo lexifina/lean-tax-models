@@ -23,6 +23,13 @@ def excise26 : Excise :=
                  statute := "Wet op de accijns art. 27 lid 1 onderdeel b as in force from 1.1.2026 (Belastingplan 2026, Stb. 2025, 444; Stcrt. 2025, 40375): gas oil 552,29 EUR per 1000 L" }
       else { r with statute := r.statute ++ "; 2026: Wet op de accijns, versions in force 1.1.2026 and 20.6.2026: rate unchanged (errata H3 nl 2)" } }
 
+/-- Art35(1)b/35(2),2026: same sourced combined calculation as2025.
+Other excise rates and charges remain those in excise26. -/
+def excise26Charges (xs : List Spend) : List Charge :=
+  xs.flatMap fun s =>
+    if s.good == .cigarettes then [NlGlobal.Consumption.cigaretteCharge 2026 s]
+    else excise26.charges [s]
+
 def unsupported26 (g : CanonGlobal) : List String :=
   NlGlobal.Consumption.smallWarnings g ++
   (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then
