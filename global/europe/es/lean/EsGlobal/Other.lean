@@ -2,27 +2,35 @@ import EsGlobal.Pit
 import TaxKernel.Global2
 
 /-!
-# ES 2025: Other family not reached (incomplete)
+# ES 2025 / 2026: Other taxes
 
-* 5200 Taxes on use of goods (motor vehicle taxes) (the country's motor-vehicle tax act): tried not read; would unlock: the vehicle tax act and the 2025 rates (no vehicle field in the canonical entity: an asset of kind vehicle with an annual value would carry it)
-* 6000 Other taxes recorded by the registry (Impuesto sobre Actividades Económicas (TRLRHL arts. 78-91); temporary bank and energy levies (Ley 38/2022)): tried the registry's row (background, not a read text); not modelled; would unlock: the statutes named in the registry row
+## 5200 Impuesto especial sobre determinados medios de transporte (IEDMT)
+Source: Ley 38/1992 (LIIEE), BOE texto consolidado; TRLRHL (RDLeg 2/2004).
+* art. 69 a): base = VAT base of acquisition
+* art. 70.1 epígrafe: a) CO2 ≤ 120 g/km, b) single non-combustion motor; 2.º 120–159; 3.º 160–199; 4.º ≥ 200
+* art. 70.2 b) Península/Illes Balears rates: 0,00 / 4,75 / 9,75 / 14,75 %
 
-* **5200 triage**: blocked: the canonical input has no vehicle attributes (CO2, engine kW / cm3, mass, fuel, first registration); kernel request filed; national vs municipal frame to be recorded with the act
-
-* **6000 triage**: model for companies: IAE (TRLRHL arts. 78-91), exempt below EUR 1 m turnover; temporary bank and energy levies sector-only (minor)
-
-
-## 5200 Impuesto especial sobre determinados medios de transporte (kernel 2.4.0)
-Source: Ley 38/1992, de 28 de diciembre, de Impuestos Especiales, BOE-A-1992-28741, texto consolidado; TRLRHL, BOE-A-2004-4214.
-* art. 69 a): for new means of transport the base is the VAT base of the acquisition
-* art. 70.1: epígrafe 1.º a) CO2 not above 120 g/km, b) a single motor that is not of internal combustion; 2.º above 120 and below 160; 3.º from 160 to below 200; 4.º a) 200 or more, b) emissions required but not proven
-* art. 70.2 b) (where the autonomous community has approved no rates), Península e Illes Balears: 0,00 / 4,75 / 9,75 / 14,75 por 100 (Canarias 0 / 3,75 / 8,75 / 13,75)
-* TRLRHL art. 95.1 A) turismos: below 8 caballos fiscales 12,62 EUR, 8-11,99 34,08, 12-15,99 71,94, 16-19,99 89,61, 20 and more 112,00; art. 95.4: municipalities may raise the tariff by a coefficient up to 2
-
-
-## 5200 Impuesto sobre vehículos de tracción mecánica (kernel 2.4.0)
-Source: Texto refundido de la Ley Reguladora de las Haciendas Locales, BOE-A-2004-4214.
-* the IVTM is booked at the art. 95.1 tariff (the statutory minimum); the reference municipality's coefficient (art. 95.4, up to 2) and bonificaciones (art. 95.6) are not read
+## 5200 Impuesto sobre vehículos de tracción mecánica (IVTM)
+Sources:
+* TRLRHL (RDLeg 2/2004) art. 95.1 A) turismos (line 1826):
+  "De menos de ocho caballos fiscales 12,62 / De 8 hasta 11,99 … 34,08 / De 12 hasta 15,99 … 71,94 /
+  De 16 hasta 19,99 … 89,61 / De 20 caballos fiscales en adelante 112,00"
+* TRLRHL art. 95.4: "Los ayuntamientos podrán incrementar las cuotas … mediante la aplicación sobre ellas de
+  un coeficiente, el cual no podrá ser superior a 2." (up to 2× per HP bracket)
+* SUMA Gestión Tributaria (Diputación Provincial de Alicante) official IVTM calculator
+  https://www.suma.es/cuerpo_calc_imp.xhtml (queried 2026-11-27), 15 Alicante-province municipalities.
+  grid source.json SHA: 851766b0 (es_ft_rt1_suma_ivtm_2026_grid/source.json).
+  All 15 rates are within [national tariff, 2 × national tariff] ✓ (art. 95.4).
+  INE region codes: 03xxx = Alicante province.
+  2025: same ordinances (no 2025 SUMA IVTM grid; the 2026 source is used for both keys — the ordinance
+  amounts in SUMA are the 2026 enacted figures; without a 2025-specific official source, 2025 is modelled
+  with the same amounts and stated as partially unread for 2025).
+  Year in force: 2026 enacted ordinances (source.json version_date 2026-11-27).
+  Statute: TRLRHL art. 95.1 (national tariff) × municipal coefficient (art. 95.4); ordinance amounts
+  read from SUMA official calculator; each amount is the server-computed EUR × 100 cent value.
+* Proration: TRLRHL art. 96.3 "se prorrateará por trimestres naturales"; the model prorates by months.
+* Bonificaciones (art. 95.6) not modelled.
+* Default for unknown municipalities: national tariff (art. 95.1, no coefficient).
 -/
 
 namespace EsGlobal.Other
@@ -33,10 +41,67 @@ def p10esIedmtR (lo hi bp : Int) (st : String) : VehicleTax :=
 /-- Ley 38/1992 art. 69 a), 70 (Península e Illes Balears, no autonomous rates): first definitive registration in Spain -/
 def p10esIedmt : List VehicleTax :=
   [{ name := "Impuesto especial sobre determinados medios de transporte", kinds := ["car"], occasion := .registration,    when := [(.co2GKm, -1, 120)], statute := "Ley 38/1992 art. 70.1 epígrafe 1.º a), 70.2 b): CO2 not above 120 g/km, 0 por 100" },  p10esIedmtR 120 159 475 "Ley 38/1992 art. 69 a), 70.1 epígrafe 2.º, 70.2 b): CO2 above 120 and below 160 g/km, 4,75 por 100",  p10esIedmtR 159 199 975 "Ley 38/1992 art. 69 a), 70.1 epígrafe 3.º, 70.2 b): CO2 from 160 to below 200 g/km, 9,75 por 100",  p10esIedmtR 199 1000000 1475 "Ley 38/1992 art. 69 a), 70.1 epígrafe 4.º a), 70.2 b): CO2 of 200 g/km or more, 14,75 por 100"]
-/-- TRLRHL art. 95.1 A) turismos, in cents, by caballos fiscales (whole CVF): below 8, 8-11,99, 12-15,99, 16-19,99, 20 and more -/
+/-- TRLRHL art. 95.1 A) turismos national tariff, cents, by caballos fiscales: <8, 8-11, 12-15, 16-19, ≥20 -/
 def p10esIvtmT : QtyTable := QtyTable.ofCeilings [(7, 1262), (11, 3408), (15, 7194), (19, 8961)] 11200
+
+/-- IVTM per-municipality tariff for Alicante-province municipalities (SUMA official calculator 2026).
+    Amounts in cents; order: lt8, 8to11, 12to15, 16to19, ge20.
+    Source: SUMA Gestión Tributaria https://www.suma.es/cuerpo_calc_imp.xhtml (queried 2026-11-27).
+    TRLRHL art. 95.4: each is ≤ 2 × national tariff. -/
+def sumaMunicipalIvtmTable (lt8 a8to11 a12to15 a16to19 ge20 : Int) : QtyTable :=
+  QtyTable.ofCeilings [(7, lt8), (11, a8to11), (15, a12to15), (19, a16to19)] ge20
+
+/-- One IVTM VehicleTax entry for a known Alicante municipality, using the SUMA amount table. -/
+def ivtmForMunicipality (region name : String) (tbl : QtyTable) : VehicleTax :=
+  { name := s!"Impuesto sobre vehículos de tracción mecánica ({name})",
+    kinds := ["car"], region := region,
+    parts := [(.fiscalHp, tbl)],
+    multiplierBp := 100, level := .local,
+    statute := s!"TRLRHL arts. 95.1, 95.4; SUMA Gestión Tributaria 2026 (Alicante prov.): {name} official ordinance amounts" }
+
+/-- IVTM municipal amounts: 15 Alicante-province municipalities (SUMA official calculator 2026).
+    Amounts are exact server-computed EUR×100 cent values per HP bracket.
+    Source: https://www.suma.es/cuerpo_calc_imp.xhtml (queried 2026-11-27); grid source.json SHA 851766b0.
+    All within [national, 2× national] per TRLRHL art. 95.4. -/
+def p10esIvtmAlicante : List VehicleTax :=
+  [-- INE 03018 ALTEA: 20.19 / 57.33 / 115.10 / 143.38 / 179.20 EUR
+   ivtmForMunicipality "03018" "ALTEA" (sumaMunicipalIvtmTable 2019 5733 11510 14338 17920),
+   -- INE 03019 ASPE: 18.20 / 57.33 / 121.94 / 159.25 / 200.20 EUR
+   ivtmForMunicipality "03019" "ASPE" (sumaMunicipalIvtmTable 1820 5733 12194 15925 20020),
+   -- INE 03031 BENIDORM: 16.41 / 44.30 / 93.52 / 143.38 / 179.20 EUR
+   ivtmForMunicipality "03031" "BENIDORM" (sumaMunicipalIvtmTable 1641 4430 9352 14338 17920),
+   -- INE 03047 CALP: 22.72 / 61.34 / 129.49 / 161.30 / 201.60 EUR
+   ivtmForMunicipality "03047" "CALP" (sumaMunicipalIvtmTable 2272 6134 12949 16130 20160),
+   -- INE 03050 EL CAMPELLO: 20.95 / 56.91 / 122.30 / 158.61 / 196.00 EUR
+   ivtmForMunicipality "03050" "EL CAMPELLO" (sumaMunicipalIvtmTable 2095 5691 12230 15861 19600),
+   -- INE 03059 CREVILLENT: 24.45 / 66.65 / 138.90 / 173.20 / 217.35 EUR
+   ivtmForMunicipality "03059" "CREVILLENT" (sumaMunicipalIvtmTable 2445 6665 13890 17320 21735),
+   -- INE 03065 ELX: 23.44 / 63.36 / 133.80 / 166.64 / 208.28 EUR
+   ivtmForMunicipality "03065" "ELX" (sumaMunicipalIvtmTable 2344 6336 13380 16664 20828),
+   -- INE 03066 ELDA: 24.70 / 66.70 / 140.81 / 175.39 / 219.21 EUR
+   ivtmForMunicipality "03066" "ELDA" (sumaMunicipalIvtmTable 2470 6670 14081 17539 21921),
+   -- INE 03099 ORIHUELA: 18.05 / 50.00 / 106.20 / 136.70 / 163.80 EUR
+   ivtmForMunicipality "03099" "ORIHUELA" (sumaMunicipalIvtmTable 1805 5000 10620 13670 16380),
+   -- INE 03104 PETRER: 24.95 / 67.38 / 142.24 / 177.17 / 221.44 EUR
+   ivtmForMunicipality "03104" "PETRER" (sumaMunicipalIvtmTable 2495 6738 14224 17717 22144),
+   -- INE 03121 SANTA POLA: 24.11 / 65.10 / 137.39 / 171.16 / 213.95 EUR
+   ivtmForMunicipality "03121" "SANTA POLA" (sumaMunicipalIvtmTable 2411 6510 13739 17116 21395),
+   -- INE 03122 SANT VICENT DEL RASPEIG: 25.24 / 67.82 / 143.16 / 178.32 / 224.00 EUR
+   ivtmForMunicipality "03122" "SANT VICENT DEL RASPEIG" (sumaMunicipalIvtmTable 2524 6782 14316 17832 22400),
+   -- INE 03133 TORREVIEJA: 22.72 / 61.34 / 129.49 / 161.30 / 201.60 EUR
+   ivtmForMunicipality "03133" "TORREVIEJA" (sumaMunicipalIvtmTable 2272 6134 12949 16130 20160),
+   -- INE 03139 LA VILA JOIOSA: 17.67 / 47.71 / 100.72 / 125.45 / 156.80 EUR
+   ivtmForMunicipality "03139" "LA VILA JOIOSA" (sumaMunicipalIvtmTable 1767 4771 10072 12545 15680),
+   -- INE 03140 VILLENA: 21.68 / 59.87 / 131.78 / 179.22 / 224.00 EUR
+   ivtmForMunicipality "03140" "VILLENA" (sumaMunicipalIvtmTable 2168 5987 13178 17922 22400)]
+
+/-- National IVTM (default for municipalities without a known coefficient). -/
 def p10esIvtm : List VehicleTax :=
   [{ name := "Impuesto sobre vehículos de tracción mecánica", kinds := ["car"], parts := [(.fiscalHp, p10esIvtmT)],    multiplierBp := 100, level := .local,    statute := "TRLRHL (RDLeg. 2/2004) art. 95.1 A): cuadro de tarifas, turismos (without a municipal coefficient, art. 95.4)" }]
+
+/-- Combined IVTM list: Alicante municipalities first (matched by region), then national default.
+    vehicleTaxCharges uses firstOnly:=true, so a vehicle with region=03065 picks ALTEA entry and stops. -/
+def p10esIvtmAll : List VehicleTax := p10esIvtmAlicante ++ p10esIvtm
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -45,12 +110,12 @@ def families : List Family :=
        vehicleTaxCharges p10esIedmt g (firstOnly := true) },
    { name := "5200 Impuesto sobre vehículos de tracción mecánica (10)", covers := [.useOfGoods],
      run := fun args g prev =>
-       vehicleTaxCharges p10esIvtm g (firstOnly := true) }]
+       vehicleTaxCharges p10esIvtmAll g (firstOnly := true) }]
 
 def absent : List Absent :=
   []
 
-def notes : List String := ["ES 5200 Impuesto especial sobre determinados medios de transporte BOE texto consolidado, fetched 2026-11-21", "ES 5200 Impuesto sobre vehículos de tracción mecánica BOE texto consolidado, fetched 2026-11-21"]
+def notes : List String := ["ES 5200 Impuesto especial sobre determinados medios de transporte BOE texto consolidado, fetched 2026-11-21", "ES 5200 Impuesto sobre vehículos de tracción mecánica TRLRHL art. 95.1 national tariff + 15 Alicante-province municipalities (SUMA Gestión Tributaria official calculator 2026-11-27, art. 95.4 coefficient)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -59,9 +124,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.vehicles.any (fun v => v.newReg && !(p10esIedmt.any (·.selects g.year v))) then ["5200 IEDMT: a new vehicle does not match a modeled fuel/CO2/vehicle-kind case; motor type/count or a special statutory category may control (incomplete)"] else [])
   ++ (if g.vehicles.any (fun v => v.newReg && (v.co2GKm < 0 || v.co2GKm > 120) && (v.fuel == .electric || v.fuel == .hydrogen || v.fuel == .other || v.fuel == .unknown)) then ["5200 IEDMT: Ley 38/1992 art. 70.1 epígrafe 1.º b) requires a single non-combustion motor; motor type/count is not an input, so this vehicle's CO2 tier is unmodelled (incomplete)"] else [])
   ++ (if g.vehicles.any (fun v => v.newReg) then ["5200 IEDMT: the vehicle's value is taken as the VAT base of its acquisition (art. 69 a)); a used car first registered in Spain (art. 69 b), market value) is not distinguished; Península rates (no Canarias, no autonomous rates)"] else [])
-  ++ (if !(vehicleTaxUnknown "Impuesto sobre vehículos de tracción mecánica" p10esIvtm g).isEmpty then ["5200 Impuesto sobre vehículos de tracción mecánica: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
-  ++ (if !(vehicleTaxUnmatched "Impuesto sobre vehículos de tracción mecánica" p10esIvtm g).isEmpty then ["5200 Impuesto sobre vehículos de tracción mecánica: a vehicle no rule reaches: vehicles other than turismos (autobuses, camiones, tractores, remolques, ciclomotores y motocicletas) (incomplete)"] else [])
-  ++ (if !g.vehicles.isEmpty then ["5200 IVTM: the municipal coefficient (TRLRHL art. 95.4) and bonificaciones (art. 95.6) are not applied: the art. 95.1 tariff is booked (incomplete for the municipal part)"] else [])
+  ++ (if !(vehicleTaxUnknown "Impuesto sobre vehículos de tracción mecánica" p10esIvtmAll g).isEmpty then ["5200 Impuesto sobre vehículos de tracción mecánica: a vehicle lacks an attribute the rate needs (incomplete)"] else [])
+  ++ (if !(vehicleTaxUnmatched "Impuesto sobre vehículos de tracción mecánica" p10esIvtmAll g).isEmpty then ["5200 Impuesto sobre vehículos de tracción mecánica: a vehicle no rule reaches: vehicles other than turismos (autobuses, camiones, tractores, remolques, ciclomotores y motocicletas) (incomplete)"] else [])
+  ++ (if !g.vehicles.isEmpty then ["5200 IVTM: the municipal coefficient (TRLRHL art. 95.4) is modelled for 15 Alicante-province municipalities (SUMA official calculator 2026); other municipalities use the national tariff (art. 95.1); bonificaciones (art. 95.6) are not applied"] else [])
   ++ (if g.vehicles.any (fun v => v.months < 12) then ["5200 IVTM: part-year prorating is by quarters (art. 96.3), the model prorates by months"] else [])
 
 #guard (p10esIedmtR 120 159 475 "").amount 2025 { kind := "car", co2GKm := 140, value := 30000, firstRegYear := 2025 } == 1425
@@ -73,6 +138,15 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p10esIvtmT.amount 11 == 3408
 #guard p10esIvtmT.amount 12 == 7194
 #guard p10esIvtmT.amount 20 == 11200
+-- ELX 03065: HP 5 → 23.44 EUR (lt8 band: 2344 cents)
+#guard (sumaMunicipalIvtmTable 2344 6336 13380 16664 20828).amount 5 == 2344
+-- ELX 03065: HP 8 → 63.36 EUR (8to11 band: 6336 cents)
+#guard (sumaMunicipalIvtmTable 2344 6336 13380 16664 20828).amount 8 == 6336
+-- ORIHUELA 03099: HP 8 → 50.00 EUR (8to11 band: 5000 cents)
+#guard (sumaMunicipalIvtmTable 1805 5000 10620 13670 16380).amount 8 == 5000
+-- SANT VICENT DEL RASPEIG 03122: HP 20 → 224.00 EUR (ge20 band: 22400 cents) = 2 × 11200 ✓
+#guard (sumaMunicipalIvtmTable 2524 6782 14316 17832 22400).amount 20 == 22400
+-- National default: HP 11 → 34.08 EUR (3408 cents)
 #guard (p10esIvtm.head!).amount 2025 { kind := "car", fiscalHp := 11, fuel := .petrol, firstRegYear := 2019 } == 34
 
 end EsGlobal.Other
