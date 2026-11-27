@@ -37,8 +37,15 @@ def basketCents (g : CanonGlobal) : Option Int :=
 def mark (m : GlobalModel) (g : CanonGlobal) : Canon :=
   let c := m.route g
   match basketCents g with
-  | none => c
-  | some cents => { c with raw := c.raw.setObjVal! "_fiVatBasketCents" (toJson cents) }
+  | none =>
+    match c.raw with
+    | .obj _ => { c with raw := c.raw.setObjVal! "_fiVatBasketCents" Json.null }
+    | _ => c
+  | some cents =>
+    let raw := match c.raw with
+      | .obj xs => Json.obj xs
+      | _ => Json.mkObj []
+    { c with raw := raw.setObjVal! "_fiVatBasketCents" (toJson cents) }
 
 def attach (c : Canon) (j : Json) : Json :=
   match c.raw.getObjValAs? Int "_fiVatBasketCents" with

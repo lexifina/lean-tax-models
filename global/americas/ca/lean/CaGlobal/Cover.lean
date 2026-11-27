@@ -340,6 +340,27 @@ def gis (netDollars oas combinedEarned : Int) : Int :=
   let i := pos (netDollars - oas - ex)
   pos (11556 - divR .down i 2) + pos (2111 - divR .down (pos (i - 2000)) 4)
 
+/-- OASA ss. 2, 10, 12(6)(a), 14 (2025 and 2026): supplied annual income after ALL
+s. 2 adjustments, including the employment exclusion and unused-dividend-credit deduction.
+`gisBaseYearIncome` maps calendar-year strings to whole CAD statutory income, not ITA net income.
+Official ss. 10/12/14, current 2026-11-12,
+s. 10: "the last calendar year ending before the current payment period";
+s. 12(6)(a): "one-twelfth of the income ... for the base calendar year".
+The Jan-June half uses y-2 and July-Dec uses y-1. A s. 14 special estimate is outside scope.
+This corrects income timing only: the existing annual GIS tariff is an approximation and does
+not implement quarterly indexation or monthly reduction rounding for actual calendar payments. -/
+def gisIncomeYear (a : Json) (year : Nat) : Option Int :=
+  match ((a.getObjValD "gisBaseYearIncome").getObjValD (toString year)).getInt? with
+  | .ok income => some (pos income)
+  | .error _ => none
+
+def gisPaymentYear (y : Nat) (a : Json) : Option Int := do
+  if boolField a "gisSection14Estimate" then none else
+    let first ← gisIncomeYear a (y - 2) -- OASA ss. 2, 10: July-June payment period.
+    let second ← gisIncomeYear a (y - 1)
+    -- OASA s. 12(6)(a): six months use each annual base; amounts retain the existing tariff.
+    pure (divR .halfUp (gis first 0 0 + gis second 0 0) 2)
+
 def citTotal (co : Company) (dp : Int) : Int :=
   let c := { co with profit := co.profit + dp }
   (Corporate.federal c).citTax c + (Corporate.ontario c).citTax c
@@ -488,6 +509,9 @@ def benefitsDelta (y : Nat) (c : Canon) (dg : List Json) : Int :=
   let single := c.adults.length == 1
   let gisV := isum ((adultsOf c).zipIdx.map fun (a, i) =>
     if single && boolField a "gisEligible" then
+      if y == 2025 || y == 2026 then
+        (gisPaymentYear y a).getD 0 -- OASA ss. 10, 12(6)(a), 14: no current-income substitution.
+      else
       let p := c.adults.getD i default
       let earnedCents := 100 * (pos p.wages + pos p.selfEmployment + (stockOption a).1
         + pos (intField a "companyCarStandbyBenefit"))
@@ -518,6 +542,12 @@ def unsupported (g : CanonGlobal) : List String :=
   if !keyed g then [] else
   []
   ++ when (g.household.adults.length != 1 && (adultsOf g.household).any (fun a => boolField a "gisEligible")) "GIS for couples not modelled (incomplete)"
+  ++ when ((g.household.year == 2025 || g.household.year == 2026) &&
+      (adultsOf g.household).any (fun a => boolField a "gisEligible" && (gisPaymentYear g.household.year a).isNone))
+    "GIS payment-year amount unpriced: supply gisBaseYearIncome for both preceding calendar years after OASA s. 2 adjustments; s. 14 special estimates not modelled (incomplete)"
+  ++ when ((g.household.year == 2025 || g.household.year == 2026) &&
+      (adultsOf g.household).any (fun a => boolField a "gisEligible" && (gisPaymentYear g.household.year a).isSome))
+    "GIS payment-year income timing uses OASA ss. 10, 12(6)(a); amount approximates each half with the existing annual tariff: quarterly indexation and monthly rounding not modelled (incomplete)"
   ++ when (strField g.household.raw "provinceDec31" == "AB") "Alberta allocation: income earned in Ontario and other provincial establishments is not represented by the input"
   ++ when (strField g.raw "entityKind" == "trust") "trust: graduated rates of a graduated rate estate, the s. 104 (13) designations and the s. 107 (2) roll-out are not modelled; distributions read from distributedToBeneficiaries"
 

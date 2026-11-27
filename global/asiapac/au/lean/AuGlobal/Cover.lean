@@ -162,7 +162,12 @@ def frankAllowed (g : CanonGlobal) (p : Nat) (j : Json) : Bool :=
   let known := AuTax.personFrankingCreditC person
   let small := (g.year == 2025 || g.year == 2026) &&
     boolField a "distributionOffsetAnnualSumQualified" && 0 ≤ annual && annual ≤ 500000 && known ≤ annual
-  (!(boolField j "washed") || lawDate g < "2013-07-01" || small) &&
+  -- ITAA1997s207-145(1)(a)/(e)/(f): "not a qualified person" means the
+  -- credit "is not included in the assessable income" and "not entitled to a tax offset".
+  -- This record's declared complete qualification failure overrides other gates;
+  -- no at-risk/related-payment status is inferred from holding days alone. Bothkeys.
+  let personEligible := !((g.year == 2025 || g.year == 2026) && boolField j "frankingPersonIneligible")
+  personEligible && (!(boolField j "washed") || lawDate g < "2013-07-01" || small) &&
     (natField j "dividendHoldingDays" (natField j "heldDays" 45) ≥ 45 || credits ≤ 5000)
 
 def personItems (g : CanonGlobal) (k : String) (p : Nat) : List Json := (incomesOf g k).filter (natField · "person" == p)

@@ -177,9 +177,20 @@ private def railNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := 
   let source ← (company.getObjVal? "noNoxRailVehicle").toOption
   let verified ← (source.getObjValAs? Bool "verifiedNorwegianRailVehicle").toOption
   let propulsion ← (source.getObjValAs? Nat "installedNonElectricPropulsionW").toOption
-  if verified && propulsion > 750000 then
-    documentedNoxCharge year source "a" "documented rail NOx (g NO2-equivalent)" "; § 3-19-3 a og § 5-1 f"
-  else none
+  if !verified || propulsion <= 750000 then none else
+    let actualUnavailable := match source.getObjVal? "actualNoxAsNo2Grams" with
+      | .ok .null => true
+      | .error _ => true
+      | _ => false
+    if !actualUnavailable then
+      documentedNoxCharge year source "a" "documented rail NOx (g NO2-equivalent)" "; § 3-19-3 a og § 5-1 f"
+    else
+      let verifiedFallback ← (source.getObjValAs? Bool "verifiedRailFuelFactorFallback").toOption
+      let fuelKg ← (source.getObjValAs? Nat "domesticRailFuelKg").toOption
+      if verifiedFallback then
+        noxChargeOnMass year source (fuelKg * 47) 1000 "a" "domestic rail NOx factor (g NO2-equivalent)"
+          "; § 3-19-6 (3), § 3-19-9 (6): 47 kg NOx per tonn forbrukt energivare; § 3-19-3 a og § 5-1 f"
+      else none
 
 private def domesticVesselNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
   let source ← (company.getObjVal? "noNoxDomesticVessel").toOption
