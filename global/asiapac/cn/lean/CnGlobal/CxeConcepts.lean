@@ -384,8 +384,17 @@ def isCit (c : Charge) : Bool := c.oecd == .cit && c.bearer == .entity
 def wrapF (p : P) (f : Family) : Family :=
   { f with run := fun args g prev =>
       if actsOn p g then
-        if (turnOn p g).isSome then (f.run args g prev).filter (fun c => !isCit c)
-        else f.run args (adj p g) prev
+        let charges := if (turnOn p g).isSome then
+            (f.run args g prev).filter (fun c => !isCit c)
+          else f.run args (adj p g) prev
+        -- 企业所得税法 art. 27(4), 实施条例 art. 90: report the resident
+        -- technology-transfer provision when the supplied qualifying income is used.
+        match p.ip with
+        | some r => if num (coJ g) "ipRegimeIncome" > 0 then
+            charges.map (fun c => if isCit c then
+              { c with statute := c.statute ++ "; " ++ r.statute } else c)
+          else charges
+        | none => charges
       else f.run args g prev }
 
 def extraCharges (p : P) (g : CanonGlobal) (prev : List Charge) : List Charge :=

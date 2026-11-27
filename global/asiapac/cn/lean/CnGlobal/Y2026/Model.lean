@@ -28,7 +28,9 @@ set_option linter.unusedVariables false in
 def familyYear (n : String) : FamilyYear :=
   match n with
   | "1200 corporate income tax and withholding" =>
-    .same "企业所得税法 arts. 3-4 (25 %), 27 (5), 28 and 实施条例 (2024-12-06 version) arts. 7, 91 unchanged; 公告2023年第12号 runs to 2027-12-31 by its own terms; flk.npc.gov.cn current versions searched 2026-11-22"
+    -- 企业所得税法 art. 27(4), 实施条例 art. 90 govern resident technology transfer;
+    -- art. 27(5) and art. 91 separately govern qualifying nonresident income.
+    .same "企业所得税法 arts. 3-4 (25 %), 28 and 实施条例 (2024-12-06 version) art. 7 unchanged; resident technology transfer: 企业所得税法 art. 27 (4), 实施条例 art. 90; nonresident income: 企业所得税法 art. 27 (5), 实施条例 art. 91; 公告2023年第12号 runs to 2027-12-31 by its own terms; flk.npc.gov.cn current versions searched 2026-11-22, technology-transfer provisions checked 2026-11-27 (A)"
   | "1100 capital income (final/schedular)" =>
     .same "个人所得税法 (2018) art. 3 (3) 20 % still in force; flk.npc.gov.cn current versions searched 2026-11-22"
   | "1100 capital gains" =>
