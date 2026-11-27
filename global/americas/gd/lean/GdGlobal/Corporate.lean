@@ -21,8 +21,21 @@ def regime : CorpRegime :=
 
 def citStatute : String := "Income Tax Act Cap149 s56/FifthSchedule; SRO25of2018 s1/3 replaces30%with28%, effective1January2019"
 
+/-! Domestic dividend withholding, 2025 and carried to the 2026 key.
+Held official Income Tax (Amendment) Act 27/2015, ss. 11 and 18,
+https://laws.gov.gd/index.php/acts/818-act-no-27-of-2015-income-tax-amendment/download,
+SHA-256 720d7d108a2b51c7ce15a7d6371e370c333852be7e4193cb58f5aafb0965b5d0.
+Section 50(1) requires a payment "of a kind described in the Third Schedule";
+Third Schedule para. 1(1) begins "This Schedule applies to any payment by way
+of" and names interest/discount, rental/lease premium/franchise fee/licence,
+royalty, specified assistance/management/director/similar fees, and annuity or
+similar periodic payment. Dividend is not named, hence the cited 0% rule.
+The payer and non-resident recipient conditions are modelled by the company
+payment record. The later 2026 amendment index has not been certified; the
+2026 family-year note records the carried rule as unverified for that year.
+-/
 def wht : Wht :=
-  { name := "Withholding tax (non-residents)", rules := [{ kind := .interest, rateBp := 1500, statute := "ITA Cap. 149 s. 50 (1) (Act 27 of 2015 s. 11), Third Sched. para 1 (1) (Act 27 of 2015 s. 18), para 3: 15 %, final" }, { kind := .royalty, rateBp := 1500, statute := "ITA Cap. 149 s. 50 (1) (Act 27 of 2015 s. 11), Third Sched. para 1 (1) (Act 27 of 2015 s. 18), para 3: 15 %, final" }, { kind := .rent, rateBp := 1500, statute := "ITA Cap. 149 s. 50(1) as substituted by Act 27/2015 s. 11; Third Schedule para. 1(1)(b) as substituted by Act 27/2015 s. 18: rental; para. 3: 15% of every dollar, final" }, { kind := .dividend, rateBp := 0, statute := "ITA Cap. 149 Third Sched. para 1 (1) as substituted by Act 27 of 2015 s. 18: dividends are not a listed payment: none withheld" }] }
+  { name := "Withholding tax (non-residents)", rules := [{ kind := .interest, rateBp := 1500, statute := "ITA Cap. 149 s. 50 (1) (Act 27 of 2015 s. 11), Third Sched. para 1 (1) (Act 27 of 2015 s. 18), para 3: 15 %, final" }, { kind := .royalty, rateBp := 1500, statute := "ITA Cap. 149 s. 50 (1) (Act 27 of 2015 s. 11), Third Sched. para 1 (1) (Act 27 of 2015 s. 18), para 3: 15 %, final" }, { kind := .rent, rateBp := 1500, statute := "ITA Cap. 149 s. 50(1) as substituted by Act 27/2015 s. 11; Third Schedule para. 1(1)(b) as substituted by Act 27/2015 s. 18: rental; para. 3: 15% of every dollar, final" }, { kind := .dividend, rateBp := 0, statute := "ITA Cap. 149 s. 50(1), Third Sched. para. 1(1), substituted by Act 27/2015 ss. 11, 18: 'This Schedule applies to any payment by way of' interest, rental/lease/franchise/licence, royalty, stated fees or annuity; dividends are absent from the exhaustive list, so no deduction on dividends" }] }
 
 /-! 2025 and 2026, Switzerland–Grenada treaty. Held official Swiss Fedlex
 SR 0.672.936.711, version 1 January 2021:

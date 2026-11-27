@@ -55,7 +55,12 @@ def out (c : Canon) : Out :=
   let soc := sumInts (ws.map fun w => sumInts (months.map fun m => cnssMonth (monthOf w m)))
   let unsup :=
     ["IUTS/IRF: CGI 2024/2026 arts. 111-113, 122(4), 125-126 read; LF 2025/LFR 2025 tax-amendment sections reviewed; other regimes and exceptions remain incomplete",
-     "employeeSocial: CNSS 5,5 % (décret 2023-0129 art. 3), ceiling 800 000 F per insured per month (arrêté 2022-067 art. 2); later revisions for 2025/2026 not verified"] ++
+     "employeeSocial: CNSS 5,5 % (décret 2023-0129 art. 3), ceiling 800 000 F per insured per month (arrêté 2022-067 art. 2); later revisions for 2025/2026 not verified",
+     -- Décret 2024-0345 du 3 avril 2024 art. 5: «cinq pour cent (5 %) dont deux virgule cinq pour cent (2,5%) à la charge de l’employeur privé et deux virgule cinq pour cent (2,5%) à la charge du travailleur salarié».
+     -- Held official PDF:; SHA256 41c89528c6f2e92570afcf6be6098b3c457cc9d4ab8914d198637eefcbbb3c75.
+     -- https://legiburkina.gov.bf/documents/9c8f3ba2-d13f-4854-a4d3-5f4eccbe067c/visualiser
+     -- National salaried-worker RAMU, art. 4: gross remuneration excluding expense reimbursements; target-year commencement and insured scope unread for 2025/2026, so no charge is wired.
+     "employeeSocial: RAMU employee component not modelled; décret 2024-0345 art. 5 allocates 2,5 % to the employee and 2,5 % to the employer; commencement, collection and insured scope for 2025/2026 not verified"] ++
     (if c.capitalGains != 0 then ["capitalGains: not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: BIC/BNC and the CME not modelled"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: civil and military pensions exempt (art. 106 3)); other pensions treated the same (reading)"] else [])

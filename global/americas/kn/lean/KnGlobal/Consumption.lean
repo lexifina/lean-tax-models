@@ -43,7 +43,8 @@ def vatH1 : Vat := { vat with standard := 1300 }
 def vatDated : DatedVat :=
   { periods := [{ vat := vatH1, statute := "VAT Act Cap. 18.47 s. 27 (1) (a) with the temporary reduction to 13 % for 1 January - 30 June 2025 (Budget Address 2026 para. 127); Sched. 2 para 3 (2), (4), (5) (zero); Sched. 3 (exempt)" },
                 { start := "2025-07-01", vat := vat, statute := vatStatute }],
-    undatedSupplies := .split }
+    undatedSupplies := .split,
+    splitNote := fun d n => s!"; {d}/{n} of the undated basket lines" } -- VAT Act Cap. 18.47 s. 27(1)(a); 2026 Budget Address para. 127.
 
 def vatF : Family := { name := "Value Added Tax", covers := [.vat], run := fun _ g _ => vatDated.charges g }
 
