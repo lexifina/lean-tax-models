@@ -28,7 +28,8 @@ Household mapping (stated choices):
   `fullTimeMainJob`, `voluntary`, `june1BaseWage`, `raisedBaseWage` and the qualifying `wholeMonths` at that base.
   For a full year on ordinary full-time pay, `monthlyGrossWages` optionally records all twelve gross payments in lei;
 * under art. 1(1)(b), `ro2022NewHire` instead records `fullTimeMainJob`, `startsOnFirstDay`, `startMonth`,
-  `baseWageThroughDecember` and twelve `monthlyGrossWages`; only a single uninterrupted contract is represented;
+  `baseWageThroughDecember` and twelve `monthlyGrossWages`; only a single uninterrupted contract is represented.
+  `wholeMonths` identifies months with a full pay period; a contractual base alone does not establish that period;
 * `"roDividendYear"`: 2024 (8 %), 2025 (default, 10 %) or 2026 (16 %), the year the dividend is distributed;
   `"roGains"`: `"long"` (default, 1 %), `"short"` (3 %) or `"foreign"` (10 % of the net gain, non-resident broker).
 -/
@@ -174,7 +175,13 @@ private def declaredNewHire2022 (fact : Lean.Json) (annual : Int) : Increase2022
       (fact.getObjValAs? Int "baseWageThroughDecember").toOption == some increasedBase2022 &&
       6 ≤ start && start ≤ 12 && gross.length == 12 && gross.sum == annual) then return {}
   if !((gross.take (start - 1)).all (· == 0) && (gross.drop (start - 1)).all (increasedBase2022 ≤ ·)) then return {}
-  return { wholeMonths := (List.range 12).map Nat.succ |>.drop (start - 1), payroll := some gross, newHireMonth := some start }
+  -- OUG 67/2022 art. 1(4)(c): "fracţia din lună pentru care se determină veniturile din salarii".
+  let paidMonths := (fact.getObjVal? "wholeMonths").toOption.bind fun supplied =>
+    supplied.getArr?.toOption.bind fun values => values.toList.mapM (fun value => value.getNat?.toOption)
+  let wholeMonths := match paidMonths with
+    | some declared => if declared.all (fun month => start ≤ month && month ≤ 12) && declared.eraseDups == declared then declared else []
+    | none => []
+  return { wholeMonths, payroll := some gross, newHireMonth := some start }
 
 /-- OUG 67/2022 art. 1(1)(a)–(b),(2)–(4), HG 1071/2021 art. 1: the two contract histories are alternatives. -/
 private def declaredIncrease2022 (adult : Lean.Json) (annual : Int) : Increase2022 :=
@@ -299,7 +306,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       "voluntary pension/health deductions (art. 78 alin. (2) lit. a) (iii)-(v))",
       "income norms (art. 69), IP income (art. 72-73), second jobs (art. 78 alin. (2) lit. b))",
       "child allowance for disabled children and pupils over 18"] ++
-      (if c.year == 2022 && c.adults.any (fun a => a.wages > 0) then ["OUG 67/2022 art. 1: the existing-contract and new-hire facts are alternatives. A new hire on the first day of June–December requires zero prior wages, a full-time main job at a contractual 2,750 through December, and twelve reconciled gross payments. An existing contract may optionally supply its full-year payroll. Inconsistent histories do not establish relief; ordinary annual wages are spread evenly. Partial months, other jobs and interruptions are not represented."] else []) ++
+      (if c.year == 2022 && c.adults.any (fun a => a.wages > 0) then ["OUG 67/2022 art. 1: the existing-contract and new-hire facts are alternatives. A new hire on the first day of June–December requires zero prior wages, a full-time main job at a contractual 2,750 through December, and twelve reconciled gross payments. Only declared wholeMonths receive the full exclusion; missing or invalid full-month evidence leaves the pay schedule intact. An existing contract may optionally supply its full-year payroll. Partial-month amounts, other jobs and interruptions are not represented."] else []) ++
       (if c.year ≥ 2023 && minors > 0 then ["Art. 77(6), (10)(b), (12): absent child-specific facts, both parents are treated as maintaining the child, enrolment is an age scenario, and the school claim is assigned where it reduces tax most. The school-child counts report January. The ordinary 2023 age scenario uses four from September; actual enrolment or an explicit age overrides it. Family facts are otherwise held constant."] else []) ++
       (if c.year ≥ 2022 && c.married then ["Art. 77 and HG 1/2016 pct. 13: an income-eligible spouse is assumed claimed unless roClaimsSpouse is false on the claiming adult. No filing documents are checked. dependantsAdult1 reports January; payroll uses the applicable month's eligibility."] else []) ++
       (if c.year == 2026 && c.adults.any (fun a => a.wages > 0) then ["2026 ordinary wages: annual income spread over twelve full months at the main job; contractual base defaults to each monthly gross unless roBaseWage is supplied. OUG89/2025 III relief assumes full-time employment/service, no contractual salary reduction, and no meal/vacation/food extras in the ceiling. Partial-month relief, hours, salary history and other job categories are not represented. The dependant count in detail is the January count; the calculation uses each month's minimum."] else []) ++
