@@ -15,7 +15,7 @@ Input: the shared contract's household (`cmp/shared/CONTRACT.md`). Czech-only op
   default 60), `czRegime` ("standard" | "pausal" | "sro"), `czPausalBand` (1–3; default the lowest eligible),
   `czSroSalary` (the owner's wage from the s.r.o.), `czStateInsured` (bool; default: pensioners, 65+, and the lower
   earner of a household with a child under 7), `czDppMonthly` (a DPP paid every month), `czDppInReturn`;
-* per household: `czChildClaimants` (adult index per child, § 35c odst. 9; default all 0), `czMortgageInterest`
+* per household: `czChildClaimants` (explicit adult index per child, § 35c odst. 9; see Household for the default), `czMortgageInterest`
   (§ 15 odst. 3), `czShortGains` (§ 10 gains on securities held ≤ 3 years), `czCoopPct` (§ 13: percent of adult 0's § 7 income given to a cooperating spouse), `czDeductionsBy` (adult claiming the § 15 items, default 0), `czPridavekMonths` (months of
   přídavek na dítě under ZSSP §§ 17–18; 2026: default and at most 6, the old allowance being paid to 30 June 2026 at the latest,
   zákon č. 152/2025 Sb. čl. XIV bod 1; the dávka státní sociální pomoci that replaces it is not modelled).

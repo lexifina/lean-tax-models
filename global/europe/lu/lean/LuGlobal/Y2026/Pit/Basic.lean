@@ -422,12 +422,15 @@ def Person.creditsC (p : Person) : Int :=
   else if p.pension > 0 then cipC p.pension + co2C p.pension 300
   else if p.se > 0 then (if p.se < cisLow then cisBase * 100 else cisC p.se) + co2C p.se
   else 0
-/-- The year's credits; 2025: `creditsC`. Below 936 euros the CII is 300 euros in every year (art. 152ter). -/
-def Person.creditsCY (y : Nat) (pp : Person) : Int :=
+/-- The year's credits; 2025: `creditsC`. Below 936 euros the CII is 300 euros in every year (art. 152ter).
+In comparison mode only, EUROMOD J2.0+ `LU_2022` (`tintengee_lu`) uses August–December for the wage energy credit. -/
+def Person.creditsCY (y : Nat) (pp : Person) (euromod : Bool := false) : Int :=
   match yearP? y with
   | none => pp.creditsC
   | some p =>
-    if pp.wages > 0 then cisCY p pp.wages + co2CY p pp.wages + pp.monthlyCissmC.getD (cissmCY p pp.wages) + cieC p pp.wages + cicC p pp.wages
+    if pp.wages > 0 then
+      let wageCie := if euromod && y == 2022 then { p with cieMonths := p.cieMonths.filter (· ≥ 8) } else p
+      cisCY p pp.wages + co2CY p pp.wages + pp.monthlyCissmC.getD (cissmCY p pp.wages) + cieC wageCie pp.wages + cicC p pp.wages
     else if pp.pension > 0 then cipCY p pp.pension + co2CY p pp.pension 300 + cieC p pp.pension + cicC p pp.pension
     else if pp.se > 0 then (if pp.se < cisLow then cisBase * 100 else cisCY p pp.se) + co2CY p pp.se + cieIndepC p pp.se
       + cicIndepC p pp.se
@@ -504,7 +507,7 @@ def Unit'.assess (u : Unit') (oecd : Bool) : Assess :=
   let twf := if oecd then taxWithFE_oecdCY u.year u.klass x else taxWithFEY u.year u.klass x * 100
   let fe := if oecd then twf - classTicksY u.year u.klass x / 100 else (taxWithFEY u.year u.klass x - c) * 100
   let cim := if u.singleParent then (match yearP? u.year with | none => cimC ria | some p => cimCY p ria) else 0
-  let credits := sumInts (ps.map (Person.creditsCY u.year)) + cim
+  let credits := sumInts (ps.map (fun person => person.creditsCY u.year u.june)) + cim
   { totalNetC := totalNet, dsC := ds, abattC := abatt, riaC := ria, taxable := x, coteE := c, taxFE := twf,
     feE := fe, creditsC := credits, socialC := sumInts (ps.map u.sAll) }
 
@@ -614,7 +617,7 @@ def outWith (args : List String) (c : Canon) : Out :=
     (unsupported := ["capital gains: long-held non-substantial shares exempt (art. 99bis, 100); speculative/substantial gains not modelled",
       "RELIBI 250 EUR per-agent de minimis not applied", "bonification d'impôt pour enfant (art. 123bis) not modelled",
       "frais de déplacement (art. 105bis/107bis) not modelled", "self-employed social base simplified"] ++ LuTax.MonthlyWageCredit.notes c ++
-      (if euromod then ["--euromod (EUROMOD J2.0+ convention, not statute): maximum cotisable, SSM and the allocation-familiale index of June for all twelve months (EUROMOD reference date 30 June: Nowcasting prices note Feb 2025, 1.3-1.4; CR LU General remark 'as of June 30th, when relevant'); tax credits not re-timed; children born before 1 August 2016 (y - age <= 2015) on the transitional group amounts (CR LU 2.5.1.4, Table 15)"] else []) ++
+      (if euromod then ["--euromod (EUROMOD J2.0+ convention, not statute): maximum cotisable, SSM and the allocation-familiale index of June for all twelve months (EUROMOD reference date 30 June: Nowcasting prices note Feb 2025, 1.3-1.4; CR LU General remark 'as of June 30th, when relevant'); in 2022 the wage energy credit uses August through December (LU_2022 tintengee_lu; L.I.R. art. 154septies timing unchanged in statutory mode); children born before 1 August 2016 (y - age <= 2015) on the transitional group amounts (CR LU 2.5.1.4, Table 15)"] else []) ++
       (if eurostat then ["--eurostat (Eurostat earn_net ESMS 3.4): contribution ceiling and SSM of January for all twelve months; allocations familiales: the art. 272 amounts are the same for every age 6-11 (majoration 6-11), so the most-generous-within-6-11 rule changes nothing" ++ (if (yearP? c.year).isSome then "; for tax years before 2025 the tax credits introduced or ended within the year (CIE 2022, CIC 2023) are not re-timed to 1 January" else "")] else []) ++
       (if (yearP? c.year).isSome then ["tax year " ++ toString c.year ++ ": tarif, class 1a, CIS/CIP/CII, CI-CO2, CIM, CISSM, CIE, CIC (2023), contribution ceilings and allocations familiales by year (Years.lean); the 2022 CIE start month and the EMAF allocation months (July 2022, February 2023) follow from loi du 25.3.2015 art. 3 (2)-(4) and STATEC semestrial averages (Years.lean Index); allocation de rentrée scolaire and the other amounts as in 2025"] else []))
 

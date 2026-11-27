@@ -327,7 +327,9 @@ open TaxKernel TaxKernel.Global Lean
   is taxed as self-employment income under ITA Cap. 323 ss. 14 (1), 17 (a), 29 (1) & Charging Schedule para 2 (1). -/
 
 def zmTot (a : Json) : Bool :=
+  let act := str a "businessActivity"
   flag a "simplifiedRegime" && 0 ≤ num a "businessRevenue" && num a "businessRevenue" ≤ 5000000
+    && act != "profession" && act != "consultancy" && act != "mining" -- ITA Cap. 323 s. 64A (2) (Act 1/2005; Act 22/2024 s. 8 (a); Act 17/2025 s. 7 (b)): excludes consultancy services and mining operations
 
 def rulesFor (totExempt : Int) (totStatute : String) : List Rule := [
   { key := "businessRevenue", who := .adult, name := "Income tax on net business income",
@@ -368,9 +370,19 @@ def rulesFor (totExempt : Int) (totStatute : String) : List Rule := [
   { key := "tuitionPaid", who := .household, name := "Personal/family tuition fees (non-deductible domestic or personal expense)",
     statute := "Income Tax Act, Cap. 323 s. 44 (a) (sha256 ee9fc06f...: 'No deduction is made in respect of ... the cost incurred by an individual in the maintenance of himself, his family or establishment, or which is a domestic or personal expense'; unchanged 2025 & 2026)",
     taxable := fun _ _ => 0, acts := [] },
+  { key := "companyCarListPrice", who := .adult, name := "Personal-to-holder employer motor vehicle (non-cash benefit not taxable to employee)",
+    statute := "Income Tax Act, Cap. 323 ss. 5 (1), 17 (b) & 44 (l) (sha256 ee9fc06f...: 'No deduction is made in respect of ... (l) the cost of any benefit advantage not capable of being turned into money or money's worth that is provided to employees, subject to such directions as shall be issued by the Commissioner-General'; official ZRA Tax Information page, sha256 c8fa8ff6...: 'Benefits that cannot be converted into cash such as free residential housing owned and provided by the employer, canteen expenses, and personal to holder cars' are exempt from PAYE; unchanged 2025 & 2026; employer-side s. 44 (l) disallowance applies on employer return)",
+    taxable := fun _ _ => 0, acts := [] },
+  { key := "investmentLoanInterest", who := .household, name := "Investment loan interest (non-deductible against final-WHT dividends/interest and gross Rental Income Turnover Tax)",
+    statute := "Income Tax Act, Cap. 323 ss. 63 (1) (i) (sha256 ee9fc06f...: dividends subject to s. 81 WHT excluded from assessment), 64A (3A) & Charging Schedule para 5 (e) (Act 43/2021 s. 9, Act 22/2024 s. 15 (a) (ii), gross turnover tax on letting of property with no expense deductions), and 82A (final WHT on individual bank/bond interest, confirmed in ZRA Turnover-Tax.pdf §5); unchanged 2025 & 2026",
+    taxable := fun _ _ => 0, acts := [] },
   { key := "childEarnings", who := .child, name := "The child's own tax on earnings",
     statute := "Income Tax Act, Cap. 323 (employment income is taxed on the employee, the child included)",
-    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
+    taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
+  { key := "childEarnings", who := .child, name := "Wages paid to the child deducted from the parent's business",
+    statute := "Income Tax Act, Cap. 323 s. 29 (1) (a) (sha256 ee9fc06f...: 'in ascertaining business gains or profits in any charge year, there shall be deducted the losses and expenditure, other than of a capital nature, incurred in that year wholly and exclusively for the purposes of the business'; unchanged 2025 & 2026)",
+    taxable := fun c _ => if flag c "childEmployedByParent" then pos (num c "childEarnings") else 0,
+    acts := [.sub "selfEmployment" .pit] } ]
 
 def rules25 : List Rule :=
   rulesFor 12000 "Income Tax Act, Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 22 of 2024 ss. 8, 14 (b), in operation 1 Jan 2025): 0 % to K12 000, 5 % above K12 000 up to K5 000 000 (excludes consultancy & mining)"

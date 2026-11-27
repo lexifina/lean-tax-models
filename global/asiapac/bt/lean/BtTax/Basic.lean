@@ -139,7 +139,7 @@ def assignCredits (taxes : List Int) (credits : List Int) : List Int :=
 /-- Working Conditions Regulation 2022, ss. 222-225 (national, Bhutan):
 "The employer and employee shall each contribute a minimum of 5% of an employee’s
 monthly basic wage" (s. 225). Section 223: mandatory after probation; earlier by agreement.
-Definition, p. 82: basic wage excludes "overtime, allowances and other benefits".
+Definition, p. 83: basic wage excludes "overtime, allowances and other benefits".
 Held official 2022 copy:,
 SHA256 59e3a1a9d4643b133011b01cb5f0fbce279be60b465ca1b5d49a3a5975588645,
 https://www.moice.gov.bt/wp-content/uploads/2022/06/Regulation-on-Working-Conditions-2022.pdf
@@ -147,7 +147,7 @@ Applied to 2025 and 2026: minimum 5%, not an annually indexed amount.
 Scenario defaults: covered employee participating after probation, wages are annual basic wage.
 btPFApplicable1/2 = 0 disables the default for persons outside this rule or not participating;
 btPFBasic1/2 supplies annual basic wage; btPF1/2 supplies the actual annual contribution.
-Only employeeSocial uses this default; PIT continues to use explicitly supplied deductions. -/
+EmployeeSocial uses this default in both years; 2025 PIT uses qualifying contributions under Rule 35; 2026 PIT retains its separate employment deduction. -/
 def employeePf (c : Canon) (i : Nat) : Int :=
   let suffix := if i = 0 then "1" else "2"
   match c.int? ("btPF" ++ suffix) with
@@ -199,12 +199,33 @@ def compute2026 (c : Canon) : Out :=
 def share2025 (c : Canon) (x : Int) (i : Nat) : Int :=
   if c.adults.length = 1 then x else if i = 0 then half1 x else half2 x
 
+/-- Income year 2025: Part III Rule 35(1)(a)(i), Rules on the Income Tax Act,
+Fifth Edition 2020: "The following deductions shall be allowed as deductions from
+gross salary income"; "General Provident Fund (GPF) contributions made to a pension
+plans maintained with a financial institution". For non-NPPF or overseas deputation
+plans the "maximum deductible rate ... shall be limited to the rate of the scheme
+maintained by the National Pension & Provident Fund".
+Held official copy
+https://www.drc.gov.bt/wp-content/uploads/2024/11/Rules-on-the-Income-Tax-Act-Fifth-Edition.pdf
+SHA256 05364a7375ee27c0f289fe66bc317a6b20839911b29ec00879f38b11fc1e2644.
+Default assumes a qualifying plan and contributions within the applicable NPPF cap.
+btPFDeductible1/2=0 excludes nonqualifying amounts; btPFDeductionCap1/2 supplies the
+annual deductible ceiling for plans subject to that limit. No NPPF cap rate is inferred.
+The 2026 branch retains ITA 2025 s. 44 employment-expense relief; this 2025 rule does not apply. -/
+def deductiblePf2025 (c : Canon) (i : Nat) : Int :=
+  let suffix := if i = 0 then "1" else "2"
+  if (c.int? ("btPFDeductible" ++ suffix)).getD 1 == 0 then 0 else
+    let contribution := pos (employeePf c i)
+    match c.int? ("btPFDeductionCap" ++ suffix) with
+    | some cap => min contribution (pos cap)
+    | none => contribution
+
 /-- The existing individual calculation with an explicitly supplied annual dividend
 total. Used both by aggregate PIT and the global record adjustment. -/
 def personAt2025 (literal : Bool) (c : Canon) (i : Nat) (dividends : Int) : Int × Int × Int :=
   let a := (c.adults[i]?).getD {}
   person literal a.wages a.selfEmployment dividends (share2025 c c.rentalIncome i)
-    ((c.int? (if i = 0 then "btPF1" else "btPF2")).getD 0)
+    (deductiblePf2025 c i) -- Part III Rule 35(1)(a)(i): qualifying GPF contributions.
     (if i = 0 then c.charitable else 0) (if i = 0 then (c.int? "btEducation").getD 0 else 0)
 
 def computeWith2025 (literal : Bool) (c : Canon) : Out :=
@@ -217,7 +238,7 @@ def computeWith2025 (literal : Bool) (c : Canon) : Out :=
     (employeeSocial := pf 0 + (if n = 2 then pf 1 else 0))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.1))),
                 Out.dStr "table" (if literal then "as printed (242,499)" else "band sums")])
-    (unsupported := [employeePfNote, "NPPF/GPF and GIS contributions are deductible (Rules r. 35): give btPF1/btPF2 (annual) for the deduction; no automatic PIT deduction of the default employee contribution",
+    (unsupported := [employeePfNote, "2025 GPF deduction under Part III Rule 35(1)(a)(i): default assumes qualifying pension-plan contributions within the applicable NPPF cap; btPFDeductible1/2=0 excludes nonqualifying amounts and btPFDeductionCap1/2 supplies annual ceilings. Actual contributions remain btPF1/btPF2; GIS deductions are not inferred",
       "interest is not a PIT source after the 2016 repeal of s. 4.2 (d); TDS on interest not modelled",
       "pension income exempt (s. 5.3); capital gains not taxed under the 2001 Act"])
 
