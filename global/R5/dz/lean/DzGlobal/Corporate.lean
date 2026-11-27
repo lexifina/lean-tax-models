@@ -22,6 +22,18 @@ gains (3 years or less, art. 172-2) count in taxable profit for 70 % (30 % exclu
 (over 3 years, `participationHeldDays` beyond the three-year calendar anniversary) count for 35 % (65 % excluded, art. 173-1). Reinvestment deferral
 (art. 173-2), 90 %-group transfers (art. 173-3), lease-back (art. 173-4/5) and Islamic-finance transfers (art. 173-6)
 are not modelled. Not computed: losses (art. 147), art. 150 bis tobacco surtax.
+
+Interest deduction limitation for shareholder loans (CIDTA art. 141-1, DGI 2023 French edition
+pp. 59-60; DGI 2025 Arabic edition pp. 46-47;
+unchanged by LF 2025 Loi 24-08 and LF 2026 Loi 25-17): "Les intérêts servis aux associés à raison des sommes
+qu'ils laissent ou mettent à la disposition de la société en sus de leurs parts de capital … sont déductibles …
+Toutefois, cette déduction est subordonnée à la double condition que le capital ait été entièrement libéré et que
+les sommes mises à la disposition de la société, n'excèdent pas 50% du capital." Modelled as: interest
+proportional to the excess of `debt` over 50 % of `equity` is added back to taxable profit; conditions: `debt > 0`
+and `equity > 0` and `debt > equity / 2` (all three required; the capital-paid-up and loan-is-shareholder
+conditions are not separately flagged). The related-party loan rate cap (interest deductible at the Banque
+d'Algérie's effective average rate) is not modelled. Unchanged on the 2026 key (LF 2026 Loi 25-17 arts. 140–169
+do not amend art. 141).
 -/
 
 namespace DzGlobal
@@ -76,8 +88,21 @@ def dzShareGainExcl (g : CanonGlobal) (co : Company) : Int :=
 def dzDomIntercoDiv (g : CanonGlobal) (co : Company) : Int :=
   pos (pos co.dividendsReceived - pos (coInt g "foreignDividendsReceived") - pos (coInt g "dividendsDeductibleAtSource"))
 
+/-- CIDTA art. 141-1: interest on shareholder loans in excess of 50 % of capital is not deductible.
+    Statute (DGI 2023 French p. 59): "les sommes mises à la disposition de la
+    société, n'excèdent pas 50% du capital". Computed only when `debt > 0`, `equity > 0`, `debt > equity / 2`
+    and `interestExpense > 0`; the loan-is-from-shareholder and capital-paid-up conditions are not flagged.
+    Unchanged by LF 2025 (Loi 24-08) and LF 2026 (Loi 25-17). -/
+def dzInterestDisallowed (co : Company) : Int :=
+  let i := pos co.interestExpense
+  let d := pos co.debt
+  let eq := pos co.equity
+  if i = 0 || d = 0 || eq = 0 || d ≤ eq / 2 then 0
+  else divR .down (i * (d - eq / 2)) d
+
 def ibsBaseG (g : CanonGlobal) (co : Company) : Int :=
-  pos (co.profit + co.addBacks - co.exemptIncome - dzShareGainExcl g co - dzDomIntercoDiv g co)
+  pos (co.profit + co.addBacks - co.exemptIncome - dzShareGainExcl g co - dzDomIntercoDiv g co
+       + dzInterestDisallowed co)
 
 def ibsBase (co : Company) : Int := pos (co.profit + co.addBacks - co.exemptIncome)
 
@@ -119,16 +144,24 @@ def corporate : Family :=
         (statute := st)] ++ divCh ++ dzWht.charges co }
 
 def corporateUnsupported (g : CanonGlobal) : List String :=
-  corpInputsUnread g true true true true
+  corpInputsUnread g true false true true
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .services && p.toCompany) then ["withholding: management contracts (20 %, art. 150-2) not distinguished from other services (30 %)"] else [])
   ++ (if g.entity == .company && pos (coInt g "shareGain") > 0 then ["IBS share gains (CIDTA arts. 172-173): 3-year reinvestment deferral (art. 173-2), 90 %-group exemption (art. 173-3), lease-back (art. 173-4/5) and Islamic-finance transfers (art. 173-6) not modelled"] else [])
   ++ (if g.entity == .company then ["IBS: one rate from the company flags (production / construction / tourism); mixed activities are split by turnover share (art. 150-1)"] else [])
+  ++ (if g.entity == .company && (g.company.debt ≠ 0 || g.company.interestExpense ≠ 0) then
+       ["IBS interest limitation (art. 141): shareholder-loan condition and capital-paid-up condition not separately flagged; rate cap (Banque d'Algérie effective average rate) not modelled"] else [])
 
 #guard ibs { profit := 1000000 } == 260000
 #guard dzWht.amount { kind := .services, amount := 100000 } == 30000
 #guard dzWht.amount { kind := .services, amount := 100000, toCompany := false } == 24000
 #guard ibs { profit := 1000000, flags := ["production"] } == 190000
 #guard ibs { profit := 1000000, flags := ["tourism"] } == 230000
+-- CIDTA art. 141: debt=190m, equity=190m -> 50% of equity=95m; excess=95m; i=9.5m; disallowed=9.5m*95/190=4.75m
+#guard dzInterestDisallowed { interestExpense := 9500000, debt := 190000000, equity := 190000000 } == 4750000
+-- debt = equity/2 exactly: no excess -> 0 disallowed
+#guard dzInterestDisallowed { interestExpense := 9500000, debt := 95000000, equity := 190000000 } == 0
+-- debt <= 0: 0 disallowed
+#guard dzInterestDisallowed { interestExpense := 9500000, debt := 0, equity := 190000000 } == 0
 private def coProbe (sg bp : Int) (days? : Option Int) : CanonGlobal :=
   let base := Json.mkObj [("profit", toJson (60000000 : Int)), ("shareGain", toJson sg), ("participationBp", toJson bp)]
   let coj := match days? with | some d => base.setObjVal! "participationHeldDays" (toJson d) | none => base

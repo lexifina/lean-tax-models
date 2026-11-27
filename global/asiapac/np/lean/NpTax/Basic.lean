@@ -158,8 +158,15 @@ def compute (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" ti, Out.dStr "unit" (if useCouple then "couple (s. 50 election)" else "individual")])
     (unsupported := (if c.rentalIncome ≠ 0 then ["rental income of a non-business natural person: final payment (s. 92 (1)(ख)) taxed by local government house-rent tax; not modelled"] else []) ++
       (if c.capitalGains ≠ 0 then ["gains on non-business taxable assets (para 1 (4): 5 %/7.5 %/10 % by asset and holding) not modelled"] else []) ++
-      ["women's 10 % rebate (para 1 (11)) applied only with npSex1/npSex2 = female; Social Security Fund employee contributions: section 25, 11 % of explicit npBasicSalary1/npBasicSalary2 when npSSF is true; basic remuneration is not inferred from gross; pensionContributions is additional approved retirement contributions",
-       "SSF basic remuneration must be supplied per earner; missing basic salary gives no computed SSF component, even with npSSF true"])
+      ["women's 10 % rebate (para 1 (11)) applied only with npSex1/npSex2 = female; Social Security Fund employee contributions: section 25, 11 % of explicit npBasicSalary1/npBasicSalary2 when npSSF is true; basic remuneration is not inferred from gross; pensionContributions is additional approved retirement contributions"] ++
+      -- Only emit the missing-basic-salary warning when npSSF is true and at least one wage earner lacks explicit basic remuneration.
+      -- Contribution-based Social Security Act 2074 s. 2(छ): "योगदानयोग्य आय" = आधारभूत पारिश्रमिक (basic remuneration before tax);
+      -- Social Security Scheme Operation Procedure 2075 s. 25: employee contributes 11 % of basic remuneration.
+      -- Gross wages are not a statutory default for basic remuneration. Absent npBasicSalary1/npBasicSalary2, no SSF amount is computed.
+      (if ssf && (c.adults.zipIdx.any fun (a, i) =>
+            a.wages > 0 && (c.int? (if i = 0 then "npBasicSalary1" else "npBasicSalary2")).isNone)
+       then ["SSF basic remuneration must be supplied per earner; missing basic salary gives no computed SSF component, even with npSSF true"]
+       else []))
 
 def country : Country :=
   { code := "NP", name := "Nepal (income year 2081/82)", currency := "NPR", year := "2081/82 (2024-25)", compute := compute }

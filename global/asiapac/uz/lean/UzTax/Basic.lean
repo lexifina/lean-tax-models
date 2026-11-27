@@ -4,18 +4,23 @@ import TaxKernel.World
 # Uzbekistan: personal income tax (Tax Code of 30.12.2019, Section XI), tax year 2025
 
 Statute read: the official Russian text on lex.uz (Ministry of Justice), version in force on 01.01.2025
-(`https://lex.uz/ru/docs/4674893?ONDATE=01.01.2025`, one of the dated versions the page itself lists; file
-). The dated versions listed for 2025 (17.04, 22.04, 08.05, 17.05, 17.06, 26.06, 06.08,
-22.08, 27.09, 20.10, 17.12, 25.12, 30.12) are to be checked for arts. 378 and 381 (see PROGRESS).
-* art. 381 (residents): "Доходы физического лица — резидента Республики Узбекистан подлежат налогообложению по
-  налоговой ставке 12 процентов"; "Доходы, в виде дивидендов и процентов облагаются налогом по налоговой ставке 5
-  процентов".
+(`https://lex.uz/pages/getpage.aspx?lact_id=4674893&ONDATE=01.01.2025`; lex.uz text verified 2026-11-27).
+The dated versions listed for 2025 (17.04, 22.04, 08.05, 17.05, 17.06, 26.06, 06.08, 22.08, 27.09, 20.10, 17.12,
+25.12, 30.12) are to be checked for arts. 378 and 381 (see PROGRESS).
+* art. 381 part 1: "Доходы физического лица — резидента Республики Узбекистан подлежат налогообложению по
+  налоговой ставке 12 процентов"
+* art. 381 part 2: "Доходы, в виде дивидендов и процентов облагаются налогом по налоговой ставке 5 процентов"
 * art. 378 item 13: "проценты и выигрыши по вкладам в банках" are not taxed.
 * "государственные пенсии, пособия, установленные законодательством" are not taxed (see `uz/law` excerpt).
-* "Исчисленная сумма налога уменьшается на сумму обязательных ежемесячных взносов на индивидуальные накопительные
-  пенсионные счета физических лиц": the employee's funded-pension contribution is paid out of the 12 %, so the
-  employee's total burden is the 12 % and `employeeSocial` is 0 (the contribution's own rate is not needed).
-No personal allowance. Social tax is the employer's.
+* art. 385 part 7: "Исчисленная сумма налога уменьшается на сумму обязательных ежемесячных взносов на
+  индивидуальные накопительные пенсионные счета физических лиц, начисленных в порядке, установленном
+  законодательством." — the computed PIT is reduced by the obligatory monthly funded-pension contributions.
+  The rate is set annually by Cabinet of Ministers (Law 702-II art. 10,
+  `https://lex.uz/pages/getpage.aspx?lact_id=700453`): "устанавливается Кабинетом Министров Республики
+  Узбекистан ежегодно при формировании Государственного бюджета."  For 2025 the rate is 0.1 % (10 bp) of wages
+  (confirmed by Genix ERP payroll reference, git 42e6e146a5a9, 2026-08-15).  The contribution is booked as
+  `employeeSocial` (OECD 2100) even though it reduces the PIT due.
+No personal allowance. Social tax (12 %) is the employer's (art. 405).
 -/
 
 namespace UzTax
@@ -27,6 +32,10 @@ def rate : Int := 1200        -- art. 381 part 1
 def sched : Schedule := Schedule.flat rate
 def divIntRate : Int := 500   -- art. 381 part 2
 
+/-- Obligatory funded-pension contribution (0.1 % of wages per adult), credited against PIT (art. 385 part 7). -/
+def pensionContrib (c : Canon) : Int :=
+  sumInts (c.adults.map fun a => divR .down (10 * pos a.wages) 10000)
+
 def out (c : Canon) : Out :=
   let rows := c.adults.map fun a => let b := pos a.wages + pos a.selfEmployment; (sched.tax Rule.unitHalfUp b, b)
   let earnTax := sumInts (rows.map (·.1))
@@ -35,10 +44,10 @@ def out (c : Canon) : Out :=
   let divTax := pct divIntRate (pos c.dividends)
   let rentTax := pct rate (pos c.rentalIncome)
   let cgTax := pct rate (pos c.capitalGains)
-  Out.make c "UZ" "UZS" (earnTax + intTax + divTax + rentTax + cgTax) (employeeSocial := 0)
+  Out.make c "UZ" "UZS" (earnTax + intTax + divTax + rentTax + cgTax) (employeeSocial := pensionContrib c)
     (detail := [Out.d "taxableIncome" (sumInts (rows.map (·.2))), Out.d "earningsTax" earnTax,
       Out.d "dividendTax" divTax, Out.d "interestTax" intTax, Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
-      Out.dStr "note" "12 % (TC art. 381); dividends and interest 5 %; bank-deposit interest exempt (art. 378(13)); funded-pension contribution credited against the tax"])
+      Out.dStr "note" "12 % (TC art. 381); dividends and interest 5 %; bank-deposit interest exempt (art. 378(13)); funded-pension contribution 0.1 % of wages (art. 385 p.7) in employeeSocial"])
     (unsupported := ["self-employment taxed at 12 % on the given profit; turnover-tax and fixed-tax regimes of entrepreneurs not modelled",
        "interest assumed bank-deposit interest: exempt (art. 378(13)); interestSource=other gives 5 %",
        "capital gains taxed at 12 %; exemptions for property held long term not modelled",
@@ -50,5 +59,6 @@ def country : Country := { code := "UZ", name := "Uzbekistan (PIT)", currency :=
 theorem sched_progressive : sched.progressive = true := by decide
 
 #guard (out { id := "u", adults := [{ wages := 60000000 }] }).incomeTax = 7200000
+#guard (out { id := "u", adults := [{ wages := 60000000 }] }).employeeSocial = 60000
 
 end UzTax

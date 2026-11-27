@@ -33,23 +33,9 @@ def businessCharges (g : CanonGlobal) : List Charge :=
     | some v => IeGlobal.Consumption.businessChargesWith v g
     | none => vat26.businessCharges g
 
-def basketCharges26 (g : CanonGlobal) : List Charge :=
-  let xs := consumptionX g
-  if xs.isEmpty then [] else
-  let n := daysInYear g.year
-  let undated := xs.any fun (_, x) => (lineDay g.year x).isNone
-  vat26.periods.zipIdx.filterMap fun (p, i) =>
-    let d := vat26.daysOf g.year i
-    let dated := xs.any fun (_, x) => match lineDay g.year x with
-      | some day => vat26.periodAt g.year day == i
-      | none => false
-    if !dated && (!undated || d == 0) then none else
-    let note := if undated && d != n then vat26.splitNote d n else ""
-    some (IeGlobal.Consumption.vatBasketCharge p.vat (vat26.linesIn g.year xs i) (p.statute ++ note))
-
 def families : List Family :=
   [{ (vat26.family "5111 VAT (two periods)") with
-      run := fun _ g _ => basketCharges26 g ++ businessCharges g }]
+      run := fun _ g _ => vat26.basketCharges g ++ businessCharges g }]
 
 #guard (vat26.vatOn 2026 "2026-06-30").map (fun v => v.name) == some "Value-added tax"
 #guard (vat26.vatOn 2026 "2026-07-01").map (fun v => v.name) == some "Value-added tax (from 1 July 2026)"
