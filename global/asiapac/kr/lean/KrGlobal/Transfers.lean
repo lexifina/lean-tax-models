@@ -102,7 +102,9 @@ def ordinaryGiftCharges (g : CanonGlobal) : List Charge :=
       (match g.household.adults[t.person]? with
         | some a => a.age == t.recipientAge
         | none => false)
-    let minor := t.prior.isEmpty && (t.relation == .child || t.relation == .grandchild) &&
+    -- 상속세 및 증여세법 제47조 제2항: 해당 증여일 전 10년 이내의 증여만 합산 (yearsBefore > 10은 미합산).
+    let noPriorIn10y := t.prior.all (fun p => p.2 > 10)
+    let minor := noPriorIn10y && (t.relation == .child || t.relation == .grandchild) &&
       t.recipientAge < 19 && !marriedAdult && !boolField raw "giftRecipientMarried" &&
       strField raw "giftRecipientMinorStatus" != "adult"
     let it := if minor then { gift with extraAllowance := fun _ => -30000000 } else gift
@@ -117,8 +119,8 @@ def ordinaryGiftCharges (g : CanonGlobal) : List Charge :=
           statute := c.statute ++ "; 제55조 제2항: 과세표준이 50만원 미만" }
         else c
       -- Act57(1), BOTH2025/2026: "100분의30 ... 미성년자 ... 20억원을 초과 ... 100분의40".
-      -- Decree46-3: with no prior gifts, the numerator is the whole gift and prior surcharge is zero.
-      if t.prior.isEmpty && t.relation == .grandchild && !boolField raw "giftParentDeceased" && c.gross > 0 then
+      -- Decree46-3: with no prior gifts within 10 years (art. 47(2)), the numerator is the whole gift and prior surcharge is zero.
+      if noPriorIn10y && t.relation == .grandchild && !boolField raw "giftParentDeceased" && c.gross > 0 then
         let rate := if minor && t.statutoryValue > 2000000000 then 40 else 30
         let addition := divR .down (c.gross * rate) 100
         { c with
