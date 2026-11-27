@@ -20,7 +20,7 @@ count and total payroll. Without the list payroll divided by employees must be e
 worker employer facts apply to every represented wage earner. Special employers,
 noneligible employers, other payroll components, nonuniform periods and
 payment rounding need other facts. Missing/false retains the legacy profile.
-Caja, pension, health and ARL remain untouched; above the current-year limit
+Caja, pension and ARL remain untouched; above the current-year limit
 ordinary SENA/ICBF stay ON. No employer eligibility is inferred from entity kind.
 Registry record access: household flag or company flag takes precedence
 over legacy root when present, including false; legal scope is unchanged.
@@ -44,18 +44,22 @@ def workerDue (year : Nat) (w : Int) : Int :=
   if w < 12 * 10 * EmployeeContributions.minimumWage year then 0
   else divR .down (500 * w) BP
 
+def companyWageInput (g : CanonGlobal) : Option Json :=
+  let company := g.raw.getObjValD "company"
+  (company.getObjVal? "coEmployerOrdinaryEmployeeAnnualWages").toOption
+
+def validatedCompanyWages (g : CanonGlobal) (detail : Json) : Option (List Int) :=
+  match detail.getArr?.bind (fun records => records.toList.mapM Json.getInt?) with
+  | .error _ => none
+  | .ok wages =>
+    if wages.length == g.company.employees && wages.all (fun wage => wage >= 0) &&
+        wages.sum == g.company.payroll then some wages else none
+
 /-- ET art. 114-1 and par. 1: assess the threshold per worker, not on mean pay. -/
 def companyDue (g : CanonGlobal) : Option Int :=
-  let company := g.raw.getObjValD "company"
-  match company.getObjVal? "coEmployerOrdinaryEmployeeAnnualWages" with
-  | .ok detail =>
-    match detail.getArr?.bind (fun records => records.toList.mapM Json.getInt?) with
-    | .error _ => none
-    | .ok wages =>
-      if wages.length == g.company.employees && wages.all (fun wage => wage >= 0) &&
-          wages.sum == g.company.payroll then some ((wages.map (workerDue g.year)).sum)
-      else none
-  | .error _ =>
+  match companyWageInput g with
+  | some detail => (validatedCompanyWages g detail).map fun wages => (wages.map (workerDue g.year)).sum
+  | none =>
     let employees : Int := g.company.employees
     let payroll := g.company.payroll
     if payroll == 0 then some 0 else
@@ -83,9 +87,32 @@ def family (f : Family) : Family :=
 def notes (g : CanonGlobal) : List String :=
   if !selected g then [] else
   if !known g then
-    ["3000 SENA/ICBF uncomputed: supplied company worker wages must be nonnegative integers matching employee count and aggregate payroll. Without worker wages, company payroll must have exact uniform per-worker division unless zero. Caja and other employer burdens retain prior behaviour."]
+    ["3000 SENA/ICBF uncomputed: supplied company worker wages must be nonnegative integers matching employee count and aggregate payroll. Without worker wages, company payroll must have exact uniform per-worker division unless zero. Caja retains prior behaviour."]
   else
     ["Employer payroll: declared ordinary private ET114-1 eligible income-tax employer, complete ordinary salary base in twelve equal full months; ten-current-year-SMMLV threshold applies to each supplied worker wage, or to the confirmed uniform worker wage. Special/noneligible employers and actual qualification/payment rounding are not inferred."]
+
+/-- ET art. 114-1 and Ley 100 art. 204: substitute only the health component
+after the company pension and ARL routes have selected their assessment. -/
+def adjustCompanyHealth (g : CanonGlobal) (assessments : List Charge) : List Charge :=
+  if g.entity != .company || !selected g then assessments else
+  match (companyWageInput g).bind (validatedCompanyWages g) with
+  | none => assessments
+  | some wages =>
+    let health := if g.year == 2026 then Y2026.Social.healthEmp26 else Social.healthEmp
+    let adjustment := (wages.map health).sum - AmerCommon.payrollAmount health g.company
+    assessments.map fun assessment =>
+      if assessment.tax != "Pension and health (employer)" then assessment else
+      let statute := assessment.statute ++ "; ET art. 114-1: health assessed on supplied worker wages"
+      { assessment with gross := assessment.gross + adjustment, due := assessment.due + adjustment, statute }
+
+def companyHealthNotes (g : CanonGlobal) : List String :=
+  if g.entity != .company || !selected g then [] else
+  match companyWageInput g with
+  | none => []
+  | some detail =>
+    if (validatedCompanyWages g detail).isSome then
+      ["Employer health (ET art. 114-1) uses the supplied individual wages. Pension and ARL retain their prior calculation."]
+    else ["Employer health: supplied individual wages did not reconcile; combined employer pension/health retains its prior aggregate estimate."]
 
 /-- Ley 100 art. 17, as amended by Ley 797 art. 4. The adult flag confirms
 ordinary old-age pension eligibility throughout all reported wage periods and

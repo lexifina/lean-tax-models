@@ -38,6 +38,8 @@ def nthD (l : List Int) (i : Nat) : Int := l.getD i 0
 
 structure Res where
   tax : Int := 0
+  onTax : Int := 0
+  ohp : Int := 0
   ben : Int := 0
   social : Int := 0
   socialParts : List Int := []
@@ -104,6 +106,7 @@ each person's net income, taxable income, basic federal tax and Ontario tax + pr
 def res25 (c : Canon) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc : Int) : Res :=
   let h := hh25 c adj spouseInc
   { tax := CaTax.toDollars (h.fedTax - h.cwb) + CaTax.toDollars h.onTax + CaTax.toDollars h.ohp,
+    onTax := CaTax.toDollars h.onTax, ohp := CaTax.toDollars h.ohp,
     ben := CaTax.toDollars (h.ccb + h.ocb + h.gst + h.ostc),
     social := CaTax.toDollars h.social, socialParts := h.persons.map (fun p => p.inc.social.total),
     employerCpp := CaTax.toDollars (sumInts (h.persons.map (fun p => p.inc.social.base + p.inc.social.enhanced))),
@@ -168,6 +171,7 @@ each person's net income, taxable income, basic federal tax and Ontario tax + pr
 def res26 (c : Canon) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseInc : Int) : Res :=
   let h := hh26 c adj spouseInc
   { tax := CaTax26.toDollars (h.fedTax - h.cwb) + CaTax26.toDollars h.onTax + CaTax26.toDollars h.ohp,
+    onTax := CaTax26.toDollars h.onTax, ohp := CaTax26.toDollars h.ohp,
     ben := CaTax26.toDollars (h.ccb + h.ocb + h.gst + h.ostc),
     social := CaTax26.toDollars h.social, socialParts := h.persons.map (fun p => p.inc.social.total),
     employerCpp := CaTax26.toDollars (sumInts (h.persons.map (fun p => p.inc.social.base + p.inc.social.enhanced))),
@@ -408,6 +412,12 @@ def pitCharges (y : Nat) (args : List String) (g : CanonGlobal) : List Charge :=
   let ads := adultsOf c
   let metcC := isum (ads.zipIdx.map fun (a, i) => min (metc a) (nthD r1.fedBasic i))
   let dTax := r1.tax - r0.tax - divR .halfUp metcC 100
+  -- Ontario Taxation Act, 2007 ss. 4, 6 and 24: report provincial tax and health premium separately.
+  -- The Alberta-residence branch below retains its existing combined adjustment.
+  let ontario := strField c.raw "provinceDec31" != "AB"
+  let dOn := if ontario then r1.onTax - r0.onTax else 0
+  let dOhp := if ontario then r1.ohp - r0.ohp else 0
+  let dFed := dTax - dOn - dOhp
   let ab := if strField c.raw "provinceDec31" == "AB" then divR .halfUp
       (isum ((List.range r1.taxables.length).map fun i => abTax y (nthD r1.taxables i) (nthD r1.credits i) - nthD r1.onPlus i)) 100 else 0
   let oas := ads.zipIdx.filterMap fun (a, i) =>
@@ -426,9 +436,15 @@ def pitCharges (y : Nat) (args : List String) (g : CanonGlobal) : List Charge :=
     ++ (if has a "rrspNonQualifiedInvestment" && !boolField a "registeredPlanRulesBefore2011" then
       [flatCharge .pit "Tax on a non-qualified or prohibited RRSP investment" (bp (pos (intField a "rrspNonQualifiedInvestment")) 5000) (event := s!"adult {i + 1}")
         (statute := "ITA s. 207.04 (1), (4): 50 % of the fair market value of the investment when acquired")] else [])
-  (if dTax == 0 then [] else
-    [flatCharge .pit "Income tax (federal + Ontario) on the optional inputs (1.x household code, stacked)" dTax
+  (if dFed == 0 then [] else
+    [flatCharge .pit "Income tax on optional inputs (1.x household code, stacked)" dFed
       (statute := "ITA s. 7 (1), (1.1), s. 110 (1) (d), (d.1), s. 110.11; s. 146.6, s. 146 (8), s. 146.01; s. 66 (12.6), s. 66.1 (3), s. 127 (9); s. 56 (1) (a) (i); s. 74.1, s. 74.5 (2); s. 12 (12)-(14), s. 12 (1) (z.7); computed with the 1.x household code (CaTax.household, 2026 copy)")])
+  ++ (if dOn == 0 then [] else
+    [flatCharge .pit "localIncomeTax" dOn (level := .local)
+      (statute := "Ontario province: Taxation Act, 2007 ss. 4(1), 6, 16-17; provincial income tax on the optional inputs")])
+  ++ (if dOhp == 0 then [] else
+    [flatCharge .pit "OntarioHealthPremium" dOhp
+      (statute := "Ontario province: Taxation Act, 2007 s. 24(0.1),(1),(2); premium on combined income")])
   ++ (if ab == 0 then [] else [flatCharge .pit "Alberta income tax in place of Ontario (residence on 31 December)" ab (level := .state)
       (statute := "Income Tax Regulations s. 2601 (1) (residence on the last day of the year); Alberta Personal Income Tax Act s. 4 (8 % to $60,000 / $61,200; 10, 12, 13, 14, 15 %), BPA $22,323 / $22,769, supplemental credit; Ontario tax and health premium removed")])
   ++ (if r1.social == r0.social then [] else

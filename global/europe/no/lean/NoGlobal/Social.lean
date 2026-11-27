@@ -19,7 +19,7 @@ def contribs : List (Contribution × Oecd × String) :=
 the location and employer eligibility conditions. The 2025 and 2026 decisions each say
 in § 3 (1): «Sone I: 14,1 pst.», «Sone II: 10,6 pst.», «Sone III: 6,4 pst.»,
 «Sone IV: 5,1 pst.», «Sone IVa: 7,9 pst.», «Sone V: 0 pst.»
-Zone Ia and special activity or aid regimes are outside this input. -/
+Zone Ia uses a separate declared aid amount; other special regimes are outside this input. -/
 private def declaredEmployerZone (g : CanonGlobal) : Option (String × Int) := do
   if g.year != 2025 && g.year != 2026 then none else
   let zone ← (g.raw.getObjValAs? String "noOrdinaryEmployerZone").toOption
@@ -33,18 +33,42 @@ private def declaredEmployerZone (g : CanonGlobal) : Option (String × Int) := d
     | _ => none
   some (zone, rateBp)
 
+private def employerDecision (year : Int) : String :=
+  if year == 2025 then "Stortingets vedtak 13. desember 2024 nr. 117" else "FOR-2025-12-18-2748"
+
 private def contribsFor (g : CanonGlobal) : List (Contribution × Oecd × String) :=
   match declaredEmployerZone g with
   | none => contribs
   | some (zone, rateBp) =>
-    let decision := if g.year == 2025 then "Stortingets vedtak 13. desember 2024 nr. 117"
-      else "FOR-2025-12-18-2748"
     [({ c0 with name := s!"Arbeidsgiveravgift (sone {zone})", sched := Schedule.flat rateBp },
-      .sscEmployer, s!"Folketrygdloven § 23-2; {decision} §§ 1–3 (ordinær sats, sone {zone})")]
+      .sscEmployer, s!"Folketrygdloven § 23-2; {employerDecision g.year} §§ 1–3 (ordinær sats, sone {zone})")]
+
+/-- Both years' § 4(5): «ikke overstige 850 000 kroner». The declared amount has
+already been limited for all other aid, group and eligibility conditions. Zero
+declares that no reduction is available; neither eligibility nor the aid history is inferred. -/
+private def zoneIaAid (g : CanonGlobal) : Option Int := do
+  if g.year != 2025 && g.year != 2026 then none else
+  let zone ← (g.raw.getObjValAs? String "noOrdinaryEmployerZone").toOption
+  if zone != "Ia" then none else
+  let remaining ← (g.raw.getObjValAs? Int "noZoneIaRemainingAid").toOption
+  if remaining < 0 || remaining > 850000 then none else some remaining
+
+/-- Both years' § 3(1): «Sone Ia: 14,1 pst., men likevel 10,6 pst. så lenge
+differansen … ikke overstiger grensene». On a single employer's declared base,
+subtract the rate difference up to the aid left, then round once to whole NOK. -/
+private def zoneIaCharge (year base remaining : Int) : Charge :=
+  charge .sscEmployer "Arbeidsgiveravgift (sone Ia)" base id
+    (fun amount => divR .down (1410 * amount - min (350 * amount) (10000 * remaining)) 10000)
+    (event := "payroll") (level := .social) (bearer := .employer)
+    (statute := s!"Folketrygdloven § 23-2; {employerDecision year} §§ 3(1), 4(4)–(5) (sone Ia)")
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
+  if let some remaining := zoneIaAid g then
+    let base := (g.household.adults.map (fun adult => pos adult.wages)).foldl (· + ·) 0
+    if base > 0 then [zoneIaCharge g.year base remaining] else []
+  else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     (contribsFor g).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
@@ -54,6 +78,7 @@ def householdCharges (g : CanonGlobal) : List Charge :=
 Preserve the previous per-employee approximation when no supported zone is declared. -/
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
+  if let some remaining := zoneIaAid g then [zoneIaCharge g.year g.company.payroll remaining] else
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
   let declared := (declaredEmployerZone g).isSome
@@ -118,7 +143,9 @@ def notes : List String := ["NO 2200/3000: Stortingsvedtak 2025 (via the 1.x mod
 /- Annual AGA decision scope. For income year 2025, Storting decision no. 117 (official record 40033948, 2024-12-13; https://data.stortinget.no/eksport/stortingsvedtak?sesjonid=2024-2025; held record SHA-256 864451708668a505fdc7a45827f71000fed8f396039684215404db72c39f5d85) states in § 3 (1): “Satsene for arbeidsgiveravgift for inntektsåret 2025 er”, including “Sone I: 14,1 pst.” Its § 3 has no separate employee-benefit threshold charge at 5% of excess. Section 4 (4) applies “så lenge differansen mellom den avgift som ville følge av satsen i lokaliseringssonen, og satsen i sone I ikke overstiger 850 000 kroner for arbeidsgiveren i 2025”; § 4 (5) limits “den samlede fordelen av bagatellmessig støtte i form av redusert avgift og annen bagatellmessig støtte til arbeidsgiveren” so it shall “ikke overstige 850 000 kroner i 2025”. These limits concern zone-rate aid and de minimis aid, not employee remuneration. Compare the 2024 income-year decision no. 168 (record 40032732, 2023-12-14; https://data.stortinget.no/eksport/stortingsvedtak?sesjonid=2023-2024; held record SHA-256 d074c89d00495e11bac02804f3ad99a9013170a3c9d9c6b1513643b6d2458c3f): § 3 (5) said “Når arbeidstaker fra samme arbeidsgiver mottar ytelser på mer enn 850 000 kroner, skal det i tillegg til satsene nevnt over regnes en ekstra avgift etter en sats på 5 pst. av det overskytende.” For 2026, Stortingets vedtak FOR-2025-12-18-2748 applies to income year 2026. Section 1 (1) says “Arbeidsgiveravgift beregnes som hovedregel etter satsen som gjelder i den sonen hvor arbeidsgiver anses å drive virksomhet.” Section 3 (1) gives the 2026 zone schedule; the complete annual decision has no separate 5% wage-threshold clause. Official Lovdata https://lovdata.no/dokument/STV/forskrift/2025-12-18-2748, captured 2026-11-26, SHA-256 408e71ffc9e3adb9b1615cb1e6f8e36d63999e1a67a8a200bf34d0488751e75d. Zone I/Oslo remains the model default; employer locality and the statutory underunit/mobile-work and special-activity conditions are not household inputs. -/
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if (declaredEmployerZone g).isSome then
+  (if (zoneIaAid g).isSome then
+    ["Zone Ia uses one employer's reportable payroll and declared noZoneIaRemainingAid in NOK, after location, activity, other aid and the applicable entity or group limits. Special activities and periodic rounding are not inferred."]
+  else if (declaredEmployerZone g).isSome then
     ["The declared ordinary employer zone must apply to all reportable wages supplied. Location, allocation across zones or employers, special activity and aid conditions, and periodic rounding are not inferred."]
   else
     (if (g.raw.getObjVal? "noOrdinaryEmployerZone").toOption.isSome then

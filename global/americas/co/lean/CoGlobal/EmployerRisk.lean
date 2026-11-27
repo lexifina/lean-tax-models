@@ -1,4 +1,5 @@
 import CoGlobal.Y2026.Social
+import CoGlobal.EmployerPayroll
 
 /-! # Initial employer risk assessment, supplied facts
 
@@ -49,7 +50,7 @@ def qualified (g : CanonGlobal) : Bool :=
 
 def applies (g : CanonGlobal) : Bool := g.year == 2026 && qualified g
 
-def family (f : Family) : Family :=
+def riskFamily (f : Family) : Family :=
   { f with run := fun args g ts =>
       if g.year == 2025 && scopedArl g then f.run args (normalised g) ts else
       if applies g then
@@ -68,16 +69,21 @@ def family (f : Family) : Family :=
           (statute := "Decreto1072/2015 art2.2.4.3.5: supplied initial assessment class and final annual base, 2026")]
       else f.run args (normalised g) ts }
 
+def family (f : Family) : Family :=
+  let risk := riskFamily f
+  { risk with run := fun args g ts => EmployerPayroll.adjustCompanyHealth g (risk.run args g ts) }
+
 def wrap (m : GlobalModel) : GlobalModel :=
   let families := m.families.map fun f =>
     if f.name == Social.sscF.name then family f else f
   let unsupported := fun args g =>
     let old := m.unsupported args (normalised g)
-    if applies g then
-      old.filter (fun s => !s.startsWith "ARL at risk class I") ++
-        ["ARL: supplied initial-assessment class and final annual base; subsequent rate adjustments and heterogeneous workforces outside this profile."]
-    else old ++ when (scopedArl g && !qualified g)
-      "ARL scoped record does not establish a complete valid initial class/final nonnegative annual base for one household adult or a uniform company workforce; no legacy root facts are borrowed. Existing ordinary contribution profile retained."
+    let riskNotes := if applies g then
+        old.filter (fun s => !s.startsWith "ARL at risk class I") ++
+          ["ARL: supplied initial-assessment class and final annual base; subsequent rate adjustments and heterogeneous workforces outside this profile."]
+      else old ++ when (scopedArl g && !qualified g)
+        "ARL scoped record does not establish a complete valid initial class/final nonnegative annual base for one household adult or a uniform company workforce; no legacy root facts are borrowed. Existing ordinary contribution profile retained."
+    riskNotes ++ EmployerPayroll.companyHealthNotes g
   { m with families, unsupported }
 
 end CoGlobal.EmployerRisk

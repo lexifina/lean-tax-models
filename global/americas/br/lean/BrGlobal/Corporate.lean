@@ -120,11 +120,19 @@ def csllStatute (co : Company) : String :=
 -- and loss carryforward compensation under Lei 8.981/1995 art. 58), shared by 2025 and 2026 keys.
 def citFamilyFor (selected : Wht) (csllBpOf : Company → Int := csllBp)
     (csllStatuteOf : Company → String := csllStatute) : Family :=
-  corpFamily "1200 IRPJ" (fun g => regimeFor (adicionalMonths g)) (fun g => citStatuteFor (adicionalMonths g)) selected
+  let base := corpFamily "1200 IRPJ" (fun _ => regime) (fun _ => citStatute) selected
     (fun g => [charge .cit "CSLL" (regime.beforeLosses g.company)
       (fun _ => regime.taxableProfit g.company)
       (fun b => divR .down (csllBpOf g.company * b) BP)
       (statute := csllStatuteOf g.company)])
+  { base with run := fun a g p =>
+      let m := adicionalMonths g
+      let r := regimeFor m
+      (corpFamily "1200 IRPJ" (fun _ => r) (fun _ => citStatuteFor m) selected
+        (fun g => [charge .cit "CSLL" (r.beforeLosses g.company)
+          (fun _ => r.taxableProfit g.company)
+          (fun b => divR .down (csllBpOf g.company * b) BP)
+          (statute := csllStatuteOf g.company)])).run a g p }
 
 def citF : Family :=
   let standard := citFamilyFor wht

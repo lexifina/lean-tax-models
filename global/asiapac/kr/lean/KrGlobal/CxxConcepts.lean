@@ -164,12 +164,32 @@ def bandsTax (bs : List (Int × Int)) (x : Int) : Int :=
 def isNational (cc : String) (a : Json) : Bool :=
   (optBool a ["national"]).getD false || (optStr a ["nationality"]).getD "" == cc
 
-def inboundFor (cc : String) (rs : Rules) (year : Int) (a : Json) (w : Int) : Option Inbound :=
-  match optInt a ["yearsResident"] with
-  | none => none
+-- 조세특례제한법 제18조의2 제2항·제3항·제5항 (법률 제21467호, lsiSeq=284389, efYd=20260918; 2025/2026 동일):
+-- 외국인근로자가 신청(inboundRegimeElected)한 경우 국내 최초 근로제공일(2026-12-31 이전)부터 20년 이내 과세기간의 근로소득은
+-- 종합소득과세표준에 합산하지 아니하고 19 % 단일세율(지방세특례제한법 제106조의2 개인지방소득세 1.9 % 별도, 합계 20.9 %) 적용.
+def optBoolFallback (js : List Json) (ks : List String) : Option Bool :=
+  js.findSome? fun j => optBool j ks
+
+def optIntFallback (js : List Json) (ks : List String) : Option Int :=
+  js.findSome? fun j => optInt j ks
+
+def inboundFor (cc : String) (rs : Rules) (year : Int) (a : Json) (w : Int)
+    (extraJs : List Json := []) : Option Inbound :=
+  let js := a :: extraJs
+  let elected := (optBoolFallback js ["inboundRegimeElected"]).getD false
+  let yOpt := optIntFallback js ["yearsResident"]
+  match yOpt with
+  | none =>
+    if !elected then none
+    else
+      let y : Int := 0
+      let absent := (optIntFallback js ["yearsNonResidentBefore"]).getD 1000
+      rs.inbound.find? fun r =>
+        r.election && decide (r.firstYear ≤ y) && decide (y < r.years) && decide (absent ≥ r.minAbsent)
+        && decide (r.arrivalFrom ≤ year - y) && decide (year - y ≤ r.arrivalTo) && decide (w ≥ r.minWages)
+        && (!r.foreignersOnly || !isNational cc a)
   | some y =>
-    let absent := (optInt a ["yearsNonResidentBefore"]).getD 1000
-    let elected := (optBool a ["inboundRegimeElected"]).getD false
+    let absent := (optIntFallback js ["yearsNonResidentBefore"]).getD 1000
     rs.inbound.find? fun r =>
       decide (r.firstYear ≤ y) && decide (y < r.years) && decide (absent ≥ r.minAbsent)
       && decide (r.arrivalFrom ≤ year - y) && decide (year - y ≤ r.arrivalTo) && decide (w ≥ r.minWages)
@@ -180,16 +200,20 @@ def inboundCharges (cc : String) (rs : Rules) (pit : List String → Canon → J
   let c := g.household
   let child := c.children.any (fun k => decide (k.age < 18))
   let year : Int := (optInt g.raw ["year"]).getD ((optInt c.raw ["year"]).getD 2025)
+  let extraJs := [c.raw, g.raw]
   (adultsJ g).zipIdx.filterMap fun (a, i) =>
     let w := ((c.adults[i]?).map (·.wages)).getD 0
-    match inboundFor cc rs year a w with
+    if w ≤ 0 then none else
+    match inboundFor cc rs year a w extraJs with
     | none => none
     | some r =>
       let part := max 0 (min (max 0 w) (r.part (max 0 w) child))
+      if part ≤ 0 then none else
       let base := jsonIncomeTax (pit args c)
       let d := jsonIncomeTax (pit args (withWages c i (-part))) - base + (if r.kind == .flat then mulBp part r.flatBp else 0)
-      let note := if (optInt a ["yearsNonResidentBefore"]).isNone then "; yearsNonResidentBefore not given: taken as met" else ""
-      some (flatCharge .pit s!"{r.name} (adult {i + 1})" d (base := part) (statute := r.statute ++ note))
+      let noteY := if (optIntFallback (a :: extraJs) ["yearsResident"]).isNone then "; yearsResident not given: taken as 0 (within 20-year window)" else ""
+      let noteA := if r.minAbsent > 0 && (optIntFallback (a :: extraJs) ["yearsNonResidentBefore"]).isNone then "; yearsNonResidentBefore not given: taken as met" else ""
+      some (flatCharge .pit s!"{r.name} (adult {i + 1})" d (base := part) (statute := r.statute ++ noteY ++ noteA))
 
 def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   match rs.foreignWork with
@@ -317,7 +341,7 @@ def acqNotes (rs : Rules) (g : CanonGlobal) : List String :=
 def rules (_yr : String) : Rules :=
   { inbound := [
       { name := "외국인근로자 단일세율 과세특례 (조특법 18조의2)",
-        statute := "조세특례제한법 제18조의2 제2항: 19 % of the wage income (no deductions or credits), for 20 years from the start of work in Korea, on election; 지방세법 제103조의3: local income tax 10 % of the national tax",
+        statute := "조세특례제한법 제18조의2 제2항·제3항·제5항: 19 % of the wage income separately (no deductions or credits), for 20 years from the start of work in Korea (arrival by 2026-12-31), on election; 지방세특례제한법 제106조의2: local income tax 10 % of the national rate (1.9 %)",
         years := 20, arrivalTo := 2026, election := true, foreignersOnly := true, kind := .flat, flatBp := 2090,
         part := fun w _ => w }] }
 
