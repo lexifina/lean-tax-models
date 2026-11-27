@@ -56,12 +56,25 @@ def contractorEligible (g : CanonGlobal) : Bool :=
     && !(strList c "flags").contains "simplesNacional" && !(strList c "flags").contains "simples"
     && !(strList g.raw "flags").contains "simplesNacional" && !(strList g.raw "flags").contains "simples"
 
+/-- Total remuneration paid or credited by the single legal entity (including internal `company.divisions[]`
+when top-level `insuredIndividualServiceRemuneration` is absent/zero) to insured individual service providers
+(Lei nº 8.212/1991 art. 22 caput & III, redação Lei nº 9.876/1999, in force 2025 & 2026;
+held Planalto `l8212cons.htm`, SHA-256 f6360fe38512109450970c74972cc5ab55d808f07c634a64e50cd8ce479055bc). -/
+def insuredIndividualServicePaid (g : CanonGlobal) : Int :=
+  let c := g.raw.getObjValD "company"
+  let top := pos (intField c "insuredIndividualServiceRemuneration" 0)
+  if top > 0 then top
+  else
+    match c.getObjValD "divisions" with
+    | .arr xs => xs.foldl (fun acc d => acc + pos (intField d "insuredIndividualServiceRemuneration" 0)) 0
+    | _ => 0
+
 def contractorF : Family :=
   { name := "2200 company contribution on individual service providers (Lei 8.212 art. 22 III)",
     covers := [.sscEmployer],
     run := fun _ g _ =>
       if g.entity != .company || !contractorEligible g then [] else
-      let paid := intField (g.raw.getObjValD "company") "insuredIndividualServiceRemuneration" 0
+      let paid := insuredIndividualServicePaid g -- Lei 8.212/1991 art. 22 caput & III (single entity across divisions)
       if paid <= 0 then [] else
       [charge .sscEmployer "Contribuição patronal sobre serviços de contribuinte individual (20 %)"
         paid id (fun x => divR .down (x * 2000) BP)
@@ -166,7 +179,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
     "RAT/GILRAT: activity risk class absent or unrecognized; no rate selected"
   ++ when (g.household.adults.any (·.selfEmployment > 0))
     "contribuinte individual: selfEmployment read as the remuneration of 12 equal months; the 11 % / 5 % (MEI) plans (art. 21 § 2), the company's 20 % and 11 % withholding on services to companies (art. 22 III, Lei 10.666 art. 4) and the 13th wage in the teto not modelled"
-  ++ when (g.entity == .company && intField (g.raw.getObjValD "company") "insuredIndividualServiceRemuneration" 0 > 0
+  ++ when (g.entity == .company && insuredIndividualServicePaid g > 0
       && !contractorEligible g)
     "individual service providers: company art. 22 III contribution not computed; ordinary employer contribution regime must be asserted separately from Simples or payroll relief"
 
