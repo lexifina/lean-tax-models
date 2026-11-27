@@ -28,6 +28,7 @@ open TaxKernel
 structure Person where
   wages : Int := 0
   selfEmp : Int := 0
+  accountingProfit : Int := 0
   pension : Int := 0
   age : Nat := 40
   jovemYear : Int := 0
@@ -73,7 +74,9 @@ structure PersonCalc where
 def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
   let ssA := ssEmployee p.wages
   let ss := ssA + ssIndependent p.selfEmp y
-  let bTax := pctOf coefProfessional (pos p.selfEmp)              -- art. 31 n.º 1 b)
+  let bReceipts := pos p.selfEmp
+  let bProfit := if y.year == 2025 || y.year == 2026 then pos p.accountingProfit else 0
+  let bTax := pctOf coefProfessional bReceipts + bProfit  -- CIRS art. 31(1)(b) only for simplified receipts; art. 32 for accounting profit.
   -- art. 12-B: exemption on A and B income, capped at 55 × IAS
   let pct := if y.jovem && decide (p.age ≤ jovemMaxAge) then jovemPct p.jovemYear else 0
   -- CIRS art. 12-B(5): "com o limite de 55 vezes o valor do IAS", for the assessment year.
@@ -92,10 +95,11 @@ def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
   let lib := if e.capital then 0 else p.interest + p.dividends
   let auto := (if e.capital then 0 else bpOf rateLiberatoria (p.interest + p.dividends))
     + (if e.gains then 0 else bpOf rateGains (pos p.gains)) + (if e.rent then 0 else bpOf rateRentHousing (pos p.rent))
-  let rb := pos p.wages + pos p.selfEmp + pos p.pension + p.interest + p.dividends + pos p.gains + pos p.rent
-  { ss, exempt := exTotal, dedEsp := deA + (pos p.selfEmp - bTax) + deH, netWork, englobed := eCap + eG + eF,
+  let workGross := pos p.wages + bReceipts + bProfit + pos p.pension
+  let rb := workGross + p.interest + p.dividends + pos p.gains + pos p.rent
+  { ss, exempt := exTotal, dedEsp := deA + (bReceipts + bProfit - bTax) + deH, netWork, englobed := eCap + eG + eF,
     rb, liberatoria := lib, autonomous := auto,
-    meEligible := decide (rb < 2 * (pos p.wages + pos p.selfEmp + pos p.pension)) }
+    meEligible := decide (rb < 2 * workGross) }
 
 /-- Ages in descending order (insertion sort: structural, so `decide` can evaluate it). -/
 def insDesc (a : Nat) : List Nat → List Nat

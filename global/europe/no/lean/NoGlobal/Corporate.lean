@@ -115,22 +115,29 @@ private def eeaDividendWht : StateWht :=
     { kind := .dividend, toCompany := some true, minStakeBp := 0, rateBp := 0,
       statute := "skatteloven § 2-38 (1) i, (2) a og (5), jf. § 10-64 b; skattebetalingsforskriften § 5-10a-1 (2) c-d og (3): dokumentert fritak ved skattetrekk" }] }
 
+private def documentedEeaSubstance (recipient : PaymentX) (evidence : Lean.Json) : Bool :=
+  recipient.euEea == some true &&
+    optBoolField evidence "genuineEstablishmentAndActivity" == some true &&
+    ["informationExchange", "establishmentAuthorityCertificate"].contains (strField evidence "verifiedEvidenceRoute")
+
+private def eeaWithholdingStatute (kind : IncomeKind) : String :=
+  let provision := if kind == .interest then "10-80" else "10-81"
+  s!"skatteloven § {provision} (2) a, jf. § 10-64 b; skattebetalingsloven § 5-4b: dokumentert etablering og økonomisk aktivitet i EØS"
+
 private def documentedEeaInterestOrRoyalty (g : CanonGlobal) (payment : Payment) (index : Nat) : Bool :=
   let raw := (outboundPayments g).getD index .null
   let recipient := PaymentX.ofJson raw
   let evidence := raw.getObjValD "noEeaInterestRoyaltySubstance"
   (g.year == 2025 || g.year == 2026) && (payment.kind == .interest || payment.kind == .royalty) &&
     0 < payment.amount && optBoolField raw "toCompany" == some true &&
-    recipient.lowTax == some true && 5000 <= payment.stakeBp && recipient.euEea == some true &&
+    recipient.lowTax == some true && 5000 <= payment.stakeBp &&
     recipient.recipientState != "" && recipient.recipientState != "NO" &&
-    optBoolField evidence "genuineEstablishmentAndActivity" == some true &&
-    ["informationExchange", "establishmentAuthorityCertificate"].contains (strField evidence "verifiedEvidenceRoute")
+    documentedEeaSubstance recipient evidence
 
 private def eeaInterestRoyaltyWht (kind : IncomeKind) : StateWht :=
-  let provision := if kind == .interest then "10-80" else "10-81"
   { p10noSw with rules := [StateRule.plain
     { kind := kind, toCompany := some true, minStakeBp := 5000, rateBp := 0,
-      statute := s!"skatteloven § {provision} (2) a, jf. § 10-64 b; skattebetalingsloven § 5-4b: dokumentert etablering og økonomisk aktivitet i EØS" }] }
+      statute := eeaWithholdingStatute kind }] }
 
 private def shippingFinanceLeaseInterest (g : CanonGlobal) (payment : Payment) (index : Nat) : Bool :=
   let raw := (outboundPayments g).getD index .null
@@ -211,8 +218,11 @@ private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat)
       match recipientWithholdingExemption raw .rent with
       | some statute => some (0, statute)
       | none =>
-        let decision := if g.year == 2025 then "FOR-2024-12-13-3203" else "FOR-2025-12-18-2747"
-        some (1500, s!"{decision} § 3-5: 15 pst.; skatteloven §§ 10-81 (1), 10-82")
+        if attributed && documentedEeaSubstance recipient (facts.getObjValD "eeaSubstance") then
+          some (0, eeaWithholdingStatute .rent)
+        else
+          let decision := if g.year == 2025 then "FOR-2024-12-13-3203" else "FOR-2025-12-18-2747"
+          some (1500, s!"{decision} § 3-5: 15 pst.; skatteloven §§ 10-81 (1), 10-82")
     | "qualifyingVessel" =>
       if asset == "shipOrVessel" then
         some (0, "skatteloven § 10-81 (2) d, jf. §§ 8-10 til 8-20: vederlag for skip eller fartøy i rederiskatteordningen")

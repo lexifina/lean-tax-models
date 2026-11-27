@@ -39,7 +39,10 @@ def adultIns (c : Canon) (p2Opt : Option Int) (paYears : Nat) (board : Bool) : L
   let sh (x : Int) (i : Nat) : Int := if n ≤ 1 then cents x else if i = 0 then cents (half1 x) else cents (half2 x)
   (c.adults.zipIdx).map fun (a, i) =>
     let p2r := match p2Opt with | some r => r | none => defaultP2For c.year a.age
+    let rawAdult := (arrField c.raw "adults")[i]?.getD Json.null
     { pensionAge := a.age ≥ paYears, boardMember := board, wages := cents a.wages, business := cents a.selfEmployment,
+      fieFullYearStatePensioner := boolField rawAdult "fieFullYearStatePensioner",
+      fieCreditableSocialTaxPaidCents := intField rawAdult "fieCreditableSocialTaxPaidCents",
       pension := cents a.pension, interest := sh c.interest i, gains := sh c.capitalGains i,
       rent := sh c.rentalIncome i, dividendsEE := sh c.dividends i, gifts := sh c.charitable i,
       pillar3 := sh c.pensionContributions i, p2Rate := p2r, year2026 := c.year ≥ 2026, year := c.year }

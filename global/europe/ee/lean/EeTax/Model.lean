@@ -31,6 +31,8 @@ def uiContribution : Contribution := { name := "töötuskindlustusmakse", sched 
 companies that paid the distribution CIT (§ 50), not taxed again (§ 12(2)) but counted in § 23(3) "tulu". -/
 structure PIn where
   pensionAge : Bool := false
+  fieFullYearStatePensioner : Bool := false  -- SMS § 2(5) p2
+  fieCreditableSocialTaxPaidCents : Int := 0  -- SMS § 2(7): employer or § 6 social tax paid for this person in the year
   boardMember : Bool := false   -- pay is a management-board fee: no unemployment insurance (TKindlS § 3, § 40)
   wages : Int := 0
   business : Int := 0           -- FIE profit after business expenses (§ 14, § 32), before social tax
@@ -63,12 +65,14 @@ structure POut where
   deriving Repr, Inhabited
 
 /-- FIE (sole trader) social tax and the business income left for income tax: TuMS § 14(5^3)-(5^5), SMS § 2(1) p5
-(ceiling 10 × 12 minimum wages), § 2(5) (floor 12 × kuumäär, not for a state-pension recipient, p2). Returns
+(ceiling 10 × 12 minimum wages), § 2(5) (floor 12 × kuumäär; full-year state pensioner exception in p2), and
+§ 2(7) (eligible tax already paid counts toward the floor, not against tax on the actual business base). Returns
 (social tax, SMS base, business income for income tax). -/
-def fie (pensionAge : Bool) (profit : Int) (y : Nat := 2025) : Int × Int × Int :=
+def fie (noMinimum : Bool) (profit : Int) (y : Nat := 2025) (creditablePaid : Int := 0) : Int × Int × Int :=
   if profit ≤ 0 then (0, 0, profit) else
   let base0 := profit * fieDivNum / fieDivDen
-  let floorB := if pensionAge then 0 else 12 * kuumaarFor y
+  let minimumTax := if noMinimum then 0 else pos (pct socialTax (12 * kuumaarFor y) - pos creditablePaid)
+  let floorB := mulDiv minimumTax BP socialTax
   let ceilB := fieCeilFor y
   let base := min ceilB (max floorB base0)
   let st := pct socialTax base
@@ -84,7 +88,9 @@ def fieP2Base (profit : Int) (y : Nat := 2025) : Int :=
 def person (p : PIn) : POut :=
   let effYear := if p.year2026 then max 2026 p.year else p.year
   let ui := if p.pensionAge || p.boardMember then 0 else uiContribution.amount p.wages
-  let (fst, fbase, biz) := fie p.pensionAge p.business effYear
+  let noFieMinimum := if effYear ≥ 2025 then p.fieFullYearStatePensioner else p.pensionAge
+  let fieCredit := if effYear ≥ 2025 then p.fieCreditableSocialTaxPaidCents else 0
+  let (fst, fbase, biz) := fie noFieMinimum p.business effYear fieCredit
   let p2rate := if p.pensionAge then 0 else p.p2Rate
   let p2 := pct p2rate p.wages + pct p2rate (fieP2Base p.business effYear)
   let rent80 := p.rent - pct rentDeductionPct p.rent
