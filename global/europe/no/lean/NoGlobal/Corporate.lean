@@ -66,6 +66,26 @@ private def occupationalAssociationDuesAddback (g : CanonGlobal) : Int :=
     pos (expensed - max fixedCap (priorPayroll / 500))
   else 0
 
+private def specialEmployerAssociationDuesAddback (g : CanonGlobal) : Int :=
+  let company := g.raw.getObjValD "company"
+  let employer := company.getObjValD "noEmployerAssociationDues"
+  let occupational := company.getObjValD "noOccupationalAssociationDues"
+  let special := employer.getObjValD "specialDuesClaim"
+  let ordinaryPaid := (employer.getObjValAs? Int "verifiedOrdinaryDuesExpensed").toOption.getD 0
+  let occupationalPaid :=
+    (occupational.getObjValAs? Int "verifiedEligibleOccupationalDuesExpensed").toOption.getD 0
+  let paid := (special.getObjValAs? Int "verifiedSpecialDuesExpensed").toOption.getD 0
+  let approved := (special.getObjValAs? Int "verifiedAmountApprovedBeforeCap").toOption.getD (-1)
+  let priorPayroll := (special.getObjValAs? Int "priorYearQualifyingPayroll").toOption.getD (-1)
+  if (g.year == 2025 || g.year == 2026) && 0 < paid && 0 <= approved && approved <= paid &&
+      0 <= priorPayroll && ordinaryPaid == 0 && occupationalPaid == 0 &&
+      boolField special "verifiedOnlySpecialClaimUnderOrdinaryCap" false then
+    match (special.getObjValAs? Bool "refusedQualifyingCollectiveAgreement").toOption with
+    | some true => paid
+    | some false => paid - min approved (priorPayroll / 500)
+    | none => 0
+  else 0
+
 /-- Stortingets skattevedtak for 2025 §§ 3-5, 3-6; skatteloven § 2-3 (1) i, j, §§ 10-80, 10-81 -/
 def p8wht : Wht :=
   { name := "Kildeskatt", rules := [
@@ -81,7 +101,8 @@ def families : List Family :=
   [{ name := "1200 Inntektsskatt for selskaper (skatt til staten)", covers := [.cit],
      run := fun args g prev =>
        if g.entity == .company then
-         let addback := employerAssociationDuesAddback g + occupationalAssociationDuesAddback g
+         let addback := employerAssociationDuesAddback g + occupationalAssociationDuesAddback g +
+           specialEmployerAssociationDuesAddback g
          if addback == 0 then [cit.citCharge g.company citStatute]
          else [cit.citCharge { g.company with addBacks := g.company.addBacks + addback }
            (citStatute ++ "; skatteloven § 6-19 (association dues)")]

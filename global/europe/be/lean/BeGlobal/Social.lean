@@ -62,17 +62,45 @@ def structuralReductionCents2025Dated (w : Int) : Int :=
     divR .halfUp (15 * pos (936000 - qCents)) 100
   q1 + q2 + 2 * q3q4
 
+/-- L29.06.1981 art.38 §1 (L18.07.2025 art.81): «Les cotisations visées à
+l'article 38, § 3, 1° ou 2° ou 3°, et § 3bis, ne sont pas dues sur la partie du
+salaire de base qui dépasse un montant limite trimestriel.» RD06.10.2025
+arts1,2,4: «prestations exécutées pendant le trimestre» and «85.000 euros»,
+effective 01.07.2025. Official Moniteur text:
+https://www.ejustice.just.fgov.be/cgi_loi/article.pl?language=fr&lg_txt=f&cn_search=2025071806
+SHA256 1f43e2e9d975eec507c161d83f02c442c1e735e5d006bf46cfb1638a80fa8656.
+https://www.ejustice.just.fgov.be/cgi_loi/article.pl?language=fr&sum_date=&pd_search=2025-10-10&numac_search=2025202934&page=&lg_txt=F&caller=article&2025202934=13
+SHA256 47e858a21ac2b5e0a43734b8f787dc4dc340984ba46776e0d3f218f808435bdd.
+ONSS 2026/3 «88.434,00 EUR /trimestre à partir du 1 er juillet 2026»:
+https://www.socialsecurity.be/employer/instructions/dmfa/fr/2026-3/instructions/deductions/otheremployersreductions/partial_exemption_very_high_salaries.html
+SHA256 1d27e1cb1c2a4a6c8decf9d88ceb055a4170a8dbd28c30bbfbde810a39ff7f4c.
+The explicit flag certifies one ordinary nonmanual category-1 full-Q3 occupation,
+all pay in CR1/CR61 linked to Q3 services, no other pay codes or targeted
+reductions, no athlete/cyclist exception, and no judicial withdrawal. This
+model's wage input is four times that certified quarter base. Other employer
+charges retain their full base; partial services and mixed occupations are not
+represented by this profile. -/
+def highBaseCeilingQ3 (g : CanonGlobal) : Bool :=
+  (g.raw.getObjValAs? Bool "beHighWageCoreCeilingQ3Confirmed").toOption.getD false &&
+  (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD false
+
 def contributionAmounts2025 (g : CanonGlobal) (w : Int) : List (String × Int × String) :=
-  let gross := onssBase w + onssModeration w
+  -- Income 2025 Q3: ONSS 2025/3 «85.000,00 EUR/trimestre» for CR1/CR61.
+  -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/otheremployersreductions/partial_exemption_very_high_salaries.html
+  -- SHA256 1723e3b09f03eb6af159c2a51a24acabe13d9dd1789437483f5f35cdf196bb74.
+  let coreWage := if highBaseCeilingQ3 g then min w 340000 else w
+  let coreGross := onssBase coreWage + onssModeration coreWage
   let eligible := (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD true
   let dated := (g.raw.getObjValAs? Bool "beStructuralDated2025FullQuartersConfirmed").toOption.getD false
   let reduction := if eligible then
     (if dated then structuralReductionCents2025Dated w else structuralReductionCents2025 w) else 0
-  let source := if dated then
+  let source := if highBaseCeilingQ3 g then
+      "L29June1981art38§1;RD6October2025arts1/2/4;ONSS2025/3:Q3CR1/CR61coreceilingEUR85000,certifiedprofile;otherchargesfullbase"
+    else if dated then
       "Loi-programme24December2002arts326/329-332;RD16May2003arts2/3;ONSS2025/1-/4:datedQ1Q2Q3Q4category1fullquarters;reductioncappedbycoredues"
     else "Loi-programme24December2002arts326/329-332;RD16May2003arts2/3,as amendedRD2July2025art1;ONSS2025/3:S011233.89,S29360,alpha0.14,gamma0.15;annualisedQ3fulltimecategory1;reductioncappedbycoredues"
   let core := [("Cotisation patronale de base et moderation apres reduction structurelle",
-    divR .down (pos (100 * gross - reduction)) 100, source)]
+    divR .down (pos (100 * coreGross - reduction)) 100, source)]
   -- Loi29June1981art38(3)(9),(3bis): additional1.60%, plus5.67% on that
   -- contribution. The4.27% category1 reduction does not apply to this addition.
   -- Eligibility includes the statutory prior-reference-period average>=10 and
@@ -101,12 +129,17 @@ def declaredEmployerProfile26 (g : CanonGlobal) : Bool :=
   (g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false
 
 def contributionAmounts2026 (g : CanonGlobal) (w : Int) : List (String × Int × String) :=
-  let gross := onssBase w + onssModeration w
+  -- Income 2026 Q3: ONSS 2026/3 publishes the indexed quarterly limit EUR88,434.
+  let coreWage := if highBaseCeilingQ3 g then min w 353736 else w
+  let gross := onssBase coreWage + onssModeration coreWage
   let structural := (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD false
   let reduction := if structural then structuralReductionCents2026Q3 w else 0
   let core := [("Cotisation patronale de base et moderation apres reduction structurelle",
     divR .down (pos (100 * gross - reduction)) 100,
-    "L2002arts326/329-332;RD2003arts2/3;ONSS2026/3 datedQ3 ordinarycategory1 full-quarter profile,expliciteligibility;separatecomplementcentrounding;corecap;source/conditions owners/BE/EMPLOYER_2026_SOURCE_PARAMETERS.json")]
+    (if highBaseCeilingQ3 g then
+      "L29June1981art38§1;ONSS2026/3:Q3CR1/CR61indexedcoreceilingEUR88434,certifiedprofile;otherchargesfullbase"
+     else
+      "L2002arts326/329-332;RD2003arts2/3;ONSS2026/3 datedQ3 ordinarycategory1 full-quarter profile,expliciteligibility;separatecomplementcentrounding;corecap;source/conditions owners/BE/EMPLOYER_2026_SOURCE_PARAMETERS.json"))]
   let additional := (g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false
   -- L1981art38§3(9): «1,60 p.c. du montant de la rémunération du travailleur».
   -- §3bis: «5,67 %»; «La diminution du taux ... n'est pas d'application à ces cotisations».
@@ -136,9 +169,16 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       -- contributionAmounts2025. A false eligibility flag leaves both credits zero.
       let baseGross := onssBase a.wages
       let moderationGross := onssModeration a.wages
-      let allCredit := baseGross + moderationGross - coreDue
-      let baseCredit := min baseGross allCredit
-      let moderationCredit := allCredit - baseCredit
+      -- L29.06.1981 art.38 §1 exempts both §3 base and §3bis moderation
+      -- on Q3 CR1/CR61 pay above the certified quarterly limit. Keep each
+      -- ceiling credit on its own charge, then allocate structural relief.
+      let cappedWage := if highBaseCeilingQ3 g then min a.wages 340000 else a.wages
+      let cappedBase := onssBase cappedWage
+      let cappedModeration := onssModeration cappedWage
+      let structuralCredit := cappedBase + cappedModeration - coreDue
+      let baseStructuralCredit := min cappedBase structuralCredit
+      let baseCredit := baseGross - cappedBase + baseStructuralCredit
+      let moderationCredit := moderationGross - cappedModeration + structuralCredit - baseStructuralCredit
       let core :=
         [charge .sscEmployer "Cotisation patronale de base (secteur privé, catégorie 1)"
           a.wages id (fun _ => baseGross) (credit := baseCredit)
@@ -233,9 +273,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
       (g.raw.getObjValAs? Bool "beStructuralDated2025FullQuartersConfirmed").toOption.getD false then
     ["2025 confirmed category1 equal-pay full-quarter profile: Q1 uses ONSS2025/1, Q2 ONSS2025/2, Q3 and Q4 ONSS2025/3-/4 structural parameters; partial service and unequal-quarter wages are not modelled"]
   else if g.year == 2025 then
-    ["2025 profile annualises Q3 ordinarycategory1 full-quarter wages at100%; beStructuralEligibleFullTime(defaulttrue) declares full-time full-quarter entitlement, beAdditionalEmploymentEligible(defaultfalse) declares allart38(3)(9)conditions includinghistoricalaverage>=10 andworkerexemptions. Companyworkers have equalpay andstatus. Calendarquarterchanges, part-time/partialquarterwork, categories2/3, manualworker108%base, FFE/asbestos/accidentextras, andtheJuly2025high-basic-salaryexemption remainunrepresented. ExistinggrosscorewholeEURrounding retained; statutoryreduction rounds eachcomplement to cents. NoPITdeductionchange."]
+    ["2025 profile annualises Q3 ordinarycategory1 full-quarter wages at100%; beStructuralEligibleFullTime(defaulttrue) declares full-time full-quarter entitlement, beAdditionalEmploymentEligible(defaultfalse) declares allart38(3)(9)conditions includinghistoricalaverage>=10 andworkerexemptions. Companyworkers have equalpay andstatus. Calendarquarterchanges, part-time/partialquarterwork, categories2/3, manualworker108%base, FFE/asbestos/accidentextras, andtheJuly2025high-basic-salaryexemption without beHighWageCoreCeilingQ3Confirmed remainunrepresented. ExistinggrosscorewholeEURrounding retained; statutoryreduction rounds eachcomplement to cents. NoPITdeductionchange."]
   else if g.year == 2026 && declaredEmployerProfile26 g then
-    ["2026explicit ordinarynonmanual category1 Q3 annualisedfull-quarter profile: beStructuralEligibleFullTime(defaultfalse),beAdditionalEmploymentEligible(defaultfalse)declare finalstatutoryentitlement. Historicreferenceaverage/workerexemptions must be supplied,not inferred from currentheadcount. Actualquartertimeline/partialservice/othercategories/FFE/asbestos/accidentextras/holidayinteractions/high-basic-salaryceiling and centprecisionofgrosscoredues remain unrepresented; companies use equalpay/status. Source originals and conditions"]
+    ["2026explicit ordinarynonmanual category1 Q3 annualisedfull-quarter profile: beStructuralEligibleFullTime(defaultfalse),beAdditionalEmploymentEligible(defaultfalse)declare finalstatutoryentitlement. Historicreferenceaverage/workerexemptions must be supplied,not inferred from currentheadcount. Actualquartertimeline/partialservice/othercategories/FFE/asbestos/accidentextras/holidayinteractions/high-basic-salaryceiling without beHighWageCoreCeilingQ3Confirmed and centprecisionofgrosscoredues remain unrepresented; companies use equalpay/status. Source originals and conditions"]
   else
   (if g.household.adults.any (fun a => 0 < a.wages) then ["employés (pay at 100 %) taken: manual workers' 108 % base and holiday-pay contributions (5,57 % + 10,27 %), the réduction structurelle on low pay, the fonds amiante (0,01 %), accidents du travail (0,02 %), Fonds de fermeture and the 1,60 % sector contributions not modelled"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees"] else [])

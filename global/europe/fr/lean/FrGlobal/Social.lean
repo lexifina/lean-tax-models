@@ -180,13 +180,27 @@ def socialDeclarationStatute2025 (g : CanonGlobal) (nm st : String) : String :=
     st ++ ";CSSL133-10:annualdeclaredcontribution nearestEUR,0.50up;companyaggregationbefore-rounding;monthlycashflownotrepresented"
   else st
 
+/-- CCH L. 813-5 2°, in force in 2025 and 2026: « Pour les autres employeurs,
+par application d'un taux de 0,5 % sur les revenus d'activité ». An explicitly
+supplied services sector and applicable headcount of at least 50 select the
+ordinary non-rural employer route. Unknown or mixed sectors keep the existing
+unclassified-employer convention; threshold history must be resolved in the input. -/
+def ordinaryServiceFnal (g : CanonGlobal) (i : Nat) : Bool :=
+  let e := employerOf g i
+  50 ≤ e.employees && e.sectors == some ["services"]
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     (contribs ++ sized 1).map fun (nm, f, o, st) =>
-      charge o nm a.wages id (fun x => trainingLevy2025 g (max 1 (employerOf g i).employees) nm x (socialDeclaration2025 g nm 1 x (f x))) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := socialDeclarationStatute2025 g nm (trainingStatute2025 g nm st))
+      let ordinaryFnal := ordinaryServiceFnal g i && nm == "FNAL (contribution au Fonds national d'aide au logement)"
+      charge o nm a.wages id (fun x =>
+        if ordinaryFnal then divR .halfUp (pos x * 50) BP
+        else trainingLevy2025 g (max 1 (employerOf g i).employees) nm x (socialDeclaration2025 g nm 1 x (f x)))
+        (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+        (statute := if ordinaryFnal then st ++ "; CCH L. 813-5 2°: supplied ordinary services employer with at least 50 employees, 0.5% of wages; CSS L. 133-10: nearest EUR"
+                    else socialDeclarationStatute2025 g nm (trainingStatute2025 g nm st))
 
 /-- Allocate whole-EUR payroll as evenly as possible without discarding its remainder.
 CSS L. 241-13 III requires calculation "pour chaque salarié et pour chaque contrat
