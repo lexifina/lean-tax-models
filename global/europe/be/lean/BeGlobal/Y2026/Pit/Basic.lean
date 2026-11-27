@@ -331,6 +331,9 @@ def compute (o : Opts) (c : Canon) : Out :=
   let P0' := if o.euromod then P0.atJune else P0
   let P1 := if o.eurostat then P0'.startOfYear else P0'
   let P := if o.janTable then P1.janOnly else P1
+  -- CIR92art87al2/88, AI2027: «les deux conjoints ont atteint l’âge de 66 ans au 1er janvier de l’exercice d’imposition»; publishedcap12790. Caller ages are statutory reference-date ages; birthdate timeline is not derived.
+  let P := if c.year == 2026 && c.isCouple && c.married && c.adults.all (fun a => a.age ≥ 66) then
+    { P with quotientCap := 1279000 } else P
   let communeBp := o.communeBp.getD
     (if o.oecd then P.oecdCommuneBp else if o.euromod then euromodBxlBp c.year else P.communeBp)
   let ads := c.adults
@@ -391,7 +394,7 @@ def compute (o : Opts) (c : Canon) : Out :=
     (if c.charitable ≠ 0 || c.pensionContributions ≠ 0 then ["federal tax reductions (gifts art. 145/33, pension savings art. 145/16) not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["capitalGains: shares held privately, normal management (art. 90, 1°): 0 in 2025"] else []) ++
     -- Y2026: what income year 2026 keeps at 2025
-    (if c.year = 2026 then ["income year 2026 (AI 2027): fiscal work bonus (loi du 15.7.2026: rate 63 % and cap 970 not modelled), Brussels family allowances, City of Brussels rate and dividend exemption kept at income year 2025 (incomplete); child supplements frozen at AI 2026 (loi du 15.7.2026); indexed amounts other than art. 130 and the quotité derived (B)"] else []) ++
+    (if c.year = 2026 then ["income year 2026 (AI 2027): fiscal work bonus (loi du 15.7.2026: rate 63 % and cap 970 not modelled), Brussels family allowances, City of Brussels rate and dividend exemption kept at income year 2025 (incomplete); household allowances and age-dependent quotient caps from official AI2027 publication; caller spouse ages are January1assessment-year ages; shared custody/disability/resource qualification and L15July2026arts41/42minimum-child-credit transition not modelled"] else []) ++
     (if supportedYear c.year then [] else
       ["income year " ++ toString c.year ++ " not implemented: computed with the parameters of income year " ++ toString P.year]) ++
     (if o.euromod then ["--euromod (EUROMOD J2.0+ convention, not statute): municipal surcharge at EUROMOD's average for Brussels (EUROMOD Country Report Belgium 2022-2025, 2.7.5.1.1 Table 2.68: 6.3 % 2022, 6.2 % 2023-2025) instead of the City of Brussels' rate; ONSS work-bonus table and Famiris barème of 30 June for all twelve months (EUROMOD reference date, Nowcasting prices note Feb 2025, 1.3-1.4)"] else []) ++

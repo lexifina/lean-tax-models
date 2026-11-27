@@ -310,18 +310,22 @@ def wb26Months : List WbSpec := wb26MonthDates.filterMap fun d => (wb26Dated.at 
 #guard wb26Months.length == 12
 #guard (wb26Dated.at "2025-12-31").isNone
 
+/- Income2026/AI2027, CIR92art132(1)/(2),133 and87/88; L15July2026arts5/13,27/30/34. SPF3August2026 publication042cb526, SHA68e22103701c037932ade0dd9b72b0d82cc704585a3dcfe3d46166b28f1c8b23.
+   «pour 1 enfant: 935 | 2.130», «pour 2 enfants: 2.250 | 5.130»; «Montant du supplément additionnel: 565 | 1.290»; quotient «dans les autres cas: 5.860 | 11.780», both spouses 66 «6.365 | 12.790».
+   Original French words, bothyear figures and full conditions: owners/BE/HOUSEHOLD_2026_SOURCE_PARAMETERS.json. Existing dependent-child/household qualification retained; no shared-custody/disability/resource inference. -/
 def p2026 : YearP :=
   { p2025 with
     year := 2026,
     art130 := Schedule.ofList [(0, 2500), (1672000, 4000), (2951000, 4500), (5107000, 5000)],
     art134 := Schedule.ofList [(0, 2500), (1175000, 3000), (1672000, 4000), (2786000, 4500), (5107000, 5000)],
     exemptBase := 1155000,
-    spExtraFull := 132000,
+    childTotals := [213000, 513000, 1144000, 1851000],
+    spExtraFull := 129000,
     spExtraFrom := 1972000,
     spExtraTo := 2499000,
     spExtraMinProf := 420000,
     forfaitCap := 607000,
-    quotientCap := 1380000,
+    quotientCap := 1178000,
     wbMonths := wb26Months }
 
 def yearP (y : Nat) : YearP :=
