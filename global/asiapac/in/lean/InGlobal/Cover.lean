@@ -71,6 +71,30 @@ def preFundCharges (g : CanonGlobal) : List Charge :=
 company paid dividend distribution tax (s. 115-O: 15 % grossed up, surcharge 12 %, cess 4 %) -/
 def preDdt (g : CanonGlobal) : Bool := lawDate g < "2020-04-01"
 
+/-- Tax year2026: sole resident recipient on the default regime. Each flagged transfer is cash received
+in this tax year without consideration, from a statutory nonrelative, with no section92(3) exclusion
+(marriage, will/inheritance, contemplation of death, local authority, nonprofit, exempt transfer,
+relative-benefit trust or prescribed exempt class). These conditions are attested by
+transfers[].inCashGiftCompleteFacts; person must explicitly be0. Property gifts remain outside this rule.
+Income-tax Act2025s92(2)(m)(i),(3), effective1April2026, Gazette21August2025:
+https://egazette.gov.in/WriteReadData/2025/265620.pdf, SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
+Operative words: "any sum of money without consideration, the total of which exceeds ₹ 50000,
+the whole of such sum". The annual sum is modelled; cash/receipt/exclusion facts are input flags. -/
+def cashGiftEligible2026 (g : CanonGlobal) (j : Json) : Bool :=
+  g.year == 2026 && !g.companyOnly && g.household.adults.length == 1 &&
+    strField j "kind" == "gift" && strField j "relation" == "unrelated" &&
+    boolField j "inCashGiftCompleteFacts" &&
+      (match j.getObjValAs? Nat "person" with | .ok 0 => true | _ => false)
+
+def cashGiftIncome2026 (g : CanonGlobal) : Int :=
+  let total := sumI ((jArr g.raw "transfers").filter (cashGiftEligible2026 g))
+    (fun j => pos (intField j "value"))
+  if total > 50000 then total else 0
+
+def cashGiftNeedsFacts2026 (g : CanonGlobal) : Bool :=
+  g.year == 2026 && !g.companyOnly && (jArr g.raw "transfers").any (fun j =>
+    strField j "kind" == "gift" && strField j "relation" == "unrelated" && !cashGiftEligible2026 g j)
+
 def otherIncome (g : CanonGlobal) : Int :=
   let pol := sumI (incomesOf g "lifePolicyMaturity") fun j =>
     let gain := pos (intField j "amount" - intField j "premiumsPaid")
@@ -88,7 +112,7 @@ def otherIncome (g : CanonGlobal) : Int :=
     | _ => 0
   let rs := jArr g.raw "disposals"
   let funds := (g.disposals.zipIdx.filter fun (d, i) => boolField (rs.getD i Json.null) "specifiedMutualFund" && !(preFund g d)).foldl (fun s (d, _) => s + (d.proceeds - d.cost - d.costs)) 0
-  pol + pf + reit + funds
+  pol + pf + reit + funds + cashGiftIncome2026 g
 
 def withInterest (c : Canon) (d : Int) : Canon := addToRaw c { interest := d }
 
@@ -158,17 +182,25 @@ def wrap (f : Family) : Family :=
 def family (pit : List String → Canon → Json) : Family :=
   { name := "optional statutory inputs (IN)", covers := [],
     run := fun args g _ =>
+      let gift := cashGiftIncome2026 g
       let o := if g.companyOnly then 0 else otherIncome g
       (if o != 0 then [flatCharge .pit "Income-tax: income from other sources (optional inputs)"
           (jsonIncomeTax (pit args (withInterest g.household o)) - jsonIncomeTax (pit args g.household))
-          (statute := "Income-tax Act s. 10 (10D), s. 56 (2) (xii), (xiii), s. 10 (11)-(12) with rule 9D, s. 50AA; rates: 1.x model")] else [])
+          (statute := "Income-tax Act s. 10 (10D), s. 56 (2) (xii), (xiii), s. 10 (11)-(12) with rule 9D, s. 50AA; rates: 1.x model" ++
+            (if gift > 0 then "; qualifying cash receipts: Income-tax Act2025s92(2)(m)(i),(3),s202(1),s516; FinanceAct2026s3(4)(b),(5),(15)" else ""))
+          (base := if gift > 0 then o else 0)] else [])
       ++ (if g.companyOnly then [] else agriCharge g ++ propGain g ++ preFundCharges g) ++ entityCharges g
       ++ (if g.companyOnly || !(preDdt g) || g.household.dividends == 0 then [] else
           let c0 : Canon := { g.household with dividends := 0, raw := g.household.raw.setObjVal! "dividends" (toJson (0 : Int)) }
           [flatCharge .pit "Dividends exempt (s. 10 (34)) with s. 115BBDA" (jsonIncomeTax (pit args c0) - jsonIncomeTax (pit args g.household) + cess (pos (g.household.dividends - 1000000) / 10))
             (statute := "Income-tax Act s. 10 (34), s. 115BBDA (law before 1 April 2020)")]) }
 
-def withCover (m : GlobalModel) : GlobalModel := { m with families := m.families.map wrap ++ [family m.pit] }
+def withCover (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families.map wrap ++ [family m.pit],
+    unsupported := fun args g => m.unsupported args g ++
+      (if cashGiftNeedsFacts2026 g then
+        ["Income-tax Act2025s92 cash-gift income requires confirmed cash, receipt, exclusion and sole-recipient facts; unclassified gift amounts not reached"]
+       else []) }
 
 def dated : DatedModel := { InGlobal.dated with base := withCover InGlobal.dated.base, years := InGlobal.dated.years.map withCover }
 

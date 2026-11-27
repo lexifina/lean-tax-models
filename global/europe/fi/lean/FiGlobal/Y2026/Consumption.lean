@@ -3,11 +3,16 @@ import FiGlobal.Consumption
 /-!
 # FI 2026: arvonlisävero (5111) (y2026 S3)
 
-Source: finland-law `laki/1993/1501/pykala-085.md` at HEAD (AVL 85 §): "suoritettava vero on 13,5 prosenttia veron
-perusteesta" for items 1-13 (elintarvike, ravintola- ja ateriapalvelut, henkilökuljetus, majoitus, lääke, kirja,
-urheilu, kulttuuri, ...; 2025: 14 %); 84 § "25,5 prosenttia" and 85 a § "10 prosenttia" unchanged. From 2026-01-01
-(research entry 1, the start date is the research's; the amending act's number was
-not isolated). The excises the 2025 family books (TEDB, situation 1.7.2025) were not read for 2026: listed incomplete.
+Source: official Finlex, national Finland, AVL1501/1993section85intro as amended
+by Act1358/2025 (22December2025), effective1January2026. Operative words:
+"Seuraavien palvelujen myynnistä sekä seuraavien tavaroiden myynnistä,
+yhteisöhankinnasta, siirrosta varastointimenettelystä ja maahantuonnista
+suoritettava vero on 13,5 prosenttia veron perusteesta".
+https://www.finlex.fi/fi/lainsaadanto/1993/1501, held alvl_new.html raw SHA256
+6f936617d10e451dbdab8a9e5724d3b067d7126d9d76cd60a7751db89bcf2e08.
+The normative note says "L:lla 1358/2025 muutettu johdantokappale tuli voimaan
+1.1.2026". Existing goods mapping and2025/2026 rates are retained; this update
+records the authority and start date, without expanding the provision's scope.
 
 alcohol excise from 1.1.2026, laki alkoholi- ja alkoholijuomaverosta 1471/1994 liite
 as replaced by 1051/2025 (1099/2025 from 1.4.2026 keeps these groups): 12 beer over 3,5 % 36,71 snt/cl ethyl alcohol;
@@ -22,7 +27,7 @@ open TaxKernel TaxKernel.Global FiGlobal.Consumption
 
 def vat26 : Vat := { vat with reduced := 1350 }
 
-def vatStatute26 : String := "Arvonlisäverolaki (1501/1993) 84 § (25,5 %), 85 § (13,5 %, 2026 text at finland-law HEAD), 85 a § (10 %), 3 § (20 000 euroa)"
+def vatStatute26 : String := "Arvonlisäverolaki (1501/1993) 84 § (25,5 %), 85 § (13,5 %, L 1358/2025, effective 1.1.2026), 85 a § (10 %), 3 § (20 000 euroa)"
 
 def excise26 : Excise :=
   { rates := [

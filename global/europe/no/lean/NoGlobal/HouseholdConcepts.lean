@@ -471,7 +471,7 @@ def rules25 : List Rule := [
     statute := "skatteloven § 5-10 (fordel vunnet ved arbeid, herunder sluttvederlag), § 12-2 a; folketrygdloven § 23-2 (arbeidsgiveravgift)",
     taxable := fun a _ => num a "terminationPayment", acts := [.add "wages" .income] },
   { key := "employerPensionContribution", who := .adult, name := "Arbeidsgiveravgift på tilskudd til pensjonsordning",
-    statute := "skatteloven § 5-15 (2) jf. FSFIN § 5-15-1 (tilskudd til kollektiv pensjonsordning i arbeidsforhold er ikke skattepliktig inntekt for arbeidstaker), § 6-46; folketrygdloven § 23-2 (4) (arbeidsgiveravgift på arbeidsgivers tilskudd til pensjonsordninger, sone I 14,1 %)",
+    statute := "Folketrygdloven § 23-2 fjerde ledd; FOR-2024-12-13-3204 § 3 (1) og FOR-2025-12-18-2748 § 3 (1) (sone I, 14,1 pst.)",
     taxable := fun a _ => num a "employerPensionContribution",
     applies := fun g => !NoGlobal.Social.hasDeclaredEmployerScope g,
     appliesTo := fun g adult => !NoGlobal.Social.inboundPostingApplies g.year adult,

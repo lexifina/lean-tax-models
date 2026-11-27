@@ -184,6 +184,12 @@ def domesticDividendTradeLossFinal (m : GlobalModel) (g : CanonGlobal) : Option 
     return (gross, ← positiveDomesticDividendWithholding g)
   else none
 
+def domesticDividendTradeLossProjectedGross (m : GlobalModel) (g : CanonGlobal) : Option Int := do
+  let (gross, _) ← domesticDividendTradeLossInputs g
+  if gross * TrTax.KR / 2 ≤ domesticDividendLimit m * TrTax.KR &&
+      projectDomesticCashDividendWithholding g then some gross
+  else none
+
 def recordedDomesticDividendSourceCharge (gross paid : Int) (statute : String) : Charge :=
   flatCharge .pit "Gelir vergisi: kâr payı tevkifatı (belgelenen)" paid
     (event := "dividend withholding") (base := gross) (statute := statute)
@@ -262,9 +268,9 @@ def domesticDividendTradeLossNotes (m : GlobalModel) (g : CanonGlobal) : List St
   else
     match domesticDividendTradeLossBase m g with
     | none =>
-      if (domesticDividendTradeLossFinal m g).isSome then []
+      if (domesticDividendTradeLossFinal m g).isSome || (domesticDividendTradeLossProjectedGross m g).isSome then []
       else
-        ["1100 dividend and trade loss: needs one resident, classified domestic dividends, a domestic deductible trade loss and no other income or deductions; either the post-loss base must exceed the Art. 86 limit, or the taxable dividend half before the loss must be at or below the limit with actual Turkish withholding on every payment"]
+        ["1100 dividend and trade loss: needs one resident, classified domestic cash dividends, a domestic deductible trade loss and no other income or deductions; either the post-loss base must exceed the Art. 86 limit, or the taxable dividend half before the loss must be at or below the limit with documented withholding on all payments or no actual figures for a statutory projection"]
     | some (gross, taxable) =>
       match domesticDividendRecordedWithholding g with
       | none =>
@@ -381,6 +387,8 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
       if let some (gross, paid) := domesticDividendTradeLossFinal m g then
         [recordedDomesticDividendSourceCharge gross paid
           "GVK arts. 22(3), 85, 86(1)(c), 94(6)(b)(i), 121; dividend excluded from the trade return; no annual withholding credit"]
+      else if let some gross := domesticDividendTradeLossProjectedGross m g then
+        projectedDomesticCashDividendCharges m "Gelir vergisi: kâr payı ve ticari zarar" "" gross none
       else
       let gross := domesticDividendRecordGross g
       if gross ≤ 2 * limit then [] else
