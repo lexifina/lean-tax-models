@@ -1,5 +1,6 @@
 import EsGlobal.Pit
 import EsGlobal.Corporate
+import EsGlobal.CxxConcepts
 
 /-!
 # Spain: optional inputs read by the 2025 model and the 2026 key (absent by default)
@@ -8,6 +9,7 @@ import EsGlobal.Corporate
 |---|---|
 | adult election flag plus art93EligibilityConfirmed | LIRPF art. 93 eligibility assertion; a single adult supplies both `art93GeneralTaxableIncome` and `art93SavingsTaxableIncome` for a return with income other than wages |
 | adult `taxResident: false` plus `esIrnrGrossRentPensionConfirmed: true` | TRLIRNR arts. 13.1(d), (g), 24.1, 25.1(a), (b): one non-EU/EEA nonresident without a permanent establishment, treaty relief or domestic exemption; `rentalIncome` and the adult's `pension` are gross Spanish rent and the gross annual amount of one qualifying Spanish pension, with no other income |
+| adult `esIrnrSpanishPensionConfirmed` with `taxResident: false` | One gross annual taxable Spanish pension without PE or treaty relief. `esIrnrOrdinarySpanishWages24Confirmed` declares ordinary gross Spanish-source wages of that non-EU/EEA recipient subject to the general rate; `esIrnrSpanishDepositTreatment` attributes all household interest to that recipient as `nonresidentAccount14f` (qualifying nonresident account paid by Banco de España or a registered entity, not to a Spanish PE) or `ordinaryTaxable` (taxable Spanish deposit with no exemption or treaty reduction). An expressly nonresident spouse with no income may be present. |
 | disposals[] fundTransfer plus qualifies_under_art94_1a | LIRPF art. 94.1(a): explicit assertion that all applicable transfer conditions are met |
 | company line `entityKind` "fund" (`shareholders`) / "reit" (`undistributedProfit`) | LIS art. 29.4 a) (1 % for SICAVs and funds with at least 100 shareholders); Ley 11/2009 arts. 8-9 (SOCIMI: 0 %, 15 % on undistributed profits, Ley 11/2021) |
 
@@ -132,8 +134,43 @@ private def irnrPensionWithActivityBase (g : CanonGlobal) : Option Int := do
   let pension := ESTax.centsField adult "pension"
   if pension > 0 then some pension else none
 
-private def irnrBases (g : CanonGlobal) : Option (Int × Int) :=
-  (irnrRentPensionBases g).orElse fun _ => (irnrPensionWithActivityBase g).map fun pension => (0, pension)
+private def irnrReceiptSignal (adult : Json) : Bool :=
+  boolField adult "esIrnrOrdinarySpanishWages24Confirmed" || has adult "esIrnrSpanishDepositTreatment"
+
+private def onlyReceiptFields (record : Json) (keys : List String) : Bool :=
+  match record with
+  | .obj fields => fields.toList.all fun (key, value) => keys.contains key ||
+      [Json.null, toJson false, toJson (0 : Int), toJson "", Json.arr #[]].contains value
+  | _ => false
+
+private def irnrPensionReceipts (g : CanonGlobal) : Option (List Int) := do
+  let household := g.household.raw
+  let adults := adultsOf g
+  let ([adult], others) := adults.partition irnrSpanishPensionSignal | none
+  let identityKeys := ["id", "age", "residenceCountry", "taxResident"]
+  if !(g.year == 2025 || g.year == 2026) || g.entity == .company || !g.household.children.isEmpty ||
+      !g.incomes.isEmpty || !g.disposals.isEmpty || !g.transfers.isEmpty || !g.assets.isEmpty ||
+      !declaredNonresident adult || adults.length > 2 ||
+      !onlyReceiptFields household ["year", "kind", "id", "country", "region", "adults", "married", "interest"] ||
+      !onlyReceiptFields adult (identityKeys ++ ["pension", "wages", "esIrnrSpanishPensionConfirmed",
+        "esIrnrOrdinarySpanishWages24Confirmed", "esIrnrSpanishDepositTreatment"]) ||
+      others.any (fun spouse => !declaredNonresident spouse || !onlyReceiptFields spouse identityKeys) then none else
+  let pension ← ESTax.optionalCentsField adult "pension"
+  let wages ← if has adult "wages" then ESTax.optionalCentsField adult "wages" else some 0
+  let interest ← if has household "interest" then ESTax.optionalCentsField household "interest" else some 0
+  let treatment := strField adult "esIrnrSpanishDepositTreatment"
+  let residence := (strField adult "residenceCountry").toUpper
+  let alternativeRate := (EsGlobal.CxxConcepts.nr (toString g.year)).altStates.contains residence
+  if pension <= 0 || wages < 0 || interest < 0 || residence == "ES" ||
+      (wages > 0 && (!boolField adult "esIrnrOrdinarySpanishWages24Confirmed" || alternativeRate)) ||
+      (interest > 0 && !(treatment == "nonresidentAccount14f" || (treatment == "ordinaryTaxable" && !alternativeRate))) then none
+  else some [wages, pension, if treatment == "ordinaryTaxable" then interest else 0,
+    if treatment == "nonresidentAccount14f" then interest else 0] -- TRLIRNR art. 14.1(f): «Los rendimientos de las cuentas de no residentes».
+
+private def irnrBases (g : CanonGlobal) : Option (List Int) :=
+  if (adultsOf g).any irnrReceiptSignal then irnrPensionReceipts g else
+    ((irnrRentPensionBases g).map fun (rent, pension) => [rent, pension]).orElse fun _ =>
+      ((irnrPensionWithActivityBase g).map fun pension => [0, pension]).orElse fun _ => irnrPensionReceipts g
 
 def irnrRentDue (rent : Int) : Int := divR .halfUp (rent * 2400) BP -- TRLIRNR art. 25.1(a): «el 24 por 100».
 
@@ -170,6 +207,7 @@ def art93Due (general savings : Int) : Int :=
 def art93RouteKey : String := "_esArt93RoutedBases"
 def irnrRouteKey : String := "_esIrnrRentPensionRoutedBases"
 def irnrRentPensionRegime : String := "IRNR: rentas inmobiliarias y pensión"
+private def irnrPensionReceiptsRegime : String := "IRNR: pensión y rendimientos declarados"
 
 def bookNationalPit (ordinary detail : Json) (due : Int) : Json :=
   let national := ordinary.setObjVal! "incomeTax" (ESTax.jc due)
@@ -188,7 +226,7 @@ def wrapArt93 (m : GlobalModel) : GlobalModel :=
     route := fun g =>
       let ordinary := m.route g
       let canon := match irnrBases g with
-        | some (rent, pension) => { ordinary with raw := ordinary.raw.setObjVal! irnrRouteKey (toJson [rent, pension]) }
+        | some bases => { ordinary with raw := ordinary.raw.setObjVal! irnrRouteKey (toJson bases) }
         | none => if has ordinary.raw irnrRouteKey then { ordinary with raw := ordinary.raw.setObjVal! irnrRouteKey Json.null } else ordinary
       match art93Bases g with
       | some (general, savings) => { canon with raw := canon.raw.setObjVal! art93RouteKey (toJson [general, savings]) }
@@ -202,6 +240,15 @@ def wrapArt93 (m : GlobalModel) : GlobalModel :=
         let detail := Json.mkObj [("regime", toJson irnrRentPensionRegime), ("grossRentalIncome", ESTax.jc rent),
           ("grossPension", ESTax.jc pension), ("rentalTax", ESTax.jc rentDue), ("pensionTax", ESTax.jc pensionDue)]
         bookNationalPit ordinary detail (rentDue + pensionDue)
+      | some [wages, pension, taxableInterest, exemptInterest] =>
+        let employmentDue := divR .halfUp (wages * 2400) BP -- TRLIRNR art. 25.1(a): «Con carácter general el 24 por 100».
+        let pensionDue := irnrPensionDue pension
+        let interestDue := divR .halfUp (taxableInterest * 1900) BP -- TRLIRNR art. 25.1(f)(2.º): «El 19 por ciento … Intereses».
+        let detail := Json.mkObj [("regime", toJson irnrPensionReceiptsRegime), ("grossPension", ESTax.jc pension),
+          ("pensionTax", ESTax.jc pensionDue), ("grossWages", ESTax.jc wages), ("wageTax", ESTax.jc employmentDue),
+          ("taxableInterest", ESTax.jc taxableInterest), ("exemptAccountInterest", ESTax.jc exemptInterest),
+          ("interestTax", ESTax.jc interestDue)]
+        bookNationalPit ordinary detail (employmentDue + pensionDue + interestDue)
       | _ => match (canon.raw.getObjValAs? (List Int) art93RouteKey).toOption with
         | some [general, savings] =>
           let detail := Json.mkObj [("regime", toJson "LIRPF art. 93"), ("generalBase", ESTax.jc general),
@@ -210,9 +257,11 @@ def wrapArt93 (m : GlobalModel) : GlobalModel :=
         | _ => ordinary
     pitCharges := fun result =>
       let regime := strField (result.getObjValD "detail") "regime"
-      if regime == irnrRentPensionRegime then
-        let irnr := flatCharge .pit irnrRentPensionRegime (jInt result "incomeTax")
-          (statute := "TRLIRNR arts. 13.1(d), (g), 24.1, 25.1(a), (b): cuota íntegra sobre las rentas declaradas")
+      if regime == irnrRentPensionRegime || regime == irnrPensionReceiptsRegime then
+        let statute := if regime == irnrRentPensionRegime then
+            "TRLIRNR arts. 13.1(d), (g), 24.1, 25.1(a), (b): cuota íntegra sobre las rentas declaradas"
+          else "TRLIRNR arts. 13.1(c), (d), (f), 14.1(f), 24.1 y 25.1(a), (b), (f): pensión, trabajo y rendimientos de cuentas declarados"
+        let irnr := flatCharge .pit regime (jInt result "incomeTax") (statute := statute)
         irnr :: (m.pitCharges result).filter (·.oecd != .pit)
       else if regime == "LIRPF art. 93" then
         let special := flatCharge .pit "IRPF régimen especial (trabajadores desplazados)" (jInt result "incomeTax")
@@ -221,7 +270,10 @@ def wrapArt93 (m : GlobalModel) : GlobalModel :=
       else m.pitCharges result
     families := m.families.map art93Family
     unsupported := fun args g => m.unsupported args g ++ (
-      if (irnrRentPensionBases g).isSome then []
+      if (irnrPensionReceipts g).isSome then []
+      else if (adultsOf g).any irnrReceiptSignal then
+        ["1100 IRNR: residence, pension, source, bank-account treatment or sole-recipient scope not established (incomplete)"]
+      else if (irnrRentPensionBases g).isSome then []
       else if (irnrPensionWithActivityBase g).isSome then
         ["1100 TRLIRNR: pension component only; treatment of the declared own-account activity not determined (incomplete)"]
       else if (adultsOf g).any irnrSpanishPensionSignal then

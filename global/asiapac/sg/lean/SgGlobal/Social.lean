@@ -20,8 +20,9 @@ def sdlF : Family :=
 
 def families : List Family := [sdlF]
 
-def absent : List Absent :=
-  [{ oecd := .sscEmployer, why := "CPF contributions (CPF Act 1953) are credited to members' accounts: non-tax under OECD Revenue Statistics" }]
+-- CPF remains a compulsory saving in members' accounts. Its employer share
+-- is reported as a contribution measure by the household PIT adapter.
+def absent : List Absent := []
 
 def notes : List String := []
 

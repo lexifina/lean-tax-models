@@ -78,6 +78,29 @@ def cpfAnnual (age : Nat) (wages : Int) : Int :=
   else if wages ≤ 12 * 750 then 12 * divR .down (f * (wages - 12 * 500)) (12 * BP)
   else 12 * divR .down (r * min wages (12 * owCeiling)) (12 * BP)
 
+/-- CPF Act 1953 First Schedule; CPF Board Table 1 from 1 January 2025,
+
+SHA256 9e4f1b61d69da62752d8b074fab16ad3b503700c5230edfc6752c8a453b50ce0, official URL
+https://www.cpf.gov.sg/content/dam/web/employer/employer-obligations/documents/CPFContributionRatesTable_1Jan2025.pdf.
+"Employer’s share = Total contribution - Employee’s share"; total is
+"rounded to the nearest dollar" (50 cents rounds up), employee share down.
+Table 1: citizens/third-year PRs, private-sector/non-pensionable employees;
+ordinary wages paid evenly over twelve months, the same basis as cpfAnnual.
+Employer base percentages by age: "17%", "15.5%", "12%", "9%", "7.5%".
+From $500 to $750 the employee phase-in is added BEFORE total rounding.
+Above $750 total percentages are the employer base plus cpfBand's employee rate.
+The year's published OW ceiling is owCeiling; additional wages are not modelled. -/
+def employerCpfAnnual (age : Nat) (wages : Int) : Int :=
+  let (employeeRate, phaseIn) := cpfBand age
+  let employerRate := if age ≤ 55 then 1700 else if age ≤ 60 then 1550
+    else if age ≤ 65 then 1200 else if age ≤ 70 then 900 else 750
+  let numerator := if wages ≤ 12 * 50 then 0
+    else if wages ≤ 12 * 500 then employerRate * wages
+    else if wages ≤ 12 * 750 then employerRate * wages + phaseIn * (wages - 12 * 500)
+    else (employerRate + employeeRate) * min wages (12 * owCeiling)
+  let total := 12 * divR .down (numerator + 6 * BP) (12 * BP)
+  pos (total - cpfAnnual age wages)
+
 /-- One resident: tax on chargeable income after reliefs (capped at $80,000). -/
 def personTax (assessable reliefs : Int) : Int := sched.tax Rule.unitDown (pos (assessable - min reliefs reliefCap))
 
@@ -159,8 +182,11 @@ def out (c : Canon) : Out :=
     baseReliefs a i + (if i = 0 then q0 else qTotal - q0)
   let taxes := rows.map fun (a, i, x, _) => personTax x (reliefsOf a i x)
   let cpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then cpfAnnual a.age a.wages else 0
+  let employerCpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then employerCpfAnnual a.age a.wages else 0
   Out.make c "SG" "SGD" (sumInts taxes) (employeeSocial := sumInts cpfs)
-    (detail := [Out.d "taxableIncome" (sumInts (rows.map fun (a, i, x, _) => pos (x - min (reliefsOf a i x) reliefCap))),
+    (detail := [Out.d "cpfEmployerContribution" (sumInts employerCpfs),
+      Out.dStr "cpfEmployerStatute" "CPF Act 1953 First Schedule; CPF Board Table 1 from 1 January 2025; employer share = rounded total contribution minus employee share; ordinary wages evenly over twelve months",
+      Out.d "taxableIncome" (sumInts (rows.map fun (a, i, x, _) => pos (x - min (reliefsOf a i x) reliefCap))),
       Out.dStr "note" "bank interest and dividends treated as tax-exempt (IRAS spouse-relief page); QCR split between two adults to minimise their tax (IRAS: agreed apportionment); no YA 2026 rebate"])
     -- ITA 1947 s. 10(1)(d): the current IRAS source classification is read for
     -- 2026; the exact 2025 amendment/exception chain is unread. Preserve this

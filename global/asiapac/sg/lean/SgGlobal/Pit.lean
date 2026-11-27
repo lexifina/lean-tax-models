@@ -5,7 +5,18 @@ namespace SgGlobal
 open TaxKernel TaxKernel.Global Lean
 
 /-- The 1.x model, unchanged (`ofCountry`). -/
-def base : GlobalModel := GlobalModel.ofCountry SgTax.country
+def base : GlobalModel :=
+  let m := GlobalModel.ofCountry SgTax.country
+  { m with
+    pitCharges := fun j =>
+      let d := j.getObjValD "detail"
+      let statute := match d.getObjVal? "cpfEmployerStatute" with
+        | .ok (.str value) => value
+        | _ => "CPF Act 1953 First Schedule; CPF Board year-specific Table 1"
+      -- Employer CPF is borne by the employer; the published Nil is a cited zero.
+      legacyCharges j ++ [flatCharge .sscEmployer "CPF employer contribution"
+        (jInt d "cpfEmployerContribution") (level := .social) (bearer := .employer)
+        (statute := statute)] }
 
 /-- The 1.x income tax (income tax + surtaxes + local income tax) of a household: for stacking (`stackedTax`). -/
 def pitOf (args : List String) (c : Canon) : Int := jsonIncomeTax (base.pit args c)

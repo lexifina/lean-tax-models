@@ -43,9 +43,35 @@ def albaniaArticle12 : StateWht :=
       { rule := { kind := .services, rateBp := 1000, statute := "India-Albania agreement Article 12(2)-(6), managerial/technical/consultancy services, complete stated treaty facts" }, tests := [.inStates ["AL"]], ifUnknown := .general }]
       ++ wht.rules.map StateRule.plain }
 
+/- India-Chile Agreement signed9March2020, Article10(2):
+"the tax so charged shall not exceed 10 per cent of the gross amount of the dividends".
+Authentic English prevails under the signature clause; official Chilean SII copy:
+https://www.sii.cl/pagina/jurisprudencia/convenios/doble_imposicion_chile_india_ing.pdf
+SHA25654cc7488944e2be7dedb9d3c0d1a68b220e4e81afc584c986a1139e9d9a473ac.
+Current SII in-force list, India row: Chile application1January2023; Article30(2)
+India application is the April following entry. Both2025/2026 keys are within the period.
+https://www.sii.cl/normativa_legislacion/convenios_internacionales.html
+fetched27November2026,SHA256f9cf5f99b7d2b490853047cd48eab558bfbd5704cdf29c62e9e7a9a04182ac5e.
+Caller supplies inChileArticle10CompleteFacts: Indian-resident payer, Chile-resident
+beneficial owner, Article10(3) dividend classification, no Article10(4) effective
+connection to an Indian permanent establishment/fixed base, and final Article28
+entitlement (including third-jurisdiction, purpose, domestic-law and effective-taxation conditions).
+The flag attests these final assessed facts; Article28 qualification is not derived.
+RecipientState CL is checked separately; the cap covers source tax on the gross dividend. -/
+def chileArticle10 : StateWht :=
+  { name := wht.name, rules := [
+      { rule := { kind := .dividend, rateBp := 1000, statute := "India-Chile agreement Article10(2)-(4), Article28 entitlement, complete stated treaty facts" }, tests := [.inStates ["CL"]], ifUnknown := .general }]
+      ++ wht.rules.map StateRule.plain }
+
 def withholdingCharges (g : CanonGlobal) : List Charge :=
-  if (g.year == 2025 || g.year == 2026) &&
-      boolField g.raw "inAlbaniaArticle12CompleteFacts" then albaniaArticle12.charges g
+  let inYear := g.year == 2025 || g.year == 2026
+  let al := inYear && boolField g.raw "inAlbaniaArticle12CompleteFacts"
+  let cl := inYear && boolField g.raw "inChileArticle10CompleteFacts"
+  if al || cl then
+    let rules := (if cl then chileArticle10.rules.take 1 else []) ++
+      (if al then albaniaArticle12.rules.take 2 else []) ++ wht.rules.map StateRule.plain
+    let treatyWht : StateWht := { name := wht.name, rules := rules }
+    treatyWht.charges g
   else wht.charges g.company
 
 def cit : CorpRegime := { name := "Income-tax on domestic companies (s. 115BAA)", sched := Schedule.flat 2200 }
@@ -78,6 +104,12 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if true then ["companies not opting for s. 115BAA (30 %/25 % + 7/12 % surcharge), s. 115BAB, MAT (s. 115JB) not modelled"] else [])
   ++ albaniaArticle12MissingFacts g
+  ++ (if (g.year == 2025 || g.year == 2026) &&
+      !boolField g.raw "inChileArticle10CompleteFacts" &&
+      g.company.paymentsAbroad.zipIdx.any (fun (p, i) =>
+        (paymentXOf g i).recipientState == "CL" && p.kind == .dividend) then
+      ["India-Chile Article10/28 eligibility not asserted: residence, beneficial ownership, dividend classification, effective connection and final treaty entitlement require complete stated facts; domestic withholding applied"]
+    else [])
 
 #guard inTax 1000000 == 251680
 #guard wht.amount { kind := .dividend, amount := 1000, toCompany := true } == 208

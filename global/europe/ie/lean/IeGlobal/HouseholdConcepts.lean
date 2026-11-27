@@ -1,4 +1,5 @@
 import TaxKernel.Global
+import IeTax.Model
 import TaxKernel.Global2.MultiYear
 
 /-!
@@ -515,6 +516,26 @@ def ieTerminationTaxable (a : Json) : Int :=
   let remBasic := min (pos (basicEx - priorSame)) (pos (200000 - priorLife - min basicEx priorSame))
   pos (pay - remBasic)
 
+/-- SWCA2005 ss.2,13(2)(b),(db),(da)(iii): qualifying share remuneration is
+employee reckonable earnings; the share reduction in (da) applies only to employers.
+Actual Class A status, one award's payment month, and that week's other reckonable pay
+in cents are declared separately. No annual averaging is applied to this dated award.
+SW(MP)A2024 s.3 Table rows1/4: "4.1 per cent", "4.2 per cent", "4.35 per cent";
+changes "on and from 1 October" 2025 and 2026. Weekly credit uses the existing s.13 rule. -/
+def ieSharePrsi (is2026 : Bool) (a : Json) : Int :=
+  if !flag a "employeeSharePrsiClassA" then 0 else
+  match (a.getObjValAs? Int "employeeSharePaymentMonth").toOption,
+        (a.getObjValAs? Int "employeeShareCashPayWeekCents").toOption with
+  | some month, some cash =>
+    if month < 1 || month > 12 || cash < 0 then 0 else
+    let rate := if is2026 then (if month < 10 then 420 else 435)
+      else (if month < 10 then 410 else 420)
+    let shares := 100 * pos (num a "employeeShareBenefit")
+    let before := divR .halfUp (IeTax.prsiWeekX rate cash) 60000
+    let after := divR .halfUp (IeTax.prsiWeekX rate (cash + shares)) 60000
+    divR .halfUp (pos (after - before)) 100
+  | _, _ => 0
+
 def ieRules (evRed : Int) (a1 : Bool) : List Rule := [
   { key := "assessmentUnit", who := .household, name := "Assessment of spouses as single persons",
     statute := "TCA 1997 s. 1016 (either spouse may elect to be assessed as a single person; each is then taxed on own income with the single person's credits and band), s. 1017 (joint assessment otherwise); the children are attached to the first adult",
@@ -555,6 +576,10 @@ def ieRules (evRed : Int) (a1 : Bool) : List Rule := [
   { key := "employeeShareBenefit", who := .adult, name := "Gains from employee share options and awards",
     statute := "TCA 1997 s. 128 (gain on exercise of a share option is income), s. 112 (awards of shares are emoluments); s. 128F (KEEP options exempt on exercise)",
     taxable := fun a _ => if flag a "employeeShareScheme" then 0 else num a "employeeShareBenefit", acts := [.add "wages" .pit] },
+  { key := "employeeSharePrsiClassA", who := .adult, name := "Employee PRSI on share remuneration",
+    statute := "SWCA2005 ss.2,13(2)(b),(db),(da)(iii); SW(MP)A2024 s.3 Table rows1/4: actual Class A share remuneration, payment month and weekly other earnings required; employer share exclusion retained",
+    taxable := fun a _ => ieSharePrsi a1 a,
+    acts := [.levy .sscEmployee .entity .social "Employee PRSI on share remuneration" 10000] },
   { key := "tuitionPaid", who := .household, name := "Tax credit for third-level tuition fees",
     statute := "TCA 1997 s. 473A (20 % of qualifying fees capped at 7,000 EUR per individual per course, less one 3,000 EUR disregard per full-time claim; one course represented)",
     taxable := fun h _ => pos (min (num h "tuitionPaid") 7000 - 3000), acts := [.credit "Tuition fees credit" 2000 (-1) false] },

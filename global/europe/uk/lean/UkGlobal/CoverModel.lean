@@ -26,7 +26,7 @@ def extraFamily (Y : Yr) : Family :=
 
 def overrideF (Y : Yr) (f : Family) : Family :=
   if f.name == "1100 CGT on disposals" then
-    unlessF f (fun g => g.entity != .company && coverDisposals g) (fun args g _ => cgtCharges Y args g)
+    unlessF f (fun g => g.entity != .company && !g.disposals.isEmpty && (coverDisposals g || hasOptionalHouseholdIncome g)) (fun args g _ => cgtChargesFull Y args g)
   else if f.name == "4300 inheritance tax" then unlessF f estateOverride (fun args g prev => f.run args (estateG g) prev)
   else if f.name == "4400 transfer duties" then unlessF f sdltOverride (fun args g prev => f.run args (sdltG g) prev)
   else if f.name == "4100 council tax and business rates" then unlessF f ratesOverride (fun args g prev => ratesCharges f args g prev)

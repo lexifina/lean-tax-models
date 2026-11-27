@@ -80,7 +80,7 @@ Applicable-legislation determination and unemployment foreign base remain
 outside this input-specific extension. Existing age exclusions still apply. -/
 def householdForeignInsuranceWages (g : CanonGlobal) (i : Nat) (key : String) : Int :=
   if g.year == 2025 || g.year == 2026 then
-    pos (intField ((arrField g.household.raw "adults")[i]?).getD Json.null key)
+    pos (intField (((arrField g.household.raw "adults")[i]?).getD .null) key)
   else 0
 
 def householdContributionWages (g : CanonGlobal) (i : Nat) (c : Contribution) (wages : Int) : Int :=

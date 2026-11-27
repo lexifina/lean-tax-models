@@ -12,14 +12,14 @@ aux impôts cédulaires sur les revenus, as consolidated in the DGI's "Code des 
 * art. 84 (L.F. 18/025, 19/005) §1: "3% ... de 0,00 FC à 1.944.000,00 FC ; 15% ... de 1.944.001,00 FC à 21.600.000,00
   FC ; 30% ... de 21.600.001,00 FC à 43.200.000,00 FC ; 40% pour le surplus"; §2 "En aucun cas, l'impôt total ne peut
   excéder 30% du revenu imposable"; §4 "l'impôt professionnel individuel ... après déduction des charges de famille
-  prévues à l'article 89 ... ne peut être inférieur à 2.000 Francs congolais par mois".
+  prévues à l'article 89 ... ne peut être inférieur à 2.500,00 Francs congolais par mois (LF23/056 art.35)".
 * art. 88: incomes "arrondis à la dizaine de Franc congolais inférieure ou supérieure" (nearest 10, 5 down).
 * art. 89 (L.F. 19/005): "réduit d'une quotité de 2% pour chacun des membres de la famille à charge ... avec un maximum
   de 9 personnes"; art. 90: dependants = the wife, unmarried children, ascendants in the household.
 The IS/IRPP reform (Loi n° 23/053 du 30 novembre 2023, JO numéro spécial 29 décembre 2023; dgi.gouv.cd copy, OCR)
 "entre en vigueur après vingt-quatre mois à compter du 31 décembre de l'année de sa promulgation" (art. 153): from
-2026, so 2025 is still under the IPR. The 2024 and 2025 finance laws were not reached (the consolidation stops at
-10 July 2023): access B. Employee CNSS contribution: rate not reached; optional input `cnssEmployee` (annual
+2026, so 2025 is still under the IPR. The 2024 finance law art.35 and DGI Août2025 guide establish the updated minimum;
+other finance-law amendments remain unreviewed: access B. Employee CNSS contribution: rate not reached; optional input `cnssEmployee` (annual
 household total, deducted per art. 50).
 W5 pattern A (2026-11-20): **Décret n° 18/041 du 24 novembre 2018 fixant les taux de cotisations dues à la CNSS**
 (Leganet copy, copy of 2020-04-18), art. 3: "Le taux des cotisations sociales dues à la
@@ -43,7 +43,14 @@ def sched : Schedule := Schedule.ofList [(0, 300), (1944000, 1500), (21600000, 3
 def capRate : Int := 3000           -- art. 84 §2
 def perDependant : Int := 200       -- art. 89 (2 % of the tax)
 def maxDependants : Nat := 9        -- art. 89
-def minMonth : Int := 2000          -- art. 84 §4
+-- Art.84 §4 as amended by LF23/056 (10.12.2023) art.35: « ne peut être inférieur
+-- à 2.500,00 Francs congolais par mois »; applies in2025, DGI Août2025 IPR guide.
+-- https://dgi.gouv.cd/wp-content/uploads/2025/10/IPR.pdf
+-- SHA25651b3f4f1a13628853ba8eb9090839a6afd98c63e19f745aa3fab6c8a82a20280.
+-- Held enacted LF2024 PDF p24
+-- SHA256e56f372c202ffdfeb01a784123a3ed2fd515c97eb88e0e0aef0963902173f044.
+-- In2026 the dated IRPP uses Loi23/053 arts118,122,153, with no wage-income minimum.
+def minMonth : Int := 2500          -- art.84 §4; LF23/056 art.35 (2025)
 
 /-- W5 pattern A: Décret 18/041 art. 3, share of the pensions branch (5 % of remuneration, no ceiling). -/
 def cnssWorkerBp : Int := 500
@@ -90,9 +97,9 @@ def out (c : Canon) : Out :=
      else if soc = 0 then ["employee CNSS contribution not modelled (rate not reached): give cnssEmployee to deduct it (art. 50)"] else [])
   Out.make c "CD" "CDF" tax (employeeSocial := soc)
     (detail := [Out.d "ipr" tax,
-      Out.dStr "note" "IPR: wages less pension contributions, rounded to 10 FC, art. 84 bands 3/15/30/40 % capped at 30 % of the income, less 2 % per dependant (max 9, art. 89), at least 2 000 FC a month"])
+      Out.dStr "note" "IPR: wages less pension contributions, rounded to 10 FC, art. 84 bands 3/15/30/40 % capped at 30 % of the income, less 2 % per dependant (max 9, art. 89), at least 2 500 FC a month"])
     (unsupported := unsup ++ ["dependants (the wife and all children) are given to the first adult", "housing/transport allowances immune within art. 48 3° limits are not in the household contract",
-      "the 2024 and 2025 finance laws were not reached (consolidation to 10 July 2023)"])
+      "other finance-law amendments remain unreviewed; the IPR minimum follows LF23/056 art.35 and the DGI Août2025 guide"])
 
 def country : Country := { code := "CD", name := "DR Congo (IPR)", currency := "CDF", year := "2025", compute := out }
 
@@ -102,7 +109,7 @@ theorem sched_progressive : sched.progressive = true := by decide
 #guard ipr 12000000 0 = 1566720 ∧ ipr 12000000 3 = 1472717
 /- The 30 % cap binds above 77 932 800: at 100 000 000 the tax is 30 000 000, not 9 486 720 + 40 % x 56 800 000. -/
 #guard ipr 100000000 0 = 30000000
-/- The monthly minimum: 1 000 000 a year would give 30 000, the minimum is 24 000; 600 000 gives 18 000 -> 24 000. -/
-#guard ipr 600000 0 = 24000
+/- LF23/056 art.35, applicable2025: 600000 taxable remuneration gives18000 before the2500monthly minimum (30000 annually). -/
+#guard ipr 600000 0 = 30000
 
 end CdTax
