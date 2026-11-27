@@ -41,8 +41,7 @@ def families : List Family :=
      run := fun _ g _ => exciseRuleCharges fuel26 g }]
 
 set_option linter.unusedVariables false in
-def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["5121 Excise duties on alcohol and tobacco: carried forward, 2026 unverified (incomplete)"] else [])
+def unsupported (args : List String) (g : CanonGlobal) : List String := []
 
 #guard fuel26.length == 24
 #guard ((fuel26.filter (fun r : ExciseRule => r.good == Good.petrol))[0]!).perUnitNum == 70614

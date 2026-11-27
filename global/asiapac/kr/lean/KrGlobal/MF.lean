@@ -91,11 +91,33 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+/-- 소득세법 제12조 제2호 나목 (2025 & 2026; sha256 `f18fb67c...`):
+    "1개의 주택을 소유하는 자의 주택임대소득(제99조에 따른 기준시가가 12억원을 초과하는 주택 및 국외에 소재하는 주택의 임대소득은 제외한다)" — 비과세.
+    Applies only when real-estate assets explicitly identify a single domestic dwelling with benchmark value `0 < v ≤ 1,200,000,000`
+    and no commercial/foreign rental indicator; asset-free or commercial/multi-home/high-value (>12억) rent remains taxable under 제19조 제1항 제12호. -/
+def isSingleExemptHomeRent (g : CanonGlobal) : Bool :=
+  if g.incomes.any (fun i => i.kind == .rent && i.foreign) then false
+  else if boolField g.raw "commercialRent" || boolField g.household.raw "commercialRent" then false
+  else
+    let ra := arrField g.raw "assets"
+    let re := g.assets.zipIdx.filter fun (a, _) => a.kind == .home || a.kind == .realEstate
+    let homesOwnedOk := match g.raw.getObjVal? "homesOwned" with
+      | .ok _ => intField g.raw "homesOwned" 1 == 1
+      | .error _ => true
+    match re with
+    | [(a, i)] =>
+      let j := ra.getD i Json.null
+      let isDwelling := a.kind == .home || boolField j "residential"
+      let isForeign := boolField j "foreign"
+      let bench := if a.assessed ≥ 0 then a.assessed else a.value
+      homesOwnedOk && isDwelling && !isForeign && 0 < bench && bench ≤ 1200000000
+    | _ => false
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true then (let a := split g (h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount))); if a.any (0 < ·.2) then [flatCharge .pit "종합소득세 (부동산임대 사업소득)" (stackedFrom m args g "selfEmployment" ([]) a) (event := "household rent") (statute := "소득세법 제19조 제1항 제12호, 제14조 제2항, 제50조 제1항, 제55조 제1항, 제59조의4 제9항 제2호, 제61조 제2항·제3항") (base := sumInts (a.map (·.2)))] else []) else [])
+  (if !isSingleExemptHomeRent g then (let a := split g (h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount))); if a.any (0 < ·.2) then [flatCharge .pit "종합소득세 (부동산임대 사업소득)" (stackedFrom m args g "selfEmployment" ([]) a) (event := "household rent") (statute := "소득세법 제19조 제1항 제12호, 제12조 제2호 나목, 제14조 제2항, 제50조 제1항, 제55조 제1항, 제59조의4 제9항 제2호, 제61조 제2항·제3항") (base := sumInts (a.map (·.2)))] else []) else [])
   ++ (if true then ((let gs := isum ((g.disposals.filter fun d => d.kind == .unlistedShares).map (·.gain)); if 0 < gs then (let t := pct 2000 (min gs 300000000) + pct 2500 (pos (gs - 300000000)); [flatCharge .pit "양도소득세 (비상장주식)" t (event := "disposals of unlisted shares") (statute := "소득세법 94조 1항 3호, 104조 1항 11호 (20 % / 25 % above KRW 300 million)") (base := gs), flatCharge .pit "지방소득세 (양도소득분)" (pct 1000 t) (level := .local) (event := "disposals of unlisted shares") (statute := "지방세법 103조의3 (10 % of the national tax)") (base := gs)]) else [])) else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate

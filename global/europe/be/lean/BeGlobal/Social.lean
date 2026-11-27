@@ -136,7 +136,38 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
-  if g.year == 2025 then
+  let q3Confirmed := (g.raw.getObjValAs? Bool "bePayrollQ3FullQuarterCategory1Confirmed").toOption.getD false
+  -- Income 2025, Q3 only: a declared full-quarter category-1 equal-pay payroll.
+  -- Loi 29.06.1981 art. 38 § 2: «7,5 p.c.», «1,15 p.c.», «0,87 p.c.»,
+  -- «3,55 p.c.» employee contributions (13.07% together). Official Justel copy:
+  -- https://www.ejustice.just.fgov.be/eli/loi/1981/06/29/1981001048/justel
+  -- SHA256 5267a2cdf8e69b42c4db76207ca75aaa0ef972ba42698c5184e6c7a0e1a5eabb.
+  -- ONSS 2025/3 work bonus: «> 3.271,48 0,00» for employee monthly reference pay.
+  -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/workers_reductions/workbonus.html
+  -- SHA256 df862a492baa35477498f5015927e4feaa04c5be680f3f3af371fc8f8f2c2ea6.
+  -- ONSS 2025/3 structural category 1: «0,1400 x (11.233,89 – S) +
+  -- 0,1500 x (9.360,00 - S)»; both complements vanish above S0.
+  -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/structuralreduction_targetgroupreductions/structuralreduction.html
+  -- SHA256 eeac11c127f520940f67efd37c93f0167548122f537afc890c122d6ff70a2ce0.
+  -- Annual company payroll remains the default; this branch requires a declared
+  -- Q3 amount, full service, equal employee pay and wages above both bonus limits.
+  let q3High := g.company.payroll % n == 0 && avg * 100 > 1123389 &&
+    avg * 100 > 3 * 327148
+  if g.year == 2025 && q3Confirmed then
+    if !q3High then [] else
+      [charge .sscEmployee "Cotisations personnelles ordinaires, trimestre 3"
+         g.company.payroll id (fun _ => n * (avg * 1307 / 10000))
+         (event := "payroll Q3") (level := .social) (bearer := .withheld)
+         (statute := "Loi29.06.1981 art.38 §2; ONSS 2025/3 work bonus zero above monthly EUR3271.48"),
+       charge .sscEmployer "Cotisation patronale de base, trimestre 3"
+         g.company.payroll id (fun _ => n * onssBase avg)
+         (event := "payroll Q3") (level := .social)
+         (statute := "Loi-programme24.12.2002 art.330; ONSS 2025/3 19.88%, structural reduction zero above S0"),
+       charge .sscEmployer "Cotisation de moderation salariale, trimestre 3"
+         g.company.payroll id (fun _ => n * onssModeration avg)
+         (event := "payroll Q3") (level := .social)
+         (statute := "Loi29.06.1981 art.38 §3bis; ONSS 2025/3 4.27% on wage plus employer base")]
+  else if g.year == 2025 then
     (contributionAmounts2025 g avg).map fun (nm, due, st) =>
       charge .sscEmployer nm g.company.payroll id (fun _ => n * due) (event := "payroll")
         (level := .social) (statute := st)
@@ -162,7 +193,14 @@ def notes : List String := ["BE 2200/3000: ONSS instructions, quarter 2025/1"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  if g.year == 2025 then
+  if g.year == 2025 && g.entity == .company &&
+      (g.raw.getObjValAs? Bool "bePayrollQ3FullQuarterCategory1Confirmed").toOption.getD false then
+    let n : Int := max 1 (g.company.employees : Int)
+    let avg := g.company.payroll / n
+    if g.company.payroll % n == 0 && avg * 100 > 1123389 &&
+        avg * 100 > 3 * 327148 then []
+    else ["2025 Q3 category1 payroll outside the certified equal-pay high-wage profile: worker-level bonus and structural reductions not modelled"]
+  else if g.year == 2025 then
     ["2025 profile annualises Q3 ordinarycategory1 full-quarter wages at100%; beStructuralEligibleFullTime(defaulttrue) declares full-time full-quarter entitlement, beAdditionalEmploymentEligible(defaultfalse) declares allart38(3)(9)conditions includinghistoricalaverage>=10 andworkerexemptions. Companyworkers have equalpay andstatus. Calendarquarterchanges, part-time/partialquarterwork, categories2/3, manualworker108%base, FFE/asbestos/accidentextras, andtheJuly2025high-basic-salaryexemption remainunrepresented. ExistinggrosscorewholeEURrounding retained; statutoryreduction rounds eachcomplement to cents. NoPITdeductionchange."]
   else if g.year == 2026 && declaredEmployerProfile26 g then
     ["2026explicit ordinarynonmanual category1 Q3 annualisedfull-quarter profile: beStructuralEligibleFullTime(defaultfalse),beAdditionalEmploymentEligible(defaultfalse)declare finalstatutoryentitlement. Historicreferenceaverage/workerexemptions must be supplied,not inferred from currentheadcount. Actualquartertimeline/partialservice/othercategories/FFE/asbestos/accidentextras/holidayinteractions/high-basic-salaryceiling and centprecisionofgrosscoredues remain unrepresented; companies use equalpay/status. Source originals and conditions"]

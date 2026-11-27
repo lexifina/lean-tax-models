@@ -110,7 +110,13 @@ def pitWithCi (yr : String) (c : Canon) (ci1 ci2 : Int) : Int :=
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
-  let c := m.route g
+  let c0 := m.route g
+  -- Lei 9.250/1995 arts. 8º, 10 and 11-A (Lei 15.270/2025): include taxable rental income routed from
+  -- top-level `incomes` (kind `rent`, as stacked by `AmerCommon.stackFamily`) in the annual DAA base
+  -- so the art. 8º II d official-contribution deduction and art. 10 simplified-discount comparison
+  -- match `household.rentalIncome` across both 2025 and 2026.
+  let extraRent := isum ((g.incomes.filter (·.kind == .rent)).map (·.amount))
+  let c := if extraRent == 0 then c0 else { c0 with rentalIncome := c0.rentalIncome + extraRent }
   if !c.adults.any (fun a => 0 < a.selfEmployment) then [] else
   let ci1 := if 0 < c.adult1.selfEmployment then ciAnnualFor m.year c.adult1 else 0
   let ci2 := match c.adult2? with | some a2 => if 0 < a2.selfEmployment then ciAnnualFor m.year a2 else 0 | none => 0
@@ -184,5 +190,14 @@ def dated : DatedModel := { before with base := withMF before.base, years := bef
 -- Pure SE R$ 120,000 (2026): CI INSS = 20,341 > simplified cap 17,640 -> completa 16,502 (vs simplificado 17,244)
 #guard pitWithCi "2026" { id := "g", adults := [{ age := 40, selfEmployment := 120000 }] } 20341 0 == 16502
 #guard pitWithCi "2026" { id := "g", adults := [{ age := 40, selfEmployment := 120000 }] } 0 0 == 17244
+-- Lei 9.250/1995 arts. 8º II d, 10 & 11-A (Lei 15.270/2025): SE 87,586 (CI 17,517) + rent 8,759 -> simplified 17,640 -> 10,739 (no stacked deduction);
+-- SE 87,586 (CI 17,517) + exempt domestic dividends 8,759 -> simplified 17,517.20 -> 8,306 (no stacked deduction)
+#guard pitWithCi "2026" { id := "g", adults := [{ age := 35, selfEmployment := 87586 }], rentalIncome := 8759 } 17517 0 == 10739
+#guard pitWithCi "2026" { id := "g", adults := [{ age := 35, selfEmployment := 87586 }], rentalIncome := 8759 } 0 0 == 10739
+#guard pitWithCi "2026" { id := "g", adults := [{ age := 35, selfEmployment := 87586 }], dividends := 8759 } 17517 0 == 8306
+#guard pitWithCi "2026" { id := "g", adults := [{ age := 35, selfEmployment := 87586 }], dividends := 8759 } 0 0 == 8306
+-- SE 60,000 + 3 children + rent 25,000 (2025 & 2026): completa (CI 12,000 + 3*2,275.08 = 18,825.24) beats simplificado
+#guard pitWithCi "2025" { id := "g", adults := [{ age := 35, selfEmployment := 60000 }], children := [{ age := 5 }, { age := 7 }, { age := 9 }], rentalIncome := 25000 } 12000 0 == 7344
+#guard pitWithCi "2026" { id := "g", adults := [{ age := 35, selfEmployment := 60000 }], children := [{ age := 5 }, { age := 7 }, { age := 9 }], rentalIncome := 25000 } 12000 0 == 6988
 
 end BrGlobal.MF
