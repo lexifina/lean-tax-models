@@ -1,5 +1,6 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import PtGlobal.HomeLoan
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -495,7 +496,7 @@ def ptRules (rmmg14 : Int) : List Rule := [
     acts := [.add "selfEmployment" .income] },
   { key := "homeLoanInterest", who := .household, name := "Dedução de juros de crédito à habitação própria e permanente",
     statute := "CIRS art. 78.º-E n.º 1 b) (15 % dos juros, até 296 EUR, contratos celebrados até 31 de dezembro de 2011)",
-    taxable := fun h _ => pos (num h "homeLoanInterest"), acts := [.credit "Dedução juros habitação" 1500 296 false],
+    taxable := fun h _ => PtGlobal.HomeLoan.eligibleInterest h, acts := [.credit "Dedução juros habitação" 1500 296 false],
     nativePitDetail := "homeLoanInterestDeduction_cents" },
   { key := "tuitionPaid", who := .household, name := "Dedução de despesas de educação e formação",
     statute := "CIRS art. 78.º-D n.º 1 (30 % das despesas de formação e educação, até 800 EUR por agregado)",

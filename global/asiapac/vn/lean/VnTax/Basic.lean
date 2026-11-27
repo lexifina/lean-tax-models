@@ -96,6 +96,15 @@ def insWith (p : Params) (wages : Int) : Int := siWith p wages + hiWith p wages 
 def luongCoSo : Int := 2340000
 #guard siWith { siCapMonthly := some (20 * luongCoSo) } 1200000000 = 12 * 3744000
 
+/-- Consolidated PIT Law103/2025 art21(1): deduct contributions borne on the insured cash wage.
+Law41/2024 art31(1)(b) defines contractual regular pay. A separate employer-paid
+third-party housing benefit is added only to PIT income, retaining this wage base. -/
+def contributoryWages (c : Canon) (i : Nat) (w : Int) : Int :=
+  let adults := (c.raw.getObjValAs? (Array Lean.Json) "adults").toOption.getD #[]
+  let a := (adults[i]?).getD Lean.Json.null
+  let base := (a.getObjValAs? Int "vnContributoryWages").toOption.getD w
+  if 0 ≤ base && base ≤ w then base else w
+
 def out (c : Canon) : Out :=
   let idx := List.range c.adults.length
   let n : Int := c.adults.length
@@ -111,15 +120,15 @@ def out (c : Canon) : Out :=
                       uiCapMonthly := (c.int? "vnUiBaseCapMonthly").getD uiCapRegionI }
   let rs := (c.adults.zip idx).map fun (a, i) =>
     let deps : Int := if i = top then (c.childrenUnder 18 : Nat) else 0
-    let ti := pos (pos a.wages - insWith p a.wages - 12 * p.selfMonthly - 12 * p.depMonthly * deps)
+    let ti := pos (pos a.wages - insWith p (contributoryWages c i a.wages) - 12 * p.selfMonthly - 12 * p.depMonthly * deps)
     (sched.tax Rule.unitDown ti, ti)
   let divTax := sumInts (idx.map fun i => divR .down (dividendRate * pos (share c.dividends i)) BP)
   Out.make c "VN" "VND" (sumInts (rs.map (·.1))) (surtaxes := [("dividendTax", divTax)])
-    (employeeSocial := sumInts (c.adults.map fun a => insWith p a.wages))
+    (employeeSocial := sumInts ((c.adults.zip idx).map fun (a, i) => insWith p (contributoryWages c i a.wages)))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2))),
-      Out.d "socialInsurance" (sumInts (c.adults.map fun a => siWith p a.wages)),
-      Out.d "healthInsurance" (sumInts (c.adults.map fun a => hiWith p a.wages)),
-      Out.d "unemploymentInsurance" (sumInts (c.adults.map fun a => uiWith p a.wages)),
+      Out.d "socialInsurance" (sumInts ((c.adults.zip idx).map fun (a, i) => siWith p (contributoryWages c i a.wages))),
+      Out.d "healthInsurance" (sumInts ((c.adults.zip idx).map fun (a, i) => hiWith p (contributoryWages c i a.wages))),
+      Out.d "unemploymentInsurance" (sumInts ((c.adults.zip idx).map fun (a, i) => uiWith p (contributoryWages c i a.wages))),
       Out.dStr "note" "bank interest and Social-Insurance-Fund pensions exempt (art. 4 (7), (10))"])
     (unsupported := (if c.adults.any (fun a => a.wages > 0) then [(if (c.int? "vnUiBaseCapMonthly").isSome then "unemployment insurance uses the declared monthly base ceiling; wages assumed fully insurable and spread over 12 months" else "unemployment insurance base uses region I cap 99.2 million monthly; other workplace regions and public-sector employees need vnUiBaseCapMonthly; wages assumed fully insurable and spread over 12 months")] else []) ++
       (if c.adults.any (fun a => a.selfEmployment ≠ 0) then ["business income of individuals: presumptive (turnover-based) regime not modelled"] else []) ++

@@ -450,7 +450,9 @@ def compute (o : Opts) (c : Canon) : Out :=
     ads.length == 1 && c.rentalIncome > 0 && c.nChildren == 0 &&
     c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
     c.charitable == 0 && c.pensionContributions == 0 &&
-    ads.all (fun a => a.pension > 0 && a.wages == 0 && a.selfEmployment == 0)
+    -- CIR92 art. 7 §1, 2° a): the confirmed immovable income remains taxable
+    -- when CIR92 art. 36 §2 company-car benefit also supplies wage income.
+    ads.all (fun a => a.pension > 0 && a.selfEmployment == 0)
   let rcCoef : Int := if c.year == 2025 then 22446 else 23000
   let propertyTaxableCents : Int := if privateLetting then
       140 * divR .halfUp ((rc : Int) * rcCoef) 10000

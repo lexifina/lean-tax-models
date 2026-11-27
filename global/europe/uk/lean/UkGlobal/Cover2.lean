@@ -260,41 +260,70 @@ def empKeys : List String := ["thirdPartyEmploymentSum", "agentFeePaidByEmployer
 
 def addWages (h : Json) (i : Nat) (x : Int) : Json := mapAdults h (fun k a => if k == i then addI a "wages" x else a)
 
+/-- ITA 2007 s. 24A(5)-(6): Step 2 deduction cap is the greater of £50,000 and 25 % of adjusted total income
+(including ITEPA 2003 ss. 120, 149, 154(1), 155(1B)(b), 160(1), 161(b) car/van/fuel cash equivalents treated as earnings). -/
 def lossCap (pj : Json) (i : Nat) : Int := max 50000 (bp (num (person pj i) "totalIncome") 2500)
 
-def empCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
-  let h := hh g
-  let xs := (adults g).zipIdx.filter (fun (a, _) => anyKey a empKeys)
-  if xs.isEmpty then [] else
-  let pj := Y.pit args h
-  xs.flatMap fun (a, i) =>
+/-- ITA 2007 ss. 23 Step 2, 24(1)(a), 25(2), 128, 129: deduct a capped Step 2 general-income loss from adult `i`'s
+non-savings income (`pension`, preserving `wages` for Class 1 NICs and FA 2004 s. 189(2) relevant UK earnings) and,
+for a single-adult household where the loss exceeds non-savings income, from savings then dividend income. -/
+def applyStep2Loss (h : Json) (i : Nat) (loss : Int) : Json :=
+  if loss ≤ 0 then h else
+  let as := arr h "adults"
+  let a := as.getD i Json.null
+  let propShare := if as.length ≤ 1 then pos (num h "rentalIncome") else 0
+  let nsAvail := pos (num a "wages" + num a "selfEmployment" + num a "pension" + propShare)
+  let dNs := min loss nsAvail
+  let h1 := addPension h i (-dNs)
+  let rem1 := loss - dNs
+  if rem1 ≤ 0 || as.length > 1 then h1 else
+  let dSav := min rem1 (pos (num h1 "interest"))
+  let h2 := addI h1 "interest" (-dSav)
+  let rem2 := rem1 - dSav
+  let dDiv := min rem2 (pos (num h2 "dividends"))
+  addI h2 "dividends" (-dDiv)
+
+/-- Stack Part 7A / ERS employment earnings and ITA 2007 ss. 128-129 Step 2 employment loss relief sequentially on
+`h0` (which already carries ITEPA 2003 ss. 120-164 car/van/fuel benefits, arising foreign income, Carer's Allowance
+and taxable PCLS from `Cover.hAfterOptionalIncome`), so combined benefits and losses across one or two adults telescope
+exact ITA 2007 s. 23 Steps 1-7 liabilities without independent-baseline drift. -/
+def empStep (Y : Yr) (args : List String) (h0 : Json) : Json × List Charge :=
+  let xs := (arr h0 "adults").zipIdx.filter (fun (a, _) => anyKey a empKeys)
+  if xs.isEmpty then (h0, []) else
+  xs.foldl (fun (accH, accCs) (a, i) =>
     let ev := s!"adult {i + 1}"
     let w := num a "wages"
     let earn := (if flag a "pre2011ThirdPartyRule" then 0 else pos (num a "thirdPartyEmploymentSum")) + bp (pos (num a "agentFeePaidByEmployer")) (num a "agentFeeEmployeeShareBp")
     let erNic := UkGlobal.Social.c0.amount (w + earn) - UkGlobal.Social.c0.amount w
-    let h1 := addWages h i earn
     -- ITEPA 2003 ss. 681B-681D: the charge rises with adjusted net income (ITA 2007 s. 58), which includes this
     -- employment income
-    let hicbcRow := fun (h1 : Json) (base : Int) =>
-      let d := num (jv (Y.pit args h1) "detail") "hicbc" - num (jv pj "detail") "hicbc"
+    let hicbcRow := fun (hPrev hNext : Json) (base : Int) =>
+      let d := num (jv (Y.pit args hNext) "detail") "hicbc" - num (jv (Y.pit args hPrev) "detail") "hicbc"
       if d == 0 then [] else
         [flatCharge .pit "High income child benefit charge on that income" d (base := base) (event := ev)
           (statute := "ITEPA 2003 ss. 681B-681D; ITA 2007 s. 58 (adjusted net income includes the employment income)")]
-    let c1 := if earn = 0 then [] else hicbcRow h1 earn ++
-      [flatCharge .pit "Income tax on employment income from third-party loans and payments" (dIt Y.pit args h h1) (base := earn) (event := ev)
-         (statute := "ITEPA 2003 Part 7A (ss. 554A, 554Z2), s. 62 (2)"),
-       flatCharge .sscEmployee "Class 1 primary on that income" (num (Y.pit args h1) "employeeSocial" - num pj "employeeSocial") (base := earn)
-         (event := ev) (level := .social) (statute := "SSCBA 1992 ss. 6, 8; SI 2001/1004 reg. 22B"),
-       flatCharge .sscEmployer "Class 1 secondary on that income" erNic (base := earn) (event := ev) (level := .social) (bearer := .employer)
-         (statute := "SSCBA 1992 s. 9 (15 %)")]
+    let (accH1, c1) := if earn = 0 then (accH, []) else
+      let h1 := addWages accH i earn
+      let pj0 := Y.pit args accH
+      let pj1 := Y.pit args h1
+      (h1, hicbcRow accH h1 earn ++
+        [flatCharge .pit "Income tax on employment income from third-party loans and payments" (dIt Y.pit args accH h1) (base := earn) (event := ev)
+           (statute := "ITEPA 2003 Part 7A (ss. 554A, 554Z2), s. 62 (2)"),
+         flatCharge .sscEmployee "Class 1 primary on that income" (num pj1 "employeeSocial" - num pj0 "employeeSocial") (base := earn)
+           (event := ev) (level := .social) (statute := "SSCBA 1992 ss. 6, 8; SI 2001/1004 reg. 22B"),
+         flatCharge .sscEmployer "Class 1 secondary on that income" erNic (base := earn) (event := ev) (level := .social) (bearer := .employer)
+           (statute := "SSCBA 1992 s. 9 (15 %)")])
     let ers := pos (num a "employmentSecuritiesValue" - num a "employmentSecuritiesPaid")
-    let c2 := if !has a "employmentSecuritiesValue" then [] else
-      [flatCharge .pit "Income tax on securities acquired below market value" (dIt Y.pit args h (addPension h i ers)) (base := ers) (event := ev)
-         (statute := "ITEPA 2003 s. 62, Part 7 (market value at acquisition less the amount paid)")] ++ hicbcRow (addPension h i ers) ers
-    let loss := min (pos (num a "employmentLoss")) (lossCap pj i)
-    let c3 := if !has a "employmentLoss" then [] else
-      [flatCharge .pit "Employment loss relief against general income" (it (Y.pit args (addWages h i (-loss))) - it pj) (base := num a "employmentLoss")
-         (event := ev) (statute := "ITEPA 2003 ss. 346-350; ITA 2007 ss. 128, 24A (cap £50,000 or 25 % of adjusted total income)")]
+    let (accH2, c2) := if !has a "employmentSecuritiesValue" then (accH1, []) else
+      let h2 := addPension accH1 i ers
+      (h2, [flatCharge .pit "Income tax on securities acquired below market value" (dIt Y.pit args accH1 h2) (base := ers) (event := ev)
+              (statute := "ITEPA 2003 s. 62, Part 7 (market value at acquisition less the amount paid)")] ++ hicbcRow accH1 h2 ers)
+    let (accH3, c3) := if !has a "employmentLoss" then (accH2, []) else
+      let pj2 := Y.pit args accH2
+      let loss := min (pos (num a "employmentLoss")) (lossCap pj2 i)
+      let h3 := applyStep2Loss accH2 i loss
+      (h3, [flatCharge .pit "Employment loss relief against general income" (dIt Y.pit args accH2 h3) (base := num a "employmentLoss")
+              (event := ev) (statute := "ITEPA 2003 ss. 346-350; ITA 2007 ss. 23, 24A(5)-(6), 128, 129 (cap £50,000 or 25 % of adjusted total income including BIK earnings)")])
     let up := pos (num a "unauthorisedPensionPayment")
     let fund := num a "pensionFundValue"
     let c4 := if up = 0 then [] else
@@ -305,41 +334,57 @@ def empCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
     let c5 := if ot = 0 then [] else
       [flatCharge .pit "Overseas transfer charge" (if str a "transferSchemeCountry" == res then 0 else bp ot 2500) (base := ot) (event := ev)
          (statute := "FA 2004 ss. 244A-244B (25 %; excluded when the member is resident in the scheme's country)")]
-    c1 ++ c2 ++ c3 ++ c4 ++ c5
+    (accH3, accCs ++ c1 ++ c2 ++ c3 ++ c4 ++ c5)) (h0, [])
+
+def empCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
+  if !((adults g).any (fun a => anyKey a empKeys)) then []
+  else (empStep Y args (hAfterOptionalIncome Y args (hh g))).2
 
 def hhKeys : List String := ["charitableTainted", "residentialFinanceCosts"]
+def hhStep (Y : Yr) (args : List String) (h0 : Json) : Json × List Charge :=
+  if !anyKey h0 hhKeys then (h0, []) else
+  let (h1, c1) := if flag h0 "charitableTainted" then
+      let hNext := setI h0 "charitable" 0
+      (hNext, [flatCharge .pit "Gift Aid relief withdrawn (tainted donation)" (dIt Y.pit args h0 hNext)
+                 (base := num h0 "charitable") (statute := "ITA 2007 ss. 809ZH-809ZR")])
+    else (h0, [])
+  let (h2, c2) := if has h1 "residentialFinanceCosts" && !(flag h1 "furnishedHolidayLet" && flag h1 "pre2025HolidayLetRegime") then
+      let fc := pos (num h1 "residentialFinanceCosts")
+      let hNext := addI h1 "rentalIncome" fc
+      let added := dIt Y.pit args h1 hNext
+      let credit := bp (min fc (pos (num h1 "rentalIncome") + fc)) 2000
+      (hNext, [charge .pit "Income tax: residential finance costs restricted" fc id (fun _ => added) (credit := credit)
+                 (statute := "ITTOIA 2005 ss. 272A, 274A-274C (basic-rate credit); FA 2025 Sch. 5 (no furnished holiday lettings regime from 6 April 2025)")])
+    else (h1, [])
+  (h2, c1 ++ c2)
+
 def hhCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
-  let h := hh g
-  if !anyKey h hhKeys then [] else
-  let pj := Y.pit args h
-  (if flag h "charitableTainted" then
-     [flatCharge .pit "Gift Aid relief withdrawn (tainted donation)" (jsonIncomeTax (Y.pit args (setI h "charitable" 0)) - jsonIncomeTax pj)
-        (base := num h "charitable") (statute := "ITA 2007 ss. 809ZH-809ZR")] else [])
-  ++ (if has h "residentialFinanceCosts" && !(flag h "furnishedHolidayLet" && flag h "pre2025HolidayLetRegime") then
-        let fc := pos (num h "residentialFinanceCosts")
-        let added := jsonIncomeTax (Y.pit args (addI h "rentalIncome" fc)) - jsonIncomeTax pj
-        let credit := bp (min fc (pos (num h "rentalIncome") + fc)) 2000
-        [charge .pit "Income tax: residential finance costs restricted" fc id (fun _ => added) (credit := credit)
-           (statute := "ITTOIA 2005 ss. 272A, 274A-274C (basic-rate credit); FA 2025 Sch. 5 (no furnished holiday lettings regime from 6 April 2025)")]
-      else [])
+  if !anyKey (hh g) hhKeys then [] else
+  let h1 := if (adults g).any (fun a => anyKey a empKeys) then (empStep Y args (hAfterOptionalIncome Y args (hh g))).1
+            else hAfterOptionalIncome Y args (hh g)
+  (hhStep Y args h1).2
 
 /-! ## Capital gains: shares, securities -/
 def dispKeys2 : List String := ["shareLossReliefClaim", "deeplyDiscountedSecurity"]
 
 def lossIncomeCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
-  let h := hh g
   let ds := rawDisposals g
   if !(ds.any (fun (_, r) => anyKey r dispKeys2)) then [] else
+  let hBase0 := hAfterOptionalIncome Y args (hh g)
+  let hBase1 := if (adults g).any (fun a => anyKey a empKeys) then (empStep Y args hBase0).1 else hBase0
+  let h := if anyKey (hh g) hhKeys then (hhStep Y args hBase1).1 else hBase1
   let pj := Y.pit args h
   let sl := isum ((ds.filter (fun (d, r) => flag r "shareLossReliefClaim" && d.kind == .unlistedShares)).map (fun (d, _) => pos (-d.gain)))
   let dds := ds.filter (fun (_, r) => flag r "deeplyDiscountedSecurity")
   let ddsProfit := isum (dds.map (fun (d, _) => pos d.gain))
-  (if sl > 0 then
+  let (hAfterSl, cSl) := if sl > 0 then
      let r := min sl (lossCap pj 0)
-     [flatCharge .pit "Share loss relief against income" (it (Y.pit args (addWages h 0 (-r))) - it pj) (base := sl)
-        (event := "disposals") (statute := "ITA 2007 ss. 131-151, 24A")] else [])
-  ++ (if dds.isEmpty then [] else
-       [flatCharge .pit "Income tax on deeply discounted securities" (dIt Y.pit args h (addI h "interest" ddsProfit)) (base := ddsProfit)
+     let hSl := applyStep2Loss h 0 r
+     (hSl, [flatCharge .pit "Share loss relief against income" (dIt Y.pit args h hSl) (base := sl)
+              (event := "disposals") (statute := "ITA 2007 ss. 131-151, 24A")])
+   else (h, [])
+  cSl ++ (if dds.isEmpty then [] else
+       [flatCharge .pit "Income tax on deeply discounted securities" (dIt Y.pit args hAfterSl (addI hAfterSl "interest" ddsProfit)) (base := ddsProfit)
           (event := "disposals") (statute := "ITTOIA 2005 ss. 427-460 (profit is savings income; a loss gives no relief)")])
 
 def extraFamily2 (Y : Yr) : Family :=
@@ -353,5 +398,21 @@ def extraFamily2 (Y : Yr) : Family :=
 #guard sbrrBp 12000 == 10000
 #guard sbrrBp 13500 == 5000
 #guard payableBp (Json.mkObj [("unoccupiedMonths", toJson (12 : Int)), ("reoccupationsOfSixWeeks", toJson (3 : Int))]) 50000 == 0
+-- ITEPA 2003 ss. 154(1), 155(1B)(b), 160(1), 161(b) & ITA 2007 ss. 23, 24A(5)-(6), 128, 129:
+-- two adults in England, £55,982 wages each, adult 1 full-year van + fuel:
+-- 2026-27 losses (11300, 0) -> £17,240.80 (£17,241); (5651, 5649) -> £17,116.80 (£17,117)
+-- 2025-26 losses (86894, 0) -> £9,824.80 (£9,825); (43447, 43447) -> £950.80 (£951)
+#guard
+  let h := Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int)), ("vanProvided", Json.bool true), ("vanFuelProvided", Json.bool true), ("employmentLoss", toJson (11300 : Int))], Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int))]]), ("married", Json.bool false), ("year", toJson (2026 : Int))]
+  jsonIncomeTax (y26.pit [] (empStep y26 [] (hAfterOptionalIncome y26 [] h)).1) == 17241
+#guard
+  let h := Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int)), ("vanProvided", Json.bool true), ("vanFuelProvided", Json.bool true), ("employmentLoss", toJson (5651 : Int))], Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int)), ("employmentLoss", toJson (5649 : Int))]]), ("married", Json.bool false), ("year", toJson (2026 : Int))]
+  jsonIncomeTax (y26.pit [] (empStep y26 [] (hAfterOptionalIncome y26 [] h)).1) == 17117
+#guard
+  let h := Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int)), ("vanProvided", Json.bool true), ("vanFuelProvided", Json.bool true), ("employmentLoss", toJson (86894 : Int))], Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int))]]), ("married", Json.bool false), ("year", toJson (2025 : Int))]
+  jsonIncomeTax (y25.pit [] (empStep y25 [] (hAfterOptionalIncome y25 [] h)).1) == 9825
+#guard
+  let h := Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int)), ("vanProvided", Json.bool true), ("vanFuelProvided", Json.bool true), ("employmentLoss", toJson (43447 : Int))], Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int)), ("employmentLoss", toJson (43447 : Int))]]), ("married", Json.bool false), ("year", toJson (2025 : Int))]
+  jsonIncomeTax (y25.pit [] (empStep y25 [] (hAfterOptionalIncome y25 [] h)).1) == 951
 
 end UkGlobal.Cover

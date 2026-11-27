@@ -122,7 +122,23 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
       ++ (if loc != 0 then [flatCharge .pit "개인지방소득세 (부동산임대 사업소득)" loc (level := .local) (event := "household rent") (statute := "지방세법 제91조, 제92조, 제93조, 제94조 (개인지방소득세 10%)") (base := b)] else [])
     else []
   else [])
-  ++ (if true then ((let gs := isum ((g.disposals.filter fun d => d.kind == .unlistedShares).map (·.gain)); if 0 < gs then (let t := pct 2000 (min gs 300000000) + pct 2500 (pos (gs - 300000000)); [flatCharge .pit "양도소득세 (비상장주식)" t (event := "disposals of unlisted shares") (statute := "소득세법 94조 1항 3호, 104조 1항 11호 (20 % / 25 % above KRW 300 million)") (base := gs), flatCharge .pit "지방소득세 (양도소득분)" (pct 1000 t) (level := .local) (event := "disposals of unlisted shares") (statute := "지방세법 103조의3 (10 % of the national tax)") (base := gs)]) else [])) else [])
+  ++ (let rawDisps := (arrField g.raw "disposals").toList
+      -- 소득세법 제94조 제1항 제3호 가목 1)(주권상장법인 대주주, 시행령 제157조 제1항 제1호 지분율 1% = 100bp 이상)·나목(비상장주식),
+      -- 제103조 제1항 제2호(양도소득 기본공제 연 250만원), 제104조 제1항 제11호(20%/3억 초과 25%), 지방세법 제103조의3(10%) (2025 & 2026).
+      let isTaxableShare (d : Disposal) (rj : Json) : Bool :=
+        let isListed := d.kind == .listedShares || d.listed || boolField rj "listed"
+        let isUnlisted := d.kind == .unlistedShares && !d.listed && !boolField rj "listed"
+        let stake := max d.stakeBp (intField rj "participationBp" 0)
+        isUnlisted || (isListed && decide (100 ≤ stake))
+      let gs := isum (g.disposals.zipIdx.filterMap fun (d, i) =>
+        let rj := rawDisps[i]?.getD Json.null
+        if isTaxableShare d rj then some d.gain else none)
+      let base := pos (gs - 2500000)
+      if 0 < base then
+        let t := pct 2000 (min base 300000000) + pct 2500 (pos (base - 300000000))
+        [flatCharge .pit "양도소득세 (주식등)" t (event := "disposals of taxable shares") (statute := "소득세법 제94조 제1항 제3호 가목·나목, 시행령 제157조 제1항 제1호, 제103조 제1항 제2호 (연 250만원 공제), 제104조 제1항 제11호 (20 % / 25 % above KRW 300 million)") (base := base),
+         flatCharge .pit "지방소득세 (양도소득분)" (pct 1000 t) (level := .local) (event := "disposals of taxable shares") (statute := "지방세법 제103조의3 (10 % of the national tax)") (base := base)]
+      else [])
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by

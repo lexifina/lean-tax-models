@@ -27,7 +27,7 @@ ministerial decisions after that date could not be checked (access tier B).
   عليهم في التأمين األساسي والتأمين التكميلي بواقع (0.5%)".
 
 The increase-fund contribution (Law 25/2001 art. 8 table note (2)) is taken on the basic plus supplementary insurance salaries, each under its own statutory ceiling;
-the contract wage is the insurance salary; a private-sector Kuwaiti employee (no minimum wage floor applied).
+the contract wage is the insurance salary, subject to SIL art. 1(m)(2) minimum; a private-sector Kuwaiti employee.
 No personal income tax: Kuwait's income tax decree (No. 3 of 1955, as amended by Law 2/2008) taxes corporate
 bodies; it was not read (FINDINGS F1). Non-Kuwaitis are outside the Social Insurance Law: 0.
 -/
@@ -41,13 +41,25 @@ def nationality (c : Canon) : String := (c.str? "nationality").getD "national"
 def basicCeiling : Int := 1500 * 12      -- SIL art. 2 (Law 9/2011)
 def suppMax : Int := 1250 * 12           -- DL 128/1992 art. 1(3) (decision 1/2005)
 
+/-- SIL 61/1976 art. 1(m)(2), private/oil insured salary:
+    "إذا كان العمل بدون أجر أو قل الأجر عن 230 دينارا شهريا اعتد بهذا الحد الأخير".
+    Ministerial Decision 3/1992: effective 1993-01-01; PIFSS official guide,
+    2021-09-16, printed p. 18, https://www.pifss.gov.kw/LegislativeGuide/,
+    PDF SHA256 e7aa4de59fddf7d3c1682f3c233706227d74d626ad9baa8c3411013b6e0da7ba.
+    Historical amount carried to 2025/2026; later decisions unread in both years.
+    Positive annual wages represent full-year insured employment here. Unpaid
+    insured employment cannot be distinguished from non-employment by wages. -/
+def basicMinimum : Int := 230 * 12
+def basicSalary (w : Int) : Int :=
+  if w > 0 then min (max w basicMinimum) basicCeiling else 0
+
 def suppSalary (w : Int) : Int := min (pos (w - basicCeiling)) suppMax
-def basic (w : Int) : Int := pct 500 (min w basicCeiling)                       -- SIL art. 11: 5 %
+def basic (w : Int) : Int := pct 500 (basicSalary w)                           -- SIL arts. 1(m)(2), 11: 5 %
 /- Law 25/2001 art. 8 table note (2), ordinary insured: "على أساس مجموع المرتب في التأمين الأساسي والمرتب في التأمين التكميلي" (basic plus supplementary salary). -/
-def increaseFund (w : Int) : Int := pct 250 (min w basicCeiling + min (pos (w - basicCeiling)) suppMax) -- 2.5 % from tenth year
-def reward (w : Int) : Int := pct 250 (min w basicCeiling)                      -- Law 110/2014 art. 3-4: 2.5 %
-def supplementary (w : Int) : Int := pct 500 (suppSalary w)                      -- DL 128/1992 art. 4(a): 5 %
-def unemployment (w : Int) : Int := pct 50 (min w basicCeiling + suppSalary w)   -- DL 101/2013 art. 3: 0.5 %
+def increaseFund (w : Int) : Int := pct 250 (basicSalary w + suppSalary w)     -- 2.5 % from tenth year
+def reward (w : Int) : Int := pct 250 (basicSalary w)                          -- Law 110/2014 art. 3-4: 2.5 %
+def supplementary (w : Int) : Int := pct 500 (suppSalary w)                    -- DL 128/1992 art. 4(a): 5 %
+def unemployment (w : Int) : Int := pct 50 (basicSalary w + suppSalary w)      -- DL 101/2013 art. 3: 0.5 %
 
 def person (w : Int) : Int := basic w + increaseFund w + reward w + supplementary w + unemployment w
 #guard person 69312 = 3090

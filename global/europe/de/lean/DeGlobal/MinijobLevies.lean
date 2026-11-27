@@ -94,7 +94,15 @@ def wrap (m : GlobalModel) : GlobalModel :=
     unsupported := fun args g =>
       let prior := m.unsupported args g
       let hasConfirmed := !(householdCharges g ++ companyCharges g).isEmpty
-      prior ++ (if hasConfirmed then
+      let workers := if g.entity == .company || !supportedYear g then [] else
+        g.household.adults.zipIdx.filter fun (adult, _) => 0 < adult.wages && adult.wages ≤ annualLimit g
+      let missingU1 := workers.any fun (_, idx) =>
+        let adult := (arrField g.household.raw "adults")[idx]?.getD Lean.Json.null
+        !(adult.getObjValD "deCommercialMinijobU1Eligible").getBool?.isOk
+      prior ++ (if workers.isEmpty then [] else
+        ["Minijob employer contributions assume one regular commercial job and statutory health coverage; private-household employers, short-term jobs and private health cover require separate treatment."]) ++
+        (if missingU1 then ["U1: employer participation assumed where its determination under AAG §§ 1(1), 3(1), 7(1) is not supplied; employee household size does not establish participation."] else []) ++
+        (if hasConfirmed then
         ["Confirmed commercial Minijob levies: U1/U2 only for affirmative participation flags; equal monthly regular pay, per-employee ceilings and whole-euro charges. Individual employer/employee exceptions require the corresponding flag to be false."]
        else []) }
 

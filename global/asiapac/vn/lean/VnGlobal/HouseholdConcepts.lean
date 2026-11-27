@@ -73,6 +73,8 @@ def Heads.sel : Heads → Charge → Bool
 
 inductive Act where
   | add (field : String) (heads : Heads)
+  /-- Separate in-kind employment income with the insured cash-wage base retained. -/
+  | nonContributoryWages
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
@@ -254,6 +256,14 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   | .add field hd =>
     let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
     { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
+  | .nonContributoryWages =>
+    -- Law103/2025 art21(1), Law109/2025 art8(2): contributions actually borne.
+    -- Law41/2024 art31(1)(b): separate third-party rent is not contractual regular cash pay.
+    let h' := mapIdx h "adults" ai (fun a =>
+      if has a "vnContributoryWages" then a
+      else setI a "vnContributoryWages" (num a "wages"))
+    let g' := withHh g (addTo h' ai "wages" x)
+    { st with g := g', out := st.out ++ delta m args g g' .pit r.name r.statute x }
   | .deduct =>
     match r.std with
     | some _ => { st with pool := st.pool ++ [(ai, x, r)] }
@@ -532,7 +542,7 @@ def rules25 : List Rule := [
     acts := [.flat "PIT on household business revenue" 10000] },
   { key := "employerHousingValue", who := .adult, name := "Housing provided by the employer",
     statute := "Circular 111/2013/TT-BTC art. 2 (2) (đ) (rent of housing paid by the employer is taxable up to 15 % of total taxable employment income excluding housing)",
-    taxable := fun a _ => min (num a "employerHousingValue") (bp (num a "wages") 1500), acts := [.add "wages" .pit] },
+    taxable := fun a _ => min (num a "employerHousingValue") (bp (num a "wages") 1500), acts := [.nonContributoryWages] },
   { key := "childInvestmentIncome", who := .child, name := "The child's interest",
     statute := "Law on PIT 04/2007/QH12 art. 4 (7) (interest on deposits at credit institutions is exempt)",
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },
@@ -552,7 +562,7 @@ def rules26 : List Rule := [
     acts := [.flat "PIT on business profit" 10000] },
   { key := "employerHousingValue", who := .adult, name := "Housing provided by the employer",
     statute := "Decree 253/2026/NĐ-CP art. 5 (2) (h) (rent of housing paid by the employer is taxable up to 15 % of total taxable employment income excluding housing)",
-    taxable := fun a _ => min (num a "employerHousingValue") (bp (num a "wages") 1500), acts := [.add "wages" .pit] },
+    taxable := fun a _ => min (num a "employerHousingValue") (bp (num a "wages") 1500), acts := [.nonContributoryWages] },
   { key := "childInvestmentIncome", who := .child, name := "The child's interest",
     statute := "Law on PIT 109/2025/QH15 art. 4 (6) (interest on deposits at credit institutions is exempt)",
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "interest"] },

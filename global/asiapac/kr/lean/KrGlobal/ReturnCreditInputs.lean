@@ -33,7 +33,7 @@ def hasPriorIn10y (j : Json) : Bool :=
 def eligible (kind : String) (j : Json) : Bool :=
   if optOut j then false
   else if kind == "gift" && strField j "relation" == "grandchild" && hasPriorIn10y j then
-    boolField j "krTimelyReturnCredit"
+    boolField j "krTimelyReturnCredit" || boolField j "documentationHeld"
   else true
 
 def claim (g : CanonGlobal) (c : Charge) : Bool :=

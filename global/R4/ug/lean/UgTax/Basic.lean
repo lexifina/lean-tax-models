@@ -49,14 +49,17 @@ S. 139(a),(e): financial-institution interest to resident individuals and BoU
 Government-security interest are final and "not aggregated with the other income".
 S. 146(3): non-final tax "is credited against the tax assessed on the payee".
 These inclusion/finality rules apply to keys 2025 and 2026; key 2027 uses its own scale. -/
+def interestString (j : Lean.Json) (key : String) : String :=
+  match j.getObjValAs? String key with | .ok x => x | _ => ""
+
 def interestMeta (j : Lean.Json) : Lean.Json :=
   match j.getObjVal? "incomePayers" with
   | .ok o => match o.getObjVal? "interest" with | .ok x => x | _ => Lean.Json.null
   | _ => Lean.Json.null
 
 def interestFinal (j : Lean.Json) : Bool :=
-  let payer := strField j "payer"
-  let instrument := strField j "instrument"
+  let payer := interestString j "payer"
+  let instrument := interestString j "instrument"
   let excluded := boolField j "trustee" || boolField j "residentRetirementFund" || boolField j "exemptOrganisation"
   !excluded && (payer == "bank" || payer == "financialInstitution" ||
     (payer == "bankOfUganda" && (instrument == "treasuryBill" || instrument == "governmentSecurity")))
@@ -64,8 +67,9 @@ def interestFinal (j : Lean.Json) : Bool :=
 /-- Sch. 4 Part IX: "15%" ordinary interest; Government securities "twenty percent"
 up to ten years / "ten percent" at least ten years. Exact ten-year overlap requires review. -/
 def interestRate (j : Lean.Json) : Int :=
-  if strField j "payer" == "bankOfUganda" && interestFinal j then
-    if 10 < intField j "maturityYears" then 1000 else 2000
+  if interestString j "payer" == "bankOfUganda" && interestFinal j then
+    let years := intField j "maturityYears" (-1)
+    if years < 0 || years == 10 then 0 else if 10 < years then 1000 else 2000
   else 1500
 
 /-- Aggregate ownership is split as in the existing household adapter; explicit income
@@ -75,8 +79,8 @@ def interestShare (c : Canon) (i : Nat) : Int :=
   let aggregate := if 2 ≤ c.adults.length then
       if i == 0 then half1 x else if i == 1 then half2 x else 0
     else if i == 0 then x else 0
-  aggregate + isum ((arrField c.raw "incomes").toList.filterMap fun j =>
-    if strField j "kind" == "interest" && !(boolField j "foreign") &&
+  aggregate + sumInts ((arrField c.raw "incomes").toList.filterMap fun j =>
+    if interestString j "kind" == "interest" && !(boolField j "foreign") &&
         intField j "person" == Int.ofNat i && !(interestFinal j) then
       some (pos (intField j "amount")) else none)
 

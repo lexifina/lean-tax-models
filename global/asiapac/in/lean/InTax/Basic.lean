@@ -200,9 +200,15 @@ def compute (literal : Bool) (c : Canon) : Out :=
   after s21 valuation/vacancy/local-tax adjustments; those facts are input assumptions.
   Borrowing deductions, arrears and ownership allocation are not computed here. -/
   let propertyIncome := if c.year == 2026 then 7000 * pos c.rentalIncome / BP else 0
+  -- Income-tax Act2025 s92(2)(m)(i): confirmed cash receipts belong to their recipient.
+  -- Cover supplies the per-adult amounts after the statutory annual threshold and exclusions.
+  let receipts := arrField c.raw "inReceiptIncomeByAdult"
+  let receiptIncome (i : Nat) : Int :=
+    if c.year == 2026 && receipts.size == n then
+      pos (intField (receipts.getD i Lean.Json.null) "amount") else 0
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
     ({ age := a.age, salary := a.wages + a.pension, business := a.selfEmployment,
-       other := share (c.interest + c.dividends + propertyIncome) i, c80 := if i = 0 then c.pensionContributions else 0 } : PersonIn)
+       other := share (c.interest + c.dividends + propertyIncome) i + receiptIncome i, c80 := if i = 0 then c.pensionContributions else 0 } : PersonIn)
   let listedConfirmed := c.year == 2026 && n == 1 && c.capitalGains > 0 &&
     (match c.raw.getObjVal? "inListedShareLongTermCompleteFacts" with
      | .ok (.bool true) => true

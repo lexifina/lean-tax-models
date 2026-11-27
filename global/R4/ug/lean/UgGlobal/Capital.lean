@@ -18,13 +18,13 @@ def divWhtT : CanonGlobal := { id := "h", household := { id := "h" }, incomes :=
 "15%" is a collection payment; ordinary interest remains assessed at the annual scale.
 The equal negative credit prevents counting both the collection and the assessment.
 S. 127(2)(a): "interest paid by a natural person" is not subject to withholding. -/
-def interestCharges (amount : Int) (meta : Lean.Json) (event : String) : List Charge :=
+def interestCharges (amount : Int) (source : Lean.Json) (event : String) : List Charge :=
   let x := pos amount
-  if x == 0 || strField meta "payer" == "individual" || boolField meta "exemptOrganisation" then [] else
-  let w := UgTax.pct (UgTax.interestRate meta) x
+  if x == 0 || strField source "payer" == "individual" || boolField source "exemptOrganisation" then [] else
+  let w := UgTax.pct (UgTax.interestRate source) x
   let collection := flatCharge .pit "Withholding tax on interest (resident)" w
     (event := event) (base := x) (statute := "ITA s. 127(1), Schedule 4 Part IX")
-  if UgTax.interestFinal meta then [collection] else
+  if UgTax.interestFinal source then [collection] else
     [collection, flatCharge .pit "Credit for resident interest withholding" (-w)
       (event := event) (base := x) (statute := "ITA s. 146(3)-(4): non-final withholding credited on assessment")]
 

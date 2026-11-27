@@ -62,7 +62,7 @@ def out (c : Canon) : Out :=
      -- National salaried-worker RAMU, art. 4: gross remuneration excluding expense reimbursements; target-year commencement and insured scope unread for 2025/2026, so no charge is wired.
      "employeeSocial: RAMU employee component not modelled; décret 2024-0345 art. 5 allocates 2,5 % to the employee and 2,5 % to the employer; commencement, collection and insured scope for 2025/2026 not verified"] ++
     (if c.capitalGains != 0 then ["capitalGains: not modelled"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: BIC/BNC and the CME not modelled"] else []) ++
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: global CME forfait zone A requires explicit per-person receipts and legal qualification (CGI arts. 533-2/534/535/536); BIC/BNC and other CME regimes not modelled"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: civil and military pensions exempt (art. 106 3)); other pensions treated the same (reading)"] else [])
   Out.make c "BF" "XOF" (iuts + irf + ircm) (employeeSocial := soc)
     (detail := [Out.d "iuts" iuts, Out.d "irf" irf, Out.d "ircm" ircm,

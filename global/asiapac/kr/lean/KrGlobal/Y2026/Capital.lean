@@ -15,9 +15,10 @@ open TaxKernel TaxKernel.Global
 def stt : Family :=
   { name := "4400 securities transaction tax", covers := [.transactions],
     run := fun _ g _ =>
-      ((g.disposals.zipIdx.filter fun (d, _) => [.listedShares].contains d.kind).map fun (d, k) =>
+      let rds := (arrField g.raw "disposals").toList
+      ((g.disposals.zipIdx.filter fun (d, k) => KrGlobal.Capital.isListedShare d (rds[k]?.getD Lean.Json.null)).map fun (d, k) =>
         charge .transactions "증권거래세 / 농어촌특별세 (listed 0.20 %: KOSPI 0.05 % + 0.15 %, KOSDAQ 0.20 %)" d.proceeds pos (fun b => divR .down (20 * b) BP) (event := s!"disposal {k + 1}") (statute := "증권거래세법 시행령 제5조 (2026-01-02: KOSPI 1만분의 5, KOSDAQ 1만분의 20); 농어촌특별세법 art. 5 (1) 5 (0.15 %, not re-read for 2026)"))
-      ++ ((g.disposals.zipIdx.filter fun (d, _) => d.kind == .unlistedShares).map fun (d, k) =>
+      ++ ((g.disposals.zipIdx.filter fun (d, k) => KrGlobal.Capital.isUnlistedShare d (rds[k]?.getD Lean.Json.null)).map fun (d, k) =>
         charge .transactions "증권거래세 (unlisted 0.35 %)" d.proceeds pos
           (fun b => divR .down (35 * b) BP) (event := s!"disposal {k + 1}")
           (statute := "증권거래세법 art8(1), current law.go.kr title/body read2026-11-26: latestact effective2022-07-01, lsiSeq239245;35/10000, temporary43/10000 applies only2021-2022. Representative statedproceeds; specialexemption/alternativevaluation facts not computed.")) }

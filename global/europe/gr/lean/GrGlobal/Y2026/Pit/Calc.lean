@@ -68,6 +68,8 @@ def wageShare (tax base wp : Int) : Int := if base ≤ 0 then 0 else divR .down 
 
 def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := false) (em : Bool := false) : Calc :=
   let e := efkaAmount year p.wages oecd es em
+  -- ν. 4387/2016 art. 44(a): «συνταξιούχων καθορίζεται σε ποσοστό 6%, και υπολογίζεται επί του καταβαλλόμενου ποσού κύριας σύνταξης»; no pensioner solidarity amount is supplied.
+  let pensionHealth := divR .halfUp (pos p.pension * 600) BP
   let wt0 := pos (p.wages - e)
   let ex := if p.art5G then divR .down wt0 2 else 0
   let wt := wt0 - ex
@@ -84,7 +86,7 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   let pen := match p.cardSpent with
     | none => 0
     | some s => divR .halfUp (cardPenaltyRate * pos (min cardCap (divR .down (real * cardShare) BP) - s)) BP
-  { efka := e, wageTaxable := wt, exempt5G := ex, business := bus, scaleBase := base, taxScale := t,
+  { efka := e + pensionHealth, wageTaxable := wt, exempt5G := ex, business := bus, scaleBase := base, taxScale := t,
     wageShareTax := ws, creditFull := cr, creditUsed := used, mainTax := t - used, cardPenalty := pen,
     rentTax := (rentScale year).tax Rule.unitHalfUp (rentNet p.rent),
     divTax := divR .halfUp (p.dividends * dividendRate) BP,

@@ -109,9 +109,10 @@ def domesticDividendTradeLossInputs (g : CanonGlobal) : Option (Int × Int) :=
     if boolField facts "article88DomesticTradeLoss" && adult.selfEmployment < 0 &&
         g.household.dividends == 0 && intField facts "employerHousingValue" == 0 &&
         g.incomes.all (fun item => item.person == 0 && decide (0 ≤ item.amount)) then
-      let allowBankDeposits := (incomeItems g .interest).all privateDomesticBankDepositItem &&
-        (incomeItems g .dividend).all (fun item => boolField item.facts "regularDomesticCashDividend")
-      let gross := domesticDividendRecordGross g adult.selfEmployment 0 allowBankDeposits
+      let regularDividends := (incomeItems g .dividend).all (fun item => boolField item.facts "regularDomesticCashDividend")
+      let allowBankDeposits := regularDividends && (incomeItems g .interest).all privateDomesticBankDepositItem
+      let allowExemptPension := regularDividends && g.disposals.isEmpty
+      let gross := domesticDividendRecordGross g adult.selfEmployment 0 allowBankDeposits allowExemptPension
       if gross > 0 then some (gross, adult.selfEmployment) else none
     else none
   | _, _ => none
@@ -187,16 +188,18 @@ def domesticDividendRentalLossProjectedGross (m : GlobalModel) (g : CanonGlobal)
   else none
 
 def domesticDividendTradeLossFinal (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int) := do
-  let (gross, _) ← domesticDividendTradeLossInputs g
-  if gross * TrTax.KR / 2 ≤ domesticDividendLimit m * TrTax.KR && g.disposals.isEmpty &&
-      !domesticDividendSettlementRequested g &&
+  let (gross, trade) ← domesticDividendTradeLossInputs g
+  let half := gross * TrTax.KR / 2
+  let limit := domesticDividendLimit m * TrTax.KR
+  if half + trade * TrTax.KR ≤ limit && g.disposals.isEmpty &&
+      (half > limit || !domesticDividendSettlementRequested g) &&
       (incomeItems g .dividend).all (fun item => boolField item.facts "regularDomesticCashDividend") then
     return (gross, ← positiveDomesticDividendWithholding g true)
   else none
 
 def domesticDividendTradeLossProjectedGross (m : GlobalModel) (g : CanonGlobal) : Option Int := do
-  let (gross, _) ← domesticDividendTradeLossInputs g
-  if gross * TrTax.KR / 2 ≤ domesticDividendLimit m * TrTax.KR &&
+  let (gross, trade) ← domesticDividendTradeLossInputs g
+  if gross * TrTax.KR / 2 + trade * TrTax.KR ≤ domesticDividendLimit m * TrTax.KR &&
       projectDomesticCashDividendWithholding g then some gross
   else none
 
@@ -278,9 +281,12 @@ def domesticDividendTradeLossNotes (m : GlobalModel) (g : CanonGlobal) : List St
   else
     match domesticDividendTradeLossBase m g with
     | none =>
-      if (domesticDividendTradeLossFinal m g).isSome || (domesticDividendTradeLossProjectedGross m g).isSome then []
+      if g.disposals.isEmpty && (domesticDividendTradeLossInputs g).any (fun (gross, _) =>
+          gross * TrTax.KR / 2 > domesticDividendLimit m * TrTax.KR) then
+        ["1100 dividend and trade loss: filing threshold ordering under GVK Arts. 86 and 88 is not determined when the loss brings the taxable dividend half down to the limit or below; no annual assessment, credit or refund is shown"]
+      else if (domesticDividendTradeLossFinal m g).isSome || (domesticDividendTradeLossProjectedGross m g).isSome then []
       else
-        ["1100 dividend and trade loss: needs one resident, classified domestic cash dividends, a domestic deductible trade loss and no other income or deductions except classified separate private bank deposits; either the post-loss base must exceed the Art. 86 limit, or the taxable dividend half before the loss must be at or below the limit with documented dividend withholding or no actual dividend figures for a statutory projection"]
+        ["1100 dividend and trade loss: needs one resident, classified domestic cash dividends, a deductible domestic trade loss and no additional taxable income or deductions; qualifying exempt SGK pension and classified private bank deposits may be separate; source withholding needs documentary amounts or eligible dividends without actual figures for a statutory projection"]
     | some (gross, taxable) =>
       match domesticDividendRecordedWithholding g true with
       | none =>
@@ -401,7 +407,7 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
     | none =>
       if let some (gross, paid) := domesticDividendTradeLossFinal m g then
         [recordedDomesticDividendSourceCharge gross paid
-          "GVK arts. 22(3), 85, 86(1)(c), 94(6)(b)(i), 121; dividend excluded from the trade return; no annual withholding credit"]
+          "GVK arts. 22(3), 94(6)(b)(i), 96; documented source withholding, no annual settlement calculated"]
       else if let some gross := domesticDividendTradeLossProjectedGross m g then
         projectedDomesticCashDividendCharges m "Gelir vergisi: kâr payı ve ticari zarar" "" gross none
       else
