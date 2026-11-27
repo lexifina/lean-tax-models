@@ -112,6 +112,12 @@ def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   ["CGI art.225ter: TSR general15 % plus communal addition5 % of TSR principal underLaw2024/020 C83(2), effective1Jan2025. Reduced10 % /3 % principal rates require their stated qualifications and are not applied"]
   ++ (if g.company.lossesForward ≠ 0 then ["CGI art. 12: losses carry forward 4 years; their age is not an input"] else [])
+  -- CGI art. 7B (2025 and 2026): the shareholder-financing deduction depends on
+  -- registered loan terms, paid capital, the central-bank rate, equity and the
+  -- statutory earnings base. A net interest-expense amount establishes none of them.
+  ++ (if g.company.interestExpense > 0 then
+    ["CGI art. 7B: shareholder-interest deduction is not computed; verify ownership, registered written loan, fully paid subscribed capital, central-bank advance rate plus 2 points, advances at most 1.5 times equity and interest at most 25 % of pre-tax, pre-interest and pre-depreciation result"]
+    else [])
 
 #guard R4.corpTax is minimum { profit := 10000999, turnover := 100000000 } 1000 == 3000000
 #guard R4.corpTax is minimum { profit := 0, turnover := 100000000 } 1000 == 2200000

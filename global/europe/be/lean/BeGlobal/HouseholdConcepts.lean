@@ -31,6 +31,20 @@ def has (j : Json) (k : String) : Bool :=
   match j.getObjVal? k with | .ok Json.null => false | .ok _ => true | .error _ => false
 def num (j : Json) (k : String) : Int := intField j k
 def flag (j : Json) (k : String) : Bool := boolField j k
+/-- CIR92 art. 171, 5°, a): the rate comes from the last earlier year
+with «douze mois de revenus professionnels imposables». Law 7 April 2019
+art. 2, Moniteur 3 May 2019 PDF p. 212, official held SHA256
+bf9f6ce73c48d39917a146e27a584fbeaa5a1388218fe84968d42f40987fd6a7;
+art. 3 applies from assessment year 2019, including income years 2025/2026.
+The caller certifies that prior full year, its article-171 reference tax in cents,
+and that separate assessment does not exceed the global alternative. -/
+def terminationPriorReady (a : Json) : Bool :=
+  flag a "terminationPriorNormalTwelveMonthsConfirmed" &&
+  flag a "terminationSeparateAssessmentFavorableConfirmed" &&
+  has a "terminationPriorNormalYearTaxableIncome" &&
+  has a "terminationPriorNormalYearArt171TaxCents" &&
+  num a "terminationPriorNormalYearTaxableIncome" > 0 &&
+  num a "terminationPriorNormalYearArt171TaxCents" >= 0
 def str (j : Json) (k : String) : String := strField j k
 def arr (j : Json) (k : String) : List Json := (arrField j k).toList
 def setI (j : Json) (k : String) (v : Int) : Json := j.setObjVal! k (toJson v)
@@ -91,7 +105,7 @@ inductive Act where
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
   | sub (field : String) (heads : Heads)
-  /-- taxed separately at the person's average income-tax rate on the year's other income -/
+  /-- taxed separately at the certified article-171 rate of the last qualifying prior year -/
   | average (name : String)
   deriving Inhabited
 
@@ -398,8 +412,13 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     { st with out := st.out ++ [flatCharge o name t (level := lv) (bearer := br) (statute := r.statute) (base := x)] }
   | .average name =>
     let a0 := (arr h "adults").getD ai Json.null
-    let inc := pos (num a0 "wages" + num a0 "selfEmployment" + num a0 "pension")
-    let t := if inc == 0 then 0 else x * pos (pitOf (chargesOf m args g)) / inc
+    let inc := num a0 "terminationPriorNormalYearTaxableIncome"
+    let taxCents := num a0 "terminationPriorNormalYearArt171TaxCents"
+    -- CIR92 art. 171, 5°, a): «au taux moyen afférent à l'ensemble des
+    -- revenus imposables de la dernière année antérieure pendant laquelle
+    -- le contribuable a eu douze mois de revenus professionnels imposables».
+    -- The current-year dividends, wages and spouse's PIT do not set this rate.
+    let t := if terminationPriorReady a0 then divR .halfUp (x * taxCents) (100 * inc) else 0
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
   | .sub field hd =>
     let g' := withHh g (mapIdx h "adults" ai (fun a => addI a field (-(min x (pos (num a field))))))
@@ -485,7 +504,14 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
   simp [family, h]
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
-  if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds] }
+  if rs.isEmpty && ds.isEmpty then m else
+    { m with
+      families := m.families ++ [family m rs ds],
+      unsupported := fun args g =>
+        m.unsupported args g ++
+        (if g.entity == .company || !(arr (hhJ g) "adults").any (fun a =>
+            num a "terminationPayment" > 0 && !terminationPriorReady a) then [] else
+          ["Termination-payment income tax: CIR92 art171(5)(a) requires the last earlier twelve-month professional-income year's taxable income and article-171 reference tax, plus separate-versus-global assessment; these facts are absent, amount not computed"]) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
@@ -571,7 +597,7 @@ def rules25 : List Rule := [
     taxable := fun a _ => companyCarBenefit 1650 71 59 a,
     acts := [.add "wages" .pit] },
   { key := "terminationPayment", who := .adult, name := "Indemnité de rupture (imposition distincte au taux moyen)",
-    statute := "CIR 92 art. 31 al. 2 3° (indemnités de rupture), art. 171 5° a (imposées distinctement au taux moyen de la dernière année d'activité normale); loi du 29 juin 1981 art. 23, 38 (cotisations ONSS dues)",
+    statute := "CIR92art31al2(3),art171(5)(a):last earlier year with twelve months taxable professional income;L7April2019arts2-3 effectiveAI2019;prior-year rate and separate/global comparison certified by inputs;L29June1981arts23,38 social contributions",
     taxable := fun a _ => num a "terminationPayment", acts := [.average "Impôt sur l'indemnité de rupture", .add "wages" .ssc] },
   { key := "employerPensionContribution", who := .adult, name := "Cotisation spéciale sur les versements patronaux de pension complémentaire",
     statute := "CIR 92 art. 38 § 1 al. 1 18° (non imposables); loi du 29 juin 1981 art. 38 § 3ter (cotisation spéciale de 8,86 %)",

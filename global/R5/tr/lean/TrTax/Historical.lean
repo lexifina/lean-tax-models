@@ -134,6 +134,8 @@ def unsupported (c : Canon) : List String :=
    "2022-2024 wage PIT: the GVK art. 23(18) exemption is computed for the single-employer canonical input; the highest-wage-employer allocation for multiple employers is unavailable",
    "2022-2024 wage PIT: annual wage is allocated in equal monthly instalments because monthly earnings are not an input",
    "2022-2024 employeeSocial: actual monthly wage and the 7.5-times monthly minimum-wage ceiling are modelled for one ordinary insured employment; multi-employer refund and special insured classes are unavailable"] ++
+  (if (housingValues c).any (· > 0) then
+    ["2022-2024 employerHousingValue: supplied in-kind amount is treated as wage by the existing interface; GVK art. 23(9), in force for these years, exempts specified accommodation including ‘mülkiyeti işverene ait brüt alanı 100 m2'yi aşmayan konutlar’. Employer ownership, accommodation area, and worker class are not inputs, so exemption eligibility and the employee-premium treatment of housing are not modelled."] else []) ++
   (if c.rentalIncome != 0 then ["2022-2024 personal tax on rental income is not modelled (incomplete)"] else []) ++
   (if c.adults.any (·.selfEmployment != 0) then ["2022-2024 personal tax and social premiums on self-employment income are not modelled (incomplete)"] else []) ++
   (if c.interest != 0 || c.dividends != 0 || c.capitalGains != 0 then ["2022-2024 personal tax on investment income and gains is not modelled (incomplete)"] else []) ++

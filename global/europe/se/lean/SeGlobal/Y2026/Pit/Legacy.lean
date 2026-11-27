@@ -117,7 +117,10 @@ def setIfAbsent (j : Lean.Json) (k : String) (v : Int) : Lean.Json :=
 
 def euromodCanon (c : TaxKernel.Canon) : TaxKernel.Canon :=
   let (k, b) := euromodRates c.year
-  { c with raw := setIfAbsent (setIfAbsent c.raw "seKommunBp" k) "seBegravning100k" b }
+  let raw := setIfAbsent c.raw "seKommunBp" k
+  -- Begravningslagen 9 kap. 3–4 §§: an explicit burial rate takes precedence over the convention.
+  let raw := if (c.int? "seBegravningBp").isSome then raw else setIfAbsent raw "seBegravning100k" b
+  { c with raw := raw }
 
 open SETax26 in
 def legacyMain (args : List String) : IO UInt32 := do
