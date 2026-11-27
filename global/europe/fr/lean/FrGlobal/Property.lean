@@ -1,4 +1,5 @@
 import FrGlobal.Pit
+import FrGlobal.Insurance
 
 /-!
 # FR 2025: taxe foncière (4100), Paris
@@ -146,7 +147,7 @@ def families : List Family :=
      run := fun args g prev =>
        if statedParisRegistration25 g then parisRegistrationCharges25 g else
        if statedIndreRegistration26 g then indreRegistrationCharges26 g else
-       p6dmto.charges g.purchases "CGI art. 683, 1594 D, 1584, 1595 bis (5,80 % in all)" }]
+       p6dmto.charges g.purchases "CGI art. 683, 1594 D, 1584, 1595 bis (5,80 % in all)" }] ++ [Insurance.family]
 
 def absent : List Absent :=
   []
@@ -164,6 +165,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     if statedParisRegistration25 g then
       ["4400 Paris2025: complete existing-dwelling price and personal qualification; departmental5% (4.5% for explicitly qualified first-property mainhome), commune1.2%, State2.37% of departmental duty, per-tax EUR rounding; CSI/notaryfees/VAT excluded. Other region/date/VATproperty/exemptions need further facts; general country note describes the fallback route"]
     else ["4400 Paris: the département's rate rose for acts from 1 April 2025 (up to 6,3 % in all, not modelled); new buildings under TVA (0,715 %) and first-time-buyer exemptions not separated; notary fees not taxes"] else [])
+  ++ Insurance.unsupported g
 
 -- VLC 4 000: base 2 000 (art. 1388, 50 %); x 21,21 % = 424,20
 #guard baseTfb 4000 == 2000
