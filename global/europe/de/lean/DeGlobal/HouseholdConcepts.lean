@@ -265,7 +265,8 @@ def simpleTermination (args : List String) (g : CanonGlobal) (person : Json) : B
     num person "employerHousingValue" >= 0 &&
     !(["retirementLumpSum", "employerPensionContribution",
        "carListPrice", "companyCarListPrice", "farmIncome"].any fun k => num person k != 0) &&
-    num h "interest" ≥ 0 && num h "dividends" == 0 && num h "capitalGains" == 0 &&
+    -- EStG §§20(1) Nr.1,7,32d(1),34(1): ordinary private dividends and bank interest share the separate capital assessment.
+    num h "interest" ≥ 0 && num h "dividends" ≥ 0 && num h "capitalGains" == 0 &&
     !(args.contains "--32d6") &&
     num h "charitable" == 0 && num h "pensionContributions" == 0 &&
     g.incomes.isEmpty && g.disposals.isEmpty &&
@@ -292,7 +293,7 @@ def ordinaryTerminationSupported (args : List String) (g : CanonGlobal) (person 
 does not establish extraordinary concentration. -/
 def isolatedTermination (args : List String) (g : CanonGlobal) (person : Json) : Bool :=
   simpleTermination args g person && num person "terminationPayment" > 0 &&
-    num (hhJ g) "rentalIncome" == 0 && num (hhJ g) "interest" == 0 &&
+    num (hhJ g) "rentalIncome" == 0 &&
     ["wages", "selfEmployment", "employeeShareBenefit", "employerHousingValue"].all (fun key => num person key == 0)
 
 /-- EStG §34(1): isolated separately assessed adults keep their own payment.
@@ -411,7 +412,7 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let baseTariff := num unit "tariffTax_32a"
     let sparer := if g.year == 2026 then p26.sparerPausch else DeTax.P.sparerPausch
     let capitalRate := if g.year == 2026 then p26.abgeltungBp else DeTax.P.abgeltungBp
-    let capitalTaxCents := (100 * pos (num h "interest" + separateGain.getD 0 - sparer) * capitalRate) / 10000
+    let capitalTaxCents := (100 * pos (num h "interest" + num h "dividends" + separateGain.getD 0 - sparer) * capitalRate) / 10000
     let soliWithCapital (v : Int) : Int :=
       ((if v > threshold then min (rate * 100 * v) (marginal * 100 * (v - threshold)) else 0) +
         rate * capitalTaxCents) / 1000

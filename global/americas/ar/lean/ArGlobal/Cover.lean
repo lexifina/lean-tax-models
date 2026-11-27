@@ -115,6 +115,11 @@ Official consolidated source, URL and SHA256 are documented above (held 2026-11-
 The non-indexed 16% pension contribution applies here only to national AnnexI judicial
 remuneration explicitly declared additional to ordinary wages, for adults aged at least18.
 Coverage and remuneration classification: input flags/amount. Age and year: modelled.
+Art.9: "las remuneraciones no podrán ser inferiores" to its statutory minimum; its
+maximum is exclusively for art.10(a)/(c) personal contributions, not the employer's(b).
+Adult arJudicialEmployerBaseConfirmed declares that the supplied judicialSalary is the
+art.6/9 contributory remuneration, with any monthly minimum/period adjustments already
+resolved. Those indexed minima are not inferred or carried from a different year here.
 Included judicial pay needs separation from the existing private-employer line and is not
 changed by this family. Other public-employer subsystems and health coverage remain separate.
 -/
@@ -126,7 +131,8 @@ def judicialEmployerPensionF : Family :=
         let a := (adultsOf g.household).getD i Json.null
         let salary := judicialPensionSalary g.household i
         if (g.household.adults.getD i default).age < 18 || salary == 0 ||
-           !(a.getObjValAs? Bool "arJudicialSalaryAdditional").toOption.getD false then none else
+           !(a.getObjValAs? Bool "arJudicialSalaryAdditional").toOption.getD false ||
+           !(a.getObjValAs? Bool "arJudicialEmployerBaseConfirmed").toOption.getD false then none else
         some (charge .sscEmployer "Contribucion previsional judicial nacional" salary id
           (fun x => divR .halfUp (1600 * x) BP) -- Ley24.241 art.11: "dieciseis por ciento (16 %)".
           (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
@@ -137,6 +143,6 @@ def wrapModel (pitOf : List String → Canon → Int) (m : GlobalModel) : Global
            unsupported := fun a g => m.unsupported a g ++
              (if keyed g then ["judicialSalary defaults to a wage subset for the appointment-date PIT rule; separately declared judicial remuneration is not added to PIT by the pension family"] else []) ++
              (if (adultsOf g.household).any (fun j => has j "judicialSalary") then
-               ["Federal judicial pension: arLaw24018 declares current national Annex I coverage; arJudicialSalaryAdditional declares pay outside wages, otherwise judicialSalary is a wage subset. Ordinary pension on included pay is replaced under the existing annual base convention. National employer pension16% is computed only for additional judicial pay; employer treatment of included pay, other public-employer components, health-regime differences and PIT interactions are unrepresented."] else []) }
+               ["Federal judicial pension: arLaw24018 declares current national Annex I coverage; arJudicialSalaryAdditional declares pay outside wages, otherwise judicialSalary is a wage subset. Ordinary pension on included pay is replaced under the existing annual base convention. National employer pension16% requires additional judicial pay and arJudicialEmployerBaseConfirmed (art6/9 contributory remuneration, monthly minimum/period facts resolved); employer treatment of included pay, other public-employer components, health-regime differences and PIT interactions are unrepresented."] else []) }
 
 end ArGlobal.Cover

@@ -14,7 +14,8 @@ namespace GRTax
 open TaxKernel
 
 structure Person where
-  wages : Int := 0          -- cents, gross
+  wages : Int := 0          -- cents, gross cash remuneration
+  wageBenefit : Int := 0    -- cents, art.13 benefit value; no payroll contribution inferred
   pension : Int := 0
   selfEmp : Int := 0        -- business profit (cents)
   age : Nat := 40
@@ -71,7 +72,8 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   let pensionHealth := divR .halfUp (pos p.pension * 600) BP
   -- ΚΦΕ art. 14(1)(δ): «οι κρατήσεις υπέρ των ασφαλιστικών ταμείων, οι οποίες επιβάλλονται με νόμο» are excluded from wage and pension income.
   let pensionNet := pos (p.pension - pensionHealth)
-  let wt0 := pos (p.wages - e)
+  -- ΚΦΕ arts.13(2),14(1)(δ): include the car value; deduct only legally imposed contributions, not EFKA on synthetic cash wages.
+  let wt0 := pos (p.wages - e) + pos p.wageBenefit
   let ex := if p.art5G then divR .down wt0 2 else 0
   let wt := wt0 - ex
   -- ΚΦΕ art. 28Β, ν. 5073/2023 arts. 16, 59(3), tax years 2023+: «μειώνεται κατά ποσό που αντιστοιχεί στο εισόδημα ... από τη μισθωτή εργασία, τη σύνταξη».

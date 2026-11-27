@@ -46,8 +46,18 @@ Keep the tariff and décote in basis-point units until final liquidation. -/
 def decoteTicks (p : Int) : Int :=
   if 1300000 ≤ p ∧ p < 1400000 then pos (17500 * BP - 125 * p) else 0
 
+/-- CGI974I, version2018-12-31, national2025/2026:
+"Sont déductibles ... les dettes ... afférentes à des actifs imposables".
+Debts on excluded financial/movable assets do not reduce taxable property.
+Held official974.md and current DILA F563 (verified06March2026);
+https://www.service-public.gouv.fr/particuliers/vosdroits/F563 .
+Other974 conditions remain the existing statutory-debt input convention;
+this helper changes only debts attached to kinds excluded from IFI. -/
+def eligibleDebtAssets (as : List Asset) : List Asset :=
+  as.map fun a => if ifi.exemptKinds.contains a.kind then { a with debt := 0 } else a
+
 def ifiTicks (as : List Asset) : Int :=
-  let p := ifi.base as
+  let p := ifi.base (eligibleDebtAssets as) -- CGI974I: debts attached to taxable assets only.
   pos (ifi.sched.ticks p - decoteTicks p)
 
 /-- CGI1724 (2002-03-31 onward, both years): "arrondie à l'euro le plus proche";
@@ -56,8 +66,8 @@ def ifiTax (as : List Asset) : Int := divR .halfUp (ifiTicks as) BP
 
 def charges (g : CanonGlobal) : List Charge :=
   if g.entity == .company || !(g.assets.any (·.kind.isRealEstate)) then [] else
-  [charge .wealth ifi.name (ifi.netWealth g.assets) (fun _ => ifi.base g.assets) (fun _ => ifiTax g.assets)
-     (event := s!"1 January {g.year}") (statute := "CGI art. 964, 973 (30 % résidence principale), 977 (tarif, décote); CGI964: net taxable wealth strictly above EUR1300000; conditions at 1 January of the supplied year; CGI1724: final IFI rounded to nearest EUR, 0.50 up after tariff, decote and cap")]
+  [charge .wealth ifi.name (ifi.netWealth (eligibleDebtAssets g.assets)) (fun _ => ifi.base (eligibleDebtAssets g.assets)) (fun _ => ifiTax g.assets)
+     (event := s!"1 January {g.year}") (statute := "CGI art. 964, 974 I (debts attached to taxable assets), 973 (30 % résidence principale), 977 (tarif, décote); CGI964: net taxable wealth strictly above EUR1300000; conditions at 1 January of the supplied year; CGI1724: final IFI rounded to nearest EUR, 0.50 up after tariff, decote and cap")]
 
 /-- art. 973: the abatement for the résidence principale applies to one home, the entity's first `home`; any further
 home counts as other real estate (in full). -/
@@ -108,8 +118,8 @@ def ifiCapped (args : List String) (g : CanonGlobal) : Int :=
 def chargesCapped (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company || !(g.assets.any (·.kind.isRealEstate)) ||
     (hasIfiCapFacts g && (statedCapInputs g).isNone) then [] else
-  [charge .wealth ifi.name (ifi.netWealth (rpAssets g.assets)) (fun _ => ifi.base (rpAssets g.assets)) (fun _ => ifiCapped args g)
-     (event := s!"1 January {g.year}") (statute := "CGI art. 964, 973 (30 % résidence principale, one home), 977 (tarif, décote), 979 (plafonnement 75 %); CGI964: net taxable wealth strictly above EUR1300000; conditions at 1 January of the supplied year; CGI1724: final IFI rounded to nearest EUR, 0.50 up after tariff, decote and cap" ++
+  [charge .wealth ifi.name (ifi.netWealth (eligibleDebtAssets (rpAssets g.assets))) (fun _ => ifi.base (eligibleDebtAssets (rpAssets g.assets))) (fun _ => ifiCapped args g)
+     (event := s!"1 January {g.year}") (statute := "CGI art. 964, 974 I (debts attached to taxable assets), 973 (30 % résidence principale, one home), 977 (tarif, décote), 979 (plafonnement 75 %); CGI964: net taxable wealth strictly above EUR1300000; conditions at 1 January of the supplied year; CGI1724: final IFI rounded to nearest EUR, 0.50 up after tariff, decote and cap" ++
        (if hasIfiCapFacts g then "; CGI979 I-II: French fiscal domicile at 1 January; supplied prior-year worldwide income and taxes due on that income, after statutory adjustments" else ""))]
 
 set_option linter.unusedVariables false in

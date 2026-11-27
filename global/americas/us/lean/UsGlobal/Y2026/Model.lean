@@ -38,6 +38,7 @@ def ev (s : String) : String := s ++ " (united-states-law / united-states-califo
 
 def familyYear (n : String) : FamilyYear :=
   match n with
+  | "2100 California State Disability Insurance" => .same "California STATE: EDD Rates and Withholding2026 SDI1.3percent, no wage cap afterSB951;2025row1.2percent separately read; CUIC602/603 attribution perEDD DE231D; ordinary state-plan covered employment and supplied exclusion/voluntary-plan facts; family dispatches by g.year."
   | "5121 Missouri highway motor fuel refund" => .same "RSMo142.803(3),142.822 and301.010(20), dated officialtexts read2026-11-26; FYending2025 ten cents/gallon,FYending2026 twelve and a half cents/gallon; timely original verified paid-tax claim,grossweight<=26000lb; negative grossrefund,interest excluded."
   | "5121 Missouri gross other tobacco tax" => .same "RSMo149.011,149.160,149.170 current official Revisor texts effective1993/1994 read2026-11-26; gross10%manufacturer invoice base before discounts, separate remittance deduction excluded; explicit established facts."
   | "5121 Missouri consumer motor fuel tax" => .same "RSMo142.803 current effective2021-08-28 text: ordinary motor fuel17c plus12.5c on/after2025-07-01; CNG/LNG/propane17c after2024, reciprocating aviation9c. Explicit year/month/category/eligibility facts; both2025and2026 rates read2026-11-26."

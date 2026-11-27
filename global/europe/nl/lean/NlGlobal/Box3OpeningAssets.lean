@@ -30,6 +30,22 @@ def eligible (g : CanonGlobal) (a : Asset) (j : Json) : Bool :=
   a.kind == .listedShares && intField j "stakeBp" < 500 && a.value >= 0 &&
     a.person < g.household.adults.length && atOpening && !boolField j "nlBox3Excluded"
 
+/-- WetIB5.2/5.3: recognised opening portfolio balance, with national totals
+and debt qualification supplied by the taxpayer taking priority. -/
+def openingBalance (g : CanonGlobal) : Option Int :=
+  if g.entity != .household || !(g.year == 2025 || g.year == 2026) ||
+      !(g.household.adults.length == 1 ||
+        (g.household.adults.length == 2 && g.household.married)) ||
+      (g.household.raw.getObjVal? "nlOtherAssets").toOption.isSome ||
+      -- WetIB5.3(1),(3): attached debt does not determine the taxable debt balance.
+      -- Original2025/2026 articles/hash: ownnlb/X83cf66ce_law.json.
+      (g.assets.any (fun a => a.debt != 0) && (g.household.int? "nlDebts").isNone) then none else
+  let rawAssets := (arrField g.raw "assets").toList
+  let selected := g.assets.zipIdx.filter fun p =>
+    eligible g p.1 (rawAssets.getD p.2 Json.null)
+  if selected.isEmpty then none else
+  some (selected.foldl (fun total p => total + p.1.value) (0 : Int))
+
 /-- Translate the declared annual portfolio values before the household model
 and all its marginal charge layers run. WetIB5.2/5.3,2025/2026. -/
 def normalizeLine (line : String) : String :=
@@ -39,21 +55,10 @@ def normalizeLine (line : String) : String :=
     match parseGlobal j with
     | .error _ => line
     | .ok g =>
-      let h := j.getObjValD "household"
-      if g.entity != .household || !(g.year == 2025 || g.year == 2026) ||
-          !(g.household.adults.length == 1 ||
-            (g.household.adults.length == 2 && g.household.married)) ||
-          (h.getObjVal? "nlOtherAssets").toOption.isSome ||
-          -- WetIB5.3(1),(3): debt qualification and thresholds cannot be inferred
-          -- from an attached asset debt. Require the explicit complete national
-          -- debt balance (including declaredzero) before bridging such holdings.
-          -- Original2025/2026 articles/hash: ownnlb/X83cf66ce_law.json.
-          (g.assets.any (fun a => a.debt != 0) && (g.household.int? "nlDebts").isNone) then line else
-      let rawAssets := (arrField j "assets").toList
-      let selected := g.assets.zipIdx.filter fun p =>
-        eligible g p.1 (rawAssets.getD p.2 Json.null)
-      if selected.isEmpty then line else
-      let value := selected.foldl (fun total p => total + p.1.value) (0 : Int)
-      (j.setObjVal! "household" (h.setObjVal! "nlOtherAssets" (toJson value))).compress
+      match openingBalance g with
+      | none => line
+      | some value =>
+        (j.setObjVal! "household"
+          (g.household.raw.setObjVal! "nlOtherAssets" (toJson value))).compress
 
 end NlGlobal.Box3OpeningAssets

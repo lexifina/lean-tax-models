@@ -108,10 +108,20 @@ def contributions (a : Adult) : Int × Int :=
   -- Held; original PDF SHA256
   -- 4c032e1749ea5a73c2fcb2441d9ff4746cfda0ca89b86206d4d62a9da6c7483c.
   -- RM100/month corresponds to annual RM1200 under the equal-month allocation.
-  -- Exact upper-bound comparison for the scheduled bands through RM100/month.
+  -- Exact upper-bound comparisons for the scheduled Part A bands read here.
   -- Act 452 Third Schedule Part A: "From 1,140.01 to 1,160.00" employee "128.00".
   -- Monthly RM1140/1160 correspond to annual RM13680/13920 under the allocation above.
-  let wEpf := if a.wages ≤ 1200 || (13680 < a.wages && a.wages ≤ 13920) then wSe else w
+  -- Act 452 Third Schedule Part A, same official text and original PDF hash above.
+  let exactBands : List (Int × Int) := [
+    (0, 100), -- Part A through RM100/month, including NIL through RM10.
+    (340, 360), -- "From 340.01 to 360.00" employee "40.00".
+    (460, 480), -- "From 460.01 to 480.00" employee "53.00".
+    (1140, 1160), -- "From 1,140.01 to 1,160.00" employee "128.00".
+    (1460, 1480), -- "From 1,460.01 to 1,480.00" employee "163.00".
+    (2000, 2020), -- "From 2,000.01 to 2,020.00" employee "223.00".
+    (6800, 6900)] -- "From 6,800.01 to 6,900.00" employee "759.00".
+  let exact := exactBands.any fun (lo, hi) => 12 * lo < a.wages && a.wages ≤ 12 * hi
+  let wEpf := if exact then wSe else w
   (12 * epfMonthly wEpf a.age, divR .halfUp (12 * (socsoSen wSe a.age + eisSen wSe a.age)) 100)
 
 #guard contributions { age := 52, wages := 124 } = (36, 2)
@@ -126,6 +136,12 @@ def contributions (a : Adult) : Int × Int :=
 #guard (contributions { age := 52, wages := 13680 }).1 = 1512
 #guard (contributions { age := 52, wages := 13686 }).1 = 1536
 #guard (contributions { age := 52, wages := 13920 }).1 = 1536
+-- Act 452 Third Schedule Part A employee amounts, twelve equal months.
+#guard (contributions { age := 58, wages := 4084 }).1 = 480
+#guard (contributions { age := 51, wages := 5526 }).1 = 636
+#guard (contributions { age := 29, wages := 17521 }).1 = 1956
+#guard (contributions { age := 56, wages := 24005 }).1 = 2676
+#guard (contributions { age := 44, wages := 81605 }).1 = 9108
 
 /-- One resident: (exact tax in BP ticks after s. 6A rebate(s), chargeable income). `relief`: items 17 and 20 (W5).
 ITA 1967 Sch. 1 Part I para. 1 ("For every ringgit of the first 5,000 ... 0 per cent; For every ringgit of the next

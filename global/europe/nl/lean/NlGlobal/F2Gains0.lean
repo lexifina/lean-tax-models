@@ -1,4 +1,5 @@
 import TaxKernel.Global2
+import NlGlobal.Box3OpeningAssets
 
 /-!
 # NL 0: Inkomstenbelasting box 2 (aanmerkelijk belang) (1100), generated (2026-11-23)
@@ -145,9 +146,20 @@ def annualHousehold (g : CanonGlobal) (c : Canon) : Canon :=
   | .ok c' => c'
   | .error _ => c
 
+/-- WetIB5.2/5.3: use the same opening-balance adapter in the annual assessment.
+Explicit national balances, including zero, make this transformation idempotent. -/
+def portfolioInput (g : CanonGlobal) : CanonGlobal :=
+  match NlGlobal.Box3OpeningAssets.openingBalance g with
+  | none => g
+  | some value =>
+    let h := { g.household with
+      raw := g.household.raw.setObjVal! "nlOtherAssets" (Lean.toJson value) }
+    { g with household := h, raw := g.raw.setObjVal! "household" h.raw }
+
 /-- Remove only the separately assessed share records from family inputs. The
 master input keeps all disposals, preserving realised gains in gross resources. -/
 def annualInput (g : CanonGlobal) : CanonGlobal :=
+  let g := portfolioInput g
   if !annualScope g then g else
   let h := annualHousehold g g.household
   let ds := (arrField g.raw "disposals").toList.filter (fun j => !annualShare (parseDisposal j))
@@ -160,7 +172,9 @@ def annualInput (g : CanonGlobal) : CanonGlobal :=
 household components; the separate gross disposal charge is no longer booked. -/
 def annualModel (m : GlobalModel) : GlobalModel :=
   { m with
-    route := fun g => annualHousehold g (m.route g)
+    route := fun g =>
+      let g := portfolioInput g
+      annualHousehold g (m.route g)
     families := m.families.map (fun f =>
       { f with run := fun args g previous => f.run args (annualInput g) previous }) }
 

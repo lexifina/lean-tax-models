@@ -42,24 +42,33 @@ def p8wht2 : Wht :=
   { name := "Ritenuta (dividendi, interessi, canoni)", rules := [
     { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 2600, statute := "DPR 600/1973 art. 27 c. 3: ritenuta a titolo d'imposta on profits paid to non-residents, 26 %" },   { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 2600, statute := "DPR 600/1973 art. 26 c. 5: ritenuta on interest paid to non-residents, 26 %" },   { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 2250, statute := "DPR 600/1973 art. 25 c. 4: 30 % on the taxable part (75 %) of royalties" }] }
 
+def dividendEuState (state : String) : Bool :=
+  ["AT", "BE", "BG", "HR", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR",
+   "HU", "IE", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK"].contains state
+
+def dividendEeaOnlyState (state : String) : Bool := ["IS", "LI", "NO"].contains state
+
 def reducedCorporateDividend (year : Int) (payment : Payment) (raw : Lean.Json) : Bool :=
   let facts := raw.getObjValD "itDividend27ter"
   let state := strField raw "recipientState"
-  let eu : List String := ["AT", "BE", "BG", "HR", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR",
-    "HU", "IE", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK"]
-  let listedEea := ["IS", "LI", "NO"].contains state && facts.getObjValD "listedEeaResidence" == .bool true
+  let listedEea := dividendEeaOnlyState state && facts.getObjValD "listedEeaResidence" == .bool true
   let region := raw.getObjValD "euEea"
   (year == 2025 || year == 2026) && payment.kind == .dividend && raw.getObjValD "toCompany" == .bool true &&
-    (eu.contains state || listedEea) && (region == .null || region == .bool true) &&
+    (dividendEuState state || listedEea) && (region == .null || region == .bool true) &&
     facts.getObjValD "ordinaryCompanyShareholding" == .bool true &&
     facts.getObjValD "subjectToCorporateTaxInResidence" == .bool true &&
     facts.getObjValD "connectedItalianPE" == .bool false && facts.getObjValD "profitFromPost2016Period" == .bool true
 
 def alternativeDividendBasis (payment : Payment) (raw : Lean.Json) : Bool :=
   let facts := raw.getObjValD "itDividend27ter"
+  let state := strField raw "recipientState"
+  let possibleResidence := state.isEmpty || dividendEuState state ||
+    (dividendEeaOnlyState state && facts.getObjValD "listedEeaResidence" != .bool false)
+  let historicalRate := possibleResidence && facts.getObjValD "subjectToCorporateTaxInResidence" != .bool false &&
+    facts.getObjValD "profitFromPost2016Period" == .bool false -- D.L. 66/2014 art. 3(1),(3),(6),(7)(a): ordinary dividends follow receipt date.
   payment.kind == .dividend && raw.getObjValD "toCompany" == .bool true &&
     facts.getObjValD "ordinaryCompanyShareholding" == .bool true &&
-    (facts.getObjValD "connectedItalianPE" == .bool true || facts.getObjValD "profitFromPost2016Period" == .bool false)
+    (facts.getObjValD "connectedItalianPE" == .bool true || historicalRate)
 
 def capitalPaymentCharges (g : CanonGlobal) : List Charge :=
   let raw := arrField (g.raw.getObjValD "company") "paymentsAbroad"
