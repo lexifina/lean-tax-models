@@ -293,11 +293,12 @@ def prsiS (p : Person) (y : YP := yp2025) : Int :=
   let r := pos (p.se + p.dividends + p.rent + p.interest + (if p.director then p.wages else 0))
   let year := if p.prsiRuleYear == 0 then y.year else p.prsiRuleYear
   let researched := year == 2025 || year == 2026
-  -- SWCA Sch.1 Part3 paras3/4: earnings and capital allowances count for
-  -- qualification, not the contribution base. Positive Case I/II income
-  -- distinguishes this business case from employed persons with only unearned income.
+  -- SWCA 2005 ss. 2(1), 20, 21(1)(a),(c),(f), Sch. 1 Part 3 paras. 3–4; SI 312/1996 arts. 50A(e), 92:
+  -- earnings, occupational pensions (when Case I/II income removes the para. 4 exception), and
+  -- capital allowances count for the EUR 5,000 qualification threshold, not the Class S percentage base.
+  -- Positive Case I/II income distinguishes this business case from employed/pensioner persons with only unearned income.
   let aggregate := if researched && p.age > 16 && p.se > 0 && r > 0 then
-    r + (if p.director then 0 else pos p.wages) + (p.prsiBusinessCapitalAllowances.getD 0)
+    r + (if p.director then 0 else pos p.wages) + pos p.pension + (p.prsiBusinessCapitalAllowances.getD 0)
     else r
   if (p.age ≥ prsiAgeLimit && !(p.prsiContinuing y && p.se > 0 &&
       !(p.director && p.wages > 0))) || aggregate < prsiClassSThreshold then 0

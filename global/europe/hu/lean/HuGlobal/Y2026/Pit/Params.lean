@@ -94,9 +94,11 @@ bérminimum alkalmazásakor 392 400 forint". -/
 def szochoMinMonthly : Int := 327150
 def szochoMinMonthlySkilled : Int := 392400
 
-/-- Szja tv. § 53 (1)-(2), NAV 100 § 3: flat-rate expense ratio 40 % in general, 80 % for listed activities, 90 %
-for retail only (basis points). -/
-def atalanyCostDefault : Int := 4000
+/-- Szja tv. § 53 (1)-(2), NAV 100 (2026-02-20) § 3: "A 2-3. pontba nem tartozó bármely tevékenység" has
+"45%" expense ratio in 2026; qualifying categories retain 80% and 90% via an explicit activity ratio (basis points).
+Official https://nav.gov.hu/pfile/file?path=/ugyfeliranytu/nezzen-utana/inf_fuz/2026/100.-Az-egyeni-vallalkozok-atalanyadozasanak-alapveto-szabalyai-2026.-02.-20,
+SHA-256 ce3ff1217d21efbabe4ef09af1bd3df8b72e56b19668d3a3651d21032f5fc2f3. -/
+def atalanyCostDefault : Int := 4500
 
 /-- Cst. § 11 (1) (version 2025.I.1, `cst_20250101.txt`): monthly családi pótlék per child, by the number of children
 counted (one, two, three or more): couple family a) 12 200, c) 13 300, e) 16 000; lone parent b) 13 700, d) 14 800,

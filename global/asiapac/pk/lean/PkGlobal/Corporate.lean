@@ -40,6 +40,52 @@ FBR ITO 2001 amended upto 31.07.2025 (TY 2026, key 2025), SHA-256 87e66ffa..., p
 amended upto 30.06.2026 (TY 2027, key 2026), SHA-256 1b611d31..., pp. 114 & 604.
 Condition status: 100% ownership modelled (participationMinBp := 10000); domestic payer modelled for composer domestic
 flows; irrevocable option s. 59AA(2), SECP designation s. 59AA(5), and group return filing not modelled (flagged). -/
+/-- ITO s. 113(1)-(3), federal Pakistan, tax years 2026 and 2027:
+"This section shall apply to a resident company" (also a non-resident PE);
+"instead of the actual tax payable"; s. 4C and final tax do not meet this floor.
+Division IX row 4: "In all other cases" / "1.25%". Rows 1/2/3: 0.75%/0.5%/0.25%.
+The pharmaceutical/FMCG/cigarette distributor entry is omitted by Finance Act 2026.
+Declared sector flags include the full registration/integration/industry conditions.
+s113Clause11AExempt declares all relevant turnover exempt under Second Schedule
+Part IV (11A); fourteenthScheduleSME declares the full SME qualification (rule 7).
+FBR 31.07.2025 TY2026, https://download1.fbr.gov.pk/Docs/2025881983148210Income-Tax-Ordinance,-2001-Amended-upto-31.07.2025.pdf,
+SHA256 3eb83defefad0930b5d35dbbf6f3961f967a9330114f70058dac2f096a0b6812;
+FBR 30.06.2026 TY2027, https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf,
+SHA256 1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b. -/
+def minimum113Rate (later : Bool) (co : Company) : Int :=
+  let has (xs : List String) := xs.any co.flags.contains
+  if has ["nonResidentNoPE", "s113Clause11AExempt", "fourteenthScheduleSME"] then 0
+  else if has ["pakistanInternationalAirlines", "poultryIndustry"] ||
+      (has ["suiSouthernGasCompany", "suiNorthernGasPipelines"] && co.turnover > 1000000000) then 75
+  else if has ["oilRefinery", "oilMarketingCompany", "registeredMotorcycleDealer"] then 50
+  else if has ["registeredPetroleumAgentDistributor", "riceMillOrDealer", "integratedTier1FMCGRetailer",
+      "ecommerceSupplies", "usedVehicleTrader", "flourMill"] ||
+      (!later && has ["pharmaFMCGCigaretteDistributor"]) then 25
+  else 125
+
+/-- s.113(3): "exclusive of Sales Tax and Federal Excise duty or any trade discounts
+shown on invoices"; excludes receipts assessed as final discharge. company.turnover
+is the declared statutory business turnover unless the listed amounts are included.
+An explicit s113Turnover gives the complete statutory aggregate, including AOP shares. -/
+def minimum113Company (g : CanonGlobal) : Company :=
+  let raw := (g.raw.getObjVal? "company").toOption.getD g.raw
+  let net := g.company.turnover - pos (intField raw "salesTaxInTurnover")
+    - pos (intField raw "federalExciseInTurnover") - pos (intField raw "invoiceDiscountsInTurnover")
+    - pos (intField raw "finalAssessedReceiptsInTurnover")
+  { g.company with turnover := pos ((raw.getObjValAs? Int "s113Turnover").toOption.getD net) }
+
+/-- s.113(2)(b): current payment is max(ordinary, minimum), independent of s.4C;
+s.219 rounds to nearest rupee. s.113(2)(c) future carry-forward is not applied here. -/
+def minimum113Charge (g : CanonGlobal) (regular : Charge) (later : Bool := false) : Charge :=
+  let co := minimum113Company g
+  let minimum := divR .halfUp (minimum113Rate later co * co.turnover) BP
+  { regular with gross := max regular.gross minimum, due := max regular.due minimum,
+    statute := regular.statute ++ "; ITO s.113(1)-(3), First Schedule Part I Division IX: current payment is the higher of ordinary tax and statutory turnover minimum (ordinary 1.25%); s.4C/final-tax charges excluded; s.219 whole-rupee rounding" }
+
+def minimum113Notes (g : CanonGlobal) : List String :=
+  if g.entity != .company then [] else
+  ["ITO113: company.turnover is statutory business turnover; salesTaxInTurnover, federalExciseInTurnover, invoiceDiscountsInTurnover and finalAssessedReceiptsInTurnover exclude included amounts, or s113Turnover declares the complete aggregate including AOP shares. Residence/PE and sector conditions are declared facts; s113Clause11AExempt declares full applicable-turnover exemption and fourteenthScheduleSME full SME qualification. Mixed-sector apportionment, automatic exemption eligibility and s113(2)(c) two-year excess carry-forward are not calculated; ordinary current minimum is applied without a confirmation flag."]
+
 def cit (co : Company) : CorpRegime :=
   { name := "Income tax on companies",
     sched := Schedule.flat (rateOf co),
@@ -89,7 +135,7 @@ def bankTy25 (co : Company) : List Charge :=
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [(cit g.company).citCharge g.company citStatute]
+       [minimum113Charge g ((cit g.company).citCharge g.company citStatute)]
        ++ wht.charges g.company
        ++ [superTaxSplit g.company]
        ++ bankTy25 g.company }]
@@ -101,7 +147,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  (if true then ["minimum tax on turnover (s. 113, 1.25 %) and the alternative corporate tax (s. 113C) are not modelled"] else [])
+  minimum113Notes g ++ ["alternative corporate tax (s. 113C) is not modelled"]
   ++ (if true then ["calendar 2025 split by days between tax year 2025 (181/365) and tax year 2026 (184/365) for the bank rate and the s. 4C super tax; a special tax year (s. 74 (3)) is not modelled"] else [])
   ++ (if !g.company.paymentsAbroad.isEmpty then ["Non-resident debt interest assumes no Pakistan permanent establishment and no exempt account under Second Schedule Part I clauses (78)/(79); account-specific exemptions, tax-status adjustments and sukuk returns are not separately computed" ] else [])
   ++ (if g.company.dividendsReceived > 0 && g.company.participationBp ≥ 10000 then ["Inter-corporate dividend exemption (ITO 2001 Second Schedule Part I clause (103A), s. 59AA) assumes locally incorporated companies in a 100% owned group that irrevocably opted for group taxation, hold SECP group designation, and filed the group return"] else [])

@@ -55,11 +55,64 @@ def companyCharges (g : CanonGlobal) : List Charge :=
       (statute := if g.year == 2025 && c.name == c2.name then
         "Law555/1998section18as amended751/2024:2025employer0.20%to2455500EUR,then0.80%;stateenterprise0.43%,university0.49%,part-owner0.20%flat" else st)
 
+/-- National Finland, Yrittäjän eläkelaki 1272/2006 sections 4, 112, 114,
+115. Finlex consolidated text fetched 2026-11-27:
+https://www.finlex.fi/fi/lainsaadanto/2006/1272
+SHA256 0865ae832755df3924ed04c6b7cdfc109cbb93e18cd9cba4f3ed6102d34fd7ce.
+112: "Eläkelaitos vahvistaa yrittäjälle vakuutuksen alkaessa yrittäjän
+ työpanosta vastaavan vuotuisen työtulon."
+114: "yrittäjä on velvollinen suorittamaan työtulon perusteella lasketun
+ työeläkevakuutusmaksun."
+ETK Työeläkemaksut, held 2026-11-19, annual confirmed rates:
+https://www.etk.fi/suomen-elakejarjestelma/rahoitus-ja-sijoitustoiminta/tyoelakemaksut/
+HTML SHA256 f0c7958f686150e150a1dccfdea74b43eb6c7f14f7d67a5d4fbaa81001934eb0.
+2025: "Yrittäjät/YEL | 23,1 | 24,1 | 25,6", columns <53 or >=63 / 53-62.
+2026: "Yrittäjät/YEL | 23,0 | 24,4" (entrepreneur share, not total yield).
+115: "78 prosenttia ... 48 ensimmäiseltä kuukaudelta": starter discount
+only on explicit entitlement. Existing fiYel identifies the first adult's
+YEL insurance. fiYelWorkIncome is insurer-confirmed annual EUR work income,
+NOT business profit; its assessment certifies coverage and indexed limits.
+The caller supplies insured months (default annual 12) and any section115
+entitlement. This calculation covers ages18-67, a constant rate/base in the
+year, and no section116 payment adjustment or actuarial payment-date interest.
+Age/birth-month transitions and other profiles remain unsupported. -/
+def yelRateBp (year age : Nat) : Int :=
+  if year == 2026 then 2440
+  else if year == 2025 then (if age >= 53 && age <= 62 then 2560 else 2410)
+  else 0
+
+def yelAmount (year age : Nat) (workIncome months : Int) (starter : Bool) : Int :=
+  divR .down (workIncome * yelRateBp year age * months * (if starter then 78 else 100))
+    (BP * 12 * 100)
+
+def yelCharges (g : CanonGlobal) : List Charge :=
+  let c := g.household
+  let workIncome := (c.raw.getObjValAs? Int "fiYelWorkIncome").toOption.getD 0
+  let months := (c.raw.getObjValAs? Int "fiYelInsuredMonths").toOption.getD 12
+  let starter := (c.bool? "fiYelStarterDiscount").getD false
+  if g.entity == .company || !(c.bool? "fiYel").getD false || workIncome <= 0 ||
+      months <= 0 || months > 12 || (g.year != 2025 && g.year != 2026) then []
+  else match c.adults.head? with
+  | none => []
+  | some a =>
+    if a.age < 18 || a.age > 67 then [] else
+    [charge .sscSelf "Yrittäjän työeläkevakuutusmaksu" workIncome id
+      (fun w => yelAmount g.year a.age w months starter)
+      (event := "adult 1") (level := .social)
+      (statute := "Yrittäjän eläkelaki1272/2006 sections4,112,114,115; ETK confirmed2025/2026 YEL rates; confirmed annual work income and insurance period")]
+
+#guard yelAmount 2025 40 15251 12 false == 3675
+#guard yelAmount 2025 56 15251 12 false == 3904
+#guard yelAmount 2026 40 15251 12 false == 3721
+#guard yelAmount 2026 56 15251 12 false == 3721
+#guard yelAmount 2025 40 15251 12 true == 2866
+#guard yelAmount 2026 40 15251 6 false == 1860
+
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
+  [{ name := "2200/3000 employer contributions", covers := [.sscEmployer, .sscSelf],
      run := fun args g prev =>
-       householdCharges g ++ companyCharges g }]
+       householdCharges g ++ companyCharges g ++ yelCharges g }]
 
 def absent : List Absent :=
   []

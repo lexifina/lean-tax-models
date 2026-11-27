@@ -146,6 +146,32 @@ def delta (m : GlobalModel) (args : List String) (g g' : CanonGlobal) (hd : Head
     let d := sumOf a o br lv - sumOf b o br lv
     if d == 0 then none else some (flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base))
 
+/-- CIR 92 art. 289ter/1: «réduction des cotisations personnelles de sécurité sociale
+réellement accordée sur les rémunérations obtenues pendant la période imposable».
+A taxable company-car benefit is added to the wage tax base under art. 36 § 2, but that
+synthetic cash wage does not create an actual employee-contribution reduction.
+Official historical art. 289ter/1, 15-07-2026 / modified 04-08-2026:
+https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/cde38fe4-6bbb-4a56-afb9-5990ef926aa6
+SHA256 554a483db1f6e79ba0f7f44ebdbeaedcb6bebcd0e9032a299da5f119a381182a.
+The PIT computation in both 2025 and 2026 records the credit and federal tax in cents. -/
+def companyCarPitDelta (m : GlobalModel) (args : List String) (g g' : CanonGlobal)
+    (name statute : String) (base : Int) : List Charge :=
+  let before := (m.computeGlobal args g).pit.getObjValD "detail"
+  let after := (m.computeGlobal args g').pit.getObjValD "detail"
+  let federalBefore := intField before "federalCents"
+  let federalAfter := intField after "federalCents"
+  let creditBefore := intField before "fiscalWorkBonusCents"
+  let creditAfter := intField after "fiscalWorkBonusCents"
+  let netFederal := divR .halfUp federalAfter 100 - divR .halfUp federalBefore 100
+  let actualFederal := divR .halfUp (federalAfter + creditAfter) 100 -
+    divR .halfUp (federalBefore + creditBefore) 100
+  let lines := delta m args g g' .pit name statute base
+  let central := isum ((lines.filter fun c => c.oecd == .pit && c.level == .central).map (·.due))
+  let others := lines.filter fun c => !(c.oecd == .pit && c.level == .central)
+  let due := central + actualFederal - netFederal
+  if due == 0 then others else others ++
+    [flatCharge .pit name due (level := .central) (bearer := .entity) (statute := statute) (base := base)]
+
 /-- Deduct `x` from an adult's wages, then self-employment, then pension. -/
 def deductFrom (a : Json) (x : Int) : Json :=
   let w := min x (pos (num a "wages"))
@@ -253,7 +279,10 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   match a with
   | .add field hd =>
     let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
-    { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
+    let charges := if r.key == "companyCarListPrice" && hd == .pit then
+        companyCarPitDelta m args g g' r.name r.statute x
+      else delta m args g g' hd r.name r.statute x
+    { st with g := g', out := st.out ++ charges }
   | .deduct =>
     match r.std with
     | some _ => { st with pool := st.pool ++ [(ai, x, r)] }

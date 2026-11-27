@@ -21,7 +21,7 @@ def citStatute26 : String := "Income Tax Ordinance 2001 First Schedule Part I Di
 def corporate26 : Family :=
   { name := "1200 corporate income tax and withholding", covers := [.cit],
     run := fun _ g _ => if g.entity != .company then [] else
-      [(cit26 g.company).citCharge g.company citStatute26] ++ wht.charges g.company }
+      [minimum113Charge g ((cit26 g.company).citCharge g.company citStatute26) true] ++ wht.charges g.company }
 
 def corporateFamilies26 : List Family := [corporate26]
 

@@ -56,6 +56,11 @@ def both (s : String) : (Int × Json) × (Int × Json) :=
 -- Szocho tv. § 8 (3), 2026.I.1: "legalább a minimálbér"; 12 × 322 800 × 13% = 503 568.
 -- The 2026 TB minimum is 12 × 322 800 × 18.5% = 716 616; the 2025 szocho key retains 112.5%.
 #guard (both "{\"id\":\"s\",\"year\":2025,\"adults\":[{\"age\":45,\"wages\":0,\"selfEmployment\":5000000}],\"married\":false,\"children\":[]}") == ((963048, toJson (716616 : Int)), (998634, toJson (645576 : Int)))
+-- Szja tv. § 53 (1)-(2), NAV 100 (2026-02-20) § 3: general activity "45%" in 2026,
+-- versus "40%" in NAV 100 (2025-01-24). NAV's HUF 7,000,000 revenue example gives HUF 3,850,000 / 4,200,000 income.
+#guard HuTax26.atalanyIncome 7000000 HuTax26.atalanyCostDefault == 3850000
+#guard HuTax.atalanyIncome 7000000 HuTax.atalanyCostDefault == 4200000
+#guard (both "{\"id\":\"r\",\"year\":2025,\"adults\":[{\"age\":45,\"wages\":0,\"huSelfRevenue\":7000000}],\"married\":false,\"children\":[]}") == ((790548, toJson (716616 : Int)), (878634, toJson (645576 : Int)))
 -- capital szocho ceiling 24 x 322 800: + 13 % x 768 000 = 99 840
 #guard (both "{\"id\":\"c\",\"year\":2025,\"adults\":[{\"age\":45,\"wages\":3000000}],\"married\":false,\"children\":[],\"interest\":2000000,\"dividends\":5000000}").1.1 == 2377136
 -- nothing changed: single employee, 6 000 000, no children

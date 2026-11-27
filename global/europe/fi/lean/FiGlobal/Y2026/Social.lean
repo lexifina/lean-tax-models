@@ -56,8 +56,8 @@ def companyCharges26 (g : CanonGlobal) : List Charge :=
 
 set_option linter.unusedVariables false in
 def families : List Family :=
-  [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
-     run := fun args g prev => householdCharges26 g ++ companyCharges26 g }]
+  [{ name := "2200/3000 employer contributions", covers := [.sscEmployer, .sscSelf],
+     run := fun args g prev => householdCharges26 g ++ companyCharges26 g ++ yelCharges g }]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
