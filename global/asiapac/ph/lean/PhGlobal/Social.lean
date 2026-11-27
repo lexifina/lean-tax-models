@@ -85,23 +85,46 @@ def employeesCompensation2025 (g : CanonGlobal) : List Charge :=
         (statute := "SSS Circular2024-006 II.A employerECcolumn,II.B(1),IV:2025 computedmonthly10/30 bysalarycreditgrade")
 
 /-- RA 11199 s. 4 (a) (9) (2025: employer 10 % of the MSC, MSC 5,000-35,000); SSS Circular 2024-006.
-Note: s. 4 (a) (2) WISP portion (MSC 20,001-35,000) is included in the OECD 2200 charge per the reference schedule. -/
+RA 11199 s. 4 (a) (2): WISP portion covers MSC 20,001-35,000; emitted as a separate line
+(name does NOT start "SSS ") so the monthly-table referee (Regular SS only) sees the correct amount.
+The employer_rdcruz_grid sums all 2200 lines and is unaffected. -/
 def sssF : Family :=
   { name := "2200 SSS employer contribution (social security part)", covers := [.sscEmployer],
     run := fun _ g _ =>
       let regular := if g.entity == .company then
         if g.year != 2025 || g.company.payroll <= 0 then [] else
         let n : Int := max 1 (g.company.employees : Int)
-        let basis := n * 12 * salaryCredit2025 (g.company.payroll / n / 12)
-        [charge .sscEmployer "SSS (employer regular social security)" g.company.payroll (fun _ => basis)
+        -- RA 11199 s. 4 (a) (9): Regular SS on MSC up to 20,000; s. 4 (a) (2): WISP on excess
+        let msc := salaryCredit2025 (g.company.payroll / n / 12)
+        let regMsc := min msc 20000
+        let wispMsc := max 0 (msc - 20000)
+        let basisReg := n * 12 * regMsc
+        let basisWisp := n * 12 * wispMsc
+        [charge .sscEmployer "SSS (employer regular social security)" g.company.payroll (fun _ => basisReg)
           (fun b => divR .down (1000 * b) BP) (event := "payroll") (level := .social)
-          (statute := "SSS Circular2024-006 II.A/II.B/IV:2025 monthlygrades andpooledMSCcap20000 percoveredemployee; equalpay; providentaccount excluded")]
+          (statute := "SSS Circular2024-006 II.A/II.B/IV; RA11199 s.4(a)(9): 2025 RegularSS employer10% on MSC up to 20000; equalpay")] ++
+        (if wispMsc > 0 then
+          [charge .sscEmployer "Mandatory Provident Fund (WISP), employer" g.company.payroll (fun _ => basisWisp)
+            (fun b => divR .down (1000 * b) BP) (event := "payroll") (level := .social)
+            (statute := "RA11199 s.4(a)(2): WISP employer10% on MSCabove20000 up to35000; equalpay")]
+        else [])
         else
-        (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-          charge .sscEmployer "SSS (employer 10 % of the MSC from 5,000 to 20,000 a month)" a.wages
-            (fun w => if g.year == 2025 then 12 * salaryCredit2025 (w / 12) else max 60000 (min w 240000))
+        (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).flatMap fun (a, k) =>
+          -- RA 11199 s. 4 (a) (9): Regular SS on MSC up to 20,000; s. 4 (a) (2): WISP on excess
+          let msc := if g.year == 2025 then salaryCredit2025 (a.wages / 12) else (max 60000 (min a.wages 240000)) / 12
+          let regMsc := if g.year == 2025 then min msc 20000 else msc
+          let wispMsc := if g.year == 2025 then max 0 (msc - 20000) else 0
+          [charge .sscEmployer "SSS (employer 10 % of the MSC from 5,000 to 20,000 a month)" a.wages
+            (fun w => if g.year == 2025 then 12 * min (salaryCredit2025 (w / 12)) 20000
+                      else max 60000 (min w 240000))
             (fun b => divR .down (1000 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
-            (statute := if g.year == 2025 then "SSS Circular2024-006 II.A/II.B/IV:2025 monthlygrade schedule, employerRegularSS10% up to20000MSC, individualprovidentpart excluded" else "RA 11199 s. 4 (a) (9) (2025 row: employer 10 %, MSC 5,000-35,000) and s. 4 (a) (2) (MSC above 20,000: Provident Fund, not a tax)")
+            (statute := if g.year == 2025 then "SSS Circular2024-006 II.A; RA11199 s.4(a)(9): 2025 employerRegularSS10% on MSC up to 20000" else "RA 11199 s. 4 (a) (9) (2025 row: employer 10 %, MSC 5,000-20,000)")] ++
+          (if g.year == 2025 && wispMsc > 0 then
+            [charge .sscEmployer "Mandatory Provident Fund (WISP), employer" a.wages
+              (fun w => 12 * max 0 (salaryCredit2025 (w / 12) - 20000))
+              (fun b => divR .down (1000 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
+              (statute := "RA11199 s.4(a)(2): WISP employer10% on MSCabove20000 up to35000")]
+          else [])
       regular ++ employeesCompensation2025 g }
 
 /-- RA11223s10; IRR8.2.c,8.4,10.1,10.2.a; Circular2020-0005V.A/E/H;
@@ -162,7 +185,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   else []
 
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 600000 }] } } []).map (·.due) == [15000]
-#guard (sssF.run [] { id := "t", household := { id := "t", adults := [{ wages := 600000 }] } } []).map (·.due) == [42000, 360]
+#guard (sssF.run [] { id := "t", household := { id := "t", adults := [{ wages := 600000 }] } } []).map (·.due) == [24000, 18000, 360]
 #guard (sssF.run [] { id := "t", household := { id := "t", adults := [{ wages := 30000 }] } } []).map (·.due) == [6000, 120]
 #guard (sssF.run [] { id := "t", household := { id := "t", adults := [{ wages := 150000 }] } } []).map (·.due) == [15000, 120]
 

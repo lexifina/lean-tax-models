@@ -59,14 +59,17 @@ def psp (w : Int) (kids : Nat) (extended : Bool := true) : Int :=
   max general child
 
 /-- ПКУ 169.2.1-169.2.2: one workplace; application and supporting documents.
-The existing `uaPsp` input declares eligibility/claim (default true).
+The `uaPsp` input declares employer receipt of the application and documents (default false).
+ПКУ 169.2.2: "з дня отримання роботодавцем заяви платника податку про застосування
+пільги та документів, що підтверджують таке право". Held official editions
+2025-06-15 and 2026-09-17
 Compare the exact evenly paid wage with the monthly limit before rounding tax. -/
 def wageTax (claim : Bool) (w : Int) (kids : Nat) (extended : Bool := true) : Int × Int :=
   let b := if w > 0 && claim then min w (psp w kids extended) else 0
   (sched.tax Rule.unitHalfUp (pos (w - b)), b)
 
 def out (c : Canon) : Out :=
-  let claim := (c.bool? "uaPsp").getD true
+  let claim := (c.bool? "uaPsp").getD false -- ПКУ 169.2.2: application and documents received.
   let kids := c.childrenUnder 18
   let ws := c.adults.map (fun a => pos a.wages)
   -- art. 169.4.1: elect the extended income limit for one parent; each retains the per-child amount.
@@ -103,9 +106,9 @@ def country : Country := { code := "UA", name := "Ukraine (PIT + military levy)"
 
 theorem sched_progressive : sched.progressive = true := by decide
 
-/- 4 000 a month: benefit 1 514, PIT 18 % of 12 x 2 486 = 5 370, levy 5 % of 48 000 = 2 400. -/
-#guard (out { id := "u", adults := [{ wages := 48000 }] }).incomeTax = 5370
-/- One hryvnia more than the limit each month loses the whole benefit: 4 241 a month -> PIT 9 160. -/
-#guard (out { id := "u", adults := [{ wages := 50892 }] }).incomeTax = 9161
+/- ПКУ 169.2.2: employer has received the application and documents in these guards. -/
+#guard (out { id := "u", adults := [{ wages := 48000 }], raw := Lean.Json.mkObj [("uaPsp", Lean.Json.bool true)] }).incomeTax = 5370
+/- Annual wages tested against the applicable year’s monthly income limit, with an explicit claim. -/
+#guard (out { id := "u", adults := [{ wages := 50892 }], raw := Lean.Json.mkObj [("uaPsp", Lean.Json.bool true)] }).incomeTax = 9161
 
 end UaTax
