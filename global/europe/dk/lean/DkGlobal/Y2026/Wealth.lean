@@ -33,8 +33,8 @@ def families : List Family :=
        bo26.charges (g.transfers.filter (·.kind == .inheritance)) "boafgiftsloven: boafgift 15 %, tillægsboafgift 25 % of the remainder for other heirs; bundfradrag DKK 392 300 (§ 6, stk. 1, 2026)" ++ giftCharges26 g }]
 
 def unsupported (g : CanonGlobal) : List String :=
-  (if !g.transfers.isEmpty then ["4300 the DKK 392 300 bundfradrag belongs to the estate; it is applied per recipient here; charities and the cohabitant rule not modelled"] else [])
-  ++ (if g.transfers.any (fun t => t.kind == .gift && !([Relation.spouse, .child, .grandchild, .parent].contains t.relation))
+  (if g.transfers.any (·.kind == .inheritance) then ["4300 the DKK 392 300 bundfradrag belongs to the estate; it is applied per recipient here; charities and the cohabitant rule not modelled"] else [])
+  ++ (if giftFactsMissing g
     then ["4300 gifts outside the priced close-family classes need kinship/cohabitation or ordinary income-tax facts"] else [])
   ++ (if g.transfers.any (fun t => t.kind == .gift && !t.prior.isEmpty)
     then ["4300 same-calendar-year gifts and earlier paid duty must be aggregated by donor and recipient"] else [])

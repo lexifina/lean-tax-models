@@ -227,6 +227,17 @@ def krSimplifiedActive (g : CanonGlobal) : Bool :=
   let reg := strField vb "regime"
   reg == "krSimplified2025" || reg == "krSimplified2026"
 
+def krSimplifiedSector (g : CanonGlobal) : String :=
+  let vb := g.raw.getObjValD "vatBusiness"
+  let s1 := strField vb "sector"
+  if !s1.isEmpty then s1 else
+  let s2 := strField vb "activityKind"
+  if !s2.isEmpty then s2 else
+  let hh := g.raw.getObjValD "household"
+  let a0 := (arrField hh "adults").toList.getD 0 Lean.Json.null
+  let s3 := strField a0 "activityKind"
+  if !s3.isEmpty then s3 else strField g.raw "activityKind"
+
 def krSimplifiedReady (g : CanonGlobal) : Bool :=
   let vb := g.raw.getObjValD "vatBusiness"
   let reg := strField vb "regime"
@@ -250,7 +261,7 @@ def krSimplifiedReady (g : CanonGlobal) : Bool :=
   && boolField vb "noCreditsOrInputs"            -- 법 제63조 제3항·제4항, 제46조 제1항: 공제 없음
   && boolField vb "allReceiptsTaxableDomestic"   -- 법 제63조 제1항: 전액 국내 과세 공급대가
   && boolField vb "noCorrectedAssessment"        -- 법 제63조 제7항: 결정·경정 없음
-  && (krSimplifiedDue (strField vb "sector") gross).isSome
+  && (krSimplifiedDue (krSimplifiedSector g) gross).isSome
 
 def krSimplifiedStatute (yr : Nat) : String :=
   if yr == 2026 then
@@ -262,7 +273,7 @@ def krSimplified (g : CanonGlobal) : List Charge :=
   if !krSimplifiedActive g || !krSimplifiedReady g then [] else
   let vb := g.raw.getObjValD "vatBusiness"
   let gross := intField vb "grossReceipts" 0
-  let due := (krSimplifiedDue (strField vb "sector") gross).getD 0
+  let due := (krSimplifiedDue (krSimplifiedSector g) gross).getD 0
   [charge .vat vat.name gross id (fun _ => due)
     (event := "simplified supplies") (bearer := .entity) (statute := krSimplifiedStatute g.year)]
 

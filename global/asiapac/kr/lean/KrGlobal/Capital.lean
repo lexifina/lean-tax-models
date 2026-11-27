@@ -24,11 +24,24 @@ def fam0 : Family :=
       ++ ((g.incomes.zipIdx.filter fun (i, _) => i.kind == .dividend && !i.foreign).map fun (i, k) =>
         charge .pit "지방소득세 (1.4 %)" i.amount pos (fun b => divR .down (140 * b) BP) (event := s!"income {k + 1}") (level := .local) (statute := "지방세법 art. 103-3")) }
 
+-- 증권거래세법 제8조 제1항·제2항, 시행령 제5조 (2025 & 2026); listed / assetKind="shares"
+def isShareKind (d : Disposal) (rj : Lean.Json) : Bool :=
+  d.kind == .listedShares || d.kind == .unlistedShares
+    || strField rj "kind" == "shares" || strField rj "assetKind" == "shares"
+
+def explicitListed (rj : Lean.Json) : Option Bool :=
+  match rj.getObjVal? "listed" >>= Lean.Json.getBool? with
+  | .ok b => some b
+  | _ => none
+
 def isListedShare (d : Disposal) (rj : Lean.Json) : Bool :=
-  d.kind == .listedShares || ((d.kind == .unlistedShares) && (d.listed || boolField rj "listed"))
+  isShareKind d rj &&
+    match explicitListed rj with
+    | some b => b
+    | none => d.kind == .listedShares || d.listed
 
 def isUnlistedShare (d : Disposal) (rj : Lean.Json) : Bool :=
-  d.kind == .unlistedShares && !d.listed && !boolField rj "listed"
+  isShareKind d rj && !isListedShare d rj
 
 def fam1 : Family :=
   { name := "4400 securities transaction tax", covers := [.transactions],

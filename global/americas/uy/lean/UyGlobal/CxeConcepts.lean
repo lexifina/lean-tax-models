@@ -54,6 +54,8 @@ structure Part where
   /-- dividends from a company resident elsewhere are charged only for a company with this status (a boolean
   company key); for other companies they are outside the charge. Empty: every company -/
   onlyFlag : String := ""
+  /-- T.O. 2023 Título 4 art. 66(V): only a qualifying financial-trust security. -/
+  onlyQualifyingTrustSecurity : Bool := false
 /-- IP regime: share of the qualifying income (times the nexus fraction) taken out of the base, by tiers of income -/
 structure Ip where
   tiers : List (Int × Int)
@@ -211,6 +213,18 @@ def partBp (r : Part) (co : Json) : Int :=
 def srcOk (r : Part) (co : Json) : Bool :=
   num co "dividendSourceTaxRateBp" == 0 || decide (r.minSourceRateBp ≤ num co "dividendSourceTaxRateBp")
 def propOk (r : Part) (co : Json) : Bool := !(r.noPropertyRich && boolField co "participationPropertyRich")
+-- T.O. 2023 Título 4 art. 66(V), in force 2025 and 2026: "El resultado de la
+-- transferencia o enajenación de acciones, obligaciones y valores emitidos por los
+-- fideicomisos financieros" is exempt only with public subscription/publicity,
+-- local exchange quotation and the conditional issuer allocation undertaking.
+-- The three booleans below record those conditions; absent facts do not qualify.
+-- Art. 66(M): "no comprende las rentas originadas en la enajenación de
+-- participaciones de capital"; ordinary share sales remain in the IRAE base.
+-- Official https://www.impo.com.uy/bases/todgi-2023/4-2024 (2024 consolidation),
+--, SHA-256 d162043ca99c03f9f1fad52c1ccd4ac89ae4adaadb39ccbc4c6852978e16cc60.
+def uyTrustGainEligible (co : Json) : Bool :=
+  boolField co "uyFinancialTrustSecurity" && boolField co "uyPublicSubscription" &&
+  boolField co "uyLocalExchangeListed" && boolField co "uyIssuerAllocationConditionMet"
 def hybOf (r : Part) (co : Json) (x : Int) : Int :=
   if r.antiHybrid then pos (x - pos (num co "dividendsDeductibleAtSource")) else x
 
@@ -273,7 +287,7 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
       else 0
     | none => 0
   let eGain := match p.gain with
-    | some r => if has co "shareGain" && propOk r co then bpOf (pos (num co "shareGain")) (partBp r co) else 0
+    | some r => if has co "shareGain" && propOk r co && (!r.onlyQualifyingTrustSecurity || uyTrustGainEligible co) then bpOf (pos (num co "shareGain")) (partBp r co) else 0
     | none => 0
   let eLiq := match p.liq with
     | some r => if has co "liquidationGain" && propOk r co then bpOf (pos (num co "liquidationGain")) (partBp r co) else 0
@@ -452,12 +466,14 @@ theorem adj_off (p : P) (g : CanonGlobal) (h : actsOn p g = false) : adj p g = g
 /-- the 2025 model -/
 def params : P :=
   { divAlways := true,
-    div := some { tiers := [(0, (-1), 0, 10000)], statute := "CIT Law: dividends received from local subsidiaries are exempt" } }
+    div := some { tiers := [(0, (-1), 0, 10000)], statute := "CIT Law: dividends received from local subsidiaries are exempt" },
+    gain := some { tiers := [(0, (-1), 0, 10000)], onlyQualifyingTrustSecurity := true, statute := "T.O. 2023 Título 4 art. 66(V): qualifying financial-trust security" } }
 
 /-- the 2026 key -/
 def params26 : P :=
   { divAlways := true,
-    div := some { tiers := [(0, (-1), 0, 10000)], statute := "CIT Law: dividends received from local subsidiaries are exempt" } }
+    div := some { tiers := [(0, (-1), 0, 10000)], statute := "CIT Law: dividends received from local subsidiaries are exempt" },
+    gain := some { tiers := [(0, (-1), 0, 10000)], onlyQualifyingTrustSecurity := true, statute := "T.O. 2023 Título 4 art. 66(V): qualifying financial-trust security" } }
 
 def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years := d.years.map (wrap params26) }
 
@@ -465,5 +481,10 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":202500000,\"profit\":40500000,\"employees\":50,\"payroll\":40500000,\"dividendsReceived\":8100000,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 8100000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":202500000,\"profit\":40500000,\"employees\":50,\"payroll\":40500000,\"dividendsReceived\":8100000,\"participationBp\":2500}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 8100000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":202500000,\"profit\":40500000,\"employees\":50,\"payroll\":40500000,\"dividendsReceived\":8100000,\"foreignDividendsReceived\":2025000,\"participationBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 8100000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+
+-- Art. 66(M) keeps an ordinary company share sale in the base in both year keys.
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":1000000,\"profit\":100000,\"employees\":1,\"payroll\":100000,\"shareGain\":25000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params26 g).1 == 0 | .error _ => false) | .error _ => false)
+-- Art. 66(V) relieves a qualifying financial-trust security with all three facts.
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":1000000,\"profit\":100000,\"employees\":1,\"payroll\":100000,\"shareGain\":25000,\"uyFinancialTrustSecurity\":true,\"uyPublicSubscription\":true,\"uyLocalExchangeListed\":true,\"uyIssuerAllocationConditionMet\":true}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 25000 && (deltas params26 g).1 == 25000 | .error _ => false) | .error _ => false)
 
 end UyGlobal.CxeConcepts

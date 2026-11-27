@@ -50,6 +50,7 @@ structure Res where
   fedBasic : List Int := []
   onPlus : List Int := []
   credits : List Int := []
+  eligiblePensions : List Int := [] -- Alberta PIT Act10(1)-(2); existing registered-annuity input convention.
   unusedDividendCredit : List Int := []
   deriving Inhabited
 
@@ -116,6 +117,7 @@ def res25 (c : Canon) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc :
     grossUps := h.persons.map (·.inc.grossUp),
     fedBasic := h.persons.map (·.fed.tax), onPlus := h.persons.map (fun r => r.on.tax + r.on.ohp),
     credits := h.persons.map (fun r => r.inc.social.creditBase),
+    eligiblePensions := h.persons.map (fun r => pos r.p.pension), -- APITA10: eligible pension of this individual.
     -- OASA s. 2 income (d), ITA ss. 121, 126(7)(a): credit in excess of federal tax before s. 121.
     unusedDividendCredit := h.persons.map (fun r =>
       pos (r.fed.dtc - pos (r.fed.basicTax - r.fed.nrtc - r.fed.giftCredit))) }
@@ -183,6 +185,7 @@ def res26 (c : Canon) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseI
     grossUps := h.persons.map (·.inc.grossUp),
     fedBasic := h.persons.map (·.fed.tax), onPlus := h.persons.map (fun r => r.on.tax + r.on.ohp),
     credits := h.persons.map (fun r => r.inc.social.creditBase),
+    eligiblePensions := h.persons.map (fun r => pos r.p.pension), -- APITA10: eligible pension of this individual.
     -- OASA s. 2 income (d), ITA ss. 121, 126(7)(a): credit in excess of federal tax before s. 121.
     unusedDividendCredit := h.persons.map (fun r =>
       pos (r.fed.dtc - pos (r.fed.basicTax - r.fed.nrtc - r.fed.giftCredit))) }
@@ -318,8 +321,15 @@ def abSched (y : Nat) : Schedule :=
   else Schedule.ofList [(0, 800), (6000000, 1000), (15123400, 1200), (18148100, 1300), (24197400, 1400), (36296100, 1500)]
 /-- Alberta tax of one person (cents): the 2025-2026 tariff less 8 % of the basic personal amount ($22,323; 2026 $22,769)
 and the CPP/EI credit base, plus the 2 % supplemental credit on credit amounts above $60,000. -/
-def abTax (y : Nat) (taxable creditBase eligibleDividendGrossUp : Int) : Int :=
-  let amt := (if y ≥ 2026 then 2276900 else 2232300) + creditBase
+def abTax (y : Nat) (taxable creditBase eligibleDividendGrossUp : Int) (eligiblePension : Int := 0) : Int :=
+  -- APITA4: "2025 taxation year and subsequent taxation years is 8%";10(1): "A x B",
+  -- B is the lesser of the annual cap and eligible pension;10(2) imports ITA118(7)-(8).
+  -- Official TD1AB2025 line3: "enter whichever is less: $1,719 or your estimated annual pension";
+  -- TD1AB2026 line3: "enter whichever is less: $1,753 or your estimated annual pension".
+  -- https://www.canada.ca/content/dam/cra-arc/formspubs/pbg/td1ab/td1ab-{25,26}e.pdf
+  -- Held,2026}.pdf; URL/year/SHA256 in corresponding .json.
+  let pensionBase := min (if y == 2026 then 175300 else 171900) (pos eligiblePension)
+  let amt := (if y ≥ 2026 then 2276900 else 2232300) + creditBase + pensionBase
   let beforeDividendCredit := pos ((abSched y).tax {} (pos taxable) - bp amt 800 - bp (pos (amt - 6000000)) 200)
   -- Alberta Personal Income Tax Act s. 21(c)(ii), 2021 and subsequent years: ITA s. 121(b) "6/11"
   -- is read as "227/770" on the eligible-dividend gross-up; the credit cannot exceed tax payable.
@@ -504,7 +514,8 @@ def pitCharges (y : Nat) (args : List String) (g : CanonGlobal) : List Charge :=
   let dOn := if alberta then -r0.onTax else rawOnDelta
   let dOhp := if alberta then -r0.ohp else rawOhpDelta
   let ab := if alberta then divR .halfUp
-      (isum ((List.range r1.taxables.length).map fun i => abTax y (nthD r1.taxables i) (nthD r1.credits i) (nthD r1.grossUps i))) 100 else 0
+      (isum ((List.range r1.taxables.length).map fun i => abTax y (nthD r1.taxables i) (nthD r1.credits i) (nthD r1.grossUps i)
+        (if c.year == 2025 || c.year == 2026 then nthD r1.eligiblePensions i else 0))) 100 else 0
   let oas := ads.zipIdx.filterMap fun (a, i) =>
     if !has a "oasPension" then none else
     let o := pos (intField a "oasPension")

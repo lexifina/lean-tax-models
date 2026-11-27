@@ -964,7 +964,7 @@ def outWith (args : List String) (c : Canon) : Out :=
     { c with adults := classified.map fun (adult, award) => { adult with pension := adult.pension - award } }
   let o := applicableComputation forTax (if args.contains "--euromod" then euromodOptions forTax else options forTax)
   let trade := nonresidentTrade? c
-  let r := match trade with
+  let r : Result := match trade with
     | none => compute forTax o
     | some (base, ordinary) =>
       let cents := if ordinary then assessmentCents (nonresidentTradeTaxCents base) else 0
