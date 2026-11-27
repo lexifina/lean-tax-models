@@ -97,7 +97,7 @@ def hbgl26 : Int := 12 * 6930 + 13860
 def kv : Contribution := { AtGlobal.Social.c0 with ceiling := hbgl26 }
 def pv : Contribution := { AtGlobal.Social.c1 with ceiling := hbgl26 }
 
-def ev : String := "; 2026: Höchstbeitragsgrundlage 231 € a day = 6 930 € a month, Sonderzahlungen 13 860 € (ASVG § 45 (1), (3), § 54; BGBl. II Nr. 263/2025): 97 020 € a year"
+def ev : String := "; 2026: Höchstbeitragsgrundlage 231 € a day = 6 930 € a month, Sonderzahlungen 13 860 € (ASVG § 45 (1), (3), § 54; BGBl. II Nr. 263/2025): 83 160 € ordinary and 13 860 € special yearly ceilings"
 
 def contribs26 : List (Contribution × String) :=
   [(kv, "ASVG § 51 (1) Z 1 lit. b, (3): Dienstgeber 3,78 %" ++ ev), (pv, "ASVG § 51 (3) Z 2: Dienstgeber 12,55 %" ++ ev)]
@@ -112,8 +112,9 @@ def charges (args : List String) (g : CanonGlobal) : List Charge :=
   else
     (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages && !(AtGlobal.Social.marginalEmployment args g a.wages))).flatMap fun (a, i) =>
       contribs26.map fun (c, st) =>
+        let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
         let reduced := c.name == pv.name && AtGlobal.Social.pensionDeferralEligible args g a i 6930
-        charge .sscEmployer c.name a.wages id (fun x => if reduced then AtGlobal.Social.pensionDeferralEmployer x else c.amount x) (event := s!"adult {i + 1}") (level := .social)
+        charge .sscEmployer c.name a.wages (fun x => AtGlobal.Social.cappedEqualBase args g raw x 6930) (fun x => if reduced then AtGlobal.Social.pensionDeferralEmployer x else c.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := if reduced then st ++ "; ASVG § 51 Abs. 7: pension insurance funds half for qualified deferral months" else st)
 
 /-- KommStG 1993 § 9 (3 %) for 2026: § 9 in force since 19.12.2001, RIS Fassung
@@ -157,6 +158,7 @@ def moreCharges (args : List String) (g : CanonGlobal) : List Charge :=
       charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social) (statute := st)
   else
     (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
+      let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
       let ev_ := s!"adult {i + 1}"
       -- FLAG 1967 §41(4)(f): every wage month follows the 60th birthday
       -- when attained age is above 60. At age 60, the explicit fact declares
@@ -169,9 +171,9 @@ def moreCharges (args : List String) (g : CanonGlobal) : List Charge :=
       if AtGlobal.Social.marginalEmployment args g a.wages then
         flaf ++ [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stUVg)]
       else
-        flaf ++ (if a.age > 63 then [] else [charge .sscEmployer c3.name a.wages id (fun x => c3.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st3)])
-        ++ (if a.age > 63 then [] else [charge .sscEmployer c4.name a.wages id (fun x => c4.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st4)])
-        ++ (if a.age < 60 then [charge .sscEmployer cUV.name a.wages id (fun x => cUV.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stUV)] else [])
+        flaf ++ (if a.age > 63 then [] else [charge .sscEmployer c3.name a.wages (fun x => AtGlobal.Social.cappedEqualBase args g raw x 6930) (fun x => c3.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st3)])
+        ++ (if a.age > 63 then [] else [charge .sscEmployer c4.name a.wages (fun x => AtGlobal.Social.cappedEqualBase args g raw x 6930) (fun x => c4.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st4)])
+        ++ (if a.age < 60 then [charge .sscEmployer cUV.name a.wages (fun x => AtGlobal.Social.cappedEqualBase args g raw x 6930) (fun x => cUV.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stUV)] else [])
         ++ [charge .sscEmployer cWBF.name a.wages (AtGlobal.Social.regularPayFor args g) (fun x => cWBF.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stWBF)]
 
 #guard AtGlobal.Social.c5.amount 50000 == 1500
@@ -183,7 +185,7 @@ def families : List Family :=
 def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
   (if (g.entity == .company && g.company.payroll > 0) || g.household.adults.any (fun a => 0 < a.wages) then
     ["2026 employer contributions: KV, PV, AV, IESG-Zuschlag, Unfallversicherung on the 2026 ceiling 97 020 €, Dienstgeberbeitrag zum FLAF, Wohnbauförderungsbeitrag (83 160 €), Kommunalsteuer (added FLAF, AV, IESG, UV, WBF); IESG-ZuschlagsVO § 1: 0,1 vH read for 2026; IESG § 12 (2): full-year age 64+ exempt, age 63 requires monthly birthday facts; apprentices' AV 2,3 % and pension-entitlement/within-year AV age exemptions not applied; household full-year age 64+ exempt from employer AV; geringfügige Beschäftigung (up to 14 x 551,10 €): FLAF and UV only"]
-  else []) ++ (if g.entity == .household && AtGlobal.Social.equalPayments args g != 14 && g.household.adults.any (fun a => divR .halfUp (100 * a.wages) (AtGlobal.Social.equalPayments args g) > 693000) then ["ASVG §§ 45, 54: separate regular and special payment ceilings for a non-14-payment schedule are not computed"] else []) ++ AtGlobal.Social.unsupportedDeferral args g 6930
+  else []) ++ (if g.entity == .household && AtGlobal.Social.equalPayments args g != 14 && g.household.adults.zipIdx.any (fun (a, i) => divR .halfUp (100 * a.wages) (AtGlobal.Social.equalPayments args g) > 693000 && !(AtTax.deferralUnmixed (((arrField g.household.raw "adults").toList).getD i Lean.Json.null))) then ["ASVG §§ 45, 54: separate ceilings with additional wage concepts are not computed"] else []) ++ AtGlobal.Social.unsupportedDeferral args g 6930
 
 #guard hbgl26 == 97020
 -- below both ceilings nothing changes; at and above 97 020 the 2026 ceiling binds (2025: 90 300)

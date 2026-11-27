@@ -138,17 +138,55 @@ def gxDatedRules : List ExciseRule := [gxDated0, gxDated1]
 /-- FinanceAct2005 section72 and Schedule2 as replaced by FinanceAct2024 section70 from2October2024:463.62EUR/1000 togetherwith8.97%retail,minimum515.20EUR/1000; rates confirmed in July2025officialTEDB
 https://www.irishstatutebook.ie/2024/en/act/pub/0043/sec0070.html
 The specific and retail components are combined before final whole-currency reporting. -/
-def cigaretteDue2025 (s : Spend) : Int :=
-  let ordinary := divR .down (pos s.quantity * 23181 * 10000 + pos s.amount * 897 * 50000 * 1000) (50000 * 1000 * 10000)
-  let minimum := divR .down (pos s.quantity * 322) (625 * 1000)
-  max ordinary minimum
+def cigaretteDue2025PreNum (s : Spend) : Int :=
+  max (pos s.quantity * 46362 * 10000 + pos s.amount * 897 * 100000 * 1000) (pos s.quantity * 51520 * 10000)
+
+/-- Finance Act 2005 s. 72 & Sch. 2 as substituted by Finance Act 2025 (No. 18 of 2025) s. 56
+(effective 8 October 2025): EUR 483.50/1000 + 8.78% retail, min EUR 533.99/1000. -/
+def cigaretteDue2025PostNum (s : Spend) : Int :=
+  max (pos s.quantity * 48350 * 10000 + pos s.amount * 878 * 100000 * 1000) (pos s.quantity * 53399 * 10000)
+
+def cigaretteDue2025 (s : Spend) (date : String := "") : Int :=
+  let den : Int := 100000 * 1000 * 10000
+  if date != "" && date < "2025-10-08" then divR .down (cigaretteDue2025PreNum s) den
+  else if date != "" then divR .down (cigaretteDue2025PostNum s) den
+  else divR .down (280 * cigaretteDue2025PreNum s + 85 * cigaretteDue2025PostNum s) (365 * den)
 
 def cigaretteCharges (g : CanonGlobal) : List Charge :=
-  let lines := g.consumption.filter (fun s => s.good == .cigarettes)
-  if g.year != 2025 then excise.charges lines else
-  lines.map fun s => charge .excise "Excise duty on cigarettes" s.quantity id
-    (fun _ => cigaretteDue2025 s) (event := "cigarettes") (bearer := .consumer)
-    (statute := "FinanceAct2005 section72 and Schedule2 as replaced by FinanceAct2024 section70 from2October2024:463.62EUR/1000 togetherwith8.97%retail,minimum515.20EUR/1000; rates confirmed in July2025officialTEDB; https://www.irishstatutebook.ie/2024/en/act/pub/0043/sec0070.html")
+  if g.year != 2025 then excise.charges (g.consumption.filter (fun s => s.good == .cigarettes)) else
+  ((consumptionX g).filter (fun (s, _) => s.good == .cigarettes)).map fun (s, x) =>
+    charge .excise "Excise duty on cigarettes" s.quantity id
+      (fun _ => cigaretteDue2025 s x.date) (event := "cigarettes") (bearer := .consumer)
+      (statute := "Finance Act 2005 s. 72 & Sch. 2 as substituted by Finance Act 2024 s. 70 (to 7 Oct 2025: EUR 463.62/1000 + 8.97% retail, min EUR 515.20/1000) and Finance Act 2025 (No. 18 of 2025) s. 56 (from 8 Oct 2025: EUR 483.50/1000 + 8.78% retail, min EUR 533.99/1000); combined before floor rounding")
+
+/-- 2025 Alcohol Products Tax rules (Finance Act 2003 s. 75 & Schedule 2; TEDB 2025-07-01 & Revenue APT table):
+beer <=1.2% EUR 0.00, >1.2%..2.8% EUR 11.27/hl/%vol, >2.8% EUR 22.55/hl/%vol;
+still wine <=5.5% EUR 141.57/hl, >5.5%..15% EUR 424.84/hl, >15% EUR 616.45/hl (omitted ABV default 5.5%-15%);
+spirits EUR 42.57/l pure alcohol. -/
+def alcoholRules2025 : List ExciseRule :=
+  [{ good := .beer, name := "Excise duty on beer", maxAbvBp := 120,
+     statute := "Finance Act 2003 s. 75 / Schedule 2: beer not exceeding 1.2% vol, EUR 0.00" },
+   { good := .beer, name := "Excise duty on beer", minAbvBp := 120, maxAbvBp := 280,
+     perUnitNum := 1127, perUnitDen := 100, onPureAlcohol := true,
+     statute := "Finance Act 2003 s. 75 / Schedule 2: beer exceeding 1.2% vol but not exceeding 2.8% vol, EUR 11.27 per hl per % vol" },
+   { good := .beer, name := "Excise duty on beer", minAbvBp := 280,
+     perUnitNum := 2255, perUnitDen := 100, onPureAlcohol := true,
+     statute := "Finance Act 2003 s. 75 / Schedule 2: beer exceeding 2.8% vol, EUR 22.55 per hl per % vol" },
+   { good := .wine, name := "Excise duty on wine", minAbvBp := 0, maxAbvBp := 550,
+     perUnitNum := 14157, perUnitDen := 10000,
+     statute := "Finance Act 2003 s. 75 / Schedule 2: wine not exceeding 5.5% vol, EUR 141.57 per hl" },
+   { good := .wine, name := "Excise duty on still wine", minAbvBp := 550, maxAbvBp := 1500,
+     perUnitNum := 42484, perUnitDen := 10000,
+     statute := "Finance Act 2003 s. 75 / Schedule 2: still wine exceeding 5.5% vol but not exceeding 15% vol, EUR 424.84 per hl" },
+   { good := .wine, name := "Excise duty on still wine", minAbvBp := 1500,
+     perUnitNum := 61645, perUnitDen := 10000,
+     statute := "Finance Act 2003 s. 75 / Schedule 2: still wine exceeding 15% vol, EUR 616.45 per hl" },
+   { good := .wine, name := "Excise duty on still wine", minAbvBp := -1, maxAbvBp := 0,
+     perUnitNum := 42484, perUnitDen := 10000,
+     statute := "Finance Act 2003 s. 75 / Schedule 2: still wine exceeding 5.5% vol but not exceeding 15% vol (ABV omitted default), EUR 424.84 per hl" },
+   { good := .spirits, name := "Excise duty on ethyl alcohol", perUnitNum := 4257, perUnitDen := 100,
+     onPureAlcohol := true,
+     statute := "Finance Act 2003 s. 75 / Schedule 2: spirits EUR 42.57 per litre of alcohol" }]
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -156,9 +194,8 @@ def families : List Family :=
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ businessCharges g
-       ++ excise.charges (g.consumption.filter (fun s => s.good != .cigarettes &&
-            (g.year != 2025 || (s.good != .petrol && s.good != .diesel))))
-       ++ (if g.year == 2025 then exciseRuleCharges fuelRules2025 g else [])
+       ++ (if g.year == 2025 then exciseRuleCharges (fuelRules2025 ++ alcoholRules2025) g
+           else excise.charges (g.consumption.filter (fun s => s.good != .cigarettes)))
        ++ cigaretteCharges g
        ++ exciseRuleCharges gxDatedRules g }]
 
@@ -177,7 +214,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ["5111 incomplete: explicit threshold class needs6March-December2025 date, statutory prior/current turnover, ordinary domestic supplies and effective election; current-year crossings need transaction timing"] else []) ++
   (if g.entity == .company && thresholdClass g == "" then ["registration threshold from sales mix: €85,000 (>=90% goods) / €42,500 (services) per VATCA 2010 s. 2(1), s. 6(1)(c)-(d); prior-year turnover and election not specified"] else [])
   ++ (if g.consumption.any (fun s => s.good == .restaurants) then ["restaurant and catering at 13.5 % all 2025: the 9 % of s. 46 (1) (cb) ended 31.8.2023 and returns only from 1.7.2026 (Finance Act 2025 s. 71)"] else [])
-  ++ (if g.consumption.any (fun s => (g.year != 2025 && (s.good == .petrol || s.good == .diesel)) || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Finance Act 1999 Part 2 mineral oil tax, tobacco products tax, alcohol products tax) not read"] else [])
+  ++ (if g.year != 2025 && g.year != 2026 && g.consumption.any (fun s => [.petrol, .diesel, .cigarettes, .beer, .wine, .spirits].contains s.good) then ["excise (Finance Act 1999 Part 2 mineral oil tax, tobacco products tax, alcohol products tax) not read"] else [])
   ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 IE: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
 
 #guard vat.embedded { good := .clothing, amount := 123 } == 23
@@ -196,5 +233,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard gxDated0.dutyOn { good := .heatingOil, amount := 1700, quantity := 1000000 } {} == 199
 #guard gxDated1.dutyOn { good := .heatingOil, amount := 1700, quantity := 1000000 } {} == 219
 #guard gxDated0.windowDays 2025 + gxDated1.windowDays 2025 == 365
+#guard cigaretteDue2025 { good := .cigarettes, amount := 100, quantity := 100000 } "2025-07-01" == 55
+#guard cigaretteDue2025 { good := .cigarettes, amount := 100, quantity := 100000 } "2025-10-08" == 57
+#guard cigaretteDue2025 { good := .cigarettes, amount := 400, quantity := 1000000 } "2025-10-08" == 533
+#guard (alcoholRules2025.filter (·.appliesTo 2025 { good := .beer, amount := 300, quantity := 100000, abvBp := 120 } {})).map (·.duty 2025 { good := .beer, amount := 300, quantity := 100000, abvBp := 120 } {}) == [0]
+#guard (alcoholRules2025.filter (·.appliesTo 2025 { good := .beer, amount := 300, quantity := 100000, abvBp := 250 } {})).map (·.duty 2025 { good := .beer, amount := 300, quantity := 100000, abvBp := 250 } {}) == [28]
+#guard (alcoholRules2025.filter (·.appliesTo 2025 { good := .wine, amount := 800, quantity := 100000, abvBp := 500 } {})).map (·.duty 2025 { good := .wine, amount := 800, quantity := 100000, abvBp := 500 } {}) == [141]
+#guard (alcoholRules2025.filter (·.appliesTo 2025 { good := .wine, amount := 800, quantity := 100000, abvBp := 1600 } {})).map (·.duty 2025 { good := .wine, amount := 800, quantity := 100000, abvBp := 1600 } {}) == [616]
 
 end IeGlobal.Consumption

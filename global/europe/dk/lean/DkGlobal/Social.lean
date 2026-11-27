@@ -16,27 +16,41 @@ open TaxKernel TaxKernel.Global
 2.376 kr. a year, a fixed amount per full-time employee, not a share of the pay. -/
 def atpEmployer (wages : Int) : Int := if 0 < wages then 2376 else 0
 
-/-- BEK1621/2023 sections2-5 and annexes1-6 (in force2025): monthly
+def atpRateClass (g : CanonGlobal) : String :=
+  (g.raw.getObjValAs? String "dkAtpRateClass").toOption.getD "A"
+
+def atpHoursKnown (g : CanonGlobal) : Bool :=
+  (g.raw.getObjValAs? Bool "dkAtpMonthlyHoursKnown").toOption.getD false
+
+def atpHours (g : CanonGlobal) : Option Int :=
+  (g.raw.getObjValAs? Int "dkAtpMonthlyHours").toOption
+
+def usesMonthlyAtp (g : CanonGlobal) : Bool :=
+  g.year == 2025 || (g.year == 2026 && atpRateClass g == "A" && atpHoursKnown g &&
+    (atpHours g).any (fun hours => 0 ≤ hours))
+
+/-- BEK nr 1621/2023 §§ 2–5 and bilag 1–6 (2025); ATP's 2026 table for
+monthly A-rate employees: "Under 39 timer" — "0,00" employer contribution. Monthly
 employer amounts in hundredths of DKK, for covered employees. B-F require
-final public-sector rate classification. Hours include paid/credited absences.
+final public-sector rate classification and are only implemented for 2025.
+Hours include paid/credited absences.
 https://www.retsinformation.dk/eli/lta/2023/1621
 Annual12-month constant hours/class only; round the final aggregate once. -/
-def atpMonthly2025 (g : CanonGlobal) : Int :=
-  let cls := (g.raw.getObjValAs? String "dkAtpRateClass").toOption.getD "A"
-  let full : Int := match cls with
+def atpMonthly (g : CanonGlobal) : Int :=
+  let full : Int := match atpRateClass g with
     | "B" => 6480
     | "C" => 13320
     | "D" => 11400
     | "E" => 15480
     | "F" => 17640
     | _ => 19800
-  let known := (g.raw.getObjValAs? Bool "dkAtpMonthlyHoursKnown").toOption.getD false
-  let hours := if known then (g.raw.getObjValAs? Int "dkAtpMonthlyHours").toOption.getD 0 else 117
+  let hours := if atpHoursKnown g then (atpHours g).getD 0 else 117
   if hours >= 117 then full else if hours >= 78 then full * 2 / 3
   else if hours >= 39 then full / 3 else 0
 
-def atpStatute2025 (g : CanonGlobal) (legacy : String) : String :=
+def atpStatute (g : CanonGlobal) (legacy : String) : String :=
   if g.year == 2025 then "BEK1621/2023 sections2-5,annexes1-6;monthly employer ATP A-F by39/78/117hours;constant12months"
+  else if usesMonthlyAtp g then "BEK 1621/2023 §§ 2–5, bilag 1; borger.dk 2026 monthly employer A-rate by 39/78/117 hours; constant 12 months"
   else legacy
 
 def contribs : List (String × (Int → Int) × Oecd × String) :=
@@ -47,8 +61,8 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     contribs.map fun (nm, f, o, st) =>
-      charge o nm a.wages id (fun x => if g.year == 2025 then divR .down (12 * atpMonthly2025 g) 100 else f x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := atpStatute2025 g st)
+      charge o nm a.wages id (fun x => if usesMonthlyAtp g then divR .down (12 * atpMonthly g) 100 else f x) (event := s!"adult {i + 1}") (level := .social)
+        (bearer := .employer) (statute := atpStatute g st)
 
 /-- On a company's payroll, spread evenly over its employees. -/
 def companyCharges (g : CanonGlobal) : List Charge :=
@@ -56,8 +70,8 @@ def companyCharges (g : CanonGlobal) : List Charge :=
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
   contribs.map fun (nm, f, o, st) =>
-    charge o nm g.company.payroll id (fun _ => if g.year == 2025 then divR .down (n * 12 * atpMonthly2025 g) 100 else n * f avg) (event := "payroll") (level := .social)
-      (statute := atpStatute2025 g st)
+    charge o nm g.company.payroll id (fun _ => if usesMonthlyAtp g then divR .down (n * 12 * atpMonthly g) 100 else n * f avg) (event := "payroll") (level := .social)
+      (statute := atpStatute g st)
 
 /-- LAL2(2),4(2)(1),5(2), primaryconsolidation1079/2013 and
 rateamendment792/2013section8,effective2014,15.3%from2021onward.

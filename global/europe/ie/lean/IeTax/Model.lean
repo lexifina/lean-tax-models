@@ -274,8 +274,8 @@ at the end (half up; the Act states no rounding). -/
 def prsiA (p : Person) (rd : Reading := {}) (y : YP := yp2025) : Int :=
   let year := if p.prsiRuleYear == 0 then y.year else p.prsiRuleYear
   if rd.euromodPrsi && year ≥ 2022 && year ≤ 2025 then prsiAEuromod p year else
-  -- SI312/1996 art.88(2)(a)(i): employed contributor contribution not payable.
-  if (p.age ≥ prsiAgeLimit && !(p.prsiContinuing y)) || p.director || p.prsiClassJ then 0 else
+  -- SWCA 2005 ss. 3(1)(a),(c), 12(1)(a)(i) (over age 16 = attained 16th birthday); SI 312/1996 art. 88(2)(a)(i).
+  if p.age < 16 || (p.age ≥ prsiAgeLimit && !(p.prsiContinuing y)) || p.director || p.prsiClassJ then 0 else
   let w := pos p.wages / y.payWeeks
   -- the convention is the OECD's for 2025 only (4.1 % all year); for 2024 the OECD uses the statute's blend
   let x := if (rd.prsiFlat41 && y.year == 2025) || rd.prsiFirstRate then y.payWeeks * prsiWeekX y.prsiRate1 w else
@@ -297,10 +297,11 @@ def prsiS (p : Person) (y : YP := yp2025) : Int :=
   -- earnings, occupational pensions (when Case I/II income removes the para. 4 exception), and
   -- capital allowances count for the EUR 5,000 qualification threshold, not the Class S percentage base.
   -- Positive Case I/II income distinguishes this business case from employed/pensioner persons with only unearned income.
-  let aggregate := if researched && p.age > 16 && p.se > 0 && r > 0 then
+  -- SWCA 2005 ss. 3(1)(a),(c), 20(1)(a)(i), 30E(1)(a),(1A)(i): over/attained age 16 means p.age ≥ 16.
+  let aggregate := if researched && p.age ≥ 16 && p.se > 0 && r > 0 then
     r + (if p.director then 0 else pos p.wages) + pos p.pension + (p.prsiBusinessCapitalAllowances.getD 0)
     else r
-  if (p.age ≥ prsiAgeLimit && !(p.prsiContinuing y && p.se > 0 &&
+  if p.age < 16 || (p.age ≥ prsiAgeLimit && !(p.prsiContinuing y && p.se > 0 &&
       !(p.director && p.wages > 0))) || aggregate < prsiClassSThreshold then 0
   else
     let amount := if (y.year == 2025 || y.year == 2026) && !(p.director && p.wages > 0) then

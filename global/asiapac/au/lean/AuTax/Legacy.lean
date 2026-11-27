@@ -78,6 +78,9 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
       gifts := share (getI j "charitable") n k + getI a "charitable",
       superContrib := share (getI j "pensionContributions") n k + getI a "superContrib",
       sacrifice := getB a "salarySacrifice", privateCover := getB a "privateHospitalCover" true,
+      privateCoverDeclared := match a.getObjVal? "privateHospitalCover" with
+        | .ok (.bool _) => true
+        | _ => false,
       medicarePrescribedPerson := getB a "medicarePrescribedPerson",
       reportableFringeBenefitsTotal := getI a "reportableFringeBenefitsTotal",
       helpDebt := getB a "helpDebt", frankingRate := getI a "frankingRate" (getI j "frankingRate" 3000) : Person }
@@ -91,6 +94,8 @@ def money (c : Int) : Json := Json.num { mantissa := c, exponent := 2 }
 
 def personJson (x : Person) (r : PersonResult) : Json := Json.mkObj [
   ("age", Json.num (JsonNumber.fromNat x.age)),
+  ("privateHospitalCover", Json.bool x.privateCover),
+  ("privateHospitalCoverDeclared", Json.bool x.privateCoverDeclared),
   ("taxableIncome", money r.taxable), ("frankingCredit", money r.frankingCredit),
   ("taxOnTaxableIncome", money r.basicTax), ("lowIncomeTaxOffset", money r.lito),
   ("seniorTaxOffset", money r.seniorOffset),
@@ -125,6 +130,10 @@ def unsupportedFor (h : Household) : List String :=
   (if (h.year < 2025 || h.year > 2026) && h.persons.any (fun p =>
     p.exemptForeignIncome != 0 || p.targetForeignIncome != 0 || p.deductibleChildMaintenance != 0) then
     ["declared foreign-income and child-maintenance income-test components for this year not read"] else []) ++
+  -- FAAct1999 Sch3cl5(1)(b),(2): family foreign-income amount has its own valuation declaration.
+  (if (h.year = 2025 || h.year = 2026) && h.persons.any (fun p =>
+    p.exemptForeignIncome > 0 && p.targetForeignIncome = 0) then
+    ["exempt foreign employment income declared without family-benefit target foreign income valuation; family-benefit income may be incomplete"] else []) ++
   (if h.year < 2025 && h.persons.any (·.helpDebt) then ["HELP repayment bands of 2024-25 used for an earlier income year"] else []) ++
   (if h.year < 2022 then [s!"income year ending {h.year} not modelled: 2021-22 parameters used"] else [])
 

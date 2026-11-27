@@ -37,11 +37,19 @@ private def employerAssociationDuesAddback (g : CanonGlobal) : Int :=
   let priorPayroll := (dues.getObjValAs? Int "priorYearQualifyingPayroll").toOption.getD (-1)
   let onlyClaim := (dues.getObjValAs? Bool "verifiedOnlyEmployerAssociationClaim").toOption.getD false
   let refusal := (dues.getObjValAs? Bool "refusedQualifyingCollectiveAgreement").toOption
-  if (g.year == 2025 || g.year == 2026) && onlyClaim && 0 < expensed && 0 <= priorPayroll then
-    match refusal with
-    | some true => expensed
-    | some false => pos (expensed - priorPayroll / 500)
-    | none => 0
+  let combined := dues.getObjValD "combinedOccupationalClaim"
+  let occupational := (combined.getObjValAs? Int "verifiedEligibleOccupationalDuesExpensed").toOption.getD 0
+  if (g.year == 2025 || g.year == 2026) && 0 < expensed && 0 <= priorPayroll then
+    if onlyClaim && occupational == 0 then
+      match refusal with
+      | some true => expensed
+      | some false => pos (expensed - priorPayroll / 500)
+      | none => 0
+    else if !onlyClaim && refusal == some false && 0 < occupational &&
+        boolField combined "proofSubmittedByFilingDeadline" false &&
+        boolField combined "verifiedSamePayrollBaseAndNoOtherClaims" false then
+      pos (expensed + occupational - priorPayroll / 500)
+    else 0
   else 0
 
 /-- Stortingets skattevedtak for 2025 §§ 3-5, 3-6; skatteloven § 2-3 (1) i, j, §§ 10-80, 10-81 -/
@@ -62,7 +70,7 @@ def families : List Family :=
          let addback := employerAssociationDuesAddback g
          if addback == 0 then [cit.citCharge g.company citStatute]
          else [cit.citCharge { g.company with addBacks := g.company.addBacks + addback }
-           (citStatute ++ "; skatteloven § 6-19 første ledd (employer association dues)")]
+           (citStatute ++ "; skatteloven § 6-19 (association dues)")]
        else [] },
    { name := "1200 Kildeskatt (8)", covers := [.cit],
      run := fun args g prev =>

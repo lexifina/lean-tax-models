@@ -46,7 +46,10 @@ def stampCharges (d : TransferDuty) (ps : List Purchase) (statute : String) (lev
     charge .transactions d.name p.price (fun _ => b) (fun _ => d.amount pRounded) (event := s!"purchase {i + 1}")
       (level := level) (statute := statute)
 
-/-- A resident (citizen) first-home purchase: price ≤ RM 500,000 is fully exempt -/
+/-- A Malaysian citizen individual's first-home purchase priced up to RM 500,000 is fully exempt
+(MOF Tax Measures 2026 Appendix 15, SHA-256 930ace0fa999eff2948ff9a6d7c7230772ae74f3eb20e981f914c91c77efa406:
+"purchase of first residential home priced up to RM500,000 by Malaysian citizens").
+Companies are never eligible (checked by `g.entity != .company` in `fam0` and `Y2026.Property.fam`). -/
 def firstHomeExempt (p : Purchase) : Bool :=
   !p.nonResident && p.firstHome && p.kind == .home && p.price ≤ 500000
 
@@ -56,9 +59,10 @@ def fam0 : Family :=
       -- Non-citizen buyers: flat RM4 per RM100 or fractional part of RM100 of max(consideration, market value) (item 32 (aa))
       stampCharges dutyForeign25 (g.purchases.filter (fun p => p.nonResident))
         "Stamp Act 1949 (Act 378) First Schedule item 32 (aa): RM4.00 per RM100 or fractional part of RM100 of max(consideration, market value) for non-citizen individuals (excl. permanent residents) and foreign companies" (level := .central)
-      -- Resident citizens: progressive scale per RM100 or fractional part of RM100 (item 32 (a)); first residential home ≤ RM 500,000 fully exempt
-      ++ stampCharges duty0 (g.purchases.filter (fun p => !p.nonResident && !firstHomeExempt p))
-        "Stamp Act 1949 (Act 378) First Schedule item 32 (a): RM1/RM2/RM3/RM4 per RM100 or fractional part of RM100 of max(consideration, market value); first residential home ≤ RM 500,000 exempt for citizens (MOF Tax Measures 2026 App. 15)" (level := .central) }
+      -- Resident individuals & resident companies: progressive scale per RM100 or fractional part (item 32 (a));
+      -- first residential home ≤ RM 500,000 exempt for Malaysian citizen individuals only (never companies; MOF Tax Measures 2026 App. 15)
+      ++ stampCharges duty0 (g.purchases.filter (fun p => !p.nonResident && !(g.entity != .company && firstHomeExempt p)))
+        "Stamp Act 1949 (Act 378) First Schedule item 32 (a): RM1/RM2/RM3/RM4 per RM100 or fractional part of RM100 of max(consideration, market value); first residential home ≤ RM 500,000 exempt for Malaysian citizen individuals only (MOF Tax Measures 2026 App. 15)" (level := .central) }
 
 def families : List Family := [fam0]
 
@@ -74,7 +78,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 /- Guards -/
 -- Progressive scale unchanged
 #guard duty0.amount { kind := .home, price := 600000 } == 1000 + 8000 + 3000
--- Resident first home ≤ 500 000: progressive scale applies (500 000 is NOT exempt: exemption is for price < 500 000)
+-- Non-first-home at RM 500,000: progressive scale RM 1,000 + RM 8,000 = RM 9,000
 #guard duty0.amount { kind := .home, price := 500000 } == 1000 + 8000
 -- Non-resident: flat 4 %
 #guard dutyForeign25.amount { kind := .home, price := 100000 } == 4000
@@ -88,5 +92,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (fam0.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .realEstate, price := 911936 }] } []).map (·.due) == [21360]
 #guard (fam0.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .home, price := 42582, nonResident := true }] } []).map (·.due) == [1704]
 #guard (fam0.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .home, price := 500000, assessed := 600001 }] } []).map (·.due) == [12003]
+-- First-home exemption applies to Malaysian citizen individuals (0), never companies (RM 9,000 under item 32 (a))
+#guard (fam0.run [] { id := "t", entity := .household, household := { id := "t" }, purchases := [{ kind := .home, price := 500000, firstHome := true }] } []).map (·.due) == []
+#guard (fam0.run [] { id := "t", entity := .company, household := { id := "t" }, purchases := [{ kind := .home, price := 500000, firstHome := true }] } []).map (·.due) == [9000]
 
 end MyGlobal.Property

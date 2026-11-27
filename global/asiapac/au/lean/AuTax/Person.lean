@@ -56,6 +56,9 @@ structure Person where
   sacrifice : Bool := false
   /-- Appropriate hospital cover for taxpayer and relevant dependants throughout this income year. -/
   privateCover : Bool := true
+  /-- Whether the caller supplied a boolean whole-year cover declaration.
+  MLA1986 ss.8B-8D make appropriate cover a statutory condition. -/
+  privateCoverDeclared : Bool := false
   /-- Declared whole-year prescribed person under ITAA1936 s.251U;
   no s.251VA treatment as a non-prescribed person for surcharge purposes. -/
   medicarePrescribedPerson : Bool := false
