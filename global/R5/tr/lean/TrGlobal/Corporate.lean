@@ -159,12 +159,16 @@ def corporate : Family :=
           (if dividendComplete then "; KVK arts. 5(1)(a)(1), 32/C(2)(a): confirmed full-taxpayer domestic participation income excluded from ordinary and minimum bases" else ""))])
       ++ nonResidentCharges g }
 
+def ktDividendScopeNotes (g : CanonGlobal) : List String :=
+  if g.entity == .company && decide (ktDividendClaimedAmount g > 0) && !(ktDividendInputComplete g) then
+    ["KVK arts. 5(1)(a)(1), 32/C(2)(a),(5): dividend source, complete minimum-base conditions or accounting-period status not confirmed; CIT amount unread (incomplete)"]
+  else []
+
 def corporateUnsupported (g : CanonGlobal) : List String :=
   corpInputsUnread g false true false false
   ++ (if g.entity == .company && ktProjectRatePeriodUnread g.company then
         ["KVK art. 32(1), Law 7524 arts. 35 and 60(f): project contracting-party category stated, but 2025-or-later ordinary tax period or special period beginning in calendar 2025 or later is not confirmed (incomplete)"] else [])
-  ++ (if g.entity == .company && decide (ktDividendClaimedAmount g > 0) && !(ktDividendInputComplete g) then
-        ["KVK arts. 5(1)(a)(1), 32/C(2)(a),(5): dividend source, complete minimum-base conditions or accounting-period status not confirmed; CIT amount unread (incomplete)"] else [])
+  ++ ktDividendScopeNotes g
   ++ (if g.entity == .company && !(ktDividendInputComplete g) then ["KVK 32/C(2) exclusions from the minimum-tax base not modelled; royalty is taken as a non-resident rights transfer or lease: companies 20 % under Decision 2009/14593 art. 1(3)(b), (11), individuals 20 % under Decision 2009/14592 art. 1(4), (5)(a). Author professional income under GVK art. 18 and special recipient conditions are not computed. Service payments without `serviceCategory: professional` or `petroleumExploration` are unclassified and have no computed withholding; treaty reductions and Turkish-source conditions remain separate. Other payment categories retain their existing rules"] else [])
 
 #guard kvDue { profit := 1000000 } == 250000

@@ -103,6 +103,19 @@ def wholeNumberOrAbsent (j : Lean.Json) (k : String) : Bool :=
   | .ok (Lean.Json.num n) => n.mantissa % ((10 : Int) ^ n.exponent) == 0
   | _ => false
 
+/-- ASVG § 49 Abs. 3 Z 18 lit. b; EStG § 26 Z 7 lit. a: an expressly additional
+employer payment to a qualifying domestic fund, apart from the unchanged cash wages. -/
+def additionalPensionFacts (adult : Lean.Json) : Bool :=
+  let conversionOk := match adult.getObjVal? "atPensionWageConversionTaxable" with
+    | .error _ | .ok (.bool false) => true
+    | _ => false
+  adult.getObjValD "atPensionAdditionalDomesticFundConfirmed" == Lean.Json.bool true && conversionOk &&
+    !(adult.getObjVal? "atPensionConvertedWages").isOk &&
+    18 ≤ intField adult "age" && intField adult "age" < 60 &&
+    0 < intField adult "wages" && 0 < intField adult "employerPensionContribution" &&
+    ["age", "wages", "employerPensionContribution"].all (wholeNumberOrAbsent adult) &&
+    deferralUnmixed (adult.setObjVal! "employerPensionContribution" (Lean.toJson (0 : Int)))
+
 /-- AlVG Art. I § 1 Abs. 2 lit. e; APG §§ 4, 38; IESG § 12 Abs. 2:
 the caller confirms twelve equal regular payments, the birthday month, any
 equal special-payment months, one employment and no earlier exemption. If the
@@ -145,7 +158,10 @@ def combinedSocialCeilingEligible (year : Nat) (payments : Option Int) (h a : Le
     -- GSVG § 2 Abs. 1 Z 1, §§ 35a, 35b: confirmed compulsory cover is not a profit test.
     intField a "age" > 0 && 100 * wages >= 14 * monthCap &&
     boolField a "atCombinedSocialCeilingConfirmed" && !(boolField a "atPensionDeferralFullYear") &&
-    intField a "pension" == 0 && intField a "farmIncome" == 0 && deferralUnmixed a
+    intField a "pension" == 0 && intField a "farmIncome" == 0 &&
+    (deferralUnmixed a || (wholeNumberOrAbsent h "year" && additionalPensionFacts a &&
+      ["pension", "farmIncome", "companyCarListPrice", "employeeShareBenefit", "terminationPayment",
+       "employerHousingValue", "wagesForWorkAbroad", "socialContributionAssessmentBase"].all (wholeNumberOrAbsent a)))
 
 /-- EStG §§ 2, 28; ABGB § 1237: the caller confirms all net rent is received by one of two adults. -/
 def rentalSoleRecipientValid (h : Lean.Json) : Bool :=

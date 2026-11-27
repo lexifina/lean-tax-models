@@ -441,17 +441,9 @@ def additionalPensionEligible (args : List String) (g : CanonGlobal) (adult : Js
   let household := g.household.raw
   let option := (AtTax.parseOpts args).payments
   let payments := if (household.getObjVal? "atPayments").isOk then num household "atPayments" else option.getD 0
-  let conversionOk := match adult.getObjVal? "atPensionWageConversionTaxable" with
-    | .error _ | .ok (.bool false) => true
-    | _ => false
-  g.entity == .household && pensionSplitYearOk g &&
-    adult.getObjValD "atPensionAdditionalDomesticFundConfirmed" == Json.bool true && conversionOk &&
-    !(adult.getObjVal? "atPensionConvertedWages").isOk &&
+  g.entity == .household && pensionSplitYearOk g && AtTax.additionalPensionFacts adult &&
     AtTax.wholeNumberOrAbsent household "atPayments" && 12 ≤ payments && payments ≤ 14 &&
-    option.getD payments == payments && 18 ≤ num adult "age" && num adult "age" < 60 &&
-    0 < num adult "wages" && 0 < num adult "employerPensionContribution" &&
-    ["age", "wages", "employerPensionContribution"].all (AtTax.wholeNumberOrAbsent adult) &&
-    AtTax.deferralUnmixed (adult.setObjVal! "employerPensionContribution" (toJson (0 : Int)))
+    option.getD payments == payments
 
 /-- ASVG §§ 49 Abs. 2, 54; EStG § 3 Abs. 1 Z 15 lit. b: one confirmed
 special share benefit, unused annual ceilings and exemption, full contribution
