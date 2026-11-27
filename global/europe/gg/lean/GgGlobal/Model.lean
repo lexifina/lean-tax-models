@@ -59,6 +59,16 @@ def citF (y : Nat) : Family :=
 
 def base : GlobalModel := GlobalModel.ofCountry country
 
+/-- A missing person uses the documented default; a supplied person must be a nonnegative integer. -/
+def recipientEncodingValid (g : CanonGlobal) (i : Nat) : Bool :=
+  match (arrField g.raw "incomes")[i]? with
+  | none => false
+  | some item =>
+    match item.getObjVal? "person" with
+    | .error _ => true
+    | .ok (.num n) => decide (n.mantissa ≥ 0) && n.mantissa % ((10 : Int) ^ n.exponent) == 0
+    | .ok _ => false
+
 /-- Route person-specific investment income to the adult identified by the income record. The MF layer adds
 these records to household aggregates; subtract them here so its later fold preserves only the original aggregates.
 Income Tax (Guernsey) Law 1975 s. 42A, inserted by the Income Tax (Independent Taxation) (Guernsey) (Amendment)
@@ -66,15 +76,16 @@ Ordinance 2020 s. 5, commenced 1 January 2023; grandfathered cap and allowance t
 def routeRecordOwners (g : CanonGlobal) : Canon :=
   let c := base.route g
   if g.entity == .company then c else
-  let rs := g.incomes.filter fun x =>
+  let rs := g.incomes.zipIdx.filter fun (x, _) =>
     x.kind == .interest || x.kind == .dividend || x.kind == .rent
-  let omitted := if c.adults.length == 2 then rs else rs.filter fun x => decide (x.person ≥ c.adults.length)
-  let sum (k : IncomeKind) := isum ((omitted.filter (·.kind == k)).map (·.amount))
+  let omitted := if c.adults.length == 2 then rs else rs.filter fun (x, i) =>
+    !recipientEncodingValid g i || decide (x.person ≥ c.adults.length)
+  let sum (k : IncomeKind) := isum ((omitted.filter (fun (x, _) => x.kind == k)).map (fun (x, _) => x.amount))
   let c := { c with interest := c.interest - sum .interest, dividends := c.dividends - sum .dividend,
                      rentalIncome := c.rentalIncome - sum .rent }
   if c.adults.length != 2 then c else
-  let valid := rs.filter fun x => decide (x.person < c.adults.length)
-  valid.foldl (fun c r =>
+  let valid := rs.filter fun (x, i) => recipientEncodingValid g i && decide (x.person < c.adults.length)
+  valid.foldl (fun c (r, _) =>
     { c with adults := c.adults.zipIdx.map (fun (a, i) => if i == r.person then { a with wages := a.wages + r.amount } else a),
              raw := let as := arrField c.raw "adults"
                     if r.person < as.size then c.raw.setObjVal! "adults"
@@ -87,6 +98,9 @@ def unreadIncomeRecords (g : CanonGlobal) : List String :=
   g.incomes.zipIdx.flatMap fun (r, i) =>
     if r.amount != 0 && [IncomeKind.wages, .selfEmployment, .pension, .royalty, .services, .other].contains r.kind then
       [s!"income {i + 1}: {r.kind.name} record not modelled in individual income tax"]
+    else if r.amount != 0 && [IncomeKind.interest, .dividend, .rent].contains r.kind &&
+        !recipientEncodingValid g i then
+      [s!"income {i + 1}: recipient is malformed; record not modelled"]
     else if r.amount != 0 && [IncomeKind.interest, .dividend, .rent].contains r.kind &&
         decide (r.person ≥ g.household.adults.length) then
       [s!"income {i + 1}: recipient is not a household adult; record not modelled"]
