@@ -38,6 +38,18 @@ def vat : Vat :=
 
 def vatStatute : String := "Κώδικας ΦΠΑ (ν. 5144/2024, ΦΕΚ Α' 162/11.10.2024) άρθρο 26 (24 %, 13 %, 6 %), Παράρτημα III, άρθρο 44 (10.000 ευρώ)"
 
+/-- Κώδικας ΦΠΑ (ν. 5144/2024, ΦΕΚ Α' 162/11.10.2024) άρθρα 24, 26 παρ. 1 ("Ο συντελεστής του ΦΠΑ ορίζεται σε
+είκοσι τέσσερα τοις εκατό (24%) στη φορολογητέα αξία ... δεκατρία τοις εκατό (13%) ... έξι τοις εκατό (6%)") &
+ν. 2842/2000 άρθρο 2 (rounding in euro cents, 0.005 rounded up): compute embedded VAT per line in euro cents and
+sum before integer-euro reporting so multi-item baskets do not lose up to 0.99 EUR per line. Applies to 2025 and
+2026 (`Y2026/Model.lean` `.same`). -/
+def vatBasketChargeCents (v : Vat) (xs : List Spend) (statute : String) : Charge :=
+  let cents := isum (xs.map fun s =>
+    let r := v.rateOf s.good
+    divR .halfUp (pos s.amount * 100 * r) (BP + r))
+  charge .vat v.name (isum (xs.map (·.amount))) id (fun _ => divR .halfUp cents 100)
+    (event := "basket") (bearer := .consumer) (statute := statute)
+
 def excise : Excise :=
   { rates := [
       { good := .cigarettes, name := "Excise duty on cigarettes", perUnitNum := 33, perUnitDen := 400, adValoremBp := 2600, minNum := 47, minDen := 400, statute := "TEDB GR manufactured tobacco (1.7.2025): 82.5 EUR per 1 000 cigarettes + 26.0 % of the retail selling price, at least 117.5 EUR per 1 000" },
@@ -78,7 +90,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Φόρος προστιθέμενης αξίας", covers := [.vat, .excise],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
+       (if g.consumption.isEmpty then [] else [vatBasketChargeCents vat g.consumption vatStatute])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
        ++ excise.charges (g.consumption.filter (fun s => s.good != .cigarettes && s.good != .spirits)) ++ cigaretteCharges2025 g ++ spiritCharges2025 g
        ++ exciseRuleCharges [gxBeerRule] g }]
