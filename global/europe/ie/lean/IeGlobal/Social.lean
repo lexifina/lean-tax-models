@@ -89,13 +89,16 @@ def ntf (g : CanonGlobal) : List Charge :=
   -- The registered household record carries these facts in wrapped payloads.
   -- Legacy root facts take precedence; owner employment facts do not establish
   -- the status of a company's payroll.
-  let fact (key : String) : Bool :=
+  let fact (key : String) (dflt : Bool) : Bool :=
     (g.raw.getObjValAs? Bool key).toOption.getD
       (if g.entity == .company then
-        ((g.raw.getObjValD "company").getObjValAs? Bool key).toOption.getD false
-      else (g.household.bool? key).getD false)
-  let liable := fact "ieNtfLiableEmployment"
-  let exempt := fact "ieNtfPrsiExemption"
+        ((g.raw.getObjValD "company").getObjValAs? Bool key).toOption.getD dflt
+      else (g.household.bool? key).getD dflt)
+  -- NTFAct2000 s.4(1): levy payable on reckonable earnings of employed
+  -- contributors; default liable for household wage earners (most employment
+  -- is NTF-liable), explicit flag required for companies.
+  let liable := fact "ieNtfLiableEmployment" (g.entity != .company)
+  let exempt := fact "ieNtfPrsiExemption" false
   if !liable || exempt then [] else
   -- NTFAct2000s1 excludes employed contributors under SI312/1996art.88(1).
   let wages := if g.entity == .company then
@@ -103,7 +106,10 @@ def ntf (g : CanonGlobal) : List Charge :=
     else (g.household.adults.zipIdx.map (fun (a, i) =>
       if IeTax.prsiClassJEmployment g.household i then 0 else pos a.wages)).foldl (· + ·) 0
   if wages <= 0 then [] else
-  [charge .payroll "National Training Fund levy (1%)" wages id
+  -- OECD Revenue Statistics: Ireland NTF is classified under 2200 (employer
+  -- social security contributions) for household; company retains 3000.
+  let oecd := if g.entity == .company then Oecd.payroll else Oecd.sscEmployer
+  [charge oecd "National Training Fund levy (1%)" wages id
     (fun b => divR .down (100 * b) BP) (event := "payroll")
     (bearer := if g.entity == .company then .entity else .employer)
     (statute := "NTFAct2000 ss.1,3,4(1)/(4); SocialWelfare(No.2)Act2019s29:1%from1January2020, liable nonexempt reckonable earnings")]
