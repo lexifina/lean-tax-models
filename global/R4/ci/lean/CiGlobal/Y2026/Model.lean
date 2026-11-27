@@ -40,7 +40,9 @@ def familyYear (n : String) : FamilyYear :=
   | "4300 Droits de mutation à titre gratuit (successions and gifts: 1-5 % direct line and spouse after F 100 m; 6-12 % others)" =>
     .same "no article on succession or gift duties: Projet d'annexe fiscale 2026 (DGBF upload 12/2025, copy of 2026-08-13; capture cut at 5 MB, the note de presentation listing all 41 articles complete); enacted LF n. 2025-987 (19.12.2025) not read"
   | "3000 Contributions à la charge des employeurs, local staff (contribution nationale 1,2 %, taxe d'apprentissage 0,4 %, FPC 1,2 %)" =>
-    .same "Projet d'annexe fiscale 2026 does not touch CGI arts 134, 143, 146"
+    -- CGI 2026 art. 146: "Personnel local"; "Total 2,8 %" (1,2 % + 0,4 % + 1,2 %).
+    -- DGI-linked CGI V2026, https://cgici.com/V2026/page-32.html, SHA-256 d86a715fe721106569d38cc96eaaeb363eb33a74b6cf6349db145d8631627941.
+    .same "CGI 2026 art. 146 (loi n° 2024-1109 du 18 déc. 2024, annexe fiscale art. 16-3): personnel local total 2,8 %; DGI-linked V2026 page 32"
   | "2200 CNPS old-age insurance, employer share (7,7 % up to the retirement ceiling)" =>
     .same "CNPS communiqué du 11 janvier 2023, citant décret n° 2022-986: plafond retraite 3 375 000 FCFA par mois dès le 1er janvier 2023; SMIG 75 000 en 2025 et 2026 selon les pages gouvernementales datées"
   | "2200 CNPS family benefits 5 %, maternity 0,75 % and work accidents 2 % (employer only, up to 75 000 F a month)" =>

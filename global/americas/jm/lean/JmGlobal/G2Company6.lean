@@ -86,7 +86,19 @@ def leviesOf (ls : List CLevy) (g : CanonGlobal) : List Charge :=
 /-- Withholding only for the payments a rule takes; the others are left to the kernel's unread-payment listing (incomplete). -/
 def whtOf (w : Wht) (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
-  (g.company.paymentsAbroad.zipIdx.filter fun (p, _) => (w.ruleFor p).isSome).map fun (p, i) => w.chargeOf p i
+  (g.company.paymentsAbroad.zipIdx.filter fun (p, _) => (w.ruleFor p).isSome).map fun (p, i) =>
+    let c := w.chargeOf p i
+    let x := paymentXOf g i
+    -- CARICOM Income Tax Treaty arts. 1, 11(1)-(2), effective for Jamaica and Belize by 1996:
+    -- "Dividends paid by a company which is a resident of a Member State to a resident of
+    -- another Member State shall be taxed only in the first-mentioned State."
+    -- "The rate of tax on the gross dividends shall be 0%." Ordinary dividends only;
+    -- recipient residence and treaty eligibility are input facts. TAJ official copy:
+    -- https://www.jamaicatax.gov.jm/documents/10181/2600881/caricom.pdf/dd0c7b15-b78a-426b-9737-2cb5b1248c9c
+    -- SHA256 8df2cd2d9f14cd92df96cb2e20c8325b0353879e194e5876d8bba6cd74ed5880
+    if p.kind == .dividend && x.recipientState == "BZ" && x.treaty == some true then
+      { c with gross := 0, due := 0, statute := "CARICOM Income Tax Treaty arts. 1, 11(1)-(2): ordinary dividends to a Belize resident, 0%" }
+    else c
 
 def charges (ls : List CLevy) (w : Wht) (g : CanonGlobal) : List Charge := leviesOf ls g ++ whtOf w g
 

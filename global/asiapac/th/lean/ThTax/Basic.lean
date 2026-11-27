@@ -117,7 +117,23 @@ def childDeductionExclusions (c : Canon) (year : Nat) : List Bool :=
         let scale : Int := (10 : Int) ^ n.exponent
         decide (n.mantissa > 0 ∧ n.mantissa % scale = 0 ∧ n.mantissa < Int.ofNat year * scale)
     | _ => false
-  ((childIncomeExclusions c).zip priorDeath).map (fun (income, diedBefore) => income || diedBefore)
+  -- Revenue Code47(1)(ค)(1): "บุตรชอบด้วยกฎหมาย ... คนละ 30,000 บาท".
+  -- Both2025/2026: an age-only record does not establish legitimate relationship/support.
+  -- thChildLegitimateSupported certifies that condition; adopted-child relief is a separate class.
+  let relationshipMissing := (arrField c.raw "children").toList.map
+    (fun j => !boolField j "thChildLegitimateSupported")
+  (((childIncomeExclusions c).zip priorDeath).zip relationshipMissing).map
+    (fun ((income, diedBefore), missing) => income || diedBefore || missing)
+
+/-- Revenue Code47(1)(ค)(1)-(2), 2025/2026, RD5937 version17-11-2026.
+"บุตรชอบด้วยกฎหมาย" and "บุตรบุญธรรม" are different allowance classes.
+Source: https://www.rd.go.th/5937.html;
+SHA25636ca86ae05fded89d4390a352de4f2d056038056f6971164d5f98ea10fe31dc2. -/
+def childQualificationUnsupported (c : Canon) : List String :=
+  if (arrField c.raw "children").toList.any
+      (fun j => !boolField j "thChildLegitimateSupported") then
+    ["Revenue Code47(1)(ค): child allowance not computed where legitimate relationship/support is unestablished; adopted-child class is not modelled. Supply thChildLegitimateSupported only for a qualifying legitimate child."]
+  else []
 
 def progressive (net : Int) : Int := sched.tax Rule.unitDown (pos net)
 
@@ -211,7 +227,7 @@ def out (c : Canon) : Out :=
   Out.make c "TH" "THB" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (c.adults.map ssOf))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2))),
       Out.dStr "note" "interest: cheaper of inclusion and the 15 % separate tax (s. 48 (3)); self-employment taken as net of the s. 40 (8) deduction"])
-    (unsupported := pensionContributionReliefUnsupported c ++
+    (unsupported := childQualificationUnsupported c ++ pensionContributionReliefUnsupported c ++
       (if c.adults.any (fun a => a.wages > 0) ∧ !w5 ∧ !excluded then ["employee social security contributions and their s. 47 (1) (ฌ) deduction: ministerial regulations on rate and wage base not reached"] else []) ++
       (if c.dividends ≠ 0 then ["dividends: 10 % final withholding or inclusion with the s. 47 bis credit not modelled"] else []) ++
       (if c.rentalIncome ≠ 0 then ["rent (s. 40 (5)): expense deduction by royal decree not modelled"] else []) ++

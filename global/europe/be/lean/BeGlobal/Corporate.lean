@@ -30,8 +30,9 @@ def cit : CorpRegime :=
 def citStatute : String := "CIR 92 art. 215, al. 1 (25 p.c.), as replaced by the Loi du 25 décembre 2017 art. 54, 1° and 3° (in force for exercice d'imposition 2021 onwards, art. 86 B2)"
 
 /-- CIR92 art215, al2: 20% on the first EUR 100,000 for a qualifying small company.
-Source: SPF Fisconet, CIR92 art.215 consolidated (document 28a72d3e, modified 2April2025),
-operative French (AI2026):
+Source: SPF Fisconet, CIR92 art.215 historical (document 16fad994-5297-4eb2-849b-1a0e1adf3c77,
+modified 10 August 2026, SHA256 78b6a13d2aa66b8f4b365eaf2de4b2554caaab0af6de329b6329d8294f1afb00),
+operative French (AI2026 and AI2027):
 «Pour les sociétés qui sont considérées comme des petites sociétés, le taux de l'impôt
 sur la première tranche de 0 à 100.000 euros est toutefois fixé à 20 %».
 Small company (petite société) is defined in CSA art.1:24 (Code des sociétés et des
@@ -153,7 +154,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["BE 1200: amending act of 25.12.2017 read (25 % from exercice d'imposition 2021); the consolidated CIR 92 text as in force in 2025 not reached (later amendments of art. 215 not checked)", "BE 1200 withholding (dividend, interest, royalty): 2025-08-02"]
+def notes : List String := ["BE 1200: CIR 92 art. 215 historical Fisconet document 16fad994, AI2026/AI2027: ordinary 25%; 20% on first EUR 100000 only with explicit small-company qualification", "BE 1200 withholding (dividend, interest, royalty): 2025-08-02"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
