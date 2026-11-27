@@ -129,13 +129,30 @@ def companyPension2025 (g : CanonGlobal) : List Charge :=
 
 /-- EmploymentInsuranceAct4-6 and CollectionAct11/31: final ordinary status
 by adult index, separate from health/pension membership. Owner source/conditions:
-Missing facts retain the existing convention;
+Missing facts are handled by the separate unresolved-status predicate;
 full-time officers attest no concurrent worker capacity and are outside this input profile. -/
 def ordinaryEmploymentExcluded (g : CanonGlobal) (i : Nat) : Bool :=
   let officer := (g.household.raw.getObjValAs? Bool "jpFullTimeOfficer").toOption.getD false
   let a := adultJson g i
   let status := (a.getObjValAs? String "jpEmploymentInsuranceStatus").toOption.getD ""
   (g.year == 2025 || g.year == 2026) && !officer && status == "excluded"
+
+
+/-- EmploymentInsuranceAct4(1): "適用事業に雇用される労働者であつて、第六条各号に掲げる者以外のもの".
+Act6 includes "一週間の所定労働時間が二十時間未満である者" and expected31day exclusion.
+Both2025/2026dated official versions and full conditions:
+Y26D/sources/jp_employment_status_source.json. Wages alone do not resolve membership. -/
+def ordinaryEmploymentUnresolved (g : CanonGlobal) (i : Nat) : Bool :=
+  let officer := (g.household.raw.getObjValAs? Bool "jpFullTimeOfficer").toOption.getD false
+  let state := ((adultJson g i).getObjValAs? String "jpEmploymentInsuranceStatus").toOption
+  (g.year == 2025 || g.year == 2026) && !officer &&
+    state != some "insured" && state != some "excluded"
+
+def ordinaryEmploymentNotes (args : List String) (g : CanonGlobal) : List String :=
+  if args.contains "--oecd" || g.entity != .household then [] else
+  if g.household.adults.zipIdx.any (fun (a,i) => a.wages > 0 && ordinaryEmploymentUnresolved g i) then
+    ["2200 Japan employer employment insurance uncomputed for an ordinary adult whose jpEmploymentInsuranceStatus is missing or unresolved. EmploymentInsuranceAct4-6 requires insured worker/applicable-business status and absence of statutory exclusions; wages alone do not establish it. Supply the existing final insured/excluded status for the complete period. This is not an exemption. Existing annual uniform-pay/rate and settlement conventions, employee contributions and other insurance components remain separate."]
+  else []
 
 def legacyFam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
@@ -149,7 +166,7 @@ def legacyFam0 : Family :=
         charge .sscEmployer "厚生年金保険料 (employer, 9.15 %)" a.wages (pensionBaseFor g) (fun b => divR .down (915 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := if g.year == 2025 then "厚生年金保険法 arts.20-22,81,82; 令和2年政令246号 art.1: standard remuneration grades, employer half of18.3%" else "厚生年金保険法 art. 81 (4) (18.3 %, half)"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "健康保険料 (協会けんぽ Tokyo, employer 4.99 % Jan-Feb, 4.955 % from Mar 2025)" a.wages (fun w => min (pos w) 16680000) (fun b => divR .down (59530 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法 art. 160; 協会けんぽ 東京 9.98 % (to Feb 2025), 9.91 % (from Mar 2025), by months"))
-      ++ ((g.household.adults.zipIdx.filter fun (a, k) => a.wages > 0 && !(ordinaryEmploymentExcluded g k && !args.contains "--oecd")).map fun (a, k) =>
+      ++ ((g.household.adults.zipIdx.filter fun (a, k) => a.wages > 0 && !((ordinaryEmploymentExcluded g k || ordinaryEmploymentUnresolved g k) && !args.contains "--oecd")).map fun (a, k) =>
         let numerator := if g.year == 2025 then employmentNumerator2025 (employerOf g k) else 1095
         charge .sscEmployer
           (if numerator == 1095 then "雇用保険料 (employer 0.95 % Jan-Mar, 0.9 % from Apr 2025)"
@@ -244,7 +261,8 @@ def absent : List Absent :=
 
 def notes : List String := []
 
-def unsupported (_ : List String) (g : CanonGlobal) : List String :=
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  ordinaryEmploymentNotes args g ++
   companyPensionDeclaredNotes g ++
   (if companyPensionEnabled2025 g && !companyPensionDeclaredRequested g then
     [(if g.company.employees > 1 then "Company pension: employees are declared ordinarily insured,under70,outside an EmployeesPensionFund and without bonuses. The model splits aggregate annual payroll as evenly as possible across employees and assumes constant regular pay throughout the year. The pension amount is conditional on this allocation, which the jpCompanyPensionInsured flag does not separately certify. Actual worker remuneration or assessed grades are needed to determine contributions for other allocations. Company health and childcare remain uncomputed; partial periods,changes in assessed pay and eligibility decisions require further facts." else "Company pension: all employees declared ordinarily insured,under70,not members of an EmployeesPensionFund;equal annual pay across12constantmonths,no bonuses. Assessment grades88000..650000monthly. Company health and childcare remain uncomputed; partial periods,changes in assessed pay and eligibility decisions require further facts.")] else []) ++
@@ -268,6 +286,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard employmentNumerator2025 { sectors := some ["agriculture", "dairy"] } == 1095
 #guard (employmentPayroll2025 { id := "p", year := 2025, household := { id := "p" }, company := { payroll := 1000000 } }).map (·.due) == [9125]
 
-#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 6000000 }] } } []).map (·.due) == [549000, 297650, 54750, 21600]
+-- EmploymentInsuranceAct4-6: this internal fixture omits final insured status.
+#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 6000000 }] } } []).map (·.due) == [549000, 297650, 21600]
 
 end JpGlobal.Social

@@ -260,7 +260,8 @@ def simpleTermination (args : List String) (g : CanonGlobal) (person : Json) : B
     !(has person "businessRevenue") &&
     !(["retirementLumpSum", "employerPensionContribution", "employeeShareBenefit",
        "companyCarListPrice", "employerHousingValue", "farmIncome"].any fun k => num person k != 0) &&
-    num h "interest" == 0 && num h "dividends" == 0 && num h "capitalGains" == 0 &&
+    num h "interest" ≥ 0 && num h "dividends" == 0 && num h "capitalGains" == 0 &&
+    !(args.contains "--32d6") &&
     num h "rentalIncome" == 0 && num h "charitable" == 0 && num h "pensionContributions" == 0 &&
     g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty &&
     !(args.any fun arg => arg.startsWith "--kist=")
@@ -296,13 +297,16 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- restricted path avoids assumptions about other assessment components.
     let simple := r.key == "terminationPayment" && field == "rentalIncome" && n == 5 &&
       simpleTermination args g person
-    let unit := ((arr ((m.computeGlobal args g).pit.getObjValD "detail") "units").getD 0 Json.null)
+    let basePit := (m.computeGlobal args g).pit
+    let unit := ((arr (basePit.getObjValD "detail") "units").getD 0 Json.null)
     let remaining := num unit "zvE"
     let fifth := pos (remaining + pos (x - DeTax.P.arbeitnehmerPausch)) / 5
     let probe := withHh g (addTo h ai field (fifth - remaining))
     let probePit := (m.computeGlobal args probe).pit
     let probeUnit := ((arr (probePit.getObjValD "detail") "units").getD 0 Json.null)
-    let corrected := 5 * num probePit "incomeTax"
+    -- EStG §32d(1),(6): separately taxed interest stays in the baseline;
+    -- only the incremental ordinary tariff is multiplied under §34(1).
+    let corrected := 5 * (num probePit "incomeTax" - num basePit "incomeTax")
     -- Below the existing 2025 SolZG §3(3) threshold there is no solidarity
     -- surcharge in either 2025 or 2026; higher assessments retain the old path.
     -- EStG §§19,24,32a: if §34 relief is confirmed inapplicable, the

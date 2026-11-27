@@ -397,7 +397,11 @@ def terminationOrdinaryEligible (a h : Json) : Bool :=
   AtTax.ordinaryTerminationCore a && (arr h "children").isEmpty && num a "atTerminationOrdinaryInternal" == 0
 
 def terminationYearOk (g : CanonGlobal) : Bool :=
-  (g.year == 2025 || g.year == 2026) && num (hhJ g) "year" == (g.year : Int)
+  let rawH := match g.raw.getObjVal? "household" with | .ok h => h | .error _ => g.raw
+  (g.year == 2025 || g.year == 2026) && g.household.year == g.year &&
+    (has g.raw "year" || has rawH "year") &&
+    (!(has g.raw "year") || num g.raw "year" == (g.year : Int)) &&
+    (!(has rawH "year") || num rawH "year" == (g.year : Int))
 
 def familyName : String := "household concepts (optional inputs)"
 

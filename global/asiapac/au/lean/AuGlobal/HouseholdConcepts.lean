@@ -269,10 +269,14 @@ def auEtpSimple (g : CanonGlobal) (person : Json) : Bool :=
     !flag h "married" && num person "age" ≥ 18 && !flag person "helpDebt"
 
 /-- ITRA1986s.3 separates the remainder from ordinary income. Restrict split-rate assessment
-    to ordinary income with no remaining LITO/SAPTO phase and no declared small-business offset. -/
+    to full annual income with no remaining LITO/SAPTO phase and no declared small-business offset. -/
 def auEtpPartialReady (m : GlobalModel) (args : List String) (g : CanonGlobal) (person : Json) : Bool :=
-  let before := auEtpAssessment m args g
-  !has person "netSmallBusinessIncome" && before.persons.all (fun x =>
+  -- ITAA1997s.61-110(1)(b): entitlement uses taxable income "for the year".
+  -- Include the full taxable ETP to determine whether annual offset phases are exhausted.
+  let full := pos (num person "_auEtpFullTaxableComponent")
+  let finalG := withHh g (addTo (hhJ g) 0 "wages" full)
+  let final := auEtpAssessment m args finalG
+  !has person "netSmallBusinessIncome" && final.persons.all (fun x =>
     x.basicTax > 0 && x.lito == 0 && x.seniorOffset == 0 && x.smallBusinessOffset == 0)
 
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
@@ -303,7 +307,13 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       let g' := withHh g (addTo h ai "wages" x)
       let before := auEtpAssessment m args g
       let after := auEtpAssessment m args g'
-      let income := min (pos (after.incomeTax - before.incomeTax)) (x * rate / 100)
+      let income := if x == full then
+        min (pos (after.incomeTax - before.incomeTax)) (x * rate / 100)
+      else
+        -- Annual offsets are exhausted on full TI; calculate the within-rate ceiling
+        -- on ordinary basic tax, and recapture prior offsets on the separate adjustment.
+        min (pos (isum (after.persons.map (·.basicTax)) -
+          isum (before.persons.map (·.basicTax)))) (x * rate / 100)
       let levy := after.medicareLevy - before.medicareLevy
       -- MLA1986s.8B(2)-(4): annual MLS increment through the within-cap portion.
       let surcharge := after.mls - before.mls
@@ -323,7 +333,19 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       let levy := after.medicareLevy - before.medicareLevy
       let surcharge := after.mls - before.mls
       (x * rate / 100 + levy + surcharge) / 100
-    if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
+    let adjustment := if !simple then 0 else
+      -- ITAA1997s.61-110,63-10; ITAA1936s.160AAAA: ordinary income was initially
+      -- assessed alone. Restore only offsets actually used there, now unavailable
+      -- on full-year taxable/rebate income. No small-business offset in this scope.
+      let base := auEtpAssessment m args g
+      isum (base.persons.map (fun x => x.lito + x.seniorOffset)) / 100
+    let cs := (if t == 0 then [] else
+      [flatCharge .pit name t (statute := r.statute) (base := x)]) ++
+      (if adjustment == 0 then [] else
+      [flatCharge .pit "Annual income tax offset adjustment for termination income" adjustment
+        (statute := "ITAA 1997 ss.61-110(1)(b),63-10; ITAA1936s.160AAAA: full annual taxable/rebate income removes offsets initially used against ordinary income")
+        (base := adjustment)])
+    if cs.isEmpty then st else { st with out := st.out ++ cs }
   | .scale name bands mult =>
     let t := bp (bandTax bands x) mult
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
