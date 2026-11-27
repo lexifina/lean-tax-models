@@ -105,7 +105,7 @@ def transition2022Share (halfRate100 wageC baseC : Int) : Int :=
 household's children under 25. Amounts in euros. -/
 def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int)
     (g : Bool := false) (beforeOctober2022 : Bool := false) (miniPensionInsured : Bool := false)
-    (voluntaryOther : Option Int := none) (voluntaryRate : Int := 0) : Sv :=
+    (voluntaryOther : Option Int := none) (voluntaryRate : Int := 0) (voluntaryFundRate : Int := 0) : Sv :=
   let wC := ct wages
   -- Regelaltersgrenze (SGB VI § 235 (2)): 66 years for those born in 1958, 66 and 2 months for 1959. Aged 67 or
   -- more at the end of 2025 (born 1958 or earlier), a person was past it all year: no AV (SGB III § 28 (1) Nr. 1)
@@ -202,13 +202,16 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
   let other := if explicitVoluntary then voluntaryOther.getD 0 else 0
   let seBase := min (max (ct (selfEmp + other + (if wages > 12 * P.minijobMonat then wages else 0))) P.mindestBemessungJahrC) (ct P.bbgKV)
   let healthRate := if explicitVoluntary then voluntaryRate else P.kvErmaessigtBp + P.kvZusatzBp
-  let kvS := if selfMain || explicitVoluntary then bpOf healthRate seBase else 0
-  let pvS := if selfMain || explicitVoluntary then bpOf100 (pvRateP P true age childless under25 g) seBase else 0
+  -- GKV Selbstzahler §9(1),(1a): round monthly base and fund portions separately.
+  let monthlyHealth (base : Int) : Int := 12 * (rndHalf ((healthRate - voluntaryFundRate) * base) 120000 + rndHalf (voluntaryFundRate * base) 120000)
+  let monthlyCare (base : Int) : Int := 12 * rndHalf (pvRateP P true age childless under25 g * base) 12000000
+  let kvS := if explicitVoluntary then monthlyHealth seBase else if selfMain then bpOf healthRate seBase else 0
+  let pvS := if explicitVoluntary then monthlyCare seBase else if selfMain then bpOf100 (pvRateP P true age childless under25 g) seBase else 0
   -- GKV §§3,5: attribute the minimum-capped business-only amount first;
   -- the remainder of the combined contribution is shown as other income.
   let selfOnlyBase := min (max (ct selfEmp) P.mindestBemessungJahrC) (ct P.bbgKV)
   let selfPart := if selfEmp <= 0 then 0 else if explicitVoluntary then
-    bpOf healthRate selfOnlyBase + bpOf100 (pvRateP P true age childless under25 g) selfOnlyBase
+    monthlyHealth selfOnlyBase + monthlyCare selfOnlyBase
     else kvS + pvS
   let kind' : Nat := if kind = 5 ∧ pension > 0 then 3 else if kind = 5 ∧ explicitVoluntary ∧ selfEmp == 0 then 6 else if kind = 5 ∧ (selfMain || explicitVoluntary) then 4 else kind
   { rv, av, kv := kv + kvP + kvS, pv := pv + pvP + pvS, rvEmployer := rvEmp,
@@ -243,10 +246,10 @@ def Sv.mix (a b : Sv) (ma : Int) : Sv :=
 /-- Contributions of one adult for year `yr` (2022: January-September and October-December rules, 9 : 3). -/
 def svPerson (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int) (g : Bool := false)
     (yr : Int := 2025) (miniPensionInsured : Bool := false)
-    (voluntaryOther : Option Int := none) (voluntaryRate : Int := 0) : Sv :=
+    (voluntaryOther : Option Int := none) (voluntaryRate : Int := 0) (voluntaryFundRate : Int := 0) : Sv :=
   if yr = 2022 then
-    let first := svPersonP y2022a age wages selfEmp pension childless under25 g true miniPensionInsured voluntaryOther voluntaryRate
-    let last := svPersonP y2022b age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate
+    let first := svPersonP y2022a age wages selfEmp pension childless under25 g true miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate
+    let last := svPersonP y2022b age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate
     -- SGB III §454(2),(3), with historical SGB IV §134 (01Oct2022):
     -- AV insurance continues for the same employment after September.
     -- §134 preserves the old 450/1300 base and FÜ=0.7509 in the final quarter.
@@ -258,6 +261,6 @@ def svPerson (age wages selfEmp pension : Int) (childless : Bool) (under25 : Int
     let last := if wages > 12 * y2022a.minijobMonat &&
       wages ≤ 12 * y2022b.minijobMonat then { last with av := first.av, erAv := first.erAv } else last
     Sv.mix first last 9
-  else svPersonP (ypFor yr) age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate
+  else svPersonP (ypFor yr) age wages selfEmp pension childless under25 g false miniPensionInsured voluntaryOther voluntaryRate voluntaryFundRate
 
 end DeTax

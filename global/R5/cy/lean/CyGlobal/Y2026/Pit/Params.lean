@@ -172,6 +172,19 @@ theorem siCeilingFor_values :
     siCeilingFor 2022 = 5808000 ∧ siCeilingFor 2023 = 6006000 ∧ siCeilingFor 2024 = 6286800 ∧
     siCeilingFor 2025 = siCeiling := by decide
 
+/-- Social Insurance Law art. 5(1), 20 and Contributions Regulations 8(1)-(2).
+The SID December 2025 notice says "Ανώτατο όριο για μηνιαίους εργοδοτούμενους: €5.742 από 1/1/2026" and
+"Ανώτατο όριο για εβδομαδιαίους εργοδοτούμενους: €1.325 από 5/1/2026". With no pay frequency in the
+input, 12 evenly paid months are the annual proxy. This ceiling is shared by both sides of payroll.
+https://www.mlsi.gov.cy/mlsi/sid/sidv2.nsf/All/8477F2B7998AD8F1C2258D6800300FC5?OpenDocument
+Held body SHA256 6c2322d943ac8f058d3b02cb06ffe6e50086dbba8bacacb5f694efce308954ba. -/
+def siEmployeeCeiling26 : Int := 12 * 574200
+
+def siEmployeeCeilingFor (year : Nat) : Int :=
+  if year = 2026 then siEmployeeCeiling26 else siCeilingFor year
+
+#guard siEmployeeCeilingFor 2025 == 6661200 && siEmployeeCeilingFor 2026 == 6890400
+
 /-- CBL Schedule para 4 Table A as replaced by Law 98(I)/2024 art. 4(α) (Ε.Ε. Παρ. Ι(Ι) Αρ. 5006, 26.7.2024;
 ), whose art. 5 reads "Η ισχύς του παρόντος Νόμου λογίζεται ότι
 άρχισε την 1η Ιανουαρίου 2024": 588 / 526 / 470 / 0; 705 / 643 / 470 / 427; 1.293 / 1.231 / 940 / 854;

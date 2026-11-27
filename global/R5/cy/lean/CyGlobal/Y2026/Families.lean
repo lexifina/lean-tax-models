@@ -30,7 +30,7 @@ for evenly paid monthly wages is 12 × €5.742 = €68.904; 52 weekly ceilings 
 irregular payment weeks are not inputs. GHS employer 2,90 % applies to each employee wage without the personal €180.000 cap (GHS Law art. 19(1)(β), (4)(α); held CyLaw text and SHA256 in CyGlobal/Social.lean).
 Official URL: https://www.mlsi.gov.cy/mlsi/sid/sidv2.nsf/All/8477F2B7998AD8F1C2258D6800300FC5?OpenDocument
 Held body SHA256 6c2322d943ac8f058d3b02cb06ffe6e50086dbba8bacacb5f694efce308954ba. -/
-def siCeiling26 : Int := 68904
+def siCeiling26 : Int := CYTax26.siEmployeeCeiling26 / 100
 
 def social26 : Family :=
   { CyGlobal.social with

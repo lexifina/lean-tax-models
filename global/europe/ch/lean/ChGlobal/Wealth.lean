@@ -107,13 +107,30 @@ def zhNamedMunicipalData (g : CanonGlobal) : Option (Int × String) :=
     some (125, "Winterthur") -- ZH StG§188; STFUSS2025/2026 "Total ohne Kirchen":125%.
   else none
 
+/- ZH StG§188: Dietikon (BFS243), cantonZH, municipal/school total without church.
+STFUSS2025 and STFUSS2026 publish "Gemeindesteuerfüsse" / "Total ohne Kirchen":
+Dietikon121% in each year, with one published total. Explicit matching canton,
+municipality and city select this assessment; each year's existing §47 applies.
+https://daten.statistik.zh.ch/ogd/daten/ressourcen/KTZH_00000005_00001150.xlsx
+Modified31March2026; SHA2563f84e8cf4237b523e4ea72214b129c18e8ac0f8befb07ffa467e61001e6b2852.
+StG§2(1) defines the statutory-rate calculation as the simple Staatssteuer;
+§188 states its municipal percentage. Existing fractional/final conventions apply. -/
+def zhDietikonMunicipalData (g : CanonGlobal) : Option (Int × String) :=
+  if strField g.raw "canton" == "ZH" && strField g.raw "municipality" == "243" &&
+      strField g.raw "chCity" == "Dietikon" && (g.year == 2025 || g.year == 2026) then
+    some (121, "Dietikon") -- ZH StG§188; STFUSS2025/2026 "Total ohne Kirchen":121%.
+  else none
+
 def zhMunicipalData (g : CanonGlobal) : Option (Int × String) :=
   match zhUsterMunicipalData g with
   | some value => some value
   | none =>
-    match zhNamedMunicipalData g with
+    match zhDietikonMunicipalData g with
     | some value => some value
-    | none => ChGlobal.ZhMunicipal.data g.year (strField g.raw "municipality")
+    | none =>
+      match zhNamedMunicipalData g with
+      | some value => some value
+      | none => ChGlobal.ZhMunicipal.data g.year (strField g.raw "municipality")
 
 def zhMunicipalPct (g : CanonGlobal) : Int :=
   match zhMunicipalData g with
