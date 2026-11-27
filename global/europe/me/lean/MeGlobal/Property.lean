@@ -27,6 +27,8 @@ National in 2025 and 2026, transfer duty art. 14(1)(3): “na jedan naslijeđeni
 Montenegro, 2025 and 2026. Zakon o porezu na nepokretnosti, čl. 3(1) “na teritoriji Crne Gore”, čl. 4(1) “na dan 1. januara godine za koju se porez utvrđuje”, čl. 7(1) “nastaje 1. januara”. A purchase alone does not establish opening ownership. Domestic valuation, assessment, exemptions, and local amounts remain unsupported. See
 National transfer duty, both 2025 and 2026: čl. 14 st. 2–3 “promijeni zanimanje prije isteka pet godina”, “u roku od 15 dana” and “plaća porez ... po stopi iz člana 11”. Previously granted farm-only relief, earlier-year title. The filing deadline is not the liability threshold. Prior transitional tariff and same-year reviews may require separate assessment. See
 Montenegro, 2025 and 2026, national transfer duty: čl. 14(1)(2) “poljoprivrednik drugog nasljednog reda”, “imovinu koja mu služi za obavljanje poljoprivredne djelatnosti”, “neprekidno živio u zajedničkom domaćinstvu najmanje tri godine”; čl. 14(2)–(3) on change of occupation. Separate from the single apartment and unconditional family grounds. See
+Montenegro national duty, 2025 and 2026: čl. 12 st. 1 tač. 4 “do 20 m2 po članu domaćinstva”, st. 2 “sa istom adresom stanovanja”; 132/26 čl. 1 i 3 “odnosno životnog partnera lica istog pola” from 10 September 2026; PR-OPPN “Oporeziva kvadratuta”, “Vrijednost u m2”. See
+Montenegro national transfer duty, both 2025 and 2026: čl. 8 st. 2 “na nasljeđe od kojeg se odrekao, odnosno na ustupljeni dio nasljeđa”; čl. 14 st. 1 tač. 5 “na imovinu koja mu je ustupljena u ostavinskom postupku, koju bi naslijedio da se nasljednik - poklonodavac odrekao nasljeđa”. These are separate sides of the disposition
 -/
 
 namespace MeGlobal.Property
@@ -58,6 +60,8 @@ def capitalTreatment (g : CanonGlobal) (purchase : Purchase) (record : Lean.Json
 
 inductive AcquisitionTreatment where
   | ordinary | capital | vat | unresolvedCapital | unresolvedVat | outsideDomesticScope | family | partner | unresolvedFamily | unresolvedPartition | familyPartition | commonApartment | unresolvedApartment | farmInitial | farmOrdinary | farmChanged | unresolvedFarm
+  | probateRenounced | probateAssigned | probateSubstitute | unresolvedProbate
+  | unresolvedFirstHome | firstHomeBase (remaining : Int)
   | partitionShare (remaining : Int)
 
 def acquisitionBeforeFamily (g : CanonGlobal) (purchase : Purchase) (record : Lean.Json) : AcquisitionTreatment :=
@@ -184,12 +188,59 @@ def secondOrderTreatment (g : CanonGlobal) (purchase : Purchase) (record : Lean.
     else .farmChanged
 
 
-def acquisitionTreatment (g : CanonGlobal) (purchase : Purchase) (record : Lean.Json) : AcquisitionTreatment :=
+def firstHomeTreatment (g : CanonGlobal) (purchase : Purchase) (record : Lean.Json)
+    (prior : AcquisitionTreatment) : AcquisitionTreatment :=
+  match prior with
+  | .ordinary =>
+    let evidence := (record.getObjVal? "meFirstHome").toOption.getD Lean.Json.null
+    if g.entity != .household || !purchase.firstHome ||
+       (purchase.kind != .home && purchase.kind != .realEstate) then .ordinary else
+    let fact := fun key => (evidence.getObjVal? key).toOption
+    let flag := fun key => (fact key).bind fun val => val.getBool?.toOption
+    let number := fun key => (fact key).bind fun val => val.getInt?.toOption
+    let day := (record.getObjVal? "date").toOption.orElse fun _ =>
+      if g.purchases.length == 1 then (g.raw.getObjVal? "date").toOption else none
+    let date := (day.bind fun val => val.getStr?.toOption).getD ""
+    let claims := g.purchases.filter fun item => item.firstHome && (item.kind == .home || item.kind == .realEstate)
+    let form := (record.getObjVal? "acquisition").toOption
+    if (day.isSome && (!validDate date || dateYear? date != some g.year)) ||
+       (form.isSome && form != some (.str "purchase") && form != some (.str "sale")) || flag "wholeResaleDwelling" != some true ||
+       purchase.additionalHome || purchase.price <= 0 || claims.length != 1 || boolField record "newBuild" ||
+       boolField record "mePublicAuctionOrBankruptcySale" ||
+       boolField record "contributionInKind" || (record.getObjVal? "mePropertyCapitalEvent").isOk then .unresolvedFirstHome else
+    let personal := [flag "adult", flag "citizenME", flag "domiciledME", flag "housingNeed"]
+    let owned := flag "ownsDwellingME"
+    if personal.contains (some false) || owned == some true then .ordinary else
+    if personal.contains none || owned != some false then .unresolvedFirstHome else
+    let area := number "areaHundredthsM2"
+    match area with
+    | some surface =>
+      if surface <= 0 then .unresolvedFirstHome else
+      if surface <= 2000 then .firstHomeBase 0 else
+      match number "otherFamily", number "partnerFamily" with
+      | some relatives, some partners =>
+        if relatives < 0 || partners < 0 then .unresolvedFirstHome else
+        let commonCap := 2000 * (1 + relatives)
+        if surface <= commonCap then .firstHomeBase 0 else
+        if partners > 0 && g.year == 2026 && day.isNone then .unresolvedFirstHome else
+        let cap := commonCap + (if g.year == 2026 && dateKey date >= 20260910 then 2000 * partners else 0)
+        if surface <= cap then .firstHomeBase 0 else
+        match number "uniformEuroPerM2" with
+        | some unit =>
+          let scaled := (surface - cap) * unit
+          if unit <= 0 || surface * unit != 100 * p6meTransfer.base purchase || scaled % 100 != 0 then .unresolvedFirstHome
+          else .firstHomeBase (scaled / 100)
+        | none => .unresolvedFirstHome
+      | _, _ => .unresolvedFirstHome
+    | none => .unresolvedFirstHome
+  | other => other
+
+def normalAcquisition (g : CanonGlobal) (purchase : Purchase) (record : Lean.Json) : AcquisitionTreatment :=
   let prior := acquisitionBeforeFamily g purchase record
   let form := partitionForm record
   if !p6meTransfer.kinds.contains purchase.kind then prior else
   if isPartitionForm form then partitionTreatment g record form prior else
-  if form != "gift" && form != "inheritance" then prior else
+  if form != "gift" && form != "inheritance" then firstHomeTreatment g purchase record prior else
   match prior with
   | .outsideDomesticScope => .outsideDomesticScope
   | .ordinary =>
@@ -213,6 +264,53 @@ def acquisitionTreatment (g : CanonGlobal) (purchase : Purchase) (record : Lean.
       else if purchase.assessed > 0 then .ordinary else .unresolvedFamily
     | _ => .unresolvedFamily
   | _ => .unresolvedFamily
+
+def probateOtherGround (prior : AcquisitionTreatment) : Bool :=
+  match prior with
+  | .family | .partner | .commonApartment | .farmInitial => true
+  | _ => false
+
+def acquisitionTreatment (g : CanonGlobal) (purchase : Purchase) (record : Lean.Json) : AcquisitionTreatment :=
+  let prior := normalAcquisition g purchase record
+  let entry := (record.getObjVal? "meProbate").toOption.getD Lean.Json.null
+  if !p6meTransfer.kinds.contains purchase.kind || entry == .null || entry == Lean.Json.mkObj [] then prior else
+  match acquisitionBeforeFamily g purchase record with
+  | .outsideDomesticScope => .outsideDomesticScope
+  | .ordinary =>
+    let form := partitionForm record
+    let role := strField entry "role"
+    let finalDay := strField entry "finalOn"
+    let day := (record.getObjVal? "date").toOption.orElse fun _ =>
+      if g.purchases.length == 1 then (g.raw.getObjVal? "date").toOption else none
+    let price := (record.getObjVal? "price").toOption
+    let delivery := (entry.getObjVal? "notification").toOption
+    if g.entity != .household || strField entry "scope" != "wholeRecordedInterest" ||
+       (strField record "situs").trimAscii.toString.toUpper != "ME" ||
+       (delivery.isSome && delivery != some (.str "timely")) ||
+       !validDate finalDay || dateYear? finalDay != some g.year || (day.isSome && day != some (.str finalDay)) ||
+       (price.isSome && (price.bind fun value => value.getInt?.toOption) != some 0) ||
+       boolField record "mePublicAuctionOrBankruptcySale" || (record.getObjVal? "mePropertyVatSupply").isOk ||
+       (record.getObjVal? "mePropertyCapitalEvent").isOk || boolField record "contributionInKind" then .unresolvedProbate else
+    let actor := (strField entry "partyRef").trimAscii.toString
+    let other := (strField entry "otherHeirRef").trimAscii.toString
+    let farmReview := (record.getObjVal? "occupationChangedOn").isOk || (record.getObjVal? "originalRelief").isOk
+    if actor.isEmpty || (farmReview && role != "receivingCoheir") then .unresolvedProbate else
+    if role == "renouncingHeir" then
+      if form == "inheritance" && !(entry.getObjVal? "otherHeirRef").isOk && !(entry.getObjVal? "alternativeRef").isOk then .probateRenounced else .unresolvedProbate
+    else if other.isEmpty || other == actor then .unresolvedProbate else
+    if role == "assigningCoheir" then
+      if form == "inheritance" && !(entry.getObjVal? "alternativeRef").isOk then .probateAssigned else .unresolvedProbate
+    else if role != "receivingCoheir" || form != "gift" then .unresolvedProbate else
+    let alternate := (strField entry "alternativeRef").trimAscii.toString
+    if farmReview then
+      if alternate.isEmpty || alternate == actor || alternate == other then .unresolvedProbate else prior
+    else if alternate == actor then .probateSubstitute else
+    if probateOtherGround prior then prior else
+    if alternate.isEmpty || alternate == other then .unresolvedProbate else
+    match prior with
+    | .ordinary => if purchase.assessed > 0 then .ordinary else .unresolvedProbate
+    | _ => .unresolvedProbate
+  | _ => .unresolvedProbate
 
 def acquisitionCharges (g : CanonGlobal) (statute : String) : List Charge :=
   let records := arrField g.raw "purchases"
@@ -240,12 +338,21 @@ def acquisitionCharges (g : CanonGlobal) (statute : String) : List Charge :=
         (event := event) (statute := "Zakon o porezu na promet nepokretnosti čl. 14 st. 2 i 3, čl. 9 i 11: promjena zanimanja u godini sticanja"))
     | .commonApartment => some (charge .transactions p6meTransfer.name (max 0 purchase.assessed) (fun _ => 0) (fun _ => 0)
         (event := event) (statute := "Zakon o porezu na promet nepokretnosti čl. 14 st. 1 tač. 3: jedan stan, drugi nasljedni red i najmanje godinu dana neprekidno u zajedničkom domaćinstvu"))
+    | .probateRenounced => some (charge .transactions p6meTransfer.name (max 0 purchase.assessed) (fun _ => 0) (fun _ => 0)
+        (event := event) (statute := "Zakon o porezu na promet nepokretnosti čl. 8 st. 2: nasljeđe od kojeg se nasljednik odrekao u ostavinskom postupku"))
+    | .probateAssigned => some (charge .transactions p6meTransfer.name (max 0 purchase.assessed) (fun _ => 0) (fun _ => 0)
+        (event := event) (statute := "Zakon o porezu na promet nepokretnosti čl. 8 st. 2: ustupljeni dio nasljeđa drugom sanasljedniku"))
+    | .probateSubstitute => some (charge .transactions p6meTransfer.name (max 0 purchase.assessed) (fun _ => 0) (fun _ => 0)
+        (event := event) (statute := "Zakon o porezu na promet nepokretnosti čl. 14 st. 1 tač. 5: ustupljena imovina koju bi poklonoprimac naslijedio"))
+    | .firstHomeBase remaining => some (charge .transactions p6meTransfer.name (p6meTransfer.base purchase) (fun _ => remaining)
+        (fun value => p6meTransfer.amount { purchase with price := value, assessed := value }) (event := event)
+        (statute := "Zakon o porezu na promet nepokretnosti čl. 9–12, čl. 12 st. 1 tač. 4 i st. 2: do 20 m2 po članu domaćinstva; Sl. list CG 132/26 od 10.9.2026."))
     | .partitionShare remaining => some (charge .transactions p6meTransfer.name purchase.assessed (fun _ => remaining)
         (fun value => p6meTransfer.amount { purchase with price := value, assessed := value }) (event := event)
         (statute := "Zakon o porezu na promet nepokretnosti čl. 9, 11 i 12 st. 1 tač. 6: do iznosa vrijednosti njihovog suvlasničkog dijela"))
     | .familyPartition => some (charge .transactions p6meTransfer.name (max 0 purchase.assessed) (fun _ => 0) (fun _ => 0)
         (event := event) (statute := "Zakon o porezu na promet nepokretnosti čl. 14 st. 1 tač. 4: dioba zajedničke imovine; Sl. list CG 132/26 čl. 2–3 od 10.9.2026. za raskid životnog partnerstva"))
-    | .unresolvedCapital | .unresolvedVat | .unresolvedFamily | .unresolvedPartition | .unresolvedApartment | .unresolvedFarm | .outsideDomesticScope => none
+    | .unresolvedCapital | .unresolvedVat | .unresolvedFamily | .unresolvedPartition | .unresolvedApartment | .unresolvedFarm | .unresolvedFirstHome | .unresolvedProbate | .outsideDomesticScope => none
 
 def acquisitionNotes (g : CanonGlobal) : List String :=
   let records := arrField g.raw "purchases"
@@ -255,6 +362,10 @@ def acquisitionNotes (g : CanonGlobal) : List String :=
       let valueNote := if purchase.assessed < 0 then "; no market valuation supplied" else ""
       some s!"4400 purchase {index + 1}: agricultural acquisition exempt at initial assessment{valueNote}; a later change of occupation within five years is a separate review under čl. 14(2)–(3); no later liability inferred"
     | .unresolvedFarm => some s!"4400 purchase {index + 1}: second-order farmer, agricultural use, uninterrupted common household, acquisition, competing relief or occupation-change evidence unresolved under čl. 14(1)(2), (2)–(3); duty not determined"
+    | .probateRenounced | .probateAssigned | .probateSubstitute =>
+      if purchase.assessed < 0 then some s!"4400 purchase {index + 1}: probate interest exempt; no market valuation supplied" else none
+    | .unresolvedProbate => some s!"4400 purchase {index + 1}: probate disposition, parties, finality, retained interest or alternative succession unresolved under čl. 8(2), 14(1)(5) and 15; duty not determined"
+    | .unresolvedFirstHome => some s!"4400 purchase {index + 1}: first-home eligibility, household area, title, date or valuation unresolved under čl. 12(1)(4) and (2); duty not determined"
     | .unresolvedApartment => some s!"4400 purchase {index + 1}: second-order single apartment, uninterrupted common household or relevant dates not established under čl. 14(1)(3); other relief and duty not determined"
     | .unresolvedPartition => some s!"4400 purchase {index + 1}: partition award, prior ownership, consideration, relationship or chargeable date unresolved under čl. 12(1)(6), 14(1)(4) and 15; transfer duty not computed"
     | .unresolvedFamily => some s!"4400 purchase {index + 1}: gratuitous acquisition, relationship, acquisition date or market value unresolved under čl. 9, 14 and 15; transfer duty not computed"
