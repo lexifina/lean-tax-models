@@ -221,7 +221,22 @@ def zmSubExcises : List ExciseRule :=
     { good := .beer, sub := "opaque", name := "Excise opaque beer (2203.00.10)", perUnitNum := 250, perUnitDen := 1000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 4 (a) (2203.00.10, Act No. 24 of 2024; ZRA 2026 Customs Tariff Book p. 457): K0.25 per litre" },
     { good := .wine, sub := "cider", name := "Excise cider / fermented beverages (2206.00.10/.90)", adValoremBp := 6000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 5 (3)-(4) (2206.00.10/.90; not amended by Acts 11 & 18 of 2025; ZRA 2026 Customs Tariff Book p. 457): 60 %" },
     { good := .tobaccoOther, sub := "nicotine", name := "Excise nicotine/inhalation products (24.04)", adValoremBp := 14500, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 7 (4) (24.04; ZRA 2026 Customs Tariff Book p. 458, unchanged 2025 & 2026): 145 %" },
-    { good := .tobaccoOther, sub := "heatedTobacco", name := "Excise nicotine/inhalation products (24.04)", adValoremBp := 14500, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 7 (4) (24.04; ZRA 2026 Customs Tariff Book p. 458, unchanged 2025 & 2026): 145 %" } ]
+    { good := .tobaccoOther, sub := "heatedTobacco", name := "Excise nicotine/inhalation products (24.04)", adValoremBp := 14500, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 7 (4) (24.04; ZRA 2026 Customs Tariff Book p. 458, unchanged 2025 & 2026): 145 %" },
+    -- Heading 8 (1) (25.23, Cap. 322 Second Schedule; ZRA 2026 Tariff Book p. 457): Portland cement K40/tonne (quantity in thousandths of a tonne = kg)
+    { good := .other, sub := "cement", name := "Excise Portland cement (25.23)", perUnitNum := 40000, perUnitDen := 1000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 8 (1) (25.23; ZRA 2026 Customs Tariff Book p. 457, unchanged 2025 & 2026): K40 per tonne" },
+    -- Heading 11 (1)-(3) (33.04, 33.05, 33.07; ZRA 2026 Tariff Book p. 458): cosmetics & hair/shaving preparations 20 %
+    { good := .other, sub := "cosmetics", name := "Excise cosmetics & toilet preparations (33.04/33.05/33.07)", adValoremBp := 2000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 11 (1)-(3) (33.04, 33.05, 33.07; ZRA 2026 Customs Tariff Book p. 458, unchanged 2025 & 2026): 20 %" },
+    -- Heading 13 (8543.40.00, Act No. 25 of 2022 App. II (d); ZRA 2026 Tariff Book p. 459): electronic cigarettes 145 %
+    { good := .tobaccoOther, sub := "ecigarettes", name := "Excise electronic cigarettes (8543.40.00)", adValoremBp := 14500, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 13 (8543.40.00, Customs and Excise (Amendment) Act No. 25 of 2022 App. II (d); ZRA 2026 Customs Tariff Book p. 459, unchanged 2025 & 2026): 145 %" },
+    { good := .tobaccoOther, sub := "vape", name := "Excise electronic cigarettes (8543.40.00)", adValoremBp := 14500, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 13 (8543.40.00, Customs and Excise (Amendment) Act No. 25 of 2022 App. II (d); ZRA 2026 Customs Tariff Book p. 459, unchanged 2025 & 2026): 145 %" } ]
+
+/-- 2025-specific Second Schedule sub-category excises:
+* Heading 12 (2)-(3) (`3923.21.91`, `3923.29.91`, Customs and Excise (Amendment) Act No. 25 of 2022 App. II (c),
+  sha256 `d42f439fee742e85caebc98d4937559da6e01adb35e138ad0fa53060fb5d0b64`, p. 547;
+  unchanged in 2025): plastic carrier bags for shopping `30 %` (raised to `100 %` from 1 Jan 2026 by Act No. 18 of 2025 App. II (b)). -/
+def zmSubExcises25 : List ExciseRule :=
+  [ { good := .other, sub := "plasticBags", name := "Excise plastic carrier bags (3923.21.91/.29.91)", adValoremBp := 3000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 12 (2)-(3) (3923.21.91, 3923.29.91; Act No. 25 of 2022 App. II (c), unchanged in 2025): 30 %" },
+    { good := .other, sub := "carrierBags", name := "Excise plastic carrier bags (3923.21.91/.29.91)", adValoremBp := 3000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 12 (2)-(3) (3923.21.91, 3923.29.91; Act No. 25 of 2022 App. II (c), unchanged in 2025): 30 %" } ]
 
 /-- Second Schedule heading 7 (3) (`2403.11.00`, `2403.19.10`, `2403.19.90`, `2403.91.00`, `2403.99.00`):
 other manufactured tobacco — `145 % or K452 per kg, whichever is higher` to 18 Aug 2025 (Act No. 24 of 2024) and
@@ -269,7 +284,7 @@ def zmExciseCharges (is2026 : Bool) (rules : List ExciseRule) (g : CanonGlobal) 
 
 /-- the rates with their date windows (kernel 2.1 `ExciseRule.validFrom/validTo`; an undated line is taken for the window's share of the year) -/
 def accisesD : List ExciseRule :=
-  ((accises.zip exciseWin).map fun (e, w) => { e.toRule with validFrom := w.1, validTo := w.2 }) ++ zmSubExcises
+  ((accises.zip exciseWin).map fun (e, w) => { e.toRule with validFrom := w.1, validTo := w.2 }) ++ zmSubExcises ++ zmSubExcises25
 def excise : Family :=
   { name := "5121 Excise duty (Customs and Excise Act, Second Schedule)", covers := [.excise],
     run := fun _ g _ => zmExciseCharges false accisesD g }
@@ -378,5 +393,12 @@ def consumptionNotes (g : CanonGlobal) : List String :=
    "petrol K2.34/ltr (2710.12.10), diesel K0.75/ltr (2710.19.10), other fuel oils / heating oil K1.05/ltr (2710.19.20, Act 24/2024; domestic kerosene K0.54/ltr & VAT-exempt not separately distinguished), electrical energy 3 % (2716.00.00, Second Schedule), and airtime/electronic communications 17.5 % (Eighth Schedule heading 1, ZRA 2026 Tariff Book p. 542) modelled",
    "non-alcoholic beverages (juices 20.09 & aerated/sweetened drinks 2202.10.20/.91/.99 K1.00->K2.00/ltr from 19 Aug 2025 per Act 11/2025; sub mineralWater/bottledWater K1.00/ltr heading 2; sub sweetenedWater/stillWater K0.30/ltr heading 3 (1)), opaque beer K0.25/ltr (sub opaque, heading 4 (a)), cider 60 % (sub cider, heading 5 (3)), and other manufactured tobacco 145 % or K452->K750/kg (heading 7 (3), Act 11/2025; sub nicotine/heatedTobacco 145 % heading 7 (4)) modelled"])
   ++ flowNotes telecomFlowLevies g ++ recordLevyNotes insuranceDocLevies g
+
+-- Fix 69 guards (2025 Second Schedule headings 8, 11, 12, 13; headings 16-17 not yet in force in 2025)
+#guard (excise.run [] (excT "{\"id\":\"cem25\",\"household\":{\"id\":\"cem25\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"cement\",\"amount\":5000,\"quantity\":10000}]}") []).map (·.due) == [400]
+#guard (excise.run [] (excT "{\"id\":\"cos25\",\"household\":{\"id\":\"cos25\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"cosmetics\",\"amount\":13920}]}") []).map (·.due) == [2000]
+#guard (excise.run [] (excT "{\"id\":\"bag25\",\"household\":{\"id\":\"bag25\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"plasticBags\",\"amount\":15080}]}") []).map (·.due) == [3000]
+#guard (excise.run [] (excT "{\"id\":\"ecig25\",\"household\":{\"id\":\"ecig25\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"tobaccoOther\",\"sub\":\"ecigarettes\",\"amount\":28420}]}") []).map (·.due) == [14500]
+#guard (excise.run [] (excT "{\"id\":\"arm25\",\"household\":{\"id\":\"arm25\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"firearms\",\"amount\":15080}]}") []).map (·.due) == []
 
 end ZmGlobal

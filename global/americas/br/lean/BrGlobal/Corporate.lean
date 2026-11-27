@@ -51,16 +51,49 @@ def adicionalMonths (g : CanonGlobal) : Int :=
     else 12
   max 0 (min 12 m)
 
+/-- Number of internal divisions sharing one legal entity's IRPJ adicional band
+(Lei 9.249/1995 art. 3 § 1, Lei 9.430/1996 art. 2 § 3 & art. 4): defaults to 1 (one full
+legal entity); positive integer `divisionCount` / `adicionalDivisor` divides the single-entity
+R$ 20,000/month band across same-CNPJ divisions without granting duplicate thresholds. -/
+def adicionalDivisor (g : CanonGlobal) : Int :=
+  let c := g.raw.getObjValD "company"
+  let d :=
+    if hasField c "divisionCount" then intField c "divisionCount" 1
+    else if hasField c "adicionalDivisor" then intField c "adicionalDivisor" 1
+    else if hasField g.raw "divisionCount" then intField g.raw "divisionCount" 1
+    else if hasField g.raw "adicionalDivisor" then intField g.raw "adicionalDivisor" 1
+    else 1
+  max 1 d
+
+/-- Single-taxpayer IRPJ adicional threshold in BRL (Lei 9.249/1995 art. 3 § 1, redação
+Lei 9.430/1996 art. 4; Lei 9.430/1996 art. 2 § 3): R$ 20,000 × assessment-period months
+(0..12, default 12 = R$ 240,000), allocated across internal divisions of one legal entity via
+`adicionalThreshold` (clamped 0..maxBand) or `divisionCount`/`adicionalDivisor`. -/
+def adicionalThreshold (g : CanonGlobal) : Int :=
+  let c := g.raw.getObjValD "company"
+  let maxBand := 20000 * adicionalMonths g
+  if hasField c "adicionalThreshold" then max 0 (min maxBand (intField c "adicionalThreshold" maxBand))
+  else if hasField g.raw "adicionalThreshold" then max 0 (min maxBand (intField g.raw "adicionalThreshold" maxBand))
+  else divR .down maxBand (adicionalDivisor g)
+
+def regimeForThreshold (thr : Int) : CorpRegime :=
+  let t := max 0 thr
+  { regime with sched := if t == 0 then Schedule.ofList [(0, 2500)] else Schedule.ofList [(0, 1500), (t, 2500)] }
+
 def regimeFor (months : Int) : CorpRegime :=
-  let m := max 0 (min 12 months)
-  { regime with sched := if m == 0 then Schedule.ofList [(0, 2500)] else Schedule.ofList [(0, 1500), (20000 * m, 2500)] }
+  regimeForThreshold (20000 * max 0 (min 12 months))
 
 def citStatute : String := "Lei 9.249/1995 art. 3 (15 % + 10 % adicional above R$ 240.000)"
 
+def citStatuteForThreshold (thr : Int) (months : Int) : String :=
+  let m := max 0 (min 12 months)
+  let t := max 0 thr
+  if m == 12 && t == 240000 then citStatute
+  else s!"Lei 9.249/1995 art. 3 §§ 1-2 (Lei 9.430/1996 art. 4; 15 % + 10 % adicional above R$ {t} for {m}-month legal-entity period)"
+
 def citStatuteFor (months : Int) : String :=
   let m := max 0 (min 12 months)
-  if m == 12 then citStatute
-  else s!"Lei 9.249/1995 art. 3 §§ 1-2 (15 % + 10 % adicional above R$ {20000 * m} for {m} months)"
+  citStatuteForThreshold (20000 * m) m
 
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := 0, statute := "Lei 9.249/1995 art. 10 (wording in force in 2025; the 10 % of § 4 inserted by Lei 15.270/2025 applies from 1 Jan 2026, its art. 8)" }, { kind := .interest, rateBp := 1500, statute := "Lei 9.249/1995 art. 28 (DL 5.844/1943 art. 100): 15 %" }, { kind := .royalty, rateBp := 1500, statute := "MP 2.159-70/2001 art. 3: royalties 15 %" }, { kind := .services, rateBp := 2500, statute := "Lei 9.779/1999 art. 7 (Lei 13.315/2016): services 25 %" }] }
@@ -127,8 +160,9 @@ def citFamilyFor (selected : Wht) (csllBpOf : Company → Int := csllBp)
       (statute := csllStatuteOf g.company)])
   { base with run := fun a g p =>
       let m := adicionalMonths g
-      let r := regimeFor m
-      (corpFamily "1200 IRPJ" (fun _ => r) (fun _ => citStatuteFor m) selected
+      let thr := adicionalThreshold g
+      let r := regimeForThreshold thr
+      (corpFamily "1200 IRPJ" (fun _ => r) (fun _ => citStatuteForThreshold thr m) selected
         (fun g => [charge .cit "CSLL" (r.beforeLosses g.company)
           (fun _ => r.taxableProfit g.company)
           (fun b => divR .down (csllBpOf g.company * b) BP)
@@ -153,6 +187,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company && !isPres) "losses brought forward capped at 30 % of adjusted profit (Lei 8.981/1995 arts. 42, 58; Lei 9.065/1995 art. 15; RIR/2018 art. 580); rural-activity exception (RIR/2018 art. 583), non-operating loss segregation (art. 581), control/activity change bar (art. 584), separate CSLL negative-base stock, interest limitation and foreign participation exemptions not modelled"
   ++ when (g.entity == .company && !["", "lucroReal", "lucroPresumido", "simples", "simplesNacional"].contains effReg) "1200 cit: the elected regime named in the entity (\"regime\") is not modelled (incomplete for that regime): the model computes the general regime only"
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "qualifiedTechnicalServices asserts all foreign services payments meet MP 2.159-70 art. 3 (technical services or technical assistance) and have no low-tax recipient under Lei 9.779 art. 8: IRRF 15 %; otherwise general services 25 %. CIDE and the low-tax recipient classification are not computed"
+  ++ when (g.entity == .company) "IRPJ adicional (R$ 20,000/month, Lei 9.249/1995 art. 3 § 1 as amended by Lei 9.430/1996 art. 4; Lei 9.430/1996 art. 2 § 3) applies once per legal entity per assessment period; internal divisions of one company do not receive separate thresholds (aggregate in company.divisions or allocate via periodMonths, divisionCount or adicionalThreshold)"
 
 #guard regime.citTax { profit := 1000000 } == 36000 + 190000
 #guard regime.taxableProfit { profit := 200, lossesForward := 180 } == 140
@@ -169,5 +204,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (regimeFor 6).citTax { profit := 500000 } + (regimeFor 6).citTax { profit := 500000 } == 226000
 #guard (regimeFor 3).citTax { profit := 200000 } == 44000
 #guard (regimeFor 0).citTax { profit := 200000 } == 50000
+-- Lei 9.249/1995 art. 3 caput & § 1 (Lei 9.430/1996 arts. 2 § 3, 4): one annual lucro real taxpayer
+-- with R$ 1,119,520 profit owes R$ 255,880; two internal divisions (R$ 559,760 each) share one R$ 240,000 band
+#guard (regimeFor 12).citTax { profit := 1119520 } == 255880
+#guard (regimeForThreshold 120000).citTax { profit := 559760 } + (regimeForThreshold 120000).citTax { profit := 559760 } == 255880
+#guard (regimeForThreshold 240000).citTax { profit := 559760 } + (regimeForThreshold 0).citTax { profit := 559760 } == 255880
 
 end BrGlobal.Corporate

@@ -51,7 +51,19 @@ def vat26 : Family :=
 #guard (vat26.run [] { id := "v26_3", entity := .company, household := { id := "v26_3" }, company := { turnover := 500000, flags := ["voluntaryVat"], sales := [{ good := .other, net := 100000 }] } } []).map (·.due) == [16000]
 #guard (vat26.run [] { id := "v26_4", entity := .company, household := { id := "v26_4" }, company := { sales := [{ good := .other, net := 100000 }] } } []).map (·.due) == [16000]
 
-def accises26D : List ExciseRule := (accises26.map R4.Exc.toRule) ++ ZmGlobal.zmSubExcises
+/-- 2026-specific Second Schedule sub-category excises per Customs and Excise (Amendment) (No. 2) Act No. 18 of 2025
+s. 12 & Appendix II (b), (d) (in operation 1 Jan 2026; sha256
+`8509ebfa38764005fabc8074d287096e4ec809166829222f1a343cb939c4970a`, pp. 287-288):
+* Heading 12 (2)-(3) (`3923.21.91`, `3923.29.91`): plastic carrier bags raised from `30 %` to `100 %`.
+* Heading 16 (`9302.00.00`-`9304.00.00`): firearms & other arms `30 %` (new from 1 Jan 2026).
+* Heading 17 (`9306.21.00`/`.29.00`/`.30.00`): cartridges `30 %` (new from 1 Jan 2026). -/
+def zmSubExcises26 : List ExciseRule :=
+  [ { good := .other, sub := "plasticBags", name := "Excise plastic carrier bags (3923.21.91/.29.91)", adValoremBp := 10000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 12 (2)-(3) (3923.21.91, 3923.29.91; Act No. 18 of 2025 s. 12 & App. II (b), from 1 Jan 2026): 100 %" },
+    { good := .other, sub := "carrierBags", name := "Excise plastic carrier bags (3923.21.91/.29.91)", adValoremBp := 10000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 12 (2)-(3) (3923.21.91, 3923.29.91; Act No. 18 of 2025 s. 12 & App. II (b), from 1 Jan 2026): 100 %" },
+    { good := .other, sub := "firearms", name := "Excise firearms & other arms (93.02-93.04)", adValoremBp := 3000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 16 (9302.00.00-9304.00.00; Act No. 18 of 2025 s. 12 & App. II (d), from 1 Jan 2026): 30 %" },
+    { good := .other, sub := "cartridges", name := "Excise cartridges (9306.21/.29/.30)", adValoremBp := 3000, valueBase := .beforeTax, vatBp := 1600, statute := "Second Schedule heading 17 (9306.21.00/.29.00/.30.00; Act No. 18 of 2025 s. 12 & App. II (d), from 1 Jan 2026): 30 %" } ]
+
+def accises26D : List ExciseRule := (accises26.map R4.Exc.toRule) ++ ZmGlobal.zmSubExcises ++ zmSubExcises26
 
 def excise26 : Family :=
   { name := ZmGlobal.excise.name, covers := [.excise],
@@ -90,5 +102,13 @@ guard 3 232 for 60 %): beer 8 620 / 1.40 = 6 157 -> x 0.40 = 2 462; wine/spirits
 #guard (excise26.run [] (ZmGlobal.excT "{\"id\":\"tob26b\",\"year\":2026,\"household\":{\"id\":\"tob26b\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"tobaccoOther\",\"amount\":1160,\"massG\":1000}]}") []).map (·.due) == [750]
 #guard (excise26.run [] (ZmGlobal.excT "{\"id\":\"tob26c\",\"year\":2026,\"household\":{\"id\":\"tob26c\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"tobaccoOther\",\"sub\":\"nicotine\",\"amount\":28420}]}") []).map (·.due) == [14500]
 #guard excise26.name == ZmGlobal.excise.name
+
+-- Fix 69 guards (2026 Second Schedule headings 8, 11, 12 [100 %], 13, 16-17 [30 %])
+#guard (excise26.run [] (ZmGlobal.excT "{\"id\":\"cem26\",\"year\":2026,\"household\":{\"id\":\"cem26\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"cement\",\"amount\":5000,\"quantity\":10000}]}") []).map (·.due) == [400]
+#guard (excise26.run [] (ZmGlobal.excT "{\"id\":\"cos26\",\"year\":2026,\"household\":{\"id\":\"cos26\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"cosmetics\",\"amount\":13920}]}") []).map (·.due) == [2000]
+#guard (excise26.run [] (ZmGlobal.excT "{\"id\":\"bag26\",\"year\":2026,\"household\":{\"id\":\"bag26\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"plasticBags\",\"amount\":23200}]}") []).map (·.due) == [10000]
+#guard (excise26.run [] (ZmGlobal.excT "{\"id\":\"ecig26\",\"year\":2026,\"household\":{\"id\":\"ecig26\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"tobaccoOther\",\"sub\":\"ecigarettes\",\"amount\":28420}]}") []).map (·.due) == [14500]
+#guard (excise26.run [] (ZmGlobal.excT "{\"id\":\"arm26\",\"year\":2026,\"household\":{\"id\":\"arm26\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"firearms\",\"amount\":15080}]}") []).map (·.due) == [3000]
+#guard (excise26.run [] (ZmGlobal.excT "{\"id\":\"crt26\",\"year\":2026,\"household\":{\"id\":\"crt26\",\"adults\":[{\"age\":40}]},\"consumption\":[{\"good\":\"other\",\"sub\":\"cartridges\",\"amount\":15080}]}") []).map (·.due) == [3000]
 
 end ZmGlobal.Y2026

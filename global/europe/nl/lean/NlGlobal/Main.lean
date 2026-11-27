@@ -9,6 +9,7 @@ import NlGlobal.IncomeCharacterConcepts
 import NlGlobal.AssetTreatmentConcepts
 import NlGlobal.CashReliefsRun
 import NlGlobal.DividendTreatment
+import NlGlobal.DividendAccounting
 import NlGlobal.PurchaseValue
 -- statutory corrections (cover/MF): NlGlobal.MF.dated wraps NlGlobal.Cover.dated; concept layers go above it
 -- concept layers (MF3, 2026-11-25): each applied once, above the MF layer: (NlGlobal.HouseholdConcepts.dated (NlGlobal.CxxConcepts.wrap (NlGlobal.CxeConcepts.wrapD NlGlobal.MF.dated))); the company concepts rebuild the company record before MF's corrections apply to it, and the household concept rules re-run the model with MF's corrections; build further layers on this expression
@@ -26,4 +27,4 @@ def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
 
 def main (args : List String) : IO UInt32 :=
-  NlGlobal.CashReliefsRun.main legacyMain (NlGlobal.AssetTreatmentConcepts.dated (NlGlobal.IncomeCharacterConcepts.dated (datedBusinessDisposalCoverage (NlGlobal.HouseholdConcepts.dated (NlGlobal.PurchaseValue.dated (NlGlobal.DividendTreatment.dated (NlGlobal.CxxConcepts.wrap (NlGlobal.CxeConcepts.wrapD NlGlobal.MF.dated)))))))) args
+  NlGlobal.CashReliefsRun.main legacyMain (NlGlobal.DividendAccounting.dated (NlGlobal.AssetTreatmentConcepts.dated (NlGlobal.IncomeCharacterConcepts.dated (datedBusinessDisposalCoverage (NlGlobal.HouseholdConcepts.dated (NlGlobal.PurchaseValue.dated (NlGlobal.DividendTreatment.dated (NlGlobal.CxxConcepts.wrap (NlGlobal.CxeConcepts.wrapD NlGlobal.MF.dated))))))))) args
