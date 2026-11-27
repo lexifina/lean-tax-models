@@ -112,24 +112,46 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) : List (String × Int ×
   let coreGross := onssBase coreWage + onssModeration coreWage
   let eligible := (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD true
   let dated := (g.raw.getObjValAs? Bool "beStructuralDated2025FullQuartersConfirmed").toOption.getD false
-  let halfTime := g.entity != .company && g.household.adults.length == 1 &&
-    (g.raw.getObjValAs? Bool "beStructuralQ32025HalfTimeConfirmed").toOption.getD false &&
+  let halfTimeSingle := g.entity != .company && g.household.adults.length == 1 &&
+    (g.raw.getObjValAs? Bool "beStructuralQ32025HalfTimeConfirmed").toOption.getD false
+  let nestedHalfTimeAll := match g.raw.getObjVal? "household" with
+    | .ok j => (j.getObjValAs? Bool
+        "beStructuralQ32025HalfTimeAllWorkersConfirmed").toOption.getD false
+    | .error _ => false
+  let halfTime := (halfTimeSingle ||
+    (g.entity != .company && g.household.adults.length == 2 && nestedHalfTimeAll)) &&
+    !(highBaseCeilingQ3 g) &&
+    !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false)
+  -- RD16May2003 art3(2°c): «S = W x (13 x U/H)»; a declared one-third
+  -- Q3 reference wage 3W above S0=EUR11233.89 has no category1 credit.
+  -- ONSS2025/3 official structural source/hash cited above. The nested input
+  -- certifies every full-quarter one-third hours and equal pay.
+  let nestedOneThird := match g.raw.getObjVal? "household" with
+    | .ok j => (j.getObjValAs? Bool
+        "bePayrollQ32025OneThirdAllWorkersConfirmed").toOption.getD false
+    | .error _ => false
+  let qPay := pos w * 25
+  let oneThird := g.entity != .company && g.household.adults.length > 0 &&
+    g.household.adults.length <= 2 && nestedOneThird &&
+    qPay > 327148 && 3 * qPay >= 1123389 &&
     !(highBaseCeilingQ3 g) &&
     !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false)
   -- ONSS2025/3 ordinary category1 «19,88 %» and «modération salariale
   -- maximale de 5,12 %», each applied to Q3 pay and rounded to cents.
   -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/socialsecuritycontributions/contributions/ordinarycontributions.html
   -- SHA256 7cd0bd7f398d131a4057cace83a6074f2fd7c74768b63607dbd5b10f879dd848.
-  let qPay := pos w * 25
-  let grossCents := if halfTime then
+  let grossCents := if halfTime || oneThird then
       4 * (divR .halfUp (1988 * qPay) 10000 +
            divR .halfUp (512 * qPay) 10000)
     else 100 * coreGross
-  let reduction := if halfTime then structuralReductionCents2025Q3HalfTime w
+  let reduction := if oneThird then 0
+    else if halfTime then structuralReductionCents2025Q3HalfTime w
     else if eligible then
       (if dated then structuralReductionCents2025Dated w else structuralReductionCents2025 w)
     else 0
-  let source := if halfTime then
+  let source := if oneThird then
+      "RD16May2003art3(2c);ONSS2025/3:certifiedone-thirdQ3,referenceS=3W>S011233.89,no structural credit;ordinary19.88%+5.12%,quartercentrounding"
+    else if halfTime then
       "RD16May2003arts2(2)(g,i),3(2c);ONSS2025/3:certifiedhalf-timeQ3,referenceS=2W,mu0.50,beta1.18,category1S011233.89/S29360;ordinary19.88%+5.12%,quartercentrounding"
     else if highBaseCeilingQ3 g then
       "L29June1981art38§1;RD6October2025arts1/2/4;ONSS2025/3:Q3CR1/CR61coreceilingEUR85000,certifiedprofile;otherchargesfullbase"
