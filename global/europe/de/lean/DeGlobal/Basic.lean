@@ -1,4 +1,5 @@
 import TaxKernel.Global2
+import DeGlobal.GainPrecision
 import DeGlobal.AssessedEstate
 import DeGlobal.EstateFacts
 import DeGlobal.EstateAnnuity
@@ -134,7 +135,7 @@ def gainsCharges (args : List String) (g : CanonGlobal) : List Charge :=
   let ds := g.disposals
   let abg := isum ((ds.filter isAbgeltung).map (·.gain))
   let s23 := s23Gain ds
-  let st := stackedTax (pitOf args) g.household
+  let st := DeGlobal.GainPrecision.stacked (fun c => pitLine args c.raw) (DeGlobal.GainPrecision.assessmentHousehold g)
   let tAbg := st { capitalGains := abg }
   let tBoth := st { capitalGains := abg, rentalIncome := s23 }
   [charge .pit "Einkommensteuer + SolZ auf Veräußerungsgewinne (§ 20 (2))" abg id (fun _ => tAbg)

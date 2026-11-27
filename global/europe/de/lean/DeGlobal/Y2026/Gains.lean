@@ -18,7 +18,7 @@ def gainsCharges26 (args : List String) (g : CanonGlobal) : List Charge :=
   let ds := g.disposals
   let abg := isum ((ds.filter isAbgeltung).map (·.gain))
   let s23 := s23Gain ds
-  let st := stackedTax (pitOf26 args) g.household
+  let st := DeGlobal.GainPrecision.stacked (fun c => pitLine26 args c.raw) (DeGlobal.GainPrecision.assessmentHousehold g)
   let tAbg := st { capitalGains := abg }
   let tBoth := st { capitalGains := abg, rentalIncome := s23 }
   [charge .pit "Einkommensteuer + SolZ auf Veräußerungsgewinne (§ 20 (2))" abg id (fun _ => tAbg)
