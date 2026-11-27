@@ -305,8 +305,15 @@ def cataloniaGiftCharges25 (g : CanonGlobal) : List Charge :=
       (fun _ => cataloniaGiftDue25 g t d) (event := "gift 1") (level := .state)
       (statute := "Catalonia DLeg1/2024 arts631-2,632-5/6/7,632-20/21,633-1/2/3; RDISD49/51;2025qualifiedsinglegift,knownwealth,nohistory/debt/foreigncredit;firsthome/businesseligibilityandmaintenanceasserted")
 
+def nonMadridIsdUnsupported (g : CanonGlobal) : Bool :=
+  let r := strField g.raw "region"
+  !g.transfers.isEmpty && r != "" && r != "Madrid" && r != "Comunidad de Madrid" && !cataloniaGiftFacts25 g
+
+-- Ley 22/2009 art. 32 & Ley 29/1987: regional ISD competence follows residence; non-Madrid regions never fall back to DLeg Madrid 1/2010
 def isdCharges (g : CanonGlobal) : List Charge :=
-  if cataloniaGiftFacts25 g then cataloniaGiftCharges25 g else isdMadridCharges g
+  if cataloniaGiftFacts25 g then cataloniaGiftCharges25 g
+  else if nonMadridIsdUnsupported g then []
+  else isdMadridCharges g
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -320,13 +327,15 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["ES 4200/4300: household resident in the Comunidad de Madrid"]
+def notes : List String :=
+  ["ES 4200/4300: household resident in the Comunidad de Madrid (default when region is omitted, applying DLeg Madrid 1/2010 arts. 21-25 including 99% group I-II bonificación)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if !g.assets.isEmpty then ["IP/ITSGF2025/2026: the income limit requires wealthIncomeTaxBase/wealthIncomeTaxQuota and all income-producing assets (listedShares or wealthCapAllIncomeProducing=true); missing facts yield uncapped amounts; joint-filing proration, non-income-producing asset exclusions, foreign credits and exempt business holdings not modelled; pensionFund represents qualifying exempt plan rights; assets must supply statutory valuations and attributable debts; other years retain prior wealth computation"] else [])
   ++ (if cataloniaGiftFacts25 g then ["4300 applies the explicitly selected Catalonia2025 gift rules; static Madrid notes describe the default branch. esGiftHomeReliefEligible/esGiftBusinessSharesReliefEligible assert statutory eligibility and future maintenance; no lifetime accumulation, foreign credits, other reliefs, multiple acquisitions or later ownership consolidation. Nondisabled first-home cap EUR60000; qualifying ordinary business shares only, not97%labor-company treatment."] else if !g.transfers.isEmpty then ["ISD: patrimonio preexistente taken in the lowest band (coefficient 1,00 / 1,5882 / 2,00); accumulation of gifts (LISD art. 30) and the business and home reductions (Madrid art. 21-22) not applied; other relatives taken in Grupo IV"] else [])
   ++ (if (p16esDated g).any (fun (t, d) => t.relation != .charity && p17esUndated t d) then ["4300 ISD Madrid art. 25: a group III transfer (sibling, niece or nephew) has no \"date\"; the bonificación was 25 % to 30.6.2025 and 50 % from 1.7.2025 (Ley 2/2025): not charged (incomplete)"] else [])
+  ++ (if nonMadridIsdUnsupported g then ["4300 ISD (Ley 29/1987; Codi tributari de Catalunya DLeg 1/2024 llibre sisè): non-Madrid regional succession/gift rules outside the qualified 2025 Catalonia gift profile are not modelled (incomplete); DLeg Madrid 1/2010 is not applied"] else [])
 
 -- IP: base 1 000 000 (shares 1 700 000 less the mínimo): 2 506,86 + 331 500,25 x 0,9 % = 5 490,36
 #guard ip.gross [{ kind := .listedShares, value := 1700000 }] == 5490
