@@ -22,7 +22,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Налог на добавленную стоимость", covers := [.vat],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [vat26.basketCharge g.consumption vatStatute26])
+       (if g.consumption.isEmpty then [] else [RuGlobal.PrintedMatterVat.basketCharge vat26 g vatStatute26])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat26.businessCharge g.company vatStatute26] else []) }]
 
 set_option linter.unusedVariables false in
@@ -30,7 +30,13 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies taken from the EU-style structure (health, education, finance, insurance, residential rent), not quoted item by item"] else [])
   ++ (if g.consumption.any (fun s => s.good == .food) then ["food at 10 % (some basic foods only: the 10 % list of п. 2 not read item by item)"] else [])
   ++ (if g.entity == .company then ["exemption of ст. 145 (2026: revenue up to 20 млн руб. for УСН payers) and the 5 % / 7 % rates of п. 8 not modelled: every company line taxed at 22 %"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel) then ["excise on motor fuel (Налоговый кодекс РФ гл. 22): 2026 not modelled (incomplete)"] else [])
+  ++ (if g.consumption.any (fun s => (s.good == .petrol && decide (RuGlobal.PetrolMass.mass g <= 0)) || (s.good == .diesel && decide (RuGlobal.DieselMass.mass g <= 0))) then [if RuGlobal.PetrolMass.mass g > 0 then "5121 unclassified or unmeasured motor fuel and tobacco other than cigarettes remain unpriced" else if RuGlobal.DieselMass.mass g > 0 then "5121 petrol unpriced; diesel records without measured mass remain unpriced (2026)" else "excise on motor fuel (Налоговый кодекс РФ гл. 22): 2026 not modelled (incomplete)"] else [])
+  ++ RuGlobal.DieselMass.notes g
+  ++ RuGlobal.PetrolMass.notes g
+  ++ RuGlobal.CigarCount.notes g
+  ++ RuGlobal.Consumption.sparklingNotes g
+  ++ RuGlobal.Consumption.fortifiedNotes g
+  ++ RuGlobal.PrintedMatterVat.notes vat26 g
 
 #guard vat26.embedded { good := .clothing, amount := 12200 } == 2200
 #guard vat.embedded { good := .clothing, amount := 12200 } == 2033
@@ -47,7 +53,27 @@ def exciseRules26 : List ExciseRule :=
    { (exciseRules[3]!) with perUnitNum := 62, statute := "НК РФ ст. 193 п. 1 пп. 19: 62 руб. за 1 литр (above 8,6 %, 2026), 425-ФЗ ст. 2 п. 21 (from 1.1.2026)" },
    { (exciseRules[4]!) with perUnitNum := 3278, minNum := 4452, statute := "НК РФ ст. 193 п. 1 пп. 23: 3 278 руб. за 1 000 штук + 18 %, не менее 4 452 руб. (2026), 425-ФЗ ст. 2 п. 21 (from 1.1.2026)" }]
 
-def exciseF26 : Family := { exciseF with run := fun _ g _ => exciseRuleCharges exciseRules26 g }
+/-- Code193(1)(16): «игристые вина, включая российское шампанское»;
+«с 1 января по 31 декабря 2026 года включительно - 160 рублей за 1 литр».
+Official sources, versions, hashes and conditions: owners/RU/SPARKLING_WINE_SOURCE.md.
+The subcategory supplies the legal product class, not merely carbonation. -/
+def sparklingRule26 : ExciseRule :=
+  { (exciseRules26[1]!) with
+    name := "Акциз (игристые вина)", sub := "sparkling",
+    perUnitNum := 160,
+    statute := "НК РФ ст.193(1)(16): 160 RUB/litre (2026); 425-ФЗ2(21)(а),25(3); gross consumer component with existing per-record presentation" }
+
+/-- Code193(1)(14.1): «крепленое (ликерное) вино, крепленое вино наливом»;
+«с 1 января по 31 декабря 2026 года включительно - 165 рублей за 1 литр».
+Sources, versions, hashes and conditions: owners/RU/FORTIFIED_WINE_SOURCE.md.
+Explicit fortified-wine product class; beverage volume, not pure-alcohol volume. -/
+def fortifiedRule26 : ExciseRule :=
+  { (exciseRules26[1]!) with
+    name := "Акциз (крепленые вина)", sub := "fortified",
+    perUnitNum := 165,
+    statute := "НК РФ ст.193(1)(14.1): 165 RUB/litre (2026); 425-ФЗ2(21)(а),25(3); gross consumer component with existing per-record presentation" }
+
+def exciseF26 : Family := { exciseF with run := fun _ g _ => exciseRuleCharges (fortifiedRule26 :: sparklingRule26 :: exciseRules26) g (firstOnly := true) ++ RuGlobal.DieselMass.charges g ++ RuGlobal.PetrolMass.charges g ++ RuGlobal.CigarCount.charges g }
 
 -- 100 l of spirits at 40 %: 40 l a.a. x 824 = 32 960 (2025: 29 600); wine 100 l: 14 800 (11 300); beer 100 l 5 %:
 -- 3 300 (3 000), 9 %: 6 200 (5 600); 1 000 cigarettes at 200 000: 3 278 + 36 000 = 39 278 (38 945); at 5 000: min 4 452
