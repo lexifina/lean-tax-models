@@ -94,7 +94,12 @@ def toHH (c : Canon) : HH :=
     | _ => (if n == 2 then 1 else 0)
   { ages, wages := fld "wages", pensions := fld "pension", selfEmp := fld "selfEmployment",
     hoursPerWeek := hours, contributionGroup := groups,
-    savings := centsField c.raw "interest" + centsField c.raw "dividends" + centsField c.raw "capitalGains",
+    savings := centsField c.raw "interest" + centsField c.raw "dividends" + centsField c.raw "capitalGains"
+      -- LIRPF art. 46 b): ganancias patrimoniales en transmisiones forman parte de la renta del ahorro
+      + (match c.raw.getObjVal? "disposals" with
+         | .ok (.arr a) => a.toList.foldl (fun acc d =>
+             acc + centsField d "proceeds" - centsField d "cost" - centsField d "costs") 0
+         | _ => 0),
     rental := rentalNet, pensionContrib := centsField c.raw "pensionContributions",
     charitable := centsField c.raw "charitable", married := c.married,
     kids := sortDesc ((c.children.map (·.age)).filter (· < 25)), mother, year := c.year }

@@ -72,13 +72,39 @@ SHA256 3f84e8cf4237b523e4ea72214b129c18e8ac0f8befb07ffa467e61001e6b2852.
 Explicit cantonZH and municipality154; ordinary household wealth only, church tax excluded.
 Each year's §47 tariff and taxable-wealth rounding remain in that year's function. -/
 -- ZH StG §188; annual municipal coefficients in ZhMunicipal (2025/2026, no church).
+/- ZH StG §§187-188, municipality Uster (BFS198), joint municipal/school tax.
+Official STFUSS2025 and STFUSS2026: "Gemeindesteuerfüsse" / "Total ohne Kirchen",
+"1.":112%, "2.":110%, in both years. Published workbook modified31March2026:
+https://daten.statistik.zh.ch/ogd/daten/ressourcen/KTZH_00000005_00001150.xlsx
+SHA256 3f84e8cf4237b523e4ea72214b129c18e8ac0f8befb07ffa467e61001e6b2852.
+The named official calculator option chCity="Uster", municipality="198", selects
+its ordinary first school total. A supplied zhSchoolDistrict="1" or "2" selects
+the indexed school total explicitly; the municipality code alone selects neither.
+The named option's112% is documented in held official INCOME_ASSETS responses;
+https://webcalc.services.zh.ch/ZH-Web-Calculators/calculators/INCOME_ASSETS/calculate
+2025 response SHA256 df702ebe4cf7059e88fa2636098a7e345081926a431cbda08a5e8e8ad70542be.
+Church tax is outside this municipal/school assessment. -/
+def zhUsterMunicipalData (g : CanonGlobal) : Option (Int × String) :=
+  if strField g.raw "municipality" != "198" || (g.year != 2025 && g.year != 2026) then none
+  else
+    let district := strField g.raw "zhSchoolDistrict"
+    if district == "2" then some (110, "Uster (Schulgebiet 2)") -- STFUSS2025/2026 "Total ohne Kirchen", "2.":110%.
+    else if district == "1" || (district == "" && strField g.raw "chCity" == "Uster") then
+      some (112, "Uster (Schulgebiet 1)") -- STFUSS2025/2026 "Total ohne Kirchen", "1.":112%.
+    else none
+
+def zhMunicipalData (g : CanonGlobal) : Option (Int × String) :=
+  match zhUsterMunicipalData g with
+  | some value => some value
+  | none => ChGlobal.ZhMunicipal.data g.year (strField g.raw "municipality")
+
 def zhMunicipalPct (g : CanonGlobal) : Int :=
-  match ChGlobal.ZhMunicipal.data g.year (strField g.raw "municipality") with
+  match zhMunicipalData g with
   | some (pct, _) => pct
   | none => 119
 
 def zhMunicipalName (g : CanonGlobal) : String :=
-  match ChGlobal.ZhMunicipal.data g.year (strField g.raw "municipality") with
+  match zhMunicipalData g with
   | some (_, name) => s!"Vermögenssteuer {name} (Gemeinde)"
   | none => "Vermögenssteuer Stadt Zürich (Gemeinde)"
 

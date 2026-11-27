@@ -65,13 +65,59 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
-/-- Domestic interest WHT charge for a given tax year, payer, date, amount and residency (`res = true` resident, `false` non-resident):
+/-- JSON object for `incomePayers.<k>` (or `Json.null` when omitted). -/
+def payerObjOf (g : CanonGlobal) (k : String) : Json :=
+  match g.raw.getObjVal? "incomePayers" with
+  | .ok o => (match o.getObjVal? k with | .ok f => f | _ => Json.null)
+  | _ => Json.null
+
+/-- ITA Cap. 323 s. 2 (1) (`"savings group" includes village banking and a co-operative society`) & Charging Schedule
+para 7 item (x) (Income Tax (Amendment) Act No. 24 of 2022 ss. 2, 13 (f) (ii),
+sha256 `e86eebd91b5ae7cc4987f897afb5106402cae55ad65f750c74b93f61cf6540f8`, pp. 533, 539; unchanged 2025 & 2026):
+`"(x) tax required to be deducted from a payment of interest under section 82A arising from interest earnings by an
+individual with a savings group shall be deducted at the rate of zero percent per annum;"`. -/
+def isSavingsGroupInterest (p : String) (rj : Json) : Bool :=
+  ["savingsGroup", "savings_group", "villageBanking", "village_banking", "cooperative", "co-operative", "cooperativeSociety"].contains p
+    || boolField rj "savingsGroup" false
+
+/-- ITA Cap. 323 Charging Schedule para 7 item (xi) [to 18 Aug 2025] / renumbered item (xii) [from 19 Aug 2025 & 2026
+per Act No. 10 of 2025 s. 4 (a) (iii)], inserted by Income Tax (Amendment) Act No. 24 of 2022 s. 13 (f) (iii)
+(sha256 `e86eebd91b5ae7cc4987f897afb5106402cae55ad65f750c74b93f61cf6540f8`,
+p. 540; unchanged 2026 per Act 17/2025):
+`"(xi) tax required to be deducted from a payment of interest under section 82A arising from green bonds listed on a
+securities exchange in the Republic with maturity of at least three years shall be at the rate of zero percent per annum;"`.
+All three statutory conditions (green bond, listed on a Zambian securities exchange, maturity >= 3 years) are required. -/
+def isListedGreenBond3Yr (rj : Json) : Bool :=
+  let inst := strField rj "instrument" ""
+  let isGb := boolField rj "greenBond" false || inst == "greenBond" || inst == "green_bond"
+  let isListed := boolField rj "listedOnZambianExchange" false || boolField rj "listed" false
+  let mat := intField rj "maturityYears" 0
+  isGb && isListed && 3 ≤ mat
+
+/-- ITA Cap. 323 Charging Schedule para 7 item (xii) [to 18 Aug 2025] / renumbered item (xiii) [from 19 Aug 2025 & 2026
+per Act No. 10 of 2025 s. 4 (a) (iii)], inserted by Income Tax (Amendment) Act No. 24 of 2022 s. 13 (f) (iii)
+(sha256 `e86eebd91b5ae7cc4987f897afb5106402cae55ad65f750c74b93f61cf6540f8`,
+p. 540; unchanged 2026 per Act 17/2025):
+`"(xii) tax required to be deducted from the payment of interest to individual life insurance policy holders shall be
+at the rate of zero percent."`. -/
+def isLifeInsuranceInterest (p : String) (rj : Json) : Bool :=
+  ["lifeInsurance", "life_insurance", "lifeInsurer"].contains p
+    || boolField rj "lifeInsurancePolicy" false
+    || strField rj "instrument" "" == "lifeInsurance"
+
+/-- Domestic interest WHT charge for a given tax year, payer, date, amount, residency (`res = true` resident, `false` non-resident)
+and optional record metadata `rj`:
 ITA Cap. 323 s. 82A (1) (b) & Charging Schedule para 7 (i) [0 % BFSA individual bank accounts, Act 43/2021 s. 13 (g) (i)],
 para 7 (ii) [15 % resident non-bank/other], para 7 (ix) [20 % non-resident interest, Act 15/2019 s. 11, Act 43/2021 s. 13 (g) (iii),
-Act 10/2025 s. 4 (a) (i)], and para 7 (xi) [20 % Treasury Bills & Government bonds from 19 Aug 2025 & 2026, Act 10/2025 s. 4 (a) (ii),
-unchanged by Act 17/2025]. -/
-def interestWhtCharge (yr p dt : String) (x : Int) (event : String) (res : Bool := true) : List Charge :=
+Act 10/2025 s. 4 (a) (i)], para 7 (x) [0 % individual savings groups, Act 24/2022 s. 13 (f) (ii)],
+para 7 (xi) [20 % Treasury Bills & Government bonds from 19 Aug 2025 & 2026, Act 10/2025 s. 4 (a) (ii)],
+para 7 (xi)/(xii) [0 % listed Zambian green bonds maturity >= 3 yrs, Act 24/2022 s. 13 (f) (iii) & Act 10/2025 s. 4 (a) (iii)],
+and para 7 (xii)/(xiii) [0 % individual life insurance policy holders, Act 24/2022 s. 13 (f) (iii) & Act 10/2025 s. 4 (a) (iii)]. -/
+def interestWhtCharge (yr p dt : String) (x : Int) (event : String) (res : Bool := true) (rj : Json := Json.null) : List Charge :=
   if x ≤ 0 then []
+  else if isSavingsGroupInterest p rj then []
+  else if isListedGreenBond3Yr rj then []
+  else if isLifeInsuranceInterest p rj then []
   else if p == "company" || p == "individual" || p == "fund" || p == "other" then
     if res then
       [charge .pit "Withholding tax on interest received by resident individuals (15 %, final)" x id (fun y => pct 1500 y)
@@ -121,9 +167,10 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let lineDt := strField g.raw "date" ""
   let r0 := ZmGlobal.adultIsResident g 0
   let r1 := if 2 ≤ nAdults then ZmGlobal.adultIsResident g 1 else r0
-  -- ITA Cap. 323 s. 81 (1) & Charging Schedule para 6 (1) (b) (i): domestic dividend WHT (15 % resident, 20 % non-resident); foreign dividends routed to PIT only for residents under s. 14 (1) (b)
+  -- ITA Cap. 323 s. 81 (1) & Charging Schedule para 6 (1) (a)-(c): domestic dividend WHT (0 % mining operations per Act 1/2009 s. 17 (e); 15 % resident; 20 % non-resident); foreign dividends routed to PIT only for residents under s. 14 (1) (b)
+  let ipDiv := payerObjOf g "dividends"
   let domDivCs :=
-    if !ZmGlobal.aggIsForeign g "dividends" && 0 < h.dividends then
+    if !ZmGlobal.aggIsForeign g "dividends" && 0 < h.dividends && !ZmGlobal.isMiningDividendJson ipDiv then
       if r0 && r1 then
         viaRecord m args g "1100 Withholding tax on dividends received by resident individuals (15 %, final)" .dividend (h.dividends) "household dividends"
       else if 2 ≤ nAdults then
@@ -131,17 +178,18 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
       else
         aggDivCharge h.dividends "household dividends" r0
     else []
-  -- ITA Cap. 323 s. 82A (1) (b) & Charging Schedule para 7 (i)-(ii), (ix), (xi): domestic aggregate interest + per-record incomes[i] (respecting per-record payer, payerResident, date & adult taxResident)
+  -- ITA Cap. 323 s. 82A (1) (b) & Charging Schedule para 7 (i)-(ii), (ix)-(xiii): domestic aggregate interest + per-record incomes[i] (respecting per-record payer, payerResident, date, green bond / savings group / life insurance exemptions & adult taxResident)
+  let ipInt := payerObjOf g "interest"
   let aggIntCs :=
     if 0 < h.interest && !ZmGlobal.aggIsForeign g "interest" then
       let p := payerOf g "interest"
       if r0 && r1 then
-        interestWhtCharge m.year p lineDt h.interest "household interest" true
+        interestWhtCharge m.year p lineDt h.interest "household interest" true ipInt
       else if 2 ≤ nAdults then
-        interestWhtCharge m.year p lineDt (half1 h.interest) "household interest (adult 1)" r0 ++
-          interestWhtCharge m.year p lineDt (half2 h.interest) "household interest (adult 2)" r1
+        interestWhtCharge m.year p lineDt (half1 h.interest) "household interest (adult 1)" r0 ipInt ++
+          interestWhtCharge m.year p lineDt (half2 h.interest) "household interest (adult 2)" r1 ipInt
       else
-        interestWhtCharge m.year p lineDt h.interest "household interest" r0
+        interestWhtCharge m.year p lineDt h.interest "household interest" r0 ipInt
     else []
   let rawIncs := arrField g.raw "incomes"
   let fallbackPayer := payerOf g "interest"
@@ -152,7 +200,7 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
       let rp := let s := strField rj "payer" ""; if s != "" then s else fallbackPayer
       let rdt := let s := strField rj "date" ""; if s != "" then s else lineDt
       let idx := if r.person < nAdults then r.person else 0
-      acc ++ interestWhtCharge m.year rp rdt r.amount s!"income {i + 1} (interest)" (ZmGlobal.adultIsResident g idx)
+      acc ++ interestWhtCharge m.year rp rdt r.amount s!"income {i + 1} (interest)" (ZmGlobal.adultIsResident g idx) rj
     ) []
   domDivCs ++ aggIntCs ++ recIntCs
 
@@ -228,5 +276,15 @@ def dated : DatedModel := { ZmGlobal.Cover.dated with base := withMF ZmGlobal.Co
 #guard (interestWhtCharge "2026" "government" "2026-03-01" 100000 "income 1 (interest)").map (·.due) == [20000]
 #guard (aggDivCharge 100000 "household dividends" true).map (·.due) == [15000]
 #guard (aggDivCharge 100000 "household dividends" false).map (·.due) == [20000]
+-- Charging Schedule para 7 (x)-(xiii) (Act No. 24 of 2022 s. 13 (f) (ii)-(iii) & Act No. 10 of 2025 s. 4 (a) (iii)): 0 % WHT exemptions (2025 & 2026)
+#guard (interestWhtCharge "2025" "savingsGroup" "" 100000 "income 1 (interest)" true).map (·.due) == []
+#guard (interestWhtCharge "2026" "villageBanking" "" 100000 "income 1 (interest)" false).map (·.due) == []
+#guard (interestWhtCharge "2025" "cooperative" "" 100000 "income 1 (interest)" true).map (·.due) == []
+#guard (interestWhtCharge "2025" "company" "" 100000 "income 1 (interest)" true (Lean.Json.mkObj [("greenBond", Lean.Json.bool true), ("listed", Lean.Json.bool true), ("maturityYears", Lean.Json.num 3)])).map (·.due) == []
+#guard (interestWhtCharge "2026" "company" "" 100000 "income 1 (interest)" false (Lean.Json.mkObj [("greenBond", Lean.Json.bool true), ("listedOnZambianExchange", Lean.Json.bool true), ("maturityYears", Lean.Json.num 5)])).map (·.due) == []
+#guard (interestWhtCharge "2025" "company" "" 100000 "income 1 (interest)" true (Lean.Json.mkObj [("greenBond", Lean.Json.bool true), ("listed", Lean.Json.bool true), ("maturityYears", Lean.Json.num 2)])).map (·.due) == [15000]
+#guard (interestWhtCharge "2026" "company" "" 100000 "income 1 (interest)" false (Lean.Json.mkObj [("greenBond", Lean.Json.bool true), ("listed", Lean.Json.bool false), ("maturityYears", Lean.Json.num 5)])).map (·.due) == [20000]
+#guard (interestWhtCharge "2025" "lifeInsurance" "" 100000 "income 1 (interest)" true).map (·.due) == []
+#guard (interestWhtCharge "2026" "company" "" 100000 "income 1 (interest)" false (Lean.Json.mkObj [("lifeInsurancePolicy", Lean.Json.bool true)])).map (·.due) == []
 
 end ZmGlobal.MF

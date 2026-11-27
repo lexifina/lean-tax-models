@@ -181,6 +181,52 @@ def whtMfezExport : Wht :=
                  statute := "ITA Cap. 323 Charging Schedule para 6 (1) (e) (Act No. 43 of 2021 s. 14 (f); unchanged 2025 & 2026): 0 % WHT on dividends paid on export profits during years 1-10 from commencement of works in MFEZ/industrial park" }
       else r }
 
+/-- Non-resident WHT adjusted for a company carrying on mining operations (0 % WHT on dividends; other non-resident WHT remains 20 %):
+ITA Cap. 323 Charging Schedule para 6 (1) (c), as substituted by Income Tax (Amendment) Act No. 1 of 2009 s. 17 (e)
+(sha256 `2564a498f774c20a2466c103ee8c03c4ed2540d7eafc00445fe75440ed0652d0`,
+p. 11: `"(c) at the rate of zero per centum per annum for any dividends paid by any person carrying on mining operations."`;
+unchanged 2025 & 2026 across Acts 2011-2025; corroborated by ZRA WHT leaflet 2023 p. 2).
+Does NOT apply to mineral processing alone (`mineralProcessing`). -/
+def isMiningOperations (g : CanonGlobal) : Bool :=
+  let tags := companySectorList g ++ g.company.flags
+  tags.any (["mining", "miningOperations", "artisanalMining", "smallScaleMining"].contains ·)
+
+def whtMining : Wht :=
+  { whtR with
+    rules := whtR.rules.map fun r =>
+      if r.kind == .dividend then
+        { r with rateBp := 0,
+                 statute := "ITA Cap. 323 Charging Schedule para 6 (1) (c) (Act No. 1 of 2009 s. 17 (e), unchanged 2025 & 2026; corroborated by ZRA WHT leaflet 2023 p. 2): 0 % WHT on dividends paid by any person carrying on mining operations" }
+      else r }
+
+/-- Whether `company.paymentsAbroad[i]` qualifies for 0 % s. 82A WHT on interest from listed Zambian green bonds with maturity >= 3 years:
+ITA Cap. 323 Charging Schedule para 7 item (xi) [to 18 Aug 2025] / item (xii) [from 19 Aug 2025 & 2026 per Act No. 10 of 2025 s. 4 (a) (iii)],
+inserted by Income Tax (Amendment) Act No. 24 of 2022 s. 13 (f) (iii) (sha256 `e86eebd9...`, p. 540).
+Requires ALL three statutory conditions: green bond, listed on a Zambian securities exchange, and maturity >= 3 years. -/
+def paymentIsListedGreenBond3Yr (g : CanonGlobal) (i : Nat) : Bool :=
+  let ps := arrField (g.raw.getObjValD "company") "paymentsAbroad"
+  if h : i < ps.size then
+    let pj := ps[i]
+    let inst := strField pj "instrument" ""
+    let isGb := boolField pj "greenBond" false || inst == "greenBond" || inst == "green_bond"
+    let isListed := boolField pj "listedOnZambianExchange" false || boolField pj "listed" false
+    let mat := intField pj "maturityYears" 0
+    isGb && isListed && 3 ≤ mat
+  else false
+
+def companyWhtCharges (is2026 : Bool) (w : Wht) (g : CanonGlobal) : List Charge :=
+  let gbSt :=
+    if is2026 then
+      "ITA Cap. 323 s. 82A (1) (b) & Charging Schedule para 7 (xii) (Act No. 24 of 2022 s. 13 (f) (iii) & Act No. 10 of 2025 s. 4 (a) (iii); unchanged 2026 per Act 17/2025): 0 % WHT on interest from green bonds listed on a Zambian securities exchange with maturity >= 3 years"
+    else
+      "ITA Cap. 323 s. 82A (1) (b) & Charging Schedule para 7 (xi)/(xii) (Act No. 24 of 2022 s. 13 (f) (iii) & Act No. 10 of 2025 s. 4 (a) (iii)): 0 % WHT on interest from green bonds listed on a Zambian securities exchange with maturity >= 3 years"
+  g.company.paymentsAbroad.zipIdx.map fun (p, i) =>
+    if p.kind == .interest && paymentIsListedGreenBond3Yr g i then
+      charge (if p.toCompany then .cit else .pit) w.name p.amount id (fun _ => 0)
+        (event := s!"payment {i + 1} ({p.kind.name})") (bearer := .withheld) (statute := gbSt)
+    else
+      w.chargeOf p i
+
 def citTelecom : CorpRegime :=
   { citR with name := "Corporate income tax (electronic communications licensee, 35 %)", sched := Schedule.flat 3500 }
 
@@ -872,8 +918,9 @@ def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false
       let whtActive :=
         if isCornStarchMfez g then whtCornStarchMfez
         else if isMfezExportWhtExempt g then whtMfezExport
+        else if isMiningOperations g then whtMining
         else whtR
-      [mainCh] ++ companyRentalCharges is2026 g isExempt ++ whtActive.charges g.company ++ specialWhtCharges g }
+      [mainCh] ++ companyRentalCharges is2026 g isExempt ++ companyWhtCharges is2026 whtActive g ++ specialWhtCharges g }
 
 def corporate : Family :=
   corporateFor 12000 "Income Tax Act Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 22 of 2024 ss. 8, 14 (b), in operation 1 Jan 2025): 0 % up to K12 000, 5 % above K12 000 up to K5 000 000 (excludes consultancy & mining)" false
@@ -1043,5 +1090,14 @@ def corporateNotes (g : CanonGlobal) : List String :=
 #guard ((corporate.run [] { id := "bp25_wht", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("repatriatedBranchProfits", Lean.Json.num 500000)])], company := { profit := 1000000 } } []).map (·.due)) == [300000, 100000]
 #guard ((corporate26.run [] { id := "cr26_wht", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("commodityRoyaltyPaid", Lean.Json.num 400000)])], company := { profit := 1000000 } } []).map (·.due)) == [300000, 60000]
 #guard ((corporate26.run [] { id := "reit26_wht", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("reitGrossRent", Lean.Json.num 1000000)])], company := { profit := 1000000, flags := ["incomeReit"] } } []).map (·.due)) == [0, 112500]
+-- Mining operations 0 % dividend WHT (Charging Schedule para 6 (1) (c), Act 1/2009 s. 17 (e); 2025 & 2026; mineralProcessing excluded)
+#guard ((corporate.run [] { id := "min_div25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mining")])], company := { profit := 1000000, paymentsAbroad := [{ kind := .dividend, amount := 500000 }, { kind := .interest, amount := 500000 }] } } []).map (·.due)) == [300000, 0, 100000]
+#guard ((corporate26.run [] { id := "min_div26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mining")])], company := { profit := 1000000, paymentsAbroad := [{ kind := .dividend, amount := 500000 }] } } []).map (·.due)) == [300000, 0]
+#guard ((corporate26.run [] { id := "mp_div26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mineralProcessing")])], company := { profit := 1000000, paymentsAbroad := [{ kind := .dividend, amount := 500000 }] } } []).map (·.due)) == [300000, 100000]
+-- Listed green bond (>= 3 yr maturity) 0 % s. 82A interest WHT (Charging Schedule para 7 (xi)/(xii), Act 24/2022 s. 13 (f) (iii) & Act 10/2025 s. 4 (a) (iii); 2025 & 2026)
+#guard ((corporate.run [] { id := "gb25_ok", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("paymentsAbroad", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "interest"), ("amount", Lean.Json.num 500000), ("greenBond", Lean.Json.bool true), ("listed", Lean.Json.bool true), ("maturityYears", Lean.Json.num 3)]])])], company := { profit := 1000000, paymentsAbroad := [{ kind := .interest, amount := 500000 }] } } []).map (·.due)) == [300000, 0]
+#guard ((corporate26.run [] { id := "gb26_ok", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("paymentsAbroad", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "interest"), ("amount", Lean.Json.num 500000), ("instrument", Lean.Json.str "greenBond"), ("listedOnZambianExchange", Lean.Json.bool true), ("maturityYears", Lean.Json.num 5)]])])], company := { profit := 1000000, paymentsAbroad := [{ kind := .interest, amount := 500000 }] } } []).map (·.due)) == [300000, 0]
+#guard ((corporate26.run [] { id := "gb26_short", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("paymentsAbroad", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "interest"), ("amount", Lean.Json.num 500000), ("greenBond", Lean.Json.bool true), ("listed", Lean.Json.bool true), ("maturityYears", Lean.Json.num 2)]])])], company := { profit := 1000000, paymentsAbroad := [{ kind := .interest, amount := 500000 }] } } []).map (·.due)) == [300000, 100000]
+#guard ((corporate26.run [] { id := "gb26_unlisted", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("paymentsAbroad", Lean.Json.arr #[Lean.Json.mkObj [("kind", Lean.Json.str "interest"), ("amount", Lean.Json.num 500000), ("greenBond", Lean.Json.bool true), ("listed", Lean.Json.bool false), ("maturityYears", Lean.Json.num 5)]])])], company := { profit := 1000000, paymentsAbroad := [{ kind := .interest, amount := 500000 }] } } []).map (·.due)) == [300000, 100000]
 
 end ZmGlobal
