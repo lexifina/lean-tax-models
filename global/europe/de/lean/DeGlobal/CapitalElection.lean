@@ -56,8 +56,18 @@ def membershipUnsupported (g : CanonGlobal) : List String :=
     ["Health and care insurance not determined: business income alone does not establish family insurance or voluntary membership; confirmed coverage and fund rate are required"]
   else []
 
+/-- SGB V §5(5): income equality is not a principal-occupation test. -/
+def principalUnsupported (g : CanonGlobal) : List String :=
+  if g.entity != .company && (g.year == 2025 || g.year == 2026) &&
+      (arrField g.household.raw "adults").toList.any (fun a =>
+        intField a "wages" > 0 && intField a "selfEmployment" > 0 &&
+        (match a.getObjVal? "voluntaryGkvMainSelfEmployment" with
+         | .ok (.bool _) => false | _ => true)) then
+    ["Principal self-employment status not determined from relative income; supply confirmed voluntaryGkvMainSelfEmployment status"]
+  else []
+
 def wrap (m : GlobalModel) : GlobalModel :=
-  { m with pit := fun args c => m.pit (argsFor c.year args) c, families := m.families.map family, unsupported := fun args g => m.unsupported (argsFor g.year args) g ++ membershipUnsupported g }
+  { m with pit := fun args c => m.pit (argsFor c.year args) c, families := m.families.map family, unsupported := fun args g => m.unsupported (argsFor g.year args) g ++ membershipUnsupported g ++ principalUnsupported g }
 
 def dated (d : DatedModel) : DatedModel :=
   { base := wrap d.base, years := d.years.map wrap }

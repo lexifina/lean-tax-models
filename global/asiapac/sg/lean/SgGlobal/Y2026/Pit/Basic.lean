@@ -24,14 +24,13 @@ fetched 2026-11-20):
   2025"; annual income includes "tax-exempt income (e.g. bank interest, dividends and pensions)".
 * Qualifying Child Relief (iras_qcr.html): "$4,000 per child" for a child below 16 (or a full-time student) with income
   not over $8,000; may be shared between the parents.
-* CPF Board, "CPF Contribution Rate Table from 1 January 2026" (cpf_rates_2026.pdf): employee 55 & below: nil to $500,
-  "0.6 (TW - $500)" from $500 to $750, "20% (OW)" above, "employee's share ... rounded down to the nearest dollar". The
-  2025 table for ages above 55 was not reached at build time (the 2026 table differs for 55-65).
-* CPF Board, "CPF Contribution Rate Table from 1 January 2025" (cpf_rates_2025.pdf, Table 1, fetched 2026-11-20 in
-  round W2; the Board's schedule of the CPF Act First Schedule rates): employee's share for wages above $750 "[20%
-  (OW)]" (55 & below), "[17% (OW)]" (above 55 - 60), "[11.5% (OW)]" (above 60 - 65), "[7.5% (OW)]" (above 65 - 70),
-  "[5% (OW)]" (above 70); from $500 to $750 "0.6 / 0.51 / 0.345 / 0.225 / 0.15 (TW - $500)"; "OW: Ordinary Wages
-  (capped at OW ceiling of $7,400)"; maxima $1,480 / $1,258 / $851 / $555 / $370; employee's share rounded down.
+* CPF Board, "CPF Contribution Rate Table from 1 January 2026" (cpf_rates_2026.pdf, Table 1;
+  CPF Act 1953 First Schedule): employee's share above $750 "[20% (OW)]" (55 & below),
+  "[18% (OW)]" (above 55 - 60), "[12.5% (OW)]" (above 60 - 65), "[7.5% (OW)]" (above 65 - 70),
+  "[5% (OW)]" (above 70); $500 to $750 "0.6 / 0.54 / 0.375 / 0.225 / 0.15 (TW - $500)";
+  "OW: Ordinary Wages (capped at OW ceiling of $8,000)"; maxima $1,600 / $1,440 / $1,000 / $600 / $400;
+  "employee’s share of CPF contribution (rounded down to the nearest dollar)".
+  Held official table SHA256 7ab21a34bd830be773b5bf39020f590d61e744fb7df6c91922352cef82789496.
 Unit: separate assessment of spouses. Wages are ordinary wages paid evenly over 12 months (no additional wages).
 -/
 
@@ -56,14 +55,14 @@ def spouseIncomeLimit : Int := 8000
 -- Y2026: CPF table from 1 Jan 2026: "OW: Ordinary Wages (capped at OW ceiling of $8,000)"
 def owCeiling : Int := 8000
 
-/-- CPF 2025 Table 1 age bands (employee's age; "55 & below", "Above 55 - 60", ...): (employee rate on OW above
+/-- CPF 2026 Table 1 age bands (employee's age; "55 & below", "Above 55 - 60", ...): (employee rate on OW above
 $750, phase-in factor on TW - $500 from $500 to $750), both in basis points. -/
 -- Y2026: above 55-60 [18% (OW)], 0.54 (TW - $500); above 60-65 [12.5% (OW)], 0.375 (TW - $500)
 def cpfBand (age : Nat) : Int × Int :=
   if age ≤ 55 then (2000, 6000) else if age ≤ 60 then (1800, 5400) else if age ≤ 65 then (1250, 3750)
   else if age ≤ 70 then (750, 2250) else (500, 1500)
 
-/-- Employee CPF for one month of ordinary wages (2025 table). -/
+/-- Employee CPF for one month of ordinary wages (2026 table). -/
 def cpfMonthlyAt (age : Nat) (m : Int) : Int :=
   let (r, f) := cpfBand age
   if m ≤ 500 then 0
@@ -233,6 +232,7 @@ def out (c : Canon) : Out :=
   let employerCpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then employerCpfAnnual (cpfAgeForMonth c i a) a.wages else 0
   Out.make c "SG" "SGD" (sumInts taxes) (employeeSocial := sumInts cpfs)
     (detail := [Out.d "cpfEmployerContribution" (sumInts employerCpfs),
+      Out.dStr "cpfEmployeeStatute" "CPF Act 1953 First Schedule; CPF Board Table 1 from 1 January 2026; employee share rounded down to the nearest dollar; ordinary wages evenly over twelve months; https://www.cpf.gov.sg/content/dam/web/employer/employer-obligations/documents/CPFcontributionratesfrom1Jan2026.pdf",
       Out.dStr "cpfEmployerStatute" "CPF Act 1953 First Schedule; CPF Board Table 1 from 1 January 2026; employer share = rounded total contribution minus employee share; ordinary wages evenly over twelve months; official table: https://www.cpf.gov.sg/content/dam/web/employer/employer-obligations/documents/CPFcontributionratesfrom1Jan2026.pdf",
       Out.d "taxableIncome" (sumInts (rows.map fun (a, i, x, _) => pos (x - min (reliefsOf a i x) reliefCap))),
       Out.dStr "note" "interest classified by source under IRAS Interest guidance; dividends treated as tax-exempt; QCR split between two adults to minimise their tax (IRAS: agreed apportionment); no YA 2027 rebate (CPF table from 1 Jan 2026: OW ceiling $8,000, 55-60 18 %, 60-65 12.5 %)"])

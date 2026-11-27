@@ -118,10 +118,15 @@ def domesticSupplies? (g : CanonGlobal) : Option Lean.Json := do
   guard (g.year == 2025 || g.year == 2026)
   let company := g.raw.getObjValD "company"
   let regime := company.getObjValD "itForfetarioVat"
-  guard (company.getObjValD "legalForm" == .str "soleProprietor" &&
-    regime.getObjValD "residentRegimeInForce" == .bool true &&
+  let sole := Lean.Json.str "soleProprietor"
+  let legalForm := company.getObjValD "legalForm"
+  let kinds := [company.getObjValD "entityKind", g.raw.getObjValD "entityKind"]
+  guard ((legalForm == sole || kinds.contains sole) && (legalForm == .null || legalForm == sole) &&
+    kinds.all (fun kind => kind == .null || kind == sole || kind == .str "smallCompany")) -- L. 190/2014 art. 1(54): persone fisiche, not a size class alone.
+  let negatives := [company.getObjValD "itForfetarioExcluded", regime.getObjValD "ordinaryElection"]
+  guard (regime.getObjValD "residentRegimeInForce" == .bool true &&
     regime.getObjValD "ordinaryDomesticCashOperations" == .bool true &&
-    company.getObjValD "itForfetarioExcluded" != .bool true && regime.getObjValD "ordinaryElection" != .bool true)
+    negatives.all (fun value => value == .null || value == .bool false))
   let prior ← (regime.getObjValD "priorAnnualizedReceipts").getInt?.toOption
   let labour ← (regime.getObjValD "priorGrossPersonnelCosts").getInt?.toOption
   let opening ← (regime.getObjValD "receiptsBeforeSales").getInt?.toOption

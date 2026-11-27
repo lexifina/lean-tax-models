@@ -64,6 +64,7 @@ structure Adult where
   age : Int
   wages : Int := 0
   ordinaryTermination : Int := 0 -- EStG §§19,24: taxable compensation separate from contributory wages
+  pensionPayrollOnly : Int := 0 -- SvEV §1(1) Nr.9: contributory but not taxable current funding
   selfEmployment : Int := 0
   pension : Int := 0
   minijobPensionInsured : Bool := false -- SGB VI §6(1b): confirmed insured
@@ -79,6 +80,7 @@ structure Adult where
   voluntaryGkvFundSupplementKnown : Bool := false
   voluntaryGkvFundSupplementBp : Int := 0 -- confirmed fund supplement
   voluntaryGkvMainSelfEmployment : Bool := false -- insurer confirmed main occupation
+  principalSelfEmployment : Option Bool := none -- SGB V §5(5): explicit false differs from absent
   voluntaryGkvEvenMonthlyIncome : Bool := false -- confirmed full-year monthly amounts
   voluntaryGkvSingleMinijob : Bool := false -- confirmed single regular minijob
   voluntaryGkvPensionHealthBp : Int := 0 -- confirmed general rate and fund supplement
@@ -435,9 +437,11 @@ def units (o : Opts) (h : Household) : List VUnit :=
   let childless := h.children.isEmpty
   let under25 : Int := (h.children.filter (· < 25)).length
   let kgL : List Int := (List.range kids.toNat).map fun i => 12 * P.kgRank (i + 1) + P.kinderbonus
-  let svs := h.adults.map fun a =>
+  let svs := h.adults.map fun member =>
+    let a := if h.year == 2025 || h.year == 2026 then
+      { member with wages := member.wages + member.pensionPayrollOnly } else member
     let s := svPerson a.age a.wages a.selfEmployment a.pension childless under25 (o.g || o.gSv)
-      h.year a.minijobPensionInsured (voluntaryGkvOther h a) a.voluntaryGkvHealthBp a.voluntaryGkvFundSupplementBp
+      h.year a.minijobPensionInsured (voluntaryGkvOther h a) a.voluntaryGkvHealthBp a.voluntaryGkvFundSupplementBp a.principalSelfEmployment
     let s := if voluntaryGkvPensionCase h a && !(o.g || o.gSv) then
       -- GKV Selbstzahler §9: monthly base-rate rounding; fund supplement on combined base.
       let extra := a.voluntaryGkvFundSupplementBp
@@ -455,7 +459,7 @@ def units (o : Opts) (h : Household) : List VUnit :=
     -- ALG §68: 2026 SVLFG rate is 325 EUR/month for an insured farmer.
     let farmC := if agriculturalPensionCase h a && !(o.g || o.gSv) then ct (12 * 325) else 0
     let s := { s with rv := s.rv + farmC, onAgriculturalPension := farmC }
-    (a, s)
+    (member, s)
   let capital := h.interest + h.dividends + h.capitalGains
   let n : Int := h.adults.length
   if h.adults.length = 2 ∧ h.married ∧ o.joint then

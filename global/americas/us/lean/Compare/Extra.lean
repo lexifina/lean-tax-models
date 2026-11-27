@@ -515,7 +515,10 @@ def section83Income (x : AdultX) (law : Nat := 0) : Int :=
   (if x.section83bElectedEarlier then 0 else pos (x.restrictedStockVestedValue - x.restrictedStockPaid))
     + pos (x.section83bGrantValue - (if x.section83bGrantValue > 0 then x.restrictedStockPaid else 0))
     + (if preLaw law 2009 then 0 else pos x.deferredCompNonqualifiedEntity)
-    + (if preLaw law 2004 then 0 else pos x.optionSpreadRelatedTransfer)
+    -- 26 CFR 1.83-7(a), (d), 2025-04-01 edition: the disposition rule "does not apply"
+    -- to a related-person option transfer on/after 2003-07-02. This input describes that
+    -- transfer alone, with no readily ascertainable value at grant and no exercise.
+    -- It contributes no current compensation in 2025/2026; actual vesting income above remains taxable.
 
 /-- § 933 (1): income from sources within Puerto Rico of a bona fide resident for the whole year is excluded. -/
 def puertoRicoIncluded (x : AdultX) : Int := if x.bonaFidePuertoRicoResident then 0 else pos x.puertoRicoSourceIncome

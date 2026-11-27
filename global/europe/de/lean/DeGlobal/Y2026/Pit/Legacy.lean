@@ -37,6 +37,7 @@ def parseAdult (j : Json) : Adult :=
   { age := field j "age", wages := field j "wages", selfEmployment := field j "selfEmployment",
     pension := field j "pension",
     ordinaryTermination := field j "deOrdinaryTerminationIncome", -- EStG §§19,24,32a; internal assessment component
+    pensionPayrollOnly := max 0 (min (field j "employerPensionContribution") (field j "dePensionPayrollOnly")),
     minijobPensionInsured := j.getObjValD "minijobPensionInsured" == Json.bool true,
     minijobIndividuallyTaxed := j.getObjValD "minijobIndividuallyTaxed" == Json.bool true,
     minijobFlatTax := j.getObjValD "minijobFlatTax" == Json.bool true,
@@ -50,6 +51,9 @@ def parseAdult (j : Json) : Adult :=
     voluntaryGkvFundSupplementKnown := j.getObjValD "voluntaryGkvFundSupplementKnown" == Json.bool true,
     voluntaryGkvFundSupplementBp := field j "voluntaryGkvFundSupplementBp",
     voluntaryGkvMainSelfEmployment := j.getObjValD "voluntaryGkvMainSelfEmployment" == Json.bool true,
+    -- SGB V §5(5): retain both confirmed values of the existing status input.
+    principalSelfEmployment := match j.getObjVal? "voluntaryGkvMainSelfEmployment" with
+      | .ok (.bool b) => some b | _ => none,
     voluntaryGkvEvenMonthlyIncome := j.getObjValD "voluntaryGkvEvenMonthlyIncome" == Json.bool true,
     voluntaryGkvSingleMinijob := j.getObjValD "voluntaryGkvSingleMinijob" == Json.bool true,
     voluntaryGkvPensionHealthBp := field j "voluntaryGkvPensionHealthBp",
@@ -144,6 +148,10 @@ def unsupportedFor (h : Household) (o : Opts) : List Json :=
           ["Agricultural pension not determined for the supplied year, coverage, subsidy or income mix"] else [])
     ++ (if h.adults.any (·.pension > 0) then
           ["pension taken as statutory Leibrente begun at 65; later increases not tracked"] else [])
+    -- SGB V §5(5): principal activity requires the statutory overall assessment.
+    ++ (if (h.year == 2025 || h.year == 2026) && h.adults.any (fun a =>
+          a.wages > 0 && a.selfEmployment > 0 && a.principalSelfEmployment.isNone) then
+          ["Principal self-employment status not determined from relative income; supply confirmed voluntaryGkvMainSelfEmployment status"] else [])
     ++ (if h.adults.any (·.selfEmployment ≠ 0) then
           ["self-employment as freelance § 18 (no Gewerbesteuer); RV for self-employed not modelled"] else [])
     ++ (if o.kistBp = 0 then ["Kirchensteuer not applied (pass --kist=800|900)"] else [])

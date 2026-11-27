@@ -22,9 +22,6 @@ fetched 2026-11-20):
   2025"; annual income includes "tax-exempt income (e.g. bank interest, dividends and pensions)".
 * Qualifying Child Relief (iras_qcr.html): "$4,000 per child" for a child below 16 (or a full-time student) with income
   not over $8,000; may be shared between the parents.
-* CPF Board, "CPF Contribution Rate Table from 1 January 2026" (cpf_rates_2026.pdf): employee 55 & below: nil to $500,
-  "0.6 (TW - $500)" from $500 to $750, "20% (OW)" above, "employee's share ... rounded down to the nearest dollar". The
-  2025 table for ages above 55 was not reached at build time (the 2026 table differs for 55-65).
 * CPF Board, "CPF Contribution Rate Table from 1 January 2025" (cpf_rates_2025.pdf, Table 1, fetched 2026-11-20 in
   round W2; the Board's schedule of the CPF Act First Schedule rates): employee's share for wages above $750 "[20%
   (OW)]" (55 & below), "[17% (OW)]" (above 55 - 60), "[11.5% (OW)]" (above 60 - 65), "[7.5% (OW)]" (above 65 - 70),
@@ -205,6 +202,7 @@ def out (c : Canon) : Out :=
   let employerCpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then employerCpfAnnual (cpfAgeForMonth c i a) a.wages else 0
   Out.make c "SG" "SGD" (sumInts taxes) (employeeSocial := sumInts cpfs)
     (detail := [Out.d "cpfEmployerContribution" (sumInts employerCpfs),
+      Out.dStr "cpfEmployeeStatute" "CPF Act 1953 First Schedule; CPF Board Table 1 from 1 January 2025; employee share rounded down to the nearest dollar; ordinary wages evenly over twelve months; https://www.cpf.gov.sg/content/dam/web/employer/employer-obligations/documents/CPFContributionRatesTable_1Jan2025.pdf",
       Out.dStr "cpfEmployerStatute" "CPF Act 1953 First Schedule; CPF Board Table 1 from 1 January 2025; employer share = rounded total contribution minus employee share; ordinary wages evenly over twelve months",
       Out.d "taxableIncome" (sumInts (rows.map fun (a, i, x, _) => pos (x - min (reliefsOf a i x) reliefCap))),
       Out.dStr "note" "bank interest and dividends treated as tax-exempt (IRAS spouse-relief page); QCR split between two adults to minimise their tax (IRAS: agreed apportionment); no YA 2026 rebate"])

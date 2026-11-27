@@ -51,7 +51,21 @@ abbrev Line := List String → Json → Json
 def hh (g : CanonGlobal) : Json := g.household.raw
 def adults (g : CanonGlobal) : List Json := arr (hh g) "adults"
 def person (pj : Json) (i : Nat) : Json := (arr (jv pj "detail") "persons").getD i Json.null
-def addAdult (h : Json) (i : Nat) (k : String) (x : Int) : Json := mapAdults h (fun n a => if n == i then addI a k x else a)
+def addAdult (h : Json) (i : Nat) (k : String) (x : Int) : Json :=
+  mapAdults h fun n a =>
+    if n != i then a else
+    let updated := addI a k x
+    -- WetLB10(1)-(2),13bis(1),bothyears: "Loon is al hetgeen ... wordt genoten".
+    -- Taxable car and other wage adjustments also increase an already exact
+    -- wage base; leaving wagesExact unchanged would suppress the adjustment.
+    -- Dated original ownnlb/X90b5426e_law.json and X0205d793_law.json.
+    if k == "wages" && x != 0 then
+      match a.getObjValD "wagesExact" with
+      | .num v =>
+        let cents := v.mantissa * 100 / (10 : Int) ^ v.exponent
+        updated.setObjVal! "wagesExact" (.num ⟨cents + x * 100, 2⟩)
+      | _ => updated
+    else updated
 /-- income tax + premies volksverzekeringen (employeeSocial less the Zvw bijdrage, which eigen-woning income does not bear) -/
 def taxPrem (pj : Json) : Int := jsonIncomeTax pj + num pj "employeeSocial" - num (jv pj "detail") "zvwBijdrage"
 

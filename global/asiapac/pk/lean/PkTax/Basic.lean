@@ -111,6 +111,7 @@ structure PersonIn where
   continuesFormerEmployer : Bool := false  -- s.12(2A)(ii), employer or associate
   pensionFundEligible : Bool := false  -- ss.2(19A)/63: declared pension-only credit qualification
   business : Int
+  speculationBusinessLoss : Bool := false  -- ITO s.58: classification declaration, default ordinary Business
   rent : Int
   netPropertyIncome : Option Int := none  -- ITO ss.15A/56: declared current net property head
   pod : Int        -- profit on debt (bank deposit)
@@ -133,6 +134,7 @@ structure PersonOut where
   s5 : Int
   eobi : Int
   propertyLossSetoff : Int := 0
+  businessLossSetoff : Int := 0
 
 def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
   let podInTI := if p.pod > s7BLimit then p.pod else 0
@@ -141,8 +143,19 @@ def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
   -- Explicit netPropertyIncome includes allowable s.15A expenses; no second repairs allowance.
   let propNet := p.netPropertyIncome.getD (if p.rent < 0 then p.rent else p.rent - repairsAllowance p.rent)
   let prop := pos propNet
-  let propertyLossSetoff := min (pos p.business) (pos (-propNet))
-  let businessAfterPropertyLoss := p.business - propertyLossSetoff
+  -- ITO s.56(1): salary excluded; proviso: business loss cannot reduce property income.
+  -- ITO s.56(3): "loss under ... Income from Business shall be set off last".
+  -- ITO s.8(1)(c): separate final-tax amounts are not reduced by "any loss".
+  let otherSources := pos podInTI + pos p.taxableGiftReceipts
+  let propertyLoss := pos (-propNet)
+  let propertyLossAgainstBusiness := min (pos p.business) propertyLoss
+  let propertyLossAgainstOther := min otherSources (propertyLoss - propertyLossAgainstBusiness)
+  let propertyLossSetoff := propertyLossAgainstBusiness + propertyLossAgainstOther
+  let businessAfterPropertyLoss := pos p.business - propertyLossAgainstBusiness
+  let otherAfterPropertyLoss := otherSources - propertyLossAgainstOther
+  -- s.58: speculation loss requires speculation income; no ordinary-source setoff.
+  let businessLossSetoff := if p.speculationBusinessLoss then 0 else min (pos (-p.business)) otherAfterPropertyLoss
+  let otherSourcesAfterLosses := otherAfterPropertyLoss - businessLossSetoff
   -- ITO s.12(2A)(ii): continued employment pension is taxed at ordinary Division I rates.
   -- ITO s.12(2A)(i), ss.9-11/4C(2)(ii): exempt former pensions at age70
   -- are excluded from taxable-income tests; s.12(2A)(ii) continued pensions remain chargeable.
@@ -150,11 +163,11 @@ def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
   let ordinaryPension := if p.continuesFormerEmployer then taxablePension else 0
   -- ITO s.39(1)(la): "property received without consideration or received as gift".
   -- FBR TY2026/TY2027 consolidations; ss.39(3),85(5) conditions declared per adult.
-  let tiRest := pos (p.salary + businessAfterPropertyLoss + prop + podInTI + ordinaryPension + p.taxableGiftReceipts - p.zakat)
+  let tiRest := pos (p.salary + businessAfterPropertyLoss + prop + otherSourcesAfterLosses + ordinaryPension - p.zakat)
   let ti := tiRest + (taxablePension - ordinaryPension)
   -- ITO ss.9-11/37A(4): declared nonexempt gains enter taxable-income tests,
   -- while their separate Division VII charge is not added to the ordinary tax base.
-  let taxableForTests := pos (p.salary + businessAfterPropertyLoss + prop + podInTI + ordinaryPension + p.taxableGiftReceipts + pos p.taxableGains - p.zakat) + (taxablePension - ordinaryPension)
+  let taxableForTests := pos (p.salary + businessAfterPropertyLoss + prop + otherSourcesAfterLosses + ordinaryPension + pos p.taxableGains - p.zakat) + (taxablePension - ordinaryPension)
   -- Division I (2): salary income "exceeds seventy-five per cent of his taxable income".
   let salariedT := 4 * (p.salary + taxablePension) > 3 * taxableForTests && taxableForTests > 0
   let main := (if salariedT then salaried else general).tax r219 tiRest
@@ -173,7 +186,7 @@ def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
   let pensionOnlyVps := p.pensionFundEligible && taxablePension > 0 &&
     p.salary == 0 && p.business == 0 && propNet == 0 && p.pod == 0 &&
     p.div == 0 && p.gains == 0 && p.taxableGains == 0 && p.taxableGiftReceipts == 0 && p.zakat == 0
-  let cVps := if p.salary + p.business + ordinaryPension > 0 || pensionOnlyVps then avgRateCredit divI ti (min p.vps (divR .down (pensionFundCap * ti) BP)) else 0
+  let cVps := if p.salary + pos p.business + ordinaryPension > 0 || pensionOnlyVps then avgRateCredit divI ti (min p.vps (divR .down (pensionFundCap * ti) BP)) else 0
   let cred := min divI (cDon + cVps)
   let s7B := if p.pod > s7BLimit then 0 else divR .halfUp (profitOnDebtRate * pos p.pod) BP
   let s5 := divR .halfUp (dividendRate * pos p.div) BP
@@ -183,7 +196,7 @@ def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
   let eobi := match minWage with
     | some w => if p.salary > 0 && p.age < 60 then 12 * divR .halfUp (eobiRate * w) BP else 0
     | none => 0
-  { ti, salariedTable := salariedT, divI, credits := cred, surcharge := sur, superTax := superTax stInc, s7B, s5, eobi, propertyLossSetoff }
+  { ti, salariedTable := salariedT, divI, credits := cred, surcharge := sur, superTax := superTax stInc, s7B, s5, eobi, propertyLossSetoff, businessLossSetoff }
 
 /-- ITO section 90(4): qualifying minor-child asset income belongs to the transferor.
 The explicit zero-based parent index controls. Absent that fact, higher earned income is a disclosed proxy. -/
@@ -237,6 +250,13 @@ def netPropertyIncomeFor (c : Canon) (i : Nat) : Option Int :=
   let a := (rawAdults[i]?).getD Lean.Json.null
   (a.getObjValAs? Int "pkNetPropertyIncome").toOption
 
+/-- ITO s.58: supplied negative business income is speculation loss when this declaration is true. -/
+def speculationBusinessLossFor (c : Canon) (i : Nat) : Bool :=
+  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let a := (rawAdults[i]?).getD Lean.Json.null
+  (a.getObjValAs? Bool "pkSpeculationBusinessLoss").toOption.getD false
+
 def compute (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -251,6 +271,7 @@ def compute (c : Canon) : Out :=
        taxableGains := taxableGainsFor c i (share c.capitalGains i),
        taxableGiftReceipts := taxableGiftReceiptsFor c i,
        netPropertyIncome := netPropertyIncomeFor c i,
+       speculationBusinessLoss := speculationBusinessLossFor c i,
        continuesFormerEmployer := continuesFormerEmployerFor c i,
        pensionFundEligible := pensionFundEligibleFor c i } : PersonIn)
   let rs := ps.map (person minWage)
@@ -260,12 +281,13 @@ def compute (c : Canon) : Out :=
                   ("profitOnDebt7B", s (·.s7B)), ("dividend5", s (·.s5))])
     (employeeSocial := s (·.eobi))
     -- ITO s.39(1)(la),(3): disclose the actual declared gift amount consumed by PIT.
-    (detail := [Out.d "propertyLossSetoff56" (s (·.propertyLossSetoff)),
+    (detail := [Out.d "businessLossSetoff56" (s (·.businessLossSetoff)),
+                 Out.d "propertyLossSetoff56" (s (·.propertyLossSetoff)),
                  Out.d "taxableGiftReceipts39" (sumInts (ps.map (·.taxableGiftReceipts))),
       Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeCredits" (s (·.divI)),
       Out.d "credits61_63" (s (·.credits)),
       Out.dStr "table" (String.intercalate "," (rs.map fun r => if r.salariedTable then "salaried(Div I (2))" else "general(Div I (1))"))])
-    (unsupported := (if ps.any (·.taxableGiftReceipts > 0) then ["ITO ss.39(1)(la),(3),85(5): adult.pkTaxableGiftReceipts is that adult's actual nonexempt received-gift amount, with receipt/valuation/relationship/payment and exemption conditions declared. It enters ordinary income, the Salary 75% test, section 4AB and section 4C. Loans, deposits, promised gifts, other-head income and automatically inferred relationship/payment eligibility are not computed. The generic gross/net cash convention does not automatically add this raw receipt; complete cash mapping remains unmodelled."] else []) ++ (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income and declares nonexempt gains for the section 4AB threshold; adult pkTaxableCapitalGains overrides the allocated nonexempt amount, including zero for exempt gains. Asset exemption eligibility is not calculated. Separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++
+    (unsupported := (if ps.any (fun p => p.business < 0 || p.rent < 0 || p.netPropertyIncome.getD 0 < 0) then ["ITO ss.56(1),(3),57,58: negative selfEmployment declares a current ordinary Business loss unless adult.pkSpeculationBusinessLoss declares speculation. Current property loss first offsets positive business and then ordinary Other Sources; ordinary business loss offsets remaining ordinary Other Sources last. Salary and property income are protected from business-loss setoff; separate final-tax bases are not reduced. Capital-head adjustments, speculation-only income offsets, business-loss carry-forward and automatic expense/classification verification are not computed."] else []) ++ (if ps.any (·.taxableGiftReceipts > 0) then ["ITO ss.39(1)(la),(3),85(5): adult.pkTaxableGiftReceipts is that adult's actual nonexempt received-gift amount, with receipt/valuation/relationship/payment and exemption conditions declared. It enters ordinary income, the Salary 75% test, section 4AB and section 4C. Loans, deposits, promised gifts, other-head income and automatically inferred relationship/payment eligibility are not computed. The generic gross/net cash convention does not automatically add this raw receipt; complete cash mapping remains unmodelled."] else []) ++ (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income and declares nonexempt gains for the section 4AB threshold; adult pkTaxableCapitalGains overrides the allocated nonexempt amount, including zero for exempt gains. Asset exemption eligibility is not calculated. Separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++
       (if minWage.isNone && c.adults.any (·.wages > 0) then ["EOBI employee contribution (EOBI Act s. 9B: 1 % of the notified minimum wage) needs pkMinWageMonthly; employeeSocial 0"] else []) ++
       (if c.interest ≠ 0 then ["profit on debt read as bank-deposit profit (Division IIIA (a), 20 %)"] else []) ++
       (if c.pensionContributions > 0 then ["ITO ss.2(19A),63,149(1A): adult.pkPensionFundEligible declares an eligible Pakistani holding valid NTN/CNIC/NICOP, qualifying approved-fund contributions, combined scheme cap compliance and no excluded balance transfer. The new former-pension credit also requires a complete pension-only profile, with no other separately assessed income or allowances; missing or false declaration leaves it unclaimed. Mixed former-pension profiles are not computed under the new credit path because complete section 63 A/B amounts are not available. Existing wage/business/continued-employment qualification is declared through pensionContributions; eligibility and documents are not independently verified."] else []) ++
