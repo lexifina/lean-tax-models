@@ -71,16 +71,20 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
       kids2129 := creditChildren.length,
       year := y, postMarchChildSchedule := oecd || em, kidsOld := if y = 2022 then c.children.map (·.age) else [] }
   let ps0 := c.adults.zipIdx.map fun (a, i) => base i a
-  let rrOf (p : Person) : Int := (p.irpef).redditoRif
-  let ps := match ps0 with
+  -- JRC §2.7.1: «her income cannot exceed 2.840,51 euro (ils_origrepy)»; Table A3.1 includes employment income.
+  -- In a wage-only tax unit this is original pay, not TUIR art. 12(2) reddito complessivo.
+  let originalPayOnly := em && 2022 ≤ y && y ≤ 2025 && c.interest == 0 && c.dividends == 0 &&
+    c.capitalGains == 0 && c.rentalIncome == 0 && c.adults.all (fun adult => adult.selfEmployment == 0 && adult.pension == 0)
+  let dependencyIncome (p : Person) : Int := if originalPayOnly then p.wages else (p.irpef).redditoRif
+  let ps : List Person := match ps0 with
     | [p] =>
-      let oldestEligible := if em && !c.married && 2022 ≤ y && y ≤ 2025 then
-        (c.children.map (·.age)).max?.map fun age => creditChildren.any fun (child, _) => child.age == age
+      let oldestEligible : Option Bool := if em && !c.married && 2022 ≤ y && y ≤ 2025 then
+        (c.children.map Child.age).max?.map fun age => creditChildren.any fun (child, _) => child.age == age
         else none
       [{ p with kids2129Share := 100, comparisonOldestEligible := oldestEligible }]
     | [p, q] =>
-      let pDep := c.married ∧ rrOf p ≤ caricoLimit
-      let qDep := c.married ∧ rrOf q ≤ caricoLimit
+      let pDep := c.married ∧ dependencyIncome p ≤ caricoLimit
+      let qDep := c.married ∧ dependencyIncome q ≤ caricoLimit
       -- if both qualify (both near zero), the first claims the second
       let pClaims := qDep
       let qClaims := pDep ∧ !qDep
@@ -164,6 +168,8 @@ def out (args : List String) (c : Canon) : Out :=
       (if args.contains "--euromod" then ["--euromod (EUROMOD CR Italy 2022-2025): positive ordinary employee pay uses the annualized contribution base (Table 2.17, s. 4.2.2); IVS relief uses yearly averages. The 2022 snapshot uses twelve months of AUU (Table 2.12) and the post-March child credit (s. 2.7). Household detail.impostaNetta is national IRPEF after nonrefundable credits, before separate payroll transfers (s. 2.8.1, 2.8.5); incomeTax retains the contract treatment of transfers."] else []) ++
       (if args.contains "--euromod" && 2022 ≤ c.year && c.year ≤ 2025 && !c.married && c.adults.length == 1 && !c.children.isEmpty then
         ["JRC CR Italy s. 2.7.6: lone-parent tax unit receives any excess of the potential spouse credit over the oldest child's credit. This comparison classification is not a finding about legal parentage under TUIR art. 12."] else []) ++
+      (if args.contains "--euromod" && 2022 ≤ c.year && c.year ≤ 2025 && c.married then
+        ["JRC CR Italy s. 2.7.1: in a wage-only household the dependent-spouse test uses original employment income before employee contributions. Mixed income sources retain the statutory income test."] else []) ++
       (if args.contains "--eurostat" then ["--eurostat (Eurostat earn_net ESMS 3.4, sha256 89ab2734...): no IRPEF, addizionale or INPS parameter changes within 2025, and the assegno unico is the same for every age 6-11, so the flag changes nothing in 2025" ++ (if c.year < 2025 then "; for tax years before 2025 the within-year changes (DL 115/2022 art. 20, DL 48/2023 art. 39, the March 2022 art. 12 change) are not re-timed to 1 January" else "")] else []))
 
 /-- An `Out` whose money fields are cents, as a JSON line in euros with two decimals. -/

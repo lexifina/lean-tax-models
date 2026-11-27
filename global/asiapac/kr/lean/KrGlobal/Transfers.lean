@@ -25,7 +25,9 @@ def inh : InheritanceTax :=
   { name := "상속세", exemptRelations := [.charity], classOf := fun r => if r == .spouse then 1 else 0,
     classes := [{ allowance := 500000000, sched := rates }, { allowance := 3500000000, sched := rates }] }
 def gift : InheritanceTax :=
-  { name := "증여세", exemptRelations := [.charity], lookbackYears := 10,
+  -- 상속세 및 증여세법 제47조 제2항("해당 증여일 전 10년 이내"), 제53조("그 증여를 받기 전 10년 이내"):
+  -- TaxKernel.Global.InheritanceTax.priorWithin filters `y < lookbackYears`, so 11 includes `yearsBefore <= 10` (2025 법률 제20777호 / 2026 법률 제21065호).
+  { name := "증여세", exemptRelations := [.charity], lookbackYears := 11,
     classOf := fun r => match r with | .spouse => 0 | .child | .grandchild | .parent => 1 | .unrelated => 3 | _ => 2,
     classes := [{ allowance := 600000000, sched := rates }, { allowance := 50000000, sched := rates },
                 { allowance := 10000000, sched := rates }, { allowance := 0, sched := rates }] }
@@ -155,5 +157,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .gift, value := 150000000, relation := .child }] } []).map (·.due) == [10000000]
 -- spouse inherits 50억: deductions 5억 + 30억; 15억 taxed: 2.4억 + 5억 x 40 % = 4.4억
 #guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .inheritance, value := 5000000000, relation := .spouse }] } []).map (·.due) == [440000000]
+-- art. 47(2) / art. 53: 10년 이내 includes yearsBefore == 10 and excludes yearsBefore == 11
+#guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .gift, value := 100000000, relation := .child, prior := [(50000000, 10)] }] } []).map (·.due) == [10000000]
+#guard (inhF.run [] { id := "t", household := { id := "t" }, transfers := [{ kind := .gift, value := 100000000, relation := .child, prior := [(50000000, 11)] }] } []).map (·.due) == [5000000]
 
 end KrGlobal.Transfers

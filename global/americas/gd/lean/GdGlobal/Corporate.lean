@@ -133,15 +133,16 @@ SHA-256 720d7d108a2b51c7ce15a7d6371e370c333852be7e4193cb58f5aafb0965b5d0.
 The payer deducts tax on a Third Schedule kind "unless the amount paid or
 credited represents income of the non-resident attributable to a permanent
 establishment of the non-resident in Grenada." Payment kind and non-resident
-recipient are modelled by paymentsAbroad; technical-fee class and Grenada PE
+recipient are modelled by paymentsAbroad; company recipient/non-employment
+for services is modelled by toCompany. Technical-fee class and Grenada PE
 attribution are explicit input flags. No PE status is presumed. -/
-def peAttributedWhtEligible (g : CanonGlobal) (i : Nat) (kind : IncomeKind) : Bool :=
+def peAttributedWhtEligible (g : CanonGlobal) (i : Nat) (kind : IncomeKind) (toCompany : Bool) : Bool :=
   let cj := match g.raw.getObjVal? "company" with
     | .ok c => c
     | .error _ => Lean.Json.null
   let p := (arrField cj "paymentsAbroad").toList.getD i Lean.Json.null
   let listed := kind == .interest || kind == .royalty || kind == .rent ||
-    (kind == .services && (p.getObjValAs? Bool "thirdScheduleTechnicalFee").toOption == some true)
+    (kind == .services && toCompany && (p.getObjValAs? Bool "thirdScheduleTechnicalFee").toOption == some true)
   listed && (p.getObjValAs? Bool "attributableToPE").toOption == some true
 
 def peAttributedWht : Wht :=
@@ -149,7 +150,7 @@ def peAttributedWht : Wht :=
 
 def whtCharges (g : CanonGlobal) : List Charge :=
   g.company.paymentsAbroad.zipIdx.map fun (p, i) =>
-    if peAttributedWhtEligible g i p.kind then peAttributedWht.chargeOf p i
+    if peAttributedWhtEligible g i p.kind p.toCompany then peAttributedWht.chargeOf p i
     else if p.kind == .royalty && swissRoyaltyEligible g i then swissRoyaltyWht.chargeOf p i
     else if p.kind == .services && p.toCompany && swissBusinessProfitEligible g i then swissBusinessProfitWht.chargeOf p i
     else if p.kind == .services && p.toCompany && technicalFeeDomesticEligible g i then technicalFeeDomesticWht.chargeOf p i
@@ -170,7 +171,7 @@ def notes : List String := []
 
 def serviceUnsupported (g : CanonGlobal) : List String :=
   when (g.entity == .company && g.company.paymentsAbroad.zipIdx.any
-    (fun (p, i) => p.kind == .services && !(peAttributedWhtEligible g i p.kind) && !(p.toCompany && swissBusinessProfitEligible g i) && !(p.toCompany && technicalFeeDomesticEligible g i)))
+    (fun (p, i) => p.kind == .services && !(peAttributedWhtEligible g i p.kind p.toCompany) && !(p.toCompany && swissBusinessProfitEligible g i) && !(p.toCompany && technicalFeeDomesticEligible g i)))
     "Withholding on a services payment is not computed unless the Third Schedule technical-fee class, treaty relief and Grenada permanent-establishment facts establish an applicable rule; Income Tax Act Cap. 149 s. 50(1), Third Schedule para. 1(1)(d) as amended by Act 27/2015 ss. 11, 18"
 
 def paymentClassUnsupported (g : CanonGlobal) : List String :=

@@ -25,14 +25,20 @@ def wht : Wht :=
 
 -- S.R.O. 6/2008, Schedule Article 11(1)-(5): ordinary dividends to another
 -- Member State; "The rate of tax on the gross dividends shall be zero per cent."
--- 2025 and 2026: treaty=true denotes the agreement applicable to the payment;
--- Articles 27-28 commencement is an input fact, not inferred from the Order date.
+-- 2025/2026: official CARICOM depositary register: "Entry into Force: 30/11/1994";
+-- "Date of Ratification: Dominica (June 19, 1996)"; "Saint Lucia (May 22, 1995)".
+-- https://caricom.org/treaties/double-taxation-agreement/ (read 2026-11-27)
+-- SHA-256: da053dad4e6fc2b7d41abdd41866b34dc01a6cce4eaea03d2ae09672ad27571f
+-- LC relief applies ordinarily; treaty=false explicitly excludes applicability.
+-- The DM Order's deemed date is not used as the LC ratification date.
 -- Preference-share distributions use the Article 11(5)/12(2) cap when marked.
 def treatyWht : StateWht :=
   { name := wht.name, round := wht.round,
-    rules := [{ rule := { kind := .dividend, rateBp := 0,
-                          statute := "S.R.O. 6/2008, Schedule CARICOM Agreement Article 11(1)-(5): ordinary dividends to a resident of another Member State; The rate of tax on the gross dividends shall be zero per cent.; treaty applicable to payment (Articles 27-28), 2025/2026" },
-                tests := [.inStates ["LC"], .treaty true], ifUnknown := .general }]
+    rules := ((wht.rules.filter (fun r => r.kind == .dividend)).map fun r =>
+                ({ rule := r, tests := [.inStates ["LC"], .treaty false], ifUnknown := .general } : StateRule))
+             ++ [{ rule := { kind := .dividend, rateBp := 0,
+                             statute := "S.R.O. 6/2008, Schedule CARICOM Agreement Article 11(1)-(5): ordinary dividends to a resident of another Member State; The rate of tax on the gross dividends shall be zero per cent.; CARICOM depositary ratification register: Dominica June 19, 1996; Saint Lucia May 22, 1995; applies in 2025/2026 (Articles 1, 27-28)" },
+                   tests := [.inStates ["LC"]], ifUnknown := .general }]
              ++ wht.rules.map StateRule.plain }
 
 -- S.R.O. 6/2008 Article 11(5): "The rate of tax on gross dividends from
@@ -75,7 +81,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
   ++ treatyWht.notes g
-  ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "other treaty rates, unidentified security classes, and the 2015 villa exemption not modelled; ordinary equity dividends and explicitly marked preference shares to LC are covered with applicable treaty"
+  ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "other treaty rates, unidentified security classes, and the 2015 villa exemption not modelled; ordinary equity dividends and explicitly marked preference shares to LC are covered unless treaty applicability is expressly excluded"
 
 #guard regime.citTax { profit := 1000000 } == 250000
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 150000
