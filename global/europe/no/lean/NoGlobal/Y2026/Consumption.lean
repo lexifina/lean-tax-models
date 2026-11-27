@@ -33,7 +33,7 @@ def saerRules26 : List ExciseRule :=
 
 def saerF26 : Family :=
   { name := "5121 Særavgifter (alkohol, tobakk, veibruksavgift)", covers := [.excise],
-    run := fun _ g _ => exciseRuleCharges saerRules26 g }
+    run := fun _ g _ => exciseRuleCharges saerRules26 g ++ snusCharges g }
 
 def dueOn (rs : List ExciseRule) (y : Nat) (s : Spend) (d : String) : List Int :=
   (rs.filter (·.appliesTo y s { date := d })).map (·.dutyOn s { date := d })

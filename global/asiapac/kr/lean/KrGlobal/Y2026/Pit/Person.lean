@@ -90,12 +90,17 @@ structure PersonOut where
 def personWith (p : PersonIn) (std : Bool) : PersonOut :=
   let soc0 := if p.oecdSocial ∧ p.wages > 0 then socialOecd p.age p.wages p.year
     else social p.age p.wages (if p.noSelfPension then 0 else p.biz) p.year
-  let finRaw := pos p.interest + pos p.dividends
+  let fin := pos p.interest + pos p.dividends
+  let comp := decide (fin > finThreshold)
+  -- 소득세법 §17③, STAD-style ordering (ITAD §116의2: interest first): Gross-up on dividends above the threshold
+  let gu := if comp then mulDiv (min (pos p.dividends) (fin - finThreshold)) grossUpBp 10000 else 0
+  -- 국민건강보험법 시행규칙 §44①2: 배당소득은 「소득세법」 제17조제3항에 따라 산정한 배당소득금액(배당가산액 포함)
+  let finNhi := fin + (if p.year = 2025 || p.year = 2026 then gu else 0)
   let workplace := p.wages > 0 && (!p.partTimeUnder60 || p.oecdSocial)
   let emp0 := if !p.oecdSocial && eiExempt65 p.year p.age p.hiredBefore65 then 0 else soc0.employment
-  let regBase := nhiRegionalIncome p.wages p.biz p.pension finRaw
-  let empBase := nhiEmployeeOtherBase p.biz p.pension finRaw
-  -- 직장가입자: 국민건강보험법 §71①·시행령 §41④·시행규칙 §44②; 60시간 미만 단시간근로자(시행령 §9①) 및 지역가입자: §71②·시행령 §41①·시행규칙 §44②-③; 고용보험법 §10②
+  let regBase := nhiRegionalIncome p.wages p.biz p.pension finNhi
+  let empBase := nhiEmployeeOtherBase p.biz p.pension finNhi
+  -- 직장가입자: 국민건강보험법 §71①·시행령 §41④·시행규칙 §44①-②; 60시간 미만 단시간근로자(시행령 §9①) 및 지역가입자: §71②·시행령 §41①·시행규칙 §44①-③; 고용보험법 §10②
   -- Y2026: the 2026 rates on other income (healthOnOther26Assessed, healthSelfRegional2026)
   let soc := if workplace then { soc0 with employment := emp0, healthOther := (if p.year = 2026 then healthOnOther26Assessed empBase else healthOnOtherAssessed empBase) }
     else if p.nhiDependent then { soc0 with health := 0, ltc := 0, employment := emp0 }
@@ -104,10 +109,6 @@ def personWith (p : PersonIn) (std : Bool) : PersonOut :=
   let ed := earnedDeduction p.wages
   let ei := pos p.wages - ed
   let pinc := pos p.pension - pensionDeduction p.pension
-  let fin := pos p.interest + pos p.dividends
-  let comp := decide (fin > finThreshold)
-  -- §17③, STAD-style ordering (ITAD §116의2: interest first): Gross-up on dividends above the threshold
-  let gu := if comp then mulDiv (min (pos p.dividends) (fin - finThreshold)) grossUpBp 10000 else 0
   let fi := if comp then fin + gu else 0
   let total := ei + pinc + pos p.biz + fi
   -- §50, §51 (인적공제, limited to 종합소득금액 by §51④)
