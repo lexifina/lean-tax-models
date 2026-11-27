@@ -319,11 +319,29 @@ def rules (_yr : String) : Rules :=
   { acq := [],
     nonResident := some (nr _yr) }
 
+def nonResidentDividendReturn (c : Canon) : Bool :=
+  match c.adults, (arrField c.raw "adults").toList with
+  | [_], [adult] => optBool adult ["taxResident"] == some false && c.dividends > 0
+  | _, _ => false
+
+def withoutNonResidentDividends (c : Canon) : Canon :=
+  if nonResidentDividendReturn c then
+    { c with dividends := 0, raw := c.raw.setObjVal! "dividends" (toJson (0 : Int)) }
+  else c
+
+def nonResidentDividendCharges (c : Canon) : List Charge :=
+  if nonResidentDividendReturn c && optStr c.raw ["dividendSourceCountry"] == some "TW" then
+    [flatCharge .pit "非居住者股利扣繳" (divR .down (2100 * c.dividends) BP) -- 所得稅法第2、8、73、88條；各類所得扣繳率標準第3條第1款「扣取百分之二十一」（2025、2026）。
+      (bearer := .withheld) (base := c.dividends)
+      (statute := "所得稅法 arts. 2, 8, 73, 88; 各類所得扣繳率標準 art. 3(1)")]
+  else []
+
 def family (yr : String) (pit : List String → Canon → Json) : Family :=
   { name := "cross-border and time concepts (CXX)", covers := [],
     run := fun args g _ => if g.companyOnly then [] else
       let cs := inboundCharges "TW" (rules yr) pit args g ++ foreignWorkCharges (rules yr) pit args g
         ++ nonResidentCharges (rules yr) pit args g ++ exitCharges (rules yr) pit args g
+        ++ nonResidentDividendCharges g.household
       -- a year whose income tax is not modelled (the PIT line is null) books nothing here either
       if cs.isEmpty then [] else
       match pit args g.household with
@@ -332,7 +350,13 @@ def family (yr : String) (pit : List String → Canon → Json) : Family :=
 
 def wrapModel (m : GlobalModel) : GlobalModel :=
   let rs := rules m.year
-  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit] }
+  let adjustedPit := fun args c => m.pit args (withoutNonResidentDividends c)
+  { m with pit := adjustedPit
+           families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year adjustedPit]
+           unsupported := fun args g => m.unsupported args g ++
+             (if nonResidentDividendReturn g.household && (optStr g.household.raw ["dividendSourceCountry"]).isNone then
+               ["nonresident household dividends: source not established (dividendSourceCountry required for Taiwan withholding)"]
+             else []) }
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 end TwGlobal.CxxConcepts

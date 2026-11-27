@@ -18,6 +18,24 @@ def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "Socialavgiftslagen (2000:980) 2 kap. 26 §: 19,80 procent (Lag 2018:2085)"),
    (c1, .payroll, "Lag (1994:1920) om allmän löneavgift 3 §: 11,62 procent (Lag 2023:749)")]
 
+/-- SAL 2 kap. 4 § 2 and 12 §: the adult flag declares Swedish insurance under EU/EEA law
+or an agreement, taxable remuneration, no other applicable exemption, and the same payer as `wages`.
+`wagesForWorkAbroad` is separate from `wages`; a missing flag leaves its contribution base unread. -/
+def householdSscWage (g : CanonGlobal) (i : Nat) (w : Int) : Int :=
+  match (arrField g.household.raw "adults")[i]? with
+  | none => w
+  | some a =>
+    if (a.getObjValAs? Bool "seForeignWorkSscEligible").toOption.getD false then
+      w + max 0 ((a.getObjValAs? Int "wagesForWorkAbroad").toOption.getD 0)
+    else w
+
+def foreignSscNotes (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  let missing := (arrField g.household.raw "adults").toList.any fun a =>
+    decide (0 < (a.getObjValAs? Int "wagesForWorkAbroad").toOption.getD 0) &&
+      (a.getObjValAs? Bool "seForeignWorkSscEligible").toOption.isNone
+  if missing then ["Foreign-work employer contributions: Swedish insurance and contribution eligibility are not stated; foreign remuneration is unread (incomplete)."] else []
+
 /-- Socialavgiftslagen2000:980,2kap14/26/27 andtransition2000:980point5;
 Lag1994:1920,1/3ss. Held parliamentary text dated2025-07-10,2024-12-11.
 https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/socialavgiftslag-2000980_sfs-2000-980/
@@ -41,13 +59,15 @@ def applicable2025 (g : CanonGlobal) (w birthYear : Int) : List (Contribution ×
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    -- Socialavgiftslagen (2000:980) 2 kap. 27 §: use the declared birth year when present.
+  g.household.adults.zipIdx.flatMap fun (a, i) =>
+    let w := householdSscWage g i a.wages
+    if w ≤ 0 then [] else
+    -- Socialavgiftslagen (2000:980) 2 kap. 4 § 2 and 27 §: declared eligible remuneration and birth year.
     let householdYear := (g.household.int? "seEmployerBirthYear").getD 0
     let globalYear := (g.raw.getObjValAs? Int "seEmployerBirthYear").toOption.getD 0
     let birthYear := if householdYear > 0 then householdYear else if globalYear > 0 then globalYear else 2025 - (a.age : Int)
-    (applicable2025 g a.wages birthYear).map fun (c, o, st) =>
-      charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
+    (applicable2025 g w birthYear).map fun (c, o, st) =>
+      charge o c.name w id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
@@ -73,12 +93,15 @@ def absent : List Absent :=
 def notes : List String := ["SE 2200/3000: riksdagen.se via copy of 2024-12-11 / 2025-07-10"]
 
 set_option linter.unusedVariables false in
-def unsupported (args : List String) (g : CanonGlobal) : List String :=
+def unsupportedCore (args : List String) (g : CanonGlobal) : List String :=
   if g.year == 2025 then
     ["2025 employer profile: adultage is ageattained duringyear, with optional seEmployerBirthYear overriding alladults; companysePayrollBirthYear(default1985) andequalannualpay apply to allworkers. Annual1000payment threshold is perrecipient from onepayer; sePrivatePayerEligible declares all2kap6/7conditions for nonbusiness privatepayments. Other reliefs, specialpaymenttypes, socialinsuranceagreements andmixedworkforce profiles are not represented."]
   else
   (if g.household.adults.any (fun a => 0 < a.wages) then ["persons over 66/67 (only ålderspensionsavgift, 2 kap. 27 §) and the young-person reductions not modelled; adults' ages not used"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
+
+def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  foreignSscNotes g ++ unsupportedCore args g
 
 #guard c0.amount 50000 == 9900
 #guard c0.amount 200000 == 39600

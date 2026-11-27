@@ -54,7 +54,7 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
     (employmentExemptions : List (Nat × Int) := []) : Result :=
   let n := c.adults.length
   let y := c.year
-  let rentC := eur c.rentalIncome
+  let rentC := eur (max 0 c.rentalIncome) -- D.Lgs. 23/2011 art. 3(2),(6); TUIR art. 37: contractual rent, not a rental loss.
   let base (i : Nat) (a : Adult) : Person :=
     let w := eur a.wages
     let rentI := share n i rentC

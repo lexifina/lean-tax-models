@@ -45,6 +45,8 @@ structure PersonIn where
   seRevenue : Int := 0
   /-- Gross trade receipts must be stated for Health Act art. 82 ust. 8. -/
   seRevenueKnown : Bool := false
+  /-- A stated continuing businessActivity; suspended businesses are excluded. -/
+  seActive : Bool := false
   pension : Int := 0
   regime : Regime := .skala
   zus : ZusKind := .standard
@@ -146,7 +148,10 @@ def pensionTradeHealthExempt (p : PersonIn) (revenue : Int) : Bool :=
 def stage1 (p : PersonIn) (fourPlus : Bool) (gainsShare : Int) : Stage1 :=
   let g := (p.wages + p.pitOnlyEmploymentBenefit) * 100
   let emp := empSocial p.wages (ceilingY3 p.year)
-  let hasSe := p.se ≠ 0 || p.seRevenue ≠ 0
+  -- Health Act art. 66 ust. 1 pkt 1 lit. c (Dz.U. 2025 poz. 1461):
+  -- "osobami prowadzącymi działalność pozarolniczą ... z wyłączeniem osób, które zawiesiły";
+  -- art. 81 ust. 2b retains a minimum base for covered months, including zero receipts (2025/2026).
+  let hasSe := p.seActive || p.se ≠ 0 || p.seRevenue ≠ 0
   -- SUS art. 9 ust. 5 (Dz.U. 2025 poz. 350; Dz.U. 2026 poz. 199):
   -- "mające ustalone prawo do emerytury lub renty podlegają dobrowolnie".
   let pensionSeWithoutElection := (p.year == 2025 || p.year == 2026) && p.pension > 0 && !p.sePensionSocialElection
@@ -225,7 +230,10 @@ def reliefSplit (r t cap : Int) : Int × Int :=
   let used := min r (pos t)
   (used, min (r - used) (pos cap))
 
-def rentTax (g : Int) : Int := pctGr (min g rentThreshold) rentLow + pctGr (pos (g - rentThreshold)) rentHigh
+/-- Ryczałt Act art. 6 ust. 1a, Dz.U. 2025 poz. 843 (2025/2026):
+"Opodatkowaniu ... podlegają otrzymane lub postawione do dyspozycji podatnika ... pieniądze";
+a negative rental input is not a taxable receipt. -/
+def rentTax (g : Int) : Int := pctGr (min (pos g) rentThreshold) rentLow + pctGr (pos (g - rentThreshold)) rentHigh
 
 structure Result where
   persons : List Stage2

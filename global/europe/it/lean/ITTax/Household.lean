@@ -52,7 +52,7 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
     (employmentExemptions : List (Nat × Int) := []) : Result :=
   let n := c.adults.length
   let y := c.year
-  let rentC := eur c.rentalIncome
+  let rentC := eur (max 0 c.rentalIncome) -- D.Lgs. 23/2011 art. 3(2),(6); TUIR art. 37: contractual rent, not a rental loss.
   -- TUIR art. 12(1)(c), 21+ in 2022–24, 21–29 from 2025 or «con disabilità accertata».
   -- The disability input includes art. 12(2) dependency and full-year entitlement.
   -- JRC IT_2025 tinna_it includes «dag<=30»; TUIR art. 12(1)(c) says «inferiore a 30 anni».
