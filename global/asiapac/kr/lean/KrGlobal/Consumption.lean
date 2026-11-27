@@ -188,11 +188,85 @@ def krBusiness (g : CanonGlobal) : List Charge :=
     (fun _ => isum ((krBusinessAmounts g).map (·.getD 0)))
     (event := "supplies") (bearer := .consumer) (statute := krScopedStatute)]
 
+/-- Individual simplified VAT regime (간이과세자): 부가가치세법 제61조·제62조·제63조·제69조,
+    시행령 제109조 제1항 (1억4백만원 미만), 제111조 제2항 (업종별 부가가치율: 소매업·음식점업 15%,
+    소화물 전문 운송업 20%, 숙박업 25%, 운수업(소화물 제외) 30%; 세율 10% 적용; 4,800만원 미만 납부의무 면제).
+    Both 2025 (lsiSeq 269797 / 269547, efYd 2025-07-01) and 2026 (lsiSeq 283641, efYd 2026-04-01) unchanged. -/
+def krDateYear (yr : Nat) (date : String) : Bool :=
+  match date.splitOn "-" with
+  | [ys, ms, ds] =>
+    let month := ms.toNat?.getD 0
+    let day := ds.toNat?.getD 0
+    let days : List Nat := [31,28,31,30,31,30,31,31,30,31,30,31]
+    ys == toString yr && ms.length == 2 && ds.length == 2 && month >= 1 && month <= 12
+    && day >= 1 && day <= (days[month-1]?).getD 0
+  | _ => false
+
+def krSimplifiedEffBp (sector : String) : Option Int :=
+  match sector with
+  | "retail" | "restaurant" => some 150          -- 시행령 제111조 제2항 제1호: 부가가치율 15% × 10%
+  | "smallParcelDelivery" => some 200            -- 시행령 제111조 제2항 제2호: 부가가치율 20% × 10%
+  | "accommodation" => some 250                  -- 시행령 제111조 제2항 제3호: 부가가치율 25% × 10%
+  | "ordinaryFreight" => some 300                -- 시행령 제111조 제2항 제4호: 부가가치율 30% × 10%
+  | _ => none
+
+def krSimplifiedDue (sector : String) (grossReceipts : Int) : Option Int :=
+  if grossReceipts < 0 then none else
+  do
+    let effBp ← krSimplifiedEffBp sector
+    if grossReceipts < 48000000 then some 0      -- 부가가치세법 제69조 제1항: 4천800만원 미만 납부의무 면제
+    else some (divR .down (grossReceipts * effBp) BP)  -- 부가가치세법 제63조 제2항: 공급대가 × 부가가치율 × 10%
+
+def krSimplifiedActive (g : CanonGlobal) : Bool :=
+  let vb := g.raw.getObjValD "vatBusiness"
+  let reg := strField vb "regime"
+  reg == "krSimplified2025" || reg == "krSimplified2026"
+
+def krSimplifiedReady (g : CanonGlobal) : Bool :=
+  let vb := g.raw.getObjValD "vatBusiness"
+  let reg := strField vb "regime"
+  let yrOk := (g.year == 2025 && reg == "krSimplified2025" && boolField vb "sameStatusFull2025")
+           || (g.year == 2026 && reg == "krSimplified2026" && boolField vb "sameStatusFull2026")
+  let gross := intField vb "grossReceipts" (-1)
+  let prior1 := intField vb "priorCalendarGross" (-1)
+  let prior2 := intField vb "secondPriorCalendarGross" (-1)
+  g.entity == .household
+  && yrOk
+  && krDateYear g.year (strField g.raw "date")
+  && gross >= 0
+  && prior1 >= 0 && prior1 < 104000000           -- 시행령 제109조 제1항: 직전 연도 공급대가 1억4백만원 미만
+  && prior2 >= 0 && prior2 < 104000000           -- 법 제62조 제1항: 1~6월 적용기간 기준 전전연도 1억4백만원 미만
+  && boolField vb "individualEntrepreneur"       -- 법 제61조 제1항: 개인사업자
+  && boolField vb "singleDomesticBusiness"       -- 법 제61조 제1항 제1호·제4호
+  && boolField vb "eligibleNonExcluded"          -- 법 제61조 제1항 제2호·제3호, 시행령 제109조 제2항
+  && boolField vb "continuousFullThreeYears"     -- 법 제61조 제2항·제62조 제1항: 계속사업
+  && boolField vb "noElectionRestriction"        -- 법 제70조: 간이과세 포기 제한 없음
+  && boolField vb "noInventoryAdjustment"        -- 법 제64조: 재고납부세액 없음
+  && boolField vb "noCreditsOrInputs"            -- 법 제63조 제3항·제4항, 제46조 제1항: 공제 없음
+  && boolField vb "allReceiptsTaxableDomestic"   -- 법 제63조 제1항: 전액 국내 과세 공급대가
+  && boolField vb "noCorrectedAssessment"        -- 법 제63조 제7항: 결정·경정 없음
+  && (krSimplifiedDue (strField vb "sector") gross).isSome
+
+def krSimplifiedStatute (yr : Nat) : String :=
+  if yr == 2026 then
+    "부가가치세법 제61조·제62조·제63조·제69조; 시행령 제109조 제1항(1억4백만원)·제111조 제2항(업종별 부가가치율); lsiSeq=283641 efYd=20260401"
+  else
+    "부가가치세법 제61조·제62조·제63조·제69조; 시행령 제109조 제1항(1억4백만원)·제111조 제2항(업종별 부가가치율); lsiSeq=269797/269547 efYd=20250701"
+
+def krSimplified (g : CanonGlobal) : List Charge :=
+  if !krSimplifiedActive g || !krSimplifiedReady g then [] else
+  let vb := g.raw.getObjValD "vatBusiness"
+  let gross := intField vb "grossReceipts" 0
+  let due := (krSimplifiedDue (strField vb "sector") gross).getD 0
+  [charge .vat vat.name gross id (fun _ => due)
+    (event := "simplified supplies") (bearer := .entity) (statute := krSimplifiedStatute g.year)]
+
 def families : List Family :=
   [{ name := "5111 부가가치세, 5121 담배소비세·지방교육세", covers := [.vat, .excise, .useOfGoods],
      run := fun _ g _ =>
        krBasket g
        ++ krBusiness g
+       ++ krSimplified g
        ++ tobacco g.consumption
        ++ liquorCharges g
        ++ vehicleTaxCharges krVehicleTaxes g }]
@@ -220,5 +294,11 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (tobacco [{ good := .cigarettes, amount := 4500, quantity := 20000 }]).map (·.due) == [1007, 442]
 #guard krVehicleTaxes.length == 8
 #guard (krAge.map (·.2)).getLast? == some 5000
+#guard krSimplifiedDue "retail" 47999999 == some 0
+#guard krSimplifiedDue "retail" 48000000 == some 720000
+#guard krSimplifiedDue "retail" 103999999 == some 1559999
+#guard krSimplifiedDue "smallParcelDelivery" 103999999 == some 2079999
+#guard krSimplifiedDue "accommodation" 103999999 == some 2599999
+#guard krSimplifiedDue "ordinaryFreight" 120000000 == some 3600000
 
 end KrGlobal.Consumption

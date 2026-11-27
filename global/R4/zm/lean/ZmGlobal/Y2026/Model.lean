@@ -45,6 +45,10 @@ def familyYear (n : String) : FamilyYear :=
     .same "Property Transfer Tax Act Cap. 340 s. 4 (2) (d) rate 8 % (as amended by Act No. 27 of 2024 s. 3, in operation 1.1.2025): unchanged by Property Transfer Tax (Amendment) Act No. 21 of 2025 (in operation 1.1.2026, amends only s. 5 (2B) and s. 6 (1) (h)); Acts of 2026 Nos. 1-74 list no PTT amendment (A)"
   | "4400 Property Transfer Tax on unlisted Zambian shares (8 % of realised value, transferor)" =>
     .same "Property Transfer Tax Act Cap. 340 s. 4 (2) (e) rate 8 % on unlisted domestic shares (Act No. 27 of 2024 s. 3; LuSE-listed shares exempt per ZRA Tax Info 2026): unchanged for 2026 by Act No. 21 of 2025 (amends s. 5 (2B) 3-year group reorganisation & s. 6 (1) (h) share surrender/forfeiture only) (A)"
+  | "4400 Property Transfer Tax on property transfers (8 %, seller)" =>
+    .same "Property Transfer Tax Act Cap. 340 ss. 2 (1), 4 (1)-(2) (d), 5 (1) rate 8 % on land (incl. buildings/improvements) paid by transferor/seller (Act No. 27 of 2024 s. 3, in operation 1.1.2025): unchanged for 2026 by Act No. 21 of 2025 (amends s. 5 (2B) & s. 6 (1) (h) only) (A)"
+  | "4400 Property Transfer Tax on gratuitous transfers of land and unlisted shares (8 %, outside immediate family)" =>
+    .same "Property Transfer Tax Act Cap. 340 ss. 2 (1), 4 (1)-(2) (d)-(e), 5 (1)-(2), 5 (4), 6 (4) (Act No. 27 of 2024 s. 3, in operation 1.1.2025): 8 % on gifts/inheritances of land or unlisted domestic shares outside immediate family (spouse/child exempt under ss. 5 (4), 6 (4)); unchanged for 2026 by Act No. 21 of 2025"
   | "1100 Withholding tax on winnings from gaming, lotteries and betting (15 %, 2025)" =>
     .replace [] -- Abolished effective 1 Jan 2026 by Income Tax (Amendment) (No. 2) Act No. 17 of 2025 s. 12 ("Section 82A (1) of the principal Act is amended by the deletion of paragraph (g).")
   | "5126 Gambling and betting operator tax (Ninth Schedule Part III, 15 %)" =>
