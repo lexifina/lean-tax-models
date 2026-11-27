@@ -156,6 +156,15 @@ def secondAdultMaintenanceEligible (c : Canon) (couple : Bool) : Bool :=
     (c.bool? "atSecondAdultMaintenanceEligible").getD false &&
     !((c.bool? "atSecondAdultSoleParentClaimant").getD false)
 
+/-- EStG § 33 Abs. 4 Z 3: 12 months for one explicitly confirmed first and
+only maintained child. Other years, children and periods remain uncomputed. -/
+def requestedMaintenanceCredit (c : Canon) (couple : Bool) : Int :=
+  if (c.year == 2025 || c.year == 2026) && secondAdultMaintenanceEligible c couple &&
+      (c.bool? "atMaintenanceFirstChildOnly").getD false &&
+      c.children.length == 1 && (fbChildren c).length == 1 then
+    if c.year == 2025 then 44400 else 45600
+  else 0
+
 /-- Taxes of all adults for one Familienbonus allocation. -/
 def evalAlloc (c : Canon) (o : Opts) (ps : List PersonIn) (couple : Bool) (nKids : Nat) (alloc : Int × Int) :
     List (PTax × Base × Bool) :=
@@ -188,7 +197,8 @@ def evalAlloc (c : Canon) (o : Opts) (ps : List PersonIn) (couple : Bool) (nKids
   ps.zipIdx.map fun (p, i) =>
     let fbp := if i = 0 then alloc.1 else if i = 1 then alloc.2 else 0
     let kmb := if kmbTo = some i then kmbAmount nKids (t1s[i]?.getD 0) (!o.kmbLiteral) y else 0
-    bestTax p { fbp, avab := avab i, pabHigh := pabH i, kmb := if o.withholding then 0 else kmb, wh := o.withholding }
+    let maintenance := if i == 1 then requestedMaintenanceCredit c couple else 0
+    bestTax p { fbp, avab := avab i, maintenance, pabHigh := pabH i, kmb := if o.withholding then 0 else kmb, wh := o.withholding }
 
 def household (c : Canon) (o : Opts) : HhResult :=
   let y := ypOf c.year
@@ -226,14 +236,15 @@ def out (o : Opts) (c : Canon) : Out :=
   let cgtc := sumInts (h.bases.map fun b => b.einkommen + b.szB)
   let cgitletc := sumInts (h.taxes.map fun t => t.t1 + t.sz)
   let un : List String :=
-    ["Pendlerpauschale/Pendlereuro, Unterhaltsabsetzbetrag, Kirchenbeitrag, außergewöhnliche Belastungen, investment-related Gewinnfreibetrag, Selbständigenvorsorge (BMSVG 1,53 %) not modelled",
+    ["Pendlerpauschale/Pendlereuro, Unterhaltsabsetzbetrag outside the confirmed single-child full-year scope, Kirchenbeitrag, außergewöhnliche Belastungen, investment-related Gewinnfreibetrag, Selbständigenvorsorge (BMSVG 1,53 %) not modelled",
      "pensionContributions: no deduction in Austrian law since 2021 for private pension saving (ignored)"] ++
     (if (c.bool? "atSecondAdultSoleParentClaimant").getD false &&
         !(secondAdultSoleClaimant c o (c.adults.length == 2 && (c.married || (c.bool? "cohabiting").getD false))) then
       ["EStG § 33: supplied adult-2 sole-parent claimant outside the two-adult, unpartnered, non-conflicting allocation scope is not computed"] else []) ++
     (if (c.bool? "atSecondAdultMaintenanceEligible").getD false then
       if secondAdultMaintenanceEligible c (c.adults.length == 2 && (c.married || (c.bool? "cohabiting").getD false)) then
-        ["EStG § 33 Abs. 4 Z 3: the maintenance credit itself is not computed"]
+        if (h.taxes[1]?.getD default).maintenance > 0 then [] else
+          ["EStG § 33 Abs. 4 Z 3: maintenance credit outside the confirmed one-child, full-year, sufficient ordinary-tax assessment scope is not computed"]
       else ["EStG § 33 Abs. 3a Z 3: supplied adult-2 maintenance eligibility outside the two-adult, unpartnered, non-conflicting scope is not computed"]
       else []) ++
     (if c.adults.length == 2 && !(c.married || (c.bool? "cohabiting").getD false) &&
@@ -258,6 +269,7 @@ def out (o : Opts) (c : Canon) : Out :=
       Out.d "pensionistenabsetzbetrag" (toEur (sumInts (h.taxes.map (·.pabC)))),
       Out.d "teuerungsabsetzbetrag" (toEur (sumInts (h.taxes.map (·.tab)))),
       Out.d "alleinverdienerErzieher" (toEur (sumInts (h.taxes.map (·.avab)))),
+      Out.d "unterhaltsabsetzbetrag" (toEur (sumInts (h.taxes.map (·.maintenance)))),
       Out.d "kindermehrbetrag" (toEur (sumInts (h.taxes.map (·.kmb)))),
       Out.d "kest" (toEur (sumInts (h.taxes.map (·.kest)))),
       Out.d "t1Adult1" (toEur ((h.taxes.headD default).t1)),

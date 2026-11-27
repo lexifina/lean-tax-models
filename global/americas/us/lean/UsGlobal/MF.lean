@@ -84,10 +84,12 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
 non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) (federalLimit : Bool := true) : Int :=
+  -- 26 U.S.C. §§ 243(a), 671, 701, 1363(a): § 243 applies only to corporations, not trusts or pass-through entities
+  if UsGlobal.CorpX.isTrust g || UsGlobal.CorpX.isS g || UsGlobal.CorpX.isPass g then 0 else
   let co := g.company
   let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
   let rate := if co.participationBp ≥ 8000 then 10000 else if co.participationBp ≥ 2000 then 6500 else 5000
-  if federalLimit then DividendDeduction.allowed dom rate (co.profit + co.addBacks - co.exemptIncome - DividendDeduction.stateTax co (pct rate dom))
+  if federalLimit then DividendDeduction.allowed dom rate (co.profit + co.addBacks - co.exemptIncome - DividendDeduction.stateTax co 0)
   else pct rate dom
 
 set_option linter.unusedVariables false in
@@ -96,24 +98,26 @@ loss is not set off here: see the module doc). -/
 def coGains (m : GlobalModel) (g : CanonGlobal) : Int :=
   (if true then pct 10000 (pos (isum (g.disposals.map fun d => d.proceeds - divR .down (d.cost * d.indexBp) BP - d.costs))) else 0)
 
-def adjust (m : GlobalModel) (g : CanonGlobal) (federalLimit : Bool := true) : CanonGlobal :=
-  let ex := exemptDivs m g federalLimit
+def adjust (m : GlobalModel) (g : CanonGlobal) (isCa : Bool := false) : CanonGlobal :=
+  -- Cal. R&TC § 23151(f)(2): ordinary portfolio dividends are not deductible for California franchise tax (R&TC § 24402 invalid)
+  let ex := if isCa then 0 else exemptDivs m g true
   let ga := coGains m g
   let co := g.company
   let co' : Company := { co with profit := co.profit - ex + ga, dividendsReceived := co.dividendsReceived - ex }
-  let full := exemptDivs m g false
-  let raw := if federalLimit && full > ex then
+  let full := if isCa then 0 else exemptDivs m g false
+  let raw := if !isCa && full > ex then
     let j := g.raw.getObjValD "company"
-    g.raw.setObjVal! "company" (j.setObjVal! "federalDividendStateTax" (toJson (DividendDeduction.stateTax co full)))
+    g.raw.setObjVal! "company" (j.setObjVal! "federalDividendStateTax" (toJson (DividendDeduction.stateTax { co with profit := co.profit + ga } 0)))
     else g.raw
   { g with company := co', raw }
 
-/-- The corporate income tax families see the company with the exempt dividends taken out of profit and the taxable
+/-- The corporate income tax families see the company with the exempt dividends taken out of profit (federal only) and the taxable
 gains on its disposals added. -/
 def wrapCit (m : GlobalModel) (f : Family) : Family :=
   if f.covers.any (· == .cit) then
     { f with run := fun a g p =>
-        if g.entity == .company && (0 < exemptDivs m g || coGains m g != 0) then f.run a (adjust m g (f.name != "1200 California corporation franchise tax")) p else f.run a g p }
+        let isCa := f.name == "1200 California corporation franchise tax"
+        if g.entity == .company && ((!isCa && 0 < exemptDivs m g) || coGains m g != 0) then f.run a (adjust m g isCa) p else f.run a g p }
   else f
 
 set_option linter.unusedVariables false in

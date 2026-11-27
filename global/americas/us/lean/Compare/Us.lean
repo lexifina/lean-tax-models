@@ -151,8 +151,11 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
       marketplacePremium := hx.marketplacePremium, benchmarkPremium := hx.benchmarkPremium }
   if hx.rentalNet == 0 then h0 else
   let rep := people.any (fun p => p.x.realEstateProfessional)
-  { h0 with otherIncome := h0.otherIncome + Compare.Extra.rentalOnReturn hx rep mfs (A.agi h0),
-            netRentalIncome := h0.netRentalIncome + Compare.Extra.rentalOnReturn hx rep mfs (A.agi h0) }
+  let rNet := Compare.Extra.rentalOnReturn hx rep mfs (A.agi h0)
+  -- 26 U.S.C. § 199A(a)(2), (c)(1), (d)(1): actively conducted nonpassive rental business net income enters QBI
+  { h0 with otherIncome := h0.otherIncome + rNet,
+            netRentalIncome := h0.netRentalIncome + rNet,
+            qbi := h0.qbi + (if Compare.Extra.rentalNonpassive hx rep then rNet else 0) }
 
 /-- One return built from the canonical household. -/
 structure Ret where

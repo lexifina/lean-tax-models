@@ -322,9 +322,14 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
     | some r => if has co "shareholderLoans" && decide (0 ≤ r.deemedRateBp) then
         bpOf (pos (num co "shareholderLoans")) (pos (r.deemedRateBp - num co "shareholderLoanRateBp")) else 0
     | none => 0
+  -- 26 U.S.C. §§ 164(a)(3), 170(b)(2)(A),(D): federal corporate charitable limits use taxable income after deducting state franchise tax
   let (eDon, aDon) := match p.don with
     | some r => if has co "charitableDonations" then
-        let q := donParts r co base0
+        let stDon := if p.federalDivLimit && Corporate.inCalifornia g.company then
+            let aDonCa := (donParts { r with floorProfitBp := -1 } co base0).2.1
+            UsGlobal.DividendDeduction.stateTax { g.company with addBacks := g.company.addBacks + aDonCa } 0
+          else 0
+        let q := donParts r co (base0 - stDon)
         (q.2.2, q.2.1)
       else (0, 0)
     | none => (0, 0)
@@ -402,7 +407,12 @@ def wrapF (p : P) (f : Family) : Family :=
   { f with run := fun args g prev =>
       if actsOn p g then
         if (turnOn p g).isSome then (f.run args g prev).filter (fun c => !isCit c)
-        else f.run args (adj (if f.name == "1200 California corporation franchise tax" then { p with federalDivLimit := false } else p) g) prev
+        else
+          -- Cal. R&TC §§ 23151(f)(2), 24357: California neither conforms to P.L. 119-21 § 70426 1% charitable floor nor IRC §§ 243/245A DRD
+          let p' := if f.name == "1200 California corporation franchise tax" then
+              { p with federalDivLimit := false, div := none, fdiv := none, don := p.don.map fun r => { r with floorProfitBp := -1 } }
+            else p
+          f.run args (adj p' g) prev
       else f.run args g prev }
 
 def extraCharges (p : P) (g : CanonGlobal) (prev : List Charge) : List Charge :=

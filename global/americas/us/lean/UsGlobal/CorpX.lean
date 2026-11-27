@@ -84,9 +84,15 @@ def isDisc (g : CanonGlobal) : Bool := kind g == "icDisc" || hasFlag g "icDisc"
 def isReit (g : CanonGlobal) : Bool := kind g == "reit" || hasFlag g "reit"
 def isRic (g : CanonGlobal) : Bool := kind g == "fund" || hasFlag g "ric"
 def isCaptive (g : CanonGlobal) : Bool := kind g == "captive" || hasFlag g "section831b"
-/-- 26 U.S.C. §§ 641, 664(c), 671; Cal. R&TC § 17731: trust lines (including grantorTrust / charitableRemainderTrust flags). -/
+/-- 26 U.S.C. §§ 641, 664(c), 671, 676(a); Cal. R&TC § 17731: trust lines (grantorTrust / charitableRemainderTrust as entityKind, flag, or bool). -/
+def isGrantorTrust (g : CanonGlobal) : Bool :=
+  kind g == "grantorTrust" || hasFlag g "grantorTrust" || cb g "grantorTrust" || Compare.Extra.gb g.raw "grantorTrust"
+
+def isCrt (g : CanonGlobal) : Bool :=
+  kind g == "charitableRemainderTrust" || hasFlag g "charitableRemainderTrust" || cb g "charitableRemainderTrust" || Compare.Extra.gb g.raw "charitableRemainderTrust"
+
 def isTrust (g : CanonGlobal) : Bool :=
-  kind g == "trust" || cb g "grantorTrust" || cb g "charitableRemainderTrust"
+  kind g == "trust" || isGrantorTrust g || isCrt g
     || Compare.Extra.hasAny (coJ g) ["trustOrdinaryIncome", "trustPreferentialIncome", "simpleTrust"]
 
 def special (g : CanonGlobal) : Bool :=
@@ -276,7 +282,8 @@ def trustTax (year : Nat) (ordinary pref : Int) : Int :=
   min (sched o + (15 * at15 + 20 * at20) / 100) (sched t) + 38 * min (p + o) (pos (t - e3)) / 1000
 
 def trustCharges (g : CanonGlobal) : List Charge :=
-  if cb g "grantorTrust" || cb g "charitableRemainderTrust" then [] else
+  -- 26 U.S.C. §§ 671, 676(a) (grantor trust) and § 664(c) (CRT): no entity-level income tax
+  if isGrantorTrust g || isCrt g then [] else
   let ord0 := ci g "trustOrdinaryIncome"
   let pref0 := pos (ci g "trustPreferentialIncome")
   let dist := pos (ci g "distributionDeduction")
@@ -328,7 +335,17 @@ def fedCharges (g : CanonGlobal) : List Charge :=
   if isS g || isPass g || isDisc g then big ++ excise4979 ++ e4371 ++ fuelCharges g ++ base else
   let ix := intl g.year g
   let adj := adjustments g
-  let c1 : Company := { c with profit := c.profit - adj + ix.inclusion - ix.deduction - ci g "federalDividendStateTax" }
+  -- 26 U.S.C. § 164(a)(3): deduct modeled California franchise tax paid or accrued when Corporate.inCalifornia holds
+  let caDed := match (coJ g).getObjVal? "federalDividendStateTax" with
+    | .ok _ => if Corporate.inCalifornia c then ci g "federalDividendStateTax" else 0
+    | _ => if Corporate.inCalifornia c then
+        let dpdCa := if (isReit g || isRic g) && fedDistOk g then
+            pos c.dividendsPaid + pos (ci g "liquidatingDistributions") else 0
+        let cCa : Company := { c with profit := caShare g (c.profit - lifoAdj g - optionsAdj g - insuranceAdj g
+          - welfareAdj g - amortAdj g - ricAdj g - otherAdj g - dpdCa) }
+        (Corporate.caRegime cCa).citTax cCa
+      else 0
+  let c1 : Company := { c with profit := c.profit - adj + ix.inclusion - ix.deduction - caDed }
   let c2 : Company :=
     if isCaptive g && cb g "diversificationMet" true && pos (ci g "premiumsWritten") ≤ premiumLimit g.year then
       { c1 with profit := ci g "investmentIncome", addBacks := 0, exemptIncome := 0, dividendsReceived := 0 }

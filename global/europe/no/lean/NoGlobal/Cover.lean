@@ -1,5 +1,6 @@
 import NoGlobal.Pit
 import NoGlobal.Corporate
+import NoGlobal.Capital
 
 /-!
 # Norway: optional inputs read by the 2025 model and the 2026 key (absent by default)
@@ -83,6 +84,7 @@ def wrapFam (f : Family) : Family :=
 
 def wrapModel (_y : Nat) (m : GlobalModel) : GlobalModel :=
   { m with families := m.families.map wrapFam,
+           route := fun g => Capital.routeBondDisposals g (m.route g),
            unsupported := fun a g => m.unsupported a g ++ (if keyed g then ["formuesverdi from marketValue: primary home 25 % to NOK 10 million and 70 % above; listed shares 80 %. Section 4-19 debt allocation is implemented for domestic dwellings, listed shares and deposits in a single-person or joint-spouse pool. Incomplete for other categories: unlisted-company underlying values, business asset classification, foreign property and separate-owner allocation require further facts."] else []) }
 
 end NoGlobal.Cover

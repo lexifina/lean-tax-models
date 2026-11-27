@@ -18,16 +18,16 @@ family. Its existing deduction policy is left for a separate statutory review.
 -/
 namespace UsGlobal.DividendDeduction
 open TaxKernel TaxKernel.Global
-/-- 26 U.S.C. § 164(a)(3) ("State and local ... income ... taxes" paid or accrued) and § 246(b)(1):
-deduct modeled California franchise tax only when the corporation has a stated California region (`Corporate.inCalifornia`). -/
-def stateTax (co : Company) (stateExemption : Int) : Int :=
+/-- 26 U.S.C. § 164(a)(3) ("State and local ... income ... taxes" paid or accrued) and § 246(b)(1); Cal. R&TC § 23151(f)(2):
+California does not allow the federal § 243 portfolio dividends-received deduction (R&TC § 24402 invalid), so California tax is computed without `stateExemption`. -/
+def stateTax (co : Company) (_stateExemption : Int := 0) : Int :=
   if Corporate.inCalifornia co then
-    let ca : Company := { co with exemptIncome := co.exemptIncome + stateExemption, dividendsReceived := 0 }
+    let ca : Company := { co with dividendsReceived := 0 }
     (Corporate.caRegime ca).citTax ca
   else 0
 
 #guard stateTax { profit := 70000 } 65000 == 0
-#guard stateTax { profit := 70000, region := "CA" } 65000 == 800
+#guard stateTax { profit := 70000, region := "CA" } 65000 == 6188
 
 def allowed (dividend rate income : Int) : Int :=
   let full := divR .down (pos dividend * rate) 10000

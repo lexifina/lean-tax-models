@@ -156,6 +156,8 @@ structure Claims where
   fbp : Int := 0
   /-- Alleinverdiener- or Alleinerzieherabsetzbetrag (cents) -/
   avab : Int := 0
+  /-- EStG § 33 Abs. 4 Z 3: claimed non-refundable maintenance credit (cents). -/
+  maintenance : Int := 0
   /-- erhöhter Pensionistenabsetzbetrag -/
   pabHigh : Bool := false
   /-- Kindermehrbetrag paid to this taxpayer (computed by the household, § 33 Abs. 7) -/
@@ -174,6 +176,8 @@ structure PTax where
   /-- 2022 Teuerungsabsetzbetrag (§ 124b Z 407) -/
   tab : Int := 0
   avab : Int
+  /-- EStG § 33 Abs. 4 Z 3: maintenance credit actually applied (cents). -/
+  maintenance : Int := 0
   t2 : Int
   refundCap : Int
   afterCredits : Int
@@ -201,6 +205,9 @@ def taxOf (b : Base) (cl : Claims) (regel : Bool) (p : PersonIn) : PTax :=
   -- (12 x 2 250 = 27 000 EUR); § 772a Abs. 1, `estg_2022-12-31.txt` § 124b Z 407.
   let tabC := if b.wageL > 0 ∧ ¬ cl.wh then y.tabWage.amount b.einkommen else 0
   let t2 := t1 - fbpUsed - cl.avab - vabC - pabC - tabC
+  -- § 33 Abs. 4 Z 3 and Abs. 8: apply only when fully covered by ordinary tax.
+  let maintenance := if !cl.wh && 0 < cl.maintenance && cl.maintenance ≤ t2 then cl.maintenance else 0
+  let t2 := t2 - maintenance
   -- § 33 Abs. 8 Z 1-3, 5: refunds
   let svr :=
     if b.wageL > 0 then
@@ -210,7 +217,7 @@ def taxOf (b : Base) (cl : Claims) (regel : Bool) (p : PersonIn) : PTax :=
   let afterCredits := if cl.wh then max t2 0 else max t2 (-refundCap)
   let sz := if cl.wh then szTaxWh b.szIn b.szB y else szTax b.szIn b.szB y
   let kest := if regel then 0 else r2 (kestBank * p.interest) + r2 (kestOther * p.other27)
-  { t1, fbpUsed, vabC, pabC, tab := tabC, avab := cl.avab, t2, refundCap, afterCredits, sz, kmb := cl.kmb, kest,
+  { t1, fbpUsed, vabC, pabC, tab := tabC, avab := cl.avab, maintenance, t2, refundCap, afterCredits, sz, kmb := cl.kmb, kest,
     total := if cl.wh then afterCredits + sz + kest else assessedRound (afterCredits + sz - cl.kmb) * 100 + kest }
 
 /-- EStG § 27a Abs. 1 and 5: special rates unless the taxpayer applies for the general tariff

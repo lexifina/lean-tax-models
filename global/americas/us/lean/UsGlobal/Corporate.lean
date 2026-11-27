@@ -40,9 +40,9 @@ def caRegime (co : Company) : CorpRegime :=
   let r : CorpRegime := { name := "California corporation franchise tax", sched := Schedule.flat 884, minFixed := 800 }
   if r.beforeLosses co ≥ 1000000 then { r with lossFull := 0, lossExcessBp := 0 } else r
 
-/-- A stated California company region supplies the location condition of R&TC § 23151(a). -/
+/-- A stated California company region ("CA" or "US-CA") supplies the location condition of Cal. R&TC § 23151(a) and 26 U.S.C. § 164(a)(3). -/
 def inCalifornia (co : Company) : Bool :=
-  co.region == "CA" || co.region.startsWith "CA-"
+  co.region == "CA" || co.region.startsWith "CA-" || co.region == "US-CA" || co.region.startsWith "US-CA-"
 
 /-- IRC164(a)(3): the California charge is deducted where the company has a stated California region. -/
 def federalCompany (co : Company) : Company :=
