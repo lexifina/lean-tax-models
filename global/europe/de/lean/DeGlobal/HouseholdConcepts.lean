@@ -267,6 +267,20 @@ def simpleTermination (args : List String) (g : CanonGlobal) (person : Json) : B
     g.incomes.isEmpty && g.disposals.isEmpty &&
     !(args.any fun arg => arg.startsWith "--kist=")
 
+/-- EStG §§19,24 Nr.1(a),32a: "Eine Abfindung ist in voller Höhe
+einkommensteuerpflichtig" (official NRW guidance, effective treatment from
+2025; SHA256 410927f3e9a4b05a1be8d41556f2785084145c067f379c50bcd10c5f9523ccc1).
+No §34 relief: allow the stated rent/self-employment mix while keeping the
+confirmed regular-income contribution assessment separate. Both year keys;
+existing §9a allowance is applied once by the employment-income assessment. -/
+def ordinaryTerminationSupported (args : List String) (g : CanonGlobal) (person : Json) : Bool :=
+  num person "selfEmployment" >= 0 &&
+  (!(flag person "voluntaryGkvNoSickPay") ||
+    (flag person "voluntaryGkvAssessedIncomeComplete" &&
+     flag person "voluntaryGkvEvenMonthlyIncome" && flag person "voluntaryGkvFundSupplementKnown")) &&
+  simpleTermination args g ((person.setObjVal! "selfEmployment" (toJson (0 : Int))).setObjVal!
+    "voluntaryGkvNoSickPay" (Json.bool false))
+
 /-- EStG §34(1): isolated separately assessed adults keep their own payment.
 The model must independently verify that a supplied car does not change PIT. -/
 def simpleSeparateTerm (args : List String) (g : CanonGlobal) : Bool :=
@@ -372,11 +386,14 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- EStG §§19,24,32a: if §34 relief is confirmed inapplicable, the
     -- ordinary tariff applies; §9a supplies the remaining wage allowance.
     let ordinary := r.key == "terminationPayment" && flag person "terminationPaymentNoRelief"
-    let ordinaryG := withHh g (addTo h ai field (pos (x - DeTax.P.arbeitnehmerPausch)))
+    -- EStG §§19,24,9a: add gross taxable compensation to employment income;
+    -- its own assessment supplies the unused allowance and keeps regular SSC unchanged.
+    let ordinaryG := withHh g (mapIdx h "adults" ai (fun a =>
+      setI a "deOrdinaryTerminationIncome" (num a "deOrdinaryTerminationIncome" + x)))
     let ordinaryTax := pitOf (chargesOf m args ordinaryG) - pitOf (chargesOf m args g)
     let separate := r.key == "terminationPayment" && field == "rentalIncome" && n == 5 &&
       simpleSeparateTerm args g && num singleProbeUnit "zvE" == singleTarget && carNeutral
-    let t := if ordinary then (if simple then ordinaryTax else 0)
+    let t := if ordinary then (if ordinaryTerminationSupported args g person then ordinaryTax else 0)
       else if separate then singleTotal
       else if simple && num probeUnit "zvE" == target then correctedWithSoli
       else standard
@@ -517,7 +534,7 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
     families := m.families ++ [family m rs ds],
     unsupported := fun args g => m.unsupported args g ++
       (if (arr (hhJ g) "adults").any (fun a => flag a "terminationPaymentNoRelief" &&
-          has a "terminationPayment" && !(simpleTermination args g a)) then
+          num a "terminationPayment" > 0 && !(ordinaryTerminationSupported args g a)) then
         ["Ordinary termination-payment assessment not determined for the supplied income, coverage or household mix"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => has a "carListPrice" && has a "companyCarListPrice" &&
           num a "carListPrice" != num a "companyCarListPrice") then

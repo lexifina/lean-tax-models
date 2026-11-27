@@ -221,9 +221,32 @@ def compute (literal : Bool) (c : Canon) : Out :=
   let receiptIncome (i : Nat) : Int :=
     if c.year == 2026 && receipts.size == n then
       pos (intField (receipts.getD i Lean.Json.null) "amount") else 0
+  /- Act2025 ss20-25,92(2)(a),96-99, effective1April2026.
+  Gazette21August2025 https://egazette.gov.in/WriteReadData/2025/265620.pdf
+  SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
+  s24(1): "income computed separately under this Part as per their respective share
+  shall be included in their total income"; s92(2)(a): "any dividend".
+  Confirmed per-adult amounts are final assessed allocations after owner/deemed-owner
+  rules (s25), income transfers/revocation (ss96-98) and clubbing (s99).
+  Those facts are input attestations; the model does not infer an asset transfer
+  from marriage or household membership. Property column is statutory annual value;
+  s22(1)(a) "30% of the annual value as determined under section21" applies per owner. -/
+  let investments := arrField c.raw "inInvestmentIncomeByAdult"
+  let allocationFlag := match c.raw.getObjVal? "inInvestmentIncomeByAdultConfirmed" with
+    | .ok (.bool true) => true | _ => false
+  let total (k : String) : Int := sumInts (investments.toList.map fun a => intField a k)
+  let allocated := c.year == 2026 && allocationFlag && n > 0 && investments.size == n &&
+    investments.toList.all (fun a => intField a "interest" ≥ 0 && intField a "dividends" ≥ 0 && intField a "rentalIncome" ≥ 0) &&
+    total "interest" == c.interest && total "dividends" == c.dividends && total "rentalIncome" == c.rentalIncome
+  let sharedOther := if c.year == 2026 then pos (intField c.raw "inSharedOtherIncome") else 0
+  let investmentIncome (i : Nat) : Int :=
+    if allocated then
+      let a := investments.getD i Lean.Json.null
+      intField a "interest" + intField a "dividends" + 7000 * intField a "rentalIncome" / BP + share sharedOther i
+    else share (c.interest + c.dividends + propertyIncome + sharedOther) i
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
     ({ age := a.age, salary := a.wages + a.pension, business := a.selfEmployment,
-       other := share (c.interest + c.dividends + propertyIncome) i + receiptIncome i, c80 := if i = 0 then c.pensionContributions else 0 } : PersonIn)
+       other := investmentIncome i + receiptIncome i, c80 := if i = 0 then c.pensionContributions else 0 } : PersonIn)
   let listedConfirmed := c.year == 2026 && n == 1 && c.capitalGains > 0 &&
     (match c.raw.getObjVal? "inListedShareLongTermCompleteFacts" with
      | .ok (.bool true) => true
@@ -245,7 +268,9 @@ def compute (literal : Bool) (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rs.map fun r => r.2.1)),
       Out.dStr "regime" (String.intercalate "," (rs.map fun r => if r.1 then "new(115BAC)" else "old")),
       Out.dStr "standardDeductionNew" (if literal then "50000 (literal s.16(ia))" else "75000")])
-    (unsupported := (if c.year == 2026 && c.capitalGains ≠ 0 &&
+    (unsupported := (if c.year == 2026 && allocationFlag && !allocated then
+        ["Confirmed per-adult investment allocation requires one nonnegative entry per adult and exact agreement with household interest, dividends and statutory rental annual value; allocation not applied"] else []) ++
+      (if c.year == 2026 && c.capitalGains ≠ 0 &&
         (arrField c.raw "adults").any (fun a => intField a "agriculturalIncome" > 5000 || intField a "farmIncome" > 5000) then
         ["FinanceAct2026s3(2),(3): agricultural rate integration with special-rate capital gains is not computed"] else []) ++
       (if c.rentalIncome ≠ 0 then [if c.year == 2026 then "House-property input is the assessed annual value under Income-tax Act2025 s21; valuation adjustments, borrowing deductions and ownership allocation are not computed" else "house property income (s. 24 deductions) not modelled; rentalIncome ignored"] else []) ++

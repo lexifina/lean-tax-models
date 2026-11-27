@@ -36,6 +36,7 @@ def field (j : Json) (k : String) : Int :=
 def parseAdult (j : Json) : Adult :=
   { age := field j "age", wages := field j "wages", selfEmployment := field j "selfEmployment",
     pension := field j "pension",
+    ordinaryTermination := field j "deOrdinaryTerminationIncome", -- EStG §§19,24,32a; internal assessment component
     minijobPensionInsured := j.getObjValD "minijobPensionInsured" == Json.bool true,
     agriculturalPensionInsured := j.getObjValD "agriculturalPensionInsured" == Json.bool true,
     agriculturalPensionFullYear := j.getObjValD "agriculturalPensionFullYear" == Json.bool true,

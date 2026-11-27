@@ -65,6 +65,7 @@ def behindertenPauschbetrag33b (gdb : Int) (helplessOrBlind : Bool := false) : I
 structure Adult where
   age : Int
   wages : Int := 0
+  ordinaryTermination : Int := 0 -- EStG §§19,24: taxable compensation separate from contributory wages
   selfEmployment : Int := 0
   pension : Int := 0
   minijobPensionInsured : Bool := false -- SGB VI §6(1b): confirmed insured
@@ -214,7 +215,7 @@ def rentenbeginn (age : Int) (yr : Int := 2025) : Int :=
 /-- Einkünfte of one member, in cents: (wages § 19, self-employment § 18, pension § 22, wage counted for § 24a). -/
 def memberEinkuenfte (a : Adult) (s : Sv) (yr : Int := 2025) : Int × Int × Int × Int :=
   let P := ypFor yr
-  let w := if s.minijob then 0 else a.wages
+  let w := (if s.minijob then 0 else a.wages) + pos a.ordinaryTermination -- EStG §§19,24,9a
   -- 2022: the Energiepreispauschale (EStG § 119 (1)) is part of an employee's Einnahmen
   let we := if w > 0 then w + P.epp else w
   let e19 := we - min P.arbeitnehmerPausch we

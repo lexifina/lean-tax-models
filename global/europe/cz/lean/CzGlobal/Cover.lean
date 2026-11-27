@@ -68,11 +68,19 @@ private def expenseInput (input : CanonGlobal) : CanonGlobal :=
   | .error _ => input
   | .ok household => { input with household, raw := if has input.raw "household" then input.raw.setObjVal! "household" raw else raw }
 
+private def assessmentInput (input : CanonGlobal) : CanonGlobal :=
+  let input := expenseInput input
+  if input.entity == .company || !has input.raw "household" || (arrField input.raw "transfers").isEmpty then input else
+  let raw := input.household.raw.setObjVal! "transfers" (input.raw.getObjValD "transfers")
+  let raw := if !boolField input.raw "resident" true || strField input.raw "residence" "CZ" != "CZ" then
+    raw.setObjVal! "resident" (.bool false) else raw
+  { input with household := { input.household with raw }, raw := input.raw.setObjVal! "household" raw }
+
 def wrapModel (_year : Nat) (model : GlobalModel) : GlobalModel :=
   { model with
-    route := fun input => model.route (expenseInput input)
+    route := fun input => model.route (assessmentInput input)
     families := model.families.map fun family =>
-      { family with run := fun args input previous => family.run args (expenseInput input) previous }
+      { family with run := fun args input previous => family.run args (assessmentInput input) previous }
     unsupported := fun args input => model.unsupported args (expenseInput input) ++
       (if input.entity != .company && (adultsOf input).any (fun adult => usesRevenue adult &&
           !recognizedRate (intField adult "flatExpenseBp")) then

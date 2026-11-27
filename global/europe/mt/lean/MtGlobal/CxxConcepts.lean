@@ -207,6 +207,8 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
       (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args c)) (base := adds.foldl (fun s (_, d) => s + d) 0) (statute := f.statute)]
 
 def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+  -- Cap. 123 art. 56(1)(c): the trade assessment already considers the same adult's ordinary wages.
+  if (MtTax.nonresidentTrade? g.household).isSome then [] else
   match rs.nonResident with
   | none => []
   | some n =>

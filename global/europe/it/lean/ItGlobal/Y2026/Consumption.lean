@@ -86,7 +86,7 @@ def baseFamilies : List Family :=
   [{ name := "5111 IVA, 5121 accise", covers := [.vat, .excise, .excise],
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute26])
-       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute26] else [])
+       ++ (if g.entity == .company && !g.company.sales.isEmpty then [ItGlobal.Consumption.domesticBusinessVat g vatStatute26] else [])
        ++ excise.charges g.consumption
        ++ exciseRuleCharges (rules.filter (fun r => r.good != .cigarettes)) g ++ cigaretteCharges26 g }]
 

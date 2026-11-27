@@ -577,19 +577,18 @@ def mixedDividendLoanNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
       else []
 
 def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) :=
-  let household := g.household
-  match household.adults, TrGlobal.Cover.adultsJ g with
-  | [_], [facts] =>
-    let items := incomeItems g .interest
-    let payments := g.incomes.filter (·.kind == .interest)
-    if !g.companyOnly && boolField facts "resident" && household.interest == 0 && !items.isEmpty &&
-        items.all privateDomesticBankDepositItem &&
-        payments.all (fun payment => payment.person == 0 &&
-          if payment.amount == 0 then payment.withheld == 0
-          else decide (0 < payment.withheld ∧ payment.withheld ≤ payment.amount)) then
-      some (isum (items.map (·.amount)), isum (payments.map (·.withheld)))
-    else none
-  | _, _ => none
+  let adults := TrGlobal.Cover.adultsJ g
+  let items := incomeItems g .interest
+  let payments := g.incomes.filter (·.kind == .interest)
+  if !g.companyOnly && g.household.interest == 0 && !items.isEmpty &&
+      adults.length == g.household.adults.length &&
+      items.all (fun item => privateDomesticBankDepositItem item &&
+        (adults.length == 1 || decide (0 ≤ intField item.facts "person" (-1)))) &&
+      payments.all (fun payment => boolField (adults.getD payment.person Json.null) "resident" &&
+        if payment.amount == 0 then payment.withheld == 0
+        else decide (0 < payment.withheld ∧ payment.withheld ≤ payment.amount)) then
+    some (isum (items.map (·.amount)), isum (payments.map (·.withheld)))
+  else none
 
 def recordedBankDepositCharge (gross paid : Int) : Charge :=
   flatCharge .pit "Gelir vergisi: mevduat faizi tevkifatı (belgelenen)" paid
@@ -713,7 +712,7 @@ def interestUnsupported (m : GlobalModel) (g : CanonGlobal) : List String :=
       (ordinaryLoanInterestNet g).isNone && (documentedBankDepositWithholding g).isNone &&
       (mixedDividendLoanBase m g).isNone && (mixedDividendLoanFinal m g).isNone &&
       (mixedDepositLoanAmounts g).isNone && (workplaceRentLoanBase g).isNone then
-    ["1100 interest records: confirm the covered domestic loan or deposit classification and actual Turkish deposit withholding per payment (GVK arts. 75(6)-(7), 86 and provisional art. 67)"] else [])
+    ["1100 interest records: confirm the owner, covered domestic loan or deposit classification and actual Turkish deposit withholding per payment (GVK arts. 75(6)-(7), 86 and provisional art. 67)"] else [])
 
 /-- Full months of ordinary art. 4(1)(b) coverage assessed at the floor, and the subset that qualifies for art. 81(j).
 The input states insurance, basis and relief eligibility, not income. Zero month inputs retain the fallback. -/
