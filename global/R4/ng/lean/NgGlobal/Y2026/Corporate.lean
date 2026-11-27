@@ -44,7 +44,9 @@ def coJson (g : CanonGlobal) : Lean.Json :=
 /-- NTA 2025 NASS s. 201 / LIRS s. 202: "provided that any business providing professional services shall not be classified as a small company". -/
 def isProfServices (g : CanonGlobal) : Bool :=
   let cj := coJson g
-  let secs := (companySectors g).getD []
+  let sec := let s := strField cj "sector"; if s.isEmpty then strField g.raw "sector" else s
+  let secs : List String := (if sec.isEmpty then [] else [sec]) ++
+    ((arrField cj "sectors").toList.filterMap fun j => match j with | .str s => some s | _ => none)
   let ak := let s := strField cj "activityKind"; if s.isEmpty then strField g.raw "activityKind" else s
   let ek := let s := strField cj "entityKind"; if s.isEmpty then strField g.raw "entityKind" else s
   g.company.flags.contains "professionalServices" || boolField cj "professionalServices" ||

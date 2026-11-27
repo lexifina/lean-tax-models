@@ -103,7 +103,12 @@ def ordinaryEmploymentExcluded (g : CanonGlobal) (i : Nat) : Bool :=
 def legacyFam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun args g _ => if g.entity == .company then employmentPayroll2025 g else
-      ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+      -- Employees Pension Insurance Act arts. 9, 14(5), supp. 4-3(1),(7):
+      -- age 71 at year end was at least 70 throughout the year; a voluntary
+      -- older member is charged only when employer sharing is explicitly confirmed.
+      ((g.household.adults.zipIdx.filter fun (a, k) => a.wages > 0 &&
+        (g.year != 2025 || a.age < 71 ||
+          ((adultJson g k).getObjValAs? Bool "jpOlderVoluntaryPensionEmployerHalf").toOption.getD false)).map fun (a, k) =>
         charge .sscEmployer "厚生年金保険料 (employer, 9.15 %)" a.wages (pensionBaseFor g) (fun b => divR .down (915 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := if g.year == 2025 then "厚生年金保険法 arts.20-22,81,82; 令和2年政令246号 art.1: standard remuneration grades, employer half of18.3%" else "厚生年金保険法 art. 81 (4) (18.3 %, half)"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "健康保険料 (協会けんぽ Tokyo, employer 4.99 % Jan-Feb, 4.955 % from Mar 2025)" a.wages (fun w => min (pos w) 16680000) (fun b => divR .down (59530 * b) 1200000) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "健康保険法 art. 160; 協会けんぽ 東京 9.98 % (to Feb 2025), 9.91 % (from Mar 2025), by months"))
