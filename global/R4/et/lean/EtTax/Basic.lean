@@ -79,8 +79,11 @@ def pensionAnnual (w : Int) : Int := divR .down (pensionEmployee * pos w) BP
     "Over 168,000 35%"; Federal Negarit Gazette 1 September 2025, SHA-256
     aab1118b602dc387fa5aecdf53d9f48bc4d4d604c11050fb031383504dc214f5,
     https://www.mor.gov.et/domestic-proclamations. `etRentalBuilding` confirms ordinary building rent rather than a
-    statutory exclusion; `etRentalNotRequiredAndNoBooks` confirms both facts; `etRentalGovernmentFees` supplies other
-    deductible government fees and defaults to zero. Multi-adult allocation and other cases remain unsupported. -/
+    statutory exclusion; `etRentalNotRequiredAndNoBooks` confirms both facts for the gross-rent method.
+    `etRentalIncomeIsNet` confirms the input is already taxable rent after allowed expenses under art. 15(1)
+    ("ለግብር ከፋዩ የተፈቀደው ጠቅላላ ወጪ ተቀናሽ ተደርጎ"), so no deduction is repeated.
+    `etRentalGovernmentFees` gives other deductible government fees for gross rent only and defaults to zero.
+    Multi-adult allocation and other cases remain unsupported. -/
 def out (c : Canon) : Out :=
   let empTax := sumInts (c.adults.map fun a => taxAnnual (pos a.wages))
   -- Proclamation 1395/2025 art. 2(15), new art. 50(1)-(4): tax annual gross receipts.
@@ -101,16 +104,17 @@ def out (c : Canon) : Out :=
   let bEligible := (bGeneral || bFirst) && c.adults.length == 1 && decide (0 ≤ bGross ∧ bGross < 2000000)
   let bRate := if bGross ≤ 100000 then 200 else if bGross ≤ 500000 then 300 else if bGross ≤ 1000000 then 500 else if bGross ≤ 1500000 then 700 else 900
   let busTax := if bEligible then divR .down (bRate * bGross) BP else sumInts (c.adults.map fun a => taxAnnual (pos a.selfEmployment)) -- 1395/2025 art. 2(15), new art. 50(2)-(3).
-  let rentEligible := (c.bool? "etRentalBuilding").getD false && (c.bool? "etRentalNotRequiredAndNoBooks").getD false && c.adults.length == 1
+  let rentAlreadyNet := (c.bool? "etRentalIncomeIsNet").getD false
+  let rentEligible := (c.bool? "etRentalBuilding").getD false && (rentAlreadyNet || (c.bool? "etRentalNotRequiredAndNoBooks").getD false) && c.adults.length == 1
   let rentFees := pos ((c.int? "etRentalGovernmentFees").getD 0)
-  let rentBase := pos (divR .down (pos c.rentalIncome) 2 - rentFees)
+  let rentBase := if rentAlreadyNet then pos c.rentalIncome else pos (divR .down (pos c.rentalIncome) 2 - rentFees) -- Proclamation 979/2016 art. 15(1),(5).
   let rentTax := if rentEligible then taxAnnual rentBase else 0 -- Proclamation 979/2016 art. 15(5); 1395/2025 art. 2(8).
   let tax := empTax + busTax + rentTax
   let pen := sumInts (c.adults.map fun a => pensionAnnual (pos a.wages))
   let unsup :=
     (if !bEligible && ((c.adults.map (·.selfEmployment)).any (· ≠ 0) || bFirst || bGeneral || (c.bool? "etCategoryBFirstBandEligible").getD false || (c.int? "etCategoryBGrossSales").isSome) then ["Category B gross-sales regime without valid eligible sales and single owner, and 2.5 % minimum alternative tax on turnover (Proclamation 1395/2025 arts. 50 and 23) not modelled; Schedule C art. 19(2) net rates applied"] else []) ++
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.capitalGains ≠ 0 then ["Schedule D (other income) not modelled in 1.x PIT"] else []) ++
-    (if c.rentalIncome ≠ 0 && !rentEligible then ["Schedule B rental: ordinary building and no-required-or-kept-books facts or single owner not established; not modelled"] else []) ++
+    (if c.rentalIncome ≠ 0 && !rentEligible then ["Schedule B rental: ordinary building and either net income or no-required-or-kept-books facts, or single owner, not established; not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
   let det :=
     [Out.d "employmentIncomeTax" empTax] ++

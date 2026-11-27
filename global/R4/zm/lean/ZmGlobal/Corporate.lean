@@ -909,21 +909,31 @@ def disallowedInterestCfDed (is2026 : Bool) (g : CanonGlobal) (reg : CorpRegime)
       s!"; ITA Cap. 323 s. 29 (4) & (4A) (Act No. 43 of 2021 s. 5 (a)-(b)): disallowed interest carried forward ({maxYrs}-year limit) within 30 % EBITDA cap"
   (ded, ebitdaBase, st)
 
-/-- Loss carry-forward time-limit under ITA Cap. 323 s. 30 (2) proviso (i)-(ii) & 2026 s. 30 (3A):
-* General businesses: **5 subsequent charge years** (ITA Cap. 323 s. 30 (2) proviso (i), held
-  sha256 `ee9fc06fdd8bf7f88c345fbb26cb6cf7439731ae65114fe8af18d71aa0d950c2`:
-  `"the loss shall not be carried forward beyond five subsequent years after the charge year in which the loss is incurred"`).
-* Hydro & thermal power generation: **10 subsequent charge years** (ITA Cap. 323 s. 30 (2) proviso (ii), inserted by
-  Income Tax (Amendment) Act No. 1 of 2009 s. 4 (b), sha256
-  `2564a498f774c20a2466c103ee8c03c4ed2540d7eafc00445fe75440ed0652d0`, p. 3: `"in the case of a loss incurred by a person
-  carrying on hydro and thermo power generation, the loss shall not be carried forward beyond ten subsequent charge years
-  after the charge year in which the loss was incurred"`).
-* Railway-sector PPP SPV (2026 ONLY): **12 subsequent charge years** (ITA Cap. 323 s. 30 (3A), inserted by Income Tax
-  (Amendment) (No. 2) Act No. 17 of 2025 s. 4 (c), in operation 1 Jan 2026, sha256
-  `e8f7f240fb849438829eaf5495c86d758691e5877eb4eae02553a89d497d4d64`, p. 270: `"(3A) Despite subsections (1A), (2A) and
-  (3)(b), a loss incurred by a special purpose vehicle in the railway sector shall not be carried forward beyond twelve
-  subsequent charge years after the charge year in which the loss was incurred."`).
-* Reads optional `company.lossAgeYears` (default 0 = within statutory window); expired losses are disallowed (`0`). -/
+/-- Loss carry-forward time-limits (2025 and 2026), ITA Cap. 323 s. 30 (3) (a)-(b).
+Income Tax (Amendment) Act No. 6 of 2015 s. 4 repeals/replaces section 30, effective 1 July 2015.
+Official National Assembly PDF, p. 144, SHA256
+9c85c2ac1bc1617d892fe6dd7e59ef58e2efeab5d49bd95f4c78e6401458f323, URL
+https://www.parliament.gov.zm/sites/default/files/documents/amendment_act/The%20Income%20Tax%20%28Amendment%29%20%20Act%20No.%206%20of%202015.pdf:
+"(3) Subject to subsection (1) and (2), a loss incurred by a person —
+(a) carrying on a mining operation or hydro and thermo power generation, shall not be
+carried forward beyond ten subsequent charge years after the charge year in which the loss is incurred; and
+(b) in any other case shall not be carried forward beyond five subsequent years after the charge year
+in which the loss was incurred."
+Income Tax (Amendment) (No. 2) Act No. 19 of 2015 s. 4, effective 1 Jan 2016, p. 446, held
+SHA256
+f9a2774a901ad8b3135b25c0cb0aaf368404f5ec44123f46f69e5b2ea4c80dde, URL
+https://www.parliament.gov.zm/sites/default/files/documents/amendment_act/The%20Income%20Tax%20%28Amendment%29%29%20Act%20No.%2019%20of%202015.pdf:
+"Section thirty of the principal Act is amended in paragraph (a) of subsection (3) by the deletion
+of the words 'hydro and thermo power' and the substitution therefor of the word 'electricity'."
+Thus ten subsequent years for mining and electricity generation, five for other sources in both keys.
+The ordinary loss-offset amount restriction is handled by citR (Act No. 22 of 2024 s. 3: 50%).
+2026 railway PPP SPV exception: s. 30 (3A), inserted by Act No. 17 of 2025 s. 4 (c), effective
+1 Jan 2026, twelve subsequent years (SHA256
+e8f7f240fb849438829eaf5495c86d758691e5877eb4eae02553a89d497d4d64).
+Conditions: mining operation/generation/railway SPV (sector/flag/activity inputs, classified below);
+eligible same-source lossesForward and lossAgeYears (inputs, neutral age 0 = within statutory window);
+expiry and ordinary tax above the expiry boundary (modelled). Source apportionment and historical
+loss creation are supplied in the eligible-loss input, not calculated by this time-window function. -/
 def isPowerGenLossSector (g : CanonGlobal) : Bool :=
   let tags := companySectorList g ++ g.company.flags ++ [companyActivity g]
   let pTags := ["hydro", "hydroPower", "thermal", "thermalPower", "power", "powerGeneration", "electricityGeneration"]
@@ -938,10 +948,15 @@ def effectiveLossesForward (is2026 : Bool) (g : CanonGlobal) : Int × String :=
   let (maxYrs, basis) :=
     if is2026 && tags.contains "railwayPppSpv" then
       (12, "ITA Cap. 323 s. 30 (3A) (Act No. 17 of 2025 s. 4 (c), 2026): 12-year railway PPP SPV loss carry-forward limit")
+    -- ITA Cap. 323 s. 30 (3) (a), Act No. 6 of 2015 s. 4: "ten subsequent charge years".
+    else if isMiningOperations g ||
+      ["mining", "miningOperations", "artisanalMining", "smallScaleMining"].contains (companyActivity g) then
+      (10, "ITA Cap. 323 s. 30 (3) (a) (Act No. 6 of 2015 s. 4, unchanged 2025/2026): 10-year mining-operation loss carry-forward limit")
     else if isPowerGenLossSector g then
-      (10, "ITA Cap. 323 s. 30 (2) proviso (ii) (Act No. 1 of 2009 s. 4 (b)): 10-year hydro/thermal power generation loss carry-forward limit")
+      (10, "ITA Cap. 323 s. 30 (3) (a) (Acts No. 6 of 2015 s. 4 and No. 19 of 2015 s. 4, unchanged 2025/2026): 10-year electricity-generation loss carry-forward limit")
     else
-      (5, "ITA Cap. 323 s. 30 (2) proviso (i): 5-year general loss carry-forward limit")
+      -- ITA Cap. 323 s. 30 (3) (b), Act No. 6 of 2015 s. 4: "five subsequent years".
+      (5, "ITA Cap. 323 s. 30 (3) (b) (Act No. 6 of 2015 s. 4, unchanged 2025/2026): 5-year general loss carry-forward limit")
   if age > maxYrs then (0, s!"; {basis} exceeded (age {age} > {maxYrs} yrs, loss expired)")
   else (lf, "")
 
@@ -1227,7 +1242,7 @@ def corporateNotes (g : CanonGlobal) : List String :=
   ["sector & special CIT rates (2025 & 2026): ZDA-approved corn starch MFEZ/industrial-park agro-processing 0 % CIT & 0 % dividend WHT for 2023-2032 (Charging Schedule para 5 (j) (i) & para 6 (1) (f), Act 24/2022 s. 13 (d)-(e), via cornStarchMfez), agriculture / non-traditional agro-exports 10 % (para 5 (b)-(c)), copper-cathode product manufacture 20 % (para 5 (f)), non-traditional exports 20 % (para 5 (c)), gemstone value addition through lapidary/jewellery 25 % (para 5 (k), Act 24/2022 s. 13 (d) (ii)), general PPP SPV 15 % for first 5 profitable years (para 5 (l), company.pppProfitYear 1-5), 2026 railway PPP SPV 0 %/10 %/12 %/30 % by company.pppOperationYear (para 5 (m), Act 17/2025 s. 17 (b)), and telecom 35 % (para 3 (1) (c), Act 24/2022 s. 13 (c) (i)) modelled via company.sector / company.flags; other ZDA MFEZ/industrial-park holidays not modelled; small-business Turnover Tax (ITA s. 64A (2) & Ninth Schedule Part II: 0 % to K12 000 in 2025 / K30 000 in 2026, 5 % up to K5 000 000) modelled when company.turnoverRegime = true (mining and consultancy/profession excluded via company.sector / businessActivity); Artisanal and Small-Scale Mining Presumptive Tax (ITA s. 64A (2A) (b) & Ninth Schedule Part IV, Act 24/2022 & Act 17/2025 s. 7 (c): 4 % of gross turnover less mineralRoyaltyPaid up to K800 000 in 2025 / K5 000 000 in 2026) modelled for artisanalMining / smallScaleMining",
    "Income Tax (Amendment) Act No. 10 of 2025 (published 19 Aug 2025) adds s. 14A, a minimum alternative tax of 1 % of turnover (Charging Schedule para 8) credited against income tax for five years; not modelled (regulations under s. 14A (6), application to the 2025 charge year not established)",
    "30 % tax EBITDA interest limitation (ITA Cap. 323 s. 29 (1) (a), Act 17/2018 s. 2, Act 43/2021 s. 5, Act 17/2025 s. 3): bank, insurer, and pension scheme exclusions (s. 29 (6)) modelled via company.sector (2025 & 2026), 2026 railway PPP SPV 70 % cap (s. 29 (1C)) modelled via railwayPppSpv, and disallowed-interest carry-forward (s. 29 (4) & (4A): 2025 5-yr general / 10-yr mining & electricity vs 2026 unlimited within EBITDA headroom) modelled via company.disallowedInterestForward; non-bank BFSA institutions not modelled",
-   "50 % loss carry-forward cap (ITA Cap. 323 s. 30 (1)-(2), Act 22/2024 s. 3; 2026 railway PPP SPV 70 % cap s. 30 (1A) modelled via railwayPppSpv) & carry-forward time-limits (s. 30 (2) proviso (i) 5-yr general, proviso (ii) Act 1/2009 s. 4 (b) 10-yr hydro/thermal power generation, 2026 s. 30 (3A) Act 17/2025 s. 4 (c) 12-yr railway PPP SPV) modelled via company.lossAgeYears; same-source restriction and mining 10-yr carry-forward not separately modelled",
+   "50 % loss carry-forward cap (ITA Cap. 323 s. 30 (1)-(2), Act 22/2024 s. 3; 2026 railway PPP SPV 70 % cap s. 30 (1A) modelled via railwayPppSpv) & carry-forward time-limits (s. 30 (3) (b) 5-yr general, s. 30 (3) (a) Acts 6/2015 s. 4 and 19/2015 s. 4 10-yr mining/electricity generation, 2026 s. 30 (3A) Act 17/2025 s. 4 (c) 12-yr railway PPP SPV) modelled via company.lossAgeYears; lossesForward must be eligible same-source tax losses, with source apportionment supplied in inputs",
    "exempt organisations (ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (a), (c), (d), (e), (f), (h), (j), (k), (l)-(o), para 5 (4), para 6 (1)-(2) & para 6B; Acts 1/2009, 17/2018, 43/2021, 24/2022, 22/2024, 17/2025): localAuthority, tradeUnion, non-profit agricultural/mining/commercial society (para 5 (1) (d)), non-distributing social/recreation club (para 5 (1) (e)), approvedFund/medicalAidSociety, approved employees' savings scheme (para 5 (1) (h)), politicalParty, statutoryBody (with para 6B rental income carve-out), SEC-approved income REIT, approved pension scheme (para 5 (1) (n)/(o)), approved PBO/charity (unrelatedBusiness/commercialBusiness taxable under para 6 (2)), collective investment scheme / private fund (2025 distributedBp, 2026 privateFund fully exempt), and non-resident reciprocal shipping/air transport (para 5 (4)) modelled for 2025 & 2026; co-operative society per-member gross-income threshold (para 5 (3)) and Ministerial development orders (para 5 (5)) not separately modelled",
    "corporate & statutory-body Rental Income Tax (ITA Cap. 323 Charging Schedule para 5 (e) & Second Schedule Part III para 6B; Act 43/2021 s. 11 (b), Act 22/2024 s. 15 (a) (ii) [2025: 0 % <= K12 000, 4 % to K800 000, 16 % above], Act 17/2025 s. 17 (a) [2026: 0 % <= K30 000]) modelled on domestic company.rentalIncome & incomes[] rent; ordinary CIT deductions modelled for 2025 & 2026: s. 43D disability employment (K2 000 / K2 500 per full-time employee, Act 17/2025 s. 5), s. 43E SDL (Act 22/2024 s. 5), s. 43B mineral royalty payable and paid (Act 43/2021 s. 6), and s. 37 (1)-(3) employer approved-fund contributions (Act 16/2017 s. 5 & Act 22/2024 s. 4; 20 % emoluments cap modelled in aggregate against company.taxableEmoluments / payroll, per-employee split not modelled), and s. 34B (1)-(3) 2 % Local Content Allowance on locally grown prescribed agricultural products (Act 20/2020 & S.I. 120/2020; cassava/pineapple/mango/tomatoes/sorghum/millet, max 3 yrs; proposed 2026 extension to milk & raw hides/skins not wired pending gazetted S.I.)",
    "ordinary foreign tax credit for resident companies (ITA Cap. 323 ss. 75 (2) & 76 (1), (3)): modelled on foreign-source dividends/interest (company.foreignDividendsReceived / company.foreignInterestReceived + company.foreignTaxPaid, or foreign incomes[] with withheld > 0) for 2025 & 2026, capped at foreignInc * (CIT + s. 81 domDivWht) / (assessable + s. 63 (1) (i) domDivs) and non-refundable",
@@ -1350,5 +1365,19 @@ def corporateNotes (g : CanonGlobal) : List String :=
 #guard ((corporate26.run [] { id := "da2026_later_production", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture"), ("developmentCrop", Lean.Json.str "orange"), ("developmentExpenditure", Lean.Json.num 35000), ("developmentAllowanceForward", Lean.Json.num 18500), ("firstTimeGrower", Lean.Json.bool true), ("firstProductionYear", Lean.Json.bool false), ("developmentAllowanceYears", Lean.Json.num 5)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [99650]
 
 #guard ((corporate26.run [] { id := "da2026_other_crop", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture"), ("developmentCrop", Lean.Json.str "maize"), ("developmentExpenditure", Lean.Json.num 35000), ("developmentAllowanceForward", Lean.Json.num 18500), ("firstTimeGrower", Lean.Json.bool true), ("firstProductionYear", Lean.Json.bool true), ("developmentAllowanceYears", Lean.Json.num 5)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [100000]
+
+-- ITA s. 30 (3): both year keys, expiry leaves ordinary CIT payable.
+#guard ((corporate.run [] { id := "cf_2025_mining_5", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mining"), ("lossAgeYears", Lean.Json.num 5)])], company := { profit := 1000000, turnover := 100000000, lossesForward := 400000 } } []).map (·.due)) == [180000]
+#guard ((corporate.run [] { id := "cf_2025_mining_6", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mining"), ("lossAgeYears", Lean.Json.num 6)])], company := { profit := 1000000, turnover := 100000000, lossesForward := 400000 } } []).map (·.due)) == [180000]
+#guard ((corporate.run [] { id := "cf_2025_mining_10", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mining"), ("lossAgeYears", Lean.Json.num 10)])], company := { profit := 1000000, turnover := 100000000, lossesForward := 400000 } } []).map (·.due)) == [180000]
+#guard ((corporate.run [] { id := "cf_2025_mining_11", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mining"), ("lossAgeYears", Lean.Json.num 11)])], company := { profit := 1000000, turnover := 100000000, lossesForward := 400000 } } []).map (·.due)) == [300000]
+#guard ((corporate.run [] { id := "cf_2025_consultancy_5", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "consultancy"), ("lossAgeYears", Lean.Json.num 5)])], company := { profit := 1000000, turnover := 100000000, lossesForward := 400000 } } []).map (·.due)) == [180000]
+#guard ((corporate.run [] { id := "cf_2025_consultancy_6", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "consultancy"), ("lossAgeYears", Lean.Json.num 6)])], company := { profit := 1000000, turnover := 100000000, lossesForward := 400000 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "cf_2026_mining_5", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mining"), ("lossAgeYears", Lean.Json.num 5)])], company := { profit := 1000000, turnover := 100000000, lossesForward := 400000 } } []).map (·.due)) == [180000]
+#guard ((corporate26.run [] { id := "cf_2026_mining_6", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mining"), ("lossAgeYears", Lean.Json.num 6)])], company := { profit := 1000000, turnover := 100000000, lossesForward := 400000 } } []).map (·.due)) == [180000]
+#guard ((corporate26.run [] { id := "cf_2026_mining_10", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mining"), ("lossAgeYears", Lean.Json.num 10)])], company := { profit := 1000000, turnover := 100000000, lossesForward := 400000 } } []).map (·.due)) == [180000]
+#guard ((corporate26.run [] { id := "cf_2026_mining_11", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mining"), ("lossAgeYears", Lean.Json.num 11)])], company := { profit := 1000000, turnover := 100000000, lossesForward := 400000 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "cf_2026_consultancy_5", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "consultancy"), ("lossAgeYears", Lean.Json.num 5)])], company := { profit := 1000000, turnover := 100000000, lossesForward := 400000 } } []).map (·.due)) == [180000]
+#guard ((corporate26.run [] { id := "cf_2026_consultancy_6", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "consultancy"), ("lossAgeYears", Lean.Json.num 6)])], company := { profit := 1000000, turnover := 100000000, lossesForward := 400000 } } []).map (·.due)) == [300000]
 
 end ZmGlobal

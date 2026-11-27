@@ -124,7 +124,38 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.interest, .rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
+def directDividendYear (g : CanonGlobal) : Bool :=
+  g.entity == .household && (g.year == 2025 || g.year == 2026)
+
+def ordinaryCashDividend (g : CanonGlobal) (item : Income) (index : Nat) : Bool :=
+  let record := (arrField g.raw "incomes").getD index Json.null
+  let noCredit := fun key => match record.getObjVal? key with
+    | .error _ | .ok .null => true
+    | .ok value => value.getInt?.toOption == some 0
+  let validOwner := match record.getObjVal? "person" with
+    | .error _ => true
+    | .ok value => value.getNat?.toOption == some item.person
+  item.kind == .dividend && !item.foreign && item.withheld == 0 && item.amount ≥ 0 &&
+    validOwner && item.person < g.household.adults.length && !boolField record "fullyImputed" &&
+    noCredit "imputationCredit" && noCredit "imputationCreditCents"
+
+def routeDividendCash (g : CanonGlobal) (c : Canon) : Canon :=
+  if !directDividendYear g then c else
+  let records := g.incomes.zipIdx.filter fun (item, index) => ordinaryCashDividend g item index
+  if records.isEmpty then c else
+  -- ITA 2007 CD 1(1), CD 15(1)(a): the recipient derives the cash; only an attached credit increases it.
+  let amountFor (owner : Nat) : Int := records.foldl (fun total (entry : Income × Nat) =>
+    if entry.1.person == owner then total + entry.1.amount else total) 0
+  let amounts := c.adults.zipIdx.map fun (_, owner) => amountFor owner
+  { c with raw := c.raw.setObjVal! "_nzRecordDividendCash" (toJson amounts) }
+
+def withMF (m : GlobalModel) : GlobalModel := { m with
+  route := fun g => routeDividendCash g (foldRecords [.interest, .rent] g (m.route g))
+  families := m.families.map (wrapCit m) ++ [family m]
+  unsupported := fun args g => m.unsupported args g ++
+    (if directDividendYear g && g.incomes.zipIdx.any (fun (item, index) =>
+      item.kind == .dividend && !item.foreign && !ordinaryCashDividend g item index) then
+      ["Domestic dividend records require a valid individual owner, nonnegative cash before withholding and no attached credit or withholding; use the household dividend inputs for fully imputed amounts."] else []) }
 
 -- base: NzGlobal.Cover.dated
 def before : DatedModel := NzGlobal.Cover.dated

@@ -97,9 +97,11 @@ def personsOf (c : Canon) : List PersonIn :=
   let sh2 (x : Int) := if !two then 0 else if to == 2 then x else if to == 1 then 0 else half2 x
   c.adults.zipIdx.map fun (a, i) =>
     let f := if i == 0 then sh1 else sh2
+    let recordCash := if c.year == 2025 || c.year == 2026 then
+      pos (((arrField c.raw "_nzRecordDividendCash").getD i Json.null).getInt?.toOption.getD 0) else 0
     { age := a.age, wages := a.wages, selfEmployment := a.selfEmployment, pension := a.pension,
-      interest := f c.interest, dividends := f c.dividends, rental := f c.rentalIncome, gifts := f c.charitable,
-      unimputedDividends := f ((unimputedDividendPart c).getD 0),
+      interest := f c.interest, dividends := f c.dividends + recordCash, rental := f c.rentalIncome, gifts := f c.charitable,
+      unimputedDividends := f ((unimputedDividendPart c).getD 0) + recordCash,
       studentLoan := adultStudentLoan c i, ietcEligibleMonths := adultIetcMonths c i }
 
 def nzSuper (x : PersonIn) : Bool := x.age ≥ 65 && x.pension > 0

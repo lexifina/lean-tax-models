@@ -87,7 +87,17 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   let ws := wageShare t base wp
   -- ν. 5045/2023 art. 43: credit2024 from fiscal year 2023 (statute); EUROMOD 30-June (em) uses credit2020 for 2023 (ν. 5045/2023 art. 51(5))
   let cr := if wp > 0 then (creditTaper year p.kids em).amount wp else 0
-  let used := min t (min cr ws)  -- ΚΦΕ art. 16(1): «η μείωση του φόρου περιορίζεται στο ποσό του αναλογούντος φόρου».
+  let allocated := min t (min cr ws)  -- ΚΦΕ art. 16(1): «η μείωση του φόρου περιορίζεται στο ποσό του αναλογούντος φόρου».
+  -- ΚΦΕ arts.15,16(1)-(2): subtract the exact proportional credit before the existing final half-up cent rounding.
+  -- Art.16(2): «μειώνεται κατά είκοσι (20) ευρώ ανά χίλια (1.000) ευρώ» above12,000; no intermediate cent truncation.
+  -- Wage/pension-only assessment; the art.29 mixed-business allocation above is unchanged.
+  let netMain := if wp > 0 && wp == base then
+    let taper := creditTaper year p.kids em
+    let creditNum := max (taper.floor * taper.den) (taper.full * taper.den - taper.num * pos (wp - taper.start))
+    divR .halfUp (pos (sch.ticks base * taper.den - creditNum * BP)) (BP * taper.den)
+    else t - allocated
+  -- Balance the displayed cent amounts to the final rounded assessment.
+  let used := t - netMain
   let real := wt0 + pensionNet + pos p.selfEmp
   let pen := match p.cardSpent with
     | none => 0

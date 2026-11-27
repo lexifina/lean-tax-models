@@ -839,8 +839,11 @@ def frSocial (bnc : Int) (a : Json) : Int :=
 
 def frMicroSocial (pass bnc : Int) : Rule :=
   { key := "businessRevenue", who := .adult, name := "Cotisations micro-sociales sur le chiffre d'affaires",
-    statute := "CSS art. L613-7, D613-4 (12,3 % ventes, 21,2 % prestations BIC, 24,6 % BNC en 2025 et 25,6 % en 2026)",
-    taxable := fun a _ => if frMicro a (frLim pass a) then bp (num a "businessRevenue") (frSocial bnc a) else 0,
+    statute := "CSS art. L613-7, D613-4 (12,3 % ventes, 21,2 % prestations BIC, 24,6 % BNC en 2025 et 25,6 % en 2026); L133-10: nearest EUR, half EUR upward; annual receipt aggregate convention, declaration-period receipts not supplied",
+    -- CSS L.133-10, both years: «arrondi à l'euro le plus proche»;
+    -- «La fraction d'euro égale à 0,50 est comptée pour 1».
+    -- L.613-7 / D.613-4: actual receipts, before the income-tax allowance.
+    taxable := fun a _ => if frMicro a (frLim pass a) then divR .halfUp (pos (num a "businessRevenue") * frSocial bnc a) BP else 0,
     acts := [.levy .sscSelf .entity .social "Cotisations micro-sociales" 10000] }
 
 /-- CSSL136-3 I(1°)-(2°): BIC products less charges and ordinary BNC

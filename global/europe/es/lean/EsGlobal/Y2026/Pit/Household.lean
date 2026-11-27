@@ -65,6 +65,7 @@ structure HH where
   contributionGroup : List (Option Nat) := []
   fullYearFullTime : List Bool := []
   savings : Int
+  ownedDividends : List Int := []
   rental : Int
   pensionContrib : Int
   charitable : Int
@@ -99,6 +100,7 @@ def toHH (c : Canon) : HH :=
     | _ => (if n == 2 then 1 else 0)
   { ages, wages := fld "wages", pensions := fld "pension", selfEmp := fld "selfEmployment",
     hoursPerWeek := hours, contributionGroup := groups, fullYearFullTime := full,
+    ownedDividends := (c.raw.getObjValAs? (List Int) "_esRoutedOwnedDividendsCents").toOption.getD [],
     savings := centsField c.raw "interest" + centsField c.raw "dividends" + centsField c.raw "capitalGains",
     rental := rentalNet, pensionContrib := centsField c.raw "pensionContributions",
     charitable := centsField c.raw "charitable", married := c.married,
@@ -113,7 +115,8 @@ def share (n i : Nat) (x : Int) : Int := if n ≤ 1 then x else if i == 0 then h
 
 def HH.member (h : HH) (i : Nat) : Member :=
   { age := h.ages.getD i 40, wages := h.wages.getD i 0, pension := h.pensions.getD i 0,
-    selfEmp := h.selfEmp.getD i 0, rental := share h.n i h.rental, savings := share h.n i h.savings,
+    selfEmp := h.selfEmp.getD i 0, rental := share h.n i h.rental,
+    savings := h.ownedDividends.getD i 0 + share h.n i (h.savings - sumL h.ownedDividends), -- LIRPF art. 11.3: allocate identified dividends before sharing the unattributed remainder.
     pensionContrib := share h.n i h.pensionContrib, charitable := share h.n i h.charitable,
     hoursPerWeek := h.hoursPerWeek.getD i none, contributionGroup := h.contributionGroup.getD i none,
     fullYearFullTime := h.fullYearFullTime.getD i false,

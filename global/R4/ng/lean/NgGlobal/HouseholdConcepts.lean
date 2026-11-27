@@ -459,6 +459,14 @@ open TaxKernel TaxKernel.Global Lean
 def ngNmw (_ : Json) : Int := 840000  /- NTA 2025 Fifth Schedule Part II para 5 (1)-(2): "exceeding the National Minimum Wage"; National Minimum Wage (Amendment) Act 2024, in force 29 July 2024: N70,000/month × 12 = N840,000/year; same amount applies 2025 and 2026 (no later amendment read). Year parameter of the statute; not read from case input. -/
 
 def rules25 : List Rule := [
+  { key := "companyCarListPrice", who := .adult, name := "Benefit in kind: employer-owned motor vehicle (5 % of acquisition cost)",
+    statute := "Personal Income Tax Act Cap. P8 LFN 2004 ss. 3 (1) (b), 4 (1) (a), 4 (2) ('five per cent of the amount expended by him in acquiring the asset, but if that amount cannot be so ascertained, five per cent of the market value of the asset at the time of the acquisition')",
+    taxable := fun a _ => bp (pos (num a "companyCarListPrice")) 500,
+    acts := [.add "selfEmployment" .pit] },
+  { key := "employerHousingValue", who := .adult, name := "Benefit in kind: employer-provided living accommodation",
+    statute := "Personal Income Tax Act Cap. P8 LFN 2004 ss. 3 (1) (b), 5 (1) ('treated as being in receipt (in addition to any other emoluments) of emoluments at an annual rate equal to the annual value of the premises')",
+    taxable := fun a _ => pos (num a "employerHousingValue"),
+    acts := [.add "selfEmployment" .pit] },
   { key := "childInvestmentIncome", who := .child, name := "Income of an unmarried infant child under a parent's settlement",
     statute := "Personal Income Tax Act Cap. P8 LFN 2004 s. 16, Second Schedule Part II paras. 4 (1)-(2), 8 (settlement income paid to or for the benefit of an unmarried infant child exceeding N500 is treated as the settlor parent's income); s. 70 (1)-(2), (7); Deduction of Tax at Source (Withholding) Regulations 2024 reg. 3 (a), First Schedule (10 % final WHT on interest)",
     taxable := fun c _ => let x := num c "childInvestmentIncome"; if num c "age" < 18 && x > 500 then x else 0,
@@ -472,6 +480,16 @@ def rules25 : List Rule := [
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] } ]
 
 def rules26 : List Rule := [
+  { key := "companyCarListPrice", who := .adult, name := "Benefit in kind: employer-owned motor vehicle (5 % of acquisition cost)",
+    statute := "Nigeria Tax Act, 2025 (2025 No. 7, in force 1 January 2026) s. 14 (1) (a) ('5% of the amount expended by the employer in acquiring the asset, but if that amount cannot be so ascertained, 5% of the market value of the asset at the time of the acquisition')",
+    taxable := fun a _ => bp (pos (num a "companyCarListPrice")) 500,
+    acts := [.add "selfEmployment" .pit] },
+  { key := "employerHousingValue", who := .adult, name := "Benefit in kind: employer-provided living accommodation (capped at 20 % of gross employment income)",
+    statute := "Nigeria Tax Act, 2025 (2025 No. 7, in force 1 January 2026) s. 14 (6) ('additional emoluments equal to the annual rental value of the premises, subject to a maximum of 20% of annual gross income from the employment, excluding the rental value')",
+    taxable := fun a _ =>
+      let grossEmp := pos (num a "wages") + bp (pos (num a "companyCarListPrice")) 500
+      min (pos (num a "employerHousingValue")) (bp grossEmp 2000),
+    acts := [.add "selfEmployment" .pit] },
   { key := "childInvestmentIncome", who := .child, name := "Income of an unmarried infant child under a parent's settlement",
     statute := "Nigeria Tax Act, 2025 s. 16, Fifth Schedule Part II paras. 5 (1)-(2), 9 (settlement income paid to or for an unmarried infant child exceeding the National Minimum Wage is treated as the settlor parent's Chapter Two income); ss. 4 (1) (b), 28 (2) (a) (iii), (b) (iv), 58 and Fourth Schedule; Nigeria Tax Administration Act, 2025 s. 51 (5)",
     taxable := fun c h => let x := num c "childInvestmentIncome"; if num c "age" < 18 && x > ngNmw h then x else 0,
