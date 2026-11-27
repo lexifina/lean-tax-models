@@ -1,6 +1,7 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
 import DeTax.Params
+import DeGlobal.Y2026.Social
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -330,7 +331,11 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       { st with out := st.out ++ deltaCs (chargesOf m args g1 ++ chargesOf m args g2) (chargesOf m args g) r.name r.statute x }
     | _ => st
   | .levy o br lv name rate =>
-    let t := bp x rate
+    -- EStG §40a(2): the flat wage tax follows the existing equal-monthly-pay
+    -- convention; round monthly to cents and the annual charge to euros.
+    let t := if r.key == "minijobFlatTax" then
+      DeGlobal.Social.minijobAmount { name := name, sched := Schedule.flat rate } x
+      else bp x rate
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge o name t (level := lv) (bearer := br) (statute := r.statute) (base := x)] }
   | .average name =>
@@ -512,7 +517,7 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Germany (gesetze-im-internet.de; EStG, SvEV) -/
 
-def deRules (bbg : Int) : List Rule := [
+def deRules (bbg minijobLimit : Int) : List Rule := [
   { key := "assessmentUnit", who := .household, name := "Einzelveranlagung von Ehegatten",
     statute := "EStG § 26 (1) und (2) (Ehegatten wählen zwischen Einzelveranlagung und Zusammenveranlagung), § 26a (1) (Einzelveranlagung: jedem Ehegatten sind die von ihm bezogenen Einkünfte zuzurechnen; Grundtarif, § 32a (1)); die Kinder dem ersten Ehegatten zugeordnet",
     taxable := fun h _ => if str h "assessmentUnit" == "separate" && flag h "married" then 1 else 0,
@@ -536,6 +541,13 @@ def deRules (bbg : Int) : List Rule := [
   { key := "companyCarListPrice", who := .adult, name := "Dienstwagen (geldwerter Vorteil)",
     statute := "EStG § 8 (2) S. 2-5, § 6 (1) Nr. 4 S. 2 (1 % des Listenpreises im Monat, 0,03 % je km; Elektro- und Hybridfahrzeuge ein Viertel oder die Hälfte); SvEV § 1",
     taxable := fun a _ => num a "companyCarListPrice", acts := [.alias "carListPrice"] },
+  { key := "minijobFlatTax", who := .adult, name := "Einheitliche Pauschsteuer bei geringfügiger Beschäftigung",
+    statute := "EStG §40a(2), §40(3): gewählte einheitliche Pauschsteuer einschließlich Solidaritätszuschlag und Kirchensteuer, vom Arbeitgeber getragen",
+    taxable := fun a h =>
+      let w := num a "wages"
+      let y := num h "year"
+      if flag a "minijobFlatTax" && (y == 0 || y == 2025 || y == 2026) && 0 < w && w ≤ minijobLimit then w else 0,
+    acts := [.levy .pit .employer .central "Einheitliche Pauschsteuer" 200] },
   { key := "employeeShareBenefit", who := .adult, name := "Lohnsteuer und Beiträge auf Vermögensbeteiligungen",
     statute := "EStG § 19 (1), § 3 Nr. 39 (Vermögensbeteiligungen allen Beschäftigten angeboten: 2.000 EUR im Jahr steuer- und beitragsfrei, SvEV § 1 (1) Nr. 1)",
     taxable := fun a _ => let x := num a "employeeShareBenefit"; if flag a "employeeShareScheme" then pos (x - 2000) else x,
@@ -578,8 +590,8 @@ def deRules (bbg : Int) : List Rule := [
     statute := "EStG § 8 (2) S. 1 (ortsübliche Miete); SvEV § 2 (4) (Wohnung mit dem ortsüblichen Mietpreis)",
     taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] } ]
 
-def rules25 : List Rule := deRules 96600
-def rules26 : List Rule := deRules 101400
+def rules25 : List Rule := deRules 96600 DeGlobal.Social.minijobAnnual
+def rules26 : List Rule := deRules 101400 DeGlobal.Y2026.Social.minijobAnnual
 
 /-- EStG § 10b (3) S. 3-4: the gift is valued at its gemeiner Wert only if its sale would not be taxable; otherwise at most
 at its cost (shares and bonds, § 20 (2); land held less than ten years, § 23 (1) Nr. 1). -/
