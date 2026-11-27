@@ -27,6 +27,9 @@ Source: Službeni list Crne Gore, Zakon o porezu na dobit pravnih lica čl. 28 (
 National company services withholding, 2025 and 2026: ordinary gross remuneration at payment under čl. 29(1)(2), (4); the actual service is classified under čl. 29b(4)–(6). An unclassified service has no computed charge. National law before treaty relief.
 
 National company rent withholding, 2025 and 2026, before treaty relief: čl. 29(1)(2) ‘naknada za zakup pokretne i nepokretne imovine ... nerezidentnom pravnom licu’; čl. 29(4) ‘u trenutku isplate prihoda, po stopi od 15% na osnovicu koju čini iznos bruto prihoda’. Distinct from a resident individual's rental expense deduction and from a nonresident branch's profit.
+National corporate service withholding, 2025 and 2026: čl. 29b(4) “usluge posredovanja i zastupanja, kao i usluge korišćenja raznih baza podataka”. Pure service fees only
+National commercial programme fees, 2025 and 2026: čl. 29(3) “izvođenja estradnog, zabavnog, umjetničkog, sportskog ili sličnog programa u Crnoj Gori”; (4) “po stopi od 15% na osnovicu koju čini iznos bruto prihoda”. Physical venue, not payer residence. See for scope.
+Personal non-wage sport fee, both years, ZPDFL čl. 37j: “standardni rashodi u visini 30% ... osim sportisti amateru ... 90%”; čl. 50b(1) “pri svakoj isplati prihoda ... primjenom stope od 15% na oporezivi prihod”
 -/
 
 namespace MeGlobal.Corporate
@@ -51,17 +54,72 @@ def excludedService : Wht :=
   { name := p9wht2.name, rules := [WhtRule.zero .services
       "Zakon o porezu na dobit pravnih lica čl. 29(1)(2), 29b(4): solely teaching or engineering or architectural written plans for action; no separate licence or other listed remuneration" (some true)] }
 
+def excludedAgencyService : Wht :=
+  { name := p9wht2.name, rules := [WhtRule.zero .services
+      "Zakon o porezu na dobit pravnih lica čl. 29(1)(2), 29b(4): usluge posredovanja i zastupanja, kao i usluge korišćenja raznih baza podataka; no separately chargeable service or right" (some true)] }
+
+def programmeWithholding (domestic : Bool) : Wht :=
+  { name := p9wht2.name, rules := [if domestic then
+      { kind := .services, toCompany := some true, rateBp := 1500, statute := "Zakon o porezu na dobit pravnih lica čl. 29(3), (4): izvođenja estradnog, zabavnog, umjetničkog, sportskog ili sličnog programa u Crnoj Gori; po stopi od 15% na osnovicu koju čini iznos bruto prihoda" }
+    else WhtRule.zero .services "Zakon o porezu na dobit pravnih lica čl. 4(6), 29(3): izvođenja ... programa u Crnoj Gori; payment solely for a programme performed entirely outside Montenegro" (some true)] }
+
+def programmeVenueInME (record : Lean.Json) (corporate : Bool := true) : Option Bool :=
+  let field := fun name => (record.getObjVal? name).toOption
+  let code := fun (name : String) => strField record name
+  let valid := fun (state : String) => state.length == 2 && state.toList.all (fun ch => decide ('A' ≤ ch ∧ ch ≤ 'Z')) && state != "XX" && state != "ZZ"
+  if field "toCompany" != some (.bool corporate) then none else
+  if (field "recipientState").isSome && (!valid (code "recipientState") || code "recipientState" == "ME") then none else
+  let source := code "sourceCountry"
+  if (field "sourceCountry").isSome && !valid source then none else
+  match code "programmeVenue" with
+  | "entirelyInME" => if source == "" || source == "ME" then some true else none
+  | "entirelyOutsideME" => if source == "ME" then none else some false
+  | _ => none
+
+def personalSportAdvance (record : Lean.Json) (payment : Payment) (index : Nat) : Option Charge := do
+  if programmeVenueInME record false != some true || payment.amount ≤ 0 then none else
+  let details ← (record.getObjVal? "mePersonalSport").toOption
+  let fields ← details.getObj?.toOption
+  if fields.size != 2 then none else
+  let participant := strField details "participant"
+  if participant != "professionalAthlete" && participant != "amateurAthlete" then none else
+  let expense ← (details.getObjVal? "expenses").toOption
+  let (netTenths, basisText) ← if expense == .str "undocumented" then
+      if participant == "amateurAthlete" then some (payment.amount, "sportisti amateru ... 90% ostvarenih prihoda")
+      else some (payment.amount * 7, "standardni rashodi u visini 30% ostvarenih prihoda")
+    else do
+      let documented ← expense.getInt?.toOption
+      if documented < 0 || documented > payment.amount then none else
+      some ((payment.amount - documented) * 10, "stvarni troškovi ... pod uslovom da su dokumentovani")
+  let due := Rule.unitDown.ofTicks (150 * netTenths)
+  let result := flatCharge .pit "Akontacija poreza na prihode od sportske djelatnosti" due
+    (event := s!"payment {index + 1} (services)") (bearer := .withheld) (base := payment.amount)
+    (statute := "ZPDFL čl. 4(2), 37i, 37j, 37k, 50b(1): koji nemaju karakter zarade; " ++ basisText ++ "; pri svakoj isplati prihoda ... primjenom stope od 15% na oporezivi prihod")
+  some { result with relieved := netTenths / 10 }
+
 def serviceCharges (g : CanonGlobal) : List Charge :=
   let company := (g.raw.getObjVal? "company").toOption.getD Lean.Json.null
   let records := arrField company "paymentsAbroad"
   g.company.paymentsAbroad.zipIdx.filterMap fun (payment, index) =>
     if payment.kind != .services then none else
-    if !payment.toCompany then some (p9wht2.chargeOf payment index) else
     let record := records[index]?.getD Lean.Json.null
-    if boolField record "lowTax" || boolField record "nonCooperative" || boolField record "meRecipientPEIncome" then none else
-    match strField record "serviceCategory" with
+    let programme := strField record "serviceCategory" == "liveProgrammeOnly"
+    let sport := (record.getObjVal? "mePersonalSport").isOk
+    if sport && (!programme || payment.toCompany) then none else
+    if !payment.toCompany then
+      if programme then personalSportAdvance record payment index else some (p9wht2.chargeOf payment index)
+    else
+    let ordinary := ["lowTax", "nonCooperative", "meRecipientPEIncome"].all fun key =>
+      let value := (record.getObjVal? key).toOption
+      value.isNone || value == some (.bool false)
+    if !ordinary then none else
+    if programme then
+      if payment.amount ≤ 0 then none else
+      (programmeVenueInME record).map fun domestic => (programmeWithholding domestic).chargeOf payment index
+    else match strField record "serviceCategory" with
     | "consulting" | "marketResearch" | "financialAudit" => some (p9wht2.chargeOf payment index)
     | "teachingOnly" | "engineeringPlansOnly" | "architecturePlansOnly" => some (excludedService.chargeOf payment index)
+    | "intermediationOnly" | "representationOnly" | "databaseUseOnly" => some (excludedAgencyService.chargeOf payment index)
     | _ => none
 
 def rentWithholding : Wht :=
