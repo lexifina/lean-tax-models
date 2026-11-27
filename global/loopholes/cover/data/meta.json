@@ -144,7 +144,7 @@
 "currency": "EUR",
 "exe": "global/europe/be/lean/.lake/build/bin/beglobal",
 "fx": 0.885,
-"mtime": 1795795243,
+"mtime": 1795796349,
 "years": [
 2025,
 2026
@@ -1349,7 +1349,7 @@
 "currency": "EUR",
 "exe": "global/europe/nl/lean/.lake/build/bin/nlglobal",
 "fx": 0.885,
-"mtime": 1795795941,
+"mtime": 1795796462,
 "years": [
 2025,
 2026
@@ -1450,7 +1450,7 @@
 "currency": "PKR",
 "exe": "global/asiapac/pk/lean/.lake/build/bin/pkglobal",
 "fx": 282.0,
-"mtime": 1795791765,
+"mtime": 1795796339,
 "years": [
 2025,
 2026
@@ -1919,7 +1919,7 @@
 "currency": "UYU",
 "exe": "global/americas/uy/lean/.lake/build/bin/uyglobal",
 "fx": 40.5,
-"mtime": 1795796176,
+"mtime": 1795796460,
 "years": [
 2025,
 2026

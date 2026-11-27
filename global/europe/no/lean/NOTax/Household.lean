@@ -124,6 +124,16 @@ private def standaloneFishingBusinessDeduction (year : Nat) (businessIncome : In
   if principal && days ≤ 365 && meetsDays && 0 < netIncome && netIncome ≤ businessIncome then
     fishingAllowance year netIncome else 0
 
+private def combinedFishingDeduction (year : Nat) (taxableWages businessIncome : Int) (raw : Json) : Int :=
+  let fishing := (raw.getObjVal? "noCombinedFishingIncome").toOption.getD Json.null
+  let principal := (fishing.getObjValAs? Bool "principalOccupation").toOption.getD false
+  let days := (fishing.getObjValAs? Nat "actualQualifyingDays").toOption.getD 0
+  let netWages := (fishing.getObjValAs? Int "netQualifyingWages").toOption.getD 0
+  let netBusiness := (fishing.getObjValAs? Int "netQualifyingBusinessIncome").toOption.getD 0
+  if principal && 130 ≤ days && days ≤ 365 && 0 < netWages && netWages ≤ taxableWages &&
+      0 < netBusiness && netBusiness ≤ businessIncome then
+    fishingAllowance year (netWages + netBusiness) else 0
+
 def persons (c : Canon) : List PersonIn :=
   let two := c.isCouple
   let sp (x : Int) (k : String) : Int × Int := if two then shareSplit x (shareOf c k) else (x, 0)
@@ -157,7 +167,9 @@ def persons (c : Canon) : List PersonIn :=
       fishingDeduction := if 0 < a.selfEmployment && a.wages == 0 && a.pension == 0 then
         standaloneFishingBusinessDeduction c.year a.selfEmployment raw
         else if 0 ≤ a.pension && a.selfEmployment == 0 && seafarer == 0 then
-          standaloneFishingDeduction c.year taxableWages (0 < a.pension) raw else 0,
+          standaloneFishingDeduction c.year taxableWages (0 < a.pension) raw
+        else if 0 < a.selfEmployment && 0 < taxableWages && a.pension == 0 && seafarer == 0 then
+          combinedFishingDeduction c.year taxableWages a.selfEmployment raw else 0,
       interest := i, dividends := d, skjerming := skjermingsrente * pos b / BP, gains := g, rental := r,
       debtInterest := di, ips := ip, gifts := gf, foreldre := f,
       bsu := (c.int? bsuK).getD 0, netWealth := (c.int? nwK).getD 0,

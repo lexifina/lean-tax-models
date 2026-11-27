@@ -34,19 +34,14 @@ def adjusted (g : CanonGlobal) : CanonGlobal :=
   { g with company := { g.company with profit := total },
            raw := g.raw.setObjVal! "company" co }
 
-def wrapFamily (f : Family) : Family :=
-  { f with run := fun args g previous =>
-      if active g && f.covers.contains .cit then
-        let original := f.run args g previous
-        let changed := f.run args (adjusted g) previous
-        original.filter (fun c => c.oecd != .cit) ++
-          (changed.filter (fun c => c.oecd == .cit)).map (fun c =>
-            { c with statute := c.statute ++ "; Wet Vpb 1969 arts.7/13: explicitly separate dividend receipts included once before taxable-profit computation" })
-      else f.run args g previous }
+/-- Wet Vpb 1969 arts.7/13: normalize the declared accounting presentation before
+all charge families and the ledger gross/net totals read the same canonical input. -/
+def normalizeLine (line : String) : String :=
+  match Json.parse line with
+  | .error _ => line
+  | .ok j =>
+      match parseGlobal j with
+      | .error _ => line
+      | .ok g => if active g then (adjusted g).raw.compress else line
 
-def wrap (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families.map wrapFamily }
-
-def dated (d : DatedModel) : DatedModel :=
-  { base := wrap d.base, years := d.years.map wrap }
 end NlGlobal.DividendAccounting
