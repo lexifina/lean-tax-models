@@ -254,8 +254,16 @@ def out (c : Canon) : Out :=
   let taxes := rows.map fun (a, i, x, _) =>
     let pension := taxablePension i a
     if nonResident i then
-      -- s.10(1)(e)/s.43(1)(b)(ii): pension is not employment subject to s.40B.
-      personTax (x - pension) (reliefsOf a i (x - pension)) + pension * 24 / 100
+      let withdrawal := pos (srsField i "srsTaxableWithdrawal")
+      if withdrawal > 0 && x == withdrawal then
+        -- ITA s.40C(2)(a): where SRS withdrawals are the "only source of income",
+        -- "15% on every dollar"; (3): not less than a resident in the same circumstances.
+        -- s.10G(1),(3): ordinary early withdrawals fully taxable, 50% only on qualified facts.
+        -- Both 2025/2026 keys; SSO held 1-14 Nov2024 SHA256 6551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
+        max (personTax x (reliefsOf a i x)) (withdrawal * 15 / 100)
+      else
+        -- s.10(1)(e)/s.43(1)(b)(ii): pension is not employment subject to s.40B.
+        personTax (x - pension) (reliefsOf a i (x - pension)) + pension * 24 / 100
     else personTax x (reliefsOf a i x)
   let cpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then cpfAnnual (cpfAgeForMonth c i a) a.wages else 0
   let employerCpfs := c.adults.zipIdx.map fun (a, i) => if cpfMember i then employerCpfAnnual (cpfAgeForMonth c i a) a.wages else 0
@@ -265,7 +273,13 @@ def out (c : Canon) : Out :=
       Out.dStr "cpfEmployerStatute" "CPF Act 1953 First Schedule; CPF Board Table 1 from 1 January 2026; employer share = rounded total contribution minus employee share; ordinary wages evenly over twelve months; official table: https://www.cpf.gov.sg/content/dam/web/employer/employer-obligations/documents/CPFcontributionratesfrom1Jan2026.pdf",
       Out.d "taxableIncome" (sumInts (rows.map fun (a, i, x, _) => pos (x - min (reliefsOf a i x) reliefCap))),
       Out.dStr "note" "interest classified by source under IRAS Interest guidance; dividends treated as tax-exempt; QCR split between two adults to minimise their tax (IRAS: agreed apportionment); no YA 2027 rebate (CPF table from 1 Jan 2026: OW ceiling $8,000, 55-60 18 %, 60-65 12.5 %)"])
-    (unsupported := (if c.adults.zipIdx.any (fun (a, i) =>
+    (unsupported :=
+      (if c.adults.zipIdx.any (fun (a, i) => nonResident i &&
+        decide (srsField i "srsTaxableWithdrawal" > 0) &&
+        decide (assess i a != srsField i "srsTaxableWithdrawal")) then
+        ["Nonresident SRS with other taxable income: sections 40C/40D allocation not computed"] else []) ++
+      (if c.adults.zipIdx.any (fun (_, i) => decide (srsField i "srsTaxableWithdrawal" > 0)) then
+        ["SRS withdrawal penalty under section 10G(2) is separate from income tax and is not computed"] else []) ++ (if c.adults.zipIdx.any (fun (a, i) =>
       [55, 60, 65, 70].contains a.age && decide (a.wages > 0) && cpfMember i && !(cpfTimingKnown c i))
       then ["CPF age boundary: complete birth year/month and contribution month are required; the prior contribution band is used"] else []) ++
       (if (classifiedInterest c).isNone then ["interest source not supplied or recognised: loan, bank, security and foreign-source taxability not determined"] else []) ++

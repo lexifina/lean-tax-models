@@ -487,7 +487,7 @@ open TaxKernel TaxKernel.Global Lean
 
 def rules25 : List Rule := [
   { key := "retirementLumpSum", who := .adult, name := "Withdrawal from the Supplementary Retirement Scheme",
-    statute := "Income Tax Act 1947 s. 10G (1), (3) (b) (withdrawals on or after the statutory retirement age: 50 % taxable)",
+    statute := "Income Tax Act 1947 s.10G(1),(3): ordinary withdrawals fully taxable; 50% only on qualifying retirement, ten-year foreign-member or medical exception facts; s.40C nonresident SRS relief",
     taxable := fun a _ => num a "retirementLumpSum", acts := [.alias "srsWithdrawal"] },
   { key := "employerPensionContribution", who := .adult, name := "Employer CPF contributions",
     statute := "Income Tax Act 1947 s. 13 (1) (j) (sums standing to an individual's CPF account or withdrawn therefrom are exempt)",

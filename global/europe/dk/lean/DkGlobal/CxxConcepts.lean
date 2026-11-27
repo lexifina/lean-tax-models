@@ -17,8 +17,9 @@ adjusted wages less the 1.x income tax without (stacked), plus a flat-rate tax w
 **Denmark.** Kildeskatteloven § 48 E-F (bekg. 2024-460): a person who becomes liable to tax and was not liable in
 Denmark in the 10 years before the employment may choose to be taxed at 27 % of the cash pay, after the 8 %
 arbejdsmarkedsbidrag (effective 32.84 %), the pay being left out of the taxable income, for at most 84 months, when the
-monthly pay is at least the indexed amount (59,500 kr. at 2010 level: 78,000 kr. in 2025 (Skattestyrelsen, Den juridiske vejledning C.F.6.1.4); 65,400 kr. in 2026 after the
-2025 amendment lowering it to 63,000 kr. at 2025 level, not read from an official text). Ligningsloven § 33 A: tax on
+key employee's guaranteed monthly pay meets the indexed minimum plus employee ATP (C.F.6.1.4:
+“65.400 kr. i 2026 (78.000 kr. i 2025) + bidrag til ATP”). The model tests a full calendar year of cash salary.
+Ligningsloven § 33 A: tax on
 qualifying employment income abroad is reduced proportionally. For a declared resident, `section33AStatus` may be `ineligible`
 (no relief under this section) or `privateFull` (the qualifying stay and permissible interruptions are established,
 private employment, no Danish-work pay included and no treaty assigning the taxing right to Denmark). For a
@@ -177,9 +178,12 @@ def inboundFor (cc : String) (rs : Rules) (year : Int) (a : Json) (w : Int) : Op
   | some y =>
     let absent := (optInt a ["yearsNonResidentBefore"]).getD 1000
     let elected := (optBool a ["inboundRegimeElected"]).getD false
+    -- KSL § 48 E, stk. 3, nr. 3; C.F.6.1.4: exclude employee ATP and PBL § 19 payroll pension, but not AM.
+    let qualifyingPay := if cc == "DK" then
+      w - max 0 ((optInt a ["atpOwn"]).getD (DKTax.paramsFor year.toNat).atpOwn) - max 0 (jInt a "ownPension") else w
     rs.inbound.find? fun r =>
       decide (r.firstYear ≤ y) && decide (y < r.years) && decide (absent ≥ r.minAbsent)
-      && decide (r.arrivalFrom ≤ year - y) && decide (year - y ≤ r.arrivalTo) && decide (w ≥ r.minWages)
+      && decide (r.arrivalFrom ≤ year - y) && decide (year - y ≤ r.arrivalTo) && decide (qualifyingPay ≥ r.minWages)
       && (!r.election || elected || (decide (r.autoAbove ≥ 0) && decide (w > r.autoAbove)))
       && (!r.foreignersOnly || !isNational cc a)
 
@@ -421,7 +425,7 @@ def fw (_yr : String) : ForeignWork :=
 def rules (_yr : String) : Rules :=
   { inbound := [
       { name := "Forskerskatteordningen (KSL § 48 E-F)",
-        statute := s!"Kildeskatteloven § 48 E (not liable to Danish tax in the 10 previous years; pay at least {monthly _yr} kr. a month), § 48 F (27 % A-skat after 8 % AM-bidrag, the pay left out of the taxable income; at most 84 months)",
+        statute := s!"Kildeskatteloven § 48 E, stk. 3, nr. 3 (key employee, qualifying monthly pay at least {monthly _yr} kr. plus employee ATP; full-year cash salary tested), § 48 F (27 % A-skat after AM, elected pay excluded from ordinary taxable income; at most 84 months)",
         years := 7, minAbsent := 10, minWages := 12 * monthly _yr, election := true, kind := .flat, flatBp := 3284,
         part := fun w _ => w }],
     foreignWork := some (fw _yr) }

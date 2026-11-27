@@ -58,7 +58,25 @@ private def consultingInAustria (raw : Lean.Json) : Option Bool :=
     | "whollyOutsideAustria" => some false
     | _ => none
 
-private def serviceCharges (g : CanonGlobal) : List Charge :=
+private def parentRoyaltyExempt? (raw : Lean.Json) : Option Int := do
+  let evidence := raw.getObjValD "atEuParentRoyalty"
+  let stake ← (raw.getObjValD "stakeBp").getInt?.toOption
+  let gross ← (raw.getObjValD "amount").getInt?.toOption
+  let ordinary ← (evidence.getObjValD "armLengthAmount").getInt?.toOption
+  let states := ["BE", "BG", "CZ", "DK", "DE", "EE", "IE", "GR", "ES", "FR", "HR", "IT", "CY",
+    "LV", "LT", "LU", "HU", "MT", "NL", "PL", "PT", "RO", "SI", "SK", "FI", "SE"]
+  guard (strField raw "kind" == "royalty" && boolField raw "toCompany" &&
+    states.contains (strField raw "recipientState") && ["euEea", "beneficialOwner"].all (fun key =>
+      !(raw.getObjVal? key).isOk || boolField raw key) &&
+    (raw.getObjValD "treatyFacts").getObjValD "beneficialOwner" != Lean.Json.bool false)
+  guard (2500 ≤ stake && stake ≤ 10000 && 0 < gross && 0 ≤ ordinary && ordinary ≤ gross)
+  -- EStG § 99a Abs. 1, 3, 5–7, 9: company-to-parent route and certificates held at payment.
+  guard (["unlimitedAustrianCorporatePayer", "qualifyingRoyalty", "qualifyingResidentCompany",
+    "beneficialOwnerOfConnectedRight", "directQualifyingStakeForFullYear", "validAuthorityCertificate",
+    "validRecipientDeclaration", "noParagraph9Exclusion"].all (boolField evidence ·))
+  return ordinary
+
+private def nonDividendCharges (g : CanonGlobal) : List Charge :=
   let source := rawPayments g
   let outside := WhtRule.zero .services "EStG §§ 98 Abs. 1 Z 3, 99 Abs. 1 Z 5: „im Inland ausgeübter kaufmännischer oder technischer Beratung“; pure consulting performed wholly outside Austria"
   g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
@@ -66,7 +84,16 @@ private def serviceCharges (g : CanonGlobal) : List Charge :=
     -- EStG § 99 Abs. 1 Z 5: the place of performance applies to this payment alone.
     let rates := if payment.kind == .services && consultingInAustria raw == some false then
       { p8wht with rules := [outside] } else p8wht
-    rates.chargeOf payment index
+    match parentRoyaltyExempt? raw with
+    | some exempt =>
+      charge .cit p8wht.name payment.amount (fun gross => gross - exempt)
+        (fun taxable => p8wht.amount { payment with amount := taxable })
+        (event := s!"payment {index + 1} ({payment.kind.name})") (bearer := .withheld)
+        (statute := "EStG § 99a Abs. 1, 3, 5–7, 9: direct EU corporate parent; relief limited to the documented arm's-length royalty. §§ 99, 100 apply to the excess")
+    | none =>
+      -- EStG §§ 99, 100: ordinary royalty withholding does not require an equity stake.
+      if payment.kind == .royalty then rates.chargeOf { payment with stakeBp := max 0 payment.stakeBp } index
+      else rates.chargeOf payment index
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -78,7 +105,7 @@ def families : List Family :=
            else []) },
    { name := "1200 Abzugsteuer / KESt on payments abroad (8)", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity != .company then [] else if g.year == 2025 || g.year == 2026 then serviceCharges g else p8wht.charges g.company) }]
+       (if g.entity != .company then [] else if g.year == 2025 || g.year == 2026 then nonDividendCharges g else p8wht.charges g.company) }]
 
 def absent : List Absent :=
   []
@@ -95,7 +122,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company && (rawPayments g).any (fun raw =>
         IncomeKind.ofString (strField raw "kind") == .services && (consultingInAustria raw).isNone) then
       ["Service type or place of performance unresolved: gross Austrian consulting withholding assumed (§§ 99, 100); identify pure consulting and split mixed locations into separately valued payments"] else [])
-  ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .royalty) then ["1200 withholding: § 99a exemption for royalties to associated EU companies not applied"] else [])
+  ++ (if g.entity == .company && (rawPayments g).any (fun raw =>
+        IncomeKind.ofString (strField raw "kind") == .royalty && (parentRoyaltyExempt? raw).isNone) then
+      ["EStG § 99a: no documented direct EU parent relief for this royalty; other associated-company and permanent-establishment routes and later refunds are not assessed"] else [])
 
 #guard cit.citTax { profit := 100000, turnover := 10000000 } == 23000
 #guard cit.citTax { profit := 1000000, turnover := 10000000 } == 230000

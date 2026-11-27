@@ -105,7 +105,8 @@ Third Schedule para. 1(1)(d) includes "technical assistance fee, management
 charge, director’s fee, or similar commission or fee, not being in respect of
 an employment to which section 51 or 54 applies". Section 50(1) excludes
 income attributable to the non-resident's permanent establishment in Grenada.
-Official Cap. 149 Third Schedule para. 3 (held 2016 compilation):
+Official Cap. 149 Third Schedule para. 3 (held chapter lists amendments through
+Act 2/2010; PDF creation date 13 January 2016, not a 2016 law consolidation):
 https://laws.gov.gd/index.php/chapters/i-144-155/1240-cap149-income-tax-act/download
 SHA-256 6c0ddb7be452ece394912123d37858d80cc9049036779f1aaef9f1ad7abd80d5.
 It sets "fifteen per cent of every dollar of such payment" (1500 bp).
@@ -127,7 +128,7 @@ def technicalFeeDomesticEligible (g : CanonGlobal) (i : Nat) : Bool :=
     (p.getObjValAs? Bool "attributableToPE").toOption != some true
 
 def technicalFeeDomesticWht : Wht :=
-  { name := wht.name, rules := [{ kind := .services, rateBp := 1500, statute := "Income Tax Act Cap. 149 s. 50(1), as substituted by Act 27/2015 s. 11; Third Schedule para. 1(1)(d), as substituted by Act 27/2015 s. 18, includes technical assistance fees; para. 3: fifteen per cent of every dollar, final" }] }
+  { name := wht.name, rules := [{ kind := .services, rateBp := 1500, statute := "Income Tax Act Cap. 149 s. 50(1), as substituted by Act 27/2015 s. 11; Third Schedule para. 1(1)(d), as substituted by Act 27/2015 s. 18, includes technical assistance fees; para. 3: fifteen per cent of every dollar, final (held Cap. 149 chapter lists amendments through Act 2/2010; later payment classes read separately from Act 27/2015)" }] }
 
 /-! 2025 and 2026: Cap. 149 s. 50(1), substituted by Act 27/2015 s. 11.
 Official Act dated 4 September 2015:

@@ -17,4 +17,14 @@ def terminationTaxable (a : Json) : Int :=
   let remBasic := min (pos (basicEx - priorSame)) (pos (200000 - priorLife - min basicEx priorSame))
   pos (pay - remBasic)
 
+/-- TCA787A(1), FA2024s.12(b): "100 per cent of the employee's emoluments
+in the year of assessment from that employer". An explicit amount records actual
+Schedule E emoluments from the PRSA contributor. Otherwise wages and housing are
+from that employer; terminationPaymentOtherEmployer declares a different payer. -/
+def prsaEmoluments (a : Json) : Int :=
+  match (a.getObjValAs? Int "employerPrsaSameEmployerEmoluments").toOption with
+  | some amount => if amount >= 0 then amount else 0
+  | none => pos (intField a "wages") + pos (intField a "employerHousingValue") +
+      (if boolField a "terminationPaymentOtherEmployer" then 0 else terminationTaxable a)
+
 end IeGlobal.EmploymentEmoluments

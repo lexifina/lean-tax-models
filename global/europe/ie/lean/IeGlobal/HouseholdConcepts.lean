@@ -270,7 +270,13 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- the cap once. After moving its taxable part to wages, clear the separate input.
     let h' := if r.who == .adult && field == "wages" &&
         (r.key == "employerHousingValue" || r.key == "terminationPayment") then
-      mapIdx h' "adults" ai (fun a => setI a r.key 0) else h'
+      -- TCA787A(1): preserve the actual same-employer amount before stacking
+      -- Schedule E income. In particular, another employer's severance does not
+      -- increase the PRSA contributor's cap when its taxable part enters wages.
+      let original := (arr h "adults")[ai]?.getD Json.null
+      let capIncome := IeGlobal.EmploymentEmoluments.prsaEmoluments original
+      mapIdx h' "adults" ai (fun a =>
+        setI (setI a "employerPrsaSameEmployerEmoluments" capIncome) r.key 0) else h'
     let g' := withHh g h'
     -- SWCA2005 s.2 includes share remuneration in employee reckonable earnings;
     -- s.13(2)(da)(iii) removes it for employer contributions only. Without dated
