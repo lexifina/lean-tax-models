@@ -620,7 +620,23 @@ end NlGlobal.HouseholdConcepts
 namespace NlGlobal.HouseholdConcepts
 open TaxKernel TaxKernel.Global Lean
 
-def dated (d : DatedModel) : DatedModel := wrapDated rules25 rules26 disp25 disp26 d
-def model (m : GlobalModel) : GlobalModel := wrap rules25 disp25 m
+/-- Stb2021,21 enig artikel; Kamerstuk36154K/L: the supported2025/2026
+request does not constitute an effective Pensioenwet69a election or cash receipt.
+The operative commencement text and dated official copies are beside rules25. -/
+def pensionRequestStatus (m : GlobalModel) : GlobalModel :=
+  { m with unsupported := fun args g =>
+      let prior := m.unsupported args g
+      let note := "Pensioenwet69a: the requested partial pension payment is unavailable for2025/2026; no cash receipt is recognized. Actually received taxable pension cash remains subject to the ordinary assessment."
+      if ["2025", "2026"].contains m.year &&
+          (arr (hhJ g) "adults").any (fun a => num a "retirementLumpSum" > 0) &&
+          !prior.contains note then prior ++ [note]
+      else prior }
+
+def dated (d : DatedModel) : DatedModel :=
+  let wrapped := wrapDated rules25 rules26 disp25 disp26 d
+  { wrapped with
+      base := pensionRequestStatus (wrapped.base)
+      years := wrapped.years.map pensionRequestStatus }
+def model (m : GlobalModel) : GlobalModel := pensionRequestStatus (wrap rules25 disp25 m)
 
 end NlGlobal.HouseholdConcepts

@@ -69,6 +69,15 @@ private def seafarerDeduction (year : Nat) (taxableWages : Int) (raw : Json) : I
   if actualDays.isSome && days ≤ 365 && meetsDays && 0 < wages && wages ≤ taxableWages then
     min cap (wages * 30 / 100) else 0
 
+private def standaloneFishingDeduction (year : Nat) (taxableWages : Int) (raw : Json) : Int :=
+  let cap := if year == 2025 then 154000 else if year == 2026 then 160000 else 0
+  let fishing := (raw.getObjVal? "noStandaloneFishing").toOption.getD Json.null
+  let principal := (fishing.getObjValAs? Bool "principalOccupation").toOption.getD false
+  let days := (fishing.getObjValAs? Nat "actualQualifyingDays").toOption.getD 0
+  let netWages := (fishing.getObjValAs? Int "netQualifyingWages").toOption.getD 0
+  if principal && 130 ≤ days && days ≤ 365 && 0 < netWages && netWages ≤ taxableWages then
+    min cap (netWages * 30 / 100) else 0
+
 def persons (c : Canon) : List PersonIn :=
   let two := c.isCouple
   let sp (x : Int) (k : String) : Int × Int := if two then shareSplit x (shareOf c k) else (x, 0)
@@ -88,12 +97,15 @@ def persons (c : Canon) : List PersonIn :=
   let mk (a : Adult) (idx : Nat) (i d b g r di ip gf f : Int) (bsuK nwK apK : String) : PersonIn :=
     let raw := rawAdults[idx]?.getD Json.null
     let (nonTaxable, wageRate) := NoGlobal.InboundPosting.wageAssessment c.year a raw
-    { age := a.age, wages := a.wages - nonTaxable, pension := a.pension, business := a.selfEmployment,
+    let taxableWages := a.wages - nonTaxable
+    let wageOnly := a.pension == 0 && a.selfEmployment == 0
+    let seafarer := if wageOnly then seafarerDeduction c.year taxableWages raw else 0
+    { age := a.age, wages := taxableWages, pension := a.pension, business := a.selfEmployment,
       taWageRateOverride := wageRate,
       nonTaxablePostingWages := nonTaxable,
       wagesOutsideNorwegianInsurance := wagesOutsideInsurance c.year a raw,
-      seafarerDeduction := if a.pension == 0 && a.selfEmployment == 0 then
-        seafarerDeduction c.year (a.wages - nonTaxable) raw else 0,
+      seafarerDeduction := seafarer,
+      fishingDeduction := if wageOnly && seafarer == 0 then standaloneFishingDeduction c.year taxableWages raw else 0,
       interest := i, dividends := d, skjerming := skjermingsrente * pos b / BP, gains := g, rental := r,
       debtInterest := di, ips := ip, gifts := gf, foreldre := f,
       bsu := (c.int? bsuK).getD 0, netWealth := (c.int? nwK).getD 0,
