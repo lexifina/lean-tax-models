@@ -28,7 +28,7 @@ values in `detail`). Slovak-only optional input fields:
 * per household: `skSpouseEligible` (bool: full-year qualification under §11(4)(a); default: married with
   ordinary care of a child under 3 present from January; other qualifying statuses require this input),
   `skBonusBy` (0/1: the adult claiming the bonus; default the better one), `skDivProfitYear` (the profit year a
-  dividend is paid from; ≥ 2025 → 7 %, otherwise 10 %, § 52zzzb ods. 5), `skGainsExempt` (bool: listed securities
+  dividend is paid from: actual assessment-period start year; 2017-2023 or ≥2025 →7 %, 2024 →10 %, §52zzz(4)/§52zzzb(5); pre2017 classes not assessed), `skGainsExempt` (bool: listed securities
   held over a year, § 9 ods. 1 písm. k)).
 Options: `--statute-taper` applies § 33 ods. 8 and 11 as worded on 1. 1. 2025 (the ods. 11 reduction on the claimant's
 own base even when ods. 8 pooling is used); `--eurostat` (convention, Eurostat earn_net ESMS 3.4: "Income tax and social
@@ -134,7 +134,8 @@ def run (args : List String) (c : Canon) : HhOut × List Person :=
     { married := c.married, spouseEligible := (c.bool? "skSpouseEligible").getD (c.married && qualifyingCare),
       bonusBy := (c.int? "skBonusBy").map Int.toNat, pooledTaper := !(args.contains "--statute-taper" || args.contains "--eurostat"),
       divRate := if yearOf c ≤ 2024 then divRateFor (yearOf c)
-        else if 2025 ≤ (c.int? "skDivProfitYear").getD 2024 then divRateNew else divRateOld,
+        -- §52zzz(4),§52zzzb(5): actual profit-period start, not distribution year.
+        else divRateForProfitPeriod ((c.int? "skDivProfitYear").getD 2024),
       year := yearOf c }
   (household ps kids (eur c.interest) (eur c.dividends) o, ps)
 
@@ -163,6 +164,13 @@ def outWith (args : List String) (c : Canon) : Out :=
       "§ 33 ods. 9 (90 % domestic income) assumed met; §11(4) spouse qualification: ordinary full-year care of a child under3, or actual qualifying status via skSpouseEligible; §11(5) partial-year claims and under6 special conditions not modelled"] ++
       -- Y2026
       (if yearOf c = 2026 then ["tax year 2026: § 15 písm. a) bands 19/25/30/35 % (ŽM 284,13) and employee health 5 % applied; § 11 NCZD (taxpayer and spouse: 21 / 91,8 / 51,6 x ŽM, ZD/3; 19,2 / 154,8 / 70,8 x ŽM) and the employee social ceiling 16 764 / month (B) applied; § 33 bonus and its taper (27 432 EUR, 1,5 x 12 x 1 524; FS2026 official indexed amount) applied; SZČO social uses existing2026 minimum/special-base parameters and actual prior returns with skSocialHistory, or an explicitly disclosed steady-income estimate without that history; prídavok, the § 15 písm. a) bod 2 15 % band and the dividend rate at 2025 values (not read for 2026: incomplete, builder_query)"] else []) ++
+      (if yearOf c ≥ 2025 ∧ c.dividends > 0 then
+        if (c.int? "skDivProfitYear").isNone then
+          ["dividend profit-period start not supplied: the estimate assumes 2024 (10%); actual2017-2023 or2025+ periods use7%; source/recipient exceptions require separate facts"]
+        else if (c.int? "skDivProfitYear").getD 2024 < 2017 then
+          ["pre2017 dividend profit-period income-tax and related health classes not assessed; no ordinary post2017 dividend charge is booked"]
+        else []
+      else []) ++
       (if yearOf c ≤ 2024 then ["tax year " ++ toString (yearOf c) ++ ": § 11, § 15, § 33/§ 52zzn/§ 52zzp, prídavok, employee contributions and the dividend rate are year-specific (dated texts in refs/slovlex); the social ceiling uses the ŠÚ average wage of t-2 (no dated legal text held); SZČO bases, the § 6 ods. 10 / § 15 písm. a) bod 2 business amounts and the bonus meal-subsidy exclusion use 2025 rules"] else []))
 
 def country : Country :=
