@@ -26,7 +26,7 @@ def cit : CorpRegime :=
 
 def wht : Wht :=
   { name := "withholding tax on payments abroad", rules := [
-    { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 2750, statute := "EStG 1988 § 27a (1) Z 2, § 93: KESt 27,5 %" }] }
+    { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 2300, statute := "EStG 1988 § 93 (1a), RIS FassungVom 2025-07-01 and 2026-10-17: “Der Abzugsverpflichtete (§ 95 Abs. 2) kann bei inländischen Einkünften aus Kapitalvermögen stets Kapitalertragsteuer in Höhe von 23% für ab dem Kalenderjahr 2024 zugeflossene Einkünfte einbehalten, wenn der Schuldner der Kapitalertragsteuer (§ 95 Abs. 1) eine Körperschaft im Sinne des § 1 Abs. 1 des Körperschaftsteuergesetzes 1988 ist”; model applies this option" }] }
 
 def citStatute : String := "KStG 1988 § 22 (1) (23 % ab 2024), § 8 (4) Z 2 (75 %), § 10 (1), § 24 (4) Z 1 (Mindeststeuer)"
 
@@ -40,7 +40,9 @@ def families : List Family :=
   [{ name := "1200 Körperschaftsteuer", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then [cit.citCharge g.company citStatute] else [])
-       ++ (if g.entity == .company then wht.charges g.company else []) },
+       ++ (if g.entity == .company then
+             if g.year == 2025 || g.year == 2026 then wht.charges g.company else []
+           else []) },
    { name := "1200 Abzugsteuer / KESt on payments abroad (8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p8wht.charges g.company else []) }]
@@ -48,7 +50,7 @@ def families : List Family :=
 def absent : List Absent :=
   []
 
-def notes : List String := ["AT 1200: RIS Fassung vom 01.07.2025", "AT 1200 withholding (interest, royalty, services): RIS Fassung vom 01.07.2025"]
+def notes : List String := ["AT 1200 dividends: EStG § 93 (1a), RIS FassungVom 2025-07-01 and 2026-10-17; modelled keys 2025 and 2026", "AT 1200 withholding (interest, royalty, services): EStG RIS FassungVom 2025-07-01"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
@@ -62,7 +64,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard cit.citTax { profit := 3000000, lossesForward := 5000000, turnover := 10000000 } == 172500
 #guard cit.taxableProfit { profit := 1000000, dividendsReceived := 400000, participationBp := 0 } == 600000
 #guard cit.citTax { profit := 0, turnover := 10000000 } == 500
-#guard wht.amount { kind := .dividend, amount := 100000, toCompany := true, stakeBp := 0 } == 27500
+#guard wht.amount { kind := .dividend, amount := 100000, toCompany := true, stakeBp := 0 } == 23000
 #guard p8wht.amount { kind := .interest, amount := 100000, toCompany := true, stakeBp := 0 } == 0
 #guard p8wht.amount { kind := .interest, amount := 100000, toCompany := false, stakeBp := 0 } == 0
 #guard p8wht.amount { kind := .royalty, amount := 100000, toCompany := true, stakeBp := 0 } == 20000
