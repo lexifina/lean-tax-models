@@ -12,7 +12,10 @@ open TaxKernel TaxKernel.Global Lean
 def copyLine (args : List String) (j : Json) : Json :=
   match Compare.parseCanon j with
   | .error e => Json.mkObj [("error", Json.str e)]
-  | .ok c => reportedPit (fun h => Compare.Fr26.out h ("fr" :: args)) c
+  | .ok c => reportedPit (fun h => withAfResourceBases j h
+      (if args.contains "--june30" then Compare.Fr26.bmafMonthsJune30 h.year else Compare.Fr26.bmafMonths h.year)
+      (fun b r n k => Compare.Fr26.monthC (Compare.Fr26.ceil1For h.year n) (Compare.Fr26.ceil2For h.year n) b r n k)
+      (Compare.Fr26.out h ("fr" :: args))) c
 
 /-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
 passed on unchanged (`setObjVal!` panicked on it; the panic's value was
