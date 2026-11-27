@@ -1,3 +1,4 @@
+import CoGlobal.ShareLoss
 import CoGlobal.SharedWiring
 import CoGlobal.Model
 import CoGlobal.CxxConcepts
@@ -32,4 +33,4 @@ def currentMF : TaxKernel.Global.DatedModel :=
     years := CoGlobal.MF.before.years.map (fun m => CoGlobal.MF.withMF (CoGlobal.EmployerRisk.wrap (CoGlobal.EmployerPayroll.wrap (CoGlobal.EmployeeContributions.wrap (CoGlobal.Consumption.wrap (CoGlobal.CompanyWealth.wrap (CoGlobal.ResidentWealth.wrap m))))))) }
 
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain currentLegacyMain (CoGlobal.DirectForeignTaxCredit.dated (CoGlobal.ExternalCreditInterest.dated (CoGlobal.SpousalCashInheritance.dated (CoGlobal.HomeSaleExemption.dated (CoGlobal.DomesticDividendWithholding.dated (CoGlobal.CompanyOccasionalGains.dated (CoGlobal.OrdinaryDisposals.dated (CoGlobal.IncomeCharacterConcepts.dated (CoGlobal.SharedWiring.dated (CoGlobal.HouseholdConcepts.dated (CoGlobal.CxxConcepts.wrap (CoGlobal.CxeConcepts.wrapD currentMF)))))))))))) args
+  TaxKernel.Global.datedMain currentLegacyMain (CoGlobal.ShareLoss.dated (CoGlobal.DirectForeignTaxCredit.dated (CoGlobal.ExternalCreditInterest.dated (CoGlobal.SpousalCashInheritance.dated (CoGlobal.HomeSaleExemption.dated (CoGlobal.DomesticDividendWithholding.dated (CoGlobal.CompanyOccasionalGains.dated (CoGlobal.OrdinaryDisposals.dated (CoGlobal.IncomeCharacterConcepts.dated (CoGlobal.SharedWiring.dated (CoGlobal.HouseholdConcepts.dated (CoGlobal.CxxConcepts.wrap (CoGlobal.CxeConcepts.wrapD currentMF))))))))))))) args

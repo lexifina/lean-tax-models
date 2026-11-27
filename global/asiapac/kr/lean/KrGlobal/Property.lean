@@ -92,8 +92,10 @@ def propF : Family :=
       ++ prop1.charges g.assets "지방세법 art. 111 (1) 2 다; 시행령 art. 109 (1) 1 (70 %)" (level := .local)
       ++ propLand.charges defaultLandAssets "지방세법 제111조 제1항 제1호 가목 (토지 종합합산); 시행령 제109조 제1항 제1호 (70 %)" (level := .local) }
 
-/-- 지방세법 art. 11 (1) 8: housing acquisition tax rate by price (bp); 6-9억: (price × 2/3억 − 3) %. -/
-def homeRateBp (p : Int) : Int := if p ≤ 600000000 then 100 else if p > 900000000 then 300 else p / 1500000 - 300
+/-- 지방세법 제11조 제1항 제8호 가·나·다목 (2025 lsiSeq 268065, 2026 지방세법_20260701):
+6억 이하 1천분의 10 (100 bp); 9억 초과 1천분의 30 (300 bp); 6억 초과 9억 이하: (취득당시가액 × 2 / 3억원 − 3) × 1/100,
+"소수점이하 다섯째자리에서 반올림하여 소수점 넷째자리까지 계산한다" (half-up at 5th decimal place to 0.0001 = 1 bp). -/
+def homeRateBp (p : Int) : Int := if p ≤ 600000000 then 100 else if p > 900000000 then 300 else (p + 750000) / 1500000 - 300
 def acqTax (p : Purchase) : Int :=
   let v := max p.price p.assessed
   if p.kind == .home then divR .down (homeRateBp v * v) BP else divR .down (400 * v) BP
@@ -164,6 +166,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 
 #guard prop0.amount { kind := .home, value := 500000000 } == 570000
 #guard homeRateBp 750000000 == 200
+#guard homeRateBp 600749999 == 100
+#guard homeRateBp 600750000 == 101
+#guard homeRateBp 689976550 == 160
+#guard acqTax { kind := .home, price := 659541555 } == 9233581
 #guard acqTax { kind := .home, price := 500000000 } == 5000000
 #guard firstHomeRelief { kind := .home, price := 500000000, firstHome := true } 5000000 == 3000000
 #guard firstHomeRelief { kind := .home, price := 150000000, firstHome := true } 1500000 == 0
