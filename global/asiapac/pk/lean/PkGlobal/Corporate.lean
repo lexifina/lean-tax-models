@@ -20,15 +20,20 @@ and "AMENDED UPTO 31st JULY, 2025":
   Division II (2) 20 %.
 * changed: Division II banking company "Tax Year 2025 44% / Tax Year 2026 43%" (Income Tax (Amendment) Act 2025); Division
   IIB column "For tax year 2023, 2024 and 2025" 0 / 1 / 2 / 3 / 4 / 6 / 8 / 10 % against "2026 and onwards" 0 / 1 / 1.5 / 2.5
-  / 3.5 / 5.5 / 7.5 / 10 % (Finance Act 2025). Both are applied to the year's income by days: 181/365 at the tax year 2025
-  rate, 184/365 at the tax year 2026 rate (a company whose accounts follow the calendar year has a special tax year,
+  / 3.5 / 5.5 / 7.5 / 10 % (Finance Act 2025). The super tax is currently applied to the year's income by days: 181/365 at the tax year 2025
+  rate, 184/365 at the tax year 2026 rate; this period mapping remains to be checked (a company whose accounts follow the calendar year has a special tax year,
   s. 74 (3): not modelled, flagged).
 -/
 
 namespace PkGlobal.Corporate
 open TaxKernel TaxKernel.Global
 
-/-- The rate by the company's flags (sector), else the general rate. -/
+/-- ITO First Schedule Part I Division II: "Tax Year 2026 43%" for a banking company.
+Normal TY2026 is the whole period ending 30 June 2026 under s.74(1), not a day-weighted bank rate.
+Federal Pakistan; bank/small-company qualification is declared by flags. TY2027 retains 42% in Y2026/Corporate.
+Held FBR 31.07.2025 PDF SHA256 3eb83defefad0930b5d35dbbf6f3961f967a9330114f70058dac2f096a0b6812:
+https://download1.fbr.gov.pk/Docs/2025881983148210Income-Tax-Ordinance,-2001-Amended-upto-31.07.2025.pdf
+The rate by the company's flags (sector), else the general rate. -/
 def rateOf (co : Company) : Int := if co.flags.contains "bank" then 4300 else if co.flags.contains "smallCompany" then 2000 else 2900
 
 /- ITO 2001 Second Schedule Part I clause (103A) read with s. 59AA(1),(3):
@@ -118,7 +123,7 @@ def cit (co : Company) : CorpRegime :=
     participationBp := 10000,
     participationMinBp := 10000 }
 
-def citStatute : String := "Income Tax Ordinance 2001 First Schedule Part I Division II (Income Tax (Amendment) Act 2025: banking company tax year 2025 44 % (difference charged separately for 1 Jan - 30 Jun 2025), tax year 2026 43 %; small company 20 %, any other company 29 % in both tax years)"
+def citStatute : String := "Income Tax Ordinance 2001 First Schedule Part I Division II (Income Tax (Amendment) Act 2025: banking company tax year 2026 43 % for the whole normal tax year under s.74(1); small company 20 %, any other company 29 % in both tax years)"
 
 def wht : Wht :=
   { name := "Tax on dividends and on payments to non-residents (s. 5, s. 6, s. 150, s. 152)", rules := [
@@ -149,22 +154,13 @@ def superTaxSplit (co : Company) : Charge :=
   charge .cit "Super tax (s. 4C), tax year 2025 rates to 30 June and tax year 2026 rates from 1 July 2025 (by days)" ti id
     (fun x => split25 (superTax25 x) (PkTax.superTax x))
     (statute := "ITO 2001 s. 4C, First Schedule Part I Division IIB: column for tax years 2023-2025 (to 30 June 2025) and for tax year 2026 (Finance Act 2025, from 1 July 2025)")
-/-- Banking company: Division II "Tax Year 2025 44%" for 1 Jan - 30 Jun 2025 against the 43 % of tax year 2026 charged by
-`cit`: the difference, 1 % on 181/365 of the taxable income. -/
-def bankTy25 (co : Company) : List Charge :=
-  if !co.flags.contains "bank" then [] else
-  let ti := (cit co).taxableProfit co
-  [charge .cit "Banking company: tax year 2025 rate 44 % for 1 Jan - 30 Jun 2025 (1 % above the 43 % of tax year 2026, on 181/365)" ti id
-    (fun x => divR .halfUp (181 * 100 * pos x) (365 * BP))
-    (statute := "ITO 2001 First Schedule Part I Division II (Table substituted by the Income Tax (Amendment) Act 2025): banking company tax year 2025 44 %, tax year 2026 43 %")]
 
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
        [minimum113Charge g ((cit g.company).citCharge g.company citStatute)]
        ++ wht.charges g.company
-       ++ [superTaxSplit g.company]
-       ++ bankTy25 g.company }]
+       ++ [superTaxSplit g.company] }]
 
 def absent : List Absent :=
   []
@@ -174,7 +170,7 @@ def notes : List String := []
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   minimum113Notes g ++ ["alternative corporate tax (s. 113C) is not modelled"]
-  ++ (if true then ["calendar 2025 split by days between tax year 2025 (181/365) and tax year 2026 (184/365) for the bank rate and the s. 4C super tax; a special tax year (s. 74 (3)) is not modelled"] else [])
+  ++ (if true then ["s.4C currently uses a calendar-2025 day split; that period mapping remains to be checked. Banking-company ordinary tax uses the whole normal TY2026 rate; special tax-year authorization under s.74 is not modelled"] else [])
   ++ (if !g.company.paymentsAbroad.isEmpty then ["Non-resident debt interest assumes no Pakistan permanent establishment and no exempt account under Second Schedule Part I clauses (78)/(79); account-specific exemptions, tax-status adjustments and sukuk returns are not separately computed" ] else [])
   ++ (if g.company.dividendsReceived > 0 && g.company.participationBp ≥ 10000 then ["Inter-corporate dividend exemption (ITO 2001 Second Schedule Part I clause (103A), s. 59AA) assumes locally incorporated companies in a 100% owned group that irrevocably opted for group taxation, hold SECP group designation, and filed the group return"] else [])
 
@@ -190,7 +186,5 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (superTaxSplit { profit := 150000000 }).due == 0
 #guard (superTaxSplit { profit := 450000000 }).due == 34865753
 #guard (superTaxSplit { profit := 600000000 }).due == 60000000
-#guard (bankTy25 { profit := 1000000, flags := ["bank"] }).map (·.due) == [4959]
-#guard (bankTy25 { profit := 1000000 }).length == 0
 
 end PkGlobal.Corporate

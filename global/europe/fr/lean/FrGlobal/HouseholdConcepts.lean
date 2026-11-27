@@ -552,11 +552,23 @@ def frCarPeriodIssues (g : CanonGlobal) : List String :=
     ["FR company-car benefit unassessed: the purchased non-electric route needs valid companyCarAvailableMonths (0 to 11 for a new placement in 2025, otherwise 0 to 12); a missing or inconsistent period does not establish a tax exemption. Declared legacy placements and the 2026 route without this field retain a full-year convention."]
   else []
 
+/-- CSS L613-7 I and D613-4 I: the applicable contribution depends on the
+statutory regime and activity category. Receipts alone establish neither.
+The ordinary non-regulated liberal micro-BNC route uses profession plus a
+true simplifiedRegime eligibility assertion; marriage does not remove its levy. -/
+def frBusinessIssues (g : CanonGlobal) : List String :=
+  if g.entity == .company || ![2025, 2026].contains g.year then [] else
+  if (arr (hhJ g) "adults").any (fun a => 0 < num a "businessRevenue" &&
+      ((a.getObjValAs? Bool "simplifiedRegime").toOption.isNone ||
+       !["goods", "services", "profession"].contains (str a "businessActivity"))) then
+    ["FR business receipts: social assessment is incomplete because the statutory regime or activity category is missing or unrecognised. Supply simplifiedRegime and businessActivity (goods, services, or profession for ordinary non-regulated liberal activity). For an eligible ordinary micro-BNC activity, use simplifiedRegime=true and businessActivity=profession; actual receipts then bear the applicable year's micro-social rate. A zero or partial amount on unclassified receipts is not a finding of exemption, including for married households. Eligibility, no ACRE and no special regime remain declared route conditions."]
+  else []
+
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
   if rs.isEmpty && ds.isEmpty then m else
   { m with
     families := m.families ++ [family m rs ds],
-    unsupported := fun args g => (m.unsupported args g ++ frCarPeriodIssues g).eraseDups }
+    unsupported := fun args g => (m.unsupported args g ++ frCarPeriodIssues g ++ frBusinessIssues g).eraseDups }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=

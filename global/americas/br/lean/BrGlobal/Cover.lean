@@ -153,7 +153,29 @@ def plrF (pitOf : List String → Canon → Int) (y : Nat) (inssOf : Int → Int
            charge .sscEmployee "INSS on profit sharing paid as remuneration" x id
               (fun _ => BrTax.toReais (inssOf (w + x) - inssOf w)) (event := s!"adult {i + 1}") (level := .social)
               (statute := "Lei 8.212/1991 arts. 20, 28 I (the § 9 j exclusion needs a PLR under Lei 10.101)" ++
-                (if y ≥ 2026 then "; 2026 INSS bands: Portaria Interministerial MPS/MF 13/2026" else ""))] }
+                (if y ≥ 2026 then "; 2026 INSS bands: Portaria Interministerial MPS/MF 13/2026" else ""))]
+          -- Lei 8.212/1991 art. 22 I-II, § 2 and art. 28 § 9 j; Lei 9.424/1996 art. 15:
+          -- remuneration outside Lei 10.101/2000 arts. 2-3 also enters the ordinary employer bases.
+          -- Use the increment on total remuneration so splitting cash from wages preserves rounding.
+          -- Lei 10.101/2000 art. 2 §§ 8-9: a timing violation invalidates only the offending payments;
+          -- their amount is not identified by an annual total and count. Require the absent agreement.
+          ++ (if boolField a "profitSharingAgreement" true then [] else
+              [charge .sscEmployer "Contribuição patronal sobre participação paga como remuneração" x id
+                (fun _ => BrGlobal.Social.inssEmp (w + x) - BrGlobal.Social.inssEmp w)
+                (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+                (statute := "Lei 8.212/1991 art. 22 I: vinte por cento sobre o total das remunerações; art. 22 § 2 and art. 28 § 9 j: exclusion only when paid under the specific law"),
+              charge .payroll "Salário-educação sobre participação paga como remuneração" x id
+                (fun _ => BrGlobal.Social.salEdu.amount (w + x) - BrGlobal.Social.salEdu.amount w)
+                (event := s!"adult {i + 1}") (level := .central) (bearer := .employer)
+                (statute := "Lei 9.424/1996 art. 15: 2,5% sobre o total de remunerações pagas ou creditadas; Lei 10.101/2000 arts. 2-3")]
+          ++ (match BrGlobal.Social.ratForRisk (employerOf g i).riskClass with
+              | none => []
+              | some contribution =>
+                [charge .sscEmployer "RAT/GILRAT sobre participação paga como remuneração" x id
+                  (fun _ => contribution.amount (w + x) - contribution.amount w)
+                  (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+                  (statute := BrGlobal.Social.ratStatute (employerOf g i).riskClass ++
+                    "; Lei 8.212/1991 art. 22 § 2 and art. 28 § 9 j; Lei 10.101/2000 arts. 2-3")])) }
 
 /-! ## ITCMD (São Paulo) -/
 

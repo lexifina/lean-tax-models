@@ -331,9 +331,9 @@ def extraCharges (p : P) (g : CanonGlobal) (prev : List Charge) : List Charge :=
   -- ITO s.113(1)(d), (2)(b), TY2026/TY2027: credits cannot reduce the
   -- current payment below Division IX minimum; explanation (1)(b) excludes s.4C.
   -- Held FBR ITO versions 31.07.2025 / 30.06.2026, hashes/URLs in Corporate.lean.
-  -- s.113(1): the separately booked ordinary bank-rate adjustment also counts.
+  -- Division II / s.74(1): the ordinary charge already contains the whole tax-year bank rate.
   let ordinaryCit := (prev.filter (fun c => isCit c &&
-    (c.tax == "Income tax on companies" || c.tax.startsWith "Banking company:"))).foldl (fun s c => s + c.due) 0
+    c.tax == "Income tax on companies")).foldl (fun s c => s + c.due) 0
   let minimumCo := PkGlobal.Corporate.minimum113Company (adj p g)
   let minimum := divR .halfUp (PkGlobal.Corporate.minimum113Rate p.later113 minimumCo * minimumCo.turnover) BP
   let rdC := match p.rd with
