@@ -89,6 +89,13 @@ def fbpAllocations : List Int → List (Int × Int)
     (fbpAllocations rest).flatMap fun (x, y) =>
       [(x + a, y), (x, y + a), (x + a / 2, y + (a - a / 2))]
 
+/-- The narrow ASVG § 51 Abs. 7 branch does not combine separate wage-changing facts. -/
+def deferralUnmixed (a : Lean.Json) : Bool :=
+  ["terminationPayment", "employerPensionContribution", "companyCarListPrice",
+   "employeeShareBenefit", "employerHousingValue", "wagesForWorkAbroad",
+   "socialContributionAssessmentBase"].all (fun k => intField a k == 0) &&
+    !(boolField a "inboundRegimeElected")
+
 def personsOf (c : Canon) (o : Opts) : List PersonIn :=
   let pay := (o.payments.getD ((c.int? "atPayments").getD 14))
   let pay := clamp 12 14 pay
@@ -100,6 +107,7 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
     { age := a.age, wagePay := divR .halfUp (100 * a.wages) pay, payments := pay,
       -- § 51 Abs. 7: the person explicitly confirms every regular payment month qualifies.
       deferredPensionYear := boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
+        AtTax.deferralUnmixed (((arrField c.raw "adults").toList).getD i Lean.Json.null) &&
         (c.int? "atPayments").getD 14 == 12,
       pensionPay := divR .halfUp (100 * a.pension) 14, self := 100 * a.selfEmployment,
       -- Internal farm-PIT base populated by the global household-concept layer (EStG § 21).

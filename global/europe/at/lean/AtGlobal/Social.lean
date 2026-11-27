@@ -134,7 +134,8 @@ def pensionDeferralEligible (args : List String) (g : CanonGlobal) (a : Adult) (
   let pay := (AtTax.parseOpts args).payments.getD ((g.household.int? "atPayments").getD 14)
   let pay := clamp 12 14 pay
   g.entity == .household && (g.year == 2025 || g.year == 2026) &&
-    boolField raw "atPensionDeferralFullYear" && (g.household.int? "atPayments").getD 14 == 12 && pay == 12 &&
+    boolField raw "atPensionDeferralFullYear" && AtTax.deferralUnmixed raw &&
+    (g.household.int? "atPayments").getD 14 == 12 && pay == 12 &&
     14 * 55110 < 100 * a.wages && a.wages ≤ 12 * monthCap
 
 /-- Employer PV for 12 equal payments, half funded by pension insurance; cents rounded monthly. -/
@@ -148,7 +149,7 @@ def unsupportedDeferral (args : List String) (g : CanonGlobal) (monthCap : Int) 
   if (g.household.adults.zipIdx).any (fun (a, i) =>
       boolField (((arrField g.household.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
       !(pensionDeferralEligible args g a i monthCap)) then
-    ["ASVG § 51 Abs. 7: requested pension deferral outside the 12 equal regular-payment, full-insurance, below-ceiling scope is not computed"]
+    ["ASVG § 51 Abs. 7: requested pension deferral outside the 12 equal regular-payment, full-insurance, below-ceiling scope or combined with separate wage-affecting inputs is not computed"]
   else []
 
 def contribs : List (Contribution × Oecd × String) :=

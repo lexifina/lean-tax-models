@@ -125,6 +125,16 @@ private def zoneIaCharge (year base remaining : Int) (hasPension hasRefund : Boo
     (event := "payroll") (level := .social) (bearer := .employer)
     (statute := baseStatute hasPension hasRefund ++ s!"Folketrygdloven § 23-2; {employerDecision year} §§ 3(1), 4(4)–(5) (sone Ia)")
 
+private def verifiedFishingCrewHire (year : Nat) (raw : Lean.Json) (payroll : Int) : Int :=
+  if year != 2025 && year != 2026 then 0 else
+  let hire := intField raw "noFishingCrewHire"
+  if 0 < hire && hire ≤ payroll then hire else 0
+
+private def fishingCrewStatute (year : Nat) (excluded : Bool) : String :=
+  if !excluded then "" else
+  if year == 2025 then "Folketrygdloven § 23-5; Stortingsvedtak 13. desember 2024 nr. 120 VI bokstav b; "
+  else "Folketrygdloven § 23-5; FOR-2025-12-18-2751 bokstav b; "
+
 /-- Section 23-2 fourth paragraph: «Det skal betales arbeidsgiveravgift av
 arbeidsgiveres … tilskott til livrente- og pensjonsordninger». A declared
 ordinary zone applies to both wages and the employer's separately given
@@ -147,40 +157,39 @@ def householdCharges (g : CanonGlobal) : List Charge :=
     let cashExempt : Bool := homePayExempt || nonmemberForeignWagesExempt g.year rawAdult ||
       qualifyingPostingWagesExempt g.year rawAdult ||
       (charitableEmployer && decide (0 < annual && wages <= annual && annual <= 80000))
-    let cashBase := if cashExempt then 0 else wages - refund - childcare
-    (cashBase + pension, idx, decide (pension > 0), decide (refund > 0 && !cashExempt), inbound)
-  let (inbound, ordinary) := entries.partition fun (_, _, _, _, applies) => applies
-  let inboundCharges := (inbound.filter fun (base, _, _, _, _) => base > 0).map fun (base, idx, pension, refund, _) =>
+    let cashBeforeHire := if cashExempt then 0 else wages - refund - childcare
+    let crewHire := if inbound then 0 else verifiedFishingCrewHire g.year rawAdult cashBeforeHire
+    (cashBeforeHire - crewHire + pension, idx, decide (pension > 0), decide (refund > 0 && !cashExempt),
+      inbound, decide (crewHire > 0))
+  let (inbound, ordinary) := entries.partition fun (_, _, _, _, applies, _) => applies
+  let inboundCharges := (inbound.filter fun (base, _, _, _, _, _) => base > 0).map fun (base, idx, pension, refund, _, _) =>
     charge .sscEmployer "Arbeidsgiveravgift (særskilt sats)" base id (fun amount => divR .down (700 * amount) BP)
       (event := s!"adult {idx + 1}") (level := .social) (bearer := .employer)
       (statute := baseStatute pension refund ++ inboundPostingStatute g.year)
-  let bases := ordinary.map fun (base, idx, pension, refund, _) => (base, idx, pension, refund)
+  let bases := ordinary.map fun (base, idx, pension, refund, _, crew) => (base, idx, pension, refund, crew)
   let ordinaryCharges :=
     if let some remaining := zoneIaAid g then
-      let base := (bases.map fun (base, _, _, _) => base).foldl (· + ·) 0
+      let base := (bases.map fun (base, _, _, _, _) => base).foldl (· + ·) 0
       if base > 0 then
-        [zoneIaCharge g.year base remaining (bases.any fun (_, _, pension, _) => pension)
-          (bases.any fun (_, _, _, refund) => refund)]
+        let assessed := zoneIaCharge g.year base remaining (bases.any fun (_, _, pension, _, _) => pension)
+          (bases.any fun (_, _, _, refund, _) => refund)
+        [{ assessed with statute := fishingCrewStatute g.year (bases.any fun (_, _, _, _, crew) => crew) ++ assessed.statute }]
       else []
     else
-      (bases.filter fun (base, _, _, _) => base > 0).flatMap fun (base, idx, pension, refund) =>
+      (bases.filter fun (base, _, _, _, _) => base > 0).flatMap fun (base, idx, pension, refund, crew) =>
         (contribsFor g).map fun (contrib, heading, statute) =>
           charge heading contrib.name base id contrib.amount (event := s!"adult {idx + 1}") (level := .social)
-            (bearer := .employer) (statute := baseStatute pension refund ++ statute)
+            (bearer := .employer) (statute := fishingCrewStatute g.year crew ++ baseStatute pension refund ++ statute)
   inboundCharges ++ ordinaryCharges
 
 /-- Charge an explicitly scoped company's reportable payroll at its declared flat rate.
 Preserve the previous per-employee approximation when no supported zone is declared. -/
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
-  let crewHire := if g.year == 2025 || g.year == 2026 then
-    intField (g.raw.getObjValD "company") "noFishingCrewHire" else 0
-  let verifiedHire := if 0 < crewHire && crewHire ≤ g.company.payroll then crewHire else 0
+  let verifiedHire := verifiedFishingCrewHire g.year (g.raw.getObjValD "company") g.company.payroll
   let ordinaryPayroll := g.company.payroll - verifiedHire
   if ordinaryPayroll ≤ 0 then [] else
-  let fishingStatute := if verifiedHire == 0 then "" else
-    if g.year == 2025 then "Folketrygdloven § 23-5; Stortingsvedtak 13. desember 2024 nr. 120 VI bokstav b; "
-    else "Folketrygdloven § 23-5; FOR-2025-12-18-2751 bokstav b; "
+  let fishingStatute := fishingCrewStatute g.year (0 < verifiedHire)
   if let some remaining := zoneIaAid g then
     let assessed := zoneIaCharge g.year ordinaryPayroll remaining
     [{ assessed with statute := fishingStatute ++ assessed.statute }]

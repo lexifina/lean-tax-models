@@ -1,4 +1,5 @@
 import AtGlobal.Y2026.Pit.Tax
+import AtTax.Household
 
 -- Copied from the vendored 1.x `AtTax/Household.lean` (namespace AtTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -102,6 +103,7 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
     { age := a.age, wagePay := divR .halfUp (100 * a.wages) pay, payments := pay,
       -- § 51 Abs. 7: the person explicitly confirms every regular payment month qualifies.
       deferredPensionYear := boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atPensionDeferralFullYear" &&
+        AtTax.deferralUnmixed (((arrField c.raw "adults").toList).getD i Lean.Json.null) &&
         (c.int? "atPayments").getD 14 == 12,
       pensionPay := divR .halfUp (100 * a.pension) 14, self := 100 * a.selfEmployment,
       -- Internal farm-PIT base populated by the global household-concept layer (EStG § 21).

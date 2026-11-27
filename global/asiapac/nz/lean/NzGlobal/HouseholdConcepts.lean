@@ -47,7 +47,7 @@ def bandTax : List (Int × Int) → Int → Int
   | (lo, r) :: (hi, r2) :: rest, x => bp (pos (min x hi - lo)) r + bandTax ((hi, r2) :: rest) x
 
 inductive Who where
-  | adult | household | child
+  | adult | household | child | adultGroup
   deriving BEq, Inhabited
 
 /-- The incomes a deduction is taken from unless the rule says otherwise: wages, then self-employment, then pension. -/
@@ -282,6 +282,10 @@ def people (r : Rule) (h : Json) : List (Nat × Json) :=
   | .adult => (arr h "adults").zipIdx.map (fun (a, i) => (i, a))
   | .child => (arr h "children").zipIdx.map (fun (a, i) => (i, a))
   | .household => [(0, h)]
+  | .adultGroup =>
+    match (arr h "adults").find? (fun adult => has adult r.key) with
+    | some adult => [(0, adult)]
+    | none => []
 
 def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
   (people r h0).foldl (fun st (i, p) =>
@@ -403,13 +407,13 @@ open TaxKernel TaxKernel.Global Lean
 is salary plus gross employer superannuation for the preceding full employment year,
 or the employer's estimate for the current year if there is no such preceding year.
 Without a supplied threshold, use current annual amounts as the estimate. -/
-def nzEsct (a : Json) : Int :=
+def nzEsctCents (a : Json) : Int :=
   let x := num a "employerPensionContribution"
   let thresholdCents := ((a.getObjVal? "nzEsctThresholdCents").bind Json.getInt?).toOption
   let estimate := num a "wages" + x
   let base := ((thresholdCents.filter (fun amount => decide (0 ≤ amount))).map (· / 100)).getD estimate
   let r := if base ≤ 18720 then 1050 else if base ≤ 64200 then 1750 else if base ≤ 93720 then 3000 else if base ≤ 216000 then 3300 else 3900
-  bp x r
+  x * r / 100
 
 def rules25 : List Rule := [
   { key := "farmIncome", who := .adult, name := "Income from a farming business",
@@ -418,9 +422,10 @@ def rules25 : List Rule := [
   { key := "terminationPayment", who := .adult, name := "Income tax on a redundancy or termination payment",
     statute := "Income Tax Act 2007 s. CE 1 (1) (employment income includes a payment for leaving employment)",
     taxable := fun a _ => num a "terminationPayment", acts := [.add "wages" .pit] },
-  { key := "employerPensionContribution", who := .adult, name := "Employer's superannuation contribution tax",
+  { key := "employerPensionContribution", who := .adultGroup, name := "Employer's superannuation contribution tax",
     statute := "Income Tax Act 2007 s. RD 67(a), s. YA 1 and Schedule 1 Part D cl. 1 (ESCT on the contribution at the rate for the statutory threshold)",
-    taxable := fun a _ => nzEsct a, acts := [.flat "Employer's superannuation contribution tax" 10000] },
+    taxable := fun _ h => ((arr h "adults").map nzEsctCents).sum / 100, -- RD 67(a): sum employee taxes in cents before whole-dollar reporting.
+    acts := [.flat "Employer's superannuation contribution tax" 10000] },
   { key := "companyCarListPrice", who := .adult, name := "Fringe benefit tax: motor vehicle",
     statute := "Income Tax Act 2007 s. CX 6, s. RD 50 (20 % of the cost price a year), Sch. 1 Part C (single rate 63.93 %)",
     taxable := fun a _ => bp (num a "companyCarListPrice") 2000, acts := [.levy .pit .employer .central "Fringe benefit tax (motor vehicle)" 6393] },
