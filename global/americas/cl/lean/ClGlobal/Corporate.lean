@@ -48,7 +48,7 @@ def whtOther : Wht :=
   { name := "Impuesto adicional (retención)",
     rules := [{ kind := .royalty, rateBp := 3000, statute := "LIR art. 59 inc. 1 (30 %)" },
               { kind := .interest, rateBp := 3500, statute := "LIR art. 59 inc. 4 (35 %)" },
-              { kind := .services, rateBp := 1500, statute := "LIR art. 59 inc. 4 N° 2: trabajos de ingeniería o técnicos y servicios profesionales o técnicos, en Chile o el exterior (15 %)" }] }
+              { kind := .services, rateBp := 3500, statute := "LIR art. 59 inc. 4 (35 %): servicios prestados al exterior; art. 59 N° 2 rate of 15 % for engineering/technical/professional services not separately distinguished" }] }
 
 def corporate : Family :=
   { name := "1200 primera categoría, impuesto adicional", covers := [.cit],
@@ -73,12 +73,12 @@ def notes : List String := ["Chile 2025 (pilot integrated in R2): LIR, DL 825 an
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.company.lossesForward ≠ 0 then ["loss carryforward: supplied balance is assumed eligible and CPI-adjusted; identify foreign dividends separately; first-paragraph evidence, ownership-change conditions, year ordering and unused balance are not computed"] else [])
   ++ (if g.company.debt ≠ 0 then ["thin capitalisation (LIR art. 41 F, 35 % on excess interest) not modelled"] else [])
-  ++ (if g.company.paymentsAbroad.any (·.kind == .services) then ["services abroad taken as technical or professional (LIR art. 59 N° 2, 15 %): other services 35 % and the art. 59 N° 2 exemptions (freight, commissions on exports ...) not distinguished"] else [])
+  ++ (if g.company.paymentsAbroad.any (·.kind == .services) then ["services charged at 35 % (LIR art. 59 inc. 4); art. 59 N° 2 rate of 15 % for engineering/technical/professional services and the N° 2 exemptions (freight, commissions on exports) not distinguished"] else [])
 
 #guard (idpc { profit := 100000000 }).citTax { profit := 100000000 } == 27000000
 -- 2025 fix (2026-11-22): Pro Pyme 12,5 % (was 25 000 000 at 25 %)
 #guard (idpc { profit := 100000000, flags := ["proPyme"], turnover := 500000000 }).citTax { profit := 100000000 } == 12500000
 
-#guard whtOther.amount { kind := .services, amount := 1000000 } == 150000
+#guard whtOther.amount { kind := .services, amount := 1000000 } == 350000
 
 end ClGlobal.Corporate
