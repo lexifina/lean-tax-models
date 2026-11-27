@@ -18,7 +18,7 @@ Source: Code des taxes sur le chiffre d'affaires (Monaco), legimonaco.mc, consol
 * art. 51: "Le taux normal de la taxe sur la valeur ajoutée est fixé à 20 %" (since 1 January 2014)
 * art. 52-0 A 1°: 5,5 % on foodstuffs for human consumption (not confectionery, most chocolate products, margarines, caviar, alcoholic drinks); A 6°: books, including e-books; B: only the standing charge (abonnement) of electricity up to 36 kVA, gas and heat
 * art. 56: 10 % on hotel accommodation (a), passenger transport (f), television subscriptions (h), sales for consumption on the premises and take-away prepared food, alcoholic drinks excepted (o, p)
-* art. 59: 2,10 % on medicines reimbursable to the insured (art. 53: 10 % on the others); art. 95: 2,10 % on press publications
+* arts. 53 and 59: see medicinal product classification below; art. 95: 2,10 % on press publications
 * art. 87 I (replaced from 1 January 2025 by the Ordonnance Souveraine n° 10.832): franchise for turnover of the previous year up to 85 000 euros (37 500 for services other than restaurants and accommodation)
 
 
@@ -35,6 +35,14 @@ Code au 1er janvier 2025 et au 1er août 2026 ; OS 10.832 art. 1 ; OS 12.056 art
 Sources, empreintes et conditions
 
 Boissons alcooliques, 2025/2026 : convention fiscale franco-monégasque du 18 mai 1963, art. 16, « mêmes bases et aux mêmes tarifs ». Les catégories et tarifs sont publiés par la DGDDI pour chaque année ; la rubrique n'est pas liquidée. Voir
+
+Énergie : Code des taxes sur le chiffre d’affaires, arts. 51 et 52-0 B ; OS 11.430 du 8 août 2025, art. 2 II, « périodes débutant à compter du 1er août 2025 ». Avant cette date, 5,5 % pour les abonnements de gaz naturel combustible en réseau et d’électricité en réseau à 36 kVA au plus par abonné et site ; 20 % sur la consommation et sur les abonnements ordinaires postérieurs. Même critère de période en 2026. Voir
+
+Code des taxes sur le chiffre d’affaires, art. 59 : « soit remboursables aux assurés sociaux soit agréés à l'usage des établissements de soins » et « médicaments soumis à l'autorisation temporaire d'utilisation », 2,10 % ; art. 53 : « destinés à l'usage de la médecine humaine et faisant l'objet d'une autorisation de mise sur le marché […] qui ne sont pas visés par l'article 59 », 10 %. Spécialités ordinaires pour les années 2025 et 2026. Voir
+
+Alimentation au détail et restauration : articles 51, 52-0 A 1° b–d et 56 o–p, années 2025 et 2026. Voir
+
+Transports intérieurs : articles 12 4°, 23 4-4°, 51 et 56 f), années 2025 et 2026. Voir
 -/
 
 namespace McGlobal.Consumption
@@ -179,11 +187,180 @@ def alcoholExciseNotes (entity : CanonGlobal) : List String :=
     ["5121 Alcohol excise not computed: the beverage classification, physical basis and applicable release or retail assessment are not priced."]
   else []
 
+private def energyGood (good : Good) : Bool := good == .electricity || good == .gas
+
+private def energyPreAugust (year : Nat) (record : Json) : Except String Bool := do
+  let some value := propVal record "supplyPeriodStart" | throw "subscription period start required"
+  let .str stamp := value | throw "invalid subscription period start"
+  let some (periodYear, _) := parseIsoDate stamp | throw "invalid subscription period start"
+  unless 2025 ≤ periodYear && periodYear ≤ year do throw "subscription period outside supported years"
+  let .ok (some _) := domesticDate periodYear (record.setObjVal! "date" value) | throw "invalid subscription period start"
+  return stamp < "2025-08-01"
+
+private def domesticPurchase (person : CanonGlobal) (record : Json) (spend : Spend) : Except String Unit := do
+  let _ ← domesticDate person.year record
+  let place := readKey record "supplyCountry" readStrVal
+  let imported := readKey record "imported" readBoolVal
+  unless [PropRead.absent, .text "MC"].contains place && [PropRead.absent, .flag false].contains imported &&
+      !(strList person.raw "importedGoods").contains spend.good.name do
+    throw "domestic supply not established"
+  return ()
+
+private def energyRate (person : CanonGlobal) (record : Json) (spend : Spend) : Except String Int := do
+  let component := readKey record "sub" readStrVal
+  if component == .text "meteredSupply" then return vat.standard
+  if component == .absent && ["supplyPeriodStart", "siteSubscribedKVA", "networkDelivered", "gasType"].all
+      (fun key => (propVal record key).isNone) then return vat.standard
+  let mixed := component == .absent || component == .text "mixedBill"
+  unless mixed || component == .text "standingCharge" do throw "energy component classification not established"
+  let network := readKey record "networkDelivered" readBoolVal
+  if network == .flag false then return vat.standard
+  let capacity := propVal record "siteSubscribedKVA"
+  if spend.good == .electricity then
+    if let some (.num power) := capacity then
+      if (36 : JsonNumber) < power then return vat.standard
+  unless ← energyPreAugust person.year record do return vat.standard
+  let splitReason := "split of standing charge and consumption required"
+  unless network == .flag true do throw (if mixed then splitReason else "network delivery not established")
+  if spend.good == .electricity then
+    let some (.num power) := capacity |
+      throw (if mixed then splitReason else "aggregate subscribed kVA at the site required")
+    unless 0 < power.mantissa do throw "positive aggregate subscribed kVA at the site required"
+  else
+    unless readKey record "gasType" readStrVal == .text "combustibleNaturalGas" do
+      throw (if mixed then splitReason else "combustible natural gas classification required")
+  if mixed then throw splitReason
+  return vat.reduced2
+
+private def medicineRate (record : Json) : Except String Int := do
+  let text := fun key => readKey record key readStrVal
+  let flag := fun key => readKey record key readBoolVal
+  unless text "medicalUse" == .text "human" do throw "human medicinal use not established"
+  let kind := text "sub"
+  if flag "temporaryUseAuthorised" == .flag true && [PropRead.absent, .text "proprietaryMedicine"].contains kind then
+    return vat.superReduced
+  unless kind == .text "proprietaryMedicine" do throw "specialty classification not established"
+  unless flag "marketingAuthorised" == .flag true do throw "marketing authorisation not established"
+  let reimbursable := flag "socialInsuranceReimbursable"
+  let facility := flag "careFacilityApproved"
+  if reimbursable == .flag true || facility == .flag true then return vat.superReduced
+  unless reimbursable == .flag false && facility == .flag false do throw "reimbursability or care-establishment approval not established"
+  unless flag "temporaryUseAuthorised" == .flag false do throw "temporary-use status not established"
+  return vat.reduced
+
+private def retailProduct (record : Json) : Bool :=
+  ["caviar", "margarine", "retailCaviar", "retailMargarine", "retailCocoaBeans"].contains (strField record "sub")
+
+private def retailRate (record : Json) : Except String Int := do
+  unless [PropRead.absent, .text "food"].contains (readKey record "supplyCategory" readStrVal) do
+    throw "retail food supply classification inconsistent"
+  match strField record "sub" with
+  | "retailCaviar" | "retailMargarine" => return vat.standard
+  | "retailCocoaBeans" => return vat.reduced2
+  | _ => throw "retail product sale or prepared meal not distinguished"
+
+private def restaurantRate (record : Json) : Except String Int := do
+  let category := readKey record "supplyCategory" readStrVal
+  let alcohol := category == .text "alcohol"
+  unless alcohol || [PropRead.absent, .text "food", .text "catering"].contains category do
+    throw "restaurant supply classification not established"
+  match readKey record "sub" readStrVal with
+  | .absent => return if alcohol then vat.standard else vat.reduced
+  | .text "mixedUnallocatedBill" => throw "meal and beverage price allocation required"
+  | .text "servedFermentedAlcohol" | .text "servedIntermediateAlcohol" | .text "servedSpirits" =>
+    unless alcohol || category == .absent do throw "inconsistent beverage classification"
+    return vat.standard
+  | .text "servedBeer" | .text "servedWine" =>
+    unless alcohol do throw "alcoholic status of served beverage required"
+    return vat.standard
+  | .text "onPremisesPreparedMeal" | .text "servedPlainWater" | .text "servedPlainSparklingWater"
+  | .text "servedSweetenedCola" | .text "servedSweetenedStillDrink" | .text "servedFlavouredWater"
+  | .text "servedDietCola" | .text "servedCoffee" =>
+    if alcohol then throw "inconsistent meal or beverage classification"
+    return vat.reduced
+  | .text "deliveryOnly" | .text "takeawayOnly" =>
+    if alcohol then return vat.standard
+    throw "classification as food prepared for immediate consumption required"
+  | _ => throw "restaurant supply classification not established"
+
+private def transportRate (record : Json) : Except String Int := do
+  unless ["departureCountry", "arrivalCountry"].all (fun key =>
+      [PropRead.absent, .text "MC"].contains (readKey record key readStrVal)) do
+    throw "domestic route not established"
+  let category := readKey record "supplyCategory" readStrVal
+  let declaredPassenger := [PropRead.text "passengerTransport", .text "publicPassengerTransport"].contains category
+  let kind := readKey record "sub" readStrVal
+  let patient := readKey record "sickOrInjuredPassenger" readBoolVal
+  let vehicle := readKey record "vehicleAdaptedForPatientTransport" readBoolVal
+  let operator := readKey record "medicalTransportProviderApproved" readBoolVal
+  let evidence := [patient, vehicle, operator]
+  let medical := kind == .text "ambulanceTransfer"
+  match kind with
+  | .text "domesticOrdinaryRoadFreight" | .text "domesticHouseholdRemovals" =>
+    unless category == .absent && evidence.all (· == .absent) do throw "inconsistent goods carriage classification"
+    return vat.standard
+  | .absent | .text "domesticUrbanBusFare" | .text "domesticSuburbanFare"
+  | .text "domesticIntercityFare" | .text "domesticLicensedTaxiFare" | .text "ambulanceTransfer" =>
+    unless declaredPassenger || category == .absent || (medical && category == .text "healthService") do
+      throw "inconsistent passenger carriage classification"
+    let fare := declaredPassenger || (kind != .absent && !medical)
+    if medical || evidence.any (· != .absent) then
+      if evidence.all (· == .flag true) then return 0
+      if fare && evidence.contains (.flag false) then return vat.reduced
+      throw "medical transport exemption or ordinary passenger-only fare not established"
+    unless fare do throw "passenger or goods transport classification required"
+    return vat.reduced
+  | _ => throw "transport classification or route-specific treatment not established"
+
+private def classifiedGood (good : Good) : Bool := energyGood good || good == .medicines || good == .restaurants || good == .food || good == .transport
+
+private def classifiedLine (person : CanonGlobal) (record : Json) (spend : Spend) : Except String Int := do
+  if !classifiedGood spend.good || (spend.good == .food && !retailProduct record) then return vat.embedded spend
+  let kind := match spend.good with
+    | .transport => "transport"
+    | .restaurants => "restaurant"
+    | .food => "food"
+    | .medicines => "medicine"
+    | _ => "energy"
+  let calculate : Except String Int := do
+    let some amount := propVal record "amount" | throw s!"gross {kind} amount not established"
+    unless amount.getInt?.toOption == some spend.amount && spend.amount ≥ 0 do throw s!"ordinary positive or zero whole-euro {kind} amount required"
+    domesticPurchase person record spend
+    let rate ← match spend.good with
+      | .transport => transportRate record
+      | .restaurants => restaurantRate record
+      | .food => retailRate record
+      | .medicines => medicineRate record
+      | _ => energyRate person record spend
+    return divR .down (spend.amount * rate) (BP + rate)
+  calculate.mapError fun reason => s!"5111 {kind} basket not computed: {reason}"
+
+private def classifiedBasketResult (person : CanonGlobal) : Except String (Option Charge) := do
+  if person.consumption.isEmpty then return none
+  let ordinary := vat.basketCharge person.consumption vatStatute
+  unless person.consumption.any (fun spend => classifiedGood spend.good) do return some ordinary
+  let raw := (arrField person.raw "consumption").toList
+  unless raw.length == person.consumption.length do throw "5111 basket not computed: classified purchase lines do not correspond"
+  let dues ← (person.consumption.zip raw).mapM fun (spend, record) => classifiedLine person record spend
+  let due := dues.sum
+  let energy := if person.consumption.any (fun spend => energyGood spend.good) then "; énergie : art. 51 et 52-0 B ; OS 11.430, art. 2 (début de la période d’abonnement)." else ""
+  let medicine := if person.consumption.any (fun spend => spend.good == .medicines) then "; médicaments : art. 53 et 59 (autorisation et classement)." else ""
+  let meals := if (person.consumption.zip raw).any (fun (spend, record) => spend.good == .restaurants || (spend.good == .food && retailProduct record)) then "; alimentation et restauration : art. 51, 52-0 A 1° et 56 o-p." else ""
+  let transport := if person.consumption.any (fun spend => spend.good == .transport) then "; transports : art. 12 4°, 23 4-4°, 51 et 56 f)." else ""
+  return some { ordinary with gross := due, due, statute := vatStatute ++ energy ++ medicine ++ meals ++ transport }
+
+def classifiedBasketCharges (person : CanonGlobal) : List Charge := (classifiedBasketResult person).toOption.join.toList
+
+def classifiedBasketNotes (person : CanonGlobal) : List String :=
+  if !person.consumption.any (fun spend => classifiedGood spend.good) then [] else match classifiedBasketResult person with
+  | .error reason => [reason]
+  | .ok _ => []
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Taxe sur la valeur ajoutée (Monaco) (13)", covers := [.vat],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
+       classifiedBasketCharges g
        ++ franchiseCharges g }]
 
 def absent : List Absent :=
@@ -195,8 +372,7 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if (alcoholExciseNotes g).isEmpty then (if !g.consumption.isEmpty || g.entity == .company then ["5121 Excise duties: not modelled (incomplete: not reached)"] else []) else alcoholExciseNotes g)
   ++ (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["health, education, residential rent, financial services and insurance taken as exempt from the code's structure (the exemption articles were not read item by item)"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .medicines) then ["medicines taken at 2,10 % (art. 59: reimbursable); non-reimbursable medicines are at 10 % (art. 53)"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas) then ["electricity and gas at 20 %: the 5,5 % of art. 52-0 B applies to the standing charge only, which the basket does not separate"] else [])
+  ++ classifiedBasketNotes g
   ++ franchiseNotes g
 
 #guard vat.embedded { good := .clothing, amount := 12000 } == 2000
