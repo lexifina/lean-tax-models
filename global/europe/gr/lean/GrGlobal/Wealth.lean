@@ -34,8 +34,10 @@ def p6grKlirClass : Relation → Nat
   | .sibling => 1
   | .nieceNephew => 1
   | _ => 2
+/-- ν. 5219/2025 (ΦΕΚ Α' 130/18.07.2025) arts. 78(1), 79(1), 79(4), 75(3) (codifying ν. 2961/2001 arts. 29, 44):
+`otherRelative` gives no kinship degree (Category Β' 3rd-degree collateral / grandparents / step-children / in-laws vs Category Γ' more distant relatives), and `charity` needs art. 75(3) qualification for art. 79(4) 0.5 % autonomous tax; unmodelled classes get no charge (0) and an unsupported note, never Category Γ' tariff. -/
 def p6grKlir : InheritanceTax :=
-  { name := "Φόρος κληρονομιών και δωρεών", classOf := p6grKlirClass,   classes := [{ allowance := 150000, sched := Schedule.ofList [(0, 100), (150000, 500), (450000, 1000)] },   { allowance := 30000, sched := Schedule.ofList [(0, 500), (70000, 1000), (270000, 2000)] },   { allowance := 6000, sched := Schedule.ofList [(0, 2000), (66000, 3000), (261000, 4000)] }],   exemptRelations := [], lookbackYears := 0,   exemptValue := fun t => if t.kind == .gift && t.relation == .child then pos t.statutoryValue else 0 }
+  { name := "Φόρος κληρονομιών και δωρεών", classOf := p6grKlirClass,   classes := [{ allowance := 150000, sched := Schedule.ofList [(0, 100), (150000, 500), (450000, 1000)] },   { allowance := 30000, sched := Schedule.ofList [(0, 500), (70000, 1000), (270000, 2000)] },   { allowance := 6000, sched := Schedule.ofList [(0, 2000), (66000, 3000), (261000, 4000)] }],   exemptRelations := [], lookbackYears := 0,   exemptValue := fun t => if (t.kind == .gift && t.relation == .child) || t.relation == .otherRelative || t.relation == .charity then pos t.statutoryValue else 0 }
 
 /-- Law5219/2025, Articles78(1),98(1): categoryA ordinary property gifts,
 10% after the one-time800000EUR exemption. OfficialGazetteA130/18July2025:
@@ -65,11 +67,14 @@ def absent : List Absent :=
 
 def notes : List String := ["GR 4300 Φόρος κληρονομιών και δωρεών: PwC Worldwide Tax Summaries, Greece, Individual - Other taxes, last reviewed 4 March 2025 (copy of 2025-06-17)", "GR 4200: cited absence withdrawn (OECD Revenue Statistics book revenue under 4200)"]
 
+def transferUnsupported (g : CanonGlobal) : List String :=
+  (if (transfersX g).any (fun tx => tx.1.kind == .gift && tx.1.relation == .child && tx.2.assetKind != some .home) then ["4300 parental grant (γονική παροχή, parent to child): EUR 800 000 tax-free with the category A' rates above it; the scale above the 800 000 is not stated clearly enough to compute, so a gift to a child is charged 0 here (incomplete)"] else [])
+  ++ (if g.transfers.any (fun t => t.relation == .otherRelative || t.relation == .charity) then ["4300 ν. 5219/2025 arts. 78(1), 75(3), 79(4): 'otherRelative' lacks kinship degree (Category Β' 3rd-degree collateral/grandparents/step-children/in-laws vs Category Γ' more distant kin) and 'charity' lacks art. 75(3) status (0.5 % autonomous rate): not charged"] else [])
+  ++ (if !g.transfers.isEmpty then ["4300 earlier gifts and parental grants from the same person, which the act adds to the later acquisition, are not looked back on; real estate at its objective value is not in the input (the value given stands in); disability reliefs not applied"] else [])
+
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if (transfersX g).any (fun tx => tx.1.kind == .gift && tx.1.relation == .child && tx.2.assetKind != some .home) then ["4300 parental grant (γονική παροχή, parent to child): EUR 800 000 tax-free with the category A' rates above it; the scale above the 800 000 is not stated clearly enough to compute, so a gift to a child is charged 0 here (incomplete)"] else [])
-  ++ (if g.transfers.any (fun t => t.relation == .otherRelative || t.relation == .charity) then ["4300 an 'other relative' is taken as category Γ' (distant relatives); uncles and aunts, step-children, in-laws, grandparents and great-grandchildren are category Β'; legal entities and charities have their own rates (not read)"] else [])
-  ++ (if !g.transfers.isEmpty then ["4300 earlier gifts and parental grants from the same person, which the act adds to the later acquisition, are not looked back on; real estate at its objective value is not in the input (the value given stands in); disability reliefs not applied"] else [])
+  transferUnsupported g
   ++ (if true then ["4200 Taxes on net wealth (4200): not modelled (incomplete:, OECD Revenue Statistics book revenue under 4200)"] else [])
 
 #guard p6grKlir.tax { kind := .inheritance, value := 100000, relation := .spouse } == 0
@@ -83,7 +88,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p6grKlir.tax { kind := .inheritance, value := 300000, relation := .child } == 1500
 #guard p6grKlir.tax { kind := .inheritance, value := 600000, relation := .parent } == 16500
 #guard p6grKlir.tax { kind := .inheritance, value := 300000, relation := .nieceNephew } == 23500
-#guard p6grKlir.tax { kind := .inheritance, value := 267000, relation := .otherRelative } == 71700
+#guard p6grKlir.tax { kind := .inheritance, value := 267000, relation := .unrelated } == 71700
+#guard p6grKlir.tax { kind := .inheritance, value := 267000, relation := .otherRelative } == 0
 #guard p6grKlir.tax { kind := .gift, value := 500000, relation := .child } == 0
 #guard p6grKlir.tax { kind := .gift, value := 100000, relation := .sibling } == 3500
 

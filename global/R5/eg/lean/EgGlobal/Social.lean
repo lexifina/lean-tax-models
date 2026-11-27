@@ -34,21 +34,32 @@ The existing aggregate rate and whole-EGP annual rounding are retained. -/
 def employerWage2025 (w : Int) : Int :=
   if w <= 0 then 0 else min egCap (max 27600 w)
 
+/-- Law 148/2019 art. 70(1)(a)(2): sickness contribution 3.25 % applies to the full
+contribution wage with no ceiling (art. 70 refers to "الأجر" without the monthly-limit
+cap that art. 115 restricts to old-age/disability/death, end-of-service, injury and
+unemployment).  The remaining 15.5 % (arts 19, 36, 46, 86) is bounded by egCap.
+Total employer charge = 15.5 % × min(egCap, w) + 3.25 % × w. -/
 def employerCharges2025 (g : CanonGlobal) : List Charge :=
   let name := "اشتراكات التأمين الاجتماعي (صاحب العمل)"
-  let statute := "Law148/2019 arts1(8),19,36,46,70,86,115; NOSI notice2025-11-30: monthly contribution wage2300..14500; ordinary private coverage,18.75%"
+  let statute := "Law148/2019 arts1(8),19,36,46,70,86,115; NOSI notice2025-11-30: monthly contribution wage2300..14500; ordinary private coverage,15.5%capped+3.25%uncapped"
   if g.entity == .company then
     if g.company.payroll <= 0 || g.company.employees == 0 then [] else
     let n : Int := g.company.employees
     let wage := g.company.payroll / n
     [charge .sscEmployer name g.company.payroll
       (fun _ => n * employerWage2025 wage)
-      (fun _ => n * divR .down (1875 * employerWage2025 wage) BP)
+      (fun _ =>
+        let capped := n * divR .down (1550 * employerWage2025 wage) BP
+        let health := n * divR .down (325 * (pos wage)) BP
+        capped + health)
       (level := .social) (bearer := .entity) (statute := statute)]
   else
     (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
       charge .sscEmployer name a.wages employerWage2025
-        (fun b => divR .down (1875 * b) BP)
+        (fun b =>
+          let capped := divR .down (1550 * b) BP
+          let health := divR .down (325 * (pos a.wages)) BP
+          capped + health)
         (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := statute)
 
