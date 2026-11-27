@@ -98,7 +98,9 @@ def deferralUnmixed (a : Lean.Json) : Bool :=
 
 /-- AlVG Art. I § 1 Abs. 2 lit. e; APG §§ 4, 38; IESG § 12 Abs. 2:
 the caller confirms twelve equal regular payments, the birthday month, any
-equal special-payment months, one employment and no earlier exemption. -/
+equal special-payment months, one employment and no earlier exemption. If the
+annual amount does not divide exactly, the caller confirms the model's equal
+payments rounded half-up to cents and the annual amount rounded to euros. -/
 def avAge63BirthdayEligible (year : Nat) (pay : Int) (h a : Lean.Json) : Bool :=
   let month := intField a "atAvAge63BirthdayMonth"
   let m1 := intField a "atAvAge63SpecialMonth1"
@@ -113,7 +115,8 @@ def avAge63BirthdayEligible (year : Nat) (pay : Int) (h a : Lean.Json) : Bool :=
   let payrollDatesOk := !(boolField a "atViennaSoleEmployeeFullYear") ||
     ((p1 == m1 && p2 == m2) || (pay == 14 && p1 == m2 && p2 == m1))
   (year == 2025 || year == 2026) && 12 <= pay && pay <= 14 && intField h "atPayments" == pay &&
-    intField a "age" == 63 && wages > 0 && wages % pay == 0 && specialOk && payrollDatesOk &&
+    intField a "age" == 63 && wages > 0 &&
+    (wages % pay == 0 || boolField a "atAvAge63RoundedEqualPaymentsConfirmed") && specialOk && payrollDatesOk &&
     1 <= month && month <= 12 && boolField a "atAvAge63BirthdayConfirmed" &&
     !(boolField a "atAvAge63FullYearExempt") && !(boolField a "atPensionDeferralFullYear") &&
     deferralUnmixed a

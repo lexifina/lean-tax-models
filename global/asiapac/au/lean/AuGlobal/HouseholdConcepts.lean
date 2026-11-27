@@ -166,7 +166,8 @@ def auAnnualTerminationTotal (year : Int) (p : Json) : Option Int :=
       !flag p "terminationPaymentsSameCategory" then none else
   if !ys.all (fun j => str j "terminationId" == tid && auWholeAmount j "year" == some year) then none else
   if has p "genuineRedundancyTaxFreeUsed" && auWholeAmount p "genuineRedundancyTaxFreeUsed" != some 0 then none else
-  if flag p "genuineRedundancy" && (auWholeAmount p "wholeServiceYears").isNone then none else
+  -- s83-170(3): "number of whole years"; validate the serviceYears field read by auEtp.
+  if flag p "genuineRedundancy" && (auWholeAmount p "serviceYears").isNone then none else
   -- s82-10(4)(b): prior-year same-termination amounts also reduce the cap.
   -- s82-10(8)(b) imposes the all-payment history limit even on excluded components.
   if has p "etpEarlierYearsSameTermination" &&

@@ -1,4 +1,5 @@
 import CuGlobal.Pit
+import CuGlobal.VehicleSales
 import TaxKernel.Global2.Vehicle
 
 /-!
@@ -432,6 +433,43 @@ def foodUnsupported (g : CanonGlobal) : List String :=
     if s.good != .food || s.exported || wholesaleDeclared (supplyJson g i) then [] else
       foodLineNotice g (supplyJson g i) s!"supply line {i + 1}" s.net (intField (supplyJson g i) "quantity"))
 
+/-- Ley113 arts146–149; Ley174 (2025) art77; Ley181 (2026) art61;
+Res271/2024 arts7,19: domestic home-repair service receipts are taxed at 10%.
+The service class and non-electronic payment are actual input facts. -/
+def ownServiceIssue (g : CanonGlobal) (i : Income) (j : Lean.Json) : Option String :=
+  if strField j "cuServiceKind" != "homeRepair" then
+    some "self-employed service type not classified as domestic home repair"
+  else if i.foreign || (!(strField j "sourceCountry").isEmpty && (strField j "sourceCountry").toUpper != "CU") ||
+      strField j "currency" "CUP" != "CUP" then
+    some "foreign service or currency outside the supported domestic CUP scope"
+  else if (CuGlobal.VehicleSales.wholeCount j "person" (some 0)).isNone || i.person >= g.household.adults.length then
+    some "service provider index invalid"
+  else if i.amount < 0 then some "negative service receipts"
+  else if !CuGlobal.VehicleSales.validDate g j then some "service date invalid or outside the rule year"
+  else if strField j "cuTaxPaymentMethod" != "cash" then
+    some "service-tax payment method absent or outside non-electronic cash scope"
+  else none
+
+def ownServiceCharges (g : CanonGlobal) : List Charge :=
+  if g.entity != .household then [] else
+  g.incomes.zipIdx.flatMap fun (i,n) =>
+    let j := ((arrField g.raw "incomes")[n]?).getD Lean.Json.null
+    if i.kind != .selfEmployment || i.amount == 0 || (ownServiceIssue g i j).isSome then []
+    else [charge .salesTax "Impuesto sobre los Servicios (reparación de viviendas)" i.amount id
+      (fun b => divR .down (1000 * pos b) BP) (event := s!"income {n + 1}") (bearer := .entity)
+      (statute := "Ley113 arts146–149; Res271/2024 arts7,19; " ++
+        (if g.year == 2026 then "Ley181 (2026) arts61,67.1(i)" else "Ley174 (2025) arts77,83.1(i)") ++
+        "; domestic home repairs:10% of receipts; non-electronic payment")]
+
+def ownServiceUnsupported (g : CanonGlobal) : List String :=
+  if g.entity != .household then [] else
+  g.incomes.zipIdx.flatMap fun (i,n) =>
+    let j := ((arrField g.raw "incomes")[n]?).getD Lean.Json.null
+    if i.kind != .selfEmployment || i.amount == 0 then [] else
+    match ownServiceIssue g i j with
+    | none => []
+    | some why => [s!"5112 income {n + 1}: {why}; service tax not computed"]
+
 def salesF : Family :=
   { name := "5112 impuestos sobre las Ventas y los Servicios", covers := [.salesTax],
     run := fun _ g _ =>
@@ -460,7 +498,7 @@ def salesF : Family :=
             (if supplies.any (fun (s,_) => classifiedSaleGood s.good) then classifiedSaleStatute g else "") ++
             (if g.year == 2026 && supplies.any (fun (s,i) => !s.exported && marketLine (supplyJson g i)) then marketStatute else "") ++
             (if supplies.any (fun (s,i) => !s.exported && wholesaleDeclared (supplyJson g i)) then wholesaleStatute g else "") ++
-            (if supplies.any (fun (s,i) => !s.exported && workshopDestination (supplyJson g i)) then workshopStatute g else ""))] else []) }
+            (if supplies.any (fun (s,i) => !s.exported && workshopDestination (supplyJson g i)) then workshopStatute g else ""))] else []) ++ ownServiceCharges g }
 
 def families : List Family := [salesF]
 
@@ -510,6 +548,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ foodUnsupported g
   ++ marketUnsupported g
   ++ wholesaleUnsupported g
+  ++ ownServiceUnsupported g
 
 #guard rateOf .clothing == 1000
 #guard rateOf .books == 0
