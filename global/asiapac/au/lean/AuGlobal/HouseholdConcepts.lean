@@ -105,6 +105,8 @@ structure Rule where
   statute : String
   /-- the part the acts apply to, from the person's (household's, child's) object; the household object second -/
   taxable : Json → Json → Int
+  /-- Full taxable component before a statutory cap; used to restrict annual assessment to wholly within-cap cases. -/
+  fullTaxable : Option (Json → Json → Int) := none
   acts : List Act
   /-- the incomes a `deduct` act reduces, in order, as the statute defines the base the deduction is taken from: an
   adult's `wages`, `selfEmployment`, `pension`; a household amount (`rentalIncome`, `interest`, `dividends`,
@@ -276,8 +278,11 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let simple := (g.household.year == 2025 || g.household.year == 2026) &&
       (arr h "adults").length == 1 && (arr h "children").isEmpty &&
       !flag h "married" && num person "age" ≥ 18 && !flag person "helpDebt" &&
-      boolField person "privateHospitalCover" true && !flag person "genuineRedundancy" &&
-      x == pos (num person "terminationPayment")
+      boolField person "privateHospitalCover" true &&
+      -- ITAA1997s.82-10(3) also limits the taxable remainder of a qualified
+      -- redundancy; s.83-170(2) tax-free part is excluded before this test.
+      x == pos (if has person "_auEtpFullTaxableComponent" then
+        num person "_auEtpFullTaxableComponent" else num person "terminationPayment")
     let t := if !simple then bp x (rate + 200) else
       let g' := withHh g (addTo h ai "wages" x)
       let assess := fun (v : CanonGlobal) =>
@@ -366,7 +371,10 @@ def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Ru
         if has person "taxableIncome" then setI (setI p "_auEtpRuleYear" (Int.ofNat st.g.household.year)) "_auEtpOtherTaxableIncome" (num person "taxableIncome") else p
       else p
     let x := r.taxable pForTax h0
-    if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st
+    let pForActs := match r.fullTaxable with
+      | some full => setI p "_auEtpFullTaxableComponent" (full pForTax h0)
+      | none => p
+    if x == 0 then st else r.acts.foldl (runAct m args r i pForActs x) st) st
 
 def dispOf (g : CanonGlobal) : List Json := arr g.raw "disposals"
 
@@ -542,10 +550,12 @@ def auRules (lct grBase grPer etpCap : Int) : List Rule := [
   { key := "terminationPayment", who := .adult, name := "ETP taxable component within the cap (preservation age or over)",
     statute := "ITAA 1997 s. 82-130 (life benefit ETP), s. 82-10 (2) and (4) (taxable component taxed at no more than 15 % within the ETP cap at or above preservation age; 30 % below it), s. 83-170 (tax-free part of a genuine redundancy payment); Medicare levy 2 %",
     taxable := fun a _ => if num a "age" ≥ 60 then min (auEtp a grBase grPer) (auEtpCap a etpCap) else 0,
+    fullTaxable := some (fun a _ => auEtp a grBase grPer),
     acts := [.auEtp "Tax on employment termination payment (within cap)" 1500] },
   { key := "terminationPayment", who := .adult, name := "ETP taxable component within the cap (below preservation age)",
     statute := "ITAA 1997 s. 82-10 (3) (taxable component taxed at no more than 30 % within the ETP cap below preservation age); Medicare levy 2 %",
     taxable := fun a _ => if num a "age" < 60 then min (auEtp a grBase grPer) (auEtpCap a etpCap) else 0,
+    fullTaxable := some (fun a _ => auEtp a grBase grPer),
     acts := [.auEtp "Tax on employment termination payment (within cap)" 3000] },
   { key := "terminationPayment", who := .adult, name := "ETP taxable component above the cap",
     statute := "ITAA 1997 s. 82-10 (top marginal rate 45 % on the taxable component above the applicable cap: ETP cap 245,000 AUD in 2024-25 and 260,000 AUD in 2025-26, whole-of-income cap 180,000 AUD for non-excluded ETPs); Medicare levy 2 %",

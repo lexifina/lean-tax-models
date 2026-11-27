@@ -65,6 +65,7 @@ structure Adult where
   wages : Int := 0
   selfEmployment : Int := 0
   pension : Int := 0
+  minijobPensionInsured : Bool := false -- SGB VI §6(1b): confirmed insured
   progressionIncome : Int := 0 -- EStG §32b, outside taxable income
   tariffInterest : Int := 0 -- net capital income governed by EStG §32d(2)(1), euros
   disabilityDegree : Int := 0 -- EStG §33b(2),(3), Grad der Behinderung
@@ -359,7 +360,7 @@ def units (o : Opts) (h : Household) : List VUnit :=
   let childless := h.children.isEmpty
   let under25 : Int := (h.children.filter (· < 25)).length
   let kgL : List Int := (List.range kids.toNat).map fun i => 12 * P.kgRank (i + 1) + P.kinderbonus
-  let svs := h.adults.map fun a => (a, svPerson a.age a.wages a.selfEmployment a.pension childless under25 (o.g || o.gSv) h.year)
+  let svs := h.adults.map fun a => (a, svPerson a.age a.wages a.selfEmployment a.pension childless under25 (o.g || o.gSv) h.year a.minijobPensionInsured)
   let capital := h.interest + h.dividends + h.capitalGains
   let n : Int := h.adults.length
   if h.adults.length = 2 ∧ h.married ∧ o.joint then

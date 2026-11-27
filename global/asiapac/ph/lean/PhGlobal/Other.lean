@@ -15,7 +15,7 @@ def families : List Family := []
 def absent : List Absent :=
   []
 
-def notes : List String := ["PH P7: 0 cited absences, 0 levied taxes not modelled"]
+def notes : List String := ["PH P7: 0 cited absences, 0 levied taxes not modelled", "NIRC s.32(B)(7)(f): mandatory employee contributions excluded from gross income; BIR calculator refs differ by contrib x marginal rate; model right"]
 
 def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
