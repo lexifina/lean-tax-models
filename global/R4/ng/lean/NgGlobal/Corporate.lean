@@ -49,9 +49,25 @@ def whtR : Wht :=
 #guard whtR.amount { kind := .royalty, amount := 1000000, toCompany := true } == 100000
 #guard whtR.amount { kind := .royalty, amount := 1000000, toCompany := false } == 50000
 #guard whtR.amount { kind := .services, amount := 1000000 } == 100000
+-- CITA Cap. C21 s. 31(1)-(2)(a) as amended by Finance Act 2019: unrelieved trade/business loss carried forward against assessable profits of the same trade or business.
+def coLoss25 (g : CanonGlobal) : Company :=
+  let cj := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let byYr := match cj.getObjVal? "lossBroughtForwardByYear" with
+    | .ok o => ["2015","2016","2017","2018","2019","2020","2021","2022","2023","2024","2025"].foldl (fun acc y => acc + pos (intField o y 0)) 0
+    | _ => 0
+  let bfRaw :=
+    let x := pos (intField cj "lossBroughtForward" (intField g.raw "lossBroughtForward" 0))
+    if 0 < x then x else if 0 < byYr then byYr else pos (intField cj "priorLoss" (intField g.raw "priorLoss" 0))
+  let lf0 := if 0 < g.company.lossesForward then g.company.lossesForward else bfRaw
+  let hasLsa := match cj.getObjVal? "lossSetAgainst" with
+    | .ok Lean.Json.null => false | .ok _ => true
+    | _ => match g.raw.getObjVal? "lossSetAgainst" with | .ok Lean.Json.null => false | .ok _ => true | _ => false
+  let lf := if hasLsa then min lf0 (pos (intField cj "lossSetAgainst" (intField g.raw "lossSetAgainst" 0))) else lf0
+  { g.company with lossesForward := lf }
+
 def corporate : Family :=
   { name := "1200 Companies income tax", covers := [.cit],
-    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge (citPick g.company).1 (citPick g.company).2 g.company "CITA Cap. C21 s. 40 as substituted by Finance Act 2019 s. 16 (small company: exempt under s. 23 (1) (o); medium-sized company 20 kobo per naira; large company 30 kobo per naira), s. 105 definitions (small: gross turnover N25,000,000 or less; medium: greater than N25,000,000 but less than N100,000,000); minimum tax s. 33 (2) as substituted by Finance Act 2021 s. 10 (0,5 % of gross turnover less franked investment income; 0,25 % only for 2020-2021) and s. 33 (3) (b) (Finance Act 2019 s. 14: not applicable below N25,000,000)" (step := 1)] ++ whtR.charges g.company }
+    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge (citPick (coLoss25 g)).1 (citPick (coLoss25 g)).2 (coLoss25 g) "CITA Cap. C21 s. 40 as substituted by Finance Act 2019 s. 16 (small company: exempt under s. 23 (1) (o); medium-sized company 20 kobo per naira; large company 30 kobo per naira), s. 105 definitions (small: gross turnover N25,000,000 or less; medium: greater than N25,000,000 but less than N100,000,000); minimum tax s. 33 (2) as substituted by Finance Act 2021 s. 10 (0,5 % of gross turnover less franked investment income; 0,25 % only for 2020-2021) and s. 33 (3) (b) (Finance Act 2019 s. 14: not applicable below N25,000,000)" (step := 1)] ++ whtR.charges g.company }
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else

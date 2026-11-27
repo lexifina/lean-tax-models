@@ -177,10 +177,12 @@ def unsupported26 (g : CanonGlobal) : List String :=
 -- documentationHeld: explicit false blocks Lei 9.249/1995 art. 10 § 5º I exemption (10 % IRRF stays ON)
 #guard (whtRule26For { flags := ["brAllForeignDividendsPriorApproved"] } { kind := .dividend, rateBp := 0, statute := "" } true).rateBp == 0
 #guard (whtRule26For { flags := ["brAllForeignDividendsPriorApproved"] } { kind := .dividend, rateBp := 0, statute := "" } false).rateBp == 1000
-#guard (wht26Charges { entity := .company,
+#guard (wht26Charges ({
+  id := "g", entity := .company, household := { id := "g", year := 2026 },
   company := { flags := ["brAllForeignDividendsPriorApproved"],
                paymentsAbroad := [{ kind := .dividend, amount := 1000000 }, { kind := .dividend, amount := 500000 }] },
   raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("paymentsAbroad",
-    Lean.Json.arr #[Lean.Json.mkObj [("documentationHeld", true)], Lean.Json.mkObj [("documentationHeld", false)]])])] }).map (·.amount) == [0, 50000]
+    Lean.Json.arr #[Lean.Json.mkObj [("documentationHeld", Lean.Json.bool true)],
+                    Lean.Json.mkObj [("documentationHeld", Lean.Json.bool false)]])])] } : CanonGlobal)).map (·.gross) == [0, 50000]
 
 end BrGlobal.Y2026.Corporate
