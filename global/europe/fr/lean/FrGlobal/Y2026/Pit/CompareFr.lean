@@ -229,6 +229,7 @@ structure Foyer where
   rents : Int
   gifts : Int
   pc : Int
+  wagesTaxable : Bool := false
 
 def boxes (y : Nat) (f : Foyer) (opt : Bool) : List (String × Int) :=
   let yi : Int := y
@@ -244,7 +245,8 @@ def boxes (y : Nat) (f : Foyer) (opt : Bool) : List (String × Int) :=
     ++ (if adultsKids.isEmpty then [] else [("0DJ", (adultsKids.length : Int))])
     ++ (adultsKids.zipIdx.map fun (c, i) => (s!"0J{i}", yi - c.age))
   let person (p : Adult) (sal pen se : String) : List (String × Int) :=
-    (if p.wages > 0 then [(sal, taxableSalaryY y p.wages)] else [])
+    -- CGI art. 83 (income 2025/2026): box 1AJ already excludes the specified contributions when supplied as taxable salary.
+    (if p.wages > 0 then [(sal, if f.wagesTaxable then p.wages else taxableSalaryY y p.wages)] else [])
       ++ (if p.pension > 0 then [(pen, p.pension)] else [])
       ++ (if p.selfEmployment ≠ 0 then [(se, p.selfEmployment)] else [])
   let pay := person p1 "1AJ" "1AS" "5QC" ++ (match p2 with | some q => person q "1BJ" "1BS" "5RC" | none => [])
@@ -336,7 +338,7 @@ def taxParams (y : Nat) (args : List String) : Params :=
 def out (c : Canon) (args : List String := []) : Out :=
   let y := c.year
   let p := taxParams y args
-  let fs := foyers c
+  let fs := (foyers c).map (fun f => { f with wagesTaxable := c.frWagesTaxable })
   let rs := fs.map (fun f => foyer p y f c.frCapitalScaleOption)
   let sum (g : FoyerRes → Int) : Int := rs.foldl (fun a x => a + g x) 0
   let cs := c.adults.map fun a => contribY y a.wages

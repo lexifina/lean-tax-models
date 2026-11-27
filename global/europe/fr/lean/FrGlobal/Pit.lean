@@ -20,12 +20,15 @@ def reportedPit (compute : Compare.Canon → Compare.Out) (c : Compare.Canon) : 
   let result := compute c
   if c.interest == 0 && c.dividends == 0 && c.rentalIncome == 0 then result.toJson
   else
-    let without := compute { c with interest := 0, dividends := 0, rentalIncome := 0 }
+    -- CGI art. 83: capital-income attribution uses wages already supplied as the taxable box 1AJ amount.
+    let attributionCanon := { c with frWagesTaxable := true }
+    let attributable := compute attributionCanon
+    let without := compute { attributionCanon with interest := 0, dividends := 0, rentalIncome := 0 }
     let cehr := fun (out : Compare.Out) =>
       out.surtaxes.foldl (fun total entry => if entry.1 == "CEHR" then total + entry.2 else total) 0
     ({ result with detail := result.detail ++
-      [("capitalIncomeTax", toJson (result.incomeTax - without.incomeTax)),
-       ("capitalIncomeCehr", toJson (cehr result - cehr without))] } : Compare.Out).toJson
+      [("capitalIncomeTax", toJson (attributable.incomeTax - without.incomeTax)),
+       ("capitalIncomeCehr", toJson (cehr attributable - cehr without))] } : Compare.Out).toJson
 
 /-- Supplied annual AF resource bases for each payment month, January to December.
 CSSR532-3: "L'année civile de référence est l'avant-dernière année précédant
