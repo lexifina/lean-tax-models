@@ -93,10 +93,27 @@ def zhUsterMunicipalData (g : CanonGlobal) : Option (Int × String) :=
       some (112, "Uster (Schulgebiet 1)") -- STFUSS2025/2026 "Total ohne Kirchen", "1.":112%.
     else none
 
+/- ZH StG §§187-188: named municipal/school assessment, Winterthur (BFS230), cantonZH.
+STFUSS2025 and STFUSS2026 publish "Gemeindesteuerfüsse" / "Total ohne Kirchen":
+Winterthur125% in each year. This municipality has one published non-church total.
+https://daten.statistik.zh.ch/ogd/daten/ressourcen/KTZH_00000005_00001150.xlsx
+Modified31March2026; SHA2563f84e8cf4237b523e4ea72214b129c18e8ac0f8befb07ffa467e61001e6b2852.
+The held official INCOME_ASSETS responses select Winterthur125% in2025/2026.
+The route requires matching canton, municipality and chCity; code-only inputs use
+existing lookup. Neither the §47 tariff nor final monetary convention changes here. -/
+def zhNamedMunicipalData (g : CanonGlobal) : Option (Int × String) :=
+  if strField g.raw "canton" == "ZH" && strField g.raw "municipality" == "230" &&
+      strField g.raw "chCity" == "Winterthur" && (g.year == 2025 || g.year == 2026) then
+    some (125, "Winterthur") -- ZH StG§188; STFUSS2025/2026 "Total ohne Kirchen":125%.
+  else none
+
 def zhMunicipalData (g : CanonGlobal) : Option (Int × String) :=
   match zhUsterMunicipalData g with
   | some value => some value
-  | none => ChGlobal.ZhMunicipal.data g.year (strField g.raw "municipality")
+  | none =>
+    match zhNamedMunicipalData g with
+    | some value => some value
+    | none => ChGlobal.ZhMunicipal.data g.year (strField g.raw "municipality")
 
 def zhMunicipalPct (g : CanonGlobal) : Int :=
   match zhMunicipalData g with
