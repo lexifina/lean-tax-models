@@ -11,8 +11,24 @@ National Health Insurance contribution, employer share (1 % of basic salary) (Na
 namespace ZmGlobal
 open TaxKernel TaxKernel.Global
 
+/-- Employer social contribution capped at `capAnnual` per employee (`capAnnual < 0`: uncapped), rounded to nearest whole Kwacha (`divR .halfUp`), matching Zambia's ngwee-denominated statutory rates (National Pension Scheme Act Cap. 256 / NAPSA notices & National Health Insurance Act No. 2 of 2018 / SI 63 of 2019 reg. 9) with no whole-Kwacha downward truncation. -/
+def zmPayrollCapFamily (oecd : Oecd) (name : String) (rateBp capAnnual : Int) (statute : String) (level : Level := .social) : Family :=
+  { name := s!"{oecd.code} {name}", covers := [oecd],
+    run := fun _ g _ =>
+      let capOf : Int → Int := fun w => if capAnnual < 0 then w else min w capAnnual
+      if g.entity == .company then
+        (if g.company.payroll ≤ 0 then [] else
+          let b := if capAnnual < 0 || g.company.employees == 0 then g.company.payroll
+                   else min g.company.payroll (capAnnual * g.company.employees)
+          [charge oecd name b id (fun x => divR .halfUp (rateBp * pos x) BP) (event := "payroll")
+            (level := level) (statute := statute)])
+      else
+        (g.household.adults.zipIdx.filter (fun (a, _) => a.wages > 0)).map fun (a, i) =>
+          charge oecd name (capOf a.wages) id (fun x => divR .halfUp (rateBp * pos x) BP) (event := s!"adult {i + 1}")
+            (level := level) (bearer := .employer) (statute := statute) }
+
 def napsa : Family :=
-  R4.payrollCapFamily .sscEmployer "NAPSA employer contribution (5 % up to the 2025 ceiling K34 164 a month)" 500 (409968) "National Pension Scheme Act 1996 (Cap. 256); NAPSA public notice 'Revision in Contribution Ceiling for the Year 2025' (7 Jan 2025) [text version: NAPSA notice of 7 January 2025 (2025 ceiling)]" (level := .social)
+  zmPayrollCapFamily .sscEmployer "NAPSA employer contribution (5 % up to the 2025 ceiling K34 164 a month)" 500 (409968) "National Pension Scheme Act 1996 (Cap. 256); NAPSA public notice 'Revision in Contribution Ceiling for the Year 2025' (7 Jan 2025) [text version: NAPSA notice of 7 January 2025 (2025 ceiling)]" (level := .social)
 
 def napsaT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 819936, employees := 1 } }
 #guard ((napsa.run [] napsaT []).map (·.due)) == [20498]
@@ -24,7 +40,7 @@ def sdlT : CanonGlobal := { id := "c", entity := .company, household := { id := 
 #guard ((sdl.run [] sdlT []).map (·.due)) == [5000]
 
 def nhima : Family :=
-  R4.payrollCapFamily .sscEmployer "National Health Insurance contribution, employer share (1 % of basic salary)" 100 (-1) "National Health Insurance Act No. 2 of 2018; National Health Insurance (General) Regulations, S.I. No. 63 of 2019, reg. 9 (read: contribution 'at the rates set out in the Third Schedule'; the Third Schedule page is missing from the only copies reached, both truncated at 1 MiB); rate from NHIMA 'Registration steps' quoting the Third Schedule (copy of 2021-09-18, 'Basic Pay 1% Employee Contribution 1% Employer Contribution'); official secondary" (level := .social)
+  zmPayrollCapFamily .sscEmployer "National Health Insurance contribution, employer share (1 % of basic salary)" 100 (-1) "National Health Insurance Act No. 2 of 2018; National Health Insurance (General) Regulations, S.I. No. 63 of 2019, reg. 9 (read: contribution 'at the rates set out in the Third Schedule'; the Third Schedule page is missing from the only copies reached, both truncated at 1 MiB); rate from NHIMA 'Registration steps' quoting the Third Schedule (copy of 2021-09-18, 'Basic Pay 1% Employee Contribution 1% Employer Contribution'); official secondary" (level := .social)
 
 def nhimaT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } }
 #guard ((nhima.run [] nhimaT []).map (·.due)) == [10000]
