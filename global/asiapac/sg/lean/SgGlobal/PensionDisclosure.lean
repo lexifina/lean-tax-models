@@ -6,7 +6,9 @@ open TaxKernel TaxKernel.Global
 
 def extra (g : CanonGlobal) : List String :=
   if g.household.adults.any (fun a => a.pension != 0) then
-    ["Pension income: taxability depends on scheme and accrual period; amount not computed"]
+    -- ITA10(1)(e),13(1)(j),(ja),(x),43(1)(b)(ii); heldSSO1-14Nov2024
+    -- SHA2566551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
+    ["Pension income is assessed by default; CPF, qualified pre-1993 fund portions and resident government exemptions require their facts"]
   else []
 
 def wrap (m : GlobalModel) : GlobalModel :=

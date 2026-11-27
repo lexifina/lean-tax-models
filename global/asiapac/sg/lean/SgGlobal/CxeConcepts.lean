@@ -8,7 +8,7 @@ Statutes wired for SG (concept inputs on a company line; cover/CXE/CONCEPTS.md):
 * participation exemption, dividends: Income Tax Act 1947 s. 13 (1) (za) (any dividends paid on or after 1 January 2008 by any company resident in Singapore are exempt)
 * participation exemption, gains on shares: ITA 1947 s. 13W (gains on ordinary shares of at least 20 % held for at least 24 months not taxable)
 * tonnage regime: ITA 1947 s. 13A (income from the operation of Singapore-registered ships exempt)
-* group loss relief: ITA 1947 s. 37C (group relief: 75 %)
+* group loss relief: ITA 1947 s.37B(2)-(4) (same-year qualifying deductions; 75% beneficial shares and residual profit/asset entitlements)
 * donations: ITA 1947 s. 37 (3) (b) (250 % deduction for donations to institutions of a public character)
 * profit from a source outside the country: Income Tax Act 1947 s. 10 (1) (tax is payable upon income accruing in or derived from Singapore or received in Singapore from outside Singapore: profit from a source outside Singapore and not received there is not charged)
 * dividends from companies resident elsewhere: Income Tax Act 1947 s. 13 (8)-(9) (dividends received in Singapore from outside: exempt where the income is subject to tax in the territory it is received from and the highest rate of tax on a company's trade profits there is not less than 15 % when received)
@@ -351,6 +351,12 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
       if has co "groupLossClaimed" && boolField co "groupBothSingapore"
         && boolField co "groupSameGroupLastDay" && boolField co "groupAccountingEndsSameDay"
         && boolField co "groupElectionMade" && boolField co "groupBeneficialOrdinaryShares"
+        -- ITA1947 s.37B(4): "unless additionally it is beneficially entitled to at least 75%"
+        -- of "any residual profits" and "any residual assets ... on a winding up".
+        -- Both 2025/2026 keys: held SSO1-14Nov2024, https://sso.agc.gov.sg/Act/ITA1947,
+        -- SHA2566551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
+        && decide (r.minStakeBp ≤ num co "groupResidualProfitEntitlementBp")
+        && decide (r.minStakeBp ≤ num co "groupResidualAssetEntitlementBp")
         && decide (r.minStakeBp ≤ num co "groupStakeBp") then
         min (bpOf (pos (num co "groupLossClaimed")) r.lossShareBp) (leftOf base0 e2 a1)
       else 0
@@ -470,7 +476,7 @@ def params : P :=
   { div := some { tiers := [(0, (-1), 0, 10000)], statute := "Income Tax Act 1947 s. 13 (1) (za) (any dividends paid on or after 1 January 2008 by any company resident in Singapore are exempt)" },
     gain := some { tiers := [(2000, (-1), 730, 10000)], statute := "ITA 1947 s. 13W (gains on ordinary shares of at least 20 % held for at least 24 months not taxable)" },
     ton := some { bands := [], exemptBp := 10000, statute := "ITA 1947 s. 13A (income from the operation of Singapore-registered ships exempt)" },
-    grp := some { minStakeBp := 7500, statute := "ITA 1947 s. 37B (2)-(3) (Singapore group, same accounting end, election, 75% beneficial ordinary shares)" },
+    grp := some { minStakeBp := 7500, statute := "ITA 1947 s.37B(2)-(4) (Singapore group, same accounting end, election, 75% beneficial ordinary shares and residual profit/asset entitlements)" },
     don := some { extraBp := 15000, statute := "ITA 1947 s. 37 (3) (b) (250 % deduction for donations to institutions of a public character)" },
     terr := some { statute := "Income Tax Act 1947 s. 10 (1) (tax is payable upon income accruing in or derived from Singapore or received in Singapore from outside Singapore: profit from a source outside Singapore and not received there is not charged)" },
     fdiv := some { tiers := [(0, (-1), 0, 10000)], minSourceRateBp := 1500, statute := "Income Tax Act 1947 s. 13 (8)-(9) (dividends received in Singapore from outside: exempt where the income is subject to tax in the territory it is received from and the highest rate of tax on a company's trade profits there is not less than 15 % when received)" } }
@@ -480,7 +486,7 @@ def params26 : P :=
   { div := some { tiers := [(0, (-1), 0, 10000)], statute := "Income Tax Act 1947 s. 13 (1) (za) (any dividends paid on or after 1 January 2008 by any company resident in Singapore are exempt)" },
     gain := some { tiers := [(2000, (-1), 730, 10000)], statute := "ITA 1947 s. 13W (gains on ordinary shares of at least 20 % held for at least 24 months not taxable)" },
     ton := some { bands := [], exemptBp := 10000, statute := "ITA 1947 s. 13A (income from the operation of Singapore-registered ships exempt)" },
-    grp := some { minStakeBp := 7500, statute := "ITA 1947 s. 37B (2)-(3) (Singapore group, same accounting end, election, 75% beneficial ordinary shares)" },
+    grp := some { minStakeBp := 7500, statute := "ITA 1947 s.37B(2)-(4) (Singapore group, same accounting end, election, 75% beneficial ordinary shares and residual profit/asset entitlements)" },
     don := some { extraBp := 15000, statute := "ITA 1947 s. 37 (3) (b) (250 % deduction for donations to institutions of a public character)" },
     terr := some { statute := "Income Tax Act 1947 s. 10 (1) (tax is payable upon income accruing in or derived from Singapore or received in Singapore from outside Singapore: profit from a source outside Singapore and not received there is not charged)" },
     fdiv := some { tiers := [(0, (-1), 0, 10000)], minSourceRateBp := 1500, statute := "Income Tax Act 1947 s. 13 (8)-(9) (dividends received in Singapore from outside: exempt where the income is subject to tax in the territory it is received from and the highest rate of tax on a company's trade profits there is not less than 15 % when received)" } }
@@ -493,7 +499,7 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":6550000,\"profit\":1310000,\"employees\":50,\"payroll\":1310000,\"shareGain\":393000,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":6550000,\"profit\":1310000,\"employees\":50,\"payroll\":1310000,\"shippingProfit\":786000,\"netTonnage\":30000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 786000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":6550000,\"profit\":1310000,\"employees\":50,\"payroll\":1310000,\"groupLossClaimed\":393000,\"groupStakeBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
-#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":6550000,\"profit\":1310000,\"employees\":50,\"payroll\":1310000,\"groupLossClaimed\":393000,\"groupStakeBp\":10000,\"groupBothSingapore\":true,\"groupSameGroupLastDay\":true,\"groupAccountingEndsSameDay\":true,\"groupElectionMade\":true,\"groupBeneficialOrdinaryShares\":true}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 393000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":6550000,\"profit\":1310000,\"employees\":50,\"payroll\":1310000,\"groupLossClaimed\":393000,\"groupStakeBp\":10000,\"groupBothSingapore\":true,\"groupSameGroupLastDay\":true,\"groupAccountingEndsSameDay\":true,\"groupElectionMade\":true,\"groupBeneficialOrdinaryShares\":true,\"groupResidualProfitEntitlementBp\":7500,\"groupResidualAssetEntitlementBp\":7500}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 393000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":6550000,\"profit\":1310000,\"employees\":50,\"payroll\":1310000,\"charitableDonations\":196500}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 294750 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":6550000,\"profit\":1310000,\"employees\":50,\"payroll\":1310000,\"foreignSourceProfit\":524000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 524000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":6550000,\"profit\":1310000,\"employees\":50,\"payroll\":1310000,\"dividendsReceived\":262000,\"foreignDividendsReceived\":157200,\"participationBp\":2500,\"participationHeldDays\":800,\"dividendSourceTaxRateBp\":2000,\"dividendsDeductibleAtSource\":65500}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 262000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)

@@ -261,9 +261,10 @@ def simpleTermination (args : List String) (g : CanonGlobal) (person : Json) : B
     num person "progressionIncome" == 0 && num person "deProgressionIncome" == 0 &&
     num person "tariffInterest" == 0 && !(flag person "voluntaryGkvNoSickPay") &&
     !(has person "businessRevenue") &&
-    -- EStG §34(1): employeeShareBenefit has already entered ordinary wages.
+    -- EStG §§8(2),19(1) Nr.1,34(1): shares and assessed housing already entered ordinary wages.
+    num person "employerHousingValue" >= 0 &&
     !(["retirementLumpSum", "employerPensionContribution",
-       "carListPrice", "companyCarListPrice", "employerHousingValue", "farmIncome"].any fun k => num person k != 0) &&
+       "carListPrice", "companyCarListPrice", "farmIncome"].any fun k => num person k != 0) &&
     num h "interest" ≥ 0 && num h "dividends" == 0 && num h "capitalGains" == 0 &&
     !(args.contains "--32d6") &&
     num h "charitable" == 0 && num h "pensionContributions" == 0 &&
@@ -828,6 +829,10 @@ def deRules (bbg minijobLimit : Int) : List Rule := [
     statute := "EStG § 19 (1), § 3 Nr. 39 (Vermögensbeteiligungen allen Beschäftigten angeboten: 2.000 EUR im Jahr steuer- und beitragsfrei, SvEV § 1 (1) Nr. 1)",
     taxable := fun a _ => let x := num a "employeeShareBenefit"; if flag a "employeeShareScheme" then pos (x - 2000) else x,
     acts := [.add "wages" .income] },
+  -- EStG §34(1) Satz 2: assess ordinary noncash pay before comparing the remaining taxable income.
+  { key := "employerHousingValue", who := .adult, name := "Wohnung vom Arbeitgeber (Sachbezug)",
+    statute := "EStG § 8 (2) S. 1 (ortsübliche Miete); SvEV § 2 (4) (Wohnung mit dem ortsüblichen Mietpreis)",
+    taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
   { key := "terminationPayment", who := .adult, name := "Einkommensteuer auf Entlassungsentschädigung (Fünftelregelung)",
     statute := "EStG §§ 19, 24 Nr. 1 a, 34 (1) (außerordentliche Einkünfte: das Fünffache der Steuer auf ein Fünftel); keine Beiträge (Abfindung für den Verlust des Arbeitsplatzes ist kein Arbeitsentgelt, SGB IV § 14)",
     taxable := fun a _ => num a "terminationPayment", acts := [.spread "rentalIncome" 5] },
@@ -882,10 +887,7 @@ def deRules (bbg minijobLimit : Int) : List Rule := [
     taxable := fun c _ => num c "childEarnings", acts := [.own "wages"] },
   { key := "childEarnings", who := .child, name := "Arbeitslohn an das Kind als Betriebsausgabe des Elternteils",
     statute := "EStG § 4 (4) (Arbeitsverhältnis mit Angehörigen, fremdüblich vereinbart und durchgeführt)",
-    taxable := fun c _ => if flag c "childEmployedByParent" then num c "childEarnings" else 0, acts := [.sub "selfEmployment" .pit] },
-  { key := "employerHousingValue", who := .adult, name := "Wohnung vom Arbeitgeber (Sachbezug)",
-    statute := "EStG § 8 (2) S. 1 (ortsübliche Miete); SvEV § 2 (4) (Wohnung mit dem ortsüblichen Mietpreis)",
-    taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] } ]
+    taxable := fun c _ => if flag c "childEmployedByParent" then num c "childEarnings" else 0, acts := [.sub "selfEmployment" .pit] } ]
 
 def rules25 : List Rule := deRules 96600 DeGlobal.Social.minijobAnnual
 def rules26 : List Rule := deRules 101400 DeGlobal.Y2026.Social.minijobAnnual

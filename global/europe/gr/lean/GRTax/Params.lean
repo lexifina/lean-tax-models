@@ -135,10 +135,17 @@ def cardPenaltyRate : Int := 2200
 
 /-- ΚΦΕ art. 28Α par. 2(α): the presumed minimum is "το ετήσιο ποσό του μικτού κατώτατου μισθού ... όπως ισχύει
 κατά την τελευταία ημέρα του αντίστοιχου φορολογικού έτους, προσαυξανόμενου κατά δέκα τοις εκατό (10%)" for each
-three-year period after the second; capped at 50,000 €. The 2025 minimum wage is **not verified from a primary
-source in this work** (lead: 880 € a month from 1.4.2025, 14 payments): the rule runs only when the input gives
-`gr_minWageMonthly` (euros) and `gr_yearsInBusiness`. -/
+three-year period after the second; capped at 50,000 €. Published year-end monthly wages for 2025/2026 are supplied below. Counted business years remain factual inputs; other years retain the explicit monthly-wage input. -/
 def presumedCap : Int := eur 50000
+
+/-- ΚΦΕ art. 28Α(2)(α): wage in force on the last day of the tax year.
+2025 decision 8233, Gazette B1476/27.03.2025: «στα οκτακόσια ογδόντα ευρώ (880,00 €)»; «ισχύει από 1 Απριλίου 2025».
+https://ia37rg02wpsa01.blob.core.windows.net/fek/02/2025/20250201476.pdf SHA256 3f9aefe4d75d24eb9935300adaba189be4f72b4b09c125f95b1f1beb832177e8.
+2026 decision 8934, Gazette B1759/27.03.2026: «στα εννιακόσια είκοσι ευρώ (920,00 €)»; «άρχεται από 1 Απριλίου 2026».
+https://ia37rg02wpsa01.blob.core.windows.net/fek/02/2026/20260201759.pdf SHA256 c0f55d9a6a552e52c5adbc08cd9c5229240efee137fe3d34e0f087a31d69aa6e. -/
+def publishedMinWageMonthly (year : Nat) : Option Int :=
+  if year = 2025 then some 880 else if year = 2026 then some 920 else none
+
 
 /-! ## Employee social contributions (e-ΕΦΚΑ), dependent employment, KPK 101 -/
 

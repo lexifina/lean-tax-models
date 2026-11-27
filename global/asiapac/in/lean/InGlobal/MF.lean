@@ -83,8 +83,10 @@ set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  -- 2026: Income-tax Act2025 s22(1)(a) is included in the core PIT; do not charge it twice.
-  (if g.year != 2026 then ((let r := pct 7000 (pos (h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount))));
+  -- FY2025-26: Income-taxAct1961s24(a), CBDT ITR2 AY2026-27 rule67: "30% of Annual value".
+  -- 2026: Income-taxAct2025s22(1)(a), "30% of the annual value as determined under section21".
+  -- Both year keys charge scalar annual value and folded rent records in core PIT exactly once.
+  (if g.year != 2025 && g.year != 2026 then ((let r := pct 7000 (pos (h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount))));
  let c := InGlobal.Cover.withInterest g.household (InGlobal.Cover.otherIncome g);
  if r > 0 then [flatCharge .pit "Income tax on income from house property"
    (jsonIncomeTax (m.pit args (InGlobal.Cover.withInterest c r)) - jsonIncomeTax (m.pit args c))

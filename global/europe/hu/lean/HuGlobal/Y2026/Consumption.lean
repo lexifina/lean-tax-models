@@ -47,7 +47,7 @@ def fam (v : Vat) (st : String) (e : Excise) : Family :=
   { name := "5111 Általános forgalmi adó", covers := [.vat, .excise],
     run := fun args g prev =>
       (if g.consumption.isEmpty then [] else [v.basketCharge g.consumption st])
-      ++ (if g.entity == .company && !g.company.sales.isEmpty then [v.businessCharge g.company st] else [])
+      ++ businessChargesFor v st g -- Áfa tv. 188. § (1)-(2), 191. § (2); 2026 HUF20m valid domestic election.
       ++ e.charges g.consumption }
 
 def families : List Family :=
@@ -59,7 +59,8 @@ def families : List Family :=
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .food) then ["food at 27 %; milk, eggs, pork, poultry, bovine meat and other 3. melléklet foods are 5 %"] else [])
-  ++ (if g.entity == .company then ["alanyi adómentesség (small-business exemption, 188. §) not read: no threshold applied"] else [])
+  ++ (if smallActive g && !smallReady g && (businessChargesFor vat vatStatute g).isEmpty then
+        ["Áfa tv. 188. §, 191. § (2): qualifying prior/current turnover, election or transaction sequence missing; domestic status unresolved"] else [])
   ++ (if g.consumption.any (fun s => s.good == .medicines) then ["medicines: 5 % to 2026-08-31, 0 % from 2026-09-01 read as prescription-only (3/B. 2.); non-prescription medicines stay 5 % (not separated)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .newspapers) then ["newspapers read as daily newspapers (0 %, 3/B. 1.); periodicals 5 % (3. melléklet I. 16.) not distinguished"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther) then ["5121 HU tobacco excise: carried forward, 2026 unverified (incomplete; TEDB 1. 7. 2026: 33 690 HUF / 1 000 + 24 %, minimum 47 140 HUF, date of the step not read)"] else [])

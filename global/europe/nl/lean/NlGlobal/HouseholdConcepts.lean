@@ -498,15 +498,6 @@ def ordinaryPensionAllowanceCents (year pay : Int) : Int :=
   let franchise := if year == 2026 then 1917200 else 1847500
   30 * pos (min (pos pay) 13780000 - franchise) / 100
 
-/-- Explicit contemporaneous allocation: only the allowable part is funded as
-qualifying pension; the balance is separately recognised current cash pay.
-No other contributions consume this allowance. WetLB10(1): "al hetgeen uit een
- dienstbetrekking ... wordt genoten". This does not value an existing pension
-right becoming nonconforming under art19b(1), which concerns former pay.
-An already collectible wage classification takes precedence under art13a(1)(b).
-Both supported years require an explicit pensionableAnnualPay for the cash-split
-profile. A declared fresh nonqualifying third-party right is valued separately
-below under WetLB10(2)/UR3.12. Unclassified funding retains its diagnostic. -/
 /-- Explicit ordinary current-service funded third-party old-age and post-retirement
 partner right, full time/full year, no other premiums consuming room, carry room,
 transition, special compensation, earlier rights, separate risk or administration
@@ -518,6 +509,15 @@ beperkingen";18a(1): "ten hoogste 30% van de pensioengrondslag".
 def pensionOrdinaryThirdPartyProfile (a : Json) : Bool :=
   flag a "pensionOrdinaryFullYearFullTimeThirdPartyRight" && has a "pensionableAnnualPay"
 
+/-- Explicit contemporaneous allocation: only the allowable part is funded as
+qualifying pension; the balance is separately recognised current cash pay.
+No other contributions consume this allowance. WetLB10(1): "al hetgeen uit een
+ dienstbetrekking ... wordt genoten". This does not value an existing pension
+right becoming nonconforming under art19b(1), which concerns former pay.
+An already collectible wage classification takes precedence under art13a(1)(b).
+Both supported years require an explicit pensionableAnnualPay for the cash-split
+profile. A declared fresh nonqualifying third-party right is valued separately
+below under WetLB10(2)/UR3.12. Unclassified funding retains its diagnostic. -/
 def pensionCashWagesCents (a h : Json) : Int :=
   -- Canonical household default is2025; dated later-year routes supply year.
   -- WetLB18a/18ga: apply that assessment year's ordinary premium ceiling.

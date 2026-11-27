@@ -206,8 +206,36 @@ def currentBusinessLossOffset (c : Canon) : Canon :=
     else c
   | _ => c
 
+/-- ITO s. 28(a): a confirmed same-person current business loss may
+offset ordinary taxable employment income. The assertion excludes an election
+to preserve the loss. Other income, dependants and pension-credit inputs are
+outside this narrow path. -/
+def currentWageLossEligible (c : Canon) : Bool :=
+  match c.adults with
+  | [a] =>
+    let raw := ((arrField c.raw "adults")[0]?).getD Json.null
+    (c.year == 2025 || c.year == 2026) && !c.married && c.children.isEmpty &&
+      boolField raw "ilCurrentBusinessLossOffsetConfirmed" && a.selfEmployment < 0 &&
+      a.wages > 0 && 0 - a.selfEmployment <= a.wages && a.pension == 0 &&
+      c.capitalGains == 0 && c.interest == 0 && c.dividends == 0 && c.rentalIncome == 0 &&
+      c.charitable == 0 && c.pensionContributions == 0 &&
+      !(c.bool? "ilFullYearCompulsoryPension").getD false &&
+      (arrField c.raw "incomes").size == 0 && intField raw "studyFundEmployer" == 0 &&
+      intField raw "employeeShareBenefit" == 0 && intField raw "terminationPayment" == 0
+  | _ => false
+
+/-- ITO s. 28(a) offsets the income-tax base; NI Law s. 344(a) bases
+employment insurance on the separate gross employment income. -/
 def lossOffsetPit (m : GlobalModel) (args : List String) (c : Canon) : Json :=
-  seniorSocialPit m args (currentBusinessLossOffset c)
+  if !currentWageLossEligible c then seniorSocialPit m args (currentBusinessLossOffset c) else
+  let loss := ((c.adults[0]?).map (·.selfEmployment)).getD 0
+  let gross := seniorSocialPit m args c
+  let base := seniorSocialPit m args (withWages c 0 loss)
+  let gd := match gross.getObjVal? "detail" with | .ok d => d | .error _ => Json.mkObj []
+  let detail := match base.getObjVal? "detail" with | .ok d => d | .error _ => Json.mkObj []
+  let detail := detail.setObjVal! "nationalInsurance" (toJson (jInt gd "nationalInsurance"))
+  let detail := detail.setObjVal! "healthInsurance" (toJson (jInt gd "healthInsurance"))
+  (base.setObjVal! "employeeSocial" (toJson (jInt gross "employeeSocial"))).setObjVal! "detail" detail
 
 /-- NI Law s. 345b and Health Law s. 14(e1): the input confirms an
 ordinary employment-based early pension, below retirement age, with no other
@@ -301,6 +329,8 @@ def withCover (m : GlobalModel) : GlobalModel :=
                    boolField a "ilCurrentBusinessLossOffsetConfirmed" && intField a "selfEmployment" < 0) then
                 if (currentBusinessLossOffset g.household).capitalGains != g.household.capitalGains then
                   ["Resident credit allocation against capital income is incomplete; business-loss eligibility and gross ownership are asserted"]
+                else if currentWageLossEligible g.household then
+                  ["Current business-loss eligibility is asserted; separate self-employment insurance is not modelled"]
                 else ["Confirmed current business-loss offset is not modelled for these income or household conditions"]
               else []) ++
              (if (arrField g.household.raw "adults").toList.any (fun a =>

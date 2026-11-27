@@ -246,7 +246,16 @@ def compute (literal : Bool) (c : Canon) : Out :=
   Section22(6) overseas-interest tax/agent conditions are part of the supplied qualifying-interest facts.
   The current calculation accepts one adult and a nonnegative property base after interest;
   multi-person borrowing, property losses and arrears require separate computations. -/
-  let propertyBeforeInterest := if c.year == 2026 then 7000 * pos c.rentalIncome / BP else 0
+  /- FY2025-26: Income-taxAct1961s24(a); CBDT ITR2 AY2026-27 validation rule67,
+  version1.0 26May2026, PDFp10:
+  https://www.incometax.gov.in/iec/foportal/sites/default/files/2026-05/CBDT__e-Filing_ITR%202_Validation%20Rules_AY%202026-27_V1.0.pdf
+  SHA2562321c5ba2469d3c9eaeee40d906b99abe56176782d547e6d0ec09ffdb529550b.
+  "Standard deduction allowed on House property should be equal to 30% of Annual value."
+  Thus 70% (7000 basis points) remains; rentalIncome supplies the owner's final net annual value
+  before this deduction. Ownership, statutory valuation, local-tax payments and vacancy are input facts;
+  2025 borrowing-interest deductions and property losses are not computed here.
+  The 2026 deduction remains Income-taxAct2025s22(1)(a), quoted above. -/
+  let propertyBeforeInterest := if c.year == 2025 || c.year == 2026 then 7000 * pos c.rentalIncome / BP else 0
   let interestSupplied := match c.raw.getObjVal? "inLetPropertyBorrowingInterest" with
     | .ok (.num _) => true | _ => false
   -- Act2025s22(1)(b): qualifying interest is deductible without an extra taxpayer election.
@@ -377,7 +386,7 @@ def compute (literal : Bool) (c : Canon) : Out :=
       (if c.year == 2026 && c.capitalGains ≠ 0 &&
         (arrField c.raw "adults").any (fun a => intField a "agriculturalIncome" > 5000 || intField a "farmIncome" > 5000) then
         ["FinanceAct2026s3(2),(3): agricultural rate integration with special-rate capital gains is not computed"] else []) ++
-      (if c.rentalIncome ≠ 0 then [if c.year == 2026 then "House-property input is the assessed annual value under Income-taxAct2025s21; qualifying current-year let-property borrowing interest is supported for one adult with nonnegative net property income; valuation adjustments, prior-period interest, property losses and multiple-owner borrowing are not computed" else "house property income (s. 24 deductions) not modelled; rentalIncome ignored"] else []) ++
+      (if c.rentalIncome ≠ 0 then [if c.year == 2026 then "House-property input is the assessed annual value under Income-taxAct2025s21; qualifying current-year let-property borrowing interest is supported for one adult with nonnegative net property income; valuation adjustments, prior-period interest, property losses and multiple-owner borrowing are not computed" else if c.year == 2025 then "House-property input supplies final net annual value before Income-taxAct1961s24(a) 30% deduction; ownership, valuation, vacancy and paid local taxes are input facts; borrowing-interest deductions and property losses are not computed" else "house property income (s. 24 deductions) not modelled; rentalIncome ignored"] else []) ++
       (if c.capitalGains ≠ 0 && !capitalHandled then
         [if capitalConfirmed then "Income-tax Act 2025 ss197-198: total income above INR20000000 or potential surcharge marginal relief remains outside the supported calculation; capitalGains not reached"
          else "capital gains (special rates s. 111A/112/112A) not modelled; capitalGains ignored"] else []) ++

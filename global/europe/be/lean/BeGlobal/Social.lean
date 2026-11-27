@@ -649,6 +649,40 @@ def secondaryIndependentAnnual2026 (income : Int) : Int :=
        divR .halfUp (1416 * pos (min p 11056242 - 7502454)) 10000))
   divR .halfUp dueCents 100
 
+/-- AR no38 du 27.07.1967 art.12 §1: «20,50 p.c.» to «15.831,12 EUR»,
+then «14,16 p.c.» to «23.330,06 EUR», with minimum «3.666,15 EUR»;
+art.14 §1 indexes those statutory bases. Held Justel consolidation:
+
+https://www.ejustice.just.fgov.be/cgi_loi/article.pl?language=fr&numac_search=1967072702
+SHA256 e635aa0cbe948cd38b3c94d0490b399b74c3031439396d51b28e3ffb9e2d7009.
+For 2025, AR29.11.2024 art.1(2°): «la fraction visée à l'article 14,
+§ 1er ... est fixée à 662,28/142,75»; art.2: «le 1er janvier 2025».
+Published Moniteur belge10.12.2024, NUMAC2024205904:
+https://www.ejustice.just.fgov.be/eli/arrete/2024/11/29/2024205904/moniteur
+Held
+SHA256 98114956ec0309c9b70a92a30305e47cb5e18a1f9186b09f1043d3dc3e4322c9.
+Compute each indexed base from that year's published fraction; do not carry
+2026 amounts into 2025. The indexed minimum independently matches INASTI:
+«Année de revenus ... 2025 17.008,88 euros» at
+https://www.inasti.be/fr/chiffres-montants-et-limites
+SHA256 2894e0c87f90b8dfc25939763d3baa52dc6eea6726173d2d022ad2ea3662e7b2.
+AR19.12.1967 art.53: «arrondi à l'unité supérieure lorsque la première
+décimale est de cinq au moins»; quarterly amounts use cents, then four
+quarters are reported in the Global Charge whole-euro unit. Full-year
+continuing principal status and definitive net base are certified by caller;
+no starter, student, pension, supplementary or reduced-payment status. -/
+def principalIndependentAnnual2025 (income : Int) : Int :=
+  -- AR29.11.2024 art.1(2°), in force2025: «662,28/142,75».
+  let indexed := fun (cents : Int) => divR .halfUp (cents * 66228) 14275
+  let floor := indexed 366615 -- ARno38 art.12 §1: «3.666,15 EUR».
+  let band := indexed 1583112 -- ARno38 art.12 §1(1°): «15.831,12 EUR».
+  let ceiling := indexed 2333006 -- ARno38 art.12 §1(2°): «23.330,06 EUR».
+  let p := max floor (pos income * 100)
+  -- ARno38 art.12 §1: «20,50 p.c.» and «14,16 p.c.»; four full quarters.
+  let quarterCents := divR .halfUp
+    (2050 * min p band + 1416 * pos (min p ceiling - band)) 40000
+  divR .halfUp (4 * quarterCents) 100
+
 def principalIndependentCharges (g : CanonGlobal) : List Charge :=
   -- The global input may declare status at the root (existing profile) or
   -- within household, where the 2026 PIT art. 52(7°) profile reads it.
@@ -658,28 +692,35 @@ def principalIndependentCharges (g : CanonGlobal) : List Charge :=
     | .ok j => (j.getObjValAs? Bool key).toOption.getD false
     | .error _ => false
   let confirmed := atRoot || atHousehold
-  if g.year != 2026 || g.entity == .company || !confirmed then [] else
+  -- AR no38 art.12 §1 and AR29.11.2024 art.1(2°): definitive 2025 liability.
+  if (g.year != 2025 && g.year != 2026) || g.entity == .company || !confirmed then [] else
+  let annual := if g.year == 2025 then principalIndependentAnnual2025
+    else principalIndependentAnnual2026
+  let statute := if g.year == 2025 then
+      "ARno38of27July1967art12§1,14§1;AR29Nov2024art1(2°),2:2025index662.28/142.75;ordinary20.50%then14.16%;certifiedcontinuingprincipalstatusanddefinitivenetbase;fundfeesexcluded"
+    else
+      "ARno38of27July1967art12§1;INASTI Cotisations2026 pp2-3:minimum EUR890.42 per quarter on floor EUR17374.08, then 20.50% to EUR75024.54 and 14.16% to EUR110562.42, maximum EUR5103.05 per quarter; certified continuing status; fund fees excluded"
   match g.household.adults with
   | [a] =>
     if a.wages == 0 && a.pension == 0 then
-      [charge .sscSelf "Cotisation sociale definitive de l'independant principal, 2026"
-        a.selfEmployment id (fun _ => principalIndependentAnnual2026 a.selfEmployment)
-        (event := "four complete 2026 quarters") (level := .social)
-        (statute := "ARno38of27July1967art12§1;INASTI Cotisations2026 pp2-3:minimum EUR890.42 per quarter on floor EUR17374.08, then 20.50% to EUR75024.54 and 14.16% to EUR110562.42, maximum EUR5103.05 per quarter; certified continuing status; fund fees excluded")]
+      [charge .sscSelf s!"Cotisation sociale definitive de l'independant principal, {g.year}"
+        a.selfEmployment id (fun _ => annual a.selfEmployment)
+        (event := s!"four complete {g.year} quarters") (level := .social)
+        (statute := statute)]
     else []
   | [a, b] =>
     if a.selfEmployment > 0 && a.wages == 0 && a.pension == 0 &&
       b.selfEmployment == 0 && b.wages == 0 && b.pension == 0 then
-      [charge .sscSelf "Cotisation sociale definitive de l'independant principal, 2026"
-        a.selfEmployment id (fun _ => principalIndependentAnnual2026 a.selfEmployment)
-        (event := "four complete 2026 quarters") (level := .social)
-        (statute := "ARno38of27July1967art12§1;INASTI Cotisations2026 pp2-3:ordinary20.50%toEUR75024.54,14.16%toEUR110562.42;certifiedone-principal-two-adultprofile;fundfeesexcluded")]
+      [charge .sscSelf s!"Cotisation sociale definitive de l'independant principal, {g.year}"
+        a.selfEmployment id (fun _ => annual a.selfEmployment)
+        (event := s!"four complete {g.year} quarters") (level := .social)
+        (statute := statute)]
     else if b.selfEmployment > 0 && b.wages == 0 && b.pension == 0 &&
       a.selfEmployment == 0 && a.wages == 0 && a.pension == 0 then
-      [charge .sscSelf "Cotisation sociale definitive de l'independant principal, 2026"
-        b.selfEmployment id (fun _ => principalIndependentAnnual2026 b.selfEmployment)
-        (event := "four complete 2026 quarters") (level := .social)
-        (statute := "ARno38of27July1967art12§1;INASTI Cotisations2026 pp2-3:ordinary20.50%toEUR75024.54,14.16%toEUR110562.42;certifiedone-principal-two-adultprofile;fundfeesexcluded")]
+      [charge .sscSelf s!"Cotisation sociale definitive de l'independant principal, {g.year}"
+        b.selfEmployment id (fun _ => annual b.selfEmployment)
+        (event := s!"four complete {g.year} quarters") (level := .social)
+        (statute := statute)]
     else []
   | _ => []
 

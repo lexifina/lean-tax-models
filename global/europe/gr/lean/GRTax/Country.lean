@@ -21,7 +21,11 @@ def presumedMinimum (c : Canon) (i : Nat) : Int :=
   let years := match counted with
     | some y => some y
     | none => c.int? "gr_yearsInBusiness"
-  match c.int? "gr_minWageMonthly", years with
+  -- The annual statutory wage is a rule value for published years; historical inputs remain explicit.
+  let monthly := match publishedMinWageMonthly c.year with
+    | some mw => some mw
+    | none => c.int? "gr_minWageMonthly"
+  match monthly, years with
   | some mw, some yrs =>
     let base := eur (14 * mw)
     let steps : Nat := if yrs ≥ 13 then 3 else if yrs ≥ 10 then 2 else if yrs ≥ 7 then 1 else 0
@@ -124,7 +128,7 @@ def out (args : List String) (c : Canon) : Out :=
   Out.make c "GR" "EUR" (s Calc.incomeTax - jointCreditAdj) (surtaxes := [("cardSpendingPenalty", s (·.cardPenalty)), ("solidarity43A", s (·.solidarity))])
     (employeeSocial := s (·.efka)) (benefits := ben) (detail := detail)
     (unsupported := ["self-employed EFKA contributions (fixed monthly categories, ν. 4387/2016 art. 39)",
-      "presumptive living-expense income (τεκμήρια, arts. 31-34)", "art. 28Α minimum unless gr_minWageMonthly given",
+      "presumptive living-expense income (τεκμήρια, arts. 31-34)", "art. 28Α minimum requires counted business-year facts; years outside 2025/2026 also require gr_minWageMonthly; agricultural-income offset not modelled",
       "deductions and credits needing receipts (art. 18 medical, art. 19 donations)", "ΕΝΦΙΑ and other property taxes",
       "pensioner solidarity deductions and supplementary-pension contribution base", "art. 5Α / 5Β foreign-income regimes (no foreign income in the contract)",
       "employee contribution split by branch (only the 13.37 % total is modelled)"] ++

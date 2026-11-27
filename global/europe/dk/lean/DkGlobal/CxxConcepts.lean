@@ -23,7 +23,8 @@ Ligningsloven § 33 A: tax on
 qualifying employment income abroad is reduced proportionally. For a declared resident, `section33AStatus` may be `ineligible`
 (no relief under this section) or `privateFull` (the qualifying stay and permissible interruptions are established,
 private employment, no Danish-work pay included and no treaty assigning the taxing right to Denmark). For a
-single fully liable resident whose only income is this salary, the latter gives full attribution. The annual
+fully liable resident whose only income is this salary, the latter gives full attribution, including when
+two expressly unmarried residents have only separate wages and no shared income or deductions. The annual
 day-count fallback is an estimate, not a determination of eligibility or mixed-income proportional relief.
 -/
 
@@ -244,15 +245,16 @@ def singleElectedPit (rs : Rules) (year : Int) (pit : List String → Canon → 
       result.setObjVal! "detail" (detail.setObjVal! "ksl48fATax" (toJson tax))
     | _, _ => full
 
+private def onlyFields (record : Json) (keys : List String) : Bool := match record with
+  | .obj fields => fields.toList.all fun (key, value) => keys.contains key || value == toJson (0 : Int) || value == .arr #[]
+  | _ => false
+
 /-- Only an expressly classified private assignment with no competing income, spouse or
 nonstandard financial facts can attribute every Danish income-tax component to the same pay. -/
 private def solePrivateForeignPay (g : CanonGlobal) : Option Int := do
   let [adult] := adultsJ g | none
   guard (optStr adult ["section33AStatus"] == some "privateFull" && optBool adult ["taxResident"] == some true)
   guard (g.isLegacy && !g.household.married && g.household.children.isEmpty)
-  let onlyFields : Json → List String → Bool := fun record keys => match record with
-    | .obj fields => fields.toList.all fun (key, value) => keys.contains key || value == toJson (0 : Int) || value == .arr #[]
-    | _ => false
   guard (onlyFields g.raw ["id", "country", "currency", "year", "schema", "entity", "household"])
   let defaultAtp := (DKTax.paramsFor g.household.year).atpOwn
   let matchesDefault (key : String) (amount : Int) : Bool :=
@@ -267,6 +269,28 @@ private def solePrivateForeignPay (g : CanonGlobal) : Option Int := do
   guard (pay > 0)
   return pay
 
+private def separateForeignSalaries (g : CanonGlobal) : Option (List (Canon × Int)) := do
+  let household := g.household
+  if let some pay := solePrivateForeignPay g then return [(household, pay)]
+  let adults := adultsJ g
+  guard (adults.length == 2 && household.adults.length == 2 && optBool household.raw ["married"] == some false)
+  guard (adults.any fun adult => optStr adult ["section33AStatus"] == some "privateFull")
+  let mut salaries : List (Canon × Int) := []
+  for (person, adult) in household.adults.zip adults do
+    guard (optBool adult ["taxResident"] == some true)
+    -- LL § 33 A, stk. 1; PSL § 10, stk. 3: another unmarried taxpayer's wages are not this person's income.
+    let single := { household with adults := [person], raw := household.raw.setObjVal! "adults" (.arr #[adult]) }
+    if let some pay := solePrivateForeignPay { g with household := single } then
+      salaries := (single, pay) :: salaries
+    else
+      guard (onlyFields adult ["age", "taxResident", "wages", "atpOwn", "atpEmployer"])
+      guard (optInt adult ["wages"] == some person.wages && decide (0 ≤ person.wages))
+      guard (["atpOwn", "atpEmployer"].all fun key => match adult.getObjVal? key with
+        | .error _ => true
+        | .ok value => match value.getInt? with | .ok amount => decide (0 ≤ amount) | _ => false)
+  guard (!salaries.isEmpty)
+  return salaries.reverse
+
 private def ineligibleResident (adult : Json) : Bool :=
   optBool adult ["taxResident"] == some true && optStr adult ["section33AStatus"] == some "ineligible" -- LL § 33 A, stk. 1; KSL § 1
 
@@ -275,10 +299,12 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
   | none => []
   | some f =>
     let c := g.household
-    if let some pay := solePrivateForeignPay g then
-      let stacked := pit args (withWages c 0 pay)
-      let detail := stacked.getObjValD "detail"
-      let gross := jInt detail "taxBeforeCredits" + jInt detail "kommuneKirkeGross" + jInt (stacked.getObjValD "surtaxes") "AMbidrag"
+    if let some salaries := separateForeignSalaries g then
+      let pay := salaries.foldl (fun total salary => total + salary.2) 0
+      let gross := salaries.foldl (fun total salary =>
+        let stacked := pit args (withWages salary.1 0 salary.2)
+        let detail := stacked.getObjValD "detail"
+        total + jInt detail "taxBeforeCredits" + jInt detail "kommuneKirkeGross" + jInt (stacked.getObjValD "surtaxes") "AMbidrag") 0
       -- LL § 33 A, stk. 1; C.F.4.3.1: each component before the personal allowance is entirely foreign here.
       let entry := flatCharge .pit s!"{f.name}: remuneration for work abroad (taxable part)" 0 (base := pay)
         (statute := "Ligningsloven § 33 A, stk. 1: full proportional relief on the sole qualifying private foreign salary; C.F.4.3.1")
@@ -303,12 +329,12 @@ def foreignWorkScope (rs : Rules) (g : CanonGlobal) : List String :=
   | none => []
   | some rule => (adultsJ g).zipIdx.filterMap fun (adult, index) =>
     if (optInt adult ["wagesForWorkAbroad"]).getD 0 ≤ 0 then none else
-    if (solePrivateForeignPay g).isSome || ineligibleResident adult then none else
+    if (separateForeignSalaries g).isSome || ineligibleResident adult then none else
     let basis := if (optInt adult ["daysOutsideCountry"]).isSome then
       "the annual day count is only a proxy for a qualifying stay"
       else "daysOutsideCountry not supplied as a number; the estimate includes the pay as ordinary wages"
     let scope := if optStr adult ["section33AStatus"] == some "privateFull" then
-      "Declared full relief is not quantified outside a single resident's sole foreign salary. " else ""
+      "Declared full relief is not quantified with these income or household facts. " else ""
     some s!"{rule.name} (adult {index + 1}): {scope}{basis}. Eligibility and proportional relief are not determined: full tax liability, six months abroad, permitted interruptions, public employment and treaty taxing rights matter."
 
 def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=

@@ -34,7 +34,7 @@ def familyYear (n : String) : FamilyYear :=
   | "1100 Mais-valias mobiliárias (taxa especial)" =>
     .same "CIRS art. 72.º n.º 1 at HEAD (AT text 2026-11-04): taxa autónoma 28 %, al. c) wording Lei 24-D/2022."
   | "1200 Retenção na fonte de IRS (não residentes) (9)" =>
-    .same "CIRS art. 71.º n.º 1 at HEAD: 28 % (wording Lei 71/2018)."
+    .same "CIRS art. 71.º(1)(a),(4)(a),(b),(17)(b): 28 % ordinary investment income, 25 % ordinary nonresident royalties, 35 % qualifying listed-state investment income. Portaria 292/2025/1 applies the revised list from 1 January 2026."
   | "1200 Imposto sobre o Rendimento das Pessoas Coletivas" => .replace PtGlobal.Y2026.Corporate.families
   | "5111 Imposto sobre o valor acrescentado" => .replace PtGlobal.Y2026.Consumption.families
   | "5200 Imposto único de circulação (categoria A)" => .same "Código do IUC art. 9.º: portugal-law blob 1442ca22 identical at b6c1257edadb (1.1.2025), 502e43d2c874 (Lei 73-A/2025, OE 2026, from 1.1.2026: ISV arts. 8, 52 only) and ce55842bcd23 (DL 161/2026, from 5.8.2026: IUC arts. 4, 5, 7, 16, 17, 20, 24, 25, not art. 9)"

@@ -91,20 +91,28 @@ def extra (pit : List String → Canon → Json) (args : List String) (g : Canon
   ++ (if g.entity == .company && has (coRaw g) "etiEmployees" then [flatCharge .pit "Employment tax incentive (reduces employees' tax)" (-(eti g)) (bearer := .employer)
         (statute := "Employment Tax Incentive Act 26 of 2013 s. 7 (from 1 March 2022)")] else [])
 
+/-- `companyCarListPrice` gives the determined value for ordinary full-year private use, without a
+maintenance plan, an operating lease or employee consideration (Income Tax Act Seventh Schedule para. 7(4)(a)(i)). -/
+def ordinaryCompanyCarBenefit (adult : Json) : Int :=
+  intField adult "companyCarListPrice" * 350 * 12 / 10000
+
 /-- With a declared `employerPayroll`, `wagesForWorkAbroad` may give separate cash salary for a short assignment
 by that same employer. `foreignEmploymentIncome` does not identify the payer and is not added to this payroll. -/
-private def sdlAssignmentHousehold (g : CanonGlobal) : Canon :=
+private def sdlRemunerationHousehold (g : CanonGlobal) : Canon :=
   (adultsJ g).zipIdx.foldl (fun household (adult, idx) =>
-    let assignmentPay := pos (intField adult "wagesForWorkAbroad")
-    if assignmentPay == 0 || exceedsForeignEmploymentDays adult || (employerOf g idx).payroll < 0 then household
-    else withWages household idx assignmentPay) g.household -- Skills Development Levies Act s. 3 (4)
+    let assignmentPay :=
+      if exceedsForeignEmploymentDays adult || (employerOf g idx).payroll < 0 then 0
+      else pos (intField adult "wagesForWorkAbroad")
+    let carRemuneration := pos (ordinaryCompanyCarBenefit adult) * 80 / 100 -- ITA Fourth Schedule para. 1(cB); SDL Act s. 3(4)
+    let extraPay := assignmentPay + carRemuneration
+    if extraPay == 0 then household else withWages household idx extraPay) g.household
 
 def wrap (f : Family) : Family :=
   if isCit f then { f with run := fun a g p => if g.entity == .company && keyed g then f.run a (adjust g) p else f.run a g p }
   else if f.name == ZaGlobal.sdl.name then
     { f with run := fun args g prev =>
       if g.entity == .company then f.run args g prev
-      else f.run args { g with household := sdlAssignmentHousehold g } prev }
+      else f.run args { g with household := sdlRemunerationHousehold g } prev }
   else f
 
 def family (m : GlobalModel) : Family :=
