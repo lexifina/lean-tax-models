@@ -15,7 +15,7 @@ Source: official KFE codification ΑΔΑ Ε7ΔΠΗ-Φ32, 06.04.2026, arts. 42(1)
 namespace GrGlobal.Capital
 open TaxKernel TaxKernel.Global
 
-/-- ΚΦΕ (ν. 4172/2013) άρθρο 42 (15 %) -/
+/-- ΚΦΕ arts. 42(1), 43: personal gain tax applies to natural-person sellers; 15 % rate. -/
 def p6cgSecSel (d : Disposal) : Bool :=
   match d.kind with
   | .listedShares => d.stakeBp ≥ 50 && d.acquiredYear ≥ 2009
@@ -25,7 +25,7 @@ def p6cgSecSel (d : Disposal) : Bool :=
 def p6cgSecBase (ds : List Disposal) : Int := divR .down (10000 * pos (isum ((ds.filter p6cgSecSel).map (·.gain)))) BP
 def p6cgSecTax (b : Int) : Int := (Schedule.flat 1500).tax {} b
 def p6cgCharges (g : CanonGlobal) : List Charge :=
-  if g.disposals.isEmpty then [] else
+  if g.entity == .company || g.disposals.isEmpty then [] else
   [charge .pit "Φόρος υπεραξίας από μεταβίβαση μετοχών (securities)" (isum ((g.disposals.filter p6cgSecSel).map (·.gain))) (fun _ => p6cgSecBase g.disposals) (fun _ => p6cgSecTax (p6cgSecBase g.disposals)) (event := "disposals 2025") (statute := "ΚΦΕ (ν. 4172/2013) άρθρα 42(1), 43 (15 %)")]
 
 set_option linter.unusedVariables false in
