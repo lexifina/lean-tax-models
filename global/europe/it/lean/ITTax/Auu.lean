@@ -106,13 +106,30 @@ def auuYear (ages : List Nat) (isee : Int) (bothWork : Bool) (y : Nat := 2025) (
 #guard auuYear [8] (eur 15050) false 2022 true == 209400
 #guard auuYear [8] (eur 15050) false 2022 false true == 209700
 
+/-- JRC J2.0+ IT_2022–IT_2025 isee_it: «(yem - tsceepi_s -tsceesf_s) * 0.2», UpLim «3000#y»;
+the ISR has LowLim 0 at household level, not at individual level (DPCM 159/2013 art. 4 comparator). -/
+def comparisonWageIsr (netPay : List Int) : Int :=
+  pos (netPay.foldl (fun total pay => total + pay - min iseeDipCap (divR .halfUp pay 5)) 0)
+
+/-- D.Lgs. 230/2021 art. 7(2) «sottraendo ... la quota di Reddito di cittadinanza relativa ai figli».
+JRC IT_2022–23 bsamm_it/bau_it, zero assets and housing costs, minor dependants and eligible residence:
+«1 + (0.4*(nPersInUnit#4-1)) + (0.2*(nPersInUnit#3))», cap «2.1» without disability;
+ISEE «9360#y», owner income threshold «6000#y» times scale, positive minimum «480#y»;
+«bsamm_s*(dlg01_s/dlg00_s)». Annual cents; this does not establish actual statutory receipt. -/
+def comparisonMinorRdcShare (adults minors : Nat) (isee income : Int) : Int :=
+  let childWeight : Int := 20 * (minors : Int)
+  let scale : Int := min 210 (100 + 40 * ((adults - 1 : Nat) : Int) + childWeight)
+  let gap := eur 6000 * scale / 100 - income
+  if adults == 0 || minors == 0 || isee > eur 9360 || gap ≤ 0 then 0
+  else divR .halfUp (max (eur 480) gap * childWeight) scale
+
 /-- ISEE (cents) from the household's incomes: `incomes` per adult is (reddito for ISEE, employment income,
 pension income); children have no income. -/
 def isee (adults : List (Int × Int × Int)) (nChildren : Nat) (magB : Int) (year : Nat := 2025)
-    (comparisonIncrease : Option Int := none) : Int :=
-  let red := adults.foldl (fun acc (r, dip, pen) =>
+    (comparisonIncrease : Option Int := none) (comparisonIsr : Option Int := none) : Int :=
+  let red := comparisonIsr.getD (adults.foldl (fun acc (r, dip, pen) =>
       let fr := if dip > 0 then min iseeDipCap (dip / 5) else if pen > 0 then min iseePenCap (pen / 5) else 0
-      acc + pos (r - fr)) 0
+      acc + pos (r - fr)) 0)
   let members := adults.length + nChildren
   -- AUU-specific ISEE from 1 January 2026: L.199/2025 art.1(208),
   -- "0,1 ... due figli, 0,25 ... tre figli, 0,40 ... quattro figli e 0,55 ... almeno cinque figli".
