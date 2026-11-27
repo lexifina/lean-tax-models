@@ -10,7 +10,7 @@ import TaxKernel.Global2
 /-!
 # AU: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
 
-* Company `dividendsReceived`: Australia: a company receiving a franked dividend includes the grossed-up amount and gets a tax offset equal to the franking credit (ITAA 1997 Div 207, s. 207-20); a dividend franked at the recipient's rate bears no net tax. Dividends from resident companies are taken as fully franked (the franking percentage is not an input).
+* Household `incomes[]` rent records routed into `rentalIncome` (ITAA 1997 s. 6-5). Domestic company `dividendsReceived` carries 0 % statutory exemption: ITAA 1997 s. 207-20 (1)-(2) includes the distribution plus any franking credit in assessable income with a tax offset equal to the franking credit (franking credits not in the company input).
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -81,27 +81,6 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   let h := g.household
   []
 
-/-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
-dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by
-non-resident companies, outside the domestic rule (absent: 0). -/
-def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
-  let co := g.company
-  let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
-  min (pos co.dividendsReceived) ((if true && decide (0 ≤ g.company.participationBp) then pct 10000 dom else 0))
-
-def dropDivs (g : CanonGlobal) (ex : Int) : CanonGlobal :=
-  let co := g.company
-  let co' : Company := { co with profit := co.profit - ex, dividendsReceived := co.dividendsReceived - ex }
-  { g with company := co' }
-
-/-- The corporate income tax families see the company with the exempt dividends taken out of profit. -/
-def wrapCit (m : GlobalModel) (f : Family) : Family :=
-  if f.covers.any (· == .cit) then
-    { f with run := fun a g p =>
-        let ex := if g.entity == .company then exemptDivs m g else 0
-        if ex ≤ 0 then f.run a g p else f.run a (dropDivs g ex) p }
-  else f
-
 set_option linter.unusedVariables false in
 def coCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else []
@@ -123,7 +102,7 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.rent] g (m.route g), families := m.families.map (wrapCit m) ++ [family m] }
+def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.rent] g (m.route g), families := m.families ++ [family m] }
 
 -- base: AuGlobal.Cover.dated
 def before : DatedModel := AuGlobal.Cover.dated
