@@ -922,7 +922,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
       if (workplaceRentLoanBase g).isSome || (workplaceLumpRentGross g).isSome then m.route g
       else foldRecords [.rent] g (m.route g)
     unsupported := fun args g =>
-      TrGlobal.Y2026.manufacturingTreasuryNotes26 g (m.unsupported args g) ++
+      TrGlobal.Y2026.treasuryNotes26 g (m.unsupported args g) ++
         interestUnsupported m g ++ mixedDividendLoanNotes m g ++ independentFloorNotes g ++ domesticDividendTradeLossNotes m g ++
         standaloneDomesticCashDividendNotes m g ++ domesticDividendRentalLossNotes m (standaloneDividendRecipient g true) ++
         privateListedShareAndRentNotes g ++ separateDepositDividendNotes m g ++

@@ -301,6 +301,30 @@ def simpleSeparateTerm (args : List String) (g : CanonGlobal) : Bool :=
       !(has a "companyCarListPrice") &&
       !( ["retirementLumpSum", "employerPensionContribution", "employeeShareBenefit", "employerHousingValue", "farmIncome"].any fun k => num a k != 0))
 
+/-- EStG §§20(2),(9),32d(1),34(1): a gain already assessed at the separate rate
+is not an extraordinary employment receipt. One positive, whole-euro private gain,
+no other capital receipts, losses, elections or overlapping representations. -/
+def separateGainWithCompensation (g : CanonGlobal) (person : Json) : Option Int := do
+  let h := hhJ g
+  if !(flag person "terminationPaymentQualifiesForRelief") || flag person "terminationPaymentNoRelief" ||
+      num person "wages" != 0 || num person "selfEmployment" != 0 || num h "interest" != 0 || num h "dividends" != 0 then none else
+  if g.disposals.isEmpty then
+    let amount := num h "capitalGains"
+    if amount > 0 && h.getObjValD "capitalGains" == toJson amount then some amount else none
+  else
+    let [sale] := g.disposals | none
+    let [raw] := arr g.raw "disposals" | none
+    let ordinary := match raw with
+      | .obj fields => fields.toList.all (fun field =>
+        ["id", "kind", "listed", "proceeds", "cost", "costs", "heldMonths", "acquiredYear", "stakeBp", "person", "deMaxStakeLastFiveYearsBp"].contains field.1)
+      | _ => false
+    let whole := ["proceeds", "cost", "costs"].all (fun key => (!has raw key || raw.getObjValD key == toJson (num raw key)) && num raw key >= 0)
+    -- §17(1): “innerhalb der letzten fünf Jahre … zu mindestens 1 Prozent”.
+    let maxStake := if has raw "deMaxStakeLastFiveYearsBp" then num raw "deMaxStakeLastFiveYearsBp" else sale.stakeBp
+    if ordinary && whole && has raw "proceeds" && has raw "cost" && has raw "stakeBp" &&
+        num h "capitalGains" == 0 && sale.kind == .listedShares && sale.person == 0 && sale.acquiredYear > 2008 &&
+        sale.acquiredYear <= g.year && sale.stakeBp >= 0 && maxStake >= sale.stakeBp && maxStake < 100 && sale.gain > 0 then some sale.gain else none
+
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
   let h := hhJ g
@@ -344,8 +368,10 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- qualifying payment, offset the negative taxable income before taking
     -- one fifth, after the employee allowance (subject to income). The
     -- restricted path avoids assumptions about other assessment components.
+    let separateGain := separateGainWithCompensation g person
+    let scope := if separateGain.isSome then withHh { g with disposals := [] } (setI h "capitalGains" 0) else g
     let simple := r.key == "terminationPayment" && field == "rentalIncome" && n == 5 &&
-      simpleTermination args g person
+      simpleTermination args scope person
     let basePit := (m.computeGlobal args g).pit
     let unit := ((arr (basePit.getObjValD "detail") "units").getD 0 Json.null)
     let remaining := num unit "zvE"
@@ -373,11 +399,18 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let baseTariff := num unit "tariffTax_32a"
     let sparer := if g.year == 2026 then p26.sparerPausch else DeTax.P.sparerPausch
     let capitalRate := if g.year == 2026 then p26.abgeltungBp else DeTax.P.abgeltungBp
-    let capitalTaxCents := (100 * pos (num h "interest" - sparer) * capitalRate) / 10000
+    let capitalTaxCents := (100 * pos (num h "interest" + separateGain.getD 0 - sparer) * capitalRate) / 10000
     let soliWithCapital (v : Int) : Int :=
       ((if v > threshold then min (rate * 100 * v) (marginal * 100 * (v - threshold)) else 0) +
         rate * capitalTaxCents) / 1000
-    let correctedWithSoli := corrected + divR .halfUp (soliWithCapital (baseTariff + corrected)) 100 -
+    -- SolzG §§3–4: reconcile the rounded disposal increment to the annual ledger
+    -- before adding the §34 difference. Do not tax the underlying gain twice.
+    let gainLedgerDiff := if g.disposals.isEmpty then 0 else match separateGain with
+      | none => 0
+      | some gain =>
+        let annual := withHh { g with disposals := [], raw := g.raw.setObjVal! "disposals" (.arr #[]) } (setI h "capitalGains" gain)
+        pitOf (chargesOf m args annual) - pitOf (chargesOf m args g)
+    let correctedWithSoli := gainLedgerDiff + corrected + divR .halfUp (soliWithCapital (baseTariff + corrected)) 100 -
       divR .halfUp (soliWithCapital baseTariff) 100
     -- Separately assessed adults: probe only this adult, never a shared rental amount.
     let singleH := h.setObjVal! "adults" (Json.arr #[person])
@@ -643,6 +676,9 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
       (if (g.year == 2025 || g.year == 2026) && (arr (hhJ g) "adults").any (fun person =>
           num person "employerPensionContribution" > 0 && person.getObjValD "deCurrentServicePensionQualified" != Json.bool true) then
         ["Employer pension funding: assumes eligible current-service funding from first employment unless explicitly denied; nonqualifying plans, catch-up, termination and elections not determined"] else []) ++
+      (if (arr (hhJ g) "adults").any (fun person => num person "terminationPayment" > 0 &&
+          (separateGainWithCompensation g person).isSome) && (arr g.raw "disposals").any (fun sale => !has sale "deMaxStakeLastFiveYearsBp") then
+        ["Private share gain with compensation: stated stake used for the five-year §17 test; prior material holdings not determined"] else []) ++
       (if flag (hhJ g) "married" && !(args.contains "--separate") && str (hhJ g) "assessmentUnit" != "separate" &&
           (arr (hhJ g) "adults").any (fun a => num a "terminationPayment" > 0) &&
           (arr (hhJ g) "adults").any (fun a => num a "selfEmployment" < 0) then

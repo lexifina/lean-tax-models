@@ -32,7 +32,7 @@ contribution totals, preventing a second charge of that part.
 namespace BoGlobal
 open TaxKernel
 
-def pensionHealthAdditional (c : Case) : Int :=
+def pensionHealthAdditional (c : Canon) : Int :=
   let computed :=
     match c.int? "boPensionHealthContribution" with
     | some x => pos x

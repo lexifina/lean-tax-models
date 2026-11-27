@@ -764,7 +764,24 @@ def auRules (lct grBase grPer etpCap : Int) : List Rule := [
     -- Same operative text in held 2025-01-01 and 2026-07-01 vol.6; evidence: ownaub/law-*.txt.
     taxable := fun a _ => let x := min (num a "employerPensionContribution") 30000;
       let excess := pos (num a "employerPensionContribution" - x)
-      min x (pos (num a "wages" + num a "selfEmployment" + excess + x - 250000)), acts := [.flat "Division 293 tax" 1500] },
+      -- ITAA1997s.995-1 income for surcharge purposes (b): "reportable fringe benefits total".
+      -- s.293-20(1) disregards reportable super contributions, not reportable fringe benefits.
+      -- FBTAA135P(1)-(2): individual benefit "more than $2,000", gross-up 1/(1-rate).
+      -- Infer only the sole ordinary employer's non-remote annual housing benefit;
+      -- its input is for the FBT year ending 31 March in this income year. Declared
+      -- annual totals take precedence, including zero; mixed benefits require that total.
+      -- 2025/2026 official s.995-1 and135P sources/hashes: ownaub/report.md X-ec30bda7.
+      let declared := match a.getObjVal? "reportableFringeBenefitsTotal" with
+        | .ok (.num _) => true
+        | _ => false
+      let housing := pos (num a "employerHousingValue")
+      let ordinary := str a "employerKind" == "" || str a "employerKind" == "other"
+      let mixed := ["packagedBenefits", "mealEntertainment", "companyCarListPrice", "carBaseValue", "lafhaAllowance"].any
+        (fun k => num a k != 0)
+      let reportable := if declared then pos (num a "reportableFringeBenefitsTotal")
+        else if ordinary && !mixed && housing > 2000 then housing * 100 / 53 else 0
+      min x (pos (num a "wages" + num a "selfEmployment" + excess + reportable + x - 250000)),
+      acts := [.flat "Division 293 tax" 1500] },
   { key := "companyCarListPrice", who := .adult, name := "Fringe benefits tax: car (statutory formula)",
     statute := "FBTAA 1986 s. 9 (20 % of the base value), s. 5B (type 1 gross-up 2.0802), s. 5 (47 %); s. 8A (zero or low emission cars below the luxury car tax threshold exempt)",
     taxable := fun a _ => let p := num a "companyCarListPrice";

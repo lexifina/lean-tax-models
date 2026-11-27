@@ -124,23 +124,23 @@ def progressive (net : Int) : Int := sched.tax Rule.unitDown (pos net)
 /- RevenueCode48(3): "ร้อยละ 15.0 ... โดยไม่ต้องนำไปรวมคำนวณภาษีตาม (1) และ (2)".
 The separate-interest alternative excludes that interest from both calculations,
 while the remaining income still bears its own48(2) minimum. Compute complete
-alternatives before retaining the existing cheaper-election convention.
+alternatives; Code48(3)(a) requires an election for the separate treatment.
 Both2025/2026; official https://www.rd.go.th/5937.html updated17November2026;
-Decree480s3 leaves48(1) tax due. Sources/conditions: owners/TH/TH24_SOURCE_REVIEW.md. -/
+Decree480s3 leaves48(1) tax due. Sources/conditions-/
 def incomeTaxWithInterest (net otherNonEmployment intr : Int) (election : Option Bool := none) : Int :=
   let incl := max (progressive (net + intr)) (minTax (pos otherNonEmployment + pos intr))
   let sep := max (progressive net) (minTax (pos otherNonEmployment))
     + divR .down (1500 * pos intr) BP
-  -- Code48(3): "ผู้มีเงินได้จะเลือกเสียภาษี ... ก็ได้"; explicit true confirms eligible interest; false retains inclusion.
+  -- Code48(3)(a): "ผู้มีเงินได้จะเลือกเสียภาษี ... ก็ได้"; true confirms an eligible election; otherwise inclusion.
   match election with
   | some false => incl
   | some true => sep
-  | none => min incl sep
+  | none => incl
 
-#guard incomeTaxWithInterest 0 999999 1000 = 150
-#guard incomeTaxWithInterest 0 1000000 100 = 15
+#guard incomeTaxWithInterest 0 999999 1000 (some true) = 150
+#guard incomeTaxWithInterest 0 1000000 100 (some true) = 15
 #guard incomeTaxWithInterest 0 1000001 1000 = 5005
-#guard incomeTaxWithInterest 0 1000001 5000000 = 755000
+#guard incomeTaxWithInterest 0 1000001 5000000 (some true) = 755000
 #guard incomeTaxWithInterest 0 1000001 0 = 5000
 
 /-- W5 pattern A: employee social security, 5 % of the monthly wage within 1,650-15,000 (กฎกระทรวง 2545, 2546;
@@ -243,12 +243,12 @@ def out (c : Canon) : Out :=
     -- Code48(2): rental gross stays in the non-employment minimum-tax basis.
     let t := incomeTaxWithInterest net (pos a.selfEmployment + ownedBuildingRentGross c) intr
       (c.bool? "thInterestSeparateElection")
-    -- Code48(1): explicit inclusion also reports the interest in net assessable income.
-    (t, pos (if (c.bool? "thInterestSeparateElection") == some false then net + intr else net))
+    -- Code48(1),48(3)(a): inclusion reports interest unless the separate tax is elected.
+    (t, pos (if (c.bool? "thInterestSeparateElection") == some true then net else net + intr))
   let rs := (c.adults.zip idx).map fun (a, i) => person a i
   Out.make c "TH" "THB" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (c.adults.map ssOf))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2))),
-      Out.dStr "note" "interest: explicit inclusion or section48(3) separate-tax election; otherwise the existing cheaper convention. Confirmed single-taxpayer owned-building standard rental expenses are included; self-employment is net of section40(8) expenses."])
+      Out.dStr "note" "interest: included under section48(1) unless an eligible section48(3)(a) separate-tax election is confirmed. Confirmed single-taxpayer owned-building standard rental expenses are included; self-employment is net of section40(8) expenses."])
     (unsupported := pensionContributionReliefUnsupported c ++
       (if c.adults.any (fun a => a.wages > 0) ∧ !w5 ∧ !excluded then ["employee social security contributions and their s. 47 (1) (ฌ) deduction: ministerial regulations on rate and wage base not reached"] else []) ++
       (if c.dividends ≠ 0 then ["dividends: 10 % final withholding or inclusion with the s. 47 bis credit not modelled"] else []) ++

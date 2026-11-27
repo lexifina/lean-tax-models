@@ -61,8 +61,8 @@ def isNational (g : CanonGlobal) : Bool :=
 /-- "7" (default: insured under Federal Law 7/1999) or "57" (first employed from 31/10/2023: FDL 57/2023) -/
 def gpssaScheme (g : CanonGlobal) : String := (g.str? "gpssaScheme").getD ((g.household.str? "gpssaScheme").getD "7")
 
-/-- Scheme-7 bounds below are retained legacy parameters. The primary Law 7/1999 text and applicable 2025/2026
-amendment are not held-/
+/-- FL 7/1999 art. 1, GPSSA Arabic scan (2022), p. 8: private contract salary, «(1000) ألف درهم شهرياً»
+and «(50,000) خمسين ألف درهم شهرياً». Later ministerial instruments are not verified. -/
 def gpssaMax : Int := 50000 * 12
 def gpssaMin : Int := 1000 * 12
 
@@ -101,7 +101,7 @@ def legacySocial : Family :=
           (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
           (statute := if sch == "57" && g.year == 2026 then gpssa57Statute
             else if sch == "57" then "FDL57/2023 arts4(1)(b),5(2),10(2): private Januarysalary annualised; monthlyAED3000-70000; employer15%,government2.5points belowAED20000"
-            else "Federal Law 7/1999 legacy parameters; primary text and amendments applicable to 2025/2026 are not") }
+            else "Federal Law 7/1999 arts. 1, 2: private contract salary and employer contribution; 2022 GPSSA text, later instruments unverified") }
 
 def social : Family :=
   { legacySocial with run := fun args g ts =>

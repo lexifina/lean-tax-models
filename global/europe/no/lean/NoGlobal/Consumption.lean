@@ -212,6 +212,12 @@ private def onshoreStatutoryFallbackNoxCharge (year : Nat) (source : Lean.Json) 
           "onshore 200-to-below-1000-rpm engine NOx factor (mg NO2-equivalent)"
           ("; § 3-19-2 (4), § 3-19-3 k, § 3-19-6 (3), § 3-19-9 (1) b: " ++
             operative ++ "; § 3-19-10 (3) og (4), § 5-1 f")
+    else if maxRpm < 1500 then
+      let fuelKg ← (source.getObjValAs? Nat "onshoreEngineFuelKg").toOption
+      noxChargeOnMass year source (fuelKg * 50000) 1000000 "b"
+        "onshore 1000-to-below-1500-rpm engine NOx factor (mg NO2-equivalent)"
+        ("; § 3-19-2 (4), § 3-19-3 k, § 3-19-6 (3), § 3-19-9 (1) c: Turtall fra og med 1000 rpm til 1500 rpm, " ++
+          "50 kg NOx pr. tonn energivare; § 3-19-10 (3) og (4), § 5-1 f")
     else none
   else if liquidFuelTurbine then
     let fuelKg ← (source.getObjValAs? Nat "onshoreTurbineLiquidFuelKg").toOption

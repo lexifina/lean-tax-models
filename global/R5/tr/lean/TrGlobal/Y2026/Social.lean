@@ -14,21 +14,25 @@ open TaxKernel TaxKernel.Global R5Common
 def annualCeiling26 : Int := 12 * (3303000 * 18 / 2) / 100
 #guard annualCeiling26 = 3567240
 
-def manufacturingTreasuryMonths26 (g : CanonGlobal) : Int :=
-  let months := (g.raw.getObjValAs? Int "sgkManufacturingTreasuryEligibleMonths2026").toOption.getD 0
+def treasurySupport26 (g : CanonGlobal) : Int × Int :=
+  let (rate, key) := match (g.raw.getObjValAs? Bool "sgkManufacturingSector").toOption with
+    | some true => (500, "sgkManufacturingTreasuryEligibleMonths2026")
+    | some false => (200, "sgkNonmanufacturingTreasuryEligibleMonths2026")
+    | none => (0, "")
+  let months := (g.raw.getObjValAs? Int key).toOption.getD 0
   if g.year != 2026 || g.entity != .household || !(boolField g.raw "sgkFullYear") ||
-      !(boolField g.raw "sgkManufacturingSector") || months < 1 || months > 12 then 0
+      rate == 0 || months < 1 || months > 12 || TrGlobal.sgdpEligible g.household 0 then (0, 0)
   else match g.household.adults with
-    | [adult] => if 396360 ≤ adult.wages && adult.wages ≤ annualCeiling26 then months else 0
-    | _ => 0
+    | [adult] => if 396360 ≤ adult.wages && adult.wages ≤ annualCeiling26 then (rate, months) else (0, 0)
+    | _ => (0, 0)
 
-def manufacturingTreasuryNotes26 (g : CanonGlobal) (notes : List String) : List String :=
-  if manufacturingTreasuryMonths26 g == 0 then notes else
+def treasuryNotes26 (g : CanonGlobal) (notes : List String) : List String :=
+  if (treasurySupport26 g).2 == 0 then notes else
     (notes.filter fun note => !note.startsWith "SGK employer: Treasury incentives,") ++
-      ["SGK employer: Treasury support uses declared eligible manufacturing months and constant assessed earnings (Law 5510 art. 81(ı), provisional art. 108). Eligibility, other incentives and the income or corporation tax cost treatment are not assessed."]
+      ["SGK employer: Treasury support uses declared eligible months, sector and constant assessed earnings (Law 5510 art. 81(ı), provisional art. 108). Eligibility and other incentives are not assessed. Treasury-funded amounts are not deductible; income or corporation tax costs are not recalculated here."]
 
 def sgkPart26 (name statute : String) (bp : Int) (g : CanonGlobal) (gapOnly : Bool := false)
-    (treasuryMonths : Int := 0) : List Charge :=
+    (treasuryMonths : Int := 0) (treasuryBp : Int := 0) : List Charge :=
   let full := (g.raw.getObjValAs? Bool "sgkFullYear").toOption.getD false
   let amountBase := fun (w n : Int) =>
     if gapOnly then (if full then pos (396360 * n - w) else 0) else
@@ -42,15 +46,19 @@ def sgkPart26 (name statute : String) (bp : Int) (g : CanonGlobal) (gapOnly : Bo
       (a.wages > 0 || full) && !TrGlobal.sgdpEligible g.household k).map fun (a, k) =>
     charge .sscEmployer name a.wages (fun w => amountBase w 1)
       (fun b => divR .down (bp * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
-      (credit := divR .down (500 * amountBase a.wages 1 * treasuryMonths) (12 * BP)) (statute := statute)
+      (credit := divR .down (treasuryBp * amountBase a.wages 1 * treasuryMonths) (12 * BP)) (statute := statute)
 
 def social26 : Family :=
   { TrGlobal.social with
     run := fun _ g _ =>
-      let months := manufacturingTreasuryMonths26 g
+      let (reliefRate, months) := treasurySupport26 g
       let statute := "5510art81(a),7566art23/38(c), read:12% employer fromJan2026; art82/7566art24/38(b):9times minimum; wageCommission2025/1 daily1101TL all2026"
-      let statute := if months > 0 then statute ++ "; art. 81(ı), provisional art. 108: five points for confirmed eligible manufacturing months" else statute
-      sgkPart26 "MYÖ primi (işveren)" statute 1200 g (treasuryMonths := months)
+      let statute := if reliefRate == 500 then
+        statute ++ "; art. 81(ı), provisional art. 108: five points for confirmed eligible manufacturing months"
+        else if reliefRate == 200 then
+          statute ++ "; art. 81(ı), Law 7566 arts. 23 and 38(c): two points for confirmed eligible nonmanufacturing months"
+        else statute
+      sgkPart26 "MYÖ primi (işveren)" statute 1200 g (treasuryMonths := months) (treasuryBp := reliefRate)
       ++ sgkPart26 "GSS primi (işveren)" "5510art81(f)/82, officialconsolidated2026 text read:7.5% employer, assessed contribution base" 750 g
       ++ sgkPart26 "Kısa vadeli sigorta kolları (işveren)" "5510art81(c)/82, officialconsolidated2026 text read:employer2.25%; special adjustments and incentives uncomputed" 225 g
       ++ sgkPart26 "İşsizlik sigortası (işveren)" "4447art49, officialconsolidated2026 text read:2% employer on5510art80/82 contribution base; 2026 change affects State share" 200 g
