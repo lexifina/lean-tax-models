@@ -14,7 +14,7 @@ import TaxKernel.Global2.Dated
 * **Excise** (research entry 2, B, TEDB record 4085 situation 1. 7. 2026): beer 1 870 ->
   1 950 HUF per hl and % vol, ethyl alcohol 589 040 -> 614 370 HUF per hl of pure alcohol, from 2026-01-01 (research);
   still wine 0 HUF (TEDB 2026). Cigarettes (TEDB 4088 shows 33 690 HUF + 24 %, minimum 47 140 HUF on 1. 7. 2026, the
-  date of the step not read) and fuels (rate tied to the crude oil price): not modelled for 2026 (incomplete).
+  date of the step not read) are not modelled for 2026 (incomplete). Petrol follows NAV 2026 quarterly published rates under Jöt. 110. §; diesel and heating oil are not modelled.
 -/
 
 namespace HuGlobal.Y2026.Consumption
