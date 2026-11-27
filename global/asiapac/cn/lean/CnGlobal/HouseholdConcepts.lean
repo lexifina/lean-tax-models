@@ -1,3 +1,4 @@
+import CnTax.Basic
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
 
@@ -470,8 +471,10 @@ def rules25 : List Rule := [
       else 0,
     acts := [.deduct] },
   { key := "employeeShareBenefit", who := .adult, name := "股权激励所得单独计税",
-    statute := "财政部 税务总局公告2023年第25号 及 公告2024年第2号 (上市公司股权激励不并入综合所得，全额单独适用综合所得税率表，执行至2027年12月31日)",
-    taxable := fun a _ => num a "employeeShareBenefit", acts := [.scale "个人所得税 (股权激励)" cnBands 10000] },
+    statute := "财政部 税务总局公告2023年第25号 I (符合相关条件的上市公司股权激励), II (年度合并), III (执行至2027年12月31日)",
+    -- No25 I: "符合…相关条件的，不并入当年综合所得"; ordinary amounts enter Basic.
+    taxable := fun a _ => if CnTax.listedShareIncentiveEligible a then max 0 (num a "employeeShareBenefit") else 0,
+    acts := [.scale "个人所得税 (股权激励)" cnBands 10000] },
   { key := "homeLoanInterest", who := .household, name := "住房贷款利息专项附加扣除",
     statute := "个人所得税法 第六条; 个人所得税专项附加扣除暂行办法 (国发〔2018〕41号) 第十四条 (首套住房贷款利息每年12 000元定额扣除)",
     -- IIT6(1), 国发〔2018〕41号 arts14-15: Basic.homeLoanDeduction handles

@@ -284,21 +284,38 @@ Source hashes, original definitions and precision/scope limits: owners/CN/COMPRE
 def otherComprehensiveKeys : List String :=
   ["cnLabourRemunerationGross", "cnAuthorRemunerationGross", "cnRoyaltiesGross"]
 
+/-- IIT arts2(1)/3(1)/6(1): ordinary employment share remuneration joins
+comprehensive income. 公告2023年第25号 I requires qualifying listed-company
+incentive conditions; II annual aggregation; III through2027. The flag declares
+all statutory qualification facts, not merely that an award exists. Both2025/2026.
+Source/conditions: owners/CN/EMPLOYEE_SHARE_QUALIFICATION_REVIEW.md. -/
+def listedShareIncentiveEligible (j : Lean.Json) : Bool :=
+  boolField j "cnListedEquityIncentiveEligible"
+
+def ordinaryEmployeeShareBenefit (j : Lean.Json) : Int :=
+  if listedShareIncentiveEligible j then 0 else pos (intField j "employeeShareBenefit")
+
 def otherComprehensivePresent (j : Lean.Json) : Bool :=
-  otherComprehensiveKeys.any (fun k => intField j k > 0)
+  otherComprehensiveKeys.any (fun k => intField j k > 0) || ordinaryEmployeeShareBenefit j > 0
 
 def otherComprehensive (j : Lean.Json) : Int :=
+  ordinaryEmployeeShareBenefit j +
   (80 * pos (intField j "cnLabourRemunerationGross") +
    56 * pos (intField j "cnAuthorRemunerationGross") +
    80 * pos (intField j "cnRoyaltiesGross")) / 100
 
 def otherComprehensiveWarnings (c : Canon) : List String :=
   (arrField c.raw "adults").toList.zipIdx.flatMap fun (a, i) =>
-    if otherComprehensiveKeys.any (fun k => intField a k < 0) then
-      [s!"1100 incomplete: adult {i + 1} has negative classified comprehensive receipts; negative values not used"]
-    else if otherComprehensivePresent a then
-      [s!"1100 adult {i + 1}: annual resident labour/author/royalty gross receipts included under IITLaw arts2/6; classification is an input fact; withholding, foreign credits and special exemptions not computed; annual income amount floored to whole CNY"]
-    else []
+    let receipts := if otherComprehensiveKeys.any (fun k => intField a k < 0) || intField a "employeeShareBenefit" < 0 then
+        [s!"1100 incomplete: adult {i + 1} has negative classified comprehensive receipts; negative values not used"]
+      else if otherComprehensiveKeys.any (fun k => intField a k > 0) then
+        [s!"1100 adult {i + 1}: annual resident labour/author/royalty gross receipts included under IITLaw arts2/6; classification is an input fact; withholding, foreign credits and special exemptions not computed; annual income amount floored to whole CNY"]
+      else []
+    receipts ++ (if intField a "employeeShareBenefit" <= 0 then [] else
+      if listedShareIncentiveEligible a then
+        [s!"1100 adult {i + 1}: separate listed-company incentive treatment under Announcement2023No25 I-III requires caller-declared resident/plan/award qualification under its referenced provisions and the combined annual taxable award amount; valuation, vesting, withholding and payment deferral not reconstructed"]
+      else
+        [s!"1100 adult {i + 1}: ordinary employeeShareBenefit included in comprehensive employment income in full; taxable valuation/receipt are supplied facts. Social-insurance assessment of noncash awards is not reconstructed from the award value; use separate statutory assessed-pay inputs."])
 
 /-- 公告2024年第21号 I: “按照12000元/年的限额标准，在综合所得或经营所得中据实扣除”.
 II requires the platform voucher. Actual per-adult payments are assigned to one
