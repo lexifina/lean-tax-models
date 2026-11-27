@@ -183,7 +183,10 @@ def salesTaxBasketLevy : List OriginLevy :=
      rateNum := 10, rateDen := 100, inside := true,
      statute := salesTaxBasketStatute }]
 
-def salesTaxBasketFamily : Family := originFamily "5112 Sales tax (Act 806) basket" salesTaxBasketLevy
+def salesTaxBasketFamily : Family :=
+  let f := originFamily "5112 Sales tax (Act 806) basket" salesTaxBasketLevy
+  -- Sales Tax Act 2018 (Act 806) ss. 8, 9(2): do not apply retail-embedded approximation when explicit commercial import events are assessed under salesTaxFamily
+  { f with run := fun a g p => if !(salesTaxImports g).isEmpty then [] else f.run a g p }
 
 def salesTaxUnsupported (g : CanonGlobal) : List String :=
   (if g.entity == .company && !g.company.sales.isEmpty && !salesTaxBusinessReady g then
@@ -205,7 +208,7 @@ def notes : List String := ["MY 5126: service tax 8 % / 6 % (P.U. (A) 64/2024, f
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   salesTaxUnsupported g
-  ++ (if !g.consumption.isEmpty then ["sales tax (Act806) basket 10 % (clothing, other): retail-price-embedded approximation; manufacturer or import value (s. 9) not given"] else [])
+  ++ (if !g.consumption.isEmpty && (salesTaxImports g).isEmpty then ["sales tax (Act806) basket 10 % (clothing, other): retail-price-embedded approximation; manufacturer or import value (s. 9) not given"] else [])
   ++ (if g.consumption.any (fun s => s.good == .restaurants || s.good == .financial || s.good == .insurance || s.good == .rent || s.good == .health || s.good == .education || s.good == .transport || s.good == .recreation) then ["service tax First Schedule (Service Tax Regulations 2018, widened 1 July 2025) not read: restaurants taxed whatever the operator's turnover; the 2025 additions (fee-based financial services, rental, private health and education for non-citizens) not modelled"] else [])
   ++ vehicleTaxUnknown "LKM" (myLkm g) g
   ++ vehicleTaxUnmatched "LKM" (myLkm g) g
