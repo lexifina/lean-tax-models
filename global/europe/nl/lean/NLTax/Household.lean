@@ -83,7 +83,12 @@ after allocation; `iackOk` = the conditions of art. 8.14a lid 1 b-c hold; `singl
 def eval (o : Opts) (p : PIn) (b2 b3 pga : Int) (iackOk single : Bool) : PRes :=
   let y := ypFor o.year
   let aowAged := decide (p.age ≥ aowAge)
-  let pre1946 := decide (p.age ≥ 80)
+  -- Wet IB 2001 art.2.10a(1): "geboren is vóór 1 januari 1946".
+  -- Annual age convention: born in 1945 or earlier; applies in 2022/2023/2025/2026.
+  -- Official versions: wetten.overheid.nl/BWBR0011353/{2025,2026}-01-01;
+  -- dated original text and full-page SHA256: ownnl/birth1946_*_article210a.txt,
+  -- ownnl/iack_*_source.json (2022/2023/2025/2026).
+  let pre1946 := decide (p.age + 1945 ≥ o.year)
   -- art. 3.76 lid 2, 4, 5
   let za := if p.winst > 0 && p.uren then min (if aowAged then zelfstandigenaftrek / 2 else zelfstandigenaftrek) p.winst
             else 0
