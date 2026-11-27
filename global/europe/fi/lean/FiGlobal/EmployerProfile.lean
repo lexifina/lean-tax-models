@@ -1,5 +1,6 @@
 import FiGlobal.Y2026.Model
 import FiGlobal.Social
+import FiGlobal.Y2026.Pit.Legacy
 
 /-!
 Published employer contribution profile, separately selected by
@@ -126,7 +127,13 @@ def withYelCash (c : Canon) (o : TaxKernel.Out) : TaxKernel.Out :=
 def legacy (args : List String) : IO UInt32 :=
   let original := FiTax.country (args.contains "--euromod")
   let country : Country := { original with computeWith := fun options c =>
-    let o := withYelCash c (original.computeWith options c)
+    -- TVL125's2026 policy is already implemented by the dated country; keep
+    -- the canonical year in legacy calls as well. Current§125(2) in force1.1.2026;
+    -- official source2b8528fbcddad595, full proof in ownfi/Xf554_conditions.md.
+    let assessment := if c.year == 2026 then
+      (FiTax26.country (args.contains "--euromod")).computeWith options c
+      else original.computeWith options c
+    let o := withYelCash c assessment
     if (enabled options) then { o with detail := o.detail ++ fields c } else o }
   TaxKernel.countryMain country args
 

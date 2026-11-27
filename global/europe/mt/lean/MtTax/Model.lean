@@ -650,7 +650,7 @@ def firstRetirementPayment? (c : Canon) : Option Int := do
 
 def beforePensionRebate (c : Canon) (o : Options) : Result :=
   let oth := other c o
-  let settle := (c.year == 2025 || c.year == 2026) && !(c.isCouple && c.married && o.separate)
+  let settle := !(c.isCouple && c.married && o.separate)  -- assessmentCents applies for all years (Cap.123 art.56(1)(a))
   let assessed := fun cents => if settle then assessmentCents cents else cents
   -- S.L. 123.163 rr.4,8: “eighteen years of age or over” at payment; “twenty-five percent (25%)” of
   -- qualifying contributions, “may not exceed seven hundred and fifty euro (€750)” per individual.

@@ -31,17 +31,15 @@ def stacked26 : List Family :=
 def stackDue26 (g : CanonGlobal) : List Int :=
   ((stackProbe26.computeGlobal [] g).charges.filter (·.tax == zaCgt26.name)).map (·.due)
 
--- zs1 (wages 600 000, listed-share gain 240 000): (240 000 - 50 000) x 40 % = 76 000 included; 2027 table:
--- tax(676 000) - tax(600 000) = 36 % x 76 000 = 27 360 (2025: 29 010)
-#guard stackDue26 zs1 == [27360] ∧ stackDue zs1 == [29010]
+-- Act 3 of 2026 Sch. I para. 1: on the 76 000 inclusion, 36 % to 673 000 and 39 % above.
+#guard stackDue26 zs1 == [27450] ∧ stackDue zs1 == [29010]
 #guard stackDue26 zs2 == [0]
 -- zs3: home gain 2 500 000 is below the R3 000 000 exclusion in 2026 (2025: 69 570)
 #guard stackDue26 zs3 == [0] ∧ stackDue zs3 == [69570]
 def zs4 : CanonGlobal := stackLine
   "{\"id\":\"z\",\"schema\":\"global/2.0\",\"household\":{\"id\":\"z\",\"adults\":[{\"age\":40,\"wages\":600000}]},\"disposals\":[{\"kind\":\"home\",\"proceeds\":5000000,\"cost\":1500000,\"mainHome\":true}]}"
--- zs4: home gain 3 500 000: (500 000 - 50 000) x 40 % = 180 000 included; tax(780 000) - tax(600 000) =
--- (185 215 + 39 % x 84 200) - (125 599 + 36 % x 69 800) = 218 053 - 150 727 = 67 326
-#guard stackDue26 zs4 == [67326]
+-- Act 3 of 2026 Sch. I para. 1: on the 180 000 inclusion, 36 % of 73 000 plus 39 % of 107 000.
+#guard stackDue26 zs4 == [68010]
 -- the 2026 PIT line is untouched by the stack
 #guard (stackProbe26.computeGlobal [] zs1).pit == (stackBase26.computeGlobal [] zs1).pit
 

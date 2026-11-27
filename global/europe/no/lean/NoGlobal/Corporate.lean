@@ -191,6 +191,15 @@ private def verifiedRecipientWht (g : CanonGlobal) (payment : Payment) (index : 
     { kind := payment.kind, toCompany := some true, minStakeBp := 5000, rateBp := 0,
       statute := statute }] }
 
+private def reviewedLeaseRelatedness (facts : Lean.Json) : Option Bool :=
+  let review := facts.getObjValD "relatedPartyReview"
+  let paths := ["payerOwnsOrControlsRecipient", "recipientOwnsOrControlsPayer", "commonOwnerOrController"]
+  let results := paths.map (fun path => optBoolField review path)
+  if optBoolField review "statutoryPeriodChecked" != some true then none
+  else if results.contains (some true) then some true
+  else if results.all (· == some false) then some false
+  else none
+
 private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat) : Option StateWht := do
   let raw := (outboundPayments g).getD index .null
   let recipient := PaymentX.ofJson raw
@@ -211,8 +220,13 @@ private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat)
     return { p10noSw with rules := [StateRule.plain
       { kind := .rent, toCompany := some true, rateBp := 0,
         statute := "skatteloven § 10-81 (1), jf. § 10-63: mottakeren er ikke hjemmehørende i lavskatteland" }] }
+  let ordinaryConfirmed := optBoolField facts "ordinaryLiabilityConditionsConfirmed" == some true
+  if attributed && !ordinaryConfirmed && reviewedLeaseRelatedness facts == some false then
+    return { p10noSw with rules := [StateRule.plain
+      { kind := .rent, toCompany := some true, rateBp := 0,
+        statute := "skatteloven § 10-81 (1), jf. § 10-82: mottaker og betaler er ikke nærstående" }] }
   if recipient.lowTax != some true || payment.stakeBp < 5000 ||
-      optBoolField facts "ordinaryLiabilityConditionsConfirmed" != some true then none else
+      !ordinaryConfirmed then none else
   let resolved : Option (Int × String) := match strField facts "shippingRegimeTreatment" with
     | "ordinary" =>
       match recipientWithholdingExemption raw .rent with

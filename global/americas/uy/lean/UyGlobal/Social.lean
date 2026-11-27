@@ -29,6 +29,19 @@ def fam1 : Family := employerFamily "2200 BPS employer contributions" [jub, fona
 -- The 2026 BPS CESS guide confirms the private-sector dependent-pay scope and 0.025% rate.
 -- Compute with a finer denominator because Schedule.flat measures whole basis points.
 def fgclAmount (w : Int) : Int := divR .down (pos w * 25) 100000
+-- BPS CESS guide, edición 2026, p. 6: "personas que trabajan de forma dependiente
+-- en la actividad privada". The ordinary wage input denotes covered private-sector work;
+-- adults[i].uyPublicSectorEmployment records the excluded public-sector case.
+def fgclCovered (raw : Lean.Json) (i : Nat) : Bool :=
+  match raw.getObjVal? "adults" with
+  | .ok (.arr xs) =>
+    match xs[i]? with
+    | some aj =>
+      match aj.getObjVal? "uyPublicSectorEmployment" with
+      | .ok (.bool true) => false
+      | _ => true
+    | none => true
+  | _ => true
 def fam2 : Family :=
   { name := "2200 Fondo de Garantía de Créditos Laborales", covers := [.sscEmployer],
     run := fun _ g _ =>
@@ -37,7 +50,7 @@ def fam2 : Family :=
           (fun _ => payrollAmount fgclAmount g.company) (event := "payroll")
           (level := .social) (bearer := .entity) (statute := "Ley 19.690 art. 10: 0.025%")]
       else
-        (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
+        (g.household.adults.zipIdx.filter fun (a, i) => a.wages > 0 && fgclCovered g.household.raw i).map fun (a, i) =>
           charge .sscEmployer "Fondo de Garantía de Créditos Laborales" a.wages id fgclAmount
             (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
             (statute := "Ley 19.690 art. 10: 0.025%") }

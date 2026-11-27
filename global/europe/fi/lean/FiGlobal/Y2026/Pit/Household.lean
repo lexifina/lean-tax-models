@@ -124,7 +124,7 @@ def persons (c : Canon) : List Person :=
       kids := kids, sole := sole, yel := yel && i = 0,
       yleExcludedInterest := if n = 1 then finalInterest else if i = 0 then half1 finalInterest else half2 finalInterest,
       pensionWages := pensionBaseOf c i,
-      yelWorkIncome := yelDailyBaseOf c i a.age (adultCents c i "wages" a.wages), yelYear := c.year }
+      yelWorkIncome := yelDailyBaseOf c i a.age (adultCents c i "wages" a.wages), yelYear := c.year, taxYear := c.year }
 
 /-- One person without a spouse: the deficit credit against their own taxes. -/
 def finishAlone (st : Stage) (p : Person) (inc : Int) : Result :=

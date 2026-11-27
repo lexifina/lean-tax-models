@@ -31,6 +31,7 @@ structure Person where
   wages : Int := 0
   selfEmp : Int := 0
   accountingProfit : Int := 0
+  accountingAssessmentPriorProfit : Option Int := none
   independentFullYearDue : Bool := false
   pension : Int := 0
   age : Nat := 40
@@ -62,6 +63,10 @@ def ssIndependent (receipts : Int) (y : YP) : Int :=
     else scaledBase
   divR .halfUp (tsuIndependent * cappedBase) 1000000
 
+/-- Annual equivalent of CRC arts. 162(3), 163(3), (5) and 168(1) for the accounting assessment. -/
+def ssAccounting (priorProfit : Int) (y : YP) : Int :=
+  bpOf tsuIndependent (min (max priorProfit (18 * y.ias)) (144 * y.ias))
+
 /-- One person's figures before the household is assembled. -/
 structure PersonCalc where
   ss : Int
@@ -78,8 +83,13 @@ structure PersonCalc where
 def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
   let ssA := ssEmployee p.wages
   let independentDue := ssIndependent p.selfEmp y
-  let ss := ssA + (if y.year == 2026 && p.independentFullYearDue then
-    max independentDue (12 * eur 20) else independentDue)  -- CRC art. 163(2), (8): “inferior a € 20,00”; gov.pt 2026: “20€ por mês”.
+  let receiptsDue := if y.year == 2026 && p.independentFullYearDue then
+    max independentDue (12 * eur 20) else independentDue  -- CRC art. 163(2), (8): “inferior a € 20,00”; gov.pt 2026: “20€ por mês”.
+  let ssB := match p.accountingAssessmentPriorProfit with
+    | some priorProfit => if (y.year == 2025 || y.year == 2026) && p.independentFullYearDue then ssAccounting priorProfit y
+      else receiptsDue
+    | none => receiptsDue
+  let ss := ssA + ssB
   let bReceipts := pos p.selfEmp
   let bProfit := if y.year == 2025 || y.year == 2026 then pos p.accountingProfit else 0
   let bTax := pctOf coefProfessional bReceipts + bProfit  -- CIRS art. 31(1)(b) only for simplified receipts; art. 32 for accounting profit.
