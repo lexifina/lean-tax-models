@@ -49,7 +49,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry MlTax.country) with
     route := shareHousehold,
-    families := [vat, MineProfit.family, patente, tva, irvmDiv, irvmInt, irf, tpvShares, cfe, tfp, tej, inps, tf, mutImm, css, alcohol, iscp, Flows.family, PublicNetwork.family] ++ [MlGlobal.Z1Records4.family25], unsupported := fun a g => unsupported a g ++ MlGlobal.Z1Records4.notes25 g, absent := absentList,
+    families := [vat, MineProfit.family, patente, tva, irvmDiv, irvmInt, irf, tpvShares, cfe, tfp, tej, inps, tf, mutImm, giftFamily, css, alcohol, iscp, Flows.family, PublicNetwork.family] ++ [MlGlobal.Z1Records4.family25], unsupported := fun a g => unsupported a g ++ MlGlobal.Z1Records4.notes25 g, absent := absentList,
     notes := ["Mali 2025 (R4): Code général des impôts, DGI consolidation 'CGI_VF_MaJ_20170802' (published at www.dgi.gouv.ml/CGI/, updated to the LF 2017 / LFR 2017); no later finance law held — flagged"] } : GlobalModel).withCustoms [tariff]
 
 /-- Every 1.x output unchanged (kernel theorem `conservative_pit`). -/

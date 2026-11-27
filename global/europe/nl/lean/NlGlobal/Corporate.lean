@@ -49,10 +49,38 @@ def cit : CorpRegime :=
   { name := "Vennootschapsbelasting",   sched := Schedule.ofList [(0, 1900), (200000, 2580)],   lossFull := 1000000, lossExcessBp := 5000,
     -- F3 (2026-11-25): earningsstrippingmaatregel, Wet Vpb 1969 art. 15b lid 1: the balance of interest is not
     -- deductible above the higher of 24,5 % of the gecorrigeerde winst (20 % until 2024; Belastingplan 2025) and
-    -- EUR 1,000,000. Carry-forward (lid 5) and the real-estate entity rule not modelled. Written from the provision's
-    -- terms: wetten.overheid.nl refused the automated request on 2026-11-25, so the percentage is not
-    -- read against the official text.
+    -- EUR 1,000,000. Both official2025/2026 art15b(1) bodies now read and
+    -- hashed in ownnlb/cell5_law.json. Ordinary assessed prior interest under
+    -- art15b(5) is deducted by interestCarryUsed below; special entity profiles
+    -- and vintage-level movements require additional facts.
     interestCapBp := 2450, interestSafe := 1000000 }
+
+/-- Ordinary available assessed prior-year interest, WetVpb15b(5),2025/2026:
+"komt dat in aftrek ... voor zover het saldo aan renten van dat jaar lager is
+ dan het hoogste van de bedragen, bedoeld in het eerste lid".
+Art15b(1): "24,5% van de gecorrigeerde winst" / "€ 1.000.000";
+15b(2): "Het saldo aan renten bedraagt ten minste nihil".
+Both dated official bodies and full SHA256: ownnlb/cell5_law.json,
+https://wetten.overheid.nl/BWBR0002672/2025-07-01 and /2026-01-01.
+The declared bank is available under the inspector's assessment, with ownership,
+fiscal-unity and other restrictions already resolved. FIFO vintage movements
+are not computed. Net current interest and tax EBITDA retain their input meanings.
+The national alias survives the composer's separate generic interest interface. -/
+def interestCarryBank (g : CanonGlobal) : Int :=
+  let j := g.raw.getObjValD "company"
+  if (j.getObjVal? "nlInterestCarriedForward").toOption.isSome then
+    pos (intField j "nlInterestCarriedForward")
+  else pos (intField j "interestCarriedForward")
+
+def interestCarryUsed (g : CanonGlobal) : Int :=
+  if (g.year != 2025 && g.year != 2026) ||
+      boolField (g.raw.getObjValD "company") "realEstateLettingEntity" then 0 else
+  let j := g.raw.getObjValD "company"
+  let earnings := if (j.getObjVal? "fiscalEbitda").toOption.isSome then intField j "fiscalEbitda"
+    else if (j.getObjVal? "ebitda").toOption.isSome then intField j "ebitda"
+    else CorpRegime.ebitdaOf g.company
+  let limit := max 1000000 (pos earnings * 2450 / 10000)
+  min (interestCarryBank g) (pos (limit - pos g.company.interestExpense))
 
 def wht : Wht :=
   { name := "Dividendbelasting", rules := [
@@ -112,7 +140,7 @@ def dividendCharges (g : CanonGlobal) : List Charge :=
       (alDividendWht rate).chargeOf p x i
     else (StateWht.ofWht wht).chargeOf p x i
 
-def citStatute : String := "Wet Vpb 1969 art. 22 lid 1 (19 % tot € 200.000, 25,8 %); art. 20 lid 2 (verliesverrekening tot € 1.000.000 + 50 %)"
+def citStatute : String := "Wet Vpb 1969 art.22(1) (19% tot EUR200000,25.8%); art.20(2) (verliesverrekening tot EUR1000000+50%); art.15b(1),(2),(5): ordinary net-interest limit and declared available assessed prior interest within unused annual capacity,2025/2026"
 
 /-- Wet bronbelasting 2021 (conditional withholding on interest and royalties) -/
 def p8wht : Wht :=
@@ -148,8 +176,18 @@ def families : List Family :=
             | _ => 0
           let co := if (rawCo.getObjVal? "lossesForward").toOption.isSome then g.company
             else { g.company with lossesForward := max 0 carry }
+          -- WetVpb15b(5): deduct the available carried interest before art20 losses;
+          -- signed adjustment preserves the original tax EBITDA and current interest.
+          let interestUsed := interestCarryUsed g
+          let co := { co with addBacks := co.addBacks - interestUsed }
           let used := lossOffset cit.lossFull cit.lossExcessBp (cit.beforeLosses co) co.lossesForward
           [cit.citCharge co citStatute] ++
+          (if interestCarryBank g > 0 then
+            [flatCharge .cit "memo: interestCarryUsed" 0 (base := interestUsed)
+               (statute := "WetVpb15b(5): available assessed interest deducted within current annual capacity, before loss relief"),
+             flatCharge .cit "memo: interestCarryRemaining" 0 (base := interestCarryBank g - interestUsed)
+               (statute := "WetVpb15b(5): unused opening assessed interest bank; current-year denied interest and vintage ordering are separate")]
+           else []) ++
           (if co.lossesForward > 0 then
             -- Wet Vpb20(2), ordinary available assessed losses, 2025/2026:
             -- expose the same lossOffset used by cit.taxableProfit above.
@@ -185,7 +223,9 @@ def notes : List String := ["NL 1200: wetten.overheid.nl geldend 2025", "NL 1200
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (Wet Vpb art. 15b: 24,5 % of EBITDA or EUR 1,000,000) applied on company.interestExpense (F3); carry-forward not modelled"] else [])
+  (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (Wet Vpb art.15b:24.5% of tax EBITDA or EUR1,000,000) applied to net company.interestExpense; available assessed prior interest uses nlInterestCarriedForward (or the direct native interestCarriedForward alias); vintage movements and special entity restrictions are not computed"] else [])
+  ++ (if interestCarryBank g > 0 && boolField (g.raw.getObjValD "company") "realEstateLettingEntity" then
+        ["WetVpb15b: ordinary prior-interest deduction is not computed for the separately declared real-estate entity profile"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .services && p.toCompany) then ["1200 withholding: the recipient company is taken to have no permanent establishment in the Netherlands"] else [])
   ++ (if !(p10nlSw.notes g).isEmpty then ["1200 withholding: the 25,8 % of the Wet bronbelasting 2021 (related body in a low-tax jurisdiction) was not tested because lowTax is not given: none is booked"] else [])

@@ -91,6 +91,10 @@ inductive Act where
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
   | realActivityLevy (pass rateBp : Int)
   | pensionSocial (rateBp : Int)
+  /-- Keep the cash salary before the CGI83(2°) income-tax inclusion. -/
+  | capturePensionWages
+  /-- Calculate supplementary-pension payroll on the cash salary and social inclusion. -/
+  | pensionPayroll
   | termination (pass : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
   | sub (field : String) (heads : Heads)
@@ -249,11 +253,28 @@ def deltaCs (a b : List Charge) (name statute : String) (base : Int) : List Char
     let d := sumOf a o br lv - sumOf b o br lv
     if d == 0 then none else some (flatCharge o name d (level := lv) (bearer := br) (statute := statute) (base := base))
 
+/-- CGI83(2°), all 2025/2026 official versions: « En cas d'excédent,
+celui-ci est ajouté à la rémunération » concerns taxable income. The pension
+contribution is not a second cash payment for CSSL242-1 payroll.
+Official version IDs/hashes are in ownfr/pension_payroll_sources.md. -/
+def pensionCashWages (a : Json) : Int :=
+  if has a "_frPensionCashWages" then num a "_frPensionCashWages" else num a "wages"
+
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
   let h := hhJ g
   let ai := if r.who == .adult then i else 0
   match a with
+  | .capturePensionWages =>
+    let h' := mapIdx h "adults" ai (fun a => setI a "_frPensionCashWages" (num a "wages"))
+    { st with g := withHh g h' }
+  | .pensionPayroll =>
+    -- CGI83(2°): taxable remuneration is distinct from CSSL242-1 remuneration.
+    -- Compare payroll once, using the salary recorded before the PIT inclusion.
+    let cash := pensionCashWages person
+    let before := withHh g (mapIdx h "adults" ai (fun a => setI a "wages" cash))
+    let payroll := withHh before (mapIdx (hhJ before) "adults" ai (fun a => addI a "wages" x))
+    { st with out := st.out ++ delta m args before payroll .ssc r.name r.statute x }
   | .add field hd =>
     let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
     { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
@@ -592,15 +613,15 @@ def frRules (pass bnc : Int) : List Rule := [
     acts := [.termination pass] },
   { key := "employerPensionContribution", who := .adult, name := "Impôt sur le revenu: cotisations patronales de retraite supplémentaire au-delà de 8 %",
     statute := "CGI art. 83 2° (déductibles dans la limite de 8 % de la rémunération annuelle brute, plafonnée à huit PASS)",
-    taxable := fun a _ => pos (num a "employerPensionContribution" - bp (min (num a "wages") (8 * pass)) 800), acts := [.add "wages" .pit] },
+    taxable := fun a _ => pos (num a "employerPensionContribution" - bp (min (num a "wages") (8 * pass)) 800), acts := [.capturePensionWages, .add "wages" .pit] },
   { key := "employerPensionContribution", who := .adult, name := "Cotisations sociales au-delà de 5 %",
     statute := "CSS art. L242-1 al. 6 (exclues de l'assiette dans la limite de la plus élevée de 5 % du PASS et de 5 % de la rémunération plafonnée à cinq PASS, D242-1)",
-    taxable := fun a _ => pos (num a "employerPensionContribution" - max (bp pass 500) (bp (min (num a "wages") (5 * pass)) 500)), acts := [.add "wages" .ssc] },
+    taxable := fun a _ => pos (num a "employerPensionContribution" - max (bp pass 500) (bp (min (pensionCashWages a) (5 * pass)) 500)), acts := [.pensionPayroll] },
   { key := "employerPensionContribution", who := .adult, name := "CSG et CRDS sur les contributions patronales",
     statute := "CSS art. L136-1-1 III 4° (CSG 9,2 %), ordonnance 96-50 art. 14 (CRDS 0,5 %), sur 100 % des contributions sans abattement (complément à la part déjà soumise via l'excédent social)",
     taxable := fun a _ =>
       let x := pos (num a "employerPensionContribution")
-      let w := pos (num a "wages")
+      let w := pos (pensionCashWages a)
       let sscEx := max (bp pass 500) (bp (min w (5 * pass)) 500)
       let sTax := pos (x - sscEx)
       let abated := pos (min (w + sTax) (4 * pass) - min w (4 * pass))
@@ -608,7 +629,7 @@ def frRules (pass bnc : Int) : List Rule := [
     acts := [.levy .pit .entity .social "CSG et CRDS" 970] },
   { key := "employerPensionContribution", who := .adult, name := "Forfait social",
     statute := "CSS art. L137-15, L137-16 (20 % des contributions patronales exclues de l'assiette des cotisations)",
-    taxable := fun a _ => min (num a "employerPensionContribution") (max (bp pass 500) (bp (min (num a "wages") (5 * pass)) 500)),
+    taxable := fun a _ => min (num a "employerPensionContribution") (max (bp pass 500) (bp (min (pensionCashWages a) (5 * pass)) 500)),
     acts := [.levy .sscEmployer .employer .social "Forfait social" 2000] },
   { key := "businessRevenue", who := .adult, name := "Bénéfice au régime réel",
     statute := "CGI art. 38, 93 (bénéfice: recettes moins charges), CSS art. L613-1 (cotisations des travailleurs indépendants sur le revenu)",

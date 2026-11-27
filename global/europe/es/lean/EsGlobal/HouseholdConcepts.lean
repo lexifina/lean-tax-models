@@ -1,5 +1,6 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import ESTax.Household
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -526,8 +527,10 @@ private def cashPayShortfall? (year : Nat) (adult : Json) : Option Int := do
   let paid ← (adult.getObjValAs? Int "wages").toOption
   let agreed ← (adult.getObjValAs? Int "esOrdinaryContractAnnualCashPay").toOption
   let group ← (adult.getObjValAs? Nat "contributionGroup").toOption
+  let pension ← if has adult "pension" then ESTax.optionalCentsField adult "pension" else some 0
+  let compatible := pension == 0 || (pension > 0 && flag adult "esCompatibleWidowhoodPension") -- LGSS art. 223.1: «compatible con cualesquiera rentas de trabajo».
   if !flag adult "esFullYearFullTime" || group < 4 || group > 7 || paid < 0 || agreed < 0 ||
-      num adult "selfEmployment" != 0 || num adult "pension" != 0 then none
+      num adult "selfEmployment" != 0 || !compatible then none
   else some (pos (max agreed minimum - paid)) -- LGSS art. 147.1 and ET art. 26.1: the cash minimum is not replaced by remuneration in kind.
 
 def withEmploymentSscScope (model : GlobalModel) : GlobalModel :=
@@ -538,7 +541,7 @@ def withEmploymentSscScope (model : GlobalModel) : GlobalModel :=
       else []) ++
       (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
           has adult "esOrdinaryContractAnnualCashPay" && (cashPayShortfall? g.year adult).isNone) then
-        ["2100/2200 LGSS art. 147.1: contractual cash-pay adjustment not computed (incomplete); requires 2025/2026, an ordinary full-year full-time group 4–7 job, actual and contractual cash pay in whole euros, no self-employment or pension, and uniform monthly settlements"]
+        ["2100/2200 LGSS arts. 147.1 and 223.1: contractual cash-pay adjustment not computed (incomplete); requires 2025/2026, an ordinary full-year full-time group 4–7 job, actual and contractual cash pay in whole euros, uniform monthly settlements, no self-employment, and no pension except an expressly confirmed compatible widowhood pension"]
       else []) }
 
 def rules25 : List Rule := [

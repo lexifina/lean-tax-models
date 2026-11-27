@@ -59,6 +59,15 @@ def categoryCCashGift : InheritanceTax :=
     classOf := fun _ => 0
     exemptValue := fun _ => 0 }
 
+/-- Ν.5219/2025 art.98(2), Gazette A130/18.07.2025 p.3270:
+«με συντελεστή είκοσι τοις εκατό (20%), για δικαιούχους που υπάγονται στη Β’ κατηγορία».
+Art.78(1): «οι αδελφοί, αμφιθαλείς ή ετεροθαλείς» and «οι συγγενείς εξ αίματος τρίτου βαθμού εκ πλαγίου».
+Official https://ia37rg02wpsa01.blob.core.windows.net/fek/01/2025/20250100130.pdf,
+SHA256 a7440f27be0a2f5ed0ebbebd6edfac360c30da6d5132e27c2fa089d729f7bcfc.
+Same non-indexed monetary-gift rate for the 2025 and 2026 rule keys. -/
+def categoryBCashGift : InheritanceTax :=
+  { categoryCCashGift with classes := [{ allowance := 0, sched := Schedule.flat 2000 }] }
+
 /-- The canonical transfer's asset kind retains only generic `other` for cash; use the stated transfer field. -/
 def transferIsCash (g : CanonGlobal) (i : Nat) : Bool :=
   let js := (arrField g.raw "transfers").toList
@@ -70,6 +79,8 @@ def acquisitionCharges (g : CanonGlobal) : List Charge :=
   ((transfersX g).zipIdx).flatMap fun ((t, x), i) =>
     if t.kind == .gift && t.relation == .unrelated && transferIsCash g i then
       categoryCCashGift.charges [{ t with assessed := -1 }] "Ν. 5219/2025 arts. 78(1), 98(2): Category C monetary gift, 40% of the amount received"
+    else if t.kind == .gift && (t.relation == .sibling || t.relation == .nieceNephew) && transferIsCash g i then
+      categoryBCashGift.charges [{ t with assessed := -1 }] "Ν.5219/2025 arts.78(1),98(2): Category B monetary gift, 20% of the amount received"
     else if t.kind == .gift && x.assetKind == some .home && p6grKlirClass t.relation == 0 then
       groupAHomeGift.charges [t] "Law5219/2025Arts78(1),98(1); categoryAordinarypropertygift10%above800000EUR; no priorgift or additional relief applied; https://ia37rg02wpsa01.blob.core.windows.net/fek/01/2025/20250100130.pdf"
     else
@@ -112,5 +123,6 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard p6grKlir.tax { kind := .inheritance, value := 267000, relation := .otherRelative } == 20200
 #guard p6grKlir.tax { kind := .gift, value := 500000, relation := .child } == 0
 #guard p6grKlir.tax { kind := .gift, value := 100000, relation := .sibling } == 3500
+#guard categoryBCashGift.tax { kind := .gift, value := 50000, relation := .sibling } == 10000
 
 end GrGlobal.Wealth

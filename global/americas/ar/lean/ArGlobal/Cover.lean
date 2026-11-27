@@ -30,6 +30,8 @@ def lessWages (c : Canon) (i : Nat) (x : Int) : Canon :=
 def exemptSalary (c : Canon) (i : Nat) : Int :=
   let a := (adultsOf c).getD i Json.null
   if !has a "judgeAppointedYear" || intField a "judgeAppointedYear" ≥ 2017 then 0 else
+  -- LIG art.82(a), Ley27.346 art.5: remove only judicial remuneration included in the wage base.
+  if (a.getObjValAs? Bool "arJudicialSalaryAdditional").toOption.getD false then 0 else
   min (pos (c.adults.getD i default).wages) (pos (intField a "judicialSalary" (c.adults.getD i default).wages))
 
 def keyed (g : CanonGlobal) : Bool := (adultsOf g.household).any (has · "judgeAppointedYear")

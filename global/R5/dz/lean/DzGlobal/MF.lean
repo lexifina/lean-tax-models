@@ -104,7 +104,14 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
-def withMF (m : GlobalModel) : GlobalModel := { m with route := fun g => foldRecords [.rent] g (m.route g), families := m.families ++ [family m] }
+private def routedHousehold (m : GlobalModel) (g : CanonGlobal) : Canon :=
+  let household := foldRecords [.rent] g (m.route g)
+  if g.entity == .company || DzGlobal.dzNonResidentHousehold g then
+    { household with capitalGains := 0 }
+  else household
+
+def withMF (m : GlobalModel) : GlobalModel :=
+  { m with route := routedHousehold m, families := m.families ++ [family m] }
 
 -- base: DzGlobal.dated
 def before : DatedModel := DzGlobal.dated
