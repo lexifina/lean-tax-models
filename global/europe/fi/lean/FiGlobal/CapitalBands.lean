@@ -1,0 +1,69 @@
+import FiGlobal.SecuritiesCost
+
+/-! National Finland, 2025 and 2026, TVL30,32,45,124(2).
+“Pääomatulosta suoritetaan tuloveroa 30 prosenttia ... Siltä osin kuin
+verovelvollisen verotettavan pääomatulon määrä ylittää 30 000 euroa,
+pääomatulosta suoritetaan veroa 34 prosenttia.” Full continuing source and
+conditions: owners/FI/CAPITAL_BANDS_SOURCE.json. One band per person shared
+by supported disposals and that person's positive existing taxablecapital base.
+3000000 is30000EURin cents;3000/3400 are30%/34% inbasispoints.
+1000000 converts cents-times-basispoints to wholeEUR once. Securities-first
+display allocation is not a statutory priority. LegacyPIT is not rerun/changed.
+-/
+namespace FiGlobal.CapitalBands
+open TaxKernel TaxKernel.Global
+
+def propertySelected (d : Disposal) : Bool := d.kind.isRealEstate && !d.mainHome
+def supported (d : Disposal) : Bool := FiGlobal.SecuritiesCost.selected d || propertySelected d
+def otherCapital (m : GlobalModel) (g : CanonGlobal) : List Int :=
+  if m.year == "2026" then (FiTax26.persons (m.route g)).map (·.capital)
+  else (FiTax.persons (m.route g)).map (·.capital)
+def propertyBasisKnown (d : Disposal) : Bool :=
+  !propertySelected d || decide (10000*(d.cost+d.costs) >= (if d.heldMonths == 0 || d.heldMonths >= 120 then 4000 else 2000)*d.proceeds)
+def scope (m : GlobalModel) (g : CanonGlobal) : Bool :=
+  let c := m.route g
+  g.entity == .household && !g.disposals.isEmpty &&
+    (c.adults.length == 1 || c.adults.length == 2) &&
+    intField c.raw "fiUnlistedDividends" == 0 && (otherCapital m g).all (fun x => decide (x >= 0)) &&
+    g.disposals.all (fun d => supported d && decide (d.person < c.adults.length) &&
+      decide (d.proceeds >= 0) && decide (d.gain >= 0) && propertyBasisKnown d &&
+      (!propertySelected d || !FiGlobal.SecuritiesCost.smallTotal g d.person))
+def secCents (g : CanonGlobal) (person : Nat) : Int :=
+  divR .down (isum ((g.disposals.filter (fun d => d.person == person && FiGlobal.SecuritiesCost.selected d)).map (FiGlobal.SecuritiesCost.gainNumerator g))) 100
+def propertyCents (g : CanonGlobal) (person : Nat) : Int :=
+  100*isum ((g.disposals.filter (fun d => d.person == person && propertySelected d)).map (·.gain))
+def taxNumerator (capitalCents : Int) : Int :=
+  3000*min (pos capitalCents) 3000000 + 3400*pos (capitalCents-3000000)
+def increments (m : GlobalModel) (g : CanonGlobal) : Int × Int :=
+  ((otherCapital m g).zipIdx).foldl (fun (sec,total) (b,i) =>
+    let s := secCents g i
+    let r := propertyCents g i
+    (sec + taxNumerator (b+s)-taxNumerator b,
+     total + taxNumerator (b+s+r)-taxNumerator b)) (0,0)
+def wrapFamily (m : GlobalModel) (f : Family) : Family :=
+  if f.name != "1100 Luovutusvoittovero (pääomatulo)" then f else
+  { f with run := fun args g previous =>
+      let original := f.run args g previous
+      if !scope m g then original else
+      let (sec,total) := increments m g
+      let secDue := divR .down sec 1000000
+      let propDue := divR .down total 1000000-secDue
+      original.map fun c =>
+        if c.oecd == .pit && c.tax == "Luovutusvoittovero (pääomatulo) (securities)" then
+          let b := divR .down (isum ((otherCapital m g).zipIdx.map (fun (_,i) => secCents g i))) 100
+          { c with relieved := b, gross := secDue, due := secDue-c.credit, statute := "Tuloverolaki30,32,45,46(1),48(6),124(2); per-person sharedcapital-income band2025/2026" }
+        else if c.oecd == .pit && c.tax == "Luovutusvoittovero (pääomatulo) (real estate)" then
+          { c with gross := propDue, due := propDue-c.credit, statute := "Tuloverolaki30,32,45,124(2); per-person sharedcapital-income band2025/2026; securities-first reportallocation" }
+        else c }
+def warning (m : GlobalModel) (g : CanonGlobal) (s : String) : String :=
+  if scope m g && (s.startsWith "1100 shared capital-income band" || s.startsWith "1100 the 30 000 band") then
+    "1100 supported positive securities/property gains share each person's capital-income band with the existing PIT capitalbase; legacyaggregate ownership split retained; specialaccounts, priorlosses/deficitcredits and ancillaryYle/health effects are not added; propertyminimumcost and smallmixedproperty combinations outside this scope remain uncomputed"
+  else s
+def wrap (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families.map (wrapFamily m), unsupported := fun args g =>
+      (m.unsupported args g).map (warning m g) ++
+      (if g.entity == .household && !g.disposals.isEmpty && !scope m g then
+        ["1100 shared capitalband not computed for this disposal/base combination: supported positive ordinarygains, validowners, nonnegativePITcapitalbase and knownpropertybasis required; existing charges retained"] else []) }
+def dated (d : DatedModel) : DatedModel :=
+  { base := wrap d.base, years := d.years.map wrap }
+end FiGlobal.CapitalBands
