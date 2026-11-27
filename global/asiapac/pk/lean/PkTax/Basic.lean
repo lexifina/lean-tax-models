@@ -109,6 +109,7 @@ structure PersonIn where
   salary : Int     -- head "Salary" other than pension
   pension : Int    -- pension; s.12(2A) classification uses the employment-status declaration
   continuesFormerEmployer : Bool := false  -- s.12(2A)(ii), employer or associate
+  pensionFundEligible : Bool := false  -- ss.2(19A)/63: declared pension-only credit qualification
   business : Int
   rent : Int
   pod : Int        -- profit on debt (bank deposit)
@@ -156,7 +157,8 @@ def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
   let sur := if surchargeTI > surchargeThreshold then divR .halfUp (surchargeRate derivesSalary * divI) BP else 0
   let cDon := avgRateCredit divI ti (min p.donation (divR .down (donationCap * ti) BP))
   -- ITO s.63(1): eligible approved-fund contribution and income under Salary or Business.
-  let cVps := if p.salary + p.business + ordinaryPension > 0 then avgRateCredit divI ti (min p.vps (divR .down (pensionFundCap * ti) BP)) else 0
+  -- ITO ss.2(19A),63(1),149(1A): an eligible former pensioner may claim the credit.
+  let cVps := if p.salary + p.business + ordinaryPension > 0 || (taxablePension > 0 && p.pensionFundEligible) then avgRateCredit divI ti (min p.vps (divR .down (pensionFundCap * ti) BP)) else 0
   let cred := min divI (cDon + cVps)
   let s7B := if p.pod > s7BLimit then 0 else divR .halfUp (profitOnDebtRate * pos p.pod) BP
   let s5 := divR .halfUp (dividendRate * pos p.div) BP
@@ -195,6 +197,13 @@ def continuesFormerEmployerFor (c : Canon) (i : Nat) : Bool :=
   let a := (rawAdults[i]?).getD Lean.Json.null
   (a.getObjValAs? Bool "pkContinuesFormerEmployer").toOption.getD false
 
+/-- ITO ss.2(19A)/63/149(1A): declaration of the pensioner and contribution conditions. -/
+def pensionFundEligibleFor (c : Canon) (i : Nat) : Bool :=
+  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let a := (rawAdults[i]?).getD Lean.Json.null
+  (a.getObjValAs? Bool "pkPensionFundEligible").toOption.getD false
+
 def compute (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -207,7 +216,8 @@ def compute (c : Canon) : Out :=
        vps := if i = 0 then c.pensionContributions else 0,
        gains := share c.capitalGains i,
        taxableGains := taxableGainsFor c i (share c.capitalGains i),
-       continuesFormerEmployer := continuesFormerEmployerFor c i } : PersonIn)
+       continuesFormerEmployer := continuesFormerEmployerFor c i,
+       pensionFundEligible := pensionFundEligibleFor c i } : PersonIn)
   let rs := ps.map (person minWage)
   let s (f : PersonOut → Int) := sumInts (rs.map f)
   Out.make c "PK" "PKR" (s fun r => r.divI - r.credits)
@@ -220,6 +230,7 @@ def compute (c : Canon) : Out :=
     (unsupported := (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income and declares nonexempt gains for the section 4AB threshold; adult pkTaxableCapitalGains overrides the allocated nonexempt amount, including zero for exempt gains. Asset exemption eligibility is not calculated. Separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++
       (if minWage.isNone && c.adults.any (·.wages > 0) then ["EOBI employee contribution (EOBI Act s. 9B: 1 % of the notified minimum wage) needs pkMinWageMonthly; employeeSocial 0"] else []) ++
       (if c.interest ≠ 0 then ["profit on debt read as bank-deposit profit (Division IIIA (a), 20 %)"] else []) ++
+      (if c.pensionContributions > 0 then ["ITO ss.2(19A),63,149(1A): adult.pkPensionFundEligible declares an eligible Pakistani holding valid NTN/CNIC/NICOP, qualifying approved-fund contributions, combined scheme cap compliance and no excluded balance transfer. A pension-only credit requires this declaration; missing or false leaves it unclaimed. Existing wage/business qualification is declared through pensionContributions; eligibility and documents are not independently verified."] else []) ++
       (if c.adults.any (·.pension > 0) then ["ITO s. 12(2A)(ii): adult.pkContinuesFormerEmployer declares that the supplied pension is from an employer or associate for whom the adult continues to work; true uses ordinary Division I rates. The default false treats it as a former-employer pension. Mixed pension employment statuses and independent eligibility verification are not computed"] else []) ++
       ["provincial social security and workers' funds are employer-side; Workers' Welfare/Participation Funds not modelled"])
 

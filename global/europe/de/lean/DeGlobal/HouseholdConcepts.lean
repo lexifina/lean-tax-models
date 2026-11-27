@@ -1,5 +1,6 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import DeTax.Params
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -270,7 +271,31 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   | .spread field n =>
     let n := max 1 n
     let g' := withHh g (addTo h ai field (x / n))
-    let t := n * (pitOf (chargesOf m args g') - pitOf (chargesOf m args g))
+    let standard := n * (pitOf (chargesOf m args g') - pitOf (chargesOf m args g))
+    -- EStG §34(1) sentence 3 and §9a sentence 1 no. 1(a): for an isolated
+    -- qualifying payment, offset the negative taxable income before taking
+    -- one fifth, after the employee allowance (subject to income). The
+    -- restricted path avoids assumptions about other assessment components.
+    let simple := r.key == "terminationPayment" && field == "rentalIncome" && n == 5 &&
+      (g.year == 2025 || g.year == 2026) && (arr h "adults").length == 1 &&
+      (arr h "children").isEmpty && !(flag h "married") && num person "age" < 65 &&
+      num person "wages" == 0 && num person "pension" == 0 && num person "selfEmployment" <= 0 &&
+      num person "progressionIncome" == 0 && num person "tariffInterest" == 0 &&
+      num h "interest" == 0 && num h "dividends" == 0 && num h "capitalGains" == 0 &&
+      num h "rentalIncome" == 0 && num h "charitable" == 0 && num h "pensionContributions" == 0 &&
+      g.incomes.isEmpty && g.disposals.isEmpty && g.transfers.isEmpty &&
+      !(has person "businessRevenue") && !(args.any fun arg => arg.startsWith "--kist=")
+    let unit := ((arr ((m.computeGlobal args g).pit.getObjValD "detail") "units").getD 0 Json.null)
+    let remaining := num unit "zvE"
+    let fifth := pos (remaining + pos (x - DeTax.P.arbeitnehmerPausch)) / 5
+    let probe := withHh g (addTo h ai field (fifth - remaining))
+    let probePit := (m.computeGlobal args probe).pit
+    let probeUnit := ((arr (probePit.getObjValD "detail") "units").getD 0 Json.null)
+    let corrected := 5 * num probePit "incomeTax"
+    -- Below the existing 2025 SolZG §3(3) threshold there is no solidarity
+    -- surcharge in either 2025 or 2026; higher assessments retain the old path.
+    let t := if simple && remaining < 0 && num probeUnit "zvE" == fifth &&
+        corrected <= DeTax.P.soliFreigrenze false then corrected else standard
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit r.name t (statute := r.statute) (base := x)] }
   | .credit name rate cap refundable =>
     let c0 := capAt cap (bp x rate)

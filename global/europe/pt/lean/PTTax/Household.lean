@@ -142,6 +142,7 @@ structure DeclCalc where
   coleta68 : Int
   solidarity : Int
   deductions : Int
+  homeLoanInterestDeduction : Int := 0
   autonomous : Int
   irs : Int            -- art. 68 + 68-A − deductions (≥ 0) + autonomous taxes
   complete : Bool := true
@@ -197,8 +198,16 @@ def declCalc2022 (ps : List PersonCalc) (n : Int) (depDed despGer : Int) (bands 
         deductions := ded, autonomous := auto, irs := coleta + sol - ded + auto }
     if old.irs < current.irs then old else current
 
+/-- CIRS art. 78-E(1)(b), (5): “15 %”; “€ 296 + [€ 450 - € 296) ...”; art. 69 joint divisor. -/
+def homeLoanInterestCredit (interest taxable divisor firstLimit : Int) : Int :=
+  let low := divisor * firstLimit
+  let high := divisor * eur 30000
+  let cap := if taxable ≤ low then eur 450 else if high ≤ taxable then eur 296
+    else eur 296 + divR .halfUp (eur (450 - 296) * (high - taxable)) (high - low)
+  min cap (pctOf 15 (pos interest))
+
 def declCalc (ps : List PersonCalc) (n : Int) (depDed despGer : Int) (bands : Bool := false)
-    (y : YP := y2025) (famLimit : Int := 0) : DeclCalc :=
+    (y : YP := y2025) (famLimit : Int := 0) (homeLoanInterest : Int := 0) : DeclCalc :=
   if y.year = 2022 then declCalc2022 ps n depDed despGer bands y famLimit else
   let nSP : Int := ps.length
   let sumRB := (ps.map (·.rb)).foldl (· + ·) 0
@@ -221,9 +230,11 @@ def declCalc (ps : List PersonCalc) (n : Int) (depDed despGer : Int) (bands : Bo
       min coleta1 (pos (sumRB - y.meRef * (earners.length : Int)))
     else coleta1
   let sol := solidarityCents n rc
-  let ded := min (coleta + sol) (depDed + despGer)
+  let priorDeductions := min (coleta + sol) (depDed + despGer)
+  let homeLoanInterestDeduction := min (pos (coleta - priorDeductions)) (homeLoanInterestCredit homeLoanInterest rc n y.lim1)
+  let ded := priorDeductions + homeLoanInterestDeduction
   let auto := (ps.map (·.autonomous)).foldl (· + ·) 0
-  { coletavel := rc, meAbate := abate, coleta68 := coleta, solidarity := sol, deductions := ded,
+  { coletavel := rc, meAbate := abate, coleta68 := coleta, solidarity := sol, deductions := ded, homeLoanInterestDeduction,
     autonomous := auto, irs := coleta + sol - ded + auto }
 
 /-- All the choices a household can make. -/
@@ -245,7 +256,7 @@ structure HouseCalc where
 /-- Assess the household under one unit ("joint", "separate", "single") and one englobamento choice. -/
 def houseCalc (persons : List Person) (ages : List Nat) (despGer : Int) (unit : String) (e : Englob)
     (bands : Bool := false) (y : YP := y2025) (despGer2 : Int := 0)
-    (separateInvoiceConvention : Bool := false) : HouseCalc :=
+    (separateInvoiceConvention : Bool := false) (homeLoanInterest : Int := 0) : HouseCalc :=
   let ps := persons.map (personCalc · e y)
   let ss := (ps.map (·.ss)).foldl (· + ·) 0
   let dep := dependentsDeduction ages y
@@ -255,8 +266,8 @@ def houseCalc (persons : List Person) (ages : List Nat) (despGer : Int) (unit : 
   let nk := ages.length
   let mono := persons.length == 1 && !ages.isEmpty
   let decls :=
-    if unit == "joint" then [declCalc ps 2 dep (despesasGeraisDed despGer 2 false) bands y (fam nk false)]
-    else if persons.length == 1 then [declCalc ps 1 dep (despesasGeraisDed despGer 1 mono) bands y (fam nk false)]
+    if unit == "joint" then [declCalc ps 2 dep (despesasGeraisDed despGer 2 false) bands y (fam nk false) homeLoanInterest]
+    else if persons.length == 1 then [declCalc ps 1 dep (despesasGeraisDed despGer 1 mono) bands y (fam nk false) homeLoanInterest]
     else if unit == "separate" then
       -- CIRS art. 78(14)(b): each spouse's own invoices plus half of dependent invoices.
       -- Equal invoice splitting below is a declared per-spouse convention only;
