@@ -39,7 +39,18 @@ def dutyOn26 (ts : List (Purchase × Nat)) : List Charge :=
   ++ dutyHome26.charges (post.filter (!fhEligible ·)) st26 (level := .state) ++ duty26.charges (post.filter (!fhEligible ·)) st26 (level := .state)
 def dutyF26 : Family :=
   { name := "4400 transfer duty (NSW)", covers := [.transactions],
-    run := fun _ g _ => dutyOn26 (txns26 g) }
+    run := fun _ g _ =>
+      let regular := dutyOn26 (txns26 g)
+      -- Duties Act 1997 (NSW) s. 273 (1)-(2): "the amount of duty chargeable is $20".
+      -- Same minimum as the 2025 key; source as in force 2025-04-30:
+      -- https://legislation.nsw.gov.au/view/html/inforce/2025-04-30/act-1997-123
+      -- Held:, SHA256
+      -- 37334d338f7d1cc6ba07b759ce0bcb7f797d5565623318b9ab5afcd68e1324d8.
+      -- Ordinary resident transactions; first-home exemptions remain zero.
+      if g.purchases.all (fun p => !p.nonResident) then
+        regular.map (fun c => if 0 < c.due && c.due < 20 then
+          { c with due := 20, gross := 20, statute := c.statute ++ "; s. 273 minimum $20" } else c)
+      else regular }
 
 def unsupported26 (g : CanonGlobal) : List String :=
   (if g.purchases.any (·.nonResident) then ["4400 Surcharge purchaser duty (NSW): 2026 not modelled (incomplete)"] else [])

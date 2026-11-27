@@ -74,11 +74,19 @@ def excise : Excise :=
       { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 63, perUnitDen := 125, statute := "TEDB PT energy products (1.7.2025): gas oil used as propellant 504 EUR per 1 000 l" },
       { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 49679, perUnitDen := 100000, statute := "Mainland ordinary heating gasoil NC27101945: Portaria84/2013 art1 ISP330 EUR/1000l + CIEC92-A and Portaria355-A/2024 arts2-4 CO2 166.79 (AT published 2025 amount), total496.79; CIEC91(1) litres at15C" }] }
 
+def basketVat (items : List Spend) : Int :=
+  -- CIVA art. 49.º (2025–2026): “arredondando o resultado, por defeito ou por excesso, para a unidade mais próxima”.
+  isum ([vat.superReduced, vat.reduced, vat.standard].map fun rate =>
+    let inclusive := isum ((items.filter fun item => vat.rateOf item.good == rate).map fun item => pos item.amount)
+    inclusive - divR .halfUp (inclusive * BP) (BP + rate))
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Imposto sobre o valor acrescentado", covers := [.vat, .excise],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
+       (if g.consumption.isEmpty then [] else
+         [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => basketVat g.consumption)
+           (event := "basket") (bearer := .consumer) (statute := vatStatute ++ "; art. 49.º")])
        ++ businessCharges g
        ++ (if FuelDates.active g then
              excise.charges (g.consumption.filter fun s => s.good != .petrol && s.good != .diesel)
@@ -103,6 +111,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .clothing, amount := 12300 } == 2300
 #guard vat.embedded { good := .restaurants, amount := 11300 } == 1300
 #guard vat.embedded { good := .food, amount := 10600 } == 600
+#guard basketVat [{ good := .clothing, amount := 61 }, { good := .other, amount := 62 },
+  { good := .restaurants, amount := 113 }, { good := .food, amount := 106 },
+  { good := .health, amount := 123 }] == 42
 #guard excise.duty { good := .cigarettes, amount := 5000, quantity := 1000000 } == 201
 #guard excise.duty { good := .wine, amount := 800, quantity := 100000, abvBp := 1200 } == 0
 #guard excise.duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 641

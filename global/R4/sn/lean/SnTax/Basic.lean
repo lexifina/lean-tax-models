@@ -12,8 +12,9 @@ Parts (art. 174 2.-4.): single, divorced or widowed without child 1; married wit
 gives "de façon égale, une demi-part au profit de chacun des parents disposants de revenus"; "Dans la mesure où un seul
 conjoint dispose de revenus imposables, il lui est attribué une demi-part supplémentaire"; at most 5 parts. Reading:
 the table's "Marié" row applies to each married spouse who files, and the extra half-part of 3. is added to it (a
-married sole earner without children has 2 parts). Cohabiting unmarried partners are two single taxpayers; children go
-to each parent with income (last sentence of 174 2.).
+married sole earner without children has 2 parts). For two separate unmarried returns the listed children default to
+the first taxpayer; for spouses they default to both. These are input conventions, not conditions of parenthood.
+Each child's optional `snDependentAdult1` and `snDependentAdult2` booleans state dependency for the respective taxpayer.
 
 Investment income: dividends 10 % and bank interest 8 % are final withholdings (arts. 203 2. a), 209); rents are
 net revenus fonciers (gross less 30 %, art. 68 c)) added to the global income (art. 54 II), or, as an election, the CGF
@@ -94,6 +95,12 @@ def out (c : Canon) : Out :=
       hasIncome := a.wages > 0 || a.pension > 0 || a.selfEmployment > 0 || r > 0 }
   let earners := people.filter (·.hasIncome)
   let married := c.married && n == 2
+  let childrenInput := arrField c.raw "children"
+  let dependentMinors (adultIndex : Nat) : Int :=
+    let key := if adultIndex == 0 then "snDependentAdult1" else "snDependentAdult2"
+    let defaultLink := adultIndex == 0 || married
+    ((c.children.zipIdx.filter fun (child, childIndex) =>
+      child.age < childAgeLimit && boolField (childrenInput[childIndex]?.getD .null) key defaultLink).length : Nat)
   let sole := married && earners.length == 1
   -- art. 55 3. and 5.: household-level deductions claimed by the first adult (reading)
   let p1wages := (c.adults.headD {}).wages
@@ -105,8 +112,8 @@ def out (c : Canon) : Out :=
     let gift := if i == 0 then min (pos c.charitable) (ni * giftCapRate / BP) else 0
     let ded := if i == 0 then volPen + gift else 0
     let ti := pos (ni - ded)
-    -- children: a half-part each to every parent with income (art. 174 2.)
-    (irTax (halfParts married sole kids) ti, roundIncome ti)
+    -- CGI art. 174 2.: « une demi-part au profit de chacun des parents disposants de revenus ».
+    (irTax (halfParts married sole (dependentMinors i)) ti, roundIncome ti)
   let ir := sumInts (taxes.map (·.1))
   let taxable := sumInts (taxes.map (·.2))
   let divT := divR .down (pos c.dividends * dividendRate) BP
@@ -123,7 +130,7 @@ def out (c : Canon) : Out :=
     (if c.capitalGains != 0 then ["capitalGains: plus-values on securities (art. 173 2., 25 % or declared) not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as net BNC/BIC income at the barème; CGU, réel simplifié (art. 172) and patente not modelled"] else []) ++
     (if kids > 0 then ["children: counted minors are assumed to have no distinct income (CGI art. 177)"] else []) ++
-    (if kids > 0 && earners.length == 2 then ["children: each counted minor is treated as dependent on both earners; individual parent links are not supplied (CGI arts. 174 and 177)"] else []) ++
+    (if kids > 0 && n == 2 then ["children: where snDependentAdult1 or snDependentAdult2 is unspecified, dependency defaults to both spouses or to the first unmarried taxpayer (CGI arts. 174 and 177)"] else []) ++
     (if c.children.any (fun child => child.age ≥ childAgeLimit && child.age < 25) then
        ["children aged 18-24: not counted; eligibility through studies or infirmity is not recorded (CGI art. 177)"] else []) ++
     (if c.children.any (fun child => child.age ≥ 25) then

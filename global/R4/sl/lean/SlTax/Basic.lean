@@ -47,26 +47,33 @@ def nassitWorker (w : Int) : Int := pct nassitWorkerBp (pos w)
 /- s. 25 (1)-(2): 5 % worker + 10 % employer = 15 %, the self-employed rate of s. 25 (4). -/
 #guard nassitWorkerBp + 1000 = 1500 ∧ nassitWorker 60000 = 3000
 
-def person (nassit : Int) (a : Adult) : Int × Int :=
-  let w := pos a.wages
-  let ded := min (pos nassit) (pct retirementCapPct w)
-  let ci := pos (w + a.selfEmployment - ded)
-  (sched.tax Rule.unitDown ci, ci)
+private def centsPerLeone : Int := 100
+
+private def personAmounts (nassitCents : Int) (adult : Adult) : Int × Int :=
+  let wageCents := centsPerLeone * pos adult.wages
+  let deduction := min (pos nassitCents) (pct retirementCapPct wageCents)
+  let baseCents := pos (wageCents + centsPerLeone * adult.selfEmployment - deduction)
+  -- Finance Act 2020 s. 21, First Schedule Part I: apply the annual bands to each individual's chargeable income.
+  ((sched.mapLo (· * centsPerLeone)).ticks baseCents, baseCents)
 
 def out (c : Canon) : Out :=
   let nassitIn := (c.int? "nassitEmployee").getD 0
   let w5 := (c.bool? "w5Contrib").getD true
   let useStat := w5 && nassitIn == 0
-  let nassitOf (a : Adult) (i : Nat) : Int := if useStat then nassitWorker a.wages else if i = 0 then nassitIn else 0
+  -- NASSIT Act 2001 ss. 20(2), 25(1): the deductible share is 5% of earnings, including fractional leones.
+  let nassitCentsOf (adult : Adult) (index : Nat) : Int :=
+    if useStat then nassitWorker (centsPerLeone * adult.wages) else if index = 0 then centsPerLeone * nassitIn else 0
   -- NASSIT Act 2001 s. 25(1): retain each 5 % share until the total is reported in whole SLE.
   let nassit := if useStat then pct nassitWorkerBp (sumInts (c.adults.map fun a => pos a.wages)) else nassitIn
-  let ps := c.adults.zip (List.range c.adults.length) |>.map fun (a, i) => person (nassitOf a i) a
+  let amounts := c.adults.zipIdx.map fun (adult, index) => personAmounts (nassitCentsOf adult index) adult
+  let incomeTax := divR .down (sumInts (amounts.map (·.1))) (centsPerLeone * BP)
+  let chargeableIncome := divR .down (sumInts (amounts.map (·.2))) centsPerLeone
   let unsup :=
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then ["interest, dividends and rents: withholding rules not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["gains not modelled"] else []) ++
     (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled"] else [])
-  Out.make c "SL" "SLE" (sumInts (ps.map (·.1))) (employeeSocial := pos nassit)
-    (detail := [Out.d "chargeableIncome" (sumInts (ps.map (·.2))),
+  Out.make c "SL" "SLE" incomeTax (employeeSocial := pos nassit)
+    (detail := [Out.d "chargeableIncome" chargeableIncome,
       Out.dStr "currency" "new leones (SLE); the Act's amounts are in old leones, divided by 1,000 (Redenomination Regulations 2024 reg. 3(6))",
       Out.dStr "note" "individual taxation; First Schedule Part I (Finance Act 2020) on chargeable income"])
     (unsupported := unsup ++ [if useStat then "NASSIT worker 5 % (Act 2001 s. 25 (1)) deducted (s. 20 (2)); amending Acts after 2001 not checked" else "NASSIT employee contribution: Act not reached; input nassitEmployee (annual SLE, first adult) deducted under s. 38(2)",
