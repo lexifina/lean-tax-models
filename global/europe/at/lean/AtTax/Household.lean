@@ -96,6 +96,13 @@ def deferralUnmixed (a : Lean.Json) : Bool :=
    "socialContributionAssessmentBase"].all (fun k => intField a k == 0) &&
     !(boolField a "inboundRegimeElected")
 
+/-- Calendar and payment-count facts must be whole JSON numbers, not rounded. -/
+def wholeNumberOrAbsent (j : Lean.Json) (k : String) : Bool :=
+  match j.getObjVal? k with
+  | .error _ | .ok Lean.Json.null => true
+  | .ok (Lean.Json.num n) => n.mantissa % ((10 : Int) ^ n.exponent) == 0
+  | _ => false
+
 /-- AlVG Art. I § 1 Abs. 2 lit. e; APG §§ 4, 38; IESG § 12 Abs. 2:
 the caller confirms twelve equal regular payments, the birthday month, any
 equal special-payment months, one employment and no earlier exemption. If the
@@ -113,8 +120,11 @@ def avAge63BirthdayEligible (year : Nat) (pay : Int) (h a : Lean.Json) : Bool :=
   let p1 := intField a "atPayrollSpecialPaymentMonth1"
   let p2 := intField a "atPayrollSpecialPaymentMonth2"
   let payrollDatesOk := !(boolField a "atViennaSoleEmployeeFullYear") ||
-    ((p1 == m1 && p2 == m2) || (pay == 14 && p1 == m2 && p2 == m1))
-  (year == 2025 || year == 2026) && 12 <= pay && pay <= 14 && intField h "atPayments" == pay &&
+    (["atPayrollSpecialPaymentMonth1", "atPayrollSpecialPaymentMonth2"].all (wholeNumberOrAbsent a) &&
+      ((p1 == m1 && p2 == m2) || (pay == 14 && p1 == m2 && p2 == m1)))
+  let exactFacts := ["age", "wages", "atAvAge63BirthdayMonth", "atAvAge63SpecialMonth1",
+    "atAvAge63SpecialMonth2"].all (wholeNumberOrAbsent a) && wholeNumberOrAbsent h "atPayments"
+  (year == 2025 || year == 2026) && exactFacts && 12 <= pay && pay <= 14 && intField h "atPayments" == pay &&
     intField a "age" == 63 && wages > 0 &&
     (wages % pay == 0 || boolField a "atAvAge63RoundedEqualPaymentsConfirmed") && specialOk && payrollDatesOk &&
     1 <= month && month <= 12 && boolField a "atAvAge63BirthdayConfirmed" &&

@@ -277,6 +277,14 @@ def avAge63BirthdayBase (args : List String) (g : CanonGlobal) (raw : Lean.Json)
     (if m2 > 0 && m2 <= birthday then second else 0)
   divR .halfUp base 100
 
+/-- A nonempty supplied fact, including one of the wrong JSON type. -/
+def avAge63FactSupplied (j : Lean.Json) (k : String) : Bool :=
+  match j.getObjVal? k with
+  | .error _ | .ok Lean.Json.null => false
+  | .ok (Lean.Json.bool b) => b
+  | .ok (Lean.Json.num n) => n.mantissa != 0
+  | .ok _ => true
+
 def unsupportedAvAge63 (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .household && g.household.adults.zipIdx.any (fun (a, i) =>
       boolField (((arrField g.household.raw "adults").toList).getD i Lean.Json.null) "atAvAge63FullYearExempt" &&
@@ -286,9 +294,9 @@ def unsupportedAvAge63 (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .household && g.household.adults.zipIdx.any (fun (a, i) =>
       let raw := ((arrField g.household.raw "adults").toList).getD i Lean.Json.null
       -- AlVG Art. I § 1 Abs. 2 lit. e; AMPFG § 2 Abs. 2: incomplete dated facts are not computed.
-      (boolField raw "atAvAge63BirthdayConfirmed" || intField raw "atAvAge63BirthdayMonth" != 0 ||
-        boolField raw "atAvAge63SpecialPaymentsConfirmed" || intField raw "atAvAge63SpecialMonth1" != 0 ||
-        intField raw "atAvAge63SpecialMonth2" != 0 || boolField raw "atAvAge63RoundedEqualPaymentsConfirmed") &&
+      (["atAvAge63BirthdayConfirmed", "atAvAge63BirthdayMonth", "atAvAge63SpecialPaymentsConfirmed",
+        "atAvAge63SpecialMonth1", "atAvAge63SpecialMonth2", "atAvAge63RoundedEqualPaymentsConfirmed"].any
+          (avAge63FactSupplied raw)) &&
         avAge63BirthdayMonth args g a i == 0) then
     ["AlVG Art. I § 1(2)(e), IESG § 12(2): supplied birthday month outside the confirmed twelve-regular-payment scope is not computed"]
   else [])

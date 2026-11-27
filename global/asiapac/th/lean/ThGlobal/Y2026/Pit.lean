@@ -36,7 +36,7 @@ def out26 (c : Canon) : Out :=
     let ch := if i = top then childrenAllowance (c.children.map (·.age)) 2026 (childDeductionExclusions c 2026) (childHigherEducation c) (childCourtCapacity c) else 0
     let employmentIncome := pos a.wages + pension40_1 c a i
     let base := employmentIncome - expenseDeduction employmentIncome + pos a.selfEmployment + ownedBuildingRentNet c
-    let net := base - personal - sp - ch - ssOf a
+    let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterest c -- Code47(1)(ซ), MR126(53), Code48(1).
     let intr := share c.interest i
     -- Code48(2): rental gross stays in the non-employment minimum-tax basis.
     let t := incomeTaxWithInterest net (pos a.selfEmployment + ownedBuildingRentGross c) intr

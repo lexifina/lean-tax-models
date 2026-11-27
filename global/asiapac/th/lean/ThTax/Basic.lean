@@ -204,6 +204,20 @@ def ownedBuildingRentNet (c : Canon) : Int :=
   let gross := ownedBuildingRentGross c
   gross - divR .down (3000 * gross) BP -- Decree11s5(1)(ก): "ร้อยละ 30".
 
+/-- Code47(1)(ซ): "ตามจำนวนที่จ่ายจริงแต่ไม่เกิน 10,000 บาท";
+MR126 clause2(53): "ในส่วนที่เกินหนึ่งหมื่นบาทแต่ไม่เกินเก้าหมื่นบาท",
+combined "ต้องไม่เกินหนึ่งแสนบาท". Fixed 2025/2026 cap (effective1Jan2007).
+https://www.rd.go.th/5937.html updated17Nov2026 SHA25636ca86ae05fded89d4390a352de4f2d056038056f6971164d5f98ea10fe31dc2;
+https://www.rd.go.th/2502.html updated16Nov2026 SHA256b4541eb5d2e1396353f6cadeb526297210241b5c03b79adee2e40a4ff3a27bba.
+The flag confirms the eligible lender, residence acquisition/construction, mortgage
+security, payment and applicable Director-General conditions; amount is the final
+eligible claim. Multiple-taxpayer allocation is not computed. Code48(1): deduct
+from assessable income after expenses, independently of the owned-rent flag. -/
+def qualifiedHomeLoanInterest (c : Canon) : Int :=
+  if c.adults.length == 1 && (c.bool? "thHomeLoanInterestQualified").getD false then
+    min (pos ((c.int? "homeLoanInterest").getD 0)) 100000
+  else 0
+
 def out (c : Canon) : Out :=
   let n : Int := c.adults.length
   let w5 := (c.bool? "w5Contrib").getD true
@@ -224,7 +238,7 @@ def out (c : Canon) : Out :=
     let ch := if i = top then childrenAllowance (c.children.map (·.age)) 2025 (childDeductionExclusions c 2025) (childHigherEducation c) (childCourtCapacity c) else 0
     let employmentIncome := pos a.wages + pension40_1 c a i
     let base := employmentIncome - expenseDeduction employmentIncome + pos a.selfEmployment + ownedBuildingRentNet c
-    let net := base - personal - sp - ch - ssOf a
+    let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterest c -- Code47(1)(ซ), MR126(53), Code48(1).
     let intr := share c.interest i
     -- Code48(2): rental gross stays in the non-employment minimum-tax basis.
     let t := incomeTaxWithInterest net (pos a.selfEmployment + ownedBuildingRentGross c) intr

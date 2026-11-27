@@ -97,8 +97,10 @@ def out (c : Canon) : Out :=
   let rawAdults := ((c.raw.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
   let esvBase := sumInts (c.adults.zipIdx.map fun (a, i) =>
     let ac : Canon := { c with raw := rawAdults.toList.getD i Lean.Json.null }
-    -- Art. 4(6): declared primary employer actually paid at least the minimum each month.
-    if (ac.bool? "uaPrimaryEmployerPaidMinimum").getD false then 0 else
+    -- Law 2464-VI art. 4(6), Act 4536-IX II(2)(3): actual minimum payments each month,
+    -- including a non-primary employer; II(1), publication VVR 2025 No. 47 art. 200.
+    if (ac.bool? "uaEmployerPaidMinimum").getD false ||
+      (ac.bool? "uaPrimaryEmployerPaidMinimum").getD false then 0 else
     let revenue := ac.int? "businessRevenue"
     let single := (ac.bool? "simplifiedRegime").getD false && revenue.isSome &&
       0 <= revenue.getD 0 && revenue.getD 0 <= 1167 * (esvMonthlyMax / 20) && a.selfEmployment <= 0
@@ -115,7 +117,7 @@ def out (c : Canon) : Out :=
     (unsupported := (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled: art. 167.4 taxes the excess over an amount 'defined in 164.2.19', a subparagraph deleted by Law 466-IX (see FINDINGS)"] else []) ++
       ["wages assumed paid evenly over 12 months at the employer where the benefit is claimed",
        "PSP: household children are declared supported eligible children of each adult; uaPsp declares the claim and documents; child status changes and exclusion for concurrent budget-funded allowances are not modelled",
-       s!"self-employment: twelve equal months; ESV 22 % with monthly base capped at {esvMonthlyMax} UAH per adult and minimum {esvMonthlyMax / 20} UAH in each positive-profit month; declared businessRevenue plus simplifiedRegime uses uaSelfSocialMonthlyBase, default minimum, for twelve registered months; uaPrimaryEmployerPaidMinimum declares the art4(6) exemption for every month; mixed general/simplified income, partial-year or unequal months, pension/disability and other employment exemptions not modelled",
+       s!"self-employment: twelve equal months; ESV 22 % with monthly base capped at {esvMonthlyMax} UAH per adult and minimum {esvMonthlyMax / 20} UAH in each positive-profit month; declared businessRevenue plus simplifiedRegime uses uaSelfSocialMonthlyBase, default minimum, for twelve registered months; uaEmployerPaidMinimum (or the narrower uaPrimaryEmployerPaidMinimum) declares actual employer payments at least the 2026 minimum for every month under art4(6), as amended by Act4536-IX II(2)(3); mixed general/simplified income, partial-year or unequal months, elective own payments when employer payments are below minimum, pension/disability and other exemptions not modelled",
        "interest, rent and capital gains taxed as passive/other income at 18 % + 5 %; deposit-interest and once-a-year property-sale rules (art. 172, 173) not modelled",
        "special 150 %/200 % benefits (art. 169.1.3-169.1.4) not modelled"])
 
