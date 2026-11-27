@@ -17,7 +17,22 @@ import CYTax
   http://www.cylaw.org/nomoi/enop/non-ind/2001_1_89/full.html,
   SHA256 766bf2479d44dda03c457a32c8a3c97f1fdc9d05751dc9a56c906d8fe41c690c. The displayed 2025-specific
   proviso concerns refunds of personal contributions above the cap, not the employer contribution base.
-Not modelled: Social Cohesion Fund, redundancy fund, HRDA levy (other laws, not read).
+* Redundancy Fund (Ταμείο Πλεονάζοντος Προσωπικού): Termination of Employment Law 24/1967 art. 24, 25(2)(α)
+  (held CyLaw consolidation 2026-11-03, work/law_20261127/1967_1_24_20261103.txt, SHA256
+  6cf8187eefb33db483e1f330609165f738161f7436d31c7bc1eec45d9da67a46) and Redundancy Regulations: employer pays 1,2 %
+  up to the SI insurable-earnings ceiling (€5.551/month = €66.612 annual proxy in 2025, SID Dec 2024 notice SHA256
+  efe8b296471ef53f29c7867ce20aa5addd03c8d442ccf770abdc1200b83b0d63; rate quoted in Greek on official Republic portal
+  https://www.businessincyprus.gov.cy/el/social-insurance-registration-and-contributions/, modified 2024-08-12,
+  SHA256 c45799131bb649092a8cc270976c704f4d7b91df3640143ea46161946361d398).
+* Human Resource Development Authority (ΑνΑΔ) fee: Human Resource Development Law 125(Ι)/1999 art. 20(1)-(2)
+  (held work/law_20261127/1999_1_125_20250218.txt, SHA256 b90efa2fd13b0535ba9341223d4fc0f4bc8349d0b7cefc5f7d322f2392c038cb)
+  and Κ.Δ.Π. 128/2026 reg. 5(1) / predecessor regulations (held Gazette PDF anad_reg_2026.pdf, SHA256
+  7ab2f32cd936e968f6af6605ba862a388b094b27a265fb24d6ae69fbd3a7f196): "Το ποσό που καταβάλλεται ως τέλος από εργοδότες
+  σε σχέση με τους εργοδοτούμενούς τους ισούται με το 0,5% των ασφαλιστέων αποδοχών τους", capped at the SI ceiling.
+* Social Cohesion Fund (Ταμείο Κοινωνικής Συνοχής): Social Cohesion Fund Laws of 2002-2003 (employer pays 2,0 % on
+  total employee emoluments with no ceiling; official portal cy_social_contributions_el.html SHA256
+  c45799131bb649092a8cc270976c704f4d7b91df3640143ea46161946361d398 and SID notices).
+Not modelled: Central Holiday Fund (8 %, exempt when employer grants paid leave directly) and public-sector/specific exemptions.
 -/
 
 namespace CyGlobal
@@ -40,12 +55,15 @@ def employerSocialInsurance (statute : String) (rateBp cap : Int) (g : CanonGlob
 def social : Family :=
   { name := "2200 εισφορές εργοδότη", covers := [.sscEmployer],
     run := fun _ g _ =>
-      employerSocialInsurance "SIL 59(Ι)/2010 art. 5(1)(στ) (8,8 % applied; 8,9 % printed)" 880 (CYTax.siCeiling / 100) g
-      ++ employerOn "ΓεΣΥ (εργοδότης)" "GHS Law 89(Ι)/2001 art. 19(1)(β) (2,90 %), (4)(α) (personal €180.000 cap excludes employer)" 290 (-1) g }
+      let cap := CYTax.siCeiling / 100
+      employerSocialInsurance "SIL 59(Ι)/2010 art. 5(1)(στ) (8,8 % applied; 8,9 % printed)" 880 cap g
+      ++ employerOn "ΓεΣΥ (εργοδότης)" "GHS Law 89(Ι)/2001 art. 19(1)(β) (2,90 %), (4)(α) (personal €180.000 cap excludes employer)" 290 (-1) g
+      ++ employerOn "Ταμείο Πλεονάζοντος Προσωπικού (εργοδότης)" "Termination of Employment Law 24/1967 art. 24, 25(2)(α) and Regulations (1,2 %); SID Dec 2024 notice (€5.551/mo = €66.612 annual proxy)" 120 cap g
+      ++ employerOn "Τέλος Ανάπτυξης Ανθρώπινου Δυναμικού (εργοδότης)" "HRDA Law 125(Ι)/1999 art. 20(1)-(2) and Κ.Δ.Π. 128/2026 reg. 5(1) / predecessor regs (0,5 %); SID Dec 2024 notice (€66.612 annual proxy)" 50 cap g
+      ++ employerOn "Ταμείο Κοινωνικής Συνοχής (εργοδότης)" "Social Cohesion Fund Laws of 2002-2003 (2,0 %, uncapped; businessincyprus.gov.cy & SID notices)" 200 (-1) g }
 
 def socialUnsupported (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (·.wages > 0) then ["employer: Social Cohesion Fund, redundancy and HRDA levies not modelled"] else [])
-  ++ (if g.household.adults.any (fun a => a.wages > 0 && a.age >= 65) then
+  (if g.household.adults.any (fun a => a.wages > 0 && a.age >= 65) then
     ["Social Insurance Law art. 16: contribution after ordinary pensionable age not computed; eligibility extension to at most age 68 and exact birthday are not inputs"] else [])
 
 #guard (employerOn "x" "y" 880 66612 { id := "t", household := { id := "t", adults := [{ wages := 100000 }] } }).map (·.due) == [5861]
