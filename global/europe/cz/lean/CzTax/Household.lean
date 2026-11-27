@@ -377,15 +377,17 @@ def compute (h : Household) (assessmentIncome : Option Int := none) : Result :=
   let pit := (ps.map (fun p => p.pit + p.sroCit + p.sroDivTax)).foldl (· + ·) 0
   let soc := (ps.map (fun p => p.social + p.health + p.sroEmployer + p.sroOwnHealth)).foldl (· + ·) 0
   let net := (ps.map (·.netForBenefit)).foldl (· + ·) 0
-  let netM := (assessmentIncome.getD net) / 12
+  let assessed := assessmentIncome.getD net
+  let netM := assessed / 12
   let y := h.year
   let pY := yearP y
   let zm := zmFamilyAt h (zmP y (if h.june30 then 6 else 1))
   let kids := h.children.filter (fun c => c.age < 26)
   -- ZSSP §§ 17–18 month by month with that month's životní minimum (in 2022 it changed on 1 April and 1 July)
+  -- ZSSP §§4, 17, 57(4): compare the monthly average before rounding; it is the benefit amount that rounds up.
   let monthAmt (m : Nat) : Int :=
     let z := zmP y (if h.june30 then 6 else m)
-    let ok := !kids.isEmpty && decide (netM * 100 ≤ zmFamilyAt h z * pridavekCoefPct)
+    let ok := !kids.isEmpty && decide (assessed * 100 ≤ 12 * zmFamilyAt h z * pridavekCoefPct)
     let raisedM := ps.any (fun q => decide (q.workWageMonthly ≥ z.single) || q.workOther)
     if ok then (kids.map (fun c => pY.pridavek raisedM c.age)).foldl (· + ·) 0 else 0
   let awards := (List.range 12).map fun index => (index + 1, monthAmt (index + 1))

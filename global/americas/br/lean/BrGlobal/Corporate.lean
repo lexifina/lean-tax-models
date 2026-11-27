@@ -69,7 +69,7 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company && strField g.raw "regime" != "lucroPresumido" && !g.company.flags.contains "lucroPresumido") "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
-  ++ when (g.entity == .company && strField g.raw "regime" != "" && strField g.raw "regime" != "lucroPresumido") "1200 cit: the elected regime named in the entity (\"regime\") is not modelled (incomplete for that regime): the model computes the general regime only"
+  ++ when (g.entity == .company && !["", "lucroReal", "lucroPresumido", "simples", "simplesNacional"].contains (strField g.raw "regime")) "1200 cit: the elected regime named in the entity (\"regime\") is not modelled (incomplete for that regime): the model computes the general regime only"
   ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "qualifiedTechnicalServices asserts all foreign services payments meet MP 2.159-70 art. 3 (technical services or technical assistance) and have no low-tax recipient under Lei 9.779 art. 8: IRRF 15 %; otherwise general services 25 %. CIDE and the low-tax recipient classification are not computed"
 
 #guard regime.citTax { profit := 1000000 } == 36000 + 190000

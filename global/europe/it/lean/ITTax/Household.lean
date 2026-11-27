@@ -107,7 +107,19 @@ def compute (c : Canon) (mode : RentMode) (oecd : Bool := false) (em : Bool := f
   let allWork := c.adults.all fun a => a.wages + a.selfEmployment > 0
   let magB := ITTax.IseeParents.scaleIncrease c em
   let iseeAdults := people.map fun (p, t, _, _, _) => (t.redditoRif, t.rld, p.pension)
-  let i := isee iseeAdults c.children.length magB y
+  -- JRC J2.0+ IT_2022–IT_2025 isee_it: «dlg_s+ (0.2*sin05_s) + (0.5*sin08_s) + (0.2*sin07_s)».
+  -- DPCM 159/2013 allegato 1(a)–(c) remains the statutory scale. In the JRC unit a working
+  -- unpartnered parent meets both IsParentOfDepChild and IsLoneParentOfDepChild; sin07_s tests «sin06_s=2».
+  let comparisonIncrease : Option Int :=
+    if em && 2022 ≤ y && y ≤ 2025 && (n == 1 || n == 2) &&
+        !ages.isEmpty && ages.all (· < 18) &&
+        !(arrField c.raw "children").any (fun child => boolField child "itDependentDisabilityArticle3") then
+      let unpartnered := n == 1 || !c.married
+      let earners := (c.adults.filter fun adult => adult.wages + adult.selfEmployment > 0).length
+      let workIndicators := earners * (if unpartnered then 2 else 1)
+      some ((if unpartnered then 20 else 0) + (if workIndicators == 2 then 20 else 0))
+    else none
+  let i := isee iseeAdults c.children.length magB y comparisonIncrease
   let bothWork := n = 2 ∧ allWork
   -- EUROMOD Italy 2022-2025, section 2.5.18.2 (February 2026):
   -- "assuming 12 months per year rather than 10" for AUU in 2022.
@@ -167,6 +179,8 @@ def out (args : List String) (c : Canon) : Out :=
        else []) ++
       (if args.contains "--oecd" then ["--oecd: OECD Taxing Wages conventions (2022: 0,8 points all year, assegno unico 12 months, no January-February child detrazioni; 2024-2025: no Lazio reliefs)"] else []) ++
       (if args.contains "--euromod" then ["--euromod (EUROMOD CR Italy 2022-2025): positive ordinary employee pay uses the annualized contribution base (Table 2.17, s. 4.2.2); IVS relief uses yearly averages. The 2022 snapshot uses twelve months of AUU (Table 2.12) and the post-March child credit (s. 2.7). Household detail.impostaNetta is national IRPEF after nonrefundable credits, before separate payroll transfers (s. 2.8.1, 2.8.5); incomeTax retains the contract treatment of transfers."] else []) ++
+      (if args.contains "--euromod" && 2022 ≤ c.year && c.year ≤ 2025 && !c.children.isEmpty then
+        ["JRC J2.0+ isee_it comparison: the zero-asset minor-dependent profile uses the simulated lone-parent and working-parent scale terms. In the hypothetical Italian input, the represented adults are the children's parents, with partner links only for married couples. Disability classes and other household structures are not reconstructed; this scale is not statutory ISEE."] else []) ++
       (if args.contains "--euromod" && 2022 ≤ c.year && c.year ≤ 2025 && !c.married && c.adults.length == 1 && !c.children.isEmpty then
         ["JRC CR Italy s. 2.7.6: lone-parent tax unit receives any excess of the potential spouse credit over the oldest child's credit. This comparison classification is not a finding about legal parentage under TUIR art. 12."] else []) ++
       (if args.contains "--euromod" && 2022 ≤ c.year && c.year ≤ 2025 && c.married then

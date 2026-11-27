@@ -200,10 +200,10 @@ def outWith (args : List String) (c : Canon) : Out :=
       | none => false)
     minorsOf i + cond spouseDep (1 : Nat) 0
   let depsOf := depsAt o.mw
-  -- Code77(5): "nu depășesc lunar 20%" of the minimum in force.
+  -- Art. 77(3), (5) from 2023: "în vigoare în luna de realizare a venitului", "nu depăşesc lunar 20%".
   -- Annual social contribution bases still use the January minimum in optsOf.
   let monthlyDeps (i m : Nat) : Nat :=
-    if o.year == 2026 then
+    if 2023 ≤ o.year && o.year ≤ 2026 then
       depsAt (lawFor o.year (if o.es then 1 else if o.em then 6 else m)).mw i
     else depsOf i
   let runAll (schoolTo : Nat) : List PersonOut :=
@@ -239,7 +239,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       "income norms (art. 69), IP income (art. 72-73), second jobs (art. 78 alin. (2) lit. b))",
       "child allowance for disabled children and pupils over 18"] ++
       (if c.year ≥ 2023 && minors > 0 then ["Art. 77(6), (10)(b), (12): absent child-specific facts, both parents are treated as maintaining the child, enrolment is an age scenario, and the school claim is assigned where it reduces tax most. No midyear changes represented."] else []) ++
-      (if c.year ≥ 2022 && c.married then ["Art. 77 and HG 1/2016 pct. 13: an income-eligible spouse is assumed claimed unless roClaimsSpouse is false on the claiming adult. No filing documents are checked."] else []) ++
+      (if c.year ≥ 2022 && c.married then ["Art. 77 and HG 1/2016 pct. 13: an income-eligible spouse is assumed claimed unless roClaimsSpouse is false on the claiming adult. No filing documents are checked. dependantsAdult1 reports January; payroll uses the applicable month's eligibility."] else []) ++
       (if c.year == 2026 && c.adults.any (fun a => a.wages > 0) then ["2026 ordinary wages: annual income spread over twelve full months at the main job; contractual base defaults to each monthly gross unless roBaseWage is supplied. OUG89/2025 III relief assumes full-time employment/service, no contractual salary reduction, and no meal/vacation/food extras in the ceiling. Partial-month relief, hours, salary history and other job categories are not represented. The dependant count in detail is the January count; the calculation uses each month's minimum."] else []) ++
       (if c.year < 2025 then ["tax year " ++ toString c.year ++ ": wages (minimum wage, non-taxable sum, art. 77 deduction), CAS/CASS and the child allowance are year-specific; pensions (art. 100 allowance, no CASS before August 2025), investment and rental CASS bands (with that year's January minimum wage) and PFA rules are the 2025 ones; dividends: 8 % in 2023-2024 (art. 97 alin. (7), OG nr. 16/2022), the 2022 rate is not cited and the 2025 rate is used" ] else []) ++
       (if c.year < 2022 then ["tax year before 2022: computed with the 2022 law"] else []) ++

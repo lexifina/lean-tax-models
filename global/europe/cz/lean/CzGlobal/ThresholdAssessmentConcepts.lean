@@ -13,10 +13,8 @@ namespace CzGlobal.ThresholdAssessmentConcepts
 open TaxKernel TaxKernel.Global Lean
 
 def amount (g : CanonGlobal) : Int := intField g.household.raw "thresholdAssessmentIncome"
-def present (g : CanonGlobal) : Bool :=
-  match g.household.raw.getObjVal? "thresholdAssessmentIncome" with
-  | .ok (.num value) => decide (value.mantissa ≥ 0)
-  | _ => false
+def present (g : CanonGlobal) : Bool := amount g > 0
+def round100 (x : Int) : Int := divR .halfUp x 100
 
 def desired (g : CanonGlobal) : Int :=
   let h := _root_.parseHousehold g.household.raw
