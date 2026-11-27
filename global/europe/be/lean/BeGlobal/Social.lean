@@ -266,9 +266,10 @@ https://www.rsvz-inasti.fgov.be/sites/rsvz/files/2024-01/folder_cotisations_soci
 SHA256 49848ac79ba1deb7c69e4bb07b71c79b684ce47cd7cad01199af92d840e97148.
 The explicit input flag certifies continuing principal activity during all
 four 2026 quarters, no starter, secondary, student or pension status, and no
-reduced payment decision. Only a one-adult, no-wage, no-pension profile is
-covered. This is definitive liability before fund fees; actual 2026 payments
-and PIT deductibility are separate inputs not inferred. -/
+reduced payment decision. The covered profile has one adult, or two adults
+with exactly one independent income and no wages or pensions. This is definitive
+liability before fund fees; PIT deductibility requires separate confirmation
+of the profit base and is not inferred from this charge alone. -/
 def principalIndependentAnnual2026 (income : Int) : Int :=
   let p := pos income * 100
   let dueCents := if p <= 1737408 then 4 * 89042 else
@@ -288,6 +289,20 @@ def principalIndependentCharges (g : CanonGlobal) : List Charge :=
         a.selfEmployment id (fun _ => principalIndependentAnnual2026 a.selfEmployment)
         (event := "four complete 2026 quarters") (level := .social)
         (statute := "ARno38of27July1967art12§1;INASTI Cotisations2026 pp2-3:minimum EUR890.42 per quarter on floor EUR17374.08, then 20.50% to EUR75024.54 and 14.16% to EUR110562.42, maximum EUR5103.05 per quarter; certified continuing status; fund fees excluded")]
+    else []
+  | [a, b] =>
+    if a.selfEmployment > 0 && a.wages == 0 && a.pension == 0 &&
+      b.selfEmployment == 0 && b.wages == 0 && b.pension == 0 then
+      [charge .sscSelf "Cotisation sociale definitive de l'independant principal, 2026"
+        a.selfEmployment id (fun _ => principalIndependentAnnual2026 a.selfEmployment)
+        (event := "four complete 2026 quarters") (level := .social)
+        (statute := "ARno38of27July1967art12§1;INASTI Cotisations2026 pp2-3:ordinary20.50%toEUR75024.54,14.16%toEUR110562.42;certifiedone-principal-two-adultprofile;fundfeesexcluded")]
+    else if b.selfEmployment > 0 && b.wages == 0 && b.pension == 0 &&
+      a.selfEmployment == 0 && a.wages == 0 && a.pension == 0 then
+      [charge .sscSelf "Cotisation sociale definitive de l'independant principal, 2026"
+        b.selfEmployment id (fun _ => principalIndependentAnnual2026 b.selfEmployment)
+        (event := "four complete 2026 quarters") (level := .social)
+        (statute := "ARno38of27July1967art12§1;INASTI Cotisations2026 pp2-3:ordinary20.50%toEUR75024.54,14.16%toEUR110562.42;certifiedone-principal-two-adultprofile;fundfeesexcluded")]
     else []
   | _ => []
 

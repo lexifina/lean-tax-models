@@ -50,6 +50,11 @@ structure Person where
   /-- Declared eligible franking credit on these distributions, in cents; none retains
   the fully-franked rate convention. Entitlement conditions under s.207-145 are supplied. -/
   declaredFrankingCredit : Option Int := none
+  /-- ITAA1997 ss207-70/207-75(1)(a): resident at the time of the direct distribution;
+  annual taxResident=false supplies non-residence throughout the year unless the
+  payment-time declaration is supplied separately. Indirect trust distributions
+  and part-year residency without payment-time status need separate inputs. -/
+  frankingResidentAtPayment : Bool := true
   /-- Gains on assets held at least 12 months (discount capital gains, ITAA 1997 s. 115-25). -/
   capitalGains : Int := 0
   /-- Net rent (negative: a rental loss, deductible against other income). -/
@@ -87,7 +92,12 @@ Actual declared eligible credit replaces the maximum-rate convention, including 
 Official volume5 copies 2025-01-01 SHA2568f0f7c35ca990ef34cf531ef625e6e98a88bf0bfe9932bba05d928cbaaeb45f4;
 2026-07-01 SHA2567878068dcbdc606f06846496f5b29e15dcccab3564a4a07f0bdec67638e052c7;
 https://www.legislation.gov.au/C2004A05138/2025-01-01/2025-01-01/text/original/epub/OEBPS/document_5/document_5.html -/
+-- ITAA1997s207-70(a)-(b): "no amount is included" and "not entitled to a tax offset"
+-- unless resident at payment (s207-75(1)(a)); both FY2024-25/FY2025-26.
+-- Official vol5 2025-01-01 SHA2568f0f7c35ca990ef34cf531ef625e6e98a88bf0bfe9932bba05d928cbaaeb45f4;
+-- 2026-07-01 SHA2567878068dcbdc606f06846496f5b29e15dcccab3564a4a07f0bdec67638e052c7.
 def personFrankingCreditC (x : Person) : Int :=
+  if !x.frankingResidentAtPayment then 0 else
   pos (x.declaredFrankingCredit.getD (frankingCreditC (pos x.dividends) x.frankingRate))
 
 /-- Net capital gain: 50 % discount for an individual (s. 115-100(a)); a net capital loss is carried forward

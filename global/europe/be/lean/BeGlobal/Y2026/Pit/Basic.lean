@@ -74,6 +74,22 @@ def fiscalWorkBonus (a b : Int) (P : YearP := p2025) : Int :=
 with its own cap). `net` = gross less personal contributions. -/
 def afterForfait (net : Int) (P : YearP := p2025) : Int := net - min P.forfaitCap (pctBp forfaitRate (pos net))
 
+/-- CIR92 art. 52, 7° (income 2026): «les cotisations personnelles dues en exécution de la législation sociale»
+are professional costs. Official Fisconet art52 historical, document 21.01.2022, last modified 17.11.2025:
+https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/265ddbb6-3664-4499-944d-8d5177e98d98
+SHA256 62c6030ae0a08b3f23b5f18e027b121d2013a1db3bd309d1ecb93e53baf027b4.
+INASTI Cotisations2026 pp.2-3 (official PDF SHA256 49848ac79ba1deb7c69e4bb07b71c79b684ce47cd7cad01199af92d840e97148)
+sets EUR890.42 quarterly minimum on EUR17,374.08 floor, 20.50% to EUR75,024.54,
+14.16% to EUR110,562.42 and EUR5,103.05 quarterly maximum. The certified input
+below supplies principal full-year status and profit after other business costs but
+before these contributions; provisional payments and other status classes are outside. -/
+def principalIndependentDueCents26 (income : Int) : Int :=
+  let p := pos income * 100
+  if p ≤ 1737408 then 4 * 89042 else
+    min (4 * 510305)
+      (divR .halfUp (2050 * min p 7502454) 10000 +
+       divR .halfUp (1416 * pos (min p 11056242 - 7502454)) 10000)
+
 /-- Art. 132: the supplements for `n` children of which `u3` under 3. -/
 def childSupp (n u3 : Nat) (P : YearP := p2025) : Int :=
   familyTotal P.childTotals P.childExtra n + P.under3Supp * (u3 : Int)
@@ -349,6 +365,21 @@ def compute (o : Opts) (c : Canon) : Out :=
   let ads := c.adults
   let joint? := c.isCouple && c.married
   let cohab := c.isCouple && !c.married && (c.bool? "cohabiting").getD false
+  -- Certified 2026 art. 52(7°) profile: one continuing principal independent
+  -- taxpayer and a spouse with no professional/pension income. The stated
+  -- selfEmployment amount is after other business costs, before social dues.
+  let principalBeforeSocial := c.year == 2026 && joint? &&
+    (c.bool? "bePrincipalIndependentContinuingFourQuartersConfirmed").getD false &&
+    (c.bool? "selfEmploymentNetBeforeSocialConfirmed").getD false &&
+    c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
+    c.rentalIncome == 0 && c.charitable == 0 && c.pensionContributions == 0 &&
+    (match ads with
+     | [a, b] =>
+       (a.selfEmployment > 0 && a.wages == 0 && a.pension == 0 &&
+        b.selfEmployment == 0 && b.wages == 0 && b.pension == 0) ||
+       (b.selfEmployment > 0 && b.wages == 0 && b.pension == 0 &&
+        a.selfEmployment == 0 && a.wages == 0 && a.pension == 0)
+     | _ => false)
   -- social security and professional income per adult
   let per := ads.map fun a =>
     let w := cents a.wages
@@ -361,7 +392,9 @@ def compute (o : Opts) (c : Canon) : Out :=
     -- Official Fisconet, effective income 2025 and held 2026 version:
     -- https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/c6b4bc10-5577-4d43-8db3-a7b500c0c478
     -- SHA256 53dd891c822c911c324cb9919bc05c69da92dc1dabcfc0568ce39608e0c3fe31.
-    let profS := if (c.bool? "selfEmploymentNetTaxableConfirmed").getD false then
+    let profS := if principalBeforeSocial && a.selfEmployment > 0 then
+      pos (cents a.selfEmployment - principalIndependentDueCents26 a.selfEmployment)
+    else if (c.bool? "selfEmploymentNetTaxableConfirmed").getD false then
       cents a.selfEmployment else afterForfait (cents a.selfEmployment) P
     (w, onss, ba, bb, ssc, profW + profS + cents a.pension)
   let profs := per.map fun (_, _, _, _, _, p) => p
@@ -521,7 +554,8 @@ def compute (o : Opts) (c : Canon) : Out :=
   let unsupported : List String :=
     (if c.rentalIncome ≠ 0 then ["rentalIncome (taxed on indexed cadastral income, art. 7-13: not modelled)"] else []) ++
     (if ads.any (·.pension > 0) && !pensionArt147Covered then ["pension: art. 147 reduction outside the covered pure-pension profile not modelled"] else []) ++
-    (if ads.any (·.selfEmployment > 0) then ["self-employed contribution payments and PIT deductibility not modelled; the certified 2026 principal minimum is a separate global charge"] else []) ++
+    (if principalBeforeSocial then ["Income2026 principal independent profile: CIR92 art52(7°) deducts the certified legally due 2026 INASTI principal contribution from profit before PIT; actual provisional payments and fund fees not represented"]
+     else if ads.any (·.selfEmployment > 0) then ["self-employed contribution payments and PIT deductibility not modelled; the certified 2026 principal minimum is a separate global charge"] else []) ++
     (if c.charitable ≠ 0 || c.pensionContributions ≠ 0 then ["federal tax reductions (gifts art. 145/33, pension savings art. 145/16) not modelled"] else []) ++
     (if c.capitalGains ≠ 0 then ["capitalGains: shares held privately, normal management (art. 90, 1°): 0 in 2025"] else []) ++
     -- Y2026: what income year 2026 keeps at 2025

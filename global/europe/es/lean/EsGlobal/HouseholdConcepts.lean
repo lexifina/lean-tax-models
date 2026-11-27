@@ -501,6 +501,25 @@ open TaxKernel TaxKernel.Global Lean
 
 /-! ## Spain (Ley 35/2006 del IRPF; boe.es) -/
 
+/-- LGSS art. 147.2(c), 2025 and 2026: use the confirmed part of the payment excluded from the contribution
+base, not an estimate from annual wages. For a positive excess, the caller also confirms that adding it to
+the ordinary annual wages reproduces its allocation and applicable contribution bases. -/
+def dismissalSscExcess? (adult : Json) : Option Int := do
+  let exemptField ← (adult.getObjVal? "esDismissalSscExemptAmount").toOption
+  let exemptAmount ← exemptField.getInt?.toOption
+  let payment := num adult "terminationPayment"
+  if exemptAmount < 0 || exemptAmount > payment then none
+  else if exemptAmount == payment || flag adult "esDismissalSscAnnualWageReplay" then
+    some (payment - exemptAmount)
+  else none
+
+def withDismissalSscScope (model : GlobalModel) : GlobalModel :=
+  { model with unsupported := fun args g => model.unsupported args g ++
+      (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
+          num adult "terminationPayment" > 0 && (dismissalSscExcess? adult).isNone) then
+        ["2100/2200 LGSS art. 147.2(c): dismissal contribution adjustment not computed (incomplete); provide esDismissalSscExemptAmount and, for a positive excess, confirm compatible allocation and bases with esDismissalSscAnnualWageReplay"]
+      else []) }
+
 def rules25 : List Rule := [
   { key := "investmentLoanInterest", who := .household, name := "Intereses de préstamos para invertir",
     statute := "LIRPF art. 26.1 a) (de los rendimientos del capital mobiliario solo son deducibles los gastos de administración y depósito)",
@@ -512,8 +531,7 @@ def rules25 : List Rule := [
     acts := [.add "wages" .pit] },
   { key := "terminationPayment", who := .adult, name := "Cotización sobre indemnización por despido no obligatoria",
     statute := "LGSS art. 147.2 c) (exenta de cotización hasta la cuantía obligatoria del Estatuto de los Trabajadores)",
-    taxable := fun a _ => let x := num a "terminationPayment";
-      pos (x - min (2 * num a "wages") (num a "wages" * 33 * num a "serviceYears" / 365)),
+    taxable := fun adult _ => (dismissalSscExcess? adult).getD 0,
     acts := [.add "wages" .ssc] },
   { key := "employerPensionContribution", who := .adult, name := "IRPF: contribuciones empresariales a planes de pensiones por encima del límite",
     statute := "LIRPF art. 17.1 e) (imputadas como rendimiento del trabajo), art. 51 y 52.1 (reducción: el menor del 30 % de los rendimientos netos del trabajo y 1.500 EUR incrementados en 8.500 EUR por contribuciones empresariales)",
@@ -577,7 +595,9 @@ def transfer25 : List TransferRule := [
 def transfer26 : List TransferRule := transfer25
 
 def dated (d : DatedModel) : DatedModel :=
-  wrapTransferDated transfer25 transfer26 (wrapDated rules25 rules26 disp25 disp26 d)
-def model (m : GlobalModel) : GlobalModel := wrapTransfer transfer25 (wrap rules25 disp25 m)
+  let wrapped := wrapTransferDated transfer25 transfer26 (wrapDated rules25 rules26 disp25 disp26 d)
+  { wrapped with base := withDismissalSscScope wrapped.base,
+    years := wrapped.years.map withDismissalSscScope }
+def model (m : GlobalModel) : GlobalModel := withDismissalSscScope (wrapTransfer transfer25 (wrap rules25 disp25 m))
 
 end EsGlobal.HouseholdConcepts

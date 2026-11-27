@@ -62,6 +62,9 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
     { age := (getI a "age" 40).toNat, wages := getI a "wages", selfEmployment := getI a "selfEmployment",
       pension := getI a "pension", taxedAccountBasedPension := getB a "taxedAccountBasedPension",
       seniorRebateEntitled := getB a "seniorRebateEntitled",
+      -- ITAA1997ss207-70/207-75: direct distribution residency at payment, years2025/2026.
+      frankingResidentAtPayment := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
+        getB a "frankingResidentAtPayment" (getB a "taxResident" true) else true,
       netSmallBusinessIncome := match a.getObjVal? "netSmallBusinessIncome" with
         | .ok (.num _) => some (getI a "netSmallBusinessIncome")
         | _ => none,
