@@ -28,6 +28,7 @@ open TaxKernel
 structure Person where
   wages : Int := 0
   selfEmp : Int := 0
+  otherServiceReceipts : Int := 0
   accountingProfit : Int := 0
   accountingAssessmentPriorProfit : Option Int := none
   independentFullYearDue : Bool := false
@@ -85,8 +86,9 @@ def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
     | none => ssIndependent p.selfEmp y
   let ss := ssA + ssB
   let bReceipts := pos p.selfEmp
+  let otherServiceReceipts := if y.year == 2025 || y.year == 2026 then pos p.otherServiceReceipts else 0
   let bProfit := if y.year == 2025 || y.year == 2026 then pos p.accountingProfit else 0
-  let bTax := pctOf coefProfessional bReceipts + bProfit  -- CIRS art. 31(1)(b) only for simplified receipts; art. 32 for accounting profit.
+  let bTax := pctOf coefProfessional bReceipts + pctOf 35 otherServiceReceipts + bProfit  -- CIRS art. 31(1)(b)–(c) and art. 32.
   -- art. 12-B: exemption on A and B income, capped at 55 × IAS
   let pct := if y.jovem && decide (p.age ≤ jovemMaxAge) then jovemPct p.jovemYear else 0
   -- CIRS art. 12-B(5): "com o limite de 55 vezes o valor do IAS", for the assessment year.
@@ -106,10 +108,11 @@ def personCalc (p : Person) (e : Englob) (y : YP := y2025) : PersonCalc :=
   let auto := (if e.capital then 0 else bpOf rateLiberatoria (p.interest + p.dividends))
     + (if e.gains then 0 else bpOf rateGains (pos p.gains)) + (if e.rent then 0 else bpOf rateRentHousing (pos p.rent))
   let workGross := pos p.wages + bReceipts + bProfit + pos p.pension
-  let rb := workGross + p.interest + p.dividends + pos p.gains + pos p.rent
-  { ss, exempt := exTotal, dedEsp := deA + (bReceipts + bProfit - bTax) + deH, netWork, englobed := eCap + eG + eF,
+  let rb := workGross + otherServiceReceipts + p.interest + p.dividends + pos p.gains + pos p.rent
+  { ss, exempt := exTotal, dedEsp := deA + (bReceipts + otherServiceReceipts + bProfit - bTax) + deH,
+    netWork, englobed := eCap + eG + eF,
     rb, liberatoria := lib, autonomous := auto,
-    meEligible := decide (rb < 2 * workGross) }
+    meEligible := decide (rb < 2 * workGross) }  -- CIRS art. 70(2): unlisted services count only in total gross income.
 
 /-- Ages in descending order (insertion sort: structural, so `decide` can evaluate it). -/
 def insDesc (a : Nat) : List Nat → List Nat

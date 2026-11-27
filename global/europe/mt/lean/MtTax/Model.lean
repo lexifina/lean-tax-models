@@ -660,7 +660,7 @@ def firstRetirementPayment? (c : Canon) : Option Int := do
 -- Single:  0-15000→€125, 15001-30000→€95,  30001-59999→€60; ≥60000→0.
 -- Parent:  0-15000→€135, 15001-30000→€105, 30001-59999→€60; ≥60000→0.
 def empRebateCents (year : Nat) (t : Table) (earnIncome : Int) : Int :=
-  if year < 2022 || year > 2025 then 0
+  if year < 2022 || year > 2024 then 0  -- Act VII of 2022 s.28: rebate for income 2022-2024; from 2025 revised tables supersede
   else if earnIncome <= 0 || earnIncome >= 60000 then 0
   else match t with
     | .married => if earnIncome <= 20000 then 14000 else if earnIncome <= 40000 then 11000 else 6500
@@ -694,9 +694,7 @@ def beforePensionRebate (c : Canon) (o : Options) : Result :=
       let ci := feeAdjustedBase (ciX + dt) (education1 + education2)
       let tx := assessed (taxCentsYK c.year true (familyScope c none).enhanced .married ci)
       let dc := assessed (dt * 35)
-      -- Cap. 123 art. 56 / Act VII of 2022 s.28: joint computation gets one rebate on total household employment income
-      let erJoint := empRebateCents c.year .married (a.wages + a.selfEmployment + b.wages + b.selfEmployment)
-      { incomeTaxCents := afterCredits tx (pc1 + pc2 + erJoint) dc + oth.flatCents + ptc,
+      { incomeTaxCents := afterCredits tx (pc1 + pc2) dc + oth.flatCents + ptc,
         progressiveCents := tx, partTimeCents := ptc, chargeable := [ci], tables := [.married],
         prsUsed := min (pos tx) (pc1 + pc2), divTaxable := dt, assessedDivCredit := some dc,
         educationFees := education1 + education2 }
@@ -730,11 +728,8 @@ def beforePensionRebate (c : Canon) (o : Options) : Result :=
         else 0
       let rebate1 := ownRebate a family1 x1 pc1
       let rebate2 := ownRebate b family2 x2 pc2
-      -- Cap. 123 art. 56 / Act VII of 2022 s.28: separate computation gets per-person rebate
-      let er1 := empRebateCents c.year family1.table (a.wages + a.selfEmployment)
-      let er2 := empRebateCents c.year family2.table (b.wages + b.selfEmployment)
-      let r1 := afterCredits x1 (pc1 + rebate1 + er1) d1
-      let r2 := afterCredits x2 (pc2 + rebate2 + er2) d2
+      let r1 := afterCredits x1 (pc1 + rebate1) d1
+      let r2 := afterCredits x2 (pc2 + rebate2) d2
       let settleCombined := (c.year == 2025 || c.year == 2026) && c.married && o.separate &&
         a.pension == 0 && b.pension == 0 && pc1 ≤ x1 && pc2 ≤ x2
       let progressive := if settleCombined then assessmentCents (x1 + x2) else x1 + x2
@@ -761,9 +756,7 @@ def beforePensionRebate (c : Canon) (o : Options) : Result :=
     let tx := assessed (taxCentsYK c.year false family.enhanced applied ci)
     let dc := assessed (dt * 35)
     let pc := credit a c.pensionContributions
-    -- Cap. 123 art. 56 / Act VII of 2022 s.28: per-earner employment rebate
-    let er := empRebateCents c.year applied (a.wages + a.selfEmployment)
-    { incomeTaxCents := afterCredits tx (pc + er) dc + oth.flatCents + t1, progressiveCents := tx,
+    { incomeTaxCents := afterCredits tx pc dc + oth.flatCents + t1, progressiveCents := tx,
       partTimeCents := t1, chargeable := [ci], tables := [applied], custodyParentRate := custodyParentRate,
       prsUsed := min (pos tx) pc, divTaxable := dt,
       assessedDivCredit := some dc, employmentDeduction := relief, educationFees := education }
@@ -974,8 +967,18 @@ def outWith (args : List String) (c : Canon) : Out :=
   let couple : List (String × Lean.Json) :=
     if isMarriedCouple then [Out.d "taxJointComputation" tJoint, Out.d "taxSeparateComputation" tSep,
       Out.d "separateSaves" (tJoint - tSep)] else []
-  -- Cap. 123 arts. 49(1), 50(1): the responsible spouse “may elect in writing”; respect a stated filing choice.
-  let itax := if isMarriedCouple && (c.bool? "mtSeparate").isNone then min tJoint tSep else toEuro r.incomeTaxCents
+  -- Cap. 123 arts. 49(1), 50(1): the responsible spouse "may elect in writing"; respect a stated filing choice.
+  -- Cap. 123 art. 56 / Act VII of 2022 s.28: employment rebate (income 2022-2024).
+  -- Married: one rebate on combined household employment income at married table thresholds (applied regardless of which path wins).
+  -- Single/parent adult: per-person rebate on own employment income at own table thresholds.
+  let totalEarn := sumInts (c.adults.map (fun a => a.wages + a.selfEmployment))
+  let erMarriedCents := empRebateCents c.year .married totalEarn
+  let erSingleCents := match c.adults with
+    | [a] => empRebateCents c.year (familyScope c (some 0)).table (a.wages + a.selfEmployment)
+    | _ => 0
+  let itax := if isMarriedCouple && (c.bool? "mtSeparate").isNone then
+      max 0 (min tJoint tSep - toEuro erMarriedCents)
+    else max 0 (toEuro r.incomeTaxCents - toEuro erSingleCents)
   Out.make c "MT" "EUR" itax (employeeSocial := c1 + c2) (benefits := ca + eventGrant + coursePayment)
     (detail := [Out.d "taxableIncome" (sumInts r.chargeable),
                 Out.d "taxBeforeCredits" (toEuro r.progressiveCents),
