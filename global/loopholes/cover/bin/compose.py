@@ -13,6 +13,7 @@ Usage and examples: cover/bin/README.md. Library use:
     outs = compose.compose_all([scenario, ...], year=2026)
 """
 import os, sys, json, subprocess, copy, argparse, re, fcntl
+import collections, threading, select, atexit      #: live executables (off unless asked for)
 import concurrent.futures as cf
 
 VERSION = "cover-compose 2.2"
@@ -489,6 +490,15 @@ def meta(cc):
     m = _META.get(cc)
     if m and m.get("exe") == exe and m.get("mtime") == mt and m.get("currency"):
         return m
+    #: the same executable under another path (a frozen tree, a bundle: same file name, same mtime) is not
+    # probed again; the entry is what the probe would give: this path, the cached years and currency, and the rate
+    # of the currency table now loaded. Kept in memory only (the cache file keeps its own path).
+    if m and m.get("mtime") == mt and m.get("currency") and "yearsError" not in m and m.get("years") and \
+            os.path.basename(str(m.get("exe") or "")) == os.path.basename(exe):
+        m = {"exe": exe, "mtime": mt, "years": list(m["years"]), "currency": m["currency"],
+             "fx": FX.get(m.get("currency") or "")}
+        _META[cc] = m
+        return m
     m = {"exe": exe, "mtime": mt, "years": [2025], "currency": None}
     try:
         r = subprocess.run([exe, "--global", "--years"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
@@ -655,9 +665,135 @@ def run_exe(exe, lines, timeout=1800):
     return run_exe_plain(exe, lines, timeout)
 
 
+_EXE_HANDLE = None      #: callable(exe, [line dict]) -> [output dict] in order, or None (= start the exe as before)
+
+
+def set_exe_handle(fn):
+    """give the composer a persistent executable handle: fn(exe, lines) -> one output dict per line, in order,
+    or None when it cannot answer (the composer then starts the executable as it always did). None switches it off.
+    Returns the handle that was set before."""
+    global _EXE_HANDLE
+    old, _EXE_HANDLE = _EXE_HANDLE, fn
+    return old
+
+
+class LivePool:
+    """up to `cap` model executables kept alive (`stdbuf -oL exe --global`), fed all lines of a call in one
+    write, one reply read per line. Anything unusual (a missing or split reply, an idle wait over `idle` seconds, a
+    dead process) gives None, and the caller starts the executable the old way, so outputs are those of the old path."""
+
+    def __init__(self, cap=16, idle=30.0):
+        self.cap, self.idle = max(1, int(cap)), float(idle)
+        self.p, self.busy, self.lock = collections.OrderedDict(), set(), threading.Lock()
+        self.starts = self.calls = self.nlines = self.fallbacks = 0
+        atexit.register(self.close)
+
+    def _stop(self, p):
+        for f in (p.stdin, p.stdout):
+            try:
+                f.close()
+            except Exception:
+                pass
+        try:
+            p.kill()
+            p.wait(timeout=5)
+        except Exception:
+            pass
+
+    def close(self):
+        with self.lock:
+            ps, self.p = list(self.p.values()), collections.OrderedDict()
+        for p in ps:
+            self._stop(p)
+
+    def __call__(self, exe, lines):
+        with self.lock:
+            if exe in self.busy:
+                return None
+            self.busy.add(exe)
+            p = self.p.pop(exe, None)
+        ok = False
+        try:
+            if p is not None and p.poll() is not None:
+                self._stop(p)
+                p = None
+            if p is None:
+                p = subprocess.Popen(["stdbuf", "-oL", exe, "--global"], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+                os.set_blocking(p.stdin.fileno(), False)
+                self.starts += 1
+            self.calls += 1
+            self.nlines += len(lines)
+            outs = self._talk(p, "".join(json.dumps(l) + "\n" for l in lines).encode(), len(lines))
+            ok = outs is not None
+            return outs
+        except Exception:
+            return None
+        finally:
+            old = []
+            with self.lock:
+                self.busy.discard(exe)
+                if ok:
+                    self.p[exe] = p
+                    while len(self.p) > self.cap:
+                        old.append(self.p.popitem(last=False)[1])
+                else:
+                    self.fallbacks += 1
+            if not ok and p is not None:
+                self._stop(p)
+            for q in old:
+                self._stop(q)
+
+    def _talk(self, p, data, n):
+        fi, fo = p.stdin.fileno(), p.stdout.fileno()
+        buf, raw, pos = b"", [], 0
+        while len(raw) < n:
+            r, w, _ = select.select([fo], [fi] if pos < len(data) else [], [], self.idle)
+            if not r and not w:
+                return None
+            if w:
+                try:
+                    pos += os.write(fi, data[pos:pos + 65536])
+                except BlockingIOError:
+                    pass
+            if r:
+                ch = os.read(fo, 1 << 16)
+                if not ch:
+                    return None
+                buf += ch
+                *full, buf = buf.split(b"\n")
+                raw += [x for x in full if x.strip()]
+        if len(raw) != n or buf.strip() or pos < len(data):
+            return None
+        outs = []
+        for x in raw:
+            s = x.decode()
+            if len([y for y in s.splitlines() if y.strip()]) != 1:      # the old path would count it as several
+                return None
+            try:
+                outs.append(json.loads(s))
+            except Exception:
+                outs.append({"error": "unparseable output"})
+        return outs
+
+
+def live(cap=16, idle=30.0):
+    """keep up to `cap` executables alive in this process (also: environment COVER_LIVE=<cap>)"""
+    pool = LivePool(cap, idle)
+    set_exe_handle(pool)
+    return pool
+
+
 def run_exe_plain(exe, lines, timeout=1800):
     if not lines:
         return []
+    if _EXE_HANDLE is not None:
+        try:
+            outs = _EXE_HANDLE(exe, lines)
+        except Exception:
+            outs = None
+        if outs is not None and len(outs) == len(lines) and all(isinstance(o, dict) for o in outs):
+            return outs
     inp = "".join(json.dumps(l) + "\n" for l in lines)
     err = ""
     outs = []
@@ -694,6 +830,9 @@ def run_batches(batches, jobs=4):
 
 
 # ---------------------------------------------------------------------------------------------- probes
+if os.environ.get("COVER_LIVE", "").isdigit() and int(os.environ["COVER_LIVE"]) > 0:      #
+    live(int(os.environ["COVER_LIVE"]))
+
 _PROBES = None
 
 

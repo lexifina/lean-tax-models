@@ -254,8 +254,8 @@ def yp2024 : YP :=
     year := 2024, escalaAhorro := escalaAhorro2023, baseMaxima := 12 * 472050, ssMEI := 12,
     ssEmployer := 2360 + 550 + 60 + 58, solidaridad := false, da61 := false,
     annualSmi := eur 15876, -- RD 145/2024 art. 3: “cuantía anual inferior a 15.876 euros.”
-    ssMinimumMonthlyByGroup := [175950, 145920, 126930, 126000, 126000, 126000, 126000, 126000, 126000, 126000, 126000], -- Orden PJC/51/2024 art. 3 (`boe_pjc51_2024.html` sha256 17d0450c59199207): “Bases mínimas – Euros/mes” 1: “1.759,50”, 2: “1.459,20”, 3: “1.269,30”, 4–7: “1.260,00”; 8–11 “42,00” euros/día × 30.
-    ssMinimumHourlyByGroup := [1060, 879, 765, 759, 759, 759, 759, 759, 759, 759, 759] } -- Orden PJC/51/2024 art. 37.1: “bases mínimas por horas aplicables a los contratos de trabajo a tiempo parcial”; groups 1–11 table rates “10,60; 8,79; 7,65; 7,59” euros/hour, groups 4–11 “7,59”.
+    ssMinimumMonthlyByGroup := [184740, 153210, 133290, 132300, 132300, 132300, 132300, 132300, 132300, 132300, 132300], -- PJC/51/2024 art. 3, as amended by PJC/281/2024 art. único.1 (BOE-A-2024-6218, erratum BOE-A-2024-6627), from 1-1-2024: “Bases mínimas – Euros/mes” 1–3 “1.847,40; 1.532,10; 1.332,90”, 4–7 “1.323,00”; 8–11 “44,10” euros/día × 30.
+    ssMinimumHourlyByGroup := [1113, 923, 803, 797, 797, 797, 797, 797, 797, 797, 797] } -- PJC/51/2024 art. 37.1, as amended by PJC/281/2024 art. único.8, from 1-1-2024: “Base mínima por hora – Euros” 1–3 “11,13; 9,23; 8,03”, 4–11 “7,97”.
 
 /-- 2023. LIRPF art. 20 as set by Ley 31/2022 art. 59.1 (version in force 1-1-2023): "inferiores a 19.747,5 euros ...
 a) iguales o inferiores a 14.047,5 euros: 6.498 euros anuales. b) ... entre 14.047,5 y 19.747,5 euros: 6.498 euros
