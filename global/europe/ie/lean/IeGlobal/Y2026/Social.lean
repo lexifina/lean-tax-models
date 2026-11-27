@@ -50,15 +50,28 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       charge o nm a.wages id (fun x => f x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
+/-- On a company's payroll, spread evenly over its employees (SWCA 2005 s. 13(2)(d), DSP 2026 threshold EUR 552/week;
+SWCA 2005 Sch. 1 Pt. 2 para. 5 & S.I. No. 312/1996 arts. 88(1),(2)(a)(ii), 90 for < EUR 38/week Class J). -/
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := IeGlobal.Social.companyEmployees g
   let avg := g.company.payroll / n
   let rem := g.company.payroll % n
-  if IeGlobal.Social.companyClassJ g then
+  let thrJ := IeGlobal.Social.prsiClassJThresholdYear
+  let allLow := (rem == 0 && avg < thrJ) || (rem > 0 && avg + 1 < thrJ)
+  if IeGlobal.Social.companyClassJ g || allLow then
     [charge .sscEmployer "Employer PRSI (Class J)" g.company.payroll id
-      (fun _ => (n - rem) * IeGlobal.Social.prsiEmployerJ g.year avg + rem * IeGlobal.Social.prsiEmployerJ g.year (avg + 1)) (event := "payroll")
+      (fun _ => IeGlobal.Social.prsiEmployerJCompany g.year g.company.payroll n) (event := "payroll")
       (level := .social) (statute := IeGlobal.Social.classJStatute)]
+  else if avg < thrJ && rem > 0 then
+    let lowPay := (n - rem) * avg
+    let hiPay := rem * (avg + 1)
+    [charge .sscEmployer "Employer PRSI (Class J)" lowPay id
+      (fun _ => ((n - rem) * IeGlobal.Social.prsiEmployerJRaw g.year avg) / 10000) (event := "payroll")
+      (level := .social) (statute := IeGlobal.Social.classJStatute),
+     charge .sscEmployer "Employer PRSI (Class A)" hiPay id
+      (fun _ => (rem * prsiEmployerRaw (avg + 1)) / 10000) (event := "payroll")
+      (level := .social) (statute := statute)]
   else
     [charge .sscEmployer "Employer PRSI (Class A)" g.company.payroll id
       (fun _ => prsiEmployerCompany g.company.payroll n) (event := "payroll") (level := .social)

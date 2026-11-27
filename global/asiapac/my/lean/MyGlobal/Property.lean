@@ -22,11 +22,29 @@ open TaxKernel TaxKernel.Global
 
 /-- Progressive scale: item 32 (a) -/
 def duty0 : TransferDuty :=
-  { name := "Stamp duty on transfers (item 32 (a))", sched := (Schedule.ofList [(0, 100), (100000, 200), (500000, 300), (1000000, 400)]), kinds := [.home, .realEstate, .land] }
+  { name := "Stamp duty on transfers (item 32 (a))", sched := (Schedule.ofList [(0, 100), (100000, 200), (500000, 300), (1000000, 400)]), kinds := [.home, .realEstate, .land], higherOfAssessed := true }
 
 /-- Flat 4 %: item 32 (aa) for non-citizen individuals (excl. permanent residents) and foreign companies -/
 def dutyForeign25 : TransferDuty :=
-  { name := "Stamp duty on transfers (item 32 (aa), non-citizen buyer)", sched := Schedule.flat 400, kinds := [.home, .realEstate, .land] }
+  { name := "Stamp duty on transfers (item 32 (aa), non-citizen buyer)", sched := Schedule.flat 400, kinds := [.home, .realEstate, .land], higherOfAssessed := true }
+
+/-- Stamp Act 1949 (Act 378) First Schedule item 32 (a)/(aa)/(ab) (official AGC reprint
+https://lom.agc.gov.my/ilims/upload/portal/akta/LOM/EN/Act%20378.pdf, SHA-256
+08e30d53372c7c0206e009876d0e25f391660499451f89158a289a1531e66a4c):
+"For every RM100 or fractional part of RM100 of the amount of the money value of the consideration
+or the market value of the property, whichever is the greater". -/
+def rm100Base (p : Purchase) : Int :=
+  let v := if 0 ≤ p.assessed then max p.price p.assessed else p.price
+  if v ≤ 0 then 0 else ceilDiv v 100 * 100
+
+/-- Apply a Stamp Act 1949 First Schedule item 32 duty per RM 100 or fractional part of RM 100
+of max(consideration, market value). -/
+def stampCharges (d : TransferDuty) (ps : List Purchase) (statute : String) (level : Level := .central) : List Charge :=
+  (ps.zipIdx.filter fun (p, _) => d.kinds.contains p.kind).map fun (p, i) =>
+    let b := rm100Base p
+    let pRounded : Purchase := { p with price := b, assessed := -1 }
+    charge .transactions d.name p.price (fun _ => b) (fun _ => d.amount pRounded) (event := s!"purchase {i + 1}")
+      (level := level) (statute := statute)
 
 /-- A resident (citizen) first-home purchase: price ≤ RM 500,000 is fully exempt -/
 def firstHomeExempt (p : Purchase) : Bool :=
@@ -35,12 +53,12 @@ def firstHomeExempt (p : Purchase) : Bool :=
 def fam0 : Family :=
   { name := "4400 transfer duties on property", covers := [.transactions],
     run := fun _ g _ =>
-      -- Non-citizen buyers: flat 4 % on all real property (item 32 (aa))
-      dutyForeign25.charges (g.purchases.filter (fun p => p.nonResident))
-        "Stamp Act 1949 First Schedule item 32 (aa): 4 % flat for non-citizen individuals (excl. permanent residents) and foreign companies" (level := .central)
-      -- Resident citizens: progressive scale (item 32 (a)); first residential home ≤ RM 500,000 fully exempt
-      ++ duty0.charges (g.purchases.filter (fun p => !p.nonResident && !firstHomeExempt p))
-        "Stamp Act 1949 First Schedule item 32 (a); first residential home ≤ RM 500,000 exempt for citizens (MOF Tax Measures 2026 App. 15)" (level := .central) }
+      -- Non-citizen buyers: flat RM4 per RM100 or fractional part of RM100 of max(consideration, market value) (item 32 (aa))
+      stampCharges dutyForeign25 (g.purchases.filter (fun p => p.nonResident))
+        "Stamp Act 1949 (Act 378) First Schedule item 32 (aa): RM4.00 per RM100 or fractional part of RM100 of max(consideration, market value) for non-citizen individuals (excl. permanent residents) and foreign companies" (level := .central)
+      -- Resident citizens: progressive scale per RM100 or fractional part of RM100 (item 32 (a)); first residential home ≤ RM 500,000 fully exempt
+      ++ stampCharges duty0 (g.purchases.filter (fun p => !p.nonResident && !firstHomeExempt p))
+        "Stamp Act 1949 (Act 378) First Schedule item 32 (a): RM1/RM2/RM3/RM4 per RM100 or fractional part of RM100 of max(consideration, market value); first residential home ≤ RM 500,000 exempt for citizens (MOF Tax Measures 2026 App. 15)" (level := .central) }
 
 def families : List Family := [fam0]
 
@@ -66,5 +84,9 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard !firstHomeExempt { kind := .home, price := 500001, firstHome := true }
 #guard !firstHomeExempt { kind := .home, price := 496905, firstHome := true, nonResident := true }
 #guard !firstHomeExempt { kind := .land, price := 496905, firstHome := true }
+-- Stamp Act 1949 (Act 378) First Schedule item 32(a)/(aa): per RM100 or fractional part of max(price, assessed)
+#guard (fam0.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .realEstate, price := 911936 }] } []).map (·.due) == [21360]
+#guard (fam0.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .home, price := 42582, nonResident := true }] } []).map (·.due) == [1704]
+#guard (fam0.run [] { id := "t", household := { id := "t" }, purchases := [{ kind := .home, price := 500000, assessed := 600001 }] } []).map (·.due) == [12003]
 
 end MyGlobal.Property
