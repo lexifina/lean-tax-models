@@ -14,7 +14,8 @@ private def withLocalityNotes (d : TaxKernel.Global.DatedModel) : TaxKernel.Glob
   let wrap (m : TaxKernel.Global.GlobalModel) : TaxKernel.Global.GlobalModel :=
     { m with unsupported := fun a g => m.unsupported a g ++
         (if g.companyOnly then [] else if m.year == "2026" then SETax26.localityNotes g.household ++
-          (if a.contains "--oecd" || a.contains "--euromod" then [] else SETax26.stockholmBurialSourceNotes g.household)
+          (if a.contains "--euromod" then SeGlobal.Y2026.euromod2026RateNotes g.household
+           else if a.contains "--oecd" then [] else SETax26.stockholmBurialSourceNotes g.household)
          else SETax.localityNotes g.household) }
   { d with base := wrap d.base, years := d.years.map wrap }
 

@@ -12,6 +12,11 @@ open TaxKernel TaxKernel.Global Lean
 
 def origLine (args : List String) (j : Json) : Json := SeGlobal.pitLine args j
 
+/-- The EUROMOD fallback is sourced only through 2025; explicit inputs are separate. -/
+def euromod2026RateNotes (c : Canon) : List String :=
+  (if (c.int? "seKommunBp").isNone then ["1100: 2026 EUROMOD municipal-rate fallback carries a 2025 figure; the local tax and total are provisional (incomplete)."] else []) ++
+  (if (c.int? "seBegravningBp").isNone && (c.int? "seBegravning100k").isNone then ["1100: 2026 EUROMOD burial-rate fallback carries a 2025 figure; the fee and total are provisional (incomplete)."] else [])
+
 def copyLine (args : List String) (j : Json) : Json :=
   match parseCanon j with
   | .error e => Json.mkObj [("error", Json.str e)]
@@ -20,7 +25,8 @@ def copyLine (args : List String) (j : Json) : Json :=
     let k := SETax26.country b (args.contains "--state-first") (args.contains "--oecd")
     if args.contains "--euromod" then
       let o := k.compute (SETax26R.euromodCanon c)
-      ({ o with detail := o.detail ++ [TaxKernel.Out.dStr "convention2" "EUROMOD (--euromod): CR SE 2.6.6 Table 2.28"] }).toJson
+      ({ o with detail := o.detail ++ [TaxKernel.Out.dStr "convention2" "EUROMOD (--euromod): CR SE 2.6.6 Table 2.28"],
+                unsupported := o.unsupported ++ (if c.year == 2026 then euromod2026RateNotes c else []) }).toJson
     else (k.computeWith args c).toJson
 
 /-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is

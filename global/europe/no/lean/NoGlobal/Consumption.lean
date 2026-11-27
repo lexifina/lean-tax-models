@@ -134,10 +134,10 @@ def tobaccoMassCharges (g : CanonGlobal) : List Charge :=
       chewing "FOR-2025-12-18-2754 § 1: skråtobakk 1,35 kr per gram av pakningens nettovekt" 135
   | _ => []
 
-private def documentedNoxCharge (year : Nat) (source : Lean.Json) (provision event : String)
+private def noxChargeOnMass (year : Nat) (source : Lean.Json) (emissions : Nat) (unitsPerKg : Int)
+    (provision event : String)
     (additionalStatute : String := "") : Option Charge := do
   let covered ← (source.getObjValAs? Bool "coveredByStateNoxAgreement").toOption
-  let emissions ← (source.getObjValAs? Nat "actualNoxAsNo2Grams").toOption
   let start ← (source.getObjValAs? String "emissionPeriodStart").toOption
   let finish ← (source.getObjValAs? String "emissionPeriodEnd").toOption
   if covered || emissions == 0 || !validDate start || !validDate finish ||
@@ -147,8 +147,13 @@ private def documentedNoxCharge (year : Nat) (source : Lean.Json) (provision eve
       | 2026 => some (2694, s!"FOR-2025-12-18-2768 §§ 1 {provision} og 2 d: 26,94 kr per kg NOx")
       | _ => none
     some (charge .excise "Avgift på utslipp av nitrogenoksider (NOx)" (Int.ofNat emissions) id
-      (fun grams => divR .down (grams * rate) 100000) (event := event)
+      (fun mass => divR .down (mass * rate) (100 * unitsPerKg)) (event := event)
       (statute := statute ++ "; FOR-2001-12-11-1451 §§ 3-19-1, 3-19-2, 3-19-4 til 3-19-6, 3-19-10 og 3-19-12" ++ additionalStatute))
+
+private def documentedNoxCharge (year : Nat) (source : Lean.Json) (provision event : String)
+    (additionalStatute : String := "") : Option Charge := do
+  let emissions ← (source.getObjValAs? Nat "actualNoxAsNo2Grams").toOption
+  noxChargeOnMass year source emissions 1000 provision event additionalStatute
 
 private def landBasedNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
   let source ← (company.getObjVal? "noNoxLandBasedEnergy").toOption
@@ -185,11 +190,22 @@ private def domesticVesselNoxCharge (year : Nat) (company : Lean.Json) : Option 
       "; § 3-19-2 (1) b, § 3-19-3 c, § 3-19-11 og § 5-1 f"
   else none
 
+private def domesticHelicopterNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
+  let source ← (company.getObjVal? "noNoxDomesticHelicopter").toOption
+  let verified ← (source.getObjValAs? Bool "verifiedOrdinaryDomesticHelicopter").toOption
+  let propulsion ← (source.getObjValAs? Nat "installedNonElectricPropulsionW").toOption
+  let fuelKg ← (source.getObjValAs? Nat "domesticFlightFuelKg").toOption
+  if verified && propulsion > 750000 then
+    noxChargeOnMass year source (fuelKg * 6670) 1000000 "a" "domestic helicopter NOx factor (mg NO2-equivalent)"
+      "; § 3-19-2 (2), § 3-19-9 (5): 6,67 kg NOx per tonn forbrukt energivare; § 3-19-11 og § 5-1 f"
+  else none
+
 def documentedNoxCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
     let company := g.raw.getObjValD "company"
     (landBasedNoxCharge g.year company).toList ++ (flareNoxCharge g.year company).toList ++
-      (railNoxCharge g.year company).toList ++ (domesticVesselNoxCharge g.year company).toList
+      (railNoxCharge g.year company).toList ++ (domesticVesselNoxCharge g.year company).toList ++
+      (domesticHelicopterNoxCharge g.year company).toList
 
 def saerF : Family :=
   { name := "5121 Særavgifter (alkohol, tobakk, veibruksavgift)", covers := [.excise],
