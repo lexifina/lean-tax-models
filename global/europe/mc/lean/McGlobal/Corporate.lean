@@ -39,6 +39,9 @@ OS 3.152 art. 11(3): « pour la moitié de leur montant si la cession ou cessati
 OS 3.152 art. 10(1), (3) : engagement de remploi annexé à la déclaration, matériel immobilisé en cours d’exploitation et reprise à l’expiration du délai. Exercices civils 2025 et 2026 ; voir
 
 OS 3.152 art. 10(2) : vente d'une obligation ordinaire du portefeuille et remploi en matériel, 2025 et 2026 ; voir
+
+## Outbound corporate withholding tax: statutory 0 % (2025 and 2026)
+Gouvernement Princier, Mon Service Public, « La fiscalité monégasque » (https://monservicepublic.gouv.mc/thematiques/fiscalite/informations-sur-la-fiscalite/informations-generales/la-fiscalite-monegasque, updated 2026-08-27, SHA-256 `d96c277dcee39690a7de2bdc6171ab516f20ad77bfd5f8633daff340d583bb1d`): « Le seul impôt direct perçu en Principauté est l’impôt sur les bénéfices des activités industrielles et commerciales. » Same wording for 2025 in Mon Service Public, "Tax in Monaco" (captured 2025-05-18, last updated 2023-03-13, SHA-256 `e19c1a8cbbd63ef251a5683e44e11271d6f4d7bc1e3c367f14bb1937e0854cea`): « The only direct tax in the Principality is a tax on the profits of industrial and commercial activities. » Ordonnance Souveraine n° 3.152 du 19 mars 1964 (the sole direct tax; held 2024-06-21, 2026-05-08, and 2026-10-31 consolidations) levies no withholding tax on dividends, interest, royalties, or services paid abroad. Historical EU-MC savings withholding on individual interest was repealed effective 2017 (OS n° 6.207 du 16 décembre 2016, held `journal-os6207.html.gz`). Both 2025 and 2026.
 -/
 
 namespace McGlobal.Corporate
@@ -390,11 +393,18 @@ def mcIsbNotes (entity : CanonGlobal) : List String :=
 def mcIsbCharges (entity : CanonGlobal) : List Charge :=
   (mcIsbResult entity).toOption.getD []
 
+
+/-- Statutory 0 % withholding on outbound payments (2025 & 2026): Mon Service Public « La fiscalité monégasque » (sole direct tax is ISB) and OS n° 3.152 du 19 mars 1964 (no withholding on dividends, interest, royalties, or services). -/
+def mcWht : Wht :=
+  { name := "Retenue à la source (absente)",
+    rules := Wht.zeroOn [.dividend, .interest, .royalty, .services]
+      "Gouvernement Princier, Mon Service Public « La fiscalité monégasque » (2025/2026) : « Le seul impôt direct perçu en Principauté est l'impôt sur les bénéfices des activités industrielles et commerciales » ; OS n° 3.152 du 19 mars 1964 (aucune retenue à la source sur les paiements à l'étranger)" }
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Impôt sur les bénéfices (9)", covers := [.cit],
      run := fun args g prev =>
-       mcIsbCharges g }]
+       mcIsbCharges g ++ (if g.entity == .company then mcWht.charges g.company else []) }]
 
 def absent : List Absent :=
   []
@@ -403,8 +413,7 @@ def notes : List String := ["MC 1200 Impôt sur les bénéfices Legimonaco, copy
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity == .company then ["1200 Withholding on payments abroad: not modelled (incomplete: legimonaco.mc not captured)"] else [])
-  ++ (if g.entity == .company && (mcField (mcRawCompany g) "localActivity").isNone then ["the 25 % test is read on the exported share of the company's sales; royalty-collecting companies (art. 1 b)) and the option of other companies are not tested"] else [])
+  (if g.entity == .company && (mcField (mcRawCompany g) "localActivity").isNone then ["the 25 % test is read on the exported share of the company's sales; royalty-collecting companies (art. 1 b)) and the option of other companies are not tested"] else [])
   ++ mcIsbNotes g
 
 #guard p9cit.citTax { profit := 100000, turnover := 10000000 } == 25000
@@ -413,5 +422,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard mcIsbScope { sales := [{ good := .other, net := 76, exported := false }, { good := .other, net := 24, exported := true }] } == false
 #guard mcTurnoverScope { turnover := 100000, sales := [{ good := .other, net := 24999, exported := true }] } == none
 #guard mcTurnoverScope { turnover := 100000, sales := [{ good := .other, net := 25000, exported := true }] } == some true
+#guard mcWht.amount { kind := .dividend, amount := 361680, toCompany := true, stakeBp := 500 } == 0
+#guard mcWht.amount { kind := .interest, amount := 361680, toCompany := true } == 0
+#guard mcWht.amount { kind := .royalty, amount := 100000, toCompany := true } == 0
+#guard mcWht.amount { kind := .services, amount := 100000, toCompany := true } == 0
 
 end McGlobal.Corporate
