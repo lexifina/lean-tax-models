@@ -45,7 +45,7 @@ def familyYear (n : String) : FamilyYear :=
   | "4100 Adicional ao IMI (AIMI)" =>
     .same "CIMI arts. 135.º-B to 135.º-F untouched in 2025-26 (only DL 49/2025, art. 37; OE 2026 and DL 97/2026 amend the CIMT) (portugal-law)"
   | "2200/3000 employer contributions" =>
-    .same "Código Contributivo art. 53.º in force 1.1.2026: 34,75 %, 23,75 % employer, 11 % worker; DL 127/2025 touches arts. 23-B, 29, 32, 33, 40, 40-A, 43 only (portugal-law)"
+    .same "Código Contributivo art. 53.º for payroll; arts. 140.º, 150.º, 151.º, 155.º, 167.º and 168.º(7) for contracting entities. The 2026 assessment uses the previous service year's IAS (Portaria 6-B/2025/1 art. 2.º)."
   | "4400 Imposto municipal sobre as transmissões onerosas de imóveis (IMT)" => .replace PtGlobal.Y2026.Property.families
   | "4300 Imposto do Selo sobre transmissões gratuitas (verba 1.2) (F1)" => .same "TGIS verba 1.2 10 %, spouse, descendants and ascendants exempt, unchanged in 2026 (PwC Portugal individual other taxes 3.10.2026)"
   | "4100 Imposto municipal sobre imóveis (prédios urbanos, Lisboa)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"

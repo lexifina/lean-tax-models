@@ -141,6 +141,10 @@ structure Don where
   /-- donations retained for the credit: at most this share of turnover or this amount, the higher (-1: none) -/
   creditBaseCapTurnoverBp : Int := -1
   creditBaseCapAbs : Int := -1
+  /-- 법인세법 제24조 제3항 제2호: 기준소득금액에서 제13조 제1항 제1호 결손금(일반법인 기준소득금액의 80 % 한도, 중소기업·krFullLossOffset 100 % 한도)을 차감 -/
+  krLossCap : Bool := false
+  /-- 법인세법 제24조 제3항 제2호 괄호: 사회적기업(socialEnterprise) 한도율 bp (-1: capProfitBp 사용; 2025년 2000 bp, 2026년 3000 bp) -/
+  socialCapProfitBp : Int := -1
   tax : String := "credit for donations"
   statute : String
 /-- notional interest deduction: `rateBp` of the qualifying equity (`qualifyingEquity`), at most `capProfitBp` of the
@@ -254,12 +258,23 @@ def capOf (either : Bool) (cs : List Int) : Option Int :=
   | c :: rest => some (rest.foldl (fun m x => if either then max m x else min m x) c)
 
 /-- donations: (allowed deduction, added back, additional deduction) -/
-def donParts (r : Don) (co : Json) (base0 : Int) : Int × Int × Int :=
+def donParts (r : Don) (g : CanonGlobal) (co : Json) (base0 : Int) : Int × Int × Int :=
   let d := pos (num co "charitableDonations")
   if !r.deductible then (0, d, 0) else
-  let inc := pos (base0 + d)
+  let inc0 := pos (base0 + d)
+  -- 법인세법 제24조 제3항 제2호 (2025 lsiSeq=267551 sha256 22862459..., 2026 lsiSeq=280349 sha256 7813325d...):
+  -- [기준소득금액 - 제13조제1항제1호 결손금(80% 한도 적용 법인은 기준소득금액의 80% 한도)] × 10% (사회적기업: 2025년 20%, 2026년 30%)
+  let inc :=
+    if r.krLossCap then
+      let fullLoss := boolField co "krFullLossOffset" || kindIs g "smallCompany" || boolField co "sme"
+      let lossShare := if fullLoss then 10000 else 8000
+      let lossSub := min (pos (num co "lossesForward")) (bpOf inc0 lossShare)
+      pos (inc0 - lossSub)
+    else inc0
+  let isSocial := boolField co "socialEnterprise" || kindIs g "socialEnterprise"
+  let capBp := if isSocial && decide (0 ≤ r.socialCapProfitBp) then r.socialCapProfitBp else r.capProfitBp
   let turn := pos (num co "turnover") + (if r.withPayroll then pos (num co "payroll") else 0)
-  let cs := [if r.capProfitBp < 0 then -1 else bpOf inc r.capProfitBp,
+  let cs := [if capBp < 0 then -1 else bpOf inc capBp,
              if r.capTurnoverBp < 0 then -1 else bpOf turn r.capTurnoverBp, r.capAbs]
   let allowed0 := match capOf r.either cs with | some c => min d c | none => d
   let allowed := if r.floorProfitBp < 0 then allowed0 else pos (allowed0 - bpOf inc r.floorProfitBp)
@@ -314,7 +329,7 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
     | none => 0
   let (eDon, aDon) := match p.don with
     | some r => if has co "charitableDonations" then
-        let q := donParts r co base0
+        let q := donParts r g co base0
         (q.2.2, q.2.1)
       else (0, 0)
     | none => (0, 0)
@@ -490,7 +505,9 @@ def params : P :=
     grp := some { minStakeBp := 9000, statute := "법인세법 2조 10호의2 (연결지배: 다른 내국법인의 발행주식총수 또는 출자총액의 100분의 90 이상 보유), 76조의8 (연결납세방식)" },
     reit := some { minDistBp := 9000, exempt := false, statute := "법인세법 51조의2 (1) (REIT: dividends of at least 90 % of the distributable income deducted)" },
     loan := some { deemedRateBp := 460, statute := "법인세법 52조, 시행령 89조 (3) (가지급금 인정이자 at the 당좌대출이자율 4.6 %)" },
-    don := some { capProfitBp := 1000, statute := "법인세법 24조 (3) (일반기부금: 10 % of income)" },
+    -- 법인세법 제24조 제3항 제2호 (2025, held 법인세법_20250701_267551.html lsiSeq=267551 sha256 22862459d48d9940):
+    -- [기준소득금액 - 제13조제1항제1호 결손금(일반법인 80% 한도, 중소기업·회생 등 100% 한도) - 제2항 특례기부금] × 10% (사회적기업 20%)
+    don := some { capProfitBp := 1000, krLossCap := true, socialCapProfitBp := 2000, statute := "법인세법 제24조 제3항 제2호 (2025년 일반기부금: [기준소득금액 - 이월결손금(일반법인 80 % 한도, 중소기업 등 100 % 한도)] × 10 %, 사회적기업 20 %)" },
     -- 법인세법 제18조의4 제1항·제4항 제1호·제2호, 시행령 제18조 제1항(배당기준일 현재 6개월[180일] 이상 계속 보유)·제2항(실제부담세액 15 % 이하 제외 -> > 1500 bp)·제3항(혼성금융상품 제외)
     -- Held 2025: 법인세법_20250701_267551.txt (lsiSeq=267551) & corporate_decree_2025_effective_body.html.gz (lsiSeq=269543, efYd=20250228)
     -- 조세특례제한법 제10조 제1항 제3호 나목 (2025, held staa_284389_body.html.gz lsiSeq=284389 sha256 3337ae3234b274ee) & 제132조 제1항 제3호
@@ -504,7 +521,9 @@ def params26 : P :=
     grp := some { minStakeBp := 9000, statute := "법인세법 2조 10호의2 (연결지배: 다른 내국법인의 발행주식총수 또는 출자총액의 100분의 90 이상 보유), 76조의8 (연결납세방식)" },
     reit := some { minDistBp := 9000, exempt := false, statute := "법인세법 51조의2 (1) (REIT: dividends of at least 90 % of the distributable income deducted)" },
     loan := some { deemedRateBp := 460, statute := "법인세법 52조, 시행령 89조 (3) (가지급금 인정이자 at the 당좌대출이자율 4.6 %)" },
-    don := some { capProfitBp := 1000, statute := "법인세법 24조 (3) (일반기부금: 10 % of income)" },
+    -- 법인세법 제24조 제3항 제2호 (2026, 법률 제21217호 2025.12.23. 개정, 부칙 제1조·제3조 2026.1.1. 시행, held 법인세법_20260701.html lsiSeq=280349 sha256 7813325d7d78f887):
+    -- [기준소득금액 - 제13조제1항제1호 결손금(일반법인 80% 한도, 중소기업·회생 등 100% 한도) - 제2항 특례기부금] × 10% (사회적기업 30%)
+    don := some { capProfitBp := 1000, krLossCap := true, socialCapProfitBp := 3000, statute := "법인세법 제24조 제3항 제2호 (2026년 일반기부금: [기준소득금액 - 이월결손금(일반법인 80 % 한도, 중소기업 등 100 % 한도)] × 10 %, 사회적기업 30 %)" },
     -- 법인세법 제18조의4 제1항·제4항 제1호·제2호, 시행령 제18조 제1항·제2항·제3항 (2026 unchanged)
     -- Held 2026: 법인세법_20260701.txt (lsiSeq=280349) & corporate_decree_2026_body.html.gz (lsiSeq=290843, efYd=20261001)
     -- 조세특례제한법 제10조 제1항 제3호 나목 (2026, held staa_284389_body.html.gz lsiSeq=284389 sha256 3337ae3234b274ee) & 제132조 제1항 제3호
@@ -541,5 +560,16 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":10000000000,\"profit\":1000000000,\"rdSpend\":500000000}}" with | .ok j => (match parseGlobal j with | .ok g => (extraCharges params26 g [flatCharge .cit "법인세" 180000000]).map (·.due) == [-10000000] | .error _ => false) | .error _ => false)
 -- General blocked by minimum tax (§132(1)(3)): profit 100m, natCit 9m < 10% minTax 10m -> credit 0
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":1000000000,\"profit\":100000000,\"rdSpend\":50000000}}" with | .ok j => (match parseGlobal j with | .ok g => (extraCharges params g [flatCharge .cit "법인세" 9000000]).isEmpty | .error _ => false) | .error _ => false)
+
+-- 법인세법 제24조 제3항 제2호 guards (2025 & 2026): 이월결손금 차감(일반법인 80% 한도, 중소기업 100% 한도) 및 사회적기업(2025년 20% -> 2026년 30%)
+-- 일반법인 결손금 500m (< 80%×1,100m=880m): incEff=600m, 한도 60m, 손금불산입 40m
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"profit\":1000000000,\"charitableDonations\":100000000,\"lossesForward\":500000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).2.1 == 40000000 | .error _ => false) | .error _ => false)
+-- 일반법인 결손금 2,000m (> 80%×1,100m=880m): 80% 한도 적용 -> incEff=220m, 한도 22m, 손금불산입 78m
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"profit\":1000000000,\"charitableDonations\":100000000,\"lossesForward\":2000000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).2.1 == 78000000 | .error _ => false) | .error _ => false)
+-- 중소기업 결손금 2,000m (100% 한도 적용): incEff=0, 한도 0, 손금불산입 100m
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"entityKind\":\"smallCompany\",\"company\":{\"profit\":1000000000,\"charitableDonations\":100000000,\"lossesForward\":2000000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).2.1 == 100000000 | .error _ => false) | .error _ => false)
+-- 사회적기업 (profit 900m, don 350m, loss 250m -> incEff=1,000m): 2025년 20%(한도 200m, 불산입 150m) vs 2026년 30%(한도 300m, 불산입 50m)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"profit\":900000000,\"charitableDonations\":350000000,\"lossesForward\":250000000,\"socialEnterprise\":true}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).2.1 == 150000000 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"profit\":900000000,\"charitableDonations\":350000000,\"lossesForward\":250000000,\"socialEnterprise\":true}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).2.1 == 50000000 | .error _ => false) | .error _ => false)
 
 end KrGlobal.CxeConcepts

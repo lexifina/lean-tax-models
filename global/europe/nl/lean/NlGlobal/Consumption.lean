@@ -145,38 +145,11 @@ def wineRateCharges (year : Nat) (ordinary : Excise) (xs : List Spend) : List Ch
       ({ rates := [{ good := .wine, name := "Excise duty on still wine", perUnitNum := 4795, perUnitDen := 10000, statute := s!"Wet op de accijns8a/9,10(a): legally classified wine above1.2% through8.5%vol inclusive, EUR47.95 per hl; proportional consumer incidence; https://wetten.overheid.nl/BWBR0005251/{year}-01-01" }] } : Excise).charges [s]
     else beerRateCharges year ordinary s
 
-/-- Wet OB1968 art8(1)-(2): "De belasting wordt berekend over de vergoeding";
-"het totale bedrag ... de omzetbelasting niet daaronder begrepen".
-Art9(1),(2)a: "21 percent" / "9 percent ... tabel I", both2025/2026.
-Sum the proportional VAT included in positive tax-inclusive consumption before
-converting the basket total to the model's existing whole-EUR output unit.
-The two positive national rates share an exact common denominator; exempt and
-zero-rated amounts contribute no VAT. Existing annual classifications, including
-2026 hotel accommodation, remain with vatForYear. This is not invoice-cent rounding.
-Official2025 https://wetten.overheid.nl/jci1.3:c:BWBR0002629&g=2025-07-01,
-SHA256497484246c721f74e4f11152b822efaae68dce70c8b8cc9f61c4790ec56ae21c;
-2026 https://wetten.overheid.nl/BWBR0002629/2026-01-01,
-SHA2564a087e954cce057af5f3a36b4101d488a3957882ad2639800d640a2808174b7d.
-Original articles, versions and conditions: ownnl/vat_aggregation_law.json. -/
-def basketAmount (v : Vat) (xs : List Spend) : Int :=
-  let grossAt := fun rate => isum (xs.map fun s =>
-    if v.rateOf s.good == rate then pos s.amount else 0)
-  let standardDen := BP + v.standard
-  let reducedDen := BP + v.reduced
-  divR .down
-    (grossAt v.standard * v.standard * reducedDen +
-     grossAt v.reduced * v.reduced * standardDen)
-    (standardDen * reducedDen)
-
-def vatBasketCharge (v : Vat) (xs : List Spend) (statute : String) : Charge :=
-  charge .vat v.name (isum (xs.map (·.amount))) id (fun _ => basketAmount v xs)
-    (event := "basket") (bearer := .consumer) (statute := statute)
-
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Omzetbelasting", covers := [.vat, .excise],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [vatBasketCharge (vatForYear g.year) g.consumption (vatStatuteFor g)])
+       (if g.consumption.isEmpty then [] else [(vatForYear g.year).basketCharge g.consumption (vatStatuteFor g)])
        ++ businessCharges g
        ++ wineRateCharges g.year excise (g.consumption.filter (fun s => s.good != .cigarettes))
        ++ cigaretteCharges g }]

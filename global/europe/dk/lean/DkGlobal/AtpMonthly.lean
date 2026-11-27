@@ -65,6 +65,17 @@ def flag (g : CanonGlobal) (k : String) : Bool :=
 
 def requested (g : CanonGlobal) : Bool := flag g "dkAtpCoveredAnnualMonthly"
 
+private def placementNotes (g : CanonGlobal) : List String := Id.run do
+  let nested := g.raw.getObjValD "household"
+  if !(requested g || (nested.getObjValAs? Bool "dkAtpCoveredAnnualMonthly").toOption.getD false) then return []
+  -- BEK 1621/2023 § 3, bilag 1: use the declared covered employment's hours, not a household-level substitute.
+  let keys := ["dkAtpCoveredAnnualMonthly", "dkAtpMonthlyHoursKnown", "dkAtpMonthlyHours", "dkAtpRateClass"]
+  let misplaced := keys.filter fun key => match (nested.getObjVal? key).toOption with
+    | none => false
+    | some value => (g.raw.getObjVal? key).toOption != some value
+  if misplaced.isEmpty then return []
+  return [s!"ATP annual monthly coverage: ignored household fields {String.intercalate ", " misplaced}; supply these declarations at the top level. Only top-level values are used."]
+
 def outsideAnnualProfile (g : CanonGlobal) : Bool :=
   !requested g || g.entity == .company || g.household.adults.length != 1 ||
   !flag g "dkAtpMonthlyHoursKnown" ||
@@ -140,7 +151,7 @@ def modern (m : GlobalModel) : GlobalModel :=
           old.filter (fun item => item.tax != "ATP-bidrag (arbejdsgiverandel)") ++
             [charge .sscEmployer "ATP-bidrag (arbejdsgiverandel)" hours id (fun _ => amount y g)
               (event := "adult 1") (level := .social) (bearer := .employer) (statute := statute y)] }),
-    unsupported := fun args g => m.unsupported args g ++
+    unsupported := fun args g => m.unsupported args g ++ placementNotes g ++
       (if !requested g then [] else (if outsideAnnualProfile g then [missing] else []) ++ [remainder]) }
 
 def dated (d : DatedModel) : DatedModel :=

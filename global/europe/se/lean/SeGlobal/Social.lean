@@ -34,10 +34,34 @@ def householdSscWage (g : CanonGlobal) (i : Nat) (w : Int) : Int :=
   match (arrField g.household.raw "adults")[i]? with
   | none => w
   | some a =>
+    -- SAL 2 kap. 10 a/10 c §§: annual table or decision value is separately declared.
+    let added := (a.getObjValAs? Int "__seHousingMarketAdded").toOption.getD 0
+    let housing := (a.getObjValAs? Int "seEmployerHousingContributionValue").toOption.getD added
+    let w' := if added > 0 then max 0 (w - added + max 0 housing) else w
     let eligibility := (a.getObjValAs? Bool "seForeignWorkSscEligible").toOption
     if !exemptForeignWork a && eligibility.getD (postedWork a) then
-      w + max 0 ((a.getObjValAs? Int "wagesForWorkAbroad").toOption.getD 0)
-    else w
+      w' + max 0 ((a.getObjValAs? Int "wagesForWorkAbroad").toOption.getD 0)
+    else w'
+
+/-- SAL 2 kap. 10 a/10 c §§ and SFB 59 kap. 35 §: employer and pension values need separate facts. -/
+def housingSscNotes (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  let adults := (arrField g.household.raw "adults").toList
+  let incomplete := adults.any fun a =>
+    let h := (a.getObjValAs? Int "employerHousingValue").toOption
+    let e := (a.getObjValAs? Int "seEmployerHousingContributionValue").toOption
+    match h, e with
+    | some hv, some ev => decide (hv < 0 ∨ ev < 0 ∨ (hv ≤ 0 ∧ ev > 0))
+    | some hv, none => decide (hv ≠ 0)
+    | none, some ev => decide (ev ≠ 0)
+    | none, none => false
+  let housing := adults.any fun a => decide (((a.getObjValAs? Int "employerHousingValue").toOption.getD 0) > 0)
+  (if incomplete then [
+    "2200: employer housing table or decision value is missing or invalid; the contribution is provisional (incomplete).",
+    "3000: employer housing table or decision value is missing or invalid; the payroll tax is provisional (incomplete)."] else []) ++
+  (if housing then [
+    "2100: pensionable housing benefit valuation has not been independently established; the contribution is provisional (incomplete).",
+    "1100: the related employee pension-fee credit may be incomplete; the tax result is provisional (incomplete)."] else [])
 
 def foreignSscNotes (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
@@ -124,7 +148,7 @@ def unsupportedCore (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  foreignSscNotes g ++ unsupportedCore args g
+  housingSscNotes g ++ foreignSscNotes g ++ unsupportedCore args g
 
 #guard c0.amount 50000 == 9900
 #guard c0.amount 200000 == 39600

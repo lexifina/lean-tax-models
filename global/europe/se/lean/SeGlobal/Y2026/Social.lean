@@ -178,7 +178,7 @@ def unsupportedCore (args : List String) (g : CanonGlobal) : List String :=
   ["2026 youth employer profile: Lag2026:100 uses declared actual monthly ordinary taxable remuneration from one payer; January-March ordinary charge, April-December reduced charge on first25000SEK/month, ordinary charge above. Private-payer exceptions, other reliefs/specialpayments, socialinsuranceagreements and mixedworkforces are not modelled."]
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  foreignSscNotes g ++ unsupportedCore args g
+  housingSscNotes g ++ foreignSscNotes g ++ unsupportedCore args g
 
 #guard (applicable26 999 1986).length == 0
 #guard (applicable26 1000 1986).length == 2

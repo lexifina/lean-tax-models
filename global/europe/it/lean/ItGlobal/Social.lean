@@ -69,6 +69,38 @@ def declaredSchemeRate2025 (g : CanonGlobal) (c : Contribution) : Option Int :=
     else none
   else none
 
+def tfrTransferBp? (facts : Lean.Json) (field : String) : Option Int := do
+  let proportion ← (facts.getObjValD field).getInt?.toOption
+  guard (0 ≤ proportion && proportion ≤ BP)
+  return proportion
+
+def tfrDue (component : Contribution) (earnings : Int) (fraction : Option Int) : Int :=
+  match fraction with
+  | some transferred => divR component.round.mode (component.ticks earnings * (BP - transferred))
+      (BP * BP * component.round.step) * component.round.step -- D.Lgs. 252/2005 art. 10(2): «nella stessa percentuale di TFR maturando conferito».
+  | none => component.amount earnings
+
+def tfrStatute (ordinary : String) (fraction : Option Int) : String :=
+  if fraction.getD 0 > 0 then ordinary ++ "; D.Lgs. 252/2005 art. 10 c. 2: esonero nella stessa percentuale di TFR maturando conferito" else ordinary
+
+def wageComponent (g : CanonGlobal) (index : Nat) (wages : Int) (component : Contribution) (heading : Oecd) (statute : String) : Charge :=
+  let adults := arrField g.household.raw "adults"
+  let fraction := if (g.year == 2025 || g.year == 2026) && component.name == c8.name then
+    tfrTransferBp? ((adults[index]?).getD .null) "itQualifyingTfrTransferBp" else none
+  charge heading component.name wages id (fun earnings => tfrDue component earnings fraction)
+    (event := s!"adult {index + 1}") (level := .social) (bearer := .employer) (statute := tfrStatute statute fraction)
+
+def payrollComponent (g : CanonGlobal) (employees average : Int) (component : Contribution) (heading : Oecd) (statute : String) : Charge :=
+  let fraction := if (g.year == 2025 || g.year == 2026) && component.name == c8.name then
+    tfrTransferBp? (g.raw.getObjValD "company") "itUniformQualifyingTfrTransferBp" else none
+  charge heading component.name g.company.payroll id (fun _ => employees * tfrDue component average fraction)
+    (event := "payroll") (level := .social) (statute := tfrStatute statute fraction)
+
+def tfrTransferNotes (g : CanonGlobal) : List String :=
+  if (g.year == 2025 || g.year == 2026) && (if g.entity == .company then g.company.payroll > 0 else g.household.adults.any (fun adult => 0 < adult.wages)) then
+    ["2200 TFR guarantee fund: adult.itQualifyingTfrTransferBp, or company.itUniformQualifyingTfrTransferBp for a common fraction across the assessed payroll, denotes actual accrued TFR conferred by the liable employer to a qualifying complementary pension or statutory Treasury fund for the same assessment. No transfer inferred; absent or invalid fractions keep ordinary liability. Separate art. 10(3) relief is not computed."]
+  else []
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
@@ -78,14 +110,12 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       | some rate => charge o (if c.name == c2.name then "Contributo ordinario CIGO (categoria dichiarata)" else c.name) a.wages pos (fun x => divR .down (rate * x) BP)
           (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
           (statute := "D.Lgs.148/2015 arts10,13,20(3-bis,3-ter),23(1-bis);declared finalscheme/workerclass and applicable prior-period meanheadcount;2025 employer share")
-      | none => charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := st)
+      | none => wageComponent g i a.wages c o st
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
-  let avg := g.company.payroll / n
   contribs.map fun (c, o, st) =>
     match declaredSchemeRate2025 g c with
     | some rate => charge o (if c.name == c2.name then "Contributo ordinario CIGO (categoria dichiarata)" else c.name) g.company.payroll pos (fun x => divR .down (rate * x) BP)
@@ -96,11 +126,11 @@ def companyCharges (g : CanonGlobal) : List Charge :=
         g.company.payroll pos (fun bill => divR .down (bill * (if n > 50 then 200 else 170)) BP)
         (event := "payroll") (level := .social)
         (statute := "D.Lgs. 148/2015 art.13(1)(a),(b): industrial CIGO 1.70% up to50, 2.00% above50; art.13(2): prior-year mean headcount, assumed equal to company.employees; https://www.normattiva.it/uri-res/N2Ls?urn:nir:stato:decreto.legislativo:2015-09-14;148~art13!vig=2025-07-01")
-    else charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
-      (statute := st)
+    else payrollComponent g n (g.company.payroll / n) c o st
 
 def useEmployerComparison (args : List String) (g : CanonGlobal) : Bool :=
-  args.contains "--euromod" && g.year == 2025 && g.entity == .household && !explicitSchemeFacts2025 g
+  args.contains "--euromod" && g.year == 2025 && g.entity == .household && !explicitSchemeFacts2025 g &&
+    !(arrField g.household.raw "adults").any (fun adult => (tfrTransferBp? adult "itQualifyingTfrTransferBp").getD 0 > 0)
 
 /-- EUROMOD CR Italy 2022–25 §2.6, Tables 2.17–18: 2025 monthly «Min 1047.55», «Max 10050.58»;
 industrial blue-collar «IVS 23.81», «Unemployment 1.91», «T.F.R. 0.2», «Family allowances 0.68»,
@@ -133,7 +163,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   if useEmployerComparison args g then
     ["EUROMOD IT_2025 employer comparison: industrial blue-collar rates and annualized common contribution base; no employer hiring incentives. Company payroll and explicitly declared scheme facts retain statutory treatment."]
   else
-  (if g.household.adults.any (fun a => 0 < a.wages) then ["2200 INPS employer profile convention: industrial employer > 50 employees, permanent blue-collar worker (operaio), total 31,58 % (IVS 23,81 % capped at massimale + CIGS 0,60 % + CIGO 2,00 % + NASpI 1,31 % + 0,30 % + maternità 0,46 % + malattia 2,22 % + ex CUAF 0,68 % + Fondo garanzia TFR 0,20 %). Not modelled: white-collar impiegati exemption from 2,22 % malattia, fixed-term +1,40 % NASpI surcharge (L. 92/2012 art. 2 c. 28), TFR transfer compensatory reductions (D.Lgs. 252/2005 art. 10), INAIL occupational-injury premium, employer hiring incentives/exemptions, and pre-1996 workers without massimale"] else [])
+  tfrTransferNotes g ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["2200 INPS employer profile convention: industrial employer > 50 employees, permanent blue-collar worker (operaio), total 31,58 % (IVS 23,81 % capped at massimale + CIGS 0,60 % + CIGO 2,00 % + NASpI 1,31 % + 0,30 % + maternità 0,46 % + malattia 2,22 % + ex CUAF 0,68 % + Fondo garanzia TFR 0,20 %). Not modelled: white-collar impiegati exemption from 2,22 % malattia, fixed-term +1,40 % NASpI surcharge (L. 92/2012 art. 2 c. 28), further TFR compensation (D.Lgs. 252/2005 art. 10 c. 3), INAIL occupational-injury premium, employer hiring incentives/exemptions, and pre-1996 workers without massimale"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
   ++ (if g.year == 2025 && g.entity == .company && g.company.payroll > 0 && !explicitSchemeFacts2025 g then ["industrial CIGO: company.employees is treated as the previous-year average headcount under D.Lgs.148/2015 art.13(2); unknown headcount retains the small-employer convention. Construction and stone-industry worker rates need a separate classification and are not represented."] else [])
   ++ (if explicitSchemeFacts2025 g then ["2025 CIGO/CIGS: declared final covered industry and worker grade; uniform annual status. CIGO mean headcount uses previous year, CIGS preceding six months, both in thousandths. CIGS ordinary excludes solidarity funds; article20_3ter requires final airline/airport or registered-political-body eligibility, solidarityFund means fund coverage without that exception. No automatic eligibility or transition inference. Employee CIGS uses the same declared scope on household input; other contribution components retain existing treatment. Whole-EUR result convention retained; cents and varying monthly assessment are outside this profile."] else [])

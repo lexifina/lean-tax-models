@@ -474,7 +474,9 @@ def rules25 : List Rule := [
     taxable := fun a _ => num a "employeeShareBenefit", acts := [.scale "个人所得税 (股权激励)" cnBands 10000] },
   { key := "homeLoanInterest", who := .household, name := "住房贷款利息专项附加扣除",
     statute := "个人所得税法 第六条; 个人所得税专项附加扣除暂行办法 (国发〔2018〕41号) 第十四条 (首套住房贷款利息每年12 000元定额扣除)",
-    taxable := fun h _ => if num h "homeLoanInterest" > 0 then 12000 else 0, acts := [.deduct] },
+    -- IIT6(1), 国发〔2018〕41号 arts14-15: Basic.homeLoanDeduction handles
+    -- this input once as an additional deduction, preserving assessed wages.
+    taxable := fun _ _ => 0, acts := [] },
   { key := "childInvestmentIncome", who := .child, name := "子女投资所得 (本人按20%纳税)",
     statute := "个人所得税法 第一条、第二条、第三条(三)、第九条 (利息、股息、红利所得适用20%比例税率，以所得人为纳税人)",
     taxable := fun c _ => num c "childInvestmentIncome", acts := [.own "dividends"] },

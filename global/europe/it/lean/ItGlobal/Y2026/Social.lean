@@ -76,13 +76,11 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       | some rate => charge o (if c.name == ItGlobal.Social.c2.name then "Contributo ordinario CIGO (categoria dichiarata)" else c.name) a.wages pos
           (fun x => divR .down (rate * x) BP) (event := s!"adult {i + 1}")
           (level := .social) (bearer := .employer) (statute := declaredSchemeStatute c)
-      | none => charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
-          (bearer := .employer) (statute := st)
+      | none => ItGlobal.Social.wageComponent g i a.wages c o st
 
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
-  let avg := g.company.payroll / n
   contribs.map fun (c, o, st) =>
     match declaredSchemeRate g c with
     | some rate => charge o (if c.name == ItGlobal.Social.c2.name then "Contributo ordinario CIGO (categoria dichiarata)" else c.name) g.company.payroll pos
@@ -93,8 +91,7 @@ def companyCharges (g : CanonGlobal) : List Charge :=
           g.company.payroll pos (fun bill => divR .down (bill * (if n > 50 then 200 else 170)) BP)
           (event := "payroll") (level := .social)
           (statute := "D.Lgs148/2015 art13(1)(a),(b), current2026 text: 1,70% fino a50 dipendenti; 2,00% oltre50; art13(2): company.employees supplies declared prior-year mean. Official Normattiva vig2026-11-26 fetched26Nov2026")
-      else charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
-        (statute := st)
+      else ItGlobal.Social.payrollComponent g n (g.company.payroll / n) c o st
 
 set_option linter.unusedVariables false in
 def families : List Family :=
