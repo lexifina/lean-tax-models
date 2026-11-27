@@ -96,28 +96,34 @@ def corporatePaymentWht (year : Nat) : StateWht :=
       ifUnknown := .general : StateRule }
   { ordinary with rules := listed ++ ordinary.rules }
 
+private def smallBranchDispensation (year : Nat) (lineDate : Option String) (raw : Lean.Json) (amount : Int) : Option Bool := do
+  if amount ≤ 0 || 25 * amount ≥ 2500 then return false  -- CIRC arts. 94.º(4), 97.º(1)(j): “25 %”; “cada retenção seja inferior a € 25”.
+  let stated := (raw.getObjVal? "date").toOption.map (fun value => value.getStr?.toOption.getD "")
+  match stated.orElse (fun _ => lineDate) with
+  | none => if year == 2026 then some true else none
+  | some text =>
+    let key ← dateKey? text
+    let month := key / 100 % 100
+    let lastDay := if month == 2 then 28 else if [4, 6, 9, 11].contains month then 30 else 31
+    guard (key / 10000 == year && key % 100 ≤ lastDay)
+    return decide (key ≥ 20250701)
+
 def branchCapitalRule (year : Nat) (lineDate : Option String) (raw : Lean.Json) (payment : Payment) : Option StateRule := do
   guard (payment.kind == .dividend || payment.kind == .interest)
   guard (!boolField raw "recipientIRCDefinitiveCapitalException")  -- CIRC art. 94.º(3)(a),(c): exceptions to “imposto por conta”.
   let rule (rate : Int) (source : String) := StateRule.plain
     { kind := payment.kind, toCompany := some true, rateBp := rate, final := false, statute := source }
-  if payment.kind == .interest && boolField raw "recipientIsFinancialInstitution" then
-    let subject ← optBoolField raw "recipientSubjectToIRCOnPayment"
-    if subject then return rule 0 "CIRC art. 97.º(1)(a): juros de instituições financeiras sujeitas, em relação aos mesmos, a IRC."
-  if payment.kind == .dividend && boolField raw "recipientArticle51AppliesToDistribution" then
-    let fullYear ← optBoolField raw "recipientHeldUninterruptedPriorYear"
-    if fullYear then return rule 0 "CIRC art. 97.º(1)(c): art. 51.º(1), de modo ininterrupto, durante o ano anterior."
-  if 0 < payment.amount && 25 * payment.amount < 2500 then  -- CIRC arts. 94.º(4), 97.º(1)(j): “25 %”; “cada retenção seja inferior a € 25”.
-    let stated := (raw.getObjVal? "date").toOption.map (fun value => value.getStr?.toOption.getD "")
-    let date := stated.orElse (fun _ => lineDate)
-    let applies ← match date with
-      | some text => do
-        let key ← dateKey? text
-        guard (key / 10000 == year)
-        pure (decide (key ≥ 20250701))
-      | none => if year == 2026 then some true else none
-    if applies then return rule 0 "CIRC art. 97.º(1)(j), DL 49/2025: retenção inferior a € 25; desde 1 de julho de 2025."
-  guard (!boolField raw "recipientClaimsOtherIRCWithholdingRelief")
+  let bankInterest := payment.kind == .interest && boolField raw "recipientIsFinancialInstitution"
+  let subject := optBoolField raw "recipientSubjectToIRCOnPayment"
+  guard (subject != some false)
+  let participation := payment.kind == .dividend && boolField raw "recipientArticle51AppliesToDistribution"
+  let fullYear := optBoolField raw "recipientHeldUninterruptedPriorYear"
+  if bankInterest && subject == some true then return rule 0 "CIRC art. 97.º(1)(a): juros de instituições financeiras sujeitas, em relação aos mesmos, a IRC."
+  if participation && fullYear == some true then return rule 0 "CIRC art. 97.º(1)(c): art. 51.º(1), de modo ininterrupto, durante o ano anterior."
+  let small := smallBranchDispensation year lineDate raw payment.amount
+  if small == some true then return rule 0 "CIRC art. 97.º(1)(j), DL 49/2025: retenção inferior a € 25; desde 1 de julho de 2025."
+  guard (small.isSome && !(bankInterest && subject.isNone) && !(participation && fullYear.isNone) &&
+    !boolField raw "recipientClaimsOtherIRCWithholdingRelief")
   return rule 2500 "CIRC art. 94.º(1)(c),(3)(b),(4),(5): imposto por conta, à taxa de 25 %; rendimento imputável a estabelecimento estável português."
 
 def corporatePaymentCharges (g : CanonGlobal) : List Charge :=

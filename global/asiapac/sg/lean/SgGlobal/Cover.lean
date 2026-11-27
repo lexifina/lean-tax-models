@@ -114,7 +114,44 @@ def wrap (f : Family) : Family :=
 def family (m : GlobalModel) : Family :=
   { name := "optional statutory inputs (SG)", covers := [], run := fun args g _ => extra m.pit args g }
 
-def withCover (m : GlobalModel) : GlobalModel := { m with families := m.families.map wrap ++ [family m] }
+-- ITA10G(1): withdrawals exceeding contributions in the same year are taxable;
+-- 10G(2): "a penalty of 5%" is separate from income tax; qualifying10G(3) types excepted.
+-- 40C/40D require mixed-source allocation. These limitations must reach the final output,
+-- since warnings in a temporary PIT line used for a delta charge are otherwise discarded.
+-- Both2025/2026; heldSSO1-14Nov2024, https://sso.agc.gov.sg/Act/ITA1947,
+-- SHA2566551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
+def srsWarnings (g : CanonGlobal) : List String :=
+  if g.companyOnly then [] else
+  let facts := (adultsJ g).map fun a =>
+    let withdrawn := pos (intField a "srsWithdrawal" (intField a "retirementLumpSum"))
+    let contributed := pos (intField a "srsContribution" (intField a "retirementSavingsContribution"))
+    let excess := pos (withdrawn - contributed)
+    let nonResident := match a.getObjVal? "taxResident" with
+      | .ok (.bool false) => true
+      | _ => false
+    let pension := pos (intField a "pension")
+    -- CPF and qualified pre1993 fund portions remain exemptions for nonresidents.
+    let exempt := if boolField a "pensionCpf" then pension
+      else if boolField a "pensionApprovedPre1993Qualified" then
+        min pension (pos (intField a "pensionExemptPre1993Portion")) else 0
+    let interestClass := strField g.household.raw "interestSource"
+    let loanInterest := if ["domesticLoan", "nonApprovedBankSingapore", "unlicensedFinanceCompanySingapore",
+        "pawnshopSingapore"].contains interestClass then pos g.household.interest else 0
+    let other := pos (intField a "wages") + pos (intField a "selfEmployment") + pension - exempt
+      + pos g.household.rentalIncome + loanInterest
+      + pos (intField a "housingTaxableBenefit" (intField a "employerHousingValue"))
+      + pos (intField a "employeeShareTaxableBenefit" (intField a "employeeShareBenefit"))
+    (nonResident && decide (excess > 0) && decide (other > 0),
+      decide (excess > 0) && !boolField a "srsConcessionEligible")
+  (if facts.any (fun f => f.1) then
+    ["Nonresident SRS with other taxable income: sections 40C/40D allocation is not computed; the reported tax is incomplete"] else []) ++
+  (if facts.any (fun f => f.2) then
+    ["SRS early-withdrawal penalty under section 10G(2) is separate from income tax and is not computed"] else [])
+
+def withCover (m : GlobalModel) : GlobalModel :=
+  { m with
+    families := m.families.map wrap ++ [family m]
+    unsupported := fun args g => m.unsupported args g ++ srsWarnings g }
 
 def dated : DatedModel := { SgGlobal.dated with base := withCover SgGlobal.dated.base, years := SgGlobal.dated.years.map withCover }
 

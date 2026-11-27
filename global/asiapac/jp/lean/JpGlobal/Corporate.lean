@@ -32,6 +32,9 @@ def wht : Wht :=
 def documentedTreatyRule (year : Int) (raw : Lean.Json) (payment : Payment) : Option WhtRule :=
   let facts := raw.getObjValD "treatyFacts"
   let stated := fun (key : String) => (facts.getObjValAs? Bool key).toOption
+  let shareBp := fun (key : String) => match facts.getObjValD key with
+    | .num _ => (facts.getObjValAs? Nat key).toOption.filter (· ≤ 10000)
+    | _ => none
   let recipientCompany := (raw.getObjValAs? Bool "toCompany").toOption
   let state := strField raw "recipientState"
   if (raw.getObjValAs? Bool "treaty").toOption != some true || recipientCompany.isNone ||
@@ -47,6 +50,36 @@ def documentedTreatyRule (year : Int) (raw : Lean.Json) (payment : Payment) : Op
     | _ => none
   else if stated "beneficialOwner" != some true then none
   else match state, payment.kind with
+  | "AE", .dividend =>
+    -- Japan–UAE art. 10(2),(4), Protocol 4: the six-month minimum includes direct and indirect voting shares.
+    if stated "sourceEstablishmentConnected" != some false || stated "principalPurpose" != some false then none else
+    let ordinary : WhtRule := { kind := .dividend, rateBp := 1000, statute := "Japan–UAE art. 10(2)(b), Protocol 4: eligible dividend outside the lower tier, 10% source ceiling" }
+    if recipientCompany == some false || stated "payerDividendDeductible" == some true then some ordinary else
+    match shareBp "sixMonthMinimumDirectOrIndirectVotingSharesBp" with
+    | some votes => if votes < 1000 then some ordinary else if stated "payerDividendDeductible" == some false then
+        some { kind := .dividend, rateBp := 500, statute := "Japan–UAE art. 10(2)(a): corporate beneficial owner of at least 10% of voting shares for the six months ending on entitlement, 5% ceiling" }
+      else none
+    | none => none
+  | "AU", .dividend =>
+    -- Japan–Australia art. 10(2)–(4),(8), notes para. 3: determine the deductible-payer override before the exemption and ordinary tiers.
+    if stated "sourceEstablishmentConnected" != some false || stated "principalPurpose" != some false then none else
+    match stated "payerDividendDeductible" with
+    | none => none
+    | some true => (stated "moreThanHalfAssetsJapaneseRealProperty").map fun above =>
+        { kind := .dividend, rateBp := if above then 1500 else 1000,
+          statute := if above then "Japan–Australia art. 10(4)(a): deductible distribution, over half the payer's assets in Japanese real property, 15% ceiling"
+            else "Japan–Australia art. 10(4)(b): other deductible distribution, 10% ceiling" }
+    | some false =>
+      let ordinary : WhtRule := { kind := .dividend, rateBp := 1000, statute := "Japan–Australia art. 10(2)(b): other eligible dividends, 10% source ceiling" }
+      if recipientCompany == some false then some ordinary else
+      let minimum := shareBp "twelveMonthMinimumDirectVotingPowerAtEntitlementBp"
+      let className := strField facts "australiaArticle10Para3Qualification"
+      if minimum.any (· ≥ 8000) && ["article23ListedCompany", "fiveOrFewerQualifyingCompanies", "competentAuthorityGrant"].contains className then
+        some (WhtRule.zero .dividend "Japan–Australia art. 10(3)(a)–(c), art. 23: eligible company with at least 80% direct voting power for the twelve months ending on entitlement")
+      else if minimum.any (· < 8000) || className == "none" then
+        (shareBp "directVotingPowerBp").map fun votes => if votes < 1000 then ordinary else
+          { kind := .dividend, rateBp := 500, statute := "Japan–Australia art. 10(2)(a): company directly owning at least 10% of the payer's voting power, 5% ceiling" }
+      else none
   | "TH", .dividend =>
     -- Japan–Thailand art. 10(2)–(4), Protocol 4: both ceilings require the six months before the accounting period ends.
     let votes := (facts.getObjValAs? Nat "sixMonthMinimumVotingSharesBeforePeriodEndBp").toOption
@@ -294,6 +327,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if sizeBased (enterpriseFacts g) then ["事業税 (enterprise tax): capital above 1億円 is supplied, or no capital/SME classification is supplied and the residual 外形標準課税 category is used as an input convention (the statute supplies no default for missing capital): income levy 1.0 % and 特別法人事業税 260 % charged; the value-added levy (1.2 %) and capital levy (0.5 %) are not charged (no 付加価値額 / 資本金等の額 on the line): lower bound. The extensions of 72条の2第1項第1号ロ(1)-(2) (subsidiaries of companies with paid-in capital over 50億円) and 附則8条の3の3 are not tested"] else ["事業税 (enterprise tax): standard rates (地方税法第72条の24の7第1項第3号); excess rates of a prefecture and the light-rate condition of 第5項 (three or more prefectures, capital of 1,000万円 or more: flat 7 %) not modelled"])
   ++ ["Corporate inhabitants tax uses the statutory standard prefectural 1 % and municipal 6 % corporation-tax income levies. Local ordinance excess rates, office apportionment and per-capita levies require location, employee and capital facts; those additional amounts are not computed."]
   ++ (if !g.company.paymentsAbroad.isEmpty then ["The domestic fallback treats interest as loan interest (所得税法161(1)(10), 20.42%); bond/deposit interest and listed dividend rates are not distinguished. For 2025/26, an LK corporate payment with treaty=true may state jpSriLankaAssessedPayment=ordinaryTaxableCompanyDividend or residentBankInterest only for a documented, eligible treaty claim at payment, not attributable to a Japanese PE. The dividend class requires a Japan-resident corporate payer and an ordinary taxable dividend with no lower domestic rate."] else [])
+  ++ (if (arrField (g.raw.getObjValD "company") "paymentsAbroad").any (fun raw => ["AE", "AU"].contains (strField raw "recipientState") && strField raw "kind" == "dividend") then
+    ["For AE/AU dividends, treatyFacts.jpReliefAtSourceConfirmed certifies residence, Japan source, entitlement documented at payment, applicable limitation-on-benefits conditions and no lower domestic rate. State beneficial ownership, no connected Japanese PE and no principal-purpose issue. AE sixMonthMinimumDirectOrIndirectVotingSharesBp is the minimum through entitlement. AU directVotingPowerBp selects the ordinary tier, not the separate twelveMonthMinimumDirectVotingPowerAtEntitlementBp exemption. AU exemption classes certify the legal determinations under art. 10(3)(a), (b) or (c); none means all three inapplicable. payerDividendDeductible identifies a Japanese payer entitled to deduct dividends to beneficiaries; AU moreThanHalfAssetsJapaneseRealProperty includes direct and indirect assets. Missing facts retain domestic withholding, not a final liability determination."] else [])
   ++ (if (arrField (g.raw.getObjValD "company") "paymentsAbroad").any (fun raw => strField raw "recipientState" == "TH" && strField raw "kind" == "dividend") then
     ["For TH dividends, jpReliefAtSourceConfirmed certifies an ordinary Japan-source taxable distribution, Thai residence, treaty entitlement documented at payment and no lower domestic rate. State beneficial ownership, no effective Japanese PE connection and no principal-purpose issue. Both ceilings require the minimum voting share throughout the six months immediately before the distributing accounting period ends (sixMonthMinimumVotingSharesBeforePeriodEndBp). payerIndustrialUndertakingUnderArticle10 is the final payer classification under art. 10(3)(b) and Protocol 4, not the recipient's industry. Missing facts retain domestic withholding, not a determination of final liability."] else [])
   ++ (if (arrField (g.raw.getObjValD "company") "paymentsAbroad").any (fun raw => ["LV", "HU"].contains (strField raw "recipientState")) then

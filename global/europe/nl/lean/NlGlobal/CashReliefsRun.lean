@@ -1,5 +1,6 @@
 import NlGlobal.CashReliefs
 import NlGlobal.DividendAccounting
+import NlGlobal.RecognizedPay
 
 namespace NlGlobal.CashReliefsRun
 open Lean TaxKernel TaxKernel.Global
@@ -23,7 +24,7 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
   let line <- h.getLine
   if line.isEmpty then return
   -- Wet Vpb arts.7/13: accounting receipts also enter ledger gross and net.
-  let t := DividendAccounting.normalizeLine (line.trimAscii.toString)
+  let t := RecognizedPay.normalizeLine (DividendAccounting.normalizeLine (line.trimAscii.toString))
   if !t.isEmpty then
     let selected := CashReliefs.select dm lawDate t
     o.putStrLn (assessmentStatusLine (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) t))

@@ -148,7 +148,8 @@ def separateCeilingsApply (args : List String) (g : CanonGlobal) (raw : Lean.Jso
   let confirmed := boolField raw "atPensionWageConversionTaxable" &&
     (!(raw.getObjVal? "atPensionConvertedWages").isOk ||
       (HouseholdConcepts.pensionSplitYearOk g && HouseholdConcepts.pensionSplitValid raw))
-  let regularRaw := if confirmed then
+  -- ASVG §§ 45, 49 Abs. 3 Z 18 lit. b, 54: an excluded employer payment is not a special wage payment.
+  let regularRaw := if confirmed || HouseholdConcepts.additionalPensionEligible args g raw then
     raw.setObjVal! "employerPensionContribution" (Lean.toJson (0 : Int)) else raw
   AtTax.deferralUnmixed regularRaw || (g.entity == .household &&
     HouseholdConcepts.shareSpecialSchedule args g && HouseholdConcepts.shareSpecialEligible raw g.household.raw)
