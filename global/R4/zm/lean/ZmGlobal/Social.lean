@@ -33,11 +33,33 @@ def napsa : Family :=
 def napsaT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 819936, employees := 1 } }
 #guard ((napsa.run [] napsaT []).map (·.due)) == [20498]
 
+/-- Skills Development Levy Act No. 46 of 2016 s. 6 (1) (b) (sha256
+`e213415d73175bf5a42a2a01c9464a4f7fad18fca545b9d5f88c6de503b6d754`; unchanged in 2025 & 2026, only Acts 13/2017 & 24/2020
+enacted): `"The levy is not payable by— (b) an employer whose annual turnover is below eight hundred thousand kwacha"`.
+Applies when company turnover is explicitly provided and `< 800 000` (leaves ordinary 0.5 % SDL on at `>= 800 000` or when
+turnover is omitted). -/
+def sdlExemptTurnover (g : CanonGlobal) : Bool :=
+  if g.entity != .company then false
+  else if g.company.turnover > 0 then g.company.turnover < 800000
+  else
+    match g.raw.getObjVal? "company" with
+    | .ok cj =>
+      match cj.getObjVal? "turnover" with
+      | .ok (.num _) => g.company.turnover < 800000
+      | _ => false
+    | _ => false
+
 def sdl : Family :=
-  R4.payrollFamily .payroll "Skills Development Levy (0,5 % of gross emoluments)" 50 "Skills Development Levy Act No. 46 of 2016 s. 4 (1) (0.5 % of gross emoluments) as amended by Act No. 13 of 2017 and Act No. 24 of 2020 s. 2 (s. 4 (3): employer bears levy, not deductible from employee emoluments; primary Acts & zm_node8676)" (level := .central)
+  let base := R4.payrollFamily .payroll "Skills Development Levy (0,5 % of gross emoluments)" 50 "Skills Development Levy Act No. 46 of 2016 ss. 4 (1), 6 (1) (b) (0.5 % of gross emoluments; exempt where annual turnover is below K800 000) as amended by Act No. 13 of 2017 and Act No. 24 of 2020 s. 2 (s. 4 (3): employer bears levy, not deductible from employee emoluments; primary Acts &, zm_node8676)" (level := .central)
+  { base with
+    run := fun args g ps => if sdlExemptTurnover g then [] else base.run args g ps }
 
 def sdlT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000 } }
+def sdlTBelow : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 200000, turnover := 799999 } }
+def sdlTAt : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 200000, turnover := 800000 } }
 #guard ((sdl.run [] sdlT []).map (·.due)) == [5000]
+#guard ((sdl.run [] sdlTBelow []).map (·.due)) == []
+#guard ((sdl.run [] sdlTAt []).map (·.due)) == [1000]
 
 def nhima : Family :=
   zmPayrollCapFamily .sscEmployer "National Health Insurance contribution, employer share (1 % of basic salary)" 100 (-1) "National Health Insurance Act No. 2 of 2018; National Health Insurance (General) Regulations, S.I. No. 63 of 2019, reg. 9 (read: contribution 'at the rates set out in the Third Schedule'; the Third Schedule page is missing from the only copies reached, both truncated at 1 MiB); rate from NHIMA 'Registration steps' quoting the Third Schedule (copy of 2021-09-18, 'Basic Pay 1% Employee Contribution 1% Employer Contribution'); official secondary" (level := .social)
@@ -45,7 +67,7 @@ def nhima : Family :=
 def nhimaT : CanonGlobal := { id := "c", entity := .company, household := { id := "c" }, company := { payroll := 1000000, employees := 1 } }
 #guard ((nhima.run [] nhimaT []).map (·.due)) == [10000]
 
-def socialNotes (g : CanonGlobal) : List String :=
-  []
+def socialNotes (_ : CanonGlobal) : List String :=
+  ["Skills Development Levy Act No. 46 of 2016 s. 6 (1) (b) (< K800 000 annual turnover exemption) modelled when company.turnover is given (2025 & 2026); s. 6 (1) (a) (public service/local authority) and s. 6 (1) (c) (approved PBO) exemptions not separately flagged"]
 
 end ZmGlobal
