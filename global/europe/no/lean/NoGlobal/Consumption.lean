@@ -531,6 +531,35 @@ private def nearWatersResearchVesselNoxCharge (year : Nat) (company : Lean.Json)
     documentedNoxCharge year source "a" "documented Norwegian near-waters research vessel NOx (g NO2-equivalent)"
       "; § 3-19-2 (1) c, § 3-19-3 e og g, § 3-19-6 (1), § 3-19-10 (1), § 3-19-11 og § 5-1 f"
 
+private def distantWatersFishingVesselNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
+  let source ← (company.getObjVal? "noNoxDistantWatersFishingVessel").toOption
+  let norwegian ← (source.getObjValAs? Bool "norwegianRegistered").toOption
+  let fishingVoyage ← (source.getObjValAs? Bool "verifiedMainlandDepartureDistantWatersFishingVoyage").toOption
+  let allocation ← (source.getObjValAs? Bool "verifiedFishingVoyageLogAndNearWatersAllocation").toOption
+  let propulsion ← (source.getObjValAs? Nat "installedNonElectricPropulsionW").toOption
+  let absent (scope : String) := match company.getObjVal? scope with
+    | .error _ | .ok .null => true
+    | .ok _ => false
+  if !norwegian || !fishingVoyage || !allocation || propulsion <= 750000 || !absent "noNoxDomesticVessel" ||
+      !absent "noNoxMainlandTerritorialVessel" || !absent "noNoxNearWatersResearchVessel" then none
+  else
+    match source.getObjVal? "actualBelow250NmNoxAsNo2Grams" with
+    | .error _ | .ok .null => do
+      if !actualNoxUnavailable source then none else
+        let fuelKg ← (source.getObjValAs? Nat "below250NmFishingVoyageFuelKg").toOption
+        let factor ← (source.getObjVal? "documentedVesselNoxSourceFactor").toOption
+        let coversAll ← (factor.getObjValAs? Bool "coversAllTaxableEmissions").toOption
+        if coversAll then
+          documentedMassNoxFactorCharge year source factor fuelKg "a"
+            "documented fishing-voyage near-waters source-factor NOx (mg NO2-equivalent)"
+            "§ 3-19-2 (1) a til c, § 3-19-3 e og f, § 3-19-11 (2) og (3)" "sjofartsdirektoratet"
+        else none
+    | .ok _ => do
+      let mass ← (source.getObjValAs? Nat "actualBelow250NmNoxAsNo2Grams").toOption
+      noxChargeOnMass year source mass 1000 "a" "documented fishing-voyage near-waters NOx (g NO2-equivalent)"
+        ("; § 3-19-2 (1) a til c, § 3-19-3 e og f, § 3-19-6 (1), § 3-19-10 (1), " ++
+          "§ 3-19-11 (2) og (3), § 5-1 f")
+
 private def domesticHelicopterNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
   let source ← (company.getObjVal? "noNoxDomesticHelicopter").toOption
   let verified ← (source.getObjValAs? Bool "verifiedOrdinaryDomesticHelicopter").toOption
@@ -568,6 +597,7 @@ def documentedNoxCharges (g : CanonGlobal) : List Charge :=
       (flareNoxCharge g.year company).toList ++
       (railNoxCharge g.year company).toList ++ (domesticVesselNoxCharge g.year company).toList ++
       (mainlandTerritorialVesselNoxCharge g.year company).toList ++ (nearWatersResearchVesselNoxCharge g.year company).toList ++
+      (distantWatersFishingVesselNoxCharge g.year company).toList ++
       (domesticHelicopterNoxCharge g.year company).toList ++ (domesticAirplaneNoxCharge g.year company).toList
 
 def saerF : Family :=

@@ -375,12 +375,14 @@ def compute (literal : Bool) (c : Canon) : Out :=
   -- National India, taxyear2026, Gazette265620 pp20,221-223 (URL/hash above).
   -- Explicit unlisted equity and statutory holding period distinguish this from the listed route.
   -- The supplied net capital gain already reflects statutory basis and any applicable exemptions.
-  let unlistedConfirmed := c.year == 2026 && n == 1 && capitalOwnerValid && c.capitalGains > 0 &&
+  -- Act2025 s197(1)-(2): tax is payable by "the assessee"; resident relief belongs to
+  -- the stated gain owner, irrespective of other household adults (national India, FY2026).
+  let unlistedConfirmed := c.year == 2026 && capitalOwnerValid && c.capitalGains > 0 &&
     (match c.raw.getObjValAs? String "capitalGainsAssetKind" with
      | .ok k => k == "unlistedShares" | .error _ => false) &&
     intField c.raw "capitalGainsHeldMonths" > 24 &&
     boolField c.raw "resident" true &&
-    boolField ((arrField c.raw "adults").getD 0 Lean.Json.null) "resident" true &&
+    boolField ((arrField c.raw "adults").getD gainOwner Lean.Json.null) "resident" true &&
     ps.all (fun p => p.salary >= 0 && p.business >= 0 && p.other >= 0 && p.c80 == 0) &&
     (arrField c.raw "adults").all (fun a => intField a "agriculturalIncome" <= 5000 && intField a "farmIncome" <= 5000)
   let annualGainExemption := if unlistedConfirmed then 0 else 125000

@@ -87,10 +87,37 @@ def unlistedShares? (global : CanonGlobal) : Option CanonGlobal := do
   guard (global.year == 2025 || global.year == 2026)
   valuedSale? global .unlistedShares "esArt37OrdinaryUnlistedEquitySaleConfirmed" unlistedValue? -- LIRPF art. 37.1(b): onerous transfer of ordinary equity outside regulated markets.
 
+def ordinaryDebtRules : List StackRule :=
+  [{ name := "IRPF: rendimiento de la transmisión de valores de deuda",
+     statute := "LIRPF arts. 25.2(b), 46(a) and 49.1(a): transfer income on an unrelated issuer's debt; documented incidental costs",
+     gainKinds := [.bonds], into := .interest }]
+
+def ordinaryDebt? (global : CanonGlobal) : Option CanonGlobal := do
+  let [sale] := global.disposals | none
+  let [record] := (arrField global.raw "disposals").toList | none
+  let [adult] := (arrField global.household.raw "adults").toList | none
+  guard ((global.year == 2025 || global.year == 2026) && global.entity == .household && global.incomes.isEmpty &&
+    sale.kind == .bonds && sale.person == 0 && (adult.getObjValAs? Bool "taxResident").toOption == some true &&
+    !boolField adult "inboundRegimeElected" && !boolField adult "impatriateRegime")
+  guard (boolField record "esArt25OrdinaryDebtTransferConfirmed" && !boolField record "issuerRelated" &&
+    !boolField record "buyerConnected" && !boolField record "fundTransfer" && !boolField record "donatedToCharity" &&
+    (record.getObjValAs? String "acquiredBy").toOption.getD "purchase" == "purchase")
+  guard (["interest", "dividends", "capitalGains"].all fun key =>
+    (global.household.raw.getObjVal? key).isOk == false ||
+      (ESTax.optionalCentsField global.household.raw key).any (· ≥ 0))
+  let price ← (record.getObjValAs? Int "proceeds").toOption
+  let cost ← (record.getObjValAs? Int "cost").toOption
+  let expenses ← (record.getObjValAs? Int "costs").toOption
+  let documented ← (record.getObjValAs? Int "esArt25DocumentedIncidentalCosts").toOption
+  guard (price > 0 && cost > 0 && documented ≥ 0 && documented ≤ expenses && price ≥ cost + documented)
+  return { global with disposals := [{sale with costs := documented}] } -- LIRPF art. 25.2(b): «Los gastos accesorios ... en tanto se justifiquen adecuadamente».
+
 def family25 (m : GlobalModel) : Family :=
   let family := famOf m rules25
   { family with run := fun args global previous =>
-      family.run args ((ordinaryProperty? global <|> quotedShares? global <|> unlistedShares? global).getD global) previous }
+      match ordinaryDebt? global with
+      | some valued => (famOf m ordinaryDebtRules).run args valued previous
+      | none => family.run args ((ordinaryProperty? global <|> quotedShares? global <|> unlistedShares? global).getD global) previous }
 def family26 (m : GlobalModel) : Family := famOf m rules26
 
 def reasonOf (k : AssetKind) : String :=
@@ -107,7 +134,8 @@ def kindNotes (rs : List StackRule) (g : CanonGlobal) : List String :=
     "1100 " ++ tax ++ ": disposal " ++ toString (i + 1) ++ " (" ++ d.kind.name ++ "): " ++ reasonOf d.kind ++ " (not computed, incomplete)"
 
 def notes25 (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String :=
-  stackUnknown m.pit m.route rules25 args g ++ kindNotes rules25 g
+  if let some valued := ordinaryDebt? g then stackUnknown m.pit m.route ordinaryDebtRules args valued
+  else stackUnknown m.pit m.route rules25 args g ++ kindNotes rules25 g
 def notes26 (m : GlobalModel) (args : List String) (g : CanonGlobal) : List String :=
   stackUnknown m.pit m.route rules26 args g ++ kindNotes rules26 g
 
