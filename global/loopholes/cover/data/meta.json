@@ -1289,7 +1289,7 @@
 "currency": "MYR",
 "exe": "global/asiapac/my/lean/.lake/build/bin/myglobal",
 "fx": 4.3,
-"mtime": 1795768948,
+"mtime": 1795769381,
 "years": [
 2025,
 2026
@@ -1898,7 +1898,7 @@
 "currency": "GBP",
 "exe": "global/europe/uk/lean/.lake/build/bin/ukglobal",
 "fx": 0.76,
-"mtime": 1795766899,
+"mtime": 1795765666,
 "years": [
 2024,
 2025,
