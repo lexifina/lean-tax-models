@@ -94,6 +94,21 @@ self-employment; a limited partner's share is not (§ 1402(a)(13)); an S corpora
 def seOf (a : Adult) : Int :=
   a.selfEmployment + a.x.guaranteedPayments + (if a.x.limitedPartner then 0 else a.x.partnershipShare)
 
+/-- IRC 1402(a),(a)(8),(12),(b): combine each person's ordinary and ministry
+net earnings before the $400 floor, 92.35% factor and one OASDI ceiling.
+"gross income derived by an individual from any trade or business ... less the deductions".
+Official 2024 Code SHA256 557324ea7bd53515f953997ceaf912a1f161fe9d2daf8084315adc842a800275;
+these nonindexed rules apply in 2025 and 2026. The existing household contract
+attributes its aggregate general business result to the head; ministry pay
+remains attributed to each specified adult. -/
+def seWithMinistry (computeSE : Int → Int → Int) (general : Int)
+    (people : List Adult) (law : Nat) : Int :=
+  match people with
+  | [] => computeSE general 0
+  | head :: rest =>
+    computeSE (general + ministerSeBase head law) (ficaWages head law)
+      + rest.foldl (fun acc p => acc + computeSE (ministerSeBase p law) (ficaWages p law)) 0
+
 /-- Pass-through income outside self-employment income (a limited partner's share, an S corporation share, § 1366);
 a loss from an activity in which the owner does not materially participate is passive and not allowed against other
 income (§ 469(a), (c)(1)). -/
@@ -114,8 +129,6 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
   let sumP (f : Adult → Int) : Int := people.foldl (fun a p => a + f p) 0
   let mfs := filing == .mfs
   let og := Compare.Extra.oilGasNet hx
-  -- 26 U.S.C. §§ 164(f), 1402(b)(1): coordinate minister SECA OASDI cap with covered wages
-  let halfMin := sumP fun p => A.halfSeTaxCore (ministerSeBase p hx.law) (ficaWages p hx.law)
   -- 26 U.S.C. §§ 1(h)(1)(E), (6)(A), 1411(c)(1)(A)(iii): standalone unrecaptured § 1250 gain is long-term capital gain when capitalGains is omitted
   let ltgBase := if gains == 0 && hx.unrecaptured1250Gain > 0 then hx.unrecaptured1250Gain else gains
   let invInc := interest + Compare.Extra.bondInterestTaxable hx + Compare.Extra.pos hx.shortTermGains + Compare.Extra.pos (Compare.Extra.insuranceIncomeTaxable hx)
@@ -144,7 +157,7 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
       otherIncome := sumP passThrough + sumP (fun p => Compare.Extra.pos p.x.hsaNonMedicalDistributions)
         + sumP (fun p => Compare.Extra.excessAnnualAdditions xP p.x) + Compare.Extra.residenceRentTaxable hx
         + Compare.Extra.insuranceIncomeTaxable hx + Compare.Extra.activityOther hx
-        + (if hx.oilGasWorkingInterest then 0 else Compare.Extra.pos og) - halfMin
+        + (if hx.oilGasWorkingInterest then 0 else Compare.Extra.pos og)
         + sumP (fun p => Compare.Extra.puertoRicoIncluded p.x),
       qbi := sumP (fun p => (if p.x.limitedPartner then p.x.partnershipShare else 0) + p.x.sCorpShare
         - p.x.guaranteedPayments),
@@ -169,6 +182,11 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
         + Compare.Extra.pos p.x.rothIraContribution + Compare.Extra.pos p.x.nondeductibleIraContribution
         + Compare.Extra.pos p.x.afterTaxPlanContributions),
       marketplacePremium := hx.marketplacePremium, benchmarkPremium := hx.benchmarkPremium }
+  -- IRC 164(f), 1402(a)(12),(b)(1): replace the general-business-only
+  -- half-tax deduction by the deduction on combined earnings, without duplication.
+  let halfAdjustment := if people.any (fun p => p.x.minister) then
+    seWithMinistry A.halfSeTaxCore h0.seIncome people hx.law - A.halfSeTax h0 else 0
+  let h0 := { h0 with otherIncome := h0.otherIncome - halfAdjustment }
   let rep := people.any (fun p => p.x.realEstateProfessional)
   -- IRC 469(a)(1),(c)(2),(d)(1),(i)(1)-(3): canonical and optional rental
   -- amounts share the passive-loss limit. "The aggregate amount ... shall not
@@ -275,8 +293,10 @@ def extraTaxes (x : Ret) (l : Line) : Int × Int :=
     let over := (s.cents b1 - s.cents a1) - 25 * (b1 - a1)
     let adj := min (base - roundDollar over 100) (C.line16Tax x.h.filing ti)
     Compare.Extra.pos (max adj (l.regularTax + l.amt) - (l.regularTax + l.amt))
-  -- 26 U.S.C. § 1402(b)(1): coordinate minister SECA OASDI cap with covered wages
-  let seMin := x.people.foldl (fun a q => a + A.seTaxCore (ministerSeBase q x.x.law) (ficaWages q x.x.law)) 0
+  -- IRC 1402(a),(a)(8),(12),(b): one tax on combined net earnings;
+  -- replace, rather than add to, the general-business-only tax already in `l`.
+  let seMin := if x.people.any (fun p => p.x.minister) then
+    seWithMinistry A.seTaxCore x.h.seIncome x.people x.x.law - l.seTax else 0
   -- `law` pre-2013: no 20 % rate on net capital gain (§ 1 (h) (1) (D) before Pub. L. 112-240)
   let pre13 : Int := if Compare.Extra.preLaw x.x.law 2013 && ncg > 0 then
       0 - roundDollar (5 * (C.qdcg x.h.filing l.taxableIncome ncg).l20) 100 else 0
@@ -321,8 +341,7 @@ def Res.add (r : Res) (x : Ret) : Res :=
       if Compare.Extra.preLaw x.x.law 2013 then 0 else
       A.additionalMedicareCore x.h.filing
         (x.people.foldl (fun acc p => acc + ficaWages p x.x.law) 0)
-        (A.seIncome10k x.h.seIncome + x.people.foldl
-          (fun acc p => acc + A.seIncome10k (ministerSeBase p x.x.law)) 0)
+        (seWithMinistry (fun se _ => A.seIncome10k se) x.h.seIncome x.people x.x.law)
       else l.additionalMedicare),
     fica := r.fica + x.people.foldl (fun a p => a + Compare.Us.fica (ficaWages p x.x.law)) 0,
     se := r.se + l.seTax + xt.2, agi := r.agi + l.agi, ti := r.ti + l.taxableIncome, regular := r.regular + l.regularTax,

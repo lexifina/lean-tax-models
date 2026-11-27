@@ -86,17 +86,24 @@ private def paymentRows (input : CanonGlobal) :=
   input.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
     (payment, index, (records[index]?).getD .null)
 
+private def domesticRateState (raw : Lean.Json) : PaymentX :=
+  let state := PaymentX.ofJson raw
+  -- ZDP §36(1)(c)2: “výměnu informací … pro oblast daní z příjmů, která je prováděna” excludes the 35 % domestic rate.
+  if optBoolField raw "czEffectiveTaxInformationExchange" == some true then
+    { state with treaty := some true }
+  else state
+
 private def sourceCharges (input : CanonGlobal) : List Charge :=
   (paymentRows input).map fun (payment, index, raw) =>
     if let some statute := parentDividendStatute? payment raw then
       charge .cit p10czSw.name payment.amount id (fun _ => 0)
         (event := s!"payment {index + 1} ({payment.kind.name})") (bearer := .withheld)
         (statute := statute)
-    else p10czSw.chargeOf payment (PaymentX.ofJson raw) index
+    else p10czSw.chargeOf payment (domesticRateState raw) index
 
 private def missingStateFacts (input : CanonGlobal) : Bool :=
   input.entity == .company && (paymentRows input).any fun (payment, _, raw) =>
-    (parentDividendStatute? payment raw).isNone && !(whtPick payment (PaymentX.ofJson raw) p10czSw.rules).2.isEmpty
+    (parentDividendStatute? payment raw).isNone && !(whtPick payment (domesticRateState raw) p10czSw.rules).2.isEmpty
 
 private def consultingSource? (payment : Payment) (raw : Lean.Json) : Option Lean.Json :=
   if payment.kind == .services then (raw.getObjVal? "czConsultingAmountProvidedInCZ").toOption else none
@@ -124,7 +131,7 @@ private def serviceCharges (input : CanonGlobal) : List Charge :=
   (paymentRows input).filterMap fun (payment, index, raw) =>
     match consultingSource? payment raw with
     | some declared => (consultingCharge payment index raw declared).toOption
-    | none => some (p10czSw2.chargeOf payment (PaymentX.ofJson raw) index)
+    | none => some (p10czSw2.chargeOf payment (domesticRateState raw) index)
 
 private def serviceNotes (input : CanonGlobal) : List String := Id.run do
   if input.entity != .company then return []
@@ -139,7 +146,7 @@ private def serviceNotes (input : CanonGlobal) : List String := Id.run do
         notes := notes ++ [s!"Withholding on payment {index + 1}: consulting source unsupported: {why}"]
     | none =>
       assumed := true
-      unknownRate := unknownRate || !(whtPick payment (PaymentX.ofJson raw) p10czSw2.rules).2.isEmpty
+      unknownRate := unknownRate || !(whtPick payment (domesticRateState raw) p10czSw2.rules).2.isEmpty
   return (if assumed then ["1200 withholding: services are taken as provided in the Czech Republic (§ 22 (1) c))"] else []) ++ notes ++
     (if unknownRate then ["1200 withholding: the 35 % of ZDP § 36 odst. 1 písm. c) on services was not tested because euEea or treaty is not given: 15 % is booked"] else [])
 

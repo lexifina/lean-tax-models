@@ -537,7 +537,15 @@ def vn26ProfitRate (r : Int) : Int :=
 
 def rules25 : List Rule := [
   { key := "businessRevenue", who := .adult, name := "PIT of a household business on revenue",
-    statute := "Consolidated PIT Law 103/VBHN-VPQH (2025) art. 10(1)-(3): annual business revenue by stated activity; 0.5% goods, 2% services, 1.5% production/transport and services with goods, 1% other; pre-existing VND 100 million threshold retained pending 2025 VAT/circular verification",
+    -- Law71/2014/QH13 art2(1): "doanh thu từ 100 triệu đồng/năm trở xuống";
+    -- art6(1) applies from 1 January 2015. VAT Law48/2024 arts17,18(2) defer
+    -- the replacement PIT threshold to 1 January 2026: "Điều 17 ... có hiệu lực
+    -- thi hành từ ngày 01 tháng 01 năm 2026". Thus 100m remains for full 2025.
+    -- Official held texts: law71 (26 November 2014) SHA25675e761236041639f1ef590962bba5e56b0ce93510a8c00f856ec55095ae7ab0a;
+    -- VAT48 (26 November 2024) SHA2568be4caa345b42bce86386831da0bf4a9ed2bebbc54b471535c758431a5277569.
+    -- https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2014/11/8160/10628-1-201411731174-712014qh13pdf
+    -- https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2024/11/43576/53720-1-20241527-152848-2024-qh15.pdf
+    statute := "PIT Law103/VBHN-VPQH (27 August 2025) art10(1)-(3): stated ordinary activity, goods 0.5%, services 2%, production/transport 1.5%, other 1%; Law71/2014/QH13 art2(1) excludes annual revenue 100 million VND or less throughout 2025; VAT Law48/2024 arts17,18(2) defer the replacement PIT threshold to 1 January 2026",
     taxable := fun a _ => let r := num a "businessRevenue"; if r > 100000000 then bp r (vnRate25 a) else 0,
     acts := [.flat "PIT on household business revenue" 10000] },
   { key := "employerHousingValue", who := .adult, name := "Housing provided by the employer",

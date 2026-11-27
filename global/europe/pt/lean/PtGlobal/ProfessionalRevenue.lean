@@ -1,4 +1,5 @@
 import PtGlobal.HouseholdConcepts
+import PtGlobal.ActivePension
 
 /-!
 # Professional receipts and accounting profit in IRS, 2025 and 2026
@@ -101,10 +102,16 @@ def carRules (rules : List HouseholdConcepts.Rule) (social : Bool) : List Househ
       statute := if social then "CRC art. 46.º n.º 2 s) e art. 46.º-A n.os 1 a 4: 0,75 % do custo de aquisição"
         else "CIRS art. 2.º n.º 3 b) 9), art. 24.º n.os 5 e 7 e Portaria n.º 383/2003: 0,75 % do valor de mercado a 1 de janeiro por mês",
       taxable := fun adult _ => carValue adult social }
-    let acquisitionOnly := { revised with
-      key := "companyCarAcquisitionCost",
-      taxable := fun adult _ => if HouseholdConcepts.has adult rule.key then 0 else carValue adult social }
-    [revised, acquisitionOnly]
+    let variants (key : String) : List HouseholdConcepts.Rule :=
+      let useKey (adult : Json) := key == rule.key || !HouseholdConcepts.has adult rule.key
+      let ordinaryBase (adult _household : Json) : Int :=
+        if useKey adult && (ActivePension.rates adult).isNone then carValue adult social else 0
+      let pensionBase (adult _household : Json) : Int :=
+        if useKey adult && (ActivePension.rates adult).isSome then carValue adult false else 0
+      let ordinary := { revised with key, taxable := ordinaryBase }
+      let pensionPit := { revised with key, acts := [.add "pt_taxableCarBenefit" .pit], taxable := pensionBase }
+      if social then [ordinary] else [ordinary, pensionPit]
+    variants rule.key ++ variants "companyCarAcquisitionCost"
 
 def family (m : GlobalModel) (rs : List HouseholdConcepts.Rule) (ds : List HouseholdConcepts.DispRule) : Family :=
   let original := HouseholdConcepts.family m rs ds

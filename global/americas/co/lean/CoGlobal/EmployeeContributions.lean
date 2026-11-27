@@ -181,13 +181,13 @@ def applyCurrentRentalOffset (year : Nat) (p : CoTax.Person) (offset : Int) : Co
   let discount := min tariff (divR .halfUp (pos (p.dividends - uvt * CoTax.divDiscountFromUVT) * CoTax.divDiscountRate) BP)
   { p with general, tax := tariff - discount, divDiscount := discount }
 
-private def residentProfile (record : Json) : Bool :=
+def residentProfile (record : Json) : Bool :=
   match (record.getObjVal? "resident").toOption with
   | none | some .null => true
   | some (.bool resident) => resident
   | _ => false
 
-private def noItems (record : Json) (key : String) : Bool :=
+def noItems (record : Json) (key : String) : Bool :=
   match (record.getObjVal? key).toOption with
   | none | some .null => true
   | some (.arr items) => items.isEmpty
@@ -217,6 +217,8 @@ def out (args : List String) (original : Canon) : Out :=
         (if qualifiedInterest == original.interest then [] else
           ["interest: ET arts. 38–41 applied to the stated qualifying bank income only; remaining interest included in full"]) }
   if !(c.year == 2025 || c.year == 2026) then old else
+  -- ET art. 119: qualifying interest actually paid to acquire the taxpayer's home;
+  -- mortgage security is required when the creditor is not under State supervision.
   let statedHome := (PaidPensionHealth.integerField c.raw "homeLoanInterest").getD 0
   let eligibleHome := c.adults.length == 1 && (arrField c.raw "adults").size == 1 && residentProfile c.raw &&
     (arrField c.raw "adults").all residentProfile && noItems c.raw "incomes" && noItems c.raw "disposals" &&
@@ -295,7 +297,7 @@ def out (args : List String) (original : Canon) : Out :=
 
 private def landKey := "coTaxableFixedLandGain"
 
-private def declaredYearMatches (record : Json) (year : Nat) : Bool :=
+def declaredYearMatches (record : Json) (year : Nat) : Bool :=
   match record.getObjVal? "year" with
   | .error _ => true
   | .ok declared => declared.getNat?.toOption == some year

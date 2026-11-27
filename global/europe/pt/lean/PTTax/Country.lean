@@ -1,5 +1,6 @@
 import PTTax.Household
 import PtGlobal.HomeLoan
+import PtGlobal.ActivePension
 
 /-! # The contract: canonical household in, one output line out -/
 
@@ -14,7 +15,12 @@ def toPersons (c : Canon) : List Person :=
     let rawAdult := rawAdults[i]?.getD Json.null
     let cashWages := (c.int? (if i = 0 then "pt_wagesCents1" else "pt_wagesCents2")).getD (eur a.wages)
     let shareDiscount := eur (pos (intField rawAdult "pt_taxableShareDiscount"))
-    { wages := cashWages + shareDiscount, shareDiscount, selfEmp := eur a.selfEmployment, pension := eur a.pension, age := a.age,
+    let dated := c.year == 2025 || c.year == 2026
+    let pensionAssessment := if dated then PtGlobal.ActivePension.assess rawAdult cashWages else none
+    let taxableCar := eur (pos (intField rawAdult "pt_taxableCarBenefit"))
+    { wages := cashWages + shareDiscount + taxableCar, shareDiscount,
+      pensionEmployeeDue := pensionAssessment.map (·.worker),
+      exemptIndependent := dated && PtGlobal.ActivePension.independentExempt rawAdult, selfEmp := eur a.selfEmployment, pension := eur a.pension, age := a.age,
       otherServiceReceipts := eur (intField rawAdult "pt_otherServiceReceipts"),
       accountingProfit := eur (intField rawAdult "pt_accountingProfit"),
       accountingAssessmentPriorProfit := ((rawAdult.getObjVal? "pt_accountingAssessmentPriorProfit").bind Json.getInt?).toOption.map eur,
@@ -95,6 +101,7 @@ def out (args : List String) (c : Canon) : Out :=
      Out.d "taxYear" (y.year : Int), Out.dBool "abonoModelled" y.abono,
      Out.d "abonoEscalao" esc,
      Out.d "firstDeclColetavel_cents" d0.coletavel]
+    ++ (if y.year == 2025 || y.year == 2026 then PtGlobal.ActivePension.details c else [])
     ++ (if homeLoanInterest > 0 then [Out.d "homeLoanInterestDeduction_cents" (sumD (·.homeLoanInterestDeduction))] else [])
     ++ (if homeLoanInterest > 0 && availableUnits == ["unmarried"] then [Out.dBool "homeLoanInterestAllocationValid" (!unmarriedInterest.isEmpty)] else [])
     ++ (if h.complete then [] else [Out.dBool "irsModelled" false])

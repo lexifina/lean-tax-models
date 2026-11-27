@@ -1,4 +1,5 @@
 import PtGlobal.Pit
+import PtGlobal.ActivePension
 
 /-!
 # PT 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -18,8 +19,14 @@ def contribs : List (Contribution × Oecd × String) :=
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
-  (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    contribs.map fun (c, o, st) =>
+  g.household.adults.zipIdx.flatMap fun (a, i) =>
+    let adult := (arrField g.household.raw "adults")[i]?.getD Lean.Json.null
+    let assessed := if g.year == 2025 || g.year == 2026 then ActivePension.assess adult (ActivePension.cash g.household i a.wages) else none
+    match assessed with
+    | some value => if value.base == 0 then [] else
+      [flatCharge .sscEmployer c0.name ((value.employer + 50) / 100) (event := s!"adult {i + 1}")
+        (base := (value.base + 50) / 100) (level := .social) (bearer := .employer) (statute := "CRC arts. 46.º-A, 89.º e 91.º: pensionistas em actividade")]
+    | none => if a.wages ≤ 0 then [] else contribs.map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
@@ -45,6 +52,9 @@ def notes : List String := ["PT 2200/3000: Código dos Regimes Contributivos as 
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (if (arrField g.household.raw "adults").any (fun adult => intField adult "pension" > 0 && (ActivePension.kind adult).isEmpty &&
+      ["wages", "selfEmployment", "businessRevenue", "companyCarListPrice", "companyCarAcquisitionCost"].any (fun key => intField adult key > 0)) then
+    ["CRC arts. 89, 91 and 157: pension type not specified; ordinary contributions shown. Supply pt_pensionKind and, for the independent exemption, pt_independentWorkCompatibleWithPension."] else []) ++
   (if g.household.adults.any (fun a => 0 < a.wages) then ["reduced employer rates (art. 55 ff.: non-profit entities, first-job and long-term-unemployed exemptions) and the Fundo de Compensação do Trabalho not modelled"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
