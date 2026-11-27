@@ -518,7 +518,19 @@ def itOneriCeil (inc : Int) (nKids : Nat) : Int :=
   let coeff := if nKids == 0 then 50 else if nKids == 1 then 70 else if nKids == 2 then 85 else 100
   base * coeff / 100
 
-def itForf (a : Json) : Bool := flag a "simplifiedRegime" && num a "businessRevenue" ≤ 85000
+def priorWithin (person : Json) (key : String) (limit : Int) : Bool :=
+  match person.getObjVal? key with
+  | .error _ => true
+  | .ok value => match value.getInt? with
+    | .ok amount => 0 ≤ amount && amount ≤ limit
+    | .error _ => false
+
+def itForf (person household : Json) : Bool :=
+  let year := num household "year"
+  let receipts := num person "businessRevenue"
+  flag person "simplifiedRegime" && (if year != 0 && year != 2025 && year != 2026 then receipts ≤ 85000 else
+    !flag person "itForfetarioExcluded" && priorWithin person "itPriorAnnualizedBusinessReceipts" 85000 &&
+    priorWithin person "itPriorGrossPersonnelCosts" 20000 && receipts ≤ 100000) -- L. 190/2014 art. 1(54),(57),(71): preceding-year qualification and current-year exit.
 
 def itRules (y26 : Bool) : List Rule :=
   let penCite := if y26
@@ -550,11 +562,11 @@ def itRules (y26 : Bool) : List Rule :=
     acts := [.levy .sscEmployer .employer .social "Contributo di solidarietà INPS" 1000] },
   { key := "businessRevenue", who := .adult, name := "Reddito d'impresa o di lavoro autonomo (regime ordinario)",
     statute := "TUIR artt. 54, 56, 66 (ricavi o compensi meno spese)",
-    taxable := fun a _ => if itForf a then 0 else pos (num a "businessRevenue" - num a "businessCosts"),
+    taxable := fun a household => if itForf a household then 0 else pos (num a "businessRevenue" - num a "businessCosts"),
     acts := [.businessSocial true] },
   { key := "businessRevenue", who := .adult, name := "Imposta sostitutiva del regime forfetario",
-    statute := "L. 190/2014 art. 1 c. 54 (ricavi fino a 85.000 EUR), c. 64 (reddito: ricavi per il coefficiente di redditività, allegato 4: commercio 40 %, professioni 78 %, altre attività 67 %; imposta sostitutiva 15 %)",
-    taxable := fun a _ => if itForf a then bp (num a "businessRevenue") (itCoeff a) else 0,
+    statute := "L. 190/2014 art. 1 cc. 54, 57, 64, 71 (anno precedente: compensi ragguagliati 85.000 EUR e spese di lavoro indicate 20.000 EUR; cessazione nell'anno oltre 100.000 EUR; allegato 4: commercio 40 %, professioni 78 %, altre attività 67 %; imposta sostitutiva 15 %)",
+    taxable := fun a household => if itForf a household then bp (num a "businessRevenue") (itCoeff a) else 0,
     acts := [.flat "Imposta sostitutiva (regime forfetario)" 1500, .businessSocial false] },
   { key := "homeLoanInterest", who := .household, name := "Detrazione interessi passivi sul mutuo per l'abitazione principale",
     statute := homeCite,

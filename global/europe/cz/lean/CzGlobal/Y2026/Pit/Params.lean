@@ -254,7 +254,7 @@ def yearP (y : Int) : YearP :=
     { year := 2024, avgWage := 43967, minWage := 18900, thrMult := 36, eeSocialRate := 710,
       spouseNeedsChildUnder3 := true, skolkovne := false, pridBasic := (830, 970, 1080), pridRaised := (1330, 1470, 1580) }
   -- Y2026: průměrná mzda 2026 48 967 (NV 365/2025; ČSSZ): 23 % threshold 1 762 812, ceiling 2 350 416;
-  -- minimum wage, employee rate and přídavek kept at 2025 (not read for 2026: builder_query)
+  -- Employee rate and přídavek use the 2025 baseline; the 2026 minimum wage below sets the § 35c odst. 4 income threshold.
   -- Y2026 (monitor M1): yearP 2026 fields read from the official text (monitor trail)
   -- Y2026 (monitor M1): ZDP § 21g odst. 1; zákoník práce § 111; ZPVZP § 3 (356/2025 Sb.): měsíční minimální mzda 22 400 Kč a hodinová minimální mzda činí 134,40 Kč; 2. podle § 112 od
   else if y = 2026 then { yearP2025 with year := 2026, avgWage := 48967, minWage := 22400 }

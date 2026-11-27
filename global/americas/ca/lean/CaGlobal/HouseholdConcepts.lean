@@ -500,8 +500,10 @@ def caRules (y26 : Bool) : List Rule := [
   { key := "employerPensionContribution", who := .adult, name := "Employer contributions to a registered pension plan",
     statute := "ITA s. 6 (1) (a) (i) (employer contributions to a registered pension plan are not a taxable benefit)",
     taxable := fun a _ => num a "employerPensionContribution", acts := [] },
+  -- ITA s. 6(2): "A/B × [2% × (C × D) + 2/3 × (E - F)]"; available months and personal-use distance are not input.
+  -- ITA s. 122.7(1),(2): employment income is working income; an eligible claimant is "deemed to have paid" the refundable benefit on account of tax.
   { key := "companyCarListPrice", who := .adult, name := "Standby charge for an employer-provided automobile",
-    statute := "ITA ss. 6 (1) (e), 6 (2) (2 % of the cost for each month available; operating cost benefit s. 6 (1) (k) not included); CPP Act s. 12",
+    statute := "ITA ss. 6(1)(e), 6(2) (standby charge); CPP Act s. 12; ITA s. 122.7(1),(2) (employment working income; refundable deemed payment may reduce net tax)",
     taxable := fun a _ => bp (num a "companyCarListPrice") 2400, acts := [.add "wages" .income] },
   { key := "employeeShareBenefit", who := .adult, name := "Employee stock option benefit",
     statute := "ITA s. 7 (1) (a) (benefit on exercise), s. 110 (1) (d) (one-half deduction when the price was not below fair market value), s. 7 (1.1) (CCPC shares)",
