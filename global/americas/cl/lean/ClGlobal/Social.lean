@@ -72,6 +72,32 @@ def contribs25 : List EmpContrib :=
      statute := "Ley 21.735 (D.O. 26.3.2025) art. 1, art. cuarto transitorio a): 1,0 % from 1.8.2025; tope 87,8 UF" }]
 def empF (cs : List EmpContrib) : Family :=
   { name := "2200 cesantia, SIS, Ley 21.735 (employer)", covers := [.sscEmployer], run := fun _ g _ => empCharges cs g }
+
+def independentHealthBaseCents25 (fees : Int) (partialCoverage : Bool) : Int :=
+  if fees < 2645000 then 0 else -- DL 3.500 art. 90; SII Operación Renta 2026: «honorarios inferiores a $2.645.000 durante 2025».
+  let covered := min (fees * 80) (41857379 * 100) -- Art. 90: «80% del conjunto de rentas brutas»; SII: «tope anual … $41.857.379».
+  if partialCoverage then covered * 80 / 100 else covered -- SII 2026 filing: «sobre el 80% de tu Renta Imponible» for the election.
+
+def soleIndependentProfile25 (adult : Adult) : Bool :=
+  adult.wages == 0 && adult.pension == 0 && adult.age < 57
+
+def independentHealth25 : Family :=
+  { name := "2300 cotizacion legal de salud (honorarios)", covers := [.sscSelf], run := fun _ g _ =>
+      if g.entity != .household || g.year != 2025 then [] else
+      let records := arrField g.household.raw "adults"
+      g.household.adults.zipIdx.filterMap fun (adult, index) =>
+        let record := records.getD index .null
+        if !soleIndependentProfile25 adult || boolField record "clIndependentLegacyRegime" false then none else
+        let basis := independentHealthBaseCents25 adult.selfEmployment (boolField record "clIndependentPartial" false)
+        if basis == 0 then none else
+        some (flatCharge .sscSelf "Cotizacion legal de salud (honorarios)" (divR .halfUp (basis * 7) 10000) -- DL 3.500 art. 92: «un siete por ciento […] destinado a financiar prestaciones de salud».
+          (event := s!"adult {index + 1}") (level := .social) (base := divR .halfUp basis 100)
+          (statute := "DL 3.500 arts. 89, 90, 92 and 92 I; SII Operacion Renta 2026 (2025 honorarios); statutory health only, full coverage unless partial elected")) }
+
+def independentHealthNotes25 (g : CanonGlobal) : List String :=
+  when (g.entity == .household && g.household.adults.any fun adult => adult.selfEmployment > 0)
+    "2025 honorarios: legal health is separate (2300) for ordinary independent workers under age 57 with no wages or pension; adult clIndependentPartial selects partial coverage, and clIndependentLegacyRegime excludes legacy schemes. Cases with mixed wages, older workers or pensions, AFP, SIS and other insurance, and remittance are not computed here."
+
 def empNotes (g : CanonGlobal) : List String :=
   when (g.household.adults.any fun a => 0 < a.wages) "employer contributions (2200): indefinite contract assumed (seguro de cesantia 2,4 %; fixed-term 3 % and casa particular not distinguished); SIS at the Superintendencia de Pensiones rate; accident insurance (Ley 16.744) not computed"
   ++ when (g.entity == .company && g.year != 2025) "employer contributions (2200) on a company's payroll not computed (incomplete)"

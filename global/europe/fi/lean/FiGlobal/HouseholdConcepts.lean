@@ -468,7 +468,17 @@ def rules25 : List Rule := [
     taxable := fun h _ => num h "homeLoanInterest", acts := [] },
   { key := "investmentLoanInterest", who := .household, name := "Tulonhankintalainan korot: alijäämähyvitys",
     statute := "TVL 58 § (tulonhankintavelan korot vähennetään pääomatuloista), 131 § (alijäämähyvitys 30 % ansiotulojen verosta, enintään 1 400 euroa, lisäksi 400 euroa yhdestä ja 800 euroa kahdesta tai useammasta alaikäisestä lapsesta)",
-    taxable := fun h _ => -num h "investmentLoanInterest",
+    -- TVL 58: "Verovelvollisella ei ole myöskään oikeutta vähentää korkoa,
+    -- joka kohdistuu: 1) korkotulon lähdeverosta annetussa laissa tarkoitettuun korkotuloon".
+    -- National Finland, 2025/2026; official https://www.finlex.fi/fi/lainsaadanto/1992/1535,
+    -- current held 2026-11-27 raw SHA256 2b8528fbcddad5955f23140d22334d98baaf3e0ae47514f0241872317fbcd257;
+    -- held 2025-07-03 HTML raw SHA256 295f183746f47eb459ae4e182468381fa5905b1a08eccf5ec4d90463646b8b27.
+    -- fiDepositLoanInterest is actual interest paid on borrowing used to fund the
+    -- qualifying source-taxed deposit, included in investmentLoanInterest. It is
+    -- a purpose-classified amount, not inferred from balances or equal income.
+    -- Only this bounded portion is excluded; separately qualifying borrowing remains.
+    taxable := fun h _ => -(num h "investmentLoanInterest" -
+      min (pos (num h "investmentLoanInterest")) (pos (num h "fiDepositLoanInterest"))),
     acts := [.add "interest" .income] },
   { key := "childEarnings", who := .child, name := "Lapsen oma tulovero",
     statute := "TVL 9 § (yleisesti verovelvollinen), 61 §",

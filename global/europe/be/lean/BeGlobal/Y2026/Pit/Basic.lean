@@ -385,6 +385,30 @@ def compute (o : Opts) (c : Canon) : Out :=
   let ads := c.adults
   let joint? := c.isCouple && c.married
   let cohab := c.isCouple && !c.married && (c.bool? "cohabiting").getD false
+  -- CIR92 art7 §1, 2° a), arts13/518; official SPF Finances private letting
+  -- guidance, captured 27.11.2026, income2025/AI2026 and income2026/AI2027:
+  -- «Le montant imposable est calculé selon la formule : revenu cadastral
+  -- indexé x 1,4»; «2,2446 (année de revenus 2025 ...)» and «2,3000
+  -- (année de revenus 2026 ...)»; «revenu cadastral indexé ... arrondi à
+  -- l'euro supérieur ou inférieur». Its EUR450 example gives EUR1414 in 2025.
+  -- https://fin.belgium.be/fr/particuliers/habitation/louer-donner-location/revenus-locatifs/particulier
+  -- SHA256 93ee7415bbf075bfad67f4874fe05e5a38b77eafb76331a82b6708f96e1187ee.
+  -- The flag certifies sole full-year ownership of one Belgian built unfurnished
+  -- dwelling let to a natural person for solely private use. The separate
+  -- numeric input is that dwelling's unindexed cadastral income in whole euros;
+  -- gross rentalIncome is not the tax base. Other property/use cases are outside.
+  let rc : Nat := (c.raw.getObjValAs? Nat
+    "bePrivateResidentialUnindexedCadastralEuros").toOption.getD 0
+  let privateLetting := (c.year == 2025 || c.year == 2026) && ads.length == 1 &&
+    (c.bool? "bePrivateResidentialLettingBelgiumConfirmed").getD false &&
+    rc > 0 && c.rentalIncome > 0 && c.nChildren == 0 &&
+    c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
+    c.charitable == 0 && c.pensionContributions == 0 &&
+    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+  let rcCoef : Int := if c.year == 2025 then 22446 else 23000
+  let propertyTaxableCents : Int := if privateLetting then
+      140 * divR .halfUp ((rc : Int) * rcCoef) 10000
+    else 0
   -- Certified 2026 art. 52(7°) profile: one continuing principal independent
   -- taxpayer and a spouse with no professional/pension income. The stated
   -- selfEmployment amount is after other business costs, before social dues;
@@ -423,6 +447,7 @@ def compute (o : Opts) (c : Canon) : Out :=
       cents a.selfEmployment else afterForfait (cents a.selfEmployment) P
     (w, onss, ba, bb, ssc, profW + profS + cents a.pension)
   let profs := per.map fun (_, _, _, _, _, p) => p
+  let profs := if privateLetting then profs.map (fun p => p + propertyTaxableCents) else profs
   let nK := c.nChildren
   let u3 := c.childrenUnder 3
   -- income tax position
@@ -585,7 +610,8 @@ def compute (o : Opts) (c : Canon) : Out :=
     pos (w - ssc) + hu (pos (afterForfait (cents a.selfEmployment) P) * 100) 80 + pos (cents a.pension))
   let (fam, oldReg) := famiris famIncome (c.children.map (·.age)) mono o.frozenAge P
   let unsupported : List String :=
-    (if c.rentalIncome ≠ 0 then ["rentalIncome (taxed on indexed cadastral income, art. 7-13: not modelled)"] else []) ++
+    (if privateLetting then ["CIR92 art7 §1(2°a), SPF private residential letting: gross rent excluded from PIT base; indexed unindexed-cadastral income times 1.4 included for the confirmed one-property profile"]
+     else if c.rentalIncome ≠ 0 then ["rentalIncome (taxed on indexed cadastral income, art. 7-13: not modelled)"] else []) ++
     (if ads.any (·.pension > 0) && !pensionArt147Covered then ["pension: art. 147 reduction outside the covered pure-pension profile not modelled"] else []) ++
     (if principalBeforeSocial then ["Income2026 principal independent profile: CIR92 art52(7°) deducts certified legally due INASTI contributions; art289ter applies the AI2027 indexed activity credit before spouse quotient; actual provisional payments, fund fees and mixed income not represented"]
      else if ads.any (·.selfEmployment > 0) then ["self-employed contribution payments and PIT deductibility not modelled; the certified 2026 principal minimum is a separate global charge"] else []) ++
