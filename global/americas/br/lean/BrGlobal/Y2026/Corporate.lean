@@ -1,4 +1,5 @@
 import BrGlobal.Model
+import TaxKernel.Global2
 
 /-!
 # Brazil 2026: IRPJ, CSLL and the withholding on payments abroad (1200)
@@ -15,7 +16,36 @@ namespace BrGlobal.Y2026.Corporate
 open TaxKernel TaxKernel.Global AmerCommon BrGlobal BrGlobal.Corporate
 
 def irpjEv26 : String :=
-  "; 2026: Lei 9.249/1995 art. 3 (15 % + 10 % adicional) and Lei 7.689/1988 art. 3 III (9 %) unchanged in the Planalto compiled texts (copy of 20.10.2026 and 3.10.2026); Lei 15.525/2026 and LC 224/2025 change only reinsurer and financial-sector rules (not modelled)"
+  "; 2026: Lei 9.249/1995 art. 3 (15 % + 10 % adicional) and Lei 7.689/1988 art. 3 III (9 %) unchanged in the Planalto compiled texts (copy of 20.10.2026 and 3.10.2026); LC 224/2025 art. 7 financial-sector CSLL rates (II-B 12 %, II-C 17.5 % from 1 Apr 2026) modelled on explicit flags; Lei 15.525/2026 local reinsurer art. 3 V not modelled"
+
+/-- Lei 7.689/1988 art. 3 (LC 224/2025 art. 7, in effect from 1 Apr 2026 per art. 14 I "b":
+"a partir do primeiro dia do quarto mês subsequente ao de sua publicação, em relação: ... b) aos arts. 7º e 9º";
+DOU 26.12.2025 Edição extra; held Planalto copy wb20261019021555_lcp224.htm, SHA-256 9089eb69...;
+and Lei 7.689/1988 compiled copy wb20261003221443_l7689.htm, SHA-256 7b4212b8...):
+* II-A: 20 % (LC 105 art. 1 § 1 I)
+* II-C "a": 17.5 % until 31 Dec 2027 (LC 105 art. 1 § 1 IV and capitalização:
+  "17,5% (dezessete inteiros e cinco décimos por cento), até 31 de dezembro de 2027")
+* I: 15 % (private insurance excl. local reinsurers, and LC 105 art. 1 § 1 II, III, V, VI, VII, IX, X)
+* II-B "a": 12 % until 31 Dec 2027 (payment institutions Lei 12.865/2013 and LC 105 art. 1 § 1 VIII, XI, XII, XIII:
+  "12% (doze por cento), até 31 de dezembro de 2027")
+* III: 9 % (general). -/
+def csllBp26Apr (co : Company) : Int :=
+  if csllLc105I co then 2000
+  else if csllArt3IIC co then 1750
+  else if csllArt3I co then 1500
+  else if csllArt3IIB co then 1200
+  else 900
+
+def csllStatute26Apr (co : Company) : String :=
+  if csllLc105I co then
+    "Lei 7.689/1988 art. 3 II-A (LC 224/2025 arts. 7, 14 I b, from 1 Apr 2026): 20 % for an entity expressly in LC 105 art. 1 § 1 I"
+  else if csllArt3IIC co then
+    "Lei 7.689/1988 art. 3 II-C a (LC 224/2025 arts. 7, 14 I b, from 1 Apr 2026 through 31 Dec 2027): 17.5 % for an expressly qualified LC 105 art. 1 § 1 IV or capitalização entity"
+  else if csllArt3I co then
+    "Lei 7.689/1988 art. 3 I (LC 224/2025 arts. 7, 14 I b, from 1 Apr 2026): 15 % for an expressly qualified art. 3 I entity; art. 3 V local reinsurers excluded from this asserted class"
+  else if csllArt3IIB co then
+    "Lei 7.689/1988 art. 3 II-B a (LC 224/2025 arts. 7, 14 I b, from 1 Apr 2026 through 31 Dec 2027): 12 % for an expressly qualified payment institution (Lei 12.865/2013) or LC 105 art. 1 § 1 VIII/XI/XII/XIII entity"
+  else "Lei 7.689/1988 art. 3 III (9 %)" ++ irpjEv26
 
 def whtRule26 (r : WhtRule) : WhtRule :=
   match r.kind with
@@ -46,17 +76,26 @@ def whtRule26For (co : Company) (r : WhtRule) : WhtRule :=
 
 def wht26 : Wht := { wht with rules := wht.rules.map whtRule26 }
 
-def citF26 : Family :=
+def citF26Version (apr : Bool) : Family :=
   let f := citFamilyFor wht26
   { f with run := fun a g p =>
       let selected := { (whtFor g.company) with rules := (whtFor g.company).rules.map (whtRule26For g.company) }
-      ((citFamilyFor selected).run a g p).map fun ch =>
-      if ch.tax == "CSLL" && csllLc105I g.company then
-        { ch with statute := ch.statute ++ "; 2026: LC 224/2025 arts. 7, 14 preserves art. 3 II-A at 20 % from 1 Apr 2026" }
-      else if ch.tax == "CSLL" && csllArt3I g.company then
-        { ch with statute := ch.statute ++ "; 2026: LC 224/2025 arts. 7, 14 keeps art. 3 I at 15 % from 1 Apr 2026; art. 3 V local reinsurers excluded from this asserted class" }
-      else if ch.tax == "IRPJ" || ch.tax == "CSLL" then { ch with statute := ch.statute ++ irpjEv26 }
-      else ch }
+      let bpOf := if apr then csllBp26Apr else csllBp
+      let stOf := if apr then csllStatute26Apr else csllStatute
+      ((citFamilyFor selected bpOf stOf).run a g p).map fun ch =>
+      if apr then
+        if ch.tax == "IRPJ" then { ch with statute := ch.statute ++ irpjEv26 } else ch
+      else
+        if ch.tax == "CSLL" && (csllLc105I g.company || csllArt3IIC g.company || csllArt3I g.company || csllArt3IIB g.company) then
+          { ch with statute := ch.statute ++ "; 2026-01-01 to 2026-03-31 (prior to LC 224/2025 art. 7 effect on 1 Apr 2026 per art. 14 I b)" }
+        else if ch.tax == "IRPJ" || ch.tax == "CSLL" then { ch with statute := ch.statute ++ irpjEv26 }
+        else ch }
+
+/-- Dated 2026 IRPJ/CSLL/WHT family: Jan–Mar 2026 keeps Lei 14.183/2021 CSLL classes;
+from 1 Apr 2026 (LC 224/2025 arts. 7, 14 I b; default 2026-07-01 when date omitted) applies II-B (12 %) and II-C (17.5 %). -/
+def citF26 : Family :=
+  Family.dated "1200 IRPJ" [.cit]
+    (versions [("2026-01-01", citF26Version false), ("2026-04-01", citF26Version true)])
 
 def families : List Family := [citF26]
 
@@ -76,5 +115,7 @@ def unsupported26 (g : CanonGlobal) : List String :=
 #guard wht26.amount { kind := .services, amount := 1000000 } == 250000
 #guard wht.amount { kind := .services, amount := 1000000 } == 250000
 #guard families.length == 1
+#guard csllBp26Apr {} == 900 && csllBp26Apr { flags := ["csllLc105I"] } == 2000 && csllBp26Apr { flags := ["csllArt3I"] } == 1500
+#guard csllBp26Apr { flags := ["csllArt3IIC"] } == 1750 && csllBp26Apr { flags := ["csllArt3IIB"] } == 1200
 
 end BrGlobal.Y2026.Corporate

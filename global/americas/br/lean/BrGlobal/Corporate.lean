@@ -47,31 +47,54 @@ Lei 7.689 art. 3 II-A: 20 % from 1 Jan 2022 (Lei 14.183/2021);
 LC 224/2025 arts. 7 and 14 preserves 20 % from 1 Apr 2026. -/
 def csllLc105I (co : Company) : Bool := co.flags.contains "csllLc105I"
 
-/-- Explicitly asserted art. 3 I class, excluding a local reinsurer under art. 3 V.
-The private-insurance and listed LC 105 classes had 15 % from 1 Jan 2022
-(Lei 14.183/2021); LC 224/2025 art. 7 keeps 15 % from 1 Apr 2026. -/
+/-- Explicitly asserted art. 3 I class (seguros privados — excluding a local reinsurer under
+art. 3 V — and LC 105/2001 art. 1 § 1 II, III, V, VI, VII, IX, X).
+Lei 7.689/1988 art. 3 I (held Planalto copy wb20261003221443_l7689.htm, SHA-256 7b4212b8...):
+15 % from 1 Jan 2022 (Lei 14.183/2021); LC 224/2025 art. 7 keeps 15 % from 1 Apr 2026. -/
 def csllArt3I (co : Company) : Bool := co.flags.contains "csllArt3I"
 
+/-- Explicitly asserted Lei 7.689/1988 art. 3 II-C class: LC 105/2001 art. 1 § 1 IV
+(sociedades de crédito, financiamento e investimento) and capitalização companies.
+In 2025 and 1 Jan–31 Mar 2026: 15 % under art. 3 I (Lei 14.183/2021: "15% (quinze por cento)
+a partir de 1º de janeiro de 2022, no caso das pessoas jurídicas de seguros privados, das de
+capitalização e das referidas nos incisos II, III, IV, V, VI, VII, IX e X do § 1º do art. 1º
+da Lei Complementar nº 105"). From 1 Apr 2026: 17.5 % under art. 3 II-C "a" (LC 224/2025
+arts. 7, 14 I "b", held wb20261019021555_lcp224.htm, SHA-256 9089eb69...). -/
+def csllArt3IIC (co : Company) : Bool := co.flags.contains "csllArt3IIC"
+
+/-- Explicitly asserted Lei 7.689/1988 art. 3 II-B class: payment institutions (Lei 12.865/2013)
+and LC 105/2001 art. 1 § 1 VIII, XI, XII, XIII entities.
+In 2025 and 1 Jan–31 Mar 2026: 9 % under art. 3 III ("demais pessoas jurídicas").
+From 1 Apr 2026: 12 % under art. 3 II-B "a" (LC 224/2025 arts. 7, 14 I "b"). -/
+def csllArt3IIB (co : Company) : Bool := co.flags.contains "csllArt3IIB"
+
 def csllBp (co : Company) : Int :=
-  if csllLc105I co then 2000 else if csllArt3I co then 1500 else 900
+  if csllLc105I co then 2000
+  else if csllArt3IIC co || csllArt3I co then 1500
+  else 900
 
 def csllStatute (co : Company) : String :=
   if csllLc105I co then
     "Lei 7.689/1988 art. 3 II-A (Lei 14.183/2021): 20 % from 1 Jan 2022 for an entity expressly in LC 105 art. 1 § 1 I"
+  else if csllArt3IIC co then
+    "Lei 7.689/1988 art. 3 I (Lei 14.183/2021): 15 % in 2025 and Jan–Mar 2026 for an expressly qualified LC 105 art. 1 § 1 IV or capitalização entity (moves to art. 3 II-C at 17.5 % from 1 Apr 2026 under LC 224/2025 arts. 7, 14 I b)"
   else if csllArt3I co then
     "Lei 7.689/1988 art. 3 I (Lei 14.183/2021): 15 % from 1 Jan 2022 for an expressly qualified art. 3 I entity"
+  else if csllArt3IIB co then
+    "Lei 7.689/1988 art. 3 III: 9 % in 2025 and Jan–Mar 2026 for an expressly qualified payment institution or LC 105 art. 1 § 1 VIII/XI/XII/XIII entity (moves to art. 3 II-B at 12 % from 1 Apr 2026 under LC 224/2025 arts. 7, 14 I b)"
   else "Lei 7.689/1988 art. 3 III (9 %)"
 
 -- Lei 7.689/1988 art. 2º § 1º (c) and Lei 8.981/1995 art. 57 (Redação Lei 9.065/1995):
 -- CSLL uses the adjusted profit base (add-backs, exclusions such as Lei 11.196/2005 art. 19 R&D
 -- and Lei 8.668/1993 art. 10 FII exemption, Lei 9.249/1995 art. 13 § 2º III donations add-back,
 -- and loss carryforward compensation under Lei 8.981/1995 art. 58), shared by 2025 and 2026 keys.
-def citFamilyFor (selected : Wht) : Family :=
+def citFamilyFor (selected : Wht) (csllBpOf : Company → Int := csllBp)
+    (csllStatuteOf : Company → String := csllStatute) : Family :=
   corpFamily "1200 IRPJ" (fun _ => regime) (fun _ => citStatute) selected
     (fun g => [charge .cit "CSLL" (regime.beforeLosses g.company)
       (fun _ => regime.taxableProfit g.company)
-      (fun b => divR .down (csllBp g.company * b) BP)
-      (statute := csllStatute g.company)])
+      (fun b => divR .down (csllBpOf g.company * b) BP)
+      (statute := csllStatuteOf g.company)])
 
 def citF : Family :=
   let standard := citFamilyFor wht
@@ -97,5 +120,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .interest, amount := 1000000 } == 150000
 #guard wht.amount { kind := .royalty, amount := 1000000 } == 150000
 #guard wht.amount { kind := .services, amount := 1000000 } == 250000
+#guard csllBp {} == 900 && csllBp { flags := ["csllLc105I"] } == 2000 && csllBp { flags := ["csllArt3I"] } == 1500
+#guard csllBp { flags := ["csllArt3IIC"] } == 1500 && csllBp { flags := ["csllArt3IIB"] } == 900
 
 end BrGlobal.Corporate
