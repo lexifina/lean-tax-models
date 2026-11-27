@@ -221,11 +221,15 @@ private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat)
       { kind := .rent, toCompany := some true, rateBp := 0,
         statute := "skatteloven § 10-81 (1), jf. § 10-63: mottakeren er ikke hjemmehørende i lavskatteland" }] }
   let ordinaryConfirmed := optBoolField facts "ordinaryLiabilityConditionsConfirmed" == some true
-  if attributed && !ordinaryConfirmed && reviewedLeaseRelatedness facts == some false then
+  let relatedness := reviewedLeaseRelatedness facts
+  if attributed && !ordinaryConfirmed && relatedness == some false then
     return { p10noSw with rules := [StateRule.plain
       { kind := .rent, toCompany := some true, rateBp := 0,
         statute := "skatteloven § 10-81 (1), jf. § 10-82: mottaker og betaler er ikke nærstående" }] }
-  if recipient.lowTax != some true || payment.stakeBp < 5000 ||
+  let review := facts.getObjValD "relatedPartyReview"
+  let minStake := if attributed && relatedness == some true &&
+      optBoolField review "entireRentFromRelatedPeriodConfirmed" == some true then 0 else 5000
+  if recipient.lowTax != some true || payment.stakeBp < minStake ||
       !ordinaryConfirmed then none else
   let resolved : Option (Int × String) := match strField facts "shippingRegimeTreatment" with
     | "ordinary" =>
@@ -244,7 +248,7 @@ private def physicalLeaseWht (g : CanonGlobal) (payment : Payment) (index : Nat)
     | _ => none
   let (rate, statute) ← resolved
   pure { p10noSw with rules := [StateRule.plain
-    { kind := .rent, toCompany := some true, minStakeBp := 5000, rateBp := rate, statute := statute }] }
+    { kind := .rent, toCompany := some true, minStakeBp := minStake, rateBp := rate, statute := statute }] }
 
 private def payerParticipantFacts (g : CanonGlobal) : Lean.Json :=
   (g.raw.getObjValD "company").getObjValD "noPayerParticipantAllocation"

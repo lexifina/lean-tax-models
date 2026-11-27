@@ -71,9 +71,7 @@ def ssEmployeeY (yp : YP) (w : Int) : Int := ssEmployeeProfileY yp w none none
 
 /-- Employer contributions used for the art. 81 bis.2 limit (lower bound: no AT/EP, no FOGASA). -/
 def ssEmployerLBProfileY (yp : YP) (w : Int) (hoursPerWeek : Option Int) (group : Option Nat) : Int :=
-  -- LGSS art. 147(1): base de cotizacion no inferior a la base minima del grupo (Orden PJC/178/2025 art. 3)
-  let base := max (ssBaseProfileY yp w hoursPerWeek group) (12 * ssMinimumMonthlyY yp group)
-  bpOf yp.ssEmployer (min yp.baseMaxima base)
+  bpOf yp.ssEmployer (ssBaseProfileY yp w hoursPerWeek group)
 
 def ssEmployerLBY (yp : YP) (w : Int) : Int := ssEmployerLBProfileY yp w none none
 
@@ -121,7 +119,7 @@ def smiAmount (w otras : Int) : Int :=
 
 def red20Y (yp : YP) (rnt otras : Int) : Int :=
   if yp.r20Limite ≤ rnt then 0
-  else if r20Otras < otras then 0
+  else if yp.r20OtrasLim < otras then 0  -- RDL 4/2024 art. 20; Int.maxValue for 2022/2023 (Ley 6/2018 had no such condition)
   else if rnt ≤ yp.r20T1 then yp.r20Max
   else if rnt ≤ yp.r20T2 then yp.r20Max - mulDiv (rnt - yp.r20T1) yp.r20K1 100
   else pos (yp.r20Mid - mulDiv (rnt - yp.r20T2) yp.r20K2 100)

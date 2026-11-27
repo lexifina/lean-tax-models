@@ -290,11 +290,13 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
         tiers r.tiers (bpOf (pos (num co "ipRegimeIncome")) nx)
       else 0
     | none => 0
+  -- Income Tax Act s. 12Q(1), (2)(a): qualifying international shipping income of a qualifying company.
+  let qualifiesShipping := boolField co "zaS12QQualifyingShipping"
   let eTon := match p.ton with
-    | some t => if has co "shippingProfit" || has co "netTonnage" then bpOf (num co "shippingProfit") t.exemptBp else 0
+    | some t => if qualifiesShipping && has co "shippingProfit" then bpOf (num co "shippingProfit") t.exemptBp else 0
     | none => 0
   let aTon := match p.ton with
-    | some t => if has co "netTonnage" then tonDeemed t (pos (num co "netTonnage")) else 0
+    | some t => if qualifiesShipping && has co "netTonnage" then tonDeemed t (pos (num co "netTonnage")) else 0
     | none => 0
   let eRd := match p.rd with
     | some r => if has co "rdSpend" then tiers r.extra (pos (num co "rdSpend")) else 0
@@ -481,7 +483,7 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":90500000,\"profit\":18100000,\"employees\":50,\"payroll\":18100000,\"dividendsReceived\":3620000,\"participationBp\":2500,\"participationHeldDays\":800,\"participationCost\":543000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 3620000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":90500000,\"profit\":18100000,\"employees\":50,\"payroll\":18100000,\"dividendsReceived\":3620000,\"participationBp\":400,\"participationHeldDays\":100}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 3620000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
-#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":90500000,\"profit\":18100000,\"employees\":50,\"payroll\":18100000,\"shippingProfit\":10860000,\"netTonnage\":30000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 10860000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":90500000,\"profit\":18100000,\"employees\":50,\"payroll\":18100000,\"shippingProfit\":10860000,\"netTonnage\":30000,\"zaS12QQualifyingShipping\":true}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 10860000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":90500000,\"profit\":18100000,\"employees\":50,\"payroll\":18100000,\"rdSpend\":7240000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 3620000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"entityKind\":\"reit\",\"company\":{\"turnover\":90500000,\"profit\":18100000,\"employees\":50,\"payroll\":18100000,\"distributedBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 18100000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":90500000,\"profit\":18100000,\"employees\":50,\"payroll\":18100000,\"charitableDonations\":2715000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 633500 | .error _ => false) | .error _ => false)

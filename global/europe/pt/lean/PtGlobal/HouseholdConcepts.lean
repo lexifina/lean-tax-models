@@ -103,6 +103,7 @@ structure Rule where
   /-- the part the acts apply to, from the person's (household's, child's) object; the household object second -/
   taxable : Json → Json → Int
   acts : List Act
+  nativePitDetail : String := ""
   /-- the incomes a `deduct` act reduces, in order, as the statute defines the base the deduction is taken from: an
   adult's `wages`, `selfEmployment`, `pension`; a household amount (`rentalIncome`, `interest`, `dividends`,
   `capitalGains`, …); `incomes:<kind>` for the domestic income records of that kind; `<field>*<bp>` for an income that
@@ -327,7 +328,8 @@ def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Ru
   (people r h0).foldl (fun st (i, p) =>
     if !has p r.key then st else
     let x := r.taxable p h0
-    if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st
+    if x == 0 || (!r.nativePitDetail.isEmpty && has ((m.pit args st.g.household).getObjValD "detail") r.nativePitDetail) then st
+    else r.acts.foldl (runAct m args r i p x) st) st
 
 def dispOf (g : CanonGlobal) : List Json := arr g.raw "disposals"
 
@@ -492,7 +494,8 @@ def ptRules (rmmg14 : Int) : List Rule := [
     acts := [.add "selfEmployment" .income] },
   { key := "homeLoanInterest", who := .household, name := "Dedução de juros de crédito à habitação própria e permanente",
     statute := "CIRS art. 78.º-E n.º 1 b) (15 % dos juros, até 296 EUR, contratos celebrados até 31 de dezembro de 2011)",
-    taxable := fun h _ => num h "homeLoanInterest", acts := [.credit "Dedução juros habitação" 1500 296 false] },
+    taxable := fun h _ => pos (num h "homeLoanInterest"), acts := [.credit "Dedução juros habitação" 1500 296 false],
+    nativePitDetail := "homeLoanInterestDeduction_cents" },
   { key := "tuitionPaid", who := .household, name := "Dedução de despesas de educação e formação",
     statute := "CIRS art. 78.º-D n.º 1 (30 % das despesas de formação e educação, até 800 EUR por agregado)",
     taxable := fun h _ => num h "tuitionPaid", acts := [.credit "Dedução despesas de educação" 3000 800 false] },
