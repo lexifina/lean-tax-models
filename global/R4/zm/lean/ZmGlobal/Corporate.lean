@@ -385,6 +385,26 @@ def companyIsResident (g : CanonGlobal) : Bool :=
       | .ok (.bool b) => b
       | _ => true
 
+/-- Non-resident shipowner, charterer or air transport operator reciprocal exemption (2025 & 2026):
+ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (4) (sha256
+`ee9fc06fdd8bf7f88c345fbb26cb6cf7439731ae65114fe8af18d71aa0d950c2`; unchanged across held 2009-2025 Acts):
+`"The income of a non-resident person derived from the carrying on of the business of shipowner, charterer or air
+transport operator shall be exempt from tax where the country in which such non-resident person is resident extends a
+similar exemption to shipowners, charterers and air transport operators who are not resident in such country but who are
+resident in the Republic."`
+Applies only when `!companyIsResident g`, business is shipping/chartering/air transport, AND reciprocity is explicitly
+signalled (`company.reciprocalExemption = true` or flag `"reciprocalExemption"` / `"reciprocalShippingExemption"`). -/
+def nonResShippingExemptStatute (g : CanonGlobal) : Option String :=
+  if companyIsResident g then none else
+  let tags := citEntityTags g
+  let isCarrier := tags.any (["shipping", "shipowner", "charterer", "airTransport", "internationalTransport"].contains ·)
+  let co := g.raw.getObjValD "company"
+  let recip := boolField co "reciprocalExemption" false ||
+               tags.any (["reciprocalExemption", "reciprocalShippingExemption"].contains ·)
+  if isCarrier && recip then
+    some "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (4): non-resident shipowner, charterer or air transport operator exempt from income tax under reciprocal exemption"
+  else none
+
 /-- Corporate ordinary foreign tax credit on foreign-source dividends & interest (2025 & 2026):
 ITA Cap. 323 ss. 75 (2) (DTA relief) & 76 (1), (3) (unilateral relief) (
 sha256 `ee9fc06fdd8bf7f88c345fbb26cb6cf7439731ae65114fe8af18d71aa0d950c2`; unchanged across held 2018-2025 Acts):
@@ -525,6 +545,26 @@ def disabledEmpDed (is2026 : Bool) (g : CanonGlobal) (zmProfit : Int) : Int × S
       "; ITA Cap. 323 s. 43D (1)-(2) (ZRA 2026 Budget Highlights §1.1.7): K2 000 deduction per full-time employee with a disability"
   (ded, st)
 
+/-- Corporate deduction for Skills Development Levy payable or paid (2025 & 2026):
+ITA Cap. 323 s. 43E, repealed and replaced by Income Tax (Amendment) Act No. 22 of 2024 s. 5 (assent 20 Dec 2024,
+in operation 1 Jan 2025; sha256
+`9f0b2709b915ee4883871c1d63ded9208fc0ca81cef12910d8835065650126a2`, p. 363; unchanged in 2026 by Acts 10 & 17 of 2025):
+`"43E. A deduction shall be allowed in ascertaining the gains or profits of a business of any levy payable or paid for a
+charge year in accordance with the provisions of the Skills Development Levy Act, 2016."`
+Reads explicit `company.skillsDevelopmentLevy` (alias `company.skillsDevelopmentLevyPaid`, neutral 0). Under Skills
+Development Levy Act No. 46 of 2016 s. 6 (1) (b), employers with annual turnover `< K800 000` are exempt from SDL, so
+no deduction applies when `0 < company.turnover < 800 000`. -/
+def sdlDed (g : CanonGlobal) (zmProfit : Int) : Int × String :=
+  if zmProfit ≤ 0 then (0, "") else
+  if 0 < g.company.turnover && g.company.turnover < 800000 then (0, "") else
+  let coRaw := g.raw.getObjValD "company"
+  let s1 := pos (intField coRaw "skillsDevelopmentLevy" 0)
+  let s2 := pos (intField coRaw "skillsDevelopmentLevyPaid" 0)
+  let amt := if s1 > 0 then s1 else s2
+  if amt ≤ 0 then (0, "") else
+  let ded := min zmProfit amt
+  (ded, "; ITA Cap. 323 s. 43E (Act No. 22 of 2024 s. 5, unchanged 2026): deduction for Skills Development Levy payable/paid under Act No. 46 of 2016")
+
 /-- Disallowed interest carry-forward under ITA Cap. 323 s. 29 (4) & (4A) (2025 vs 2026):
 * 2025: Income Tax (Amendment) Act No. 43 of 2021 s. 5 (a)-(b) (sha256
   `63634f4422d67e262fb6bbc2e1861f15386759536ed223634394ad0bb42cf33d`, p. 540):
@@ -609,9 +649,9 @@ def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false
     run := fun _ g _ =>
       if g.entity != .company then [] else
       let (mainCh, isExempt) :=
-        match citExemptOrgStatute is2026 g with
+        match (citExemptOrgStatute is2026 g).orElse (fun _ => nonResShippingExemptStatute g) with
         | some exSt =>
-          -- ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) / para 6 (1)-(2): exempt organisation 0 % CIT
+          -- ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1), 5 (4) / para 6 (1)-(2): exempt entity 0 % CIT
           (flatCharge .cit "Corporate income tax (exempt organisation, Second Schedule Part III)" 0
             (base := pos g.company.profit) (bearer := .entity) (statute := exSt), true)
         | none =>
@@ -624,19 +664,20 @@ def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false
             let (fundEx, fundSt) := fundExemptAmt is2026 g p1
             let p2 := p1 - fundEx
             let (disDed, disSt) := disabledEmpDed is2026 g p2
-            let p3 := p2 - disDed
-            let coPreCf := if fsp > 0 || fundEx > 0 || disDed > 0 then { g.company with profit := p3 } else g.company
+            let (sdlD, sdlSt) := sdlDed g (p2 - disDed)
+            let p3 := p2 - disDed - sdlD
+            let coPreCf := if fsp > 0 || fundEx > 0 || disDed > 0 || sdlD > 0 then { g.company with profit := p3 } else g.company
             let (cfDed, ebitdaFix, cfSt) := disallowedInterestCfDed is2026 g reg coPreCf
             let p4 := p3 - cfDed
             let cd := charitableDed g p4
             let (effLoss, lossSt) := effectiveLossesForward is2026 g
             let co' :=
-              if fsp > 0 || fundEx > 0 || disDed > 0 || cfDed > 0 || cd > 0 || effLoss != g.company.lossesForward then
+              if fsp > 0 || fundEx > 0 || disDed > 0 || sdlD > 0 || cfDed > 0 || cd > 0 || effLoss != g.company.lossesForward then
                 { g.company with profit := p4 - cd, ebitda := if cfDed > 0 then ebitdaFix else g.company.ebitda,
                                  lossesForward := effLoss }
               else g.company
             let (ftc, ftcSt) := coForeignTaxCredit g reg co'
-            (R4.citCharge reg minT co' (st ++ fundSt ++ disSt ++ cfSt ++ lossSt ++ ftcSt) (credit := ftc) (step := 1), false)
+            (R4.citCharge reg minT co' (st ++ fundSt ++ disSt ++ sdlSt ++ cfSt ++ lossSt ++ ftcSt) (credit := ftc) (step := 1), false)
       let whtActive := if isCornStarchMfez g then whtCornStarchMfez else whtR
       [mainCh] ++ companyRentalCharges is2026 g isExempt ++ whtActive.charges g.company }
 
@@ -773,5 +814,14 @@ def corporateNotes (g : CanonGlobal) : List String :=
 #guard ((corporate26.run [] { id := "loss26_rail12", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("pppOperationYear", Lean.Json.num 10), ("lossAgeYears", Lean.Json.num 12)])], company := { profit := 1000000, lossesForward := 1000000, flags := ["railwayPppSpv"] } } []).map (·.due)) == [30000]
 #guard ((corporate26.run [] { id := "loss26_rail13", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("pppOperationYear", Lean.Json.num 10), ("lossAgeYears", Lean.Json.num 13)])], company := { profit := 1000000, lossesForward := 1000000, flags := ["railwayPppSpv"] } } []).map (·.due)) == [100000]
 #guard ((corporate.run [] { id := "loss25_rail10_exp", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("lossAgeYears", Lean.Json.num 10)])], company := { profit := 1000000, lossesForward := 1000000, flags := ["railwayPppSpv"] } } []).map (·.due)) == [300000]
+
+-- Fix 69 guards: ITA Cap. 323 Second Schedule Part III para 5 (4) non-resident shipping/air transport reciprocal exemption & s. 43E SDL deduction (2025 & 2026)
+#guard ((corporate.run [] { id := "shp25_ex", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("taxResident", Lean.Json.bool false), ("sector", Lean.Json.str "shipping"), ("reciprocalExemption", Lean.Json.bool true)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [0]
+#guard ((corporate26.run [] { id := "shp26_ex", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("taxResident", Lean.Json.bool false), ("sector", Lean.Json.str "airTransport"), ("reciprocalExemption", Lean.Json.bool true)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [0]
+#guard ((corporate.run [] { id := "shp25_norec", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("taxResident", Lean.Json.bool false), ("sector", Lean.Json.str "shipping")])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [300000]
+#guard ((corporate.run [] { id := "shp25_res", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("taxResident", Lean.Json.bool true), ("sector", Lean.Json.str "shipping"), ("reciprocalExemption", Lean.Json.bool true)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [300000]
+#guard ((corporate.run [] { id := "sdl25_1", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("skillsDevelopmentLevy", Lean.Json.num 100000)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [270000]
+#guard ((corporate26.run [] { id := "sdl26_1", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("skillsDevelopmentLevy", Lean.Json.num 100000)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [270000]
+#guard ((corporate.run [] { id := "sdl25_small", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("skillsDevelopmentLevy", Lean.Json.num 100000)])], company := { profit := 200000, turnover := 500000 } } []).map (·.due)) == [60000]
 
 end ZmGlobal

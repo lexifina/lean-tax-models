@@ -244,6 +244,26 @@ def presumidoSelected (g : CanonGlobal) : Bool :=
 def presumido (g : CanonGlobal) : Bool := g.entity == .company && presumidoSelected g
   && intField (co g) "priorYearRevenue" g.company.turnover ≤ 78000000
 
+/-- Lei 9.249/1995 art. 3 § 1 & Lei 9.430/1996 art. 2 § 3: internal divisions of one legal entity
+do not form separate taxpayers. When `company.divisions` is provided on an unaggregated company
+record (`profit = turnover = payroll = 0`), aggregate each division's figures into the single
+legal-entity assessment before computing IRPJ, CSLL, employer social contributions and lucro presumido. -/
+def aggregateDivisions (g : CanonGlobal) : CanonGlobal :=
+  let ds := arr ((co g).getObjValD "divisions")
+  if g.entity != .company || ds.isEmpty || g.company.profit != 0 || g.company.turnover != 0 || g.company.payroll != 0 then g
+  else
+    let sumF (k : String) : Int := ds.foldl (fun acc d => acc + intField d k 0) 0
+    { g with company :=
+        { g.company with
+            profit := sumF "profit"
+            turnover := sumF "turnover"
+            payroll := sumF "payroll"
+            addBacks := g.company.addBacks + sumF "addBacks"
+            exemptIncome := g.company.exemptIncome + sumF "exemptIncome"
+            dividendsReceived := g.company.dividendsReceived + sumF "dividendsReceived"
+            lossesForward := g.company.lossesForward + sumF "lossesForward"
+            interestExpense := g.company.interestExpense + sumF "interestExpense" } }
+
 /-- LC 224/2025 art. 4 §§ 4 VII, 5 I-II & art. 14 I a, III (DOU 26.12.2025 Edição extra; held Planalto copy
 `wb20261019021555_lcp224.htm`, SHA-256 9089eb699ad44380aad9c0e69a442409d8a3f5643b589ab96286189f903a3bc5):
 "acréscimo de 10% (dez por cento) nos percentuais de presunção" on gross revenue exceeding R$ 5,000,000
@@ -251,16 +271,18 @@ in the calendar year, with § 5 I: "o limite proporcionalmente a cada período d
 permitido o ajuste nos períodos seguintes" (R$ 5,000,000 × months / 12: R$ 1,250,000 per quarter,
 R$ 2,500,000 per 6 months, R$ 5,000,000 per 12 months). In force 2026 (IRPJ from 1 Jan 2026 per
 art. 14 III; CSLL from 1 Apr 2026 per art. 14 I a: 9/12 in 2026); 2025 unchanged (no uplift). -/
-def presumedBase (y : Nat) (rev pct : Int) (csll : Bool) (months : Int := 12) : Int :=
+def presumedBase (y : Nat) (rev pct : Int) (csll : Bool) (months : Int := 12) (divisor : Int := 1) : Int :=
   let m := max 0 (min 12 months)
-  let limit := divR .down (5000000 * m) 12
+  let d := max 1 divisor
+  let limit := divR .down (5000000 * m) (12 * d)
   let above := pos (rev - limit)
   let extra := if y ≥ 2026 then bp above (pct / 10) else 0
   bp rev pct + (if y == 2026 && csll then divR .down (extra * 9) 12 else extra)
 
 def presumidoF (y : Nat) : Family :=
   { name := "1200 IRPJ and CSLL, lucro presumido (optional input)", covers := [],
-    run := fun _ g _ =>
+    run := fun _ g0 _ =>
+      let g := aggregateDivisions g0
       if !presumido g then [] else
       let c := co g
       let rev := pos g.company.turnover
@@ -274,12 +296,13 @@ def presumidoF (y : Nat) : Family :=
       let (pI, pC) := presumedPct act
       let other := pos (intField c "presumidoOtherIncome")
       -- Lei 9.249/1995 art. 3 §§ 1-2 & Lei 9.430/1996 arts. 1, 25-26: assessment-period months
-      -- (default 12, clamped 0..12) scale both the R$ 20,000/month IRPJ adicional band and the
-      -- 2026 LC 224/2025 art. 4 § 5 I R$ 5,000,000/year gross-revenue threshold.
+      -- (default 12, clamped 0..12) and single-entity divisionCount scale both the R$ 20,000/month
+      -- IRPJ adicional band and the 2026 LC 224/2025 art. 4 § 5 I R$ 5,000,000/year threshold.
       let months := BrGlobal.Corporate.adicionalMonths g
-      let bI := presumedBase y rev pI false months + other
-      let bC := presumedBase y rev pC true months + other
-      let thr := 20000 * months
+      let div := BrGlobal.Corporate.adicionalDivisor g
+      let bI := presumedBase y rev pI false months div + other
+      let bC := presumedBase y rev pC true months div + other
+      let thr := BrGlobal.Corporate.adicionalThreshold g
       [charge .cit "IRPJ" bI id (fun b => bp b 1500 + bp (pos (b - thr)) 1000)
          (statute := "Lei 9.249/1995 arts. 3 §§ 1-2, 15 § 1 (presumed profit; adicional above R$ 20.000/month), Lei 9.430/1996 arts. 1, 25-26 (quarterly/period assessment; other income in full); Lei 9.718/1998 art. 13 (revenue up to R$ 78 million)" ++ (if y ≥ 2026 then "; LC 224/2025 art. 4 §§ 4 VII, 5 I (+10 % above R$ 5 million/year, prorated by assessment period)" else "")),
        charge .cit "CSLL" bC id (fun b => bp b 900) (statute := "Lei 7.689/1988 art. 3 III (9 %), Lei 9.249/1995 art. 20" ++ (if y ≥ 2026 then "; LC 224/2025 art. 4 §§ 4 VII, 5 I (from April 2026, prorated by assessment period)" else "")),
@@ -428,20 +451,27 @@ def jurosUnsupported (y : Nat) (g : CanonGlobal) : List String :=
 /-! ## The model wrapper -/
 
 def keyed (g : CanonGlobal) : Bool :=
-  has (co g) "icmsSales" || presumido g || has (co g) "mergerGoodwill"
+  has (co g) "icmsSales" || presumido g || has (co g) "mergerGoodwill" || has (co g) "divisions"
   || (adultsJ g).any (fun a => has a "profitSharing")
   || (arr (g.raw.getObjValD "transfers")).any (fun t => has t "donorState")
   || (arr (g.raw.getObjValD "purchases")).any contrib
   || (arr (g.raw.getObjValD "incomes")).any (fun i => kindOf i == "controlledEntityProfit" || kindOf i == "fundIncome")
 
-/-- Existing families seen through the optional inputs: the IRPJ family on the profit after the goodwill exclusion
-(and without its IRPJ/CSLL under lucro presumido); the ITBI family without contributions to capital. -/
+/-- Existing families seen through the optional inputs: the IRPJ family on single-entity aggregated
+divisions and profit after the goodwill exclusion (and without its IRPJ/CSLL under lucro presumido);
+employer payroll families on aggregated divisions; the ITBI family without contributions to capital. -/
 def wrapFam (f : Family) : Family :=
   if f.name == "1200 IRPJ" then
     { f with run := fun a g p =>
         if !keyed g then f.run a g p else
-        let cs := f.run a (adjProfit g) p
-        if presumido g then cs.filter (fun ch => ch.tax != "IRPJ" && ch.tax != "CSLL") else cs }
+        let g' := aggregateDivisions g
+        let cs := f.run a (adjProfit g') p
+        if presumido g' then cs.filter (fun ch => ch.tax != "IRPJ" && ch.tax != "CSLL") else cs }
+  else if f.name == "2200 contribuição patronal (Lei 8.212 art. 22 I)"
+      || f.name == "2200 RAT/GILRAT (Lei 8.212 art. 22 II a))"
+      || f.name == "3000 salário-educação (Lei 9.424 art. 15)" then
+    { f with run := fun a g p =>
+        if !has (co g) "divisions" then f.run a g p else f.run a (aggregateDivisions g) p }
   else if f.name == "4400 ITBI São Paulo" then
     { f with run := fun a g p => if !keyed g then f.run a g p else f.run a (withoutContrib g) p }
   else f

@@ -180,12 +180,27 @@ def socialDeclarationStatute2025 (g : CanonGlobal) (nm st : String) : String :=
     st ++ ";CSSL133-10:annualdeclaredcontribution nearestEUR,0.50up;companyaggregationbefore-rounding;monthlycashflownotrepresented"
   else st
 
+/-- CCH L. 813-5, national France, in force 2025 and 2026: 1° "moins de cinquante salariés"
+uses "0,1 %" up to the ceiling, including the listed agricultural and cooperative
+employers; 2° "Pour les autres employeurs ... 0,5 %" on all pay. The adult's
+frEmployerFnalOrdinary flag attests that neither statutory exception applies.
+Absent employer facts retain the existing small-employer convention.
+Official LEGIARTI000038839912, effective 2020-01-01, held DILA XML SHA-256
+acca54910c31160336804e26c6130b0171a88bdaecacb94a15ef963ddfd0cd35. -/
+def fnalOrdinaryLargeHousehold (g : CanonGlobal) (i : Nat) : Bool :=
+  let e := employerOf g i
+  let ordinary := ((adultJson g i).getObjValAs? Bool "frEmployerFnalOrdinary").toOption.getD false
+  e.employees ≥ 50 && ordinary
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     (contribs ++ sized 1).map fun (nm, f, o, st) =>
-      charge o nm a.wages id (fun x => trainingLevy2025 g (max 1 (employerOf g i).employees) nm x (socialDeclaration2025 g nm 1 x (f x))) (event := s!"adult {i + 1}") (level := .social)
+      charge o nm a.wages id (fun x => trainingLevy2025 g (max 1 (employerOf g i).employees) nm x
+        (if nm == "FNAL (contribution au Fonds national d'aide au logement)" && fnalOrdinaryLargeHousehold g i then
+          divR .halfUp (pos x * 50) BP else socialDeclaration2025 g nm 1 x (f x)))
+        (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := socialDeclarationStatute2025 g nm (trainingStatute2025 g nm st))
 
 /-- Allocate whole-EUR payroll as evenly as possible without discarding its remainder.
