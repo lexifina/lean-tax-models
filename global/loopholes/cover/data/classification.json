@@ -1,5 +1,5 @@
 {
- "about": ". Per-state classification of an instrument (debt or equity). A country with a row may give a cross-border payment its own label (flow field kindIn); a country with no row keeps the flow's single kind. Each row quotes the provision from the text held under global/<region>/<cc>/law/ (file named; read 27 Nov 2026). antiHybrid keys are those of xrules.json antihybrid (deny: the payer state denies the deduction; include: the recipient state taxes the payment as ordinary income; dividendDeductedTaxed: the recipient state refuses its dividend exemption for a payment deducted by the payer); xrules.json antihybrid (EU, EU-PSD) is read first for EU members. notModelled: the rule depends on a condition the table cannot state; the composer writes the note 'anti-hybrid rule not modelled: CC'. Entities (opaque or transparent per state) are NOT in this table yet (/OPEN.md 1). Rows of EU members carry no deny/include keys of their own: the dated EU rows of xrules.json apply; CH and CA rows carry their own keys (no commencement date in the table:/OPEN.md 3).",
+ "about": ". Per-state classification of an instrument (debt or equity). A country with a row may give a cross-border payment its own label (flow field kindIn); a country with no row keeps the flow's single kind. Each row quotes the provision from the text held under global/<region>/<cc>/law/ (file named; read 27 Nov 2026). antiHybrid keys are those of xrules.json antihybrid (deny: the payer state denies the deduction; include: the recipient state taxes the payment as ordinary income; dividendDeductedTaxed: the recipient state refuses its dividend exemption for a payment deducted by the payer); xrules.json antihybrid (EU, EU-PSD) is read first for EU members. notModelled: the rule depends on a condition the table cannot state; the composer writes the note 'anti-hybrid rule not modelled: CC'. Entities (opaque or transparent per state) are NOT in this table yet (/OPEN.md 1). Rows of EU members carry no deny/include keys of their own: the dated EU rows of xrules.json apply; CH and CA rows carry their own keys (no commencement date in the table:/OPEN.md 3). (27 Nov 2026): `entity` rows (kinds: this state's default for its own entity kinds; election: kinds that may elect; foreign: 'followsOther' if the state follows the entity state's view, absent if the row states no test; antiHybrid.reverseHybrid, antiHybrid.disregardedPayment with `from`); instrument.test (form: 'legal', or <label>If: facts the flow must carry); antiHybrid.from / fromNote / payerSideNotHeld. Entity states not read (no row): JP (only a consumption-tax mention found), DE, CA, UK, FR, BE, NL, US, IE.",
  "countries": {
   "DE": {
    "instrument": {
@@ -13,7 +13,8 @@
     "quote": "Satz 1 gilt nur, soweit die Bezüge das Einkommen der leistenden Körperschaft nicht gemindert haben.",
     "source": "europe/de/law/kstg_1977___8b.txt",
     "read": "2026-11-27",
-    "appliedThrough": "xrules.json antihybrid EU (deny, include; from 2020-01-01) and EU-PSD (dividendDeductedTaxed; from 2016-01-01)"
+    "appliedThrough": "xrules.json antihybrid EU (deny, include; from 2020-01-01) and EU-PSD (dividendDeductedTaxed; from 2016-01-01)",
+    "payerSideNotHeld": "EStG s. 4k not in the held law folder; denial rests on xrules.json antihybrid EU"
    }
   },
   "NL": {
@@ -44,6 +45,23 @@
     "source": "europe/lu/law/LIR_2025-01-01.txt",
     "read": "2026-11-27",
     "appliedThrough": "xrules.json antihybrid EU (deny, include; from 2020-01-01) and EU-PSD (dividendDeductedTaxed; from 2016-01-01)"
+   },
+   "entity": {
+    "kinds": {
+     "partnership": "transparent",
+     "limitedPartnership": "transparent"
+    },
+    "statute": "L.I.R. art. 175 (1)",
+    "quote": "comme n’ayant pas de personnalité juridique distincte de celle des associés, excepté ceux de ces",
+    "source": "europe/lu/law/LIR_2025-01-01.txt:12175",
+    "read": "2026-11-27",
+    "antiHybrid": {
+     "disregardedPayment": {
+      "statute": "Directive (EU) 2016/1164 art. 9 (2) with art. 2 (9) (e) through xrules.json antihybrid EU; national text: L.I.R. art. 168ter (1) no. 2 (a) (dispositif hybride: a payment under a financial instrument giving a deduction without inclusion, the mismatch being due to dif",
+      "from": "2020-01-01",
+      "fromSource": "xrules.json antihybrid EU"
+     }
+    }
    }
   },
   "ES": {
@@ -59,6 +77,23 @@
     "source": "europe/es/law/lis.txt",
     "read": "2026-11-27",
     "appliedThrough": "xrules.json antihybrid EU (deny, include; from 2020-01-01) and EU-PSD (dividendDeductedTaxed; from 2016-01-01)"
+   },
+   "entity": {
+    "kinds": {
+     "partnership": "transparent",
+     "limitedPartnership": "transparent"
+    },
+    "statute": "LIRPF art. 8 (3) / art. 86",
+    "quote": "comunidades de bienes y demás entidades a que se refiere el artículo 35.4 de la Ley 58/2003, de 17 de diciembre , General Tributaria, así como las retenciones e ingresos a cuenta que hayan soportado, se atribuirán a los socios, herederos, comuneros o partícipes, respectivamente, de acuerdo con lo establecido en la Sección 2.ª del Título X de la Ley 35/2006, de 28 de noviembre , del Impuesto sobre la Renta de las Perso",
+    "source": "europe/es/law/lis.txt:517",
+    "read": "2026-11-27",
+    "antiHybrid": {
+     "disregardedPayment": {
+      "statute": "Directive (EU) 2016/1164 art. 9 (2) with art. 2 (9) (e) through xrules.json antihybrid EU; national text: Ley 27/2014 (LIS) art. 15 bis (asimetrías híbridas; apartado 14 quoted: its exceptions)",
+      "from": "2020-01-01",
+      "fromSource": "xrules.json antihybrid EU"
+     }
+    }
    }
   },
   "AT": {
@@ -74,6 +109,31 @@
     "source": "europe/at/law/kstg_2025-07-01.txt",
     "read": "2026-11-27",
     "appliedThrough": "xrules.json antihybrid EU (deny, include; from 2020-01-01) and EU-PSD (dividendDeductedTaxed; from 2016-01-01)"
+   },
+   "entity": {
+    "kinds": {
+     "partnership": "transparent",
+     "limitedPartnership": "transparent"
+    },
+    "statute": "EStG 1988 s. 23 no. 2",
+    "quote": "Gewinnanteile der Gesellschafter von Gesellschaften, bei denen die Gesellschafter als Mitunternehmer anzusehen sind, sowie die Vergütungen, die die Gesellschafter von der Gesellschaft für ihre Tätigkeit im Dienste der Gesellschaft oder für die Hingabe von Darl",
+    "source": "europe/at/law/estg_2025-07-01.txt:2511",
+    "read": "2026-11-27",
+    "antiHybrid": {
+     "reverseHybrid": {
+      "statute": "KStG 1988: income from a holding in an umgekehrt hybrides Unternehmen is taxed in AT under limited liability, s. 21 (1) no. 1",
+      "from": "2022-01-01",
+      "fromSource": "Directive (EU) 2017/952 art. 2 (3) (art. 9a applies from 1 January 2022); the national commencement clause was not read",
+      "quote": "(12) Absatz 12, Einkünfte einer beherrschenden Körperschaft (Z 2) aus der Beteiligung an einem umgekehrt hybriden Unternehmen (Z 1) unterliegen ungeachtet eines Doppelbesteuerungsabkommens unter folgenden Voraussetzungen der beschränkten Steuerpflicht (§ 21 Abs. 1 Z 1): Einkünfte einer beherrschenden Körperschaft (Ziffer 2,) aus der Beteiligung an einem umgekehrt hybriden Unternehmen (Ziffer eins,) unterliege",
+      "source": "europe/at/law/kstg_2025-07-01.txt:1104",
+      "read": "2026-11-27"
+     },
+     "disregardedPayment": {
+      "statute": "Directive (EU) 2016/1164 art. 9 (2) with art. 2 (9) (e) through xrules.json antihybrid EU; national text: KStG 1988 s. 14 (1) (Sondervorschriften für hybride Gestaltungen)",
+      "from": "2020-01-01",
+      "fromSource": "xrules.json antihybrid EU"
+     }
+    }
    }
   },
   "BE": {
@@ -84,11 +144,12 @@
     ]
    },
    "antiHybrid": {
-    "statute": "CIR 92 art. 2 s. 1 16° (dispositif hybride), inserted by the law of 25 December 2017 reforming the corporate income tax; operative articles (185 s. 2/1, 198 s. 1 10°/1 to 10°/4) not quoted here",
-    "quote": "Par dispositif hybride, on entend un dispositif donnant lieu à des dépenses déductibles dans le chef d'une société résidente, ou d'un établissement belge, et d'une entreprise étrangère, ou d'une implantation de celle-ci, ou dans le chef d'un seul de ces intervenants mais sans que, dans ce cas, à ces dépenses correspondent des revenu[s]",
-    "source": "europe/be/law/loi20171225_reforme_isoc_n2017014414.txt",
+    "statute": "CIR 92 art. 198 s. 1 10°/1 (payments under a hybrid arrangement are not deductible), inserted by the law of 25 December 2017; definition art. 2 s. 1 16°",
+    "quote": "\"10° /1 les paiements effectués dans le cadre d'un dispositif hybride, dans la mesure où : - la société résidente ou l'établissement belge qui entend les déduire entend les déduire de revenus professionnels qui ne figurent pas également parmi les revenus imposables d'une entreprise étrangère ou d'une implantation de celle-ci; et - une entreprise étrangère, ou une implantation de celle-ci, est autorisée à les déduire de ses revenus imposables.",
+    "source": "europe/be/law/loi20171225_reforme_isoc_n2017014414.txt:369",
     "read": "2026-11-27",
-    "appliedThrough": "xrules.json antihybrid EU (deny, include; from 2020-01-01) and EU-PSD (dividendDeductedTaxed; from 2016-01-01)"
+    "appliedThrough": "xrules.json antihybrid EU (deny, include; from 2020-01-01) and EU-PSD (dividendDeductedTaxed; from 2016-01-01)",
+    "definitionQuote": "Par dispositif hybride, on entend un dispositif donnant lieu à des dépenses déductibles dans le chef d'une société résidente, ou d'un établissement belge, et d'une entreprise étrangère, ou d'une implantation de celle-ci, ou dans le chef d'un seul de ces intervenants mais sans que, dans ce cas, à ces dépenses correspondent des revenu[s]"
    }
   },
   "CH": {
@@ -103,7 +164,27 @@
     "statute": "DBG art. 70 (2) (b) (no participation relief for income that is a deductible expense of the paying company); no payer-side denial found in the held DBG text (0 hits for 'hybrid')",
     "quote": "Keine Beteiligungserträge sind: [...] b. Erträge, die bei der leistenden Kapitalgesellschaft oder Genossenschaft geschäftsmässig begründeten Aufwand darstellen;",
     "source": "europe/ch/law/dbg_20250101.txt",
-    "read": "2026-11-27"
+    "read": "2026-11-27",
+    "from": "1995-01-01",
+    "fromQuote": "Datum des Inkrafttretens: 1. Januar 1995 337",
+    "fromSource": "europe/ch/law/dbg_20250101.txt:1495"
+   },
+   "entity": {
+    "kinds": {
+     "partnership": "transparent",
+     "limitedPartnership": "transparent"
+    },
+    "statute": "DBG art. 10 (1)",
+    "quote": "Das Einkommen von Erbengemeinschaften wird den einzelnen Erben, das Einkommen von einfachen Gesellschaften, Kollektiv- und Kommanditgesellschaften den einzelnen Teilhabern anteilmässig zugerechnet.",
+    "source": "europe/ch/law/dbg_20250101.txt:66",
+    "read": "2026-11-27",
+    "antiHybrid": {},
+    "foreignNote": {
+     "statute": "DBG art. 11",
+     "quote": "Ausländische Handelsgesellschaften und andere ausländische Personengesamtheiten ohne juristische Persönlichkeit, die aufgrund wirtschaftlicher Zugehörigkeit steuerpflichtig sind, entrichten ihre Steuern nach den Bestimmungen für die juristischen Personen.",
+     "source": "europe/ch/law/dbg_20250101.txt:73",
+     "read": "2026-11-27"
+    }
    }
   },
   "CA": {
@@ -116,10 +197,14 @@
    "antiHybrid": {
     "deny": true,
     "include": true,
-    "statute": "Income Tax Act s. 12.7 (2), (3) (secondary rule: the recipient includes the hybrid mismatch amount) and s. 18.4 (primary rule, referred to there)",
+    "statute": "Income Tax Act s. 18.4 (4) (primary rule: no deduction to the extent of the hybrid mismatch amount) and s. 12.7 (2), (3) (secondary rule: the recipient includes it)",
     "quote": "Subsection (3) applies in respect of a payment of which a taxpayer is a recipient if (a) the payment arises under a hybrid mismatch arrangement; and (b) there is a foreign deduction component of the hybrid mismatch arrangement.",
     "source": "americas/ca/law/I-3.3.txt",
-    "read": "2026-11-27"
+    "read": "2026-11-27",
+    "denyStatute": "Income Tax Act s. 18.4 (4)",
+    "denyQuote": "(4) If this subsection applies in respect of a payment, notwithstanding any other provision of this Act, in computing a taxpayer’s income from a business or property for a taxation year, no deduction shall be made in respect of the payment to the extent of the hybrid mismatch amount in respect of the payment.",
+    "denySource": "americas/ca/law/I-3.3.txt:4077",
+    "fromNote": "the consolidated Act held (I-3.3.txt) carries no application clause for ss. 12.7 and 18.4; applied at any date"
    }
   },
   "MX": {
@@ -135,6 +220,19 @@
     "quote": "se considera que existe un mecanismo híbrido, cuando la legislación fiscal nacional y extranjera caractericen de forma distinta a una persona moral, figura jurídica, ingreso o el propietario de los activos o un pago, y que dé como resultado una deducción en México",
     "source": "americas/mx/law/LISR.txt",
     "read": "2026-11-27"
+   }
+  },
+  "IT": {
+   "entity": {
+    "kinds": {
+     "partnership": "transparent",
+     "limitedPartnership": "transparent"
+    },
+    "statute": "TUIR (DPR 917/1986) art. 5 (1)",
+    "quote": "I redditi delle societa' semplici, in nome collettivo e in accomandita semplice residenti nel territorio dello Stato sono imputati a ciascun socio indipendentemente dalla percezione, proporzionalmente alla sua quota di partecipazione agli utili.",
+    "source": "europe/it/law/tuir917_akn20250701.txt:1053",
+    "read": "2026-11-27",
+    "antiHybrid": {}
    }
   }
  }

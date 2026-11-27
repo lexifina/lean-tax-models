@@ -962,9 +962,24 @@ def _eng41_table():
     return _ENG41["d"]
 
 
-def _eng41_ah(cc):
+def _eng41_ah(cc, date=None):
     r = (_eng41_table().get(cc) or {}).get("antiHybrid") or {}
+    if date and r.get("from") and str(date)[:10] < str(r["from"]) and not off("eng42"):
+        return None                             #: the row's rule had not commenced
     return r if r.get("statute") and not r.get("notModelled") else None
+
+
+def _eng42_test_ok(row, lab, base, f):
+    """would the state give label `lab` to an instrument whose legal form is `base`? True unless the row
+    states a test (`test.form` = "legal": the legal form only; `test.<label>If`: facts the flow must carry)"""
+    t = row.get("test") or {}
+    if t.get("form") == "legal":
+        return lab == base
+    cond = t.get(lab + "If")
+    if cond is not None:
+        facts = f.get("facts") or {}
+        return all(facts.get(c) is True for c in cond)
+    return True
 
 
 def _eng41_labels(f, P, R, kind, i, notes):
@@ -979,6 +994,22 @@ def _eng41_labels(f, P, R, kind, i, notes):
                          f"dividend, no character or deductible given)")
         return None, None
     T, out = _eng41_table(), []
+    if not off("eng42"):
+        #: the field is refused whole unless the payer's state, the recipient's state and every state it names
+        # have a row; and a label is refused where the state's row states a test the instrument does not meet
+        base = "dividend" if kind == "distribution" else kind
+        norow = sorted({c for c in [cc_norm(k) for k in kx] + [P.cc, R.cc] if not (T.get(c) or {}).get("instrument")})
+        if norow:
+            notes.append(f"flow {i}: kindIn refused: no row in classification.json for {', '.join(norow)} "
+                         f"(single label kept)")
+            return None, None
+        for n in (P, R):
+            lab = kx.get(n.cc, kx.get(iso(n.cc)))
+            row = T[n.cc]["instrument"]
+            if lab is not None and lab != base and not _eng42_test_ok(row, lab, base, f):
+                notes.append(f"flow {i}: kindIn refused: {n.cc} would not label this instrument {lab} "
+                             f"({str((row.get('test') or {}).get('statute'))[:110]})")
+                return None, None
     for n in (P, R):
         lab = kx.get(n.cc, kx.get(iso(n.cc)))
         row = (T.get(n.cc) or {}).get("instrument") or {}
@@ -996,6 +1027,11 @@ def _eng41_labels(f, P, R, kind, i, notes):
         ah = (T.get(n.cc) or {}).get("antiHybrid") or {}
         if ah.get("notModelled"):
             notes.append(f"flow {i}: anti-hybrid rule not modelled: {n.cc}")
+        if not off("eng42") and ah.get("fromNote"):
+            notes.append(f"flow {i}: commencement date not held: {n.cc} ({str(ah['fromNote'])[:90]})")
+        if not off("eng42") and n is P and ah.get("payerSideNotHeld"):
+            notes.append(f"flow {i}: payer-side anti-hybrid provision not held: {n.cc} "
+                         f"({str(ah['payerSideNotHeld'])[:90]})")
     return out[0], out[1]
 
 
@@ -3171,12 +3207,12 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
                     ded = "deductible" if f["deductible"] else "nondeductible"
                 # a payment deducted here and not taxed as ordinary income at the recipient abroad
                 if ded == "deductible" and R is not None and R.cc != pc and char in ("dividend", "none", "branch"):
-                    ah = xrule(D, "antihybrid", pc, date) or (_eng41_ah(pc) if kx_p else None)
+                    ah = xrule(D, "antihybrid", pc, date) or (_eng41_ah(pc, date) if kx_p else None)
                     if ah and ah.get("deny"):
                         ded = "nondeductible"
                         P.notes.append(f"flow {i}: deduction denied: mismatch ({ah['statute'][:100]})")
                     else:
-                        ar = xrule(D, "antihybrid", R.cc, date) or (_eng41_ah(R.cc) if kx_p else None)
+                        ar = xrule(D, "antihybrid", R.cc, date) or (_eng41_ah(R.cc, date) if kx_p else None)
                         psd = xrule(D, "antihybrid", "EU-PSD" if R.cc in EU else R.cc, date)
                         if ar and ar.get("include") or (char == "dividend" and (
                                 psd and psd.get("dividendDeductedTaxed") or ar and ar.get("dividendDeductedTaxed"))):
@@ -5621,7 +5657,214 @@ def compose_all(scenarios, year=2026, jobs=4, explain=False, lines=False, treati
     return ledger.run(sys.modules[__name__], scenarios, year, jobs, explain, lines, treaties)
 
 
+# ----: an entity two states classify differently (entity field `viewedAs`: {"<CC>": "opaque"|"transparent"}).
+# Each state computes its tax on its own view: the scenario is composed once per differing view ("world") and each
+# state's lines are taken from its own world. Transparent in a state: the existing pass-through path runs there
+# (income is the owners' in the year earned) and payments between the entity and its owners are removed from that
+# state's world (disregarded). Opaque: the existing company path (distributions are dividends). Deductions for a
+# payment BY the entity are read in its own state's world. A view is honoured only for a state that sees the
+# entity (own, owner's, payer's) and has an `entity` row in data/classification.json; otherwise the whole field of
+# that entity is refused with a note. Without the field, or with COVER_PASS_OFF eng42, the old path runs.
+ENG42_VIEWS = ("opaque", "transparent")
+ENG42_DEDUCTED = ("interest", "royalty", "services", "managementFee", "rent", "premium")
+
+
+def _eng42_on(sc):
+    return isinstance(sc, dict) and any(isinstance(e, dict) and isinstance(e.get("viewedAs"), dict) and e["viewedAs"]
+                                        for e in (sc.get("entities") or []) if True)
+
+
+def _eng42_worlds(D, T, sc, year):
+    """[(state or None, scenario copy)], notes, views. The first world is the base: every entity on its own
+    state's view."""
+    import copy
+    notes, views = [], {}
+    ents = [e for e in (sc.get("entities") or []) if isinstance(e, dict)]
+    byid = {e.get("id"): e for e in ents}
+    home = cc_norm(sc.get("country") or "")
+    try:
+        date = law_date(sc, int(sc.get('year') or year), f"{int(sc.get('year') or year)}-12-31")
+    except Exception:
+        date = f"{year}-12-31"
+    date = str(date)[:10]
+
+    def cc_of(i):
+        e = byid.get(i)
+        return cc_norm(e.get("country") or home) if e is not None else home
+
+    def erow(c):
+        return (T.get(c) or {}).get("entity") or None
+    hyb = {}
+    for e in ents:
+        v = e.get("viewedAs")
+        if not isinstance(v, dict) or not v:
+            continue
+        eid, own, kind = e.get("id"), cc_norm(e.get("country") or home), e.get("kind")
+        dflt = e.get("treatment") or treatment(D, own, kind)
+        owners = [(o.get("of"), int(o.get("shareBp", 0))) for o in (e.get("owners") or []) if isinstance(o, dict)]
+        seen = {own} | {cc_of(o) for o, _ in owners} | {cc_of(f.get("from")) for f in (sc.get("flows") or [])
+                                                        if isinstance(f, dict) and f.get("to") == eid}
+        vv, bad = {}, None
+        if sc.get("years"):
+            bad = "a scenario of several years is not supported"
+        for k, view in v.items():
+            c = cc_norm(k)
+            row = erow(c)
+            if bad:
+                break
+            if view not in ENG42_VIEWS:
+                bad = f"{c}={view}: a view is opaque or transparent"
+            elif row is None:
+                bad = f"no entity row in classification.json for {c}"
+            elif c not in seen:
+                bad = f"{c} does not see the entity (not its state, an owner's or a payer's)"
+            elif c == own and view != dflt and kind not in (row.get("election") or []):
+                bad = (f"{c} treats its own {kind} as {(row.get('kinds') or {}).get(kind, dflt)} and the row states "
+                       f"no election ({str(row.get('statute'))[:80]})")
+            elif c != own and row.get("foreign") == "followsOther" and view != v.get(own, v.get(iso(own), dflt)):
+                bad = f"{c} follows the entity's own state ({str(row.get('statute'))[:80]})"
+            vv[c] = view
+        if bad:
+            notes.append(f"{eid}: viewedAs refused: {bad} (single treatment kept)")
+            continue
+        hyb[eid] = {"own": own, "kind": kind, "dflt": dflt, "v": vv, "owners": owners, "base": vv.get(own, dflt)}
+        for c in vv:
+            if c != own and not (erow(c) or {}).get("foreign"):
+                notes.append(f"{eid}: {c}'s view of a foreign entity is the scenario's: the row states no test for it")
+    states = sorted({c for h in hyb.values() for c, w in h["v"].items() if c != h["own"] and w != h["base"]})
+    worlds = []
+    for S in [None] + states:
+        w = copy.deepcopy(sc)
+        w["id"] = f"{sc.get('id')}~{S or 'base'}"
+        drop = set()
+        wn = []
+        for e in w.get("entities") or []:
+            h = hyb.get(e.get("id")) if isinstance(e, dict) else None
+            if isinstance(e, dict):
+                e.pop("viewedAs", None)
+            if h is None:
+                continue
+            eid, own = e["id"], h["own"]
+            here = S or own
+            view = h["v"].get(here, h["base"])
+            orow = erow(own) or {}
+            ah = orow.get("antiHybrid") or {}
+            own_ids = {o for o, _ in h["owners"]}
+            opq_bp = sum(bp for o, bp in h["owners"] if h["v"].get(cc_of(o)) == "opaque" and cc_of(o) != own)
+            tr_owner = {o for o, _ in h["owners"] if h["v"].get(cc_of(o)) == "transparent" and cc_of(o) != own}
+            if S is None and view == "transparent" and opq_bp >= 5000:
+                # reverse hybrid: transparent at home, a company for owners holding half or more
+                rh = ah.get("reverseHybrid")
+                if rh and str(rh.get("from", "0000")) <= date:
+                    view = "opaque"
+                    wn.append(f"{eid}: reverse hybrid taxed as a resident company in {own} "
+                              f"({str(rh.get('statute'))[:110]})")
+                elif rh:
+                    wn.append(f"{eid}: reverse-hybrid rule of {own} not in force on {date} (from {rh.get('from')})")
+                else:
+                    wn.append(f"{eid}: anti-hybrid rule not modelled: {own} (reverse hybrid)")
+            if S is None and view != "transparent" and tr_owner:
+                # hybrid entity: a company at home, looked through by an owner's state: its deductible payments to
+                # that owner are disregarded there
+                fl = [f for f in (w.get("flows") or []) if isinstance(f, dict) and f.get("from") == eid and
+                      f.get("to") in tr_owner and f.get("kind") in ENG42_DEDUCTED and f.get("deductible") is None]
+                if fl:
+                    xr = xrule(D, "antihybrid", own, date)
+                    dp = ah.get("disregardedPayment")
+                    if ah.get("notModelled"):
+                        wn.append(f"{eid}: anti-hybrid rule not modelled: {own} (disregarded payment)")
+                    elif dp and str(dp.get("from", "0000")) <= date and xr and xr.get("deny"):
+                        tot = sum(int(f.get("amount", 0)) for f in fl)
+                        dual = max(0, int(((e.get("company") or {}).get("profit")) or 0))
+                        if tot > dual:
+                            for f in fl:
+                                f["deductible"] = False
+                            wn.append(f"{eid}: deduction denied in {own}: payment disregarded by the owner's state, "
+                                      f"{tot} above dual-inclusion income {dual}; denied in full, partial denial not "
+                                      f"modelled ({str(dp.get('statute'))[:100]})")
+                        else:
+                            wn.append(f"{eid}: deduction kept in {own}: disregarded payment {tot} within "
+                                      f"dual-inclusion income {dual} ({str(dp.get('statute'))[:100]})")
+                    elif dp:
+                        wn.append(f"{eid}: disregarded-payment rule of {own} not in force on {date}")
+                    else:
+                        wn.append(f"{eid}: anti-hybrid rule not modelled: {own} (disregarded payment)")
+            if here in h["v"] and view == "transparent":
+                drop |= {id(f) for f in (w.get("flows") or []) if isinstance(f, dict) and (
+                    f.get("from") == eid and f.get("to") in own_ids or
+                    f.get("to") == eid and f.get("from") in own_ids)}
+            if view != h["dflt"]:
+                e["treatment"] = view
+            views.setdefault(here, {})[eid] = view
+        if drop:
+            w["flows"] = [f for f in w["flows"] if id(f) not in drop]
+            wn.append(f"{len(drop)} payment(s) between a transparent entity and its owners disregarded in {S or 'the entity state'}")
+        notes += [f"[{S or 'base'}] {x}" for x in wn]
+        for c in ([S] if S else sorted({h["own"] for h in hyb.values()})):
+            if ((T.get(c) or {}).get("entity") or {}).get("antiHybrid", {}).get("notModelled"):
+                notes.append(f"anti-hybrid rule not modelled: {c}")
+        worlds.append((S, w))
+    if not hyb:
+        worlds = worlds[:1]
+    return worlds, notes, views
+
+
+def _eng42_merge(sc, worlds, outs, notes, views):
+    import copy
+    res = copy.deepcopy(outs[0])
+    res["id"] = sc.get("id")
+    bn = list(res.get("notes") or [])
+    for (S, _), o in zip(worlds[1:], outs[1:]):
+        bc = o.get("byCountry") or {}
+        if S in bc:
+            res.setdefault("byCountry", {})[S] = copy.deepcopy(bc[S])
+        else:
+            (res.get("byCountry") or {}).pop(S, None)
+        res["entities"] = [x for x in (res.get("entities") or []) if x.get("country") != S] + \
+            [copy.deepcopy(x) for x in (o.get("entities") or []) if x.get("country") == S]
+        bn += [f"[{S}] {x}" for x in (o.get("notes") or []) if x not in (outs[0].get("notes") or [])]
+        res["errors"] = list(res.get("errors") or []) + [x for x in (o.get("errors") or []) if x not in (res.get("errors") or [])]
+        res["gradeC"] = sorted(set(res.get("gradeC") or []) | set(o.get("gradeC") or []))
+    if len(worlds) > 1:
+        B = res.get("byCountry") or {}
+        for k in ("taxUsd", "benefitsUsd", "netUsd"):
+            res[k] = round(sum(b.get(k) or 0 for b in B.values()), 2)
+        curs = {b.get("currency") for b in B.values() if b.get("tax") or b.get("benefits")} or \
+            {b.get("currency") for b in B.values()}
+        for k in ("tax", "benefits", "net", "currency"):
+            res.pop(k, None)
+        if len(curs) == 1:
+            res["currency"] = curs.pop()
+            for k in ("tax", "benefits", "net"):
+                res[k] = sum(b.get(k) or 0 for b in B.values())
+    res["notes"] = bn + [f"ENG42: {x}" for x in notes]
+    res["views"] = views
+    res["worlds"] = [S or "base" for S, _ in worlds]
+    return res
+
+
 def _compose_core(scenarios, year=2026, jobs=4, explain=False, lines=False, treaties=True):
+    """scenarios with an entity `viewedAs` are composed once per state view; all others take the old path"""
+    if "eng42" in {x.strip() for x in os.environ.get("COVER_PASS_OFF", "").split(",")} or \
+            not any(_eng42_on(s) for s in scenarios):
+        return _compose_core0(scenarios, year, jobs, explain, lines, treaties)
+    plain = [s for s in scenarios if not _eng42_on(s)]
+    po = iter(_compose_core0(plain, year, jobs, explain, lines, treaties) if plain else [])
+    D, T = data(), _eng41_table()
+    plans, batch = [], []
+    for s in scenarios:
+        if _eng42_on(s):
+            w, n, v = _eng42_worlds(D, T, s, year)
+            plans.append((s, w, n, v, len(batch)))
+            batch += [x for _, x in w]
+        else:
+            plans.append(None)
+    bo = _compose_core0(batch, year, jobs, explain, lines, treaties)
+    return [next(po) if pl is None else _eng42_merge(pl[0], pl[1], bo[pl[4]:pl[4] + len(pl[1])], pl[2], pl[3])
+            for pl in plans]
+
+
+def _compose_core0(scenarios, year=2026, jobs=4, explain=False, lines=False, treaties=True):
     """compose many scenarios; each exe runs once per phase over every line of every scenario"""
     global REG, PASS_OFF
     PASS_OFF = {x.strip() for x in os.environ.get("COVER_PASS_OFF", "").split(",") if x.strip()}
