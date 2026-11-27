@@ -21,9 +21,11 @@ def fam0 : Family :=
 
 def saleF : Family :=
   { name := "1100 PPh final penjualan saham di bursa (0.1 %)", covers := [.pit],
-    run := fun _ g _ => if g.entity == .company then [] else
+    -- PP 41/1994 Pasal 1(1): "orang pribadi atau badan ... transaksi penjualan saham di bursa efek".
+    -- PP 14/1997 Pasal I(1), replacing Pasal 1(2): "0,1% ... dari jumlah bruto nilai transaksi penjualan".
+    run := fun _ g _ =>
       (g.disposals.zipIdx.filter fun (d, _) => [.listedShares].contains d.kind).map fun (d, i) =>
-        charge .pit "PPh final penjualan saham di bursa (0.1 %)" d.proceeds pos (fun b => divR .down (10 * b) BP) (event := s!"disposal {i + 1}") (statute := "PP 41/1994 jo. PP 14/1997") }
+        charge .pit "PPh final penjualan saham di bursa (0.1 %)" d.proceeds pos (fun b => divR .down (10 * b) BP) (event := s!"disposal {i + 1}") (statute := "PP 41/1994 Pasal 1(1); PP 14/1997 Pasal I(1)") }
 def propF : Family :=
   { name := "1100 PPh final pengalihan tanah dan bangunan (2.5 %)", covers := [.pit],
     run := fun _ g _ => if g.entity == .company then [] else

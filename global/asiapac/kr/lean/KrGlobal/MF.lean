@@ -126,10 +126,8 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
       -- 소득세법 제94조 제1항 제3호 가목 1)(주권상장법인 대주주, 시행령 제157조 제1항 제1호 지분율 1% = 100bp 이상)·나목(비상장주식),
       -- 제103조 제1항 제2호(양도소득 기본공제 연 250만원), 제104조 제1항 제11호(20%/3억 초과 25%), 지방세법 제103조의3(10%) (2025 & 2026).
       let isTaxableShare (d : Disposal) (rj : Json) : Bool :=
-        let isListed := d.kind == .listedShares || d.listed || boolField rj "listed"
-        let isUnlisted := d.kind == .unlistedShares && !d.listed && !boolField rj "listed"
         let stake := max d.stakeBp (intField rj "participationBp" 0)
-        isUnlisted || (isListed && decide (100 ≤ stake))
+        KrGlobal.Capital.isUnlistedShare d rj || (KrGlobal.Capital.isListedShare d rj && decide (100 ≤ stake))
       let gs := isum (g.disposals.zipIdx.filterMap fun (d, i) =>
         let rj := rawDisps[i]?.getD Json.null
         if isTaxableShare d rj then some d.gain else none)

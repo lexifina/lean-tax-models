@@ -188,13 +188,13 @@ def out (c : Canon) : Out :=
     (before, creditSMN, pos (before - creditSMN - creditInvoices))
   let unsup :=
     (if given.isNone && w5 then ["SIP contributions computed (Ley 065, D.S. 778): monthly wage = annual / 12; ANS rates and thresholds: Ley 1582 art. 2 II, from 2024"] else
-     ["employee contributions to the Sistema Integral de Pensiones (Ley 065) not reached: pass boEmployeeContrib (annual household total) or the base is overstated; employeeSocial = that input"]) ++ [
+     ["employee SIP outside the computed wage profile uses boEmployeeContrib (annual wage contribution total); paid independent contributions use boIndependentContrib separately"]) ++ [
      "invoice credit (D.S. 21531 art. 8 c) 1, plus the 20 % extra for Bolivian-made goods of D.S. 5503 from December 2025) needs boInvoices; taken as 0",
      "credit D.S. 21531 art. 8 c) 2: 13 % of 1 SMN (Bs 3 300) a month in 2026 (D.S. 5383 disposicion adicional unica; SMN D.S. 5516 of 13.1.2026); detail credit13pct2SMN holds this credit",
      "balance in favour at the year end carries to the next year (not refunded); UFV maintenance of value ignored"] ++
     (if c.interest != 0 then ["interest: ordinary domestic income taxed under Ley 843 art. 19 c); qualified exclusions use boInterestExempt/boTaxableInterest; quarterly credits and paid contributions follow D.S. 21531 art. 9"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: RC-IVA 13 % on gross fees (art. 19 g); IVA and IT on the fees and the invoice credit not modelled"] else []) ++
-    (if c.rentalIncome != 0 then ["rent: RC-IVA 13 % on gross rent (art. 19 a), quarterly filing; IVA/IT not modelled"] else []) ++
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: RC-IVA under Ley 843 art. 19 g) and D.S. 21531 art. 9; qualified VAT, paid social-contribution and invoice values use boIndependentVAT, boIndependentContrib and boIndependentInvoices; equal monthly income; IT not computed"] else []) ++
+    (if c.rentalIncome != 0 then ["rent: RC-IVA under Ley 843 art. 19 a) and D.S. 21531 art. 9; qualified VAT deductions and invoice credits require input amounts; equal monthly income; IT not computed"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: not modelled"] else [])
   Out.make c "BO" "BOB" (sumInts (ps.map (·.wageTax)) + sumInts (independent.map fun p => p.2.2))
     (employeeSocial := pos contrib + independentContrib)

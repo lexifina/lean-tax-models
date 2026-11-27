@@ -49,6 +49,11 @@ def prop1 : PropertyTax :=
 def propLand : PropertyTax :=
   { name := "재산세 (토지, 종합합산)", sched := Schedule.ofList [(0, 20), (50000000, 30), (100000000, 50)], ratioNum := 70, ratioDen := 100, exempt := 0, kinds := [.land] }
 
+/-- 지방세법 제111조 제1항 제1호 다목 1) (분리과세대상 전·답·과수원·목장용지·임야: 과세표준의 1천분의 0.7 = 0.07 %;
+2025 lsiSeq 268065 sha256 88736ea3, 2026 지방세법_20260701 sha256 bfb8f494) on 시가표준액 × 70 % (시행령 제109조 제1항 제1호). -/
+def propAgriLand : PropertyTax :=
+  { name := "재산세 (농지 등 분리과세 0.07 %)", sched := Schedule.flat 7, ratioNum := 70, ratioDen := 100, exempt := 0, kinds := [.land] }
+
 /-- 지방세법 시행령 art. 109 (1) 2 단서 (2025-05-27 lsiSeq 271283 & 2026-05-29 lsiSeq 290815): a one-household-one-home's ratio. -/
 def oneHomeRatio (v : Int) : Int := if v ≤ 300000000 then 43 else if v ≤ 600000000 then 44 else 45
 
@@ -83,29 +88,40 @@ def hasExplicitFire (a : Asset) (j : Lean.Json) : Bool :=
 def propF : Family :=
   { name := "4100 recurrent taxes on immovable property", covers := [.propertyRecurrent],
     run := fun _ g _ =>
-      let defaultLandAssets := ((assetRecords g).filter fun (a, j) => !hasExplicitLand a j).map Prod.fst
+      let defaultLandRecs := (assetRecords g).filter fun (a, j) => !hasExplicitLand a j
+      let agriLandAssets := (defaultLandRecs.filter fun (a, j) => a.kind == .land && strField j "usePurpose" == "agricultural").map Prod.fst
+      let genLandAssets := (defaultLandRecs.filter fun (a, j) => !(a.kind == .land && strField j "usePurpose" == "agricultural")).map Prod.fst
       (match oneHomeValue g with
        | some v => (oneHomeTax v).charges g.assets
            (if v ≤ 900000000 then "지방세법 art. 111-2 (1) (1세대 1주택, 시가표준액 9억 이하); 시행령 art. 109 (1) 2 단서 (2025/2026: 43 / 44 / 45 %)"
             else "지방세법 art. 111 (1) 3; 시행령 art. 109 (1) 2 단서 (2025/2026 one-home ratio 45 %)") (level := .local)
        | none => prop0.charges g.assets "지방세법 art. 111 (1) 3; 시행령 art. 109 (1) 2 (60 %)" (level := .local))
       ++ prop1.charges g.assets "지방세법 art. 111 (1) 2 다; 시행령 art. 109 (1) 1 (70 %)" (level := .local)
-      ++ propLand.charges defaultLandAssets "지방세법 제111조 제1항 제1호 가목 (토지 종합합산); 시행령 제109조 제1항 제1호 (70 %)" (level := .local) }
+      ++ propAgriLand.charges agriLandAssets "지방세법 제111조 제1항 제1호 다목 1) (분리과세 농지 등 0.07 %); 시행령 제109조 제1항 제1호 (70 %)" (level := .local)
+      ++ propLand.charges genLandAssets "지방세법 제111조 제1항 제1호 가목 (토지 종합합산); 시행령 제109조 제1항 제1호 (70 %)" (level := .local) }
 
 /-- 지방세법 제11조 제1항 제8호 가·나·다목 (2025 lsiSeq 268065, 2026 지방세법_20260701):
 6억 이하 1천분의 10 (100 bp); 9억 초과 1천분의 30 (300 bp); 6억 초과 9억 이하: (취득당시가액 × 2 / 3억원 − 3) × 1/100,
 "소수점이하 다섯째자리에서 반올림하여 소수점 넷째자리까지 계산한다" (half-up at 5th decimal place to 0.0001 = 1 bp). -/
 def homeRateBp (p : Int) : Int := if p ≤ 600000000 then 100 else if p > 900000000 then 300 else (p + 750000) / 1500000 - 300
-def acqTax (p : Purchase) : Int :=
+-- 지방세법 제11조 제1항 제7호 가목(농지 1천분의 30 = 300bp)·나목(농지 외 1천분의 40 = 400bp), 제8호(주택 1~3%); 2025 & 2026 동일
+def acqTaxWith (p : Purchase) (usePurpose : String := "") : Int :=
   let v := max p.price p.assessed
-  if p.kind == .home then divR .down (homeRateBp v * v) BP else divR .down (400 * v) BP
+  if p.kind == .home then divR .down (homeRateBp v * v) BP
+  else if usePurpose == "agricultural" then divR .down (300 * v) BP
+  else divR .down (400 * v) BP
+def acqTax (p : Purchase) : Int := acqTaxWith p ""
 /-- 지방세특례제한법 art. 36-3 (1) 2: first home ≤ 12억: 취득세 less 200만원 (nil at most). -/
 def firstHomeRelief (p : Purchase) (t : Int) : Int :=
   if p.kind == .home && p.firstHome && !p.nonResident && max p.price p.assessed ≤ 1200000000 then max 0 (t - 2000000) else t
 def acqF : Family :=
   { name := "4400 취득세", covers := [.transactions],
-    run := fun _ g _ => g.purchases.zipIdx.map fun (p, i) =>
-      charge .transactions "취득세" (max p.price p.assessed) id (fun _ => firstHomeRelief p (acqTax p)) (event := s!"purchase {i + 1}") (level := .local) (statute := "지방세법 art. 11 (1) 7-8; 지방세특례제한법 art. 36-3 (1) 2 (first home: less 200만원)") }
+    run := fun _ g _ =>
+      let rps := (arrField g.raw "purchases").toList
+      g.purchases.zipIdx.map fun (p, i) =>
+        let rj := rps.getD i Lean.Json.null
+        let up := strField rj "usePurpose"
+        charge .transactions "취득세" (max p.price p.assessed) id (fun _ => firstHomeRelief p (acqTaxWith p up)) (event := s!"purchase {i + 1}") (level := .local) (statute := "지방세법 art. 11 (1) 7 가(농지 3%)·나(외 4%)·8(주택); 지방세특례제한법 art. 36-3 (1) 2 (first home: less 200만원)") }
 
 /-- 지방세법 제151조 제1항 제6호: 지방교육세 = 20 % of the 재산세 due (제112조 제1항 제2호 도시지역분 제외);
 one charge per propF 재산세 charge, same event. -/

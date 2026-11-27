@@ -17,7 +17,7 @@ Source: PwC Worldwide Tax Summaries, Denmark, Individual - Other taxes, accessed
 -/
 
 namespace DkGlobal.Wealth
-open TaxKernel TaxKernel.Global
+open TaxKernel TaxKernel.Global Lean
 
 /-- boafgiftsloven: boafgift 15 %, tillægsboafgift 25 % of the remainder for other heirs; bundfradrag DKK 346 000 (2025) -/
 def p6boClass : Relation → Nat
@@ -41,6 +41,32 @@ def giftCharges25 (g : CanonGlobal) : List Charge :=
     ([Relation.spouse, .child, .grandchild, .parent].contains t.relation))
     "Boafgiftsloven §§ 22–23; 2025 annual allowance DKK 76 900; spouse exempt"
 
+/-- SL § 4(1)(c), cf. § 5(1)(b): `taxableCashGift` declares a received ordinary cash gift outside gift duty and exemptions. -/
+def declaredCashGift (global : CanonGlobal) (transfer : Transfer) (raw : Json) : Bool :=
+  transfer.kind == .gift && strField raw "relation" == "unrelated" && transfer.value > 0 &&
+    boolField raw "taxableCashGift" && global.entity != .company &&
+    (match (arrField global.household.raw "adults")[transfer.person]? with
+     | some adult => adult.getObjValD "taxResident" != Json.bool false
+     | none => false)
+
+def giftFactsMissing (global : CanonGlobal) : Bool :=
+  global.transfers.zipIdx.any fun (transfer, idx) =>
+    transfer.kind == .gift && !([Relation.spouse, .child, .grandchild, .parent].contains transfer.relation) &&
+    !declaredCashGift global transfer ((arrField global.raw "transfers")[idx]?.getD Json.null)
+
+/-- The explicit adult annual amount takes precedence over event amounts for that adult. -/
+def routeCashGifts (global : CanonGlobal) : Canon :=
+  if global.transfers.isEmpty then global.household else
+  let declared := (global.transfers.zip (arrField global.raw "transfers").toList).filterMap
+    fun (transfer, raw) => if declaredCashGift global transfer raw then some transfer else none
+  if declared.isEmpty then global.household else
+  let household := global.household.raw
+  let adults := (arrField household "adults").toList.zipIdx.map fun (adult, idx) =>
+    let amount := isum ((declared.filter (·.person == idx)).map (·.value))
+    if amount == 0 || ((adult.getObjVal? "taxableCashGifts").bind Json.getInt?).isOk then adult
+    else adult.setObjVal! "taxableCashGifts" (toJson amount)
+  { global.household with raw := household.setObjVal! "adults" (Json.arr adults.toArray) }
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4300 Boafgift og tillægsboafgift", covers := [.estate],
@@ -55,7 +81,7 @@ def notes : List String := ["DK 4300 Boafgift og tillægsboafgift: PwC WWTS Indi
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.transfers.any (·.kind == .inheritance) then ["4300 the DKK 346 000 bundfradrag belongs to the estate; it is applied per recipient here; charities and the cohabitant rule not modelled"] else [])
-  ++ (if g.transfers.any (fun t => t.kind == .gift && !([Relation.spouse, .child, .grandchild, .parent].contains t.relation))
+  ++ (if giftFactsMissing g
     then ["4300 gifts outside the priced close-family classes need kinship/cohabitation or ordinary income-tax facts"] else [])
   ++ (if g.transfers.any (fun t => t.kind == .gift && !t.prior.isEmpty)
     then ["4300 same-calendar-year gifts and earlier paid duty must be aggregated by donor and recipient"] else [])

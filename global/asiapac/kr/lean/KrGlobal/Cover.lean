@@ -129,11 +129,15 @@ def homeCgt (j : Json) (d : Disposal) (surchargeBp : Int := 0) : Int :=
   let t := max ordinary short
   t + t / 10
 
+def isHomeCgtDisposal (d : Disposal) (j : Json) : Bool :=
+  (d.kind == .home || strField j "assetKind" == "immovable")
+    && (has j "homesOwned" || strField j "usePurpose" == "mainHome")
+
 def cgtCharges (g : CanonGlobal) : List Charge :=
   let rs := jArr g.raw "disposals"
   g.disposals.zipIdx.filterMap fun (d, i) =>
     let j := rs.getD i Json.null
-    if d.kind == .home && has j "homesOwned" then
+    if isHomeCgtDisposal d j then
       (homeCgtSurcharge g j d).map fun bp =>
         flatCharge .pit s!"양도소득세·지방소득세 (disposal {i + 1}, home)" (homeCgt j d bp) (base := d.proceeds - d.cost - d.costs)
           (event := s!"disposal {i + 1}")
@@ -142,7 +146,7 @@ def cgtCharges (g : CanonGlobal) : List Charge :=
 
 def cgtNotes (g : CanonGlobal) : List String :=
   let rs := jArr g.raw "disposals"
-  (g.disposals.zipIdx.filter fun (d, i) => d.kind == .home && has (rs.getD i Json.null) "homesOwned" &&
+  (g.disposals.zipIdx.filter fun (d, i) => isHomeCgtDisposal d (rs.getD i Json.null) &&
     (homeCgtSurcharge g (rs.getD i Json.null) d).isNone).map fun (_, i) =>
       s!"1100 KR home capital gain (disposal {i + 1}): actual valid same-year disposal date required; 2026 multi-home suspension and transition cannot be determined; not computed"
 

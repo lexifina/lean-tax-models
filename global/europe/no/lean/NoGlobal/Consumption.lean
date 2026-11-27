@@ -175,10 +175,17 @@ private def landBasedNoxCharge (year : Nat) (company : Lean.Json) : Option Charg
   let capacity ← (source.getObjValAs? Nat "installedCombustionInputW").toOption
   if !verified || capacity <= 10000000 then none else
     if actualNoxUnavailable source then
-      let sourceFactor ← (source.getObjVal? "documentedLandNoxSourceFactor").toOption
       let fuelKg ← (source.getObjValAs? Nat "onshoreFuelKg").toOption
-      documentedLandSectorNoxFactorCharge year source sourceFactor fuelKg "b"
-        "documented onshore source-factor NOx (mg NO2-equivalent)" "§ 3-19-2 (4)"
+      match source.getObjVal? "documentedLandNoxSourceFactor" with
+      | .error _ | .ok .null => do
+        let verifiedFallback ← (source.getObjValAs? Bool "verifiedOnshoreLightOilBoilerFallback").toOption
+        if verifiedFallback then
+          noxChargeOnMass year source (fuelKg * 3600) 1000000 "b" "onshore light-oil boiler NOx factor (mg NO2-equivalent)"
+            "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (2) c: 3,6 kg NOx per tonn lettolje; § 5-1 f"
+        else none
+      | .ok sourceFactor =>
+        documentedLandSectorNoxFactorCharge year source sourceFactor fuelKg "b"
+          "documented onshore source-factor NOx (mg NO2-equivalent)" "§ 3-19-2 (4)"
     else documentedNoxCharge year source "b" "documented NOx (g NO2-equivalent)"
 
 private def flareNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do

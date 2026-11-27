@@ -356,11 +356,42 @@ def standaloneDomesticCashDividendCharges (m : GlobalModel) (gross : Int) : List
     "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 103, 121" gross
     (if taxable > domesticDividendLimit m * TrTax.KR then some taxable else none)
 
+def standaloneDividendRecipient (g : CanonGlobal) : CanonGlobal :=
+  let household := g.household
+  let adultFacts := TrGlobal.Cover.adultsJ g
+  let records := TrGlobal.Cover.jArr g.raw "incomes"
+  match g.incomes with
+  | payment :: _ =>
+    let owner := payment.person
+    if household.adults.length ≤ 1 || household.adults.length != adultFacts.length ||
+        household.dividends != 0 || household.rentalIncome != 0 ||
+        records.length != g.incomes.length ||
+        !records.all (fun record => intField record "person" (-1) == Int.ofNat owner) ||
+        !g.incomes.all (fun item => item.kind == .dividend && item.person == owner) ||
+        !adultFacts.all (fun facts => intField facts "employerHousingValue" == 0) ||
+        !household.adults.zipIdx.all (fun (adult, index) => index == owner ||
+          (adult.wages == 0 && adult.selfEmployment == 0 && adult.pension == 0)) then g
+    else
+      match household.adults[owner]?, adultFacts[owner]? with
+      | some adult, some facts =>
+        let adults := [facts]
+        let ownedHousehold := { household with adults := [adult], raw := household.raw.setObjVal! "adults" (toJson adults) }
+        let ownedRecords := records.map (fun record => record.setObjVal! "person" (toJson (0 : Nat)))
+        let ownedPayments := g.incomes.map (fun item => { item with person := 0 })
+        let ownedRaw := g.raw.setObjVal! "incomes" (toJson ownedRecords)
+        { g with household := ownedHousehold, incomes := ownedPayments, raw := ownedRaw }
+      | _, _ => g
+  | [] => g
+
 def standaloneDomesticCashDividendNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
+  let g := standaloneDividendRecipient g
   let gross := standaloneDomesticCashDividendGross g
   if g.companyOnly then []
   else if g.household.dividends > 0 && payerOf g "dividends" == "" then
     ["1100 dividend aggregate: payer classification needed to determine annual assessment and source withholding"]
+  else if g.household.adults.length > 1 &&
+      (incomeItems g .dividend).any (fun record => boolField record.facts "regularDomesticCashDividend") then
+    ["1100 cash dividends: this multi-adult route needs one identified dividend recipient and no other adult income"]
   else if (gross == 0 && domesticDividendRecordGross g == 0) ||
       !(incomeItems g .dividend).any (fun record => boolField record.facts "regularDomesticCashDividend") then []
   else
@@ -391,6 +422,7 @@ def exemptSgkRentalDividendAtCutoff (model : GlobalModel) (scenario : CanonGloba
   else 0
 
 def standaloneDomesticCashDividendAssessment (model : GlobalModel) (scenario : CanonGlobal) : Option (List Charge) :=
+  let scenario := standaloneDividendRecipient scenario
   let standalone := standaloneDomesticCashDividendGross scenario
   let gross := if standalone > 0 then standalone else exemptSgkRentalDividendAtCutoff model scenario
   if gross ≤ 0 then none else

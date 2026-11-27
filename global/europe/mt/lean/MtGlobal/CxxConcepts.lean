@@ -1,4 +1,5 @@
 import TaxKernel.Global2
+import MtTax.Model
 
 /-!
 # MT: cross-border and time concepts (CXX; optional inputs, absent by default)

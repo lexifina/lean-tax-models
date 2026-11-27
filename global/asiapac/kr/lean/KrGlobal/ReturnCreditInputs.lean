@@ -17,10 +17,15 @@ The existing complete cash-gift profile already includes art.69, and is never cr
 namespace KrGlobal.ReturnCreditInputs
 open TaxKernel TaxKernel.Global Lean
 
+-- 상속세 및 증여세법 제69조 제1항·제2항 (2025/2026): 기한 내 신고서류 미제출(documentationHeld=false) 시 3% 공제 제외
 def optOut (j : Json) : Bool :=
   (match j.getObjVal? "krTimelyReturnCredit" >>= Json.getBool? with
     | .ok false => true
-    | _ => false) || strField j "giftReturnStatus" == "credit_not_claimed"
+    | _ => false)
+  || (match j.getObjVal? "documentationHeld" >>= Json.getBool? with
+    | .ok false => true
+    | _ => false)
+  || strField j "giftReturnStatus" == "credit_not_claimed"
 
 -- 상속세 및 증여세법 제69조 제1항ㆍ제2항 (2025 법률 제20777호 / 2026 법률 제21065호):
 -- 제67조(상속세)ㆍ제68조(증여세) 기한 내 신고 시 산출세액(제27조ㆍ제57조 가산액 포함)에서
