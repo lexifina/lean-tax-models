@@ -118,9 +118,15 @@ first band limit of the 1.x model's 2025 INSS table). -/
 def salMin : Int := 151800
 
 /-- Monthly salário-de-contribuição of a contribuinte individual (centavos) for annual self-employment `se` and annual
-wages `w` (reais): se / 12, at least the salário mínimo, at most the teto (`BrTax.inss.ceiling`) less the wage month. -/
+wages `w` (reais): Lei 8.212/1991 art. 28 III, §§ 3º e 5º (held Câmara consolidation `lei8212_camara_current.html`,
+SHA-256 e595af04a59bb8f95ecff6acc80bd15536047c2aed5d780a83eff9e40ccfa36b) and Decreto 3.048/1999 (RPS) art. 216 § 27-A
+(wording of Decreto 10.410/2020, Câmara consolidation `decreto-3048-6-maio-1999-368532-normaatualizada-pe.html`,
+SHA-256 05ac349e3c3b408c2d66bf2c34789f880e02147d82f5c9916565d7348f2af042: "no somatório de remunerações auferidas no
+período de um mês"): both the minimum (`salMin`) and maximum (`BrTax.inss.ceiling`) apply to the sum of monthly
+remunerations, so employee wages fill both the floor and the ceiling first. -/
 def ciBase (se w : Int) : Int :=
-  min (pos (BrTax.inss.ceiling - divR .down (pos w * 100) 12)) (max (divR .down (pos se * 100) 12) salMin)
+  let wMonth := divR .down (pos w * 100) 12
+  min (pos (BrTax.inss.ceiling - wMonth)) (max (divR .down (pos se * 100) 12) (pos (salMin - wMonth)))
 
 /-- Lei 8.212 art. 21: 20 % of the monthly salário-de-contribuição, 12 months (reais, down). -/
 def ciAnnual (se w : Int) : Int := if se ≤ 0 then 0 else divR .down (12 * 2000 * ciBase se w) (BP * 100)
@@ -178,6 +184,8 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard ciAnnual 10000 0 == 3643
 #guard ciAnnual 60000 120000 == 0
 #guard ciAnnual 60000 60000 == 7577
+#guard ciAnnual 6000 30000 == 1200
+#guard ciAnnual 6000 6000 == 2443
 #guard ciAnnual 0 0 == 0
 
 end BrGlobal.Social

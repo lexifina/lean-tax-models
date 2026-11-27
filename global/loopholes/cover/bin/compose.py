@@ -942,6 +942,63 @@ PARTNER_WORK = {"salary", "bonus", "commission", "managementFee", "services", "p
 PARTNER_ALL = {"DE": PARTNER_WORK | {"interest", "rent", "royalty"}, "AT": PARTNER_WORK | {"interest", "rent", "royalty"}}
 
 
+# ----: an instrument two states classify differently (flow field `kindIn`: {"<CC>": "interest"|"dividend"}).
+# The payer's state reads its own label (deduction, withholding), the recipient's state its own (character of the
+# income). A state's label is honoured only if data/classification.json has a row for that state that allows it;
+# without the field, or with PASS_OFF "eng41", the old path runs. Anti-hybrid rules: data/xrules.json `antihybrid`
+# first, else the row's `antiHybrid` (same keys: deny, include, dividendDeductedTaxed, statute).
+_ENG41 = {"mt": None, "d": {}}
+ENG41_LABELS = ("interest", "dividend")
+
+
+def _eng41_table():
+    p = f"{DATA}/classification.json"
+    try:
+        m = os.path.getmtime(p)
+    except OSError:
+        return {}
+    if _ENG41["mt"] != m:
+        _ENG41["d"], _ENG41["mt"] = (_load(p, {}).get("countries") or {}), m
+    return _ENG41["d"]
+
+
+def _eng41_ah(cc):
+    r = (_eng41_table().get(cc) or {}).get("antiHybrid") or {}
+    return r if r.get("statute") and not r.get("notModelled") else None
+
+
+def _eng41_labels(f, P, R, kind, i, notes):
+    """(payer state's label, recipient state's label) or (None, None): the old single label"""
+    kx = f.get("kindIn")
+    if off("eng41") or not isinstance(kx, dict) or P is None or R is None or P.cc == R.cc or \
+            kind not in ("interest", "dividend", "distribution") or f.get("character") or \
+            f.get("deductible") is not None or P.treat not in ("opaque", "model") or \
+            R.treat not in ("opaque", "model"):
+        if isinstance(kx, dict) and not off("eng41"):
+            notes.append(f"flow {i}: kindIn not applied (needs two companies in two states, kind interest or "
+                         f"dividend, no character or deductible given)")
+        return None, None
+    T, out = _eng41_table(), []
+    for n in (P, R):
+        lab = kx.get(n.cc, kx.get(iso(n.cc)))
+        row = (T.get(n.cc) or {}).get("instrument") or {}
+        if lab is None:
+            lab = kind
+        elif lab not in ENG41_LABELS or lab not in (row.get("labels") or []):
+            notes.append(f"flow {i}: kindIn {n.cc}={lab} not applied: no row in classification.json allows it")
+            lab = kind
+        out.append(lab)
+    if out[0] == out[1]:
+        if out[0] == kind:
+            return None, None
+    notes.append(f"flow {i}: classified per state: {P.cc} (payer) {out[0]}, {R.cc} (recipient) {out[1]}")
+    for n in (P, R):
+        ah = (T.get(n.cc) or {}).get("antiHybrid") or {}
+        if ah.get("notModelled"):
+            notes.append(f"flow {i}: anti-hybrid rule not modelled: {n.cc}")
+    return out[0], out[1]
+
+
 def treaty(D, src, res, date, rate_kind=None):
     """the treaty entry between src (source) and res (residence) in force on `date`, or None"""
     W = D["wht"]
@@ -3021,6 +3078,9 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
         P = nodes.get(src[0]) if src else None
         R = nodes.get(dst[0]) if dst else None
         ded_src = bool(f.get("deductible"))     #: the payer deducted the payment (dividendsDeductibleAtSource)
+        kx_p = kx_r = None                      #: the instrument's label in each state (flow field kindIn)
+        if f.get("kindIn") is not None:
+            kx_p, kx_r = _eng41_labels(f, P, R, kind, i, notes)
         if src is None and f.get("from") not in (None, "outside", "third"):
             notes.append(f"flow {i}: unknown payer {f.get('from')}")
         if dst is None and f.get("to") not in (None, "outside", "third"):
@@ -3052,6 +3112,8 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
         pay_cc = P.cc if P is not None else cc_norm(f.get("sourceCountry") or f.get("fromCountry") or fcc)
         amt_p = cv(amt, fcc, pay_cc)
         basis_p = cv(basis, fcc, pay_cc)
+        if kx_r:
+            kind = kx_r                         #: the recipient's state reads its own label
         char = (f.get("character") or char_of(D, R.cc, kind, P.treat if P else None)) if R is not None else None
         if P is not None and P.cc == "AU" and P.kind == "trust" and kind in ("dividend", "distribution"):
             if not P.owners:
@@ -3068,6 +3130,8 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
                 extra_entry(sc, f"estate@{sc_}", sc_, (meta(sc_) or {}).get("currency"),
                             {"oecd": "4300", "tax": "estate tax on a non-resident's local assets", "event": f"flow {i}",
                              "bearer": "estate", "due": due, "statute": st, "by": "composer"})
+        if kx_p:
+            kind = kx_p                         #: the payer's state reads its own label (also withholding)
         # ---- payer side
         if P is not None:
             pc = P.cc
@@ -3107,12 +3171,12 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
                     ded = "deductible" if f["deductible"] else "nondeductible"
                 # a payment deducted here and not taxed as ordinary income at the recipient abroad
                 if ded == "deductible" and R is not None and R.cc != pc and char in ("dividend", "none", "branch"):
-                    ah = xrule(D, "antihybrid", pc, date)
+                    ah = xrule(D, "antihybrid", pc, date) or (_eng41_ah(pc) if kx_p else None)
                     if ah and ah.get("deny"):
                         ded = "nondeductible"
                         P.notes.append(f"flow {i}: deduction denied: mismatch ({ah['statute'][:100]})")
                     else:
-                        ar = xrule(D, "antihybrid", R.cc, date)
+                        ar = xrule(D, "antihybrid", R.cc, date) or (_eng41_ah(R.cc) if kx_p else None)
                         psd = xrule(D, "antihybrid", "EU-PSD" if R.cc in EU else R.cc, date)
                         if ar and ar.get("include") or (char == "dividend" and (
                                 psd and psd.get("dividendDeductedTaxed") or ar and ar.get("dividendDeductedTaxed"))):
@@ -3266,6 +3330,8 @@ def apply_flows(D, sc, nodes, alias, notes, Y, treaties=True):
             continue
         amt, basis = amt_r, basis_r
         g_amt = amt - basis if char == "gain" else amt
+        if kx_r:
+            kind = kx_r                         #: recipient side again
         if char == "dividend" and kind in ("liquidation", "buyback") and not off("eng6l"):
             #: a liquidation or buy-back booked as a dividend is a dividend only above the capital repaid
             # (flow_rules.json countries.<CC>.<kind>.capitalKeys: the first of these flow keys that is given)
