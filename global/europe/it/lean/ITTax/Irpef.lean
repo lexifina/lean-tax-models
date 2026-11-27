@@ -112,10 +112,15 @@ def trattIntegrativo (r rld lordaTot d12 : Int) (y : Nat := 2025) : Int :=
     if s > lordaTot then min tiFull (s - lordaTot) else 0
   else 0
 
-/-- Art. 16-ter: the most oneri (here: the charitable gifts) admitted to the detrazione. -1 = no ceiling. -/
-def oneriCeiling (r : Int) (nFigli : Nat) : Int :=
+/-- Art.16-ter(3)(d), both2025/2026: "1, se ... o almeno un figlio con
+disabilità accertata ... che si trovi nelle condizioni ... articolo12, comma2".
+The coefficient1 is represented as100/100. Qualified full-year household fact;
+the ordinary child-count coefficients remain applicable without that exception.
+https://www.normattiva.it/uri-res/N2Ls?urn:nir:presidente.repubblica:decreto:1986-12-22;917~art16ter!vig=2026-11-26
+Maximum eligible expenses (here charitable gifts); -1 means no ceiling. -/
+def oneriCeiling (r : Int) (nFigli : Nat) (disabledDependent : Bool := false) : Int :=
   let b := capBase r
-  if b < 0 then -1 else b * capCoeff nFigli / 100
+  if b < 0 then -1 else b * (if disabledDependent then 100 else capCoeff nFigli) / 100
 
 /-- What one taxpayer brings (cents). -/
 structure Person where
@@ -131,6 +136,8 @@ structure Person where
   kids2129Share : Int := 0  -- percent of the art. 12 c) detrazione this parent takes (0, 50, 100)
   kids2129 : Nat := 0
   kidsDependent : Nat := 0  -- for art. 16-ter c. 3
+  /-- TUIR16-ter(3)(d): at least one Article3 L104 dependent child, full-year household profile. -/
+  disabledDependentChild : Bool := false
   /-- tax year (2022-2025); `oecd`: the OECD's conventions for earlier years (see `Household`) -/
   year : Nat := 2025
   oecd : Bool := false
@@ -174,7 +181,7 @@ def Person.irpef (p : Person) : Irpef :=
   let d12 := (if p.spouseDependent then detrConiuge rr else 0)
              + divR .halfUp (kidsD * p.kids2129Share) 100
   let ul := if rld > 0 ∧ y ≥ 2025 then ulteriore rr else 0
-  let ceil := if y ≥ 2025 then oneriCeiling rr p.kidsDependent else -1
+  let ceil := if y ≥ 2025 then oneriCeiling rr p.kidsDependent p.disabledDependentChild else -1
   let elig := min (pos p.charity) charityCap
   let elig := if ceil < 0 then elig else min elig ceil
   let dc := divR .halfUp (elig * charityRate) BP
