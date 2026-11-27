@@ -103,9 +103,11 @@ def employmentFunds2025 (g : CanonGlobal) : List Charge :=
       [charge .sscEmployer "Fundusz Pracy" (n * basis) id
         (fun _ => n * divR .down (100 * basis) BP) (event := event) (level := .social) (bearer := if g.entity == .company then .entity else .employer)
         (statute := "2025MarketAct259-265; Budget2025art25: FP1%, uncapped ordinary wagebase, monthlyminimum4666, age55female/60male and statutory reliefs"),
-       charge .sscEmployer "Fundusz Solidarnościowy" (n * basis) id
+       -- Art. 1 ust. 1, art. 3 ust. 1 pkt 1, art. 4 ust. 1 FS Act: "Fundusz Solidarnościowy ... ma na celu wsparcie";
+       -- "Do obowiązkowych składek na Fundusz stosuje się odpowiednio przepisy dotyczące obowiązkowych składek na Fundusz Pracy."
+       charge .payroll "Fundusz Solidarnościowy" (n * basis) id
         (fun _ => n * divR .down (145 * basis) BP) (event := event) (bearer := if g.entity == .company then .entity else .employer)
-        (statute := "FSAct1/4, Dz.U.2024poz1848; Budget2025art26:1.45%, FP base and exemptions")]
+        (statute := "FSAct1/3/4, Dz.U.2024poz1848; Budget2025art26:1.45%, FP base and exemptions")]
       else []
     let fgsp := if covered then
       [charge .sscEmployer "Fundusz Gwarantowanych Świadczeń Pracowniczych" (n * basis) id

@@ -70,9 +70,37 @@ def swissRoyaltyWht : Wht :=
   { name := wht.name, rules := [WhtRule.zero .royalty
       "1954 Switzerland–UK Convention Art. VII(1),(2),(4),(6), extended to Grenada by 1963 exchange of notes Annex Parts I-III: qualifying Swiss royalty exempt (0%); Annex III(c) removes interest"] }
 
+/-! The same held Fedlex text, 1954 Convention Art. III(2), as extended by
+1963 Annex Part II(1)(a), covers a Swiss enterprise's commercial profits. The
+operative German words are "Die von einem schweizerischen Unternehmen erzielten
+Gewinne aus gewerblicher oder kaufmännischer Tätigkeit sollen keiner Steuer ...
+unterworfen werden, es sei denn" it has a source-state permanent establishment;
+only profits attributable to that establishment may be taxed. This yields 0%
+on a stated qualifying technical-assistance business receipt in both 2025 and
+2026. The payment must be classified as a Third Schedule technical fee and
+commercial profit by input flags; no Grenada PE attribution is another input
+flag. Swiss residence and company status are modelled. Generic services and
+unstated conditions remain uncomputed under Cap. 149 s. 50(1) and the treaty.
+-/
+def swissBusinessProfitEligible (g : CanonGlobal) (i : Nat) : Bool :=
+  let x := paymentXOf g i
+  let cj := match g.raw.getObjVal? "company" with
+    | .ok c => c
+    | .error _ => Lean.Json.null
+  let p := (arrField cj "paymentsAbroad").toList.getD i Lean.Json.null
+  x.recipientState == "CH" && x.treaty == some true &&
+    (p.getObjValAs? Bool "thirdScheduleTechnicalFee").toOption == some true &&
+    (p.getObjValAs? Bool "commercialProfit").toOption == some true &&
+    (p.getObjValAs? Bool "attributableToPE").toOption == some false
+
+def swissBusinessProfitWht : Wht :=
+  { name := wht.name, rules := [WhtRule.zero .services
+      "1954 Switzerland–UK Convention Art. III(2), extended to Grenada by 1963 exchange of notes Annex Parts I-II: stated Swiss enterprise commercial profit not attributable to a Grenada permanent establishment exempt (0%)"] }
+
 def whtCharges (g : CanonGlobal) : List Charge :=
   g.company.paymentsAbroad.zipIdx.map fun (p, i) =>
     if p.kind == .royalty && swissRoyaltyEligible g i then swissRoyaltyWht.chargeOf p i
+    else if p.kind == .services && p.toCompany && swissBusinessProfitEligible g i then swissBusinessProfitWht.chargeOf p i
     else wht.chargeOf p i
 
 def citF : Family :=
@@ -89,7 +117,9 @@ def absent : List Absent :=
 def notes : List String := []
 
 def serviceUnsupported (g : CanonGlobal) : List String :=
-  when (g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services)) "Withholding on a generic services payment: not computed without the Third Schedule payment class (technical assistance, management, director fee or similar commission/fee); Income Tax Act Cap. 149 s. 50(1), Third Schedule para. 1(1)(d) as amended by Act 27/2015"
+  when (g.entity == .company && g.company.paymentsAbroad.zipIdx.any
+    (fun (p, i) => p.kind == .services && !(p.toCompany && swissBusinessProfitEligible g i)))
+    "Withholding on a generic services payment: not computed without the Third Schedule payment class (technical assistance, management, director fee or similar commission/fee); Income Tax Act Cap. 149 s. 50(1), Third Schedule para. 1(1)(d) as amended by Act 27/2015"
 
 def paymentClassUnsupported (g : CanonGlobal) : List String :=
   when (g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .other || p.kind == .pension))
@@ -127,9 +157,18 @@ def swissRoyaltyStatus (g : CanonGlobal) : List String :=
       !swissRoyaltyEligible g i)
       "Swiss treaty royalty exemption under Art. VII(1),(2),(4),(6) is not applied: subjectToTax, attributableToPE, armLength or articleVIIRoyalty is absent or does not meet the provision; domestic withholding booked"
 
+def swissBusinessProfitStatus (g : CanonGlobal) : List String :=
+  if g.entity != .company then [] else
+  g.company.paymentsAbroad.zipIdx.flatMap fun (p, i) =>
+    let x := paymentXOf g i
+    when (p.kind == .services && p.toCompany && x.recipientState == "CH" &&
+      x.treaty == some true && !swissBusinessProfitEligible g i)
+      "Swiss treaty business-profit treatment under Art. III(2) is not applied: Third Schedule technical-fee class, commercial-profit class or Grenada permanent-establishment attribution is absent or does not meet the provision"
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
   ++ swissRoyaltyStatus g
+  ++ swissBusinessProfitStatus g
   ++ waiverStatusUnsupported g
   ++ serviceUnsupported g
   ++ paymentClassUnsupported g

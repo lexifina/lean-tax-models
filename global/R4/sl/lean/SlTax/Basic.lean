@@ -58,7 +58,8 @@ def out (c : Canon) : Out :=
   let w5 := (c.bool? "w5Contrib").getD true
   let useStat := w5 && nassitIn == 0
   let nassitOf (a : Adult) (i : Nat) : Int := if useStat then nassitWorker a.wages else if i = 0 then nassitIn else 0
-  let nassit := if useStat then sumInts (c.adults.map fun a => nassitWorker a.wages) else nassitIn
+  -- NASSIT Act 2001 s. 25(1): retain each 5 % share until the total is reported in whole SLE.
+  let nassit := if useStat then pct nassitWorkerBp (sumInts (c.adults.map fun a => pos a.wages)) else nassitIn
   let ps := c.adults.zip (List.range c.adults.length) |>.map fun (a, i) => person (nassitOf a i) a
   let unsup :=
     (if c.interest ≠ 0 || c.dividends ≠ 0 || c.rentalIncome ≠ 0 then ["interest, dividends and rents: withholding rules not modelled"] else []) ++

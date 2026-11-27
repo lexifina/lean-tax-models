@@ -38,11 +38,18 @@ def intRate : Int := 1200          -- art. 238(1)
 def personalYear : Int := 12 * 2 * indicator
 #guard personalYear = 1800
 
+/-- TC art. 332(2): «барои муассисаҳои буҷетӣ - 1 фоиз; барои ташкилотҳои дигар - 2 фоиз». -/
+def insuredTerms (c : Canon) : Int × String :=
+  match c.str? "sector" with
+  | some "public" => (socRatePublic, "budgetary institution")
+  | some "private" => (socRate, "other organisation")
+  | _ => (socRate, "other organisation assumed")
+
 def out (c : Canon) : Out :=
-  let pub := (c.str? "sector") == some "public"
+  let (insuredRate, employerClass) := insuredTerms c
   let rows := c.adults.map fun a =>
     let w := pos a.wages
-    let soc := pct (if pub then socRatePublic else socRate) w
+    let soc := pct insuredRate w
     let base := if w > 0 then pos (w - personalYear - soc) else 0
     (sched.tax Rule.unitHalfUp base + pct otherRate (pos a.selfEmployment), soc, base)
   let earnTax := sumInts (rows.map (·.1))
@@ -55,7 +62,7 @@ def out (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rows.map (·.2.2))), Out.d "earningsTax" earnTax,
       Out.d "socialTaxInsured" soc, Out.d "dividendTax" divTax, Out.d "interestTax" intTax,
       Out.d "rentTax" rentTax, Out.d "capitalGainsTax" cgTax,
-      Out.dStr "note" "12 % above 2 indicators (75 TJS) a month at the main job, social tax 2 % deducted (TC arts. 183, 191, 332)"])
+      Out.dStr "note" s!"12 % above 2 indicators ({indicator} TJS) a month at the main job; insured social tax {insuredRate / 100} % deducted ({employerClass}; TC arts. 183, 191, 332(2))"])
     (unsupported := ["wages assumed from one main employer for the whole year (personal deduction only there, art. 191(4)-(5))",
        "self-employment, rent and capital gains taxed at 15 % (art. 183(3)); patent/certificate regimes and the entrepreneur's social tax (art. 332(3)-(4)) not modelled",
        "pensions assumed state or insurance pensions: exempt (art. 189(1)(4))",

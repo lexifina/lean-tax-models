@@ -11,7 +11,9 @@ the amending Acts read: No. 4 of 2003 (ss. 39, 40), No. 3 of 2008 (s. 32), No. 2
   petroleum, energy and telecommunications companies, 10 %) are flagged, not modelled.
 * s. 39 (1) (Act No. 4 of 2003 s. 5): interest, rent, annuities paid to a non-resident: 20 %, 25 % to a company; bank
   deposit interest exempt. s. 40 (1): any other payment to a non-resident that s. 5 makes chargeable (royalties, fees,
-  dividends): 25 cents on every dollar.
+  payments): 25 cents on every dollar, except remuneration from a company representing a distribution of profits
+  (s. 40 (1) proviso). Section 33 (1) entitles a registered company to deduct tax paid or payable on the
+  distributed income; that separate deduction is not a mandatory s. 40 withholding charge.
 -/
 
 namespace AgGlobal.Corporate
@@ -23,7 +25,7 @@ def regime : CorpRegime :=
 def citStatute : String := "Income Tax Act Cap. 212 s. 32 (1) (b) as substituted by Act No. 3 of 2008 s. 4: 25 % from 1 Jan 2008"
 
 def wht : Wht :=
-  { name := "Withholding tax (non-residents)", rules := [{ kind := .interest, rateBp := 2500, toCompany := some true, statute := "ITA Cap. 212 s. 39 (1) as substituted by Act No. 4 of 2003 s. 5: interest to a company 25 %" }, { kind := .interest, rateBp := 2000, toCompany := some false, statute := "ITA Cap. 212 s. 39 (1) as substituted by Act No. 4 of 2003 s. 5: interest to other persons 20 %" }, { kind := .royalty, rateBp := 2500, statute := "ITA Cap. 212 s. 40 (1): any other payment chargeable under s. 5 to a non-resident: 25 cents on every dollar" }, { kind := .services, rateBp := 2500, statute := "ITA Cap. 212 s. 40 (1): any other payment chargeable under s. 5 to a non-resident: 25 cents on every dollar" }, { kind := .dividend, rateBp := 2500, statute := "ITA Cap. 212 s. 40 (1): any other payment chargeable under s. 5 to a non-resident: 25 cents on every dollar (dividends are income under s. 5)" }] }
+  { name := "Withholding tax (non-residents)", rules := [{ kind := .interest, rateBp := 2500, toCompany := some true, statute := "ITA Cap. 212 s. 39 (1) as substituted by Act No. 4 of 2003 s. 5: interest to a company 25 %" }, { kind := .interest, rateBp := 2000, toCompany := some false, statute := "ITA Cap. 212 s. 39 (1) as substituted by Act No. 4 of 2003 s. 5: interest to other persons 20 %" }, { kind := .royalty, rateBp := 2500, statute := "ITA Cap. 212 s. 40 (1): any other payment chargeable under s. 5 to a non-resident: 25 cents on every dollar" }, { kind := .services, rateBp := 2500, statute := "ITA Cap. 212 s. 40 (1): any other payment chargeable under s. 5 to a non-resident: 25 cents on every dollar" }, WhtRule.zero .dividend "ITA Cap. 212 s. 40 (1) proviso: withholding does not apply to remuneration from a company representing a distribution of profits; s. 33 (1) separately entitles a registered company to deduct tax paid or payable on the distributed income"] }
 
 def citF : Family := corpFamily "1200 Income tax (companies)" (fun _ => regime) (fun _ => citStatute) wht (fun _ => [])
 
@@ -44,6 +46,6 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard wht.amount { kind := .interest, amount := 1000000, toCompany := false } == 200000
 #guard wht.amount { kind := .royalty, amount := 1000000 } == 250000
 #guard wht.amount { kind := .services, amount := 1000000 } == 250000
-#guard wht.amount { kind := .dividend, amount := 1000000 } == 250000
+#guard wht.amount { kind := .dividend, amount := 1000000 } == 0
 
 end AgGlobal.Corporate
