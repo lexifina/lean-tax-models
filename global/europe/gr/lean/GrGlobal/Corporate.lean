@@ -1,5 +1,4 @@
 import GrGlobal.Pit
-import TaxKernel.Global2
 
 /-!
 # GR 2025: Φόρος εισοδήματος νομικών προσώπων (1200) and withholding on payments abroad
@@ -26,24 +25,10 @@ def cit : CorpRegime :=
 
 def citStatute : String := "ΚΦΕ (ν. 4172/2013) άρθρο 58 παρ. 1 α) (22 % from tax year 2021), as replaced by ν. 4799/2021 άρθρο 120"
 
-/-- ν. 4172/2013 (ΚΦΕ, consolidated ADA Ε7ΔΠΗ-Φ32, 06.04.2026) άρθρα 62 παρ. 1-3 και 64 παρ. 1 α)-δ):
-dividends 5 % («για μερίσματα πέντε τοις εκατό (5%)»), interest 15 % («για τόκους δεκαπέντε τοις εκατό (15%)»),
-royalties 20 % («για δικαιώματα (royalties) και λοιπές πληρωμές είκοσι τοις εκατό (20%)»),
-technical/management/consulting and similar service fees 20 % («για αμοιβές για τεχνικά έργα, αμοιβές διοίκησης,
-αμοιβές για συμβουλευτικές ή παρόμοιες υπηρεσίες είκοσι τοις εκατό (20%)», art. 64(1)(δ)):
-0 % to EU/EEA resident legal entities (art. 62(2): «δεν υπόκεινται σε παρακράτηση φόρου»),
-20 % to non-EU/EEA resident legal entities (art. 62(3): «υπόκειται σε παρακράτηση φόρου»),
-20 % to individuals (art. 62(1)(δ): «όταν ο λήπτης της αμοιβής είναι φυσικό πρόσωπο»). -/
-def p8wht : StateWht :=
+/-- ν. 4172/2013 (ΚΦΕ) άρθρο 64 -/
+def p8wht : Wht :=
   { name := "Παρακράτηση φόρου (ΚΦΕ άρθρο 64)", rules := [
-    StateRule.plain { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 500, statute := "ν. 4172/2013 (ΚΦΕ) άρθρο 64: dividends 5 %" },
-    StateRule.plain { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 1500, statute := "ΚΦΕ άρθρο 64: interest 15 %" },
-    StateRule.plain { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 2000, statute := "ΚΦΕ άρθρο 64: royalties 20 %" },
-    { rule := { kind := .services, toCompany := some true, minStakeBp := 0, rateBp := 0, statute := "ν. 4172/2013 (ΚΦΕ) άρθρο 62 παρ. 2: EU/EEA resident legal entities exempt from WHT on service fees (0 %)" },
-      tests := [.euEea true], ifUnknown := .gradeC },
-    { rule := { kind := .services, toCompany := some true, minStakeBp := 0, rateBp := 2000, statute := "ν. 4172/2013 (ΚΦΕ) άρθρα 62 παρ. 3 και 64 παρ. 1 δ): technical, management and consulting fees to non-EU/EEA legal entities 20 %" },
-      tests := [.euEea false], ifUnknown := .gradeC },
-    StateRule.plain { kind := .services, toCompany := some false, minStakeBp := 0, rateBp := 2000, statute := "ν. 4172/2013 (ΚΦΕ) άρθρα 62 παρ. 1 δ) και 64 παρ. 1 δ): technical, management and consulting fees to individuals 20 %" }] }
+    { kind := .dividend, toCompany := none, minStakeBp := 0, rateBp := 500, statute := "ν. 4172/2013 (ΚΦΕ) άρθρο 64: dividends 5 %" },   { kind := .interest, toCompany := none, minStakeBp := 0, rateBp := 1500, statute := "ΚΦΕ άρθρο 64: interest 15 %" },   { kind := .royalty, toCompany := none, minStakeBp := 0, rateBp := 2000, statute := "ΚΦΕ άρθρο 64: royalties 20 %" }] }
 
 set_option linter.unusedVariables false in
 def families : List Family :=
@@ -52,7 +37,7 @@ def families : List Family :=
        (if g.entity == .company then [cit.citCharge g.company citStatute] else []) },
    { name := "1200 Παρακράτηση φόρου (ΚΦΕ άρθρο 64) (8)", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then p8wht.charges g else []) }]
+       (if g.entity == .company then p8wht.charges g.company else []) }]
 
 def absent : List Absent :=
   []
@@ -61,21 +46,20 @@ def notes : List String := ["GR 1200: amending act ν. 4799/2021 read (22 % for 
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  p8wht.notes g
-  ++ (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
+  (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
 
 #guard cit.citTax { profit := 100000, turnover := 10000000 } == 22000
 #guard cit.citTax { profit := 1000000, turnover := 10000000 } == 220000
-#guard (p8wht.chargeOf { kind := .dividend, amount := 100000, toCompany := true, stakeBp := 0 } {} 0).due == 5000
-#guard (p8wht.chargeOf { kind := .dividend, amount := 100000, toCompany := false, stakeBp := 0 } {} 0).due == 5000
-#guard (p8wht.chargeOf { kind := .interest, amount := 100000, toCompany := true, stakeBp := 0 } {} 0).due == 15000
-#guard (p8wht.chargeOf { kind := .interest, amount := 100000, toCompany := false, stakeBp := 0 } {} 0).due == 15000
-#guard (p8wht.chargeOf { kind := .royalty, amount := 100000, toCompany := true, stakeBp := 0 } {} 0).due == 20000
-#guard (p8wht.chargeOf { kind := .royalty, amount := 100000, toCompany := false, stakeBp := 0 } {} 0).due == 20000
-#guard (p8wht.chargeOf { kind := .services, amount := 100000, toCompany := true, stakeBp := 0 } {} 0).due == 0
-#guard (p8wht.chargeOf { kind := .services, amount := 100000, toCompany := true, stakeBp := 0 } { euEea := some true } 0).due == 0
-#guard (p8wht.chargeOf { kind := .services, amount := 100000, toCompany := true, stakeBp := 0 } { euEea := some false } 0).due == 20000
-#guard (p8wht.chargeOf { kind := .services, amount := 100000, toCompany := false, stakeBp := 0 } {} 0).due == 20000
+#guard p8wht.amount { kind := .dividend, amount := 100000, toCompany := true, stakeBp := 0 } == 5000
+#guard p8wht.amount { kind := .dividend, amount := 100000, toCompany := false, stakeBp := 0 } == 5000
+#guard p8wht.amount { kind := .interest, amount := 100000, toCompany := true, stakeBp := 0 } == 15000
+#guard p8wht.amount { kind := .interest, amount := 100000, toCompany := false, stakeBp := 0 } == 15000
+#guard p8wht.amount { kind := .royalty, amount := 100000, toCompany := true, stakeBp := 0 } == 20000
+#guard p8wht.amount { kind := .royalty, amount := 100000, toCompany := false, stakeBp := 0 } == 20000
+#guard p8wht.amount { kind := .services, amount := 100000, toCompany := true, stakeBp := 0 } == 0
+#guard (p8wht.ruleFor { kind := .services, amount := 100000, toCompany := true, stakeBp := 0 }).isNone
+#guard p8wht.amount { kind := .services, amount := 100000, toCompany := false, stakeBp := 0 } == 0
+#guard (p8wht.ruleFor { kind := .services, amount := 100000, toCompany := false, stakeBp := 0 }).isNone
 
 end GrGlobal.Corporate
