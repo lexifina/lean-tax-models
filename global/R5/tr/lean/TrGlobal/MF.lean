@@ -74,14 +74,17 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
 def domesticDividendRecordGross (g : CanonGlobal) (tradeIncome : Int := 0) (rentalIncome : Int := 0)
-    (allowLoanInterest : Bool := false) (allowExemptSgkPension : Bool := false) : Int :=
+    (allowLoanInterest : Bool := false) (allowExemptSgkPension : Bool := false)
+    (allowSeparatePrivateShareGain : Bool := false) : Int :=
   let h := g.household
   let items := incomeItems g .dividend
   match h.adults, TrGlobal.Cover.adultsJ g with
   | [adult], [facts] =>
     if boolField facts "resident" && adult.wages == 0 && adult.selfEmployment == tradeIncome &&
         (adult.pension == 0 || (allowExemptSgkPension && adult.pension > 0 && boolField facts "article23ExemptSgkPension")) &&
-        h.interest == 0 && h.rentalIncome == rentalIncome && h.capitalGains == 0 && h.charitable == 0 &&
+        h.interest == 0 && h.rentalIncome == rentalIncome && h.charitable == 0 &&
+        (h.capitalGains == 0 || (allowSeparatePrivateShareGain && h.capitalGains > 0 &&
+          boolField facts "provisional67PrivateListedShareDisposal")) &&
         h.pensionContributions == 0 &&
         g.incomes.all (fun item => item.kind == .dividend || (allowLoanInterest && item.kind == .interest)) &&
         items.all (fun item => !item.foreign && strField item.facts "payer" == "company" &&
@@ -130,6 +133,11 @@ def domesticDividendRefundConfirmed (g : CanonGlobal) : Bool :=
 def domesticDividendSettlementRequested (g : CanonGlobal) : Bool :=
   domesticDividendFlag g "article121DividendSettlement" || domesticDividendRefundConfirmed g
 
+def projectDomesticCashDividendWithholding (g : CanonGlobal) : Bool :=
+  !domesticDividendSettlementRequested g && g.disposals.isEmpty &&
+    (incomeItems g .dividend).all (fun record =>
+      boolField record.facts "regularDomesticCashDividend" && !TrGlobal.Cover.has record.facts "withheld")
+
 def domesticDividendRentalLossInputs (g : CanonGlobal) : Option (Int × Int) :=
   let loss := g.household.rentalIncome
   match TrGlobal.Cover.adultsJ g with
@@ -139,7 +147,7 @@ def domesticDividendRentalLossInputs (g : CanonGlobal) : Option (Int × Int) :=
         g.incomes.all (fun item => item.person == 0 && decide (0 ≤ item.amount)) &&
         (incomeItems g .dividend).all (fun item =>
           (item.amount == 0 || boolField item.facts "regularDomesticCashDividend")) then
-      let gross := domesticDividendRecordGross g 0 loss
+      let gross := domesticDividendRecordGross g 0 loss (allowSeparatePrivateShareGain := true)
       if gross > 0 then some (gross, loss) else none
     else none
   | _ => none
@@ -160,6 +168,12 @@ def domesticDividendRentalLossFinal (m : GlobalModel) (g : CanonGlobal) : Option
   let (gross, _) ← domesticDividendRentalLossInputs g
   if gross * TrTax.KR / 2 ≤ domesticDividendLimit m * TrTax.KR && !domesticDividendSettlementRequested g then
     return (gross, ← positiveDomesticDividendWithholding g)
+  else none
+
+def domesticDividendRentalLossProjectedGross (m : GlobalModel) (g : CanonGlobal) : Option Int := do
+  let (gross, _) ← domesticDividendRentalLossInputs g
+  if g.household.capitalGains > 0 && gross * TrTax.KR / 2 ≤ domesticDividendLimit m * TrTax.KR &&
+      projectDomesticCashDividendWithholding g then some gross
   else none
 
 def domesticDividendTradeLossFinal (m : GlobalModel) (g : CanonGlobal) : Option (Int × Int) := do
@@ -202,7 +216,7 @@ def domesticDividendRentalLossNotes (m : GlobalModel) (g : CanonGlobal) : List S
   else
     match domesticDividendRentalLossBase m g with
     | none =>
-      if (domesticDividendRentalLossFinal m g).isSome then []
+      if (domesticDividendRentalLossFinal m g).isSome || (domesticDividendRentalLossProjectedGross m g).isSome then []
       else
         ["1100 rental expense loss: needs eligible net loss and resident corporate dividends; either the post-loss base must exceed the Art. 86 limit, or the taxable dividend half before the loss must be at or below the limit with actual Turkish withholding on each payment and no settlement request"]
     | some (_, taxable) =>
@@ -215,11 +229,6 @@ def domesticDividendRentalLossNotes (m : GlobalModel) (g : CanonGlobal) : List S
         if excess > 0 && !domesticDividendRefundConfirmed g then
           [s!"1100 rental expense loss: TRY {excess} excess withholding; refund not recognized without confirmation of Art. 121 notice, timely application and approval"]
         else []
-
-def projectDomesticCashDividendWithholding (g : CanonGlobal) : Bool :=
-  !domesticDividendSettlementRequested g && g.disposals.isEmpty &&
-    (incomeItems g .dividend).all (fun record =>
-      boolField record.facts "regularDomesticCashDividend" && !TrGlobal.Cover.has record.facts "withheld")
 
 def domesticCashDividendWithholding (gross : Int) : Int :=
   TrTax.toTL (pct 1500 (gross * TrTax.KR))
@@ -236,6 +245,11 @@ def projectedDomesticCashDividendCharges (m : GlobalModel) (name basis : String)
     [source, charge .pit name gross (fun _ => TrTax.toTL base)
       (fun _ => domesticDividendTax m base) (credit := withheld)
       (statute := basis ++ "; projected annual balance assuming statutory withholding, before any excess refund")]
+
+def domesticDividendRentalLossProjectedCharges (m : GlobalModel) (g : CanonGlobal) : List Charge :=
+  match domesticDividendRentalLossProjectedGross m g with
+  | none => []
+  | some gross => projectedDomesticCashDividendCharges m "Gelir vergisi: kâr payı ve kira zararı" "" gross none
 
 def projectedDomesticCashDividendNotes (m : GlobalModel) (gross taxable : Int) : List String :=
   let excess := domesticCashDividendWithholding gross - domesticDividendTax m taxable
@@ -690,7 +704,8 @@ def independentFloorNotes (g : CanonGlobal) : List String :=
 
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
-  domesticDividendCharges m args g ++ domesticDividendRentalLossCharges m g ++ ordinaryLoanInterestCharges m args g ++
+  domesticDividendCharges m args g ++ domesticDividendRentalLossCharges m g ++
+    domesticDividendRentalLossProjectedCharges m g ++ ordinaryLoanInterestCharges m args g ++
     mixedDividendLoanCharges m g ++ bankDepositInterestCharges g ++ mixedDepositLoanCharges m g ++
       separateDepositDividendCharges m g ++
       workplaceRentLoanCharges m g ++ workplaceLumpRentCharges m g ++ independentWorkerCharges m g

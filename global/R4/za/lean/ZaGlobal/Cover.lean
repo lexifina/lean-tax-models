@@ -10,7 +10,8 @@ family books nothing.
 Income Tax Act 58 of 1962:
 * **s. 10 (1) (o) (ii)**: remuneration for services abroad of a resident outside the Republic for more than 183 days
   (60 continuous) is exempt up to R1,250,000 (from 1 March 2020; `lawDate` before: in full) (adult
-  `foreignEmploymentIncome`, `daysAbroad`).
+  `foreignEmploymentIncome`, `daysAbroad`). For a resident below the days threshold, `wagesForWorkAbroad` and
+  `foreignEmploymentIncome` may report distinct payments; do not enter the same payment in both fields.
 * **s. 8EA**: dividends on preference shares secured by a third party, not used for a qualifying purpose, are income
   (company `preferenceDividends`, `thirdPartyBacked`, `qualifyingPurpose`); otherwise exempt (s. 10 (1) (k)).
 * **s. 7C**: an interest-free or low-interest loan by a connected natural person to a trust: the interest forgone at the
@@ -58,7 +59,10 @@ def adjust (g : CanonGlobal) : CanonGlobal :=
   if cb g "thirdPartyBacked" && !(cb g "qualifyingPurpose") then setProfit g (g.company.profit + pos (ci g "preferenceDividends")) else g
 def feiTaxable (g : CanonGlobal) (a : Json) : Int :=
   let f := pos (intField a "wagesForWorkAbroad" (intField a "foreignEmploymentIncome"))
-  if intField a "daysOutsideCountry" (intField a "daysAbroad" 0) ≥ 183 then (if lawDate g < "2020-03-01" then 0 else pos (f - 1250000)) else f
+  if intField a "daysOutsideCountry" (intField a "daysAbroad" 0) ≥ 183 then
+    if lawDate g < "2020-03-01" then 0 else pos (f - 1250000)
+  else if a.getObjValD "taxResident" == toJson false then f
+  else pos (intField a "wagesForWorkAbroad") + pos (intField a "foreignEmploymentIncome") -- Income Tax Act s. 1, gross income
 def wageAdds (g : CanonGlobal) : List (Nat × Int) :=
   (adultsJ g).zipIdx.map (fun (a, i) => (i, feiTaxable g a))
   ++ (incomesOf g "employeeShareTrustDividend").map (fun j => (natField j "person", if lawDate g < "2017-03-01" then 0 else pos (intField j "amount")))

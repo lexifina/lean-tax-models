@@ -359,6 +359,17 @@ def compute (o : Opts) (c : Canon) : Out :=
     (c.bool? "beStructuralQ32025HalfTimeAllWorkersConfirmed").getD false &&
     ads.length == 2 &&
     ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+  -- ONSS 2025/3 bonus à l'emploi: «> 3.271,48 | 0,00» and ordinary
+  -- category-1 personal rate «13,07 %». This flag certifies a single
+  -- ordinary full-time Q3 occupation only, equal pay in July-September,
+  -- and a reference wage above the work-bonus ceiling. Notice pay is a
+  -- separate time-based occupation under RD 16.05.2003 art. 2.
+  -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/workers_reductions/workbonus.html
+  -- Held official copy SHA256 df862a492baa35477498f5015927e4feaa04c5be680f3f3af371fc8f8f2c2ea6.
+  let q3OnlyHigh := c.year == 2025 &&
+    (c.bool? "bePayroll2025Q3OnlyFullTimeNoticeConfirmed").getD false &&
+    ads.length == 1 &&
+    ads.all (fun a => a.wages > 9814 && a.selfEmployment == 0 && a.pension == 0)
   -- ONSS 2025/1-4 category1 S0 never exceeds EUR11,233.89/Q; ONSS
   -- 2025/4 bonus table says «> 3.271,48 0,00». A certified full-time
   -- monthly reference above both ceilings has neither low-wage relief.
@@ -414,7 +425,9 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- social security and professional income per adult
   let per := ads.map fun a =>
     let w := cents a.wages
-    let (onss, ba0, bb0) := if halfTimeAll then onssYearHalfTime w P
+    let (onss, ba0, bb0) := if q3OnlyHigh then
+        (3 * pctBp onssBp (hu w 3), 0, 0)
+      else if halfTimeAll then onssYearHalfTime w P
       else onssYear w P
     let ba := if oneThird || highReference then 0 else ba0
     let bb := if oneThird || highReference then 0 else bb0
