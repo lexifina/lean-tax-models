@@ -122,7 +122,11 @@ def family (m : GlobalModel) : Family :=
 -- SHA2566551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
 def srsWarnings (g : CanonGlobal) : List String :=
   if g.companyOnly then [] else
-  let facts := (adultsJ g).map fun a =>
+  -- s.40C(2): the other income is the SRS recipient's income, not the entire household's.
+  -- Use the existing PIT allocation (half1 to the first adult, half2 to the second).
+  let share (x : Int) (i : Nat) : Int :=
+    if g.household.adults.length == 1 then x else if i == 0 then half1 x else half2 x
+  let facts := (adultsJ g).zipIdx.map fun (a, i) =>
     let withdrawn := pos (intField a "srsWithdrawal" (intField a "retirementLumpSum"))
     let contributed := pos (intField a "srsContribution" (intField a "retirementSavingsContribution"))
     let excess := pos (withdrawn - contributed)
@@ -136,15 +140,17 @@ def srsWarnings (g : CanonGlobal) : List String :=
         min pension (pos (intField a "pensionExemptPre1993Portion")) else 0
     let interestClass := strField g.household.raw "interestSource"
     let loanInterest := if ["domesticLoan", "nonApprovedBankSingapore", "unlicensedFinanceCompanySingapore",
-        "pawnshopSingapore"].contains interestClass then pos g.household.interest else 0
-    let other := pos (intField a "wages") + pos (intField a "selfEmployment") + pension - exempt
-      + pos g.household.rentalIncome + loanInterest
-      + pos (intField a "housingTaxableBenefit" (intField a "employerHousingValue"))
-      + pos (intField a "employeeShareTaxableBenefit" (intField a "employeeShareBenefit"))
-    (nonResident && decide (excess > 0) && decide (other > 0),
+        "pawnshopSingapore"].contains interestClass then share g.household.interest i else 0
+    -- A loss also needs the mixed-source calculation; a positive-income-only check misses it.
+    let otherSources := [intField a "wages", intField a "selfEmployment", pension - exempt,
+      share g.household.rentalIncome i, loanInterest,
+      pos (intField a "housingTaxableBenefit" (intField a "employerHousingValue")),
+      pos (intField a "employeeShareTaxableBenefit" (intField a "employeeShareBenefit"))]
+    let hasOther := otherSources.any fun amount => decide (amount != 0)
+    (nonResident && decide (excess > 0) && hasOther,
       decide (excess > 0) && !boolField a "srsConcessionEligible")
   (if facts.any (fun f => f.1) then
-    ["Nonresident SRS with other taxable income: sections 40C/40D allocation is not computed; the reported tax is incomplete"] else []) ++
+    ["Nonresident SRS with other income or losses: sections 40C/40D allocation is not computed; the reported tax is incomplete"] else []) ++
   (if facts.any (fun f => f.2) then
     ["SRS early-withdrawal penalty under section 10G(2) is separate from income tax and is not computed"] else [])
 

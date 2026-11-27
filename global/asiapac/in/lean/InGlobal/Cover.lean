@@ -104,10 +104,23 @@ def cashGiftEligible2026 (g : CanonGlobal) (j : Json) : Bool :=
     !(cashGiftExcluded2026 j) &&
       (match j.getObjValAs? Nat "person" with | .ok i => i < g.household.adults.length | _ => false)
 
+/-- Act2025s92(2)(m)(i),(3): the same qualifying monetary receipt is assessed
+whether supplied in the global or household transfer array. The existing eligibility
+rule retains the statutory threshold, exclusions and recipient checks. A nonempty
+root array is authoritative; otherwise household.transfers is its input alias.
+This precedence prevents mirrored input arrays from taxing a receipt twice.
+National India, taxyear2026; Gazette21August2025, effective1April2026,
+https://egazette.gov.in/WriteReadData/2025/265620.pdf,
+SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
+The 2025 key remains unchanged pending the applicable 1961Act provision. -/
+def cashReceiptRecords (g : CanonGlobal) : List Json :=
+  let root := jArr g.raw "transfers"
+  if root.isEmpty then jArr g.household.raw "transfers" else root
+
 /-- Act2025s92(2)(m)(i): "where any person receives in any tax year";
 "the total of which exceeds ₹50000, the whole of such sum". Aggregate per recipient. -/
 def cashGiftIncomeByAdult2026 (g : CanonGlobal) : List Int :=
-  let eligible := (jArr g.raw "transfers").filter (cashGiftEligible2026 g)
+  let eligible := (cashReceiptRecords g).filter (cashGiftEligible2026 g)
   (List.range g.household.adults.length).map fun i =>
     let total := sumI (eligible.filter fun j =>
       match j.getObjValAs? Nat "person" with | .ok k => k == i | _ => false)
@@ -117,7 +130,7 @@ def cashGiftIncomeByAdult2026 (g : CanonGlobal) : List Int :=
 def cashGiftIncome2026 (g : CanonGlobal) : Int := sumInts (cashGiftIncomeByAdult2026 g)
 
 def cashGiftNeedsFacts2026 (g : CanonGlobal) : Bool :=
-  g.year == 2026 && !g.companyOnly && (jArr g.raw "transfers").any (fun j =>
+  g.year == 2026 && !g.companyOnly && (cashReceiptRecords g).any (fun j =>
     strField j "kind" == "gift" && strField j "relation" == "unrelated" &&
       !(cashGiftExcluded2026 j) && !cashGiftEligible2026 g j)
 

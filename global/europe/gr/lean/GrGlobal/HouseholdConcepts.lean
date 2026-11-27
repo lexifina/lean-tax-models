@@ -283,7 +283,8 @@ def carInsuranceUnsupported (g : CanonGlobal) : List String :=
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
   if rs.isEmpty && ds.isEmpty then m else
-    { m with families := m.families ++ [family m rs ds],
+    { m with
+      families := m.families ++ [family m rs ds],
       unsupported := fun args g => m.unsupported args g ++ carInsuranceUnsupported g }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/

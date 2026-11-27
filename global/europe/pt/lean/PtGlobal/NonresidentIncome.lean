@@ -52,6 +52,10 @@ def serviceTax (year : Nat) (household adult : Json) : Option Int := do
   let gross := 100 * serviceBase adult
   if gross == 0 || intField adult "businessPayersRequiredToWithhold" != 1 then return quarter gross
   if !boolField adult "pt_serviceWrittenDeclaration" then return quarter gross  -- CIRS 71.º(4)(a),(6),(8): “à taxa liberatória de 25 %”; “através de declaração escrita”.
+  if (adult.getObjValAs? Bool "pt_servicePaidMonthly").toOption == some false then
+    guard ((adult.getObjVal? "pt_monthlyOrdinaryServiceCents").isOk == false)
+    return quarter gross  -- CIRS 71.º(5): “mensalmente pagos ou colocados à disposição”.
+  guard ((adult.getObjValAs? String "pt_serviceRegion").isOk || (household.getObjValAs? String "region").isOk)
   guard (intField adult "pt_overtimeServiceCents" == 0 && intField adult "wages" == 0)  -- CIRS 71.º(5)–(7): ordinary service stream only.
   monthlyOrdinaryTax year household adult gross "pt_serviceRegion" "pt_monthlyOrdinaryServiceCents"
 
@@ -60,7 +64,7 @@ def serviceIncomplete (household : Canon) : Bool :=
     (serviceTax household.year household.raw adult).isNone
 
 def serviceNotes (household : Canon) : List String :=
-  if serviceIncomplete household then ["CIRS 71(5)–(7): claimed sole-payer service withholding is unpriced. Ordinary mainland services require twelve nonnegative monthly cent amounts summing to gross receipts; mixed wages or overtime require separate assessment. PIT includes known components only."] else []
+  if serviceIncomplete household then ["CIRS 71(5)–(7): claimed sole-payer service withholding is unpriced. Establish mainland location and ordinary monthly payments, with twelve nonnegative cent amounts summing to gross receipts. Conflicting frequency, mixed wages and overtime require separate assessment. PIT includes known components only."] else []
 
 def pensionTax (gross allowance : Int) : Int := quarter (gross - allowance)  -- CIRS arts. 71.º(8), 53.º(1)–(2), 25.º(1)(a): “8,54 vezes o valor do IAS”.
 

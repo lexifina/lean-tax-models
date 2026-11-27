@@ -31,6 +31,8 @@ def familyYear (n : String) : FamilyYear :=
   match n with
   | "1200 corporate income tax and withholding" =>
     .same "UU PPh art. 17 (1) (b) 22 %, art. 31E (A) and Pasal 26 (1) 20 % (B) unamended in 2026; PMK 112/2025 only sets treaty procedure; DJP regulation catalogue (every PP, PMK and PER Aug 2025 - 29 Sep 2026) and PP 20/2026 recital (UU PPh as last amended by UU 6/2023)"
+  | "1100 PPh on non-exempt gift receipts" =>
+    .same "UU PPh Pasal 4(1), 4(3)(a)(2) as amended by UU 7/2021: ordinary unrelated single-adult gifts are income; 2026 plan cites PP 20/2026 recital and DJP catalogue for no amendment (B); PMK 114/2025 recipient details unread"
   | "1100 capital income (final/schedular)" =>
     .same "no PP or PMK on the final PPh for interest and dividends; DJP regulation catalogue (every PP, PMK and PER Aug 2025 - 29 Sep 2026) and PP 20/2026 recital (UU PPh as last amended by UU 6/2023)"
   | "1100 PPh final penjualan saham di bursa (0.1 %)" =>
@@ -54,11 +56,11 @@ def plan : YearPlan :=
     pit := .same "UU PPh art. 17 (1) (a) unamended (PP 20/2026 recital); PTKP (PMK 101/2016), biaya jabatan (PMK 168/2023), TER (PP 58/2023): no amending act in the DJP catalogue Dec 2025 - Sep 2026; BPJS Kesehatan cap not re-read",
     families := familyYear,
     absent := [{ oecd := .payroll, why := "Not levied: no 2025-26 PP/PMK or law creates a payroll tax; DJP regulation catalogue (every PP, PMK and PER Aug 2025 - 29 Sep 2026) and PP 20/2026 recital (UU PPh as last amended by UU 6/2023)" },
-               { oecd := .estate, why := "No inheritance or gift tax: UU PPh Pasal 4 (3) a-b unamended (PP 20/2026 recital); PMK 114/2025 on grants not read" },
+               { oecd := .estate, why := "No separate inheritance or gift duty; only specified receipts are excluded from ordinary income by UU PPh Pasal 4(3)(a-b); PMK 114/2025 recipient details unread" },
                { oecd := .wealth, why := "Not levied: no 2025-26 law or regulation creates a net wealth tax; DJP regulation catalogue (every PP, PMK and PER Aug 2025 - 29 Sep 2026) and PP 20/2026 recital (UU PPh as last amended by UU 6/2023)" }],
     notes := ["Indonesia 2026: kernel 2.10.0 dated model; family statuses in IdGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => IdGlobal.K4Attr9.notes26 g ++ IdGlobal.Y3Property9.notes26 g ++ [] ++ (IdGlobal.Y2026.Social.notes26 g) }
+    unsupported := fun args g => IdGlobal.K4Attr9.notes26 g ++ IdGlobal.Y3Property9.notes26 g ++ IdGlobal.Transfers.unsupported args g ++ (IdGlobal.Y2026.Social.notes26 g) }
 
 def model : GlobalModel := IdGlobal.model.forYear plan
 
