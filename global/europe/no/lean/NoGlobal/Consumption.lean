@@ -502,6 +502,21 @@ private def mainlandTerritorialVesselNoxCharge (year : Nat) (company : Lean.Json
           "; § 3-19-2 (1) a, § 3-19-3 b, § 3-19-6 (1), § 3-19-10 (1), § 3-19-11 og § 5-1 f"
     | .ok _ => none
 
+private def nearWatersResearchVesselNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
+  let source ← (company.getObjVal? "noNoxNearWatersResearchVessel").toOption
+  let norwegian ← (source.getObjValAs? Bool "norwegianRegistered").toOption
+  let researchVoyage ← (source.getObjValAs? Bool "verifiedMainlandForeignResearchVoyage").toOption
+  let outsideTerritorial ← (source.getObjValAs? Bool "verifiedOutsideMainlandTerritorialWaters").toOption
+  let distance ← (source.getObjValAs? Nat "maxNorwegianBaselineDistanceMilliNauticalMiles").toOption
+  let propulsion ← (source.getObjValAs? Nat "installedNonElectricPropulsionW").toOption
+  let absent (scope : String) := match company.getObjVal? scope with
+    | .error _ | .ok .null => true
+    | .ok _ => false
+  if !norwegian || !researchVoyage || !outsideTerritorial || distance == 0 || distance >= 250000 ||
+      propulsion <= 750000 || !absent "noNoxDomesticVessel" || !absent "noNoxMainlandTerritorialVessel" then none else
+    documentedNoxCharge year source "a" "documented Norwegian near-waters research vessel NOx (g NO2-equivalent)"
+      "; § 3-19-2 (1) c, § 3-19-3 e og g, § 3-19-6 (1), § 3-19-10 (1), § 3-19-11 og § 5-1 f"
+
 private def domesticHelicopterNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
   let source ← (company.getObjVal? "noNoxDomesticHelicopter").toOption
   let verified ← (source.getObjValAs? Bool "verifiedOrdinaryDomesticHelicopter").toOption
@@ -538,7 +553,7 @@ def documentedNoxCharges (g : CanonGlobal) : List Charge :=
     (landBasedNoxCharge g.year company).toList ++ (shelfCombustionNoxCharge g.year company).toList ++
       (flareNoxCharge g.year company).toList ++
       (railNoxCharge g.year company).toList ++ (domesticVesselNoxCharge g.year company).toList ++
-      (mainlandTerritorialVesselNoxCharge g.year company).toList ++
+      (mainlandTerritorialVesselNoxCharge g.year company).toList ++ (nearWatersResearchVesselNoxCharge g.year company).toList ++
       (domesticHelicopterNoxCharge g.year company).toList ++ (domesticAirplaneNoxCharge g.year company).toList
 
 def saerF : Family :=

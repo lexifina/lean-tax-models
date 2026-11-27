@@ -1,4 +1,5 @@
 import TaxKernel.Global2
+import DeTax.CapitalProof
 
 /-!
 # Capital-income assessment application
@@ -65,8 +66,24 @@ def principalUnsupported (g : CanonGlobal) : List String :=
     ["Principal self-employment status not determined from relative income; supply confirmed voluntaryGkvMainSelfEmployment status"]
   else []
 
+/-- Selbstzahler §5(2) S.4: do not present an unassessed contribution as a statutory zero. -/
+def capitalProofUnsupported (g : CanonGlobal) : List String :=
+  let home := g.household.raw
+  let capital := intField home "interest" + intField home "dividends" + intField home "capitalGains"
+  if g.entity == .household && (g.year == 2025 || g.year == 2026) && intField home "rentalIncome" == 0 &&
+      (arrField home "adults").size == 1 && (arrField home "adults").any (fun person =>
+        let verified := GermanCapitalProof.amount person
+        let full := person.getObjValD "voluntaryGkvCapitalProofFullYear" == Lean.Json.bool true
+        let net := max 0 (capital - max 51 (intField person "voluntaryGkvCapitalExpenses"))
+        (capital > 0 || verified.isSome || full) && intField person "selfEmployment" == 0 &&
+        intField person "pension" == 0 && person.getObjValD "voluntaryGkvNoSickPay" == Lean.Json.bool true &&
+        (GermanCapitalProof.assessed net (capital > 0)
+          (person.getObjValD "voluntaryGkvPriorCapitalEqualsCurrent" == Lean.Json.bool true) full verified).isNone) then
+    ["Voluntary health and care contributions undetermined, not zero: standalone capital requires the last verified annual assessment and its period of application; the statutory minimum applies to continuing membership"]
+  else []
+
 def wrap (m : GlobalModel) : GlobalModel :=
-  { m with pit := fun args c => m.pit (argsFor c.year args) c, families := m.families.map family, unsupported := fun args g => m.unsupported (argsFor g.year args) g ++ membershipUnsupported g ++ principalUnsupported g }
+  { m with pit := fun args c => m.pit (argsFor c.year args) c, families := m.families.map family, unsupported := fun args g => m.unsupported (argsFor g.year args) g ++ membershipUnsupported g ++ principalUnsupported g ++ capitalProofUnsupported g }
 
 def dated (d : DatedModel) : DatedModel :=
   { base := wrap d.base, years := d.years.map wrap }

@@ -252,7 +252,11 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   let ai := if r.who == .adult then i else 0
   match a with
   | .add field hd =>
-    let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
+    let h' := if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x
+    -- SAL 2 kap. 10 a §: Social replaces this added market value with the declared employer value.
+    let h' := if r.who == .adult && r.key == "employerHousingValue" && field == "wages" then
+      mapIdx h' "adults" ai (fun a => a.setObjVal! "__seHousingMarketAdded" (toJson x)) else h'
+    let g' := withHh g h'
     { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
   | .deduct =>
     match r.std with

@@ -39,11 +39,46 @@ def companyCharges (g : CanonGlobal) : List Charge :=
     charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
       (statute := st)
 
+private def assessmentRate (year : Nat) (services activity group : Int) : Option Int := do
+  let ias ← match year with
+    | 2025 => some 50926 -- Portaria 421/2023 art. 2.º: «para o ano de 2024 é de € 509,26».
+    | 2026 => some 52250 -- Portaria 6-B/2025/1 art. 2.º: «para o ano de 2025 é de € 522,50».
+    | _ => none
+  if services < 6 * ias || 2 * group ≤ activity then return 0 -- CRC 140.º: «igual ou superior a seis vezes ... IAS», «mais de 50 %».
+  return if 5 * group > 4 * activity then 10 else 7 -- CRC 168.º(7): «10 % ... superior a 80 %»; «7 % nas restantes situações».
+
+private def clientAssessment (year : Nat) (row : Lean.Json) (index : Nat) : Option (List Charge) := do
+  let assessed := (row.getObjValAs? Bool "assessedBySocialSecurity").toOption
+  let liable := (row.getObjValAs? Bool "workerLiable").toOption
+  if assessed == some false || liable == some false then return []
+  guard (assessed == some true && liable == some true)
+  let serviceYear ← (row.getObjValAs? Nat "serviceYear").toOption
+  guard (serviceYear + 1 == year) -- CRC 150.º(3), 155.º(3): «apura oficiosamente», «reportam-se ao ano civil anterior».
+  let services ← (row.getObjValAs? Int "annualServiceIncomeCents").toOption
+  let activity ← (row.getObjValAs? Int "annualActivityCents").toOption
+  let group ← (row.getObjValAs? Int "groupServiceCents").toOption
+  let client ← (row.getObjValAs? Int "clientServiceCents").toOption
+  guard (0 ≤ client && client ≤ group && group ≤ services && services ≤ activity)
+  let rate ← assessmentRate year services activity group
+  if rate == 0 || client == 0 then return []
+  let event := s!"assessment {index + 1}: {serviceYear} services, {client} cents at {rate}%"
+  return [flatCharge .sscEmployer "Contribuição da entidade contratante" ((client * rate + 5000) / 10000)
+    (base := (client + 50) / 100) (event := event) (level := .social) (bearer := .entity)
+    (statute := "CRC arts. 140.º, 150.º(3), 151.º(3), 155.º(3), 167.º e 168.º(7): valor total dos serviços que lhe foram prestados")]
+
+private def clientAssessments (g : CanonGlobal) : List Charge × List String := Id.run do
+  if g.entity != .company then return ([], [])
+  let .ok raw := (g.raw.getObjValD "company").getObjVal? "ptContractingEntityAssessments" | return ([], [])
+  let .ok rows := raw.getArr? | return ([], ["CRC art. 150.º: ptContractingEntityAssessments must be a list of worker assessments."])
+  let cases := rows.toList.zipIdx.map fun (row, index) => (index, clientAssessment g.year row index)
+  return (cases.flatMap fun (_, value) => value.getD [], cases.filterMap fun (index, value) =>
+    if value.isNone then some s!"CRC arts. 140.º, 150.º, 155.º, 167.º: client assessment {index + 1} not priced; check assessment status, worker liability, preceding service year and annual amounts in cents." else none)
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.sscEmployer],
      run := fun args g prev =>
-       householdCharges g ++ companyCharges g }]
+       householdCharges g ++ companyCharges g ++ (clientAssessments g).1 }]
 
 def absent : List Absent :=
   []
@@ -52,6 +87,7 @@ def notes : List String := ["PT 2200/3000: Código dos Regimes Contributivos as 
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
+  (clientAssessments g).2 ++
   (if (arrField g.household.raw "adults").any (fun adult => intField adult "pension" > 0 && (ActivePension.kind adult).isEmpty &&
       ["wages", "selfEmployment", "businessRevenue", "companyCarListPrice", "companyCarAcquisitionCost"].any (fun key => intField adult key > 0)) then
     ["CRC arts. 89, 91 and 157: pension type not specified; ordinary contributions shown. Supply pt_pensionKind and, for the independent exemption, pt_independentWorkCompatibleWithPension."] else []) ++

@@ -1,4 +1,5 @@
 import DeGlobal.Y2026.Pit.Social
+import DeTax.CapitalProof
 
 -- Copied from the vendored 1.x `DeTax/Assess.lean` (namespace DeTax26); only the
 -- 2026 parameters are patched (marked `-- Y2026`). Never edit the vendored original.
@@ -81,6 +82,8 @@ structure Adult where
   voluntaryGkvNoSickPay : Bool := false -- confirmed voluntary coverage without sick pay
   voluntaryGkvAssessedIncomeComplete : Bool := false -- all relevant receipts supplied
   voluntaryGkvPriorCapitalEqualsCurrent : Bool := false -- prior verified capital equals supplied amount
+  voluntaryGkvVerifiedCapitalNet : Option Int := none
+  voluntaryGkvCapitalProofFullYear : Bool := false
   voluntaryGkvHealthBp : Int := 0 -- confirmed full health rate including fund supplement
   voluntaryGkvFundSupplementKnown : Bool := false
   voluntaryGkvFundSupplementBp : Int := 0 -- confirmed fund supplement
@@ -122,8 +125,12 @@ def voluntaryGkvOther (h : Household) (a : Adult) : Option Int :=
   -- SGB V §240; Selbstzahler §§3,5,7(3): include assessed business income and net rent; the single regular minijob enters only care.
   -- Selbstzahler §5(2) S.3: assess current capital receipts alongside the member’s business income.
   let businessWage := a.selfEmployment > 0
+  let currentNet := max 0 (capital - max 51 a.voluntaryGkvCapitalExpenses)
+  let assessed := if businessWage || h.rentalIncome > 0 then some currentNet else
+    GermanCapitalProof.assessed currentNet (capital > 0) a.voluntaryGkvPriorCapitalEqualsCurrent
+      a.voluntaryGkvCapitalProofFullYear a.voluntaryGkvVerifiedCapitalNet
   let wageCase := h.year == 2026 || (h.year == 2025 && (businessWage ||
-    (capital > 0 && h.rentalIncome == 0 && a.voluntaryGkvPriorCapitalEqualsCurrent)))
+    ((capital > 0 || a.voluntaryGkvVerifiedCapitalNet.isSome) && h.rentalIncome == 0 && assessed.isSome)))
   if (h.year == 2025 || h.year == 2026) && h.adults.length == 1 &&
       a.voluntaryGkvNoSickPay && a.voluntaryGkvAssessedIncomeComplete &&
       a.voluntaryGkvEvenMonthlyIncome && a.voluntaryGkvFundSupplementKnown &&
@@ -133,9 +140,8 @@ def voluntaryGkvOther (h : Household) (a : Adult) : Option Int :=
         a.wages > 0 && a.wages ≤ 12 * (ypFor h.year).minijobMonat)) &&
       a.pension == 0 && a.selfEmployment ≥ 0 &&
       a.progressionIncome == 0 && a.tariffInterest == 0 &&
-      h.rentalIncome ≥ 0 && h.interest ≥ 0 && h.dividends ≥ 0 && h.capitalGains ≥ 0 &&
-      (capital == 0 || h.rentalIncome > 0 || a.selfEmployment > 0 || a.voluntaryGkvPriorCapitalEqualsCurrent) then
-    some (h.rentalIncome + max 0 (capital - max 51 a.voluntaryGkvCapitalExpenses))
+      h.rentalIncome ≥ 0 && h.interest ≥ 0 && h.dividends ≥ 0 && h.capitalGains ≥ 0 then
+    assessed.map (h.rentalIncome + ·)
   else none
 
 /-- GKV Selbstzahler §7(3), §8: confirmed main business and pension,
