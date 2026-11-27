@@ -44,13 +44,32 @@ def excise : Excise :=
       { good := .diesel, name := "Excise duty on gas oil used as propellant", perUnitNum := 1299, perUnitDen := 2500, statute := "TEDB LT energy products (1.7.2025): gas oil used as propellant 519.6 EUR per 1 000 l" },
       { good := .heatingOil, name := "Excise duty on gas oil used as heating fuel (non-business use)", perUnitNum := 71, perUnitDen := 625, statute := "TEDB LT energy products (1.7.2025): gas oil used as heating fuel (non-business use) 113.6 EUR per 1 000 l" }] }
 
+/-- Combined mixed-excise duty (Council Directive 2011/64/EU Arts. 7(1), 10(1); Akcizų įstatymas Nr. IX-569, 30 str.):
+    sums exact specific and ad valorem components over their common denominator before integer rounding (`divR .down`),
+    so mixed excises (cigarettes) are not truncated twice. For purely specific excises (`adValoremBp == 0`) this equals
+    `ExciseRate.duty`. -/
+def mixedExciseDuty (e : ExciseRate) (s : Spend) : Int :=
+  let dSpec := e.perUnitDen * 1000
+  let dMin := e.minDen * 1000
+  let den := dSpec * dMin * BP
+  let specNum := e.units s * e.perUnitNum * dMin * BP
+  let advNum := e.adValoremBp * pos s.amount * dSpec * dMin
+  let minNum := s.quantity * e.minNum * dSpec * BP
+  divR .down (max (specNum + advNum) minNum) den
+
+def exciseCharges (x : Excise) (xs : List Spend) : List Charge :=
+  (xs.filter fun s => (x.rateFor s.good).isSome).map fun s =>
+    let e := (x.rateFor s.good).getD { good := s.good }
+    charge .excise e.name s.quantity id (fun _ => mixedExciseDuty e s) (event := s.good.name) (bearer := .consumer)
+      (statute := e.statute)
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Pridėtinės vertės mokestis", covers := [.vat, .excise],
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
-       ++ excise.charges g.consumption }]
+       ++ exciseCharges excise g.consumption }]
 
 def absent : List Absent :=
   []
@@ -70,6 +89,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .medicines, amount := 10500 } == 500
 #guard vat.net { turnover := 45000, sales := [{ good := .other, net := 45000 }] } == 0
 #guard excise.duty { good := .cigarettes, amount := 5000, quantity := 1000000 } == 1342
+#guard (exciseCharges excise [{ good := .cigarettes, amount := 18, quantity := 20000 }]).map (·.due) == [6]
 #guard excise.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 54
 #guard excise.duty { good := .wine, amount := 800, quantity := 100000, abvBp := 1200 } == 254
 #guard excise.duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 1111

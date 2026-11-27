@@ -65,7 +65,7 @@ def families : List Family :=
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge (vatBasket g) (vatStatute ++ transportNote)])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge (vatCompany g) (vatStatute ++ transportNote)] else [])
-       ++ excise.charges g.consumption }]
+       ++ LtGlobal.Consumption.exciseCharges excise g.consumption }]
 
 -- every changed value, and the 2025 definitions on the same cases (year boundary)
 #guard vat.embedded { good := .hotels, amount := 11200 } == 1200
@@ -74,6 +74,7 @@ def families : List Family :=
 #guard LtGlobal.Consumption.vat.embedded { good := .books, amount := 10900 } == 900
 #guard vat.embedded { good := .clothing, amount := 12100 } == 2100
 #guard excise.duty { good := .cigarettes, amount := 5000, quantity := 1000000 } == 1350
+#guard (LtGlobal.Consumption.exciseCharges excise [{ good := .cigarettes, amount := 10, quantity := 15000 }]).map (·.due) == [4]
 #guard LtGlobal.Consumption.excise.duty { good := .cigarettes, amount := 5000, quantity := 1000000 } == 1342
 #guard excise.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 63
 #guard excise.duty { good := .wine, amount := 800, quantity := 100000, abvBp := 1200 } == 296
