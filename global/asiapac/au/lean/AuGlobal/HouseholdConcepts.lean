@@ -489,9 +489,14 @@ def auRules (lct grBase grPer etpCap : Int) : List Rule := [
     statute := "ITAA 1997 s. 301-10 (60 or over: not assessable), s. 301-35 (below preservation age, 60 from 1 July 2024: taxable component taxed at no more than 20 % plus Medicare levy 2 %)",
     taxable := fun a _ => if num a "age" < 60 then num a "retirementLumpSum" else 0,
     acts := [.flat "Tax on superannuation lump sum" 2200] },
-  { key := "employerPensionContribution", who := .adult, name := "Contributions tax on concessional contributions",
-    statute := "ITAA 1997 s. 295-160 (15 % in the fund); s. 291-20 (concessional cap 30,000 AUD)",
-    taxable := fun a _ => min (num a "employerPensionContribution") 30000, acts := [.flat "Contributions tax (15 %)" 1500] },
+  -- ITAA 1997 s. 295-160, item 1: "Contribution to provide superannuation benefits for someone else";
+  -- ITRA 1986 s. 26(1)(a): "in respect of the low tax component—15%".
+  -- No member-cap limit on the receiving complying fund's contribution income.
+  -- Official 2025-01-01 / 2026-07-01 copies, hashes and URLs:
+  -- (the same sources as AuTax.Person.contribTaxC).
+  { key := "employerPensionContribution", who := .adult, name := "Contributions tax on employer contributions",
+    statute := "ITAA 1997 s. 295-160, table item 1; ITRA 1986 s. 26(1)(a) (15 % in the complying fund)",
+    taxable := fun a _ => pos (num a "employerPensionContribution"), acts := [.flat "Contributions tax (15 %)" 1500] },
   { key := "employerPensionContribution", who := .adult, name := "Excess concessional contributions",
     statute := "ITAA 1997 s. 291-15 (excess included in assessable income with a 15 % offset)",
     taxable := fun a _ => pos (num a "employerPensionContribution" - 30000),

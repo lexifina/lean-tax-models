@@ -84,11 +84,15 @@ def isDisc (g : CanonGlobal) : Bool := kind g == "icDisc" || hasFlag g "icDisc"
 def isReit (g : CanonGlobal) : Bool := kind g == "reit" || hasFlag g "reit"
 def isRic (g : CanonGlobal) : Bool := kind g == "fund" || hasFlag g "ric"
 def isCaptive (g : CanonGlobal) : Bool := kind g == "captive" || hasFlag g "section831b"
+/-- 26 U.S.C. §§ 641, 664(c), 671; Cal. R&TC § 17731: trust lines (including grantorTrust / charitableRemainderTrust flags). -/
+def isTrust (g : CanonGlobal) : Bool :=
+  kind g == "trust" || cb g "grantorTrust" || cb g "charitableRemainderTrust"
+    || Compare.Extra.hasAny (coJ g) ["trustOrdinaryIncome", "trustPreferentialIncome", "simpleTrust"]
 
 def special (g : CanonGlobal) : Bool :=
   g.entity == .company &&
     (isS g || passKinds.contains (kind g) || isDisc g || isReit g || isRic g || isCaptive g || isExemptOrg g
-      || Compare.Extra.hasAny (coJ g) companyKeys || Compare.Extra.lawYear g.raw != 0 || kind g == "trust")
+      || Compare.Extra.hasAny (coJ g) companyKeys || Compare.Extra.lawYear g.raw != 0 || isTrust g)
 
 /-! ## Adjustments to the federal base (positive: a deduction) -/
 
@@ -317,7 +321,7 @@ def fedCharges (g : CanonGlobal) : List Charge :=
         (4 * pos (ci g "premiumsToForeignInsurers") / 100 + pos (ci g "reinsurancePremiumsToForeign") / 100)
         (statute := "26 U.S.C. § 4371 (1): 4 cents on each dollar of casualty insurance premium, (3): 1 cent for reinsurance")]
     else []
-  if kind g == "trust" then trustCharges g ++ base else
+  if isTrust g then trustCharges g ++ base else
   if isExemptOrg g then
     [charge .cit "Tax on unrelated business taxable income (§ 511)" (pos (ci g "unrelatedBusinessTaxableIncome")) id
       (fun b => 21 * pos (b - 1000) / 100) (statute := "26 U.S.C. §§ 511 (a) (1), 512 (b) (12) ($1,000 specific deduction), 514")] ++ base else
@@ -389,7 +393,7 @@ def caCharges (g : CanonGlobal) : List Charge :=
         (pos c.profit * min 10000 (pos (ci g "ptetQualifiedShareBp" 10000)) / 10000) id (fun b => 93 * b / 1000)
         (level := .state) (statute := "Cal. R&TC § 19900 (b): 9.3 % of the qualified net income (taxable years 2021-2030)")]
     else []
-  if isCaptive g || isExemptOrg g || kind g == "trust" then [] else
+  if isCaptive g || isExemptOrg g || isTrust g then [] else
   if isS g then
     [charge .cit "California S corporation franchise tax" (caShare g c.profit) id
       (fun b => max 800 (15 * pos b / 1000)) (level := .state) (statute := statuteCa)] ++ ptet

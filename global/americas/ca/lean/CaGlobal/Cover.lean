@@ -412,14 +412,16 @@ def pitCharges (y : Nat) (args : List String) (g : CanonGlobal) : List Charge :=
   let ads := adultsOf c
   let metcC := isum (ads.zipIdx.map fun (a, i) => min (metc a) (nthD r1.fedBasic i))
   let dTax := r1.tax - r0.tax - divR .halfUp metcC 100
-  -- Ontario Taxation Act, 2007 ss. 4, 6 and 24: report provincial tax and health premium separately.
-  -- The Alberta-residence branch below retains its existing combined adjustment.
-  let ontario := strField c.raw "provinceDec31" != "AB"
-  let dOn := if ontario then r1.onTax - r0.onTax else 0
-  let dOhp := if ontario then r1.ohp - r0.ohp else 0
-  let dFed := dTax - dOn - dOhp
-  let ab := if strField c.raw "provinceDec31" == "AB" then divR .halfUp
-      (isum ((List.range r1.taxables.length).map fun i => abTax y (nthD r1.taxables i) (nthD r1.credits i) - nthD r1.onPlus i)) 100 else 0
+  -- Ontario Taxation Act, 2007 s. 4(1): an Alberta resident with no Ontario-source income owes no Ontario tax;
+  -- s. 24(1) limits the Health Premium to Ontario residents. Reg. 2601(1) allocates the provincial base by residence.
+  let alberta := strField c.raw "provinceDec31" == "AB"
+  let rawOnDelta := r1.onTax - r0.onTax
+  let rawOhpDelta := r1.ohp - r0.ohp
+  let dFed := dTax - rawOnDelta - rawOhpDelta
+  let dOn := if alberta then -r0.onTax else rawOnDelta
+  let dOhp := if alberta then -r0.ohp else rawOhpDelta
+  let ab := if alberta then divR .halfUp
+      (isum ((List.range r1.taxables.length).map fun i => abTax y (nthD r1.taxables i) (nthD r1.credits i))) 100 else 0
   let oas := ads.zipIdx.filterMap fun (a, i) =>
     if !has a "oasPension" then none else
     let o := pos (intField a "oasPension")
@@ -501,6 +503,7 @@ def unsupported (g : CanonGlobal) : List String :=
   if !keyed g then [] else
   []
   ++ when (g.household.adults.length != 1 && (adultsOf g.household).any (fun a => boolField a "gisEligible")) "GIS for couples not modelled (incomplete)"
+  ++ when (strField g.household.raw "provinceDec31" == "AB") "Alberta allocation: income earned in Ontario and other provincial establishments is not represented by the input"
   ++ when (strField g.raw "entityKind" == "trust") "trust: graduated rates of a graduated rate estate, the s. 104 (13) designations and the s. 107 (2) roll-out are not modelled; distributions read from distributedToBeneficiaries"
 
 def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=

@@ -302,11 +302,12 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
         tiers r.tiers (bpOf (pos (num co "ipRegimeIncome")) nx)
       else 0
     | none => 0
+  -- 26 U.S.C. §§ 11(b), 61(a), 1352-1354: Subchapter R notional shipping regime applies only with positive qualifying vessel netTonnage
   let eTon := match p.ton with
-    | some t => if has co "shippingProfit" || has co "netTonnage" then bpOf (num co "shippingProfit") t.exemptBp else 0
+    | some t => if pos (num co "netTonnage") > 0 then bpOf (num co "shippingProfit") t.exemptBp else 0
     | none => 0
   let aTon := match p.ton with
-    | some t => if has co "netTonnage" then tonDeemed t (pos (num co "netTonnage")) else 0
+    | some t => if pos (num co "netTonnage") > 0 then tonDeemed t (pos (num co "netTonnage")) else 0
     | none => 0
   let eRd := match p.rd with
     | some r => if has co "rdSpend" then tiers r.extra (pos (num co "rdSpend")) else 0

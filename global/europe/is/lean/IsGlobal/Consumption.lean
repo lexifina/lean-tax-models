@@ -27,22 +27,29 @@ certified exemptions: https://island.is/reglugerdir/nr/0505-1998 .
 2025 rates from Skatturinn notice19Dec2024, sections1-2:
 https://www.skatturinn.is/fagadilar/tollamal/hugbunadarhus/tilkynningar-til-hugbunadarhusa/breytingar-a-tollskra-adflutningsgjoldum-og-fleira-sem-taka-gildi-1.-januar-2025
 The regulation's old nominal rates are superseded by that dated table.
-Named exemption subtypes certify all legal conditions, including documents. -/
+Named exemption subtypes certify all legal conditions, including documents.
+The certifiedDiplomaticExemption alias has the same Article 8(4) treaty-status
+and endorsed MFA-authorization contract; it is not the separate retail refund. -/
 def alcoholExempt25 (x : SpendX) : Bool :=
-  ["isArticle8Export", "isArticle8DutyFree", "isArticle8DiplomaticCertified",
+  ["isArticle8Export", "isArticle8DutyFree", "isArticle8DiplomaticCertified", "certifiedDiplomaticExemption",
    "isArticle8MedicinalLicensed", "isArticle12ProductionCertificate"].contains x.sub
 
 def alcoholCharge25 (s : Spend) (x : SpendX) : List Charge :=
   if s.good != .beer && s.good != .wine && s.good != .spirits then [] else
   if s.quantity <= 0 then [] else
   let exempt := s.abvBp <= 225 || alcoholExempt25 x
-  let wineClass := x.sub == "unfortifiedGrape" || x.sub == "unfortified"
-  if s.good == .wine && !exempt && !wineClass then [] else
+  let fermented := x.sub == "unfortifiedGrape" || x.sub == "unfortified"
+  let otherWine := x.sub == "fortified" || x.sub == "distilledWine"
+  if s.good == .wine && !exempt && !fermented && !otherWine then [] else
+  let reducedWine := s.good == .wine && fermented && s.abvBp <= 1500
   let rate := if s.good == .beer then 15085
-    else if s.good == .wine && s.abvBp <= 1500 then 13740 else 18595
-  let strength := if s.good == .beer || (s.good == .wine && s.abvBp <= 1500)
+    else if reducedWine then 13740 else 18595
+  let strength := if s.good == .beer || reducedWine
     then max 0 (s.abvBp - 225) else s.abvBp
-  let due := if exempt then 0 else divR .down (s.quantity * strength * rate) 10000000
+  let numerator := s.quantity * strength * rate
+  -- The new residual-wine route requires an exact whole-ISK result.
+  if s.good == .wine && otherWine && !exempt && numerator % 10000000 != 0 then [] else
+  let due := if exempt then 0 else divR .down numerator 10000000
   [charge .excise "Áfengisgjald" s.amount id (fun _ => due)
     (bearer := .consumer)
     (statute := "Regulation505/1998 arts1-4,8,11-12; Skatturinn19Dec2024: 2025 alcohol rates150.85/137.40/185.95ISK per cl")]
@@ -66,6 +73,15 @@ def notes : List String := ["IS 5111: althingi.is via copy of 2025-09-04"]
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .food || s.good == .nonAlcoholic) then ["food and non-alcoholic drinks at 11 % (14. gr. 2. mgr. item not quoted)"] else [])
+  ++ (if g.year == 2025 && (consumptionX g).any (fun (s,x) =>
+        s.good == .wine && s.quantity > 0 && s.abvBp > 225 && !alcoholExempt25 x &&
+        !(["unfortifiedGrape", "unfortified", "fortified", "distilledWine"].contains x.sub))
+      then ["Iceland alcohol excise 2025: wine classification is missing or unrecognized; the amount is uncomputed (Regulation 505/1998 article 3)."] else [])
+  ++ (if g.year == 2025 && (consumptionX g).any (fun (s,x) =>
+        s.good == .wine && s.quantity > 0 && s.abvBp > 225 && !alcoholExempt25 x &&
+        (["fortified", "distilledWine"].contains x.sub) &&
+        (s.quantity * s.abvBp * 18595) % 10000000 != 0)
+      then ["Iceland alcohol excise 2025: the classified wine formula produces a fractional ISK amount; final currency settlement is not established, so the amount is uncomputed."] else [])
 
 #guard vat.embedded { good := .clothing, amount := 12400 } == 2400
 #guard vat.embedded { good := .food, amount := 11100 } == 1100
