@@ -71,6 +71,7 @@ structure Household where
   mortgageInterest : Int := 0           -- czMortgageInterest
   deductionsBy : Nat := 0               -- czDeductionsBy
   childClaimants : List Nat := []       -- czChildClaimants (per child; see householdPersons for the default)
+  fullPeriodCaregiver : Option (Option Nat) := none
   pridavekMonths : Int := 12            -- czPridavekMonths (months of 2025 under ZSSP §§ 17-18)
   shortGains : Int := 0                 -- czShortGains: § 10 gains on securities held ≤ 3 years (not exempt)
   coopPct : Int := 0                    -- czCoopPct: share (≤ 50 %) of adult 0's § 7 income given to the spouse (§ 13)
@@ -208,7 +209,7 @@ def pausalBand (h : Household) (i : Nat) (a : Adult) : Nat :=
 /-- ZVZP § 7 odst. 1: the state pays the health premium for (among others) pensioners and a parent caring for a child
 under 7. Default: an adult with a pension or aged 65+, and the lower earner of a household with a child under 7;
 `czStateInsured` overrides. -/
-def stateInsured (h : Household) (i : Nat) : Bool :=
+def stateInsured (h : Household) (i : Nat) (inferCare : Bool := true) : Bool :=
   let a := h.adults.getD i default
   match a.stateInsured with
   | some b => b
@@ -217,7 +218,7 @@ def stateInsured (h : Household) (i : Nat) : Bool :=
     let ea := a.wages + pos a.selfEmployment + pos a.selfReceipts
     let eo := o.wages + pos o.selfEmployment + pos o.selfReceipts
     decide (a.pension > 0) || decide (a.age ≥ 65) ||
-    (h.children.any (fun c => decide (c.age < 7)) &&
+    (inferCare && h.children.any (fun c => decide (c.age < 7)) &&
       (decide (h.adults.length = 1) || decide (ea < eo) || (decide (ea = eo) && decide (i = 1))))
 
 private def personWithChildCredits (h : Household) (i : Nat) (credits : Int) : PersonOut :=
@@ -277,7 +278,14 @@ private def personWithChildCredits (h : Household) (i : Nat) (credits : Int) : P
   let insured := stateInsured h i
   let eeSoc := if h.oecd then eeSocialOecdAt p.eeSocialRate p.socialCeiling wagesContrib
     else eeSocialAt p.eeSocialRate p.socialCeiling wagesContrib
-  let eeHea := if h.oecd then eeHealthOecdAt p.minWage (!insured) wagesContrib else eeHealthAt p.minWage (!insured) wagesContrib
+  -- 592/1992 §3(8)(c), 2022–25: „celodenně osobně a řádně pečuje“, „vždy pouze jedna osoba“.
+  let care := if 2022 ≤ h.year && h.year ≤ 2025 then h.fullPeriodCaregiver else none
+  let confirmedCare := care == some (some i) &&
+    (h.children.any (fun child => 0 ≤ child.age && child.age < 7) ||
+      (h.children.filter (fun child => 0 ≤ child.age && child.age < 15)).length ≥ 2)
+  let exempt := stateInsured h i (h.year != 2026 && care.isNone) || confirmedCare
+  let eeHea := if h.oecd then eeHealthOecdAt p.minWage (!insured) wagesContrib
+    else eeHealthAt p.minWage (!exempt) wagesContrib
   let eeBase := min (pos wagesContrib) p.socialCeiling
   let (pit, soc, hea) :=
     if band > 0 then
