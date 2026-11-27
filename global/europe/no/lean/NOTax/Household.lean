@@ -1,6 +1,7 @@
 import NOTax.Years
 import NoGlobal.InboundPosting
 import NoGlobal.RepresentativeExpenses
+import NoGlobal.LabourMarketAllowance
 
 /-!
 # NOTax.Household: the canonical household (contract) mapped onto Norwegian returns
@@ -315,13 +316,15 @@ def out (oecd : Bool) (c : Canon) : Out :=
     | some q => fun p => centralTaxBeforeCreditsY oecd q
         (if single then { p with foreldre := p.foreldre + saerfradragEnslig c.year } else p)
     | none => fun p => centralTaxBeforeCredits oecd p))
-  Out.make c "NO" "NOK" central (localIncomeTax := local_) (employeeSocial := social) (benefits := bt + ut)
+  let allowance := NoGlobal.LabourMarketAllowance.amount c
+  Out.make c "NO" "NOK" central (localIncomeTax := local_) (employeeSocial := social) (benefits := bt + ut + allowance)
     (detail := [Out.d "cgtc" taxableIncome, Out.d "taxableIncome" taxableIncome,
       Out.d "taxBeforeCredits" centralPrecredit, Out.d "standardDeduction" standardDeduction,
       Out.d "taxYear" (c.year : Int), Out.d "barnetrygd" bt, Out.d "utvidetBarnetrygd" ut,
       Out.dStr "region" "Oslo (municipal 12.75 % + county 2.65 % at the maxima)",
       Out.dStr "convention" (if oecd then "OECD Taxing Wages (--oecd): lines unrounded, rounded once half up"
-        else "statute")] ++ det)
+        else "statute")] ++ det
+      ++ (if 0 < allowance then [Out.d "labourMarketAllowance" allowance] else []))
     (unsupported := (if yq.isSome then ["2022-2024: småbarnstillegg not modelled; "
         ++ "pension-credit taper rates, skjermingsrente, IPS cap and non-minstefradrag per-person details use 2025 values"] else [])
       ++ ["formuesskatt (wealth tax) not modelled",
