@@ -1,3 +1,4 @@
+import QaGlobal.ForeignShareIncome
 import QaGlobal.Model
 import QaGlobal.Y2026.Model
 import QaGlobal.CxeConcepts
@@ -24,4 +25,4 @@ def QaGlobal.employeeProfileDated (d : DatedModel) : DatedModel :=
 
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain QaGlobal.model args
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (QaGlobal.employeeProfileDated (QaGlobal.CxeConcepts.wrapD QaGlobal.dated)) args
+  TaxKernel.Global.datedMain legacyMain (QaGlobal.ForeignShareIncome.dated (QaGlobal.employeeProfileDated (QaGlobal.CxeConcepts.wrapD QaGlobal.dated))) args
