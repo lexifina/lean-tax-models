@@ -115,7 +115,8 @@ def out (args : List String) (c : Canon) : Out :=
       "deductions and credits needing receipts (art. 18 medical, art. 19 donations)", "ΕΝΦΙΑ and other property taxes",
       "pensioners' health contribution (6 %)", "art. 5Α / 5Β foreign-income regimes (no foreign income in the contract)",
       "employee contribution split by branch (only the 13.37 % total is modelled)"] ++
-      (if year = 2022 && args.contains "--euromod" then ["--euromod: EUROMOD 30 June convention, not statute (EFKA 13.87 % for the whole of 2022)"] else []) ++
+      -- ν. 4387/2016 art. 97: 2022 EFKA uses statute split (5/12 Jan-May, 7/12 Jun-Dec) for all conventions incl. EUROMOD
+      ([] : List String) ++
       (if year = 2022 then ["2022: EFKA 14.12 % on 5 of 12 months (Jan-May, ν. 4387/2016 art. 97), 13.87 % on Jun-Dec; art. 43Α on pensions and on wages flagged gr_publicSector1/2 only (art. 72 par. 74), on their own scale; the 2022 ceiling of insurable earnings is 6,500 € a month (ν. 4387/2016 art. 38 par. 2 as quoted in e-ΕΦΚΑ Εγκύκλιος 8/2024)"] else []))
 
 def country : Country :=

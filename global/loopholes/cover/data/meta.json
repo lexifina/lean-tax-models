@@ -702,7 +702,7 @@
 "currency": "EUR",
 "exe": "global/europe/gr/lean/.lake/build/bin/grglobal",
 "fx": 0.885,
-"mtime": 1795770060,
+"mtime": 1795770332,
 "years": [
 2025,
 2026
@@ -1440,7 +1440,7 @@
 "currency": "PHP",
 "exe": "global/asiapac/ph/lean/.lake/build/bin/phglobal",
 "fx": 57.5,
-"mtime": 1795767560,
+"mtime": 1795770218,
 "years": [
 2025,
 2026
