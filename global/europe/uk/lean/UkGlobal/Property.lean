@@ -100,7 +100,7 @@ def councilTaxCharges (g : CanonGlobal) : List Charge :=
       (statute := if byScottishAuthority then
         "LGFA 1992 s.74(1)-(2); Scottish Government, Council Tax by Band 2025-26, CTAS 2025"
         else if byAuthority then
-          "LGFA 1992 ss. 5(1)-(2), 30(1)-(2), 31A, 36(1); MHCLG 2025-26 Tables 8a/8c Band D authority amounts, excluding parish precepts"
+          "LGFA 1992 ss. 5(1)-(2), 30(1)-(2), 31A, 36(1), 40; MHCLG 2025-26 Table 9 / CTR1 Line 17 area Band D council tax (incl. local and major precepts)"
         else "LGFA 1992 s. 5 (1), (2); Westminster Band D 2025-26 £1,019.00 (MHCLG Table 9 fallback)")
 def businessRateCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
@@ -197,8 +197,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard councilTax 88001 == 1245
 #guard councilTax 320000 == 1698
 #guard councilTax 320001 == 2038
-#guard councilTax 88000 "E09000007" 2025 == 1616
-#guard councilTax 88000 "E09000033" 2025 == 527
+-- LGFA 1992 s. 30(1)-(2); MHCLG 2025-26 Table 9 area Band D: Camden £2,106.69 -> 2106, Westminster £1,019.00 -> 1019
+#guard councilTax 88000 "E09000007" 2025 == 2106
+#guard councilTax 88000 "E09000033" 2025 == 1019
 #guard scottishBand 27000 == 0
 #guard scottishBand 27001 == 1
 #guard scottishBand 35000 == 1
