@@ -308,23 +308,23 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     -- EStG §32d(1),(6): separately taxed interest stays in the baseline;
     -- only the incremental ordinary tariff is multiplied under §34(1).
     let corrected := 5 * (num probePit "incomeTax" - num basePit "incomeTax")
-    -- SolzG §§3(3),4: 2026 solidarity on the corrected tariff, not on one fifth.
+    -- SolzG §§3(3),4: solidarity on the corrected tariff, not on one fifth.
+    -- The official BMF 2025 PAP fixes the 2025 allowance; 2026 uses its own parameters.
     let p26 := DeTax26.ypFor 2026
-    let threshold26 := p26.soliFreigrenze false
-    let soliCents26 := if corrected > threshold26 then
-      min (p26.soliRate * 100 * corrected) (p26.soliMilderung * 100 * (corrected - threshold26)) / 1000
+    let threshold := if g.year == 2026 then p26.soliFreigrenze false else DeTax.P.soliFreigrenze false
+    let rate := if g.year == 2026 then p26.soliRate else DeTax.P.soliRate
+    let marginal := if g.year == 2026 then p26.soliMilderung else DeTax.P.soliMilderung
+    let soliCents := if corrected > threshold then
+      min (rate * 100 * corrected) (marginal * 100 * (corrected - threshold)) / 1000
       else 0
-    let corrected26 := corrected + divR .halfUp soliCents26 100
-    -- 2025 solidarity-bearing cases retain the old path pending a dated source.
+    let correctedWithSoli := corrected + divR .halfUp soliCents 100
     -- EStG §§19,24,32a: if §34 relief is confirmed inapplicable, the
     -- ordinary tariff applies; §9a supplies the remaining wage allowance.
     let ordinary := r.key == "terminationPayment" && flag person "terminationPaymentNoRelief"
     let ordinaryG := withHh g (addTo h ai field (pos (x - DeTax.P.arbeitnehmerPausch)))
     let ordinaryTax := pitOf (chargesOf m args ordinaryG) - pitOf (chargesOf m args g)
     let t := if ordinary then (if simple then ordinaryTax else 0)
-      else if simple && remaining < 0 && num probeUnit "zvE" == fifth then
-        if g.year == 2026 then corrected26
-        else if corrected <= DeTax.P.soliFreigrenze false then corrected else standard
+      else if simple && remaining < 0 && num probeUnit "zvE" == fifth then correctedWithSoli
       else standard
     let name := if ordinary then "Entlassungsentschädigung ohne Tarifermäßigung" else r.name
     let statute := if ordinary then "EStG §§9a,19,24 Nr.1,32a: ordentlicher Tarif ohne §34-Ermäßigung" else r.statute

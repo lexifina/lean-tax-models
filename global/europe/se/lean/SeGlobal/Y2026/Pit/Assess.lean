@@ -162,12 +162,32 @@ def household (p : Params) (stateFirst : Bool) (c : Canon) : HouseResult :=
   { persons := (c.adults.zipIdx).map fun (a, i) => one i a,
     barnbidrag := barnbidragYear (c.childrenUnder 16) }
 
-/-- Parameters for a household: the municipal rate may be overridden by the input field `seKommunBp`, the
-begravningsavgift by `seBegravningBp`. -/
+/-- IL 65 kap. 3 § and Begravningslagen 9 kap. 3–4 §§: an explicitly named place without a mapped rate
+must not receive another municipality's rate. A named Stockholm municipality is the known default. -/
+def unmappedNamedPlace (c : Canon) : Bool :=
+  let municipality := (c.str? "municipality").getD ""
+  let region := (c.str? "region").getD ""
+  let stockholm := municipality == "Stockholm" || municipality == "stockholm"
+  let matchingRegion := region == "" || region == "Stockholm" || region == "stockholm"
+  if municipality == "" then region != "" else !stockholm || !matchingRegion
+
+def missingMunicipalRate (c : Canon) : Bool :=
+  unmappedNamedPlace c && (c.int? "seKommunBp").isNone
+
+def missingBurialRate (c : Canon) : Bool :=
+  unmappedNamedPlace c && (c.int? "seBegravningBp").isNone && (c.int? "seBegravning100k").isNone
+
+def localityNotes (c : Canon) : List String :=
+  (if missingMunicipalRate c then ["1100: named municipality or region is unmapped; local income tax and associated state credit allocation are incomplete (incomplete)."] else []) ++
+  (if missingBurialRate c then ["1100: named municipality or region has no mapped burial rate; burial fee is unread (incomplete)."] else [])
+
+/-- Explicit local and burial rate inputs override the selected default. -/
 def paramsFor (base : Params) (c : Canon) : Params :=
   let q := yearParams base c.year
-  { q with kommun := (c.int? "seKommunBp").getD q.kommun,
-           begravning := (c.int? "seBegravningBp").getD q.begravning,
-           begravning100k := match c.int? "seBegravning100k" with | some r => some r | none => q.begravning100k }
+  { q with kommun := (c.int? "seKommunBp").getD (if missingMunicipalRate c then 0 else q.kommun),
+           begravning := (c.int? "seBegravningBp").getD (if missingBurialRate c then 0 else q.begravning),
+           begravning100k := match c.int? "seBegravning100k" with
+             | some r => some r
+             | none => if missingBurialRate c then some 0 else q.begravning100k }
 
 end SETax26
