@@ -156,6 +156,18 @@ private def householdUnionDuesDeduction (year : Nat) (taxableWages businessIncom
   if paidForFullYear && (0 < taxableWages || (0 < businessIncome && verifiedCrewShare)) then
     min cap (pos paid) else 0
 
+private def fishingBusinessDuesDeduction (year : Nat) (businessIncome : Int) (raw : Json) : Int :=
+  let fixedCap := if year == 2025 then 8250 else if year == 2026 then 8700 else 0
+  let dues := (raw.getObjVal? "noFishingBusinessDues").toOption.getD Json.null
+  let active := (dues.getObjValAs? Bool "verifiedActiveStandaloneBusinessFisher").toOption.getD false
+  let proof := (dues.getObjValAs? Bool "proofSubmittedByFilingDeadline").toOption.getD false
+  let soleClaim := (dues.getObjValAs? Bool "verifiedSoleAssociationDuesClaim").toOption.getD false
+  let paid := (dues.getObjValAs? Int "eligibleUnbookedVesselAndTariffDues").toOption.getD 0
+  let priorPayroll := (dues.getObjValAs? Int "priorYearQualifyingPayroll").toOption.getD (-1)
+  let allowed := min paid (max fixedCap (priorPayroll / 500))
+  if 0 < fixedCap && active && proof && soleClaim && 0 <= priorPayroll &&
+      0 < allowed && allowed <= businessIncome then allowed else 0
+
 def persons (c : Canon) : List PersonIn :=
   let two := c.isCouple
   let sp (x : Int) (k : String) : Int × Int := if two then shareSplit x (shareOf c k) else (x, 0)
@@ -176,23 +188,30 @@ def persons (c : Canon) : List PersonIn :=
     let raw := rawAdults[idx]?.getD Json.null
     let (nonTaxable, wageRate) := NoGlobal.InboundPosting.wageAssessment c.year a raw
     let taxableWages := a.wages - nonTaxable
-    let productLevyFishingPersonIncome := if c.year == 2025 || c.year == 2026 then
+    let declaredProductLevyIncome := if c.year == 2025 || c.year == 2026 then
       (raw.getObjValAs? Int "noProductLevyFishingPersonIncome").toOption.getD 0 else 0
+    let unionDues := householdUnionDuesDeduction c.year taxableWages a.selfEmployment raw
+    let businessDues := if a.wages == 0 && unionDues == 0 &&
+        (declaredProductLevyIncome == 0 || declaredProductLevyIncome == a.selfEmployment) then
+      fishingBusinessDuesDeduction c.year a.selfEmployment raw else 0
+    let business := a.selfEmployment - businessDues
+    let productLevyFishingPersonIncome := if businessDues > 0 && declaredProductLevyIncome > 0 then
+      business else declaredProductLevyIncome
     let wageOnly := a.pension == 0 && a.selfEmployment == 0
     let seafarer := if wageOnly then seafarerDeduction c.year taxableWages raw else 0
-    { age := a.age, wages := taxableWages, pension := a.pension, business := a.selfEmployment,
+    { age := a.age, wages := taxableWages, pension := a.pension, business := business,
       productLevyFishingPersonIncome := productLevyFishingPersonIncome,
       taWageRateOverride := wageRate,
       nonTaxablePostingWages := nonTaxable,
       wagesOutsideNorwegianInsurance := wagesOutsideInsurance c.year a raw,
       seafarerDeduction := seafarer,
       fishingDeduction := if 0 < a.selfEmployment && a.wages == 0 && 0 ≤ a.pension then
-        standaloneFishingBusinessDeduction c.year a.selfEmployment (0 < a.pension) raw
+        standaloneFishingBusinessDeduction c.year business (0 < a.pension) raw
         else if 0 ≤ a.pension && a.selfEmployment == 0 && seafarer == 0 then
           standaloneFishingDeduction c.year taxableWages (0 < a.pension) raw
         else if 0 < a.selfEmployment && 0 < taxableWages && a.pension == 0 && seafarer == 0 then
           combinedFishingDeduction c.year taxableWages a.selfEmployment raw else 0,
-      unionDuesDeduction := householdUnionDuesDeduction c.year taxableWages a.selfEmployment raw,
+      unionDuesDeduction := unionDues,
       interest := i, dividends := d, skjerming := skjermingsrente * pos b / BP, gains := g, rental := r,
       debtInterest := di, ips := ip, gifts := gf, foreldre := f,
       bsu := (c.int? bsuK).getD 0, netWealth := (c.int? nwK).getD 0,

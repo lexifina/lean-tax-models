@@ -565,6 +565,56 @@ def sdlDed (g : CanonGlobal) (zmProfit : Int) : Int × String :=
   let ded := min zmProfit amt
   (ded, "; ITA Cap. 323 s. 43E (Act No. 22 of 2024 s. 5, unchanged 2026): deduction for Skills Development Levy payable/paid under Act No. 46 of 2016")
 
+/-- Corporate deduction for Mineral Royalty payable and paid (2025 & 2026):
+ITA Cap. 323 s. 43B, inserted by Income Tax (Amendment) Act No. 43 of 2021 s. 6 (s. 7 deleted s. 44 (p); held
+sha256 `63634f4422d67e262fb6bbc2e1861f15386759536ed223634394ad0bb42cf33d`, p. 541;
+unchanged for 2025 & 2026 by Acts 22/2024, 10/2025 & 17/2025):
+`"43B. A deduction shall be allowed in ascertaining gains or profits of a business of any mineral royalty payable and
+paid for a charge year in pursuance of the provisions of the Mines and Minerals Development Act, 2015."`
+Reads explicit `company.mineralRoyaltyPaid` (alias `company.mineralRoyalty`, neutral 0) on the ordinary CIT branch
+(artisanal/small-scale mining presumptive tax takes its own branch and deducts `mineralRoyaltyPaid` there). -/
+def mineralRoyaltyDed (g : CanonGlobal) (zmProfit : Int) : Int × String :=
+  if zmProfit ≤ 0 then (0, "") else
+  let coRaw := g.raw.getObjValD "company"
+  let m1 := pos (intField coRaw "mineralRoyaltyPaid" 0)
+  let m2 := pos (intField coRaw "mineralRoyalty" 0)
+  let amt := if m1 > 0 then m1 else m2
+  if amt ≤ 0 then (0, "") else
+  let ded := min zmProfit amt
+  (ded, "; ITA Cap. 323 s. 43B (Act No. 43 of 2021 s. 6, unchanged 2025/2026): deduction for mineral royalty payable and paid under the Mines and Minerals Development Act, 2015")
+
+/-- Employer deduction for contributions to an approved fund (2025 & 2026):
+* ITA Cap. 323 s. 37 (1), substituted by Income Tax (Amendment) Act No. 22 of 2024 s. 4 (assent 20 Dec 2024, in operation
+  1 Jan 2025; sha256
+  `9f0b2709b915ee4883871c1d63ded9208fc0ca81cef12910d8835065650126a2`, p. 363; unchanged for 2026 by Acts 10 & 17 of 2025):
+  `"(1) A deduction shall be allowed in ascertaining the gains or profits of an employer for a charge year of any amount
+  paid during the charge year by the employer by way of contribution to an approved fund."` (s. 2 defines `"approved fund"`
+  as a pension scheme registered under the Pension Scheme Regulation Act, Cap. 255).
+* ITA Cap. 323 s. 37 (2)-(3) (repealed and replaced by Income Tax (Amendment) Act No. 16 of 2017 s. 5; held
+  pp. 666-667): excludes contributions in arrear (`approvedFundArrears`) unless
+  approved as a special lump sum contribution (`approvedFundSpecialLumpSum`), and caps current contributions at
+  `20 %` of taxable emoluments paid by the employer (`company.taxableEmoluments`, else `company.payroll`; aggregate cap
+  modelled, per-employee split not modelled). -/
+def employerApprovedFundDed (g : CanonGlobal) (zmProfit : Int) : Int × String :=
+  if zmProfit ≤ 0 then (0, "") else
+  let coRaw := g.raw.getObjValD "company"
+  let a1 := pos (intField coRaw "approvedFundContributions" 0)
+  let a2 := pos (intField coRaw "employerPensionContributions" 0)
+  let amt := if a1 > 0 then a1 else a2
+  if amt ≤ 0 then (0, "") else
+  let isSpecial := boolField coRaw "approvedFundSpecialLumpSum" false
+  let isArrears := boolField coRaw "approvedFundArrears" false
+  if isArrears && !isSpecial then (0, "") else
+  let ded :=
+    if isSpecial then min zmProfit amt
+    else
+      let e1 := pos (intField coRaw "taxableEmoluments" 0)
+      let emol := if e1 > 0 then e1 else pos g.company.payroll
+      if emol ≤ 0 then 0
+      else min zmProfit (min amt ((emol * 20) / 100))
+  if ded ≤ 0 then (0, "") else
+  (ded, "; ITA Cap. 323 s. 37 (1)-(3) (Act No. 16 of 2017 s. 5 & Act No. 22 of 2024 s. 4, unchanged 2026): employer approved-fund contribution deduction (20 % emoluments cap on current contributions)")
+
 /-- Disallowed interest carry-forward under ITA Cap. 323 s. 29 (4) & (4A) (2025 vs 2026):
 * 2025: Income Tax (Amendment) Act No. 43 of 2021 s. 5 (a)-(b) (sha256
   `63634f4422d67e262fb6bbc2e1861f15386759536ed223634394ad0bb42cf33d`, p. 540):
@@ -665,19 +715,21 @@ def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false
             let p2 := p1 - fundEx
             let (disDed, disSt) := disabledEmpDed is2026 g p2
             let (sdlD, sdlSt) := sdlDed g (p2 - disDed)
-            let p3 := p2 - disDed - sdlD
-            let coPreCf := if fsp > 0 || fundEx > 0 || disDed > 0 || sdlD > 0 then { g.company with profit := p3 } else g.company
+            let (mrD, mrSt) := mineralRoyaltyDed g (p2 - disDed - sdlD)
+            let (afD, afSt) := employerApprovedFundDed g (p2 - disDed - sdlD - mrD)
+            let p3 := p2 - disDed - sdlD - mrD - afD
+            let coPreCf := if fsp > 0 || fundEx > 0 || disDed > 0 || sdlD > 0 || mrD > 0 || afD > 0 then { g.company with profit := p3 } else g.company
             let (cfDed, ebitdaFix, cfSt) := disallowedInterestCfDed is2026 g reg coPreCf
             let p4 := p3 - cfDed
             let cd := charitableDed g p4
             let (effLoss, lossSt) := effectiveLossesForward is2026 g
             let co' :=
-              if fsp > 0 || fundEx > 0 || disDed > 0 || sdlD > 0 || cfDed > 0 || cd > 0 || effLoss != g.company.lossesForward then
+              if fsp > 0 || fundEx > 0 || disDed > 0 || sdlD > 0 || mrD > 0 || afD > 0 || cfDed > 0 || cd > 0 || effLoss != g.company.lossesForward then
                 { g.company with profit := p4 - cd, ebitda := if cfDed > 0 then ebitdaFix else g.company.ebitda,
                                  lossesForward := effLoss }
               else g.company
             let (ftc, ftcSt) := coForeignTaxCredit g reg co'
-            (R4.citCharge reg minT co' (st ++ fundSt ++ disSt ++ sdlSt ++ cfSt ++ lossSt ++ ftcSt) (credit := ftc) (step := 1), false)
+            (R4.citCharge reg minT co' (st ++ fundSt ++ disSt ++ sdlSt ++ mrSt ++ afSt ++ cfSt ++ lossSt ++ ftcSt) (credit := ftc) (step := 1), false)
       let whtActive := if isCornStarchMfez g then whtCornStarchMfez else whtR
       [mainCh] ++ companyRentalCharges is2026 g isExempt ++ whtActive.charges g.company }
 
@@ -780,8 +832,8 @@ def corporateNotes (g : CanonGlobal) : List String :=
    "Income Tax (Amendment) Act No. 10 of 2025 (published 19 Aug 2025) adds s. 14A, a minimum alternative tax of 1 % of turnover (Charging Schedule para 8) credited against income tax for five years; not modelled (regulations under s. 14A (6), application to the 2025 charge year not established)",
    "30 % tax EBITDA interest limitation (ITA Cap. 323 s. 29 (1) (a), Act 17/2018 s. 2, Act 43/2021 s. 5, Act 17/2025 s. 3): bank, insurer, and pension scheme exclusions (s. 29 (6)) modelled via company.sector (2025 & 2026), 2026 railway PPP SPV 70 % cap (s. 29 (1C)) modelled via railwayPppSpv, and disallowed-interest carry-forward (s. 29 (4) & (4A): 2025 5-yr general / 10-yr mining & electricity vs 2026 unlimited within EBITDA headroom) modelled via company.disallowedInterestForward; non-bank BFSA institutions not modelled",
    "50 % loss carry-forward cap (ITA Cap. 323 s. 30 (1)-(2), Act 22/2024 s. 3; 2026 railway PPP SPV 70 % cap s. 30 (1A) modelled via railwayPppSpv) & carry-forward time-limits (s. 30 (2) proviso (i) 5-yr general, proviso (ii) Act 1/2009 s. 4 (b) 10-yr hydro/thermal power generation, 2026 s. 30 (3A) Act 17/2025 s. 4 (c) 12-yr railway PPP SPV) modelled via company.lossAgeYears; same-source restriction and mining 10-yr carry-forward not separately modelled",
-   "exempt organisations (ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (a), (c), (f), (j), (k), (l)-(n), para 6 (1)-(2) & para 6B; Acts 1/2009, 17/2018, 43/2021, 22/2024, 17/2025): localAuthority, tradeUnion, approvedFund/medicalAidSociety, politicalParty, statutoryBody (with para 6B rental income carve-out), SEC-approved income REIT, approved PBO/charity (unrelatedBusiness/commercialBusiness taxable under para 6 (2)), and collective investment scheme / private fund (2025 distributedBp, 2026 privateFund fully exempt) modelled for 2025 & 2026; co-operative society (para 5 (3)), non-profit clubs/societies (para 5 (1) (d)-(e)), reciprocal shipping/air (para 5 (4)), and Ministerial development orders (para 5 (5)) not separately modelled",
-   "corporate & statutory-body Rental Income Tax (ITA Cap. 323 Charging Schedule para 5 (e) & Second Schedule Part III para 6B; Act 43/2021 s. 11 (b), Act 22/2024 s. 15 (a) (ii) [2025: 0 % <= K12 000, 4 % to K800 000, 16 % above], Act 17/2025 s. 17 (a) [2026: 0 % <= K30 000]) modelled on domestic company.rentalIncome & incomes[] rent; ITA s. 43D deduction for employing persons with disabilities (2025: K2 000, 2026: K2 500 per full-time employee, Act 17/2025 s. 5) modelled via company.disabledEmployees",
+   "exempt organisations (ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (a), (c), (f), (j), (k), (l)-(n), para 5 (4), para 6 (1)-(2) & para 6B; Acts 1/2009, 17/2018, 43/2021, 22/2024, 17/2025): localAuthority, tradeUnion, approvedFund/medicalAidSociety, politicalParty, statutoryBody (with para 6B rental income carve-out), SEC-approved income REIT, approved PBO/charity (unrelatedBusiness/commercialBusiness taxable under para 6 (2)), collective investment scheme / private fund (2025 distributedBp, 2026 privateFund fully exempt), and non-resident reciprocal shipping/air transport (para 5 (4)) modelled for 2025 & 2026; co-operative society (para 5 (3)), non-profit clubs/societies (para 5 (1) (d)-(e)), and Ministerial development orders (para 5 (5)) not separately modelled",
+   "corporate & statutory-body Rental Income Tax (ITA Cap. 323 Charging Schedule para 5 (e) & Second Schedule Part III para 6B; Act 43/2021 s. 11 (b), Act 22/2024 s. 15 (a) (ii) [2025: 0 % <= K12 000, 4 % to K800 000, 16 % above], Act 17/2025 s. 17 (a) [2026: 0 % <= K30 000]) modelled on domestic company.rentalIncome & incomes[] rent; ordinary CIT deductions modelled for 2025 & 2026: s. 43D disability employment (K2 000 / K2 500 per full-time employee, Act 17/2025 s. 5), s. 43E SDL (Act 22/2024 s. 5), s. 43B mineral royalty payable and paid (Act 43/2021 s. 6), and s. 37 (1)-(3) employer approved-fund contributions (Act 16/2017 s. 5 & Act 22/2024 s. 4; 20 % emoluments cap modelled in aggregate against company.taxableEmoluments / payroll, per-employee split not modelled)",
    "ordinary foreign tax credit for resident companies (ITA Cap. 323 ss. 75 (2) & 76 (1), (3)): modelled on foreign-source dividends/interest (company.foreignDividendsReceived / company.foreignInterestReceived + company.foreignTaxPaid, or foreign incomes[] with withheld > 0) for 2025 & 2026, capped at foreignInc * (CIT + s. 81 domDivWht) / (assessable + s. 63 (1) (i) domDivs) and non-refundable",
    "royalties (para 7 (v)) and management/consultancy fees (para 7 (iv)) to non-residents 20 % final (Act No. 10 of 2012 p. 7); non-resident contractors 20 % (para 6 (1) (b) (ii), Act 17/2018)"]
 
@@ -823,5 +875,15 @@ def corporateNotes (g : CanonGlobal) : List String :=
 #guard ((corporate.run [] { id := "sdl25_1", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("skillsDevelopmentLevy", Lean.Json.num 100000)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [270000]
 #guard ((corporate26.run [] { id := "sdl26_1", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("skillsDevelopmentLevy", Lean.Json.num 100000)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [270000]
 #guard ((corporate.run [] { id := "sdl25_small", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("skillsDevelopmentLevy", Lean.Json.num 100000)])], company := { profit := 200000, turnover := 500000 } } []).map (·.due)) == [60000]
+
+-- Fix 71 guards: ITA Cap. 323 s. 43B mineral royalty deduction (Act 43/2021 s. 6) & s. 37 (1)-(3) employer approved-fund contribution deduction (Act 16/2017 s. 5 & Act 22/2024 s. 4), 2025 & 2026
+#guard ((corporate.run [] { id := "mr25_1", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mining"), ("mineralRoyaltyPaid", Lean.Json.num 200000)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [240000]
+#guard ((corporate26.run [] { id := "mr26_1", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mining"), ("mineralRoyalty", Lean.Json.num 250000)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [225000]
+#guard ((corporate.run [] { id := "mr25_cap", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("mineralRoyaltyPaid", Lean.Json.num 250000)])], company := { profit := 100000, turnover := 10000000 } } []).map (·.due)) == [0]
+#guard ((corporate.run [] { id := "af25_ok", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("approvedFundContributions", Lean.Json.num 80000)])], company := { profit := 1000000, payroll := 500000, turnover := 10000000 } } []).map (·.due)) == [276000]
+#guard ((corporate26.run [] { id := "af26_cap", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("employerPensionContributions", Lean.Json.num 150000)])], company := { profit := 1000000, payroll := 500000, turnover := 10000000 } } []).map (·.due)) == [270000]
+#guard ((corporate.run [] { id := "af25_noemol", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("approvedFundContributions", Lean.Json.num 80000)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "af26_lump", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("approvedFundContributions", Lean.Json.num 80000), ("approvedFundSpecialLumpSum", Lean.Json.bool true)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [276000]
+#guard ((corporate.run [] { id := "af25_arr", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("approvedFundContributions", Lean.Json.num 80000), ("approvedFundArrears", Lean.Json.bool true)])], company := { profit := 1000000, payroll := 500000, turnover := 10000000 } } []).map (·.due)) == [300000]
 
 end ZmGlobal

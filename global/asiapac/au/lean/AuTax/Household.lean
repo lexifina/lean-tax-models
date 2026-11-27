@@ -310,7 +310,10 @@ def compute (h : Household) : Result :=
   -- FA Act1999 Sch3 cl2(1)(b): "the individual's adjusted fringe benefits total for that year";
   -- FY2024-25 and FY2025-26, statutory adjusted total declared separately from reported total.
   let ftbIncome := if h.year = 2025 || h.year = 2026 then
-    (h.persons.zip broad).map fun (x, b) => b + aud (pos x.adjustedFringeBenefitsTotal) else broad
+    -- Sch3 cl2(1)(c): "target foreign income"; concluding words:
+    -- "less ... deductible child maintenance expenditure"; definitions cl5/cl8 supplied as declarations.
+    (h.persons.zip broad).map fun (x, b) => b + aud (pos x.adjustedFringeBenefitsTotal +
+      pos x.targetForeignIncome - pos x.deductibleChildMaintenance) else broad
   let ftb := ftbCalc p h ftbIncome (pps.payment > 0)
   let ordinaryLevies := familyLevies p h tis (ftb.partA + ftb.partB > 0)
   -- ITAA1936 s.251T(a): ordinary levy "is not payable" by a whole-year prescribed person;
@@ -324,8 +327,11 @@ def compute (h : Household) : Result :=
   let rs := (h.persons.zip (tis.zip (levies.zip (mls.zip (broad.zip senior))))).map fun (x, ti, lv, ms, bi, so) =>
     -- HESA s.154-5(1)(c): "the reportable fringe benefits total for the income year"
     -- enters repayment income in both FY2024-25 and FY2025-26; native total is already reported.
-    let ri := bi + (if h.year = 2025 || h.year = 2026 then aud (pos x.reportableFringeBenefitsTotal) else 0)
-    let ati := bi + (if h.year = 2025 || h.year = 2026 then aud (pos x.adjustedFringeBenefitsTotal) else 0)
+    -- HESA2003s.154-5(1)(d): "the person's exempt foreign income"; s.154-5(4)-(5) qualified net declaration.
+    let ri := bi + (if h.year = 2025 || h.year = 2026 then
+      aud (pos x.reportableFringeBenefitsTotal + pos x.exemptForeignIncome) else 0)
+    let ati := bi + (if h.year = 2025 || h.year = 2026 then
+      aud (pos x.adjustedFringeBenefitsTotal + pos x.targetForeignIncome - pos x.deductibleChildMaintenance) else 0)
     let bt := basicTaxC p ti
     let lo := litoC p ti + lmitoC p ti
     let fc := personFrankingCreditC x -- ITAA1997 s.207-20(2): same declared credit as gross-up.

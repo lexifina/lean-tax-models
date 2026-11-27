@@ -28,6 +28,15 @@ structure Person where
   seniorRebateEntitled : Bool := false
   /-- Statutory annual adjusted fringe benefits total (ITAA1936 s.6(1)); declared valuation. -/
   adjustedFringeBenefitsTotal : Int := 0
+  /-- HESA2003 s.154-5(4): declared net income exempt under ITAA1936 s.23AF/23AG,
+  after qualifying non-capital losses/outgoings. Annual AUD; not assessable income. -/
+  exemptForeignIncome : Int := 0
+  /-- FAAct1999 Sch3 cl5: qualified annual target foreign income, excluding taxable
+  income and employee fringe benefits; applicable netting and AUD conversion already supplied. -/
+  targetForeignIncome : Int := 0
+  /-- FAAct1999 Sch3 cl8: annual qualifying maintenance paid/provided for own natural,
+  adopted or relationship child to another individual other than partner; valuation supplied. -/
+  deductibleChildMaintenance : Int := 0
   interest : Int := 0
   /-- Cash dividends from Australian listed companies, assumed fully franked at the 30 % corporate rate. -/
   dividends : Int := 0

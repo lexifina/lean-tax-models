@@ -63,6 +63,9 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
       pension := getI a "pension", taxedAccountBasedPension := getB a "taxedAccountBasedPension",
       seniorRebateEntitled := getB a "seniorRebateEntitled",
       adjustedFringeBenefitsTotal := getI a "adjustedFringeBenefitsTotal",
+      exemptForeignIncome := share (getI j "exemptForeignIncome") n k + getI a "exemptForeignIncome",
+      targetForeignIncome := share (getI j "targetForeignIncome") n k + getI a "targetForeignIncome",
+      deductibleChildMaintenance := share (getI j "deductibleChildMaintenance") n k + getI a "deductibleChildMaintenance",
       interest := share (getI j "interest") n k + getI a "interest",
       dividends := share (getI j "dividends") n k + getI a "dividends",
       -- s.207-20 actual eligible distribution credit; household credit follows declared equal ownership.
@@ -119,6 +122,9 @@ def unsupportedFor (h : Household) : List String :=
     ["reported fringe-benefit surcharge thresholds for this income year not read"] else []) ++
   (if (h.year < 2025 || h.year > 2026) && h.persons.any (·.medicarePrescribedPerson) then
     ["whole-year prescribed-person exemption for this income year not read"] else []) ++
+  (if (h.year < 2025 || h.year > 2026) && h.persons.any (fun p =>
+    p.exemptForeignIncome != 0 || p.targetForeignIncome != 0 || p.deductibleChildMaintenance != 0) then
+    ["declared foreign-income and child-maintenance income-test components for this year not read"] else []) ++
   (if h.year < 2025 && h.persons.any (·.helpDebt) then ["HELP repayment bands of 2024-25 used for an earlier income year"] else []) ++
   (if h.year < 2022 then [s!"income year ending {h.year} not modelled: 2021-22 parameters used"] else [])
 

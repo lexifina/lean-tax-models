@@ -86,7 +86,8 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
       spouse := spouseOk, spouseElderly := spouseOk && spouseOld,
       kids := if claims then kids else [], births := if claims then bo else [],
       singleParent := claims && !(c.married && couple), standard := std,
-      oecdSocial := c.str? "krConvention" == some "oecd", nhiDependent := nhiDep, year := (c.year : Int) }
+      oecdSocial := c.str? "krConvention" == some "oecd", nhiDependent := nhiDep,
+      noSelfPension := (c.bool? "krNoSelfPension").getD false, year := (c.year : Int) }
   match c.adult2? with
   | none =>
     let p := mk a1 c.interest c.dividends true false false true

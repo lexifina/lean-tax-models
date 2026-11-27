@@ -51,6 +51,8 @@ structure PersonIn where
   oecdSocial : Bool := false
   /-- 국민건강보험법 §5② 피부양자 (직장가입자의 배우자 등, 지역보험료 부과 제외) -/
   nhiDependent : Bool := false
+  /-- When stacking incremental 종합소득세 on rental income (`KrGlobal/MF.lean`), suppress uncharged regional NPS deduction (소득세법 §51의3) -/
+  noSelfPension : Bool := false
   /-- tax year (2024 or 2025; tests round 2) -/
   year : Int := 2025
   deriving Repr, Inhabited
@@ -82,7 +84,8 @@ structure PersonOut where
 
 /-- The tax of a resident for one choice of `standard` (§59의4⑨: 표준세액공제 excludes 특별소득공제 and 특별세액공제). -/
 def personWith (p : PersonIn) (std : Bool) : PersonOut :=
-  let soc0 := if p.oecdSocial ∧ p.wages > 0 then socialOecd p.age p.wages p.year else social p.age p.wages p.biz p.year
+  let soc0 := if p.oecdSocial ∧ p.wages > 0 then socialOecd p.age p.wages p.year
+    else social p.age p.wages (if p.noSelfPension then 0 else p.biz) p.year
   let finRaw := pos p.interest + pos p.dividends
   let other := nhiOtherIncome p.biz p.pension finRaw
   let empBase := nhiEmployeeOtherBase p.biz p.pension finRaw
