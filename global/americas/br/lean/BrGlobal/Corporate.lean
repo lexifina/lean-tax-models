@@ -50,9 +50,14 @@ def csllStatute (co : Company) : String :=
     "Lei 7.689/1988 art. 3 I (Lei 14.183/2021): 15 % from 1 Jan 2022 for an expressly qualified art. 3 I entity"
   else "Lei 7.689/1988 art. 3 III (9 %)"
 
+-- Lei 7.689/1988 art. 2º § 1º (c) and Lei 8.981/1995 art. 57 (Redação Lei 9.065/1995):
+-- CSLL uses the adjusted profit base (add-backs, exclusions such as Lei 11.196/2005 art. 19 R&D
+-- and Lei 8.668/1993 art. 10 FII exemption, Lei 9.249/1995 art. 13 § 2º III donations add-back,
+-- and loss carryforward compensation under Lei 8.981/1995 art. 58), shared by 2025 and 2026 keys.
 def citFamilyFor (selected : Wht) : Family :=
   corpFamily "1200 IRPJ" (fun _ => regime) (fun _ => citStatute) selected
-    (fun g => [charge .cit "CSLL" g.company.profit pos
+    (fun g => [charge .cit "CSLL" (regime.beforeLosses g.company)
+      (fun _ => regime.taxableProfit g.company)
       (fun b => divR .down (csllBp g.company * b) BP)
       (statute := csllStatute g.company)])
 
