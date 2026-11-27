@@ -49,9 +49,45 @@ def citSec : SectorCorp :=
 def citMinFor (st : String) : R4.MinTax :=
   if st == "CII art. 64 n.º 3 (Lei n.º 26/20): banking and insurance, telecoms operators and Angolan oil companies 35 %" then minS0 else if st == "CII art. 64 n.º 2 (Lei n.º 26/20): income exclusively from farming, aquaculture, beekeeping, poultry, livestock, fishing and forestry (not timber) 10 %" then minS1 else minT
 
+/-- CII art. 47.º(1)(b), as amended by Lei 26/20 (20 July 2020):
+    “Para a determinação da matéria tributável, deduz-se do lucro líquido ...
+    b) Os proveitos ou ganhos sujeitos a imposto sobre a aplicação de capitais.”
+    Art. 47.º(2) of Lei 19/14 excludes IAC-exempt income of financial institutions
+    and similar entities; Lei 26/20 art. 47.º(3) excludes art. 12.º(2) tax bases.
+    IAC arts. 9.º(1)(a), 27.º(2) subject ordinary domestic dividends to 10 % IAC.
+    This deduction applies to both 2025 and 2026.
+    Held Diário da República: https://lex.ao/docs/assembleia-nacional/2020/lei-n-o-26-20-de-20-de-julho/
+    PDF SHA-256 06e316a8541ce4b0dcb2de0fcf1c49695d77fbf7820ff86d3673599b7c6a993b;
+    Lei 19/14 PDF SHA-256 ce79dac281609f0c8a684f7811ac93e77609a9f741b6c352cfcf817dee23d196. -/
+def foreignDividendsReceived (g : CanonGlobal) : Int :=
+  match g.raw.getObjVal? "company" with
+  | .ok c =>
+    match c.getObjVal? "foreignDividendsReceived" with
+    | .ok j => j.getInt?.toOption.getD 0
+    | _ => 0
+  | _ => 0
+
+def companySector (g : CanonGlobal) : String :=
+  match g.raw.getObjVal? "company" with
+  | .ok c =>
+    match c.getObjVal? "sector" with
+    | .ok (.str s) => s
+    | _ => ""
+  | _ => ""
+
+def citCompany (g : CanonGlobal) : Company :=
+  let domesticDividends := pos (g.company.dividendsReceived - foreignDividendsReceived g)
+  let financial := (["bank", "insurer"].contains (companySector g)) ||
+    g.company.flags.contains "financialInstitution"
+  let restricted := (financial && g.company.flags.contains "dividendIacExempt") ||
+    g.company.flags.contains "taxBaseArt12_2"
+  let deductible := if restricted then 0 else domesticDividends
+  { g.company with exemptIncome := g.company.exemptIncome + deductible }
+
 def citSecCharges (g : CanonGlobal) : List Charge :=
   match citSec.pick g with
-  | some (r, st) => [R4.citCharge r.regime (citMinFor st) g.company st (step := 1)]
+  | some (r, st) => [R4.citCharge r.regime (citMinFor st) (citCompany g)
+      (st ++ "; CII art. 47.º(1)(b), Lei 26/20: domestic dividends subject to IAC deducted from Industrial Tax profit") (step := 1)]
   | none => []
 def citSecT0 : CanonGlobal :=
   match Lean.Json.parse "{\"id\": \"s18-ao-bank\", \"schema\": \"global/2.0\", \"entity\": \"company\", \"company\": {\"turnover\": 10000000, \"profit\": 1000000, \"lossesForward\": 0, \"sector\": \"bank\"}}" with

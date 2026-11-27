@@ -123,7 +123,41 @@ def charitableDed (g : CanonGlobal) (zmProfit : Int) : Int :=
   let don := pos (intField (g.raw.getObjValD "company") "charitableDonations" 0)
   if don ≤ 0 then 0 else min don (divR .down (1500 * pos zmProfit) 10000)
 
-def corporateFor (exemptThr : Int) (totStatute : String) : Family :=
+/-- Approved collective investment scheme & private fund exemption (ITA Cap. 323 Second Schedule Part III para 5 (1) (l)-(m)):
+* 2025 (Income Tax (Amendment) Act No. 22 of 2024 s. 13, in operation 1 Jan 2025;
+  sha256 `9f0b2709b915ee4883871c1d63ded9208fc0ca81cef12910d8835065650126a2`, p. 366):
+  `"(l) approved collective investment scheme and private fund to the extent to which the income is distributed to participants
+  in the collective investment scheme and private fund, respectively;"`
+* 2026 (Income Tax (Amendment) (No. 2) Act No. 17 of 2025 s. 15, in operation 1 Jan 2026;
+  pp. 273-274; corroborated by ZRA 2026 Budget Highlights §1.3.8):
+  `"(l) approved collective investment scheme to the extent to which the income is distributed to participants in the collective
+  investment scheme; (m) private fund;"` (private funds fully exempt on both distributed and retained income from 1 Jan 2026).
+* Triggered when `entityKind == "fund"` or `"fund"`/`"privateFund"` is in `company.flags`:
+  - `privateFundFullExempt && isPrivateFund`: 100 % of `pos zmProfit` exempt (2026 para 5 (1) (m));
+  - otherwise, when `company.distributedBp` is provided: `divR .down (pos zmProfit * min 10000 (pos distBp)) 10000` exempt
+    (para 5 (1) (l)); undistributed income (or lines without `distributedBp`) remains subject to ordinary CIT. -/
+def isFundEntity (g : CanonGlobal) : Bool :=
+  strField g.raw "entityKind" "" == "fund" || g.company.flags.contains "fund" || g.company.flags.contains "privateFund"
+
+def isPrivateFund (g : CanonGlobal) : Bool :=
+  g.company.flags.contains "privateFund"
+
+def fundExemptAmt (privateFundFullExempt : Bool) (g : CanonGlobal) (zmProfit : Int) : Int × String :=
+  if !isFundEntity g || zmProfit ≤ 0 then (0, "")
+  else if privateFundFullExempt && isPrivateFund g then
+    (zmProfit, "; ITA Cap. 323 Second Schedule Part III para 5 (1) (m) (Act No. 17 of 2025 s. 15 (b), in operation 1 Jan 2026): private fund income fully exempt")
+  else
+    let co := g.raw.getObjValD "company"
+    match co.getObjVal? "distributedBp" with
+    | .ok _ =>
+      let dbp := min 10000 (pos (intField co "distributedBp" 0))
+      if dbp ≤ 0 then (0, "")
+      else
+        (divR .down (zmProfit * dbp) 10000,
+         "; ITA Cap. 323 Second Schedule Part III para 5 (1) (l) (Act No. 22 of 2024 s. 13 & Act No. 17 of 2025 s. 15 (a)): approved collective investment scheme / fund income exempt to the extent distributed to participants")
+    | .error _ => (0, "")
+
+def corporateFor (exemptThr : Int) (totStatute : String) (privateFundFullExempt : Bool := false) : Family :=
   { name := "1200 Corporate income tax", covers := [.cit],
     run := fun _ g _ =>
       if g.entity != .company then [] else
@@ -132,17 +166,19 @@ def corporateFor (exemptThr : Int) (totStatute : String) : Family :=
         else
           let fsp := foreignProfitExcl g
           let p1 := g.company.profit - fsp
-          let cd := charitableDed g p1
-          let co' := if fsp > 0 || cd > 0 then { g.company with profit := p1 - cd } else g.company
+          let (fundEx, fundSt) := fundExemptAmt privateFundFullExempt g p1
+          let p2 := p1 - fundEx
+          let cd := charitableDed g p2
+          let co' := if fsp > 0 || fundEx > 0 || cd > 0 then { g.company with profit := p2 - cd } else g.company
           let (reg, st) := pickCorpRegime g
-          R4.citCharge reg minT co' st (step := 1)
+          R4.citCharge reg minT co' (st ++ fundSt) (step := 1)
       [mainCh] ++ whtR.charges g.company }
 
 def corporate : Family :=
-  corporateFor 12000 "Income Tax Act Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 22 of 2024 ss. 8, 14 (b), in operation 1 Jan 2025): 0 % up to K12 000, 5 % above K12 000 up to K5 000 000 (excludes consultancy & mining)"
+  corporateFor 12000 "Income Tax Act Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 22 of 2024 ss. 8, 14 (b), in operation 1 Jan 2025): 0 % up to K12 000, 5 % above K12 000 up to K5 000 000 (excludes consultancy & mining)" false
 
 def corporate26 : Family :=
-  corporateFor 30000 "Income Tax Act Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 17 of 2025 ss. 7 (b), 16 (b), in operation 1 Jan 2026; ZRA Turnover Tax Guide June 2026 p. 3): 0 % up to K30 000, 5 % above K30 000 up to K5 000 000 (excludes consultancy & mining)"
+  corporateFor 30000 "Income Tax Act Cap. 323 s. 64A & Ninth Schedule Part II (Act No. 17 of 2025 ss. 7 (b), 16 (b), in operation 1 Jan 2026; ZRA Turnover Tax Guide June 2026 p. 3): 0 % up to K30 000, 5 % above K30 000 up to K5 000 000 (excludes consultancy & mining)" true
 
 #guard ((corporate.run [] { id := "tt25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true)])], company := { profit := 100000, turnover := 1000000 } } []).map (·.due)) == [49400]
 #guard ((corporate26.run [] { id := "tt26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true)])], company := { profit := 100000, turnover := 1000000 } } []).map (·.due)) == [48500]
@@ -162,6 +198,13 @@ def corporate26 : Family :=
 #guard ((corporate26.run [] { id := "ilr_ins26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "insurer")])], company := { profit := 1000000, interestExpense := 500000, ebitda := 1500000 } } []).map (·.due)) == [300000]
 #guard ((corporate26.run [] { id := "ilr_bank_loss26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "bank")])], company := { profit := 1000000, interestExpense := 500000, ebitda := 1500000, lossesForward := 1000000 } } []).map (·.due)) == [150000]
 #guard ((corporate26.run [] { id := "ilr_mfg26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "manufacturing")])], company := { profit := 1000000, interestExpense := 500000, ebitda := 1500000 } } []).map (·.due)) == [315000]
+#guard ((corporate.run [] { id := "fund25_dist60", entity := .company, household := default, raw := Lean.Json.mkObj [("entityKind", Lean.Json.str "fund"), ("company", Lean.Json.mkObj [("distributedBp", Lean.Json.num 6000)])], company := { profit := 1000000 } } []).map (·.due)) == [120000]
+#guard ((corporate.run [] { id := "fund25_dist100", entity := .company, household := default, raw := Lean.Json.mkObj [("entityKind", Lean.Json.str "fund"), ("company", Lean.Json.mkObj [("distributedBp", Lean.Json.num 10000)])], company := { profit := 1000000 } } []).map (·.due)) == [0]
+#guard ((corporate.run [] { id := "fund25_nodist", entity := .company, household := default, raw := Lean.Json.mkObj [("entityKind", Lean.Json.str "fund"), ("company", Lean.Json.mkObj [])], company := { profit := 1000000 } } []).map (·.due)) == [300000]
+#guard ((corporate.run [] { id := "pfind25_ret", entity := .company, household := default, raw := Lean.Json.mkObj [("entityKind", Lean.Json.str "fund"), ("company", Lean.Json.mkObj [("distributedBp", Lean.Json.num 0)])], company := { profit := 1000000, flags := ["privateFund"] } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "pfind26_ret", entity := .company, household := default, raw := Lean.Json.mkObj [("entityKind", Lean.Json.str "fund"), ("company", Lean.Json.mkObj [("distributedBp", Lean.Json.num 0)])], company := { profit := 1000000, flags := ["privateFund"] } } []).map (·.due)) == [0]
+#guard ((corporate26.run [] { id := "fund26_dist75", entity := .company, household := default, raw := Lean.Json.mkObj [("entityKind", Lean.Json.str "fund"), ("company", Lean.Json.mkObj [("distributedBp", Lean.Json.num 7500)])], company := { profit := 1000000 } } []).map (·.due)) == [75000]
+#guard ((corporate26.run [] { id := "co26_dist100", entity := .company, household := default, raw := Lean.Json.mkObj [("entityKind", Lean.Json.str "company"), ("company", Lean.Json.mkObj [("distributedBp", Lean.Json.num 10000)])], company := { profit := 1000000 } } []).map (·.due)) == [300000]
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
@@ -169,6 +212,7 @@ def corporateNotes (g : CanonGlobal) : List String :=
    "Income Tax (Amendment) Act No. 10 of 2025 (published 19 Aug 2025) adds s. 14A, a minimum alternative tax of 1 % of turnover (Charging Schedule para 8) credited against income tax for five years; not modelled (regulations under s. 14A (6), application to the 2025 charge year not established)",
    "30 % tax EBITDA interest limitation (ITA Cap. 323 s. 29 (1) (a), Act 17/2018 s. 2, Act 43/2021 s. 5, Act 17/2025 s. 3): bank and insurer exclusions (s. 29 (6)) modelled via company.sector (2025 & 2026); Pension Scheme institutions, non-bank BFSA institutions, 2026 railway PPP SPV 70 % cap (s. 29 (1C)), and disallowed-interest carry-forward (s. 29 (4)) not modelled",
    "50 % loss carry-forward cap (ITA Cap. 323 s. 30 (1)-(2), Act 22/2024 s. 3; unchanged for general companies in 2026): same-source restriction, 5/10-year horizon, and 2026 railway PPP SPV 70 % cap (s. 30 (1A)) not modelled",
+   "approved collective investment scheme & private fund exemption (ITA Cap. 323 Second Schedule Part III para 5 (1) (l)-(m), Act 22/2024 s. 13 & Act 17/2025 s. 15): entityKind = 'fund' exempt to the extent distributed (company.distributedBp) in 2025 & 2026; privateFund flag fully exempt on retained income from 2026 (para 5 (1) (m))",
    "royalties (para 7 (v)) and management/consultancy fees (para 7 (iv)) to non-residents 20 % final (Act No. 10 of 2012 p. 7); non-resident contractors 20 % (para 6 (1) (b) (ii), Act 17/2018)"]
 
 end ZmGlobal

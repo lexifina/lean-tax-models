@@ -63,7 +63,7 @@
 "currency": "AOA",
 "exe": "global/R4/ao/lean/.lake/build/bin/aoglobal",
 "fx": 915.0,
-"mtime": 1795774495,
+"mtime": 1795776985,
 "years": [
 2025,
 2026
@@ -327,7 +327,7 @@
 "currency": "CHF",
 "exe": "global/europe/ch/lean/.lake/build/bin/chglobal",
 "fx": 0.83,
-"mtime": 1795776716,
+"mtime": 1795776856,
 "years": [
 2025,
 2026
@@ -796,7 +796,7 @@
 "currency": "EUR",
 "exe": "global/europe/ie/lean/.lake/build/bin/ieglobal",
 "fx": 0.885,
-"mtime": 1795771263,
+"mtime": 1795776979,
 "years": [
 2025,
 2026
@@ -1898,7 +1898,7 @@
 "currency": "GBP",
 "exe": "global/europe/uk/lean/.lake/build/bin/ukglobal",
 "fx": 0.76,
-"mtime": 1795765666,
+"mtime": 1795776823,
 "years": [
 2024,
 2025,
