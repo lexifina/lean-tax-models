@@ -48,7 +48,7 @@ def whtR : Wht :=
 #guard whtR.amount { kind := .services, amount := 1000000 } == 200000
 #guard whtR.amount { kind := .interest, amount := 1000000 } == 200000
 #guard whtR.amount { kind := .royalty, amount := 1000000 } == 200000
-/-- Small-business Turnover Tax (ITA Cap. 323 s. 64A & Ninth Schedule Part II) when `company.turnoverRegime = true`
+/- Small-business Turnover Tax (ITA Cap. 323 s. 64A & Ninth Schedule Part II) when `company.turnoverRegime = true`
 and annual turnover does not exceed K5,000,000:
 * 2025 (Act No. 22 of 2024 ss. 8, 14 (b), lines 266-270): 0 % on first K12,000,
   5 % on excess up to K5,000,000.
@@ -56,8 +56,40 @@ and annual turnover does not exceed K5,000,000:
   ZRA June 2026 `Turnover-Tax.pdf` p. 3 worked example `K6,000 - K2,500 = K3,500 x 5% = K175`): 0 % on first K30,000,
   5 % on excess up to K5,000,000.
 * Companies with turnover > K5,000,000 (or `turnoverRegime` absent/false) are assessed under ordinary 30 % CIT. -/
+/-- Company sectors from `company.sector` (canonical string or array of strings; absent => `[]`). -/
+def companySectorList (g : CanonGlobal) : List String :=
+  match (g.raw.getObjValD "company").getObjVal? "sector" with
+  | .ok (.str s) => if s.isEmpty then [] else [s]
+  | .ok (.arr a) => a.toList.filterMap fun x => match x with | .str s => if s.isEmpty then none else some s | _ => none
+  | _ => []
+
+/-- Corporate sector regimes (2025 & 2026):
+* Farming / agro-processing (`"agriculture"`): 10 % (ITA Cap. 323 Charging Schedule para 5 (b), Act No. 27 of 2011 p. 9,
+  & Act No. 10 of 2012 p. 6, `zm_node3182_ita_2012.pdf`; unchanged 2025 & 2026).
+* Electronic communications network or service licensee (`"telecom"`): 35 % (ITA Cap. 323 Charging Schedule para 3 (1) (c) as
+  substituted by Income Tax (Amendment) Act No. 24 of 2022 s. 13 (c) (i), sha256
+  `e86eebd91b5ae7cc4987f897afb5106402cae55ad65f750c74b93f61cf6540f8`, p. 538:
+  `"(c) on the income of electronic communications network or service licensee, at the rate of thirty five per centum per annum;"`;
+  unchanged by Acts 22/2023, 22/2024, 10/2025, 17/2025). -/
+def citAgri : CorpRegime :=
+  { citR with name := "Corporate income tax (farming / agro-processing, 10 %)", sched := Schedule.flat 1000 }
+
+def citTelecom : CorpRegime :=
+  { citR with name := "Corporate income tax (electronic communications licensee, 35 %)", sched := Schedule.flat 3500 }
+
+def pickCorpRegime (g : CanonGlobal) : CorpRegime × String :=
+  let secs := companySectorList g
+  if secs.contains "agriculture" then
+    (citAgri, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (b) (Act No. 27 of 2011 p. 9 & Act No. 10 of 2012 p. 6; unchanged 2025 & 2026): farming / agro-processing 10 %")
+  else if secs.contains "telecom" then
+    (citTelecom, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 3 (1) (c) (Act No. 24 of 2022 s. 13 (c) (i); unchanged 2025 & 2026): electronic communications licensee 35 %")
+  else
+    (citR, "Income Tax Act Cap. 323 s. 14 (1) (a) (territorial source rule), s. 41 (Act 1/2009 s. 6: PBO donations <=15 %) & Charging Schedule para 3 (company rate 30 %); unchanged 2025 & 2026")
+
 def isTurnoverEligible (g : CanonGlobal) : Bool :=
+  -- ITA Cap. 323 s. 64A (2) (Act No. 22 of 2024 s. 8 & Act No. 17 of 2025 s. 7 (b)): excludes mining operations (and consultancy)
   boolField (g.raw.getObjValD "company") "turnoverRegime" false &&
+  !(companySectorList g).contains "mining" &&
   0 ≤ g.company.turnover && g.company.turnover ≤ 5000000
 
 def turnoverTaxCharge (exemptThr : Int) (yrStatute : String) (g : CanonGlobal) : Charge :=
@@ -90,7 +122,8 @@ def corporateFor (exemptThr : Int) (totStatute : String) : Family :=
           let p1 := g.company.profit - fsp
           let cd := charitableDed g p1
           let co' := if fsp > 0 || cd > 0 then { g.company with profit := p1 - cd } else g.company
-          R4.citCharge citR minT co' "Income Tax Act Cap. 323 s. 14 (1) (a) (territorial source rule), s. 41 (Act 1/2009 s. 6: PBO donations <=15 %) & Charging Schedule para 3 (company rate 30 %); unchanged 2025 & 2026" (step := 1)
+          let (reg, st) := pickCorpRegime g
+          R4.citCharge reg minT co' st (step := 1)
       [mainCh] ++ whtR.charges g.company }
 
 def corporate : Family :=
@@ -108,10 +141,15 @@ def corporate26 : Family :=
 #guard ((corporate26.run [] { id := "ch_coloss", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("charitableDonations", Lean.Json.num 100000)])], company := { profit := 1000000, turnover := 10000000, lossesForward := 1000000 } } []).map (·.due)) == [135000]
 #guard ((corporate.run [] { id := "fsp25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("foreignSourceProfit", Lean.Json.num 400000)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [180000]
 #guard ((corporate26.run [] { id := "fsp26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("foreignSourceProfit", Lean.Json.num 1000000)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [0]
+#guard ((corporate.run [] { id := "sec_ag25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture")])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [100000]
+#guard ((corporate26.run [] { id := "sec_ag26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.arr #[Lean.Json.str "agriculture"])])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [100000]
+#guard ((corporate.run [] { id := "sec_tel25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "telecom")])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [350000]
+#guard ((corporate26.run [] { id := "sec_tel26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "telecom")])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [350000]
+#guard ((corporate26.run [] { id := "tt_mine", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("turnoverRegime", Lean.Json.bool true), ("sector", Lean.Json.str "mining")])], company := { profit := 1000000, turnover := 2000000 } } []).map (·.due)) == [300000]
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["sector rates (agriculture 10 %, mining, manufacturing of copper products, banks) not modelled; small-business Turnover Tax (Ninth Schedule Part II: 0 % to K12 000 in 2025 / K30 000 in 2026, 5 % up to K5 000 000) modelled when company.turnoverRegime = true (consultancy & mining exclusions not separately flagged)",
+  ["sector rates: agriculture 10 % (Charging Schedule para 5 (b), Act 27/2011 & Act 10/2012) and telecom 35 % (para 3 (1) (c), Act 24/2022 s. 13 (c) (i)) modelled via company.sector (2025 & 2026); copper-cathode manufacturing (20 %, para 5 (f)), PPP SPV (15 %/railway), and ZDA MFEZ/industrial-park holidays not modelled; small-business Turnover Tax (Ninth Schedule Part II: 0 % to K12 000 in 2025 / K30 000 in 2026, 5 % up to K5 000 000) modelled when company.turnoverRegime = true (mining excluded via company.sector; consultancy exclusion not separately flagged)",
    "Income Tax (Amendment) Act No. 10 of 2025 (published 19 Aug 2025) adds s. 14A, a minimum alternative tax of 1 % of turnover (Charging Schedule para 8) credited against income tax for five years; not modelled (regulations under s. 14A (6), application to the 2025 charge year not established)",
    "30 % tax EBITDA interest limitation (ITA Cap. 323 s. 29 (1) (a), Act 17/2018 s. 2, Act 43/2021 s. 5, Act 17/2025 s. 3): Banking/Pension/Insurance exclusions (s. 29 (6)), 2026 railway PPP SPV 70 % cap (s. 29 (1C)), and disallowed-interest carry-forward (s. 29 (4)) not modelled",
    "50 % loss carry-forward cap (ITA Cap. 323 s. 30 (1)-(2), Act 22/2024 s. 3; unchanged for general companies in 2026): same-source restriction, 5/10-year horizon, and 2026 railway PPP SPV 70 % cap (s. 30 (1A)) not modelled",
