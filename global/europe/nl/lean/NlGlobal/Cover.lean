@@ -235,10 +235,19 @@ def pebCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
 def lawAsOf (g : CanonGlobal) : String :=
   strField g.raw "lawAsOf" (strField g.household.raw "lawAsOf" (strField (g.raw.getObjValD "company") "lawAsOf" "9999-12-31"))
 def lawBeforeD (g : CanonGlobal) (d : String) : Bool := decide (lawAsOf g < d)
+
+/-- Ordinary positive former-employment cash. The explicit ordinary input takes
+priority over the earlier arrangement input. Wet IB arts.8.1/8.11; Wfsv arts.8/16. -/
+def formerPay (a : Json) : Int :=
+  if has a "formerEmploymentPayment" then pos (num a "formerEmploymentPayment")
+  else pos (num a "severanceToOwnCompany")
+def formerPayOn (g : CanonGlobal) (a : Json) : Bool :=
+  if has a "formerEmploymentPayment" then decide (0 < formerPay a)
+  else has a "severanceToOwnCompany" && !(flag a "pre2014StamrechtRule" || lawBeforeD g "2014-04-01")
 /-! ## Ontslagvergoeding naar eigen vennootschap (stamrecht) -/
 def sevCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGlobal) : List Charge :=
   let h := hh g
-  let xs := (adults g).zipIdx.filter (fun (a, _) => has a "severanceToOwnCompany" && !(flag a "pre2014StamrechtRule" || lawBeforeD g "2014-04-01"))
+  let xs := (adults g).zipIdx.filter (fun (a, _) => formerPayOn g a)
   if xs.isEmpty then [] else
   -- Wet IB art.8.1(1)(e), 2025/2026: "met tegenwoordige arbeid is genoten";
   -- art.8.11(1): "De arbeidskorting geldt ... die arbeidsinkomen geniet".
@@ -252,7 +261,7 @@ def sevCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGloba
   -- Wfsv art.8(1),(3), 2025/2026: "het belastbare inkomen uit werk en woning";
   -- ceiling: "het als eerste vermelde bedrag in kolom II van de tarieftabel".
   -- The dated official Wfsv copies/hashes are recorded below at art.16.
-  let h' := xs.foldl (fun acc (a, i) => addAdult acc i "pension" (pos (num a "severanceToOwnCompany"))) h
+  let h' := xs.foldl (fun acc (a, i) => addAdult acc i "pension" (formerPay a)) h
   let pj := Y.pit args h
   let pj' := Y.pit args h'
   let dt := jsonIncomeTax pj' - jsonIncomeTax pj
@@ -264,7 +273,7 @@ def sevCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGloba
     | _ => (0 : Int)
   let premNet := fun j => cents j "employeeSocial" - cents (jv j "detail") "zvwBijdrage"
   let dp := numToInt ⟨premNet pj' - premNet pj, 2⟩
-  let tot := isum (xs.map (fun (a, _) => pos (num a "severanceToOwnCompany")))
+  let tot := isum (xs.map (fun (a, _) => formerPay a))
   [flatCharge .pit "Loonbelasting/inkomstenbelasting: ontslagvergoeding" dt
      (base := tot)
      (statute := "Wet LB 1964 art.10; Wet IB 2001 art.8.1(1)(e),8.11: genuine former-employment pay excluded from arbeidsinkomen"),
@@ -283,7 +292,7 @@ def sevCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGloba
   -- Wk1.10 official2025/2026 copies and hashes: Social.lean age-rule comment.
   -- Zvw remains the year's existing employer charge, marginal to ordinary wages.
   ++ (let d := isum (xs.map fun (a, _) =>
-        Y.zvwEr.amount (num a "wages" + pos (num a "severanceToOwnCompany")) - Y.zvwEr.amount (num a "wages"))
+        Y.zvwEr.amount (num a "wages" + formerPay a) - Y.zvwEr.amount (num a "wages"))
       [flatCharge .sscEmployer "Werkgeverspremies op ontslagvergoeding" d (level := .social) (bearer := .employer)
          (statute := "Wfsv art.16(2)(a): ordinary former-employment severance excluded from employee-insurance wages; Wet kinderopvang art.1.10(1): surcharge follows Aof; Zvw art.42-43: existing employer contribution and ceiling retained")])
 
@@ -348,8 +357,8 @@ def wrap (Y : Yr) (m : GlobalModel) : GlobalModel :=
   { m with
       route := fun g =>
         let c := m.route g
-        let xs := (adults g).zipIdx.filter (fun (a, _) => has a "severanceToOwnCompany" && !(flag a "pre2014StamrechtRule" || lawBeforeD g "2014-04-01"))
-        let h' := xs.foldl (fun acc (a, i) => addAdult acc i "wages" (pos (num a "severanceToOwnCompany"))) c.raw
+        let xs := (adults g).zipIdx.filter (fun (a, _) => formerPayOn g a)
+        let h' := xs.foldl (fun acc (a, i) => addAdult acc i "wages" (formerPay a)) c.raw
         { c with raw := c.raw.setObjVal! "_assessedSeveranceHousehold" (if xs.isEmpty then Json.null else h') },
       pit := fun args c =>
         let pj := m.pit args c

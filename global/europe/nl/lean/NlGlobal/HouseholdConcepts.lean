@@ -502,9 +502,19 @@ def rules25 : List Rule := [
     --
     -- SHA256e51ffd0438652c4d22aa7007564693dac6c927d1ce356701fe68bf896c3a6786
     taxable := fun a _ => let r := num a "businessRevenue"; r - num a "businessCosts", acts := [.add "selfEmployment" .income] },
-  { key := "terminationPayment", who := .adult, name := "Loonbelasting op ontslagvergoeding",
-    statute := "Wet LB 1964 art. 10 (loon: ook een ontslagvergoeding), Wet IB 2001 art. 3.80, 3.81 (belastbaar loon in box 1)",
-    taxable := fun a _ => num a "terminationPayment", acts := [.add "wages" .pit] },
+  -- Wet IB8.1(1)(e): "met tegenwoordige arbeid is genoten";8.11(1):
+  -- "De arbeidskorting geldt ... die arbeidsinkomen geniet". Ordinary past-service
+  -- pay belongs in Box1/general-credit income, outside current-work income.
+  -- Wfsv8(1): "belastbare inkomen uit werk en woning";16(2)(a): "Tot het loon
+  -- behoren niet ... hetgeen uit een vroegere dienstbetrekking ... wordt genoten".
+  -- This input declares ordinary cash, not employee-insurance benefits, wachtgeld,
+  -- current-service pay or an election. Explicit existing payment inputs prevail.
+  -- Original2025/2026 texts, source versions and full hashes: ownnl/Xe863_law.json
+  -- and ownnl/Xe863_social_law.json; existing Cover law comments name the URLs.
+  { key := "terminationPayment", who := .adult, name := "Heffingen op loon uit vroegere dienstbetrekking",
+    statute := "Wet LB1964 art.10; Wet IB2001 arts.3.81,8.1(1)(e),8.10,8.11; Wfsv8(1),(3),16(2)(a); Zvw42-43: ordinary former-employment cash in annual Box1 and national-insurance bases, outside current-work income and employee-insurance wages",
+    taxable := fun a _ => if has a "formerEmploymentPayment" || has a "severanceToOwnCompany" then 0 else num a "terminationPayment",
+    acts := [.alias "formerEmploymentPayment"] },
   -- Requested optional payment under Pensioenwet69a, supported2025/2026 keys:
   -- Stb2021,21 enig artikel: "met uitzondering van de artikelen I, II, III,
   -- IV en V, onderdelen C en F, die in werking treden op een nader bij

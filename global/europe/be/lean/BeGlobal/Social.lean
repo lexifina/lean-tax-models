@@ -229,6 +229,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     if g.company.payroll % n == 0 && avg * 100 > 1123389 &&
         avg * 100 > 3 * 327148 then []
     else ["2025 Q3 category1 payroll outside the certified equal-pay high-wage profile: worker-level bonus and structural reductions not modelled"]
+  else if g.year == 2025 &&
+      (g.raw.getObjValAs? Bool "beStructuralDated2025FullQuartersConfirmed").toOption.getD false then
+    ["2025 confirmed category1 equal-pay full-quarter profile: Q1 uses ONSS2025/1, Q2 ONSS2025/2, Q3 and Q4 ONSS2025/3-/4 structural parameters; partial service and unequal-quarter wages are not modelled"]
   else if g.year == 2025 then
     ["2025 profile annualises Q3 ordinarycategory1 full-quarter wages at100%; beStructuralEligibleFullTime(defaulttrue) declares full-time full-quarter entitlement, beAdditionalEmploymentEligible(defaultfalse) declares allart38(3)(9)conditions includinghistoricalaverage>=10 andworkerexemptions. Companyworkers have equalpay andstatus. Calendarquarterchanges, part-time/partialquarterwork, categories2/3, manualworker108%base, FFE/asbestos/accidentextras, andtheJuly2025high-basic-salaryexemption remainunrepresented. ExistinggrosscorewholeEURrounding retained; statutoryreduction rounds eachcomplement to cents. NoPITdeductionchange."]
   else if g.year == 2026 && declaredEmployerProfile26 g then
