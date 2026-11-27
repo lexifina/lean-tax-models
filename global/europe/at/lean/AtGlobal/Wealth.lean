@@ -14,7 +14,18 @@ import AtGlobal.Pit
 namespace AtGlobal.Wealth
 open TaxKernel TaxKernel.Global
 
-def families : List Family := []
+/- ErbStG 1955 § 1 Abs. 1 Z 2 (2025 and 2026): "aufgehoben durch VfGH, BGBl. I Nr. 39/2007".
+2025-07-01 RIS SHA256 8a10f27f1bd31b5cd7a49f8fa4006aa6c79abddffcafae9944a8daf1f5342201;
+2026-01-01 RIS SHA256 72f2e4d2f1d1d1ace05b3375c4768f89349b3b2c0e9a08acbb7b1947dff22c65.
+https://www.ris.bka.gv.at/GeltendeFassung.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10003850
+This records the nil gift-tax result for gift events; other transaction duties are separate. -/
+def families : List Family :=
+  [{ name := "4300 Schenkung (nicht erhoben)", covers := [.estate],
+     run := fun _ g _ =>
+       (g.transfers.zipIdx.filter (fun (t, _) => t.kind == .gift)).map fun (t, i) =>
+         charge .estate "Schenkungssteuer (nicht erhoben)" t.statutoryValue (fun _ => 0) (fun _ => 0)
+           (event := s!"gift {i + 1}")
+           (statute := "ErbStG 1955 § 1 Abs. 1 Z 2: aufgehoben durch VfGH, BGBl. I Nr. 39/2007") }]
 
 def absent : List Absent :=
   [{ oecd := .estate, why := "§ 1 (1) Z 1 (Erwerb von Todes wegen) \"aufgehoben durch VfGH, BGBl. I Nr. 9/2007\", Z 2 (Schenkungen) \"aufgehoben durch VfGH, BGBl. I Nr. 39/2007\"; for Z 3 \"Abgaben nach diesem Bundesgesetz werden ... für die die Steuerschuld nach dem 31. Juli 2008 entsteht, nicht mehr erhoben (vgl. § 34 Abs. 1 Z 13)\"" },

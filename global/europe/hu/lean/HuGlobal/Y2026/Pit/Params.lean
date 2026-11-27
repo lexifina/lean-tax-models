@@ -176,11 +176,13 @@ def guaranteedMinWageMonth (y m : Nat) : Int := if y = 2023 ∧ m = 12 then 3260
 /-- The year's minimum TB base of a main-occupation sole trader (Tbj. § 29 (3)/§ 40: "havonta legalább a minimálbér"). -/
 def tbMinYearFor (y : Nat) (skilled : Bool) : Int :=
   ((List.range 12).map fun i => if skilled then guaranteedMinWageMonth y (i + 1) else minWageMonth y (i + 1)).foldl (· + ·) 0
-/-- The year's minimum szocho base of a sole trader (Szocho tv. § 8 (3): "havonta ... legalább a minimálbér 112,5
-százaléka"), month by month. -/
+/-- Szocho tv. § 8 (3), 2026.I.1 version: "Az egyéni vállalkozót saját maga után havonta terhelő adó alapja
+legalább a minimálbér." The 2025 key retains its 112.5% minimum. Official NJT
+https://njt.jog.gov.hu/jogszabaly/2018-52-00-00.35, SHA-256 8260c3a7688cba8c3626647e1dcb96973df9b72fd9275ff7c61a9607c87c5863. -/
 def szochoMinYearFor (y : Nat) (skilled : Bool) : Int :=
   ((List.range 12).map fun i =>
-    1125 * (if skilled then guaranteedMinWageMonth y (i + 1) else minWageMonth y (i + 1)) / 1000).foldl (· + ·) 0
+    let monthly := if skilled then guaranteedMinWageMonth y (i + 1) else minWageMonth y (i + 1)
+    if y = 2026 then monthly else 1125 * monthly / 1000).foldl (· + ·) 0
 
 /-- Szja tv. § 29/F (2): the under-25 cap per month is the KSH national average gross wage "a tárgyévet megelőző év
 július hónapjára vonatkozóan közzétett". 2022 (round 4): KSH Gyorstájékoztató "Keresetek, 2021. július"
@@ -193,11 +195,13 @@ def youthCapFor (y : Nat) : Int :=
   if y = 2022 then 433700 else youthCapMonthly
 def atalanyFreeFor (y : Nat) : Int := 6 * minWageFor y
 def szochoMinMonthlyFor (y : Nat) : Int :=
-  -- Y2026: Szocho tv. § 8 (3) 112,5 % of the 2026 minimum wage: 363 150 (derived)
-  if y = 2023 ∨ y = 2024 ∨ y = 2026 then 1125 * minWageFor y / 1000 else szochoMinMonthly
+  -- Szocho tv. § 8 (3), 2026.I.1: "legalább a minimálbér"; 2026 ordinary minimum HUF 322 800.
+  if y = 2026 then minWageFor y else
+  if y = 2023 ∨ y = 2024 then 1125 * minWageFor y / 1000 else szochoMinMonthly
 def szochoMinMonthlySkilledFor (y : Nat) : Int :=
-  -- Y2026: 112,5 % of the 2026 guaranteed minimum: 419 850 (derived)
-  if y = 2023 ∨ y = 2024 ∨ y = 2026 then 1125 * guaranteedMinWageFor y / 1000 else szochoMinMonthlySkilled
+  -- Szocho tv. §§ 8 (3), 34 (11), 2026.I.1: "legalább a minimálbér"; skilled minimum HUF 373 200.
+  if y = 2026 then guaranteedMinWageFor y else
+  if y = 2023 ∨ y = 2024 then 1125 * guaranteedMinWageFor y / 1000 else szochoMinMonthlySkilled
 def szochoCapitalCeilingFor (y : Nat) : Int := 24 * minWageFor y
 /-- Szocho tv. § 1 (5) f): szocho on interest only from the 2025.I.1 version on. -/
 def interestSzochoFor (y : Nat) : Bool := y ≥ 2025 || y < 2022

@@ -40,6 +40,7 @@ structure Res where
   tax : Int := 0
   ben : Int := 0
   social : Int := 0
+  socialParts : List Int := []
   employerCpp : Int := 0
   nets : List Int := []
   taxables : List Int := []
@@ -103,7 +104,7 @@ def res25 (c : Canon) (adj : Nat → CaTax.Person → CaTax.Person) (spouseInc :
   let h := hh25 c adj spouseInc
   { tax := CaTax.toDollars (h.fedTax - h.cwb) + CaTax.toDollars h.onTax + CaTax.toDollars h.ohp,
     ben := CaTax.toDollars (h.ccb + h.ocb + h.gst + h.ostc),
-    social := CaTax.toDollars h.social,
+    social := CaTax.toDollars h.social, socialParts := h.persons.map (fun p => p.inc.social.total),
     employerCpp := CaTax.toDollars (sumInts (h.persons.map (fun p => p.inc.social.base + p.inc.social.enhanced))),
     nets := h.persons.map (·.inc.net), taxables := h.persons.map (·.inc.taxable),
     fedBasic := h.persons.map (·.fed.tax), onPlus := h.persons.map (fun r => r.on.tax + r.on.ohp),
@@ -164,7 +165,7 @@ def res26 (c : Canon) (adj : Nat → CaTax26.Person → CaTax26.Person) (spouseI
   let h := hh26 c adj spouseInc
   { tax := CaTax26.toDollars (h.fedTax - h.cwb) + CaTax26.toDollars h.onTax + CaTax26.toDollars h.ohp,
     ben := CaTax26.toDollars (h.ccb + h.ocb + h.gst + h.ostc),
-    social := CaTax26.toDollars h.social,
+    social := CaTax26.toDollars h.social, socialParts := h.persons.map (fun p => p.inc.social.total),
     employerCpp := CaTax26.toDollars (sumInts (h.persons.map (fun p => p.inc.social.base + p.inc.social.enhanced))),
     nets := h.persons.map (·.inc.net), taxables := h.persons.map (·.inc.taxable),
     fedBasic := h.persons.map (·.fed.tax), onPlus := h.persons.map (fun r => r.on.tax + r.on.ohp),
@@ -309,10 +310,12 @@ def oasThreshold (y : Nat) : Int := if y ≥ 2026 then 95323 else 93454
 
 /-- OAS Act ss. 11-13 (single, not a couple): GIS for the July 2026 - June 2027 period (base year 2025: $1,138.90 a
 month, nil from $23,112): the basic part reduced by $1 for each $2 of income and the top-up by $1 for each $4 of income
-above $2,000; income excludes the OAS pension and the employment exemption (the first $5,000 and half of the next
-$10,000 of employment income). -/
-def gis (netDollars oas wages : Int) : Int :=
-  let ex := min (pos wages) 5000 + divR .down (min (pos (wages - 5000)) 10000) 2
+above $2,000; income excludes the OAS pension. OASA s. 2 income (a), (b), (b.1): employment and positive
+self-employment earnings are reduced by CPP/EI contributions before the exemption; (b.1)(i) says "the lesser of
+$5,000 and the combined amount", and (ii) says "the lesser of $5,000 and half of the amount by which the combined
+amount exceeds $5,000". This structure applies to benefits after June 2020, including the 2025 and 2026 keys. -/
+def gis (netDollars oas combinedEarned : Int) : Int :=
+  let ex := min (pos combinedEarned) 5000 + divR .down (min (pos (combinedEarned - 5000)) 10000) 2
   let i := pos (netDollars - oas - ex)
   pos (11556 - divR .down i 2) + pos (2111 - divR .down (pos (i - 2000)) 4)
 
@@ -447,7 +450,14 @@ def benefitsDelta (y : Nat) (c : Canon) (dg : List Json) : Int :=
   let r1 := resOf y c (adjOf g) (spouseIncome c) true (oasRecovery y c rGross)
   let single := c.adults.length == 1
   let gisV := isum ((adultsOf c).zipIdx.map fun (a, i) =>
-    if single && boolField a "gisEligible" then gis (divR .down (nthD r1.nets i) 100) (pos (intField a "oasPension")) ((c.adults.getD i default).wages) else 0)
+    if single && boolField a "gisEligible" then
+      let p := c.adults.getD i default
+      let earnedCents := 100 * (pos p.wages + pos p.selfEmployment + (stockOption a).1)
+      let combinedEarned := divR .down (pos (earnedCents - nthD r1.socialParts i)) 100
+      -- OASA s. 2 income (a), (b): credit-base CPP/EI contributions are not already deducted in ITA net income.
+      let lawNet := divR .down (nthD r1.nets i - nthD r1.credits i) 100
+      gis lawNet (pos (intField a "oasPension")) combinedEarned
+    else 0)
   r1.ben - r0.ben + gisV
 
 def wrapFam (f : Family) : Family :=

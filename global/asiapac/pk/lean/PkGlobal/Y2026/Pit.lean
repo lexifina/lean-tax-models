@@ -38,7 +38,7 @@ def salaried26 : Schedule :=
  "profit on debt, dividend, capital gains, brokerage and commission", taxable income
  excluding brought-forward depreciation/business losses, imputable income and the
  specified Schedule income. Per-adult s4CIncome declares this complete statutory sum;
- without it the existing salary/business/property/debt/dividend proxy is retained.
+ without it the salary/business/property/debt/dividend/capital-gain proxy is retained.
  Division IIB sector conditions are per-adult input facts: fertilizerIncome means sale
  of fertilizer; fifthSchedulePartIWithinRule4 means the full Part I/rule 4 condition.
  The rule 4 limit and missing income components are not reconstructed. FBR official
@@ -71,7 +71,9 @@ def person26 (minWage : Option Int) (p : PersonIn)
   let cred := min divI (cDon + cVps)
   let s7B := if p.pod > s7BLimit then 0 else divR .halfUp (profitOnDebtRate * pos p.pod) BP
   let s5 := divR .halfUp (dividendRate * pos p.div) BP
-  let stInc := ti + pos p.pod - podInTI + pos p.div
+  -- ITO s. 4C(2)(i): "profit on debt, dividend, capital gains, brokerage and commission".
+  -- FBR consolidations 31.07.2025 (TY2026) and 30.06.2026 (TY2027), URLs/hashes in FIXES.md.
+  let stInc := ti + pos p.pod - podInTI + pos p.div + pos p.gains
   let eobi := match minWage with
     | some w => if p.salary > 0 && p.age < 60 then 12 * divR .halfUp (eobiRate * w) BP else 0
     | none => 0
@@ -86,7 +88,8 @@ def compute26 (c : Canon) : Out :=
     ({ age := a.age, salary := a.wages, pension := a.pension, business := a.selfEmployment,
        rent := share c.rentalIncome i, pod := share c.interest i + childAttributedInterest c i, div := share c.dividends i,
        zakat := if i = 0 then zak else 0, donation := if i = 0 then c.charitable else 0,
-       vps := if i = 0 then c.pensionContributions else 0 } : PersonIn)
+       vps := if i = 0 then c.pensionContributions else 0,
+       gains := share c.capitalGains i } : PersonIn)
   -- ITO s. 4C(2)/Division IIB: declarations belong to each individual, not the household.
   let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
   let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
@@ -103,11 +106,11 @@ def compute26 (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeCredits" (s (·.divI)),
       Out.d "credits61_63" (s (·.credits)),
       Out.dStr "table" (String.intercalate "," (rs.map fun r => if r.salariedTable then "salaried(Div I (2))" else "general(Div I (1))"))])
-    (unsupported := (if c.capitalGains ≠ 0 then ["capital gains (s. 37/37A rates by holding period and acquisition date) not modelled; capitalGains ignored"] else []) ++
+    (unsupported := (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income; separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++
       (if minWage.isNone && c.adults.any (·.wages > 0) then ["EOBI employee contribution (EOBI Act s. 9B: 1 % of the notified minimum wage) needs pkMinWageMonthly; employeeSocial 0"] else []) ++
       (if c.interest ≠ 0 then ["profit on debt read as bank-deposit profit (Division IIIA (a), 20 %)"] else []) ++
       (if c.adults.any (·.pension > 0) then ["ITO s. 12(2A)(ii): continued work for the former employer or its associate requires ordinary Division I rates; the input does not identify this status and the former-employer pension table is assumed"] else []) ++
-      ["2026 (tax year 2027): salaried table, s. 4AB and s. 4C Division IIB rates were read (Finance Act 2026); Division I (1) general table, s. 5, s. 7B and EOBI carried forward from tax year 2026 and not re-read", "Section 4C(2): per-adult s4CIncome supplies the complete statutory income; otherwise salary/business/property/debt/dividend proxy is used, without capital gains, brokerage/commission, imputable or Schedule income, or brought-forward adjustments. Per-adult fertilizerIncome and fifthSchedulePartIWithinRule4 declare the full sector conditions; rule 4 eligibility is not calculated", "provincial social security and workers' funds are employer-side; Workers' Welfare/Participation Funds not modelled"])
+      ["2026 (tax year 2027): salaried table, s. 4AB and s. 4C Division IIB rates were read (Finance Act 2026); Division I (1) general table, s. 5, s. 7B and EOBI carried forward from tax year 2026 and not re-read", "Section 4C(2): per-adult s4CIncome supplies the complete statutory income; otherwise salary/business/property/debt/dividend/capital-gain proxy is used, without brokerage/commission, imputable or Schedule income, or brought-forward adjustments. Per-adult fertilizerIncome and fifthSchedulePartIWithinRule4 declare the full sector conditions; rule 4 eligibility is not calculated", "provincial social security and workers' funds are employer-side; Workers' Welfare/Participation Funds not modelled"])
 
 def k26 : Country :=
   { PkTax.country with

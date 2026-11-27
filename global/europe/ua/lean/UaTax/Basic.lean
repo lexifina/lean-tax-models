@@ -19,7 +19,7 @@ archived copies of the official pages:
   "працездатних осіб - 3028 гривень"; art. 8: minimum wage 8 000 a month.
 * Law 2464-VI on the single contribution (archived 2025-03-14): art. 4(1)(1) payers are the employers; art. 8(5) "22
   відсотки" of the art. 7 base: the employee pays nothing on wages. Self-employed persons (art. 4 payers) pay 22 % on
-  their net income with the yearly Budget maximum; minimum and special exemptions not modelled.
+  their net income with the yearly Budget maximum; minimum in positive-profit months; special exemptions not modelled.
 -/
 
 namespace UaTax
@@ -88,8 +88,11 @@ def out (c : Canon) : Out :=
   let divTax := pct divRate (pos c.dividends)
   let levyBase := sumInts ws + se + passive + pos c.dividends
   let levy := pct levyRate levyBase
-  -- Monthly maximum per person, under twelve equal months of general-system income.
-  let esvBase := sumInts (c.adults.map fun a => min (pos a.selfEmployment) (12 * esvMonthlyMax))
+  -- Law 2464-VI art. 7(1)(2): minimum in each positive-profit month; twelve equal months.
+  -- Budget 4059-IX art. 8 / 4695-IX art. 8 supply the year's minimum wage.
+  let esvBase := sumInts (c.adults.map fun a =>
+    if a.selfEmployment <= 0 then 0 else
+      min (max a.selfEmployment (12 * (esvMonthlyMax / 20))) (12 * esvMonthlyMax))
   let esv := pct esvRate esvBase
   Out.make c "UA" "UAH" (wTax + seTax + pTax + divTax) (surtaxes := [("militaryLevy", levy)]) (employeeSocial := esv)
     (detail := [Out.d "taxBenefitPSP" psps, Out.d "wageTax" wTax, Out.d "passiveTax" pTax, Out.d "dividendTax" divTax,
@@ -98,7 +101,7 @@ def out (c : Canon) : Out :=
     (unsupported := (if (c.adults.map (·.pension)).any (· ≠ 0) then ["pensions not modelled: art. 167.4 taxes the excess over an amount 'defined in 164.2.19', a subparagraph deleted by Law 466-IX (see FINDINGS)"] else []) ++
       ["wages assumed paid evenly over 12 months at the employer where the benefit is claimed",
        "PSP: household children are declared supported eligible children of each adult; uaPsp declares the claim and documents; child status changes and exclusion for concurrent budget-funded allowances are not modelled",
-       s!"self-employment: general-system net income spread equally over twelve months; ESV 22 % with monthly base capped at {esvMonthlyMax} UAH separately per adult (yearly Budget law); minimum contribution, partial-year or unequal monthly income, pension/disability and concurrent-employment exemptions, and single-tax groups not modelled",
+       s!"self-employment: general-system net income spread equally over twelve months; ESV 22 % with monthly base capped at {esvMonthlyMax} UAH separately per adult (yearly Budget law); a minimum base of {esvMonthlyMax / 20} UAH in each positive-profit month; partial-year or unequal monthly income, pension/disability and concurrent-employment exemptions, and single-tax groups not modelled",
        "interest, rent and capital gains taxed as passive/other income at 18 % + 5 %; deposit-interest and once-a-year property-sale rules (art. 172, 173) not modelled",
        "special 150 %/200 % benefits (art. 169.1.3-169.1.4) not modelled"])
 

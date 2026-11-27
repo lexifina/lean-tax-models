@@ -10,11 +10,8 @@ Key 2026 = year of assessment 2027 (1 March 2026 - 28 February 2027), as the 202
   Act 2026 not read): inclusion rate 40 % unchanged; from the 2027 year of assessment the annual exclusion is R50 000
   (R40 000) and the primary residence exclusion R3 000 000 (R2 000 000). The stacked family is rebuilt on the 2026 PIT
   (`withStack`, PATTERN.md § 2), never reused. Death-year and small-business exclusions are not modelled (as in 2025).
-* Donations tax: existing computational parameters from the SARS publications (entry6,
-  gradeB) are retained. Bill B34-2026 clause9 proposes an amendment to Income Tax Act
-  s.56(2); Parliament showed Introduction on2026-11-27. The enacted amendment and
-  assessment-year commencement are unverified. A source note marks the affected
-  2026 computations; no tax parameter is changed by this metadata overlay. -/
+* Donations tax: retain the s. 56 (2) (b) annual exemption. Parliament showed Bill B34-2026 at Introduction on
+  27 November 2026. A source note identifies computations that may be affected if clause 9 is enacted. -/
 
 namespace ZaGlobal.Y2026
 open Lean TaxKernel TaxKernel.Global
@@ -48,33 +45,19 @@ def zs4 : CanonGlobal := stackLine
 -- the 2026 PIT line is untouched by the stack
 #guard (stackProbe26.computeGlobal [] zs1).pit == (stackBase26.computeGlobal [] zs1).pit
 
-def donationsTax100 : Family :=
-  R4.donorGiftFamily "Donations tax (20 % of donations to R30 million aggregated since 1 March 2018, 25 % above; first R150 000 a year exempt; spouses and PBOs exempt), on the donor" [(30000000, 2000)] 2500 100000 [.spouse, .charity] 7 "Income Tax Act 58 of 1962 s. 54, 56 (1) (b), (h), 56 (2) (b) (R100 000 for the 2026 year of assessment, to 28 February 2026), 59, 64 (1); SARS 'Donations Tax' page (19/08/2026). Liability: the donor (s. 59). Declared reading: each gift record is read from the donor's side (event 'gift i'), the donor's only gift of the year, on top of the record's 'prior' gifts made within 7 years (since 1 March 2018)"
-
-/-- Source metadata generated
-from cover/Y26D/generator_inputs/za_donations_source_warning.json.
-The date identifies the existing computational branch, not a certified force date. -/
+/-- The date is the proposed commencement in B34-2026 clause 9(2), not an enacted force date. -/
 def donationsSourceNotes26 (g : CanonGlobal) : List String :=
   if (g.year == 2026 && !(eventDate g < "2026-03-01") &&
       g.transfers.any (fun t => t.kind == .gift &&
         !([Relation.spouse, .charity].contains t.relation))) then
-    ["ZA 2026 donations: the enacted amendment to Income Tax Act s.56(2) and its assessment-year commencement are unverified. Bill B34-2026 clause 9 proposes the change; Parliament showed Introduction on 2026-11-27. The computed exemption is unverified."]
+    ["ZA 2026 donations: the model retains the R100 000 exemption in Income Tax Act s. 56 (2) (b). Bill B34-2026 clause 9 proposes a change from 1 March 2026; Parliament showed Introduction on 2026-11-27."]
   else []
-
-def donationsTax26 : Family :=
-  -- 2025 fix (2026-11-22): ZaGlobal.donationsTax is now the 2025 R100 000 family; the R150 000 one is donationsTax150
-  { ZaGlobal.donationsTax150 with
-    run := fun a g p => if eventDate g < "2026-03-01" then donationsTax100.run a g p else ZaGlobal.donationsTax150.run a g p }
-
-def transferFamilies26 : List Family := [donationsTax26]
 
 def donT (d : String) : CanonGlobal :=
   { id := "h", household := { id := "h" }, transfers := [{ kind := .gift, value := 1150000, relation := .unrelated, prior := [(0, 1)] }],
     raw := Json.mkObj [("date", Json.str d)] }
--- gift 1 150 000 to an unrelated donee: (1 150 000 - 100 000) x 20 % in February, (1 150 000 - 150 000) x 20 % from March
-#guard (donationsTax26.run [] (donT "2026-02-01") []).map (·.due) == [210000]
-#guard (donationsTax26.run [] (donT "2026-03-01") []).map (·.due) == [200000]
--- undated 2026 line: 1 July 2026
-#guard (donationsTax26.run [] { donT "2026-03-01" with raw := Json.mkObj [], year := 2026 } []).map (·.due) == [200000]
+#guard (ZaGlobal.donationsTax.run [] (donT "2026-02-01") []).map (·.due) == [210000]
+#guard (ZaGlobal.donationsTax.run [] (donT "2026-03-01") []).map (·.due) == [210000]
+#guard (ZaGlobal.donationsTax.run [] { donT "2026-03-01" with raw := Json.mkObj [], year := 2026 } []).map (·.due) == [210000]
 
 end ZaGlobal.Y2026

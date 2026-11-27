@@ -63,9 +63,32 @@ def companySectorList (g : CanonGlobal) : List String :=
   | .ok (.arr a) => a.toList.filterMap fun x => match x with | .str s => if s.isEmpty then none else some s | _ => none
   | _ => []
 
-/-- Corporate sector regimes (2025 & 2026):
+/-- Corporate sector & special-purpose regimes (2025 & 2026):
 * Farming / agro-processing (`"agriculture"`): 10 % (ITA Cap. 323 Charging Schedule para 5 (b), Act No. 27 of 2011 p. 9,
   & Act No. 10 of 2012 p. 6, `zm_node3182_ita_2012.pdf`; unchanged 2025 & 2026).
+* Non-traditional exports (`"nonTraditionalExports"` / `"nonTraditionalAgroExports"`): ITA Cap. 323 Charging Schedule para 5 (c)
+  as substituted by Income Tax (Amendment) Act No. 22 of 2024 s. 15 (a) (i) (in operation 1 Jan 2025;
+  sha256 `9f0b2709b915ee4883871c1d63ded9208fc0ca81cef12910d8835065650126a2`, p. 367; unchanged in 2026 per Act No. 17 of 2025 s. 17):
+  `"(c) the maximum rate of tax on income the Commissioner-General determines as originating from the export of non-traditional
+  products is twenty percent, except that where the Commissioner-General determines income as originating from the export of
+  non-traditional products from farming or agro-processing, the maximum rate of tax on that income is ten percent;"`
+* Manufacture of products made out of copper cathodes (`"copperCathodeManufacturing"` / `"copperCathodeProducts"`): ITA Cap. 323
+  Charging Schedule para 5 (f) as substituted by Act No. 22 of 2024 s. 15 (a) (iii) (p. 368; unchanged 2026 per Act No. 17 of 2025 s. 17):
+  `"(f) the maximum rate of tax on income received by a company, from the manufacture of products made out of copper cathodes,
+  is twenty percent per annum;"`
+* Public-Private Partnership SPV (`"pppSpv"` with `1 ≤ company.pppProfitYear ≤ 5`): ITA Cap. 323 Charging Schedule para 5 (l)
+  as substituted by Act No. 22 of 2024 s. 15 (a) (iv) (p. 368; unchanged 2026 per Act No. 17 of 2025 s. 17):
+  `"(l) the maximum rate of tax charged on the income received by a special purpose vehicle undertaking a public-private partnership
+  project under the Public-Private Partnership Act, 2023 shall be fifteen percent from the first year that a public-private partnership
+  project makes profit for a period of five years;"`
+* Railway-sector PPP SPV (2026 ONLY — `"railwayPppSpv"`, in operation 1 Jan 2026 per Income Tax (Amendment) (No. 2) Act No. 17 of 2025
+  s. 1 (2), sha256 `e8f7f240fb849438829eaf5495c86d758691e5877eb4eae02553a89d497d4d64`):
+  - s. 29 (1C) (Act 17/2025 s. 3 (a), p. 269): `"a deduction shall not be allowed on gross interest expense that exceeds seventy
+    percent of the tax earnings before interest, tax, depreciation and amortisation"` (`interestCapBp := 7000`);
+  - s. 30 (1A) (Act 17/2025 s. 4 (a), p. 270): `"a loss incurred by a special purpose vehicle in the railway sector in a charge year
+    from a source shall be deducted from seventy percent of the income of that special purpose vehicle from the same source"` (`lossExcessBp := 7000`);
+  - Charging Schedule para 5 (m) (Act 17/2025 s. 17 (b), pp. 275-276): `"despite paragraph (l)"`, rate by `company.pppOperationYear`:
+    0 % for years 1-5 (`(i)`), 10 % for years 6-15 (`(ii)`), 12 % for years 16-25 (`(iii)`), 30 % for years 26-28 / beyond (`(iv)`).
 * Electronic communications network or service licensee (`"telecom"`): 35 % (ITA Cap. 323 Charging Schedule para 3 (1) (c) as
   substituted by Income Tax (Amendment) Act No. 24 of 2022 s. 13 (c) (i), sha256
   `e86eebd91b5ae7cc4987f897afb5106402cae55ad65f750c74b93f61cf6540f8`, p. 538:
@@ -73,6 +96,19 @@ def companySectorList (g : CanonGlobal) : List String :=
   unchanged by Acts 22/2023, 22/2024, 10/2025, 17/2025). -/
 def citAgri : CorpRegime :=
   { citR with name := "Corporate income tax (farming / agro-processing, 10 %)", sched := Schedule.flat 1000 }
+
+def citCopperCathode : CorpRegime :=
+  { citR with name := "Corporate income tax (copper-cathode product manufacture, 20 %)", sched := Schedule.flat 2000 }
+
+def citNonTradExport : CorpRegime :=
+  { citR with name := "Corporate income tax (non-traditional product exports, 20 %)", sched := Schedule.flat 2000 }
+
+def citPppSpv : CorpRegime :=
+  { citR with name := "Corporate income tax (PPP SPV, first 5 profitable years, 15 %)", sched := Schedule.flat 1500 }
+
+def citRailwayPpp26 (rateBp : Int) (lbl : String) : CorpRegime :=
+  { citR with name := s!"Corporate income tax (railway PPP SPV, {lbl})", sched := Schedule.flat rateBp,
+              lossExcessBp := 7000, interestCapBp := 7000 }
 
 def citTelecom : CorpRegime :=
   { citR with name := "Corporate income tax (electronic communications licensee, 35 %)", sched := Schedule.flat 3500 }
@@ -83,11 +119,33 @@ sha256 `cb11fb104992954ca0d74a9b029c2fedea3b944218ab4885536c9ee228f72f73`, p. 32
 Regulation Act, or the Insurance Act, 1997."` Canonical `company.sector` values `"bank"`, `"insurer"`, `"pension"`, and
 `"pensionFund"` are excluded from the 30 % tax EBITDA interest limitation (`interestCapBp := -1`) while remaining subject to 30 % CIT
 (Charging Schedule para 3 (1) (b), Act No. 43 of 2021 s. 13 (c)) and the 50 % loss carry-forward cap (s. 30 (1)). -/
-def pickCorpRegime (g : CanonGlobal) : CorpRegime × String :=
+def pickCorpRegime (is2026 : Bool) (g : CanonGlobal) : CorpRegime × String :=
   let secs := companySectorList g
+  let tags := secs ++ g.company.flags
+  let coRaw := g.raw.getObjValD "company"
+  let profYr := intField coRaw "pppProfitYear" 0
+  let opYr := intField coRaw "pppOperationYear" 0
   let (baseReg, baseSt) :=
-    if secs.contains "agriculture" then
-      (citAgri, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (b) (Act No. 27 of 2011 p. 9 & Act No. 10 of 2012 p. 6; unchanged 2025 & 2026): farming / agro-processing 10 %")
+    if is2026 && tags.contains "railwayPppSpv" then
+      -- Act No. 17 of 2025 ss. 3 (a) (s. 29 (1C) 70 % EBITDA ILR), 4 (a) (s. 30 (1A) 70 % loss cap), 17 (b) (Charging Schedule para 5 (m))
+      let (bp, lbl, sub) :=
+        if 1 ≤ opYr && opYr ≤ 5 then (0, "0 %, years 1-5", "para 5 (m) (i): 0 % years 1-5")
+        else if 6 ≤ opYr && opYr ≤ 15 then (1000, "10 %, years 6-15", "para 5 (m) (ii): 10 % years 6-15")
+        else if 16 ≤ opYr && opYr ≤ 25 then (1200, "12 %, years 16-25", "para 5 (m) (iii): 12 % years 16-25")
+        else (3000, "30 %, year 26+ / standard", "para 5 (m) (iv) / para 3 (1) (b): 30 %")
+      (citRailwayPpp26 bp lbl,
+       s!"Income Tax Act Cap. 323 s. 29 (1C) (70 % EBITDA ILR), s. 30 (1A) (70 % loss cap) & Charging Schedule {sub} (Act No. 17 of 2025 ss. 3 (a), 4 (a), 17 (b), in operation 1 Jan 2026): railway-sector PPP SPV")
+    else if (tags.contains "pppSpv" || (!is2026 && tags.contains "railwayPppSpv")) && 1 ≤ profYr && profYr ≤ 5 then
+      -- Act No. 22 of 2024 s. 15 (a) (iv) (Charging Schedule para 5 (l)); unchanged in 2026 per Act No. 17 of 2025 s. 17
+      (citPppSpv, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (l) (Act No. 22 of 2024 s. 15 (a) (iv); unchanged 2026): PPP SPV under PPP Act 2023, 15 % for first 5 profitable years")
+    else if secs.contains "agriculture" || tags.contains "nonTraditionalAgroExports" then
+      (citAgri, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (b)-(c) (Act No. 27 of 2011 p. 9, Act No. 10 of 2012 p. 6 & Act No. 22 of 2024 s. 15 (a) (i); unchanged 2025 & 2026): farming / agro-processing (incl. non-traditional agro-exports) 10 %")
+    else if tags.contains "copperCathodeManufacturing" || tags.contains "copperCathodeProducts" then
+      -- Act No. 22 of 2024 s. 15 (a) (iii) (Charging Schedule para 5 (f)); unchanged in 2026 per Act No. 17 of 2025 s. 17
+      (citCopperCathode, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (f) (Act No. 22 of 2024 s. 15 (a) (iii); unchanged 2026): manufacture of products made out of copper cathodes 20 %")
+    else if tags.contains "nonTraditionalExports" then
+      -- Act No. 22 of 2024 s. 15 (a) (i) (Charging Schedule para 5 (c)); unchanged in 2026 per Act No. 17 of 2025 s. 17
+      (citNonTradExport, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 5 (c) (Act No. 22 of 2024 s. 15 (a) (i); unchanged 2026): Commissioner-General-determined non-traditional product exports 20 %")
     else if secs.contains "telecom" then
       (citTelecom, "Income Tax Act Cap. 323 s. 14 (1) (a), s. 41 & Charging Schedule para 3 (1) (c) (Act No. 24 of 2022 s. 13 (c) (i); unchanged 2025 & 2026): electronic communications licensee 35 %")
     else
@@ -293,12 +351,12 @@ def coForeignTaxCredit (g : CanonGlobal) (reg : CorpRegime) (co' : Company) : In
   if cr ≤ 0 then (0, "") else
   (cr, "; ITA Cap. 323 ss. 75 (2) & 76 (1): ordinary foreign tax credit on foreign-source dividends/interest")
 
-def corporateFor (exemptThr : Int) (totStatute : String) (privateFundFullExempt : Bool := false) : Family :=
+def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false) : Family :=
   { name := "1200 Corporate income tax", covers := [.cit],
     run := fun _ g _ =>
       if g.entity != .company then [] else
       let mainCh :=
-        match citExemptOrgStatute privateFundFullExempt g with
+        match citExemptOrgStatute is2026 g with
         | some exSt =>
           -- ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) / para 6 (1)-(2): exempt organisation 0 % CIT
           flatCharge .cit "Corporate income tax (exempt organisation, Second Schedule Part III)" 0
@@ -308,11 +366,11 @@ def corporateFor (exemptThr : Int) (totStatute : String) (privateFundFullExempt 
           else
             let fsp := foreignProfitExcl g
             let p1 := g.company.profit - fsp
-            let (fundEx, fundSt) := fundExemptAmt privateFundFullExempt g p1
+            let (fundEx, fundSt) := fundExemptAmt is2026 g p1
             let p2 := p1 - fundEx
             let cd := charitableDed g p2
             let co' := if fsp > 0 || fundEx > 0 || cd > 0 then { g.company with profit := p2 - cd } else g.company
-            let (reg, st) := pickCorpRegime g
+            let (reg, st) := pickCorpRegime is2026 g
             let (ftc, ftcSt) := coForeignTaxCredit g reg co'
             R4.citCharge reg minT co' (st ++ fundSt ++ ftcSt) (credit := ftc) (step := 1)
       [mainCh] ++ whtR.charges g.company }
@@ -373,13 +431,28 @@ def corporate26 : Family :=
 #guard ((corporate26.run [] { id := "cftc26_nofinc", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("foreignTaxPaid", Lean.Json.num 40000)])], company := { profit := 1000000 } } []).map (·.due)) == [300000]
 #guard ((corporate26.run [] { id := "cftc26_loss", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("foreignDividendsReceived", Lean.Json.num 200000), ("foreignTaxPaid", Lean.Json.num 40000)])], company := { profit := 0, dividendsReceived := 200000 } } []).map (·.due)) == [0]
 #guard ((corporate26.run [] { id := "cftc26_agri", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agriculture"), ("foreignDividendsReceived", Lean.Json.num 200000), ("foreignTaxPaid", Lean.Json.num 40000)])], company := { profit := 1000000, dividendsReceived := 200000 } } []).map (·.due)) == [80000]
+-- ITA Cap. 323 Charging Schedule para 5 (c), (f), (l) (Act 22/2024 s. 15) & 2026 railway PPP SPV para 5 (m), ss. 29 (1C), 30 (1A) (Act 17/2025 ss. 3, 4, 17)
+#guard ((corporate.run [] { id := "cu25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "copperCathodeManufacturing")])], company := { profit := 1000000, interestExpense := 500000, ebitda := 1500000 } } []).map (·.due)) == [210000]
+#guard ((corporate26.run [] { id := "cu26", entity := .company, household := default, company := { profit := 1000000, flags := ["copperCathodeProducts"] } } []).map (·.due)) == [200000]
+#guard ((corporate.run [] { id := "nte25", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "nonTraditionalExports")])], company := { profit := 1000000 } } []).map (·.due)) == [200000]
+#guard ((corporate26.run [] { id := "nte_ag26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.arr #[Lean.Json.str "agriculture", Lean.Json.str "nonTraditionalExports"])])], company := { profit := 1000000 } } []).map (·.due)) == [100000]
+#guard ((corporate.run [] { id := "ppp25_y1", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("pppProfitYear", Lean.Json.num 1)])], company := { profit := 1000000, flags := ["pppSpv"] } } []).map (·.due)) == [150000]
+#guard ((corporate26.run [] { id := "ppp26_y5", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("pppProfitYear", Lean.Json.num 5)])], company := { profit := 1000000, flags := ["pppSpv"] } } []).map (·.due)) == [150000]
+#guard ((corporate26.run [] { id := "ppp26_y6", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("pppProfitYear", Lean.Json.num 6)])], company := { profit := 1000000, flags := ["pppSpv"] } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "ppp26_noyr", entity := .company, household := default, company := { profit := 1000000, flags := ["pppSpv"] } } []).map (·.due)) == [300000]
+#guard ((corporate.run [] { id := "rail25_no17", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("pppOperationYear", Lean.Json.num 3)])], company := { profit := 1000000, interestExpense := 1000000, ebitda := 1500000, flags := ["railwayPppSpv"] } } []).map (·.due)) == [465000]
+#guard ((corporate26.run [] { id := "rail26_y5", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("pppOperationYear", Lean.Json.num 5)])], company := { profit := 1000000, flags := ["railwayPppSpv"] } } []).map (·.due)) == [0]
+#guard ((corporate26.run [] { id := "rail26_y10_ilr", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("pppOperationYear", Lean.Json.num 10)])], company := { profit := 1000000, interestExpense := 1200000, ebitda := 1500000, flags := ["railwayPppSpv"] } } []).map (·.due)) == [115000]
+#guard ((corporate26.run [] { id := "rail26_y10_loss", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("pppOperationYear", Lean.Json.num 10)])], company := { profit := 1000000, lossesForward := 1000000, flags := ["railwayPppSpv"] } } []).map (·.due)) == [30000]
+#guard ((corporate26.run [] { id := "rail26_y20", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("pppOperationYear", Lean.Json.num 20)])], company := { profit := 1000000, flags := ["railwayPppSpv"] } } []).map (·.due)) == [120000]
+#guard ((corporate26.run [] { id := "rail26_y26", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("pppOperationYear", Lean.Json.num 26)])], company := { profit := 1000000, flags := ["railwayPppSpv"] } } []).map (·.due)) == [300000]
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["sector rates: agriculture 10 % (Charging Schedule para 5 (b), Act 27/2011 & Act 10/2012) and telecom 35 % (para 3 (1) (c), Act 24/2022 s. 13 (c) (i)) modelled via company.sector (2025 & 2026); copper-cathode manufacturing (20 %, para 5 (f)), PPP SPV (15 %/railway), and ZDA MFEZ/industrial-park holidays not modelled; small-business Turnover Tax (ITA s. 64A (2) & Ninth Schedule Part II: 0 % to K12 000 in 2025 / K30 000 in 2026, 5 % up to K5 000 000) modelled when company.turnoverRegime = true (mining and consultancy/profession excluded via company.sector / businessActivity)",
+  ["sector & special CIT rates (2025 & 2026): agriculture / non-traditional agro-exports 10 % (Charging Schedule para 5 (b)-(c)), copper-cathode product manufacture 20 % (para 5 (f)), non-traditional exports 20 % (para 5 (c)), general PPP SPV 15 % for first 5 profitable years (para 5 (l), company.pppProfitYear 1-5), 2026 railway PPP SPV 0 %/10 %/12 %/30 % by company.pppOperationYear (para 5 (m), Act 17/2025 s. 17 (b)), and telecom 35 % (para 3 (1) (c), Act 24/2022 s. 13 (c) (i)) modelled via company.sector / company.flags; ZDA MFEZ/industrial-park holidays not modelled; small-business Turnover Tax (ITA s. 64A (2) & Ninth Schedule Part II: 0 % to K12 000 in 2025 / K30 000 in 2026, 5 % up to K5 000 000) modelled when company.turnoverRegime = true (mining and consultancy/profession excluded via company.sector / businessActivity)",
    "Income Tax (Amendment) Act No. 10 of 2025 (published 19 Aug 2025) adds s. 14A, a minimum alternative tax of 1 % of turnover (Charging Schedule para 8) credited against income tax for five years; not modelled (regulations under s. 14A (6), application to the 2025 charge year not established)",
-   "30 % tax EBITDA interest limitation (ITA Cap. 323 s. 29 (1) (a), Act 17/2018 s. 2, Act 43/2021 s. 5, Act 17/2025 s. 3): bank, insurer, and pension scheme exclusions (s. 29 (6)) modelled via company.sector (2025 & 2026); non-bank BFSA institutions, 2026 railway PPP SPV 70 % cap (s. 29 (1C)), and disallowed-interest carry-forward (s. 29 (4)) not modelled",
-   "50 % loss carry-forward cap (ITA Cap. 323 s. 30 (1)-(2), Act 22/2024 s. 3; unchanged for general companies in 2026): same-source restriction, 5/10-year horizon, and 2026 railway PPP SPV 70 % cap (s. 30 (1A)) not modelled",
+   "30 % tax EBITDA interest limitation (ITA Cap. 323 s. 29 (1) (a), Act 17/2018 s. 2, Act 43/2021 s. 5, Act 17/2025 s. 3): bank, insurer, and pension scheme exclusions (s. 29 (6)) modelled via company.sector (2025 & 2026) and 2026 railway PPP SPV 70 % cap (s. 29 (1C)) modelled via railwayPppSpv; non-bank BFSA institutions and disallowed-interest carry-forward (s. 29 (4)) not modelled",
+   "50 % loss carry-forward cap (ITA Cap. 323 s. 30 (1)-(2), Act 22/2024 s. 3; 2026 railway PPP SPV 70 % cap s. 30 (1A) modelled via railwayPppSpv): same-source restriction and 5/10/12-year carry-forward horizon not modelled",
    "exempt organisations (ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (a), (c), (f), (j), (k), (l)-(n) & para 6 (1)-(2); Acts 1/2009, 17/2018, 43/2021, 22/2024, 17/2025): localAuthority, tradeUnion, approvedFund/medicalAidSociety, politicalParty, statutoryBody, SEC-approved income REIT, approved PBO/charity (unrelatedBusiness/commercialBusiness taxable under para 6 (2)), and collective investment scheme / private fund (2025 distributedBp, 2026 privateFund fully exempt) modelled for 2025 & 2026; statutory-body rent (para 6B), co-operative K800/member (para 5 (3)), non-profit clubs/societies (para 5 (1) (d)-(e)), reciprocal shipping/air (para 5 (4)), and Ministerial development orders (para 5 (5)) not separately modelled",
    "ordinary foreign tax credit for resident companies (ITA Cap. 323 ss. 75 (2) & 76 (1), (3)): modelled on foreign-source dividends/interest (company.foreignDividendsReceived / company.foreignInterestReceived + company.foreignTaxPaid, or foreign incomes[] with withheld > 0) for 2025 & 2026, capped at foreignInc * (CIT + s. 81 domDivWht) / (assessable + s. 63 (1) (i) domDivs) and non-refundable",
    "royalties (para 7 (v)) and management/consultancy fees (para 7 (iv)) to non-residents 20 % final (Act No. 10 of 2012 p. 7); non-resident contractors 20 % (para 6 (1) (b) (ii), Act 17/2018)"]

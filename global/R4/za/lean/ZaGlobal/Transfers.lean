@@ -22,23 +22,14 @@ def estateDuty : Family :=
 def estateDutyT : CanonGlobal := { id := "h", household := { id := "h" }, transfers := [{ kind := .inheritance, value := 20000000, relation := .child }, { kind := .inheritance, value := 20000000, relation := .sibling }, { kind := .inheritance, value := 20000000, relation := .spouse }, { kind := .gift, value := 999, relation := .child }] }
 #guard ((estateDuty.run [] estateDutyT []).map (·.due)) == [7625000]
 
-/-- The R150 000 exemption of s. 56 (2) (b) as amended from 1 March 2026 (year of assessment 2027): kept byte-identical
-for the 2026 key (`Y2026/Capital.lean`), which takes it from 1. 3. 2026. Not used by the 2025 model since the 2025 fix. -/
-def donationsTax150 : Family :=
-  marketValued <| R4.donorGiftFamily "Donations tax (20 % of donations to R30 million aggregated since 1 March 2018, 25 % above; first R150 000 a year exempt; spouses and PBOs exempt), on the donor" [(30000000, 2000)] 2500 150000 [.spouse, .charity] 7 "Income Tax Act 58 of 1962 s. 54, 56 (1) (b), (h), 56 (2) (b), 59, 64 (1); SARS 'Donations Tax' page (fetched 2026-11-21). Liability: the donor (s. 59). Declared reading: each gift record is read from the donor's side (event 'gift i'), the donor's only gift of the year, on top of the record's 'prior' gifts made within 7 years (since 1 March 2018)"
-
-/-- 2025 fix (2026-11-22, found by the 2026 work, FIXES_2025.md za): Income Tax Act s. 56 (2) (b) exempts what "does not
-during any year of assessment exceed R100 000" (years of assessment 2025 and 2026, i.e. all of calendar 2025); R150 000
-applies only from 1 March 2026 (SARS 'Other taxes' 26/02/2026: changes of 25 February 2026). The family name is kept
-(the 2026 plan matches families by name). -/
+/-- Income Tax Act s. 56 (2) (b): for a natural-person donor the total exempt value "does not during any year of
+assessment exceed R100 000" (Act 8 of 2007, Appendix I Part II). Both calendar keys retain this amount pending an
+enacted amendment. Bill B34-2026 clause 9 proposes a change, but was still at Introduction on 27 November 2026. -/
 def donationsTax : Family :=
-  marketValued <| R4.donorGiftFamily "Donations tax (20 % of donations to R30 million aggregated since 1 March 2018, 25 % above; first R150 000 a year exempt; spouses and PBOs exempt), on the donor" [(30000000, 2000)] 2500 100000 [.spouse, .charity] 7 "2025: s. 56 (2) (b) R100 000 per year of assessment (R150 000 only from 1 March 2026); Income Tax Act 58 of 1962 s. 54, 56 (1) (b), (h), 56 (2) (b), 59, 64 (1); SARS 'Donations Tax' page (fetched 2026-11-21). Liability: the donor (s. 59). Declared reading: each gift record is read from the donor's side (event 'gift i'), the donor's only gift of the year, on top of the record's 'prior' gifts made within 7 years (since 1 March 2018)"
+  marketValued <| R4.donorGiftFamily "Donations tax (20 % of donations to R30 million aggregated since 1 March 2018, 25 % above; first R100 000 a year exempt; spouses and PBOs exempt), on the donor" [(30000000, 2000)] 2500 100000 [.spouse, .charity] 7 "Income Tax Act 58 of 1962 ss. 54, 56 (1) (b), (h), 56 (2) (b), 59, 64 (1); Act 8 of 2007, Appendix I Part II (natural-person exemption R100 000 per assessment year). Liability: the donor (s. 59). Declared reading: each gift record is read from the donor's side (event 'gift i'), the donor's only gift of the year, on top of the record's 'prior' gifts made within 7 years (since 1 March 2018)"
 
 def donationsTaxT : CanonGlobal := { id := "h", household := { id := "h" }, transfers := [{ kind := .inheritance, value := 999, relation := .child }, { kind := .gift, value := 1150000, relation := .child, prior := [(29500000, 1), (123456789, 8)] }, { kind := .gift, value := 1150000, relation := .unrelated, prior := [(0, 1), (123456789, 8)] }, { kind := .gift, value := 1150000, relation := .spouse, prior := [(0, 1), (123456789, 8)] }] }
--- 2025 fix (2026-11-22): R100 000 exemption (was R150 000: [225000, 200000, 0])
 #guard ((donationsTax.run [] donationsTaxT []).map (·.due)) == [237500, 210000, 0]
-#guard ((donationsTax150.run [] donationsTaxT []).map (·.due)) == [225000, 200000, 0]
-#guard donationsTax.name == donationsTax150.name
 
 def transfersNotes (g : CanonGlobal) : List String :=
   []

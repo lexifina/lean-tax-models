@@ -39,7 +39,10 @@ def both (s : String) : (Int × Json) × (Int × Json) :=
    (jsonIncomeTax (origLine [] (P s)), (origLine [] (P s)).getObjValD "employeeSocial"))
 #guard HuTax26.minWageFor 2026 == 322800 && HuTax26.minWageFor 2025 == 290800
 #guard HuTax26.guaranteedMinWageFor 2026 == 373200 && HuTax26.youthCapFor 2026 == 715765 && HuTax26.youthCapFor 2025 == 656785
-#guard HuTax26.szochoMinMonthlyFor 2026 == 363150 && HuTax26.szochoMinMonthlySkilledFor 2026 == 419850 && HuTax26.personalMonthlyFor 2026 == 107600
+-- Szocho tv. § 8 (3), 2026.I.1: "legalább a minimálbér"; 2025 remains at 112.5%.
+#guard HuTax26.szochoMinMonthlyFor 2026 == 322800 && HuTax26.szochoMinMonthlySkilledFor 2026 == 373200 && HuTax26.personalMonthlyFor 2026 == 107600
+#guard HuTax26.szochoMinYearFor 2026 false == 3873600 && HuTax26.szochoMinYearFor 2026 true == 4478400
+#guard HuTax26.szochoMinYearFor 2025 false == 3925800
 -- Szja tv. § 29/A (2), § 29/B (1a), (1d): 2026 two-child frame 266 660 x 2 x 12 = 6 399 840; equal allocation with one base below half (2025 frame 3 999 960).
 #guard both "{\"id\":\"f\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":7000000},{\"age\":38,\"wages\":3000000}],\"married\":true,\"children\":[{\"age\":4},{\"age\":8}]}" == ((570012, toJson (1850000 : Int)), (900006, toJson (1850000 : Int)))
 -- under 25 all year, 9 600 000: cap 12 x 715 765 = 8 589 180 (2025: 12 x 656 785)
@@ -50,8 +53,9 @@ def both (s : String) : (Int × Json) × (Int × Json) :=
 #guard both "{\"id\":\"m\",\"year\":2025,\"adults\":[{\"age\":35,\"wages\":6000000,\"huMother3\":true}],\"married\":false,\"children\":[{\"age\":3},{\"age\":6},{\"age\":9}]}" == ((0, toJson (0 : Int)), (0, toJson (300000 : Int)))
 -- disabled, 4 000 000: personal allowance 12 x 107 600 (2025: 12 x 96 900)
 #guard (both "{\"id\":\"d\",\"year\":2025,\"adults\":[{\"age\":50,\"wages\":4000000,\"huDisabled\":true}],\"married\":false,\"children\":[]}").1.1 == 406320
--- átalány 5 000 000: TB minimum base 12 x 322 800 x 18,5 % = 716 616 (2025: 645 576)
-#guard (both "{\"id\":\"s\",\"year\":2025,\"adults\":[{\"age\":45,\"wages\":0,\"selfEmployment\":5000000}],\"married\":false,\"children\":[]}") == ((1025994, toJson (716616 : Int)), (998634, toJson (645576 : Int)))
+-- Szocho tv. § 8 (3), 2026.I.1: "legalább a minimálbér"; 12 × 322 800 × 13% = 503 568.
+-- The 2026 TB minimum is 12 × 322 800 × 18.5% = 716 616; the 2025 szocho key retains 112.5%.
+#guard (both "{\"id\":\"s\",\"year\":2025,\"adults\":[{\"age\":45,\"wages\":0,\"selfEmployment\":5000000}],\"married\":false,\"children\":[]}") == ((963048, toJson (716616 : Int)), (998634, toJson (645576 : Int)))
 -- capital szocho ceiling 24 x 322 800: + 13 % x 768 000 = 99 840
 #guard (both "{\"id\":\"c\",\"year\":2025,\"adults\":[{\"age\":45,\"wages\":3000000}],\"married\":false,\"children\":[],\"interest\":2000000,\"dividends\":5000000}").1.1 == 2377136
 -- nothing changed: single employee, 6 000 000, no children

@@ -9,7 +9,7 @@ import TaxKernel.Global2
 # NO: statutory corrections to the household and company lines (cover/MF), 2025 and the 2026 key
 
 Norway, skatteloven: a gain on the sale of real property is ordinary income taxed at 22 % (§ 5-1 (2), § 9-2, § 15-2), a loss deductible; the gain on the owner's own home is exempt when it was owned more than one year and used as the home for at least one of the last two years (§ 9-3 (2)): a `home` disposal with `mainHome` held 12 months or more.
-* Company `dividendsReceived`: Skatteloven § 2-38 (2) a, (6): dividends a company receives are exempt except 3 % taken to income; within a group of 90 % or more the whole is exempt.
+* Company `dividendsReceived` (2025–2026): Skatteloven § 2-38 (2) a, (6): «tre prosent av utbytte … likevel anses som skattepliktig inntekt». For domestic group relief, § 2-38 (6) c refers to § 10-4 (1), «mer enn ni tideler av aksjene … samt ha en tilsvarende del av stemmene»; `participationBp` represents the qualifying ownership share under the existing group assumptions.
 
 * Interest on an individual's loans to companies (NVG, 2026-11-25): skatteloven § 5-22 taxes it a second time, on the interest less 22 % and less the shielding amount, multiplied by 1,72, at 22 % (29,5 % of the interest without shielding, on top of the 22 % of § 5-20). The household states the part of its `interest` that is such interest (`interestOnLoansToCompanies`; absent = none) and the shielding amount of the year (`loansToCompaniesShielding`: the loan balances times the shielding rate; absent = 0). Bank deposits and listed bonds are outside the rule (§ 5-22 (1)).
 
@@ -89,7 +89,9 @@ non-resident companies, outside the domestic rule (absent: 0). -/
 def exemptDivs (m : GlobalModel) (g : CanonGlobal) : Int :=
   let co := g.company
   let dom := pos (co.dividendsReceived - pos (intField (match g.raw.getObjVal? "company" with | .ok j => j | _ => Json.null) "foreignDividendsReceived" 0))
-  min (pos co.dividendsReceived) (0 + (if true && decide (0 ≤ g.company.participationBp) then pct 9700 dom else 0) + (if true && decide (9000 ≤ g.company.participationBp) then pct 300 dom else 0))
+  if 9000 < co.participationBp then dom
+  else if 0 ≤ co.participationBp then pct 9700 dom
+  else 0
 
 set_option linter.unusedVariables false in
 /-- The taxable part of the net gain on a company line's `disposals` (proceeds less indexed cost and costs; a net
