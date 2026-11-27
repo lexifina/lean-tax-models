@@ -56,8 +56,10 @@ def out (c : Canon) : Out :=
   -- Ligj29/2023 neni3(19)(d), both 2025/2026: "tejkalojnë kapitalin e kontribuar në
   -- mjete monetare ose në natyrë"; neni24(3)(a): "të ardhurat nga dividentët 8%".
   -- ownCompanyLiquidationGain is proceeds less SHARE ACQUISITION PRICE (registry definition),
-  -- which does not establish the statutory dividend surplus. Do not apply the ordinary
-  -- investment-gain rate to this identified component until contributed capital is supplied.
+  -- which does not establish the statutory dividend surplus. The registry says this
+  -- concept substitutes for dividends, not capitalGains; it does not identify a component
+  -- of an independently declared capitalGains aggregate. Keep that aggregate as declared
+  -- and mark the unresolved liquidation record uncomputed pending basis and allocation.
   -- Held official3/24 excerpts: (a4c62316b1871a664f95900f2891de8b8fc65250c6948bc07a8b58d9a6eaf527),
   -- law29_2026_article3.txt (1da0ad7e92a1c0026cd777c3b48f02d65fe341a72c98dc046e80f1f7bb5bc686);
   -- https://qbz.gov.al/eli/ligj/2023/03/30/29, dated2025-03-13/2026-01-30; rate/source hashes in ownal/FIXES.md.
@@ -70,12 +72,11 @@ def out (c : Canon) : Out :=
           | .error _ => 0)
       | .error _ => 0
     else 0
-  let liquidationPart := min (pos c.capitalGains) liquidationInput
-  let invBase := pos c.interest + pos c.rentalIncome + pos (c.capitalGains - liquidationPart)
+  let invBase := pos c.interest + pos c.rentalIncome + pos c.capitalGains
   let invT := divR .halfUp (invBase * investmentRate) BP
   let soc := sumInts (ws.map fun w => contribYear w c.year)
   let unsup :=
-    (if liquidationInput > 0 then ["liquidation dividend uncomputed: ownCompanyLiquidationGain uses share acquisition price; proceeds and owner-attributable contributed cash/in-kind capital are needed under Ligj29/2023 neni3(19)(d),24(3)(a). The identified component is excluded from ordinary investment gains."] else []) ++
+    (if liquidationInput > 0 then ["liquidation dividend uncomputed: ownCompanyLiquidationGain uses share acquisition price and does not identify a portion of capitalGains. Proceeds, owner-attributable contributed cash/in-kind capital and aggregate allocation are needed under Ligj29/2023 neni3(19)(d),24(3)(a). Declared investment aggregates retain their existing calculation."] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as both gross and net business income; employment-like self-employment (neni 12 (1) (ç)) and the self-employed's contributions not modelled"] else []) ++
     (if c.adults.any (·.pension != 0) then ["pension: social-insurance pensions are not subject to the tax (neni 11 (a)); private pensions (neni 20) not modelled"] else []) ++
     (if c.charitable != 0 || c.pensionContributions != 0 then ["charitable/pensionContributions: neni 20 (1) private pension deduction and education expenses (neni 22 (2)) not modelled"] else []) ++

@@ -1,0 +1,38 @@
+import TaxKernel
+
+namespace LuTax.PropertyDependence
+open TaxKernel
+
+/-- CSS arts. 376(2), 378(1) and (4), in force in 2025 and 2026. Apply the annual EUR 24.79
+limit to the combined positive net categories, before rounding the payable contribution to cents. -/
+def dueC (rate capitalC rentalC : Int) : Int :=
+  let numerator := rate * (pos capitalC + pos rentalC)
+  if numerator ≤ 2479 * BP then 0 else (numerator + BP / 2) / BP
+
+/-- LIR art. 2(1) and CSS arts. 1(1)(1), 1(1)(8), 352 and 378(3): the resident model
+treats ordinary wages and statutory pensions as Luxembourg insured. `luDependenceCovered` can
+state a different coverage status, and `luPropertyTaxResident: false` excludes a nonresident.
+For one adult, `capitalC` uses the ordinary qualifying-dividend assessment (LIR arts. 107(1)(3)
+and 115 nos. 15 and 15a); `rentalIncome` is net (art. 10 no. 7). The ordinary assessment model
+does not establish a property basis for separately taxed interest, miscellaneous gains or joint ownership. -/
+def amountC (household : Canon) (rate capitalC : Int) : Option Int :=
+  if (household.year != 2025 && household.year != 2026) ||
+      (household.rentalIncome == 0 && household.dividends == 0 &&
+        household.interest == 0 && household.capitalGains == 0) ||
+      household.bool? "luPropertyTaxResident" == some false ||
+      household.bool? "luDependenceCovered" == some false then some 0
+  else
+    match household.adults with
+    | [adult] =>
+      let covered := (household.bool? "luDependenceCovered").getD (adult.wages > 0 || adult.pension > 0)
+      if covered && household.interest == 0 && household.capitalGains == 0 then
+        some (dueC rate capitalC (household.rentalIncome * 100))
+      else none
+    | _ => none
+
+#guard dueC 140 0 177000 == 0
+#guard dueC 140 0 177200 == 2481
+#guard dueC 140 100000 100000 == 2800
+#guard dueC 140 (-100000) 973000 == 13622
+
+end LuTax.PropertyDependence

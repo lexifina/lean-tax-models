@@ -169,21 +169,30 @@ private def documentedLandSectorNoxFactorCharge (year : Nat) (source sourceFacto
       ("; " ++ scopeStatute ++ ", § 3-19-6 (2), § 3-19-7, § 3-19-10 (2) og (4), § 5-1 f")
   else none
 
+private def onshoreBoilerFallbackNoxCharge (year : Nat) (source : Lean.Json) : Option Charge := do
+  let lightOil := (source.getObjValAs? Bool "verifiedOnshoreLightOilBoilerFallback").toOption.getD false
+  let naturalGas := (source.getObjValAs? Bool "verifiedOnshoreNativeNaturalGasBoilerFallback").toOption.getD false
+  if lightOil && naturalGas then none
+  else if naturalGas then
+    let standardLitres ← (source.getObjValAs? Nat "onshoreNaturalGasStandardLitres").toOption
+    noxChargeOnMass year source (standardLitres * 1700) 1000000000 "b" "onshore natural-gas boiler NOx factor (ug NO2-equivalent)"
+      "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (2) h: 1,7 g NOx per Sm³ naturgass, gasskjeler; § 5-1 f"
+  else if lightOil then
+    let fuelKg ← (source.getObjValAs? Nat "onshoreFuelKg").toOption
+    noxChargeOnMass year source (fuelKg * 3600) 1000000 "b" "onshore light-oil boiler NOx factor (mg NO2-equivalent)"
+      "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (2) c: 3,6 kg NOx per tonn lettolje; § 5-1 f"
+  else none
+
 private def landBasedNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
   let source ← (company.getObjVal? "noNoxLandBasedEnergy").toOption
   let verified ← (source.getObjValAs? Bool "verifiedLandBasedEnergyInstallation").toOption
   let capacity ← (source.getObjValAs? Nat "installedCombustionInputW").toOption
   if !verified || capacity <= 10000000 then none else
     if actualNoxUnavailable source then
-      let fuelKg ← (source.getObjValAs? Nat "onshoreFuelKg").toOption
       match source.getObjVal? "documentedLandNoxSourceFactor" with
-      | .error _ | .ok .null => do
-        let verifiedFallback ← (source.getObjValAs? Bool "verifiedOnshoreLightOilBoilerFallback").toOption
-        if verifiedFallback then
-          noxChargeOnMass year source (fuelKg * 3600) 1000000 "b" "onshore light-oil boiler NOx factor (mg NO2-equivalent)"
-            "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (2) c: 3,6 kg NOx per tonn lettolje; § 5-1 f"
-        else none
-      | .ok sourceFactor =>
+      | .error _ | .ok .null => onshoreBoilerFallbackNoxCharge year source
+      | .ok sourceFactor => do
+        let fuelKg ← (source.getObjValAs? Nat "onshoreFuelKg").toOption
         documentedLandSectorNoxFactorCharge year source sourceFactor fuelKg "b"
           "documented onshore source-factor NOx (mg NO2-equivalent)" "§ 3-19-2 (4)"
     else documentedNoxCharge year source "b" "documented NOx (g NO2-equivalent)"

@@ -223,7 +223,8 @@ def foreignWorkCharges (rs : Rules) (pit : List String → Canon → Json) (args
         let taxable := max 0 fw - ex
         let domestic := (((c.adults[i]?).map (·.wages)).getD 0)
         let oldFeeWages := min (max 0 domestic) (max 0 ((optInt a ["__seEmployeePensionWages"]).getD domestic))
-        let feeWages := oldFeeWages + (if foreignEmployeeCovered a then taxable else 0)
+        -- SFB 59 kap. 34 § and Lag (1994:1744) 3 §: covered employment may be income-tax exempt.
+        let feeWages := oldFeeWages + (if foreignEmployeeCovered a then max 0 fw else 0)
         some (i, taxable, feeWages)
     if adds.isEmpty then [] else
     let c' := adds.foldl (fun acc (i, d, w) => withEmployeePensionWages (withWages acc i d) i w) c
@@ -374,21 +375,17 @@ def foreignWorkNotes (g : CanonGlobal) : List String :=
       (optBool a ["seForeignWorkExemptionEligible"]).isNone
   let coverageUnknown := adults.any fun a =>
     decide (((optInt a ["wagesForWorkAbroad"]).getD 0) > 0) &&
-      optBool a ["seForeignWorkExemptionEligible"] != some true &&
       (optBool a ["seForeignEmployeePensionCovered"]).isNone &&
-      optBool a ["seForeignWorkSscEligible"] != some true
-  let exemptUnresolved := adults.any fun a =>
-    decide (((optInt a ["wagesForWorkAbroad"]).getD 0) > 0) &&
-      optBool a ["seForeignWorkExemptionEligible"] == some true &&
-      optBool a ["seForeignEmployeePensionCovered"] != some false
+      (optBool a ["seForeignWorkSscEligible"] != some true ||
+       optBool a ["seForeignWorkExemptionEligible"] == some true)
   let otherUnresolved := adults.any fun a =>
     decide (((optInt a ["wagesForWorkAbroad"]).getD 0) > 0) &&
       (optBool a ["taxResident"] == some false || decide (((optInt a ["wages"]).getD 0) < 0))
   if !hasForeign then [] else
     ["Foreign work: partial foreign taxation, one-year and special ship rules, and changed circumstances are not modelled (IL 3 kap. 9–13 §§)."] ++
     (if missing then ["1100: foreign-work exemption eligibility is not stated; foreign remuneration is treated as taxable pending confirmation (incomplete)."] else []) ++
-    (if coverageUnknown || exemptUnresolved || otherUnresolved then [
-      "2100: foreign employee pension coverage or tax-exempt income treatment is incomplete; the contribution is provisional (incomplete).",
+    (if coverageUnknown || otherUnresolved then [
+      "2100: foreign employee pension coverage is incomplete; the contribution is provisional (incomplete).",
       "1100: the related foreign employee pension-fee credit is incomplete; the tax total is provisional (incomplete)."] else [])
 
 def wrapModel (m : GlobalModel) : GlobalModel :=

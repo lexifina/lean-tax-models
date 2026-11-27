@@ -87,8 +87,21 @@ def bvgStatutoryRp (age : Nat) (wage : Int) (yr : Nat := 2025) : Int :=
   let coord := max F.bvgCoordMin (min wage F.bvgCoordHi - F.bvgCoordLo)
   divR .halfUp (coord * bvgCreditBp age) 200
 
-/-- Selected profile: retain its declared 7.83 % contribution convention,
-but take the coordination deduction from the chosen year.
+/-- Explicit OECD benchmark profile. DBG Art.33(1)(d) permits deduction of
+"die gemäss Gesetz, Statut oder Reglement geleisteten Einlagen, Prämien und Beiträge ...
+an Einrichtungen der beruflichen Vorsorge"; this profile does not assert actual payments.
+OECD Taxing Wages 2026 database (revised tax years 2022-2024):
+"Deduction for social security contributions and income taxes" (DSSCIT) minus
+"Employees' compulsory social security contributions" (EECSSC), at two single-person
+wage points, gives 7.90% (2022), 7.89% (2023), 7.78% (2024); six other households/year
+independently reproduce each reported contribution. These are benchmark coefficients,
+not statutory employee rates. Official dataflow:
+https://sdmx.oecd.org/public/rest/data/OECD.CTP.TPS,DSD_TAX_WAGES_COU@DF_TW_COU/
+Held tests/data/oecd_tw_cou_2022_2024/raw/tw_cou_2022_2024.csv,
+SHA256 dc5fea2bea10cebcddc301be952965a706b4fadc157b1d6d97143b3ba5f0c0fc.
+2025 coefficient 7.83% independently verified against the 2025 table,
+SHA256 6550308dac458f243e0024d09bd8b66e09637e59648f547715c63e76894f1096.
+2026 benchmark coefficient unchanged; no 2026 observation in those tables.
 BVV 2 Art.5, AS2022 609 effective1Jan2023: "Bisherige Beträge" 25 095 /
 "Neue Beträge" 25 725 (2023-2024); AS2024 469 effective1Jan2025: 26 460.
 BVG Art.8(1) monetary limit unchanged in2026; BSV Ausgabe2026:
@@ -98,7 +111,9 @@ SHA25635ce4cff06888020c40b00172fab6e016f4ef8b1c6cef513f1f8c130350c66af.
 This selected profile's rate and uncapped base are not a statutory employee minimum. -/
 def bvgOecdRp (wage : Int) (yr : Nat := 2025) : Int :=
   let F := fedFor yr
-  divR .halfUp (pos (wage - F.bvgCoordLo) * oecdBvgBp) 100
+  let bp : Int := if yr == 2022 then 790 else if yr == 2023 then 789
+    else if yr == 2024 then 778 else oecdBvgBp
+  divR .halfUp (pos (wage - F.bvgCoordLo) * bp) 100
 
 /-! ## Family allowances -/
 

@@ -47,13 +47,26 @@ Aggregate company payroll has no per-worker ages and is unchanged. -/
 def pensionHouseholdAgeEligible (year age : Nat) : Bool :=
   !(year == 2025 || year == 2026) || age < 69 -- TyEL4(2)(2),both rule years.
 
+/-- National Finland, Act771/2016 section4(2)(2), issued9.9.2016,
+consolidated ELI2021-11-19, effective1.1.2017; same fixed rule in2025/2026.
+Official https://www.finlex.fi/fi/lainsaadanto/2016/771,
+fetched27.11.2026; HTML SHA256a35b00b31f4ef987728accd8292a062d9aa5efff8e1894aa93c5861e493d3a36.
+"Työnantaja ei ole kuitenkaan velvollinen maksamaan työnantajan
+ sairausvakuutusmaksua:"; "sen kalenterikuukauden jälkeen, jona työntekijä
+ täyttää 68 vuotta;". Age69+ certainly falls after that month throughout
+these taxyears. Age68 birthday-month treatment remains unresolved; no
+rate, lower-age rule or company aggregate-payroll change is made. -/
+def healthHouseholdAgeEligible (year age : Nat) : Bool :=
+  !(year == 2025 || year == 2026) || age < 69 -- Act771/2016 4(2)(2).
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     (contribs.filter (fun (c, _, _) =>
       (c.name != c2.name || unemploymentHouseholdAgeEligible g.year a.age) &&
-      (c.name != c0.name || pensionHouseholdAgeEligible g.year a.age))).map fun (c, o, st) => -- TyEL4(2)(2);555/1998 12a(1)(1)-(2).
+      (c.name != c0.name || pensionHouseholdAgeEligible g.year a.age) &&
+      (c.name != c1.name || healthHouseholdAgeEligible g.year a.age))).map fun (c, o, st) => -- 771/2016 4(2)(2);TyEL4(2)(2);555/1998 12a.
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
