@@ -58,12 +58,12 @@ def fam0 : Family :=
 /-- SSS Circular2024-006 II.A (published61-row schedule), II.B(1)-(2), IV;
 SSCResolution560-s2024, under RA11199; effectiveJanuary2025.
 https://www.sss.gov.ph/wp-content/uploads/2024/12/CI-2024-006-Publication.pdf
-Monthly grades: below5250=>5000,5250..5749.99=>5500, etc.,34750+=>35000.
+Monthly grades: below5250=>5000,5250..5749.99=>5500,...,34750+=>35000; formula rounds to nearest 500 from 5250 boundary.
 RegularSS/EC uses at most20000MSC; excess goes to individual provident accounts.
 Annual input represents12equal full-month compensation amounts. The arithmetic
 uses the exact rational monthly wage; it does not first truncate annualwage/12. -/
-def salaryCredit2025 (w : Int) : Int :=
-  max 5000 (min 35000 (((pos w + 3000) / 6000) * 500))
+def salaryCredit2025 (monthlyWage : Int) : Int :=
+  max 5000 (min 35000 (500 * ((pos monthlyWage + 250) / 500)))
 
 /-- Circular2024-006 II.A employerECcolumn:10monthly throughMSC14500,
 30monthly fromMSC15000. The compensation boundary is14750, not15000. -/
@@ -80,7 +80,7 @@ def employeesCompensation2025 (g : CanonGlobal) : List Charge :=
   else
     (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
       charge .sscEmployer "Employees Compensation (SSS administered)" a.wages id
-        (fun w => 12 * (if salaryCredit2025 w < 15000 then 10 else 30))
+        (fun w => 12 * (if salaryCredit2025 (w / 12) < 15000 then 10 else 30))
         (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
         (statute := "SSS Circular2024-006 II.A employerECcolumn,II.B(1),IV:2025 computedmonthly10/30 bysalarycreditgrade")
 
@@ -99,7 +99,7 @@ def sssF : Family :=
         else
         (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
           charge .sscEmployer "SSS (employer 10 % of the MSC from 5,000 to 20,000 a month)" a.wages
-            (fun w => if g.year == 2025 then 12 * salaryCredit2025 w else max 60000 (min w 240000))
+            (fun w => if g.year == 2025 then 12 * salaryCredit2025 (w / 12) else max 60000 (min w 240000))
             (fun b => divR .down (1000 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
             (statute := if g.year == 2025 then "SSS Circular2024-006 II.A/II.B/IV:2025 monthlygrade schedule, employerRegularSS10% up to20000MSC, individualprovidentpart excluded" else "RA 11199 s. 4 (a) (9) (2025 row: employer 10 %, MSC 5,000-35,000) and s. 4 (a) (2) (MSC above 20,000: Provident Fund, not a tax)")
       regular ++ employeesCompensation2025 g }

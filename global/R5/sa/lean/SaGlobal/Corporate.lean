@@ -37,7 +37,7 @@ def whtNonResident : Wht :=
   { name := "ضريبة الاستقطاع",
     rules := [{ kind := .rent, rateBp := 500, statute := "ITL art. 68(a)(1) (5 %)" },
               { kind := .royalty, rateBp := 1500, statute := "ITL art. 68(a)(2) (15 %)" },
-              { kind := .services, rateBp := 2000, statute := "ITL art. 68(a)(3) management fees (20 %)" },
+              { kind := .services, rateBp := 500, statute := "Implementing Regulations art. 63(1) technical or consulting services (5 %)" },
               { kind := .dividend, rateBp := 500, statute := "Implementing Regulations art. 63(1) dividends (5 %)" },
               { kind := .interest, rateBp := 500, statute := "Implementing Regulations art. 63(1) loan returns (5 %)" },
               { kind := .other, rateBp := 1500, statute := "Implementing Regulations art. 63(1) any other payments (15 %)" }] }
@@ -55,12 +55,11 @@ def corporate : Family :=
 
 def corporateUnsupported (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.lossesForward ≠ 0 then ["losses: annual cap of the Implementing Regulations not read; offset in full"] else [])
-  ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .services) then
-    ["withholding on services: taken as management fees (20 %); technical or consulting services are 5 % (15 % to a related party) under Regulations art. 63(1)"] else [])
   ++ corpInputsUnread g false true false true
 
 #guard (incomeTax {}).citTax { profit := 1000000 } == 200000
 #guard whtNonResident.amount { kind := .royalty, amount := 100000 } == 15000
 #guard whtNonResident.amount { kind := .dividend, amount := 100000 } == 5000
+#guard whtNonResident.amount { kind := .services, amount := 100000 } == 5000
 
 end SaGlobal
