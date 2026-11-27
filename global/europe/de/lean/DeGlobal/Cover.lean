@@ -80,8 +80,12 @@ def carCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGloba
   let h' := xs.foldl (fun acc (a, i) => addAdult acc i "wages" (carBenefit a)) h
   let tot := isum (xs.map (fun (a, _) => carBenefit a))
   let er := isum ((soc.flatMap (fun f => f.run args (withHh g h') [])).map (·.due)) - isum ((soc.flatMap (fun f => f.run args g [])).map (·.due))
-  [flatCharge .pit "Lohnsteuer/ESt und Sozialversicherung: Dienstwagen (geldwerter Vorteil)" (taxAll (Y.pit args h') - taxAll (Y.pit args h))
-     (base := tot) (statute := "EStG § 8 (2) S. 2-5, § 6 (1) Nr. 4 S. 2; SvEV § 1"),
+  let before := Y.pit args h
+  let after := Y.pit args h'
+  [flatCharge .pit "Lohnsteuer/ESt: Dienstwagen (geldwerter Vorteil)" (jsonIncomeTax after - jsonIncomeTax before)
+     (base := tot) (statute := "EStG § 8 (2) S. 2-5, § 6 (1) Nr. 4 S. 2"),
+   flatCharge .sscEmployee "Arbeitnehmerbeiträge: Dienstwagen" (num after "employeeSocial" - num before "employeeSocial")
+     (base := tot) (level := .social) (statute := "SGB IV §§ 14, 20; SvEV § 1"),
    flatCharge .sscEmployer "Arbeitgeberbeiträge: Dienstwagen" er (base := tot) (level := .social) (bearer := .employer)
      (statute := "SGB IV § 14, SvEV § 1 (Arbeitgeberanteile on the benefit)")]
 

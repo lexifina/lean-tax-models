@@ -12,8 +12,10 @@ https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2025/6/45562/57700-1-2025967-968
 SHA25663cf9e29dc924956a1dcc6e28dab4ba9b518866241d0eaddca07f7e168761cc7.
 Regional minima use the already modelled Decree74/2024 art3(1) in2025 and
 Decree293/2025 arts3(1),5(1) from1January2026. The employee rates are unchanged.
-This profile assumes employer-set assessable wages, full-year ordinary insurance
-and one final region uniform across the household's employment. An explicit household ceiling takes priority; an explicit root ceiling is
+This profile assumes full-year ordinary insurance and assessable wages.
+Without a supplied final ceiling, it assumes employer-set pay and one final region
+uniform across the household's employment. EmploymentLaw38/2013 art58(1) in2025
+requires the applicable ceiling for an insured state-set-pay household. An explicit household ceiling takes priority; an explicit root ceiling is
 forwarded to the household when its own ceiling is absent. Company workforce regions do not identify the
 household owner's workplace. Other employment periods and pay regimes need their facts.
 -/

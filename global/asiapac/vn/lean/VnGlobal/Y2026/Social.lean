@@ -92,7 +92,11 @@ def ordinaryCharges26 (g : CanonGlobal) (w : Int) (n : Nat)
   let r := pos w % (n : Int)
   let assessed := fun (base : Int → Int) => ((n : Int) - r) * base q + r * base (q + 1)
   let si := assessed siBase26
-  let ui := assessed (fun salary => min (pos salary) (240 * regionalMinimum26 g))
+  -- Law74/2025 art34(2): "20 lần mức lương tối thiểu tháng theo vùng";
+  -- use the household's supplied final ceiling consistently with employee UI.
+  let uiCap := if g.entity == .company then 240 * regionalMinimum26 g
+    else 12 * ((explicitUiCapMonthly g).getD (20 * regionalMinimum26 g))
+  let ui := assessed (fun salary => min (pos salary) uiCap)
   let disabilityBase := disabledUiBase26 g w n
   let payableUi := pos (ui - disabilityBase)
   let parts : List (String × Int × Int × String) :=
