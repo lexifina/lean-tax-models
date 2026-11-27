@@ -123,8 +123,27 @@ def homeCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   let b := num p' "box1"
   let extra := bp (min (dOld + i) (pos (b + dOld + i - Y.thirdBracket))) Y.beperkBp
     - bp (min dOld (pos (b + dOld - Y.thirdBracket))) Y.beperkBp
-  [flatCharge .pit "Inkomstenbelasting: inkomsten uit eigen woning (box 1)" (taxPrem pj' - taxPrem pj + extra) (base := e)
-     (statute := s!"Wet IB 2001 art. 3.112 (forfait {f}), 3.119a, 3.120, 3.123a, 2.10 lid 2-3 (aftrekbeperking)")]
+  -- WetIB3.120(1)(a): "de renten van schulden die behoren tot de eigenwoningschuld";
+  -- Wfsv8(1): "het belastbare inkomen uit werk en woning"; WetIB8.3-8.6
+  -- allocate the credit between income tax and national-insurance components.
+  -- WetIB8.8: "maximaal het bedrag van de gecombineerde inkomensheffing".
+  -- Both2025/2026 dated official pages, original words and full-page hashes:
+  -- ownnl/X5802248f_law.json. Existing qualified debt, period and owner-home
+  -- inputs are retained; this change only allocates the assessment adjustment.
+  let dt := jsonIncomeTax pj' - jsonIncomeTax pj + extra
+  -- Exclude the counterfactual Zvw component and restore the original one
+  -- before rounding the revised personal-social assessment to whole euros.
+  let cents := fun (j : Json) (k : String) =>
+    match j.getObjValD k with
+    | .num n => n.mantissa * 100 / (10 : Int) ^ n.exponent
+    | _ => (0 : Int)
+  let socialAfter := cents pj' "employeeSocial" - cents (jv pj' "detail") "zvwBijdrage"
+    + cents (jv pj "detail") "zvwBijdrage"
+  let dp := numToInt ⟨socialAfter, 2⟩ - numToInt ⟨cents pj "employeeSocial", 2⟩
+  [flatCharge .pit "Inkomstenbelasting: inkomsten uit eigen woning (box 1)" dt (base := e)
+     (statute := s!"Wet IB 2001 art. 3.112 (forfait {f}), 3.119a, 3.120, 3.123a, 2.10 lid 2-3 (aftrekbeperking), 8.3, 8.8"),
+   flatCharge .sscEmployee "Premies volksverzekeringen: inkomsten uit eigen woning" dp (base := e) (level := .social)
+     (statute := "Wfsv art.8(1),(3): owner-home Box1 assessment income; WetIB arts.8.4-8.6,8.8: national-insurance credit allocation and cap; individual Zvw component unchanged")]
 
 /-! ## Box 3 peildatumarbitrage (art. 5.24) -/
 def arbCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=

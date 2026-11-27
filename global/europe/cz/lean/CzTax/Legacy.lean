@@ -118,28 +118,33 @@ def resultJson (h : Household) (r : Result) : Json :=
     ("unsupported", Json.arr #[Json.str "ZTP/P and invalidity slevy", Json.str "state-insured status beyond the default rule (job seekers, students): use czStateInsured",
       Json.str "foreign income", Json.str "loss carry-forward (§ 34)"])]
 
-def runLine (oecd : Bool) (line : String) (june30 noSk : Bool := false) : String :=
+def runLine (oecd : Bool) (line : String) (june30 noSk : Bool := false)
+    (datedResult : Json → Option Json := fun _ => none) : String :=
   match Json.parse line with
   | .error e => (Json.mkObj [("error", Json.str e)]).compress
   | .ok j =>
-    let h := { parseHousehold j with oecd := oecd, june30 := june30, noSkolkovne := noSk }
-    (resultJson h (compute h)).compress
+    match datedResult j with
+    | some result => result.compress
+    | none =>
+      let h := { parseHousehold j with oecd := oecd, june30 := june30, noSkolkovne := noSk }
+      (resultJson h (compute h)).compress
 
-partial def loop (oecd : Bool) (inp : IO.FS.Stream) (out : IO.FS.Stream) (june30 noSk : Bool := false) : IO Unit := do
+partial def loop (oecd : Bool) (inp : IO.FS.Stream) (out : IO.FS.Stream) (june30 noSk : Bool := false)
+    (datedResult : Json → Option Json := fun _ => none) : IO Unit := do
   let line ← inp.getLine
   if line.isEmpty then return
   let t := line.trimAscii.toString
-  if !t.isEmpty then out.putStrLn (runLine oecd t june30 noSk)
-  loop oecd inp out june30 noSk
+  if !t.isEmpty then out.putStrLn (runLine oecd t june30 noSk datedResult)
+  loop oecd inp out june30 noSk datedResult
 
-def legacyMain (args : List String) : IO UInt32 := do
+def legacyMain (args : List String) (datedResult : Json → Option Json := fun _ => none) : IO UInt32 := do
   let out ← IO.getStdout
   let oecd := args.contains "--oecd"
   -- EUROMOD-grid convention flags (round 15): --june30, --no-skolkovne (see Household.june30 / noSkolkovne)
   let june30 := args.contains "--june30"
   let noSk := args.contains "--no-skolkovne"
   match args.filter (fun a => a != "--oecd" && a != "--june30" && a != "--no-skolkovne") with
-  | [] => loop oecd (← IO.getStdin) out june30 noSk; return 0
+  | [] => loop oecd (← IO.getStdin) out june30 noSk datedResult; return 0
   | ["--wh", lo, hi, step, kids] =>
     -- withholding scan: monthly wage from lo to hi by step; prints m, yearly zálohy net of bonuses, annual tax
     let k := kids.toInt!
@@ -150,6 +155,6 @@ def legacyMain (args : List String) : IO UInt32 := do
     return 0
   | [f] =>
     let h ← IO.FS.Handle.mk f .read
-    loop oecd (IO.FS.Stream.ofHandle h) out
+    loop oecd (IO.FS.Stream.ofHandle h) out (datedResult := datedResult)
     return 0
   | _ => IO.eprintln "usage: cztax [--oecd] [households.jsonl]"; return 2

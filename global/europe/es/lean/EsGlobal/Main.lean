@@ -13,4 +13,5 @@ import EsGlobal.AssetTreatmentConcepts
 /-- `esglobal`: without `--global` exactly the 1.x exe; with `--global` kernel 2.0. -/
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain EsGlobal.model args
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain legacyMain (EsGlobal.HistoricalEmployer.dated (EsGlobal.AssetTreatmentConcepts.dated (EsGlobal.IncomeCharacterConcepts.dated (EsGlobal.HouseholdConcepts.dated (EsGlobal.CxxConcepts.wrap (EsGlobal.CxeConcepts.wrapD EsGlobal.MF.dated)))))) args
+  let model := EsGlobal.HistoricalEmployer.dated (EsGlobal.AssetTreatmentConcepts.dated (EsGlobal.IncomeCharacterConcepts.dated (EsGlobal.HouseholdConcepts.dated (EsGlobal.CxxConcepts.wrap (EsGlobal.CxeConcepts.wrapD EsGlobal.MF.dated)))))
+  TaxKernel.Global.datedMain legacyMain (EsGlobal.Cover.datedArt93 model) args

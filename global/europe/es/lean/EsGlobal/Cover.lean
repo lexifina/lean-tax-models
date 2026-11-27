@@ -6,13 +6,14 @@ import EsGlobal.Corporate
 
 | Key | Provision |
 |---|---|
-| adult election flag plus art93EligibilityConfirmed | LIRPF art. 93 eligibility assertion; special computation limited to one adult whose only taxable income is wages |
+| adult election flag plus art93EligibilityConfirmed | LIRPF art. 93 eligibility assertion; a single adult supplies both `art93GeneralTaxableIncome` and `art93SavingsTaxableIncome` for a return with income other than wages |
 | disposals[] fundTransfer plus qualifies_under_art94_1a | LIRPF art. 94.1(a): explicit assertion that all applicable transfer conditions are met |
 | company line `entityKind` "fund" (`shareholders`) / "reit" (`undistributedProfit`) | LIS art. 29.4 a) (1 % for SICAVs and funds with at least 100 shareholders); Ley 11/2009 arts. 8-9 (SOCIMI: 0 %, 15 % on undistributed profits, Ley 11/2021) |
 
-A special-rule line is used only when its election and eligibility inputs are explicit. Art. 93 is computed only for one
-adult whose only taxable income in the global line is wages; its adjustment changes PIT only, leaving social contributions
-as separately computed charges. For art. 94, a transfer alone is insufficient: without a per-disposal qualification
+A special-rule line is used only when its election and eligibility inputs are explicit. Art. 93 bases are in EUR and
+exclude income outside the regime; the caller performs sourcing, statutory exclusions and deductions, and sums within
+each base without loss offset. The rule computes the national gross liability, not payment on account or net credits.
+For art. 94, a transfer alone is insufficient: without a per-disposal qualification
 assertion the disposal remains in the ordinary capital-gain computation and is listed as unsupported.
 -/
 
@@ -27,27 +28,6 @@ def bp (x r : Int) : Int := divR .down (x * r) BP
 def adultsOf (g : CanonGlobal) : List Json := arr (g.household.raw.getObjValD "adults")
 def flagged (g : CanonGlobal) (f : String) : Bool := (strList (co g) "flags").contains f
 
-/-- The line with adult `i`'s `wages` / `selfEmployment` / `pension` set by `f` (the Canon, its raw line and the
-household object of the global line). -/
-def setAdult (g : CanonGlobal) (i : Nat) (k : String) (f : Int → Int) : CanonGlobal :=
-  let upd (a : Adult) : Adult :=
-    if k == "wages" then { a with wages := f a.wages } else if k == "selfEmployment" then { a with selfEmployment := f a.selfEmployment }
-    else { a with pension := f a.pension }
-  let rawAdults (j : Json) : Json := match j.getObjValD "adults" with
-    | .arr xs => j.setObjVal! "adults" (Json.arr (xs.toList.zipIdx.map (fun (aj, n) =>
-        if n == i then aj.setObjVal! k (toJson (f (intField aj k))) else aj)).toArray)
-    | _ => j
-  let c := g.household
-  let c := { c with adults := c.adults.zipIdx.map (fun (a, n) => if n == i then upd a else a), raw := rawAdults c.raw }
-  let r := match g.raw.getObjVal? "household" with
-    | .ok h => g.raw.setObjVal! "household" (rawAdults h)
-    | .error _ => g.raw
-  { g with household := c, raw := r }
-
-/-- Change in income tax only; social contributions remain in their own charges. -/
-def pitDelta (m : GlobalModel) (args : List String) (g g' : CanonGlobal) : Int :=
-  jsonIncomeTax (m.pit args (m.route g')) - jsonIncomeTax (m.pit args (m.route g))
-
 def withProfit (g : CanonGlobal) (p : Int) : CanonGlobal :=
   { g with company := { g.company with profit := p }, raw := match g.raw.getObjVal? "company" with
     | .ok c => g.raw.setObjVal! "company" (c.setObjVal! "profit" (toJson p)) | .error _ => g.raw }
@@ -59,23 +39,14 @@ def regimeElected (a : Json) : Bool := boolField a "impatriateRegime" || boolFie
 def art93Signal (a : Json) : Bool := regimeElected a || boolField a "art93EligibilityConfirmed"
 
 def keyed (g : CanonGlobal) : Bool :=
-  (adultsOf g).any art93Signal ||
   (arr (g.raw.getObjValD "disposals")).any (fun d => boolField d "fundTransfer" || boolField d "qualifies_under_art94_1a")
   || (g.entity == .company && (ek g == "fund" || ek g == "reit"))
 
 /-- art93EligibilityConfirmed is a per-adult, per-tax-year assertion of the substantive art. 93 conditions;
-election remains a separate input. The family computes only a single-adult wage-only line. -/
+election remains a separate input. -/
 def impatriate (a : Json) : Bool := regimeElected a && boolField a "art93EligibilityConfirmed"
 
-def art93WageOnly (g : CanonGlobal) : Bool :=
-  g.year == 2025 && g.entity != .company && g.household.adults.length == 1 &&
-  g.incomes.isEmpty && g.disposals.isEmpty &&
-  (g.household.adults.getD 0 default).selfEmployment == 0 &&
-  (g.household.adults.getD 0 default).pension == 0
-
-def flat (w : Int) : Int := bp (min (pos w) 600000) 2400 + bp (pos (w - 600000)) 4700
-
-def coverF (m : GlobalModel) (y : Nat) : Family :=
+def coverF (y : Nat) : Family :=
   { name := "1100/1200 optional inputs (impatriates, collective investment)", covers := [],
     run := fun args g _ =>
       if y != 2025 || g.year != y || !keyed g then [] else
@@ -88,14 +59,7 @@ def coverF (m : GlobalModel) (y : Nat) : Family :=
           [charge .cit "Impuesto sobre Sociedades (SOCIMI)" p (fun _ => pos (intField (co g) "undistributedProfit")) (fun b => bp b 1500)
             (statute := "Ley 11/2009 art. 9.1 (0 %), 9.4 (15 % on profits not distributed, Ley 11/2021)")]
         else []
-      else if !art93WageOnly g then [] else
-        (adultsOf g).zipIdx.filterMap fun (a, i) =>
-          if !impatriate a then none else
-          let w := (g.household.adults.getD i default).wages
-          let noWage := setAdult g i "wages" (fun _ => 0)
-          some (flatCharge .pit "IRPF régimen especial (trabajadores desplazados)"
-            (flat w + pitDelta m args g noWage) (event := s!"adult {i + 1}")
-            (statute := "LIRPF art. 93.2.e).1.º: ‘Hasta 600.000 euros: 24’; ‘Desde 600.000,01 euros en adelante: 47’; single-adult wage-only scope; art. 93 eligibility confirmed by input")) }
+      else [] }
 
 def forDisposals (g : CanonGlobal) : CanonGlobal :=
   let js := arr (g.raw.getObjValD "disposals")
@@ -108,16 +72,9 @@ def art94Signal (d : Json) : Bool := boolField d "fundTransfer" || boolField d "
 def art94Qualified (d : Json) : Bool := boolField d "fundTransfer" && boolField d "qualifies_under_art94_1a"
 
 def unsupported (y : Nat) (_args : List String) (g : CanonGlobal) : List String :=
-  let adults := adultsOf g
-  if g.year == 2026 && adults.any art93Signal then
-      ["1100 IRPF régimen especial (trabajadores desplazados): 2026 not modelled (incomplete)"]
-  else if y != 2025 || g.year != y then [] else
-  let art93Requested := adults.any art93Signal
-  let art93Applied := art93WageOnly g && adults.length == 1 && adults.all impatriate
+  if y != 2025 || g.year != y then [] else
   let art94Unconfirmed := (arr (g.raw.getObjValD "disposals")).any
     (fun d => art94Signal d && !art94Qualified d)
-  (if art93Requested && !art93Applied then
-      ["LIRPF art. 93 special-regime eligibility or wage-only income scope is incomplete; the ordinary PIT output remains in use"] else []) ++
   (if art94Unconfirmed then
       ["LIRPF art. 94 reinvestment eligibility is not confirmed; the disposal remains in ordinary capital-gain computation"] else [])
 
@@ -131,7 +88,74 @@ def wrapFam (y : Nat) (f : Family) : Family :=
 
 def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
   { m with
-    families := m.families.map (wrapFam y) ++ [coverF m y],
+    families := m.families.map (wrapFam y) ++ [coverF y],
     unsupported := fun args g => m.unsupported args g ++ unsupported y args g }
+
+def art93Bases (g : CanonGlobal) : Option (Int × Int) := do
+  if !(g.year == 2025 || g.year == 2026) || g.entity == .company || !g.household.children.isEmpty then none else
+  let [adult] := adultsOf g | none
+  if !impatriate adult then none else
+  let generalKey := "art93GeneralTaxableIncome"
+  let savingsKey := "art93SavingsTaxableIncome"
+  if has adult generalKey || has adult savingsKey then
+    let general ← ESTax.optionalCentsField adult generalKey
+    let savings ← ESTax.optionalCentsField adult savingsKey
+    if general >= 0 && savings >= 0 then some (general, savings) else none
+  else
+    let household := g.household.raw
+    if !g.incomes.isEmpty || !g.disposals.isEmpty ||
+        (["selfEmployment", "pension", "terminationPayment", "employerPensionContribution", "companyCarListPrice",
+          "employeeShareBenefit"].any fun key => ESTax.centsField adult key != 0) ||
+        (["interest", "dividends", "capitalGains", "rentalIncome"].any fun key => ESTax.centsField household key != 0)
+      then none else some (pos (ESTax.centsField adult "wages"), 0)
+
+def art93Due (general savings : Int) : Int :=
+  let generalScaled := min general 60000000 * 2400 + pos (general - 60000000) * 4700 -- LIRPF art. 93.2.e).1.º
+  let savingsScaled := min savings 600000 * 1900 +
+    min (pos (savings - 600000)) 4400000 * 2100 +
+    min (pos (savings - 5000000)) 15000000 * 2300 +
+    min (pos (savings - 20000000)) 10000000 * 2700 + pos (savings - 30000000) * 3000 -- LIRPF art. 93.2.e).2.º
+  divR .halfUp (generalScaled + savingsScaled) BP
+
+def art93RouteKey : String := "_esArt93RoutedBases"
+
+def art93Family (family : Family) : Family :=
+  let run := fun args g prev =>
+    let charges := family.run args g prev
+    if (art93Bases g).isSome then charges.filter (·.oecd != .pit) else charges
+  { family with run := run }
+
+def wrapArt93 (m : GlobalModel) : GlobalModel :=
+  { m with
+    route := fun g =>
+      let canon := m.route g
+      match art93Bases g with
+      | some (general, savings) => { canon with raw := canon.raw.setObjVal! art93RouteKey (toJson [general, savings]) }
+      | none => if has canon.raw art93RouteKey then { canon with raw := canon.raw.setObjVal! art93RouteKey Json.null } else canon
+    pit := fun args canon =>
+      let ordinary := m.pit args canon
+      match (canon.raw.getObjValAs? (List Int) art93RouteKey).toOption with
+      | some [general, savings] =>
+        let detail := Json.mkObj [("regime", toJson "LIRPF art. 93"), ("generalBase", ESTax.jc general),
+          ("savingsBase", ESTax.jc savings)]
+        let national := ordinary.setObjVal! "incomeTax" (ESTax.jc (art93Due general savings))
+        let noLocal := national.setObjVal! "localIncomeTax" (toJson (0 : Int))
+        let noSurtaxes := noLocal.setObjVal! "surtaxes" (Json.mkObj [])
+        noSurtaxes.setObjVal! "detail" detail
+      | _ => ordinary
+    pitCharges := fun result =>
+      if strField (result.getObjValD "detail") "regime" == "LIRPF art. 93" then
+        let special := flatCharge .pit "IRPF régimen especial (trabajadores desplazados)" (jInt result "incomeTax")
+          (statute := "LIRPF art. 93.2.c)-e): cuota íntegra sobre las bases declaradas")
+        special :: (m.pitCharges result).filter (·.oecd != .pit)
+      else m.pitCharges result
+    families := m.families.map art93Family
+    unsupported := fun args g => m.unsupported args g ++ (
+      if (adultsOf g).any art93Signal && (art93Bases g).isNone then
+        ["1100 LIRPF art. 93: election, eligibility or taxable bases unconfirmed, or household scope unsupported; ordinary PIT retained (incomplete)"]
+      else []) }
+
+def datedArt93 (model : DatedModel) : DatedModel :=
+  { model with base := wrapArt93 model.base, years := model.years.map wrapArt93 }
 
 end EsGlobal.Cover

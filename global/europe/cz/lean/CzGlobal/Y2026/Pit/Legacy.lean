@@ -106,7 +106,8 @@ def resultJson (h : Household) (r : Result) : Json :=
     ("employeeSocial", ji r.employeeSocial),
     ("benefits", ji r.benefits),
     ("detail", Json.mkObj [
-      ("taxYear", Json.str "zdaňovací období 2025 (calendar year), ZDP 586/1992 Sb. as in force 2025"),
+      ("taxYear", Json.str (if h.year == 2026 then "zdaňovací období 2026 (calendar year), ZDP 586/1992 Sb. as in force 2026"
+        else "zdaňovací období 2025 (calendar year), ZDP 586/1992 Sb. as in force 2025")),
       ("persons", Json.arr (r.persons.map personJson).toArray),
       ("withheld36", ji r.withheld),
       ("pridavekNaDite", Json.mkObj ([("eligible", toJson r.pridavekEligible),
