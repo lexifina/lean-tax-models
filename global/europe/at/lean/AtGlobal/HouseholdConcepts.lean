@@ -1,5 +1,6 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import AtTax.Household
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -153,7 +154,7 @@ def deductFrom (a : Json) (x : Int) : Json :=
   let p := min (x - w - s) (pos (num a "pension"))
   addI (addI (addI a "wages" (-w)) "selfEmployment" (-s)) "pension" (-p)
 
-def adultFields : List String := ["wages", "selfEmployment", "pension", "age", "atFarmPitAmount"]
+def adultFields : List String := ["wages", "selfEmployment", "pension", "age", "atFarmPitAmount", "atTerminationOrdinaryInternal"]
 
 /-- Add to a field of adult `i` (an adult field) or of the household (any other field). -/
 def addTo (h : Json) (i : Nat) (field : String) (x : Int) : Json :=
@@ -385,11 +386,27 @@ def runAll (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List 
   let st := rs.foldl (runRule m args (hhJ g)) st
   (if st.pool.isEmpty then st else runPool m args (hhJ g) st).out
 
+/-- EStG § 67 Abs. 6: explicit confirmation that the entire amount qualifies
+for 6% and that no contribution deduction is required. -/
+def terminationSixEligible (a : Json) : Bool :=
+  flag a "atTerminationSixPercentAllConfirmed" && !(flag a "atTerminationOrdinaryAssessmentConfirmed")
+
+/-- EStG § 67 Abs. 10: narrow annual-assessment case, no children or other
+wage-affecting inputs, and no caller-supplied internal amount. -/
+def terminationOrdinaryEligible (a h : Json) : Bool :=
+  AtTax.ordinaryTerminationCore a && (arr h "children").isEmpty && num a "atTerminationOrdinaryInternal" == 0
+
+def terminationYearOk (g : CanonGlobal) : Bool :=
+  (g.year == 2025 || g.year == 2026) && num (hhJ g) "year" == (g.year : Int)
+
 def familyName : String := "household concepts (optional inputs)"
 
 def family (m : GlobalModel) (rs : List Rule) (ds : List DispRule) : Family :=
   { name := familyName, covers := [],
-    run := fun args g _ => if g.entity == .company || !present rs ds g then [] else runAll m rs ds args g }
+    run := fun args g _ => if g.entity == .company || !present rs ds g then [] else
+      let terms := rs.filter fun r => r.key != "terminationPayment" ||
+        (terminationYearOk g && (!(AtTax.parseOpts args).withholding || r.name != "Bestätigter regulär veranlagter Beendigungsbezug"))
+      runAll m terms ds args g }
 
 /-- A line without the concept keys: the family books nothing. -/
 theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List String) (g : CanonGlobal)
@@ -400,6 +417,10 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
   if rs.isEmpty && ds.isEmpty then m else { m with
     families := m.families ++ [family m rs ds],
     unsupported := fun args g => m.unsupported args g ++
+      (if (arr (hhJ g) "adults").any (fun a => num a "terminationPayment" > 0 &&
+          !(terminationYearOk g && (terminationSixEligible a ||
+            (terminationOrdinaryEligible a (hhJ g) && !(AtTax.parseOpts args).withholding)))) then
+        ["EStG § 67; ASVG § 49 Abs. 3 Z 7: termination-payment classification, assessment or payment-month facts outside the confirmed scopes are not computed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => num a "farmIncome" != 0) then
         ["farmIncome: BSVG insurance, contributions and their deductibility depend on agricultural facts and are not computed"] else []) ++
       (if (arr (hhJ g) "adults").any (fun a => flag a "atPensionWageConversionTaxable" && num a "employerPensionContribution" > 0) then
@@ -505,13 +526,15 @@ def atRules (hbgl : Int) : List Rule := [
       if flag h "atRentalLoanInterestConfirmed" && pos (num h "investmentLoanInterest") ≤ pos (num h "rentalIncome")
       then pos (num h "investmentLoanInterest") else 0,
     acts := [.deduct], against := ["rentalIncome"] },
-  { key := "terminationPayment", who := .adult, name := "Lohnsteuer auf freiwillige Abfertigung (6 % auf ein Viertel der laufenden Bezüge)",
-    statute := "EStG 1988 § 67 (6) (6 % bis zu einem Viertel der laufenden Bezüge der letzten zwölf Monate, höchstens das Neunfache der monatlichen Höchstbeitragsgrundlage: 6.450 EUR 2025, 6.930 EUR 2026, BGBl. II Nr. 263/2025), § 67 (10) (der Rest nach dem Tarif); ASVG § 49 (3) Z 7 (beitragsfrei)",
-    taxable := fun a _ => min (num a "terminationPayment") (min (num a "wages" / 4) (9 * hbgl)),
+  { key := "terminationPayment", who := .adult, name := "Freiwillige Abfertigung: bestätigter 6%-Betrag",
+    statute := "EStG 1988 § 67 Abs. 6, 11, 12; ASVG § 49 Abs. 3 Z 7",
+    -- The caller confirms that the entire payment qualifies and needs no contribution deduction.
+    taxable := fun a _ => if terminationSixEligible a then pos (num a "terminationPayment") else 0,
     acts := [.flat "Lohnsteuer 6 % (§ 67 (6))" 600] },
-  { key := "terminationPayment", who := .adult, name := "Lohnsteuer auf den Rest der freiwilligen Abfertigung (Tarif)",
-    statute := "EStG 1988 § 67 (10), § 33",
-    taxable := fun a _ => pos (num a "terminationPayment" - min (num a "wages" / 4) (9 * hbgl)), acts := [.add "wages" .pit] },
+  { key := "terminationPayment", who := .adult, name := "Bestätigter regulär veranlagter Beendigungsbezug",
+    statute := "EStG 1988 §§ 16 Abs. 3, 25 Abs. 1 Z 1 lit. a, 33, 67 Abs. 10; ASVG § 49 Abs. 3 Z 7",
+    taxable := fun a h => if terminationOrdinaryEligible a h then pos (num a "terminationPayment") else 0,
+    acts := [.add "atTerminationOrdinaryInternal" .pit] },
   { key := "employerPensionContribution", who := .adult, name := "Beiträge an Pensionskassen aus Arbeitslohn",
     statute := "EStG 1988 § 26 Z 7 lit. a (bereits zustehender Arbeitslohn ohne Ausnahme nach § 68 Abs. 5 Z 1 bis 6); ASVG § 49 Abs. 1 und Abs. 3 Z 18",
     -- Attests prior entitlement, no § 68 exception, and exclusion from the wages input.

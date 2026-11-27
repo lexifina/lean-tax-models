@@ -96,11 +96,35 @@ def fonasaRateFor (yrBpc : Int) (monthlyWage : Int) (children : Bool) (depSpouse
 def fonasaRate (monthlyWage : Int) (children : Bool) (depSpouse : Bool := false) : Int :=
   fonasaRateFor bpc monthlyWage children depSpouse
 
+-- Ley 18.211 art. 70: "aplicando la tasa que corresponda al 70% (setenta por ciento)
+-- de los ingresos mensuales gravados" for IRPF personal services; Decreto 221/011
+-- art. 22(a): "70% (setenta por ciento) sobre los ingresos mensuales correspondientes
+-- a servicios personales prestados fuera de la relación de dependencia".
+-- Ley 18.211 art. 61 B: "4,5% (cuatro con cinco por ciento) si las retribuciones
+-- superan 2,5 BPC" without dependent children; C: "3% (tres por ciento) si las
+-- retribuciones no superan 2,5 BPC"; A gives 6% with dependent children above.
+-- IMPO current texts fetched 2026-11-27: https://www.impo.com.uy/bases/leyes/18211-2007/70
+-- SHA-256 c5bc68f3084a182c39bdc37fed7dc9489d7d30dd5a24663ab8dd1b3e413ebc3a;
+-- https://www.impo.com.uy/bases/decretos/221-2011/22 SHA-256
+-- 8a9bbe553cb4bd5a5829b682cfaade7fb0a7c377141fe44d5fc3926dd2243c38;
+-- https://www.impo.com.uy/bases/leyes/18211-2007/61 SHA-256
+-- d3004839e5266eec1b21305ef246c962047f3bcebe39dc3a33d4260d3e553122.
+-- The annual selfEmployment input is personal services under the same IRPF art. 45
+-- treatment used below. Twelve equal monthly receipts are assumed; art. 70 CPE
+-- refund and offsets against dependent-worker contributions are not computed.
+def independentFonasaFor (yrBpc : Int) (receipts : Int) (nKids : Nat) (depSpouse : Bool) : Int :=
+  let baseHundredths := pos receipts * 70
+  let rate := (if baseHundredths ≤ 30 * yrBpc * 100 then fonasaLow
+               else if nKids > 0 then fonasaChildren else fonasaNoChildren) +
+              (if depSpouse then fonasaSpouse else 0)
+  divR .halfUp (baseHundredths * rate) (100 * BP)
+
 structure Person where
   labour : Int
   taxBefore : Int
   montepio : Int
   fonasa : Int
+  independentFonasa : Int
   frl : Int
   childDed : Int
   deductions : Int
@@ -112,7 +136,7 @@ structure Person where
 /-- Categoría II for one person for a given year BPC, scale and BPS jubilatorio cap. -/
 def personFor (yrBpc yrMonthlyCap : Int) (sc : Schedule) (wage se : Int) (nKids : Nat) (childShareTenths : Int)
     (useFrl : Bool := true) (depSpouse : Bool := false) (mandatoryBonus : Int := 0)
-    (independentPension : Int := 0) (independentFonasa : Int := 0) : Person :=
+    (independentPension : Int := 0) : Person :=
   let regWage := pos wage
   let bonus := pos mandatoryBonus
   let totWage := regWage + bonus
@@ -132,13 +156,14 @@ def personFor (yrBpc yrMonthlyCap : Int) (sc : Schedule) (wage se : Int) (nKids 
   let montepio := divR .halfUp (jubBase * montepioRate) BP
   let fonasa :=
     if totWage > 0 then divR .halfUp (totWage * fonasaRateFor yrBpc (regWage / 12) (nKids > 0) depSpouse) BP else 0
+  let independentFonasa := independentFonasaFor yrBpc se nKids depSpouse
   let frl := if useFrl then divR .halfUp (totWage * frlRate) BP else 0
   let childDed := divR .down (childDeductionBPC * yrBpc * (nKids : Int) * childShareTenths) 10
   -- T.O. 2023 Título 7 art. 49 A: "Los aportes jubilatorios al Banco de Previsión Social (BPS)".
   let deductions := montepio + fonasa + frl + childDed + independentPension + independentFonasa
   let rate := if regularLabour ≤ deductionRateLimitBPC * yrBpc then deductionRateLow else deductionRateHigh
   let credit := divR .halfUp (deductions * rate) BP
-  { labour, taxBefore, montepio, fonasa, frl, childDed, deductions, deductionRate := rate, credit,
+  { labour, taxBefore, montepio, fonasa, independentFonasa, frl, childDed, deductions, deductionRate := rate, credit,
     irpf := pos (taxBefore - credit) }
 
 /-- Categoría II for one person (2025 parameters); `childShareTenths` = share of art. 49 D deduction (10 = whole). -/
@@ -202,33 +227,6 @@ def adultRetireeContinuedSnis (raw : Json) (i : Nat) : Bool :=
     | none => false
   | _ => false
 
--- Ley 18.211 art. 70: "aplicando la tasa que corresponda al 70% (setenta por ciento)
--- de los ingresos mensuales gravados"; Decreto 221/011 art. 22(a) repeats the 70%
--- IRPF personal-service advance base. Art. 70 also limits the final annual payment
--- by the CPE plus 25% comparison. Official IMPO texts, fetched 2026-11-27:
--- https://www.impo.com.uy/bases/leyes/18211-2007/70,
--- SHA-256 c5bc68f3084a182c39bdc37fed7dc9489d7d30dd5a24663ab8dd1b3e413ebc3a;
--- https://www.impo.com.uy/bases/decretos/221-2011/22,
--- SHA-256 8a9bbe553cb4bd5a5829b682cfaade7fb0a7c377141fe44d5fc3926dd2243c38.
--- The flag records IRPF personal services, twelve equal monthly receipts, and no
--- art. 70 annual refund after the CPE comparison. Ley 18.211 art. 61 supplies the
--- 3%/4.5% single, childless rate at the 2.5 BPC monthly boundary (2025 and 2026).
-def adultIrpfServicesNoFonasaRefund (raw : Json) (i : Nat) : Bool :=
-  match raw.getObjVal? "adults" with
-  | .ok (.arr as) =>
-    match as[i]? with
-    | some aj =>
-      match aj.getObjVal? "uyIrpfPersonalServicesNoFonasaRefund" with
-      | .ok (.bool true) => true
-      | _ => false
-    | none => false
-  | _ => false
-
-def independentFonasaFor (yrBpc : Int) (receipts : Int) : Int :=
-  let baseHundredths := pos receipts * 70
-  let rate := if baseHundredths ≤ 30 * yrBpc * 100 then fonasaLow else fonasaNoChildren
-  divR .halfUp (baseHundredths * rate) (100 * BP)
-
 def out (c : Canon) : Out :=
   let is26 := c.year == 2026
   let yrBpc := if is26 then bpc26 else bpc
@@ -248,11 +246,6 @@ def out (c : Canon) : Out :=
   let bonuses := (List.range n).map (adultBonus c.raw)
   let anyBonus := bonuses.any (· > 0)
   let ownPensions := c.adults.zipIdx.map fun (_, idx) => independentPensionFor c.year c.raw idx
-  let ownHealth := c.adults.zipIdx.map fun (a, idx) =>
-    if n == 1 && !c.married && kids == 0 && a.wages == 0 && a.pension == 0 &&
-        adultIrpfServicesNoFonasaRefund c.raw idx then
-      independentFonasaFor yrBpc a.selfEmployment
-    else 0
   let ps := c.adults.zipIdx.map fun (a, idx) =>
     let b := bonuses[idx]?.getD 0
     let depSpouse :=
@@ -267,7 +260,7 @@ def out (c : Canon) : Out :=
       | some elected => if (idx : Int) == elected then 10 else 0
       | none => share
     personFor yrBpc yrCap sc a.wages a.selfEmployment kids childShare useFrl depSpouse b
-      (ownPensions[idx]?.getD 0) (ownHealth[idx]?.getD 0)
+      (ownPensions[idx]?.getD 0)
   -- Ley 18.211 arts. 61 B-C and 62: "3% (tres por ciento) si las retribuciones no
   -- superan 2,5 BPC ... mensuales"; above that limit, "4,5% (cuatro con cinco por ciento)"
   -- for a person without dependent children. The annual pension represents twelve equal
@@ -313,12 +306,12 @@ def out (c : Canon) : Out :=
     (if c.interest != 0 && !nominalShortDeposit then ["interest: art. 37 A rates depend on currency and term (0,5 % to 12 %); 12 % (restantes rentas) applied to unspecified interest"] else []) ++
     (if c.rentalIncome != 0 then ["rent: art. 37 B 12 % on gross rent (deductible costs and the 40 BPC exemption not modelled)"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: ordinary net gain taxed at 12 % unless uyCapitalGainExempt is true under T.O. 2023 Título 7 art. 38 E or I; art. 34 loss offsets not modelled"] else []) ++
-    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: art. 45 30 % expense deduction applied; BPS first-category pension contributions require adults[i].uyBpsFirstCategoryFullYear; personal-service FONASA requires adults[i].uyIrpfPersonalServicesNoFonasaRefund and a single childless adult without other income; IRAE option and other nondependent regimes not modelled"] else [])
+    (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: art. 45 30 % expense deduction applied; BPS first-category pension contributions require adults[i].uyBpsFirstCategoryFullYear; personal-service FONASA uses the Ley 18.211 art. 70 gross advance on 70% of receipts; monthly variation, CPE refund and dependent-worker advance offsets not modelled; IRAE option and other nondependent regimes not modelled"] else [])
   Out.make c "UY" "UYU" (labourTax + cgTax)
     (surtaxes := [("IRPF_CatI_dividendos", divTax), ("IRPF_CatI_intereses", intTax), ("IRPF_CatI_arrendamientos", rentTax)])
-    (employeeSocial := sumInts (ps.map fun p => p.montepio + p.fonasa + p.frl) + retireeFonasa + sumInts ownPensions + sumInts ownHealth)
+    (employeeSocial := sumInts (ps.map fun p => p.montepio + p.fonasa + p.frl) + retireeFonasa + sumInts ownPensions + sumInts (ps.map (·.independentFonasa)))
     (detail := [Out.d "independentPension" (sumInts ownPensions),
-                Out.d "independentFonasa" (sumInts ownHealth),
+                Out.d "independentFonasa" (sumInts (ps.map (·.independentFonasa))),
                 Out.d "retireeFonasa" retireeFonasa,
                 Out.d "taxableIncome" (sumInts (ps.map (·.labour))),
                 Out.d "taxBeforeCredits" (sumInts (ps.map (·.taxBefore))),

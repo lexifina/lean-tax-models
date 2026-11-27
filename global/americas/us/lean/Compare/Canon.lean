@@ -69,19 +69,32 @@ def parseAdult (j : Json) : Adult :=
   { age := natField j "age" 40, wages := intField j "wages", selfEmployment := intField j "selfEmployment",
     pension := intField j "pension", x := Compare.Extra.parseAdultX j }
 
+-- 26 U.S.C. §§ 61(a)(3)-(5), (7), (10): read nested global-mode j["household"] fields when present so gross income items are not dropped
 def parseCanon (j : Json) : Except String Canon := do
+  let (hasH, h) := match j.getObjVal? "household" with
+    | .ok o@(.obj _) => (true, o)
+    | _ => (false, j)
   let id ← match j.getObjVal? "id" with
     | .ok (.str s) => pure s
     | .ok (.num n) => pure (toString (numToInt n))
-    | _ => throw "missing id"
-  let adults := (arrField j "adults").toList.map parseAdult
+    | _ => match h.getObjVal? "id" with
+      | .ok (.str s) => pure s
+      | .ok (.num n) => pure (toString (numToInt n))
+      | _ => if hasH then pure "household" else throw "missing id"
+  let adultsArr := let a := arrField h "adults"; if a.isEmpty then arrField j "adults" else a
+  let adults := adultsArr.toList.map parseAdult
   if adults.isEmpty || adults.length > 2 then throw s!"{id}: 1 or 2 adults required"
-  pure { id, year := natField j "year" 2025, adults, married := boolField j "married",
-         children := (arrField j "children").toList.map fun c => { age := natField c "age" },
-         interest := intField j "interest", dividends := intField j "dividends",
-         capitalGains := intField j "capitalGains", rentalIncome := intField j "rentalIncome",
-         charitable := intField j "charitable", pensionContributions := intField j "pensionContributions",
-         hx := Compare.Extra.parseHouseX j }
+  let childrenArr := let c := arrField h "children"; if c.isEmpty then arrField j "children" else c
+  pure { id, year := natField j "year" (natField h "year" 2025), adults,
+         married := boolField h "married" (boolField j "married"),
+         children := childrenArr.toList.map fun c => { age := natField c "age" },
+         interest := intField h "interest" (intField j "interest"),
+         dividends := intField h "dividends" (intField j "dividends"),
+         capitalGains := intField h "capitalGains" (intField j "capitalGains"),
+         rentalIncome := intField h "rentalIncome" (intField j "rentalIncome"),
+         charitable := intField h "charitable" (intField j "charitable"),
+         pensionContributions := intField h "pensionContributions" (intField j "pensionContributions"),
+         hx := Compare.Extra.parseHouseX h }
 
 /-- Gross income in the sense of the contract: earnings, pensions and investment and rental income. -/
 def Canon.gross (c : Canon) : Int :=

@@ -66,6 +66,20 @@ def employerMonthlyCents (limit : Int) (rates : List (Contribution × Oecd × St
   sumInts (bases.map fun b => sumInts (rates.zipIdx.map fun ((c, _, _), i) =>
     c.amount (100 * (if i == 3 || i == 8 then pos b else min (pos b) limit))))
 
+/-- ZSP461/2003 §138(11)2025/§138(10)2026: the maximum applies "za každého zamestnanca";
+"Vymeriavací základ zamestnávateľa na platenie poistného na úrazové poistenie je neobmedzený".
+§129(2): "na najbližší eurocent nadol". Across the calendar year (the published maxima apply
+1January through31December), each capped component cannot exceed twelve rounded monthly maxima.
+Also retain the annual-income upper estimate if smaller. This bound does not assert an actual
+monthly allocation; actual monthly bases still determine the monthly assessment.
+Official dated laws and hashes: ownsk/employer-monthly-cap-sources.json; published indexed
+maxima, source URLs and raw hashes beside employerMonthlyMaximum below/inY2026/Social.lean. -/
+def employerBoundCents (limit : Int) (rates : List (Contribution × Oecd × String))
+    (wages : Int) : Int :=
+  sumInts (rates.zipIdx.map fun ((c, _, _), i) =>
+    let annual := c.amount (100 * pos wages)
+    if i == 3 || i == 8 then annual else min annual (12 * c.amount (100 * pos limit)))
+
 /-- SP annual publication, effective1January-31December2025:
 "Maximálny vymeriavací základ platný od 1. januára 2025 do 31. decembra 2025 ... v sume 15 730,00 eur".
 https://www.socpoist.sk/socialne-poistenie/platenie-poistneho/tabulky-platenia-poistneho/tabulky-platenia-poistneho-od-1-5?ref=2375
@@ -77,7 +91,7 @@ def employerAssessmentCents (g : CanonGlobal) (i : Nat) (wages : Int) : Int :=
   if g.year = 2025 then
     match employerMonthlyBases g i wages with
     | some ds => employerMonthlyCents employerMonthlyMaximum contribs ds
-    | none => employerAnnualCents wages
+    | none => employerBoundCents employerMonthlyMaximum contribs wages
   else employerAnnualCents wages
 
 /-- One whole-EUR summary of the annual estimate; whole-EUR formatting is not a statutory payment rule. -/
@@ -123,7 +137,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if (g.household.adults.zipIdx).any (fun (a, i) => 0 < a.wages &&
       (g.year != 2025 || (employerMonthlyBases g i a.wages).isNone)) ||
       (g.entity == .company && g.company.payroll > 0) then
-    ["employer monthly social maximum needs per-adult skEmployerMonthlyBases (twelve nonnegative actual bases agreeing with annual ordinary wages); missing/incomplete or other-year data retain an annual estimate. Supported monthly profile: one employer, ordinary non-disabled/non-pensioner insured employee, full covered months, no excluded days, special class or retrospective adjustments; company monthly employee allocation is not modelled. Accident and health remain uncapped."] else [])
+    ["Missing actual employer monthly bases: 2025/2026 household estimates are bounded by twelve statutory monthly amounts for each capped component; actual allocation still needs skEmployerMonthlyBases (twelve nonnegative actual bases agreeing with annual ordinary wages). Other years and company payroll retain the existing annual estimate. Supported monthly profile: one employer, ordinary non-disabled/non-pensioner insured employee, full covered months, no excluded days, special class or retrospective adjustments; company monthly employee allocation is not modelled. Accident and health remain uncapped."] else [])
   ++ (if g.household.adults.any (fun a => 0 < a.wages) then ["employer health contribution uses the ordinary insured-employee rate; disability rate 5.5 % (§ 38ezg ods. 4 písm. c)) and cross-border insurance status not modelled"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees as an annual estimate; actual monthly employee bases and ceilings require further facts"] else [])
 

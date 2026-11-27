@@ -33,6 +33,8 @@ structure PersonIn where
   avAge63FullYear : Bool := false
   /-- ASVG § 51 Abs. 7: each of the 12 regular months qualifies for deferred pension increase. -/
   deferredPensionYear : Bool := false
+  /-- EStG § 67 Abs. 10: confirmed social-exempt ordinary assessment, cents. -/
+  terminationOrdinary : Int := 0
   pensionPay : Int := 0
   self : Int := 0
   /-- Net agricultural profit; BSVG contributions are not inferred (BSVG § 2). -/
@@ -115,8 +117,9 @@ def base (p : PersonIn) (regel : Bool) : Base :=
   let penSZ := 2 * p.pensionPay
   let (kvPenL, kvPenSZ) := if p.pensionPay > 0 then kvPension p.pensionPay p.aprilAt6 y else (0, 0)
   -- § 16 Abs. 3: the Pauschale, never into a loss; § 16 Abs. 1 Z 3 lit. a, 4, 5: SV is deducted on top
-  let wN := wageL - sv.total
-  let wkp := if wageL > 0 then min wkPauschale (pos wN) else 0
+  -- EStG §§ 16 Abs. 3, 25, 67 Abs. 10; ASVG § 49 Abs. 3 Z 7.
+  let wN := wageL - sv.total + p.terminationOrdinary
+  let wkp := if wageL + p.terminationOrdinary > 0 then min wkPauschale (pos wN) else 0
   let nsa := (wN - wkp) + (penL - kvPenL)
   -- § 67 Abs. 1-2, 12; § 41 Abs. 4: sonstige Bezüge within the sixth (with 12-14 instalments always within it)
   let szIn := wageSZ + penSZ

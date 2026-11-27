@@ -46,9 +46,8 @@ private def premium (year : Nat) (input : CanonGlobal) (profile : Json) : Except
     -- §7(1)(a),(b)3–4: “24,8 %”, “v roce 2025 28,8 %”, “počínaje rokem 2026 29,8 %”.
     let ordinaryPart := 248 * ordinaryBase
     let specialPart := (if year == 2025 then 288 else 298) * specialBase
-    let due := ceilDiv (ordinaryPart + specialPart) 1000
-    unless due == ceilDiv ordinaryPart 1000 + ceilDiv specialPart 1000 do
-      throw "mixed monthly premium: rounding by class versus total not established (§7(3))"
+    -- §§7(3), 9(2): round each class premium up before summing (JMHZ 10024, 10026, 10027).
+    let due := ceilDiv ordinaryPart 1000 + ceilDiv specialPart 1000
     totalDue := totalDue + due
     totalBase := totalBase + base
   unless totalBase == worker.wages do throw "sum of final monthly bases must match the declared assessed wages"
@@ -77,7 +76,7 @@ private def wrap (model : GlobalModel) : GlobalModel :=
             | .ok due => charges.map fun item => if !employerSocial item then item else
                 charge .sscEmployer item.tax item.base (fun wage => min wage (48 * EmployerMonthly.average year)) (fun _ => due) (event := item.event)
                   (level := item.level) (bearer := .employer)
-                  (statute := s!"589/1992 Sb. §§5a,6(1),7(1)(a),(b),7(3),15a; {year}; měsíční vyměřovací základy") }
+                  (statute := s!"589/1992 Sb. §§5a,6(1),7(1)(a),(b),7(3),9(2),15a; {year}; měsíční vyměřovací základy") }
     unsupported := fun args input =>
       let notices := model.unsupported args input
       match profile? input with
