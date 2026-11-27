@@ -184,7 +184,8 @@ def Person.irpef (p : Person) : Irpef :=
   let comparisonSupplement := match p.comparisonOldestEligible with
     | none => 0
     | some eligible =>
-      let firstCredit := if eligible && p.kids2129 > 0 then kidsD / (p.kids2129 : Int) else 0
+      -- IT_2022–25 tinna_it: the theoretical credit sin11_s is «950#y», before the income coefficient.
+      let firstCredit := if eligible then figlio else 0
       pos (detrConiuge rr - firstCredit)
   let d12 := comparisonSupplement + (if p.spouseDependent then detrConiuge rr else 0)
              + divR .halfUp (kidsD * p.kids2129Share) 100
