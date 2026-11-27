@@ -1,5 +1,6 @@
 import BeGlobal.Pit
 import BeGlobal.Y2026.Pit.Basic
+import BeGlobal.Y2026.FinancialGains
 
 /-! # Belgium income year 2026 (AI 2027): the PIT line (the 1.x model into;
 2026 patched there)
@@ -88,7 +89,7 @@ def fixParentAdditional26 (args : List String) (c : Canon) (o : Out) : Out :=
 def copyLine (args : List String) (j : Json) : Json :=
   match parseCanon j with
   | .error e => Json.mkObj [("error", Json.str e)]
-  | .ok c => (fixParentAdditional26 args c (fixFiscalWorkBonus26 args c (BETax26.country.computeWith args c))).toJson
+  | .ok c => (fixOrdinaryFinancialGain26 c (fixParentAdditional26 args c (fixFiscalWorkBonus26 args c (BETax26.country.computeWith args c)))).toJson
 
 /-- The line as of tax year 2026. A company line without a household has no PIT line (`Canon.raw` = `null`): it is
 passed on unchanged (`setObjVal!` panicked on it; the panic's value was
