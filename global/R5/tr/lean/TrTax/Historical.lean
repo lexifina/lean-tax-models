@@ -6,7 +6,7 @@ Türkiye wage income tax and employee social insurance for 2022–2024.
 Figures are in TL in the tables and kuruş inside the calculation. The 2022/2023 tariffs are from GİB records 6673
 and 6666 returned by the official first-party endpoint
 https://gib.gov.tr/api/gibportal/mevzuat/teblig/list (captured 2026-11-27; complete response SHA-256
-90672347cde39d8513be7163d509e44e5cdbef279bf8dfb6b7b3ef7fd10706287). The 2024 tariff is GİB General Income Tax
+90672347cde39d8513be7163d509e44c5dbef279bf8dfb6b7b3ef7fd10706287). The 2024 tariff is GİB General Income Tax
 Communiqué 324, art. 3(3), effective for 2024, official PDF
 https://cdn.gib.gov.tr/api/gibportal-file/file/getFileResources?objectKey=arsiv/fileadmin/mevzuatek/gvteblig324.pdf
 (2023-12-30; held PDF SHA-256 c73876b97a2380530afbc9ad0ad6a43dcee5301ce7ac41781bba61d984df471c).

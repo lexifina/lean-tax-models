@@ -78,6 +78,18 @@ def spirits2026Notes (g : CanonGlobal) : List String :=
       s.amount >= 0 && s.quantity >= 0 && s.abvBp >= 0 && s.abvBp <= 10000)) then
     ["5121 Macao 2026 spirits: complete import/CIF/classification facts are absent or invalid; the CIF component is uncomputed and only the existing volume component may be shown. A complete tax liability is not established."] else [])
 
+/-- RIC arts. 2 and 4: production and release into consumption are distinct.
+Article 4(2)(a): "A alienação, a qualquer título, dos produtos fabricados no
+Território", excluding domestic exports and fiscal-storage/free-shop destinations.
+Only the missing 2026 status is added; monetary rules and 2025 stay unchanged.
+Official versions, hashes and conditions: Y26D/sources/mo_tobacco_20261127.json. -/
+def tobacco2026Notes (g : CanonGlobal) : List String :=
+  if g.year != 2026 then [] else
+  if (consumptionX g).any (fun (s,x) => s.good == .tobaccoOther &&
+      !(x.imported && (x.sub == "cigarsKg" || x.sub == "manufacturedTobaccoKg"))) then
+    ["5121 Macao 2026 tobacco uncomputed: the present route requires a classified ordinary import. Local production requires the taxable disposal and destination facts under RIC article4(2)(a), together with taxpayer and nonincidence/exemption status under articles3,5,13,14. Missing origin or Table III class also leaves this route uncomputed. A missing charge is not an exemption or a zero liability."]
+  else []
+
 #guard absent.length == 1
 def d (y : Nat) (s : Spend) (x : SpendX) : List Int := (rules.filter (·.appliesTo y s x)).map (·.duty y s x)
 -- 200 cigarettes x MOP 1,50 = 300; 10 l of drinks: 30 % vol MOP 200, 29,99 % vol nothing

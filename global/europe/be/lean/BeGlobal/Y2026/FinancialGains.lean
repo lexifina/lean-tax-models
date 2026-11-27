@@ -71,7 +71,9 @@ def ordinaryListedGainReady (g : CanonGlobal) : Bool :=
       g.household.adults.length != 1 || !g.household.children.isEmpty ||
       g.household.gross != 0 || g.household.interest != 0 ||
       g.household.dividends != 0 || g.household.capitalGains != 0 ||
-      g.household.rentalIncome != 0 || !g.incomes.isEmpty || !g.assets.isEmpty ||
+      g.household.rentalIncome != 0 || g.household.charitable != 0 ||
+      g.household.pensionContributions != 0 || !g.incomes.isEmpty ||
+      !g.assets.isEmpty || !g.household.adults.all (fun a => a.age < 65) ||
       (g.household.bool? "nonResident").getD false then false
   else
     match g.disposals with
@@ -80,6 +82,14 @@ def ordinaryListedGainReady (g : CanonGlobal) : Bool :=
       d.kind == .listedShares && d.person == 0 &&
         0 <= d.stakeBp && d.stakeBp < 2000 &&
         0 <= d.cost && d.costs == 0 && 0 <= d.proceeds &&
+        -- CIR92 art. 171 requires comparison with global assessment. For a
+        -- single under-65 adult with no other income or deductions, the
+        -- indexed AI2027 art. 130 bracket «16.720» and basic exemption
+        -- «11.550» make 10% favorable once this gain exceeds EUR30,000
+        -- (EUR20,000 taxable after art. 96/2). Smaller positive bases need
+        -- an explicit separate-assessment confirmation; exempt gains owe 0.
+        0 <= d.gain && (d.gain <= 10000 || d.gain >= 30000 ||
+          (g.household.bool? "beFinancialGainSeparateAssessmentConfirmed").getD false) &&
         (d.acquiredYear == 2026 ||
           dateYear? (strField j "acquiredDate") == some 2026 ||
           dateYear? (strField j "purchaseDate") == some 2026) &&
