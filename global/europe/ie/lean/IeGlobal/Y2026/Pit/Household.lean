@@ -204,6 +204,15 @@ def itJson (r : ITResult) : Json := Json.mkObj ([
 /-- SWCA 2005 s. 227; S.I. 142/2007 art. 175, substituted by S.I. 447/2012 art. 6(b),
 with S.I. 634/2019 art. 5: 38 paid employee hours per fortnight, employment expected to continue
 at least three months; listed employment programmes are excluded. Minutes preserve fractional hours. -/
+def wfpEmploymentDeclared (c : Canon) : Bool :=
+  let adults := match c.raw.getObjVal? "adults" with
+    | .ok v => v.getArr?.toOption.getD #[]
+    | .error _ => #[]
+  adults.any fun a =>
+    (a.getObjVal? "employmentMinutesPerFortnight").isOk ||
+    (a.getObjVal? "employmentExpectedMonths").isOk ||
+    (a.getObjVal? "employmentProgramme").isOk
+
 def wfpEmploymentEligible (c : Canon) : Bool :=
   let adults := match c.raw.getObjVal? "adults" with
     | .ok v => v.getArr?.toOption.getD #[]
@@ -318,12 +327,14 @@ def outOf (args : List String) (c : Canon) : Out :=
                         euromodPrsi := args.contains "--euromod-prsi" }
   let y := ypFor c.year
   let r0 := hhCalc h el rd y
-  let r := if c.year < 2025 || wfpEmploymentEligible c then r0 else
+  let wfpDeclared := wfpEmploymentDeclared c
+  let wfpHasWages := c.adults.any (fun a => a.wages > 0)
+  let r := if c.year < 2025 || (if wfpDeclared then wfpEmploymentEligible c else wfpHasWages) then r0 else
     { r0 with wfpWeekly := 0, wfp := 0 }
   let uns := (if c.charitable > 0 then ["charitable: no donor relief (TCA s. 848A relief goes to the charity)"] else [])
     ++ [(if c.year == 2025 || c.year == 2026 then "Rent tax credit (TCA473B): valid claim and actual annual qualifying payments are required; no credit inferred from missing facts." else "medical card (USC s. 531AN(3)) and rent tax credit (s. 473B) not in the household contract"),
         "PRSI on unearned income read as Class S with the EUR 650 minimum (SWCA s. 20-21)",
-        (if c.year < 2025 then "WFP: 38 hours a fortnight assumed when there are earnings; assessed on this year's income (in law: at claim, fixed 52 weeks)" else "WFP: employmentMinutesPerFortnight (at least 2280 combined) and employmentExpectedMonths (at least 3) are required; listed employmentProgramme values excluded. Missing eligibility inputs give no WFP. Income is assessed for this year (in law: at claim, fixed 52 weeks)."),
+        (if c.year < 2025 || !wfpDeclared then "WFP: 38 hours a fortnight and >= 3 months non-excluded employee work assumed when wages > 0 and employmentMinutesPerFortnight/employmentExpectedMonths/employmentProgramme are omitted; assessed on this year's income (in law: at claim, fixed 52 weeks)" else "WFP: declared employmentMinutesPerFortnight (at least 2280 combined), employmentExpectedMonths (at least 3) and employmentProgramme enforced per SWCA 2005 s. 227 and S.I. 142/2007 art. 175. Income is assessed for this year (in law: at claim, fixed 52 weeks)."),
         "DIRT refund to over-65s (s. 267) not modelled"]
     ++ (if c.year == 2023 || c.year == 2024 then
       ["Ordinary child benefit assumes continuous entitlement for each included child throughout the year. The 2023 June EUR100 and December double payment, and the 2024 November/December double payments, are included. Partial-year eligibility, multiple-birth rates and the separate s.221B payment are not represented; the 2022 extra payment remains unread."] else [])
