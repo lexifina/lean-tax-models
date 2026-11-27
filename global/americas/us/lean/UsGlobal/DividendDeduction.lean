@@ -18,10 +18,16 @@ family. Its existing deduction policy is left for a separate statutory review.
 -/
 namespace UsGlobal.DividendDeduction
 open TaxKernel TaxKernel.Global
-/-- IRC164(a)(3): deduct the state tax computed with the separate state deduction policy. -/
+/-- 26 U.S.C. § 164(a)(3) ("State and local ... income ... taxes" paid or accrued) and § 246(b)(1):
+deduct modeled California franchise tax only when the corporation has a stated California region (`Corporate.inCalifornia`). -/
 def stateTax (co : Company) (stateExemption : Int) : Int :=
-  let ca : Company := { co with exemptIncome := co.exemptIncome + stateExemption, dividendsReceived := 0 }
-  (Corporate.caRegime ca).citTax ca
+  if Corporate.inCalifornia co then
+    let ca : Company := { co with exemptIncome := co.exemptIncome + stateExemption, dividendsReceived := 0 }
+    (Corporate.caRegime ca).citTax ca
+  else 0
+
+#guard stateTax { profit := 70000 } 65000 == 0
+#guard stateTax { profit := 70000, region := "CA" } 65000 == 800
 
 def allowed (dividend rate income : Int) : Int :=
   let full := divR .down (pos dividend * rate) 10000

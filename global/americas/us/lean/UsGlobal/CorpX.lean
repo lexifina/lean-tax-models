@@ -148,13 +148,14 @@ def ricAdj (g : CanonGlobal) : Int := if isRic g && cb g "inKindRedemptions" the
 /-- § 470 (a): losses from tax-exempt use property leased to a tax-exempt entity are deductible only against income
 from that lease; § 461 (h): no deduction before economic performance; § 355 (e), (g): gain on the stock of a
 controlled corporation distributed as part of a plan by which 50 % or more of either corporation is acquired, or by a
-corporation two thirds of whose assets are investment assets, is recognised (profit is given without it); § 332:
-no gain on liquidating distributions from an 80 % subsidiary (included in profit). -/
+corporation two thirds of whose assets are investment assets, is recognised (profit is given without it); 26 U.S.C.
+§§ 332 (a) ("No gain or loss shall be recognized on the receipt by a corporation of property distributed in complete
+liquidation of another corporation"), 63 (a), 11 (b): nonrecognition adds zero gain and grants no deduction against
+independently stated operating profit (`liquidationFromSubsidiary80`). -/
 def otherAdj (g : CanonGlobal) : Int :=
   let spin := pos (ci g "spinoffBuiltInGain")
   let spinTaxed := if ci g "planAcquisitionBp" ≥ 5000 || 3 * ci g "investmentAssetsBp" ≥ 20000 then spin else 0
-  pos (ci g "liquidationFromSubsidiary80")
-    - (if pre g 2004 then 0 else pos (ci g "taxExemptUseLeaseDeductions" - ci g "taxExemptUseLeaseIncome"))
+  0 - (if pre g 2004 then 0 else pos (ci g "taxExemptUseLeaseDeductions" - ci g "taxExemptUseLeaseIncome"))
     - (if pre g 1984 then 0 else pos (ci g "accruedNotEconomicallyPerformed")) - spinTaxed
     + (if pre g 1998 then pos (ci g "liquidationFromReitOrRic") else 0)
     + (if pre g 1996 then pos (ci g "possessionSourceIncome") else 0)
