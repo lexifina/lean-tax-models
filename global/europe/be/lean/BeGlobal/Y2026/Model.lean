@@ -43,6 +43,8 @@ def familyYear (n : String) : FamilyYear :=
     .same "TEDB withholding record 2026: précompte mobilier 30 % (secondary, B; CIR 92 art. 269 not re-read)"
   | "2200/3000 employer contributions" =>
     .same "ONSS instructions 2026/1: cotisation patronale de base 19,88 % and modération salariale 4,27 % unchanged"
+  | "2300 principal independent contributions" =>
+    .same "AR n°38 27.07.1967 art.12 §1; INASTI Cotisations 2026 pp.2-3: certified continuing principal minimum EUR890.42 per quarter (A)"
   | "5111 Taxe sur la valeur ajoutée" => .replace (BeGlobal.Y2026.Consumption.families ++ [carriedExcise])
   | "4400 Droits d'enregistrement (Région de Bruxelles-Capitale)" =>
     .same "PwC 10.9.2026 (individual and corporate other taxes): registration duty 12.5 % of the higher of price and fair market value in the Brussels and Walloon Regions (Flanders 12 %, 2 % on a sole home); the 2026 developments listed are Flemish (regularisation scheme) and the federal capital-gains tax, ..."
