@@ -141,9 +141,77 @@ def uaBusinessReady (g : CanonGlobal) : Bool :=
   && g.company.sales.all (fun s => s.net >= 0 && !s.exported)
   && (uaBusinessAmounts g).all (·.isSome)
 
+/-- National VAT, held official Rada edition17September2026, articles180-188,
+193-194. The date of this edition is the only new supported event date.
+193.1: "а) 20 відсотків"; "в) 7 відсотків" for medicines allowed for
+manufacture/use and on the State Register; "г) 14 відсотків" for the six
+listed agricultural codes. 181.1: "сукупно перевищує 1000000 гривень
+(без урахування податку на додану вартість)" over the last12calendar months,
+excluding single-tax groups1-3. 184.1: registration continues until cancellation.
+The explicit assessment flag certifies final188base/floors,186domestic goods,
+187event timing, actual registry/classification and absence of special relief.
+No credit/import/export/service/rounding or full-year amendment determination.
+Full original words, source hash and conditions: Y26D/sources/ua_2026_vat_scope_read.json.
+https://zakon.rada.gov.ua/laws/show/2755-17/print -/
+def uaVatRate26 (good : Good) (sub : String) : Option Int :=
+  match good, sub with
+  | .other, "uaOrdinaryDomestic" | .food, "uaOrdinaryNonExemptFood" => some 2000
+  | .food, "uaAgricultural1001" | .food, "uaAgricultural1003" | .food, "uaAgricultural1005"
+  | .food, "uaAgricultural1201" | .food, "uaAgricultural1205" | .food, "uaAgricultural120600" => some 1400
+  | .medicines, "uaRegisteredMedicineOrdinarySale" => some 700
+  | _, _ => none
+
+def uaVatAmounts26 (g : CanonGlobal) : List (Option Int) :=
+  let raw := arrField (g.raw.getObjValD "company") "sales"
+  g.company.sales.zipIdx.map fun (s,i) =>
+    let line := (raw[i]?).getD Lean.Json.null
+    if uaLineDate line g != "2026-09-17" || s.net < 0 || s.exported ||
+        boolField line "imported" false then none else
+    do
+      let bp ← uaVatRate26 s.good (strField line "sub")
+      if uaRegime g == "uaUnregistered2026" then some 0 else
+      if (s.net * bp) % BP != 0 then none else some ((s.net * bp) / BP)
+
+def uaVatSmall26 (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  let net := isum (g.company.sales.map (·.net))
+  let total := intField co "vatPrevious12MonthTaxableSupplies" (-1)
+  uaRegime g == "uaUnregistered2026" && total >= net && total >= 0 && total <= 1000000
+  && boolField co "vatNoPriorRegistrationLiability" false
+  && boolField co "vatNoVoluntaryRegistration" false
+  && (arrField co "sales").all (fun line => strField line "good" == "other" && strField line "sub" == "uaOrdinaryDomestic")
+
+def uaVatReady26 (g : CanonGlobal) : Bool :=
+  let co := g.raw.getObjValD "company"
+  g.year == 2026 && strField g.raw "date" == "2026-09-17"
+  && boolField co "uaVatAssessment2026Confirmed" false
+  && boolField co "vatDomesticResident" false
+  && boolField co "vatOrdinaryCorporation" false
+  && (uaRegime g == "uaRegistered2026" || uaVatSmall26 g)
+  && g.company.inputs.isEmpty && intField co "inputVat" 0 == 0
+  && (uaVatAmounts26 g).all (·.isSome)
+
+def uaVatStatute26 : String :=
+  "Ukraine TaxCode180-188,193.1(a,v,g),194; official Rada edition17September2026, capture12October2026. Certified domestic goods and final VAT-exclusive statutory base at2026-09-17 only; registered20/14/7percent, qualified unregistered total not exceedingUAH1000000; exact whole-UAH amounts only. https://zakon.rada.gov.ua/laws/show/2755-17/print"
+
+def uaVatBusiness26 (g : CanonGlobal) : List Charge :=
+  if !uaVatReady26 g then [] else
+    [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
+      (fun _ => if uaVatSmall26 g then 0 else isum ((uaVatAmounts26 g).map (·.getD 0)))
+      (event := "supplies") (bearer := .consumer) (statute := uaVatStatute26)]
+
+def uaVatNotes26 (g : CanonGlobal) : List String :=
+  if g.year == 2026 &&
+      ((uaBasketActive g && !g.consumption.isEmpty) ||
+       (g.entity == .company && uaBusinessActive g && !g.company.sales.isEmpty && !uaVatReady26 g)) then
+    ["5111 incomplete: explicit Ukraine2026 VAT requires a certified final domestic-goods assessment, established registration or complete qualifying unregistered facts, and statutory event2026-09-17. Other dates, consumer baskets, unresolved classification/base/timing, registration crossing, credits, imports/exports, services and fractional-UAH settlement are not priced. An unpriced component does not establish exemption."]
+  else []
+
+
 def uaBusiness (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
   if !uaBusinessActive g then [vat.businessCharge g.company vatStatute] else
+  if g.year == 2026 then uaVatBusiness26 g else
   if !uaBusinessReady g then [] else
   [charge .vat vat.name (isum (g.company.sales.map (·.net))) id
     (fun _ => if uaSmallReady g then 0 else isum ((uaBusinessAmounts g).map (·.getD 0)))
