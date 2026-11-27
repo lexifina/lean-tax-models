@@ -99,6 +99,40 @@ def ageExemption (limit total tax : Int) : Int :=
 def ageChildIncrease (n : Nat) : Int :=
   ageExemptChild12 * (min n 2 : Nat) + ageExemptChild3 * (n - 2 : Nat)
 
+/-! ## DIRT -/
+/-- TCA 1997 s. 256(1) "appropriate tax" (33 %), s. 261(c)-(d): DIRT deducted at source on deposit interest. -/
+def dirt (p : Person) : Int := Rule.unitDown.ofTicks (dirtRate * pos p.interest)
+
+/-- TCA 1997 ss. 188, 261(c), 267(1)(a),(3) (Revenue Notes for Guidance, FA 2025 ed., Parts 7 & 8):
+For an individual/couple eligible for s. 188 age exemption (aged 65+) with deposit interest `interest`
+and DIRT deducted at source `d`, two statutory routes exist and the taxpayer takes the lower total tax:
+1. No s. 267(3) repayment claim (s. 261(c)(i)(I), (c)(ii)(I)-(II)): the s. 188 exemption limit is
+   increased by `interest` (so `(ti + interest) - (limit + interest) = ti - limit` and the 2x marginal
+   relief ceiling is `2 * limit + interest`, i.e. `ti ≤ 2 * limit`), applied to non-DIRT tax `t0`; DIRT `d` stands.
+2. With s. 267(3) repayment claim (s. 261(c)(i)(II), (c)(ii), s. 267(3)): normal s. 188 limit `limit`
+   applies to total income `ti + interest`, with relevant interest taxed at the DIRT rate (gross tax `g + d`),
+   personal credits `cr` and s. 188 applied, allowing full or partial repayment of DIRT.
+Returns `(nonDirtTax, netDirt, rentCreditApplied)`. -/
+def applyAgeExemptionAndDirt (old : Bool) (limit ti interest g cr t0 d rcCap : Int) : Int × Int × Int :=
+  if !old then
+    let rc := min (pos t0) rcCap
+    (t0 - rc, d, rc)
+  else
+    -- Route 1: s. 261(c)(i)(I), no s. 267(3) claim (exemption limit increased by relevant interest)
+    let t1 := ageExemption limit ti t0
+    let rc1 := min (pos t1) rcCap
+    let nonDirt1 := t1 - rc1
+    let tot1 := nonDirt1 + d
+    if d ≤ 0 then (nonDirt1, 0, rc1)
+    else
+      -- Route 2: s. 267(3) repayment claim (s. 261(c)(i)(II) & (c)(ii): normal s. 188 limit on total income incl. interest)
+      let t2Raw := applyCredits (g + d) [cr] []
+      let t2 := ageExemption limit (ti + pos interest) t2Raw
+      let rc2 := min (pos t2) rcCap
+      let tot2 := t2 - rc2
+      if tot2 < tot1 then (pos (tot2 - d), min d tot2, rc2)
+      else (nonDirt1, d, rc1)
+
 /-! ## Single assessment (one person) -/
 
 structure ITResult where
@@ -109,6 +143,7 @@ structure ITResult where
   taxable : Int
   homeCarer : Int := 0
   rentCredit : Int := 0
+  dirtNet : Int := 0   -- net DIRT after any s. 267(3) repayment (cents)
   option : String
   deriving Repr, Inhabited
 
@@ -121,13 +156,13 @@ def singleIT (p : Person) (spcc : Bool) (kids : Nat) (y : YP := yp2025) : ITResu
   let cr := y.basicCreditSingle + (if spcc then y.spccCredit else 0) + p.ownCredits y
     + (if p.age ≥ ageCreditAge then ageCreditSingle else 0)
   let t0 := applyCredits g [cr] []
-  let t := if p.age ≥ ageCreditAge then
-      ageExemption (ageExemptSingle + ageChildIncrease kids) (ti + p.interest) t0 else t0
   -- TCA473B(2)/(13), FA2024s5: individual specified amount "€5,000",
   -- cap "€1,000"; appropriate percentage is the standard rate.
   -- Revenue15-01-11A examples15/16: after all other credits/reliefs/allowances.
-  let rc := min (pos t) (standardRate * min (eur 5000) (p.rentPayment y) / BP)
-  { tax := t - rc, grossTax := g, credits := cr + rc, band, taxable := ti, rentCredit := rc,
+  let rcCap := standardRate * min (eur 5000) (p.rentPayment y) / BP
+  let (netTax, netDirt, rc) := applyAgeExemptionAndDirt (p.age ≥ ageCreditAge)
+    (ageExemptSingle + ageChildIncrease kids) ti p.interest g cr t0 (dirt p) rcCap
+  { tax := netTax, grossTax := g, credits := cr + rc, band, taxable := ti, rentCredit := rc, dirtNet := netDirt,
     option := if spcc then "single person child carer (Part 2)" else "single (Part 1)" }
 
 /-! ## Joint assessment (married couple / civil partners, s. 1017) -/
@@ -174,17 +209,15 @@ def jointIT (p1 p2 : Person) (kids : Nat) (y : YP := yp2025)
   let (t0, g, band, cr, opt) :=
     if useB then (tB, gB, y.bandMarried, base + hc, "joint, home carer credit (s. 466A)")
     else (tA, gA, bandA, base, "joint, increased band (s. 15(3))")
-  let t := if old then
-      ageExemption (ageExemptMarried + ageChildIncrease kids) (ti + p1.interest + p2.interest) t0 else t0
   -- TCA473B(4): spouse/partner qualifying payments deemed paid by claimant.
   -- FA2024s5: joint specified amount "€10,000", aggregate cap "€2,000".
-  let rc := min (pos t) (standardRate * min (eur 10000)
-    (p1.rentPayment y + p2.rentPayment y) / BP)
-  { tax := t - rc, grossTax := g, credits := cr + rc, band, taxable := ti, homeCarer := if useB then hc else 0,
-    rentCredit := rc, option := opt }
+  let rcCap := standardRate * min (eur 10000) (p1.rentPayment y + p2.rentPayment y) / BP
+  let (netTax, netDirt, rc) := applyAgeExemptionAndDirt old
+    (ageExemptMarried + ageChildIncrease kids) ti (pos p1.interest + pos p2.interest) g cr t0 (dirt p1 + dirt p2) rcCap
+  { tax := netTax, grossTax := g, credits := cr + rc, band, taxable := ti, homeCarer := if useB then hc else 0,
+    rentCredit := rc, dirtNet := netDirt, option := opt }
 
-/-! ## DIRT and CGT -/
-def dirt (p : Person) : Int := Rule.unitDown.ofTicks (dirtRate * pos p.interest)
+/-! ## CGT -/
 def cgt (p : Person) : Int := Rule.unitDown.ofTicks (cgtRate * pos (p.gains - cgtExemption))
 
 /-! ## Universal social charge -/
@@ -376,30 +409,30 @@ def sumL (l : List Int) : Int := l.foldl (· + ·) 0
 
 def hhCalc (h : HH) (el : Election := .best) (rd : Reading := {}) (y : YP := yp2025) : HHResult :=
   let ps := h.persons
-  let (it, parts, how, jt, st) :=
+  let (it, dirtT, parts, how, jt, st) :=
     match ps with
     | [p] =>
       let r := singleIT p (h.kids > 0) h.kids y
-      (r.tax, [r], r.option, r.tax, r.tax)
+      (r.tax, r.dirtNet, [r], r.option, r.tax, r.tax)
     | [p1, p2] =>
       if h.married then
         let j := jointIT p1 p2 h.kids y h.homeCarerStatus h.homeCarerSpouse h.homeCarerPreviousCredit h.homeCarerRuleYear
         let s1 := singleIT p1 false 0 y
         let s2 := singleIT p2 false 0 y
         let st := s1.tax + s2.tax
+        let sDirt := s1.dirtNet + s2.dirtNet
         let useSingle := match el with
           | .singleOnly => true
           | .jointOnly => false
-          | .best => st < j.tax
-        if useSingle then (st, [s1, s2], "single assessment of each spouse (s. 1018 election)", j.tax, st)
-        else (j.tax, [j], j.option, j.tax, st)
+          | .best => st + sDirt < j.tax + j.dirtNet
+        if useSingle then (st, sDirt, [s1, s2], "single assessment of each spouse (s. 1018 election)", j.tax, st)
+        else (j.tax, j.dirtNet, [j], j.option, j.tax, st)
       else
         -- cohabitants: each single; no single person child carer credit (s. 462B excludes cohabitants)
         let s1 := singleIT p1 false h.kids y
         let s2 := singleIT p2 false 0 y
-        (s1.tax + s2.tax, [s1, s2], "unmarried: each assessed alone", s1.tax + s2.tax, s1.tax + s2.tax)
-    | _ => (0, [], "unsupported", 0, 0)
-  let dirtT := sumL (ps.map dirt)
+        (s1.tax + s2.tax, s1.dirtNet + s2.dirtNet, [s1, s2], "unmarried: each assessed alone", s1.tax + s2.tax, s1.tax + s2.tax)
+    | _ => (0, 0, [], "unsupported", 0, 0)
   let uscs := ps.map fun p => usc p y
   let uscT := sumL uscs
   let cgtT := sumL (ps.map cgt)
