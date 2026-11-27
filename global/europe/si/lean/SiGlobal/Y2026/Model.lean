@@ -79,7 +79,7 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "FURS Obvestilo o lestvici za odmero dohodnine in olajšave za leto 2026 (15. 12. 2025; Pravilnik Ur. l. RS 104/25): brackets 9 721,43 / 28 592,44 / 57 184,88 / 82 346,23, general/child/dependant/70+/young allowances (A); employee 22,10 % + LTC 1 % all year (ZDOsk-1); 1.x copy SiGlobal/Y2026/Pit; child benefit: official2026 March tables, January-February2025 tables; reference-income and application history remain incomplete. OZP from 1.3.2026, minimum wage, s.p. rate: 2025 values, C (builder_query)",
+    pit := .line (fun args c => pitLine26 args c.raw) "FURS Obvestilo o lestvici za odmero dohodnine in olajšave za leto 2026 (15. 12. 2025; Pravilnik Ur. l. RS 104/25): brackets 9 721,43 / 28 592,44 / 57 184,88 / 82 346,23, general/child/dependant/70+/young allowances (A); employee 22,10 % + LTC 1 % all year (ZDOsk-1); 1.x copy SiGlobal/Y2026/Pit; child benefit: official2026 March tables, January-February2025 tables; reference-income and application history remain incomplete. OZP from 1.3.2026 (Ur. l. RS 16/2026), 2026 minimum wage (1.481,88 EUR), s.p. 40,20 % rate & 2026 PP bases/lump sums, and ZPZR (Ur. l. RS 91/25, 32/26) čl. 6-7 flat-rate s.p. schedule read (ownsi)",
     families := familyYear,
     absent := [{ oecd := .other, why := "TEDB lists the same other direct and other indirect taxes on 2026-07-01 as on 2025-07-01 (taxIds 812, 6880, 536, 537, 543, 545, 714, 811, 813, 814, 3741; none added or removed), so the 2025 headin ..." }],
     notes := ["Slovenia 2026: kernel 2.10.0 dated model; family statuses in SiGlobal/Y2026/Model.lean"],
