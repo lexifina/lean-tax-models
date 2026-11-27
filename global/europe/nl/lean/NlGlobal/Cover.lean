@@ -256,7 +256,14 @@ def sevCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGloba
   let pj := Y.pit args h
   let pj' := Y.pit args h'
   let dt := jsonIncomeTax pj' - jsonIncomeTax pj
-  let dp := taxPrem pj' - taxPrem pj - dt
+  -- Preserve cents until the individual Zvw component has been removed;
+  -- rounding both components first can add a unit above Wfsv art.8(3)'s ceiling.
+  let cents := fun (j : Json) (k : String) =>
+    match j.getObjValD k with
+    | .num n => n.mantissa * 100 / (10 : Int) ^ n.exponent
+    | _ => (0 : Int)
+  let premNet := fun j => cents j "employeeSocial" - cents (jv j "detail") "zvwBijdrage"
+  let dp := numToInt ⟨premNet pj' - premNet pj, 2⟩
   let tot := isum (xs.map (fun (a, _) => pos (num a "severanceToOwnCompany")))
   [flatCharge .pit "Loonbelasting/inkomstenbelasting: ontslagvergoeding" dt
      (base := tot)

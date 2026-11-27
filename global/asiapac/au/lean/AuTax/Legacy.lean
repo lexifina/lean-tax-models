@@ -52,7 +52,7 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
   let n := ads.length
   let persons := ((List.range n).zip ads).map fun (k, a) =>
     { age := (getI a "age" 40).toNat, wages := getI a "wages", selfEmployment := getI a "selfEmployment",
-      pension := getI a "pension",
+      pension := getI a "pension", taxedAccountBasedPension := getB a "taxedAccountBasedPension",
       interest := share (getI j "interest") n k + getI a "interest",
       dividends := share (getI j "dividends") n k + getI a "dividends",
       capitalGains := share (getI j "capitalGains") n k + getI a "capitalGains",
@@ -83,7 +83,8 @@ def unsupportedFor (h : Household) : List String :=
   (if h.children.any (fun a => a ≥ 16 && a ≤ 19) then ["children 16-19 assumed full-time secondary students"] else []) ++
   (if h.persons.any (·.superContrib > (paramsFor h.year).concessionalCap) then
     ["excess concessional contributions (Div 291) not modelled: contributions capped"] else []) ++
-  (if h.persons.any (·.pension > 0) then ["pension treated as assessable income (a taxed super pension at 60+ is not)"] else []) ++
+  (if h.persons.any (fun p => p.pension > 0 && !p.taxedAccountBasedPension) then
+    ["pension assessed as ordinary income; a qualifying taxed-fund account-based pension can be declared with taxedAccountBasedPension"] else []) ++
   (if h.year < 2025 && h.persons.any (·.helpDebt) then ["HELP repayment bands of 2024-25 used for an earlier income year"] else []) ++
   (if h.year < 2022 then [s!"income year ending {h.year} not modelled: 2021-22 parameters used"] else [])
 

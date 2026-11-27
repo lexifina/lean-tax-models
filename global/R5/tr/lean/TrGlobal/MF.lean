@@ -101,29 +101,66 @@ def domesticDividendTradeLossBase (m : GlobalModel) (g : CanonGlobal) : Option (
     else none
   | _, _ => none
 
+def domesticDividendTax (m : GlobalModel) (taxable : Int) : Int :=
+  TrTax.toTL (if m.year == "2026" then TrGlobal.Y2026.Pit.genT26 taxable else TrTax.genT taxable)
+
+def domesticDividendFlag (g : CanonGlobal) (key : String) : Bool :=
+  (TrGlobal.Cover.adultsJ g).any (fun facts => boolField facts key)
+
+def domesticDividendRecordedWithholding (g : CanonGlobal) : Option Int :=
+  let records := TrGlobal.Cover.jArr g.raw "incomes"
+  if domesticDividendFlag g "article121DividendSettlement" && g.disposals.isEmpty && !records.isEmpty &&
+      records.all (fun record =>
+        let withheld := intField record "withheld" (-1)
+        decide (0 ≤ withheld ∧ withheld ≤ intField record "amount")) then
+    some (TrGlobal.Cover.sumI records (fun record => intField record "withheld"))
+  else none
+
+def domesticDividendRefundConfirmed (g : CanonGlobal) : Bool :=
+  domesticDividendFlag g "article121DividendRefundConfirmed"
+
 def domesticDividendTradeLossNotes (m : GlobalModel) (g : CanonGlobal) : List String :=
-  if g.companyOnly || !(TrGlobal.Cover.adultsJ g).any (fun facts => boolField facts "article88DomesticTradeLoss") then []
-  else if (domesticDividendTradeLossBase m g).isSome then
-    ["1100 dividend and trade loss: annual assessment before withholding credit; Art. 121 settlement and refunds are not computed"]
+  if g.companyOnly || !domesticDividendFlag g "article88DomesticTradeLoss" then []
   else
-    ["1100 dividend and trade loss: requires one resident, classified domestic dividend records and an eligible current-year domestic trade loss, no other income or deductions, and a post-offset base above the Art. 86(1)(c) limit"]
+    match domesticDividendTradeLossBase m g with
+    | none =>
+      ["1100 dividend and trade loss: requires one resident, classified domestic dividend records and an eligible current-year domestic trade loss, no other income or deductions, and a post-offset base above the Art. 86(1)(c) limit"]
+    | some (_, taxable) =>
+      match domesticDividendRecordedWithholding g with
+      | none =>
+        if domesticDividendFlag g "article121DividendSettlement" || domesticDividendRefundConfirmed g then
+          ["1100 dividend and trade loss: pre-credit assessment only; Art. 121 settlement needs a confirmed annual declaration and actual tax withheld on each dividend, with no disposal records"]
+        else
+          ["1100 dividend and trade loss: annual assessment before withholding credit; Art. 121 settlement and refunds are not computed"]
+      | some paid =>
+        let excess := paid - domesticDividendTax m taxable
+        if excess > 0 && !domesticDividendRefundConfirmed g then
+          [s!"1100 dividend and trade loss: TRY {excess} excess withholding; refund not recognized without confirmation of Art. 121 notice, timely application and approval"]
+        else []
 
 /-- GVK 22(3): half of dividends from an explicitly resident corporate payer is taxable. -/
 def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   let p := (g.raw.getObjValD "incomePayers").getObjValD "dividends"
   let limit := domesticDividendLimit m
   if g.household.dividends == 0 then
-    let tariff := if m.year == "2026" then TrGlobal.Y2026.Pit.genT26 else TrTax.genT
     match domesticDividendTradeLossBase m g with
     | some (gross, taxable) =>
-      [charge .pit "Gelir vergisi: kâr payı ve ticari zarar" gross (fun _ => TrTax.toTL taxable)
-        (fun _ => TrTax.toTL (tariff taxable))
-        (statute := "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 88, 103; annual assessment before Art. 121 withholding credit")]
+      let recorded := domesticDividendRecordedWithholding g
+      let paid := recorded.getD 0
+      let basis := "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 88, 103"
+      let annual := charge .pit "Gelir vergisi: kâr payı ve ticari zarar" gross (fun _ => TrTax.toTL taxable)
+        (fun _ => domesticDividendTax m taxable) (credit := paid) (refundable := domesticDividendRefundConfirmed g)
+        (statute := basis ++ (if recorded.isSome then "; Art. 121 settlement using recorded withholding"
+          else "; annual assessment before Art. 121 withholding credit"))
+      if paid == 0 then [annual] else
+        [flatCharge .pit "Gelir vergisi: kâr payı tevkifatı (beyan edilen)" paid
+          (event := "dividend withholding") (base := gross) (statute := "GVK arts. 22(3), 94(6)(b)(i), 121; recipient's tax already withheld, not a new payment"),
+        annual]
     | none =>
       let gross := domesticDividendRecordGross g
       if gross ≤ 2 * limit then [] else
       let taxable := gross * TrTax.KR / 2
-      [flatCharge .pit "Gelir vergisi: kâr payı" (TrTax.toTL (tariff taxable)) (base := gross)
+      [flatCharge .pit "Gelir vergisi: kâr payı" (domesticDividendTax m taxable) (base := gross)
         (statute := "GVK arts. 22(3), 75(2)(1)-(3), 85, 86(1)(c), 103; annual assessment before withholding credit")]
   else if pos g.household.dividends / 2 ≤ limit || payerOf g "dividends" != "company" || !boolField p "payerResident" false then [] else
   [flatCharge .pit "Gelir vergisi: kâr payı"

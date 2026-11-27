@@ -38,10 +38,14 @@ def consumption : Family :=
       ++ (tobacco g.consumption).map (fun ch => { ch with statute := ch.statute ++ tobaccoEvidence26 })
       ++ vehicleTaxCharges krVehicleTaxes g }
 
--- Y2026: 건강보험 3.595 % (시행령 제44조 ①, 7.19 %), 장기요양 0.4724 % of pay (시행령 제4조, 0.9448 %), each half.
+-- Y2026: 건강보험 3.595 % (국민건강보험법 §69⑥·§76①, 시행령 §32·§44①, 보건복지부고시 제2025-222호 제2조 제1호:
+-- 보수월액보험료 상한 9,183,480원/월, 사용자 부담 4,591,740원/월 = 연 55,100,880원; held `nhis_health_limit_body2026_26.response.gz`,
+-- sha256 `ef5bec4478001d41fb25dbed3948d398a194f7e01fe7c4f4bf8acff0be679a5c`),
+-- 장기요양 (노인장기요양보험법 §9①, 시행령 §4: 건강보험료 × 0.9448 % / 7.19 %).
 -- Annual formula on wages (used when krMonthlyPay is not supplied):
-def health (w : Int) : Int := divR .down (3595 * w) 100000
-def ltc (w : Int) : Int := divR .down (4724 * w) 1000000
+def healthCapAnnual2026 : Int := 12 * 4591740
+def health (w : Int) : Int := min (divR .down (3595 * pos w) 100000) healthCapAnnual2026
+def ltc (w : Int) : Int := divR .down (9448 * health w) 71900
 
 /-- 2026 최저 보수월액 (최저보수월액, 국민건강보험법 §69⑥, 시행령 §32·§33, 보건복지부고시 제2025-222호 제3조 제1호
     "1. 직장가입자의 보수월액보험료 : 20,160원", 시행 2026-01-01; held `sources/nhis_health_limit_body2026_26.response.gz`,
@@ -77,9 +81,13 @@ def nhisAnnualLtc (basis : Int) : Int := nhisMonthlyLtc basis * 12
     상한 9,183,480원 (보수월액 127,725,730원).
     시행령 §44①: 7.19 %; 노인장기요양보험법 §9①, 시행령 §4: 0.9448 % of pay (0.9448 / 7.19 of health premium), from 2026-01-01.
     Truncation: monthly premium truncated to nearest 10 won (국민건강보험법 §84). -/
+/-- Emit named 2100 직장가입자 monthly-basis charges ONLY when `krMonthlyPay > 0` is supplied;
+    on ordinary household inputs without `krMonthlyPay`, `pitLine26` (`KrTax26.social`) already computes and
+    books employee 건강보험 + 장기요양보험 under OECD 2100 (국민건강보험법 §76①, 노인장기요양보험법 §9①),
+    so omitting them here avoids double-counting 2100 on ordinary 2026 households. -/
 def nhisEmployee : Family :=
   { name := "2100 건강보험·장기요양보험 (직장가입자 employee)", covers := [.sscEmployee],
-    run := fun _ g _ => if g.entity == .company then [] else
+    run := fun _ g _ => if g.entity == .company || intField g.raw "krMonthlyPay" <= 0 then [] else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         let basis := nhisBasis g a.wages
         flatCharge .sscEmployee "건강보험 직장가입자 (employee 3.595 %)" (nhisAnnualHealth basis)
@@ -122,6 +130,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 -- 50 m won: 건강보험 1 797 500 (2025 3.545 %: 1 772 500); 장기요양 236 200 (2025 0.4591 %: 229 550)
 #guard health 50000000 == 1797500
 #guard ltc 50000000 == 236200
+#guard health 3000000000 == 55100880
+#guard ltc 3000000000 == 7240516
 #guard divR .down (3545 * 50000000) 100000 == 1772500
 
 -- Monthly basis checks (2026 직장가입자):

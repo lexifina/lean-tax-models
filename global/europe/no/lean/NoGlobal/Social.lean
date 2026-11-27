@@ -68,17 +68,27 @@ private def qualifyingPayRefund (year : Nat) (adult : Lean.Json) (wages : Int) :
   let refund := intField adult "noEmployerQualifyingPayRefund"
   if refund < 0 || refund > wages then 0 else refund
 
+private def privateChildcarePay (year : Nat) (adult : Lean.Json) (wages : Int) : Int :=
+  if year != 2025 && year != 2026 then 0 else
+  let pay := intField adult "noPrivateChildcarePay"
+  let age := (adult.getObjValAs? Int "noPrivateChildcareChildAgeAtYearEnd").toOption.getD (-1)
+  let specialCare := (adult.getObjValAs? Bool "noPrivateChildcareSpecialCare").toOption.getD false
+  if 0 < pay && pay <= wages && qualifyingPayRefund year adult wages == 0 &&
+      (decide (0 <= age && age < 12) || specialCare) then pay else 0
+
 /-- Folketrygdloven § 23-2 seventh paragraph, both years: «slik lønn fra
 husholdningen ikke overstiger 60.000 kroner i inntektsåret». This input asserts
 that the cash wages are for qualifying non-deductible work in a private home
 or holiday home outside business, and gives the payer household's
 total such pay across all workers. Above the limit the ordinary base applies. -/
-private def privateHomePayExempt (g : CanonGlobal) : Bool :=
+private def privateHomePayExempt (g : CanonGlobal) (adults : Array Lean.Json) : Bool :=
   if g.year != 2025 && g.year != 2026 then false else
   match (g.raw.getObjValAs? Int "noPrivateHomeEmployerAnnualPay").toOption with
   | none => false
   | some annual =>
-    let represented := (g.household.adults.map fun adult => pos adult.wages).foldl (· + ·) 0
+    let represented := (g.household.adults.zipIdx.map fun (adult, idx) =>
+      let wages := pos adult.wages
+      wages - privateChildcarePay g.year (adults[idx]?.getD Lean.Json.null) wages).foldl (· + ·) 0
     0 < annual && represented <= annual && annual <= 60000
 
 private def charitableEmployeeAnnualPay (adult : Lean.Json) : Int :=
@@ -111,19 +121,20 @@ reportable pension contribution; neither is allocated to a second employer. -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   let declared := hasDeclaredEmployerScope g
-  let homePayExempt := privateHomePayExempt g
   let adults := arrField g.household.raw "adults"
+  let homePayExempt := privateHomePayExempt g adults
   let charitableEmployer := charitableEmployerEligible g adults
   let bases := g.household.adults.zipIdx.map fun (adult, idx) =>
     let rawAdult := adults[idx]?.getD Lean.Json.null
     let wages := pos adult.wages
     let refund := qualifyingPayRefund g.year rawAdult wages
+    let childcare := privateChildcarePay g.year rawAdult wages
     let pension := if declared then
       pos (intField rawAdult "employerPensionContribution") else 0
     let annual := charitableEmployeeAnnualPay rawAdult
     let cashExempt : Bool := homePayExempt || nonmemberForeignWagesExempt g.year rawAdult ||
       (charitableEmployer && decide (0 < annual && wages <= annual && annual <= 80000))
-    let cashBase := if cashExempt then 0 else wages - refund
+    let cashBase := if cashExempt then 0 else wages - refund - childcare
     (cashBase + pension, idx, decide (pension > 0), decide (refund > 0 && !cashExempt))
   if let some remaining := zoneIaAid g then
     let base := (bases.map fun (base, _, _, _) => base).foldl (· + ·) 0

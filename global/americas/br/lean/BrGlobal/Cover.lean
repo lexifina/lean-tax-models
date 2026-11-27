@@ -244,12 +244,17 @@ def presumidoSelected (g : CanonGlobal) : Bool :=
 def presumido (g : CanonGlobal) : Bool := g.entity == .company && presumidoSelected g
   && intField (co g) "priorYearRevenue" g.company.turnover ≤ 78000000
 
-/-- LC 224/2025 art. 4 §§ 4 VII, 5 & art. 14 I a, III (DOU 26.12.2025 Edição extra; held Planalto copy
+/-- LC 224/2025 art. 4 §§ 4 VII, 5 I-II & art. 14 I a, III (DOU 26.12.2025 Edição extra; held Planalto copy
 `wb20261019021555_lcp224.htm`, SHA-256 9089eb699ad44380aad9c0e69a442409d8a3f5643b589ab96286189f903a3bc5):
 "acréscimo de 10% (dez por cento) nos percentuais de presunção" on gross revenue exceeding R$ 5,000,000
-in the calendar year (IRPJ from 1 Jan 2026 per art. 14 III; CSLL from 1 Apr 2026 per art. 14 I a: 9/12 in 2026). -/
-def presumedBase (y : Nat) (rev pct : Int) (csll : Bool) : Int :=
-  let above := pos (rev - 5000000)
+in the calendar year, with § 5 I: "o limite proporcionalmente a cada período de apuração no ano,
+permitido o ajuste nos períodos seguintes" (R$ 5,000,000 × months / 12: R$ 1,250,000 per quarter,
+R$ 2,500,000 per 6 months, R$ 5,000,000 per 12 months). In force 2026 (IRPJ from 1 Jan 2026 per
+art. 14 III; CSLL from 1 Apr 2026 per art. 14 I a: 9/12 in 2026); 2025 unchanged (no uplift). -/
+def presumedBase (y : Nat) (rev pct : Int) (csll : Bool) (months : Int := 12) : Int :=
+  let m := max 0 (min 12 months)
+  let limit := divR .down (5000000 * m) 12
+  let above := pos (rev - limit)
   let extra := if y ≥ 2026 then bp above (pct / 10) else 0
   bp rev pct + (if y == 2026 && csll then divR .down (extra * 9) 12 else extra)
 
@@ -268,13 +273,16 @@ def presumidoF (y : Nat) : Family :=
       let act := strField c "presumidoActivity" (strField c "businessActivity" defaultAct)
       let (pI, pC) := presumedPct act
       let other := pos (intField c "presumidoOtherIncome")
-      let bI := presumedBase y rev pI false + other
-      let bC := presumedBase y rev pC true + other
-      -- Lei 9.249/1995 art. 3 §§ 1-2 (Redação Lei 9.430/1996): R$ 20,000 × months of assessment period
-      let thr := 20000 * BrGlobal.Corporate.adicionalMonths g
+      -- Lei 9.249/1995 art. 3 §§ 1-2 & Lei 9.430/1996 arts. 1, 25-26: assessment-period months
+      -- (default 12, clamped 0..12) scale both the R$ 20,000/month IRPJ adicional band and the
+      -- 2026 LC 224/2025 art. 4 § 5 I R$ 5,000,000/year gross-revenue threshold.
+      let months := BrGlobal.Corporate.adicionalMonths g
+      let bI := presumedBase y rev pI false months + other
+      let bC := presumedBase y rev pC true months + other
+      let thr := 20000 * months
       [charge .cit "IRPJ" bI id (fun b => bp b 1500 + bp (pos (b - thr)) 1000)
-         (statute := "Lei 9.249/1995 arts. 3 §§ 1-2, 15 § 1 (presumed profit; adicional above R$ 20.000/month), Lei 9.430/1996 art. 25 II (other income in full); Lei 9.718/1998 art. 13 (revenue up to R$ 78 million)" ++ (if y ≥ 2026 then "; LC 224/2025 art. 4 §§ 4 VII, 5 (+10 % above R$ 5 million)" else "")),
-       charge .cit "CSLL" bC id (fun b => bp b 900) (statute := "Lei 7.689/1988 art. 3 III (9 %), Lei 9.249/1995 art. 20" ++ (if y ≥ 2026 then "; LC 224/2025 (from April 2026)" else "")),
+         (statute := "Lei 9.249/1995 arts. 3 §§ 1-2, 15 § 1 (presumed profit; adicional above R$ 20.000/month), Lei 9.430/1996 arts. 1, 25-26 (quarterly/period assessment; other income in full); Lei 9.718/1998 art. 13 (revenue up to R$ 78 million)" ++ (if y ≥ 2026 then "; LC 224/2025 art. 4 §§ 4 VII, 5 I (+10 % above R$ 5 million/year, prorated by assessment period)" else "")),
+       charge .cit "CSLL" bC id (fun b => bp b 900) (statute := "Lei 7.689/1988 art. 3 III (9 %), Lei 9.249/1995 art. 20" ++ (if y ≥ 2026 then "; LC 224/2025 art. 4 §§ 4 VII, 5 I (from April 2026, prorated by assessment period)" else "")),
        charge .vat "PIS/COFINS (cumulativo)" rev id (fun b => bp b 365)
          (statute := "Lei 9.718/1998 arts. 2-3, 8 (0,65 % + 3 %); Lei 10.637/2002 art. 8 II, Lei 10.833/2003 art. 10 II (presumed-profit companies stay cumulative)")] }
 
@@ -752,7 +760,7 @@ def families (pitOf : List String → Canon → Int) (y : Nat) (inssOf : Int →
 def unsupported (g : CanonGlobal) : List String :=
   if !keyed g then [] else
   icmsUnsupported g ++ itcmdUnsupported g
-  ++ when (presumido g) "lucro presumido: quarterly computation read as annual (adicional above R$ 240,000 a year); revenue by activity read from presumidoActivity when given; without it the top-level election uses the general 8 % IRPJ / 12 % CSLL pair. Prior-year receipts are approximated by current turnover when priorYearRevenue is absent; prior-year months active and the Lei 9.718 art. 14 exclusions need separate facts"
+  ++ when (presumido g) "lucro presumido: assessment-period months read from periodMonths/assessmentMonths (default 12, clamped 0..12), scaling the IRPJ adicional band (R$ 20,000/month, Lei 9.249/1995 art. 3 § 1) and the 2026 LC 224/2025 art. 4 § 5 I excess-revenue threshold (R$ 5,000,000/year prorated); revenue by activity read from presumidoActivity or businessActivity (default 8 % IRPJ / 12 % CSLL for regime election). Prior-year receipts are approximated by current turnover when priorYearRevenue is absent; prior-year months active and Lei 9.718 art. 14 exclusions need separate facts"
   ++ when (g.entity == .company && presumidoSelected g && !presumido g) "lucroPresumido: supplied prior-year revenue or current-turnover proxy above R$ 78 million (Lei 9.718 art. 13): lucro real applies; prior-year months active need separate facts"
   ++ when ((arr (g.raw.getObjValD "incomes")).any fun i => kindOf i == "fundIncome") "funds: come-cotas at 15 % (20 % short-term) on the year's income; the regressive complement at redemption (Lei 11.033 art. 1) not applied"
 
@@ -804,6 +812,10 @@ def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel
 -- Lei 9.249/1995 arts. 3, 15, 20 & LC 224/2025 art. 4 §§ 4 VII, 5 (2026 excess-revenue uplift)
 #guard presumedPct "retail" == (800, 1200) && presumedPct "domesticTrade" == (800, 1200)
 #guard presumedBase 2026 5597600 800 false == 452588 && presumedBase 2026 5597600 3200 false == 1810355
+-- LC 224/2025 art. 4 § 5 I (2026 proportional threshold: R$ 2.5M / 6m, R$ 1.25M / 3m; 2025 no uplift)
+#guard presumedBase 2026 2798800 800 false 6 == 226294 && presumedBase 2026 2500000 800 false 6 == 200000
+#guard presumedBase 2026 1399400 800 false 3 == 113147 && presumedBase 2026 1250000 800 false 3 == 100000
+#guard presumedBase 2025 2798800 800 false 6 == 223904
 #guard itcmdBase (Json.mkObj [("value", toJson (1000000 : Int)), ("assetKind", "unlistedShares"), ("bookValue", toJson (200000 : Int))]) == 200000
 #guard ufesp 2025 == 3702 && ufesp 2026 == 3842
 -- Lei 11.033/2004 art. 3º III, § 1º I-III (FII exemption boundaries, 2025 & 2026)

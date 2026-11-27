@@ -18,6 +18,11 @@ structure Person where
   wages : Int := 0
   selfEmployment : Int := 0
   pension : Int := 0
+  /-- `pension` is an ordinary account-based income stream from a taxed fund,
+  with no untaxed fund element or capped defined-benefit income. Below age 60
+  this input is its assessable component; from age 60 the whole benefit is non-assessable.
+  Other pension receipts retain their ordinary income classification. -/
+  taxedAccountBasedPension : Bool := false
   interest : Int := 0
   /-- Cash dividends from Australian listed companies, assumed fully franked at the 30 % corporate rate. -/
   dividends : Int := 0
@@ -59,9 +64,20 @@ s. 6-5 needs a receipt; contributions are not; s. 295-160 taxes them in the fund
 before the sacrifice. -/
 def sacrificedC (p : Params) (x : Person) : Int := if x.sacrifice then concessionalC p x else 0
 
+/-- ITAA 1997 s. 301-10: "If you are 60 years or over ... the benefit is not assessable income
+and is not exempt income". The declaration identifies an ordinary taxed-fund account-based
+benefit; s. 301-C untaxed components and s. 303-A defined benefits are separate categories.
+Official 2025-01-01 and 2026-07-01 volume 6 copies:
+https://www.legislation.gov.au/C2004A05138/2025-01-01/2025-01-01/text/original/epub/OEBPS/document_6/document_6.html
+SHA256 1ce2a4c071ecb2bfa65df3b859ee9a7a1904442838c250682a2d409482cc171d;
+https://www.legislation.gov.au/C2004A05138/2026-07-01/2026-07-01/text/original/epub/OEBPS/document_6/document_6.html
+SHA256 7d46df710500b1bdf2537737381020ee858de604908e3074b34521b044e86072. -/
+def assessablePension (x : Person) : Int :=
+  if x.taxedAccountBasedPension && x.age ≥ 60 then 0 else x.pension
+
 /-- Assessable income in cents (s. 6-5 ordinary income; s. 207-20 gross-up; s. 102-5 net capital gain). -/
 def assessableC (p : Params) (x : Person) : Int :=
-  aud (x.wages + x.selfEmployment + x.pension + x.interest + x.dividends + x.rental) - sacrificedC p x +
+  aud (x.wages + x.selfEmployment + assessablePension x + x.interest + x.dividends + x.rental) - sacrificedC p x +
     frankingCreditC (pos x.dividends) x.frankingRate + netCapitalGainC x.capitalGains
 
 /-- Taxable income (s. 4-15), whole dollars (in cents). Gifts and personal super deductions cannot create a loss
