@@ -42,21 +42,27 @@ def consumption : Family :=
 def health (w : Int) : Int := divR .down (3595 * w) 100000
 def ltc (w : Int) : Int := divR .down (4724 * w) 1000000
 
-/-- 2026 최저 보수월액 (최저보수월액, 국민건강보험법 §69⑤, 시행령 §33): 280,500 won/month.
-    Source: official NHIS 4insure.or.kr calculator (fetched 2026-11-26; sha256 per grid); confirmed by
-    back-calculation from 323 official-calculator rows. -/
+/-- 2026 최저 보수월액 (최저보수월액, 국민건강보험법 §69⑥, 시행령 §32·§33, 보건복지부고시 제2025-222호 제3조 제1호
+    "1. 직장가입자의 보수월액보험료 : 20,160원", 시행 2026-01-01; held `sources/nhis_health_limit_body2026_26.response.gz`,
+    raw_sha256 `ef5bec4478001d41fb25dbed3948d398a194f7e01fe7c4f4bf8acff0be679a5c`): 280,500 won/month. -/
 def nhisMinMonthly : Int := 280500
 
-/-- Monthly 보수월액 basis: supplied `krMonthlyPay` clamped to minimum, or wages/12 (annual calculation). -/
+/-- 2026 최고 보수월액 (국민건강보험법 §69⑥, 시행령 §32, 보건복지부고시 제2025-222호 제2조 제1호
+    "1. 직장가입자의 보수월액보험료 : 9,183,480원", 시행 2026-01-01; `9,183,480 / 0.0719 = 127,725,730.18`;
+    held `sources/nhis_health_limit_body2026_26.response.gz`,
+    raw_sha256 `ef5bec4478001d41fb25dbed3948d398a194f7e01fe7c4f4bf8acff0be679a5c`): 127,725,730 won/month. -/
+def nhisMaxMonthly : Int := 127725730
+
+/-- Monthly 보수월액 basis: supplied `krMonthlyPay` clamped to [nhisMinMonthly, nhisMaxMonthly], or wages/12 (annual calculation). -/
 def nhisBasis (g : CanonGlobal) (wages : Int) : Int :=
   let mp := intField g.raw "krMonthlyPay"
-  if mp > 0 then max mp nhisMinMonthly else pos wages / 12
+  if mp > 0 then min (max mp nhisMinMonthly) nhisMaxMonthly else pos wages / 12
 
-/-- Monthly health premium (전액, 7.19 %) truncated to 10 won; each half = monthly employee or employer share. -/
+/-- Monthly health premium (전액, 7.19 %, 국민건강보험법 시행령 §44①) half share truncated to 10 won. -/
 def nhisMonthlyHealth (basis : Int) : Int := basis * 719 / 10000 / 2 / 10 * 10
 
-/-- Monthly LTC premium (전액, 0.9448 %) truncated to 10 won; each half = monthly employee or employer share. -/
-def nhisMonthlyLtc (basis : Int) : Int := basis * 9448 / 1000000 / 2 / 10 * 10
+/-- Monthly LTC premium (노인장기요양보험법 §9①, 시행령 §4: health premium × 0.9448 % / 7.19 %) truncated to 10 won. -/
+def nhisMonthlyLtc (basis : Int) : Int := nhisMonthlyHealth basis * 9448 / 71900 / 10 * 10
 
 /-- Annual employee (2100) or employer (2200) health premium from monthly basis × 12. -/
 def nhisAnnualHealth (basis : Int) : Int := nhisMonthlyHealth basis * 12
@@ -66,9 +72,10 @@ def nhisAnnualLtc (basis : Int) : Int := nhisMonthlyLtc basis * 12
 
 /-- 2026 직장가입자 건강보험 and 장기요양보험 employee (2100) charges, using `krMonthlyPay` when supplied.
     국민건강보험법 §76①: employee half of the 직장가입자 보수월액 보험료.
-    §69⑤ and 시행령 §33: minimum 보수월액 280,500 won/month in 2026 (source: NHIS 4insure.or.kr, 2026-11-26).
-    시행령 §44①: 7.19 %; 노인장기요양보험법 시행령 §4: 0.9448 % of pay, from 2026-01-01.
-    Truncation: monthly premium truncated to nearest 10 won (공단의 보험료 10원 단위 절사 관행). -/
+    §69⑥, 시행령 §32·§33, 보건복지부고시 제2025-222호 제2조·제3조 (시행 2026-01-01): 하한 20,160원 (보수월액 280,500원),
+    상한 9,183,480원 (보수월액 127,725,730원).
+    시행령 §44①: 7.19 %; 노인장기요양보험법 §9①, 시행령 §4: 0.9448 % of pay (0.9448 / 7.19 of health premium), from 2026-01-01.
+    Truncation: monthly premium truncated to nearest 10 won (국민건강보험법 §84). -/
 def nhisEmployee : Family :=
   { name := "2100 건강보험·장기요양보험 (직장가입자 employee)", covers := [.sscEmployee],
     run := fun _ g _ => if g.entity == .company then [] else
@@ -76,30 +83,31 @@ def nhisEmployee : Family :=
         let basis := nhisBasis g a.wages
         flatCharge .sscEmployee "건강보험 직장가입자 (employee 3.595 %)" (nhisAnnualHealth basis)
           (event := s!"adult {k + 1}") (level := .social) (bearer := .entity)
-          (statute := "국민건강보험법 §76①, 시행령 §44① (7.19 % 2026, half each); §69⑤, 시행령 §33 최저 보수월액 280,500 won/month (NHIS 4insure.or.kr 2026-11-26)"))
+          (statute := "국민건강보험법 §76①, 시행령 §44① (7.19 % 2026, half each); §69⑥, 시행령 §32, 보건복지부고시 제2025-222호 제2·3조 (하한 20,160원 / 상한 9,183,480원, 보수월액 280,500–127,725,730원)"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         let basis := nhisBasis g a.wages
         flatCharge .sscEmployee "장기요양보험 직장가입자 (employee 0.4724 %)" (nhisAnnualLtc basis)
           (event := s!"adult {k + 1}") (level := .social) (bearer := .entity)
-          (statute := "노인장기요양보험법 §9①, 시행령 §4 (0.9448 % of pay 2026, half each); 최저 보수월액 280,500 won/month (NHIS 4insure.or.kr 2026-11-26)")) }
+          (statute := "노인장기요양보험법 §9①, 시행령 §4 (건강보험료 × 0.9448 % / 7.19 %, 2026, half each); 국민건강보험법 §69⑥, 보건복지부고시 제2025-222호 보수월액 280,500–127,725,730원")) }
 
 /-- 2026 employer (2200) health and LTC charges. When `krMonthlyPay` is supplied, uses the monthly-basis
-    formula with the minimum 보수월액 (§69⑤, 시행령 §33). Falls back to annual-wages calculation otherwise. -/
+    formula clamped to [nhisMinMonthly, nhisMaxMonthly] (§69⑥, 시행령 §32, 보건복지부고시 제2025-222호).
+    Falls back to annual-wages calculation otherwise. -/
 def social : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ => if g.entity == .company then [] else
       ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         let mp := intField g.raw "krMonthlyPay"
-        let due := if mp > 0 then nhisAnnualHealth (max mp nhisMinMonthly) else health a.wages
+        let due := if mp > 0 then nhisAnnualHealth (nhisBasis g a.wages) else health a.wages
         flatCharge .sscEmployer "건강보험 (employer 3.595 %)" due
           (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
-          (statute := "국민건강보험법 art. 73; 시행령 제44조 ① as amended 2025-12-23 (7.19 %, half each); §69⑤, 시행령 §33 최저 보수월액 280,500 won/month (NHIS 4insure.or.kr 2026-11-26)"))
+          (statute := "국민건강보험법 art. 76①; 시행령 제44조 ① as amended 2025-12-23 (7.19 %, half each); §69⑥, 시행령 §32, 보건복지부고시 제2025-222호 제2·3조 (보수월액 280,500–127,725,730원)"))
       ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         let mp := intField g.raw "krMonthlyPay"
-        let due := if mp > 0 then nhisAnnualLtc (max mp nhisMinMonthly) else ltc a.wages
+        let due := if mp > 0 then nhisAnnualLtc (nhisBasis g a.wages) else ltc a.wages
         flatCharge .sscEmployer "장기요양보험 (employer 0.4724 %)" due
           (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
-          (statute := "노인장기요양보험법 art. 9; 시행령 제4조 (0.9448 % of pay from 2026-01-01, half each); §69⑤, 시행령 §33 최저 보수월액 280,500 won/month (NHIS 4insure.or.kr 2026-11-26)")) }
+          (statute := "노인장기요양보험법 art. 9①; 시행령 제4조 (건강보험료 × 0.9448 % / 7.19 %, 2026, half each); 국민건강보험법 §69⑥, 보건복지부고시 제2025-222호 보수월액 280,500–127,725,730원")) }
 
 def families : List Family := [consumption]
 def socialFamilies : List Family := [social]
@@ -126,6 +134,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard nhisMonthlyLtc 400000 == 1880
 #guard nhisAnnualHealth 400000 == 172560
 #guard nhisAnnualLtc 400000 == 22560
+-- Upper limit check (2026 보건복지부고시 제2025-222호 제2조 제1호: 보수월액 상한 127,725,730원):
+#guard nhisMonthlyHealth nhisMaxMonthly == 4591730
+#guard nhisMonthlyLtc nhisMaxMonthly == 603370
+#guard nhisAnnualHealth nhisMaxMonthly == 55100760
+#guard nhisAnnualLtc nhisMaxMonthly == 7240440
 
 -- tobacco as in 2025: 1,007 won per 20 cigarettes + 43.99 % of it
 #guard (tobacco [{ good := .cigarettes, amount := 4500, quantity := 20000 }]).map (·.due) == [1007, 442]
