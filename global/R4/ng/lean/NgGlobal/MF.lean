@@ -65,12 +65,83 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+-- PITA Cap. P8 s. 75(1) proviso & Third Sch. (2025) and Nigeria Tax Act 2025 NASS s. 162(1)(s) / LIRS s. 163(1)(s) (2026): foreign-source dividend or interest brought into Nigeria through approved channels is exempt; unremitted/non-approved-channel foreign investment income of a resident individual is taxed at progressive PIT rates (PITA ss. 3(1), 11; NTA 2025 ss. 12(1)(a), 28(2)(a)(iii), 58 & Fourth Schedule; NTAA 2025 s. 51(3) franking applies only to Nigerian-company dividends).
+def approvedForEx (j : Json) : Bool :=
+  boolField j "ngApprovedChannelRemittance" || boolField j "documentationHeld" ||
+  boolField j "ngForeignApprovedChannelInterest" || boolField j "ngForeignApprovedChannelDividend"
+
+def jNonRes (j : Json) : Bool :=
+  boolField j "ngNonResident" || (match j.getObjVal? "resident" with | .ok (.bool false) => true | _ => false)
+
+def stackedEnsureAdult (m : GlobalModel) (args : List String) (g : CanonGlobal) (prev adds : List (Nat × Int)) : Int :=
+  if adds.all (·.2 == 0) then 0 else
+  let cRouted := m.route g
+  let c := if cRouted.adults.isEmpty then
+    { cRouted with adults := [NgTax.adultW 0], raw := cRouted.raw.setObjVal! "adults" (Json.arr #[Json.mkObj [("wages", toJson (0 : Int))]]) }
+  else cRouted
+  let c0 := prev.foldl (fun acc (i, d) => addWages acc i d) c
+  pos (jsonIncomeTax (m.pit args (adds.foldl (fun acc (i, d) => addWages acc i d) c0)) - jsonIncomeTax (m.pit args c0))
+
+def foreignPitStatute (yr : String) : String :=
+  if yr == "2025" then
+    "PITA Cap. P8 ss. 3(1), 11 & First Schedule (worldwide investment income of resident individual; s. 75(1) proviso exempts foreign dividend/interest only when brought into Nigeria through Government approved channels)"
+  else
+    "Nigeria Tax Act 2025 ss. 12(1)(a), 28(1), 28(2)(a)(iii), 58 & Fourth Schedule; NTAA 2025 s. 51(3) (franking limited to dividends distributed by a Nigerian company; s. 162(1)(s) / s. 163(1)(s) exempts foreign dividend/interest only when brought into Nigeria through approved channels)"
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
-  (if true && (true) then viaRecord m args g "1100 Withholding tax on dividends received by individuals (10 %, final)" .dividend (h.dividends) "household dividends" else [])
-  ++ (if (m.year == "2025") then (let x := h.interest + isum ((g.incomes.filter (·.kind == .interest)).map (·.amount)); if 0 < x then [charge .pit "Withholding tax on interest received by individuals (10 %, final)" x (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (event := "household interest") (statute := "PITA s. 70; Withholding Tax Regulations (FIRS public notice on WHT, 10 %, final for individuals)")] else []) else [])
+  let hhFor := boolField g.raw "foreign" || boolField h.raw "foreign"
+  let hhApp := approvedForEx g.raw || approvedForEx h.raw
+  let hhNr := jNonRes g.raw || jNonRes h.raw
+  let rawIncs := (arrField g.raw "incomes").toList
+  let hhDivCs : List Charge :=
+    if h.dividends ≤ 0 then []
+    else if !hhFor then
+      viaRecord m args g "1100 Withholding tax on dividends received by individuals (10 %, final)" .dividend h.dividends "household dividends"
+    else if hhApp || hhNr then []
+    else
+      let adds := split g h.dividends
+      let due := stackedEnsureAdult m args g [] adds
+      [charge .pit "Personal income tax on non-exempt foreign dividends" h.dividends (fun y => pos y) (fun _ => due) (event := "household dividends") (statute := foreignPitStatute m.year)]
+  let recForDivItems : List (Nat × Int × String) :=
+    (g.incomes.zipIdx.filter (fun (x, _) => x.kind == .dividend && x.foreign && x.amount > 0)).filterMap fun (x, i) =>
+      let ij := (rawIncs[i]?).getD Json.null
+      if approvedForEx ij || hhApp || hhNr || jNonRes ij then none
+      else
+        let pIdx := if x.person < h.adults.length then x.person else 0
+        some (pIdx, pos x.amount, s!"income {i + 1} (dividend)")
+  let initPrevDiv : List (Nat × Int) := if hhFor && !hhApp && !hhNr && h.dividends > 0 then split g h.dividends else []
+  let (prevAfterDiv, recForDivCs) := recForDivItems.foldl (fun (prev, cs) (pIdx, amt, ev) =>
+    let adds := [(pIdx, amt)]
+    let due := stackedEnsureAdult m args g prev adds
+    (prev ++ adds, cs ++ [charge .pit "Personal income tax on non-exempt foreign dividends" amt id (fun _ => due) (event := ev) (statute := foreignPitStatute m.year)])) (initPrevDiv, ([] : List Charge))
+  let intCs25 : List Charge :=
+    if m.year != "2025" then [] else
+    let domHhInt := if !hhFor then pos h.interest else 0
+    let domRecInt := isum ((g.incomes.filter (fun x => x.kind == .interest && !x.foreign)).map (·.amount))
+    let domInt := domHhInt + domRecInt
+    let domCs := if 0 < domInt then
+      [charge .pit "Withholding tax on interest received by individuals (10 %, final)" domInt (fun y => pct 10000 (pos y)) (fun y => pct 1000 y) (event := "household interest") (statute := "PITA s. 70; Withholding Tax Regulations (FIRS public notice on WHT, 10 %, final for individuals)")]
+    else []
+    let hhForIntItems : List (Nat × Int × String) :=
+      if hhFor && !hhApp && !hhNr && h.interest > 0 then
+        (split g h.interest).map (fun (pIdx, amt) => (pIdx, amt, "household interest"))
+      else []
+    let recForIntItems : List (Nat × Int × String) :=
+      (g.incomes.zipIdx.filter (fun (x, _) => x.kind == .interest && x.foreign && x.amount > 0)).filterMap fun (x, i) =>
+        let ij := (rawIncs[i]?).getD Json.null
+        if approvedForEx ij || hhApp || hhNr || jNonRes ij then none
+        else
+          let pIdx := if x.person < h.adults.length then x.person else 0
+          some (pIdx, pos x.amount, s!"income {i + 1} (interest)")
+    let (_, forIntCs) := (hhForIntItems ++ recForIntItems).foldl (fun (prev, cs) (pIdx, amt, ev) =>
+      let adds := [(pIdx, amt)]
+      let due := stackedEnsureAdult m args g prev adds
+      (prev ++ adds, cs ++ [charge .pit "Personal income tax on non-exempt foreign interest" amt id (fun _ => due) (event := ev) (statute := foreignPitStatute m.year)])) (prevAfterDiv, ([] : List Charge))
+    domCs ++ forIntCs
+  hhDivCs ++ recForDivCs ++ intCs25
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by

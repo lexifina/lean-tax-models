@@ -346,20 +346,70 @@ s. 2 adjustments, including the employment exclusion and unused-dividend-credit 
 Official ss. 10/12/14, current 2026-11-12,
 s. 10: "the last calendar year ending before the current payment period";
 s. 12(6)(a): "one-twelfth of the income ... for the base calendar year".
-The Jan-June half uses y-2 and July-Dec uses y-1. A s. 14 special estimate is outside scope.
-This corrects income timing only: the existing annual GIS tariff is an approximation and does
-not implement quarterly indexation or monthly reduction rounding for actual calendar payments. -/
+The Jan-June half uses y-2 and July-Dec uses y-1. A s. 14 special estimate or partial OAS pension
+is outside scope. Quarterly amounts below the top-up cut-off or at/above the overall cut-off
+are computed from the official tables; the intervening income band remains approximate. -/
 def gisIncomeYear (a : Json) (year : Nat) : Option Int :=
   match ((a.getObjValD "gisBaseYearIncome").getObjValD (toString year)).getInt? with
   | .ok income => some (pos income)
   | .error _ => none
 
-def gisPaymentYear (y : Nat) (a : Json) : Option Int := do
-  if boolField a "gisSection14Estimate" then none else
-    let first ← gisIncomeYear a (y - 2) -- OASA ss. 2, 10: July-June payment period.
+/-- OASA12(2),12.1(3): indexed quarter maxima and published income cut-offs.
+Official ESDC "Maximum Benefit Amounts and Related Figures", each of eight2025/2026 quarters;
+https://www.canada.ca/en/employment-social-development/programs/pensions/pension/statistics/
+{year}-quarterly-{quarter}.html. Held copies, actual URLs, dates and SHA256:
+Full OAS, single, full-year reference recipient. -/
+def gisQuarterRates (y : Nat) : List (Int × Int × Int) :=
+  if y == 2025 then [
+    -- january-march: ESDC Single person who receives an OAS pension $1,086.88 $22,056 $10,112 (maximum / income cut-off / top-up cut-off).
+    (108688, 22056, 10112),
+    -- april-june: ESDC Single person who receives an OAS pension $1,086.88 $22,056 $10,112 (maximum / income cut-off / top-up cut-off).
+    (108688, 22056, 10112),
+    -- july-september: ESDC Single person who receives an OAS pension $1,097.75 $22,272 $10,208 (maximum / income cut-off / top-up cut-off).
+    (109775, 22272, 10208),
+    -- october-december: ESDC Single person who receives an OAS pension $1,105.43 $22,440 $10,256 (maximum / income cut-off / top-up cut-off).
+    (110543, 22440, 10256)]
+  else if y == 2026 then [
+    -- january-march: ESDC Single person who receives an OAS pension $1,108.74 $22,488 $10,256 (maximum / income cut-off / top-up cut-off).
+    (110874, 22488, 10256),
+    -- april-june: ESDC Single person who receives an OAS pension $1,109.85 $22,512 $10,256 (maximum / income cut-off / top-up cut-off).
+    (110985, 22512, 10256),
+    -- july-september: ESDC Single person who receives an OAS pension $1,123.17 $22,800 $10,352 (maximum / income cut-off / top-up cut-off).
+    (112317, 22800, 10352),
+    -- october-december: ESDC Single person who receives an OAS pension $1,138.90 $23,112 $10,496 (maximum / income cut-off / top-up cut-off).
+    (113890, 23112, 10496)]
+  else []
+
+/-- OASA12(5)-(6): monthly base income rounded to the "next lower multiple of two dollars",
+then D/2; OASA12.1(1)(a): income above$2000 /12 rounded to "next lower multiple of four dollars",
+then C/4. Hence whole-CAD reductions are floor(income/24) and floor((income-2000)/48).
+Below the published top-up cut-off both components remain payable. At/above the overall
+cut-off both are zero. The intervening band needs the separate indexed top-up maximum. -/
+def gisQuarterCents (income : Int) (q : Int × Int × Int) : Option Int :=
+  let (maximum, cutoff, topupCutoff) := q
+  if income ≥ cutoff then some 0
+  else if income < topupCutoff then
+    some (pos (maximum - 100 * (divR .down (pos income) 24 + divR .down (pos (income - 2000)) 48)))
+  else none
+
+def gisExactPaymentYearCents (y : Nat) (a : Json) : Option Int := do
+  if (y != 2025 && y != 2026) || boolField a "gisSection14Estimate" || boolField a "gisPartialOasPension" then none else
+    let first ← gisIncomeYear a (y - 2)
     let second ← gisIncomeYear a (y - 1)
-    -- OASA s. 12(6)(a): six months use each annual base; amounts retain the existing tariff.
-    pure (divR .halfUp (gis first 0 0 + gis second 0 0) 2)
+    let qs := gisQuarterRates y
+    let q1 ← gisQuarterCents first (qs.getD 0 default)
+    let q2 ← gisQuarterCents first (qs.getD 1 default)
+    let q3 ← gisQuarterCents second (qs.getD 2 default)
+    let q4 ← gisQuarterCents second (qs.getD 3 default)
+    pure (3 * (q1 + q2 + q3 + q4)) -- Three monthly payments in each OASA2 payment quarter.
+
+def gisPaymentYear (y : Nat) (a : Json) : Option Int := do
+  if boolField a "gisSection14Estimate" || boolField a "gisPartialOasPension" then none else
+    let first ← gisIncomeYear a (y - 2)
+    let second ← gisIncomeYear a (y - 1)
+    match gisExactPaymentYearCents y a with
+    | some cents => pure (divR .halfUp cents 100)
+    | none => pure (divR .halfUp (gis first 0 0 + gis second 0 0) 2)
 
 def citTotal (co : Company) (dp : Int) : Int :=
   let c := { co with profit := co.profit + dp }
@@ -544,10 +594,11 @@ def unsupported (g : CanonGlobal) : List String :=
   ++ when (g.household.adults.length != 1 && (adultsOf g.household).any (fun a => boolField a "gisEligible")) "GIS for couples not modelled (incomplete)"
   ++ when ((g.household.year == 2025 || g.household.year == 2026) &&
       (adultsOf g.household).any (fun a => boolField a "gisEligible" && (gisPaymentYear g.household.year a).isNone))
-    "GIS payment-year amount unpriced: supply gisBaseYearIncome for both preceding calendar years after OASA s. 2 adjustments; s. 14 special estimates not modelled (incomplete)"
+    "GIS payment-year amount unpriced: supply gisBaseYearIncome for both preceding calendar years after OASA s. 2 adjustments; s. 14 special estimates and partial OAS pensions not modelled (incomplete)"
   ++ when ((g.household.year == 2025 || g.household.year == 2026) &&
-      (adultsOf g.household).any (fun a => boolField a "gisEligible" && (gisPaymentYear g.household.year a).isSome))
-    "GIS payment-year income timing uses OASA ss. 10, 12(6)(a); amount approximates each half with the existing annual tariff: quarterly indexation and monthly rounding not modelled (incomplete)"
+      (adultsOf g.household).any (fun a => boolField a "gisEligible" && (gisPaymentYear g.household.year a).isSome &&
+        (gisExactPaymentYearCents g.household.year a).isNone))
+    "GIS amount approximate: separate indexed top-up maximum for income between top-up and overall cut-offs not supplied; existing annual tariff retained in that band (incomplete)"
   ++ when (strField g.household.raw "provinceDec31" == "AB") "Alberta allocation: income earned in Ontario and other provincial establishments is not represented by the input"
   ++ when (strField g.raw "entityKind" == "trust") "trust: graduated rates of a graduated rate estate, the s. 104 (13) designations and the s. 107 (2) roll-out are not modelled; distributions read from distributedToBeneficiaries"
 
@@ -557,7 +608,13 @@ def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
       let j := m.pit args c
       if !keyedC c then j else
       match j with
-      | .obj _ => j.setObjVal! "benefits" (toJson ((intField j "benefits") + benefitsDelta y c []))
+      | .obj _ =>
+        let out := j.setObjVal! "benefits" (toJson ((intField j "benefits") + benefitsDelta y c []))
+        let a := (adultsOf c).getD 0 Json.null
+        if c.adults.length != 1 || !boolField a "gisEligible" then out else
+        match gisExactPaymentYearCents y a with
+        | none => out
+        | some cents => out.setObjVal! "detail" ((out.getObjValD "detail").setObjVal! "gisCents" (toJson cents))
       | _ => j,
     families := m.families.map wrapFam ++ [coverF y],
     unsupported := fun a g => m.unsupported a g ++ unsupported g }

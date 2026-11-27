@@ -39,6 +39,27 @@ def eeSocialMonthY (y : Nat) (vz : Int) : Int :=
 
 def eeSocialYearY (y : Nat) (w : Int) : Int := 11 * eeSocialMonthY y (w / 12) + eeSocialMonthY y (w - 11 * (w / 12))
 
+/-- Actual statutory pension category already awarded at income-year start, continuing
+through ordinary employment. Annual pension amount/age alone does not establish this fact.
+ZSP§19(3)(b): "starobný dôchodok, predčasný starobný dôchodok"; §128(4)2025/§128(3)2026:
+"Poistné na invalidné poistenie neplatí poistenec ... po priznaní starobného dôchodku alebo
+predčasného starobného dôchodku". Full official versions/hashes: ownsk/old-age-employee-law.json. -/
+def statutoryOldAgeAtYearStart (r : Lean.Json) : Bool :=
+  match r.getObjVal? "skStatutoryPensionAtYearStart" with
+  | .ok (.str s) => s == "oldAge" || s == "earlyOldAge"
+  | _ => false
+
+/-- ZSP§19(3)(b),§128(4)2025/§128(3)2026: retain ordinary illness/old-age premiums;
+disability and unemployment do not apply to this actual already-awarded pension class.
+Same monthly insured base/ceiling and cent rounding; midyear/other pension classes need facts. -/
+def eeSocialYearInsuredY (y : Nat) (w : Int) (oldAgeAtStart : Bool) : Int :=
+  if (y == 2025 || y == 2026) && oldAgeAtStart then
+    let month := fun vz =>
+      let b := min (pos vz) (socMaxMonthlyFor y)
+      pctD b sickEE + pctD b oldEE
+    11 * month (w / 12) + month (w - 11 * (w / 12))
+  else eeSocialYearY y w
+
 theorem eeSocialYearY_2025 (w : Int) : eeSocialYearY 2025 w = eeSocialYear w := by
   simp [eeSocialYearY, eeSocialYear, eeSocialMonthY, eeSocialMonth, socMaxMonthlyFor_2025]
 

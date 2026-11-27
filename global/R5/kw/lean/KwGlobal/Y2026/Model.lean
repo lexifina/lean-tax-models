@@ -39,7 +39,7 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 الزكاة ومساهمة الشركات المساهمة" =>
     .same "PwC Kuwait (Last reviewed 22.7.2026) taxes on corporate income: zakat on all publicly traded and closed Kuwaiti shareholding companies at 1 % of net profits (Law 46/2006)."
   | "1200 ضريبة الدخل على الهيئات المؤسسة" =>
-    .same "PwC Kuwait (Last reviewed 22.7.2026) taxes on corporate income: CIT only on foreign corporate bodies, current flat rate 15 %; corporate significant developments list only the DMTT (from 1.1.2025, executive regulations MR 55/2025). (hand tie: family charge \"ضريبة الدخل\" = Income Tax Decree 3/1955 art. 1, 3, 7 as replaced by Law 2/2008, the statute of entry 1)"
+    .same "Law 2/2008 art. 1 and Executive Regulations art. 2: corporate activity and income in Kuwait, irrespective of legal form, partners or place of establishment. MoF held 2008 scope carried to 2026; later scope amendments and nationality exemptions unread. Existing 15 % rate and DL 157/2024 group exception retained; no current-year rate change is certified by this scope reading."
   | "2200 PIFSS employer contributions" =>
     .same "PwC Kuwait other taxes (last reviewed 22.7.2026) and Deloitte Kuwait 2026: employer 11.5 % of the monthly salary up to KWD 2,750, the same text as for 2025; no 2026 change listed (secondary; B)"
   | "5123 customs import duty (WTO IDB 2025)" => .replace ((KwGlobal.model.families.filter (·.name == "5123 customs import duty (WTO IDB 2025)")).map fun f =>

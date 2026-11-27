@@ -114,8 +114,16 @@ def eval (o : Opts) (p : PIn) (b2 b3 pga : Int) (iackOk single : Bool) : PRes :=
   let mkb := mkbRateForYear * mkbBase / 100000
   let bw := p.winst - za - mkb
   let box1 := p.loon + p.pension + bw - pga
-  -- art. 2.18: verzamelinkomen (a box-1 loss is carried, not set off against boxes 2 and 3: not modelled)
-  let vi := p0 box1 + b2 + b3
+  -- Wet IB2.18,2025/2026: "het gezamenlijke bedrag van ... het inkomen uit
+  -- werk en woning ... het inkomen uit aanmerkelijk belang". Current Box1
+  -- losses enter aggregate income used by art.8.10: "het gedeelte van het
+  -- verzamelinkomen". Each box retains its own tax base and loss-carry rules.
+  -- Official2025-01-01/BWBR0011353 SHA256
+  -- f7b2400ecf54cefe155b9a4d183ad9d3b420704952252babb15df9ae9f4bfa56;
+  -- official2026-02-21/BWBR0011353 SHA256
+  -- 7dfc78ef5d2156d0043c46df7c7a55d7708298fcf8096d120c0059a15004f11f.
+  -- URLs/versioned original articles: ownnlb/X28a4ac19_law.json.
+  let vi := (if o.year = 2025 || o.year = 2026 then box1 else p0 box1) + b2 + b3
   -- Wet IB art.8.1(1)(e), 2022/2023/2024/2025/2026: "winst uit een of meer ondernemingen".
   -- Active business profit precedes ondernemersaftrek and MKB-winstvrijstelling
   -- in earned income; taxable Box 1 profit above keeps those deductions.

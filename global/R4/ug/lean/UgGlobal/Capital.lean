@@ -27,8 +27,9 @@ def interestCharges (amount : Int) (source : Lean.Json) (event : String) : List 
   let collection := flatCharge .pit "Withholding tax on interest (resident)" w
     (event := event) (base := x) (statute := "ITA s. 127(1), Schedule 4 Part IX")
   if UgTax.interestFinal source then [collection] else
-    [collection, flatCharge .pit "Credit for resident interest withholding" (-w)
-      (event := event) (base := x) (statute := "ITA s. 146(3)-(4): non-final withholding credited on assessment")]
+    let credited := flatCharge .pit "Credit for resident interest withholding" (-w)
+      (event := event) (base := x) (statute := "ITA s. 146(3)-(4): non-final withholding credited on assessment")
+    [collection, { credited with gross := 0, credit := w }] -- s. 146(3): identify the credit, with due = gross - credit.
 
 def intWht : Family :=
   { name := "1100 Withholding tax on interest (resident)", covers := [],

@@ -65,12 +65,41 @@ def coLoss25 (g : CanonGlobal) : Company :=
   let lf := if hasLsa then min lf0 (pos (intField cj "lossSetAgainst" (intField g.raw "lossSetAgainst" 0))) else lf0
   { g.company with lossesForward := lf }
 
+-- Industrial Development (Income Tax Relief) Act Cap. I7 LFN 2004 ss. 10(1)-(2), 16(1): certified pioneer profits during the 3+2 year tax relief period do not form part of assessable or total profits and are exempt from tax under CITA (including s. 33 minimum tax).
+def isPioneer25 (g : CanonGlobal) : Bool :=
+  let cj := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let pFlag := g.company.flags.contains "pioneer" || boolField cj "pioneer" || boolField g.raw "pioneer"
+  let py := intField cj "pioneerYear" (intField g.raw "pioneerYear" 0)
+  let iy := intField cj "incentiveYear" (intField g.raw "incentiveYear" 0)
+  if pFlag then
+    let y := if py != 0 then py else if iy != 0 then iy else 1
+    decide (1 ≤ y) && decide (y ≤ 5)
+  else
+    decide (1 ≤ iy) && decide (iy ≤ 5)
+
+-- CITA Cap. C21 s. 33(2) as substituted by Finance Act 2021 s. 10 & s. 80(3): franked investment income (domestic Nigerian dividends) is deducted from gross turnover for the 0.5 % minimum tax base, while s. 105 band classification uses gross turnover.
+def frankedDiv25 (g : CanonGlobal) : Int :=
+  let cj := match g.raw.getObjVal? "company" with | .ok j => j | _ => Lean.Json.null
+  let rawDiv := pos (intField cj "dividendsReceived" 0)
+  let totDiv := max (pos g.company.dividendsReceived) rawDiv
+  let forDiv := min totDiv (pos (intField cj "foreignDividendsReceived" 0))
+  pos (totDiv - forDiv)
+
 def corporate : Family :=
   { name := "1200 Companies income tax", covers := [.cit],
-    run := fun _ g _ => if g.entity != .company then [] else [R4.citCharge (citPick (coLoss25 g)).1 (citPick (coLoss25 g)).2 (coLoss25 g) "CITA Cap. C21 s. 40 as substituted by Finance Act 2019 s. 16 (small company: exempt under s. 23 (1) (o); medium-sized company 20 kobo per naira; large company 30 kobo per naira), s. 105 definitions (small: gross turnover N25,000,000 or less; medium: greater than N25,000,000 but less than N100,000,000); minimum tax s. 33 (2) as substituted by Finance Act 2021 s. 10 (0,5 % of gross turnover less franked investment income; 0,25 % only for 2020-2021) and s. 33 (3) (b) (Finance Act 2019 s. 14: not applicable below N25,000,000)" (step := 1)] ++ whtR.charges g.company }
+    run := fun _ g _ =>
+      if g.entity != .company then [] else
+      let co0 := coLoss25 g
+      let (reg, min0) := citPick co0
+      let minReg := if isPioneer25 g then minB0 else min0
+      let coMin := { co0 with turnover := pos (co0.turnover - frankedDiv25 g) }
+      [R4.citCharge reg minReg coMin "CITA Cap. C21 s. 40 as substituted by Finance Act 2019 s. 16 (small company: exempt under s. 23 (1) (o); medium-sized company 20 kobo per naira; large company 30 kobo per naira), s. 105 definitions (small: gross turnover N25,000,000 or less; medium: greater than N25,000,000 but less than N100,000,000); minimum tax s. 33 (2) as substituted by Finance Act 2021 s. 10 (0,5 % of gross turnover less franked investment income; s. 80 (3) domestic dividends) and s. 33 (3) (b) (Finance Act 2019 s. 14: not applicable below N25,000,000); IDITRA Cap. I7 ss. 10, 16 (1) pioneer tax holiday exemption" (step := 1)] ++ whtR.charges g.company }
+
+#guard ((corporate.run [] { id := "fii25", entity := .company, household := { id := "fii25" }, company := { profit := 0, turnover := 200000000, dividendsReceived := 50000000 } } []).map (·.due)) == [750000]
+#guard ((corporate.run [] { id := "pio25", entity := .company, household := { id := "pio25" }, company := { profit := 0, turnover := 200000000, flags := ["pioneer"] } } []).map (·.due)) == [0]
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
-  ["Finance Act 2022 not held (flagged); the 2025 rates rest on FA 2019 (s. 40), FA 2021 (s. 33) and FA 2023 (no change to s. 23, 33 or 40)", "franked investment income is not deducted from the minimum-tax base; the four-year start-up exclusion and the other s. 33 (3) exclusions are not modelled; tertiary education tax (3 %) and other levies on profits are separate taxes, not modelled here", "services: the Schedule's consultancy / technical / management / professional fees line (10 %) is applied to every service payment abroad; 'supply or rendering of services other than those specifically listed' is 5 % (not distinguished)", "2024 Regulations (gazetted, effective 1 January 2025) replace the 2015 FIRS notice; services to non-resident individuals 5 % -> 10 %"]
+  ["Finance Act 2022 not held (flagged); the 2025 rates rest on FA 2019 (s. 40), FA 2021 (s. 33) and FA 2023 (no change to s. 23, 33 or 40)", "franked investment income (domestic dividends received, CITA s. 80 (3)) is deducted from the s. 33 (2) minimum-tax turnover base; the four-year start-up exclusion and the other s. 33 (3) exclusions are not modelled; tertiary education tax (3 %) and other levies on profits are separate taxes, not modelled here", "services: the Schedule's consultancy / technical / management / professional fees line (10 %) is applied to every service payment abroad; 'supply or rendering of services other than those specifically listed' is 5 % (not distinguished)", "2024 Regulations (gazetted, effective 1 January 2025) replace the 2015 FIRS notice; services to non-resident individuals 5 % -> 10 %"]
 
 end NgGlobal

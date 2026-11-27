@@ -386,6 +386,13 @@ def sameYearGiftPrior (g : CanonGlobal) (t : Transfer) (r : Lean.Json) : Transfe
       some (p.statutoryValue, (0 : Nat)) else none
   { t with prior := earlier }
 
+/-- ErbStG §14(1): unidentified parties cannot be treated as the same donor. -/
+def sameYearGiftUnsupported (g : CanonGlobal) : List String :=
+  if g.transfers.length > 1 && g.transfers.zipIdx.any (fun (t, i) =>
+      let r := (arrField g.raw "transfers").getD i Lean.Json.null
+      t.kind == .gift && t.prior.isEmpty && !ordinaryDatedCashGift g t r) then
+    ["ErbStG §14: multiple gifts require donorId, recipientId and dated ordinary cash acquisitions, or explicit same-donor prior history; unlinked transfers assessed separately"] else []
+
 def ordinaryErbschaft : Family :=
   { name := "4300 ErbSt", covers := [.estate],
     run := fun _ g _ =>
@@ -435,10 +442,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.company.lossesForward ≠ 0 then ["Gewerbesteuer: loss carry-forward (GewStG § 10a) not read; trade tax computed without it"] else [])
   ++ (if g.entity == .company && (intField g.raw "deHebesatz" 0) == 0 then ["Gewerbesteuer at the 2025 statutory minimum Hebesatz (200 %): give deHebesatz for the municipality"] else [])
 
-  ++ (if g.transfers.length > 1 && g.transfers.zipIdx.any (fun (t, i) =>
-        let r := (arrField g.raw "transfers").getD i Lean.Json.null
-        t.kind == .gift && t.prior.isEmpty && !ordinaryDatedCashGift g t r) then
-      ["ErbStG §14: multiple gifts require donorId, recipientId and dated ordinary cash acquisitions, or explicit same-donor prior history; unlinked transfers assessed separately"] else [])
+  ++ sameYearGiftUnsupported g
   ++ (if g.transfers.any (·.relation == .charity) then ["ErbStG § 13 exemptions for charities not modelled"] else [])
   ++ (if g.transfers.any (fun t => t.homeValue ≠ 0 || t.businessValue ≠ 0) then ["ErbStG § 13 (1) Nr. 4b/4c family home and §§ 13a-13c business reliefs not modelled"] else [])
   ++ (if g.assets.any (·.kind.isRealEstate) then ["Grundsteuer (GrStG 2025 Messzahlen, municipal Hebesatz) not modelled in the pilot"] else [])

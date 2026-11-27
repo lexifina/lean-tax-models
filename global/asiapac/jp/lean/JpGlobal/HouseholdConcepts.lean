@@ -1,5 +1,6 @@
 import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
+import JpTax.Social
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -515,6 +516,7 @@ private structure PensionAward where
   employer : Int
 
 private def pensionAward? (adult : Json) : Option PensionAward := do
+  guard (!(has adult "jpMonthlySharePay"))
   let profile ← (adult.getObjVal? "jpPensionShareBonus").toOption
   let age ← (adult.getObjValAs? Nat "age").toOption
   let benefit ← (adult.getObjValAs? Int "employeeShareBenefit").toOption
@@ -545,18 +547,52 @@ private def pensionAwardCharges (g : CanonGlobal) : List Charge :=
       [flatCharge .sscEmployee "厚生年金保険料 (現物賞与, employee)" award.employee event .social .entity statute award.standard,
        flatCharge .sscEmployer "厚生年金保険料 (現物賞与, employer)" award.employer event .social .employer statute award.standard]
 
-private def withPensionAwards (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [{ name := "employee pension on annual in-kind remuneration", covers := [],
-                                         run := fun _ g _ => pensionAwardCharges g }],
+private def monthlyShareCharges? (g : CanonGlobal) (adult : Json) (index : Nat) : Option (List Charge) := do
+  let profile ← (adult.getObjVal? "jpMonthlySharePay").toOption
+  let age ← (adult.getObjValAs? Nat "age").toOption
+  let value ← (profile.getObjValAs? Int "finalAnnualInKindValueYen").toOption
+  guard (value > 0 && 40 ≤ age && age < 65 && num adult "employeeShareBenefit" > 0 &&
+    (!(has adult "wages") || (adult.getObjValAs? Int "wages").toOption == some 0) &&
+    (!(has adult "employeeShareScheme") || (adult.getObjValAs? Bool "employeeShareScheme").toOption == some false) &&
+    !(has adult "jpPensionShareBonus"))
+  guard ((profile.getObjValAs? Bool "soleRegularDirectSharesForTwelveMonths").toOption == some true &&
+    (profile.getObjValAs? Bool "ordinaryTokyoFullYearCareGradesConfirmed").toOption == some true)
+  guard ([g.raw, hhJ g, adult].all fun site => !(has site "jpContributionBasis") &&
+    (!(has site "jpPrefectureIndex") || (site.getObjValAs? Nat "jpPrefectureIndex").toOption == some 12) &&
+    (!(has site "jpHealthPrefecture") || str site "jpHealthPrefecture" == "Tokyo"))
+  -- 健康保険法3(5),40,46,156,160,160条の2,161; 厚生年金保険法3(1)(3),20,25,81,82: regular assessed remuneration, not an annual bonus.
+  let health := JpTax.kenpoStd value
+  let pension := JpTax.kouseiStd value
+  let earlyRate := if g.year == 2025 then 1158 else 1150
+  let lateRate := if g.year == 2025 then 1150 else 1147
+  let periods : List (String × Int × Int × Int) :=
+    [("厚生年金保険料", pension, 1830, 12), ("健康・介護保険料 Jan-Feb", health, earlyRate, 2),
+     ("健康・介護保険料 Mar-Dec", health, lateRate, 10)] ++
+    (if g.year == 2026 then [("子ども・子育て支援金 Apr-Dec", health, 23, 9)] else [])
+  guard (periods.all fun (_, grade, rate, _) => grade * rate % 20000 == 0)
+  let event := s!"adult {index + 1}"
+  let statute := "健康保険法3(5),40,46,156,160,161; 介護保険法9(2); 厚生年金保険法3(1)(3),20,25,81,82; Tokyo Kyokai Kenpo and JPS regular remuneration tables" ++
+    (if g.year == 2026 then "; 健康保険法160条の2" else "")
+  return periods.flatMap fun (label, grade, rate, months) =>
+    let half := (grade * rate / 20000) * months
+    [flatCharge .sscEmployee (label ++ " (月例現物報酬, employee)") half event .social .entity statute (grade * months),
+     flatCharge .sscEmployer (label ++ " (月例現物報酬, employer)") half event .social .employer statute (grade * months)]
+
+private def withShareInsurance (m : GlobalModel) : GlobalModel :=
+  { m with families := m.families ++ [{ name := "social insurance on in-kind remuneration", covers := [],
+      run := fun _ g _ => pensionAwardCharges g ++ (awardAdults g).zipIdx.flatMap fun (adult, index) =>
+        (monthlyShareCharges? g adult index).getD [] }],
            unsupported := fun args g => m.unsupported args g ++
              (if (awardAdults g).any (fun adult => has adult "jpPensionShareBonus" && (pensionAward? adult).isNone) then
                ["Annual in-kind pension award uncomputed for an incomplete or conflicting record. Supply a single direct award for work, outside cash wages and the only bonus that month; ordinary nonexempt type-1 pension coverage for the payable month, no pension fund or multi-employer allocation, the final statutory in-kind value and month. For a half-yen split, ordinary cash settlement with no special agreement must be confirmed."] else []) ++
              (if (awardAdults g).any (fun adult => (pensionAward? adult).isSome) then
-               ["The annual direct-share assessment covers pension only. Health, childcare and employment premiums and the date/amount actually paid for income-tax deduction are not computed from this award profile."] else []) }
+               ["The annual direct-share assessment covers pension only. Health, childcare and employment premiums and the date/amount actually paid for income-tax deduction are not computed from this award profile."] else []) ++
+             (if (awardAdults g).any (fun adult => has adult "jpMonthlySharePay") then
+               ["Monthly direct-share premiums cover only ordinary full-year Tokyo Kyokai Kenpo and pension membership, unchanged category-2 care and confirmed stable assessed grades. The sole regular pay must be the twelve direct awards at final in-kind values. Conflicting or incomplete records and fractional monthly shares are uncomputed, not exempt. Employment insurance, the employer pension-based childcare levy and actual deductible payments are outside this profile."] else []) }
 
-def model (m : GlobalModel) : GlobalModel := withPensionAwards (wrap rules25 disp25 m)
+def model (m : GlobalModel) : GlobalModel := withShareInsurance (wrap rules25 disp25 m)
 def dated (d : DatedModel) : DatedModel :=
   let wrapped := wrapDated rules25 rules26 disp25 disp26 d
-  { wrapped with base := withPensionAwards wrapped.base, years := wrapped.years.map withPensionAwards }
+  { wrapped with base := withShareInsurance wrapped.base, years := wrapped.years.map withShareInsurance }
 
 end JpGlobal.HouseholdConcepts
