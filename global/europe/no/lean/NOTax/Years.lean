@@ -115,7 +115,7 @@ def grunnlagY (q : YP) (p : PersonIn) : Int := taxableAfter q.pf (alminneligBefo
 
 def taRateTicksY (q : YP) (p : PersonIn) : Int :=
   if lowRateAge p.age then q.taLow * personinntekt p
-  else q.taMid * pos p.wages + q.taLow * pos p.pension + q.taHigh * pos p.business
+  else q.taMid * pos p.wages + q.taLow * pos p.pension + taBusinessRateTicks q.taLow q.taMid q.taHigh p
 
 def taTicksY (q : YP) (p : PersonIn) : Int :=
   if personinntekt p ≤ q.taFloor then 0

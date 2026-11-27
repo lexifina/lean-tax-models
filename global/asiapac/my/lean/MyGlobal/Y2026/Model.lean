@@ -89,7 +89,7 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 corporate income tax and withholding" =>
     .same "Income Tax Act 1967 Sch. 1 Part I paras 2, 2A (24 %, SME bands), Sch. 1 Part XXI / s. 65E (CGT on unlisted MY shares: 10 % net gain or 2 % gross election if acquired before 2024-01-01) and ss. 109, 109B, Sch. 6 para 12B not amended by Finance Act 2025 (Act 874) for YA 2026 (verified in official AGC text as at 2026-01-01; withholding: other 2026 instruments not checked)"
   | "1100 dividend tax and RPGT" =>
-    .same "Act 874 does not amend the dividend charge; RPGT Act 1976 Sch. 5 rates untouched (Act 874 ss. 20-24 amend ss. 7, 21, 21B, 24 only)"
+    .replace [MyGlobal.Capital.capF26]
   | "4400 transfer duties on property" => .replace MyGlobal.Y2026.Property.families26
   | "5123 customs import duty (WTO IDB 2025)" =>
     .same "WTO IDB 2026 MFN applied rates equal to IDB 2025 on all 155 pack lines (research errata 2026-11-22, B; the 2025 tariff rules reused for 2026 events)"

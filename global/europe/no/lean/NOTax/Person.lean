@@ -31,6 +31,7 @@ structure PersonIn where
   pension : Int := 0
   /-- business income of an enkeltpersonforetak (no business capital: no skjermingsfradrag, § 12-12) -/
   business : Int := 0
+  productLevyFishingPersonIncome : Int := 0
   interest : Int := 0
   dividends : Int := 0
   /-- skjermingsfradrag available against the dividends (§ 10-12) -/
@@ -108,10 +109,18 @@ def taCoveredWages (p : PersonIn) : Int := pos (p.wages - pos p.wagesOutsideNorw
 def taBase (p : PersonIn) : Int :=
   taCoveredWages p + pos p.pension + pos p.business + pos p.nonTaxablePostingWages
 
+def taBusinessRateTicks (low middle high : Int) (p : PersonIn) : Int :=
+  let businessIncome := pos p.business
+  let fishingIncome := p.productLevyFishingPersonIncome
+  if lowRateAge p.age then low * businessIncome
+  else if 0 < fishingIncome && fishingIncome ≤ p.business then
+    middle * fishingIncome + high * (businessIncome - fishingIncome)
+  else high * businessIncome
+
 def taRateFor (low middle high : Int) (p : PersonIn) : Int :=
   let wageRate := p.taWageRateOverride.getD (if lowRateAge p.age then low else middle)
   wageRate * taCoveredWages p + low * pos p.pension +
-    (if lowRateAge p.age then low else high) * pos p.business +
+    taBusinessRateTicks low middle high p +
     NoGlobal.InboundPosting.nonTaxableWageRate * pos p.nonTaxablePostingWages
 
 /-- Trygdeavgift at the rates of TA 2025, before the phase-in cap (ticks). -/

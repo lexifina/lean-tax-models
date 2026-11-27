@@ -73,9 +73,20 @@ def pensionSelf (age : Nat) (biz : Int) : Int :=
     6 * mulDiv (pensionBase pensionFloorH1 pensionCeilH1 m) (2 * pensionRatePermille) 1000
       + 6 * mulDiv (pensionBase pensionFloorH2 pensionCeilH2 m) (2 * pensionRatePermille) 1000
 
+/-- 2025 지역가입자 월별 보험료액 하한 (국민건강보험법 §69⑥, 시행령 §32, 시행규칙 §44③ 단서 [월 28만원 이하],
+    보건복지부고시 제2024-289호 제3조 제2호 [2024.12.30 개정, 2025.01.01 시행]: "2. 지역가입자의 월별 보험료액 : 19,780원"
+    [연 237,360원]; sha256 `ab49085e...`). -/
+def healthFloorAnnual2025 : Int := 12 * 19780
+
 /-- 2025 지역가입자 건강보험료 + 장기요양보험료 (국민건강보험법 §69⑥, 시행령 §32, 보건복지부고시 제2024-289호 제2조 제2호 연 상한 54,050,040원; 노인장기요양보험법 §9①). -/
 def healthSelf (biz : Int) : Int :=
   let h := min (mulDiv (pos biz) healthRateTotal 10000) healthCapAnnual2025
+  h + mulDiv h ltcRatePpm (healthRateTotal * 100)
+
+/-- 2025 지역가입자 건강보험료 + 장기요양보험료 with statutory minimum floor (국민건강보험법 시행규칙 §44③ 단서, 보건복지부고시 제2024-289호 제3조 제2호, 노인장기요양보험법 §9①). -/
+def healthSelfRegional2025 (assessed : Int) : Int :=
+  let raw := mulDiv (pos assessed) healthRateTotal 10000
+  let h := if pos assessed ≤ 12 * 280000 then healthFloorAnnual2025 else min (max raw healthFloorAnnual2025) healthCapAnnual2025
   h + mulDiv h ltcRatePpm (healthRateTotal * 100)
 
 structure SocialOut where

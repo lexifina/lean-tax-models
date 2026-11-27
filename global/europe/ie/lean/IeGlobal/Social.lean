@@ -167,18 +167,32 @@ def ntf (g : CanonGlobal) : List Charge :=
       if g.entity == .company then
         ((g.raw.getObjValD "company").getObjValAs? Bool key).toOption
       else g.household.bool? key
-  -- NTF Act 2000 s. 4(1) (substituted by Social Welfare (No. 2) Act 2019 s. 29):
-  -- 1.0% of reckonable earnings with no annual earnings floor; default liable
-  -- for household wage earners when omitted, explicit flag required for companies.
+  -- NTF Act 2000 ss. 3, 4(1) (substituted by Social Welfare and Pensions Act 2011 s. 23(1)(b)
+  -- and Social Welfare (No. 2) Act 2019 s. 29): payable by every employer at 1.0% of reckonable
+  -- earnings with no annual earnings floor; defaults to liable when omitted for both household
+  -- and company employers unless explicitly excluded (ieNtfLiableEmployment=false) or exempt (s. 4(4)).
   let explicitLiable := explicitFact "ieNtfLiableEmployment"
-  let liable := explicitLiable.getD (g.entity != .company)
+  let liable := explicitLiable.getD true
   let exempt := (explicitFact "ieNtfPrsiExemption").getD false
   if !liable || exempt then [] else
   -- NTF Act 2000 s. 1(1)(b) excludes employed contributors under S.I. No. 312/1996
   -- art. 88(1) (Class J). When ieNtfLiableEmployment is explicitly declared true,
-  -- only explicit Class J excludes the adult (not the inferred <€38/wk 52-week floor).
+  -- only explicit Class J excludes wages (not the inferred <€38/wk 52-week floor).
   let wages := if g.entity == .company then
-      (if companyClassJ g then 0 else pos g.company.payroll)
+      if companyClassJ g then 0
+      else match explicitLiable with
+        | some true => pos g.company.payroll
+        | _ =>
+          let pay := pos g.company.payroll
+          if pay == 0 then 0 else
+          let n : Int := companyEmployees g
+          let avg := pay / n
+          let rem := pay % n
+          let allLow := (rem == 0 && avg < prsiClassJThresholdYear) ||
+            (rem > 0 && avg + 1 < prsiClassJThresholdYear)
+          if allLow then 0
+          else if avg < prsiClassJThresholdYear && rem > 0 then rem * (avg + 1)
+          else pay
     else (g.household.adults.zipIdx.map (fun (a, i) =>
       let excluded := match explicitLiable with
         | some true => IeTax.prsiClassJEmployment g.household i
@@ -219,7 +233,7 @@ def unsupportedBase (args : List String) (g : CanonGlobal) : List String :=
   else
     (if g.household.adults.any (fun a => 0 < a.wages) then ["The 2025 weekly pay pattern (evenly paid, 39 weeks at the January-September rate) taken by convention"] else [])
     ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees"] else [])
-    ++ ["2025 National Training Fund levy is available with explicit ieNtfLiableEmployment=true; ieNtfPrsiExemption supplies the statutory exemption. Eligibility is not inferred from the PRSI headline, age or pay. Household wage aggregation assumes all included employment has the declared status; company workers share it. Weekly rounding and special employer income-tax agreements under s.4(14) are not represented."]
+    ++ ["2025 National Training Fund levy (1%, NTF Act 2000 ss. 1, 3, 4(1)) applies by default to liable non-Class-J payroll unless ieNtfLiableEmployment=false or ieNtfPrsiExemption=true (s. 4(4)). Household wage aggregation assumes all included employment has the declared status; company workers share it. Weekly rounding and special employer income-tax agreements under s.4(14) are not represented."]
 
 
 def unsupported (args : List String) (g : CanonGlobal) : List String :=

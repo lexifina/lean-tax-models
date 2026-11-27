@@ -75,7 +75,10 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
   let inv2 := half2 c.interest + half2 c.dividends
   let kids := kidAges c
   let bo := birthOrders c
-  let mk (a : Adult) (i d : Int) (claims : Bool) (spouseOk : Bool) (spouseOld : Bool) (first : Bool) : PersonIn :=
+  -- 국민건강보험법 §5②1·시행규칙 별표 1의2: 직장가입자의 배우자로서 사업소득이 없고 연간 합산소득이 2,000만원 이하이면 피부양자
+  let nhiDepOf (m : Bool) (sp self : Adult) (selfInv : Int) : Bool :=
+    m && sp.wages > 0 && self.wages ≤ 0 && self.selfEmployment ≤ 0 && pos self.pension + pos selfInv ≤ 20000000
+  let mk (a : Adult) (i d : Int) (claims : Bool) (spouseOk : Bool) (spouseOld : Bool) (first : Bool) (nhiDep : Bool := false) : PersonIn :=
     { age := a.age, wages := a.wages, biz := a.selfEmployment, pension := a.pension,
       interest := i, dividends := d,
       pensionContrib := if first then c.pensionContributions else 0,
@@ -83,7 +86,7 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
       spouse := spouseOk, spouseElderly := spouseOk && spouseOld,
       kids := if claims then kids else [], births := if claims then bo else [],
       singleParent := claims && !(c.married && couple), standard := std,
-      oecdSocial := c.str? "krConvention" == some "oecd", year := (c.year : Int) }
+      oecdSocial := c.str? "krConvention" == some "oecd", nhiDependent := nhiDep, year := (c.year : Int) }
   match c.adult2? with
   | none =>
     let p := mk a1 c.interest c.dividends true false false true
@@ -100,8 +103,10 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
     let m := c.married
     let s2ok := m && spouseQualifies a2 inv2
     let s1ok := m && spouseQualifies a1 inv1
-    let p1 := mk a1 (half1 c.interest) (half1 c.dividends) (claimant == 0) s2ok (a2.age ≥ 70) true
-    let p2 := mk a2 (half2 c.interest) (half2 c.dividends) (claimant == 1) s1ok (a1.age ≥ 70) false
+    let d1 := nhiDepOf m a2 a1 inv1
+    let d2 := nhiDepOf m a1 a2 inv2 || (m && a1.wages ≤ 0 && a2.wages ≤ 0 && a2.selfEmployment ≤ 0 && a2.pension ≤ 0 && inv2 ≤ 10000000)
+    let p1 := mk a1 (half1 c.interest) (half1 c.dividends) (claimant == 0) s2ok (a2.age ≥ 70) true d1
+    let p2 := mk a2 (half2 c.interest) (half2 c.dividends) (claimant == 1) s1ok (a1.age ≥ 70) false d2
     let o1 := person p1
     let o2 := person p2
     let e1 := pos a1.wages + pos a1.selfEmployment

@@ -87,7 +87,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   IeGlobal.Social.classJUnsupported g ++
   (if g.household.adults.any (fun a => 0 < a.wages) then ["2026 pay taken as 52 equal weekly payments, 39 before 1 October"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees"] else [])
-  ++ ["2026 National Training Fund levy is available with explicit ieNtfLiableEmployment=true; ieNtfPrsiExemption supplies the statutory exemption. Eligibility is not inferred from the PRSI headline, age or pay. Household wage aggregation assumes all included employment has the declared status; company workers share it. Weekly rounding and special employer income-tax agreements under s.4(14) are not represented."]
+  ++ ["2026 National Training Fund levy (1%, NTF Act 2000 ss. 1, 3, 4(1)) applies by default to liable non-Class-J payroll unless ieNtfLiableEmployment=false or ieNtfPrsiExemption=true (s. 4(4)). Household wage aggregation assumes all included employment has the declared status; company workers share it. Weekly rounding and special employer income-tax agreements under s.4(14) are not represented."]
 
 -- 20 000 (low rate both parts): 15 000 x 8 % + 5 000 x 8,15 % = 1 200 + 407,50 -> 1 607 (2025: 1 585)
 #guard prsiEmployer 20000 == 1607 && IeGlobal.Social.prsiEmployer 20000 == 1585

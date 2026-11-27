@@ -86,9 +86,23 @@ def pensionSelf (age : Nat) (biz : Int) : Int :=
     6 * mulDiv (pensionBase pensionFloorH1 pensionCeilH1 m) (2 * pensionRatePermille) 1000
       + 6 * mulDiv (pensionBase pensionFloorH2 pensionCeilH2 m) (2 * pensionRatePermille) 1000
 
+/-- 2025 지역가입자 월별 보험료액 하한 (국민건강보험법 §69⑥, 시행령 §32, 시행규칙 §44③ 단서, 보건복지부고시 제2024-289호 제3조 제2호: 19,780원/월). -/
+def healthFloorAnnual2025 : Int := 12 * 19780
+
+/-- Y2026: 2026 지역가입자 월별 보험료액 하한 (국민건강보험법 §69⑥, 시행령 §32, 시행규칙 §44③ 단서 [월 28만원 이하],
+    보건복지부고시 제2025-222호 제3조 제2호 [2025.12.24 개정, 2026.01.01 시행]: "2. 지역가입자의 월별 보험료액 : 20,160원"
+    [연 241,920원]; sha256 `ef5bec44...`). -/
+def healthFloorAnnual2026 : Int := 12 * 20160
+
 /-- 2025 지역가입자 건강보험료 + 장기요양보험료 (국민건강보험법 §69⑥, 시행령 §32, 보건복지부고시 제2024-289호 제2조 제2호 연 상한 54,050,040원; 노인장기요양보험법 §9①). -/
 def healthSelf (biz : Int) : Int :=
   let h := min (mulDiv (pos biz) healthRateTotal 10000) healthCapAnnual2025
+  h + mulDiv h ltcRatePpm (healthRateTotal * 100)
+
+/-- 2025 지역가입자 건강보험료 + 장기요양보험료 with statutory minimum floor (시행규칙 §44③ 단서, 보건복지부고시 제2024-289호 제3조 제2호). -/
+def healthSelfRegional2025 (assessed : Int) : Int :=
+  let raw := mulDiv (pos assessed) healthRateTotal 10000
+  let h := if pos assessed ≤ 12 * 280000 then healthFloorAnnual2025 else min (max raw healthFloorAnnual2025) healthCapAnnual2025
   h + mulDiv h ltcRatePpm (healthRateTotal * 100)
 
 -- Y2026: 지역가입자 2026: 국민연금 9.5 % within the 2026 limits, health 7.19 % + 장기요양 0.9448 %
@@ -100,6 +114,12 @@ def pensionSelf26 (age : Nat) (biz : Int) : Int :=
 -- Y2026: 국민건강보험법 §69⑥, 시행령 §32, 보건복지부고시 제2025-222호 제2조 제2호 연 상한 55,100,880원; 노인장기요양보험법 §9①
 def healthSelf26 (biz : Int) : Int :=
   let h := min (mulDiv (pos biz) 719 10000) healthCapAnnual2026
+  h + mulDiv h 9448 71900
+
+-- Y2026: 지역가입자 건강보험료 + 장기요양보험료 with statutory minimum floor (시행규칙 §44③ 단서, 보건복지부고시 제2025-222호 제3조 제2호, 노인장기요양보험법 §9①)
+def healthSelfRegional2026 (assessed : Int) : Int :=
+  let raw := mulDiv (pos assessed) 719 10000
+  let h := if pos assessed ≤ 12 * 280000 then healthFloorAnnual2026 else min (max raw healthFloorAnnual2026) healthCapAnnual2026
   h + mulDiv h 9448 71900
 -- Y2026: 국민건강보험법 §71①·§69⑥, 시행령 §41④·§32, 시행규칙 §44②, 보건복지부고시 제2025-222호 제2조 제2호 연 상한 55,100,880원; 노인장기요양보험법 §9①
 def healthOnOther26Assessed (assessed : Int) : Int :=
