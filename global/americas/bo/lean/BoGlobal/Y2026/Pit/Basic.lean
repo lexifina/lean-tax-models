@@ -94,6 +94,25 @@ def sipMonthly (m : Int) (age : Nat) : Int :=
   let ans := divR .halfUp (115 * pos (m - 13000) + 574 * pos (m - 25000) + 1148 * pos (m - 35000)) BP
   divR .halfUp (rate * tg) BP + ans
 
+/-- D.S. 778 art. 6 II-III: "deducir y retener del Total Ganado"; ANS uses
+uncapped Total Ganado. Ley 1582 art. 2 II: "porcentajes aplicados sobre el Total
+Solidario", each difference "cuando ... sea positiva"; final second: from 2024,
+including 2025 and 2026. Above the function, the three operative rates/amounts are quoted.
+The DS 778 annex gives "Cotización Mensual 10%", "Aporte Solidario del Asegurado
+0,50%", "Comisión 0,50%", "Prima por Riesgo Común 1,71%" (under age 65).
+Official DS 778, 26 January 2011:
+https://www.aps.gob.bo/documentos/webdocs/DJ/normativa/pensiones/PRINCIPALES/DS_778.pdf
+SHA256 5749e6fd4bb470f8a21cd2e1c86e3ec79abb54f4003e2a997cff73e12fdafc3e.
+Equal-month annual dependent wages: retain percentage precision to whole-BOB output;
+monthly wage truncation and monthly whole-BOB rounding discard part of the Total Ganado.
+Existing age/rate/cap scope retained; pensioner contribution elections and other
+Total Solidario income are not modelled. -/
+def sipAnnual (w : Int) (age : Nat) : Int :=
+  let tg := min (pos w) (12 * 60 * smn)
+  let rate : Int := if age ≥ 65 then 1100 else 1271
+  let ansNumerator := 115 * pos (w - 12 * 13000) + 574 * pos (w - 12 * 25000) + 1148 * pos (w - 12 * 35000)
+  divR .halfUp (rate * tg + ansNumerator) BP
+
 #guard sipMonthly 10000 40 = 1271 ∧ sipMonthly 30000 40 = 3813 + 483 ∧ sipMonthly 200000 40 = 25166 + 31138
 #guard sipMonthly 10000 70 = 1100
 
@@ -111,7 +130,7 @@ def out (c : Canon) : Out :=
   let shW := fun (x : Int) => if n == 2 then [socBy x 0, socBy x 1] else [x]
   let w5 := (c.bool? "w5Contrib").getD true
   let given := c.int? "boEmployeeContrib"
-  let statC : List Int := c.adults.map fun a => if a.wages > 0 then 12 * sipMonthly (pos a.wages / 12) a.age else 0
+  let statC : List Int := c.adults.map fun a => if a.wages > 0 then sipAnnual (pos a.wages) a.age else 0
   let contrib := match given with
     | some x => x
     | none => if w5 then sumInts statC else 0

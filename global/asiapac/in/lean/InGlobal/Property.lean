@@ -75,10 +75,30 @@ def statedResidential (g : CanonGlobal) : Bool :=
 def statedResidential25 (g : CanonGlobal) : Bool :=
   g.year == 2025 && statedResidential g
 
-def residentialAmount (capital carpetHundredths : Int) (metered : Bool) : Int :=
+/-- Mah. Cess Act 1962 s.6B(a)/6C: "used ... for a non-residential purpose".
+The 2012 residential extension's notification No.LRR/EDN/EGS/Cess/311/07/2012
+says "within the jurisdiction of Collector, Mumbai Suburban District";
+Schedule Sr.No.1: Employment Guarantee Cess "0.010%". It does not impose
+that residential component in Mumbai City (Colaba/A ward). Applies in both
+model years 2025 and 2026; the charge is not an annually indexed amount.
+Official Act (consolidated 2025-01-22):
+https://indiacode.gov.in/server/api/core/bitstreams/bce51eee-e42d-4a02-97d2-00a6fb2288f4/content
+SHA256 af82e445adb2ee343d8568996cf0c6ed124aac607f460409b3e27a2c85b2291b.
+Notification dated 2012-12-06, official BMC copy:
+https://ptaxportal.mcgm.gov.in/CitizenPortal/taxdocument/pdf/english/RatesOfStateEducationCess/Rates%20of%20State%20Education%20Cess.pdf
+SHA256 675c14956e1c4ebe632ef59cb135b72822394068ae896b5964052e2ac87518a3. -/
+def mumbaiCityResidential (g : CanonGlobal) : Bool :=
+  boolField g.raw "inMumbaiCityProperty" ||
+    match g.raw.getObjVal? "inBmcCalculatorInput" with
+    | .ok bmc => strField bmc "ptashWardid" == "1"
+    | .error _ => false
+
+def residentialAmount (capital carpetHundredths : Int) (metered : Bool)
+    (cityResidential : Bool := false) : Int :=
   if carpetHundredths <= 4645 then 0
-  else if metered then divR .halfUp (pos capital * 359) 100000
-  else divR .halfUp (pos capital * 775) 100000
+  else
+    let rate := (if metered then 359 else 775) - (if cityResidential then 10 else 0)
+    divR .halfUp (pos capital * rate) 100000
 
 def residentialAmount25 (capital carpetHundredths : Int) : Int :=
   residentialAmount capital carpetHundredths false
@@ -88,7 +108,8 @@ def residentialFamily : Family :=
     run := fun _ g _ => if statedResidential g then
       let metered := meteredWaterSewer g
       g.assets.map (fun a => charge .propertyRecurrent "Mumbai residential property taxes and cesses"
-        a.assessed id (fun b => residentialAmount b (intField g.raw "inMumbaiCarpetAreaHundredths") metered)
+        a.assessed id (fun b => residentialAmount b (intField g.raw "inMumbaiCarpetAreaHundredths")
+          metered (mumbaiCityResidential g))
         (level := .local)
         (statute := "MMC139A/140A/141/142/154/169/170; MahCessAct1962 s6B; BMC2015 Table1; Maharashtra Act25of2022 ss2/3/4; MahAct21of2026"))
       else [] }

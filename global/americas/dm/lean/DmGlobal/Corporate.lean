@@ -1,4 +1,5 @@
 import DmGlobal.Pit
+import TaxKernel.Global2.WhtState
 
 /-!
 # Dominica 2025: income tax on companies (1200)
@@ -22,7 +23,23 @@ def citStatute : String := "Income Tax Act Chap. 67:01 (as amended); IRD 'Curren
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .dividend, rateBp := 1500, statute := "ITA Chap. 67:01 s. 57 and Third Sched. para 1 (Act 6 of 2018 s. 17) and para 3 as substituted by Act 15 of 2007 s. 5: 15 % of every dollar, final" }, { kind := .interest, rateBp := 1500, statute := "ITA Chap. 67:01 s. 57 and Third Sched. para 1 (Act 6 of 2018 s. 17) and para 3 as substituted by Act 15 of 2007 s. 5: 15 % of every dollar, final" }, { kind := .royalty, rateBp := 1500, statute := "ITA Chap. 67:01 s. 57 and Third Sched. para 1 (Act 6 of 2018 s. 17) and para 3 as substituted by Act 15 of 2007 s. 5: 15 % of every dollar, final" }, { kind := .services, rateBp := 1500, statute := "ITA Chap. 67:01 s. 57 and Third Sched. para 1 (Act 6 of 2018 s. 17) and para 3 as substituted by Act 15 of 2007 s. 5: 15 % of every dollar, final" }] }
 
-def citF : Family := corpFamily "1200 Income tax (companies)" (fun _ => regime) (fun _ => citStatute) wht (fun _ => [])
+-- S.R.O. 6/2008, Schedule Article 11(1)-(5): ordinary dividends to another
+-- Member State; "The rate of tax on the gross dividends shall be zero per cent."
+-- 2025 and 2026: treaty=true denotes the agreement applicable to the payment;
+-- Articles 27-28 commencement is an input fact, not inferred from the Order date.
+-- Preference-share distributions are outside the ordinary dividend input.
+def treatyWht : StateWht :=
+  { name := wht.name, round := wht.round,
+    rules := [{ rule := { kind := .dividend, rateBp := 0,
+                          statute := "S.R.O. 6/2008, Schedule CARICOM Agreement Article 11(1)-(5): ordinary dividends to a resident of another Member State; The rate of tax on the gross dividends shall be zero per cent.; treaty applicable to payment (Articles 27-28), 2025/2026" },
+                tests := [.inStates ["LC"], .treaty true], ifUnknown := .general }]
+             ++ wht.rules.map StateRule.plain }
+
+def citF : Family :=
+  let ordinary := corpFamily "1200 Income tax (companies)" (fun _ => regime) (fun _ => citStatute) wht (fun _ => [])
+  { ordinary with run := fun args g persons =>
+      (ordinary.run args g persons).filter (fun ch => ch.bearer != .withheld)
+      ++ (treatyWht.family.run args g persons) }
 
 def families : List Family := [citF]
 
@@ -33,7 +50,8 @@ def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
-  ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "treaty rates (s. 57 (3)) and the 2015 villa exemption not modelled"
+  ++ treatyWht.notes g
+  ++ when (g.entity == .company && !g.company.paymentsAbroad.isEmpty) "treaty rates other than ordinary LC dividends with applicable treaty, preference-share distributions (CARICOM Article 11(4)-(5)), and the 2015 villa exemption not modelled"
 
 #guard regime.citTax { profit := 1000000 } == 250000
 #guard wht.amount { kind := .dividend, amount := 1000000 } == 150000

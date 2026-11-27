@@ -55,7 +55,9 @@ def familyYear (n : String) : FamilyYear :=
   | "4400 Stamp duty on stocks or marketable securities" =>
     .same "SDCA 1999 Schedule 1 stock-transfer head remains at 1 %: Finance Act 2025 s. 80(c) amends the separate property-transfer head, expressly excluding stocks and marketable securities. https://www.irishstatutebook.ie/eli/2025/act/18/section/80/enacted/en/html (ot9, official statute)"
   | "4300 capital acquisitions tax" =>
-    .same "Neither amends CATCA 2003 Schedule 2 or ss. 69-71 (FA 2025 Part 5 amends business relief and executors only). The 2025 text therefore stands for 2026."
+    -- CATCA 2003 Sch. 2 Part 1 para. 1 (Revenue.ie cat-thresholds.aspx, published 7 Oct 2026):
+    -- On or after 7 October 2026 Group A EUR 420,000, Group B EUR 44,000, Group C EUR 22,000 (33 %).
+    .replace IeGlobal.Wealth.families2026
   | "5200 Motor tax (10)" =>
     .same "Neither amends the Finance (Excise Duties) (Vehicles) Act 1952 Schedule. The 2025 text therefore stands for 2026."
   | "4100 local property tax (2025)" => .replace [IeGlobal.Y2026.Property.family]

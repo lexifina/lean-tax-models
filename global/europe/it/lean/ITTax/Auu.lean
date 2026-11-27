@@ -14,8 +14,7 @@ ceiling; this base schedule remains the starting point for its IVS calculation.
 (DPCM 159/2013 art. 2, art. 4, Allegato 1). The contract household has no assets, so the patrimonial part (ISP) is
 0, and the ISEE is computed from the 2025 incomes (the real ISEE of 2025 uses the incomes of 2023: art. 4 c. 1
 DPCM 159/2013 "secondo anno precedente"). Both choices are the OECD's convention; see FINDINGS.
-Tabella 1 lowers each amount linearly between ISEE 15.000 and 40.000 (2022 terms); all amounts and thresholds are
-revalued by F (art. 4 c. 11), so the 2025 amount at ISEE `i` is F × amount₂₀₂₂(i / F).
+Tabella 1 uses inclusive ISEE bands in 2022. Later years use an indexed continuous approximation (art. 4 c. 11).
 -/
 
 namespace ITTax
@@ -49,6 +48,19 @@ def auuNum (p : Int × Int) (iNum s : Int) : Int :=
   let t := max 0 (min w (iNum - auuLo * s))
   p.1 * w - (p.1 - p.2) * t
 
+/-- D.Lgs. 230/2021 art. 4 cc. 1–3, 8, Tabella 1 (G.U. 3-1-2022), «IMPORTI MENSILI»:
+«da 15.000,01 a 15.100»: 174,5 / 84,8 / 84,7 / 29,9. Bands include the upper limit. -/
+def auuTable2022 (amounts : Int × Int) (isee : Int) : Int :=
+  let width := eur 100
+  let upper := auuLo + ((max 0 (isee - auuLo) + width - 1) / width) * width
+  10 * divR .halfUp (auuNum amounts upper 1) ((auuHi - auuLo) * 10)
+
+#guard auuTable2022 auuMinor (eur 15000) == 17500
+#guard auuTable2022 auuAdult (eur 15000 + 1) == 8480
+#guard auuTable2022 auuThird (eur 15100) == 8470
+#guard auuTable2022 auuBothWork (eur 15100 + 1) == 2980
+#guard auuTable2022 auuMinor (eur 40000 + 1) == 5000
+
 /-- One family's AUU for the year, cents. `isee` in cents. Children: `ages`; `bothWork`: art. 4 c. 8. -/
 def auuYear (ages : List Nat) (isee : Int) (bothWork : Bool) (y : Nat := 2025) (oecd : Bool := false) : Int :=
   -- 2022-terms ISEE i = isee / F = isee * Fden / Fnum, kept as the fraction iNum / s with s = Fnum
@@ -59,13 +71,15 @@ def auuYear (ages : List Nat) (isee : Int) (bothWork : Bool) (y : Nat := 2025) (
   let minors := ages.filter (· < 18)
   let adults := ages.filter (fun a => 18 ≤ a ∧ a < 21)
   let n := minors.length + adults.length
+  let amountNum (amounts : Int × Int) :=
+    if y = 2022 then auuTable2022 amounts isee * w else auuNum amounts iNum s
   let perChild (a : Nat) (idx : Nat) : Int :=
-    let base := if a < 18 then auuNum auuMinor iNum s else auuNum auuAdult iNum s
+    let base := amountNum (if a < 18 then auuMinor else auuAdult)
     -- c. 1: +50 % under one year; and for children aged 1-3 in families with three or more children (ISEE <= 40.000)
     let young := if y < auuYoungFrom then 0 else if a < 1 then base / 2
                  else if a < 3 ∧ n ≥ 3 ∧ iNum ≤ auuHi * s then base / 2 else 0
-    let third := if idx ≥ 2 then auuNum auuThird iNum s else 0
-    let bw := if bothWork ∧ a < 18 then auuNum auuBothWork iNum s else 0
+    let third := if idx ≥ 2 then amountNum auuThird else 0
+    let bw := if bothWork ∧ a < 18 then amountNum auuBothWork else 0
     base + young + third + bw
   let eligible := (ages.filter (· < 21))
   let total := (eligible.zipIdx.map fun (a, i) => perChild a i).foldl (· + ·) 0

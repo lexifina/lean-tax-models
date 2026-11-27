@@ -56,11 +56,50 @@ def catCharges (g : CanonGlobal) : List Charge :=
       (statute := if parentA then "CATCA 2003 Sch. 2 Part 1 para. 1(a)(ii), paras. 3-4 (parent absolute inheritance Group A EUR 400,000, 33 %); ss. 69-71"
         else "CATCA 2003 Sch. 2 Part 1 paras. 1, 3, 4 (A 400 000, B 40 000, C 20 000; 33 %); ss. 69-71")
 
+/-- CATCA 2003 Sch. 2 Part 1 para. 1, "group threshold" (Revenue.ie CAT group thresholds,
+published 7 October 2026, https://www.revenue.ie/en/gains-gifts-and-inheritance/cat-thresholds-rates-and-aggregation-rules/cat-thresholds.aspx):
+"On or after 7 October 2026: Group A €420,000, Group B €44,000, Group C €22,000";
+"2 October 2024 - 6 October 2026: Group A €400,000, Group B €40,000, Group C €20,000";
+para. 4: 33 % rate. -/
+def groupA2026 : TaxClass := { allowance := 420000, sched := Schedule.flat 3300 }
+def groupB2026 : TaxClass := { allowance := 44000, sched := Schedule.flat 3300 }
+def groupC2026 : TaxClass := { allowance := 22000, sched := Schedule.flat 3300 }
+def cat2026 : InheritanceTax :=
+  { cat with classes := [groupA2026, groupB2026, groupC2026] }
+
+def isPreOct72026 (g : CanonGlobal) (raw : Lean.Json) : Bool :=
+  let td := strField raw "date"
+  let d := if td != "" then td else strField g.raw "date"
+  d.length ≥ 10 && decide ("2026-01-01" ≤ d) && decide (d < "2026-10-07")
+
+def catCharges2026 (g : CanonGlobal) : List Charge :=
+  g.transfers.zipIdx.map fun (t, i) =>
+    let raw := (arrField g.raw "transfers").getD i Lean.Json.null
+    let preOct := isPreOct72026 g raw
+    let base := if preOct then cat else cat2026
+    -- CATCA 2003 Sch. 2 Part 1 para. 1(a)(ii): parent absolute inheritance on child's death takes Group A.
+    let parentA := t.kind == .inheritance && t.relation == .parent && !boolField raw "limitedInterest"
+    let rule : InheritanceTax := if parentA then { base with classOf := fun r => if r == .parent then 0 else groupOf r } else base
+    charge .estate rule.name t.statutoryValue (fun v => if rule.exemptRelations.contains t.relation then 0 else rule.taxableOf t (rule.priorWithin t + v))
+      (fun _ => rule.tax t) (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}")
+      (statute := if preOct then
+          (if parentA then "CATCA 2003 Sch. 2 Part 1 para. 1(a)(ii), paras. 3-4 (2 Oct 2024 - 6 Oct 2026: parent absolute inheritance Group A EUR 400,000, 33 %); ss. 69-71"
+           else "CATCA 2003 Sch. 2 Part 1 paras. 1, 3, 4 (2 Oct 2024 - 6 Oct 2026: A 400 000, B 40 000, C 20 000; 33 %); ss. 69-71")
+        else
+          (if parentA then "CATCA 2003 Sch. 2 Part 1 para. 1(a)(ii), paras. 3-4 (on/after 7 Oct 2026, Revenue.ie cat-thresholds.aspx 7 Oct 2026: parent absolute inheritance Group A EUR 420,000, 33 %); ss. 69-71"
+           else "CATCA 2003 Sch. 2 Part 1 paras. 1, 3, 4 (on/after 7 Oct 2026, Revenue.ie cat-thresholds.aspx 7 Oct 2026: A 420 000, B 44 000, C 22 000; 33 %); ss. 69-71"))
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4300 capital acquisitions tax", covers := [.estate],
      run := fun args g prev =>
        catCharges g }]
+
+set_option linter.unusedVariables false in
+def families2026 : List Family :=
+  [{ name := "4300 capital acquisitions tax", covers := [.estate],
+     run := fun args g prev =>
+       catCharges2026 g }]
 
 def absent : List Absent :=
   [{ oecd := .wealth, why := "net wealth tax on individuals: none" }]
@@ -84,5 +123,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard cat.tax { kind := .inheritance, value := 5000000, relation := .spouse } == 0
 -- a prior 30 000 benefit inside the look-back: tax on 130 000 less tax on 30 000 (nephew): 29 700 - 0
 #guard cat.tax { kind := .inheritance, value := 100000, relation := .nieceNephew, prior := [(30000, 5)] } == 29700
+-- 2026 (on/after 7 Oct 2026, Revenue.ie cat-thresholds.aspx Examples 1 & 5): A 420 000, B 44 000, C 22 000
+#guard cat2026.tax { kind := .inheritance, value := 450000, relation := .child } == 9900
+#guard cat2026.tax { kind := .gift, value := 8000, relation := .grandchild, prior := [(34000, 3)] } == 0
+#guard cat2026.tax { kind := .inheritance, value := 30000, relation := .unrelated } == 2640
 
 end IeGlobal.Wealth

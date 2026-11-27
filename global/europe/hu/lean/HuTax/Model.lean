@@ -265,7 +265,16 @@ def compute (h : House) : Result :=
     else famFrameYear h.year h.deps h.bens h.disabledKids))
   let frame := frameAfterInYearCredit frame0 h.inYearCredit
   let famBases := List.zipWith (fun b e => if e then b else 0) rests2 eligible
-  let fam := fillOrder famBases frame
+  -- Szja tv. § 29/B (1a), (1d): joint claimants allocate by amount; when no
+  -- declared shares are supplied, use equal shares for two earners in this simulation.
+  let fam :=
+    match famBases with
+    | [b1, b2] =>
+      if h.couple && b1 > 0 && b2 > 0 then
+        let half := frame / 2
+        [min (pos b1) half, min (pos b2) (frame - half)]
+      else fillOrder famBases frame
+    | _ => fillOrder famBases frame
   let unused := pos (frame - sumInts fam)
   let taxable := List.zipWith (· - ·) rests2 fam
   let szja := taxable.map (pct pitRate)

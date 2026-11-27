@@ -54,7 +54,7 @@ def out25 (c : Canon) : Out :=
   let shW := fun (x : Int) => if n == 2 then [socBy x 0, socBy x 1] else [x]
   let w5 := (c.bool? "w5Contrib").getD true
   let given := c.int? "boEmployeeContrib"
-  let statC : List Int := c.adults.map fun a => if a.wages > 0 then 12 * sipMonthly (pos a.wages / 12) a.age else 0
+  let statC : List Int := c.adults.map fun a => if a.wages > 0 then sipAnnual (pos a.wages) a.age else 0
   let contrib := match given with
     | some x => x
     | none => if w5 then sumInts statC else 0
