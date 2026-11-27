@@ -1,5 +1,6 @@
 import ChGlobal.Pit
 import ChGlobal.RegionalWealth
+import ChGlobal.VaudEstate
 
 /-!
 # Switzerland 2025, Kanton and Stadt Zürich: Vermögenssteuer and Kapitalsteuer (4200), Erbschafts- und
@@ -1103,7 +1104,51 @@ def geEstateCharges (g : CanonGlobal) : List Charge :=
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
       (statute := "GE LDS D3 25 arts7,19-23; LDE D3 30 arts8(8),21-27; LCACant D3 07 art4, standing110 centimes since9November2019, unchanged2025/2026; ordinary resident net acquisition")
 
+/- VD LMSD16(1)(c),30,31(4),34-36: ordinary B/C/D/F net-acquisition
+assessment, both2025/2026, using current statutory art.34 generalannex.
+Art.31(4): "exonérées si elles sont inférieures à CHF10'000 ... par bénéficiaire";
+Art.16(1)(c): "donations égales ou inférieures à10'000francs ... cumulées
+... même année civile". Above the threshold the whole amount is assessed.
+Art.30: "valeur nette ... à chaque héritier, légataire ou donataire".
+Officialcurrent pages/URLs/hashes:;
+originaltablequotes: ownch/vd_tariff_transcription.md.
+One suppliednetvalue, no priorgifts or business/home specialvaluation;
+declared art.36foreignreduction excluded. Child/souche specialtariff,
+cross-border allocation and municipal tax uncomputed.
+-/
+def statedVdOrdinaryEstate (g : CanonGlobal) : Bool :=
+  statedEstateCanton25 g "VD" && g.transfers.all (fun t =>
+    -- LMSD31(4) says strictly belowCHF10000; the exact-limit inheritance
+    -- assessment remains uncomputed pending the recorded reference review.
+    -- REFEREE_NOTES/TEST_REQUESTS: e03193/e03205; ordinary tax above stays on.
+    !(t.kind == .inheritance && t.statutoryValue == 10000) &&
+    (t.relation == .parent || t.relation == .sibling ||
+     t.relation == .nieceNephew || t.relation == .unrelated)) &&
+  let j := ((g.raw.getObjValD "transfers").getArr?.toOption.getD #[])[0]?.getD Lean.Json.null
+  (j.getObjValAs? Bool "vdForeignReduction").toOption != some true
+
+def vdOrdinaryEstateBase (t : Transfer) : Int :=
+  toMultiple .down 1000 (pos t.statutoryValue) -- LMSD34 annex: mille francs inférieurs.
+
+def vdOrdinaryEstateTax (t : Transfer) : Int :=
+  if (if t.kind == .gift then t.statutoryValue <= 10000 else t.statutoryValue < 10000) then 0 else
+    let b := vdOrdinaryEstateBase t
+    let cls := match t.relation with
+      | .parent => "B"
+      | .sibling => "C"
+      | .nieceNephew => "D"
+      | _ => "F"
+    divR .down (b * ChGlobal.VaudEstate.rate cls b) 100000
+
+def vdOrdinaryEstateCharges (g : CanonGlobal) : List Charge :=
+  g.transfers.zipIdx.map fun (t, i) =>
+    charge .estate (if t.kind == .gift then "Impôt sur les donations Vaud" else "Impôt sur les successions Vaud")
+      t.statutoryValue (fun _ => vdOrdinaryEstateBase t) (fun _ => vdOrdinaryEstateTax t)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
+      (statute := "VD LMSD arts16(1)(c),30,31(4),34-36, standing generalannex B/C/D/F in2025/2026; ordinary net-acquisition assessment; no municipal tax")
+
 def eschgSupportedRoute (g : CanonGlobal) : Bool :=
+  statedVdOrdinaryEstate g ||
   statedGeEstate g ||
   statedVdSmallEstate g ||
   statedNoEstateCanton25 g ||
@@ -1130,6 +1175,7 @@ def eschgSupportedRoute (g : CanonGlobal) : Bool :=
   statedGlEstate g
 
 def eschgCharges (g : CanonGlobal) : List Charge :=
+  if statedVdOrdinaryEstate g then vdOrdinaryEstateCharges g else
   if statedGeEstate g then geEstateCharges g else
   if statedVdSmallEstate g then vdSmallEstateCharges g else
   if statedNoEstateCanton25 g then [] else if statedLuInheritance25 g then luInheritanceCharges25 g else

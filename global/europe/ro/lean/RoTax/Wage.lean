@@ -22,20 +22,18 @@ structure MonthLaw where
   untaxedCeiling : Int
   /-- art. 77 before OG nr. 16/2022 (2022): fixed-lei deduction table, no young or school deduction -/
   pre2023 : Bool := false
-  /-- Code66exact-half income rounding, verified for2025and2026. -/
-  incomeHalfDown : Bool := false
   deriving Repr
 
 /-- 2025, every month (HG nr. 1.506/2024; OUG nr. 156/2024 art. LXVI alin. (6) "ianuarie-decembrie 2025"). -/
 def law2025 (_month : Nat) : MonthLaw :=
-  { mw := minWage2025, untaxed := untaxed2025, untaxedCeiling := untaxedCeiling2025, incomeHalfDown := true }
+  { mw := minWage2025, untaxed := untaxed2025, untaxedCeiling := untaxedCeiling2025 }
 
 /-- HG146/2026 art.1: "Începând cu data de 1 iulie 2026 ... 4.325 lei lunar".
 OUG89/2025 art.III(1),(1)(b): "200 lei/lună", "4.600 lei inclusiv", July-December2026.
 Official ANAF HG_146_2026.pdf SHA2563dce4be85c2330ff6c79049014c538081c2e55de647125072e8b6937cc8f2488;
 OUG_89_2025.pdf SHA256135051fde8008bcddc8982586827fbfaddc49a57c1fa50b25d8dc4521e7ba728.
 Full source URLs, versions and employment conditions-/
-def lawJul2026 : MonthLaw := { mw := 4325, untaxed := 200, untaxedCeiling := 4600, incomeHalfDown := true }
+def lawJul2026 : MonthLaw := { mw := 4325, untaxed := 200, untaxedCeiling := 4600 }
 
 /-- HG1506/2024 art.1: "4.050 lei lunar" until June2026; OUG89/2025 III(1),(1)(b):
 "300 lei/lună", "4.300 lei inclusiv" for "1 ianuarie - 30 iunie 2026".
@@ -76,12 +74,10 @@ structure WageOut where
 def untaxedSum (L : MonthLaw) (w : WageIn) : Int :=
   if 0 < w.gross ∧ w.baseWage = L.mw ∧ w.gross ≤ L.untaxedCeiling then min L.untaxed w.gross else 0
 
-/- Code66, official2025-11-25and2026-11-22versions:
-"neglijarea fracțiunilor de până la 50 de bani inclusiv".
-URL,hashes,conditionsandnormativepoint4:global/owners/RO/PAYROLL_ROUNDING_REVIEW.md.
-This income-amount method does not change social-contribution rounding. -/
-def wageIncomePct (L : MonthLaw) (p x : Int) : Int :=
-  if L.incomeHalfDown then (p * x + BP / 2 - 1) / BP else pctOf p x
+/-- Art. 78(1), OUG 59/2005 art. 1(1), Legea 15/2006 art. I: final wage withholding rounds up at
+"50 de bani sau mai mari"; positive salary tax below one leu "se întregesc la un leu". -/
+def wageWithholding (base : Int) : Int :=
+  if base > 0 then max 1 (pctOf taxRate base) else 0
 
 /-- One month of wages at the main job. -/
 def wageMonth (L : MonthLaw) (w : WageIn) : WageOut :=
@@ -91,13 +87,17 @@ def wageMonth (L : MonthLaw) (w : WageIn) : WageOut :=
   let cass := pctOf cassRate b               -- art. 156, art. 168 alin. (5)
   let net := b - cas - cass
   let inBand := decide (w.gross ≤ L.mw + dedBand)   -- art. 77 alin. (3)
-  let dB := if inBand then wageIncomePct L (basePct L w.gross w.deps) L.mw else 0
-  let dY := if inBand && w.young then wageIncomePct L youngPct L.mw else 0
+  let basicRate := if inBand then basePct L w.gross w.deps else 0
+  let youthRate := if inBand && w.young then youngPct else 0
+  -- Art. 77(2), HG 1/2016 titlul IV pct. 4: "bazele de calcul ... prin neglijarea fracțiunilor de până la 50 de bani inclusiv".
+  -- From whole-lei net pay, rounding the base half down is equivalent to rounding the combined deduction half up.
+  let dB := pctOf basicRate L.mw
+  let dY := pctOf (basicRate + youthRate) L.mw - dB
   let dS := schoolChildDed * w.schoolKids
   let ded := min (pos net) (dB + dY + dS)    -- art. 77 alin. (2): "în limita venitului impozabil lunar"
   let base := pos (net - ded)
   { untaxed := s, cas, cass, dedBase := dB, dedYoung := dY, dedSchool := dS, ded, base,
-    tax := wageIncomePct L taxRate base }
+    tax := wageWithholding base }
 
 /-- One month of wages under the 2022 law (art. 77 alin. (2) in the OUG nr. 79/2017 wording; no non-taxable sum). -/
 def wageMonth2022 (L : MonthLaw) (w : WageIn) : WageOut :=
@@ -109,7 +109,7 @@ def wageMonth2022 (L : MonthLaw) (w : WageIn) : WageOut :=
   let ded := min (pos net) dB
   let base := pos (net - ded)
   let _ := L
-  { untaxed := 0, cas, cass, dedBase := dB, dedYoung := 0, dedSchool := 0, ded, base, tax := pctOf taxRate base }
+  { untaxed := 0, cas, cass, dedBase := dB, dedYoung := 0, dedSchool := 0, ded, base, tax := wageWithholding base }
 
 /-- The month's computation under its law. -/
 def wageMonthAny (L : MonthLaw) (w : WageIn) : WageOut :=
