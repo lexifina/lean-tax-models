@@ -23,20 +23,20 @@ def imtWhole26 (top : Int) (b : List (Int × Int)) (v : Int) : Int :=
 /-- `nr`: art. 17.º n.º 10 in force (from 25.5.2026) -/
 def imt26 (nr : Bool) (p : Purchase) : Int :=
   match p.kind with
-  | .home => if nr && p.nonResident then divR .down (750 * pos p.price) 10000
-             else if p.additionalHome then imtWhole26 633931 [(0, 100), (106346, 200), (145470, 500), (198347, 700), (330539, 800)] p.price
-             else imtWhole26 660982 [(0, 0), (106346, 200), (145470, 500), (198347, 700), (330539, 800)] p.price
-  | .realEstate => divR .down (650 * pos p.price) 10000
-  | .land => divR .down (500 * pos p.price) 10000
+  | .home => if nr && p.nonResident then divR .down (750 * pos (imtValue p)) 10000
+             else if p.additionalHome then imtWhole26 633931 [(0, 100), (106346, 200), (145470, 500), (198347, 700), (330539, 800)] (imtValue p)
+             else imtWhole26 660982 [(0, 0), (106346, 200), (145470, 500), (198347, 700), (330539, 800)] (imtValue p)
+  | .realEstate => divR .down (650 * pos (imtValue p)) 10000
+  | .land => divR .down (500 * pos (imtValue p)) 10000
   | _ => 0
 
 def imtStatute (nr : Bool) : String :=
-  "CIMT art. 17.º n.º 1 a), c), d), e) with the 2026 limits of Lei 73-A/2025 (OE 2026)" ++
+  "CIMT art. 12(1): higher of contract price and VPT; art. 17.º n.º 1 a), c), d), e) with the 2026 limits of Lei 73-A/2025 (OE 2026)" ++
   (if nr then "; art. 17.º n.º 10 (DL 97/2026, from 25.5.2026): 7,5 % on a non-resident's acquisition of a dwelling" else "")
 
 def imtCharges26 (nr : Bool) (ps : List Purchase) : List Charge :=
   (ps.zipIdx.filter fun (p, _) => [AssetKind.home, .realEstate, .land].contains p.kind).map fun (p, i) =>
-    charge .transactions "Imposto municipal sobre as transmissões onerosas de imóveis (IMT)" p.price (fun v => v) (fun _ => imt26 nr p) (event := s!"purchase {i + 1}") (statute := imtStatute nr)
+    charge .transactions "Imposto municipal sobre as transmissões onerosas de imóveis (IMT)" (imtValue p) (fun v => v) (fun _ => imt26 nr p) (event := s!"purchase {i + 1}") (statute := imtStatute nr)
 
 def imtName : String := "4400 Imposto municipal sobre as transmissões onerosas de imóveis (IMT)"
 def imtFamily (nr : Bool) : Family :=
@@ -47,7 +47,8 @@ def families : List Family :=
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.purchases.any (·.kind == .home) then ["4400 IMT: a home is taken as habitação própria e permanente unless additionalHome; IMT Jovem (art. 9.º n.º 2-5), the 10 % rate for buyers in listed tax havens and the exceptions to art. 17.º n.º 10 are not applied; base = the higher of price and VPT (art. 12.º: the price stands in)"] else [])
+  imtValuationNotes g ++
+  (if g.purchases.any (·.kind == .home) then ["4400 IMT: a home is taken as habitação própria e permanente unless additionalHome; IMT Jovem (art. 9.º n.º 2-5), the 10 % rate for buyers in listed tax havens and the exceptions to art. 17.º n.º 10 are not applied"] else [])
   ++ (if !g.purchases.isEmpty then ["4400: imposto do selo verba 1.1 (0,8 % on acquisitions of real estate) not read: not modelled"] else [])
   ++ (if g.entity == .company then ["4100 AIMI on companies (0,4 % without the deduction, art. 135.º-F n.º 1) not modelled: a company's urban property is not in the input as dwellings"] else [])
   ++ (if g.assets.any (fun a => a.kind == .realEstate) then ["4100 AIMI: real estate other than the home is taken as residential (habitacional); commercial, industrial and service buildings are excluded by art. 135.º-B n.º 2 and cannot be told apart in the input"] else [])

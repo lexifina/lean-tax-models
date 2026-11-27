@@ -39,16 +39,31 @@ open TaxKernel TaxKernel.Global
 /-- CIMT art. 17.º n.º 1 a), c), d), e) (rates: redação Lei 82/2023 and DL 48-A/2024) with the 2025 limits of Lei 45-A/2024 art. 100.º (HPP 0/2/5/7/8 % marginal to EUR 648 022, then 6 % / 7,5 % on the whole value; other dwellings from 1 %; rústicos 5 %; other urban 6,5 %) -/
 def p7imtWhole (top : Int) (b : List (Int × Int)) (v : Int) : Int :=
   if v ≤ top then (Schedule.ofList b).tax {} v else if v ≤ 1128287 then divR .down (600 * v) 10000 else divR .down (750 * v) 10000
+/-- CIMT art. 12.º n.º 1, AT consolidation through Lei 24-D/2022,
+in force in 2025 and 2026: "valor constante do acto ou do contrato ou sobre o
+valor patrimonial tributário dos imóveis, consoante o que for maior".
+Ordinary purchase of full ownership; `assessed` is the stated VPT.
+Missing VPT retains the declared-price convention with an explicit scope note.
+Special valuations under art. 12.º n.º 4 are outside this purchase representation. -/
+def imtValue (p : Purchase) : Int := max (pos p.price) (pos p.assessed)
+
+def imtValuationNotes (g : CanonGlobal) : List String :=
+  let ps := g.purchases.filter fun p => [AssetKind.home, .realEstate, .land].contains p.kind
+  (if ps.any (fun p => p.assessed < 0) then
+    ["4400 IMT art. 12(1): assessed VPT absent; the declared price is used as a valuation convention"] else []) ++
+  (if !ps.isEmpty then
+    ["4400 IMT art. 12: ordinary full-ownership purchases only; component additions, partial rights, exchanges, public/judicial sales and other special valuations are not modelled"] else [])
+
 def p7imt (p : Purchase) : Int :=
   match p.kind with
-  | .home => if p.additionalHome then p7imtWhole 621501 [(0, 100), (104261, 200), (142618, 500), (194458, 700), (324058, 800)] p.price
-             else p7imtWhole 648022 [(0, 0), (104261, 200), (142618, 500), (194458, 700), (324058, 800)] p.price
-  | .realEstate => divR .down (650 * pos p.price) 10000
-  | .land => divR .down (500 * pos p.price) 10000
+  | .home => if p.additionalHome then p7imtWhole 621501 [(0, 100), (104261, 200), (142618, 500), (194458, 700), (324058, 800)] (imtValue p)
+             else p7imtWhole 648022 [(0, 0), (104261, 200), (142618, 500), (194458, 700), (324058, 800)] (imtValue p)
+  | .realEstate => divR .down (650 * pos (imtValue p)) 10000
+  | .land => divR .down (500 * pos (imtValue p)) 10000
   | _ => 0
 def p7imtCharges (ps : List Purchase) : List Charge :=
   (ps.zipIdx.filter fun (p, _) => [AssetKind.home, .realEstate, .land].contains p.kind).map fun (p, i) =>
-    charge .transactions "Imposto municipal sobre as transmissões onerosas de imóveis (IMT)" p.price (fun v => v) (fun _ => p7imt p) (event := s!"purchase {i + 1}") (statute := "CIMT art. 17.º n.º 1 a), c), d), e) (rates: redação Lei 82/2023 and DL 48-A/2024) with the 2025 limits of Lei 45-A/2024 art. 100.º (HPP 0/2/5/7/8 % marginal to EUR 648 022, then 6 % / 7,5 % on the whole value; other dwellings from 1 %; rústicos 5 %; other urban 6,5 %)")
+    charge .transactions "Imposto municipal sobre as transmissões onerosas de imóveis (IMT)" (imtValue p) (fun v => v) (fun _ => p7imt p) (event := s!"purchase {i + 1}") (statute := "CIMT art. 12(1): higher of contract price and VPT; art. 17.º n.º 1 a), c), d), e) (rates: redação Lei 82/2023 and DL 48-A/2024) with the 2025 limits of Lei 45-A/2024 art. 100.º (HPP 0/2/5/7/8 % marginal to EUR 648 022, then 6 % / 7,5 % on the whole value; other dwellings from 1 %; rústicos 5 %; other urban 6,5 %)")
 
 /-- Código do IMI art. 112.º n.º 1 c), n.º 5 (redação da Lei n.º 7-A/2016); Município de Lisboa: 0,3 % for 2025 -/
 def p6ptImi : PropertyTax := { name := "Imposto municipal sobre imóveis (prédios urbanos, Lisboa)", sched := Schedule.flat 30, kinds := [.home, .realEstate] }
@@ -83,7 +98,8 @@ def notes : List String := ["PT 4400: CIMT art. 17.º (Portal das Finanças) + L
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.purchases.any (·.kind == .home) then ["4400 IMT: a home is taken as habitação própria e permanente unless additionalHome; IMT Jovem (art. 9.º n.º 2-5, buyers up to 35: table b)) and the 10 % rate for buyers in listed tax havens are not applied; base = the higher of price and VPT (art. 12.º: the price stands in)"] else [])
+  imtValuationNotes g ++
+  (if g.purchases.any (·.kind == .home) then ["4400 IMT: a home is taken as habitação própria e permanente unless additionalHome; IMT Jovem (art. 9.º n.º 2-5, buyers up to 35: table b)) and the 10 % rate for buyers in listed tax havens are not applied"] else [])
   ++ (if !g.purchases.isEmpty then ["4400: imposto do selo verba 1.1 (0,8 % on acquisitions of real estate) not read: not modelled"] else [])
   ++ (if g.assets.any (fun a => a.kind == .home || a.kind == .realEstate) then ["4100 IMI: the asset's value is taken as the valor patrimonial tributário; the own-home exemption (EBF art. 46.º), the art. 112.º-A family deduction and the AIMI are not applied"] else [])
   ++ (if g.assets.any (fun a => a.kind == .land) then ["4100 IMI on land: rústico (0,8 %) or terreno para construção (urban, 0,3 %) cannot be told apart from the input (incomplete)"] else [])
