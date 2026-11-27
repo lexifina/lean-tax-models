@@ -54,8 +54,18 @@ def iaCredit (s : Int) : Int :=
   else if s ≤ 2000000 then divR .halfUp s 10
   else pos (divR .halfUp (s * (3500000 - s)) 15000000)
 
-/-- 15 % of the individual-activity income minus the credit (18² str. 1 d.). -/
+/-- 15 % of the individual-activity income minus the credit (18² str. 1 d., 2022-2025). -/
 def iaTax (s : Int) : Int := pos (divR .halfUp (rate15 * pos s) BP - iaCredit s)
+
+/-- GPMĮ 18² str. as amended by XV-343 (2025-06-26) and XV-681 (2025-12-16), in force 2026-01-01 (VMI "Nuolatinių
+Lietuvos gyventojų pajamų apmokestinimo tvarka nuo 2026-01-01", p. 13, `ia_vmi_gpm_2026.pdf`): for annual taxable
+individual-activity income ≤ 20 000 €, "GPM kreditas = metinės individualios veiklos apmokestinamosios pajamos x 0,15";
+for 20 000 € < s ≤ 42 500 €, "x (0,15 - 2/300000 x (... - 20000))" (= s × (4 250 000 – s) / 15 000 000 in cents);
+above 42 500 €, 0. -/
+def iaCredit26 (s : Int) : Int :=
+  if s ≤ 0 || s > 4250000 then 0
+  else if s ≤ 2000000 then divR .halfUp (15 * s) 100
+  else pos (divR .halfUp (s * (4250000 - s)) 15000000)
 
 /-- Taxable interest, gains and rent (17 str. 1 d. 20 and 30 p. exemptions; rent fully taxable). -/
 def otherTaxable (p : PIn) : Int := pos (p.interest - interestExempt) + pos (p.gains - gainExempt) + pos p.rent
@@ -69,12 +79,13 @@ def gmpOf (p : PIn) : Int := pos p.wages + pos p.ia + pos p.dividends + otherTax
 def employeeSocial (yp : YP) (p : PIn) : Int :=
   (vsd yp).amount (pos p.wages) + psd.amount (pos p.wages) + (if p.pillar2 then pillar2.amount (pos p.wages) else 0)
 
-/-- Individual-activity contributions: 90 % base, VSD 12.52 % to 43 VDU, PSD 6.98 % with the MMA monthly minimum when
-the person has no employment insuring them. -/
+/-- Individual-activity contributions: 90 % base capped at 43 VDU for both VSD (12.52 %) and PSD (6.98 %) (SDĮ 17 str.
+5 d., VMI `ia_vmi_gpm_2026.pdf` p. 13: "Metinė PSD įmoka nuo individualios veiklos apmokestinamųjų pajamų skaičiuojama
+nuo ne didesnės kaip 43VDU suma"), with the MMA monthly PSD minimum when the person has no employment insuring them. -/
 def iaSocial (yp : YP) (p : PIn) : Int :=
   if p.ia ≤ 0 then 0 else
-  let base := divR .halfUp (iaBasePct * p.ia) 100
-  let v := divR .halfUp (vsdRate * min base (iaCeilingVdu * yp.vdu)) BP
+  let base := min (divR .halfUp (iaBasePct * p.ia) 100) (iaCeilingVdu * yp.vdu)
+  let v := divR .halfUp (vsdRate * base) BP
   let h := divR .halfUp (psdRate * base) BP
   let hmin := if p.wages ≤ 0 then 12 * divR .halfUp (psdRate * yp.mma) BP else 0
   v + max h hmin
@@ -88,13 +99,31 @@ def person (yp : YP) (p : PIn) : POut :=
   -- [EM] "No deductions can be made to the income from distributed profit"), and 1 500 € for items 1, 2, 2¹.
   let ded := min (min (pos p.ded) dedCap) (min (dedPct * (empAfter + pos p.ia + other) / 100) empAfter)
   let empTaxable := empAfter - ded
-  let empTax := yp.emp.tax Rule.unitHalfUp empTaxable
-  let iaG := divR .halfUp (rate15 * pos p.ia) BP
-  let iaT := iaTax p.ia
-  let otherTax := (otherSched yp.vdu).tax Rule.unitHalfUp other
   let divTax := divR .halfUp (rate15 * pos p.dividends) BP
+  let (empTax, iaG, iaT, otherTax) :=
+    if yp.year ≥ 2026 then
+      -- GPMĮ 6 str. 1 d., 18² str. from 2026-01-01 (XV-343 / XV-680 / XV-681; VMI `ia_vmi_pakeitimai_2026.pdf` slides
+      -- 4-6, 14-16): non-employment income ≤ 12 VDU is taxed at 15 % inside the 36-VDU band; employment, individual
+      -- activity and non-employment income > 12 VDU share the 20 / 25 / 32 % bands at 36 and 60 VDU; IA ≤ 42 500 €
+      -- receives `iaCredit26`.
+      let otherLow := min other (12 * yp.vdu)
+      let t0 := yp.emp.tax Rule.unitHalfUp otherLow
+      let t1 := yp.emp.tax Rule.unitHalfUp (otherLow + empTaxable)
+      let t2 := yp.emp.tax Rule.unitHalfUp (otherLow + empTaxable + pos p.ia)
+      let t3 := yp.emp.tax Rule.unitHalfUp (otherLow + empTaxable + pos p.ia + (other - otherLow))
+      let eT := t1 - t0
+      let iG := t2 - t1
+      let iC := min iG (iaCredit26 p.ia)
+      let oT := divR .halfUp (rate15 * otherLow) BP + (t3 - t2)
+      (eT, iG, iG - iC, oT)
+    else
+      let eT := yp.emp.tax Rule.unitHalfUp empTaxable
+      let iG := divR .halfUp (rate15 * pos p.ia) BP
+      let iT := iaTax p.ia
+      let oT := (otherSched yp.vdu).tax Rule.unitHalfUp other
+      (eT, iG, iT, oT)
   -- monthly withholding (20 str. 2 d.): the employer applies the monthly NPD to each month's wages (equal months
-  -- unless `months` is given); the 32 % applies once the cumulative amount passes 60 VDU (6 str. 1¹ d.)
+  -- unless `months` is given); progressive bands apply once the cumulative amount passes the VDU thresholds (6 str.)
   let m := pos p.wages / 12
   let npdM := if p.months.length = 12 then sumInts (p.months.map fun w => min (npdMonth yp (pos w)) (pos w))
     else 12 * min (npdMonth yp m) m
@@ -139,6 +168,15 @@ def childBenefit (yp : YP) (kids members netAnnual : Int) : CB :=
     else 0)) 0
   ⟨u, a, yp.segs.any ok⟩
 
+/-- Piniginės socialinės paramos nepasiturintiems gyventojams įstatymas (IX-1675) 17 str. 1 d. work-income disregard
+percentage for the additional child benefit income test (Išmokų vaikams įstatymas I-621 6 str. 2 d.; [EM] §2.6.4.4,
+§2.6.11.5 Table 2.8, in force 2022-2026): 20 % without children; 25 % / 30 % for cohabiting or married parents raising
+1-2 / 3+ children; 35 % / 40 % for a lone parent raising 1-2 / 3+ children. -/
+def cbWorkDisregardPct (adults : Nat) (kids : Int) : Int :=
+  if kids ≤ 0 then 20
+  else if adults ≥ 2 then (if kids ≤ 2 then 25 else 30)
+  else (if kids ≤ 2 then 35 else 40)
+
 /-- The whole household in cents: (GPM, contributions, benefits, persons). -/
 def household (yp : YP) (c : Canon) : Int × Int × CB × List POut :=
   let ps := (persons c).map (person yp)
@@ -146,8 +184,12 @@ def household (yp : YP) (c : Canon) : Int × Int × CB × List POut :=
   let soc := sumInts (ps.map fun p => p.social + p.iaSocial)
   let gross := cents (c.adults.foldl (fun a x => a + x.wages + x.selfEmployment + x.pension) 0
     + c.interest + c.dividends + c.capitalGains + c.rentalIncome)
+  let workGross := cents (c.adults.foldl (fun a x => a + pos x.wages + pos x.selfEmployment) 0)
+  let workTax := sumInts (ps.map fun p => p.empTax + p.iaTax)
+  let netWork := pos (workGross - workTax - soc)
   let kids : Int := c.childrenUnder 18
-  let cb := childBenefit yp kids (c.adults.length + kids) (gross - gpm - soc)
+  let disregard := divR .halfUp (cbWorkDisregardPct c.adults.length kids * netWork) 100
+  let cb := childBenefit yp kids (c.adults.length + kids) (gross - gpm - soc - disregard)
   (gpm, soc, cb, ps)
 
 /-- Net household income in cents (gross − GPM − contributions + benefits), for the theorems. -/
@@ -176,7 +218,7 @@ def outWith (yp : YP) (c : Canon) : Out :=
       "pensions treated as exempt state social insurance pensions (17 str.)",
       "21 str. expenses: only the household pensionContributions (III pillar / life insurance), split equally",
       "additional child benefit for a disabled child; children 18-22 in education",
-      "2026: child benefits and the individual-activity regime"])
+      "2026: agricultural individual-activity 15/20 % schedule (GPMĮ 6 str. 9 d.) not separated from general individual activity"])
 
 def out (c : Canon) : Out := outWith (yearParams c.year) c
 
