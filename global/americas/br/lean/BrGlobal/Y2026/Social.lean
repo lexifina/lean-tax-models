@@ -12,8 +12,11 @@ open TaxKernel TaxKernel.Global BrGlobal.Social
 
 def teto26 : Int := 847555
 def salMin26 : Int := 162100
+-- Lei 8.212/1991 art. 28 III, §§ 3º e 5º & Decreto 3.048/1999 art. 216 § 27-A (Decreto 10.410/2020):
+-- both floor (salMin26, Portaria Interministerial MPS/MF 13/2026) and ceiling (teto26) apply to the monthly sum.
 def ciBase26 (se w : Int) : Int :=
-  min (pos (teto26 - divR .down (pos w * 100) 12)) (max (divR .down (pos se * 100) 12) salMin26)
+  let wMonth := divR .down (pos w * 100) 12
+  min (pos (teto26 - wMonth)) (max (divR .down (pos se * 100) 12) (pos (salMin26 - wMonth)))
 def ciAnnual26 (se w : Int) : Int := if se ≤ 0 then 0 else divR .down (12 * 2000 * ciBase26 se w) (BP * 100)
 
 def ciF26 : Family :=
@@ -32,5 +35,7 @@ def ciF26 : Family :=
 #guard ciAnnual 10000 0 == 3643
 #guard ciAnnual26 60000 0 == 12000
 #guard ciAnnual26 60000 120000 == 0
+#guard ciAnnual26 6000 30000 == 1200
+#guard ciAnnual26 6000 6000 == 2690
 
 end BrGlobal.Y2026.Social

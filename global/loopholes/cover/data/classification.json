@@ -1,0 +1,141 @@
+{
+ "about": ". Per-state classification of an instrument (debt or equity). A country with a row may give a cross-border payment its own label (flow field kindIn); a country with no row keeps the flow's single kind. Each row quotes the provision from the text held under global/<region>/<cc>/law/ (file named; read 27 Nov 2026). antiHybrid keys are those of xrules.json antihybrid (deny: the payer state denies the deduction; include: the recipient state taxes the payment as ordinary income; dividendDeductedTaxed: the recipient state refuses its dividend exemption for a payment deducted by the payer); xrules.json antihybrid (EU, EU-PSD) is read first for EU members. notModelled: the rule depends on a condition the table cannot state; the composer writes the note 'anti-hybrid rule not modelled: CC'. Entities (opaque or transparent per state) are NOT in this table yet (/OPEN.md 1). Rows of EU members carry no deny/include keys of their own: the dated EU rows of xrules.json apply; CH and CA rows carry their own keys (no commencement date in the table:/OPEN.md 3).",
+ "countries": {
+  "DE": {
+   "instrument": {
+    "labels": [
+     "interest",
+     "dividend"
+    ]
+   },
+   "antiHybrid": {
+    "statute": "KStG s. 8b (1) sentence 2 (the dividend exemption applies only so far as the payment did not reduce the payer's income); payer side: EStG s. 4k (text not held; Directive (EU) 2016/1164 art. 9 through xrules.json antihybrid EU)",
+    "quote": "Satz 1 gilt nur, soweit die Bezüge das Einkommen der leistenden Körperschaft nicht gemindert haben.",
+    "source": "europe/de/law/kstg_1977___8b.txt",
+    "read": "2026-11-27",
+    "appliedThrough": "xrules.json antihybrid EU (deny, include; from 2020-01-01) and EU-PSD (dividendDeductedTaxed; from 2016-01-01)"
+   }
+  },
+  "NL": {
+   "instrument": {
+    "labels": [
+     "interest",
+     "dividend"
+    ]
+   },
+   "antiHybrid": {
+    "statute": "Wet Vpb 1969 art. 12aa (1) (a) (afdeling 2.2a Hybridemismatches, artikelen 12aa-12ag)",
+    "quote": "Bij het bepalen van de winst komen mede niet in aftrek: a. vergoedingen of betalingen uit hoofde van een financieel instrument voor zover die leiden tot een aftrek zonder bet[rekking in de heffing]",
+    "source": "europe/nl/law/vpb_g2025.txt",
+    "read": "2026-11-27",
+    "appliedThrough": "xrules.json antihybrid EU (deny, include; from 2020-01-01) and EU-PSD (dividendDeductedTaxed; from 2016-01-01)"
+   }
+  },
+  "LU": {
+   "instrument": {
+    "labels": [
+     "interest",
+     "dividend"
+    ]
+   },
+   "antiHybrid": {
+    "statute": "L.I.R. art. 168ter (1) no. 2 (a) (dispositif hybride: a payment under a financial instrument giving a deduction without inclusion, the mismatch being due to differences in the qualification of the instrument)",
+    "quote": "« dispositif hybride », une situation faisant intervenir le contribuable [...] lorsque: a) un paiement effectué au titre d’un instrument financier donne lieu à une déduction sans inclusion et: – l’effet d’asymétrie est imputable aux différences existant dans la qualification de l’inst[rument]",
+    "source": "europe/lu/law/LIR_2025-01-01.txt",
+    "read": "2026-11-27",
+    "appliedThrough": "xrules.json antihybrid EU (deny, include; from 2020-01-01) and EU-PSD (dividendDeductedTaxed; from 2016-01-01)"
+   }
+  },
+  "ES": {
+   "instrument": {
+    "labels": [
+     "interest",
+     "dividend"
+    ]
+   },
+   "antiHybrid": {
+    "statute": "Ley 27/2014 (LIS) art. 15 bis (asimetrías híbridas; apartado 14 quoted: its exceptions)",
+    "quote": "No resultará de aplicación lo previsto en los apartados anteriores cuando la asimetría híbrida se deba a que el beneficiario esté exento del Impuesto, se produzca en el marco de una operación o transacción que se base en un instrumento o contrato financiero sujeto a un régimen tributario especial",
+    "source": "europe/es/law/lis.txt",
+    "read": "2026-11-27",
+    "appliedThrough": "xrules.json antihybrid EU (deny, include; from 2020-01-01) and EU-PSD (dividendDeductedTaxed; from 2016-01-01)"
+   }
+  },
+  "AT": {
+   "instrument": {
+    "labels": [
+     "interest",
+     "dividend"
+    ]
+   },
+   "antiHybrid": {
+    "statute": "KStG 1988 s. 14 (1) (Sondervorschriften für hybride Gestaltungen)",
+    "quote": "Eine Steuerdiskrepanz im Sinne des Abs. 2 im Rahmen einer hybriden Gestaltung im Sinne der Abs. 3 bis 5 ist nach Maßgabe der Abs. 6 bis 10 zu neutralisieren.",
+    "source": "europe/at/law/kstg_2025-07-01.txt",
+    "read": "2026-11-27",
+    "appliedThrough": "xrules.json antihybrid EU (deny, include; from 2020-01-01) and EU-PSD (dividendDeductedTaxed; from 2016-01-01)"
+   }
+  },
+  "BE": {
+   "instrument": {
+    "labels": [
+     "interest",
+     "dividend"
+    ]
+   },
+   "antiHybrid": {
+    "statute": "CIR 92 art. 2 s. 1 16° (dispositif hybride), inserted by the law of 25 December 2017 reforming the corporate income tax; operative articles (185 s. 2/1, 198 s. 1 10°/1 to 10°/4) not quoted here",
+    "quote": "Par dispositif hybride, on entend un dispositif donnant lieu à des dépenses déductibles dans le chef d'une société résidente, ou d'un établissement belge, et d'une entreprise étrangère, ou d'une implantation de celle-ci, ou dans le chef d'un seul de ces intervenants mais sans que, dans ce cas, à ces dépenses correspondent des revenu[s]",
+    "source": "europe/be/law/loi20171225_reforme_isoc_n2017014414.txt",
+    "read": "2026-11-27",
+    "appliedThrough": "xrules.json antihybrid EU (deny, include; from 2020-01-01) and EU-PSD (dividendDeductedTaxed; from 2016-01-01)"
+   }
+  },
+  "CH": {
+   "instrument": {
+    "labels": [
+     "interest",
+     "dividend"
+    ]
+   },
+   "antiHybrid": {
+    "dividendDeductedTaxed": true,
+    "statute": "DBG art. 70 (2) (b) (no participation relief for income that is a deductible expense of the paying company); no payer-side denial found in the held DBG text (0 hits for 'hybrid')",
+    "quote": "Keine Beteiligungserträge sind: [...] b. Erträge, die bei der leistenden Kapitalgesellschaft oder Genossenschaft geschäftsmässig begründeten Aufwand darstellen;",
+    "source": "europe/ch/law/dbg_20250101.txt",
+    "read": "2026-11-27"
+   }
+  },
+  "CA": {
+   "instrument": {
+    "labels": [
+     "interest",
+     "dividend"
+    ]
+   },
+   "antiHybrid": {
+    "deny": true,
+    "include": true,
+    "statute": "Income Tax Act s. 12.7 (2), (3) (secondary rule: the recipient includes the hybrid mismatch amount) and s. 18.4 (primary rule, referred to there)",
+    "quote": "Subsection (3) applies in respect of a payment of which a taxpayer is a recipient if (a) the payment arises under a hybrid mismatch arrangement; and (b) there is a foreign deduction component of the hybrid mismatch arrangement.",
+    "source": "americas/ca/law/I-3.3.txt",
+    "read": "2026-11-27"
+   }
+  },
+  "MX": {
+   "instrument": {
+    "labels": [
+     "interest",
+     "dividend"
+    ]
+   },
+   "antiHybrid": {
+    "notModelled": true,
+    "statute": "LISR art. 28 fracción XXIII (no deduction for payments that are income subject to a preferential tax regime, including by reason of a hybrid mechanism): depends on the recipient's effective tax, which the table cannot state",
+    "quote": "se considera que existe un mecanismo híbrido, cuando la legislación fiscal nacional y extranjera caractericen de forma distinta a una persona moral, figura jurídica, ingreso o el propietario de los activos o un pago, y que dé como resultado una deducción en México",
+    "source": "americas/mx/law/LISR.txt",
+    "read": "2026-11-27"
+   }
+  }
+ }
+}
