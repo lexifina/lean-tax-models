@@ -62,6 +62,8 @@ def familyYear (n : String) : FamilyYear :=
   | "5121 Excise duty (Customs and Excise Act, Second Schedule)" => .replace ZmGlobal.Y2026.exciseFamilies26
   | "5121 Airtime / electronic communications excise (flows)" =>
     .same "Customs and Excise Act Cap. 322 s. 76B, Seventh Schedule para 2 (Act No. 25 of 2022 s. 14) & Eighth Schedule heading 1 (0000.11-19: 17.5 %; Act 47/2016; confirmed verbatim in ZRA 2026 Customs Tariff Book p. 542; unchanged by Act No. 18 of 2025) (A)"
+  | "4400 Mobile Money Transaction Levy (Act No. 28 of 2023 s. 5 (1))" =>
+    .replace [ZmGlobal.mobileMoneyLevy26] -- Mobile Money Transaction Levy Act No. 28 of 2023 s. 5 (1) as amended for 2026 (held ZRA Mobile-Money-Transaction-Levy.pdf p. 2 §4 & 2026-Budget-Highlights.pdf p. 10 §3.1.1): per-transfer levy raised to K0.32/0.40/0.80/2.00/4.00/7.50/8.00/10.00
   | "5200 Carbon emission surtax on motor vehicles (annual, by engine capacity)" =>
     .same "Customs and Excise Act Cap. 322 s. 77 & Fourth Schedule Part II (A) (Act No. 25 of 2022 s. 13 & App. III: Motor Cycles 616, 0-1500cc 616, 1501-2000cc 1232, 2001-3000cc 1760, >3000cc 2420 fee units; verified unchanged by Acts 25/2023, 24/2024, 11/2025, 18/2025 and confirmed verbatim in ZRA 2026 Customs Tariff Book p. 540); fee unit K0.40 (SI 25 of 2024), no subsequent fee-unit SI on ZambiaLII (A)"
   | "5121 Excise duty on motor vehicles (Second Schedule heading 14)" =>
@@ -93,7 +95,7 @@ def plan : YearPlan :=
                { oecd := .estate, why := "ZM: no estate, inheritance or gift tax in 2026 (Estate Duty (Repeal) Act, 1996 Cap. 334, verified current on ZambiaLII 2026-11-27; no estate/inheritance/gift tax Act in 2025-2026 Acts; ZRA Tax Information 2026 lists none)." }],
     notes := ["Zambia 2026: kernel 2.10.0 dated model; family statuses in ZmGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => ZmGlobal.Y2026.exciseNotes26 g ++ flowNotes ZmGlobal.telecomFlowLevies g ++ recordLevyNotes ZmGlobal.insuranceDocLevies g ++ ZmGlobal.corporateNotes g ++ ZmGlobal.otherNotes g ++ ZmGlobal.socialNotes g ++ ZmGlobal.propertyNotes g ++ ZmGlobal.capitalNotes g ++ ZmGlobal.tariff26.unknown g }
+    unsupported := fun args g => ZmGlobal.Y2026.exciseNotes26 g ++ flowNotes ZmGlobal.telecomFlowLevies g ++ recordLevyNotes ZmGlobal.insuranceDocLevies g ++ ZmGlobal.corporateNotes g ++ ZmGlobal.otherNotes26 g ++ ZmGlobal.socialNotes g ++ ZmGlobal.propertyNotes g ++ ZmGlobal.capitalNotes g ++ ZmGlobal.tariff26.unknown g }
 
 def model : GlobalModel := ZmGlobal.model.forYear plan
 

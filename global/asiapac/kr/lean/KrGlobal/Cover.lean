@@ -381,12 +381,38 @@ def bpNotes (g : CanonGlobal) : List String :=
 #guard bpAmount 600000 300001 == 313750
 #guard bpAmountFor 2026 600000 300000 == 324550
 
+/-- 소득세법 제12조 제2호 나목 (2025 & 2026; sha256 `f18fb67c...`):
+    "1개의 주택을 소유하는 자의 주택임대소득(제99조에 따른 기준시가가 12억원을 초과하는 주택 및 국외에 소재하는 주택의 임대소득은 제외한다)" — 비과세. -/
+def isSingleExemptHomeRent (g : CanonGlobal) : Bool :=
+  if g.incomes.any (fun i => i.kind == .rent && i.foreign) then false
+  else if boolField g.raw "commercialRent" || boolField g.household.raw "commercialRent" then false
+  else
+    let ra := arrField g.raw "assets"
+    let re := g.assets.zipIdx.filter fun (a, _) => a.kind == .home || a.kind == .realEstate
+    let homesOwnedOk := match g.raw.getObjVal? "homesOwned" with
+      | .ok _ => intField g.raw "homesOwned" 1 == 1
+      | .error _ => true
+    match re with
+    | [(a, i)] =>
+      let j := ra.getD i Json.null
+      let isDwelling := a.kind == .home || boolField j "residential"
+      let cty := strField j "country"
+      let isForeign := boolField j "foreign" || (cty != "" && cty != "KR")
+      let bench := if a.assessed > 0 then a.assessed else a.value
+      homesOwnedOk && isDwelling && !isForeign && 0 < bench && bench ≤ 1200000000
+    | _ => false
+
+def copyIfMissing (src dst : Json) (k : String) : Json :=
+  if has dst k then dst else match src.getObjVal? k with
+    | .ok v => dst.setObjVal! k v
+    | .error _ => dst
+
 /-- 기초연금법 제3조 제1항 (법률 제21065호, lsiSeq=276657, efYd=20251001, sha256 28e52cab...; "65세 이상"):
     when `basicPension: true` (or `basicPensionAge: true`) is supplied without an explicit adult `age` field,
     use 65 rather than the 40-year-old schema default for PIT/social rules (excluding compulsory 국민연금 under
     국민연금법 제6조·제8조·제9조 [18세 이상 60세 미만; 2025 법률 제20584호 lsiSeq=267373, 2026 법률 제20903호
     lsiSeq=270511] without triggering the age-70 경로우대 추가공제 under 소득세법 제51조 제1항 제1호).
-    Explicit `age` fields and `g.household.raw` are untouched. -/
+    Also propagates `krRentExempt`, `krIncomeRent`, and root-level nationality/visa context to `g.household.raw`. -/
 def bpAgeFloor (g : CanonGlobal) : CanonGlobal :=
   let claimed := bpClaimed g || boolField g.raw "basicPensionAge" || boolField g.household.raw "basicPensionAge"
   let rawAdults := arrField g.household.raw "adults"
@@ -394,7 +420,12 @@ def bpAgeFloor (g : CanonGlobal) : CanonGlobal :=
     let rawA := rawAdults.getD i Json.null
     let aClaimed := claimed || boolField rawA "basicPension" || boolField rawA "basicPensionAge"
     if aClaimed && !has rawA "age" then { a with age := max 65 a.age } else a
-  { g with household := { g.household with adults := adults' } }
+  let incRent := (g.incomes.filter (·.kind == .rent)).foldl (fun acc x => acc + pos x.amount) 0
+  let hraw0 := g.household.raw
+  let hraw1 := if isSingleExemptHomeRent g then hraw0.setObjVal! "krRentExempt" (Json.bool true) else hraw0
+  let hraw2 := if incRent > 0 then hraw1.setObjVal! "krIncomeRent" (toJson incRent) else hraw1
+  let hraw3 := ["national", "nationality", "visa", "sojournStatus", "foreign"].foldl (fun acc k => copyIfMissing g.raw acc k) hraw2
+  { g with household := { g.household with adults := adults', raw := hraw3 } }
 
 def withCover (m : GlobalModel) : GlobalModel :=
   ({ m with

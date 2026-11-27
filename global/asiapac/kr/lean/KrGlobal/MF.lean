@@ -107,23 +107,7 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     Applies only when real-estate assets explicitly identify a single domestic dwelling with benchmark value `0 < v ≤ 1,200,000,000`
     and no commercial/foreign rental indicator; asset-free or commercial/multi-home/high-value (>12억) rent remains taxable under 제19조 제1항 제12호. -/
 def isSingleExemptHomeRent (g : CanonGlobal) : Bool :=
-  if g.incomes.any (fun i => i.kind == .rent && i.foreign) then false
-  else if boolField g.raw "commercialRent" || boolField g.household.raw "commercialRent" then false
-  else
-    let ra := arrField g.raw "assets"
-    let re := g.assets.zipIdx.filter fun (a, _) => a.kind == .home || a.kind == .realEstate
-    let homesOwnedOk := match g.raw.getObjVal? "homesOwned" with
-      | .ok _ => intField g.raw "homesOwned" 1 == 1
-      | .error _ => true
-    match re with
-    | [(a, i)] =>
-      let j := ra.getD i Json.null
-      let isDwelling := a.kind == .home || boolField j "residential"
-      let cty := strField j "country"
-      let isForeign := boolField j "foreign" || (cty != "" && cty != "KR")
-      let bench := if a.assessed > 0 then a.assessed else a.value
-      homesOwnedOk && isDwelling && !isForeign && 0 < bench && bench ≤ 1200000000
-    | _ => false
+  KrGlobal.Cover.isSingleExemptHomeRent g
 
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=

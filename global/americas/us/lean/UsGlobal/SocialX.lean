@@ -28,8 +28,20 @@ def payWages (year : Nat) (a : Adult) (j : Json) (law : Nat := 0) : Int :=
   a.wages + x.tips + x.overtimePremium - Compare.Extra.hsaExcludedSalary (Compare.Extra.yp year) a.age x
     + Compare.Extra.section83Income x law
 
+/-- 26 U.S.C. §§ 3111(a), 3121(a)(1), 3306(b)(1); Cal. UIC § 930: per-employee wage ceilings use explicit worker count when `employees` is 0. -/
+def coEmpCount (g : CanonGlobal) : Nat :=
+  if g.company.employees > 0 then g.company.employees else
+  let cj := g.raw.getObjValD "company"
+  let ws := (arrField cj "employeeWages").size
+  if ws > 0 then ws else
+  let n := Compare.Extra.gi cj "employeeCount" (Compare.Extra.gi cj "headcount" (Compare.Extra.gi cj "workerCount" 0))
+  if n > 0 then n.toNat else 0
+
 def adjust (g : CanonGlobal) : CanonGlobal :=
-  if g.entity == .company || !touched g then g else
+  if g.entity == .company then
+    let n := coEmpCount g
+    if n > 0 && g.company.employees == 0 then { g with company := { g.company with employees := n } } else g
+  else if !touched g then g else
   let ads := (g.household.adults.zip (rawAdults g)).map fun (a, j) => { a with wages := payWages g.year a j (Compare.Extra.lawYear g.household.raw) }
   { g with household := { g.household with adults := ads } }
 

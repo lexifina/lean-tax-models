@@ -57,6 +57,10 @@ structure PersonIn where
   partTimeUnder60 : Bool := false
   /-- 고용보험법 §10② 괄호: 65세 전부터 피보험자격을 유지하고 계속 고용된 경우 -/
   hiredBefore65 : Bool := false
+  /-- 국민건강보험법 시행령 §41①3: 과세대상 부동산임대 사업소득 (소득세법 §19①12, 비과세 1주택 ≤ 12억 제외) -/
+  nhiRent : Int := 0
+  /-- 보건복지부고시 제2025-69호 제6조 제1항 별표 2 제1호–제3호: 외국인 지역가입자 평균보험료 하한 적용 대상 (F-5/F-6/난민/미성년자 제외) -/
+  foreignLocalMin : Bool := false
   /-- tax year (2024 or 2025; tests round 2) -/
   year : Int := 2025
   deriving Repr, Inhabited
@@ -98,13 +102,14 @@ def personWith (p : PersonIn) (std : Bool) : PersonOut :=
   let finNhi := fin + (if p.year = 2025 || p.year = 2026 then gu else 0)
   let workplace := p.wages > 0 && (!p.partTimeUnder60 || p.oecdSocial)
   let emp0 := if !p.oecdSocial && eiExempt65 p.year p.age p.hiredBefore65 then 0 else soc0.employment
-  let regBase := nhiRegionalIncome p.wages p.biz p.pension finNhi
-  let empBase := nhiEmployeeOtherBase p.biz p.pension finNhi
-  -- 직장가입자: 국민건강보험법 §71①·시행령 §41④·시행규칙 §44①-②; 60시간 미만 단시간근로자(시행령 §9①) 및 지역가입자: §71②·시행령 §41①·시행규칙 §44①-③; 고용보험법 §10②
+  let nhiBiz := pos p.biz + (if p.year = 2025 || p.year = 2026 then pos p.nhiRent else 0)
+  let regBase := nhiRegionalIncome p.wages nhiBiz p.pension finNhi
+  let empBase := nhiEmployeeOtherBase nhiBiz p.pension finNhi
+  -- 직장가입자: 국민건강보험법 §71①·시행령 §41①3·④·시행규칙 §44①-②; 60시간 미만 단시간근로자(시행령 §9①) 및 지역가입자: §71②·시행령 §41①·시행규칙 §44①-③; 보건복지부고시 제2025-69호 별표 2; 고용보험법 §10②
   -- Y2026: the 2026 rates on other income (healthOnOther26Assessed, healthSelfRegional2026)
   let soc := if workplace then { soc0 with employment := emp0, healthOther := (if p.year = 2026 then healthOnOther26Assessed empBase else healthOnOtherAssessed empBase) }
     else if p.nhiDependent then { soc0 with health := 0, ltc := 0, employment := emp0 }
-    else { soc0 with health := (if p.year = 2026 then healthSelfRegional2026 regBase else if p.year = 2025 then healthSelfRegional2025 regBase else healthSelf regBase), ltc := 0, employment := emp0 }
+    else { soc0 with health := (if p.year = 2026 then healthSelfRegional2026 regBase p.foreignLocalMin else if p.year = 2025 then healthSelfRegional2025 regBase else healthSelf regBase), ltc := 0, employment := emp0 }
   let employee := p.wages > 0
   let ed := earnedDeduction p.wages
   let ei := pos p.wages - ed

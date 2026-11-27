@@ -116,11 +116,22 @@ def healthSelf26 (biz : Int) : Int :=
   let h := min (mulDiv (pos biz) 719 10000) healthCapAnnual2026
   h + mulDiv h 9448 71900
 
--- Y2026: 지역가입자 건강보험료 + 장기요양보험료 with statutory minimum floor (시행규칙 §44③ 단서, 보건복지부고시 제2025-222호 제3조 제2호, 노인장기요양보험법 §9①)
-def healthSelfRegional2026 (assessed : Int) : Int :=
+/-- Y2026: 외국인 지역가입자 평균보험료(장기요양보험료 포함) 하한 (장기체류 재외국민 및 외국인에 대한 건강보험 적용기준
+    [보건복지부고시 제2025-69호, 2025.04.23 시행, sha256 `8e32538a...` &
+    `nhis_foreign_notice_2025_69_annex2.pdf` sha256 `a843ca68...`] 제6조 제1항 별표 2 제1호–제3호:
+    "산정된 보험료[세대주의 체류자격이 영주(F-5) 또는 결혼이민(F-6)인 지역가입자 세대의 보험료는 제외한다]가 평균보험료에 미치지 못하는 경우에는 그 평균보험료를 보험료로 한다";
+    2026년도 금액: 국민건강보험공단 공지 `2026년도 보험료율 기준 안내` [2025.12.26, `https://www.nhis.or.kr/nhis/together/wbhaea01000m01.do?mode=view&articleNo=11008009`,
+    sha256 `41cdb80c...`]:
+    "○ 외국인 지역가입자 평균보험료: 158,630원 (전년대비 3.80% 인상)" [연 1,903,560원];
+    2025년도 평균보험료는 공단 공식 2025 고시 미확보로 2026에만 적용). -/
+def foreignFloorAnnual2026 : Int := 12 * 158630
+
+-- Y2026: 지역가입자 건강보험료 + 장기요양보험료 with statutory minimum floor (시행규칙 §44③ 단서, 보건복지부고시 제2025-222호 제3조 제2호, 보건복지부고시 제2025-69호 별표 2 제1호–제3호, 노인장기요양보험법 §9①)
+def healthSelfRegional2026 (assessed : Int) (foreignMin : Bool := false) : Int :=
   let raw := mulDiv (pos assessed) 719 10000
   let h := if pos assessed ≤ 12 * 280000 then healthFloorAnnual2026 else min (max raw healthFloorAnnual2026) healthCapAnnual2026
-  h + mulDiv h 9448 71900
+  let total := h + mulDiv h 9448 71900
+  if foreignMin then max total foreignFloorAnnual2026 else total
 -- Y2026: 국민건강보험법 §71①·§69⑥, 시행령 §41④·§32, 시행규칙 §44②, 보건복지부고시 제2025-222호 제2조 제2호 연 상한 55,100,880원; 노인장기요양보험법 §9①
 def healthOnOther26Assessed (assessed : Int) : Int :=
   let h := min (mulDiv (pos assessed) 719 10000) healthCapAnnual2026

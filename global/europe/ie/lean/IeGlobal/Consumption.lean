@@ -72,18 +72,28 @@ def thresholdClass (g : CanonGlobal) : String := strField (g.raw.getObjValD "com
 def priorTurnover (g : CanonGlobal) : Int := intField (g.raw.getObjValD "company") "vatPreviousYearTurnover" (-1)
 def waived (g : CanonGlobal) : Bool := boolField (g.raw.getObjValD "company") "vatExemptionWaived" false
 def limit (g : CanonGlobal) : Int := if thresholdClass g == "eligibleGoods" then 85000 else 42500
+/-- VATCA 2010 s. 2(1), s. 6(1)(c)-(d) (FA 2024 s. 78): €85,000 goods / €42,500 services. -/
+def effectiveThreshold (g : CanonGlobal) : Int :=
+  if thresholdClass g == "eligibleGoods" then 85000
+  else if thresholdClass g == "services" then 42500
+  else defaultThreshold g
 def explicitReady (g : CanonGlobal) : Bool :=
   let date := (g.str? "date").getD ""
-  (g.year == 2025 || g.year == 2026) && dateYear? date == some g.year
-  && (dayOfYear? g.year date).isSome && dateKey date >= 20250306
+  let dateOk :=
+    if g.year == 2026 then
+      date == "" || (dateYear? date == some 2026 && (dayOfYear? 2026 date).isSome)
+    else
+      g.year == 2025 && dateYear? date == some 2025 && (dayOfYear? 2025 date).isSome && dateKey date >= 20250306
+  dateOk
   && (thresholdClass g == "eligibleGoods" || thresholdClass g == "services")
   && priorTurnover g >= 0 && g.company.turnover >= 0
   && (waived g || priorTurnover g > limit g || g.company.turnover <= limit g)
-  && (g.company.sales ++ g.company.inputs).all (fun s => s.good == .other && !s.exported && decide (s.net >= 0))
+  && (g.company.sales ++ g.company.inputs).all (fun s => !s.exported && decide (s.net >= 0))
 def businessChargesWith (v : Vat) (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.sales.isEmpty then [] else
-  if thresholdClass g == "" then
-    let vEff := { v with threshold := defaultThreshold g }
+  let cls := thresholdClass g
+  if cls == "" || (priorTurnover g < 0 && (cls == "eligibleGoods" || cls == "services")) then
+    let vEff := { v with threshold := effectiveThreshold g }
     [vEff.businessCharge g.company vatStatute]
   else
   if !explicitReady g then [] else
@@ -210,9 +220,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     ["2025 mineral oil tax: ordinary taxable petrol and propellant gas oil; supplied quantities are assumed to be litres at15C and dates to identify taxable release/import. Duty suspension, exports, biofuel and transport relief facts are not represented. Undated annual quantities are allocated280/365 before8October and85/365 from8October; this is a timing convention. Whole-EUR component rounding retained; cent settlement not represented."] else []) ++
   (if g.year == 2026 && g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil) then
     ["2026 mineral oil rate version unresolved: existing FA2026s2(3) July schedule conflicts with Revenue's October2026 current-rate publication and retained temporary cuts. Later enabling authority has not been read; later2026 rates are unverified."] else []) ++
-  (if g.entity == .company && thresholdClass g != "" && !g.company.sales.isEmpty && !explicitReady g then
-    ["5111 incomplete: explicit threshold class needs6March-December2025 date, statutory prior/current turnover, ordinary domestic supplies and effective election; current-year crossings need transaction timing"] else []) ++
-  (if g.entity == .company && thresholdClass g == "" then ["registration threshold from sales mix: €85,000 (>=90% goods) / €42,500 (services) per VATCA 2010 s. 2(1), s. 6(1)(c)-(d); prior-year turnover and election not specified"] else [])
+  (if g.entity == .company && thresholdClass g != "" && !g.company.sales.isEmpty
+      && !(priorTurnover g < 0 && (thresholdClass g == "eligibleGoods" || thresholdClass g == "services"))
+      && !explicitReady g then
+    ["5111 incomplete: explicit threshold class needs valid date (from 6 March 2025 in 2025), statutory prior/current turnover, ordinary domestic supplies and effective election; current-year crossings need transaction timing"] else []) ++
+  (if g.entity == .company && (thresholdClass g == "" || (priorTurnover g < 0 && (thresholdClass g == "eligibleGoods" || thresholdClass g == "services"))) then ["registration threshold from sales mix/class: €85,000 (>=90% goods) / €42,500 (services) per VATCA 2010 s. 2(1), s. 6(1)(c)-(d); prior-year turnover and election not specified"] else [])
   ++ (if g.consumption.any (fun s => s.good == .restaurants) then ["restaurant and catering at 13.5 % all 2025: the 9 % of s. 46 (1) (cb) ended 31.8.2023 and returns only from 1.7.2026 (Finance Act 2025 s. 71)"] else [])
   ++ (if g.year != 2025 && g.year != 2026 && g.consumption.any (fun s => [.petrol, .diesel, .cigarettes, .beer, .wine, .spirits].contains s.good) then ["excise (Finance Act 1999 Part 2 mineral oil tax, tobacco products tax, alcohol products tax) not read"] else [])
   ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 IE: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])

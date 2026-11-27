@@ -671,11 +671,158 @@ def exportDuty : Family :=
 #guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex8b\",\"year\":2025,\"household\":{\"id\":\"ex8b\",\"adults\":[{\"age\":40}]},\"exports\":[{\"hs\":\"7102.31.00\",\"value\":200000}]}") []).map (·.due)) == [30000]
 #guard ((exportDuty.run [] (vehExcT "{\"id\":\"ex8c\",\"year\":2025,\"entity\":\"company\",\"company\":{\"sales\":[{\"good\":\"food\",\"net\":1000000,\"export\":true,\"hs\":\"0901.11.00\"}]}}") []).map (·.due)) == []
 
-def otherNotes (g : CanonGlobal) : List String :=
+/-! ### Mobile Money Transaction Levy (4400) — Mobile Money Transaction Levy Act No. 28 of 2023 s. 5 (1) & 2026 Amendment
+
+Sources (held official ZRA copies):
+* 2025 rates: Mobile Money Transaction Levy Act No. 28 of 2023 s. 5 (1), printed verbatim in ZRA `2026-Budget-Highlights.pdf`
+  (sha256 `d921802bd4ce207a11b069df742152718f649539b7e137f2eba92bfeb45e2bd1`,
+  p. 10 §3.1.1 "Current Mobile Money Levy (K)"):
+  Between K1 to K150: K0.16; Above K150 to K300: K0.20; Above K300 to K500: K0.40; Above K500 to K1,000: K1.00;
+  Above K1,000 to K3,000: K1.60; Above K3,000 to K5,000: K2.00; Above K5,000 to K10,000: K3.00.
+  (Transactions >K10,000 in 2025 are not printed in the held 2026 Budget Highlights table -> Incomplete note, not guessed.)
+* 2026 rates (in force 1 Jan 2026): Mobile Money Transaction Levy Act No. 28 of 2023 s. 5 (1) as amended for 2026,
+  printed verbatim in ZRA 2026 leaflet `Mobile-Money-Transaction-Levy.pdf`
+  (sha256 `bbddbc526e32e71e8ea2e4ce40fe7f01bb9df9bef9397b7c76aeb4c0b3e7d9d2`,
+  p. 2 §4 "What are the chargeable rates") and corroborated on bands K1–K10,000 by `2026-Budget-Highlights.pdf` p. 10 §3.1.1:
+  Between K1 to K150: K0.32; Above K150 to K300: K0.40; Above K300 to K500: K0.80; Above K500 to K1,000: K2.00;
+  Above K1,000 to K3,000: K4.00; Above K3,000 to K5,000: K7.50; Above K5,000 to K10,000: K8.00; Above K10,000: K10.00.
+* Scope & conditions (ZRA `Mobile-Money-Transaction-Levy.pdf` §§2-3 & `2026-Budget-Highlights.pdf` §3.2.1):
+  - Applies per transfer transaction on mobile money platforms (person-to-person transfers, person-to/from-Government,
+    utility bills, merchant payments, bank-to-wallet transfers, and in 2026 explicitly same-person wallet transfers per s. 2).
+  - Cash withdrawals (`flows.mobileMoneyWithdrawals`) are outside the transfer levy.
+  - Minister SI exemption (`exempt: true` on a transaction record) -> 0 levy (modelled as input flag; no SI issued per ZRA §3).
+  - Per-transaction inputs: `flows.mobileMoneyTransactions` (or top-level `mobileMoneyTransactions`: numbers or
+    `{"amount": ..., "count": ..., "exempt": ...}` objects) or `flows.mobileMoneyTransfers` paired with `flows.mobileMoneyCount == 1`.
+  - Annual aggregate `flows.mobileMoneyTransfers` without per-transaction breakdown cannot be priced by a tiered
+    per-transaction ngwee schedule -> 0 booked + Incomplete `unsupported` note. Absent inputs -> `[]` and no note. -/
+
+def mobileMoneyLevyNgwee (is2026 : Bool) (amt : Int) : Option Int :=
+  if amt < 1 then some 0
+  else if !is2026 then
+    -- Mobile Money Transaction Levy Act No. 28 of 2023 s. 5 (1) (2025 rates, ZRA 2026-Budget-Highlights.pdf p. 10 §3.1.1)
+    if amt ≤ 150 then some 16
+    else if amt ≤ 300 then some 20
+    else if amt ≤ 500 then some 40
+    else if amt ≤ 1000 then some 100
+    else if amt ≤ 3000 then some 160
+    else if amt ≤ 5000 then some 200
+    else if amt ≤ 10000 then some 300
+    else none
+  else
+    -- Mobile Money Transaction Levy Act No. 28 of 2023 s. 5 (1) as amended for 2026 (ZRA Mobile-Money-Transaction-Levy.pdf p. 2 §4 & 2026-Budget-Highlights.pdf p. 10 §3.1.1)
+    if amt ≤ 150 then some 32
+    else if amt ≤ 300 then some 40
+    else if amt ≤ 500 then some 80
+    else if amt ≤ 1000 then some 200
+    else if amt ≤ 3000 then some 400
+    else if amt ≤ 5000 then some 750
+    else if amt ≤ 10000 then some 800
+    else some 1000
+
+private def mobileMoneyTxItems (g : CanonGlobal) : List (Int × Int × Bool) :=
+  let flows := g.raw.getObjValD "flows"
+  let arr1 := arrField flows "mobileMoneyTransactions"
+  let arr := if arr1.isEmpty then arrField g.raw "mobileMoneyTransactions" else arr1
+  if !arr.isEmpty then
+    arr.toList.filterMap fun el =>
+      match el.getInt? with
+      | .ok v => if v > 0 then some (v, 1, false) else none
+      | .error _ =>
+        let v := intField el "amount"
+        let n := let c := intField el "count"; if c > 0 then c else 1
+        let ex := boolField el "exempt"
+        if v > 0 then some (v, n, ex) else none
+  else
+    let agg := intField flows "mobileMoneyTransfers"
+    let cnt := intField flows "mobileMoneyCount"
+    if agg > 0 && cnt == 1 then [(agg, 1, false)] else []
+
+private def mobileMoneyAggUnpriced (g : CanonGlobal) : Bool :=
+  let flows := g.raw.getObjValD "flows"
+  let arr1 := arrField flows "mobileMoneyTransactions"
+  let arr2 := arrField g.raw "mobileMoneyTransactions"
+  let agg := intField flows "mobileMoneyTransfers"
+  let cnt := intField flows "mobileMoneyCount"
+  arr1.isEmpty && arr2.isEmpty && agg > 0 && cnt != 1
+
+def mobileMoneyStatute (is2026 : Bool) : String :=
+  if !is2026 then
+    "Mobile Money Transaction Levy Act No. 28 of 2023 s. 5 (1) (held ZRA 2026-Budget-Highlights.pdf p. 10 §3.1.1): per-transfer levy K0.16 (K1-150), K0.20 (K151-300), K0.40 (K301-500), K1.00 (K501-1,000), K1.60 (K1,001-3,000), K2.00 (K3,001-5,000), K3.00 (K5,001-10,000)"
+  else
+    "Mobile Money Transaction Levy Act No. 28 of 2023 s. 5 (1) as amended for 2026 (held ZRA Mobile-Money-Transaction-Levy.pdf p. 2 §4 & 2026-Budget-Highlights.pdf p. 10 §3.1.1): per-transfer levy K0.32 (K1-150), K0.40 (K151-300), K0.80 (K301-500), K2.00 (K501-1,000), K4.00 (K1,001-3,000), K7.50 (K3,001-5,000), K8.00 (K5,001-10,000), K10.00 (>K10,000)"
+
+def mobileMoneyCharges (is2026 : Bool) (g : CanonGlobal) : List Charge :=
+  let items := mobileMoneyTxItems g
+  if items.isEmpty then [] else
+  let (totNgwee, totBase, priced) := items.foldl (fun (ng, bs, pr) (amt, cnt, ex) =>
+    if ex then (ng, bs, pr) else
+    match mobileMoneyLevyNgwee is2026 amt with
+    | some n => (ng + n * cnt, bs + amt * cnt, pr + cnt)
+    | none => (ng, bs, pr)) (0, 0, 0)
+  let due := (totNgwee + 50) / 100
+  if priced > 0 && due > 0 then
+    [{ oecd := .transactions,
+       tax := "Mobile Money Transaction Levy",
+       bearer := .consumer,
+       base := totBase,
+       gross := due,
+       relieved := 0,
+       due := due,
+       statute := mobileMoneyStatute is2026,
+       event := "flows" }]
+  else []
+
+def mobileMoneyNotes (is2026 : Bool) (g : CanonGlobal) : List String :=
+  let aggNote :=
+    if mobileMoneyAggUnpriced g then
+      ["4400 Mobile Money Transaction Levy (Act No. 28 of 2023 s. 5 (1)): not computed from annual aggregate flows.mobileMoneyTransfers — per-transaction tiered ngwee schedule requires flows.mobileMoneyTransactions or flows.mobileMoneyCount = 1 (incomplete)"]
+    else []
+  let hiNote :=
+    if !is2026 && (mobileMoneyTxItems g).any (fun (amt, _, ex) => !ex && amt > 10000) then
+      ["4400 Mobile Money Transaction Levy (2025, Act No. 28 of 2023 s. 5 (1)): transaction above K10,000 not priced — 2025 above-K10,000 band not stated in held ZRA 2026-Budget-Highlights.pdf §3.1.1 (incomplete)"]
+    else []
+  aggNote ++ hiNote
+
+def mobileMoneyLevy25 : Family :=
+  { name := "4400 Mobile Money Transaction Levy (Act No. 28 of 2023 s. 5 (1))",
+    covers := [],
+    run := fun _ g _ => mobileMoneyCharges false g }
+
+def mobileMoneyLevy26 : Family :=
+  { name := "4400 Mobile Money Transaction Levy (Act No. 28 of 2023 s. 5 (1), 2026 rates)",
+    covers := [],
+    run := fun _ g _ => mobileMoneyCharges true g }
+
+-- Fix 76 guards: Mobile Money Transaction Levy (2025 & 2026)
+-- 1. 2025 tiers: 10 x K100 (160n), 1 x K1,000 (100n), 1 x K8,000 (300n) = 560n -> K6
+#guard ((mobileMoneyLevy25.run [] (vehExcT "{\"id\":\"mm25a\",\"year\":2025,\"household\":{\"id\":\"mm25a\",\"adults\":[{\"age\":40}]},\"flows\":{\"mobileMoneyTransactions\":[{\"amount\":100,\"count\":10},1000,8000]}}") []).map (·.due)) == [6]
+-- 2. 2025 single transfer via flows.mobileMoneyTransfers + mobileMoneyCount = 1: K4,000 -> K2.00 = 2
+#guard ((mobileMoneyLevy25.run [] (vehExcT "{\"id\":\"mm25b\",\"year\":2025,\"household\":{\"id\":\"mm25b\",\"adults\":[{\"age\":40}]},\"flows\":{\"mobileMoneyTransfers\":4000,\"mobileMoneyCount\":1}}") []).map (·.due)) == [2]
+-- 3. 2025 >K10,000 transaction: not guessed ([] + Incomplete note)
+#guard ((mobileMoneyLevy25.run [] (vehExcT "{\"id\":\"mm25c\",\"year\":2025,\"household\":{\"id\":\"mm25c\",\"adults\":[{\"age\":40}]},\"flows\":{\"mobileMoneyTransactions\":[15000]}}") []).map (·.due)) == []
+#guard (mobileMoneyNotes false (vehExcT "{\"id\":\"mm25c\",\"year\":2025,\"household\":{\"id\":\"mm25c\",\"adults\":[{\"age\":40}]},\"flows\":{\"mobileMoneyTransactions\":[15000]}}")).length == 1
+-- 4. 2026 tiers: 10 x K100 (320n), 1 x K1,000 (200n), 1 x K4,000 (750n), 1 x K8,000 (800n), 1 x K15,000 (1000n) = 3070n -> K31
+#guard ((mobileMoneyLevy26.run [] (vehExcT "{\"id\":\"mm26a\",\"year\":2026,\"household\":{\"id\":\"mm26a\",\"adults\":[{\"age\":40}]},\"flows\":{\"mobileMoneyTransactions\":[{\"amount\":100,\"count\":10},1000,4000,8000,15000]}}") []).map (·.due)) == [31]
+-- 5. 2026 single transfer >K10,000 via mobileMoneyTransfers + mobileMoneyCount = 1: K25,000 -> K10
+#guard ((mobileMoneyLevy26.run [] (vehExcT "{\"id\":\"mm26b\",\"year\":2026,\"household\":{\"id\":\"mm26b\",\"adults\":[{\"age\":40}]},\"flows\":{\"mobileMoneyTransfers\":25000,\"mobileMoneyCount\":1}}") []).map (·.due)) == [10]
+-- 6. Exempt transaction (`exempt: true`) -> []; annual aggregate without count/tx list -> [] + Incomplete note; absent flows -> [] & 0 notes
+#guard ((mobileMoneyLevy26.run [] (vehExcT "{\"id\":\"mm26c\",\"year\":2026,\"household\":{\"id\":\"mm26c\",\"adults\":[{\"age\":40}]},\"flows\":{\"mobileMoneyTransactions\":[{\"amount\":15000,\"exempt\":true}]}}") []).map (·.due)) == []
+#guard ((mobileMoneyLevy26.run [] (vehExcT "{\"id\":\"mm26d\",\"year\":2026,\"household\":{\"id\":\"mm26d\",\"adults\":[{\"age\":40}]},\"flows\":{\"mobileMoneyTransfers\":50000}}") []).map (·.due)) == []
+#guard (mobileMoneyNotes true (vehExcT "{\"id\":\"mm26d\",\"year\":2026,\"household\":{\"id\":\"mm26d\",\"adults\":[{\"age\":40}]},\"flows\":{\"mobileMoneyTransfers\":50000}}")).length == 1
+#guard ((mobileMoneyLevy26.run [] (vehExcT "{\"id\":\"mm26e\",\"year\":2026,\"household\":{\"id\":\"mm26e\",\"adults\":[{\"age\":40}]}}") []).map (·.due)) == []
+#guard (mobileMoneyNotes true (vehExcT "{\"id\":\"mm26e\",\"year\":2026,\"household\":{\"id\":\"mm26e\",\"adults\":[{\"age\":40}]}}")).length == 0
+
+def otherNotesBase (g : CanonGlobal) : List String :=
   vehicleTaxUnknown "Motor vehicle licence tax ('road tax': private motor cars by net weight, motor-cycles; in fee units)" roadTaxTaxes g
   ++ vehicleTaxUnknown "Carbon emission surtax on motor vehicles (annual, by engine capacity)" carbonTaxes g
   ++ vehicleTaxUnknown "Excise duty on motor vehicles (Second Schedule heading 14)" vehicleExciseTaxes25 g
   ++ usedVehicleSurtaxNotes g
   ++ exportDutyNotes g
+
+def otherNotes (g : CanonGlobal) : List String :=
+  otherNotesBase g ++ mobileMoneyNotes false g
+
+def otherNotes26 (g : CanonGlobal) : List String :=
+  otherNotesBase g ++ mobileMoneyNotes true g
 
 end ZmGlobal

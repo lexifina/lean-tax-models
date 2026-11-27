@@ -82,10 +82,13 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
     !isOecd && isPartTimeUnder60 (c.year : Int) a.wages (adultHours idx) hasMonthlyPay
   let hb65Of (idx : Nat) : Bool :=
     boolField (rawAdults.getD idx Lean.Json.null) "hiredBefore65" || boolField c.raw "hiredBefore65"
+  -- 국민건강보험법 시행령 §41①3 (held `nhis_decree_2026_body.html.gz`, 2025 & 2026): 과세대상 부동산임대 사업소득(소득세법 §19①12)은 건강보험료 부과소득 포함; 1주택 ≤ 12억 비과세(`krRentExempt`) 제외
+  let rentExempt := (c.bool? "krRentExempt").getD false
+  let rawRent := if rentExempt || isOecd then 0 else pos c.rentalIncome + pos (intField c.raw "krIncomeRent")
   -- 국민건강보험법 §5②1·시행령 §9①·시행규칙 별표 1의2: 직장가입자의 배우자로서 사업소득이 없고 연간 합산소득이 2,000만원 이하이면 피부양자
-  let nhiDepOf (m : Bool) (spWp : Bool) (self : Adult) (selfInv : Int) : Bool :=
-    m && spWp && self.wages ≤ 0 && self.selfEmployment ≤ 0 && pos self.pension + pos selfInv ≤ 20000000
-  let mk (idx : Nat) (a : Adult) (i d : Int) (claims : Bool) (spouseOk : Bool) (spouseOld : Bool) (first : Bool) (nhiDep : Bool := false) : PersonIn :=
+  let nhiDepOf (m : Bool) (spWp : Bool) (self : Adult) (selfInv : Int) (selfRent : Int) : Bool :=
+    m && spWp && self.wages ≤ 0 && self.selfEmployment ≤ 0 && selfRent ≤ 0 && pos self.pension + pos selfInv ≤ 20000000
+  let mk (idx : Nat) (a : Adult) (i d r : Int) (claims : Bool) (spouseOk : Bool) (spouseOld : Bool) (first : Bool) (nhiDep : Bool := false) : PersonIn :=
     { age := a.age, wages := a.wages, biz := a.selfEmployment, pension := a.pension,
       interest := i, dividends := d,
       pensionContrib := if first then c.pensionContributions else 0,
@@ -96,10 +99,11 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
       oecdSocial := isOecd, nhiDependent := nhiDep,
       noSelfPension := (c.bool? "krNoSelfPension").getD false,
       partTimeUnder60 := ptOf idx a, hiredBefore65 := hb65Of idx,
+      nhiRent := r,
       year := (c.year : Int) }
   match c.adult2? with
   | none =>
-    let p := mk 0 a1 c.interest c.dividends true false false true
+    let p := mk 0 a1 c.interest c.dividends rawRent true false false true
     let o := person p
     let earned := pos a1.wages + pos a1.selfEmployment
     let tot := earned + pos a1.pension + c.interest + c.dividends + c.rentalIncome
@@ -115,10 +119,12 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
     let s1ok := m && spouseQualifies a1 inv1
     let wp1 := a1.wages > 0 && !ptOf 0 a1
     let wp2 := a2.wages > 0 && !ptOf 1 a2
-    let d1 := nhiDepOf m wp2 a1 inv1
-    let d2 := nhiDepOf m wp1 a2 inv2 || (m && !wp1 && !wp2 && a2.wages ≤ 0 && a2.selfEmployment ≤ 0 && a2.pension ≤ 0 && inv2 ≤ 10000000)
-    let p1 := mk 0 a1 (half1 c.interest) (half1 c.dividends) (claimant == 0) s2ok (a2.age ≥ 70) true d1
-    let p2 := mk 1 a2 (half2 c.interest) (half2 c.dividends) (claimant == 1) s1ok (a1.age ≥ 70) false d2
+    let r1 := half1 rawRent
+    let r2 := half2 rawRent
+    let d1 := nhiDepOf m wp2 a1 inv1 r1
+    let d2 := nhiDepOf m wp1 a2 inv2 r2 || (m && !wp1 && !wp2 && a2.wages ≤ 0 && a2.selfEmployment ≤ 0 && r2 ≤ 0 && a2.pension ≤ 0 && inv2 ≤ 10000000)
+    let p1 := mk 0 a1 (half1 c.interest) (half1 c.dividends) r1 (claimant == 0) s2ok (a2.age ≥ 70) true d1
+    let p2 := mk 1 a2 (half2 c.interest) (half2 c.dividends) r2 (claimant == 1) s1ok (a1.age ≥ 70) false d2
     let o1 := person p1
     let o2 := person p2
     let e1 := pos a1.wages + pos a1.selfEmployment
