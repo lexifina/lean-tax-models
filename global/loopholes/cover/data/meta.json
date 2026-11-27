@@ -1828,7 +1828,7 @@
 "currency": "TRY",
 "exe": "global/R5/tr/lean/.lake/build/bin/trglobal",
 "fx": 39.5,
-"mtime": 1795811130,
+"mtime": 1795811257,
 "years": [
 2025,
 2026
@@ -2020,7 +2020,7 @@
 "currency": "ZAR",
 "exe": "global/R4/za/lean/.lake/build/bin/zaglobal",
 "fx": 18.1,
-"mtime": 1795804027,
+"mtime": 1795811234,
 "years": [
 2025,
 2026

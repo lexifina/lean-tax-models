@@ -162,6 +162,17 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) : List (String × Int ×
   let coreGross := onssBase coreWage + onssModeration coreWage
   let eligible := (g.raw.getObjValAs? Bool "beStructuralEligibleFullTime").toOption.getD true
   let dated := (g.raw.getObjValAs? Bool "beStructuralDated2025FullQuartersConfirmed").toOption.getD false
+  -- RD 16.05.2003 art. 2 and ONSS 2025/3: «S = W» for a certified
+  -- full-time Q3 occupation; a time-based notice period is separate.
+  -- Q3 category-1 thresholds «11.233,89» and «9.360,00» apply once.
+  -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/deductions/structuralreduction_targetgroupreductions/structuralreduction.html
+  -- Held official copy SHA256 eeac11c127f520940f67efd37c93f0167548122f537afc890c122d6ff70a2ce0.
+  let q3Only := g.entity != .company && g.household.adults.length == 1 &&
+    (match g.raw.getObjVal? "household" with
+     | .ok h => (h.getObjValAs? Bool "bePayroll2025Q3OnlyFullTimeNoticeConfirmed").toOption.getD false
+     | .error _ => false) &&
+    !(highBaseCeilingQ3 g) &&
+    !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false)
   let halfTimeSingle := g.entity != .company && g.household.adults.length == 1 &&
     (g.raw.getObjValAs? Bool "beStructuralQ32025HalfTimeConfirmed").toOption.getD false
   -- RD 16.05.2003 arts. 2-3: «S = W x (13 x U/H)». This separate flag
@@ -194,18 +205,26 @@ def contributionAmounts2025 (g : CanonGlobal) (w : Int) : List (String × Int ×
   -- maximale de 5,12 %», each applied to Q3 pay and rounded to cents.
   -- https://www.socialsecurity.be/employer/instructions/dmfa/fr/2025-3/instructions/socialsecuritycontributions/contributions/ordinarycontributions.html
   -- SHA256 7cd0bd7f398d131a4057cace83a6074f2fd7c74768b63607dbd5b10f879dd848.
-  let grossCents := if halfTime || oneThird || highReference then
+  let grossCents := if q3Only then
+      divR .halfUp (1988 * pos w * 100) 10000 +
+      divR .halfUp (512 * pos w * 100) 10000
+    else if halfTime || oneThird || highReference then
       4 * (divR .halfUp (1988 * qPay) 10000 +
            divR .halfUp (512 * qPay) 10000)
     else 100 * coreGross
-  let reduction := if oneThird || highReference then 0
+  let reduction := if q3Only then
+      divR .halfUp (14 * pos (1123389 - pos w * 100)) 100 +
+      divR .halfUp (15 * pos (936000 - pos w * 100)) 100
+    else if oneThird || highReference then 0
     else if halfTime then
       (if nestedHalfTimeAll || halfTimeSingleDated then structuralReductionCents2025DatedHalfTime w
        else structuralReductionCents2025Q3HalfTime w)
     else if eligible then
       (if dated then structuralReductionCents2025Dated w else structuralReductionCents2025 w)
     else 0
-  let source := if oneThird then
+  let source := if q3Only then
+      "RD16May2003art2;ONSS2025/3:certifiedfullQ3only,category1S=W,S011233.89/S29360,ordinary19.88%+5.12%,quartercentrounding"
+    else if oneThird then
       "RD16May2003art3(2c);ONSS2025/3:certifiedone-thirdQ3,referenceS=3W>S011233.89,no structural credit;ordinary19.88%+5.12%,quartercentrounding"
     else if highReference then
       "RD16May2003art3(2c);ONSS2025/1-4:certifiedfulltimemonthlyreferenceabove3800,quarterSaboveS0allquarters,no structural credit;ordinary19.88%+5.12%,quartercentrounding"
@@ -301,15 +320,22 @@ def householdCharges (g : CanonGlobal) : List Charge :=
         | .ok j => (j.getObjValAs? Bool
             "bePayrollQ32025OneThirdAllWorkersConfirmed").toOption.getD false
         | .error _ => false
-      let q3Pay := pos a.wages * 25
-      let q3Special := declaredHighReference2025 g ||
+      let q3Only := g.household.adults.length == 1 &&
+        (match g.raw.getObjVal? "household" with
+         | .ok h => (h.getObjValAs? Bool "bePayroll2025Q3OnlyFullTimeNoticeConfirmed").toOption.getD false
+         | .error _ => false) &&
+        !(highBaseCeilingQ3 g) &&
+        !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false)
+      let q3Pay := if q3Only then pos a.wages * 100 else pos a.wages * 25
+      let q3Special := q3Only || declaredHighReference2025 g ||
         (!(highBaseCeilingQ3 g) &&
          !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false) &&
          (q3SingleHalf || (g.household.adults.length == 2 && q3NestedHalf) ||
           ((g.household.adults.length == 1 || g.household.adults.length == 2) &&
            q3NestedThird && q3Pay > 327148 && 3 * q3Pay >= 1123389)))
-      let q3GrossCents := 4 * (divR .halfUp (1988 * q3Pay) 10000 +
-        divR .halfUp (512 * q3Pay) 10000)
+      let q3GrossCents := (if q3Only then 1 else 4) *
+        (divR .halfUp (1988 * q3Pay) 10000 +
+         divR .halfUp (512 * q3Pay) 10000)
       let moderationGross := if q3Special then
           divR .down q3GrossCents 100 - baseGross
         else onssModeration a.wages
