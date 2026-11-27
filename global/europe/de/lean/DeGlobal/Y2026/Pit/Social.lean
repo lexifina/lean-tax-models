@@ -47,11 +47,17 @@ structure Sv where
   /-- Of the total, the KV/PV on the statutory pension and the voluntary KV/PV on self-employment (cents). -/
   onPension : Int := 0
   onSelfEmployment : Int := 0
+  /-- Employer contributions by branch (cents): SGB VI §§ 168, 172; SGB III § 346; SGB V §§ 249, 249b; SGB XI § 58. -/
+  erRv : Int := 0
+  erAv : Int := 0
+  erKv : Int := 0
+  erPv : Int := 0
   /-- 0 regular, 1 Minijob, 2 Übergangsbereich, 3 pensioner only, 4 self-employed (voluntary GKV), 5 none. -/
   kind : Nat := 5
   deriving Repr
 
 def Sv.total (s : Sv) : Int := s.rv + s.av + s.kv + s.pv
+def Sv.erTotal (s : Sv) : Int := s.erRv + s.erAv + s.erKv + s.erPv
 
 /-- `bp` basis points of `baseC` cents, rounded half up to the cent. -/
 def bpOf (bp baseC : Int) : Int := rndHalf (bp * baseC) 10000
@@ -91,8 +97,12 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
   let selfMain := selfEmp > 12 * P.familienversicherungMonat ∧
     (wages ≤ 12 * P.minijobMonat ∨ selfEmp > wages) ∧ pension ≤ 0
   -- wages
-  let (rv, av, kv, kvBasis, pv, rvEmp, kvBaseUsedC, kind) : Int × Int × Int × Int × Int × Int × Int × Nat :=
-    if wages ≤ 12 * P.minijobMonat then (0, 0, 0, 0, 0, 0, 0, if wages > 0 then 1 else 5)
+  let (rv, av, kv, kvBasis, pv, rvEmp, erRv, erAv, erKv, erPv, kvBaseUsedC, kind) :
+      Int × Int × Int × Int × Int × Int × Int × Int × Int × Int × Int × Nat :=
+    if wages ≤ 12 * P.minijobMonat then
+      let mRv := if wages > 0 then bpOf 1500 wC else 0
+      let mKv := if wages > 0 && !selfMain then bpOf 1300 wC else 0
+      (0, 0, 0, 0, 0, 0, mRv, 0, mKv, 0, 0, if wages > 0 then 1 else 5)
     else
       let regular := wages > 12 * P.uebergangOG
       -- employee's base: full wage, or the Übergangsbereich formula 2000/1444 × (AE − 556) per month
@@ -129,7 +139,13 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
       -- RV_ROUND_STAGE28_LAW_READY.json; no new rate/base/eligibility.
       let rvEmp := if rvFree then bpOf P.rvEmployeeBp beC
         else 2 * bpOf P.rvEmployeeBp beC - rv
-      (rv, av, if selfMain then 0 else kv, if selfMain then 0 else kvBasis, if selfMain then 0 else pv, rvEmp, if selfMain then 0 else kvBase, if regular then 0 else 2)
+      let kvBeC := min beC (ct P.bbgKV)
+      let avEmp := if avFree then bpOf P.avEmployeeBp beC else 2 * bpOf P.avEmployeeBp beC - av
+      let kvEmp := if selfMain then 0 else 2 * bpOf kvRate kvBeC - kv
+      let pvEmpShare := if selfMain then 0 else if regular then bpOf100 P.pvEmp100 kvBase
+        else 2 * bpOf100 P.pvEmp100 kvBeC - bpOf100 P.pvEmp100 kvBase
+      (rv, av, if selfMain then 0 else kv, if selfMain then 0 else kvBasis, if selfMain then 0 else pv, rvEmp,
+       rvEmp, avEmp, kvEmp, pvEmpShare, if selfMain then 0 else kvBase, if regular then 0 else 2)
   -- statutory pension (KVdR): KV half rate + half Zusatz, full PV, under what is left of the KV ceiling
   let penBase := if g then min (ct pension) (ct P.bbgKV) else min (ct pension) (pos (ct P.bbgKV - kvBaseUsedC))
   let kvP := if pension > 0 then bpOf (P.kvEmployeeBp + P.kvZusatzBp / 2) penBase else 0
@@ -144,6 +160,7 @@ def svPersonP (P : YP) (age wages selfEmp pension : Int) (childless : Bool) (und
     kvBasis := kvBasis + kvP + kvS,
     hb4 := if selfMain then P.hb10_4 else P.hb10_4Employee,
     onPension := kvP + pvP, onSelfEmployment := kvS + pvS,
+    erRv, erAv, erKv, erPv,
     minijob := kind = 1, kind := kind' }
 
 /-- Weighted mix of two periods' contributions (`a` for `ma` months, `b` for 12 - `ma`), each computed as a year. -/
@@ -158,6 +175,10 @@ def Sv.mix (a b : Sv) (ma : Int) : Sv :=
     kvBasis := w a.kvBasis b.kvBasis
     onPension := w a.onPension b.onPension
     onSelfEmployment := w a.onSelfEmployment b.onSelfEmployment
+    erRv := w a.erRv b.erRv
+    erAv := w a.erAv b.erAv
+    erKv := w a.erKv b.erKv
+    erPv := w a.erPv b.erPv
     minijob := a.minijob && b.minijob
     kind := if a.kind = b.kind then a.kind else 2 }
 

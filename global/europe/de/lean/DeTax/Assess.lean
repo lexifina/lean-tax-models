@@ -43,6 +43,23 @@ Mapping of the canonical household (stated assumptions):
 
 namespace DeTax
 
+/-- EStG § 33b Abs. 1–3 (in force VZ 2021–2026): Behinderten-Pauschbetrag in euros by Grad der Behinderung
+("von mindestens: 20 384 Euro, 30 620 Euro, 40 860 Euro, 50 1 140 Euro, 60 1 440 Euro, 70 1 780 Euro,
+80 2 120 Euro, 90 2 460 Euro, 100 2 840 Euro"; hilflos/blind/taubblind: 7 400 Euro, not cumulative).
+Official sources/hashes-/
+def behindertenPauschbetrag33b (gdb : Int) (helplessOrBlind : Bool := false) : Int :=
+  if helplessOrBlind then 7400
+  else if gdb ≥ 100 then 2840
+  else if gdb ≥ 90 then 2460
+  else if gdb ≥ 80 then 2120
+  else if gdb ≥ 70 then 1780
+  else if gdb ≥ 60 then 1440
+  else if gdb ≥ 50 then 1140
+  else if gdb ≥ 40 then 860
+  else if gdb ≥ 30 then 620
+  else if gdb ≥ 20 then 384
+  else 0
+
 structure Adult where
   age : Int
   wages : Int := 0
@@ -50,6 +67,8 @@ structure Adult where
   pension : Int := 0
   progressionIncome : Int := 0 -- EStG §32b, outside taxable income
   tariffInterest : Int := 0 -- net capital income governed by EStG §32d(2)(1), euros
+  disabilityDegree : Int := 0 -- EStG §33b(2),(3), Grad der Behinderung
+  helplessOrBlind : Bool := false -- EStG §33b(3)S3, hilflos/blind/taubblind
   deriving Repr
 
 structure Household where
@@ -64,6 +83,7 @@ structure Household where
   rentalIncome : Int := 0
   charitable : Int := 0
   pensionContributions : Int := 0
+  childDisabilityPauschC : Int := 0 -- EStG §33b(5) transferable child Pauschbetrag (cents)
   deriving Repr
 
 structure Opts where
@@ -107,10 +127,11 @@ structure VUnit where
   yr : Int := 2025
   /-- Kindergeld of each child of the unit, oldest first (euros a year; round 4, ranks differ in 2022). -/
   kgList : List Int := []
+  childBehinderungC : Int := 0
   deriving Repr
 
-/-- The year the pension began (assumption: the year the person turned 65, at the latest 2025). -/
-def rentenbeginn (age : Int) : Int := min 2025 (2025 - age + 65)
+/-- The year the pension began (assumption: the year the person turned 65, at the latest `yr`; EStG § 22 Nr. 1 S. 3 a aa). -/
+def rentenbeginn (age : Int) (yr : Int := 2025) : Int := min yr (yr - age + 65)
 
 /-- Einkünfte of one member, in cents: (wages § 19, self-employment § 18, pension § 22, wage counted for § 24a). -/
 def memberEinkuenfte (a : Adult) (s : Sv) (yr : Int := 2025) : Int × Int × Int × Int :=
@@ -126,7 +147,7 @@ def memberEinkuenfte (a : Adult) (s : Sv) (yr : Int := 2025) : Int × Int × Int
   -- EStG §119(1): the existing EPP remains taxable where ordinary wages were received.
   let weC := if wC > 0 then wC + ct P.epp else wC
   let e19C := weC - min (ct P.arbeitnehmerPausch) weC
-  let rentC := ct a.pension * P.besteuerungsanteil (rentenbeginn a.age) / 1000
+  let rentC := ct a.pension * P.besteuerungsanteil (rentenbeginn a.age yr) / 1000
   let e22C := rentC - min (ct P.wkPausch22) rentC
   (e19C, ct a.selfEmployment, e22C, wC)
 
@@ -137,14 +158,15 @@ MRE4ALTE does). Result in cents.
 
 `g` (GETTSIM 1.3, comparison only): the row of the year of the 64th birthday (`2089 − age`), nothing for rows before
 2005, gross capital income in the base whatever its taxation (`capGrossC`), no rounding. -/
-def altersentlastungC (age wageC otherC : Int) (g : Bool := false) (capGrossC : Int := 0) : Int :=
+def altersentlastungC (age wageC otherC : Int) (g : Bool := false) (capGrossC : Int := 0)
+    (yr : Int := 2025) : Int :=
   if age < 65 then 0
   else if g then
-    if 2089 - age < 2005 then 0 else
-    let (rate, cap) := P.altersentlastung (2089 - age)
+    if yr + 64 - age < 2005 then 0 else
+    let (rate, cap) := P.altersentlastung (yr + 64 - age)
     min ((wageC + pos (otherC + capGrossC)) * rate / 1000) (ct cap)
   else
-    let (rate, cap) := P.altersentlastung (2090 - age)
+    let (rate, cap) := P.altersentlastung (yr + 65 - age)
     ct (min (cdiv ((wageC + pos otherC) * rate) 100000) cap)
 
 /-- **GETTSIM 1.3's tariff for 2025** (comparison only). GETTSIM does not use the statute's coefficients: it takes
@@ -174,6 +196,18 @@ def gettsimTariff (n xC : Int) : Int :=
   else
     (n * (c4N * q + 45 * (xC - 277825 * q) * (D3 / 100))) / (D3 * q)
 
+/-- Per-member intermediate amounts in cents (EStG §§ 2 (3), 19, 22, 24a, 33b). -/
+structure MemberResult where
+  wk19 : Int := 0
+  e19 : Int := 0
+  steuerpflichtigeRente22 : Int := 0
+  e22 : Int := 0
+  summe : Int := 0
+  alte : Int := 0
+  gdE : Int := 0
+  behinderung33b : Int := 0
+  deriving Repr
+
 /-- The result of assessing one unit one way (capital income at 25 % or in the tariff). Cents unless noted. -/
 structure UnitResult where
   capInTariff : Bool
@@ -198,6 +232,8 @@ structure UnitResult where
   kist : Int
   /-- Kindergeld this unit keeps after the Günstigerprüfung (cents, a year). -/
   kindergeldKept : Int
+  behinderung33b : Int := 0
+  memberResults : List MemberResult := []
   deriving Repr
 
 /-- festzusetzende ESt (with the Kindergeld added back) plus surtaxes: what § 32d (6) compares. -/
@@ -252,23 +288,29 @@ def assessUnit (o : Opts) (u : VUnit) (capInTariff : Bool) : UnitResult :=
   let capNet := pos (u.capital - min (ct sparer) u.capital)
   let capShareC := if capInTariff then capNet / n else 0
   let rentShareC := u.rental / n
-  let per := u.members.map fun (a, s) =>
-    let (e19, e18, e22, wageC) := memberEinkuenfte a s u.yr
-    let ordinaryCapital := ct a.tariffInterest
-    let sum := e19 + e18 + e22 + rentShareC + capShareC + ordinaryCapital
-    let alte := altersentlastungC a.age wageC (e18 + rentShareC + capShareC + ordinaryCapital) (o.g || o.gAlte) (u.capital / n)
-    (sum, alte)
-  let summe := (per.map (·.1)).foldl (· + ·) 0
-  let alte := (per.map (·.2)).foldl (· + ·) 0
   -- § 24b (2): 4 260 €, plus 240 € for each further child
   let eab := if u.alleinerziehend ∧ u.kids > 0 then ct (P.entlastungAE + P.entlastungAEWeiteres * (u.kids - 1))
     else 0
+  let per : List MemberResult := u.members.map fun (a, s) =>
+    let (e19, e18, e22, wageC) := memberEinkuenfte a s u.yr
+    let weC := if wageC > 0 then wageC + ct P.epp else wageC
+    let wk19C := min (ct P.arbeitnehmerPausch) weC
+    let rentGrossC := ct a.pension * P.besteuerungsanteil (rentenbeginn a.age u.yr) / 1000
+    let ordinaryCapital := ct a.tariffInterest
+    let sum := e19 + e18 + e22 + rentShareC + capShareC + ordinaryCapital
+    let alte := altersentlastungC a.age wageC (e18 + rentShareC + capShareC + ordinaryCapital) (o.g || o.gAlte) (u.capital / n) u.yr
+    let behC := ct (behindertenPauschbetrag33b a.disabilityDegree a.helplessOrBlind)
+    let mGdE := sum - alte - (if n = 1 then eab else 0)
+    { wk19 := wk19C, e19, steuerpflichtigeRente22 := rentGrossC, e22, summe := sum, alte, gdE := mGdE, behinderung33b := behC }
+  let summe := (per.map (·.summe)).foldl (· + ·) 0
+  let alte := (per.map (·.alte)).foldl (· + ·) 0
   let gdE := summe - alte - eab
+  let behTotalC := (per.map (·.behinderung33b)).foldl (· + ·) 0 + u.childBehinderungC
   let vors := if o.g || o.gVors then vorsorgeGettsimC u else vorsorgeC u
   -- § 10b (1): within 20 % of the Gesamtbetrag; § 10c: at least 36 € a person (72 € jointly)
   let spenden := min u.charitable (pos (gdE * P.spendenQuoteBp / 10000))
   let saOther := max (ct (P.sonderausgabenPausch * n)) spenden
-  let eink := gdE - vors - saOther
+  let eink := gdE - vors - saOther - behTotalC
   -- § 31 Satz 4: child by child, the Freibeträge are deducted when they save more tax than the Kindergeld
   let fbC := ct u.fbPerChild
   let kgC := ct u.kgPerChild
@@ -300,7 +342,7 @@ def assessUnit (o : Opts) (u : VUnit) (capInTariff : Bool) : UnitResult :=
   { capInTariff, summeEinkuenfte := summe, altersentlastung := alte, entlastungAE := eab, gesamtbetrag := gdE,
     vorsorge := vors, sonderausgabenOther := saOther, einkommen := eink, kidsFB := kFB, zve, tarif := t,
     kindergeldAddBack := kgSum 0 kFB.toNat, abgeltung := abg, soliBase, soli, kist,
-    kindergeldKept := kgSum kFB.toNat u.kids.toNat }
+    kindergeldKept := kgSum kFB.toNat u.kids.toNat, behinderung33b := behTotalC, memberResults := per }
 
 /-- **§ 32d (6)**: the tariff for capital income "wenn dies zu einer niedrigeren Einkommensteuer einschließlich
 Zuschlagsteuern führt". -/
@@ -323,19 +365,21 @@ def units (o : Opts) (h : Household) : List VUnit :=
   if h.adults.length = 2 ∧ h.married ∧ o.joint then
     [{ members := svs, joint := true, capital := ct capital, rental := ct h.rentalIncome, charitable := ct h.charitable,
        basisrente := ct h.pensionContributions, kids, fbPerChild := 2 * (P.kinderfreibetrag + P.bea),
-       kgPerChild := 12 * P.kindergeldMonat, alleinerziehend := false, yr := h.year, kgList := kgL }]
+       kgPerChild := 12 * P.kindergeldMonat, alleinerziehend := false, yr := h.year, kgList := kgL,
+       childBehinderungC := h.childDisabilityPauschC }]
   else if h.adults.length = 2 then
     -- two adults assessed apart: each a parent with the single Freibeträge and half the Kindergeld
     svs.map fun m =>
       { members := [m], joint := false, capital := ct capital / n, rental := ct h.rentalIncome / n,
         charitable := ct h.charitable / n, basisrente := ct h.pensionContributions / n, kids,
         fbPerChild := P.kinderfreibetrag + P.bea, kgPerChild := 6 * P.kindergeldMonat, kgList := kgL.map (· / 2),
-        alleinerziehend := false, yr := h.year }
+        alleinerziehend := false, yr := h.year, childBehinderungC := h.childDisabilityPauschC / n }
   else
     svs.map fun m =>
       { members := [m], joint := false, capital := ct capital, rental := ct h.rentalIncome, charitable := ct h.charitable,
         basisrente := ct h.pensionContributions, kids, fbPerChild := 2 * (P.kinderfreibetrag + P.bea),
-        kgPerChild := 12 * P.kindergeldMonat, alleinerziehend := h.adults.length = 1, yr := h.year, kgList := kgL }
+        kgPerChild := 12 * P.kindergeldMonat, alleinerziehend := h.adults.length = 1, yr := h.year, kgList := kgL,
+        childBehinderungC := h.childDisabilityPauschC }
 
 /-- The household's result (cents). -/
 structure Result where
@@ -344,6 +388,7 @@ structure Result where
   soli : Int
   kist : Int
   employeeSocial : Int
+  employerSocial : Int := 0
   kindergeldPaid : Int
   kindergeldKept : Int
   deriving Repr
@@ -354,9 +399,10 @@ def assess (o : Opts) (h : Household) : Result :=
   let rs := us.map fun u => (u, bestUnit o u)
   let sum (f : UnitResult → Int) : Int := (rs.map fun (_, r) => f r).foldl (· + ·) 0
   let sv := (us.map fun u => (u.members.map fun (_, s) => s.total).foldl (· + ·) 0).foldl (· + ·) 0
+  let erSv := (us.map fun u => (u.members.map fun (_, s) => s.erTotal).foldl (· + ·) 0).foldl (· + ·) 0
   { units := rs,
     incomeTax := sum fun r => ct r.tarif + r.abgeltung,
-    soli := sum (·.soli), kist := sum (·.kist), employeeSocial := sv,
+    soli := sum (·.soli), kist := sum (·.kist), employeeSocial := sv, employerSocial := erSv,
     kindergeldPaid := ct (((List.range (eligibleKids h).toNat).map fun i => 12 * P.kgRank (i + 1) + P.kinderbonus).foldl (· + ·) 0),
     kindergeldKept := sum (·.kindergeldKept) }
 
