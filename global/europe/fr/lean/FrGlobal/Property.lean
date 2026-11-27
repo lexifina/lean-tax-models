@@ -197,6 +197,54 @@ def fullPriceVatNotes (g : CanonGlobal) : List String :=
     ["4400 full-price VAT: stated completed original building within five years, actual paid full-price VAT and assessed CGI683 base;0.70% principal with CGI674 minimum,2.14% State addition, no communal addition. Other acquisition reliefs, VAT itself, CSI and notary charges are not assessed by this line"]
   else ["4400 full-price VAT reduced duty unassessed: missing, inconsistent or out-of-scope acquisition/VAT/base facts; ordinary limited registration route retained"]
 
+/-- CGI art. 1594 F quinquies A (2024-07-01..2027-01-01): 0,70 % on sales of new buildings
+(CGI art. 257 I 2 2°) in the VAT field, excluding CGI art. 268 margin VAT and CGI art. 1594-0 G A I
+taxable-buyer construction undertakings; CGI art. 683 base (assessed where supplied, else price);
+CGI art. 674 minimum 25 € on positive base; CGI art. 1584 1 and 1595 bis: no communal addition;
+CGI art. 1647 V b: 2,14 % State levy on the 0,70 % departmental duty; CGI art. 1724: nearest-euro
+rounding per tax (0,50 up). Both 2025 and 2026 read in held official DILA LEGI XMLs
+-/
+def isNewBuildVatPurchase (year : Nat) (p : Purchase) (j : Lean.Json) : Bool :=
+  (year == 2025 || year == 2026) &&
+  (p.kind == .home || p.kind == .realEstate) &&
+  regBool j "newBuild" true &&
+  !regStr j "vatRegime" "margin" &&
+  !regStr j "vatRegime" "exempt" &&
+  !regStr j "sellerVatStatus" "nonTaxable" &&
+  !regStr j "buyerVatStatus" "taxable"
+
+def newBuildBase (p : Purchase) : Int :=
+  if 0 ≤ p.assessed then p.assessed else p.price
+
+def newBuildVatPurchaseCharges (p : Purchase) (i : Nat) : List Charge :=
+  let base := newBuildBase p
+  let principal := if base <= 0 then 0 else fullPriceVatPrincipal base
+  [charge .transactions "Taxe de publicité foncière / enregistrement (immeuble neuf, 0,70 %)" base id
+    (fun b => if b <= 0 then 0 else fullPriceVatPrincipal b) (event := s!"purchase {i + 1}") (level := .state)
+    (statute := "CGI art. 1594 F quinquies A, 257 I 2 2°, 683, 674, 1584 1, 1595 bis, 1724 (0,70 %, min. 25 €)"),
+   charge .transactions "Frais d'assiette et de recouvrement (mutation à 0,70 %)" principal id
+    (fun b => divR .halfUp (b * 214) 10000) (event := s!"purchase {i + 1}") (level := .central)
+    (statute := "CGI art. 1647 V b, 1724 (2,14 % en sus de la taxe départementale à 0,70 %)")]
+
+def hasNewBuildVatPurchase (g : CanonGlobal) : Bool :=
+  let ra := arrField g.raw "purchases"
+  g.purchases.zipIdx.any fun (p, i) => isNewBuildVatPurchase g.year p (ra.getD i Lean.Json.null)
+
+def mixedOrNewBuildCharges (g : CanonGlobal) : List Charge :=
+  let ra := arrField g.raw "purchases"
+  g.purchases.zipIdx.flatMap fun (p, i) =>
+    if isNewBuildVatPurchase g.year p (ra.getD i Lean.Json.null) then
+      newBuildVatPurchaseCharges p i
+    else if g.year == 2026 && g.purchases.length == 1 && p.kind == .home && p.region == "36" then
+      [charge .transactions "Droits de mutation immobilière (Indre, 2026)" p.price id
+        indreRegistration26 (event := s!"purchase {i + 1}")
+        (statute := "CGI 683, 1594 D, 1584, 1595 bis, 1647 V a, 1724; DGFiP DMTO departmental rates 2026-06, Indre")]
+    else if p6dmto.kinds.contains p.kind then
+      [charge .transactions p6dmto.name p.price (fun _ => p6dmto.base p) (fun _ => p6dmto.amount p)
+        (event := s!"purchase {i + 1}") (level := .central)
+        (statute := "CGI art. 683, 1594 D, 1584, 1595 bis (5,80 % in all)")]
+    else []
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4100 taxe foncière (Paris)", covers := [.propertyRecurrent],
@@ -206,6 +254,7 @@ def families : List Family :=
      run := fun args g prev =>
        if fullPriceVatFacts g then fullPriceVatCharges g else
        if statedParisRegistration25 g then parisRegistrationCharges25 g else
+       if hasNewBuildVatPurchase g then mixedOrNewBuildCharges g else
        if statedIndreRegistration26 g then indreRegistrationCharges26 g else
        p6dmto.charges g.purchases "CGI art. 683, 1594 D, 1584, 1595 bis (5,80 % in all)" }] ++ [Insurance.family]
 
@@ -225,6 +274,8 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
     if fullPriceVatFacts g then [] else
     if statedParisRegistration25 g then
       ["4400 Paris2025: complete existing-dwelling price and personal qualification; departmental5% (4.5% for explicitly qualified first-property mainhome), commune1.2%, State2.37% of departmental duty, per-tax EUR rounding; CSI/notaryfees/VAT excluded. Other region/date/VATproperty/exemptions need further facts; general country note describes the fallback route"]
+    else if g.purchases.zipIdx.all (fun (p, i) => isNewBuildVatPurchase g.year p ((arrField g.raw "purchases").getD i Lean.Json.null)) then
+      ["4400 immeuble neuf (CGI art. 1594 F quinquies A, 1647 V b): 0,70 % + 2,14 % frais d'assiette; TVA sur marge (art. 268), engagements de construire (art. 1594-0 G), CSI and notary fees not separated"]
     else ["4400 Paris: the département's rate rose for acts from 1 April 2025 (up to 6,3 % in all, not modelled); new buildings under TVA (0,715 %) and first-time-buyer exemptions not separated; notary fees not taxes"] else [])
   ++ fullPriceVatNotes g
   ++ Insurance.unsupported g
@@ -240,5 +291,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard baseTfb25 4001 == 2001
 #guard tfbParis 4001 == 424
 #guard tfbParis 4005 == 425
+#guard fullPriceVatPrincipal 6500 == 46
+#guard divR .halfUp (fullPriceVatPrincipal 6500 * 214) 10000 == 1
+#guard fullPriceVatPrincipal 17000 == 119
+#guard divR .halfUp (fullPriceVatPrincipal 17000 * 214) 10000 == 3
+#guard fullPriceVatPrincipal 1000 == 25
+#guard divR .halfUp (fullPriceVatPrincipal 1000 * 214) 10000 == 1
 
 end FrGlobal.Property
