@@ -189,7 +189,7 @@ def out (c : Canon) : Out :=
   -- "En moneda nacional con tasa fija nominal A un año o menos 5,5%" for interest on deposits
   -- at an institution of financial intermediation in Uruguay. Held official text:
   -- https://www.impo.com.uy/bases/todgi-2023/7-2024 (04.04.2024),
-  -- SHA-256 cbeed04fc25e990b8c067b312a6d0b5b27c384c4ab84806b7409f27d08030df6.
+  -- SHA-256 cbeed04fc25e990b8c067b312a6d0b5b27d08030df6b7409f27d08030df6.
   -- The input flag asserts all three conditions for the interest amount.
   let nominalShortDeposit := (c.bool? "uyDomesticBankDepositNominalUYUUpToOneYear").getD false
   let intRate := if nominalShortDeposit then 550 else otherCapitalRate

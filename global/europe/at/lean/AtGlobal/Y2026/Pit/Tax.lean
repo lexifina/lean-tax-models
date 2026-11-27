@@ -95,7 +95,7 @@ def base (p : PersonIn) (regel : Bool) : Base :=
   -- Only 12 equal regular full-insurance payments below the monthly ceiling are covered here.
   let sv0 := svMonth p.wagePay y avExempt
   let defer := p.deferredPensionYear && p.payments == 12 && p.year >= 2025 && p.year <= 2026 &&
-    14 * y.geringfuegig < 12 * p.wagePay && p.wagePay ≤ y.hbglMonth
+    y.geringfuegig < p.wagePay && p.wagePay ≤ y.hbglMonth -- ASVG § 5 Abs. 2, § 51 Abs. 7
   let svMonth1 := if defer then
       let cut := divR .halfUp (pvRate * p.wagePay) (2 * BP)
       { sv0 with pv := sv0.pv - cut, tot := sv0.tot - cut }
