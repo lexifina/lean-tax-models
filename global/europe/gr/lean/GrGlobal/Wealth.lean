@@ -52,9 +52,25 @@ def groupAHomeGift : InheritanceTax :=
     classOf := fun _ => 0
     exemptValue := fun _ => 0 }
 
+/-- Ν. 5219/2025 art. 98(2): «με συντελεστή σαράντα τοις εκατό (40%), για δικαιούχους που υπάγονται στη Γ’ κατηγορία». -/
+def categoryCCashGift : InheritanceTax :=
+  { p6grKlir with
+    classes := [{ allowance := 0, sched := Schedule.flat 4000 }]
+    classOf := fun _ => 0
+    exemptValue := fun _ => 0 }
+
+/-- The canonical transfer's asset kind retains only generic `other` for cash; use the stated transfer field. -/
+def transferIsCash (g : CanonGlobal) (i : Nat) : Bool :=
+  let js := (arrField g.raw "transfers").toList
+  match (js.getD i Lean.Json.null).getObjVal? "assetKind" with
+  | .ok (.str s) => s == "cash"
+  | _ => false
+
 def acquisitionCharges (g : CanonGlobal) : List Charge :=
-  (transfersX g).flatMap fun (t, x) =>
-    if t.kind == .gift && x.assetKind == some .home && p6grKlirClass t.relation == 0 then
+  ((transfersX g).zipIdx).flatMap fun ((t, x), i) =>
+    if t.kind == .gift && t.relation == .unrelated && transferIsCash g i then
+      categoryCCashGift.charges [{ t with assessed := -1 }] "Ν. 5219/2025 arts. 78(1), 98(2): Category C monetary gift, 40% of the amount received"
+    else if t.kind == .gift && x.assetKind == some .home && p6grKlirClass t.relation == 0 then
       groupAHomeGift.charges [t] "Law5219/2025Arts78(1),98(1); categoryAordinarypropertygift10%above800000EUR; no priorgift or additional relief applied; https://ia37rg02wpsa01.blob.core.windows.net/fek/01/2025/20250100130.pdf"
     else
       p6grKlir.charges [t] "Law2961/2001 historical inheritance classes; other gift-property and lifetime facts remain incomplete"

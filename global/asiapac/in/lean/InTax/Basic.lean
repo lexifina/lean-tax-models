@@ -63,12 +63,12 @@ def cap80C : Int := 150000
 /-- s. 87A: new regime (Finance Bill 2025 cl. 20): up to 60,000 if total income ≤ 12,00,000; above it the rebate is
 the excess of the tax over the income above 12,00,000 (marginal relief, clause (b)). Old regime: up to 12,500 if
 total income ≤ 5,00,000. -/
-def rebateNew (ti tax : Int) : Int :=
-  if ti ≤ 1200000 then min tax 60000 else pos (tax - (ti - 1200000))
-def rebateOld (ti tax : Int) : Int := if ti ≤ 500000 then min tax 12500 else 0
+def rebateNew (ti tax : Int) (amountUnit : Int := 1) : Int :=
+  if ti ≤ 1200000 then min tax (60000 * amountUnit) else pos (tax - (ti - 1200000) * amountUnit)
+def rebateOld (ti tax : Int) (amountUnit : Int := 1) : Int := if ti ≤ 500000 then min tax (12500 * amountUnit) else 0
 
 /-- Surcharge with marginal relief (tax + surcharge may not exceed the tax at the threshold plus the income above it). -/
-def surcharge (newRegime : Bool) (f : Int → Int) (ti : Int) : Int :=
+def surcharge (newRegime : Bool) (f : Int → Int) (ti : Int) (amountUnit : Int := 1) : Int :=
   let tax := f ti
   let tiers : List (Int × Int) :=
     [(50000000, if newRegime then 2500 else 3700), (20000000, 2500), (10000000, 1500), (5000000, 1000)]
@@ -78,7 +78,7 @@ def surcharge (newRegime : Bool) (f : Int → Int) (ti : Int) : Int :=
     let s := divR .down (r * tax) BP
     let prevRate := match tiers.find? (fun (t', _) => t' < t) with | some (_, r') => r' | none => 0
     let atT := f t + divR .down (prevRate * f t) BP
-    let cap := atT + (ti - t) - tax
+    let cap := atT + (ti - t) * amountUnit - tax
     pos (min s cap)
 
 def cessRate : Int := 400
@@ -120,6 +120,34 @@ def personBest (literal : Bool) (p : PersonIn) : Bool × Int × Int × Int × In
   let (a', b', c') := r288B (regimeTax false p.age to)
   if a' + b' + c' < a + b + c then (false, to, a', b', c') else (true, tn, a, b, c)
 
+/-- Tax year 2026: preserve fractions through tax, surcharge and cess, then round the total.
+Income-tax Act 2025 s.516 (Gazette21August2025, https://egazette.gov.in/WriteReadData/2025/265620.pdf,
+SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c): "rounded off to the nearest
+multiple of ₹10 ignoring any part of a rupee consisting of paise"; last figure five or more rounds up.
+Amounts below are in BP units per rupee. Component display rounding is booked on incomeTax after rounding
+only the combined payable. Finance Act2026s3(15): "4% of such income-tax and surcharge". -/
+def taxAmounts2026 (t : Int × Int × Int) : Int × Int × Int :=
+  let payable := round10 ((t.1 + t.2.1 + t.2.2) / BP)
+  let sc := t.2.1 / BP
+  let ce := t.2.2 / BP
+  (payable - sc - ce, sc, ce)
+
+def regimeTax2026 (newRegime : Bool) (age : Nat) (ti : Int) : Int × Int × Int :=
+  let f : Int → Int := fun x => if newRegime then sched.ticks (pos x) else (oldSched age).ticks (pos x)
+  let tax := f ti
+  let rebate := if newRegime then rebateNew ti tax BP else rebateOld ti tax BP
+  let it := pos (tax - rebate)
+  let sc := surcharge newRegime f ti BP
+  let ce := divR .down (cessRate * (it + sc)) BP
+  taxAmounts2026 (it, sc, ce)
+
+def personBest2026 (p : PersonIn) : Bool × Int × Int × Int × Int :=
+  let tn := personTI true false p
+  let to := personTI false false p
+  let (a, b, c) := regimeTax2026 true p.age tn
+  let (a', b', c') := regimeTax2026 false p.age to
+  if a' + b' + c' < a + b + c then (false, to, a', b', c') else (true, tn, a, b, c)
+
 /-- Tax year 2026 only: resident single-adult default-new-regime gains explicitly confirmed as
 long-term domestic listed equity, with STT paid on acquisition and transfer, no other capital gains,
 losses, deductions or duplicated disposal records. Caller supplies inListedShareLongTermCompleteFacts.
@@ -136,13 +164,13 @@ def personListedNew2026 (p : PersonIn) (gain : Int) : Option (Bool × Int × Int
   let ti := round10 (ordinary + gain)
   if ti > 5000000 then none else
   let ordinary := ti - gain
-  let ordinaryTax := sched.tax Rule.unitDown (pos ordinary)
-  let gainTax := divR .down (1250 * pos (gain - pos (400000 - ordinary) - 125000)) BP
-  let rebate := min ordinaryTax (rebateNew ti (ordinaryTax + gainTax))
+  let ordinaryTax := sched.ticks (pos ordinary)
+  let gainTax := 1250 * pos (gain - pos (400000 - ordinary) - 125000)
+  let rebate := min ordinaryTax (rebateNew ti (ordinaryTax + gainTax) BP)
   let tax := pos (ordinaryTax - rebate) + gainTax
   let cess := divR .down (cessRate * tax) BP
-  let adjustment := round10 (tax + cess) - (tax + cess)
-  some (true, ti, tax + adjustment, 0, cess)
+  let (it, sc, ce) := taxAmounts2026 (tax, 0, cess)
+  some (true, ti, it, sc, ce)
 
 def compute (literal : Bool) (c : Canon) : Out :=
   let n := c.adults.length
@@ -156,8 +184,9 @@ def compute (literal : Bool) (c : Canon) : Out :=
      | _ => false)
   let listedHandled := listedConfirmed && ps.all (fun p => (personListedNew2026 p c.capitalGains).isSome)
   let rs := ps.map fun p =>
-    if listedHandled then (personListedNew2026 p c.capitalGains).getD (personBest literal p)
-    else personBest literal p
+    let ordinary := if c.year == 2026 then personBest2026 p else personBest literal p
+    if listedHandled then (personListedNew2026 p c.capitalGains).getD ordinary
+    else ordinary
   let it := sumInts (rs.map fun r => r.2.2.1)
   let sc := sumInts (rs.map fun r => r.2.2.2.1)
   let ce := sumInts (rs.map fun r => r.2.2.2.2)

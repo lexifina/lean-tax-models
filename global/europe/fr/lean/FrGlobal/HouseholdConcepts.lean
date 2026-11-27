@@ -89,7 +89,7 @@ inductive Act where
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
-  | realActivityCsg (pass : Int)
+  | realActivityLevy (pass rateBp : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
   | sub (field : String) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
@@ -309,12 +309,13 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let t := bp x rate
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge o name t (level := lv) (bearer := br) (statute := r.statute) (base := x)] }
-  | .realActivityCsg pass =>
+  | .realActivityLevy pass rateBp =>
     -- CSS L. 136-3 III: « abattement de 26 % »; D. 136-5 I-II: « 1,76 % » and « 130 % » of PASS.
     let abatCents := min (pass * 130) (max (divR .halfUp (pass * 176) 100) (x * 26))
     let baseCents := pos (x * 100 - abatCents)
-    -- CSS L. 136-8 I(1°): « 9,2 % »; L. 133-10: « arrondi à l'euro le plus proche ».
-    let t := divR .halfUp (baseCents * 920) 1000000
+    -- CSS L. 136-8 I(1°) « 9,2 % » CSG; ordonnance 96-50 art. 19 « 0,5 % » CRDS;
+    -- CSS L. 133-10: « arrondi à l'euro le plus proche » for each contribution.
+    let t := divR .halfUp (baseCents * rateBp) 1000000
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge .sscSelf r.name t (level := .social) (bearer := .entity)
         (statute := r.statute) (base := divR .halfUp baseCents 100)] }
@@ -611,7 +612,20 @@ def frRealServiceCsg (pass : Int) : Rule :=
           str a "businessActivity" == "services" then
         pos (num a "businessRevenue" - num a "businessCosts")
       else 0,
-    acts := [.realActivityCsg pass] }
+    acts := [.realActivityLevy pass 920] }
+
+/-- Ordonnance n° 96-50 art. 14 I places the activity contribution under CSS
+L. 136-1-1 to L. 136-4 conditions; art. 19: « 0,5 % ». The taxable
+base and explicit real-service input conditions match the CSG activity rule. -/
+def frRealServiceCrds (pass : Int) : Rule :=
+  { key := "businessRevenue", who := .adult, name := "CRDS sur revenu d’activité indépendante",
+    statute := "Ordonnance n° 96-50 arts. 14 I, 19; CSS L. 136-3 I(1°), III; D. 136-5 I-II; L. 133-10; ordinary non-agricultural services, real regime, gross activity base before own contributions",
+    taxable := fun a _ =>
+      if has a "businessCosts" && has a "simplifiedRegime" && !flag a "simplifiedRegime" &&
+          str a "businessActivity" == "services" then
+        pos (num a "businessRevenue" - num a "businessCosts")
+      else 0,
+    acts := [.realActivityLevy pass 50] }
 
 /-- company car made available from 1 February 2025 (purchased, five years old or less) -/
 def frCar (evCap : Int) : Rule :=
@@ -622,11 +636,11 @@ def frCar (evCap : Int) : Rule :=
       if str a "carFuelType" == "electric" then v - min (bp v 7000) evCap else v,
     acts := [.add "wages" .income] }
 
-def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frRealServiceCsg 47100, frCar 4582]
+def rules25 : List Rule := (frRules 47100 2460).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 47100 2460, frRealServiceCsg 47100, frRealServiceCrds 47100, frCar 4582]
 /-- 2026 non-regulated liberal micro-social rate: Service-Public F36232, verified 1 January 2026:
 « Le montant des cotisations sociales pour les activités libérales non réglementées est égal à 25,6 % du chiffre d'affaires. »
 https://entreprendre.service-public.gouv.fr/vosdroits/F36232 (`businessActivity = profession` denotes this activity class). -/
-def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frRealServiceCsg 48060, frCar 4641]
+def rules26 : List Rule := (frRules 48060 2560).filter (fun r => !(r.key == "businessRevenue" && r.acts.isEmpty)) ++ [frMicroSocial 48060 2560, frRealServiceCsg 48060, frRealServiceCrds 48060, frCar 4641]
 
 def disp25 : List DispRule := [
   { key := "acquiredBy", name := "Prix d'acquisition d'un bien reçu par donation ou succession",

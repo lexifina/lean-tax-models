@@ -487,7 +487,7 @@ def ptRules (rmmg14 : Int) : List Rule := [
     taxable := fun a _ => pos (num a "terminationPayment" - (num a "wages" / 12) * num a "serviceYears"),
     acts := [.add "wages" .pit] },
   { key := "companyCarListPrice", who := .adult, name := "IRS: viatura atribuída ao trabalhador",
-    statute := "CIRS art. 2.º n.º 3 b) 9) e art. 24.º n.º 5 (0,75 % do valor de mercado a 1 de janeiro por cada mês de utilização, com acordo escrito); Código Contributivo art. 46.º n.º 2 s) e art. 46.º-A (mesmo valor na base de incidência)",
+    statute := "CIRS art. 2.º n.º 3 b) 9) e art. 24.º n.º 5; aproximação sem elementos separados da viatura",
     taxable := fun a _ => bp (num a "companyCarListPrice") 900, acts := [.add "wages" .income] },
   { key := "businessRevenue", who := .adult, name := "Rendimentos empresariais e profissionais (regime simplificado ou contabilidade organizada)",
     statute := "CIRS art. 28.º (regime simplificado até 200 000 EUR), art. 31.º n.º 1 (coeficientes: 0,15 vendas, 0,75 atividades profissionais do art. 151.º, 0,35 outras prestações de serviços); art. 32.º (contabilidade organizada)",

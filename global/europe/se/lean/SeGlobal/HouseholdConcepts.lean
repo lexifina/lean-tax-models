@@ -323,10 +323,24 @@ def people (r : Rule) (h : Json) : List (Nat × Json) :=
   | .child => (arr h "children").zipIdx.map (fun (a, i) => (i, a))
   | .household => [(0, h)]
 
+/-- IL 42 kap. 6 a–6 g §§ and SFS 2024:1177 transition point 3: the flag declares that the
+entire investment-loan interest meets the relevant qualifying loan, lender and taxpayer conditions. -/
+def investmentInterestQualifies (h : Json) : Option Bool :=
+  (h.getObjValAs? Bool "seInvestmentLoanInterestQualifies").toOption
+
+def investmentHasLimitedTaxpayer (h : Json) : Bool :=
+  (arr h "adults").any fun a => (a.getObjValAs? Bool "taxResident").toOption == some false
+
+def investmentInterestDeduction (year : Nat) (h : Json) (x : Int) : Int :=
+  if x ≤ 0 || (year != 2025 && year != 2026) then x
+  else if (investmentInterestQualifies h).getD false then x
+  else if year == 2025 && !investmentHasLimitedTaxpayer h then x / 2 else 0
+
 def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
   (people r h0).foldl (fun st (i, p) =>
     if !has p r.key then st else
-    let x := r.taxable p h0
+    let raw := r.taxable p h0
+    let x := if r.key == "investmentLoanInterest" then investmentInterestDeduction st.g.year p raw else raw
     if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st
 
 def dispOf (g : CanonGlobal) : List Json := arr g.raw "disposals"
@@ -396,8 +410,21 @@ theorem family_none (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (arg
     (prev : List Charge) (h : present rs ds g = false) : (family m rs ds).run args g prev = [] := by
   simp [family, h]
 
+/-- IL 42 kap. 6 a–6 g §§: unknown qualification, limited-taxpayer conditions and half-krona
+precision do not establish the complete 1100 assessment. -/
+def investmentInterestNotes (g : CanonGlobal) : List String :=
+  let h := hhJ g
+  let amount := num h "investmentLoanInterest"
+  let eligible := investmentInterestQualifies h
+  if g.entity == .company || (g.year != 2025 && g.year != 2026) || amount ≤ 0 then [] else
+    (if eligible.isNone then ["1100: investment-loan qualification is not stated; the ordinary non-qualifying calculation is provisional (incomplete)."] else []) ++
+    (if g.year == 2025 && investmentHasLimitedTaxpayer h && !eligible.getD false then ["1100: limited-taxpayer investment-interest conditions and allocation are unread (incomplete)."] else []) ++
+    (if g.year == 2025 && !eligible.getD false && decide (amount % 2 ≠ 0) then ["1100: half-krona investment-interest deduction precision is unread (incomplete)."] else [])
+
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
-  if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds] }
+  if rs.isEmpty && ds.isEmpty then m else
+    { m with families := m.families ++ [family m rs ds],
+             unsupported := fun args g => m.unsupported args g ++ investmentInterestNotes g }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
@@ -473,7 +500,7 @@ def rules25 : List Rule := [
     statute := "IL 42 kap. 1 §; 67 kap. 2 och 10 §§: eligible interest reduces capital income, only the remaining deficit gives a non-refundable reduction within the tax available, in the statutory order",
     taxable := fun h _ => num h "homeLoanInterest", acts := [.alias "interestPaid"] },
   { key := "investmentLoanInterest", who := .household, name := "Ränteutgifter i inkomstslaget kapital",
-    statute := "IL 42 kap. 1 §; 67 kap. 2 och 10 §§: eligible interest reduces capital income, only the remaining deficit gives a non-refundable reduction within the tax available, in the statutory order",
+    statute := "IL 42 kap. 6 a–6 g §§ and SFS 2024:1177 transition point 3: qualifying loans remain deductible; other interest is half deductible in 2025 and not deductible in 2026",
     taxable := fun h _ => num h "investmentLoanInterest", acts := [.alias "interestPaid"] },
   { key := "childInvestmentIncome", who := .child, name := "Kapitalinkomstskatt för barnet",
     statute := "IL 3 kap. 3 § (obegränsat skattskyldig), 42 kap. 1 §, 65 kap. 7 § (30 % på inkomst av kapital)",
