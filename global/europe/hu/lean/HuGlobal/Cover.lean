@@ -62,6 +62,13 @@ def kataSupplementalUnsupported (g : CanonGlobal) : List String :=
       (strField a "huRegime" "" == "kata" || has a "kataRevenue")) then
     ["KATA unavailable for explicitly asserted supplemental activity; ordinary business taxation needs separate income facts"]
   else []
+/-- Kata tv. § 2 point 2(a), § 3: a declared full year of 36-hour employment excludes post-2022 KATA. -/
+def kataFullTimeUnsupported (g : CanonGlobal) : List String :=
+  if (adultsOf g).any (fun a => intField a "huFullTimeMonths" (-1) ≥ 12 &&
+      !(boolField a "kataRulesBefore2022" || lawBeforeD g "2022-09-01") &&
+      (strField a "huRegime" "" == "kata" || has a "kataRevenue")) then
+    ["KATA unavailable for asserted all-year employment of at least 36 hours per week; ordinary business taxation needs separate income facts"]
+  else []
 def coverF (m : GlobalModel) : Family :=
   { name := "1100 itemised tax of small taxpayers (optional input)", covers := [],
     run := fun args g _ =>
@@ -73,6 +80,8 @@ def coverF (m : GlobalModel) : Family :=
         let old := boolField a "kataRulesBefore2022" || lawBeforeD g "2022-09-01"
         -- Kata tv. §§ 2 point 2(b), 3, 5(1)(h): no fixed charge for asserted Tbj supplemental activity.
         if boolField a "huPensioner" && !old then none
+        -- Kata tv. § 2 point 2(a), § 3: full-year 36-hour employment excludes the fixed assessment.
+        else if intField a "huFullTimeMonths" (-1) ≥ 12 && !old then none
         else if boolField a "kataBusinessClients" && !old then
           some (flatCharge .pit "Income from services to businesses taxed as self-employment (not eligible for the itemised tax)"
             (asIf m args g (setAdult g i "selfEmployment" (· + r))) (event := s!"adult {i + 1}")

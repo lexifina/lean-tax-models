@@ -219,8 +219,29 @@ def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args
     let c := g.household
     (adultsJ g).zipIdx.filterMap fun (a, i) =>
       if (optBool a ["taxResident"]) != some false then none else
-      let w := max 0 (((c.adults[i]?).map (·.wages)).getD 0)
-      let scale := jsonIncomeTax (pit args c) - jsonIncomeTax (pit args (withWages c i (-w)))
+      let annual := pit args c
+      -- ITRA1986Sch7PtIIcl1(b): rates apply to all ordinary taxable income,
+      -- not just wages. Qualified whole-year ordinary assessment, both2025/2026.
+      -- Declaration supplies Australian assessable-source/deduction classification,
+      -- no treaty-exempt/withholding-only receipt, working-holiday/special/averaging rate.
+      -- One adult without spouse/dependants/HELP, pension/CGT/ETP or special offsets.
+      let zero := fun j => ["pension", "capitalGains", "terminationPayment", "wagesForWorkAbroad"].all
+        fun k => (optInt j [k]).getD 0 == 0
+      let ordinary := (g.year == 2025 || g.year == 2026) &&
+        (optBool a ["nonResidentOrdinaryAssessment"]).getD false &&
+        c.adults.length == 1 && (arrField c.raw "children").isEmpty &&
+        !(optBool c.raw ["married", "cohabiting", "deFacto"]).getD false &&
+        !(optBool a ["helpDebt"]).getD false &&
+        !(optBool a ["seniorRebateEntitled"]).getD false &&
+        (optInt a ["netSmallBusinessIncome"]).isNone &&
+        (arrField a "terminationPayments").isEmpty &&
+        zero a && zero c.raw && g.incomes.isEmpty && g.disposals.isEmpty &&
+        (optInt a ["age"]).getD 40 >= 18
+      let detail := (arrField (annual.getObjValD "detail") "persons")[i]?.getD Json.null
+      let w := if ordinary then max 0 (intField detail "taxableIncome") else
+        max 0 (((c.adults[i]?).map (·.wages)).getD 0)
+      let scale := if ordinary then jsonIncomeTax annual + intField detail "frankingCredit" else
+        jsonIncomeTax annual - jsonIncomeTax (pit args (withWages c i (-w)))
       let alt := decide (n.altBp ≥ 0) && n.altStates.contains ((optStr a ["residenceCountry"]).getD "")
       let t := match n.kind with
         | .flat bp => mulBp (max 0 (w - n.deduction)) (if alt then n.altBp else bp)

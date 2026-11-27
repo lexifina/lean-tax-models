@@ -209,9 +209,9 @@ private def hp (w : Int) (m : Int := -1) : Person := { (default : Person) with w
 #guard notFullTimeShare (hp 4000000 3) 1200 = 900
 #guard notFullTimeShare (hp 42277) (tbMinYearFor 2025 false) = 3447323
 
-/-- Kata tv. §§ 2 (2) b), 3, 5 (1) h): “kiegészítő tevékenységet folytatónak minősül” excludes the fixed charge for asserted full-month status. -/
+/-- Kata tv. §§ 2 point 2(a),(b), 3, 5(1)(h): asserted full-year 36-hour employment or supplemental status excludes the fixed charge. -/
 def kataTax (p : Person) : Int :=
-  if p.kata && !p.kataSupplemental then kataMonthly * p.kataMonths + pct kataExcessRate (pos (p.kataRevenue - kataRevenuePerMonth * p.kataMonths))
+  if p.kata && !p.kataSupplemental && p.ftMonths < 12 then kataMonthly * p.kataMonths + pct kataExcessRate (pos (p.kataRevenue - kataRevenuePerMonth * p.kataMonths))
   else 0
 
 /-- Szja on separately taxed capital income (§§ 65-67: 15 %) and the individual's szocho: interest uncapped

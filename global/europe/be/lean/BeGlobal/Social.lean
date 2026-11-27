@@ -227,13 +227,36 @@ def householdCharges (g : CanonGlobal) : List Charge :=
       -- then moderation only when eligible; total due remains the amount from
       -- contributionAmounts2025. A false eligibility flag leaves both credits zero.
       let baseGross := onssBase a.wages
-      let moderationGross := onssModeration a.wages
+      -- Certified Q3 fractional-service profiles calculate base and moderation
+      -- separately to cents each quarter. Assign their whole-euro aggregation
+      -- remainder to moderation so the two Global charges sum to coreDue.
+      let q3SingleHalf := g.household.adults.length == 1 &&
+        (g.raw.getObjValAs? Bool "beStructuralQ32025HalfTimeConfirmed").toOption.getD false
+      let q3NestedHalf := match g.raw.getObjVal? "household" with
+        | .ok j => (j.getObjValAs? Bool
+            "beStructuralQ32025HalfTimeAllWorkersConfirmed").toOption.getD false
+        | .error _ => false
+      let q3NestedThird := match g.raw.getObjVal? "household" with
+        | .ok j => (j.getObjValAs? Bool
+            "bePayrollQ32025OneThirdAllWorkersConfirmed").toOption.getD false
+        | .error _ => false
+      let q3Pay := pos a.wages * 25
+      let q3Special := !(highBaseCeilingQ3 g) &&
+        !((g.raw.getObjValAs? Bool "beAdditionalEmploymentEligible").toOption.getD false) &&
+        (q3SingleHalf || (g.household.adults.length == 2 && q3NestedHalf) ||
+         ((g.household.adults.length == 1 || g.household.adults.length == 2) &&
+          q3NestedThird && q3Pay > 327148 && 3 * q3Pay >= 1123389))
+      let q3GrossCents := 4 * (divR .halfUp (1988 * q3Pay) 10000 +
+        divR .halfUp (512 * q3Pay) 10000)
+      let moderationGross := if q3Special then
+          divR .down q3GrossCents 100 - baseGross
+        else onssModeration a.wages
       -- L29.06.1981 art.38 §1 exempts both §3 base and §3bis moderation
       -- on Q3 CR1/CR61 pay above the certified quarterly limit. Keep each
       -- ceiling credit on its own charge, then allocate structural relief.
       let cappedWage := if highBaseCeilingQ3 g then min a.wages 340000 else a.wages
       let cappedBase := onssBase cappedWage
-      let cappedModeration := onssModeration cappedWage
+      let cappedModeration := if q3Special then moderationGross else onssModeration cappedWage
       let structuralCredit := cappedBase + cappedModeration - coreDue
       let baseStructuralCredit := min cappedBase structuralCredit
       let baseCredit := baseGross - cappedBase + baseStructuralCredit

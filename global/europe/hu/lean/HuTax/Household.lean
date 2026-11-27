@@ -126,6 +126,9 @@ def outWith (args : List String) (c : Canon) : Out :=
       "children 18+ in education only via huStudents"] ++
       (if h.persons.any (fun p => p.kata && p.kataSupplemental) then
         ["KATA unavailable for explicitly asserted supplemental activity; ordinary business taxation needs separate income facts"] else []) ++
+      -- Kata tv. § 2 point 2(a), § 3: a declared twelve months at 36+ hours/week excludes the fixed regime.
+      (if h.persons.any (fun p => p.kata && p.ftMonths ≥ 12) then
+        ["KATA unavailable for asserted all-year employment of at least 36 hours per week; ordinary business taxation needs separate income facts"] else []) ++
       (if c.year = 2022 then ["tax year 2022: KATA: the old regime (January-August 2022, 2012. évi CXLVII. tv.) is not modelled (2022. évi XIII. tv. rules used)"]
        -- NAV 73 (2023 and 2024) § 3.2 supplies each year's under-25 cap.
        else if c.year = 2023 || c.year = 2024 then ["tax year " ++ toString c.year ++ ": szocho on interest under the 2023 emergency decree not modelled; KATA as in 2025 (2022. évi XIII. tv.)"] else []))
