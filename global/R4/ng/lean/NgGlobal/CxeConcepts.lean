@@ -77,9 +77,10 @@ structure Grp where
 structure Hol where
   sched : List (Int × Int × Int)
   statute : String
-/-- R&D: additional deduction by tiers (upper bound or -1, bp; negative bp = taxable credit) and/or a credit -/
+/-- R&D: additional deduction by tiers (upper bound or -1, bp; negative bp = taxable credit), deduction cap on turnover (`capTurnoverBp`, added back above cap), and/or a credit -/
 structure Rd where
   extra : List (Int × Int) := []
+  capTurnoverBp : Int := -1
   creditBp : Int := 0
   creditBaseCap : Int := -1
   creditCap : Int := -1
@@ -296,6 +297,12 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
   let eRd := match p.rd with
     | some r => if has co "rdSpend" then tiers r.extra (pos (num co "rdSpend")) else 0
     | none => 0
+  -- Nigeria Tax Act 2025 NASS s. 164(1)-(2) / LIRS s. 165(1)-(2): R&D expense deduction capped at 5 % of turnover for the year of assessment.
+  let aRd := match p.rd with
+    | some r => if has co "rdSpend" && decide (0 ≤ r.capTurnoverBp) then
+        pos (pos (num co "rdSpend") - bpOf (pos (num co "turnover")) r.capTurnoverBp)
+      else 0
+    | none => 0
   let aRing := match p.ring with
     | some _ => if has co "ringFencedLoss" then pos (num co "ringFencedLoss") else 0
     | none => 0
@@ -329,7 +336,7 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
     | some r => if has co "foreignSourceProfit" then bpOf (pos (num co "foreignSourceProfit")) r.exemptBp else 0
     | none => 0
   let e1 := eDiv + eGain + eIp + eTon + eRd + eCoop + eDon + eNid + eAm + eTerr + eLiq
-  let a1 := aTon + aRing + aLoan + aDon
+  let a1 := aTon + aRd + aRing + aLoan + aDon
   let eReit := match p.reit with
     | some r => if has co "distributedBp" && kindIs g "reit" && decide (r.minDistBp ≤ num co "distributedBp")
         && !(r.noDomesticProperty && decide (0 < num co "domesticPropertyHeld")) then
@@ -466,6 +473,7 @@ def params26 : P :=
   { divAlways := true,
     div := some { tiers := [(0, (-1), 0, 10000)], statute := "Nigeria Tax Act 2025: dividends received from Nigerian resident companies exempt from further CIT (WHT at source is final)" },
     hol := some { sched := [(1, 5, 10000)], statute := "Nigeria Tax Act 2025 (Act No. 7) NASS s. 182(2) / LIRS s. 183(2) transitional saving & Industrial Development (Income Tax Relief) Act Cap. I7 LFN 2004 ss. 10(1)-(2), 16(1): unexpired pre-2026 pioneer tax holiday (3 years, extendable by 2) excludes certified pioneer profits from assessable and total profits and exempts them from income tax" },
+    rd := some { capTurnoverBp := 500, statute := "Nigeria Tax Act 2025 (Act No. 7, in force 1 January 2026) NASS s. 164(1)-(2) / LIRS s. 165(1)-(2): 'The deduction to be allowed to a company under subsection (1) of this section for any year of assessment shall not exceed an amount which is equal to 5% of the turnover for that year'" },
     ring := some { statute := "Nigeria Tax Act 2025 (Act No. 7, in force 1 January 2026) NASS s. 27(6)(b) & (7) / LIRS s. 27(5)(b) & (6): 'loss can only be deducted from the trade or business in which the loss was incurred'; digital-asset transaction losses deductible only against digital/virtual-asset business profits" },
     reit := some { minDistBp := 7500, exempt := true, statute := "Nigeria Tax Act 2025 (Act No. 7, in force 1 January 2026) NASS s. 162(1)(c) / LIRS s. 163(1)(c): dividend or rental income received by a real estate investment company on behalf of its shareholders exempt from Chapter Two tax where not less than 75 % is distributed within 12 months after financial year-end" },
     don := some { capProfitBp := 1000, statute := "Nigeria Tax Act 2025 s. 163 (1), (5) (donations to listed funds and institutions deducted up to 10 % of the profit before tax)" } }
@@ -488,5 +496,8 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"entityKind\":\"reit\",\"company\":{\"turnover\":7750000000,\"profit\":1550000000,\"distributedBp\":7499}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params26 g).1 == 0 | .error _ => false) | .error _ => false)
 -- Nigeria Tax Act 2025 NASS s. 27(6)(b) & (7) / LIRS s. 27(5)(b) & (6): ring-fenced loss added back in 2026
 #guard (match Json.parse "{\"id\":\"ring26\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":300000000,\"profit\":50000000,\"ringFencedLoss\":20000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 && (deltas params26 g).2.1 == 20000000 | .error _ => false) | .error _ => false)
+-- Nigeria Tax Act 2025 NASS s. 164(1)-(2) / LIRS s. 165(1)-(2): R&D deduction capped at 5 % of turnover in 2026 (within cap -> 0 add-back; above cap -> excess added back)
+#guard (match Json.parse "{\"id\":\"rd26ok\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":300000000,\"profit\":40000000,\"rdSpend\":15000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 && (deltas params26 g).2.1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"rd26cap\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":300000000,\"profit\":40000000,\"rdSpend\":25000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 && (deltas params26 g).2.1 == 10000000 | .error _ => false) | .error _ => false)
 
 end NgGlobal.CxeConcepts

@@ -95,6 +95,26 @@ def pensionBaseOf (c : Canon) (i : Nat) : Option Int :=
   -- TyEL395/2006 5,72,153;TVL96(1): employee-only eligible assessment.
   if base > 0 then some base else if employeeBase > 0 then some employeeBase else none
 
+/-- National Finland,2025/2026.555/1998 sections12,15,19(3):
+"Ulkomaan työstä työansiona ... sitä palkkaa, jota vastaavasta työstä Suomessa
+olisi maksettava." Applicable Finnish coverage and eligible comparable wages
+are confirmed inputs. Official https://www.finlex.fi/fi/lainsaadanto/1998/555,
+version2026-01-16, fetched2026-11-27, SHA256
+ba3ac70a41efb283ae23a9b4a5a9cf0ff1bf260e3cd353a8578b4cda1edd0b8a.
+TVL96(1) statutory contribution deduction; source at pensionBaseOf.
+Existing positive common assessment takes precedence; otherwise employee-only
+assessment fixed before taxable-income stacking. Ages18-64/YEL gates retained.
+Vero official social-insurance-contributions table, updated8December2025,
+SHA256903fade62184ccf744fcef422d6a515f8c9732952001875980d63a314f7f4b51:
+"Employee's unemployment insurance contribution"2025"0.59%",2026"0.89%";
+existing year-specific rates are unchanged. -/
+def unemploymentBaseOf (c : Canon) (i : Nat) : Option Int :=
+  if c.year != 2025 && c.year != 2026 then none else
+  let j := ((rawAdults c)[i]?).getD Json.null
+  let base := centsField j "socialContributionAssessmentBase" 0
+  let employeeBase := centsField j "fiEmployeeUnemploymentInsuranceAssessmentBase" 0
+  if base > 0 then some base else if employeeBase > 0 then some employeeBase else none
+
 /-- SVL 1224/2004 18:13, 18:15 and 11:4: confirmed YEL work income;
 not trading profit. This input profile covers a constant full insured year,
 first adult, no separate employment wages. Partial-year/change-of-base and
@@ -124,6 +144,7 @@ def persons (c : Canon) : List Person :=
       kids := kids, sole := sole, yel := yel && i = 0,
       yleExcludedInterest := if n = 1 then finalInterest else if i = 0 then half1 finalInterest else half2 finalInterest,
       pensionWages := pensionBaseOf c i,
+      unemploymentWages := unemploymentBaseOf c i, --555/1998 section19;TVL96(1).
       yelWorkIncome := yelDailyBaseOf c i a.age (adultCents c i "wages" a.wages), yelYear := c.year, taxYear := c.year }
 
 /-- One person without a spouse: the deficit credit against their own taxes. -/
