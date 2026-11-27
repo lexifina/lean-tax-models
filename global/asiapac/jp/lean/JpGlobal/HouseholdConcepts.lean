@@ -515,7 +515,13 @@ private structure PensionAward where
   employee : Int
   employer : Int
 
-private def pensionAward? (adult : Json) : Option PensionAward := do
+private structure DirectAward where
+  month : Nat
+  value : Int
+  age : Nat
+  cashSettlement : Bool
+
+private def directAward? (adult : Json) : Option DirectAward := do
   guard (!(has adult "jpMonthlySharePay"))
   let profile ← (adult.getObjVal? "jpPensionShareBonus").toOption
   let age ← (adult.getObjValAs? Nat "age").toOption
@@ -526,13 +532,16 @@ private def pensionAward? (adult : Json) : Option PensionAward := do
   guard (!(has adult "employeeShareScheme") || (adult.getObjValAs? Bool "employeeShareScheme").toOption == some false)
   guard ((profile.getObjValAs? Bool "singleAnnualDirectAwardForWork").toOption == some true &&
          (profile.getObjValAs? Bool "ordinaryNonExemptPensionMonth").toOption == some true)
+  return { month, value, age, cashSettlement := (profile.getObjValAs? String "employeeSettlement").toOption == some "cashNoSpecialAgreement" }
+
+private def pensionAward? (adult : Json) : Option PensionAward := do
+  let award ← directAward? adult
   -- 厚生年金保険法3(1)(4),24条の4,25,81,82: standardise the month's assessed in-kind award before splitting the premium.
-  let standard := min 1500000 (value / 1000 * 1000)
+  let standard := min 1500000 (award.value / 1000 * 1000)
   let premium := standard / 1000 * 183
-  let cashSettlement := (profile.getObjValAs? String "employeeSettlement").toOption == some "cashNoSpecialAgreement"
-  guard (premium % 2 == 0 || cashSettlement)
+  guard (premium % 2 == 0 || award.cashSettlement)
   let employee := (premium + 1) / 2
-  return { month, standard, employee, employer := premium - employee }
+  return { month := award.month, standard, employee, employer := premium - employee }
 
 private def awardAdults (g : CanonGlobal) : List Json :=
   if g.entity == .household && (g.year == 2025 || g.year == 2026) then arr (hhJ g) "adults" else []
@@ -547,6 +556,55 @@ private def pensionAwardCharges (g : CanonGlobal) : List Charge :=
       [flatCharge .sscEmployee "厚生年金保険料 (現物賞与, employee)" award.employee event .social .entity statute award.standard,
        flatCharge .sscEmployer "厚生年金保険料 (現物賞与, employer)" award.employer event .social .employer statute award.standard]
 
+private def tokyoCalendarProfile (g : CanonGlobal) (adult : Json) : Bool :=
+  [g.raw, hhJ g, adult].all fun site => !(has site "jpContributionBasis") &&
+    (!(has site "jpPrefectureIndex") || (site.getObjValAs? Nat "jpPrefectureIndex").toOption == some 12) &&
+    (!(has site "jpHealthPrefecture") || str site "jpHealthPrefecture" == "Tokyo")
+
+private def tokyoMedicalCareBp (year month : Nat) (care : Bool) : Int :=
+  if year == 2025 && month < 3 then (if care then 1158 else 998)
+  else if year == 2025 || month < 3 then (if care then 1150 else 991)
+  else if care then 1147 else 985
+
+private def tokyoSupportBp (year month : Nat) : Int := if year == 2026 && month ≥ 4 then 23 else 0
+
+private def healthAward? (g : CanonGlobal) (adult health : Json) (index : Nat) : Option (List Charge × String) := do
+  let award ← directAward? adult
+  let prior ← (health.getObjValAs? Int "priorFiscalStandardBonusYen").toOption
+  let care ← (health.getObjValAs? Bool "category2CareAtPayment").toOption
+  guard (tokyoCalendarProfile g adult && (health.getObjValAs? Bool "ordinaryPayableTokyoMonth").toOption == some true)
+  guard (0 ≤ prior && prior ≤ 5730000 && prior % 1000 == 0 &&
+    (if care then decide (40 ≤ award.age ∧ award.age ≤ 65) else decide (award.age ≤ 40 ∨ 65 ≤ award.age)))
+  -- 健康保険法45,46,156,160,161,167(2): use the remaining April–March health cap, never the pension cap.
+  let standard := min (5730000 - prior) (award.value / 1000 * 1000)
+  let rate := tokyoMedicalCareBp g.year award.month care + tokyoSupportBp g.year award.month
+  let grossNumerator := standard * rate
+  let employeeKnown := grossNumerator % 20000 == 0 || award.cashSettlement
+  let invoiceKnown := grossNumerator % 10000 == 0 || (health.getObjValAs? Bool "onlyHealthPremiumOnInvoice").toOption == some true
+  let employee := (grossNumerator + 10000) / 20000
+  let employer := grossNumerator / 10000 - employee
+  let event := s!"adult {index + 1}, month {award.month}"
+  let statute := "健康保険法3(6),45,46,156,160,161,167(2); Tokyo Kyokai Kenpo bonus and settlement table" ++
+    (if tokyoSupportBp g.year award.month > 0 then "; 健康保険法160条の2 (child support included)" else "")
+  let charges := (if standard > 0 && employeeKnown then
+      [flatCharge .sscEmployee "健康保険料 (東京・標準賞与, employee)" employee event .social .entity statute standard] else []) ++
+    (if standard > 0 && employeeKnown && invoiceKnown then
+      [flatCharge .sscEmployer "健康保険料 (東京・標準賞与, employer)" employer event .social .employer statute standard] else [])
+  let cents := grossNumerator / 200
+  let remainder := cents % 100
+  let fraction := (if remainder < 10 then "0" else "") ++ toString remainder
+  let note := s!"Tokyo health bonus ({event}), standard JPY {standard}: JPY {cents / 100}.{fraction} per side before settlement." ++
+    (if employeeKnown then "" else " The fractional employee allocation needs the cash settlement method; neither integer share is booked.") ++
+    (if invoiceKnown || !employeeKnown then "" else " The employer allocation needs the full insurer invoice; no integer employer share is booked.")
+  return (charges, note)
+
+private def healthAwardResult (g : CanonGlobal) (adult : Json) (index : Nat) : List Charge × List String :=
+  let profile := adult.getObjValD "jpPensionShareBonus"
+  if !has profile "tokyoHealth" then ([], []) else
+  match healthAward? g adult (profile.getObjValD "tokyoHealth") index with
+  | some (charges, note) => (charges, [note])
+  | none => ([], [s!"Tokyo health bonus for adult {index + 1} unassessed: confirm the ordinary insured payable month, statutory value, category-2 care at payment and cumulative standard bonuses already used in this April–March fiscal year."])
+
 private def monthlyShareCharges? (g : CanonGlobal) (adult : Json) (index : Nat) : Option (List Charge) := do
   let profile ← (adult.getObjVal? "jpMonthlySharePay").toOption
   let age ← (adult.getObjValAs? Nat "age").toOption
@@ -557,18 +615,16 @@ private def monthlyShareCharges? (g : CanonGlobal) (adult : Json) (index : Nat) 
     !(has adult "jpPensionShareBonus"))
   guard ((profile.getObjValAs? Bool "soleRegularDirectSharesForTwelveMonths").toOption == some true &&
     (profile.getObjValAs? Bool "ordinaryTokyoFullYearCareGradesConfirmed").toOption == some true)
-  guard ([g.raw, hhJ g, adult].all fun site => !(has site "jpContributionBasis") &&
-    (!(has site "jpPrefectureIndex") || (site.getObjValAs? Nat "jpPrefectureIndex").toOption == some 12) &&
-    (!(has site "jpHealthPrefecture") || str site "jpHealthPrefecture" == "Tokyo"))
+  guard (tokyoCalendarProfile g adult)
   -- 健康保険法3(5),40,46,156,160,160条の2,161; 厚生年金保険法3(1)(3),20,25,81,82: regular assessed remuneration, not an annual bonus.
   let health := JpTax.kenpoStd value
   let pension := JpTax.kouseiStd value
-  let earlyRate := if g.year == 2025 then 1158 else 1150
-  let lateRate := if g.year == 2025 then 1150 else 1147
+  let earlyRate := tokyoMedicalCareBp g.year 1 true
+  let lateRate := tokyoMedicalCareBp g.year 3 true
   let periods : List (String × Int × Int × Int) :=
     [("厚生年金保険料", pension, 1830, 12), ("健康・介護保険料 Jan-Feb", health, earlyRate, 2),
      ("健康・介護保険料 Mar-Dec", health, lateRate, 10)] ++
-    (if g.year == 2026 then [("子ども・子育て支援金 Apr-Dec", health, 23, 9)] else [])
+    (if g.year == 2026 then [("子ども・子育て支援金 Apr-Dec", health, tokyoSupportBp g.year 4, 9)] else [])
   guard (periods.all fun (_, grade, rate, _) => grade * rate % 20000 == 0)
   let event := s!"adult {index + 1}"
   let statute := "健康保険法3(5),40,46,156,160,161; 介護保険法9(2); 厚生年金保険法3(1)(3),20,25,81,82; Tokyo Kyokai Kenpo and JPS regular remuneration tables" ++
@@ -582,13 +638,14 @@ private def withShareInsurance (m : GlobalModel) : GlobalModel :=
   let socialFamily : Family :=
     { name := "social insurance on in-kind remuneration", covers := [],
       run := fun _ g _ => pensionAwardCharges g ++ (awardAdults g).zipIdx.flatMap fun (adult, index) =>
-        (monthlyShareCharges? g adult index).getD [] }
+        (monthlyShareCharges? g adult index).getD [] ++ (healthAwardResult g adult index).1 }
   { m with families := m.families ++ [socialFamily],
            unsupported := fun args g => m.unsupported args g ++
              (if (awardAdults g).any (fun adult => has adult "jpPensionShareBonus" && (pensionAward? adult).isNone) then
                ["Annual in-kind pension award uncomputed for an incomplete or conflicting record. Supply a single direct award for work, outside cash wages and the only bonus that month; ordinary nonexempt type-1 pension coverage for the payable month, no pension fund or multi-employer allocation, the final statutory in-kind value and month. For a half-yen split, ordinary cash settlement with no special agreement must be confirmed."] else []) ++
              (if (awardAdults g).any (fun adult => (pensionAward? adult).isSome) then
-               ["The annual direct-share assessment covers pension only. Health, childcare and employment premiums and the date/amount actually paid for income-tax deduction are not computed from this award profile."] else []) ++
+               ["Annual direct-share pension assessment does not establish Tokyo health coverage or the remaining fiscal health cap. Health requires the separate tokyoHealth facts. Employer pension-based childcare, employment insurance and the amount actually paid for an income-tax deduction are outside this profile."] else []) ++
+             ((awardAdults g).zipIdx.flatMap fun (adult, index) => (healthAwardResult g adult index).2) ++
              (if (awardAdults g).any (fun adult => has adult "jpMonthlySharePay") then
                ["Monthly direct-share premiums cover only ordinary full-year Tokyo Kyokai Kenpo and pension membership, unchanged category-2 care and confirmed stable assessed grades. The sole regular pay must be the twelve direct awards at final in-kind values. Conflicting or incomplete records and fractional monthly shares are uncomputed, not exempt. Employment insurance, the employer pension-based childcare levy and actual deductible payments are outside this profile."] else []) }
 

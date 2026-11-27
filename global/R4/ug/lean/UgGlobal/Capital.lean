@@ -8,8 +8,23 @@ Withholding tax on dividends (resident) (ITA s. 128 (1); Third Schedule Part IX 
 namespace UgGlobal
 open TaxKernel TaxKernel.Global
 
+/-- National Uganda, ITA ss. 128(1), 139(c), Schedule 4 Part IX paras. 1-2.
+Held Act version 2024-12-23 and SHA256 are cited in UgTax.Basic; both 2025/2026.
+"The withholding tax rate ... for ... dividend payments ... is 15%";
+"dividend payments from companies listed on the stock exchange to individuals ... is 10%".
+URA Guide FY2025/26 (2025-12-09), cited in UgTax.Basic, confirms the listed-company 10% rate.
+Only explicit payer listing metadata selects the exception. -/
+def dividendCharges (amount : Int) (source : Lean.Json) (event : String) : List Charge :=
+  let rate := if boolField source "listedCompany" then 1000 else 1500
+  [charge .pit "Withholding tax on dividends (resident)" amount id (fun x => UgTax.pct rate (pos x))
+    (event := event) (statute := "ITA ss. 128(1), 139(c), Schedule 4 Part IX paras. 1-2")]
+
 def divWht : Family :=
-  R4.finalWhtFamily .dividend "Withholding tax on dividends (resident)" 1500 "ITA s. 128 (1); Third Schedule Part IX para 1 (15 %)"
+  { name := "1100 Withholding tax on dividends (resident)", covers := [],
+    run := fun _ g _ =>
+      if g.entity == .company then [] else
+      (g.incomes.zipIdx.filter (fun (x, _) => x.kind == .dividend && !x.foreign)).flatMap fun (x, i) =>
+        dividendCharges x.amount ((arrField g.raw "incomes").getD i Lean.Json.null) s!"income {i + 1} (dividend)" }
 
 def divWhtT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{ kind := .dividend, amount := 1000000 }] }
 #guard ((divWht.run [] divWhtT []).map (·.due)) == [150000]
@@ -51,6 +66,6 @@ def interestNotes (g : CanonGlobal) : List String :=
 
 def capitalNotes (g : CanonGlobal) : List String :=
   interestNotes g ++
-  (if !(g.incomes.isEmpty && g.disposals.isEmpty) then ["ITA Third Schedule Part IX: 10 % for listed-company dividends to individuals not separable; dividends are final under s. 139(c); ordinary interest is assessable and its withholding is credited under s. 146(3)"] else []) ++ (if !(g.incomes.isEmpty && g.disposals.isEmpty) then ["Government-security interest needs payer bankOfUganda, instrument treasuryBill/governmentSecurity and maturityYears; exact ten-year overlap in Schedule 4 Part IX para 3 requires review; foreign interest and special recipient capacities require separate review"] else [])
+  (if !(g.incomes.isEmpty && g.disposals.isEmpty) then ["ITA Schedule 4 Part IX: dividend payments by listed companies use 10 % only with explicit listedCompany payer metadata; other resident company dividends use 15 % final under s. 139(c); ordinary interest is assessable with s. 146(3) withholding credit"] else []) ++ (if !(g.incomes.isEmpty && g.disposals.isEmpty) then ["Government-security interest needs payer bankOfUganda, instrument treasuryBill/governmentSecurity and maturityYears; exact ten-year overlap in Schedule 4 Part IX para 3 requires review; foreign interest and special recipient capacities require separate review"] else [])
 
 end UgGlobal

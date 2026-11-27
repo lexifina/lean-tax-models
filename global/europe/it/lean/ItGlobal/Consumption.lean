@@ -114,12 +114,41 @@ def heatingOilQuantityNotes (g : CanonGlobal) : List String :=
 
 def rules : List ExciseRule := [petrolTo, petrolFrom, dieselTo, dieselFrom, heatingOil, cigarettes, beer]
 
+def domesticSupplies? (g : CanonGlobal) : Option Lean.Json := do
+  guard (g.year == 2025 || g.year == 2026)
+  let company := g.raw.getObjValD "company"
+  let regime := company.getObjValD "itForfetarioVat"
+  guard (company.getObjValD "legalForm" == .str "soleProprietor" &&
+    regime.getObjValD "residentRegimeInForce" == .bool true &&
+    regime.getObjValD "ordinaryDomesticCashOperations" == .bool true &&
+    company.getObjValD "itForfetarioExcluded" != .bool true && regime.getObjValD "ordinaryElection" != .bool true)
+  let prior ← (regime.getObjValD "priorAnnualizedReceipts").getInt?.toOption
+  let labour ← (regime.getObjValD "priorGrossPersonnelCosts").getInt?.toOption
+  let opening ← (regime.getObjValD "receiptsBeforeSales").getInt?.toOption
+  guard (0 ≤ prior && prior ≤ 85000 && 0 ≤ labour && labour ≤ 20000 && 0 ≤ opening) -- L. 190/2014 art. 1(54), (57), (70).
+  let mut receipts := opening
+  let mut taxable := #[]
+  for sale in arrField company "sales" do
+    let net ← (sale.getObjValD "net").getInt?.toOption
+    guard (0 ≤ net)
+    receipts := receipts + net
+    if receipts > 100000 then taxable := taxable.push sale -- Art. 1(71): VAT from the entire operation crossing the limit.
+  let inputs := if taxable.isEmpty then #[] else (arrField company "inputs").filter
+    (fun purchase => purchase.getObjValD "itDeductiblePostExit" == .bool true)
+  return (company.setObjVal! "sales" (.arr taxable)).setObjVal! "inputs" (.arr inputs)
+
+def domesticBusinessVat (g : CanonGlobal) (ordinaryStatute : String) : Charge :=
+  match domesticSupplies? g with
+  | none => vat.businessCharge g.company ordinaryStatute
+  | some company => vat.businessCharge (parseCompany company) (ordinaryStatute ++
+      "; L. 190/2014 art. 1(54),(57)–(61),(70)–(71): operazioni nazionali del contribuente forfetario; IVA dall'operazione che supera EUR 100.000")
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 IVA, 5121 accise", covers := [.vat, .excise, .excise],
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
-       ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
+       ++ (if g.entity == .company && !g.company.sales.isEmpty then [domesticBusinessVat g vatStatute] else [])
        ++ excise.charges g.consumption
        ++ completeExciseCharges (rules.filter (fun r => r.good != .cigarettes)) g
        ++ cigaretteCharges g }]
@@ -134,7 +163,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   heatingOilQuantityNotes g ++
   (if g.consumption.any (fun s => s.good == .food) then ["food at 10 % (tabella A parte III); bread, milk, fresh produce and other parte II items are 4 %: tabella A not read item by item"] else [])
   ++ (if g.consumption.any (fun s => s.good == .gas) then ["gas at 10 % (DPR 633/1972 Tabella A parte III n. 127-bis: somministrazione di gas metano per usi civili limitatamente a 480 metri cubi annui; consumption above 480 m3/year is taxed at 22 % — volume cap not modelled without m3 quantity)"] else [])
-  ++ (if g.entity == .company then ["no VAT registration threshold (the regime forfettario is an income-tax regime, not modelled)"] else [])
+  ++ (if g.entity == .company then ["IVA: no general company threshold. For a resident sole proprietor, itForfetarioVat requires confirmed eligibility and ordinary domestic sales collected in listed order; only documented post-exit input VAT is deducted. Imports, reverse charge and transition adjustments require separate facts."] else [])
   ++ (if g.consumption.any (fun s => s.good == .spirits) then ["accisa sull'alcole etilico not modelled: the rate applied in 2025 is set by an ADM determinazione not in normattiva (All. I prints 765,44; D.L. 104/2013 art. 25 c. 3 b) 1019,21 from 2015)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .beer) then ["accisa sulla birra by the line's \"platoBp\" (degree Plato x 100); a beer line without it bears none"] else [])
   ++ (if g.consumption.any (fun s => s.good == .cigarettes) then ["cigarettes:2025 onere fiscale minimo applied under art.39-octies6-8; datedJan204.63/1000,Feb-Dec209.30/1000. Undated2025basket spread31/365 and334/365. Other years retain legacyminimum and need a separate dated overallminimum. Retailprice is the line amount."] else [])

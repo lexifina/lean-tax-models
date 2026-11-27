@@ -602,6 +602,18 @@ def unsupported (g : CanonGlobal) : List String :=
   ++ when (strField g.household.raw "provinceDec31" == "AB") "Alberta allocation: income earned in Ontario and other provincial establishments is not represented by the input"
   ++ when (strField g.raw "entityKind" == "trust") "trust: graduated rates of a graduated rate estate, the s. 104 (13) designations and the s. 107 (2) roll-out are not modelled; distributions read from distributedToBeneficiaries"
 
+/-- ITA s. 147.1(8)(a): a non-multi-employer registered plan "becomes ... a revocable plan"
+when the pension adjustment exceeds the lesser of the annual money-purchase limit and
+"18% of the member’s compensation". CRA's annual "Money purchase limit" rows publish
+$33,810 for 2025 and $35,390 for 2026 (table modified 2026-10-28). A reported
+contribution above that annual amount warrants review; it does not establish the
+pension adjustment, plan status, or a wage payment under ITA s. 5(1). -/
+def pensionAdjustmentReview (g : CanonGlobal) : List String :=
+  let annualLimit : Int := if g.year == 2026 then 35390 else 33810
+  when (g.entity == .household && (g.year == 2025 || g.year == 2026) &&
+    (adultsOf g.household).any (fun a => intField a "employerPensionContribution" > annualLimit))
+    "Employer registered-pension contribution above annual money-purchase limit: actual pension adjustment, plan type, compensation, corrections and registration status unpriced (ITA s. 147.1(8), incomplete); no wage payment inferred"
+
 def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
   { m with
     pit := fun args c =>
@@ -617,7 +629,7 @@ def wrapModel (y : Nat) (m : GlobalModel) : GlobalModel :=
         | some cents => out.setObjVal! "detail" ((out.getObjValD "detail").setObjVal! "gisCents" (toJson cents))
       | _ => j,
     families := m.families.map wrapFam ++ [coverF y],
-    unsupported := fun a g => m.unsupported a g ++ unsupported g }
+    unsupported := fun a g => m.unsupported a g ++ pensionAdjustmentReview g ++ unsupported g }
 
 #guard trustTax 1000000 == 330000 + 131600 + bp (131600 - 5710) 2000 + bp (131600 - 7307) 3600
 #guard gis 0 0 0 == 13667

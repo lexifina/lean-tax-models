@@ -204,9 +204,10 @@ def ordinaryCanon2026 (g : CanonGlobal) : Canon :=
 /-- Act2025s92: cash receipts are ordinary income of the named individual,
 with no salary deduction and no distribution to other household members. -/
 def withOtherIncome2026 (c : Canon) (shared : Int) (byAdult : List Int) : Canon :=
-  let c' := withInterest c shared
-  { c' with
-    raw := c'.raw.setObjVal! "inReceiptIncomeByAdult"
+  -- Keep confirmed investment totals intact; ordinary extras are a separate assessed input.
+  { c with
+    raw := (c.raw.setObjVal! "inSharedOtherIncome"
+      (toJson (shared + pos (intField c.raw "inSharedOtherIncome")))).setObjVal! "inReceiptIncomeByAdult"
       (Json.arr ((byAdult.map fun x => Json.mkObj [("amount", toJson x)]).toArray)) }
 
 def family (pit : List String → Canon → Json) : Family :=

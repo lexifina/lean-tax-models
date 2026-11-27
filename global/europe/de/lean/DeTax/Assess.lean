@@ -63,6 +63,7 @@ def behindertenPauschbetrag33b (gdb : Int) (helplessOrBlind : Bool := false) : I
 structure Adult where
   age : Int
   wages : Int := 0
+  ordinaryTermination : Int := 0 -- EStG §§19,24: taxable compensation separate from contributory wages
   selfEmployment : Int := 0
   pension : Int := 0
   minijobPensionInsured : Bool := false -- SGB VI §6(1b): confirmed insured
@@ -213,6 +214,8 @@ def memberEinkuenfte (a : Adult) (s : Sv) (yr : Int := 2025) : Int × Int × Int
     if yr = 2022 && a.wages > 12 * y2022a.minijobMonat &&
       a.wages ≤ 12 * y2022b.minijobMonat then rndHalf (9 * ct a.wages) 12
     else ct a.wages
+  -- EStG §§19,24,9a: ordinary compensation shares the employee allowance once.
+  let wC := wC + ct (pos a.ordinaryTermination)
   -- EStG §119(1): the existing EPP remains taxable where ordinary wages were received.
   let weC := if wC > 0 then wC + ct P.epp else wC
   let e19C := weC - min (ct P.arbeitnehmerPausch) weC

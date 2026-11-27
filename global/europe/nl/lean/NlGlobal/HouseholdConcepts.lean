@@ -507,7 +507,9 @@ An already collectible wage classification takes precedence under art13a(1)(b).
 Both supported years require an explicit pensionableAnnualPay for the cash-split
 profile. Undeclared/default qualifying funding retains its existing treatment. -/
 def pensionCashWagesCents (a h : Json) : Int :=
-  let year := num h "year"
+  -- Canonical household default is2025; dated later-year routes supply year.
+  -- WetLB18a/18ga: apply that assessment year's ordinary premium ceiling.
+  let year := if has h "year" then num h "year" else 2025
   let cents := fun k => match a.getObjValD k with
     | .num n => n.mantissa * 100 / (10 : Int) ^ n.exponent
     | _ => (0 : Int)
@@ -687,15 +689,36 @@ end NlGlobal.HouseholdConcepts
 namespace NlGlobal.HouseholdConcepts
 open TaxKernel TaxKernel.Global Lean
 
-/-- Stb2021,21 enig artikel; Kamerstuk36154K/L: the supported2025/2026
-request does not constitute an effective Pensioenwet69a election or cash receipt.
-The operative commencement text and dated official copies are beside rules25. -/
+/-- Wet LB11(1)(c),18a(1)-(3),18ga(1),2025/2026: exclusion is subject to
+"de in of krachtens hoofdstuk IIB gestelde normeringen en beperkingen".
+The maximum ordinary current premium uses art18ga "€ 137.800", annual franchise
+and "ten hoogste 30%" already read beside ordinaryPensionAllowanceCents.
+An excess without a supported classification needs qualification/valuation:
+art19b(1) calls a nonconforming existing right "loon uit een vroegere
+ dienstbetrekking"; art18(3) splitting requires the inspector's decision.
+Dated official XML URLs/hashes/original text: ownnlb/X845cb7f0_law.json.
+This upper-bound notice does not determine qualification below the bound,
+and does not classify catch-up, transition or risk premiums as ordinary pay. -/
+def pensionFundingNeedsReview (year : Int) (a : Json) : Bool :=
+  let contribution := match a.getObjValD "employerPensionContribution" with
+    | .num n => n.mantissa * 100 / (10 : Int) ^ n.exponent
+    | _ => (0 : Int)
+  let classified := flag a "pensionFundingFromCollectibleWages" ||
+    (flag a "pensionOrdinaryFullYearFullTimeCashSplit" && has a "pensionableAnnualPay")
+  !classified && decide (ordinaryPensionAllowanceCents year 13780000 < contribution)
+
+/-- Pension input coverage under WetLB11/18a/18ga/19b and the uncommenced
+Pensioenwet69a election; supported years retain their respective annual limits. -/
 def pensionRequestStatus (m : GlobalModel) : GlobalModel :=
   { m with unsupported := fun args g =>
       let prior := m.unsupported args g
+      if !["2025", "2026"].contains m.year then prior else
+      let year := if m.year == "2026" then 2026 else 2025
+      let funding := "1100/2100/2200 incomplete: employer pension funding exceeds the ordinary current-year full-time/full-year DC premium ceiling under WetLB18a/18ga. Qualification, any special entitlement and taxable valuation of the unclassified right are not computed; displayed charges exclude this unclassified funding. WetLB11(1)(c),18(3),19b(1) require those facts."
+      let prior := if (arr (hhJ g) "adults").any (pensionFundingNeedsReview year) &&
+          !prior.contains funding then prior ++ [funding] else prior
       let note := "Pensioenwet69a: the requested partial pension payment is unavailable for2025/2026; no cash receipt is recognized. Actually received taxable pension cash remains subject to the ordinary assessment."
-      if ["2025", "2026"].contains m.year &&
-          (arr (hhJ g) "adults").any (fun a => num a "retirementLumpSum" > 0) &&
+      if (arr (hhJ g) "adults").any (fun a => num a "retirementLumpSum" > 0) &&
           !prior.contains note then prior ++ [note]
       else prior }
 

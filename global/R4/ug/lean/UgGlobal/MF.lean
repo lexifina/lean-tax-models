@@ -70,7 +70,10 @@ def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Char
   if g.companyOnly then [] else
   let h := g.household
   interestCharges h.interest (UgTax.interestMeta g.raw) "household interest" -- ITA ss. 127, 139(a), 146(3); assessed by the PIT line.
-  ++ (if true && (true) then viaRecord m args g "1100 Withholding tax on dividends (resident)" .dividend (h.dividends) "household dividends" else [])
+  ++ (let source := match g.raw.getObjVal? "incomePayers" with
+        | .ok o => match o.getObjVal? "dividend" with | .ok j => j | _ => Lean.Json.null
+        | _ => Lean.Json.null
+      if h.dividends == 0 then [] else dividendCharges h.dividends source "household dividends") -- Schedule 4 Part IX para. 2: explicit listed-company exception.
   ++ (if true then (let a := seOf g; if a.any (0 < ·.2) then [flatCharge .pit "Income tax on business income" (stackedFrom m args g ([]) a) (event := "business income") (statute := "ITA s. 4, 6 (1), Schedule 4 Part I (resident individual rates, with employment income)") (base := sumInts (a.map (·.2)))] else []) else [])
   ++ (if true then ((let x := h.rentalIncome + isum ((g.incomes.filter (·.kind == .rent)).map (·.amount)); if 2820000 < x then [charge .pit "Rental tax (individual)" x (fun y => pos (y - 2820000)) (fun y => pct 1200 y) (event := "household rent") (statute := "ITA s. 5, 6 (2), Schedule 4 Part II: nil to UGX 2,820,000 of gross rental income a year, 12 % above")] else [])) else [])
 
