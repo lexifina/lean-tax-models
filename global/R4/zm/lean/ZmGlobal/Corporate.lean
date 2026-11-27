@@ -494,6 +494,49 @@ def disabledEmpDed (is2026 : Bool) (g : CanonGlobal) (zmProfit : Int) : Int × S
       "; ITA Cap. 323 s. 43D (1)-(2) (ZRA 2026 Budget Highlights §1.1.7): K2 000 deduction per full-time employee with a disability"
   (ded, st)
 
+/-- Disallowed interest carry-forward under ITA Cap. 323 s. 29 (4) & (4A) (2025 vs 2026):
+* 2025: Income Tax (Amendment) Act No. 43 of 2021 s. 5 (a)-(b) (sha256
+  `63634f4422d67e262fb6bbc2e1861f15386759536ed223634394ad0bb42cf33d`, p. 540):
+  `"(4) Interest on which a deduction is not allowed under this section may be treated as incurred during the next charge year
+  and carried forward for five years, except that interest may be carried forward for ten years by a person carrying on a
+  mining operation or generating electricity."`
+  `"(4A) The interest referred to in subsection (4) shall not exceed thirty percent of the tax earnings before interest, tax,
+  depreciation and amortisation."`
+* 2026: Income Tax (Amendment) (No. 2) Act No. 17 of 2025 s. 3 (b) (in operation 1 Jan 2026;
+  sha256 `e8f7f240fb849438829eaf5495c86d758691e5877eb4eae02553a89d497d4d64`, p. 270):
+  `"(4) Interest on which a deduction is not allowed under this section may be treated as incurred during the next charge year
+  and carried forward."` (5-year / 10-year time limitation removed from 1 Jan 2026; 30 % / 70 % EBITDA cap retained).
+* Reads `company.disallowedInterestForward` (or alias `company.interestCarryForward`) and optional
+  `company.disallowedInterestAgeYears` (default 0 = within window). Deducted only up to unused current-year EBITDA interest
+  headroom `pos (cap - pos co.interestExpense)` while preserving tax EBITDA. Zero-key clean when absent. -/
+def isLongInterestCarrySector (g : CanonGlobal) : Bool :=
+  let secs := companySectorList g
+  let act := companyActivity g
+  let longTags := ["mining", "electricity", "electricityGeneration", "power", "powerGeneration"]
+  secs.any (fun s => longTags.contains s) || g.company.flags.any (fun s => longTags.contains s) || longTags.contains act
+
+def disallowedInterestCfDed (is2026 : Bool) (g : CanonGlobal) (reg : CorpRegime) (coBase : Company) : Int × Int × String :=
+  if reg.interestCapBp < 0 then (0, 0, "") else
+  let coRaw := g.raw.getObjValD "company"
+  let cf1 := pos (intField coRaw "disallowedInterestForward" 0)
+  let cf2 := pos (intField coRaw "interestCarryForward" 0)
+  let cf := if cf1 > 0 then cf1 else cf2
+  if cf ≤ 0 then (0, 0, "") else
+  let age := pos (intField coRaw "disallowedInterestAgeYears" 0)
+  let maxYrs := if isLongInterestCarrySector g then 10 else 5
+  if !is2026 && age > maxYrs then (0, 0, "") else
+  let ebitdaBase := CorpRegime.ebitdaOf coBase
+  let cap := divR .down (reg.interestCapBp * pos ebitdaBase) BP
+  let headroom := pos (cap - pos coBase.interestExpense)
+  let ded := min cf headroom
+  if ded ≤ 0 then (0, 0, "") else
+  let st :=
+    if is2026 then
+      "; ITA Cap. 323 s. 29 (4) & (4A) (Act No. 17 of 2025 s. 3 (b), in operation 1 Jan 2026): disallowed interest carried forward without time limit within EBITDA interest cap"
+    else
+      s!"; ITA Cap. 323 s. 29 (4) & (4A) (Act No. 43 of 2021 s. 5 (a)-(b)): disallowed interest carried forward ({maxYrs}-year limit) within 30 % EBITDA cap"
+  (ded, ebitdaBase, st)
+
 def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false) : Family :=
   { name := "1200 Corporate income tax", covers := [.cit],
     run := fun _ g _ =>
@@ -508,17 +551,23 @@ def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false
           if isArtisanalMiningEligible is2026 g then (artisanalMiningCharge is2026 g, false)
           else if isTurnoverEligible is2026 g then (turnoverTaxCharge exemptThr totStatute g, false)
           else
+            let (reg, st) := pickCorpRegime is2026 g
             let fsp := foreignProfitExcl g
             let p1 := g.company.profit - fsp
             let (fundEx, fundSt) := fundExemptAmt is2026 g p1
             let p2 := p1 - fundEx
             let (disDed, disSt) := disabledEmpDed is2026 g p2
             let p3 := p2 - disDed
-            let cd := charitableDed g p3
-            let co' := if fsp > 0 || fundEx > 0 || disDed > 0 || cd > 0 then { g.company with profit := p3 - cd } else g.company
-            let (reg, st) := pickCorpRegime is2026 g
+            let coPreCf := if fsp > 0 || fundEx > 0 || disDed > 0 then { g.company with profit := p3 } else g.company
+            let (cfDed, ebitdaFix, cfSt) := disallowedInterestCfDed is2026 g reg coPreCf
+            let p4 := p3 - cfDed
+            let cd := charitableDed g p4
+            let co' :=
+              if fsp > 0 || fundEx > 0 || disDed > 0 || cfDed > 0 || cd > 0 then
+                { g.company with profit := p4 - cd, ebitda := if cfDed > 0 then ebitdaFix else g.company.ebitda }
+              else g.company
             let (ftc, ftcSt) := coForeignTaxCredit g reg co'
-            (R4.citCharge reg minT co' (st ++ fundSt ++ disSt ++ ftcSt) (credit := ftc) (step := 1), false)
+            (R4.citCharge reg minT co' (st ++ fundSt ++ disSt ++ cfSt ++ ftcSt) (credit := ftc) (step := 1), false)
       [mainCh] ++ companyRentalCharges is2026 g isExempt ++ whtR.charges g.company }
 
 def corporate : Family :=
@@ -624,5 +673,21 @@ def corporateNotes (g : CanonGlobal) : List String :=
    "corporate & statutory-body Rental Income Tax (ITA Cap. 323 Charging Schedule para 5 (e) & Second Schedule Part III para 6B; Act 43/2021 s. 11 (b), Act 22/2024 s. 15 (a) (ii) [2025: 0 % <= K12 000, 4 % to K800 000, 16 % above], Act 17/2025 s. 17 (a) [2026: 0 % <= K30 000]) modelled on domestic company.rentalIncome & incomes[] rent; ITA s. 43D deduction for employing persons with disabilities (2025: K2 000, 2026: K2 500 per full-time employee, Act 17/2025 s. 5) modelled via company.disabledEmployees",
    "ordinary foreign tax credit for resident companies (ITA Cap. 323 ss. 75 (2) & 76 (1), (3)): modelled on foreign-source dividends/interest (company.foreignDividendsReceived / company.foreignInterestReceived + company.foreignTaxPaid, or foreign incomes[] with withheld > 0) for 2025 & 2026, capped at foreignInc * (CIT + s. 81 domDivWht) / (assessable + s. 63 (1) (i) domDivs) and non-refundable",
    "royalties (para 7 (v)) and management/consultancy fees (para 7 (iv)) to non-residents 20 % final (Act No. 10 of 2012 p. 7); non-resident contractors 20 % (para 6 (1) (b) (ii), Act 17/2018)"]
+
+-- ITA Cap. 323 s. 29 (4) & (4A) disallowed interest carry-forward (2025 5yr/10yr vs 2026 unlimited, Act 43/2021 s. 5 & Act 17/2025 s. 3 (b))
+-- 2025 ordinary company: EBITDA = 1,000,000 -> 30% cap = 300,000; current interest = 100,000 -> headroom = 200,000; cf = 250,000 (age 4 <= 5) -> ded = 200,000 -> profit 900,000 - 200,000 = 700,000 -> CIT 210,000
+#guard ((corporate.run [] { id := "cf25_ok", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("disallowedInterestForward", Lean.Json.num 250000), ("disallowedInterestAgeYears", Lean.Json.num 4)])], company := { profit := 900000, interestExpense := 100000, ebitda := 1000000 } } []).map (·.due)) == [210000]
+-- 2025 ordinary company: age 6 > 5 -> expired -> ded = 0 -> CIT 30% of 900,000 = 270,000
+#guard ((corporate.run [] { id := "cf25_exp", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("disallowedInterestForward", Lean.Json.num 250000), ("disallowedInterestAgeYears", Lean.Json.num 6)])], company := { profit := 900000, interestExpense := 100000, ebitda := 1000000 } } []).map (·.due)) == [270000]
+-- 2025 mining company: age 8 <= 10 -> allowed (10-year exception under Act 43/2021 s. 5 (a)) -> ded = 200,000 -> CIT 210,000
+#guard ((corporate.run [] { id := "cf25_mine8", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mining"), ("disallowedInterestForward", Lean.Json.num 250000), ("disallowedInterestAgeYears", Lean.Json.num 8)])], company := { profit := 900000, interestExpense := 100000, ebitda := 1000000 } } []).map (·.due)) == [210000]
+-- 2025 mining company: age 11 > 10 -> expired -> CIT 270,000
+#guard ((corporate.run [] { id := "cf25_mine11", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "mining"), ("disallowedInterestForward", Lean.Json.num 250000), ("disallowedInterestAgeYears", Lean.Json.num 11)])], company := { profit := 900000, interestExpense := 100000, ebitda := 1000000 } } []).map (·.due)) == [270000]
+-- 2026 ordinary company: age 12 -> STILL allowed (time limit removed by Act 17/2025 s. 3 (b)) -> ded = 200,000 -> CIT 210,000
+#guard ((corporate26.run [] { id := "cf26_unlim", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("disallowedInterestForward", Lean.Json.num 250000), ("disallowedInterestAgeYears", Lean.Json.num 12)])], company := { profit := 900000, interestExpense := 100000, ebitda := 1000000 } } []).map (·.due)) == [210000]
+-- 2026 company when current interest already exceeds 30% EBITDA cap (400,000 > 300,000): headroom = 0, current disallowed = 100,000 -> taxable 1,000,000 -> CIT 300,000
+#guard ((corporate26.run [] { id := "cf26_nocap", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("disallowedInterestForward", Lean.Json.num 250000), ("disallowedInterestAgeYears", Lean.Json.num 2)])], company := { profit := 900000, interestExpense := 400000, ebitda := 1000000 } } []).map (·.due)) == [300000]
+-- 2026 company with implicit EBITDA (ebitda = 0 -> profit 900,000 + interest 100,000 = 1,000,000): preserves ebitdaBase = 1,000,000 -> ded = 200,000 -> CIT 210,000
+#guard ((corporate26.run [] { id := "cf26_impebitda", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("interestCarryForward", Lean.Json.num 200000)])], company := { profit := 900000, interestExpense := 100000, ebitda := 0 } } []).map (·.due)) == [210000]
 
 end ZmGlobal

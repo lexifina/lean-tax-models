@@ -494,9 +494,36 @@ def rules25 : List Rule := [
   { key := "terminationPayment", who := .adult, name := "Loonbelasting op ontslagvergoeding",
     statute := "Wet LB 1964 art. 10 (loon: ook een ontslagvergoeding), Wet IB 2001 art. 3.80, 3.81 (belastbaar loon in box 1)",
     taxable := fun a _ => num a "terminationPayment", acts := [.add "wages" .pit] },
-  { key := "retirementLumpSum", who := .adult, name := "Bedrag ineens bij pensioeningang",
-    statute := "Pensioenwet art. 69a (bedrag ineens tot 10 % bij ingang van het pensioen); Wet IB 2001 art. 3.81, 3.82 (loon uit vroegere dienstbetrekking in box 1)",
-    taxable := fun a _ => num a "retirementLumpSum", acts := [.add "pension" .pit] },
+  -- Requested optional payment under Pensioenwet69a, supported2025/2026 keys:
+  -- Stb2021,21 enig artikel: "met uitzondering van de artikelen I, II, III,
+  -- IV en V, onderdelen C en F, die in werking treden op een nader bij
+  -- koninklijk besluit te bepalen tijdstip". The pension election is excluded.
+  -- Kamerstuk36154K, minister30March2026: "De invoering ... wordt uitgesteld
+  -- van 1 juli 2026 naar 1 januari 2029"; this is an intended commencement,
+  -- not a rule activating a future model key. L,17April2026 confirms deferral.
+  -- https://zoek.officielebekendmakingen.nl/stb-2021-21.html (issued2021-01-21)
+  -- ownnl/pension_commencement_stb_2021_21.html
+  -- SHA2567d8dc83acb1c3eae20c0570fc7da7fce8b2147e44a3643c879ff256a2abd254b
+  -- https://zoek.officielebekendmakingen.nl/kst-36154-K.html (issued2026-03-30)
+  -- ownnl/pension_commencement_kst_36154_K.html
+  -- SHA25669cecf9c8659a45d5fcd85a548a4e0621b1889f129c52856d6e348a3d1503410
+  -- https://zoek.officielebekendmakingen.nl/kst-36154-L.html (issued2026-04-17)
+  -- ownnl/pension_commencement_kst_36154_L.html
+  -- SHA2568b427227d7ec8f5302caa6a5b853a6b5b2ae99b0999effaae62237dbe9c6bbcb
+  -- A request produces no payment in2025/2026. Actual ordinary pension cash
+  -- belongs in pension or retirementLumpSumReceived, regardless of an election.
+  { key := "retirementLumpSum", who := .adult, name := "Keuze voor bedrag ineens bij pensioeningang",
+    statute := "Stb2021,21 enig artikel; Kamerstuk36154K/L: Pensioenwet69a election not commenced in2025/2026; requested amount is not received income",
+    taxable := fun _ _ => 0, acts := [] },
+  -- Actually received ordinary taxable pension cash: the existing pension
+  -- assessment supplies Box1 tax and contributions, annual limits and age rules.
+  -- Wet IB3.81/3.82; Wfsv8(1): "het belastbare inkomen uit werk en woning";
+  -- Zvw43(2)(a): pension wage in individual contribution income, subject to43(5).
+  -- Official2025/2026 Wfsv/Zvw copies, URLs/hashes: Corporate/Cover and the
+  -- share-pay rule below; operative text retained in pension_receipt_law.json.
+  { key := "retirementLumpSumReceived", who := .adult, name := "Ontvangen eenmalige pensioenuitkering",
+    statute := "Wet IB2001 arts.3.81,3.82; Wfsv8(1); Zvw43(2)(a),(5): actually received ordinary taxable pension cash in annual income and contribution bases,2025/2026",
+    taxable := fun a _ => num a "retirementLumpSumReceived", acts := [.add "pension" .income] },
   { key := "employerPensionContribution", who := .adult, name := "Werkgeverspensioenpremie",
     statute := "Wet LB 1964 art. 11 (1) c en art. 18-18g (aanspraken op pensioen binnen de grenzen zijn geen loon)",
     taxable := fun a _ => num a "employerPensionContribution", acts := [] },

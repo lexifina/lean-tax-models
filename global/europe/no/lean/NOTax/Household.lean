@@ -32,13 +32,25 @@ private def wagesOutsideInsurance (year : Nat) (adult : Adult) (raw : Json) : In
       adult.pension == 0 && adult.selfEmployment == 0 && 0 < declared && declared <= adult.wages then
     declared else 0
 
+private def qualifyingSeafarerBoundary (year : Nat) (raw : Json) : Bool :=
+  let boundary := (raw.getObjVal? "noSeafarerCollectiveBoundary").toOption.getD Json.null
+  let event := (boundary.getObjValAs? String "event").toOption.getD ""
+  let adjacentYear := (boundary.getObjValAs? Nat "adjacentYear").toOption.getD 0
+  let fullAdjacentYear := (boundary.getObjValAs? Bool "fullYearOnBoardEmployment").toOption.getD false
+  let adjacentDays := (boundary.getObjValAs? Nat "qualifyingDays").toOption.getD 0
+  let calendarDays := if adjacentYear == 2024 then 366 else 365
+  let matchingYear := (event == "start" && adjacentYear == year + 1) ||
+    (event == "end" && adjacentYear + 1 == year)
+  matchingYear && (fullAdjacentYear || (130 ≤ adjacentDays && adjacentDays ≤ calendarDays))
+
 private def seafarerDeduction (year : Nat) (taxableWages : Int) (raw : Json) : Int :=
   let cap := if year == 2025 then 83000 else if year == 2026 then 86300 else 0
   let days := (raw.getObjValAs? Nat "noQualifyingSeafarerDays").toOption.getD 0
   let wages := (raw.getObjValAs? Int "noQualifyingSeafarerWages").toOption.getD 0
   let fullYearAgreement := (raw.getObjValAs? Bool "noFullYearSeafarerCollectiveAgreement").toOption.getD false
   let agreementDays := (raw.getObjValAs? Nat "noSeafarerCollectiveAverageDays").toOption.getD 0
-  let meetsDays := 130 ≤ days || (fullYearAgreement && 130 ≤ agreementDays && agreementDays ≤ 366)
+  let agreementApplies := fullYearAgreement || qualifyingSeafarerBoundary year raw
+  let meetsDays := 130 ≤ days || (agreementApplies && 130 ≤ agreementDays && agreementDays ≤ 366)
   if 0 < days && days ≤ 365 && meetsDays && 0 < wages && wages ≤ taxableWages then
     min cap (wages * 30 / 100) else 0
 

@@ -237,6 +237,31 @@ structure PersonResult where
   broadIncome : Int
   deriving Repr
 
+/-- 2015 Regulation s.12(1),(3): both spouses entitled, donor base exceeds tax
+"disregarding any credits or rebates", recipient rebate below its base. Donor base decreases
+by that excess. Under s.12(3)(b)(ii),(4), for ordinary resident taxable income above "$6 000",
+recipient increment is max(base - (income-6000)*"0.15",0), not the donor's whole unused amount.
+Section12(5) listed exempt government pensions are outside the ordinary-assessable-pension contract.
+Full-year ordinary spouses; entitlement under s.10 is declared before the base adjustment. -/
+def seniorOffsetsC (p : Params) (h : Household) : List Int :=
+  if coupled h then
+    match h.persons with
+    | [x1, x2] =>
+      let base := aud 1602
+      let excess := fun (donor recipient : Person) =>
+        if donor.seniorRebateEntitled && recipient.seniorRebateEntitled && saptoC p recipient true < base then
+          pos (base - basicTaxC p (taxableIncomeC p donor)) else 0
+      let received := fun (donor : Person) (ex : Int) =>
+        if ex = 0 then 0 else
+        let ti := taxableIncomeC p donor
+        if ti > aud 6000 then pos (base - pct (ti - aud 6000) 1500) else ex
+      let e1 := excess x1 x2
+      let e2 := excess x2 x1
+      [saptoAmountC p x1 (base - e1 + received x2 e2),
+       saptoAmountC p x2 (base - e2 + received x1 e1)]
+    | _ => h.persons.map fun x => saptoC p x true
+  else h.persons.map fun x => saptoC p x false
+
 structure Result where
   persons : List PersonResult
   ftb : Ftb
@@ -259,12 +284,12 @@ def compute (h : Household) : Result :=
   let ftb := ftbCalc p h broad (pps.payment > 0)
   let levies := familyLevies p h tis (ftb.partA + ftb.partB > 0)
   let mls := surcharges p h tis broad
-  let rs := (h.persons.zip (tis.zip (levies.zip (mls.zip broad)))).map fun (x, ti, lv, ms, bi) =>
+  let senior := seniorOffsetsC p h
+  let rs := (h.persons.zip (tis.zip (levies.zip (mls.zip (broad.zip senior))))).map fun (x, ti, lv, ms, bi, so) =>
     let bt := basicTaxC p ti
     let lo := litoC p ti + lmitoC p ti
     let fc := frankingCreditC (pos x.dividends) x.frankingRate
     -- ITAA 1997 s. 63-10: LITO (non-refundable) first; franking offset refundable (s. 67-25), applied last.
-    let so := saptoC p x (coupled h)
     -- ITAA1997 ss.63-10,67-25: non-refundable senior rebate before refundable franking offset.
     let it := pos (bt - lo - so) - fc
     { taxable := ti, frankingCredit := fc, basicTax := bt, lito := min lo bt,

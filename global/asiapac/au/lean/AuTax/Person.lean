@@ -117,17 +117,20 @@ def rebateIncomeC (p : Params) (x : Person) : Int :=
 "159N rebate maximum amount means $445", reduction threshold "$37,000", rate "0.015".
 Section9(5): tax-free threshold + (445 + base)/lowest rate; s.9(6)-(7) applies above37000;
 s.9(8) rounds threshold up; s.11(2): "reduced by 12.5 cents for each $1" above it.
-Full-year ordinary single/couple status; illness separation, status changes and s.12 transfer are separate. -/
-def saptoC (p : Params) (x : Person) (isCoupled : Bool) : Int :=
+Full-year ordinary single/couple status; illness separation and status changes are separate.
+Spouse base adjustment under s.12 is supplied by Household.seniorOffsetsC. -/
+def saptoAmountC (p : Params) (x : Person) (baseC : Int) : Int :=
   if !x.seniorRebateEntitled || p.mlSeniorThreshold = 0 then 0 else
-  let base := if isCoupled then 1602 else 2230
   let r1 := (p.brackets.headD (0, 0)).2
   let r2 := ((p.brackets.drop 1).headD (0, 0)).2
-  let n1 := p.taxFree * r1 + (445 + base) * 10000
-  let threshold := if n1 ≤ 37000 * r1 then (n1 + r1 - 1) / r1 else
-    let n2 := p.taxFree * r1 + (445 + base) * 10000 + 37000 * (150 + r2 - r1)
-    (n2 + 150 + r2 - 1) / (150 + r2)
-  pos (aud base - pct (pos (rebateIncomeC p x - aud threshold)) 1250)
+  let n1 := aud p.taxFree * r1 + (aud 445 + baseC) * 10000
+  let threshold := if n1 ≤ aud 37000 * r1 then (n1 + 100 * r1 - 1) / (100 * r1) else
+    let n2 := aud p.taxFree * r1 + (aud 445 + baseC) * 10000 + aud 37000 * (150 + r2 - r1)
+    (n2 + 100 * (150 + r2) - 1) / (100 * (150 + r2))
+  pos (baseC - pct (pos (rebateIncomeC p x - aud threshold)) 1250)
+
+def saptoC (p : Params) (x : Person) (isCoupled : Bool) : Int :=
+  saptoAmountC p x (aud (if isCoupled then 1602 else 2230))
 
 /-- ITRA Sch 7 Pt I cl 1 as a kernel `Schedule` in whole dollars (a zero band below the tax-free threshold). -/
 def auSchedule (p : Params) : TaxKernel.Schedule := TaxKernel.Schedule.ofList ((0, 0) :: p.brackets)

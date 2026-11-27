@@ -87,7 +87,7 @@ def unsupportedFor (h : Household) : List String :=
   (if h.persons.any (·.seniorRebateEntitled) && (h.year < 2025 || h.year > 2026) then
     ["senior rebate and levy thresholds for this income year not read"] else []) ++
   (if coupled h && h.persons.any (·.seniorRebateEntitled) then
-    ["senior rebate spouse transfer, illness separation and changing marital status not modelled"] else []) ++
+    ["senior rebate illness separation, changing marital status and exempt government pension treatment not modelled"] else []) ++
   (if h.children.any (fun a => a ≥ 16 && a ≤ 19) then ["children 16-19 assumed full-time secondary students"] else []) ++
   (if h.persons.any (·.superContrib > (paramsFor h.year).concessionalCap) then
     ["excess concessional contributions (Div 291) not modelled: contributions capped"] else []) ++

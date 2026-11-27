@@ -24,11 +24,53 @@ s. 5 (2) `"Where the property to be valued is a share, the realised value shall 
 transfer, reasonably have been sold on the open market as determined by the Commissioner-General or its nominal value, whichever is
 the greater."` Uses `max (pos d.proceeds) marketValueAtDisposal` when `marketValueAtDisposal` is present on `disposals[i]` (and
 `pos d.proceeds` when absent). Unchanged for 2026 per Act No. 21 of 2025 (sha256 `023ddcbf...`). -/
+def pttIsForeclosureLender (g : CanonGlobal) : Bool :=
+  -- Cap. 340 s. 5 (5A) (Act No. 27 of 2024 s. 4, in operation 1 Jan 2025; unchanged 2026): financial service provider, building society or money-lender
+  let secs := (jsonStrings (g.raw.getObjValD "company") "sector").getD []
+  let tags := ["bank", "financialServiceProvider", "buildingSociety", "moneyLender"]
+  secs.any (fun s => tags.contains s) || g.company.flags.any (fun s => tags.contains s)
+
+def pttDisposalActualPriceOnly (g : CanonGlobal) (rawD : Lean.Json) : Bool :=
+  -- Cap. 340 s. 5 (4): immediate family transfer (spouse or child) -> actual price, if any, received
+  let rel := strField rawD "relation" ""
+  let immFam := boolField rawD "immediateFamily" false || rel == "spouse" || rel == "child"
+  -- Cap. 340 s. 5 (5A) (Act No. 27 of 2024 s. 4): foreclosed property transferred by financial service provider, building society or money-lender -> actual price, if any, received
+  let foreclosed := boolField rawD "foreclosed" false && pttIsForeclosureLender g
+  immFam || foreclosed
+
+/-- Property Transfer Tax disposal-level nil-value / exemption rules (Cap. 340 ss. 5 (2B), 5 (5), 6 (1) (g)-(h);
+2026 amendments by Property Transfer Tax (Amendment) Act No. 21 of 2025 ss. 2-3, in operation 1 Jan 2026,
+sha256 `023ddcbfd15176ee9b6fab18646181022ad89831aad803b15e8ee8ad2623e691`):
+* s. 6 (1) (g) (Cap. 340, 2025 & 2026): `"any transfer of property by a shareholder of a company incorporated under
+  the Companies Act, if such transfer is his contribution towards the equity of that company"` (`equityContribution = true`).
+* s. 6 (1) (h): surrender or forfeiture of shares for no consideration (`surrenderOrForfeiture = true` & `proceeds = 0`);
+  in 2026 (Act No. 21 of 2025 s. 3), exempt only where not intended to avoid PTT (`!taxAvoidancePurpose`).
+* s. 5 (5) (land, 2025 & 2026): internal group reorganisation transfer of land to a Zambian-resident group company -> nil realised value.
+* s. 5 (2B) (shares, 2026 per Act No. 21 of 2025 s. 2): `"this subsection shall only apply where the company transferring
+  the shares and the company receiving the shares has been part of the group of companies, which is subject of the group
+  reorganisation, for three years or more preceding the transfer"` -> requires `groupYears >= 3` in 2026. -/
+def pttDisposalExemptOrNil (is2026 : Bool) (g : CanonGlobal) (d : Disposal) (rawD : Lean.Json) : Bool :=
+  let eqContrib := boolField rawD "equityContribution" false
+  let surrForf := boolField rawD "surrenderOrForfeiture" false && d.kind == .unlistedShares && !d.listed && pos d.proceeds == 0 &&
+    (!is2026 || !boolField rawD "taxAvoidancePurpose" false)
+  let isReorg := boolField rawD "groupReorganisation" false || boolField rawD "groupReorganization" false
+  let transfereeRes := match rawD.getObjVal? "transfereeResident" with | .ok (.bool b) => b | _ => true
+  let reorgNil :=
+    if !isReorg || g.entity != .company || !transfereeRes then false
+    else if [.home, .realEstate, .land].contains d.kind then true
+    else if d.kind == .unlistedShares && !d.listed then
+      if is2026 then intField rawD "groupYears" 0 >= 3 else true
+    else false
+  eqContrib || surrForf || reorgNil
+
 def pttRealisedValue (g : CanonGlobal) (i : Nat) (d : Disposal) : Int :=
   let rawDs := arrField g.raw "disposals"
-  let mv := if h : i < rawDs.size then pos (intField rawDs[i] "marketValueAtDisposal" 0) else 0
+  let rawD := if h : i < rawDs.size then rawDs[i] else Lean.Json.null
   let p := pos d.proceeds
-  if mv > 0 then max p mv else p
+  if pttDisposalActualPriceOnly g rawD then p
+  else
+    let mv := pos (intField rawD "marketValueAtDisposal" 0)
+    if mv > 0 then max p mv else p
 
 /-- Property Transfer Tax Act Cap. 340 s. 6 (1) (a)-(f) (sha256 `d7c79e57...`;
 unchanged in 2025 by Act No. 27 of 2024 and in 2026 by Act No. 21 of 2025; confirmed verbatim on live ZRA Tax Information
