@@ -7,16 +7,28 @@ import PtGlobal.Y2026.Pit.Household
 namespace PTTax26
 open TaxKernel Lean
 
+def housingRentRateBp (c : Canon) : Int :=
+  let lease := c.raw.getObjValD "pt_rentalLease"
+  let months := intField lease "months" 0
+  let combined := intField lease "combinedAnnualRentCents" 0
+  let monthlyLimit := 5 * eur 920 / 2  -- DL 97/2026 art. 2(2)(a): “2,5 vezes”; DL 139/2025 art. 3: “€ 920,00”.
+  if c.year == 2026 && boolField lease "exclusiveHousing" && boolField lease "mainland" &&
+      decide (0 < months ∧ months ≤ 12 ∧ 0 < combined ∧ eur c.rentalIncome ≤ combined ∧
+        combined ≤ monthlyLimit * months) then
+    min rateRentHousing 1000  -- EBF art. 45-C(1): “é de 10 %, salvo quando seja aplicável uma taxa mais favorável”.
+  else rateRentHousing
+
 def toPersons (c : Canon) : List Person :=
   let n := c.adults.length
   let rawAdults := arrField c.raw "adults"
+  let rentRateBp := housingRentRateBp c
   let share (x : Int) (i : Nat) : Int := if n = 2 then (if i = 0 then half1 x else half2 x) else x
   c.adults.zipIdx.map fun (a, i) =>
     { wages := (c.int? (if i = 0 then "pt_wagesCents1" else "pt_wagesCents2")).getD (eur a.wages), selfEmp := eur a.selfEmployment, pension := eur a.pension, age := a.age,
       independentFullYearDue := boolField (rawAdults[i]?.getD Json.null) "pt_independentFullYearDue",
       jovemYear := (c.int? (if i = 0 then "pt_jovemYear1" else "pt_jovemYear2")).getD 0,
       interest := share (eur c.interest) i, dividends := share (eur c.dividends) i,
-      gains := share (eur c.capitalGains) i, rent := share (eur c.rentalIncome) i }
+      gains := share (eur c.capitalGains) i, rent := share (eur c.rentalIncome) i, rentRateBp }
 
 /-- The cheapest of the household's legal choices (units × englobamento options), first one on ties. -/
 def bestOf (l : List HouseCalc) : HouseCalc :=

@@ -76,9 +76,9 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   let t := sch.tax Rule.unitHalfUp base
   let wp := wt + p.pension
   let ws := wageShare t base wp
-  -- ν. 5045/2023 art. 51(5): “Η ισχύς του άρθρου 43 αρχίζει από το φορολογικό έτος 2024.”
-  -- Art. 16 uses the 2023 amounts in 2023, including under the 30 June EUROMOD policy date.
-  let cr := if wp > 0 then (creditTaper year p.kids em).amount wp else 0  -- em: EUROMOD 2023 policy date uses 2024 credit amounts (ν. 5045/2023 art. 43)
+  -- ν. 5045/2023 art. 43 & 51(5): EUROMOD policy date 30 June applies the 2024 credit scale from fiscal year 2023
+  let emYear := if em && year = 2023 then 2024 else year
+  let cr := if wp > 0 then (creditTaper emYear p.kids).amount wp else 0
   let used := min cr ws
   let real := wt0 + p.pension + pos p.selfEmp
   let pen := match p.cardSpent with

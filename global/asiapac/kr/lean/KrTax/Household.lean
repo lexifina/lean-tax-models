@@ -100,6 +100,30 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
     match o2, o1 with
     | none, none => none
     | _, _ => some (parseSnap (o2.getD Lean.Json.null), parseSnap (o1.getD Lean.Json.null))
+  let optBool (j : Lean.Json) (k : String) : Option Bool :=
+    match j.getObjVal? k with | .ok (.bool b) => some b | _ => none
+  let optStr (j : Lean.Json) (k : String) : Option String :=
+    match j.getObjVal? k with | .ok (.str s) => some s | _ => none
+  -- 조세특례제한법 제100조의3 제2항 제2호, 제100조의28 제2항 제1호: 대한민국 국적 없는 외국인 제외 (한국인 배우자·한국 국적 부양자녀 예외)
+  let isForeign (idx : Nat) : Bool :=
+    let aj := rawAdults.getD idx Lean.Json.null
+    let natBool := (optBool aj "national").orElse (fun _ => optBool c.raw "national")
+    let natStr := (optStr aj "nationality").orElse (fun _ => optStr c.raw "nationality")
+    let fBool := (optBool aj "foreign").orElse (fun _ => optBool c.raw "foreign")
+    match natBool with
+    | some false => true
+    | some true => false
+    | none =>
+      match natStr with
+      | some s => s != "" && s.toUpper != "KR" && s.toUpper != "KOR"
+      | none => fBool.getD false
+  -- 조세특례제한법 제100조의3 제1항 제4호, 제100조의5 제4항, 제100조의28 제1항 제4호: 가구원 재산 합계액
+  let assetTotal : Int :=
+    let a0 := pos (intField c.raw "krAssetTotal")
+    let a1 := pos (intField c.raw "totalAssets")
+    let a2 := pos (intField c.raw "assetsTotal")
+    if a0 > 0 then a0 else if a1 > 0 then a1 else a2
+  let krChildNat : Bool := (c.bool? "krChildNational").getD false
   -- 국민건강보험법 §5②1·시행령 §9①·시행규칙 별표 1의2: 직장가입자의 배우자로서 사업소득이 없고 연간 합산소득이 2,000만원 이하이면 피부양자
   let nhiDepOf (m : Bool) (spWp : Bool) (self : Adult) (selfInv : Int) (selfRent : Int) : Bool :=
     m && spWp && self.wages ≤ 0 && self.selfEmployment ≤ 0 && selfRent ≤ 0 && pos self.pension + pos selfInv ≤ 20000000
@@ -124,8 +148,9 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
     let tot := earned + pos a1.pension + c.interest + c.dividends + c.rentalIncome
     let nChild := (c.children.filter (fun k => k.age ≤ dependentChildMaxAge)).length
     let kind : Nat := if nChild > 0 then 1 else 0
-    let e := if incentives then eitc kind earned tot (c.year : Int) else 0
-    let k := if incentives then ctc kind nChild earned tot (childCreditUsed o) (c.year : Int) else 0
+    let natOk := !isForeign 0 || (nChild > 0 && krChildNat)
+    let e := if incentives && natOk then eitcWithAssets kind earned tot assetTotal (c.year : Int) else 0
+    let k := if incentives && natOk then ctcWithAssets kind nChild earned tot (childCreditUsed o) assetTotal (c.year : Int) else 0
     { persons := [(p, o)], eitc := e, ctc := k, kind, earnedTotal := earned, totalIncome := tot,
       childAllowance := childBenefits c }
   | some a2 =>
@@ -151,8 +176,11 @@ def household (c : Canon) (claimant : Nat) (std : Option Bool) (incentives : Boo
     let kind : Nat :=
       if m then (if e1 ≥ dualEarnerMin ∧ e2 ≥ dualEarnerMin then 2 else 1)
       else (if nChild > 0 then 1 else 0)
-    let e := if incentives then eitc kind earned tot (c.year : Int) else 0
-    let k := if incentives then ctc kind nChild earned tot (childCreditUsed o1 + childCreditUsed o2) (c.year : Int) else 0
+    let natOk :=
+      if m then (!isForeign 0 || !isForeign 1 || (nChild > 0 && krChildNat))
+      else (!isForeign claimant || (nChild > 0 && krChildNat))
+    let e := if incentives && natOk then eitcWithAssets kind earned tot assetTotal (c.year : Int) else 0
+    let k := if incentives && natOk then ctcWithAssets kind nChild earned tot (childCreditUsed o1 + childCreditUsed o2) assetTotal (c.year : Int) else 0
     { persons := [(p1, o1), (p2, o2)], eitc := e, ctc := k, kind, earnedTotal := earned, totalIncome := tot,
       childAllowance := childBenefits c }
 

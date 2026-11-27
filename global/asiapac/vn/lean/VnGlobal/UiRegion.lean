@@ -13,8 +13,8 @@ SHA25663cf9e29dc924956a1dcc6e28dab4ba9b518866241d0eaddca07f7e168761cc7.
 Regional minima use the already modelled Decree74/2024 art3(1) in2025 and
 Decree293/2025 arts3(1),5(1) from1January2026. The employee rates are unchanged.
 This profile assumes employer-set assessable wages, full-year ordinary insurance
-and one final region uniform across the household's employment. Explicit ceiling
-inputs retain their existing paths. Company workforce regions do not identify the
+and one final region uniform across the household's employment. An explicit household ceiling takes priority; an explicit root ceiling is
+forwarded to the household when its own ceiling is absent. Company workforce regions do not identify the
 household owner's workplace. Other employment periods and pay regimes need their facts.
 -/
 
@@ -22,12 +22,15 @@ namespace VnGlobal.UiRegion
 open TaxKernel TaxKernel.Global Lean
 
 def route (g : CanonGlobal) (c : Canon) : Canon :=
-  if g.entity == .company || (c.int? "vnUiBaseCapMonthly").isSome ||
-      (g.raw.getObjValAs? Int "vnUiBaseCapMonthly").toOption.isSome then c else
+  if g.entity == .company || !(g.year == 2025 || g.year == 2026) ||
+      (c.int? "vnUiBaseCapMonthly").isSome then c else
   let cap : Option Int :=
-    if Social.ordinaryAssessment2025 g then some (20 * Social.regionalMinimum2025 g)
-    else if Y2026.ordinaryAssessment26 g then some (20 * Y2026.regionalMinimum26 g)
-    else none
+    match explicitUiCapMonthly g with
+    | some x => some x
+    | none =>
+      if Social.ordinaryAssessment2025 g then some (20 * Social.regionalMinimum2025 g)
+      else if Y2026.ordinaryAssessment26 g then some (20 * Y2026.regionalMinimum26 g)
+      else none
   match cap with
   | none => c
   | some x => { c with raw := setIfAbsent c.raw "vnUiBaseCapMonthly" x }
