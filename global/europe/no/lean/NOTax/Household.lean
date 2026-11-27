@@ -104,7 +104,7 @@ private def standaloneFishingDeduction (year : Nat) (taxableWages : Int) (withPe
   if qualifyingOccupation && actualDays.isSome && days ≤ 365 && 0 < netWages && netWages ≤ taxableWages then
     fishingAllowance year netWages else 0
 
-private def standaloneFishingBusinessDeduction (year : Nat) (businessIncome : Int) (raw : Json) : Int :=
+private def standaloneFishingBusinessDeduction (year : Nat) (businessIncome : Int) (withPension : Bool) (raw : Json) : Int :=
   let fishing := (raw.getObjVal? "noStandaloneFishingBusiness").toOption.getD Json.null
   let principal := (fishing.getObjValAs? Bool "principalOccupation").toOption.getD false
   let days := (fishing.getObjValAs? Nat "actualQualifyingDays").toOption.getD 0
@@ -120,8 +120,10 @@ private def standaloneFishingBusinessDeduction (year : Nat) (businessIncome : In
   let earlier := (boundary.getObjValAs? Bool "qualifiedInEarlierYears").toOption.getD false
   let coveredBoundary := verifiedSoleFishing && ((event == "start" && later) || (event == "end" && earlier))
   let meetsDays := 130 ≤ days || (0 < days && (coveredPlan || coveredBoundary))
+  let noOtherOccupation := (fishing.getObjValAs? Bool "noOtherOccupation").toOption.getD false
+  let qualifyingOccupation := if withPension then noOtherOccupation && 130 ≤ days else principal && meetsDays
   let netIncome := (fishing.getObjValAs? Int "netQualifyingBusinessIncome").toOption.getD 0
-  if principal && days ≤ 365 && meetsDays && 0 < netIncome && netIncome ≤ businessIncome then
+  if qualifyingOccupation && days ≤ 365 && 0 < netIncome && netIncome ≤ businessIncome then
     fishingAllowance year netIncome else 0
 
 private def combinedFishingDeduction (year : Nat) (taxableWages businessIncome : Int) (raw : Json) : Int :=
@@ -164,8 +166,8 @@ def persons (c : Canon) : List PersonIn :=
       nonTaxablePostingWages := nonTaxable,
       wagesOutsideNorwegianInsurance := wagesOutsideInsurance c.year a raw,
       seafarerDeduction := seafarer,
-      fishingDeduction := if 0 < a.selfEmployment && a.wages == 0 && a.pension == 0 then
-        standaloneFishingBusinessDeduction c.year a.selfEmployment raw
+      fishingDeduction := if 0 < a.selfEmployment && a.wages == 0 && 0 ≤ a.pension then
+        standaloneFishingBusinessDeduction c.year a.selfEmployment (0 < a.pension) raw
         else if 0 ≤ a.pension && a.selfEmployment == 0 && seafarer == 0 then
           standaloneFishingDeduction c.year taxableWages (0 < a.pension) raw
         else if 0 < a.selfEmployment && 0 < taxableWages && a.pension == 0 && seafarer == 0 then

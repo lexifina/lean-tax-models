@@ -21,8 +21,14 @@ import MyGlobal.Pit
   or `source == "llpDistribution"`), RM 100,000 threshold, 2 % rate; not modelled — Sch. 1 Part XXIII para. 2 prescribed apportionment `(A / B) * C`.
 * **RPGT**: Real Property Gains Tax Act 1976 Sch. 5 Part I (citizens): disposal within 3 years 30 %, in the 4th year 20 %,
   5th 15 %, from the 6th 0 % (`rpgtRate`). (Act 169 text not yet held.)
-* **Share contract notes**: Stamp Act 1949 First Schedule item 31 (remitted under P.U.(A) 208/2023): contract notes for listed
-  shares 0.1 %, capped at RM 1,000 a contract. Bank interest of individuals exempt (Sch. 6 para. 35).
+* **Share contract notes (2025 & 2026)**: Stamp Act 1949 [Act 378] First Schedule item 31 (official AGC reprint
+  `https://lom.agc.gov.my/ilims/upload/portal/akta/LOM/EN/Act%20378.pdf`, SHA-256
+  `08e30d53372c7c0206e009876d0e25f391660499451f89158a289a1531e66a4c`): "For every RM1,000 or fractional part of RM1,000 of the
+  value of any shares, stock or marketable securities — RM1.00" (statutory RM 1.50 remitted to RM 1.00 per RM 1,000 or fractional
+  part of RM 1,000, capped at RM 1,000 per contract note for notes executed 13 July 2023 to 12 July 2028 under P.U.(A) 208/2023;
+  operative remission order text not held). Conditions: modelled — listed shares disposal proceeds, RM 1,000 block ceiling,
+  RM 1,000 per-contract cap; not modelled — ETF exemption (P.U.(A) 374/2020 extended 2026-2028) and buy-side structured warrants
+  exemption (2026-2028, MOF Budget 2026 Tax Measures App. 18-19). Bank interest of individuals exempt (Sch. 6 para. 35).
 -/
 
 namespace MyGlobal.Capital
@@ -59,10 +65,17 @@ def capF26 : Family :=
         if d ≤ 100000 then [] else
           [charge .pit "LLP profit distribution tax (2 % above RM 100,000)" d id divTax
             (statute := "ITA 1967 s. 6(1)(s), Sch. 1 Part XXIII (Finance Act 2025, Act 874): 2 % on MY-sourced LLP profit distributions to an individual partner above RM 100,000 from YA 2026 (AGC text as at 2026-01-01)")]) }
+/-- Stamp Act 1949 [Act 378] First Schedule item 31 (remitted under P.U.(A) 208/2023):
+RM 1.00 for every RM 1,000 or fractional part of RM 1,000 of the value, capped at RM 1,000 per contract note. -/
+def contractNoteDuty (value : Int) : Int :=
+  if value ≤ 0 then 0 else min (ceilDiv value 1000) 1000
+
 def sttF : Family :=
   { name := "4400 stamp duty on share contract notes", covers := [.transactions],
     run := fun _ g _ => (g.disposals.zipIdx.filter fun (d, _) => d.kind == .listedShares).map fun (d, i) =>
-      charge .transactions "Stamp duty on contract notes (0.1 %, max RM 1,000)" d.proceeds pos (fun b => min (divR .down (10 * b) BP) 1000) (event := s!"disposal {i + 1}") (statute := "Stamp Act 1949 First Schedule item 31") }
+      charge .transactions "Stamp duty on contract notes (RM 1 per RM 1,000 or part, max RM 1,000)" d.proceeds pos contractNoteDuty
+        (event := s!"disposal {i + 1}")
+        (statute := "Stamp Act 1949 [Act 378] First Schedule item 31 (remitted under P.U.(A) 208/2023): RM 1.00 per RM 1,000 or fractional part of RM 1,000, max RM 1,000") }
 
 def families : List Family := [capF, sttF]
 
@@ -75,6 +88,15 @@ def unsupported (_ : List String) (_ : CanonGlobal) : List String := []
 
 #guard divTax 150000 == 1000
 #guard rpgtRate 40 == 2000
+-- Stamp Act 1949 [Act 378] First Schedule item 31: RM 1 per RM 1,000 or fractional part of RM 1,000, capped at RM 1,000
+#guard contractNoteDuty 0 == 0
+#guard contractNoteDuty 1 == 1
+#guard contractNoteDuty 1000 == 1
+#guard contractNoteDuty 1001 == 2
+#guard contractNoteDuty 1500 == 2
+#guard contractNoteDuty 1000000 == 1000
+#guard contractNoteDuty 2000000 == 1000
+#guard (sttF.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .listedShares, proceeds := 1500, cost := 1000 }] } []).map (·.due) == [2]
 #guard (sttF.run [] { id := "t", household := { id := "t" }, disposals := [{ kind := .listedShares, proceeds := 2000000, cost := 1 }] } []).map (·.due) == [1000]
 -- ITA 1967 s. 6(1)(s), Sch. 1 Part XXIII (YA 2026): 2 % on MY-sourced LLP profit distributions above RM 100,000 (exempt in YA 2025 under Sch. 6 para. 12C)
 #guard (match Lean.Json.parse "{\"id\":\"t\",\"year\":2025,\"household\":{\"adults\":[{\"age\":35,\"wages\":0}]},\"incomes\":[{\"kind\":\"llpDistribution\",\"amount\":250000}]}" with | .ok j => (match parseGlobal j with | .ok g => (capF.run [] g []).isEmpty | .error _ => false) | .error _ => false)

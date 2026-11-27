@@ -189,7 +189,7 @@ def out (c : Canon) : Out :=
   -- "En moneda nacional con tasa fija nominal A un año o menos 5,5%" for interest on deposits
   -- at an institution of financial intermediation in Uruguay. Held official text:
   -- https://www.impo.com.uy/bases/todgi-2023/7-2024 (04.04.2024),
-  -- SHA-256 cbeed04fc25e990b8c067b312a6d0b5b27d08030df6b7409f27d08030df6.
+  -- SHA-256 cbeed04fc25e990b8c067b312a6d0b5b27c384c4ab84806b7409f27d08030df6.
   -- The input flag asserts all three conditions for the interest amount.
   let nominalShortDeposit := (c.bool? "uyDomesticBankDepositNominalUYUUpToOneYear").getD false
   let intRate := if nominalShortDeposit then 550 else otherCapitalRate
@@ -210,7 +210,7 @@ def out (c : Canon) : Out :=
      else
       ["nucleo familiar elections (art. 48 B/C) not modelled; child deduction shared equally between two parents (Decreto 148/007 art. 57 default)"]) ++
     (if c.adults.any (·.pension != 0) then ["pensions: taxed by the IASS (Ley 18.314), not by the IRPF: not modelled in 1.x line"] else []) ++
-    (if c.interest != 0 then ["interest: art. 37 A rates depend on currency and term (0,5 % to 12 %); 12 % (restantes rentas) applied"] else []) ++
+    (if c.interest != 0 && !nominalShortDeposit then ["interest: art. 37 A rates depend on currency and term (0,5 % to 12 %); 12 % (restantes rentas) applied to unspecified interest"] else []) ++
     (if c.rentalIncome != 0 then ["rent: art. 37 B 12 % on gross rent (deductible costs and the 40 BPC exemption not modelled)"] else []) ++
     (if c.capitalGains != 0 then ["capitalGains: ordinary net gain taxed at 12 % unless uyCapitalGainExempt is true under T.O. 2023 Título 7 art. 38 E or I; art. 34 loss offsets not modelled"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: art. 45 30 % deduction applied; IRAE option and BPS contributions of non-dependents not modelled"] else [])
