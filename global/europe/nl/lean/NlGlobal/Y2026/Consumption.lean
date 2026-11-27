@@ -28,7 +28,7 @@ Other excise rates and charges remain those in excise26. -/
 def excise26Charges (xs : List Spend) : List Charge :=
   xs.flatMap fun s =>
     if s.good == .cigarettes then [NlGlobal.Consumption.cigaretteCharge 2026 s]
-    else excise26.charges [s]
+    else NlGlobal.Consumption.wineRateCharges 2026 excise26 [s]
 
 def unsupported26 (g : CanonGlobal) : List String :=
   NlGlobal.Consumption.smallWarnings g ++

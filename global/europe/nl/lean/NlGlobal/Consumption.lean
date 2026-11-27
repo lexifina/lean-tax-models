@@ -113,13 +113,45 @@ def cigaretteCharges (g : CanonGlobal) : List Charge :=
   if g.year != 2025 then excise.charges lines else
   lines.map (cigaretteCharge 2025)
 
+/-- Wet op de accijns7(1),2025/2026: "ten minste € 26,13";7(2) repeats
+"€ 26,13 per hectoliter". Article7(1): "van een volumeprocent alcohol
+naar beneden wordt afgerond op één decimaal". Article6: "meer dan 0,5%vol".
+The existing ordinary rate remains; the minimum also applies under7(2).
+This proportional consumer calculation does not infer small-brewery eligibility
+or declaration aggregation. Sources/conditions: owners/NL/BEER_STRENGTH_REVIEW.md,
+the same three dated official copies and hashes as the wine rule below. -/
+def beerRateCharges (year : Nat) (ordinary : Excise) (s : Spend) : List Charge :=
+  if (year == 2025 || year == 2026) && s.good == .beer && s.abvBp > 50 then
+    let rounded : Spend := { s with abvBp := divR .down (pos s.abvBp) 10 * 10 }
+    let revised : Excise := { rates := ordinary.rates.map fun r =>
+      if r.good == .beer then { r with minNum := 2613, minDen := 10000, statute := r.statute ++ s!"; Wet op de accijns7(1),(2): minimum EUR26.13 per hl; proportional consumer incidence; https://wetten.overheid.nl/BWBR0005251/{year}-01-01" ++ (if rounded.abvBp != s.abvBp then "; Article7(1): strength rounded down to one decimal percent" else "") }
+      else r }
+    if revised.duty rounded != ordinary.duty s then revised.charges [rounded]
+    else ordinary.charges [s]
+  else ordinary.charges [s]
+
+/-- Wet op de accijns10,2025/2026: "niet meer dan 8,5% vol € 47,95" per hl;
+"meer dan 8,5% vol € 95,69". Art8a/9 require legal wine above1.2%vol.
+The supplied wine category establishes classification; strength selects this rate.
+Consumer incidence uses the existing proportional quantity/output convention;
+Article10 declaration-volume rounding needs declaration aggregation upstream.
+https://wetten.overheid.nl/BWBR0005251/2025-01-01 SHA6ce82b0a4f1c6d30a26ff88cfbf01beba804536e17b539c664018a9221169d60
+https://wetten.overheid.nl/BWBR0005251/2026-01-01 SHA65b6636da6475322eeb568f681264a111937ac20de7e996e4120decd2421c11d
+Official2026-06-20 XML SHA9ccbdd6f6b8c46cf22c5c53012f5eaa5a21f818c41c553217f7566a6ed70b767;
+full URL, original words and conditions: owners/NL/WINE_STRENGTH_REVIEW.md. -/
+def wineRateCharges (year : Nat) (ordinary : Excise) (xs : List Spend) : List Charge :=
+  xs.flatMap fun s =>
+    if (year == 2025 || year == 2026) && s.good == .wine && s.abvBp > 120 && s.abvBp <= 850 then
+      ({ rates := [{ good := .wine, name := "Excise duty on still wine", perUnitNum := 4795, perUnitDen := 10000, statute := s!"Wet op de accijns8a/9,10(a): legally classified wine above1.2% through8.5%vol inclusive, EUR47.95 per hl; proportional consumer incidence; https://wetten.overheid.nl/BWBR0005251/{year}-01-01" }] } : Excise).charges [s]
+    else beerRateCharges year ordinary s
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Omzetbelasting", covers := [.vat, .excise],
      run := fun args g prev =>
        (if g.consumption.isEmpty then [] else [(vatForYear g.year).basketCharge g.consumption (vatStatuteFor g)])
        ++ businessCharges g
-       ++ excise.charges (g.consumption.filter (fun s => s.good != .cigarettes))
+       ++ wineRateCharges g.year excise (g.consumption.filter (fun s => s.good != .cigarettes))
        ++ cigaretteCharges g }]
 
 def absent : List Absent :=
