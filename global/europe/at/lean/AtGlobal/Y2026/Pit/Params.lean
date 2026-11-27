@@ -394,6 +394,8 @@ def yp2026 : YP :=
     svrMax := 49600, svBonus := 80400, svrPenMax := 72300
     szFreigrenze := 261500, szGlideStart := 249000
     hbglDay := 23100, hbglMonth := 30 * 23100, szCeiling := 60 * 23100
+    -- ASVG § 74 Abs. 1 Z 1; BGBl. II 263/2025 Art. I § 1 Z 10: 12,95 € monthly in 2026.
+    gsvgUvMonth := 1295
     -- Y2026 (RESUME 9): AMPFG § 2a bands 2026 (ÖGK, A)
     -- Y2026: ASVG § 73 Abs. 1 Z 1 at 2026-01-01 and 2026-11-27: "in der Höhe von 6%" for all months
     -- (§ 809 Abs. 1 Z 2 set the June 2025 increase; in 2026 the full year is at 6%)
@@ -401,6 +403,8 @@ def yp2026 : YP :=
     --              and f42eb9b050c6193518721e67b55161919c124252eafa21785c1b134199696303 (2026-11-27)
     kvPenOld := 600,  -- 2026: 6% all year (no five-month 5.1% transition)
     avStep1 := 222500, avStep2 := 242700, avStep3 := 263000 }
+
+#guard yp2025.gsvgUvMonth == 1207 && yp2026.gsvgUvMonth == 1295
 
 /-- The parameters of a tax year: 2022, 2023, 2024; 2025 for 2025 and later (as before this round). -/
 def ypOf (year : Nat) : YP :=

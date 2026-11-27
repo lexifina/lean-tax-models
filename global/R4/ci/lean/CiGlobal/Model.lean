@@ -16,8 +16,10 @@ open TaxKernel TaxKernel.Global
 /-- CGI 2025/2026 arts. 34(1), 45: "chiffre d'affaires annuel ... excède 500 000 000 de francs" for the real regime; the simplified real regime covers 200 000 001–500 000 000. The input has no turnover or regime-election facts. DGI-linked CGI https://cgici.com/V2025/page-5.html (SHA256 e297ab967de21438bea5740a88b637c960418f472b514d75cedde487f10f8dc9) and https://cgici.com/V2025/page-6.html (SHA256 1929c88ff91c588ee8464b456e8b46b5b2f9ddaf0b486f3cacd2c9751cbbc031); the V2026 counterparts retain the quoted conditions. -/
 /- Ordonnance n° 2019-636 arts. 6, 15-16: an independent contributions use
 "un revenu forfaitaire déclaré par le travailleur indépendant". Décret n° 2020-308
-arts. 4, 6 sets 12 % on that monthly declared income; arrêté du 6 juillet 2020
-arts. 5-8 sets the 180 000 F monthly regime ceiling and 9 % on the declared excess.
+arts. 4, 6: "fixé à 12% du revenu forfaitaire mensuel déclaré par l'affilié" and
+"fixé à 9% de l'assiette constituée par l'écart entre le revenu du travailleur
+et le revenu plafond". Arrêté du 6 juillet 2020 arts. 5-8: "Le revenu plafond
+mensuel ... est fixé à cent quatre-vingt mille (180.000) francs CFA".
 The CNPS current legal-text index linked these official copies on 26 November 2026.
 `selfEmployment` is annual business income, not monthly declaration.
 Official CNPS PDFs: https://www.cnps.ci/wp-content/uploads/2020/08/ORDON-N-%C2%A6-2019-636-DU-17-07-2019-TRAVAILLEUR-INDEP.pdf
@@ -29,7 +31,7 @@ arrêté b7ec8e5da07c0ded50cd370193d7196902e39022c253913956973a61074cf3f9. -/
 def selfEmploymentNotes (g : CanonGlobal) : List String :=
   if g.household.adults.any (·.selfEmployment != 0) then
     ["1100 selfEmployment: business tax regime requires annual turnover, prior-year and election facts (CGI arts. 34, 45)",
-     "2100 independent social contributions: monthly declared activity income, occupational category and months of affiliation are not supplied (ordonnance 2019-636 art. 16; décret 2020-308 arts. 4, 6; arrêté 6 juillet 2020 arts. 5-8)"]
+     "2100 independent social contributions: monthly declared activity income, occupational category and months of affiliation are not supplied; annual selfEmployment is not the declaration (ordonnance 2019-636 art. 16; décret 2020-308 arts. 4, 6; arrêté 6 juillet 2020 arts. 5-8)"]
   else []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
