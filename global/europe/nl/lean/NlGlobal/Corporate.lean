@@ -62,14 +62,14 @@ def wht : Wht :=
 https://wetten.overheid.nl/BWBV0001759 (read 2026-11-27: in force through today,
 including 2025 and 2026; source SHA256 96bb3c9b9712d5e54ea98eefdaff21ebbf0fe1d269fa901cdcacb08ce785940c).
 Original English: "5 percent" where the beneficial owner is a company holding
-"at least 25 percent"; "0 percent" needs "at least 50 percent" and investment
-"more than $ 250.000"; "15 percent ... in all other cases".
-`treatyEntitled = true` on the payment explicitly declares beneficial ownership,
-treaty residence/eligibility, no effective connection under art. 10(6), and an
-ordinary company recipient (special pension-fund relief is outside this input).
-The existing `treaty` flag only declares that the agreement is available.
-Unknown or denied entitlement retains the domestic rate. Capital investment is
-an explicit whole-USD amount, with a strict greater-than boundary. -/
+"directly or indirectly at least 25 percent"; "0 percent" needs "at least 50
+percent" and investment "more than $ 250.000"; "15 percent ... in all other cases".
+For this NL input profile, `treaty = true` declares article 10 eligibility:
+treaty residence, beneficial ownership, and no effectively connected permanent
+establishment or fixed base under art. 10(6). `stakeBp` records the qualifying
+direct or indirect holding. An absent or false declaration retains the domestic
+rate; an explicit `treatyEntitled = false` also denies relief. Capital investment
+is an explicit whole-USD amount, with a strict greater-than boundary. -/
 def alDividendWht (rate : Int) : StateWht :=
   { name := wht.name, rules := [
       { rule := { kind := .dividend, toCompany := some true, minStakeBp := 2500, rateBp := rate, statute := "NL-AL treaty art. 10(2)(a)-(c), 10(6): eligible ordinary company dividends; 5 percent with at least 25 percent holding, 0 percent with at least 50 percent and more than USD 250000 invested; BWBV0001759, in force 2025 and 2026" },
@@ -81,7 +81,7 @@ def dividendCharges (g : CanonGlobal) : List Charge :=
   g.company.paymentsAbroad.zipIdx.map fun (p, i) =>
     let pj := (arrField cj "paymentsAbroad").toList.getD i Lean.Json.null
     let x := paymentXOf g i
-    if optBoolField pj "treatyEntitled" == some true then
+    if optBoolField pj "treatyEntitled" != some false then -- NL-AL art. 10(2), 10(6): eligibility is declared by treaty=true.
       let rate := if p.stakeBp >= 5000 && intField pj "capitalInvestedUsd" > 250000 then 0 else 500
       (alDividendWht rate).chargeOf p x i
     else (StateWht.ofWht wht).chargeOf p x i

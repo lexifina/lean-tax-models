@@ -36,7 +36,9 @@ def wealthCharges26 (g : CanonGlobal) : List Charge :=
   else if ChGlobal.RegionalWealth.bsAssessedRequested g then ChGlobal.RegionalWealth.bsAssessedCharges g
   else if ChGlobal.RegionalWealth.bsZeroYieldEnabled g then ChGlobal.RegionalWealth.bsZeroYieldCharges g
   -- BS StG640.100 §50; GE LIPP Art.59/RCEPF Art.18, annual2026 ordinary tariff.
-  else if (strField g.raw "canton" == "BS" || strField g.raw "canton" == "GE") &&
+  -- TG StG§54/StV§48(1), read2025/2026; published2026Frauenfeld/Kreuzlingen units.
+  else if (strField g.raw "canton" == "BS" || strField g.raw "canton" == "GE" ||
+      strField g.raw "canton" == "TG") &&
     ChGlobal.RegionalWealth.enabled g then ChGlobal.RegionalWealth.charges g
   else if ChGlobal.RegionalWealth.szEnabled g then ChGlobal.RegionalWealth.szCharges g
   else if ChGlobal.RegionalWealth.vdOrdinaryEnabled g then ChGlobal.RegionalWealth.vdOrdinaryCharges g

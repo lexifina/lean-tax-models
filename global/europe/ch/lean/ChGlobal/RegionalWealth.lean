@@ -155,8 +155,19 @@ def multipliers (cc bfs : String) : Option (Int × Int) :=
   | "JU", "6711" => some (28500, 19000)
   | _, _ => none
 
+/- TG StG §54 and annual ESTV TaxYear2026 publication:
+"FortuneRateCanton":109; Frauenfeld BFS4566 "FortuneRateCity":142,
+Kreuzlingen BFS4671 "FortuneRateCity":136. Percentages scaled by100.
+https://swisstaxcalculator.estv.admin.ch/delegate/ost-integration/v1/lg-proxy/operation/c3b67379_ESTV/API_exportManySimpleRates
+SHA256 ff0a56608feeb4610e25aa63d2d2c80a6ffb7fb424374e3e53bd9005d282639b.
+Published2026 municipality totals, church excluded; otherTGmunicipalities not priced. -/
 def locationMultipliers (g : CanonGlobal) : Option (Int × Int) :=
-  if strField g.raw "canton" == "AI" && strField g.raw "municipality" == "3112" &&
+  if g.year == 2026 && strField g.raw "canton" == "TG" then
+    match strField g.raw "municipality" with
+    | "4566" => some (10900, 14200)
+    | "4671" => some (10900, 13600)
+    | _ => none
+  else if strField g.raw "canton" == "AI" && strField g.raw "municipality" == "3112" &&
     intField g.raw "chTaxLocationID" == 905000003 then some (9600,6300)
   else multipliers (strField g.raw "canton") (strField g.raw "municipality")
 
@@ -194,7 +205,15 @@ def nominalBase (g : CanonGlobal) : Int :=
 
 /-- Collection minima apply here only when all stated household income sources are zero.
 SG StV 811.11 Art.88(1): simple income and wealth tax <= CHF20 is not invoiced.
-TG StV 640.11 §48(1): simple main tax < CHF30 is not collected. -/
+TG StV 640.11 §48(1): "Beläuft sich die einfache Steuer einer Steuerperiode
+bei den Hauptsteuern auf weniger als Fr. 30, werden sie nicht bezogen."
+Use the wholeCHF simple assessment for this collection decision, retaining the
+unrounded tariff fraction for the tax amounts. Fresh official ESTV2025/2026
+27000wealth responses publish "FortuneSimpleTaxCanton":30 and
+"FortuneSimpleTaxCity":30; raw1.1per-mille tax is29.7.
+Current StVversion effective1Jan2025; §48(1) unchanged since1Jan2011.
+https://www.rechtsbuch.tg.ch/api/de/texts_of_law/640.11
+SHA256 b8582a95ec094b1b80fcb4e452221c1a13dd44b1bd510e14c6194c42cd168281. -/
 def zeroStatedIncome (g : CanonGlobal) : Bool :=
   g.household.adults.all (fun a => a.wages == 0 && a.selfEmployment == 0 && a.pension == 0) &&
   g.household.interest == 0 && g.household.dividends == 0 &&
@@ -233,7 +252,8 @@ def geNominalSupported (g : CanonGlobal) : Bool :=
 def enabled (g : CanonGlobal) : Bool :=
   -- BS StG640.100 §50 is unchanged; GE RCEPF Art.18 supplies separate2026 bands.
   (g.year == 2025 || (g.year == 2026 &&
-    (strField g.raw "canton" == "BS" || strField g.raw "canton" == "GE"))) &&
+    (strField g.raw "canton" == "BS" || strField g.raw "canton" == "GE" ||
+     strField g.raw "canton" == "TG"))) &&
   g.entity != .company &&
   strField g.raw "chInputBasis" == "taxable wealth after personal deductions" &&
   (locationMultipliers g).isSome && geNominalSupported g && bsNominalSupported g
@@ -249,7 +269,8 @@ def charges (g : CanonGlobal) : List Charge :=
     let geAdditional := if g.year == 2026 then geAdditionalTicks26 b else geAdditionalTicks b
     let collectible := !(zeroStatedIncome g &&
       ((cc == "SG" && nominalTicks cc b <= 20000000) ||
-       (cc == "TG" && nominalTicks cc b < 30000000)))
+       -- StV§48(1): "weniger als Fr.30"; wholeCHF simple assessment, bothyears.
+       (cc == "TG" && divR .halfUp (nominalTicks cc b) 1000000 < 30)))
     let due := fun pct => if collectible then divR .halfUp
       (pct * (if cc == "GE" then geTicks else nominalTicks cc b
         (g.household.married || boolField g.raw "wealthChildTariff"))) 10000000000 else 0
