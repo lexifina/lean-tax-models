@@ -349,6 +349,28 @@ def data():
                     tab26[cc26][:] = [r for r in tab26[cc26] if not (isinstance(r, dict) and r.get("addedBy") == "eng26")]
                     if not tab26[cc26]:
                         tab26.pop(cc26)
+    if off("eng33c"):      #: a row whose only sanction is the charge (deductionKept) is not read as a denial
+        tab33c = d["ilr"].get("rules") or {}
+        for cc33 in list(tab33c):
+            if isinstance(tab33c[cc33], list):
+                tab33c[cc33][:] = [r for r in tab33c[cc33] if not (isinstance(r, dict) and isinstance(
+                    r.get("chargeOnDenied"), dict) and r["chargeOnDenied"].get("deductionKept"))]
+                if not tab33c[cc33]:
+                    tab33c.pop(cc33)
+    if off("eng33r"):      #: rows tabled (addedBy "eng33": interest_limits, company_exit, group_relief)
+        for tab33 in (d["ilr"].get("rules") or {}, (d.get("cx") or {}).get("rules") or {}, d["grp"].get("rules") or {}):
+            for cc33 in list(tab33):
+                if isinstance(tab33[cc33], list):
+                    tab33[cc33][:] = [r for r in tab33[cc33] if not (isinstance(r, dict) and r.get("addedBy") == "eng33")]
+                    if not tab33[cc33]:
+                        tab33.pop(cc33)
+    if off("eng31r"):      #: rows tabled (addedBy "eng31": group_relief IS, BB, AD, MX)
+        tab31 = d["grp"].get("rules") or {}
+        for cc31 in list(tab31):
+            if isinstance(tab31[cc31], list):
+                tab31[cc31][:] = [r for r in tab31[cc31] if not (isinstance(r, dict) and r.get("addedBy") == "eng31")]
+                if not tab31[cc31]:
+                    tab31.pop(cc31)
     if off("eng25r"):      #: rows tabled (addedBy "eng25": interest_limits, cfc_rules, group_relief)
         for tab25 in (d["ilr"].get("rules") or {}, d["cfc2"].get("rules") or {}, d["grp"].get("rules") or {}):
             for cc25 in list(tab25):
@@ -3856,7 +3878,7 @@ def interest_limit(D, cc, Y, co):
 
 LOSS_KEYS = ("lossBroughtForward", "lossSetAgainst", "deductionsAllowance", "capitalGainsOfYear",
              "capitalLossesOfYear", "capitalLossBroughtForward", "priorYearProfits", "priorYearCapitalGains",
-             "lossCarryBackClaimed")
+             "lossCarryBackClaimed", "lossBroughtForwardByYear")
 
 
 def _memo(name, base, statute, event="year", oecd="1200"):
@@ -3897,6 +3919,17 @@ def loss_use(D, n, Y, co, apply=True):
     num = lambda x: int(x or 0)
     lst = lambda x: [int(y or 0) for y in (x if isinstance(x, list) else [x] if x is not None else [])]
     bf = max(0, num(v["lossBroughtForward"]))
+    lby, expired = v["lossBroughtForwardByYear"], 0
+    if isinstance(lby, dict) and lby and not off("eng30v"):
+        # (eng30v): the loss brought forward stated by the year it arose. Only a row that tables
+        # `forwardYears` (statute) uses the years: a loss of a year before Y - forwardYears has lapsed.
+        if v["lossBroughtForward"] is None:
+            bf = sum(max(0, num(x)) for x in lby.values())
+        if r.get("forwardYears") is not None:
+            expired = min(bf, sum(max(0, num(x)) for k, x in lby.items()
+                                  if str(k).isdigit() and int(k) < int(Y) - int(r["forwardYears"])))
+            bf -= expired
+            out.append(_memo("lossExpired", expired, st))
     if any(v[k] is not None for k in ("capitalGainsOfYear", "capitalLossesOfYear", "capitalLossBroughtForward")):
         net = num(v["capitalGainsOfYear"]) - num(v["capitalLossesOfYear"])
         cbf = max(0, num(v["capitalLossBroughtForward"]))
@@ -4022,7 +4055,27 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
             #: the amounts carried on as fields of the entity (a chain over years reads them, not the notes)
             n.ilr_out = {k_: int(eng2[2].get(k_, 0)) for k_ in ("interestDisallowed", "interestReactivated",
                                                                 "interestCarriedForward", "capacityCarriedForward")}
-        if eng2 and eng2[0] > 0:
+        chg33 = None
+        if eng2 and eng2[0] > 0 and not off("eng33c"):
+            # (eng33c): the country's row says the interest above the limit is itself charged to tax (EE § 54^2,
+            # LV art. 10 with art. 4 (2) 2) c), CL art. 41 F): row field chargeOnDenied {rateBp, divisorBp, lessLoss,
+            # deductionKept, statute}
+            chg33 = next((r33["chargeOnDenied"] for r33 in (((D.get("ilr") or {}).get("rules") or {}).get(n.cc) or [])
+                          if isinstance(r33, dict) and isinstance(r33.get("chargeOnDenied"), dict)
+                          and in_window(r33, f"{Y}-12-31")), None)
+        if chg33:
+            b33 = int(eng2[0])
+            if chg33.get("lessLoss"):
+                b33 = max(0, b33 - max(0, -int(co.get("profit", 0))))
+            d33 = b33 * int(chg33["rateBp"]) // int(chg33.get("divisorBp") or 10000)
+            n.chg33 = [{"oecd": "1200", "tax": "tax on interest above the limit", "event": "year",
+                        "bearer": "company", "base": b33, "due": d33,
+                        "statute": chg33.get("statute") or eng2[1], "by": "composer"}]
+            n.notes.append(f"interest above the limit charged to tax: {b33} at {chg33['rateBp']}/"
+                           f"{chg33.get('divisorBp') or 10000}: {d33} ({str(chg33.get('statute') or eng2[1])[:100]})")
+        if eng2 and eng2[0] > 0 and chg33 and chg33.get("deductionKept"):
+            pass        #: the charge is the only sanction; the interest stays deducted
+        elif eng2 and eng2[0] > 0:
             ie = int(co["interestExpense"])
             co["profit"] = int(co.get("profit", 0)) + eng2[0]
             co["interestExpense"] = ie - eng2[0]
@@ -4064,6 +4117,16 @@ def company_line(sc, n, Y, lid, drop_foreign=(), D=None):
             # (eng14n): the row charges a move out of the EEA only (or into a low-tax EEA state without real activity)
             n.notes.append(f"change of residence to {mg.get('to', '?')}: no exit charge in {n.cc} on a move within the EEA "
                            f"({xr['statute'][:100]})")
+        elif xr and isinstance(xr.get("chargeOnGain"), dict) and not off("eng33c"):
+            # (eng33c): the state left charges the gain itself (a state that taxes profit only on distribution)
+            cg33 = xr["chargeOnGain"]
+            g33 = int(mg["latentGain"])
+            d33 = g33 * int(cg33["rateBp"]) // int(cg33.get("divisorBp") or 10000)
+            n.chg33x = [
+                {"oecd": "1200", "tax": "tax on leaving", "event": "year", "bearer": "company", "base": g33,
+                 "due": d33, "statute": xr["statute"], "by": "composer"}]
+            n.notes.append(f"change of residence to {mg.get('to', '?')}: latent gain {g33} charged at "
+                           f"{cg33['rateBp']}/{cg33.get('divisorBp') or 10000}: {d33} ({xr['statute'][:100]})")
         elif xr:
             co["profit"] = int(co.get("profit", 0)) + int(mg["latentGain"])
             n.notes.append(f"change of residence to {mg.get('to', '?')}: latent gain {int(mg['latentGain'])} taxed "
@@ -5021,7 +5084,8 @@ class Plan:
 
         for n in self.nodes.values():
             e = {"id": n.id, "kind": n.kind, "country": n.cc, "treatment": n.treat}
-            comp = list(self.wcharges.get(n.id, [])) + list(getattr(n, "memo", None) or []) + \
+            comp = list(self.wcharges.get(n.id, [])) + list(getattr(n, "chg33", None) or []) +                 list(getattr(n, "chg33x", None) or []) + \
+                list(getattr(n, "memo", None) or []) + \
                 list(getattr(n, "gmemo", None) or []) + list(getattr(n, "lmemo", None) or [])
             ts = []
             cur = (meta(n.cc) or {}).get("currency")

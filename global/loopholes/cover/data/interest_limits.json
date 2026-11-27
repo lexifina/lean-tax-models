@@ -889,7 +889,14 @@
     "thresholdKind": "cliff",
     "eng3Before": {},
     "readBefore": "not re-read against the official text",
-    "verify": "partly"
+    "verify": "partly",
+    "chargeOnDenied": {
+     "rateBp": 2000,
+     "divisorBp": 8000,
+     "addedBy": "eng33",
+     "statute": "Uzņēmumu ienākuma nodokļa likums 10. panta (3) (ar nodokli apliekamajā bāzē iekļauj procentu maksājumu summu, kas pārsniedz 30 procentus); 4. panta (2) 2) c), (9) (dala ar koeficientu 0,8); 3. panta (1) (20 procenti)",
+     "read": "copy lines 144, 161, 178; read 2026-11-27"
+    }
    }
   ],
   "EE": [
@@ -912,7 +919,15 @@
     "verify": "partly",
     "groupEscape": true,
     "equityEscape": true,
-    "from": "2019-01-01"
+    "from": "2019-01-01",
+    "chargeOnDenied": {
+     "rateBp": 2200,
+     "divisorBp": 7800,
+     "lessLoss": true,
+     "addedBy": "eng33",
+     "statute": "Tulumaksuseadus § 54² (1) (ülejääv laenukasutuse kulu maksustatakse tulumaksuga, osas, mis ületab residendist äriühingu kahjumit); § 1 (6); § 4 (1) (22 %), (1¹) (maksustatav summa jagatakse arvuga 0,78)",
+     "read": "copy (RT I, 20.12.2024, 5, in force 01.01.2025), lines 771, 800-802, 2283; read 2026-11-27"
+    }
    }
   ],
   "LU": [
@@ -1832,6 +1847,23 @@
     "statute": "CGI art.72(4): « Le montant total des intérêts déductibles ne peut pas excéder 15 % de l’excédent brut d’exploitation ; cette disposition ne s’applique pas aux banques et aux établissements financiers. » Same clause read in CGI2024 plus initialLF2025/LFR2025 amendment screen and actualCGI2026; 1500basispoints converts the quoted15%, not a referee number.",
     "read": "tabled from the owner's record (line 1); banks and financial establishments excluded by the text (scope)",
     "addedBy": "eng26"
+   }
+  ],
+  "CL": [
+   {
+    "mechanism": "debtEquity",
+    "ratioX100": 300,
+    "relatedOnly": true,
+    "ratioOnAllDebt": true,
+    "addedBy": "eng33",
+    "statute": "LIR art. 41 F (intereses que correspondan al exceso de endeudamiento se gravarán con un impuesto único de tasa 35%; N° 3: endeudamiento total anual superior a tres veces el patrimonio)",
+    "chargeOnDenied": {
+     "rateBp": 3500,
+     "deductionKept": true,
+     "addedBy": "eng33",
+     "statute": "LIR art. 41 F (impuesto único de tasa 35% sobre los intereses que correspondan al exceso de endeudamiento, pagados a entidades relacionadas en el extranjero)"
+    },
+    "read": "copy lines 1840-1848 (art. 41 F inciso primero, N° 1, 2, 3, 5: all debt counts in the ratio; the tax falls on amounts paid to related entities abroad). The article lays a tax on the excess and does not deny the deduction: deductionKept. Read 2026-11-27."
    }
   ]
  }

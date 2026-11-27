@@ -76,6 +76,73 @@ def p6fastCharges (as : List Asset) : List Charge :=
     charge .propertyRecurrent "Kommunal fastighetsavgift (småhus)" a.statutoryValue (fun v => v) (fun _ => p6fastighetsavgift a)
       (event := s!"asset {i + 1}") (level := .local) (statute := "Lag (2007:1398) om kommunal fastighetsavgift 3 § a) (6 000 kr per småhus for 2008, indexed by the inkomstbasbelopp; at most 0,75 % of the taxeringsvärde)")
 
+/-- Lag (1984:1052) om statlig fastighetsskatt 1, 2, 3 §§ första stycket 1 a–d, 8 §
+(2025: SFS 2024:1152; 2026: SFS 2025:1372). Explicit per-asset `sePropertyCategory` only;
+generic `realEstate`/`land` without a category remains uncomputed (incomplete).
+Sources, Swedish quotes and hashes: and
+-/
+def statePropertyRateCite (year : Nat) (kind : AssetKind) (cat : String) : Option (Int × String) :=
+  let sfs := if year == 2026 then "SFS 2025:1372" else "SFS 2024:1152"
+  if kind == .land && cat == "undevelopedSmallHousePlot" then
+    some (100, s!"Lag (1984:1052) om statlig fastighetsskatt 1, 2, 3 §§ första stycket 1 a), 8 § ({sfs}): 1,0 procent av taxeringsvärdet (småhusenhet, obebyggd tomtmark)")
+  else if (kind == .land || kind == .realEstate) && cat == "undevelopedRentalHousingPlot" then
+    some (40, s!"Lag (1984:1052) om statlig fastighetsskatt 1, 2, 3 §§ första stycket 1 b), 8 § ({sfs}): 0,4 procent av taxeringsvärdet (hyreshusenhet, obebyggd tomtmark för bostäder)")
+  else if kind == .realEstate && cat == "commercialPremises" then
+    some (100, s!"Lag (1984:1052) om statlig fastighetsskatt 1, 2, 3 §§ första stycket 1 c), 8 § ({sfs}): 1,0 procent av taxeringsvärdet (hyreshusenhet, lokaler)")
+  else if kind == .realEstate && cat == "industrialUnit" then
+    some (50, s!"Lag (1984:1052) om statlig fastighetsskatt 1, 2, 3 §§ första stycket 1 d), 8 § ({sfs}): 0,5 procent av taxeringsvärdet (industrienhet)")
+  else none
+
+def statePropertyCharges (g : CanonGlobal) : List Charge :=
+  if g.year != 2025 && g.year != 2026 then [] else
+  let rawAs := arrField g.raw "assets"
+  (g.assets.zipIdx).filterMap fun (a, i) =>
+    let j := rawAs.getD i Lean.Json.null
+    let cat := strField j "sePropertyCategory"
+    match statePropertyRateCite g.year a.kind cat with
+    | none => none
+    | some (rateBp, st) =>
+      if boolField j "sePropertyTaxExempt" then
+        some (charge .propertyRecurrent "Statlig fastighetsskatt" 0 (fun _ => 0) (fun _ => 0)
+          (event := s!"asset {i + 1}") (level := .central)
+          (statute := "Lag (1984:1052) om statlig fastighetsskatt 1 § andra stycket: declared exempt from fastighetsskatt"))
+      else if !(boolField j "seOwnerAtYearStart" true) then
+        some (charge .propertyRecurrent "Statlig fastighetsskatt" 0 (fun _ => 0) (fun _ => 0)
+          (event := s!"asset {i + 1}") (level := .central)
+          (statute := "Lag (1984:1052) om statlig fastighetsskatt 2 §: taxpayer is not owner or deemed owner at calendar-year start"))
+      else if a.assessed < 0 then
+        none
+      else
+        let tv := pos a.assessed
+        some (charge .propertyRecurrent "Statlig fastighetsskatt" tv (fun v => v)
+          (fun v => divR .down (rateBp * v) 10000)
+          (event := s!"asset {i + 1}") (level := .central) (statute := st))
+
+def recurrentPropertyNotes (g : CanonGlobal) : List String :=
+  let rawAs := arrField g.raw "assets"
+  let hasUncatRe := (g.assets.zipIdx).any fun (a, i) =>
+    a.kind == .realEstate && strField (rawAs.getD i Lean.Json.null) "sePropertyCategory" == ""
+  let hasUncatLand := (g.assets.zipIdx).any fun (a, i) =>
+    a.kind == .land && strField (rawAs.getD i Lean.Json.null) "sePropertyCategory" == ""
+  let hasBadCat := (g.assets.zipIdx).any fun (a, i) =>
+    let cat := strField (rawAs.getD i Lean.Json.null) "sePropertyCategory"
+    cat != "" && (statePropertyRateCite g.year a.kind cat).isNone
+  let hasMissingAssessed := (g.assets.zipIdx).any fun (a, i) =>
+    let j := rawAs.getD i Lean.Json.null
+    let cat := strField j "sePropertyCategory"
+    (statePropertyRateCite g.year a.kind cat).isSome && !boolField j "sePropertyTaxExempt" &&
+      boolField j "seOwnerAtYearStart" true && a.assessed < 0
+  (if g.assets.any (fun a => a.kind == .home && a.assessed < 0) then
+    ["4100 fastighetsavgift: no taxeringsvärde given: the market value stands in (the taxeringsvärde is about 75 % of it)"] else [])
+  ++ (if hasUncatRe then
+    ["4100 fastighetsavgift: hyreshus (1 027 kr per lägenhet indexed, at most 0,3 %) and the statlig fastighetsskatt on commercial property not modelled"] else [])
+  ++ (if hasUncatLand then
+    ["4100 statlig fastighetsskatt: land lacks sePropertyCategory (undevelopedSmallHousePlot, undevelopedRentalHousingPlot; agricultural/forest land and separate-unit house plots under Lag 2007:1398 3 a § require statutory category) (incomplete)"] else [])
+  ++ (if hasBadCat then
+    ["4100 statlig fastighetsskatt: unsupported sePropertyCategory for asset kind; supported categories are undevelopedSmallHousePlot (land), undevelopedRentalHousingPlot (land/realEstate), commercialPremises (realEstate), industrialUnit (realEstate) (incomplete)"] else [])
+  ++ (if hasMissingAssessed then
+    ["4100 statlig fastighetsskatt: sePropertyCategory supplied without assessed taxeringsvärde (Lag 1984:1052 2 §); market value is not substituted (incomplete)"] else [])
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "4400 Stämpelskatt (lagfart)", covers := [.transactions],
@@ -83,20 +150,19 @@ def families : List Family :=
        stampCharges g },
    { name := "4100 Kommunal fastighetsavgift", covers := [.propertyRecurrent],
      run := fun args g prev =>
-       p6fastCharges g.assets }]
+       p6fastCharges g.assets ++ statePropertyCharges g }]
 
 def absent : List Absent :=
   []
 
-def notes : List String := ["SE 4400 Stämpelskatt (lagfart): data.riksdagen.se (ändrad t.o.m. SFS 2025:391)", "SE 4100: Lag (2007:1398) 3 § with IBB 2008/2025"]
+def notes : List String := ["SE 4400 Stämpelskatt (lagfart): data.riksdagen.se (ändrad t.o.m. SFS 2025:391)", "SE 4100: Lag (2007:1398) 3 § with IBB 2008/2025 and Lag (1984:1052) 1-3, 8 §§ explicit categories (A)"]
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   stampUnsupported g ++
   (if !g.purchases.isEmpty && !(stampYear g && hasStampPurchase g) then
     ["4400 the value is not rounded down to full thousands (at most 15 kr); a company buyer pays 4,25 % (not separated); the value may be the taxeringsvärde where higher (not read); pantbrev 2 % not modelled"] else [])
-  ++ (if g.assets.any (fun a => a.kind == .home && a.assessed < 0) then ["4100 fastighetsavgift: no taxeringsvärde given: the market value stands in (the taxeringsvärde is about 75 % of it)"] else [])
-  ++ (if g.assets.any (fun a => a.kind == .realEstate) then ["4100 fastighetsavgift: hyreshus (1 027 kr per lägenhet indexed, at most 0,3 %) and the statlig fastighetsskatt on commercial property not modelled"] else [])
+  ++ recurrentPropertyNotes g
 
 #guard p6stamp.amount { kind := .home, price := 200000 } == 3000
 #guard p6stamp.amount { kind := .home, price := 2000000 } == 30000

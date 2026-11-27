@@ -4,15 +4,22 @@ import TaxKernel.Global2.Periods
 namespace InGlobal.PropertyRun
 open Lean TaxKernel TaxKernel.Global
 
-/-- Add the property family only to an explicitly qualified 2025 property line. -/
+/-- Add the Mumbai residential property family to explicitly qualified 2025 or 2026 property lines. -/
 def select (dm : DatedModel) (ps : Periods) (lawDate : Option String) (line : String) : DatedModel :=
   match Json.parse line >>= parseGlobal with
   | .error _ => dm
   | .ok g =>
-    if (keyWhen ps lawDate g).annual == some 2025 &&
-        Property.statedResidential25 { g with year := 2025 } then
-      { dm with base := dm.base.withFamily Property.residentialFamily25 }
-    else dm
+    match (keyWhen ps lawDate g).annual with
+    | some 2025 =>
+      if Property.statedResidential { g with year := 2025 } then
+        { dm with base := dm.base.withFamily Property.residentialFamily }
+      else dm
+    | some 2026 =>
+      if Property.statedResidential { g with year := 2026 } then
+        { dm with years := dm.years.map fun m =>
+            if m.year == "2026" then m.withFamily Property.residentialFamily else m }
+      else dm
+    | _ => dm
 
 partial def loop (dm : DatedModel) (ps : Periods) (args : List String) (lawDate : Option String)
     (h o : IO.FS.Stream) : IO Unit := do

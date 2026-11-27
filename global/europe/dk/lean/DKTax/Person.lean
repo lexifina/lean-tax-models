@@ -99,7 +99,8 @@ worked example (ægtepar 2023 "[33] 10,65 pct. af [32]": 391.912 → 41.739; "[4
 def pctCapped (rate base cap : Int) : Int := min cap (divR .halfUp (rate * pos base) BP)
 
 def personBase (P : Params) (oecd : Bool) (x : PIn) : PBase :=
-  let amBase := if oecd then x.wages else x.wages - x.ownPension - x.atpOwn
+  -- AMBL (LBK nr. 121 af 07/02/2020) §§ 1, 2 stk. 1 nr. 1, 3 nr. 3: 8 pct. of positive wage base; exclusions cannot yield negative AM-bidrag
+  let amBase := if oecd then pos x.wages else pos (x.wages - x.ownPension - x.atpOwn)
   let amWage := P.amRate * amBase / BP
   -- AMBL (LBK nr. 1220 af 18/11/2024) § 4: the contribution of a self-employed person is levied on the profit of the
   -- business; a loss gives no (negative) contribution

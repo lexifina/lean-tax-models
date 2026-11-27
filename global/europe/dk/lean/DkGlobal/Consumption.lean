@@ -67,6 +67,32 @@ def spiritCharges (g : CanonGlobal) : List Charge :=
     (event := "spirits") (bearer := .consumer)
     (statute := "Spiritusafgiftsloven section2(1):150DKK/L pure alcohol; Skattestyrelsen E.A.3.1.5 https://info.skat.dk/data.aspx?oid=1976656 ; EC TEDB1July2025 rate")
 
+/-- Mineralolieafgiftsloven (LBK nr. 604 af 28/05/2025) § 1, stk. 1, nr. 14/6/2 & § 32 a + CO2-afgiftsloven
+(LBK nr. 1353/2020 as amended by lov nr. 683 af 11/06/2024 § 1 nr. 1, effective 1.1.2025 per § 10 stk. 3) § 2, stk. 1:
+annual nettoprisindeks-indexed energy + CO2 excise per 1 000 litres at ambient temperature (TEDB 4066 2025-07-01 / 2026-07-01,
+SKM Mineralolieafgiftsloven 2026 table). -/
+def fuelExcise2025 : Excise :=
+  { rates := [
+      { good := .petrol, name := "Energiafgift og CO2-afgift (blyfri benzin, 9,8 pct. bio)", perUnitNum := 5299, perUnitDen := 1000,
+        statute := "Mineralolieafgiftsloven (LBK 604/2025) § 1 stk. 1 nr. 14 & § 32 a (3 457 DKK/1 000 l) + CO2-afgiftsloven § 2 stk. 1 (lov 683/2024 § 1 nr. 1, 1 842 DKK/1 000 l) = 5 299 DKK/1 000 l (2025, TEDB 4066)" },
+      { good := .diesel, name := "Energiafgift og CO2-afgift (svovlfri diesel, 6,8 pct. bio)", perUnitNum := 4208, perUnitDen := 1000,
+        statute := "Mineralolieafgiftsloven (LBK 604/2025) § 1 stk. 1 nr. 6 & § 32 a (2 101 DKK/1 000 l) + CO2-afgiftsloven § 2 stk. 1 (lov 683/2024 § 1 nr. 1, 2 107 DKK/1 000 l) = 4 208 DKK/1 000 l (2025, TEDB 4066)" },
+      { good := .heatingOil, name := "Energiafgift og CO2-afgift (fyringsgasolie)", perUnitNum := 3502, perUnitDen := 1000,
+        statute := "Mineralolieafgiftsloven (LBK 604/2025) § 1 stk. 1 nr. 2 & § 32 a (1 241 DKK/1 000 l) + CO2-afgiftsloven § 2 stk. 1 (lov 683/2024 § 1 nr. 1, 2 261 DKK/1 000 l) = 3 502 DKK/1 000 l (2025, TEDB 4066)" }] }
+
+def fuelExcise2026 : Excise :=
+  { rates := [
+      { good := .petrol, name := "Energiafgift og CO2-afgift (blyfri benzin, 9,8 pct. bio)", perUnitNum := 5353, perUnitDen := 1000,
+        statute := "Mineralolieafgiftsloven (LBK 604/2025) § 1 stk. 1 nr. 14 & § 32 a (SKM 2026: 3 492 DKK/1 000 l) + CO2-afgiftsloven § 2 stk. 1 (lov 683/2024 § 1 nr. 1, 1 861 DKK/1 000 l) = 5 353 DKK/1 000 l (2026, TEDB 4066)" },
+      { good := .diesel, name := "Energiafgift og CO2-afgift (svovlfri diesel, 6,8 pct. bio)", perUnitNum := 4250, perUnitDen := 1000,
+        statute := "Mineralolieafgiftsloven (LBK 604/2025) § 1 stk. 1 nr. 6 & § 32 a (SKM 2026: 2 122 DKK/1 000 l) + CO2-afgiftsloven § 2 stk. 1 (lov 683/2024 § 1 nr. 1, 2 128 DKK/1 000 l) = 4 250 DKK/1 000 l (2026, TEDB 4066)" },
+      { good := .heatingOil, name := "Energiafgift og CO2-afgift (fyringsgasolie)", perUnitNum := 3538, perUnitDen := 1000,
+        statute := "Mineralolieafgiftsloven (LBK 604/2025) § 1 stk. 1 nr. 2 & § 32 a (SKM 2026: 1 254 DKK/1 000 l) + CO2-afgiftsloven § 2 stk. 1 (lov 683/2024 § 1 nr. 1, 2 284 DKK/1 000 l) = 3 538 DKK/1 000 l (2026, TEDB 4066)" }] }
+
+def fuelCharges (g : CanonGlobal) : List Charge :=
+  let lines := g.consumption.filter (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil)
+  if g.year == 2026 then fuelExcise2026.charges lines else fuelExcise2025.charges lines
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 Merværdiafgift (moms)", covers := [.vat, .excise],
@@ -74,7 +100,7 @@ def families : List Family :=
        (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
        ++ (if g.entity == .company && !g.company.sales.isEmpty then [vat.businessCharge g.company vatStatute] else [])
        ++ excise.charges (g.consumption.filter (fun s => s.good != .cigarettes && s.good != .spirits))
-       ++ cigaretteCharges g ++ spiritCharges g }]
+       ++ cigaretteCharges g ++ spiritCharges g ++ fuelCharges g }]
 
 def absent : List Absent :=
   []
@@ -84,9 +110,7 @@ def notes : List String := ["DK 5111: LBK nr 209 af 27/02/2024 (in force 2024-03
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.consumption.any (fun s => s.good == .health || s.good == .education || s.good == .rent || s.good == .financial || s.good == .insurance) then ["exempt supplies taken from the act's structure (EU/EEA standard exemptions), not quoted item by item"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .cigarettes || s.good == .beer || s.good == .wine || s.good == .spirits) then ["excise (Mineralolieafgiftsloven, tobaksafgiftsloven, øl- og vinafgiftsloven, spiritusafgiftsloven) not modelled"] else [])
   ++ (if g.consumption.any (fun s => s.good == .transport) then ["transport exempt (§ 13, stk. 1, nr. 15); non-scheduled commercial bus travel is taxable at 25 % (not separated)"] else [])
-  ++ (if g.consumption.any (fun s => s.good == .petrol || s.good == .diesel || s.good == .heatingOil) then ["5121 DK: excise on petrol, diesel, heatingOil not charged: the 2025 rate changed during the year and the purchase is undated (incomplete)"] else [])
   ++ (if g.consumption.any (fun s => s.good == .electricity || s.good == .gas || s.good == .tobaccoOther) then ["5121 DK: excise on electricity, natural gas and tobacco other than cigarettes not modelled (gap)"] else [])
 
 #guard vat.embedded { good := .clothing, amount := 12500 } == 2500
@@ -96,5 +120,11 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard excise.duty { good := .beer, amount := 300, quantity := 100000, abvBp := 500 } == 243
 #guard excise.duty { good := .wine, amount := 800, quantity := 100000, abvBp := 1200 } == 1126
 #guard excise.duty { good := .spirits, amount := 2000, quantity := 100000, abvBp := 4000 } == 6000
+#guard fuelExcise2025.duty { good := .petrol, amount := 15000, quantity := 1000000 } == 5299
+#guard fuelExcise2025.duty { good := .diesel, amount := 14000, quantity := 1000000 } == 4208
+#guard fuelExcise2025.duty { good := .heatingOil, amount := 12000, quantity := 1000000 } == 3502
+#guard fuelExcise2026.duty { good := .petrol, amount := 15000, quantity := 1000000 } == 5353
+#guard fuelExcise2026.duty { good := .diesel, amount := 14000, quantity := 1000000 } == 4250
+#guard fuelExcise2026.duty { good := .heatingOil, amount := 12000, quantity := 1000000 } == 3538
 
 end DkGlobal.Consumption

@@ -7,9 +7,10 @@ import SeGlobal.Y2026.Pit.Reductions
 
 * Lag (1994:1744) om allmän pensionsavgift, 2-4 §§ (see `Params.pensionFee`). Income of employment and of other
   gainful work "var för sig avrundas till närmast lägre hundratal kronor" (3 §).
-* Lag (2018:1893) om finansiering av radio och tv i allmänhetens tjänst (in force 2019-2025, repealed 2026-01-01):
+* Lag (2025:986) om public service, 5 kap. 3-5 §§, for fees from 2026-01-01:
   3 § payable by those who "vid beskattningsårets ingång har fyllt 18 år"; 4 § underlag = beskattningsbar
-  förvärvsinkomst, "högst ... 1,55 gånger det inkomstbasbelopp" (Lag 2024:1251, 2025 wording); 5 § "1 procent".
+  förvärvsinkomst, "högst 1,42 gånger det inkomstbasbelopp" (Lag 2025:1448); 5 § "1 procent".
+  -- Y2026 source/version/conditions
 * Begravningslagen (1990:1144) 9 kap. 1-3 §§: payable by everyone folkbokförd, "beräknas på grundval av den
   avgiftsskyldiges till kommunal inkomstskatt beskattningsbara förvärvsinkomst"; rate set by the huvudman
   (Stockholm: the municipality, 0,07 % in 2025).
@@ -28,7 +29,7 @@ open TaxKernel
 def pensionFeeOn (p : Params) (w n : Int) : Int :=
   (pensionFee p).amount (toMultiple .down 100 (pos w) + toMultiple .down 100 (pos n))
 
-/-- Public service-avgift (lag 2018:1893, 4-5 §§). -/
+/-- Public service-avgift, 2026: lag 2025:986, 5 kap. 3-5 §§ (lag 2025:1448). -/
 def publicService (p : Params) (adult : Bool) (b : Int) : Int :=
   if adult then p.psRate * min (pos b) (p.psCapIbbMilli * p.ibb / 1000) / BP else 0
 

@@ -198,9 +198,10 @@
     "proposedBy": "ownet",
     "by": "ENG30",
     "eng30": "tabled/REQUESTS.md ET 02:58Z; switch eng13x (as IQ)",
-    "readAgainstText": "owner",
+    "readAgainstText": "(quotation); owner (absence of a charge)",
     "dateRead": "2026-11-27",
-    "addedBy": "eng30"
+    "addedBy": "eng30",
+    "eng31": "re-read on 2026-11-27 on the official text (SHA-256 29e01d8decc5..., Amharic text layer, pdftotext line 520): art. 5(5) (a) and (b) as quoted. Kept. That no article charges a change of seat (arts. 18-21, 34-35, 67) was not re-read: the English column of the PDF does not extract."
    }
   ],
   "TN": [
@@ -214,9 +215,22 @@
     "proposedBy": "owntn",
     "by": "ENG30",
     "eng30": "tabled/REQUESTS.md TN line 505; switch eng13x (as IQ); the quotation is the owner's short extract",
-    "readAgainstText": "owner",
+    "readAgainstText": "ENG31",
     "dateRead": "2026-11-27",
-    "addedBy": "eng30"
+    "addedBy": "eng30",
+    "eng31": "re-read on 2026-11-27 in the copy africa art. 45 I, art. 47 (profits of establishments situated in Tunisia), art. 58 I (the quotation, lines 4355-4360); a search of the code for a transfer of the seat abroad or a loss of residence finds only the registration formality (line 4336). Kept. code2025fr.txt has no line in the folder's ARCHIVE_INDEX.tsv."
+   }
+  ],
+  "EE": [
+   {
+    "statute": "Tulumaksuseadus § 50 (2²) (residendist äriühing, kes kustutatakse registrist, maksab tulumaksu vara turuväärtuselt, mis ületab omakapitali tehtud sissemakseid); § 54⁵ (3) 2) (residendist äriühing muutub teise lepinguriigi residendiks: tasumist võib ajatada kuni viie aasta jooksul); § 4 (1), (1¹) (22 %, 0,78)",
+    "chargeOnGain": {
+     "rateBp": 2200,
+     "divisorBp": 7800
+    },
+    "read": "copy (RT I, 20.12.2024, 5) lines 2073, 2338-2343, 800-802; read 2026-11-27. The base in the law is market value of the assets above contributions to equity; the scenario's latent gain stands for it. Instalments over five years (§ 54⁵ (3)) not modelled.",
+    "dateRead": "2026-11-27",
+    "addedBy": "eng33"
    }
   ]
  }
