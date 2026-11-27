@@ -43,11 +43,15 @@ structure PersonIn where
   pitOnlyEmploymentBenefit : Int := 0
   se : Int := 0
   seRevenue : Int := 0
+  /-- Gross trade receipts must be stated for Health Act art. 82 ust. 8. -/
+  seRevenueKnown : Bool := false
   pension : Int := 0
   regime : Regime := .skala
   zus : ZusKind := .standard
   /-- SUS art. 11 ust. 2: a sole trader elects sickness insurance by application. -/
   seSickness : Bool := false
+  /-- SUS art. 9 ust. 5: an established pensioner may elect trade pension and disability insurance. -/
+  sePensionSocialElection : Bool := false
   ryczaltBp : Int := ryczaltDefaultBp
   female : Bool := false
   commuter : Bool := false
@@ -119,11 +123,34 @@ structure Stage1 where
 
 def ratio (x num den : Int) : Int := if den ≤ 0 then x else x * num / den
 
+/-- The lowest monthly pension, in grosze, in force during 2025 or 2026.
+M.P. 2024 poz. 133: "od dnia 1 marca 2024 r. ... 1780,96 zł miesięcznie" (Jan-Feb 2025);
+M.P. 2025 poz. 152: "od dnia 1 marca 2025 r. ... 1878,91 zł miesięcznie" (Mar-Dec 2025, Jan-Feb 2026);
+M.P. 2026 poz. 220: "od dnia 1 marca 2026 r. ... 1978,49 zł miesięcznie" (Mar-Dec 2026). -/
+def lowestPensionM (y : Int) (m : Nat) : Int :=
+  if y == 2025 then (if m ≤ 2 then 178096 else 187891)
+  else if y == 2026 then (if m ≤ 2 then 187891 else 197849)
+  else 0
+
+/-- Health Act art. 82 ust. 8 pkt 1, Dz.U. 2025 poz. 1461: "świadczenie emerytalne
+lub rentowe nie przekracza miesięcznie kwoty minimalnego wynagrodzenia" and
+"przychody ... nieprzekraczającej miesięcznie 50 % kwoty najniższej emerytury".
+The annual inputs are taken evenly over twelve months. A missing gross-receipts
+fact or a year with only some qualifying months does not trigger this full-year exemption. -/
+def pensionTradeHealthExempt (p : PersonIn) (revenue : Int) : Bool :=
+  p.pension > 0 && p.seRevenueKnown && (p.year == 2025 || p.year == 2026) &&
+    (List.range 12).all (fun i => decide
+      (p.pension * 100 ≤ 12 * minWageM p.year (i + 1) ∧
+       2 * revenue ≤ 12 * lowestPensionM p.year (i + 1)))
+
 def stage1 (p : PersonIn) (fourPlus : Bool) (gainsShare : Int) : Stage1 :=
   let g := (p.wages + p.pitOnlyEmploymentBenefit) * 100
   let emp := empSocial p.wages (ceilingY3 p.year)
   let hasSe := p.se ≠ 0 || p.seRevenue ≠ 0
-  let (sSoc0, sFPz) := if hasSe then seZus p.zus p.year p.seSickness else (0, 0)
+  -- SUS art. 9 ust. 5 (Dz.U. 2025 poz. 350; Dz.U. 2026 poz. 199):
+  -- "mające ustalone prawo do emerytury lub renty podlegają dobrowolnie".
+  let pensionSeWithoutElection := (p.year == 2025 || p.year == 2026) && p.pension > 0 && !p.sePensionSocialElection
+  let (sSoc0, sFPz) := if hasSe && !pensionSeWithoutElection then seZus p.zus p.year p.seSickness else (0, 0)
   let unc : Int := 12 - (zusEmploymentMonths p : Int)
   let sSoc := if unc = 12 then sSoc0 else sSoc0 * unc / 12
   let sFP0 := if unc = 12 then sFPz else sFPz * unc / 12
@@ -141,7 +168,7 @@ def stage1 (p : PersonIn) (fourPlus : Bool) (gainsShare : Int) : Stage1 :=
   let inc := p.se * 100 - (if p.regime == .ryczalt then 0 else sFP)
   let incT := ratio inc (rev - exS) rev
   let socS := ratio sSoc (rev - exS) rev
-  let health := if hasSe then seHealth p.regime (inc - sSoc) (rev - sSoc) p.year else 0
+  let health := if hasSe && !pensionTradeHealthExempt p rev then seHealth p.regime (inc - sSoc) (rev - sSoc) p.year else 0
   let ph := pctGr (p.pension * 100) healthRate
   match p.regime with
   | .skala =>

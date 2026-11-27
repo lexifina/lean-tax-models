@@ -269,7 +269,11 @@ def esicOffset (g : CanonGlobal) (p : Nat) : Int :=
 def rdAdj (g : CanonGlobal) (prior : List Charge) : Int :=
   let co := g.company
   let rd := pos (intField (coRaw g) "rdExpenditure")
-  if rd < 20000 then 0 else
+  -- ITAA1997s.355-35(3): "an exempt entity cannot be an R&D entity";
+  -- s.355-100 limits this offset to an R&D entity. Both FY2024-25/FY2025-26,
+  -- official volume7 versions2025-01-01/2026-07-01; sources/hashes ownau/law_fetches.md.
+  -- exemptEntity is the declared statutory entity status, not exempt control of a taxable entity.
+  if co.flags.contains "exemptEntity" || boolField (coRaw g) "exemptEntity" || rd < 20000 then 0 else
   let rate := AuGlobal.Corporate.rateOf co
   let addBack := mulBp rd rate
   if co.turnover < 20000000 then addBack - mulBp rd (rate + 1850)

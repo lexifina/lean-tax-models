@@ -93,7 +93,7 @@
 "currency": "AUD",
 "exe": "global/asiapac/au/lean/.lake/build/bin/auglobal",
 "fx": 1.55,
-"mtime": 1795801069,
+"mtime": 1795801270,
 "years": [
 2025,
 2026,
@@ -154,7 +154,7 @@
 "currency": "XOF",
 "exe": "global/R4/bf/lean/.lake/build/bin/bfglobal",
 "fx": 580.0,
-"mtime": 1795798061,
+"mtime": 1795801315,
 "years": [
 2025,
 2026
@@ -1359,7 +1359,7 @@
 "currency": "NOK",
 "exe": "global/europe/no/lean/.lake/build/bin/noglobal",
 "fx": 10.4,
-"mtime": 1795800994,
+"mtime": 1795801221,
 "years": [
 2025,
 2026
@@ -1460,7 +1460,7 @@
 "currency": "PLN",
 "exe": "global/europe/pl/lean/.lake/build/bin/plglobal",
 "fx": 3.77,
-"mtime": 1795797831,
+"mtime": 1795801320,
 "years": [
 2022,
 2023,
@@ -1909,7 +1909,7 @@
 "currency": "USD",
 "exe": "global/americas/us/lean/.lake/build/bin/usglobal",
 "fx": 1.0,
-"mtime": 1795799664,
+"mtime": 1795801224,
 "years": [
 2025,
 2026

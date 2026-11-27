@@ -196,6 +196,16 @@ def evalAlloc (c : Canon) (o : Opts) (ps : List PersonIn) (couple : Bool) (nKids
     let maintenance := if i == 1 then requestedMaintenanceCredit c couple else 0
     bestTax p { fbp, avab := avab i, maintenance, pabHigh := pabH i, kmb := if o.withholding then 0 else kmb, wh := o.withholding }
 
+/-- FLAG § 9a Abs. 1: the supplied amount is the legally relevant preceding-year
+taxable income of the eligible parent and any partner counted by that provision. -/
+def mkzPriorConfirmed (c : Canon) : Bool :=
+  (c.year == 2025 || c.year == 2026) &&
+    (c.bool? "atMehrkindzuschlagPriorIncomeConfirmed").getD false &&
+    (c.int? "atMehrkindzuschlagPriorIncome").isSome
+
+def mkzIncome (c : Canon) (current : Int) : Int :=
+  if mkzPriorConfirmed c then 100 * ((c.int? "atMehrkindzuschlagPriorIncome").getD 0) else current
+
 def household (c : Canon) (o : Opts) : HhResult :=
   let y := ypOf c.year
   let ps := personsOf c o
@@ -220,8 +230,9 @@ def household (c : Canon) (o : Opts) : HhResult :=
   let best := scored.foldl (fun acc x => if x.1 < acc.1 then x else acc) (scored.headD (0, (0, 0), []))
   let r := best.2.2
   let famE := sumInts (r.map fun x => x.2.1.einkommen)
+  -- FLAG § 9a: use the confirmed preceding-year statutory income when supplied.
   { taxes := r.map (·.1), bases := r.map (·.2.1), regel := r.map (·.2.2), fbpAlloc := best.2.1,
-    benefits := familyBenefits kids o.oecd famE y o.eurostat }
+    benefits := familyBenefits kids o.oecd (mkzIncome c famE) y o.eurostat }
 
 def toEur (cents : Int) : Int := divR .halfUp cents 100
 
@@ -247,6 +258,10 @@ def out (o : Opts) (c : Canon) : Out :=
         (o.fbp == "a2" || o.fbp == "half") &&
         !(secondAdultSoleClaimant c o false) && !(secondAdultMaintenanceEligible c false) then
       ["EStG § 33 Abs. 3a Z 3: requested second-adult allocation needs eligibility facts and is not computed"] else []) ++
+    (if (fbChildren c).length ≥ 3 && !(mkzPriorConfirmed c) then
+      ["FLAG § 9a: preceding-year eligible-parent and qualifying-partner income is absent; current-year household income is an approximation"] else []) ++
+    (if (c.bool? "atMehrkindzuschlagPriorIncomeConfirmed").getD false && !(mkzPriorConfirmed c) then
+      ["FLAG § 9a: confirmed prior income is missing or outside the supported 2025/2026 years"] else []) ++
     (if o.eurostat then ["--eurostat (Eurostat earn_net ESMS 3.4): a child aged 6-11 gets the most generous Familienbeihilfe of ages 6-11 (the amount from age 10); the Schulstartgeld is the same for ages 6-15; no 2025 EStG/ASVG/AMPFG parameter changes within the year, so the start-of-year rule changes nothing in 2025" ++ (if c.year < 2025 then "; for tax years before 2025 within-year changes (e.g. the 2022 tariff of § 124b Z 390) are not re-timed to 1 January" else "")] else []) ++
     -- Y2026
     (if c.year = 2026 then ["tax year 2026: EStG § 33, § 41 Abs. 4, § 67 Abs. 1 and ASVG Höchstbeitragsgrundlage 2026, AMPFG § 2a AV income bands 2026; GSVG maximum and UV amount, FLAG amounts and Kinderabsetzbetrag are the 2025 values (2026 not read or frozen)"] else []) ++

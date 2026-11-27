@@ -812,12 +812,234 @@ def mobileMoneyLevy26 : Family :=
 #guard ((mobileMoneyLevy26.run [] (vehExcT "{\"id\":\"mm26e\",\"year\":2026,\"household\":{\"id\":\"mm26e\",\"adults\":[{\"age\":40}]}}") []).map (·.due)) == []
 #guard (mobileMoneyNotes true (vehExcT "{\"id\":\"mm26e\",\"year\":2026,\"household\":{\"id\":\"mm26e\",\"adults\":[{\"age\":40}]}}")).length == 0
 
+/-! ### Mineral Royalty Tax (5120) — Minerals Regulation Commission Act No. 14 of 2024 Part VII s. 68 (1)-(7)
+
+Sources (held official Parliament of Zambia PDFs, archived copy):
+* **Minerals Regulation Commission Act, No. 14 of 2024** (assent 20 Dec 2024, published 26 Dec 2024; repealing and
+  replacing Mines and Minerals Development Act, No. 11 of 2015), Part VII ss. 67-73 (held
+  sha256 `5093f9c5b361a768e54d09124460e8d8f0f78a51d0e9cda12df318b944f72eae`):
+  - s. 68 (1) (a): `"five percent of the norm value of the base metals produced or recoverable under the licence, except when the base metal is copper, cobalt or vanadium;"`
+  - s. 68 (1) (b): `"five percent of the gross value of the energy and industrial minerals produced or recoverable under the licence;"`
+  - s. 68 (1) (c): `"six percent of the gross value of the gemstones produced or recoverable under the licence;"`
+  - s. 68 (1) (d): `"six percent of the norm value of precious metals produced or recoverable under the licence."`
+  - s. 68 (2): `"Where the base metal produced or recoverable under the licence is copper, the mineral royalty payable shall be applied at an incremental value in each price range at the rate of—"`
+    `(a)` 4 % when norm price `< US$4,000/tonne`; `(b)` 6.5 % when `US$4,000 <= P < US$5,000/tonne`;
+    `(c)` 8.5 % when `US$5,000 <= P < US$7,000/tonne`; `(d)` 10 % when `P >= US$7,000/tonne`.
+  - s. 68 (3): `"Where the base metal produced or recoverable under the licence is cobalt or vanadium, the mineral royalty payable is at the rate of eight percent of the norm value of the cobalt or vanadium produced or recoverable."`
+  - s. 68 (5): `"A person that is in possession of minerals extracted in the Republic for which mineral royalty has not been paid is liable to pay mineral royalty at the rates set out in subsections (1), (2) and (3)."`
+  - s. 72 (1)-(2): Ministerial remission (`remitted: true`) and assay/analysis sample exemption (`assaySample: true`).
+* Continuity across 2025 & 2026: identical rates were enacted in Mines and Minerals Development Act No. 11 of 2015 s. 89
+  as amended by Act No. 18 of 2018 s. 2 (`zm_mines_act18_2018.pdf`, sha256 `30f776ee...`) and Act No. 29 of 2022 s. 2
+  (`zm_mines_act29_2022.pdf`, sha256 `a2bdc30d...`, in operation 1 Jan 2023). Confirmed unchanged for 2026 in ZRA
+  `2026-Budget-Highlights.pdf` (no royalty rate change) and Minerals Regulation Commission (Amendment) Act No. 40 of 2026
+  (`zm_mrc_act40_2026.pdf`, sha256 `bd12d524...`, amends Board composition ss. 2, 7 & Schedule para 3 (4) only).
+* Input records read: `company.minerals[]` / `company.mineralProduction[]` / `company.mineralSales[]` and top-level
+  `minerals[]` / `mineralSales[]`. Absent -> `[]` and 0 notes. USD-denominated valuation uses `fxFor g "USD" none`
+  (missing exchange rate or missing copper `normPriceUsd` -> Incomplete note, never guessed). -/
+
+private inductive MineralClass where
+  | copper
+  | cobaltVanadium
+  | baseOther
+  | energyIndustrial
+  | gemstone
+  | precious
+  deriving Repr, DecidableEq
+
+private def classifyMineral (s : String) : Option MineralClass :=
+  match s.trim.toLower with
+  | "copper" | "cu" => some .copper
+  | "cobalt" | "co" | "vanadium" | "v" => some .cobaltVanadium
+  | "base" | "basemetal" | "basemetals" | "base_metal" | "base_metals"
+  | "iron" | "nickel" | "aluminum" | "aluminium" | "lead" | "zinc" | "tin"
+  | "magnesium" | "manganese" | "lithium" | "titanium" | "scandium"
+  | "molybdenum" | "chromium" | "tungsten" | "tantalum" | "bismuth"
+  | "cadmium" | "zirconium" | "antimony" | "beryllium" | "germanium" | "rareearth" => some .baseOther
+  | "energy" | "energymineral" | "energyminerals" | "energy_mineral" | "energy_minerals"
+  | "coal" | "uranium"
+  | "industrial" | "industrialmineral" | "industrialminerals" | "industrial_mineral" | "industrial_minerals"
+  | "limestone" | "sand" | "clay" | "gravel" | "gypsum" | "dolomite"
+  | "salt" | "phosphate" | "graphite" | "talc" | "barites" | "feldspar" | "fluorspar" | "mica" | "potash" => some .energyIndustrial
+  | "gemstone" | "gemstones" | "emerald" | "amethyst" | "diamond" | "aquamarine"
+  | "beryl" | "corundum" | "garnet" | "ruby" | "sapphire" | "topaz" | "tourmaline" | "sugilite" => some .gemstone
+  | "precious" | "preciousmetal" | "preciousmetals" | "precious_metal" | "precious_metals"
+  | "gold" | "silver" | "platinum" | "palladium" | "indium" | "osmium"
+  | "rhodium" | "iridium" | "ruthenium" | "selenium" => some .precious
+  | _ => none
+
+/-- Incremental copper mineral royalty numerator (in bp * USD per tonne) under Act No. 14 of 2024 s. 68 (2) (a)-(d):
+    4 % (< US$4,000), 6.5 % (US$4,000-<5,000), 8.5 % (US$5,000-<7,000), 10 % (>= US$7,000). -/
+def copperRoyaltyBpNum (priceUsd : Int) : Int :=
+  if priceUsd ≤ 0 then 0 else
+  let b1 := min priceUsd 4000
+  let b2 := max 0 (min priceUsd 5000 - 4000)
+  let b3 := max 0 (min priceUsd 7000 - 5000)
+  let b4 := max 0 (priceUsd - 7000)
+  400 * b1 + 650 * b2 + 850 * b3 + 1000 * b4
+
+private def mineralRecords (g : CanonGlobal) : List (Lean.Json × String) :=
+  let cj := match g.raw.getObjVal? "company" with | .ok c => c | .error _ => Lean.Json.null
+  let collect (obj : Lean.Json) (key : String) (pfx : String) : List (Lean.Json × String) :=
+    (arrField obj key).toList.zipIdx.map fun (j, i) => (j, s!"{pfx} {i + 1}")
+  collect cj "minerals" "company mineral"
+  ++ collect cj "mineralProduction" "company mineralProduction"
+  ++ collect cj "mineralSales" "company mineralSale"
+  ++ collect g.raw "minerals" "mineral"
+  ++ collect g.raw "mineralSales" "mineralSale"
+
+private def mineralKindStr (j : Lean.Json) : String :=
+  let m := strField j "mineral"
+  if m != "" then m else
+  let c := strField j "category"
+  if c != "" then c else strField j "kind"
+
+private def mineralExempt (j : Lean.Json) : Bool :=
+  boolField j "remitted" false
+  || boolField j "assaySample" false
+  || boolField j "royaltyPaid" false
+  || boolField j "exempt" false
+
+private def mineralZmwBase (cls : MineralClass) (j : Lean.Json) : Int :=
+  match cls with
+  | .energyIndustrial | .gemstone =>
+    let gv := intField j "grossValue" 0
+    if 0 < gv then gv else pos (intField j "value" 0)
+  | _ =>
+    let nv := intField j "normValue" 0
+    if 0 < nv then nv else pos (intField j "value" 0)
+
+private def mineralStatute (cls : MineralClass) (fxNote : String := "") : String :=
+  let sfx := if fxNote == "" then "" else s!"; {fxNote}"
+  match cls with
+  | .copper =>
+    s!"Minerals Regulation Commission Act No. 14 of 2024 s. 68 (2) (continuing Act No. 11 of 2015 s. 89 (2) as substituted by Act No. 29 of 2022 s. 2): copper incremental bands 4 % (<US$4,000/t), 6.5 % (US$4,000-<5,000/t), 8.5 % (US$5,000-<7,000/t), 10 % (>=US$7,000/t) on norm value{sfx}"
+  | .cobaltVanadium =>
+    s!"Minerals Regulation Commission Act No. 14 of 2024 s. 68 (3) (continuing Act No. 11 of 2015 s. 89 (3), Act No. 18 of 2018 s. 2): cobalt & vanadium 8 % of norm value{sfx}"
+  | .baseOther =>
+    s!"Minerals Regulation Commission Act No. 14 of 2024 s. 68 (1) (a): base metals (other than copper, cobalt, vanadium) 5 % of norm value{sfx}"
+  | .energyIndustrial =>
+    s!"Minerals Regulation Commission Act No. 14 of 2024 s. 68 (1) (b): energy & industrial minerals 5 % of gross value{sfx}"
+  | .gemstone =>
+    s!"Minerals Regulation Commission Act No. 14 of 2024 s. 68 (1) (c): gemstones 6 % of gross value{sfx}"
+  | .precious =>
+    s!"Minerals Regulation Commission Act No. 14 of 2024 s. 68 (1) (d): precious metals 6 % of norm value{sfx}"
+
+private def mineralRateBp : MineralClass → Int
+  | .cobaltVanadium => 800
+  | .baseOther => 500
+  | .energyIndustrial => 500
+  | .gemstone => 600
+  | .precious => 600
+  | .copper => 0
+
+private def mineralTaxLabel : MineralClass → String
+  | .copper => "Mineral royalty (copper, incremental norm value)"
+  | .cobaltVanadium => "Mineral royalty (cobalt/vanadium, 8 % norm value)"
+  | .baseOther => "Mineral royalty (base metals, 5 % norm value)"
+  | .energyIndustrial => "Mineral royalty (energy/industrial minerals, 5 % gross value)"
+  | .gemstone => "Mineral royalty (gemstones, 6 % gross value)"
+  | .precious => "Mineral royalty (precious metals, 6 % norm value)"
+
+private def evalMineralRecord (g : CanonGlobal) (j : Lean.Json) (src : String) : Option Charge × Option String :=
+  if mineralExempt j then (none, none) else
+  let kindStr := mineralKindStr j
+  match classifyMineral kindStr with
+  | none =>
+    (none, some s!"5120 Mineral royalty (Act No. 14 of 2024 s. 68): {src}: unknown or missing mineral category '{kindStr}' (incomplete)")
+  | some .copper =>
+    let nvZmw := mineralZmwBase .copper j
+    let pUsdIn := intField j "normPriceUsd" 0
+    let tonnes := intField j "tonnes" 0
+    let fx? := fxFor g "USD" none
+    if 0 < nvZmw && 0 < pUsdIn then
+      let due := divR .halfUp (nvZmw * copperRoyaltyBpNum pUsdIn) (10000 * pUsdIn)
+      (if 0 < due then some (flatCharge .goodsOther (mineralTaxLabel .copper) due (base := nvZmw)
+        (event := s!"{src} (copper @ US${pUsdIn}/t)") (bearer := .entity) (statute := mineralStatute .copper)) else none, none)
+    else if 0 < tonnes && 0 < pUsdIn then
+      match fx? with
+      | some fx =>
+        let baseZmw := fx.convert (tonnes * pUsdIn)
+        let due := divR .halfUp (tonnes * copperRoyaltyBpNum pUsdIn * fx.num) (10000 * fx.den)
+        (if 0 < due then some (flatCharge .goodsOther (mineralTaxLabel .copper) due (base := baseZmw)
+          (event := s!"{src} (copper {tonnes}t @ US${pUsdIn}/t)") (bearer := .entity) (statute := mineralStatute .copper fx.note)) else none, none)
+      | none =>
+        (none, some s!"5120 Mineral royalty (Act No. 14 of 2024 s. 68 (2)): {src}: copper priced in USD requires fxRates.USD to convert norm value to ZMW (incomplete)")
+    else if 0 < nvZmw && 0 < tonnes then
+      match fx? with
+      | some fx =>
+        let pUsd := divR .down (nvZmw * fx.den) (tonnes * fx.num)
+        if 0 < pUsd then
+          let due := divR .halfUp (nvZmw * copperRoyaltyBpNum pUsd) (10000 * pUsd)
+          (if 0 < due then some (flatCharge .goodsOther (mineralTaxLabel .copper) due (base := nvZmw)
+            (event := s!"{src} (copper {tonnes}t, derived US${pUsd}/t)") (bearer := .entity) (statute := mineralStatute .copper fx.note)) else none, none)
+        else
+          (none, some s!"5120 Mineral royalty (Act No. 14 of 2024 s. 68 (2)): {src}: copper normPriceUsd could not be derived (incomplete)")
+      | none =>
+        (none, some s!"5120 Mineral royalty (Act No. 14 of 2024 s. 68 (2)): {src}: copper requires normPriceUsd (or tonnes + fxRates.USD) for incremental USD/tonne tiers (incomplete)")
+    else
+      (none, some s!"5120 Mineral royalty (Act No. 14 of 2024 s. 68 (2)): {src}: copper requires normPriceUsd and normValue (or tonnes + fxRates.USD) for incremental USD/tonne tiers (incomplete)")
+  | some cls =>
+    let baseZmw := mineralZmwBase cls j
+    let bp := mineralRateBp cls
+    if 0 < baseZmw then
+      let due := divR .halfUp (baseZmw * bp) 10000
+      (if 0 < due then some (flatCharge .goodsOther (mineralTaxLabel cls) due (base := baseZmw)
+        (event := s!"{src} ({kindStr})") (bearer := .entity) (statute := mineralStatute cls)) else none, none)
+    else
+      let vUsd :=
+        let vu := intField j "valueUsd" 0
+        if 0 < vu then vu else pos (intField j "tonnes" 0 * intField j "normPriceUsd" 0)
+      if 0 < vUsd then
+        match fxFor g "USD" none with
+        | some fx =>
+          let bz := fx.convert vUsd
+          let due := divR .halfUp (vUsd * bp * fx.num) (10000 * fx.den)
+          (if 0 < due then some (flatCharge .goodsOther (mineralTaxLabel cls) due (base := bz)
+            (event := s!"{src} ({kindStr}, US${vUsd})") (bearer := .entity) (statute := mineralStatute cls fx.note)) else none, none)
+        | none =>
+          (none, some s!"5120 Mineral royalty (Act No. 14 of 2024 s. 68): {src} ({kindStr}): USD value requires fxRates.USD to convert to ZMW (incomplete)")
+      else (none, none)
+
+def mineralRoyaltyCharges (g : CanonGlobal) : List Charge :=
+  (mineralRecords g).filterMap fun (j, src) => (evalMineralRecord g j src).1
+
+def mineralRoyaltyNotes (g : CanonGlobal) : List String :=
+  (mineralRecords g).filterMap fun (j, src) => (evalMineralRecord g j src).2
+
+def mineralRoyalty : Family :=
+  { name := "5120 Mineral royalty (Minerals Regulation Commission Act No. 14 of 2024 s. 68)",
+    covers := [],
+    run := fun _ g _ => mineralRoyaltyCharges g }
+
+-- Fix 77 guards: Mineral Royalty Tax (Act No. 14 of 2024 Part VII s. 68, 2025 & 2026)
+-- 1. Copper incremental schedule (s. 68 (2)):
+--    P=$3,500 -> 4% (K10,000,000 -> K400,000); P=$5,000 -> 4.5% (K10,000,000 -> K450,000);
+--    P=$9,000 -> $595/$9,000 (K22,500,000 -> K1,487,500); USD+tonnes+fxRates.USD=25 -> identical K1,487,500
+#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr1a","year":2025,"entity":"company","company":{"minerals":[{"mineral":"copper","normValue":10000000,"normPriceUsd":3500}]}}") []).map (·.due)) == [400000]
+#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr1b","year":2025,"entity":"company","company":{"minerals":[{"mineral":"copper","normValue":10000000,"normPriceUsd":5000}]}}") []).map (·.due)) == [450000]
+#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr1c","year":2026,"entity":"company","company":{"minerals":[{"mineral":"copper","normValue":22500000,"normPriceUsd":9000}]}}") []).map (·.due)) == [1487500]
+#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr1d","year":2025,"entity":"company","fxRates":{"USD":25},"company":{"minerals":[{"mineral":"copper","tonnes":100,"normPriceUsd":9000}]}}") []).map (·.due)) == [1487500]
+-- 2. Cobalt & vanadium 8 % norm value (s. 68 (3)); other base metals (zinc) 5 % norm value (s. 68 (1) (a))
+#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr2a","year":2025,"entity":"company","company":{"minerals":[{"mineral":"cobalt","normValue":5000000},{"mineral":"vanadium","normValue":2000000}]}}") []).map (·.due)) == [400000, 160000]
+#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr2b","year":2025,"entity":"company","company":{"minerals":[{"mineral":"zinc","normValue":4000000}]}}") []).map (·.due)) == [200000]
+-- 3. Energy & industrial minerals 5 % gross value (s. 68 (1) (b)); gemstones 6 % gross value (s. 68 (1) (c)); precious metals (gold) 6 % norm value (s. 68 (1) (d))
+#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr3a","year":2025,"entity":"company","company":{"minerals":[{"mineral":"coal","grossValue":3000000},{"mineral":"limestone","grossValue":1000000}]}}") []).map (·.due)) == [150000, 50000]
+#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr3b","year":2026,"entity":"company","company":{"minerals":[{"mineral":"emerald","grossValue":2500000},{"mineral":"gold","normValue":6000000}]}}") []).map (·.due)) == [150000, 360000]
+-- 4. Exemptions (s. 72 (1) remitted, s. 72 (2) assaySample, s. 68 (5) royaltyPaid) -> []; missing copper price / FX -> [] + Incomplete note; absent -> [] & 0 notes
+#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr4a","year":2025,"entity":"company","company":{"minerals":[{"mineral":"gold","normValue":1000000,"remitted":true},{"mineral":"copper","normValue":1000000,"normPriceUsd":9000,"assaySample":true},{"mineral":"cobalt","normValue":1000000,"royaltyPaid":true}]}}") []).map (·.due)) == []
+#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr4b","year":2025,"entity":"company","company":{"minerals":[{"mineral":"copper","normValue":10000000}]}}") []).map (·.due)) == []
+#guard (mineralRoyaltyNotes (vehExcT "{"id":"mr4b","year":2025,"entity":"company","company":{"minerals":[{"mineral":"copper","normValue":10000000}]}}")).length == 1
+#guard (mineralRoyaltyNotes (vehExcT "{"id":"mr4c","year":2025,"entity":"company","company":{"minerals":[{"mineral":"copper","tonnes":100,"normPriceUsd":9000}]}}")).length == 1
+#guard ((mineralRoyalty.run [] (vehExcT "{"id":"mr4d","year":2025,"entity":"company","company":{"turnover":1000000,"profit":200000}}") []).map (·.due)) == []
+#guard (mineralRoyaltyNotes (vehExcT "{"id":"mr4d","year":2025,"entity":"company","company":{"turnover":1000000,"profit":200000}}")).length == 0
+
 def otherNotesBase (g : CanonGlobal) : List String :=
   vehicleTaxUnknown "Motor vehicle licence tax ('road tax': private motor cars by net weight, motor-cycles; in fee units)" roadTaxTaxes g
   ++ vehicleTaxUnknown "Carbon emission surtax on motor vehicles (annual, by engine capacity)" carbonTaxes g
   ++ vehicleTaxUnknown "Excise duty on motor vehicles (Second Schedule heading 14)" vehicleExciseTaxes25 g
   ++ usedVehicleSurtaxNotes g
   ++ exportDutyNotes g
+  ++ mineralRoyaltyNotes g
 
 def otherNotes (g : CanonGlobal) : List String :=
   otherNotesBase g ++ mobileMoneyNotes false g
