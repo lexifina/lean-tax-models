@@ -395,6 +395,11 @@ def yp2026 : YP :=
     szFreigrenze := 261500, szGlideStart := 249000
     hbglDay := 23100, hbglMonth := 30 * 23100, szCeiling := 60 * 23100
     -- Y2026 (RESUME 9): AMPFG § 2a bands 2026 (ÖGK, A)
+    -- Y2026: ASVG § 73 Abs. 1 Z 1 at 2026-01-01 and 2026-11-27: "in der Höhe von 6%" for all months
+    -- (§ 809 Abs. 1 Z 2 set the June 2025 increase; in 2026 the full year is at 6%)
+    -- Official RIS: SHA-256 3c193b456e61dc95dbce89eadd14824d57b54d86dec45a465ce5b14a5578e47b (2026-01-01)
+    --              and f42eb9b050c6193518721e67b55161919c124252eafa21785c1b134199696303 (2026-11-27)
+    kvPenOld := 600,  -- 2026: 6% all year (no five-month 5.1% transition)
     avStep1 := 222500, avStep2 := 242700, avStep3 := 263000 }
 
 /-- The parameters of a tax year: 2022, 2023, 2024; 2025 for 2025 and later (as before this round). -/
