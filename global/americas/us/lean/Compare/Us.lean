@@ -69,9 +69,10 @@ def ficaWages (a : Adult) (law : Nat := 0) : Int :=
   if a.x.minister then 0 else a.wages + a.x.tips + a.x.overtimePremium - Compare.Extra.hsaExcludedSalary xP a.age a.x
     + Compare.Extra.section83Income a.x law
 
-/-- A minister's net earnings from self-employment (§ 1402(a)(8)): the pay and the whole rental allowance. -/
-def ministerSeBase (a : Adult) : Int :=
-  if a.x.minister then a.wages + a.x.tips + a.x.overtimePremium + Compare.Extra.pos a.x.ministerHousingAllowance else 0
+/-- A minister's net earnings from self-employment (26 U.S.C. §§ 1402(a)(8), (c)(4), 83(a), 457A(a)): active ministerial compensation (including vested property/nonqualified deferred compensation) and the whole rental allowance. -/
+def ministerSeBase (a : Adult) (law : Nat := 0) : Int :=
+  if a.x.minister then a.wages + a.x.tips + a.x.overtimePremium + Compare.Extra.pos a.x.ministerHousingAllowance
+    + Compare.Extra.section83Income a.x law else 0
 
 /-- Self-employment income: a general partner's distributive share and guaranteed payments are net earnings from
 self-employment; a limited partner's share is not (§ 1402(a)(13)); an S corporation share never is. -/
@@ -98,7 +99,9 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
   let sumP (f : Adult → Int) : Int := people.foldl (fun a p => a + f p) 0
   let mfs := filing == .mfs
   let og := Compare.Extra.oilGasNet hx
-  let halfMin := sumP fun p => A.halfSeTaxCore (ministerSeBase p) 0
+  let halfMin := sumP fun p => A.halfSeTaxCore (ministerSeBase p hx.law) 0
+  -- 26 U.S.C. §§ 1(h)(1)(E), (6)(A), 1411(c)(1)(A)(iii): standalone unrecaptured § 1250 gain is long-term capital gain when capitalGains is omitted
+  let ltgBase := if gains == 0 && hx.unrecaptured1250Gain > 0 then hx.unrecaptured1250Gain else gains
   let invInc := interest + Compare.Extra.bondInterestTaxable hx + Compare.Extra.pos hx.shortTermGains
   let h0 : Household :=
     { filing := filing, head := { age := head.age }, spouse := spouse.map fun s => ({ age := s.age } : Person),
@@ -110,7 +113,7 @@ def mkHousehold (filing : Filing) (people : List Adult) (kids : List Child)
       taxExemptInterest := Compare.Extra.exemptInterest hx,
       ordinaryDividends := dividends, qualifiedDividends := dividends,
       shortTermGains := hx.shortTermGains,
-      longTermGains := gains + sumP (fun p => if p.x.employerStockSoldSameYear then
+      longTermGains := ltgBase + sumP (fun p => if p.x.employerStockSoldSameYear then
         Compare.Extra.pos (p.x.lumpSumEmployerStockValue - p.x.lumpSumEmployerStockBasis) else 0),
       niitExcludedPlanGain := sumP (fun p => if p.x.employerStockSoldSameYear then
         Compare.Extra.pos (p.x.lumpSumEmployerStockValue - p.x.lumpSumEmployerStockBasis) else 0),
@@ -230,7 +233,7 @@ def extraTaxes (x : Ret) (l : Line) : Int × Int :=
     let over := (s.cents b1 - s.cents a1) - 25 * (b1 - a1)
     let adj := min (base - roundDollar over 100) (C.line16Tax x.h.filing ti)
     Compare.Extra.pos (max adj (l.regularTax + l.amt) - (l.regularTax + l.amt))
-  let seMin := x.people.foldl (fun a q => a + A.seTaxCore (ministerSeBase q) 0) 0
+  let seMin := x.people.foldl (fun a q => a + A.seTaxCore (ministerSeBase q x.x.law) 0) 0
   -- `law` pre-2013: no 20 % rate on net capital gain (§ 1 (h) (1) (D) before Pub. L. 112-240)
   let pre13 : Int := if Compare.Extra.preLaw x.x.law 2013 && ncg > 0 then
       0 - roundDollar (5 * (C.qdcg x.h.filing l.taxableIncome ncg).l20) 100 else 0
