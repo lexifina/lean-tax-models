@@ -40,8 +40,24 @@ def argsFor (year : Nat) (args : List String) : List String :=
 def family (f : Family) : Family :=
   { f with run := fun args g prev => f.run (argsFor g.year args) g prev }
 
+/-- SGB V §10(1): "der Ehegatte, der Lebenspartner und die Kinder von Mitgliedern";
+GKV Selbstzahler §§2(1),3(3), version 1 January 2025: "Für versicherte
+Familienangehörige (§10 SGB V) werden Beiträge nicht erhoben". Income alone
+cannot establish membership. The existing confirmed voluntary inputs retain
+§240(4)'s minimum base; unconfirmed coverage is not a statutory zero. -/
+def membershipUnsupported (g : CanonGlobal) : List String :=
+  let h := g.household.raw
+  let adults := (arrField h "adults").toList
+  if g.entity != .company && (g.year == 2025 || g.year == 2026) && adults.length == 1 &&
+      h.getObjValD "married" != Lean.Json.bool true && adults.any (fun a =>
+        intField a "age" >= 25 && intField a "selfEmployment" > 0 &&
+        intField a "wages" == 0 && intField a "pension" == 0 &&
+        a.getObjValD "voluntaryGkvNoSickPay" != Lean.Json.bool true) then
+    ["Health and care insurance not determined: business income alone does not establish family insurance or voluntary membership; confirmed coverage and fund rate are required"]
+  else []
+
 def wrap (m : GlobalModel) : GlobalModel :=
-  { m with pit := fun args c => m.pit (argsFor c.year args) c, families := m.families.map family, unsupported := fun args g => m.unsupported (argsFor g.year args) g }
+  { m with pit := fun args c => m.pit (argsFor c.year args) c, families := m.families.map family, unsupported := fun args g => m.unsupported (argsFor g.year args) g ++ membershipUnsupported g }
 
 def dated (d : DatedModel) : DatedModel :=
   { base := wrap d.base, years := d.years.map wrap }

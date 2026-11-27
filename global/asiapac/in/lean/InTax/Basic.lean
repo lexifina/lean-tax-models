@@ -255,8 +255,26 @@ def compute (literal : Bool) (c : Canon) : Out :=
       let a := investments.getD i Lean.Json.null
       intField a "interest" + intField a "dividends" + 7000 * intField a "rentalIncome" / BP + share sharedOther i
     else share (c.interest + c.dividends + propertyIncome + sharedOther) i
+  /- Income-taxAct2025s16(e): "salary includes ... perquisites"; s17(1)(a):
+  "the value of rent-free accommodation ... computed in such manner as may be prescribed".
+  s19(1)Table2 supplies the ordinary salary deduction. Gazette21August2025, effective1April2026,
+  https://egazette.gov.in/WriteReadData/2025/265620.pdf
+  SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
+  inAssessedHousingPerquisite is the final nonnegative taxable s17(1)(a) valuation, confirmed
+  by inAssessedHousingPerquisiteConfirmed after prescribed valuation, employee payments and
+  statutory exclusions, and not already included in wages or pension. These are input facts;
+  valuation rules are not derived here. employerHousingValue remains annual rental value.
+  The separately governed 2025 key is unchanged. -/
+  let assessedHousing (i : Nat) : Int :=
+    let a := (arrField c.raw "adults").getD i Lean.Json.null
+    let supplied := match a.getObjVal? "inAssessedHousingPerquisite" with
+      | .ok (.num _) => true | _ => false
+    if c.year == 2026 && supplied &&
+      boolField a "inAssessedHousingPerquisiteConfirmed" &&
+      intField a "inAssessedHousingPerquisite" >= 0 then
+      intField a "inAssessedHousingPerquisite" else 0
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
-    ({ age := a.age, salary := a.wages + a.pension, business := a.selfEmployment,
+    ({ age := a.age, salary := a.wages + a.pension + assessedHousing i, business := a.selfEmployment,
        other := investmentIncome i + receiptIncome i, c80 := if i = 0 then c.pensionContributions else 0 } : PersonIn)
   /- Income-tax Act2025 s198(1)(b)-(c),(2),(3),(7), effective 1 April 2026:
   "securities transaction tax ... been paid on acquisition and transfer";
@@ -295,7 +313,13 @@ def compute (literal : Bool) (c : Canon) : Out :=
     (detail := [Out.d "taxableIncome" (sumInts (rs.map fun r => r.2.1)),
       Out.dStr "regime" (String.intercalate "," (rs.map fun r => if r.1 then "new(115BAC)" else "old")),
       Out.dStr "standardDeductionNew" (if literal then "50000 (literal s.16(ia))" else "75000")])
-    (unsupported := (if c.year == 2026 && allocationFlag && !allocated then
+    (unsupported := (if c.year == 2026 && (arrField c.raw "adults").any (fun a =>
+        (match a.getObjVal? "inAssessedHousingPerquisite" with
+         | .ok _ => !boolField a "inAssessedHousingPerquisiteConfirmed" ||
+             intField a "inAssessedHousingPerquisite" < 0
+         | _ => false)) then
+        ["Income-taxAct2025s17(1)(a): assessed housing perquisite requires a confirmed nonnegative final taxable valuation, separate from annual rent and amounts already included in salary; unconfirmed amount not reached"] else []) ++
+      (if c.year == 2026 && allocationFlag && !allocated then
         ["Confirmed per-adult investment allocation requires one nonnegative entry per adult and exact agreement with household interest, dividends and statutory rental annual value; allocation not applied"] else []) ++
       (if c.year == 2026 && c.capitalGains ≠ 0 &&
         (arrField c.raw "adults").any (fun a => intField a "agriculturalIncome" > 5000 || intField a "farmIncome" > 5000) then

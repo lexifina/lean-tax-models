@@ -326,7 +326,12 @@ def people (r : Rule) (h : Json) : List (Nat × Json) :=
 def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
   (people r h0).foldl (fun st (i, p) =>
     if !has p r.key then st else
-    let x := r.taxable p h0
+    -- Income-taxAct2025ss16(e),17(1)(a): core salary already includes the confirmed assessed value.
+    let assessedHousing := st.g.year == 2026 && r.key == "employerHousingValue" &&
+      flag p "inAssessedHousingPerquisiteConfirmed" &&
+      (match p.getObjVal? "inAssessedHousingPerquisite" with
+       | .ok (.num _) => num p "inAssessedHousingPerquisite" >= 0 | _ => false)
+    let x := if assessedHousing then 0 else r.taxable p h0
     if x == 0 then st else r.acts.foldl (runAct m args r i p x) st) st
 
 def dispOf (g : CanonGlobal) : List Json := arr g.raw "disposals"

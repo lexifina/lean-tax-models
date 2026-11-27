@@ -493,14 +493,14 @@ def nhiShinjukuDiagnostics (yr : Nat) (g : CanonGlobal) : List String :=
     ["Shinjuku national health insurance requires complete full-year membership, prior-year statutory income, household census and unchanged category records for the stated municipality and fiscal year, with other premium reliefs absent. The annual assessment is not computed from an incomplete profile."]
 
 
-def legacyNiCharges (yr : Nat) (g : CanonGlobal) (nhiProvided : Bool) : List Charge :=
+def legacyNiCharges (yr : Nat) (g : CanonGlobal) (assessmentRequested : Bool) : List Charge :=
   if !(boolField (hhRaw g) "nationalInsurance") then [] else
   (adults g).zipIdx.flatMap fun (a, i) =>
     if insuredEmployee a || dependentSpouse g i a then [] else
     let age := intField a "age" 40
     let np := if 20 ≤ age && age ≤ 59 then npPremium yr else 0
     [flatCharge .sscSelf s!"国民年金保険料 (adult {i + 1})" np (statute := "国民年金法 7条 1項 1号, 87条 (FY premium by month)") (level := .social)] ++
-    (if nhiProvided then [] else
+    (if assessmentRequested then [] else
      match (a.getObjValAs? Int "nhiIncomeRateBp").toOption with
      | none => []
      | some rate =>
@@ -508,8 +508,8 @@ def legacyNiCharges (yr : Nat) (g : CanonGlobal) (nhiProvided : Bool) : List Cha
        [flatCharge .sscSelf s!"国民健康保険 (adult {i + 1})" nhi (level := .local) (statute := "国民健康保険法 76条; 地方税法 703条の4 (municipal rate input); 令 29条の7 (109万)")])
 
 def niCharges (yr : Nat) (g : CanonGlobal) : List Charge :=
-  let provided := nhiShinjukuFacts yr g
-  legacyNiCharges yr g provided ++ (if provided then [nhiShinjukuCharge yr g] else [])
+  -- 国民健康保険法76(1),81: a requested municipal household assessment cannot be replaced by a per-adult estimate.
+  legacyNiCharges yr g (nhiShinjukuPresent g) ++ (if nhiShinjukuFacts yr g then [nhiShinjukuCharge yr g] else [])
 
 /-! ## Income-tax family -/
 

@@ -83,7 +83,12 @@ def prsaCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   let h := hh g
   let xs := (arr h "adults").zipIdx.filter (fun (a, _) => has a "employerPrsaContribution")
   if xs.isEmpty then [] else
-  let excess (a : Json) : Int := if flag a "pre2025PrsaRule" then 0 else pos (num a "employerPrsaContribution" - num a "wages")
+  -- TCA787A(1), FA2024 s.12(b): "100 per cent" of same-employer emoluments.
+  -- TCA983: "anything assessable to income tax under Schedule E" includes taxable
+  -- accommodation under ss.118(1),119. The adult input represents one employer;
+  -- employerHousingValue is its taxable amount, not already included in wages.
+  let excess (a : Json) : Int := if flag a "pre2025PrsaRule" then 0 else
+    pos (num a "employerPrsaContribution" - pos (num a "wages") - pos (num a "employerHousingValue"))
   let h' := mapAdults h (fun i a => match xs.find? (fun (_, k) => k == i) with
     | some _ => addI a "wages" (excess a) | none => a)
   let before := Y.pit args h

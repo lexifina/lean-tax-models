@@ -1,4 +1,5 @@
 import LvTax.Params
+import LvTax.Dividend
 
 /-!
 # Latvia 2025: the household computation (IIN, VSAOI, solidarity tax, family benefit)
@@ -49,6 +50,7 @@ structure Person where
   gains : Int := 0
   rent : Int := 0
   divs : Int := 0
+  electedDivs : Int := 0
   donations : Int := 0
   pensionContrib : Int := 0
   regime : Nat := 0
@@ -135,7 +137,7 @@ def personRes (p : Person) (reliefs : Int) : Res :=
   let d := contribs + don + pc + ntm + pos reliefs
   let iin := cents (iinTicksY p.year d g)
   let capBase := if p.year == 2025 || p.year == 2026 then pos p.interest + pos p.gains else pos (p.interest + p.gains)
-  let capTax := cents (capitalRateFor p.year * capBase)
+  let capTax := cents (capitalRateFor p.year * capBase) + Dividend.taxCents p.year p.electedDivs
   let rentTax := cents (rentRate * pos p.rent)
   let micro := if p.regime = 1 then cents (microRate * pos p.se) else 0
   let roy := if p.regime = 2 then cents (royaltyRate * pos p.se) else 0
@@ -194,6 +196,7 @@ def mkPerson (c : Canon) (a : Adult) (share : Int → Int) : Person :=
     pensioner := (c.bool? "lvPensioner").getD false,
     interest := eur (share c.interest), gains := eur (share c.capitalGains), rent := eur (share c.rentalIncome),
     divs := eur (share c.dividends), donations := eur (share c.charitable),
+    electedDivs := eur (share (Dividend.electedReceived c)),
     pensionContrib := eur (share c.pensionContributions), regime := regimeOf c,
     seMonths := ((c.int? "lvSeMonths").getD 12).toNat,
     sePensionAge := (c.year == 2025 || c.year == 2026) && decide (65 < a.age), year := c.year }
@@ -244,7 +247,7 @@ def out (c : Canon) : Out :=
       withheld p.wages ntmMonth (depYear * min j k) + withheld q.wages ntmMonth (depYear * (k - min j k))
     | _, _ => 0
   let wageOnly := ps.all (fun p => p.se == 0 && p.pension == 0 && !p.pensioner && p.donations == 0 &&
-    p.pensionContrib == 0)
+    p.pensionContrib == 0 && p.electedDivs == 0)
   Out.make c "LV" "EUR" (toEur iinAll)
     (surtaxes := [("additionalRate3pct", toEur (s Res.surtax)), ("microenterpriseTax", toEur (s Res.micro))])
     (employeeSocial := toEur (s Res.social)) (benefits := toEur ben)
@@ -256,7 +259,7 @@ def out (c : Canon) : Out :=
       Out.d "familyBenefit" (toEur ben), Out.d "childrenReliefAdult1" (min j k),
       Out.d "withheldOnWages" (if wageOnly then toEur wh else 0),
       Out.d "annualSettlement" (if wageOnly then toEur (s Res.iin - wh) else 0)])
-    (unsupported := ["dividends assumed paid from profit taxed under the UIN likums (9. panta 1. daļas 2.1 punkts: exempt); from low-tax jurisdictions not modelled",
+    (unsupported := [Dividend.scopeNote c,
       "self-employment income assumed spread evenly over the months (VSAOI 14.1 pants is monthly); minimum quarterly contributions (VSAOI 20.4 pants) assumed avoided by a planned-income declaration",
       "a working pensioner is read from pension > 0 or lvPensioner (VSAOI 9,25 %); izdienas pensija (9,76 %) and disability reliefs (13. panta 1. daļas 4. punkts) not modelled",
       "medical/education expenses (10. panta 1. daļas 2. punkts) not in the contract; property tax deduction from rent not modelled"]

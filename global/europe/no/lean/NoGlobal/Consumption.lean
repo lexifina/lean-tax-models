@@ -170,6 +170,7 @@ private def documentedLandSectorNoxFactorCharge (year : Nat) (source sourceFacto
   else none
 
 private def onshoreBoilerFallbackNoxCharge (year : Nat) (source : Lean.Json) : Option Charge := do
+  let hardCoal := (source.getObjValAs? Bool "verifiedOnshoreHardCoalBoilerFallback").toOption.getD false
   let heavyOil := (source.getObjValAs? Bool "verifiedOnshoreHeavyOilBoilerFallback").toOption.getD false
   let lightOil := (source.getObjValAs? Bool "verifiedOnshoreLightOilBoilerFallback").toOption.getD false
   let marineDiesel := (source.getObjValAs? Bool "verifiedOnshoreMarineGasoilDieselBoilerFallback").toOption.getD false
@@ -179,11 +180,9 @@ private def onshoreBoilerFallbackNoxCharge (year : Nat) (source : Lean.Json) : O
   let nativeLpg := (source.getObjValAs? Bool "verifiedOnshoreNativeLpgBoilerFallback").toOption.getD false
   let convertedLpg := (source.getObjValAs? Bool "verifiedOnshoreConvertedLpgBoilerFallback").toOption.getD false
   let lpg := nativeLpg || convertedLpg
-  if (lightOil && (naturalGas || convertedGas)) || (naturalGas && convertedGas) ||
-      (lpg && (lightOil || naturalGas || convertedGas)) || (nativeLpg && convertedLpg) ||
-      (heavyOil && (lightOil || naturalGas || convertedGas || lpg)) ||
-      (marineDiesel && (lightOil || heavyOil || naturalGas || convertedGas || lpg)) ||
-      (heavyDistillate && (lightOil || heavyOil || marineDiesel || naturalGas || convertedGas || lpg)) then none
+  let fuelClaims := [hardCoal, heavyOil, lightOil, marineDiesel, heavyDistillate, naturalGas, convertedGas,
+    nativeLpg, convertedLpg]
+  if (fuelClaims.filter id).length != 1 then none
   else if lpg then
     let standardLitres ← (source.getObjValAs? Nat "onshoreLpgStandardLitres").toOption
     if convertedLpg then
@@ -203,6 +202,10 @@ private def onshoreBoilerFallbackNoxCharge (year : Nat) (source : Lean.Json) : O
     else
       noxChargeOnMass year source (standardLitres * 1700) 1000000000 "b" "onshore natural-gas boiler NOx factor (ug NO2-equivalent)"
         "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (2) h: 1,7 g NOx per Sm³ naturgass, gasskjeler; § 5-1 f"
+  else if hardCoal then
+    let fuelKg ← (source.getObjValAs? Nat "onshoreFuelKg").toOption
+    noxChargeOnMass year source (fuelKg * 4500) 1000000 "b" "onshore hard-coal boiler NOx factor (mg NO2-equivalent)"
+      "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (2) b: 4,5 kg NOx per tonn steinkull; § 5-1 f"
   else if heavyOil then
     let fuelKg ← (source.getObjValAs? Nat "onshoreFuelKg").toOption
     noxChargeOnMass year source (fuelKg * 9600) 1000000 "b" "onshore heavy-oil boiler NOx factor (mg NO2-equivalent)"
