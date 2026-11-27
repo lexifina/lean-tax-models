@@ -64,6 +64,7 @@ def decideFor (year : String) (household : Canon) : Decision :=
       present raw key && (household.str? key).isNone) then .unsupported "invalid municipal assessment or place (SteG Art. 75-77)"
   else match year, town with
     | _, "" => .legacy
+    | "2025", "schaan" => .assessed 150 "Schaan GR 281, 26.11.2025: 150% auf die Landessteuer für das Steuerjahr 2025"
     | "2025", "ruggell" => .assessed 160 "Ruggell GR 15/25, Gemeindefinanzen, 25.11.2025, Steuerjahr 2025"
     | "2025", "balzers" => .assessed 150 "Balzers GR 45/25 Traktandum 4, 26.11.2025, Steuerjahr 2025"
     | "2025", "eschen" => .assessed 160 "Eschen GR 16/25, 12.11.2025, Veranlagungsjahr 2025"
