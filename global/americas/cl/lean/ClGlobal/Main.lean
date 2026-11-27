@@ -1,3 +1,4 @@
+import ClGlobal.SpousalShareIncome
 import ClGlobal.SharedWiring
 import ClGlobal.Model
 import ClGlobal.CxxConcepts
@@ -10,4 +11,4 @@ import ClGlobal.MF
 
 /-- `clglobal`: without `--global` exactly the 1.x `cltax`; with `--global` the kernel-2.0 output (all families). -/
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain (TaxKernel.worldMain ClTax.country) (ClGlobal.SharedWiring.dated (ClGlobal.HouseholdConcepts.dated (ClGlobal.CxxConcepts.wrap (ClGlobal.CxeConcepts.wrapD ClGlobal.MF.dated)))) args
+  TaxKernel.Global.datedMain (TaxKernel.worldMain ClTax.country) (ClGlobal.SpousalShareIncome.dated (ClGlobal.SharedWiring.dated (ClGlobal.HouseholdConcepts.dated (ClGlobal.CxxConcepts.wrap (ClGlobal.CxeConcepts.wrapD ClGlobal.MF.dated))))) args
