@@ -413,6 +413,19 @@ def compute (o : Opts) (c : Canon) : Out :=
     ads.all (fun a => a.wages == 0 && a.selfEmployment == 0) && nK == 0 &&
     c.dividends == 0 && c.capitalGains == 0 &&
     c.rentalIncome == 0 && c.charitable == 0 && c.pensionContributions == 0
+  -- CIR 92 art. 147, al. 1, 2° b): «à l'exclusion ... des revenus d'activités»
+  -- where a legal pension is received at legal retirement age below the indexed 10,160-euro amount.
+  -- AI 2026 notice «19.630»; AI 2027 notice «20.110». The household input flag
+  -- pensionLegalAtRetirementAge certifies both legal-pension status and age; other
+  -- mixed-income ratios and the partial exclusion in art. 147, 2° c) are not modelled.
+  -- Official Fisconet art. 147: https://www.minfin.fgov.be/myminfin-rest/fisconetPlus/public/document/3be0dbf1-e10f-479b-a336-078292dcbc0e
+  -- SHA256 a6ab64292cde72b4f93b357159dc768fa5e1fdc7b0de6adc8996a73ee44ba9d0.
+  let mixedLegalPension := ads.length == 1 && pensionBase > 0 &&
+    (c.bool? "pensionLegalAtRetirementAge").getD false &&
+    ads.any (fun a => a.wages > 0 && a.pension > 0 && a.selfEmployment == 0 &&
+      cents a.pension <= pensionAdditionFullLimit) && nK == 0 &&
+    c.dividends == 0 && c.capitalGains == 0 && c.rentalIncome == 0 &&
+    c.charitable == 0 && c.pensionContributions == 0
   let pensionTaxable := sumInts pos0.taxable
   let pensionSingleCovered := purePension && ads.length == 1 && pensionBase > 0
   let pensionArt147Zero := purePension && pensionBase > 0 &&
@@ -430,9 +443,10 @@ def compute (o : Opts) (c : Canon) : Out :=
     else if pensionTaxable < 7231000 then
       hu (pensionBase * (7231000 - pensionTaxable)) (3 * (7231000 - 6026000))
     else 0
-  let pensionRelief := if pensionSingleCovered then min etat (baseAtIncome + additionAtIncome)
+  let pensionRelief := if pensionSingleCovered || mixedLegalPension then
+      min etat (baseAtIncome + additionAtIncome)
     else if pensionArt147Zero then etat else 0
-  let pensionArt147Covered := pensionSingleCovered || pensionArt147Zero
+  let pensionArt147Covered := pensionSingleCovered || mixedLegalPension || pensionArt147Zero
   let red := reduit (etat - pensionRelief)
   let reg := regionalTax red
   -- separately taxed movable income (art. 171): dividends above the art. 21, 14° exemption per taxpayer, interest

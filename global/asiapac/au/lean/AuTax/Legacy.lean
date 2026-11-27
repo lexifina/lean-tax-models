@@ -110,7 +110,7 @@ def outputJson (h : Household) (r : Result) : Json :=
     ("benefits", money r.benefits),
     ("detail", Json.mkObj [
       ("incomeYear", Json.str p.label),
-      ("incomeTaxIs", Json.str "ITAA 1997 s. 4-10: ITRA Sch 7 tax on taxable income less LITO (non-refundable) less franking credits (refundable, s. 67-25)"),
+      ("incomeTaxIs", Json.str "ITAA 1997 s. 4-10: ITRA Sch 7 tax less non-refundable LITO and declared senior rebate, then refundable franking credits (s. 67-25)"),
       ("employeeSocialIs", Json.str "none: Australia has no employee social security contributions (superannuation guarantee is an employer contribution)"),
       ("ftbPartA", money r.ftb.partA), ("ftbPartB", money r.ftb.partB), ("ftbMethod", Json.str r.ftb.method),
       ("familyAdjustedTaxableIncome", money r.ftb.ati),

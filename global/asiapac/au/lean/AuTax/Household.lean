@@ -125,10 +125,40 @@ def ftbCalc (p : Params) (h : Household) (atis : List Int) (onIncomeSupport : Bo
 
 /-! ## Medicare levy (s. 8 family reduction) and surcharge (ss. 8B-8D) -/
 
+/-- MLA s.8(7): "each reference to $45,907 ... $59,886" (FY2024-25),
+"each reference to $47,238 ... $61,623" (FY2025-26), for the relevant person entitled under s.160AAAA.
+The spouse retains that spouse's own threshold. Sections8(3)-(4) share reductions on pre-s.8 levies
+and transfer only excess reductions; s.8(1) exemption itself creates no transferable excess. -/
+def seniorFamilyLevies (p : Params) (h : Household) (tis base : List Int) (ftbPayable : Bool) : List Int :=
+  let kids := levyChildren h
+  if !coupled h && kids = 0 then base else
+  let fi := if coupled h then sumBy tis id else tis.headD 0
+  let count := if coupled h || ftbPayable then kids else 0
+  let fit := fun x : Person => aud ((if x.seniorRebateEntitled then p.mlSeniorFamily else p.mlFamily) +
+    p.mlFamilyChild * count)
+  let reduction := fun (x : Person) (ti levy other : Int) =>
+    let f := fit x
+    if fi ≤ f then levy else
+      let red := pos (f * p.mlRate - (fi - f) * p.mlFamilyTaper)
+      ticksToCents (if coupled h && other > 0 then red * ti / fi else red)
+  if coupled h then
+    match h.persons, tis, base with
+    | [x1, x2], [t1, t2], [l1, l2] =>
+      let r1 := reduction x1 t1 l1 l2
+      let r2 := reduction x2 t2 l2 l1
+      [pos (l1 - r1 - pos (r2 - l2)), pos (l2 - r2 - pos (r1 - l1))]
+    | _, _, _ => base
+  else
+    match h.persons, tis, base with
+    | x :: _, ti :: _, l :: rest => pos (l - reduction x ti l 0) :: rest
+    | _, _, _ => base
+
 /-- The levy of every person after MLA ss. 7 and 8 (in cents), given taxable incomes `tis` and whether FTB is
 payable (s. 8(6): a single person's threshold rises for a child only if FTB was payable for that child). -/
 def familyLevies (p : Params) (h : Household) (tis : List Int) (ftbPayable : Bool) : List Int :=
   let base := (h.persons.zip tis).map fun (x, ti) => levyPersonC p x ti
+  if p.mlSeniorFamily > 0 && h.persons.any (·.seniorRebateEntitled) then
+    seniorFamilyLevies p h tis base ftbPayable else
   let kids := levyChildren h
   let family := coupled h || (kids > 0)
   if !family then base else

@@ -228,9 +228,11 @@ def extraTaxes (x : Ret) (l : Line) : Int × Int :=
     let uu := min u ncg
     let base := C.regularTax x.h.filing ti (ncg - uu)
     let s := C.sched x.h.filing
+    -- 26 U.S.C. § 1(h)(1)(E)(ii): cap 25% unrecaptured § 1250 slice at taxable income less adjusted net capital gain
     let a0 := max 0 (ti - ncg)
+    let ordTop := max 0 (ti - (ncg - uu))
     let a1 := max a0 s.e4
-    let b1 := max (a0 + uu) s.e4
+    let b1 := max ordTop s.e4
     let over := (s.cents b1 - s.cents a1) - 25 * (b1 - a1)
     let adj := min (base - roundDollar over 100) (C.line16Tax x.h.filing ti)
     Compare.Extra.pos (max adj (l.regularTax + l.amt) - (l.regularTax + l.amt))
@@ -334,13 +336,16 @@ def benefitsX (c : Canon) (r : Res) : Int :=
   let both := couple && elig.length == 2
   let fbr : Int := if xYear == 2026 then (if both then 1491 else 994) else (if both then 1450 else 967)
   let sumA (f : Adult → Int) : Int := (if both then c.adults else elig).foldl (fun a p => a + f p) 0
+  -- 42 U.S.C. § 1382a(b)(23)(A): interest and dividend income on countable resources is excluded from SSI income
   let unearned := sumA (fun p => p.pension + p.x.socialSecurity + p.x.iraDistributions)
-    + (if both || c.adults.length == 1 then c.interest + c.dividends + c.rentalIncome else 0)
+    + (if both || c.adults.length == 1 then c.rentalIncome else 0)
   let earned := sumA (fun p => p.wages + p.selfEmployment)
   let cu := Compare.Extra.pos (unearned - 240)
   let left := Compare.Extra.pos (240 - unearned)
   let ce := Compare.Extra.pos (earned - 780 - left) / 2
-  let ssi := if elig.isEmpty || hx.ssiCountableResources > (if both then 3000 else 2000) then 0
+  -- 42 U.S.C. § 1382(a)(1)(B)(ii), (2)(B), (3)(A)-(B): realized share/property proceeds retained are countable liquid resources
+  let ssiRes := max hx.ssiCountableResources (Compare.Extra.pos c.capitalGains + Compare.Extra.pos hx.shortTermGains)
+  let ssi := if elig.isEmpty || ssiRes > (if both then 3000 else 2000) then 0
     else Compare.Extra.pos (12 * fbr - cu - ce)
   let enrolled : Int := (c.adults.filter (fun p => p.x.medicareEnrolled)).length
   let irmaa := enrolled * 12 * Compare.Extra.irmaaMonthly xYear couple hx.medicareMagiTwoYearsBack / 100

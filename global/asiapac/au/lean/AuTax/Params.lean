@@ -59,6 +59,8 @@ structure Params where
   mlShadeRate : Int
   /-- MLA s. 8(5): family income threshold and the increase per dependent child. -/
   mlFamily : Int
+  /-- MLA s.8(7), entitled relevant person; zero means year not read. -/
+  mlSeniorFamily : Int := 0
   mlFamilyChild : Int
   /-- MLA s. 8(2) formula: 0.08 x (family income - threshold). -/
   mlFamilyTaper : Int
@@ -131,7 +133,8 @@ def p2025 : Params := {
   litoCeiling := 66667
   -- MLA s.3(1)(a): "for a person who is entitled ... $43,020", FY2024-25.
   mlRate := 200, mlThreshold := 27222, mlSeniorThreshold := 43020, mlPhaseIn := 34027, mlShadeRate := 1000
-  mlFamily := 45907, mlFamilyChild := 4216, mlFamilyTaper := 800
+  -- MLA s.8(7): "each reference ... $59,886", FY2024-25.
+  mlFamily := 45907, mlSeniorFamily := 59886, mlFamilyChild := 4216, mlFamilyTaper := 800
   mlsT1 := 97000, mlsT2 := 113000, mlsT3 := 151000, mlsChildStep := 1500, mlsMarriedFloor := 27222
   mlsRate1 := 100, mlsRate2 := 125, mlsRate3 := 150
   concessionalCap := 30000, contribTaxRate := 1500, div293Threshold := 250000, div293Rate := 1500
@@ -155,7 +158,9 @@ def p2025 : Params := {
 def p2026 : Params := { p2025 with
   label := "2025-26"
   -- MLA s.3(1)(a): "for a person who is entitled ... $44,268", FY2025-26.
-  mlThreshold := 28011, mlSeniorThreshold := 44268, mlPhaseIn := 35013, mlFamily := 47238, mlFamilyChild := 4338
+  mlThreshold := 28011, mlSeniorThreshold := 44268, mlPhaseIn := 35013,
+  -- MLA s.8(7): "each reference ... $61,623", FY2025-26.
+  mlFamily := 47238, mlSeniorFamily := 61623, mlFamilyChild := 4338
   mlsT1 := 101000, mlsT2 := 118000, mlsT3 := 158000, mlsMarriedFloor := 28011
   -- DSS guide 3.6.1 / 3.6.3 (1/07/2025): $227.36 / $295.82 / base $72.94 pf; supplement $938.05; LIFA $66,722;
   -- HIFA $118,771; FTB B $193.34 / $134.96 pf, supplement $459.90, free area $6,935, primary limit $120,007.
@@ -208,7 +213,8 @@ def pfC (c : Int) : Int := (2 * c * 365 + 14) / 28
 def p2024 : Params := { p2025 with
   label := "2023-24"
   brackets := [(18200, 1900), (45000, 3250), (120000, 3700), (180000, 4500)]
-  mlThreshold := 26000, mlSeniorThreshold := 0, mlPhaseIn := 32500, mlFamily := 43846, mlFamilyChild := 4027
+  mlThreshold := 26000, mlSeniorThreshold := 0, mlPhaseIn := 32500,
+  mlFamily := 43846, mlSeniorFamily := 0, mlFamilyChild := 4027
   mlsT1 := 93000, mlsT2 := 108000, mlsT3 := 144000, mlsMarriedFloor := 26000
   concessionalCap := 27500
   ftbAUnder13C := pfC 21336, ftbA13plusC := pfC 27748, ftbABaseC := pfC 6846, ftbASuppC := 87965

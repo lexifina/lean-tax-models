@@ -399,7 +399,7 @@ def bpAgeFloor (g : CanonGlobal) : CanonGlobal :=
 def withCover (m : GlobalModel) : GlobalModel :=
   ({ m with
       route := fun g => m.route (bpAgeFloor g),
-      families := m.families.map (fun f => wrap { f with run := fun a g p => f.run a (bpAgeFloor g) p }) ++ [family],
+      families := m.families.map (fun (f : Family) => wrap { f with run := fun a g p => f.run a (bpAgeFloor g) p }) ++ [family],
       unsupported := fun args g => m.unsupported args g ++ cgtNotes g ++ bpNotes g }).withBenefits [basicPension]
 
 def dated : DatedModel := { base := withCover KrGlobal.model, years := [withCover KrGlobal.Y2026.model] }
