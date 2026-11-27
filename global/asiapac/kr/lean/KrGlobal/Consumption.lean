@@ -84,18 +84,23 @@ def liquorCharges (g : CanonGlobal) : List Charge :=
 /-- 지방세법 art. 127 (1) 2: 차령 n = age + 1; factor 1 - 0.05 (n - 2) for 3 ≤ n ≤ 12 (age 2 .. 11), 50 % from n = 12. -/
 def krAge : List (Int × Int) := [(2, 9500), (3, 9000), (4, 8500), (5, 8000), (6, 7500), (7, 7000), (8, 6500), (9, 6000), (10, 5500), (11, 5000)]
 
+/-- 지방세법 제127조 제1항 제1호·제2호, 제128조 제1항 (각 기분세액 1기분·2기분 합산; 2025 lsiSeq 268065, 2026 2026-07-01) 및
+    국고금 관리법 제47조 제1항·제3항 (10원 미만 끝수 절사; 2025 lsiSeq 218677, 2026 lsiSeq 276079):
+    each semi-annual installment truncates below 10 won, so 2 × floor((annual / 2) / 10) × 10 = floor(annual / 20) × 20 (`Rule.downTo 20`).
+    Both 2025 and Y2026 (`KrGlobal/Y2026/Other.lean`) share `krVehicleTaxes`. -/
 def krCcTax (nm st : String) (mult : Int) : List VehicleTax :=
   [(0, 1000, 80), (1000, 1600, 140), (1600, VehicleTax.noBound, 200)].map fun (lo, hi, r) =>
     { name := nm, kinds := ["car"], when := [(.engineCcm, lo, hi)], parts := [(.engineCcm, QtyTable.perUnit r 1)],
-      ageFactors := krAge, multiplierBp := mult, level := .local, statute := st }
+      ageFactors := krAge, multiplierBp := mult, round := Rule.downTo 20, level := .local, statute := st }
 
 def krEvTax (nm st : String) (mult : Int) : VehicleTax :=
-  { name := nm, kinds := ["car"], fuels := [.electric, .hydrogen], fixed := 100000, multiplierBp := mult, level := .local, statute := st }
+  { name := nm, kinds := ["car"], fuels := [.electric, .hydrogen], fixed := 100000, multiplierBp := mult,
+    round := Rule.downTo 20, level := .local, statute := st }
 
 def krVehicleTaxes : List VehicleTax :=
-  krCcTax "자동차세 (비영업용 승용자동차)" "지방세법 제127조 제1항 제1호, 제2호 (배기량 시시당 세액, 차령 경감)" 10000
+  krCcTax "자동차세 (비영업용 승용자동차)" "지방세법 제127조 제1항 제1호, 제2호, 제128조 제1항 (배기량 시시당 세액, 차령 경감, 각 기분 10원 미만 절사; 국고금 관리법 제47조)" 10000
   ++ [krEvTax "자동차세 (그 밖의 승용자동차)" "지방세법 제127조 제1항 제3호 (비영업용 100,000원)" 10000]
-  ++ krCcTax "지방교육세 (자동차세분)" "지방세법 제150조, 제151조 제1항 제7호 (자동차세액의 100분의 30)" 3000
+  ++ krCcTax "지방교육세 (자동차세분)" "지방세법 제150조, 제151조 제1항 제7호 (자동차세액의 100분의 30, 각 기분 10원 미만 절사; 국고금 관리법 제47조)" 3000
   ++ [krEvTax "지방교육세 (자동차세분)" "지방세법 제150조, 제151조 제1항 제7호 (자동차세액의 100분의 30)" 3000]
 
 /-- Historical 2025 VATAct26/30 and Decree35/36/37/38/41, URLs below.
@@ -294,6 +299,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard (tobacco [{ good := .cigarettes, amount := 4500, quantity := 20000 }]).map (·.due) == [1007, 442]
 #guard krVehicleTaxes.length == 8
 #guard (krAge.map (·.2)).getLast? == some 5000
+#guard (let v : Vehicle := { kind := "car", fuel := .petrol, firstRegYear := 2017, engineCcm := 1089 }
+        (krVehicleTaxes.filter (·.computes 2025 v)).map (·.amount 2025 v)) == [99080, 29720]
+#guard (let v : Vehicle := { kind := "car", fuel := .petrol, firstRegYear := 2018, engineCcm := 1089 }
+        (krVehicleTaxes.filter (·.computes 2026 v)).map (·.amount 2026 v)) == [99080, 29720]
 #guard krSimplifiedDue "retail" 47999999 == some 0
 #guard krSimplifiedDue "retail" 48000000 == some 720000
 #guard krSimplifiedDue "retail" 103999999 == some 1559999

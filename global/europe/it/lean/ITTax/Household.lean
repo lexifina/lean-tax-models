@@ -156,16 +156,26 @@ def computeBest (args : List String) (c : Canon) : Result :=
     let g := eur c.gross
     if b.net g > a.net g then b else a
 
+/-- JRC IT_2022–25 tinna_it: «(tinna_s > 0) & (tinna_s <= amount#1)», «12#y», per individual.
+L. 266/2005 art. 1(137) instead refers to «l'importo risultante della dichiarazione ... 12 euro». -/
+def comparisonNationalDue (year : Nat) (amount : Int) : Int :=
+  if 2022 ≤ year && year ≤ 2025 && 0 < amount && amount ≤ eur 12 then 0 else amount
+
+#guard comparisonNationalDue 2025 1200 == 0
+#guard comparisonNationalDue 2025 1201 == 1201
+#guard comparisonNationalDue 2026 1200 == 1200
+
 /-- Output in cents (`toJsonCents` prints euros with two decimals). -/
 def out (args : List String) (c : Canon) : Out :=
   let r := computeBest args c
+  let nationalDue (tax : Irpef) := if args.contains "--euromod" then comparisonNationalDue c.year tax.netta else tax.netta
   let sumOf (f : Irpef → Int) : Int := r.people.foldl (fun a (_, t, _, _, _) => a + f t) 0
   let per := r.people.zipIdx.map fun ((_, t, g, cm, s), i) =>
     (s!"adult{i+1}", Json.mkObj [("redditoComplessivo", Json.num ⟨t.redditoComplessivo, 2⟩),
       ("imponibile", Json.num ⟨t.imponibile, 2⟩), ("impostaLorda", Json.num ⟨t.lorda, 2⟩),
       ("detrazioniArt13", Json.num ⟨t.d13, 2⟩), ("detrazioniArt12", Json.num ⟨t.d12, 2⟩),
       ("ulterioreDetrazione", Json.num ⟨t.ulteriore, 2⟩), ("detrazioneErogazioni", Json.num ⟨t.dCharity, 2⟩),
-      ("impostaNetta", Json.num ⟨t.netta, 2⟩), ("trattamentoIntegrativo", Json.num ⟨t.ti, 2⟩),
+      ("impostaNetta", Json.num ⟨nationalDue t, 2⟩), ("trattamentoIntegrativo", Json.num ⟨t.ti, 2⟩),
       ("sommaCuneo", Json.num ⟨t.cuneo, 2⟩), ("addizionaleRegionale", Json.num ⟨g, 2⟩),
       ("addizionaleComunale", Json.num ⟨cm, 2⟩), ("inps", Json.num ⟨s, 2⟩)])
   Out.make c "IT" "EUR" r.incomeTax
@@ -177,7 +187,7 @@ def out (args : List String) (c : Canon) : Out :=
       ("isee", Json.num ⟨r.isee, 2⟩),
       ("rent", Json.str (if r.rent = .cedolare then "cedolare secca" else "IRPEF")),
       ("region", Json.str (ITTax.LocalScope.label c.year c.raw)), ("units", Json.str "money lines in euros with cents")] ++
-      (if args.contains "--euromod" then [("impostaNetta", Json.num ⟨sumOf (·.netta), 2⟩)] else []) ++ per)
+      (if args.contains "--euromod" then [("impostaNetta", Json.num ⟨sumOf nationalDue, 2⟩)] else []) ++ per)
     (unsupported := ITTax.IseeParents.notes c ++
       (if (c.year == 2025 || c.year == 2026) &&
           (arrField c.raw "children").any (fun k => boolField k "itDependentDisabilityArticle3") then
@@ -194,6 +204,8 @@ def out (args : List String) (c : Canon) : Out :=
        else []) ++
       (if args.contains "--oecd" then ["--oecd: OECD Taxing Wages conventions (2022: 0,8 points all year, assegno unico 12 months, no January-February child detrazioni; 2024-2025: no Lazio reliefs)"] else []) ++
       (if args.contains "--euromod" then ["--euromod (EUROMOD CR Italy 2022-2025): positive ordinary employee pay uses the annualized contribution base (Table 2.17, s. 4.2.2); IVS relief uses yearly averages. The 2022 snapshot uses twelve months of AUU (Table 2.12) and the post-March child credit (s. 2.7). Household detail.impostaNetta is national IRPEF after nonrefundable credits, before separate payroll transfers (s. 2.8.1, 2.8.5); incomeTax retains the contract treatment of transfers."] else []) ++
+      (if args.contains "--euromod" && 2022 ≤ c.year && c.year ≤ 2025 then
+        ["JRC tinna_it: individual positive pre-transfer national tax up to and including EUR 12 is zero on detail.impostaNetta. This does not change cash incomeTax or calculate a filed return's balance after withholding."] else []) ++
       (if args.contains "--euromod" && 2022 ≤ c.year && c.year ≤ 2023 && !c.children.isEmpty then
         ["JRC bsamm_it/bau_it: the wage-only minor-dependent comparison assumes eligible residence, no disability, zero assets and no rental or mortgage costs. It deducts the simulated child share of RdC from AUU, not from wages. Actual statutory receipt is not inferred."] else []) ++
       (if args.contains "--euromod" && 2022 ≤ c.year && c.year ≤ 2025 && !c.children.isEmpty then

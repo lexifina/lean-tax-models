@@ -61,6 +61,9 @@ structure FedYear where
   kzYoung : Int
   kzOld : Int
   az : Int
+  /-- Annual FamZG income references; recipient qualification is separate. -/
+  famzgMinIncome : Int
+  famzgNonEarnerMax : Int
   /-- Canton of Zürich (round 7): § 35 tariffs, § 34 Kinderabzug, § 31 insurance and two-earner deductions, the
   cantonal Steuerfuss. -/
   zhSingle : Schedule
@@ -81,6 +84,7 @@ def fed2025 : FedYear :=
     marriedDed := fedMarriedDeduction, insMarried := fedInsMarried, insOther := fedInsOther, insPerKid := fedInsPerKid,
     twoMin := fedTwoEarnerMin, twoMax := fedTwoEarnerMax, bvgEntry := bvgEntry, bvgCoordLo := bvgCoordLo,
     bvgCoordHi := bvgCoordHi, bvgCoordMin := bvgCoordMin, kzYoung := kzYoung, kzOld := kzOld, az := azMonthly,
+    famzgMinIncome := famzgMinIncome, famzgNonEarnerMax := famzgNonEarnerMax,
     zhSingle := zhSingle, zhMarried := zhMarried, zhKid := zhKidDeduction, zhInsMarried := zhInsMarried,
     zhInsOther := zhInsOther, zhInsPerKid := zhInsPerKid, zhTwo := zhTwoEarner, zhCanton := zhCantonMult,
     p3aWith := p3aCapWithBvg, p3aWithout := p3aCapWithout }
@@ -266,7 +270,8 @@ DBG Art. 36 Abs. 2 now 2026 (top-up below; Abs. 2bis 263 unchanged).
 City of Zürich Steuerfuss is independently established for 2026 below.
 BVG monetary limits independently confirmed for2026 below; pension-plan assumptions unchanged.
 Zürich monthly family minimum amounts confirmed for2026 below.
-Annual income limits, monthly entitlement and complete recipient/education conditions remain unverified. -/
+Annual income limits independently confirmed for2026 below.
+Monthly entitlement and complete recipient/education conditions remain unverified. -/
 def fedSingleRows2026 : List TRow :=
   [⟨15200, 0, 77⟩, ⟨33200, 13860, 88⟩, ⟨43500, 22920, 264⟩, ⟨58000, 61200, 297⟩, ⟨76200, 115250, 594⟩, ⟨82100, 150295, 660⟩, ⟨108900, 327175, 880⟩, ⟨141500, 614055, 1100⟩, ⟨185100, 1093655, 1320⟩, ⟨794000, 9131000, 1150⟩]
 
@@ -305,6 +310,15 @@ def zhCity2026 : Multiplier := { name := "cityZurich", rate := 11900 }
 def fed2026 : FedYear :=
   { fed2025 with
     year := 2026
+    -- FamZG2026Arts.13(3),19(2); BSV2026annual pension bases15120/30240.
+    -- Source URLs/versions/hashes: Y26D/sources/ch_family_income2026_source_read.json.
+    -- Generated input: Y26D/generator_inputs/ch_family_income2026.json.
+    -- FamZG Art.13(3): "mindestens dem halben jährlichen Betrag der minimalen vollen Altersrente der AHV".
+    -- BSV2026: "2026; 1. Jährliche AHV-Altersrente; Minimale 15'120; Maximale 30'240"; 15120*1/2, CHF/year.
+    famzgMinIncome := 7560
+    -- FamZG Art.19(2): "das steuerbare Einkommen den anderthalbfachen Betrag einer maximalen vollen Altersrente der AHV nicht übersteigt".
+    -- BSV2026: "2026; 1. Jährliche AHV-Altersrente; Minimale 15'120; Maximale 30'240"; 30240*3/2, CHF/year.
+    famzgNonEarnerMax := 45360
     -- Canton Zürich, EG FamZG ZH§4, current Nachtrag127; FamZG2026Art.5.
     -- AHV/IV-BSV-SECO2026,p77; input Y26D/generator_inputs/ch_family2026.json.
     -- EG FamZG ZH §4(1): "Die Mindesthöhe der Kinderzulage beträgt monatlich Fr. 215"; CHF/month,2026.
