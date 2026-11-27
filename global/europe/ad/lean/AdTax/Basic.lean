@@ -7,8 +7,9 @@ Unit: the individual (each obligat tributari); a spouse with no income lets the 
 when the spouse has some general income, any transfer is limited so the two applied personal reductions do not
 exceed 40 000 €: art. 35.1 third paragraph, redacció Llei 42/2014 art. 3; both 2025 and 2026). For2025/2026 child reductions are shared equally among entitled parents, including those unable to use a share (art35.3).
 Work income: gross pay less the employee's CASS contributions and 3 % other expenses (max 2 500 €) (art. 13).
-Savings income (interest, dividends, capital gains) forms the savings base, less 3 000 € (art. 39), at 10 %; the
-household's savings income is split equally between two adults (reading).
+Savings income forms the savings base, less 3 000 € per taxpayer (art. 37), at 10 %. For2025/2026,
+global interest/dividend records use actual recipients and art5(j)/23 classification; unassigned household
+aggregates retain the existing equal-share convention.
 Tax: 10 % of each base (art. 41-42), less the bonus of art. 46 on the general base, not below 0 (art. 47).
 -/
 
@@ -39,10 +40,10 @@ structure Person where
 in the law) and the household's tax is rounded half-up to the euro once, at the end (round 2 fix of FINDINGS F4). -/
 def tenPctC (x : Int) : Int := divR .halfUp (pos x * 100 * rate) BP
 
-def person (general reductions savings : Int) (minimum : Int := personalMin) : Person :=
+def person (general reductions savings : Int) (minimum : Int := personalMin) (savingsExtraC : Int := 0) : Person :=
   let quotaC := tenPctC (general - reductions)
   let bonusC := min (bonusCap * 100) (divR .halfUp (pos (general - minimum) * 100 * rate * bonusShare) (BP * BP))
-  let stC := tenPctC (savings - savingsMin)
+  let stC := divR .halfUp (pos ((savings - savingsMin) * 100 + savingsExtraC) * rate) BP
   { general, reductions, quota := divR .halfUp quotaC 100, bonus := divR .halfUp bonusC 100,
     savingsTax := divR .halfUp stC 100, tax := pos (quotaC - bonusC) + stC }
 
@@ -510,11 +511,11 @@ def donationFor (c : Canon) (i : Nat) : Int :=
 def donationBaseKnown (c : Canon) (general : Int) : Bool :=
   decide (0 <= general ∧ 0 <= c.interest ∧ 0 <= c.dividends ∧ 0 <= c.capitalGains)
 
-def donationCreditC (c : Canon) (i : Nat) (general savings : Int) : Int :=
-  if !donationBaseKnown c general then 0 else
+def donationCreditC (c : Canon) (i : Nat) (general savings : Int) (savingsExtraC : Int := 0) : Int :=
+  if !donationBaseKnown c general || savings * 100 + savingsExtraC < 0 then 0 else
   let gift := donationFor c i
   -- Monetary euro inputs give exact cents; base is before personal/family/pension/savings reductions.
-  min (min gift 100 * 90 + pos (gift - 100) * 20) ((general + savings) * 10)
+  min (min gift 100 * 90 + pos (gift - 100) * 20) (divR .halfUp ((general + savings) * 100 + savingsExtraC) 10)
 
 def donationUnknown (c : Canon) (gens : List Int) : List String :=
   if c.charitable == 0 && intField c.raw "adDonationsSecond" == 0 then [] else
@@ -529,6 +530,28 @@ def donationUnknown (c : Canon) (gens : List Int) : List String :=
     (if donationFor c i > 0 && !donationBaseKnown c (gens.getD i 0) then
       ["IRPF arts30/48bis: donation cap with negative income bases or unresolved savings losses not computed"] else []))
 
+/-- IRPF9(2)(b),37,43: records belong to the actual holder; each taxpayer has
+one3000 savings minimum. The global route supplies the original record totals and
+per-adult taxable amounts after IRPF5(j). Keep cash amounts in Canon unchanged.
+Unassigned household aggregates retain the existing equal-share convention.
+National2025/2026; sources/conditions-/
+def savingsRecordTotals (c : Canon) : Lean.Json :=
+  if familyCurrent c then c.raw.getObjValD "_adSavingsTotals" else Lean.Json.null
+
+def savingsFor (c : Canon) (i : Nat) : Int :=
+  let t := savingsRecordTotals c
+  let aggregate := pos (c.interest - intField t "interest") + pos (c.dividends - intField t "dividends") + pos c.capitalGains
+  let own := if familyCurrent c then intField ((arrField c.raw "_adSavingsByAdult").getD i Lean.Json.null) "amount" else 0
+  (if c.adults.length == 2 then (if i == 0 then half1 aggregate else half2 aggregate) else aggregate) + own
+
+/-- Property27bis coefficients produce exact cents from whole-euro statutory gains.
+Additional9 surcharge is IRPF quota; existing current credits then apply to the quota.
+Internal projection only, both2025/2026; PROPERTY_GAINS_REVIEW.md. -/
+def propertyAmountC (c : Canon) (i : Nat) (key : String) : Int :=
+  if familyCurrent c then intField ((arrField c.raw "_adPropertyGainsC").getD i Lean.Json.null) key else 0
+
+def allSavingsC (c : Canon) (i : Nat) : Int := savingsFor c i * 100 + propertyAmountC c i "gainC"
+
 def out (c : Canon) : Out :=
   let as := c.adults
   -- IRPF31(1): "integrar i compensar entre si ... rendes ... activitats econòmiques".
@@ -538,7 +561,6 @@ def out (c : Canon) : Out :=
   let n := as.length
   let kids : Int := c.childrenUnder childAge
   let earners := (gens.filter (· > 0)).length
-  let savings := pos c.interest + pos c.dividends + pos c.capitalGains
   let red := fun (i : Nat) =>
     let own := gens.getD i 0
     let other := gens.getD (1 - i) 0
@@ -548,27 +570,36 @@ def out (c : Canon) : Out :=
     let personal := minimum + transfer + kidRed + tuitionReduction c i + relativeReduction c i
     personal + min (pos (own - personal)) (homeReduction c i + contributionReduction c i + maintenanceReduction c i)
   let initialPs := (gens.zipIdx).map fun (g, i) =>
-    person g (red i) (if n == 2 then (if i == 0 then half1 savings else half2 savings) else savings) (personalMinimum c i)
+    let p := person g (red i) (savingsFor c i) (personalMinimum c i) (propertyAmountC c i "gainC")
+    { p with tax := p.tax + propertyAmountC c i "surchargeC" }
   let creditUsedC := sumInts (initialPs.zipIdx.map fun (p, i) => min p.tax (internalCreditClaim c i * 100))
   let creditUnusedC := sumInts (initialPs.zipIdx.map fun (p, i) => pos (internalCreditClaim c i * 100 - p.tax))
   let municipalPs := initialPs.zipIdx.map fun (p, i) => { p with tax := pos (p.tax - internalCreditClaim c i * 100) }
   let giftsC := municipalPs.zipIdx.map fun (p, i) =>
-    donationCreditC c i p.general (if n == 2 then (if i == 0 then half1 savings else half2 savings) else savings)
+    donationCreditC c i p.general (savingsFor c i) (propertyAmountC c i "gainC")
   let giftUsedC := sumInts (municipalPs.zipIdx.map fun (p, i) => min p.tax (giftsC.getD i 0))
   let giftUnusedC := sumInts (municipalPs.zipIdx.map fun (p, i) => pos (giftsC.getD i 0 - p.tax))
   let ps := municipalPs.zipIdx.map fun (p, i) => { p with tax := pos (p.tax - giftsC.getD i 0) }
   let tax := divR .halfUp (sumInts (ps.map (·.tax))) 100
-  let unsup := familyUnknown c ++ tuitionUnknown c ++ relativesUnknown c ++ homeUnknown c ++ maintenanceUnknown c ++ pensionUnknown c ++ internalCreditUnknown c ++
+  let unsup := (if familyCurrent c && (as.zipIdx).any (fun (_,i) => allSavingsC c i < 0) then
+    ["IRPF art32: current negative savings bases remain with their taxpayer; inter-year loss balances are not tracked"] ++
+    (if c.charitable != 0 then ["IRPF art48bis: donation cap with a negative recipient savings base is not computed"] else [])
+    else []) ++ familyUnknown c ++ tuitionUnknown c ++ relativesUnknown c ++ homeUnknown c ++ maintenanceUnknown c ++ pensionUnknown c ++ internalCreditUnknown c ++
     (if creditUnusedC > 0 then ["IRPF art47(2): unused current municipal credit reported; carry-forward into the next three tax years is not automatically tracked"] else []) ++
     rentalUnknown c ++
-    (if c.dividends != 0 then ["dividends: put in the savings base; the exemptions of art. 5 for some dividends were not checked"] else []) ++
+    (if c.dividends - intField (savingsRecordTotals c) "dividends" != 0 then ["dividends: put in the savings base; the exemptions of art. 5 for some dividends were not checked"] else []) ++
     (if c.adults.any (·.selfEmployment != 0) then ["selfEmployment: taken as net income of an activity (arts. 14-17); CASS for the self-employed not modelled"] else []) ++
     (if familyCurrent c && c.adults.any (fun a => a.selfEmployment < 0) then
       ["IRPF art31: current net activity loss included; unused general losses carried to other periods are not tracked"] else []) ++
     contributionUnknown c ++ donationUnknown c gens ++
     (if giftUnusedC > 0 then ["IRPF art48bis(4): unused current donation credit reported; carry-forward into the next three tax years is not automatically tracked"] else [])
   Out.make c "AD" "EUR" tax (employeeSocial := sumInts (as.zipIdx.map fun (a, i) => cassFor c i a.wages))
-    (detail := (if giftUsedC + giftUnusedC == 0 then [] else
+    (detail := (if (arrField c.raw "_adPropertyGainsC").isEmpty then [] else
+      [Out.d "propertyGainsCents" (sumInts (as.zipIdx.map fun (_,i) => propertyAmountC c i "gainC")),
+       Out.d "propertySurchargeCents" (sumInts (as.zipIdx.map fun (_,i) => propertyAmountC c i "surchargeC"))]) ++
+      (if (arrField c.raw "_adSavingsByAdult").isEmpty && (arrField c.raw "_adPropertyGainsC").isEmpty then [] else
+      [Out.d "savingsIncomeBeforeMinimum" (divR .halfUp (sumInts (as.zipIdx.map fun (_,i) => allSavingsC c i)) 100)]) ++
+      (if giftUsedC + giftUnusedC == 0 then [] else
       [Out.d "donationCreditUsedCents" giftUsedC, Out.d "donationCreditUnusedCents" giftUnusedC]) ++
       (if creditUsedC + creditUnusedC == 0 then [] else
       [Out.d "internalMunicipalCreditUsedCents" creditUsedC, Out.d "internalMunicipalCreditUnusedCents" creditUnusedC]) ++ (let due := sumInts (as.zipIdx.map fun (a, i) => pensionSocial c i a.pension); if due == 0 then [] else [Out.d "pensionSocial" due]) ++ [Out.d "taxableIncome" (sumInts (ps.map fun p => pos (p.general - p.reductions))),

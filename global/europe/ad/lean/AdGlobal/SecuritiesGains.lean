@@ -1,0 +1,103 @@
+import AdGlobal.PropertyGains
+
+/-! Resident equity and regulated collective-investment units, national Andorra 2025/2026.
+IRPF 4, 5(k), 9, 24-26, 32, 37 and 43. The substantial-holding exemption
+starts at exactly ten years. A current stake above 25% establishes that the
+small-stake exemption is unavailable; a smaller current stake alone does not
+establish the required twelve-month aggregate ownership history.
+The government 2025 IRPF guide p60 states these ownership conditions for regulated
+collective-investment participation/redemption too; current article 5(k) is unchanged
+for 2026. Property-related entities/rights take precedence in the declared class.
+Basis and eligible incidental costs are supplied for the legally selected lot.
+Original nominal resources remain intact. Sources and full input contract:
+owners/AD/SECURITIES_REVIEW.md. -/
+namespace AdGlobal.SecuritiesGains
+open Lean TaxKernel TaxKernel.Global
+
+def supportedClass (j : Json) : Bool :=
+  match j.getObjVal? "adShareGainClass" with
+  | .error _ => true
+  | .ok (.str s) => s == "ordinaryEquity" || s == "regulatedFund"
+  | _ => false
+
+def historyPresent (j : Json) : Bool :=
+  match j.getObjVal? "adShareMaxRelatedStakeBp" with
+  | .error _ => false
+  | _ => true
+
+def ownershipValid (x : Disposal) (j : Json) : Bool :=
+  PropertyGains.optionalWhole j "stakeBp" && 0 <= x.stakeBp && x.stakeBp <= 10000 &&
+  (!historyPresent j ||
+    (AdTax.relativeWhole j "adShareMaxRelatedStakeBp" true &&
+     x.stakeBp <= intField j "adShareMaxRelatedStakeBp" &&
+     intField j "adShareMaxRelatedStakeBp" <= 10000))
+
+def longHolding (g : CanonGlobal) (j : Json) : Bool :=
+  let a := (PropertyGains.dateOf (strField j "acquired")).getD default
+  let d := (PropertyGains.saleDate g j).getD default
+  !PropertyGains.beforeYears a d 10
+
+def exempt (g : CanonGlobal) (j : Json) : Bool :=
+  longHolding g j || (historyPresent j && intField j "adShareMaxRelatedStakeBp" <= 2500)
+
+/-- Article 26(3): the ordinary declared price is the market-value input unless
+a different actual market value is stated; the statutory floor cannot lower it. -/
+def gain (x : Disposal) (j : Json) : Int :=
+  max x.proceeds (intField j "marketValue" x.proceeds) - x.cost - x.costs
+
+def basisKnown (g : CanonGlobal) (c : Canon) (x : Disposal) (j : Json) : Bool :=
+  x.kind.isShares && supportedClass j && PropertyGains.nativeFactsKnown j &&
+  PropertyGains.datesKnown g j && FamilyReceipts.personKnown c j &&
+  SavingsRecords.resident c j &&
+  SavingsRecords.optionalBool ((arrField c.raw "adults").getD x.person Json.null) "taxResident" &&
+  ["foreign", "mainHome"].all (SavingsRecords.optionalBool j) && !x.mainHome &&
+  AdTax.relativeWhole j "proceeds" true && AdTax.relativeWhole j "cost" true &&
+  ["costs", "marketValue", "indexBp"].all (PropertyGains.optionalWhole j) &&
+  x.indexBp == 10000 && ownershipValid x j
+
+/-- None means unresolved scope, not a legally determined exemption. Exempt
+losses never offset other savings; taxable losses require their own history. -/
+def taxable (g : CanonGlobal) (c : Canon) (x : Disposal) (j : Json) : Option Int :=
+  if !basisKnown g c x j then none else
+  if exempt g j then some 0 else
+  let amount := gain x j
+  if amount < 0 then none else
+  if amount == 0 then some 0 else
+  if x.stakeBp > 2500 || (historyPresent j && intField j "adShareMaxRelatedStakeBp" > 2500)
+  then some amount else none
+
+def route (m : GlobalModel) (g : CanonGlobal) : Canon :=
+  let c := m.route g
+  if !SavingsRecords.current g || g.entity == .company || !(g.disposals.any (fun x => x.kind.isShares))
+  then c else
+  let projected := c.adults.zipIdx.map fun (_,i) =>
+    let before := intField ((arrField c.raw "_adSavingsByAdult").getD i Json.null) "amount"
+    let extra := isum ((PropertyGains.items g).map fun (x,j) =>
+      if x.person == i then (taxable g c x j).getD 0 else 0)
+    Json.mkObj [("amount", toJson (before + extra))]
+  { c with raw := c.raw.setObjVal! "_adSavingsByAdult" (Json.arr projected.toArray) }
+
+def replaces (g : CanonGlobal) (s : String) : Bool :=
+  g.disposals.zipIdx.any fun (x,i) => x.kind.isShares &&
+    s == s!"1100 IRPF disposal {i+1}: this asset class is not computed"
+
+def notes (m : GlobalModel) (g : CanonGlobal) : List String :=
+  let c := m.route g
+  (PropertyGains.items g).zipIdx.flatMap fun ((x,j),i) =>
+    if !x.kind.isShares then [] else
+    match taxable g c x j with
+    | none => [s!"1100 IRPF equity disposal {i+1}: class, ownership history, lot basis/valuation, recipient/residence, dates or loss timing unresolved; not computed. Unresolved regulated-fund facts, AD property-related entities/rights, business and special transfers need separate treatment"]
+    | some _ =>
+      let kind := if strField j "adShareGainClass" == "regulatedFund" then "regulated collective-investment" else "ordinary equity"
+      [if exempt g j then s!"IRPF equity disposal {i+1}: article 5(k) exempts the {kind} gain/loss; original nominal resources retained"
+       else s!"IRPF equity disposal {i+1}: articles 25-26 use declared statutory lot basis and eligible incidental costs; original nominal resources retained"] ++
+      [s!"IRPF equity disposal {i+1}: foreign-tax credits and payment settlement are not computed"]
+
+def model (m : GlobalModel) : GlobalModel :=
+  { m with route := route m, unsupported := fun args g =>
+      if !SavingsRecords.current g || g.entity == .company then m.unsupported args g else
+      ((m.unsupported args g).filter fun s => !replaces g s) ++ notes m g }
+
+def dated (d : DatedModel) : DatedModel :=
+  { base := model d.base, years := d.years.map model }
+end AdGlobal.SecuritiesGains
