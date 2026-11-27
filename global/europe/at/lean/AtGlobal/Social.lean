@@ -1,4 +1,5 @@
 import AtGlobal.Pit
+import AtGlobal.HouseholdConcepts
 
 /-!
 # AT 2025: employer social contributions (2200) and payroll taxes (3000)
@@ -141,16 +142,19 @@ def marginalEmployment (args : List String) (g : CanonGlobal) (wages : Int) : Bo
 def regularPayFor (args : List String) (g : CanonGlobal) (wages : Int) : Int :=
   wages * 12 / equalPayments args g
 
-/-- ASVG §§ 45 and 54: separate full-year regular and special-payment ceilings.
-For 12 or 13 equal payments without separate wage concepts, round the combined
-contribution base to euros. Other cases retain the prior model approximation. -/
+/-- ASVG §§ 45, 54: a confirmed, separately assessed special share award does
+not increase the contribution ceiling on the twelve regular payments. -/
+def separateCeilingsApply (args : List String) (g : CanonGlobal) (raw : Lean.Json) : Bool :=
+  let regularRaw := if boolField raw "atPensionWageConversionTaxable" then
+    raw.setObjVal! "employerPensionContribution" (Lean.toJson (0 : Int)) else raw
+  AtTax.deferralUnmixed regularRaw || (g.entity == .household &&
+    HouseholdConcepts.shareSpecialSchedule args g && HouseholdConcepts.shareSpecialEligible raw g.household.raw)
+
+/-- ASVG §§ 45 and 54: separate full-year regular and special-payment ceilings. -/
 def cappedEqualBase (args : List String) (g : CanonGlobal) (raw : Lean.Json)
     (wages monthCap : Int) : Int :=
   let pay := equalPayments args g
-  -- EStG § 26 Z 7 lit. a; ASVG §§ 45, 54: confirmed converted wages share the stated payment schedule.
-  let regularRaw := if boolField raw "atPensionWageConversionTaxable" then
-    raw.setObjVal! "employerPensionContribution" (Lean.toJson (0 : Int)) else raw
-  if pay == 14 || !(AtTax.deferralUnmixed regularRaw) then wages else
+  if pay == 14 || !(separateCeilingsApply args g raw) then wages else
   let monthly := divR .halfUp (100 * wages) pay
   let regular := 12 * min monthly (100 * monthCap)
   let special := min ((pay - 12) * monthly) (200 * monthCap)
@@ -426,7 +430,7 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.household.adults.any (fun a => 0 < a.wages && marginalEmployment args g a.wages) then ["monthly equal pay up to 551,10 € read as one geringfügige Beschäftigung (ASVG § 5 (2)): employer UV 1,1 % only (§ 53a (1)); the Dienstgeberabgabe (employer's marginal payroll above 1,5 x the limit) not applied"] else [])
   ++ (if g.year == 2025 && g.entity == .household then
     ["FLAG41(4)(f): without an explicit supported 60th-birthday month, the 2025 annual profile treats workers aged60 as exempt all year. The statutory exemption starts the following month. Company age mix, disability relief and most employer-wide small-payroll allowances remain uncomputed."] else [])
-  ++ (if g.entity == .household && equalPayments args g != 14 && g.household.adults.zipIdx.any (fun (a, i) => divR .halfUp (100 * a.wages) (equalPayments args g) > 645000 && !(AtTax.deferralUnmixed (((arrField g.household.raw "adults").toList).getD i Lean.Json.null))) then ["ASVG §§ 45, 54: separate ceilings with additional wage concepts are not computed"] else [])
+  ++ (if g.entity == .household && equalPayments args g != 14 && g.household.adults.zipIdx.any (fun (a, i) => divR .halfUp (100 * a.wages) (equalPayments args g) > 645000 && !(separateCeilingsApply args g (((arrField g.household.raw "adults").toList).getD i Lean.Json.null))) then ["ASVG §§ 45, 54: separate ceilings with additional wage concepts are not computed"] else [])
   ++ unsupportedSmallPayroll args g
   ++ unsupportedFlafBirthday args g
   ++ unsupportedAvAge63 args g

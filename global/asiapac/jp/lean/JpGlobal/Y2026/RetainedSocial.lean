@@ -38,13 +38,15 @@ def charges (g : CanonGlobal) : List Charge :=
   -- Employees Pension Insurance Act arts. 9, 14(5), supp. 4-3(1),(7):
   -- full-year age 70+ is outside ordinary coverage; explicit voluntary
   -- enrollment with employer sharing is retained.
-  ((adults.filter fun (a,k) => a.age < 71 ||
-    ((adultJson g k).getObjValAs? Bool "jpOlderVoluntaryPensionEmployerHalf").toOption.getD false).map fun (a,k) =>
+  let pensionAdults := adults.filter fun (a,k) => a.age < 71 ||
+    ((adultJson g k).getObjValAs? Bool "jpOlderVoluntaryPensionEmployerHalf").toOption.getD false
+  (pensionAdults.map fun (a,k) =>
     charge .sscEmployer "厚生年金保険料 (employer, 9.15 %)" a.wages
       JpGlobal.Social.pensionStandardAnnual2025 (fun b => divR .down (915 * b) BP)
       (event := s!"adult {k+1}") (level := .social) (bearer := .employer)
       (statute := "EmployeesPensionInsuranceAct20-22,81(3)-(4),82(1); CabinetOrder2020No246 art1; JapanPensionService FY2026 table:32standard remuneration grades88000-650000monthly, employer9.15%; constant regular pay/no bonuses"))
-  ++ (adults.map fun (a,k) =>
+  -- 子ども・子育て支援法69,70(1): the same pension-insured population and standard remuneration.
+  ++ (pensionAdults.map fun (a,k) =>
     charge .sscEmployer "子ども・子育て拠出金 (0.36 %)" a.wages
       JpGlobal.Social.pensionStandardAnnual2025 (fun b => divR .down (36 * b) BP)
       (event := s!"adult {k+1}") (level := .social) (bearer := .employer)

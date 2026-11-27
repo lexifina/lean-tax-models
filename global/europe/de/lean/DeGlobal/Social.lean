@@ -63,8 +63,8 @@ def contribs : List (Contribution × Oecd × String) :=
 def minijobAnnual : Int := 12 * 556
 def m0 : Contribution := { name := "Rentenversicherung (Arbeitgeber, geringfügige Beschäftigung)", sched := Schedule.flat 1500 }
 def m1 : Contribution := { name := "Krankenversicherung (Arbeitgeber, geringfügige Beschäftigung)", sched := Schedule.flat 1300 }
-/-- AAG § 7 (1)+(2), § 1 (1), § 3 (1): U1 applies to employers with ≤ 30 employees in the prior year (confirmed
-here: a household with one Minijob employee); Minijob-Zentrale Abgabenentwicklung (fetched 2026-11-26,
+/-- AAG §§ 1(1), 3(1), 7: U1 depends on the employer's participation, not the employee's household size.
+Minijob-Zentrale Abgabenentwicklung (fetched 2026-11-26,
 SHA256 e52aeda34043bfa1e3155feed8df5a513b3833a716881eda83be40dc7bd72768): "01.01.2025 ... U1 ... 1,1 Prozent". -/
 def mU1 : Contribution := { name := "Umlage U1 (geringfügige Beschäftigung, 2025)", sched := Schedule.flat 110 }
 /-- AAG § 7 (1)+(2), § 1 (2): U2 applies to ALL employers without size restriction ("erstatten den Arbeitgebern in
@@ -127,12 +127,18 @@ def employerAmount2025 (c : Contribution) (w : Int) (rvExempt : Bool := false)
   -- BVV § 1(1), (2), § 2(1): round each equal-pay month in cents.
   else minijobAmount c w
 
+/-- AAG §§ 3(1), 7(1): only participating employers pay U1. Absent a determination,
+retain the existing small-employer assumption, not an inference from household size. -/
+def householdU1Applies (g : CanonGlobal) (idx : Nat) : Bool :=
+  let adult := (arrField g.household.raw "adults")[idx]?.getD Lean.Json.null
+  adult.getObjValD "deCommercialMinijobU1Eligible" != Lean.Json.bool false
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     if a.wages ≤ minijobAnnual then
-      minijob.map fun (c, st) =>
+      (minijob.filter (fun (c, _) => c.name != mU1.name || g.year != 2025 || householdU1Applies g i)).map fun (c, st) =>
         charge .sscEmployer c.name a.wages id (fun x => minijobAmount c x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := st)
     else

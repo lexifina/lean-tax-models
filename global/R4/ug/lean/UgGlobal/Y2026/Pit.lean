@@ -37,7 +37,7 @@ def tax27 (a : Adult) : Int := sched27.tax Rule.unitDown (pos a.wages)
 
 def out27 (c : Canon) : Out :=
   let o := relabel label27 (UgTax.out c)
-  let t := sumInts (c.adults.map tax27)
+  let t := sumInts (c.adults.zipIdx.map fun (a, i) => sched27.tax Rule.unitDown (pos a.wages + UgTax.interestShare c i)) -- ITA ss. 17, 20, 139: same income inclusion; 2027 scale.
   Out.make c "UG" "UGX" t (employeeSocial := o.employeeSocial) (detail := o.detail) (unsupported := o.unsupported)
 
 def k27 : Country := { UgTax.country with year := "2026/27", compute := out27, computeWith := fun _ c => out27 c }

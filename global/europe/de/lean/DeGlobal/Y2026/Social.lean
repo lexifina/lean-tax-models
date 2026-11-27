@@ -96,7 +96,8 @@ def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     if a.wages ≤ minijobAnnual then
-      minijob26.map fun (c, st) =>
+      -- AAG §§ 3(1), 7(1): confirmed nonparticipation removes only this employer's U1.
+      (minijob26.filter (fun (c, _) => c.name != mU1_26.name || householdU1Applies g i)).map fun (c, st) =>
         charge .sscEmployer c.name a.wages id (fun x => minijobAmount c x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := st)
     else

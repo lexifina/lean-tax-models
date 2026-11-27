@@ -433,9 +433,11 @@ def compute (o : Opts) (c : Canon) : Out :=
     -- CIR 92 art. 7 §1, 2° a) taxes the built property's indexed
     -- cadastral income for a certified wholly private natural-person tenant;
     -- a separately assessed or exempt share gain is not a property condition.
+    -- CIR92 art. 7 §1, 2° a) taxes the certified dwelling's indexed cadastral
+    -- income, including when its owner also receives a pension.
     c.interest == 0 &&
     c.charitable == 0 && c.pensionContributions == 0 &&
-    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0 && a.pension == 0)
+    ads.all (fun a => a.wages > 0 && a.selfEmployment == 0)
   -- CIR 92 art. 7 §1, 2° a): a separately certified amount is already
   -- the taxable net immovable income, not gross rent or cadastral income.
   -- Art. 147 al. 1, 2° then prorates pension relief against total net income.

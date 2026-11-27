@@ -64,7 +64,8 @@ def plan : YearPlan :=
     absent := [{ oecd := .wealth, why := "CGI edition officielle 2026 (DGI, updated to 1.1.2026, full text held): no tax on net wealth (full-text search impot sur la fortune / patrimoine net: none); not levied in 2026, as in 2025." }],
     notes := ["Cameroon 2026: kernel 2.10.0 dated model; family statuses in CmGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => CmGlobal.consumptionNotes g ++ CmGlobal.Y2026.propertyOwnerNotes g }
+    unsupported := fun args g => CmGlobal.consumptionNotes g ++ CmGlobal.Y2026.propertyOwnerNotes g
+      ++ CmGlobal.shareholderInterestNotes g } -- CGI art. 7B: report the uncomputed shareholder-interest conditions in 2026.
 
 def model : GlobalModel := CmGlobal.model.forYear plan
 
