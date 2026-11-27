@@ -17,25 +17,47 @@ Property Transfer Tax on land, buildings, and unlisted domestic shares (8 % of t
 namespace ZmGlobal
 open TaxKernel TaxKernel.Global
 
+/-- Realised value for Property Transfer Tax (Cap. 340 s. 5 (1)-(2), sha256 `d7c79e57...`):
+s. 5 (1) `"Where the property to be valued is land, the realised value shall be the price at which it could, at the time of its
+transfer, reasonably have been sold on the open market as determined by the Commissioner-General."`;
+s. 5 (2) `"Where the property to be valued is a share, the realised value shall be the price at which it could, at the time of its
+transfer, reasonably have been sold on the open market as determined by the Commissioner-General or its nominal value, whichever is
+the greater."` Uses `max (pos d.proceeds) marketValueAtDisposal` when `marketValueAtDisposal` is present on `disposals[i]` (and
+`pos d.proceeds` when absent). Unchanged for 2026 per Act No. 21 of 2025 (sha256 `023ddcbf...`). -/
+def pttRealisedValue (g : CanonGlobal) (i : Nat) (d : Disposal) : Int :=
+  let rawDs := arrField g.raw "disposals"
+  let mv := if h : i < rawDs.size then pos (intField rawDs[i] "marketValueAtDisposal" 0) else 0
+  let p := pos d.proceeds
+  if mv > 0 then max p mv else p
+
 def ptt : Family :=
   { name := "4400 Property Transfer Tax on land and buildings (8 % of the realised value, charged on the transferor)",
     covers := [.transactions],
     run := fun _ g _ =>
       (g.disposals.zipIdx).filterMap fun (d, i) =>
+        let rv := pttRealisedValue g i d
         if [.home, .realEstate, .land].contains d.kind then
           some (charge .transactions "Property Transfer Tax on land and buildings (8 % of the realised value, charged on the transferor)"
-            d.proceeds id (fun y => divR .down (800 * pos y) 10000)
+            rv id (fun y => divR .down (800 * pos y) 10000)
             (event := s!"disposal {i + 1}")
-            (statute := "Property Transfer Tax Act Cap. 340 s. 4 (1)-(2) (d) as amended by Property Transfer Tax (Amendment) Act No. 27 of 2024 s. 3 (in operation 1 Jan 2025; unchanged 2026 per Act No. 21 of 2025): 8 % of realised value on land (incl. buildings/improvements), charged on the transferor"))
+            (statute := "Property Transfer Tax Act Cap. 340 ss. 4 (1)-(2) (d), 5 (1) as amended by Property Transfer Tax (Amendment) Act No. 27 of 2024 s. 3 (in operation 1 Jan 2025; unchanged 2026 per Act No. 21 of 2025): 8 % of realised value (open market value) on land (incl. buildings/improvements), charged on the transferor"))
         else if d.kind == .unlistedShares && !d.listed then
           some (charge .transactions "Property Transfer Tax on unlisted Zambian shares (8 % of the realised value, charged on the transferor)"
-            d.proceeds id (fun y => divR .down (800 * pos y) 10000)
+            rv id (fun y => divR .down (800 * pos y) 10000)
             (event := s!"disposal {i + 1}")
-            (statute := "Property Transfer Tax Act Cap. 340 ss. 2 (1), 4 (1)-(2) (e) as amended by Act No. 27 of 2024 s. 3 (in operation 1 Jan 2025; unchanged 2026 per Act No. 21 of 2025): 8 % of realised value on unlisted shares, charged on the transferor; LuSE-listed shares exempt"))
+            (statute := "Property Transfer Tax Act Cap. 340 ss. 2 (1), 4 (1)-(2) (e), 5 (2) as amended by Act No. 27 of 2024 s. 3 (in operation 1 Jan 2025; unchanged 2026 per Act No. 21 of 2025): 8 % of realised value (open market value) on unlisted shares, charged on the transferor; LuSE-listed shares exempt"))
         else none }
 
 def pttT : CanonGlobal := { id := "h", household := { id := "h" }, disposals := [{ kind := .home, proceeds := 1000000, cost := 0 }, { kind := .home, proceeds := 250000000, cost := 0 }, { kind := .unlistedShares, proceeds := 500000, cost := 100000 }, { kind := .listedShares, proceeds := 500000, cost := 100000 }], purchases := [{ kind := .home, price := 1000000 }] }
 #guard ((ptt.run [] pttT []).map (·.due)) == [80000, 20000000, 40000]
+def pttOmvT (s : String) : CanonGlobal :=
+  match Lean.Json.parse s with
+  | .ok j => (match parseGlobal j with | .ok g => g | .error _ => default)
+  | .error _ => default
+#guard ((ptt.run [] (pttOmvT "{\"id\":\"m1\",\"household\":{\"id\":\"m1\",\"adults\":[{\"age\":40}]},\"disposals\":[{\"kind\":\"realEstate\",\"proceeds\":200000,\"marketValueAtDisposal\":1000000}]}") []).map (·.due)) == [80000]
+#guard ((ptt.run [] (pttOmvT "{\"id\":\"m2\",\"household\":{\"id\":\"m2\",\"adults\":[{\"age\":40}]},\"disposals\":[{\"kind\":\"unlistedShares\",\"proceeds\":100000,\"marketValueAtDisposal\":500000}]}") []).map (·.due)) == [40000]
+#guard ((ptt.run [] (pttOmvT "{\"id\":\"m3\",\"household\":{\"id\":\"m3\",\"adults\":[{\"age\":40}]},\"disposals\":[{\"kind\":\"home\",\"proceeds\":1200000,\"marketValueAtDisposal\":1000000}]}") []).map (·.due)) == [96000]
+#guard ((ptt.run [] (pttOmvT "{\"id\":\"m4\",\"household\":{\"id\":\"m4\",\"adults\":[{\"age\":40}]},\"disposals\":[{\"kind\":\"listedShares\",\"proceeds\":100000,\"marketValueAtDisposal\":500000}]}") []).map (·.due)) == []
 
 /-- Property Transfer Tax (8 %) on transfers of unlisted shares issued by a company incorporated in Zambia
 (`securitiesTrades` optional record: `kind = "share"`, `domestic = true`, `listed = false`, `side = "sell"`).

@@ -140,7 +140,7 @@ structure Person where
   disabledDependentChild : Bool := false
   /-- tax year (2022-2025); `oecd`: the OECD's conventions for earlier years (see `Household`) -/
   year : Nat := 2025
-  oecd : Bool := false
+  postMarchChildSchedule : Bool := false
   /-- 2022 only: ages of all children, for the January-February art. 12 c. 1 c) of 2022-01-15 -/
   kidsOld : List Nat := []
   deriving Repr, Inhabited
@@ -174,8 +174,8 @@ def Person.irpef (p : Person) : Irpef :=
   let d13 := max (if rld > 0 then detrDip rr y else 0)
              (max (if p.pension > 0 then detrPen rr else 0) (if p.selfEmp > 0 then detrAut rr else 0))
   -- children: 2022 = 2/12 of the art. 12 c. 1 c) of 2022-01-15 (every age) + 10/12 of the post-March rule (21 and
-  -- over); the OECD convention leaves January-February out (12/12 of the post-March rule)
-  let kidsD := if y = 2022 ∧ !p.oecd then
+  -- over); OECD and JRC's June snapshot use post-March TUIR art. 12(1)(c), «di età pari o superiore a 21 anni».
+  let kidsD := if y = 2022 ∧ !p.postMarchChildSchedule then
       divR .halfUp (2 * detrFigliOld p.kidsOld rr + 10 * detrFigli p.kids2129 rr) 12
     else detrFigli p.kids2129 rr
   let d12 := (if p.spouseDependent then detrConiuge rr else 0)

@@ -255,21 +255,37 @@ def evaluateBr (g : CanonGlobal) : BrSimplesOutcome :=
       let sublimitExceeded := curTotal > 3600000 || priorTotal > 3600000
       .eligible totIrpj totCsll totCpp totInd curTotal sublimitExceeded
 
+def isSimplesReplacedPayrollFamily (name : String) : Bool :=
+  -- LC 123/2006 art. 13 VI ("Contribuição Patronal Previdenciária - CPP ... de que trata o art. 22 da Lei nº 8.212")
+  -- replaces ordinary employer CPP (art. 22 I) and RAT/GILRAT (art. 22 II) for Anexo I Simples Nacional companies;
+  -- LC 123/2006 art. 13 § 3º ("ficam dispensadas do pagamento das demais contribuições instituídas pela União")
+  -- dispenses them from salário-educação (Lei 9.424/1996 art. 15). Ordinary companies remain unaffected.
+  name == "2200 contribuição patronal (Lei 8.212 art. 22 I)"
+    || name == "2200 RAT/GILRAT (Lei 8.212 art. 22 II a))"
+    || name == "3000 salário-educação (Lei 9.424 art. 15)"
+
 def wrapModel (m : GlobalModel) : GlobalModel :=
   { m with
     families := m.families.map (fun f =>
-      if f.name != "1200 IRPJ" then f else
-      { f with run := fun args g prev =>
-          match evaluateBr g with
-          | .eligible irpj csll _ _ annualRpa _ =>
-            -- Preserve the year-specific non-resident WHT charges (2025: Lei 9.249/1995 art. 10 & MP 2.159-70/2001 art. 3;
-            -- 2026: Lei 9.249/1995 art. 10 §§ 4º-5º inserted by Lei 15.270/2025 art. 8, plus qualifiedTechnicalServices).
-            let whtCharges := (f.run args g prev).filter fun ch => ch.tax != "IRPJ" && ch.tax != "CSLL"
-            let st := "LC 123/2006 arts. 3, 13, 13-A, 18 e Anexo I (Simples Nacional — Comércio: alíquota efetiva mensal sobre RBT12; 2026: LC 214/2025 art. 544 III)"
-            [flatCharge .cit "Simples Nacional — IRPJ (LC 123/2006 Anexo I)" irpj (base := annualRpa) (statute := st),
-             flatCharge .cit "Simples Nacional — CSLL (LC 123/2006 Anexo I)" csll (base := annualRpa) (statute := st)]
-            ++ whtCharges
-          | _ => f.run args g prev }) ++ [
+      if f.name == "1200 IRPJ" then
+        { f with run := fun args g prev =>
+            match evaluateBr g with
+            | .eligible irpj csll _ _ annualRpa _ =>
+              -- Preserve the year-specific non-resident WHT charges (2025: Lei 9.249/1995 art. 10 & MP 2.159-70/2001 art. 3;
+              -- 2026: Lei 9.249/1995 art. 10 §§ 4º-5º inserted by Lei 15.270/2025 art. 8, plus qualifiedTechnicalServices).
+              let whtCharges := (f.run args g prev).filter fun ch => ch.tax != "IRPJ" && ch.tax != "CSLL"
+              let st := "LC 123/2006 arts. 3, 13, 13-A, 18 e Anexo I (Simples Nacional — Comércio: alíquota efetiva mensal sobre RBT12; 2026: LC 214/2025 art. 544 III)"
+              [flatCharge .cit "Simples Nacional — IRPJ (LC 123/2006 Anexo I)" irpj (base := annualRpa) (statute := st),
+               flatCharge .cit "Simples Nacional — CSLL (LC 123/2006 Anexo I)" csll (base := annualRpa) (statute := st)]
+              ++ whtCharges
+            | _ => f.run args g prev }
+      else if isSimplesReplacedPayrollFamily f.name then
+        -- LC 123/2006 art. 13 VI and § 3º: suppress separate art. 22 I/II CPP/RAT and salário-educação when Simples Anexo I applies
+        { f with run := fun args g prev =>
+            match evaluateBr g with
+            | .eligible _ _ _ _ _ _ => []
+            | _ => f.run args g prev }
+      else f) ++ [
       { name := "Simples Nacional — CPP e tributos indiretos integrados (LC 123/2006 Anexo I)",
         covers := [],
         run := fun _ g _ =>
