@@ -1,4 +1,5 @@
 import TaxKernel.Global2
+import EsGlobal.Pit
 
 /-!
 # ES: cross-border and time concepts (CXX; optional inputs, absent by default)
@@ -344,7 +345,7 @@ def family (yr : String) (pit : List String → Canon → Json) : Family :=
 
 def wrapModel (m : GlobalModel) : GlobalModel :=
   let rs := rules m.year
-  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year m.pit] }
+  { m with families := (m.families.map fun f => { f with run := fun a g p => f.run a (buyerAdjust rs (acqAdjust rs g)) p }) ++ [family m.year (bookedPit m)] }
 def wrap (d : DatedModel) : DatedModel := { d with base := wrapModel d.base, years := d.years.map wrapModel }
 
 end EsGlobal.CxxConcepts

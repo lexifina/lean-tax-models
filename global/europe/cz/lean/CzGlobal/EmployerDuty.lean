@@ -8,7 +8,7 @@ private def minutes (record : Json) (key : String) : Except String Nat := do
 
 private structure EmployerAmounts where
   social : Int
-  productTotal : Int
+  knownProductTotal : Int
   periods : Array Json
   productBaseKnown : Bool
 
@@ -33,7 +33,7 @@ private def premium (year : Nat) (input : CanonGlobal) (profile : Json) : Except
     previous := (← minutes profile "precedingOrdinaryMinutes", ← minutes profile "precedingCategoryBMinutes")
   let mut totalBase := 0
   let mut totalDue := 0
-  let mut productTotal := 0
+  let mut knownProductTotal := 0
   let mut periods := #[]
   let mut productBaseKnown := true
   for index in [:months.size] do
@@ -51,12 +51,17 @@ private def premium (year : Nat) (input : CanonGlobal) (profile : Json) : Except
     let assessed := min base (max 0 (48 * EmployerMonthly.average year - totalBase))
     if duty then
       -- 324/2025 Sb. §3(1),(3),(4): “4 % z vyměřovacího základu za rozhodné období”; “na celé koruny směrem nahoru”.
-      productBaseKnown := productBaseKnown && assessed == base
-      let amount := ceilDiv (4 * base) 100
       let period := index + 1
       let deadline := Json.mkObj [("month", toJson (period % 12 + 1)), ("year", toJson (year + period / 12))]
-      periods := periods.push (Json.mkObj [("month", toJson period), ("amountCZK", toJson amount), ("dueByMonthEnd", deadline)])
-      productTotal := productTotal + amount
+      let entry := Json.mkObj [("month", toJson period), ("dueByMonthEnd", deadline)]
+      -- 324/2025 Sb. §2(h), §3(1),(3): each established calendar period has its own amount and deadline.
+      if assessed == base then
+        let amount := ceilDiv (4 * base) 100
+        periods := periods.push (entry.setObjVal! "amountCZK" (toJson amount))
+        knownProductTotal := knownProductTotal + amount
+      else
+        periods := periods.push entry
+        productBaseKnown := false
     if assessed > 0 && ordMinutes + specialMinutes == 0 then throw "missing preceding worked-time allocation (§5a(2))"
     -- §5a(2): ordinary base rounds down; category (b) rounds up. §5a(3) takes priority for that month.
     let ordinaryBase := if duty || assessed == 0 then assessed else assessed * ordMinutes / (ordMinutes + specialMinutes : Nat)
@@ -69,7 +74,7 @@ private def premium (year : Nat) (input : CanonGlobal) (profile : Json) : Except
     totalDue := totalDue + due
     totalBase := totalBase + base
   unless totalBase == worker.wages do throw "sum of final monthly bases must match the declared assessed wages"
-  return ⟨totalDue, productTotal, periods, productBaseKnown⟩
+  return ⟨totalDue, knownProductTotal, periods, productBaseKnown⟩
 
 private def profile? (input : CanonGlobal) : Option Json :=
   (input.household.raw.getObjVal? "czEmployerABMonths").toOption
@@ -83,10 +88,10 @@ private def productRoute (model : GlobalModel) (input : CanonGlobal) : Canon := 
   let routed := model.route input
   if let some profile := profile? input then
     if let .ok amounts := premium 2026 input profile then
-      if amounts.productBaseKnown then
-        let ledger := Json.mkObj [("statute", toJson "324/2025 Sb. §§2–4, 12"), ("periodYear", toJson (2026 : Nat)),
-          ("totalCZK", toJson amounts.productTotal), ("periods", Json.arr amounts.periods)]
-        return { routed with raw := routed.raw.setObjVal! derivedKey ledger }
+      let sumKey := if amounts.productBaseKnown then "totalCZK" else "knownSubtotalCZK"
+      let ledger := Json.mkObj [("statute", toJson "324/2025 Sb. §§2–4, 12"), ("periodYear", toJson (2026 : Nat)),
+        (sumKey, toJson amounts.knownProductTotal), ("periods", Json.arr amounts.periods)]
+      return { routed with raw := routed.raw.setObjVal! derivedKey ledger }
   if (routed.raw.getObjVal? derivedKey).isOk then
     return { routed with raw := routed.raw.setObjVal! derivedKey Json.null }
   return routed
@@ -125,7 +130,7 @@ private def wrap (model : GlobalModel) : GlobalModel :=
       | some profile => match premium year input profile with
         | .error why => notices ++ ["2200 employer monthly class profile unsupported: " ++ why]
         | .ok amounts => (notices.filter (· != "maximum assessment base for social insurance (48 × average wage) not applied")) ++
-            (if !amounts.productBaseKnown then ["Private retirement-product amount unsupported: duty-month base crosses the public insurance ceiling"] else []) }
+            (if !amounts.productBaseKnown then ["Private retirement-product amount unresolved for periods without amountCZK at the public insurance ceiling; no annual total"] else []) }
 
 def dated (model : DatedModel) : DatedModel :=
   { model with base := wrap model.base, years := model.years.map wrap }

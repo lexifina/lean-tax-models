@@ -464,7 +464,9 @@ def params : P :=
     reit := some { minDistBp := 9000, exempt := false, statute := "법인세법 51조의2 (1) (REIT: dividends of at least 90 % of the distributable income deducted)" },
     loan := some { deemedRateBp := 460, statute := "법인세법 52조, 시행령 89조 (3) (가지급금 인정이자 at the 당좌대출이자율 4.6 %)" },
     don := some { capProfitBp := 1000, statute := "법인세법 24조 (3) (일반기부금: 10 % of income)" },
-    fdiv := some { tiers := [(1000, (-1), 0, 9500)], statute := "법인세법 (CITL) 2022년 개정 - 외국자회사 수입배당금 익금불산입: 내국법인이 외국법인 의결권 10% 이상 보유 시 배당금의 95% 익금불산입 (effective 1 January 2023)" } }
+    -- 법인세법 제18조의4 제1항·제4항 제1호·제2호, 시행령 제18조 제1항(배당기준일 현재 6개월[180일] 이상 계속 보유)·제2항(실제부담세액 15 % 이하 제외 -> > 1500 bp)·제3항(혼성금융상품 제외)
+    -- Held 2025: 법인세법_20250701_267551.txt (lsiSeq=267551) & corporate_decree_2025_effective_body.html.gz (lsiSeq=269543, efYd=20250228)
+    fdiv := some { tiers := [(1000, (-1), 180, 9500)], minSourceRateBp := 1501, antiHybrid := true, statute := "법인세법 제18조의4 제1항·제4항 제1호·제2호, 시행령 제18조 제1항·제2항·제3항 (외국자회사 의결권 10 % 이상·배당기준일 현재 6개월 이상 보유 시 95 % 익금불산입; 실제부담세액 15 % 이하 특정외국법인 및 혼성금융상품 제외)" } }
 
 /-- the 2026 key -/
 def params26 : P :=
@@ -474,7 +476,9 @@ def params26 : P :=
     reit := some { minDistBp := 9000, exempt := false, statute := "법인세법 51조의2 (1) (REIT: dividends of at least 90 % of the distributable income deducted)" },
     loan := some { deemedRateBp := 460, statute := "법인세법 52조, 시행령 89조 (3) (가지급금 인정이자 at the 당좌대출이자율 4.6 %)" },
     don := some { capProfitBp := 1000, statute := "법인세법 24조 (3) (일반기부금: 10 % of income)" },
-    fdiv := some { tiers := [(1000, (-1), 0, 9500)], statute := "법인세법 (CITL) 2022년 개정 - 외국자회사 수입배당금 익금불산입: 내국법인이 외국법인 의결권 10% 이상 보유 시 배당금의 95% 익금불산입 (effective 1 January 2023)" } }
+    -- 법인세법 제18조의4 제1항·제4항 제1호·제2호, 시행령 제18조 제1항·제2항·제3항 (2026 unchanged)
+    -- Held 2026: 법인세법_20260701.txt (lsiSeq=280349) & corporate_decree_2026_body.html.gz (lsiSeq=290843, efYd=20261001)
+    fdiv := some { tiers := [(1000, (-1), 180, 9500)], minSourceRateBp := 1501, antiHybrid := true, statute := "법인세법 제18조의4 제1항·제4항 제1호·제2호, 시행령 제18조 제1항·제2항·제3항 (외국자회사 의결권 10 % 이상·배당기준일 현재 6개월 이상 보유 시 95 % 익금불산입; 실제부담세액 15 % 이하 특정외국법인 및 혼성금융상품 제외)" } }
 
 def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years := d.years.map (wrap params26) }
 
@@ -485,8 +489,14 @@ def wrapD (d : DatedModel) : DatedModel := { base := wrap params d.base, years :
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"entityKind\":\"reit\",\"company\":{\"turnover\":7100000000,\"profit\":1420000000,\"employees\":50,\"payroll\":1420000000,\"distributedBp\":10000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 1420000000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7100000000,\"profit\":1420000000,\"employees\":50,\"payroll\":1420000000,\"shareholderLoans\":710000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 32660000 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7100000000,\"profit\":1420000000,\"employees\":50,\"payroll\":1420000000,\"charitableDonations\":213000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 0 && (deltas params g).2.1 == 49700000 | .error _ => false) | .error _ => false)
-#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7100000000,\"profit\":1420000000,\"employees\":50,\"payroll\":1420000000,\"dividendsReceived\":284000000,\"foreignDividendsReceived\":170400000,\"participationBp\":2500,\"participationHeldDays\":800,\"dividendSourceTaxRateBp\":2000,\"dividendsDeductibleAtSource\":71000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 252760000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
-#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7100000000,\"profit\":1420000000,\"employees\":50,\"payroll\":1420000000,\"dividendsReceived\":284000000,\"foreignDividendsReceived\":170400000,\"participationBp\":2500,\"participationHeldDays\":800,\"dividendSourceTaxRateBp\":500,\"dividendsDeductibleAtSource\":71000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 252760000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+-- 법인세법 §18의4④2, 시행령 §18③: hybrid deductible part 71m excluded -> 113.6m*80% + (170.4m-71m)*95% = 90.88m + 94.43m = 185.31m
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7100000000,\"profit\":1420000000,\"employees\":50,\"payroll\":1420000000,\"dividendsReceived\":284000000,\"foreignDividendsReceived\":170400000,\"participationBp\":2500,\"participationHeldDays\":800,\"dividendSourceTaxRateBp\":2000,\"dividendsDeductibleAtSource\":71000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 185310000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+-- 법인세법 §18의4④1, 시행령 §18②: effective rate <= 15 % (500 bp, 1500 bp) excluded -> domestic 113.6m*80% = 90.88m only
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7100000000,\"profit\":1420000000,\"employees\":50,\"payroll\":1420000000,\"dividendsReceived\":284000000,\"foreignDividendsReceived\":170400000,\"participationBp\":2500,\"participationHeldDays\":800,\"dividendSourceTaxRateBp\":500,\"dividendsDeductibleAtSource\":71000000}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 90880000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
 #guard (match Json.parse "{\"id\":\"t\",\"year\":2025,\"entity\":\"company\",\"company\":{\"turnover\":7100000000,\"profit\":1420000000,\"employees\":50,\"payroll\":1420000000,\"dividendsReceived\":284000000,\"foreignDividendsReceived\":284000000,\"participationBp\":2500,\"participationHeldDays\":800}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params g).1 == 269800000 && (deltas params g).2.1 == 0 | .error _ => false) | .error _ => false)
+-- 법인세법 시행령 §18①·② boundaries (2025 & 2026): held 179 vs 180 days; source rate 1500 vs 1501 bp
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":7100000000,\"profit\":1420000000,\"dividendsReceived\":100000000,\"foreignDividendsReceived\":100000000,\"participationBp\":1000,\"participationHeldDays\":179,\"dividendSourceTaxRateBp\":1501}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":7100000000,\"profit\":1420000000,\"dividendsReceived\":100000000,\"foreignDividendsReceived\":100000000,\"participationBp\":1000,\"participationHeldDays\":180,\"dividendSourceTaxRateBp\":1500}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 0 | .error _ => false) | .error _ => false)
+#guard (match Json.parse "{\"id\":\"t\",\"year\":2026,\"entity\":\"company\",\"company\":{\"turnover\":7100000000,\"profit\":1420000000,\"dividendsReceived\":100000000,\"foreignDividendsReceived\":100000000,\"participationBp\":1000,\"participationHeldDays\":180,\"dividendSourceTaxRateBp\":1501}}" with | .ok j => (match parseGlobal j with | .ok g => (deltas params26 g).1 == 95000000 | .error _ => false) | .error _ => false)
 
 end KrGlobal.CxeConcepts

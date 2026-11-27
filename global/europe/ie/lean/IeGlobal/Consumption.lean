@@ -49,6 +49,33 @@ def vat : Vat :=
 
 def vatStatute : String := "VATCA 2010 s. 46 (1) (a) 23 %, (b) zero (Sch. 2), (c) 13.5 % (Sch. 3), (ca), (caa) 9 %; Sch. 1 (exempt); s. 2 (1) & s. 6 (1) (c)-(d) (FA 2024 s. 78) goods threshold €85,000 / services threshold €42,500"
 
+/-- VATCA 2010 ss. 37(1), 46(1)(a): "total consideration ... but not including
+value-added tax" and "23 per cent" (standard rate unchanged in 2025 and 2026;
+Finance Act 2012 s. 87, effective 1 January 2012). Tax-inclusive basket amounts
+retain fractional VAT until the final whole-euro output. Invoice cent rounding
+is not represented by the aggregate basket interface. -/
+def addVatFractions (a b : Int × Int) : Int × Int :=
+  (a.1 * b.2 + b.1 * a.2, a.2 * b.2)
+
+def basketVatFraction (v : Vat) (xs : List Spend) : Int × Int :=
+  xs.foldl (fun acc s =>
+    let r := v.rateOf s.good
+    addVatFractions acc (pos s.amount * r, BP + r)) (0, 1)
+
+def basketVatAmount (v : Vat) (xs : List Spend) : Int :=
+  let f := basketVatFraction v xs
+  divR .down f.1 f.2
+
+def basketVatCharge (v : Vat) (xs : List Spend) (statute : String) : Charge :=
+  charge .vat v.name (isum (xs.map (·.amount))) id (fun _ => basketVatAmount v xs)
+    (event := "basket") (bearer := .consumer)
+    (statute := statute ++ "; VATCA 2010 s. 37(1): fractional VAT retained until basket output")
+
+-- VATCA 2010 ss. 37(1), 46(1)(a): partitioning the same standard-rated
+-- consideration cannot remove VAT by truncating each partition to a euro.
+#guard basketVatAmount vat [{ good := .other, amount := 698 }]
+    == basketVatAmount vat [{ good := .other, amount := 324 }, { good := .other, amount := 374 }]
+
 def isServiceGood (gd : Good) : Bool :=
   match gd with
   | .hotels | .restaurants | .health | .education | .financial | .insurance | .rent | .transport => true
@@ -202,7 +229,7 @@ set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "5111 VAT", covers := [.vat, .excise, .excise],
      run := fun args g prev =>
-       (if g.consumption.isEmpty then [] else [vat.basketCharge g.consumption vatStatute])
+       (if g.consumption.isEmpty then [] else [basketVatCharge vat g.consumption vatStatute])
        ++ businessCharges g
        ++ (if g.year == 2025 then exciseRuleCharges (fuelRules2025 ++ alcoholRules2025) g
            else excise.charges (g.consumption.filter (fun s => s.good != .cigarettes)))

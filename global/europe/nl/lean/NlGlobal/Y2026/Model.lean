@@ -60,12 +60,12 @@ def familyYear (n : String) : FamilyYear :=
 set_option linter.unusedVariables false in
 def plan : YearPlan :=
   { year := 2026,
-    pit := .line (fun args c => pitLine26 args c.raw) "Wet IB 2001 geldig op 2026-01-01 (art. 2.10, 2.10a, 2.12, 2.13, 3.76, 5.2, 5.3, 5.5, 8.10, 8.11, 8.14a, 8.17, 8.18); AKW art. 12 lid 3 (2026-01-01, 2026-07-01), Wkb art. 1-2, WML art. 8 (2026-01-01); premies volksverzekeringen 2026 17,90/0,10/9,65 % to 38 883 (Belastingdienst table 2024-2026); Zvw 4,85 % / 79 409 (Belastingdienst, NLTax.Params); box-3 bank/debt percentages as the text reads on 2026-11-22 (set after the year)",
+    pit := .line (fun args c => pitLine26 args c.raw) "Wet IB 2001 geldig op 2026-01-01 (art. 2.10, 2.10a, 2.12, 2.13, 3.76, 5.2, 5.3, 5.5, 8.10, 8.11, 8.14a, 8.17, 8.18); AKW art. 12 lid 3 (2026-01-01, 2026-07-01), Wkb art. 1-2, WML art. 8 (2026-01-01); premies volksverzekeringen 2026 17,90/0,10/9,65 % to 38 883 (Belastingdienst table 2024-2026); Zvw 4,85 % / 79 409 (Belastingdienst, NLTax.Params); box3 annual projection: bank1.28%/debt2.70% from Belastingdienst2026 provisional publication; WetIB5.2/10.6ter, definitive2026 bank/debt rates not yet published",
     families := familyYear,
     absent := [{ oecd := .wealth, why := "Vermogensbelasting not levied: none in the 2026 texts read" }],
     notes := ["Netherlands 2026: kernel 2.10.0 dated model; family statuses in NlGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => NlGlobal.F2Gains0.notes26 g ++ NlGlobal.Y2026.Other.unsupported args g ++ NlGlobal.Y2026.Consumption.unsupported26 g ++ NlGlobal.Y2026.Property.unsupported args g ++ NlGlobal.Transfers.unsupported args g ++ NlGlobal.Corporate.unsupported args g ++ (if g.entity == .household then ["1100 PIT 2026 box 3: banktegoeden 1,37 % and schulden 2,70 % as Wet IB art. 5.2 reads on 2026-11-22; the 2026 percentages are set after the year (art. 10.6ter): provisional"] else []) ++ droppedNotes args g }
+    unsupported := fun args g => NlGlobal.F2Gains0.notes26 g ++ NlGlobal.Y2026.Other.unsupported args g ++ NlGlobal.Y2026.Consumption.unsupported26 g ++ NlGlobal.Y2026.Property.unsupported args g ++ NlGlobal.Transfers.unsupported args g ++ NlGlobal.Corporate.unsupported args g ++ (if g.entity == .household then ["1100 PIT2026 Box3 annual projection uses published provisional bank1.28% and debt2.70% (Belastingdienst2026; WetIB5.2/10.6ter). Definitive2026 bank/debt rates are not yet published. Proven actual return, when supplied, is compared with this provisional deemed benchmark; this is not a definitive assessment or the authority provisional-notice procedure."] else []) ++ droppedNotes args g }
 
 def model : GlobalModel := NlGlobal.model.forYear plan
 

@@ -35,9 +35,9 @@ def rules26 : List StackRule :=
 
 /-- The 1.x income tax with `amt` added to the household field `f`, less without it (the stacked charge of an amount that is all included). -/
 def pitDiff (m : GlobalModel) (g : CanonGlobal) (f : StackField) (amt : Int) : Int :=
-  jsonIncomeTax (m.pit [] (f.addTo (m.route g) 0 amt)) - jsonIncomeTax (m.pit [] (m.route g))
+  jsonIncomeTax (bookedPit m [] (f.addTo (m.route g) 0 amt)) - jsonIncomeTax (bookedPit m [] (m.route g))
 
-def famOf (m : GlobalModel) (rs : List StackRule) : Family := stackRuleFamily m.pit m.route rs name
+def famOf (m : GlobalModel) (rs : List StackRule) : Family := stackRuleFamily (bookedPit m) m.route rs name
 def family25 (m : GlobalModel) : Family := famOf m rules25
 def family26 (m : GlobalModel) : Family := famOf m rules26
 

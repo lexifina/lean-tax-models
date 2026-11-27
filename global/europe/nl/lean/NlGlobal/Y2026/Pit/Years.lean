@@ -183,7 +183,15 @@ def y2026 : YP :=
     kgbWealthSingle := eur 146011
     kgbWealthPartners := eur 184633
     box3Rate := 3600
-    box3Bank := 137
+    -- WetIB5.2/10.6ter(2),(4): final bank/debt rates follow year-end.
+    -- Belastingdienst2026 provisional page: "Banktegoeden: 1,28%";
+    -- "De percentages voor banktegoeden en schulden zijn nog voorlopig."
+    -- https://www.belastingdienst.nl/wps/wcm/connect/nl/box-3/content/berekening-box-3-inkomen-2026
+    -- Held2026-11-26
+    -- SHA2568fc90261a0d06b564f59bd012b0d970ba764c7b0f837f83789282e2aa6e5a98f
+    -- Labelled annual projection; definitive2026 rates remain unpublished.
+    -- The2025 final137bp parameter is unchanged (Stcrt2026,3708 I,V(a)).
+    box3Bank := 128
     box3Other := 600
     box3Debt := 270
     hvv := eur 59357
