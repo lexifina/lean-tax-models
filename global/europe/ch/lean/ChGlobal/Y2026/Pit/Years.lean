@@ -265,7 +265,8 @@ def fed2022 : FedYear :=
 DBG Art. 36 Abs. 2 now 2026 (top-up below; Abs. 2bis 263 unchanged).
 City of Zürich Steuerfuss is independently established for 2026 below.
 BVG monetary limits independently confirmed for2026 below; pension-plan assumptions unchanged.
-Zürich family allowances still await cantonal2026 verification. -/
+Zürich monthly family minimum amounts confirmed for2026 below.
+Annual income limits, monthly entitlement and complete recipient/education conditions remain unverified. -/
 def fedSingleRows2026 : List TRow :=
   [⟨15200, 0, 77⟩, ⟨33200, 13860, 88⟩, ⟨43500, 22920, 264⟩, ⟨58000, 61200, 297⟩, ⟨76200, 115250, 594⟩, ⟨82100, 150295, 660⟩, ⟨108900, 327175, 880⟩, ⟨141500, 614055, 1100⟩, ⟨185100, 1093655, 1320⟩, ⟨794000, 9131000, 1150⟩]
 
@@ -304,6 +305,14 @@ def zhCity2026 : Multiplier := { name := "cityZurich", rate := 11900 }
 def fed2026 : FedYear :=
   { fed2025 with
     year := 2026
+    -- Canton Zürich, EG FamZG ZH§4, current Nachtrag127; FamZG2026Art.5.
+    -- AHV/IV-BSV-SECO2026,p77; input Y26D/generator_inputs/ch_family2026.json.
+    -- EG FamZG ZH §4(1): "Die Mindesthöhe der Kinderzulage beträgt monatlich Fr. 215"; CHF/month,2026.
+    kzYoung := 215
+    -- EG FamZG ZH §4(1): "bis zum Ende des Monates, in welchem das Kind das zwölfte Altersjahr vollendet, danach monatlich Fr. 268."; CHF/month,2026.
+    kzOld := 268
+    -- EG FamZG ZH §4(2): "Die Mindesthöhe der Ausbildungszulage beträgt monatlich Fr. 268."; CHF/month,2026.
+    az := 268
     -- BVG2025 consolidation, applicable through2026-12-31; AHV/IV-BSV-SECO2026, p.44.
     -- Input: Y26D/generator_inputs/ch_bvg2026.json. Only annual monetary limits confirmed.
     -- BVG Art.7(1): "einen Jahreslohn von mehr als 22 680 Franken"; CHF/year,2026.
