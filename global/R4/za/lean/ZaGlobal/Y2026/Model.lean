@@ -16,7 +16,7 @@ import ZaGlobal.Y2026.Consumption
 | PIT (1.x) | changed: 2027 year of assessment, SARS table and rebates (B) | `Y2026.Pit` |
 | 5111 VAT | unchanged (15 %; thresholds not modelled) |
 | 4400 STT, 2200 UIF, 3000 SDL, 4300 estate duty, 1100 dividends tax | unchanged (SARS pages) |
-| 4300 donations tax | changed: exemption R100 000 to 28.2.2026, R150 000 from 1.3.2026 | `Y2026.Capital` |
+| 4300 donations tax | retained computation; 2026 s.56(2) amendment and commencement unverified | `Y2026.Capital`, `donationsSourceNotes26` |
 | 1100 stacked CGT | changed: exclusions R50 000 / R3 000 000 from YoA 2027, on the 2026 PIT (withStack) | `Y2026.Capital` |
 | 5121 Part 2A specific excise | changed: beer, wine, whisky, cigarette amounts from 25.2.2026 | `Y2026.Consumption` |
 -/
@@ -61,7 +61,7 @@ def plan : YearPlan :=
     absent := [{ oecd := .wealth, why := "PwC South Africa individual other taxes (Last reviewed 29.5.2026): South Africa does not levy any net wealth/worth taxes (not levied in 2026 as in 2025)." }],
     notes := ["South Africa 2026: kernel 2.10.0 dated model; family statuses in ZaGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] }
+    unsupported := fun args g => donationsSourceNotes26 g }
 
 def model : GlobalModel := ZaGlobal.model.forYear plan
 

@@ -10,9 +10,11 @@ Key 2026 = year of assessment 2027 (1 March 2026 - 28 February 2027), as the 202
   Act 2026 not read): inclusion rate 40 % unchanged; from the 2027 year of assessment the annual exclusion is R50 000
   (R40 000) and the primary residence exclusion R3 000 000 (R2 000 000). The stacked family is rebuilt on the 2026 PIT
   (`withStack`, PATTERN.md § 2), never reused. Death-year and small-business exclusions are not modelled (as in 2025).
-* Donations tax (entry 6, B: SARS 'Other taxes' 26/02/2026 and the Donations Tax page 19/08/2026): rates 20 % / 25 %
-  above R30 million unchanged (s. 64 (1)); the s. 56 (2) (b) annual exemption is R150 000 from 1 March 2026 and R100 000
-  for donations made in January-February 2026 (year of assessment 2026), by the line's date (undated: 1 July). -/
+* Donations tax: existing computational parameters from the SARS publications (entry6,
+  gradeB) are retained. Bill B34-2026 clause9 proposes an amendment to Income Tax Act
+  s.56(2); Parliament showed Introduction on2026-11-27. The enacted amendment and
+  assessment-year commencement are unverified. A source note marks the affected
+  2026 computations; no tax parameter is changed by this metadata overlay. -/
 
 namespace ZaGlobal.Y2026
 open Lean TaxKernel TaxKernel.Global
@@ -48,6 +50,16 @@ def zs4 : CanonGlobal := stackLine
 
 def donationsTax100 : Family :=
   R4.donorGiftFamily "Donations tax (20 % of donations to R30 million aggregated since 1 March 2018, 25 % above; first R150 000 a year exempt; spouses and PBOs exempt), on the donor" [(30000000, 2000)] 2500 100000 [.spouse, .charity] 7 "Income Tax Act 58 of 1962 s. 54, 56 (1) (b), (h), 56 (2) (b) (R100 000 for the 2026 year of assessment, to 28 February 2026), 59, 64 (1); SARS 'Donations Tax' page (19/08/2026). Liability: the donor (s. 59). Declared reading: each gift record is read from the donor's side (event 'gift i'), the donor's only gift of the year, on top of the record's 'prior' gifts made within 7 years (since 1 March 2018)"
+
+/-- Source metadata generated
+from cover/Y26D/generator_inputs/za_donations_source_warning.json.
+The date identifies the existing computational branch, not a certified force date. -/
+def donationsSourceNotes26 (g : CanonGlobal) : List String :=
+  if (g.year == 2026 && !(eventDate g < "2026-03-01") &&
+      g.transfers.any (fun t => t.kind == .gift &&
+        !([Relation.spouse, .charity].contains t.relation))) then
+    ["ZA 2026 donations: the enacted amendment to Income Tax Act s.56(2) and its assessment-year commencement are unverified. Bill B34-2026 clause 9 proposes the change; Parliament showed Introduction on 2026-11-27. The computed exemption is unverified."]
+  else []
 
 def donationsTax26 : Family :=
   -- 2025 fix (2026-11-22): ZaGlobal.donationsTax is now the 2025 R100 000 family; the R150 000 one is donationsTax150

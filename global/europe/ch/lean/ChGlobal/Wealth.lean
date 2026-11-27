@@ -590,31 +590,79 @@ conditions in Y26D/sources/ch_so_standing_law_read.json; no amount changes.
 Estate indexation is not the annual income indexation in45. Current/enacted
 law supplies the year-source evidence; this does not certify the complete
 net assessment, exact class, jurisdiction, exemption or donor history.
-Inheritance remains outside this gift-only branch because217-222 require
-a separate whole-estate assessment. See soGiftSourceNotes for limits.
+Recipient inheritance under223-232 is computed separately below;217-222
+need the explicit whole-net-estate assessment. See soGiftSourceNotes for limits.
 https://bgs.so.ch/api/de/texts_of_law/614.11
 https://bgs.so.ch/api/de/change_documents/file_dictionaries/1619/pdf_file -/
+/- SO StG614.11 §§223-232: recipient inheritance tax is distinct from the
+whole-estate Nachlasstaxe (§§217-222). §224(1): "Steuerpflichtig ist der
+Empfänger des Erbanfalles oder der Zuwendung." §229 lists assessed burdens,
+expenses, publicly accessible art and qualifying onward donations; it gives
+no general gift deduction. §239(2): "Von jeder Zuwendung werden 15'200
+Franken abgezogen" belongs only to the gift section. Final net recipient
+value and full SO assessment jurisdiction are supplied facts.
+Official version5504, effective1January2025, also current in2026:
+https://bgs.so.ch/api/de/texts_of_law/614.11
+held raw JSON SHA256 ca1817b34eb14d67e925554e179a06f4cd43ece2e9aa5a9b99e05bbb68539949.
+§232(1), classes2/4/5: "für die ersten 30‘396 Franken" 4%/9%/12%,
+"für die nächsten 45'596 Franken" 10%/22,5%/30%, "für die nächsten
+91'191 Franken" 12%/27%/36%, "ab 167‘183 Franken" 10%/22,5%/30%.
+§225 exempt relationships and §230 ordinary classes match the gift route;
+special class/domicile/allocation, donor history and valuation facts still
+need final assessment. No whole-estate value is inferred from a receipt. -/
+def soRecipientBase25 (t : Transfer) : Int :=
+  if t.kind == .gift then pos (t.statutoryValue - 15200) else pos t.statutoryValue
+
 def soGift25 (t : Transfer) : Int :=
   if t.relation == .spouse || t.relation == .child || t.relation == .grandchild ||
       t.relation == .parent || t.relation == .charity then 0 else
-    let base := pos (t.statutoryValue - 15200)
+    let base := soRecipientBase25 t
     let tariff : Schedule :=
       if t.relation == .sibling then
         Schedule.ofList [(0,400),(30396,1000),(75992,1200),(167183,1000)]
       else if t.relation == .nieceNephew then
         Schedule.ofList [(0,900),(30396,2250),(75992,2700),(167183,2250)]
       else Schedule.ofList [(0,1200),(30396,3000),(75992,3600),(167183,3000)]
-    divR .down (tariff.ticks base) BP
+    -- §232(1) "ab 167‘183 Franken": the last row rates the whole recipient base.
+    if base >= 167183 then
+      let flat := if t.relation == .sibling then 1000
+        else if t.relation == .nieceNephew then 2250 else 3000
+      divR .down (base * flat) BP
+    else divR .down (tariff.ticks base) BP
+
+/- SO StG§222, unchanged standing2025/2026: "8 Promille von den ersten
+500’000 Franken", "10 Promille von den nächsten 500’000 Franken",
+"13 Promille von den nächsten 500’000 Franken", "17 Promille von den
+nächsten 500’000 Franken"; "Ab 2’000’000 Franken ... 12 Promille".
+§217: "Der Nachlasstaxe unterliegt der reine Rücklass." `soNetEstateValue`
+is that expressly assessed whole net estate after §§219-221 and allocation;
+it is not inferred from the recipient transfer or household wages. -/
+def soNachlasstaxe25 (netEstate : Int) : Int :=
+  let base := pos netEstate
+  if base >= 2000000 then divR .down (base * 120) BP else
+    (Schedule.ofList [(0,80),(500000,100),(1000000,130),(1500000,170)]).tax {} base
 
 def statedSoGift25 (g : CanonGlobal) : Bool :=
-  statedEstateCanton25 g "SO" && g.transfers.all (fun t => t.kind == .gift)
+  statedEstateCanton25 g "SO" &&
+    g.transfers.all (fun t => t.kind == .gift || t.kind == .inheritance)
 
 def soGiftCharges25 (g : CanonGlobal) : List Charge :=
-  g.transfers.zipIdx.map fun (t, i) =>
-    charge .estate "Schenkungssteuer Solothurn" t.statutoryValue
-      (fun _ => pos (t.statutoryValue - 15200)) (fun _ => soGift25 t)
-      (event := s!"gift {i + 1}") (level := .state)
-      (statute := "SO StG614.11 §§229-240; current version5504 and enacted GS2024,26,232/239 in force1January2025; standing2025/2026 figures read26November2026")
+  let recipient := g.transfers.zipIdx.map fun (t, i) =>
+    charge .estate (if t.kind == .gift then "Schenkungssteuer Solothurn" else
+        "Erbschaftssteuer Solothurn (Empfänger)") t.statutoryValue
+      (fun _ => soRecipientBase25 t) (fun _ => soGift25 t)
+      (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
+      (statute := "SO StG614.11 §§223-232 (recipient inheritance), §§233-240 (gift only); current version5504 effective1January2025, same standing2026 provisions")
+  let estate := if g.transfers.any (fun t => t.kind == .inheritance) then
+    match (g.raw.getObjValAs? Int "soNetEstateValue").toOption with
+    | some netEstate =>
+      if netEstate < 0 then [] else
+        [charge .estate "Nachlasstaxe Solothurn" netEstate id soNachlasstaxe25
+          (event := "whole net estate") (level := .state)
+          (statute := "SO StG614.11 §§217-222; expressly assessed soNetEstateValue, standing2025/2026")]
+    | none => []
+    else []
+  recipient ++ estate
 
 /- Aargau StG 651.100 §§142-149, official 2025 text. §142(3)
 exempts spouses, descendants and parents; §147 class 2 contains siblings,
@@ -1289,7 +1337,7 @@ def standingEstateSourceNotes (g : CanonGlobal) : List String :=
 
 /-- Current standing amounts do not certify complete recipient assessment. -/
 def soGiftSourceNotes (g : CanonGlobal) : List String :=
-  if statedSoGift25 g then ["4300 SO gift tax: current statutory tariff and deduction read for2025/2026; estate indexation under240 has a cumulative trigger, not an annual replacement. Complete jurisdiction/allocation, five-year donor history and deduction use, assessed net valuation, exact relationship/imputed-spouse class and exemption facts must be established separately; final payment rounding is not verified. Inheritance requires separate whole-estate facts."] else []
+  if statedSoGift25 g then ["4300 SO gift tax: current statutory tariff and deduction read for2025/2026; estate indexation under240 has a cumulative trigger, not an annual replacement. Complete jurisdiction/allocation, five-year donor history and deduction use, assessed net valuation, exact relationship/imputed-spouse class and exemption facts must be established separately; final payment rounding is not verified. Recipient inheritance is computed under223-232 without the gift-only15200 deduction; additional Nachlasstaxe217-222 is computed only when soNetEstateValue explicitly supplies the assessed whole net estate. Absence of that input leaves the whole-estate levy uncomputed, not exempt."] else []
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
