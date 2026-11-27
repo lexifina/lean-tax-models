@@ -241,8 +241,26 @@ def presumidoRegime (g : CanonGlobal) : Bool :=
 def presumidoSelected (g : CanonGlobal) : Bool :=
   flagged g "lucroPresumido" || presumidoRegime g
 
+/-- Lei 9.718/1998 art. 14 I (redação Lei 12.814/2013) & II (held Planalto copy,
+https://www.planalto.gov.br/ccivil_03/leis/l9718.htm, archived 2025-07-02,
+SHA-256 9b269341c436b9eff5bdaed651ccc5bb427156d705efb337f851781592d606af; in force 2025 & 2026):
+obligatory lucro real (ineligible for lucro presumido) if:
+- I: "cuja receita total no ano-calendário anterior seja superior ao limite de R$ 78.000.000,00
+  (setenta e oito milhões de reais) ou proporcional ao número de meses do período, quando inferior a 12 (doze) meses"
+  (R$ 6,500,000 × priorYearMonths, default 12 -> R$ 78,000,000);
+- II: "cujas atividades sejam de bancos comerciais, bancos de investimentos, bancos de desenvolvimento,
+  caixas econômicas, sociedades de crédito, financiamento e investimento, ... empresas de seguros privados
+  e de capitalização ..." (modeled for flags strictly inside art. 14 II: `csllLc105I` and `csllArt3IIC`;
+  art. 14 III–VII and mixed classes not modeled unless asserted). -/
+def presumidoLimit (coJ : Json) : Int :=
+  6500000 * max 1 (min 12 (intField coJ "priorYearMonths" 12))
+
+def presumidoBarredArt14II (co : Company) : Bool :=
+  BrGlobal.Corporate.csllLc105I co || BrGlobal.Corporate.csllArt3IIC co
+
 def presumido (g : CanonGlobal) : Bool := g.entity == .company && presumidoSelected g
-  && intField (co g) "priorYearRevenue" g.company.turnover ≤ 78000000
+  && !presumidoBarredArt14II g.company
+  && intField (co g) "priorYearRevenue" g.company.turnover ≤ presumidoLimit (co g)
 
 /-- Lei 9.249/1995 art. 3 § 1 & Lei 9.430/1996 art. 2 § 3: internal divisions of one legal entity
 do not form separate taxpayers. When `company.divisions` is provided on an unaggregated company
@@ -878,5 +896,11 @@ def wrapModel (pitOf : List String → Canon → Int) (y : Nat) (m : GlobalModel
 #guard irpfmItemReducer 1200000 120000 (Json.mkObj [("amount", toJson (1200000 : Int)), ("resultYear", toJson (2026 : Int)), ("resultYearConfirmed", toJson true), ("payerCategory", "general"), ("financialStatementsProvided", toJson false), ("corpIrpjCsllDue", toJson (680000 : Int)), ("corpAccountingProfit", toJson (2000000 : Int))]) == 0
 #guard irpfmItemReducer 1200000 120000 (Json.mkObj [("amount", toJson (1200000 : Int)), ("resultYear", toJson (2026 : Int)), ("resultYearConfirmed", toJson true), ("payerCategory", "bank"), ("financialStatementsProvided", toJson true), ("corpIrpjCsllDue", toJson (800000 : Int)), ("corpAccountingProfit", toJson (2000000 : Int))]) == 60000
 #guard irpfmItemReducer 1200000 120000 (Json.mkObj [("amount", toJson (1200000 : Int)), ("resultYear", toJson (2026 : Int)), ("resultYearConfirmed", toJson true), ("payerCategory", "general"), ("simplifiedProfitOpted", toJson true), ("notLucroReal", toJson true), ("simplifiedRecordsConfirmed", toJson true), ("revenue", toJson (3000000 : Int)), ("payrollAndCharges", toJson (1000000 : Int)), ("corpIrpjCsllDue", toJson (560000 : Int))]) == 48000
+
+-- Lei 9.718/1998 art. 14 I-II (2025 & 2026): R$ 78M / 12-month proportional limit & bank/finance/capitalização bar
+#guard presumidoLimit (Json.mkObj []) == 78000000 && presumidoLimit (Json.mkObj [("priorYearMonths", toJson (6 : Int))]) == 39000000
+#guard presumidoBarredArt14II ({ flags := ["csllLc105I"] } : Company) == true
+#guard presumidoBarredArt14II ({ flags := ["csllArt3IIC"] } : Company) == true
+#guard presumidoBarredArt14II ({ flags := [] } : Company) == false
 
 end BrGlobal.Cover

@@ -205,7 +205,7 @@ structure P where
 
 /-- the layer acts on a company line that gives a concept key or, with `divAlways`, has dividends received -/
 def actsOn (p : P) (g : CanonGlobal) : Bool :=
-  active g || (p.divAlways && g.entity == .company && num (coJ g) "dividendsReceived" != 0)
+  active g || (p.divAlways && g.entity == .company && (num (coJ g) "dividendsReceived" != 0 || num (coJ g) "foreignDividendsReceived" != 0))
 
 def tiersFor (r : Part) (co : Json) : List (Int × Int × Int × Int) :=
   if has co "participationListed" then
@@ -273,20 +273,20 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
   let co := coJ g
   let base0 := num co "profit" + num co "addBacks" - num co "exemptIncome"
   let divOn := (has co "participationHeldDays" || has co "participationCost" || p.divAlways) && p.div.isSome
+  -- 26 U.S.C. § 245A(a): standalone foreignDividendsReceived qualifies when dividendsReceived is omitted; § 246(b) does not cap § 245A
+  let totDiv := max (pos (num co "dividendsReceived")) (pos (num co "foreignDividendsReceived"))
   let eDiv := match p.div with
     | some r => if divOn then
-        let tot := pos (num co "dividendsReceived")
         (match p.fdiv with
          | some f =>
-           let fo := min tot (pos (num co "foreignDividendsReceived"))
-           bpOf (tot - fo) (partBp r co) + (if f.onlyFlag != "" && !boolField co f.onlyFlag then fo
+           let fo := min totDiv (pos (num co "foreignDividendsReceived"))
+           bpOf (totDiv - fo) (partBp r co) + (if f.onlyFlag != "" && !boolField co f.onlyFlag then fo
              else if srcOk f co then bpOf (hybOf f co fo) (partBp f co) else 0)
-         | none => bpOf (hybOf r co tot) (partBp r co))
+         | none => bpOf (hybOf r co totDiv) (partBp r co))
       else 0
     | none => 0
   let eDiv := if !p.federalDivLimit || !divOn then eDiv else
-    let tot := pos (num co "dividendsReceived")
-    let dom := tot - min tot (pos (num co "foreignDividendsReceived"))
+    let dom := totDiv - min totDiv (pos (num co "foreignDividendsReceived"))
     let rate := match p.div with | some r => partBp r co | none => 0
     let st := UsGlobal.DividendDeduction.stateTax g.company eDiv
     eDiv - bpOf dom rate + UsGlobal.DividendDeduction.allowed dom rate (base0 - (eDiv - bpOf dom rate) - st)

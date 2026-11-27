@@ -29,16 +29,19 @@ def p6ieSdRes : TransferDuty := { name := "Stamp duty on conveyances (residentia
 /-- SDCA 1999 Sch. 1, CONVEYANCE or TRANSFER on sale: non-residential property 7,5 % -/
 def p6ieSdNonRes : TransferDuty := { name := "Stamp duty on conveyances (non-residential property)", sched := Schedule.flat 750, kinds := [.land] }
 
-/-- SDCA 1999 Sch. 1, head "CONVEYANCE or TRANSFER on sale of any stocks or marketable securities":
-1 % of consideration, rounded up to a whole euro. Official 2025 Revenue Notes for Guidance,
-Schedules and Appendices, p. 5:
-https://www.revenue.ie/en/tax-professionals/documents/notes-for-guidance/stamp-duty/2025/schedules-appendices.pdf
-The enacted Schedule is at https://www.irishstatutebook.ie/eli/1999/act/31/schedule/1/enacted/en/html .
-The source also describes a <= EUR 1,000 exemption for stock transfer forms; the purchase input has no
-instrument-form field, so this rule covers ordinary listed-share transfers. -/
+/-- SDCA 1999 s. 1(1) & Sch. 1, head "CONVEYANCE or TRANSFER on sale of any stocks or marketable securities":
+"stock" includes "any share ... in the capital stock or funded debt of any ... company, or society in the State"
+(both listed and unlisted shares: https://www.irishstatutebook.ie/eli/1999/act/31/section/1/enacted/en/html).
+Rate: "1 per cent of the consideration ... rounded up to the nearest" euro
+(https://www.irishstatutebook.ie/eli/1999/act/31/schedule/1/enacted/en/html; Revenue Notes for Guidance SDCA 1999
+2025 Schedules & Appendices p. 5, sha256 bb044bb3...; unchanged for 2026,
+FA 2025 s. 80(c) https://www.irishstatutebook.ie/eli/2025/act/18/section/80/enacted/en/html).
+Applies to both 2025 and 2026 (`Y2026/Model.lean` carries this family forward with `.same`).
+Note: the <= EUR 1,000 exemption for paper stock transfer forms (executed on or after 24 Dec 2008) is not
+modelled because the canonical `Purchase` input has no instrument-form field. -/
 def ot9ShareDuty : TransferDuty :=
   { name := "Stamp duty on stocks or marketable securities", sched := Schedule.flat 100,
-    kinds := [.listedShares], round := Rule.unitUp }
+    kinds := [.listedShares, .unlistedShares], round := Rule.unitUp }
 
 
 /-! ## Local property tax, 2025 (standard national basic rates)
@@ -103,8 +106,12 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
   ++ (if g.purchases.any (fun p => p.kind == .realEstate) then ["4400 stamp duty: other real estate is taken as residential property (1 / 2 / 6 %); commercial property bears 7,5 %"] else [])
   ++ (if g.purchases.any (fun p => p.kind == .land) then ["4400 stamp duty: land is taken as non-residential (7,5 %); residential land follows the residential rates"] else [])
   ++ (if g.purchases.any (fun p => p.kind == .home || p.kind == .realEstate) then ["4400 stamp duty: the apartment-block rates, the s. 31E 15 % rate, consanguinity relief and the aggregation of linked transactions are not applied"] else [])
+  ++ (if g.purchases.any (fun p => p.kind == .listedShares || p.kind == .unlistedShares) then ["4400 stamp duty (stocks or marketable securities, SDCA 1999 s. 1(1), Sch. 1): 1 % rounded up applies to both listed and unlisted Irish-company shares; the <= EUR 1,000 paper stock-transfer-form exemption, foreign-loan-security exemption and Part 7 reliefs (e.g. group/reconstruction relief) are not modelled"] else [])
 
 #guard p6ieSdRes.amount { kind := .home, price := 200000 } == 2000
+#guard ot9ShareDuty.amount { kind := .listedShares, price := 77542 } == 776
+#guard ot9ShareDuty.amount { kind := .unlistedShares, price := 77542 } == 776
+#guard ot9ShareDuty.amount { kind := .unlistedShares, price := 100000 } == 1000
 #guard p6ieSdRes.amount { kind := .home, price := 2000000 } == 50000
 #guard p6ieSdRes.amount { kind := .vehicle, price := 100000 } == 0
 #guard p6ieSdNonRes.amount { kind := .land, price := 200000 } == 15000

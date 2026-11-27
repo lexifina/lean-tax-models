@@ -76,6 +76,8 @@ inductive Act where
   | add (field : String) (heads : Heads)
   | deduct
   | flat (name : String) (rateBp : Int)
+  /-- AU s.82-10(3) maximum rate, ordinary assessment for supported within-cap payments. -/
+  | auEtp (name : String) (incomeRateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
   | spread (field : String) (n : Int)
   | credit (name : String) (rateBp : Int) (cap : Int) (refundable : Bool)
@@ -264,6 +266,31 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
       { st with g := g', out := st.out ++ delta m args g g' .pit r.name r.statute x }
   | .flat name rate =>
     let t := bp x rate
+    if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
+  | .auEtp name rate =>
+    -- ITAA1997s.82-10(2)-(3): assessable component; income-tax rate "does not exceed"
+    -- 15%/30%, rather than an unconditional flat tax. MLA1986ss.6-7: ordinary threshold.
+    -- Simple annual adult/full-year resident assessment: one payment wholly within
+    -- its cap, one adult, no dependants, no HELP, appropriate full-year hospital cover.
+    -- Other categories retain their prior calculation pending complete annual treatment.
+    let simple := (g.household.year == 2025 || g.household.year == 2026) &&
+      (arr h "adults").length == 1 && (arr h "children").isEmpty &&
+      !flag h "married" && num person "age" ≥ 18 && !flag person "helpDebt" &&
+      boolField person "privateHospitalCover" true && !flag person "genuineRedundancy" &&
+      x == pos (num person "terminationPayment")
+    let t := if !simple then bp x (rate + 200) else
+      let g' := withHh g (addTo h ai "wages" x)
+      let assess := fun (v : CanonGlobal) =>
+        let c := m.route v
+        let c := AuGlobal.Stack.cgt.into.addAll c (AuGlobal.Stack.cgt.amounts c.adults.length v)
+        AuTax.compute (_root_.parseHousehold c.raw
+          (args.contains "--es" || args.contains "--oecd")
+          (args.contains "--income-support" || args.contains "--oecd"))
+      let before := assess g
+      let after := assess g'
+      let income := min (pos (after.incomeTax - before.incomeTax)) (x * rate / 100)
+      let levy := after.medicareLevy - before.medicareLevy
+      (income + levy) / 100
     if t == 0 then st else { st with out := st.out ++ [flatCharge .pit name t (statute := r.statute) (base := x)] }
   | .scale name bands mult =>
     let t := bp (bandTax bands x) mult
@@ -492,11 +519,11 @@ def auRules (lct grBase grPer etpCap : Int) : List Rule := [
   { key := "terminationPayment", who := .adult, name := "ETP taxable component within the cap (preservation age or over)",
     statute := "ITAA 1997 s. 82-130 (life benefit ETP), s. 82-10 (2) and (4) (taxable component taxed at no more than 15 % within the ETP cap at or above preservation age; 30 % below it), s. 83-170 (tax-free part of a genuine redundancy payment); Medicare levy 2 %",
     taxable := fun a _ => if num a "age" ≥ 60 then min (auEtp a grBase grPer) (auEtpCap a etpCap) else 0,
-    acts := [.flat "Tax on employment termination payment (within cap)" 1700] },
+    acts := [.auEtp "Tax on employment termination payment (within cap)" 1500] },
   { key := "terminationPayment", who := .adult, name := "ETP taxable component within the cap (below preservation age)",
     statute := "ITAA 1997 s. 82-10 (3) (taxable component taxed at no more than 30 % within the ETP cap below preservation age); Medicare levy 2 %",
     taxable := fun a _ => if num a "age" < 60 then min (auEtp a grBase grPer) (auEtpCap a etpCap) else 0,
-    acts := [.flat "Tax on employment termination payment (within cap)" 3200] },
+    acts := [.auEtp "Tax on employment termination payment (within cap)" 3000] },
   { key := "terminationPayment", who := .adult, name := "ETP taxable component above the cap",
     statute := "ITAA 1997 s. 82-10 (top marginal rate 45 % on the taxable component above the applicable cap: ETP cap 245,000 AUD in 2024-25 and 260,000 AUD in 2025-26, whole-of-income cap 180,000 AUD for non-excluded ETPs); Medicare levy 2 %",
     taxable := fun a _ => pos (auEtp a grBase grPer - auEtpCap a etpCap),

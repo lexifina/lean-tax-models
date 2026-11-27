@@ -80,16 +80,78 @@ def ordinaryLossRegime (g : CanonGlobal) (r : CorpRegime) : CorpRegime :=
   if g.company.turnover <= 60000 then r else
   { r with lossFull := 0, lossExcessBp := 5000 }
 
+/-- Eligible carried balances governed by ZDP595/2003§30(1), in wholeEUR.
+`periodsElapsed` counts actual assessment periods after the loss period, not calendar years.
+Current §30(1): "počas najviac piatich ... zdaňovacích období"; §30(1)(b): "50 % základu dane".
+The FS official2026FAQquestion1 applies that limit separately to each loss period, then the
+overall tax-base limit. Dated2025/2026 texts and URL/version/SHA256: ownsk/exchange-tax-provisions.json.
+Earlier transitional regimes and successor allocations require additional facts. -/
+structure LossPeriod where
+  balance : Int
+  periodsElapsed : Int
+  deriving Repr, Inhabited
+
+/-- Per-company `skLossPeriods`: array of {amount, periodsElapsed}; the amounts are eligible
+remaining balances under§30(1). `skMicrotaxpayer` supplies actual current-year qualification
+unless taxable revenue already rules it out; `skLossDeductionTerminated` states liquidation
+or bankruptcy (§30(2)). The ordinary profile is a continuing company, with no successor transfer.
+Incomplete records leave the existing aggregate-balance route and its disclosed limitations. -/
+def lossPeriodsOf (j : Lean.Json) : Option (List LossPeriod) := do
+  let ps ← match j.getObjVal? "skLossPeriods" with
+    | .ok (.arr a) => some a.toList
+    | _ => none
+  ps.mapM fun p => do
+    let amount ← match p.getObjVal? "amount" with
+      | .ok (.num n) => some (numToInt n)
+      | _ => none
+    let elapsed ← match p.getObjVal? "periodsElapsed" with
+      | .ok (.num n) => some (numToInt n)
+      | _ => none
+    return { balance := pos amount, periodsElapsed := elapsed }
+
+def lossBool? (j : Lean.Json) (key : String) : Option Bool :=
+  match j.getObjVal? key with
+  | .ok (.bool b) => some b
+  | _ => none
+
+/-- Group entries of the same assessment period before applying its limit. Ages0 and6+
+cannot be carried under§30(1); §30(2) ends the deduction at liquidation/bankruptcy.
+The kernel company contract uses wholeEUR, so its downward whole-unit cap convention remains. -/
+def periodLossOffset (ps : List LossPeriod) (base : Int) (micro terminated : Bool) : Int :=
+  if terminated then 0 else
+    let b := pos base
+    let cap := if micro then b else b / 2
+    min b (sumInts ((List.range 5).map fun n =>
+      min cap (ps.foldl (fun total p =>
+        if p.periodsElapsed = Int.ofNat (n + 1) then total + pos p.balance else total) 0)))
+
 def lossStatute (g : CanonGlobal) : String :=
   if (g.year == 2025 || g.year == 2026) && decide (g.company.turnover > 60000) && decide (g.company.lossesForward > 0) then
     citStatute ++ "; ZDP595/2003 §30(1)(b), §2(w): 50% cap on eligible carried losses; taxable revenue above60000EUR excludes microtaxpayer class"
   else citStatute
 
+/-- Both2025/2026: preserve the ordinary aggregate fallback when period facts/classification
+are absent. With actual period records, apply §30 separately to each period; the resulting
+eligible balance can then use the kernel's full-balance offset without another aggregate cap. -/
+def citWithLossPeriods (g : CanonGlobal) (r : CorpRegime) : Charge :=
+  let j := match g.raw.getObjVal? "company" with | .ok c => c | _ => Lean.Json.null
+  let micro := if g.company.turnover > 60000 then some false else lossBool? j "skMicrotaxpayer"
+  match lossPeriodsOf j, micro with
+  | some ps, some m =>
+    if g.year = 2025 || g.year = 2026 then
+      let used := periodLossOffset ps (r.beforeLosses g.company) m
+        ((lossBool? j "skLossDeductionTerminated").getD false)
+      let co := { g.company with lossesForward := used }
+      ({ r with lossFull := -1, lossExcessBp := 10000 }).citCharge co
+        (citStatute ++ "; ZDP595/2003§30(1),(2): supplied eligible loss periods, five-period limit; ordinary50% limit per period, current microtaxpayer full-base limit; overall deduction not above tax base; liquidation/bankruptcy ends deduction")
+    else (ordinaryLossRegime g r).citCharge g.company (lossStatute g)
+  | _, _ => (ordinaryLossRegime g r).citCharge g.company (lossStatute g)
+
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "1200 Daň z príjmov právnickej osoby", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then [(ordinaryLossRegime g (if g.company.turnover > 5000000 then citLarge else cit)).citCharge g.company (lossStatute g)] else []) },
+       (if g.entity == .company then [citWithLossPeriods g (if g.company.turnover > 5000000 then citLarge else cit)] else []) },
    { name := "1200 Daň vyberaná zrážkou (úroky, licenčné poplatky) (8)", covers := [.cit],
      run := fun args g prev =>
        (if g.entity == .company then p10skSw.charges g else []) },
@@ -105,7 +167,7 @@ def notes : List String := ["SK 1200: Slov-Lex znenie od 1. 1. 2025", "SK 1200 w
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
-  ++ (if g.entity == .company && g.company.lossesForward > 0 then ["1200: lossesForward supplies the eligible carried balance. Loss vintage and five-period expiry, microtaxpayer eligibility, transformations and liquidation termination require further facts; the ordinary50% cap is applied above60000EUR taxable revenue."] else [])
+  ++ (if g.entity == .company && g.company.lossesForward > 0 then ["1200: lossesForward supplies an aggregate eligible carried balance; without company.skLossPeriods (amount, actual periodsElapsed) and actual microtaxpayer classification, period-specific deduction and expiry remain unknown. With those period facts, the50% limit is per period and total deduction cannot exceed tax base; skLossDeductionTerminated handles liquidation/bankruptcy. Successor allocation, earlier transitional regimes and remaining-balance output require additional facts."] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (fun p => p.kind == .interest || p.kind == .royalty) then ["1200 withholding: the EU exemption (§ 13 ods. 1 písm. e)) not applied"] else [])
   ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taken as provided in Slovakia (§ 16 ods. 1 písm. c))"] else [])

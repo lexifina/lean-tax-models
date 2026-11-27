@@ -115,9 +115,28 @@ private def eeaDividendWht : StateWht :=
     { kind := .dividend, toCompany := some true, minStakeBp := 0, rateBp := 0,
       statute := "skatteloven § 2-38 (1) i, (2) a og (5), jf. § 10-64 b; skattebetalingsforskriften § 5-10a-1 (2) c-d og (3): dokumentert fritak ved skattetrekk" }] }
 
+private def documentedEeaInterestOrRoyalty (g : CanonGlobal) (payment : Payment) (index : Nat) : Bool :=
+  let raw := (outboundPayments g).getD index .null
+  let recipient := PaymentX.ofJson raw
+  let evidence := raw.getObjValD "noEeaInterestRoyaltySubstance"
+  (g.year == 2025 || g.year == 2026) && (payment.kind == .interest || payment.kind == .royalty) &&
+    0 < payment.amount && optBoolField raw "toCompany" == some true &&
+    recipient.lowTax == some true && 5000 <= payment.stakeBp && recipient.euEea == some true &&
+    recipient.recipientState != "" && recipient.recipientState != "NO" &&
+    optBoolField evidence "genuineEstablishmentAndActivity" == some true &&
+    ["informationExchange", "establishmentAuthorityCertificate"].contains (strField evidence "verifiedEvidenceRoute")
+
+private def eeaInterestRoyaltyWht (kind : IncomeKind) : StateWht :=
+  let provision := if kind == .interest then "10-80" else "10-81"
+  { p10noSw with rules := [StateRule.plain
+    { kind := kind, toCompany := some true, minStakeBp := 5000, rateBp := 0,
+      statute := s!"skatteloven § {provision} (2) a, jf. § 10-64 b; skattebetalingsloven § 5-4b: dokumentert etablering og økonomisk aktivitet i EØS" }] }
+
 private def withholdingCharges (g : CanonGlobal) : List Charge :=
   g.company.paymentsAbroad.zipIdx.map fun (payment, index) =>
-    let schedule := if documentedEeaDividend g payment index then eeaDividendWht else p10noSw
+    let schedule := if documentedEeaDividend g payment index then eeaDividendWht
+      else if documentedEeaInterestOrRoyalty g payment index then eeaInterestRoyaltyWht payment.kind
+      else p10noSw
     schedule.chargeOf payment (paymentXOf g index) index
 
 set_option linter.unusedVariables false in
