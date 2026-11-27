@@ -16,6 +16,9 @@ import HrTax.Tax
 * Self-employment: `selfEmployment` is the obrt's profit before the owner's own contributions (books, ZPD čl. 29-35;
   contributions are a business expense, čl. 33 st. 6); with `"pausal": true` it is the year's receipts, taxed on
   the paušal class (ZPD čl. 82; if receipts exceed 60.000 € the paušal is not available and books apply).
+  For books from 2025, the annual wage stream implies concurrent insurance unless `secondaryBusiness` (adult 1)
+  or `secondaryBusiness2` (adult 2) states otherwise. These fields describe full concurrent coverage or none;
+  part-year changes in insurance status and shorter periods of business activity are not modelled.
 * Pillar II membership: default yes (compulsory for those born after 1961 who joined after 2002); `"pillar2": false`
   charges 20 % pillar I.
 * Local rates: Zagreb by default; `"lowerRate"` / `"higherRate"` (bp) for another unit (checked against the ranges of
@@ -65,7 +68,8 @@ structure Own where
   rent : Int
   receipts : Int    -- all receipts (for the dependant test and donation cap)
 
-def mkOwn (y : YP) (o : Opts) (pausal : Bool) (a : Adult) (interest dividends gains rent : Int) : Own :=
+def mkOwn (y : YP) (o : Opts) (pausal : Bool) (a : Adult) (interest dividends gains rent : Int)
+    (secondaryBusiness : Option Bool := none) : Own :=
   let w := C * pos a.wages
   let pe := C * pos a.pension
   let se := C * a.selfEmployment
@@ -74,7 +78,13 @@ def mkOwn (y : YP) (o : Opts) (pausal : Bool) (a : Adult) (interest dividends ga
   -- applied to insured persons under age 40 on 1.1.2002 (born after 1961); explicit "pillar2" flag overrides.
   let p2 := if o.pillar2Set then o.pillar2 else decide (y.year > a.age + 1961)
   let ee := eeContribYearY y p2 w
-  let seC := if se = 0 then 0 else if usePausal then pausalContribYearY y p2 else seContribYearY y p2
+  let seC := if se = 0 then 0 else if usePausal then pausalContribYearY y p2
+    else if y.year ≥ 2025 && secondaryBusiness.getD (decide (w > 0)) then
+      -- ZD čl. 7 t. 6, 185(1), 186(5): current result, capped at the full-year 0,65 base (NN 137/2024 čl. 12).
+      let base := min (pos se) (12 * y.seBase)
+      -- ZD čl. 13(3), 14(2), 17(2): "10%" or "7,5%" + "2,5%" pension, "7,5%" health (NN 115/2016 čl. 2–4).
+      rnd ((if p2 then 750 else 1000) * base) + (if p2 then rnd (250 * base) else 0) + rnd (750 * base)
+    else seContribYearY y p2
   { age := a.age, wages := w, pension := pe, se, pausal := usePausal, ee, er := healthYear w, seC,
     seDoh := if usePausal then 0 else se - seC,
     pTax := if usePausal then pausalTaxY y se else 0,
@@ -161,8 +171,10 @@ def computeCentsY (y : YP) (c : Canon) : HhResult :=
   let two := c.isCouple
   let inv (x : Int) (first : Bool) : Int := if two then (if first then half1 x else half2 x) else x
   let x1 := mkOwn y o o.pausal1 a1 (inv c.interest true) (inv c.dividends true) (inv c.capitalGains true) (inv c.rentalIncome true)
+    (c.bool? "secondaryBusiness")
   let x2? : Option Own := c.adult2?.map fun a2 =>
     mkOwn y o o.pausal2 a2 (inv c.interest false) (inv c.dividends false) (inv c.capitalGains false) (inv c.rentalIncome false)
+      (c.bool? "secondaryBusiness2")
   let partners := two && (c.married || (c.bool? "cohabiting").getD false)
   let kids := childAllowanceMonthlyY y c.nChildren
   let depAmt := dependantAmountY y

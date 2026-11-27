@@ -8,6 +8,7 @@ import PlTax.Withholding
 
 Input: the shared contract's household (`cmp/shared/CONTRACT.md`). Poland-only optional fields, per adult:
 `plRegime` ("skala" default, "liniowy", "ryczalt"), `plZus` ("standard" default, "preferential", "none"),
+`plSeSickness` (false unless elected under SUS art. 11 ust. 2),
 `plRyczaltBp` (ryczałt rate in basis points, default 1200), `plSeRevenue` (business revenue, default = selfEmployment),
 `plSex` ("M" default, "F"; pkt 154 age), `plCommuter` (art. 22 ust. 2 pkt 3), `plReturning` (pkt 152). Per household:
 `plRentalOnePerson` (ryczałt art. 12 ust. 6 statement), `plFiling` ("best" default, "separate", "joint").
@@ -54,6 +55,7 @@ def parseHousehold (j : Json) : Household :=
           | .ok _ => jInt a "plSeRevenue"
           | .error _ => jInt a "businessRevenue"), pension := jInt a "pension",
         regime := parseRegime (jStr a "plRegime" "skala"), zus := parseZus (jStr a "plZus" "standard"), zusAuto := jStr a "plZus" "" == "",
+        seSickness := jBool a "plSeSickness",
         ryczaltBp := jInt a "plRyczaltBp" ryczaltDefaultBp, female := jStr a "plSex" "M" == "F",
         commuter := jBool a "plCommuter", returning := jBool a "plReturning" },
     married := jBool j "married",

@@ -119,11 +119,11 @@ def socialFamilies26 : List Family := [socialF26]
 def hh (w : Int) : CanonGlobal := { id := "t", household := { id := "t", adults := [{ wages := w }] } }
 -- below every cap: 20.5 % + 1 % of 100 m, as the 2025 family's 21.5 %
 #guard (socialF26.run [] (hh 100000000) []).map (·.due) == [20500000, 1000000]
-#guard ((VnGlobal.Social.fam0).run [] (hh 100000000) []).map (·.due) == [21500000]
+#guard ((VnGlobal.Social.fam0).run [] (hh 100000000) []).map (·.due) == [20500000, 1000000]
 -- 1 200 m (100 m a month): BHXH base 6 x 46.8 m + 6 x 50.6 m = 584.4 m -> 119,802,000; BHTN 12 x 100 m -> 12 m;
--- 2025: 21.5 % x 561.6 m = 120,744,000
+-- 2025: Employment Law38/2013 arts57(1)(b),58(2), Decree74/2024 art3: separate UI base, 11,904,000.
 #guard (socialF26.run [] (hh 1200000000) []).map (·.due) == [119802000, 12000000]
-#guard ((VnGlobal.Social.fam0).run [] (hh 1200000000) []).map (·.due) == [120744000]
+#guard ((VnGlobal.Social.fam0).run [] (hh 1200000000) []).map (·.due) == [115128000, 11904000]
 -- BHTN cap: 1 500 m (125 m a month) -> 12 x 106.2 m x 1 % = 12,744,000
 #guard (socialF26.run [] (hh 1500000000) []).map (·.due) == [119802000, 12744000]
 

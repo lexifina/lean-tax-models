@@ -394,9 +394,12 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- L30March1994art107(2), current provision effective2022: «sous déduction du montant des pensions,
   -- rentes et allocations en tenant lieu, visées aux articles34 et228,§2,7°bis».
   -- The ordinary pension field remains PIT income; it is excluded only from the CSSS base.
-  -- Both2025/2026; earlier-year computation retained. Other art107 exclusions/eligibility are not derived.
-  -- Official original, version and conditions: owners/BE/CSSS_PENSION_SOURCES.json.
-  let csssBases := if c.year == 2025 || c.year == 2026 then
+  -- Article 107, 2°: «sous déduction du montant des pensions, rentes et allocations en tenant lieu»;
+  -- the exclusion also applies in supported income years 2022-2024. Other art. 107 conditions remain as modelled.
+  -- Official Justel consolidation updated 30-12-2025: https://www.ejustice.just.fgov.be/eli/loi/1994/03/30/1994021117/justel
+  -- SHA256 57a0192abce2d81ff3564dfbbfaa59825ad5212e2be6bdebbdccc7ad617a32d7;
+  -- original and conditions: owners/BE/CSSS_PENSION_SOURCES.json.
+  let csssBases := if 2022 <= c.year && c.year <= 2026 then
       (pos0.taxable.zip ads).map fun (t,a) => t - cents a.pension
     else pos0.taxable
   let csss := if !hasWage then 0

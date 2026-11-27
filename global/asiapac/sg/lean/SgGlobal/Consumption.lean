@@ -87,6 +87,12 @@ def sgExcise : List ExciseRule :=
      statute := sgSt "2710 12 24-26" "$6.60 per dal" },
    { good := .diesel, name := "Excise duty (automotive diesel)", perUnitNum := 20, perUnitDen := 100,
      statute := sgSt "2710 19 71" "$2.00 per dal" },
+   -- Customs (Duties) Order, HS 2711 21 10: "Natural gas used as motor fuel"; "20 cents per kgm".
+   -- Singapore Customs 2025 snapshots (17 Jan, 5 Jul; SHA-256 ad19db8b93144cf2507843809d15852680d2b1eb7006105319f0ce244ec550f0 and 6b48acd8e4b7fd65d910efed9f902a6be9a406f6e284233449bc6051868c1c2b);
+   -- 2026 Customs example: "50 kg CNG × S$0.20/kg = S$10" (retrieved 27 Nov 2026; SHA-256 83c45384fd6e109ab91e7691c9e70a9cb752b296cdfa6922a10e9b08564c1ffb).
+   { good := .gas, sub := "27112110", name := "Excise duty (natural gas used as motor fuel)",
+     perKgNum := 1, perKgDen := 5,
+     statute := sgSt "2711 21 10" "Natural gas used as motor fuel: 20 cents per kgm (2025); Singapore Customs 2026 example: 50 kg CNG × S$0.20/kg = S$10" },
    { good := .beer, name := "Excise duty (beer)", perUnitNum := 60, onPureAlcohol := true,
      statute := sgSt "2203" "$60.00 per litre of alcohol" },
    { good := .wine, name := "Excise duty (wine)", perUnitNum := 88, onPureAlcohol := true,
@@ -143,7 +149,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
 #guard vat.embedded { good := .food, amount := 10900 } == 900
 #guard vat.embedded { good := .rent, amount := 10900 } == 0
 #guard vat.net { turnover := 1000000, sales := [{ good := .other, net := 1000000 }] } == 0
-#guard sgExcise.length == 9
+#guard sgExcise.length == 10
 #guard (sgExcise.find? (fun e => e.good == .petrol && e.sub == "")).map (fun e => e.dutyOn { good := .petrol, amount := 280, quantity := 100000 } {}) == some 66
 #guard (sgExcise.find? (fun e => e.good == .cigarettes)).map (fun e => e.dutyOn { good := .cigarettes, amount := 15, quantity := 20000 } {}) == some 9
 #guard (sgExcise.find? (fun e => e.good == .beer)).map (fun e => e.dutyOn { good := .beer, amount := 40, quantity := 6000, abvBp := 500 } {}) == some 18

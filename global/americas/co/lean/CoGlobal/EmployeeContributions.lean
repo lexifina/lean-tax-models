@@ -143,8 +143,25 @@ def qualifiedChildren (c : Canon) : Nat :=
     let dependency := (record.getObjValAs? Bool "coCertifiedDependentDisability").toOption.getD false
     child.age <= 18 || (child.age <= 25 && education) || (child.age > 18 && dependency)).length
 
-def out (args : List String) (c : Canon) : Out :=
-  let old := if c.year == 2026 then CoTax26.out args c else CoTax.out args c
+/-- ET arts. 38(a), 40-1 and 41: `coQualifiedBankInterestReceived` is the part
+of household interest received from supervised Colombian financial intermediaries
+by its sole adult, a resident individual not required to keep books. -/
+def qualifiedBankInterest2025 (c : Canon) : Int :=
+  if c.year != 2025 || c.adults.length != 1 then 0 else
+  let amount := (PaidPensionHealth.integerField c.raw "coQualifiedBankInterestReceived").getD 0
+  if amount <= c.interest then amount else 0
+
+def out (args : List String) (original : Canon) : Out :=
+  let qualifiedInterest := qualifiedBankInterest2025 original
+  let inflationExcluded := divR .down (qualifiedInterest * 5543) BP -- Decreto 898/2026 art. 2; año gravable 2025
+  let c := { original with interest := original.interest - inflationExcluded }
+  let ordinary := if c.year == 2026 then CoTax26.out args c else CoTax.out args c
+  let old := if qualifiedInterest == 0 then ordinary else
+    { ordinary with
+      detail := ordinary.detail ++ [Out.d "bankInterestInflationExcluded" inflationExcluded],
+      unsupported := ordinary.unsupported.filter (fun note => !note.startsWith "interest: componente inflacionario") ++
+        (if qualifiedInterest == original.interest then [] else
+          ["interest: ET arts. 38–41 applied to the stated qualifying bank income only; remaining interest included in full"]) }
   if !(c.year == 2025 || c.year == 2026) then old else
   let oecd := args.contains "--oecd"
   let pensionProfile := (c.bool? "coOrdinaryPensionTwelveMonths").getD false
