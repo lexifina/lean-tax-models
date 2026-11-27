@@ -166,8 +166,13 @@ def householdCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
     (contribs26 ++ sized26 1).map fun (nm, f, o, st) =>
-      charge o nm a.wages id (fun x => trainingLevy26 g (max 1 (employerOf g i).employees) nm x (socialDeclaration26 nm 1 x (f x))) (event := s!"adult {i + 1}") (level := .social)
-        (bearer := .employer) (statute := socialDeclarationStatute26 nm (trainingStatute26 nm st))
+      let ordinaryFnal := ordinaryServiceFnal g i && nm == "FNAL (contribution au Fonds national d'aide au logement)"
+      charge o nm a.wages id (fun x =>
+        if ordinaryFnal then socialDeclaration26 nm 50 x (fnal26 true x)
+        else trainingLevy26 g (max 1 (employerOf g i).employees) nm x (socialDeclaration26 nm 1 x (f x)))
+        (event := s!"adult {i + 1}") (level := .social) (bearer := .employer)
+        (statute := if ordinaryFnal then st ++ "; CCH L. 813-5 2°: supplied ordinary services employer with at least 50 employees, 0.5% of wages; CSS L. 133-10: nearest EUR"
+                    else socialDeclarationStatute26 nm (trainingStatute26 nm st))
 
 def companyCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
