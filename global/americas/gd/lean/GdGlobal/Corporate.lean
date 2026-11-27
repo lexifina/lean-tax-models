@@ -1,4 +1,5 @@
 import GdGlobal.Pit
+import TaxKernel.Global2
 
 /-!
 # GD 2025: corporate income tax (1200)
@@ -23,7 +24,49 @@ def citStatute : String := "Income Tax Act Cap149 s56/FifthSchedule; SRO25of2018
 def wht : Wht :=
   { name := "Withholding tax (non-residents)", rules := [{ kind := .interest, rateBp := 1500, statute := "ITA Cap. 149 s. 50 (1) (Act 27 of 2015 s. 11), Third Sched. para 1 (1) (Act 27 of 2015 s. 18), para 3: 15 %, final" }, { kind := .royalty, rateBp := 1500, statute := "ITA Cap. 149 s. 50 (1) (Act 27 of 2015 s. 11), Third Sched. para 1 (1) (Act 27 of 2015 s. 18), para 3: 15 %, final" }, { kind := .rent, rateBp := 1500, statute := "ITA Cap. 149 s. 50(1) as substituted by Act 27/2015 s. 11; Third Schedule para. 1(1)(b) as substituted by Act 27/2015 s. 18: rental; para. 3: 15% of every dollar, final" }, { kind := .dividend, rateBp := 0, statute := "ITA Cap. 149 Third Sched. para 1 (1) as substituted by Act 27 of 2015 s. 18: dividends are not a listed payment: none withheld" }] }
 
-def citF : Family := corpFamily "1200 Income tax (companies)" (fun _ => regime) (fun _ => citStatute) wht (fun _ => [])
+/-! 2025 and 2026, Switzerland–Grenada treaty. Held official Swiss Fedlex
+SR 0.672.936.711, version 1 January 2021:
+https://www.fedlex.admin.ch/eli/cc/1964/698_698_698/de
+SHA-256 618f41f3b16f51cb0bf8a4f839cc3277320d2f6341d56497461ec21ac1577997.
+The 1963 exchange of notes, Annex Parts I-II, extends the 1954 agreement to
+Grenada; Part III(c): "die in Artikel VII enthaltenen Bezugnahmen auf Zinsen
+als gestrichen". Thus interest keeps the domestic 15% (Act 27/2015 s. 18).
+Article VII(1): "Lizenzgebühren, die einem Bewohner des einen Landes, der dafür
+dort der Steuer unterliegt, aus im andern Lande gelegenen Quellen zufliessen,
+sollen in dem anderen Lande von der Steuer befreit sein" (0% for a qualifying
+Swiss royalty). Article VII(4),(6) exclude an excessive related-party amount
+and an amount attributable to a source-state permanent establishment.
+Conditions: Swiss residence is modelled by recipientState; treaty status,
+subjectToTax, attributableToPE, armLength and articleVIIRoyalty are input flags.
+An unstated condition is not presumed. articleVIIRoyalty must classify the
+payment under Article VII(2)(b), excluding natural-resource payments.
+-/
+def swissRoyaltyEligible (g : CanonGlobal) (i : Nat) : Bool :=
+  let x := paymentXOf g i
+  let cj := match g.raw.getObjVal? "company" with
+    | .ok c => c
+    | .error _ => Lean.Json.null
+  let p := (arrField cj "paymentsAbroad").toList.getD i Lean.Json.null
+  x.recipientState == "CH" && x.treaty == some true &&
+    (p.getObjValAs? Bool "subjectToTax").toOption == some true &&
+    (p.getObjValAs? Bool "attributableToPE").toOption == some false &&
+    (p.getObjValAs? Bool "armLength").toOption == some true &&
+    (p.getObjValAs? Bool "articleVIIRoyalty").toOption == some true
+
+def swissRoyaltyWht : Wht :=
+  { name := wht.name, rules := [WhtRule.zero .royalty
+      "1954 Switzerland–UK Convention Art. VII(1),(2),(4),(6), extended to Grenada by 1963 exchange of notes Annex Parts I-III: qualifying Swiss royalty exempt (0%); Annex III(c) removes interest"] }
+
+def whtCharges (g : CanonGlobal) : List Charge :=
+  g.company.paymentsAbroad.zipIdx.map fun (p, i) =>
+    if p.kind == .royalty && swissRoyaltyEligible g i then swissRoyaltyWht.chargeOf p i
+    else wht.chargeOf p i
+
+def citF : Family :=
+  { name := "1200 Income tax (companies)", covers := [.cit, .incomeOther],
+    run := fun _ g _ =>
+      if g.entity != .company then [] else
+      [regime.citCharge g.company citStatute] ++ whtCharges g }
 
 def families : List Family := [citF]
 
@@ -63,8 +106,17 @@ def lossUnsupported (g : CanonGlobal) : List String :=
   when (hasStatedAssessedLoss g)
     "assessed business or rental loss brought forward not computed: Income Tax (Amendment) Act 27/2015 s. 7 substitutes Cap. 149 s. 39(2)-(4); current-year business or rental base, loss vintage, earliest-first ordering and tax-holiday status are not established by one aggregate loss amount"
 
+def swissRoyaltyStatus (g : CanonGlobal) : List String :=
+  if g.entity != .company then [] else
+  g.company.paymentsAbroad.zipIdx.flatMap fun (p, i) =>
+    let x := paymentXOf g i
+    when (p.kind == .royalty && x.recipientState == "CH" && x.treaty == some true &&
+      !swissRoyaltyEligible g i)
+      "Swiss treaty royalty exemption under Art. VII(1),(2),(4),(6) is not applied: subjectToTax, attributableToPE, armLength or articleVIIRoyalty is absent or does not meet the provision; domestic withholding booked"
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   when (g.entity == .company) "losses brought forward, interest limitation and participation exemptions not modelled: taxable profit = profit + add-backs − exempt income"
+  ++ swissRoyaltyStatus g
   ++ waiverStatusUnsupported g
   ++ serviceUnsupported g
   ++ paymentClassUnsupported g
