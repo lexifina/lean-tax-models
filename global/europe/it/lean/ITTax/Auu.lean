@@ -69,8 +69,9 @@ def auuYear (ages : List Nat) (isee : Int) (bothWork : Bool) (y : Nat := 2025) (
     base + young + third + bw
   let eligible := (ages.filter (· < 21))
   let total := (eligible.zipIdx.map fun (a, i) => perChild a i).foldl (· + ·) 0
-  -- total is (cents a month in 2022 terms) × w; times 12 months and F, rounded once to the cent
-  divR .halfUp (total * auuMonthsY y oecd * fnum) (w * auuFden)
+  -- D.Lgs. 230/2021 arts. 1(1), 4: «beneficio economico attribuito, su base mensile».
+  let monthly := divR .halfUp (total * fnum) (w * auuFden)
+  monthly * auuMonthsY y oecd
 
 /-- ISEE (cents) from the household's incomes: `incomes` per adult is (reddito for ISEE, employment income,
 pension income); children have no income. -/

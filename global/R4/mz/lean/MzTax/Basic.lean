@@ -1,19 +1,16 @@
 import TaxKernel.World
 
 /-!
-# Mozambique: IRPS on employment income (monthly withholding estimate), 2025
+# Mozambique: IRPS on regular employment income (final monthly withholding), 2025
 
-Access tier B: the statute is reached (Lei n.º 20/2013, de 23 de Setembro, Boletim da República I Série n.º 76, which
-amends the Código do IRPS approved by Lei n.º 33/2007; archived copy of the Autoridade Tributária's own file,
-http://www.at.gov.mz/por/content/download/1385/10635/version/1/file/Lei+nº+20-2013-IRPS.pdf.pdf,
-the annex table read on the page image), but no amendment after 2013 was reached or
-ruled out (the AT's current site is a script shell; parlamento.mz answers a script loader; Global law's Mozambique
-corpus holds only the Constitution, the Commercial Code and the Labour Law).
-* Art. 5 of Lei 20/2013: "A presente Lei entra em vigor a 1 de Janeiro de 2014 e aplica-se aos rendimentos de 2014 e
-  seguintes."
-* CIRPS art. 65-A n.º 5 (inserted by Lei 20/2013 art. 2): "A retenção na fonte do imposto relativo aos rendimentos de trabalho dependente é
-  efectuada a título definitivo." This is the historical basis for summing monthly withholdings; the applicable text
-  of the CIRPS as republished by Lei 19/2017 has not been verified.
+2025 source: CIRPS as republished by Lei n.º 19/2017, de 28 de Dezembro, Boletim da República I Série n.º 202,
+7.º Suplemento, pp. 2602-(139)–(140), effective 1 January 2018. Gazette scan linked by the MIC/DASP legislation index:
+https://drive.google.com/file/d/1KdV2JNplok3RGk9oxRmdGPlrp9Vd8nGC/view
+(SHA-256 `60fde5492251a59a2a2db099c7fdc167b6d12264cd36ece37042ace22fbb7e63`).
+* CIRPS art. 65-A n.º 6: "A retenção na fonte do imposto relativo aos rendimentos de trabalho dependente é
+  efectuada a título definitivo." The model sums monthly withholdings on regular pay.
+* CIRPS art. 65-A n.º 5: holiday and similar allowances and 13th/14th-month payments are "objecto de retenção na
+  fonte autónoma"; they are not separately modelled.
 * Art. 65-A n.º 1-2: withholding "nos termos da tabela anexa"; "A retenção do IRPS é igual à soma entre o valor do IRPS
   constante da tabela correspondente ao intervalo em que se enquadram as remunerações mensalmente pagas ... e o
   resultado da aplicação dos coeficientes que lhes correspondam ao valor da diferença entre essas remunerações e o
@@ -106,10 +103,10 @@ def out (c : Canon) : Out :=
     12 * monthly (divR .down a.wages 12) d
   let it := sumInts rows
   Out.make c "MZ" "MZN" it (employeeSocial := es)
-    (detail := [Out.d "taxBeforeCredits" it, Out.dStr "note" "CIRPS art. 65-A annex table (Lei 20/2013), 12 equal months; 2025 application of art. 65-A n.º 5 not verified"])
+    (detail := [Out.d "taxBeforeCredits" it, Out.dStr "note" "CIRPS art. 65-A n.º 6 and annex (Lei 19/2017 republication), final withholding on regular wages, 12 equal months"])
     (unsupported := (if c.interest ≠ 0 ∨ c.dividends ≠ 0 ∨ c.rentalIncome ≠ 0 ∨ c.capitalGains ≠ 0 then ["capital and property income (art. 57 liberatory rates and the art. 54 annual tariff) not modelled"] else []) ++
       (if (c.adults.any fun a => a.selfEmployment ≠ 0 ∨ a.pension ≠ 0) then ["self-employment and pensions: the art. 54 annual tariff of the CIRPS (Lei 33/2007) was not reached"] else []) ++
-      ["no amendment of the CIRPS after Lei 20/2013 was reached or ruled out", if w5 then "INSS worker 3 % from the INSS page (official secondary; the joint ministerial diploma fixing it not reached), reported, not deducted (AT FAQ q. 25)" else "INSS employee contributions not reached"])
+      ["CIRPS art. 65-A n.º 5: separate withholding on holiday and similar allowances and 13th/14th-month pay not modelled", if w5 then "INSS worker 3 % from the INSS page (official secondary; the joint ministerial diploma fixing it not reached), reported, not deducted (AT FAQ q. 25)" else "INSS employee contributions not reached"])
 
 def country : Country := { code := "MZ", name := "Mozambique (IRPS on wages, 2025)", currency := "MZN", year := "2025", compute := out }
 
