@@ -47,19 +47,21 @@ def statute : String :=
 def family : Family :=
   { name := "Korkotulon lähdevero", covers := [.pit], run := fun _args g _previous =>
       if g.entity == .company || (paymentsOf g.household).isNone then [] else
-      [flatCharge .pit "Korkotulon lähdevero" (FiTax.euro (taxCents g.household))
-        (base := FiTax.euro (FiTax.finalSourceInterestOf g.household)) (statute := statute)] }
+      [flatCharge .pit "Korkotulon lähdevero" (FiTax.toEur (taxCents g.household))
+        (base := FiTax.toEur (FiTax.finalSourceInterestOf g.household)) (statute := statute)] }
 
 def attach (c : Canon) (j : Json) : Json :=
   if FiTax.finalSourceInterestOf c <= 0 then j else
-  let d := match j.getObjVal? "detail" with | .ok (.obj o) => .obj o | _ => Json.mkObj []
+  let d : Json := match j.getObjVal? "detail" with | .ok (.obj o) => .obj o | _ => Json.mkObj []
   let d := d.setObjVal! "finalSourceInterestCents" (toJson (FiTax.finalSourceInterestOf c))
   let d := d.setObjVal! "finalSourceInterestTaxComputed" (toJson (paymentsOf c).isSome)
   let d := d.setObjVal! "finalSourceInterestTaxCents" (toJson (taxCents c))
   j.setObjVal! "detail" d
 
 def wrap (m : GlobalModel) : GlobalModel :=
-  { m with pit := fun args c => attach c (m.pit args c), families := m.families ++ [family],
+  { m with
+    pit := (fun args c => attach c (m.pit args c)),
+    families := m.families ++ [family],
     unsupported := fun args g => m.unsupported args g ++
       (if g.entity != .company && FiTax.finalSourceInterestOf g.household > 0 && (paymentsOf g.household).isNone then
        ["Classified final-source interest is outside TVL capital income; source tax is uncomputed without positive EUR payment amounts summing to fiFinalSourceInterest."] else []) }

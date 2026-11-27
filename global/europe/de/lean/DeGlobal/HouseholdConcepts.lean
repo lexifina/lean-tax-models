@@ -262,7 +262,10 @@ def simpleTermination (args : List String) (g : CanonGlobal) (person : Json) : B
     -- EStG §§9a,24 Nr.1(a),34(1): ordinary business profit does not consume the employee allowance.
     (num person "selfEmployment" <= 0 || flag person "terminationPaymentQualifiesForRelief") &&
     num person "progressionIncome" == 0 && num person "deProgressionIncome" == 0 &&
-    num person "tariffInterest" == 0 && !(flag person "voluntaryGkvNoSickPay") &&
+    -- EStG §§32d(2) Nr.1, 34(1): qualifying net interest is part of the remaining ordinary income.
+    (num person "tariffInterest" == 0 || (num person "tariffInterest" > 0 &&
+      num person "tariffInterestExpenses" ≥ 0 && flag person "terminationPaymentQualifiesForRelief" &&
+      !(flag person "terminationPaymentNoRelief"))) && !(flag person "voluntaryGkvNoSickPay") &&
     !(has person "businessRevenue") &&
     -- EStG §§8(2),19(1) Nr.1,34(1): shares and assessed housing already entered ordinary wages.
     num person "employerHousingValue" >= 0 &&

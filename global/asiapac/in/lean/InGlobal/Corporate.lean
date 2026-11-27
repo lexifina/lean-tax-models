@@ -97,16 +97,36 @@ def chileArticle12 : StateWht :=
       { rule := { kind := .royalty, rateBp := 1000, statute := "India-Chile agreement Article12(2)-(6), Article28 entitlement, complete stated treaty facts" }, tests := [.inStates ["CL"]], ifUnknown := .general }]
       ++ wht.rules.map StateRule.plain }
 
+/- India-Chile Article12A(2), authentic English official SII PDFpp16-17:
+"the tax so charged shall not exceed 10 percent of the gross amount of the fees".
+10% =1000bp, non-indexed, in force on both2025/2026keys; signed9March2020,
+current force evidence above in Article10 and official SII treaty list (India application2023).
+https://www.sii.cl/pagina/jurisprudencia/convenios/doble_imposicion_chile_india_ing.pdf
+SHA25654cc7488944e2be7dedb9d3c0d1a68b220e4e81afc584c986a1139e9d9a473ac.
+inChileArticle12ACompleteFacts attests every CL service payment is managerial, technical
+or consultancy consideration under12A(3), excludes employee payments, degree-program
+teaching and individual personal-use services, and is not an Article8/16/17 payment;
+Chile-resident beneficial owner; Indian source under12A(5), not12A(6)foreignPE/fixed-base
+borne fees; no12A(4)effective IndianPE/fixed-base connection; only12A(7)arm's-length
+amount, excluding related-party excess; finalArticle28 entitlement; ordinary domestic
+withholding above this cap. Classification and final eligibility are assessed input facts. -/
+def chileArticle12A : StateWht :=
+  { name := wht.name, rules := [
+      { rule := { kind := .services, rateBp := 1000, statute := "India-Chile agreement Article12A(2)-(7), Article28 entitlement, complete stated treaty facts" }, tests := [.inStates ["CL"]], ifUnknown := .general }]
+      ++ wht.rules.map StateRule.plain }
+
 def withholdingCharges (g : CanonGlobal) : List Charge :=
   let inYear := g.year == 2025 || g.year == 2026
   let al := inYear && boolField g.raw "inAlbaniaArticle12CompleteFacts"
   let cl := inYear && boolField g.raw "inChileArticle10CompleteFacts"
   let cli := inYear && boolField g.raw "inChileArticle11CompleteFacts"
   let clr := inYear && boolField g.raw "inChileArticle12CompleteFacts"
-  if al || cl || cli || clr then
+  let cls := inYear && boolField g.raw "inChileArticle12ACompleteFacts"
+  if al || cl || cli || clr || cls then
     let rules := (if cl then chileArticle10.rules.take 1 else []) ++
       (if cli then chileArticle11.rules.take 1 else []) ++
       (if clr then chileArticle12.rules.take 1 else []) ++
+      (if cls then chileArticle12A.rules.take 1 else []) ++
       (if al then albaniaArticle12.rules.take 2 else []) ++ wht.rules.map StateRule.plain
     let treatyWht : StateWht := { name := wht.name, rules := rules }
     treatyWht.charges g
@@ -168,6 +188,16 @@ def chileArticle12MissingFacts (g : CanonGlobal) : List String :=
       ["India-Chile Article12/28 eligibility not asserted: royalty classification, beneficial ownership, source, effective connection, related-party limits and final entitlement require complete stated facts; domestic withholding applied"]
     else [])
 
+/-- Article12A/28: require final technical-service classification and treaty entitlement. -/
+def chileArticle12AMissingFacts (g : CanonGlobal) : List String :=
+  if g.entity != .company then [] else
+  (if (g.year == 2025 || g.year == 2026) &&
+      !boolField g.raw "inChileArticle12ACompleteFacts" &&
+      g.company.paymentsAbroad.zipIdx.any (fun (p, i) =>
+        (paymentXOf g i).recipientState == "CL" && p.kind == .services) then
+      ["India-Chile Article12A/28 eligibility not asserted: managerial/technical/consultancy classification, excluded services, beneficial ownership, source, effective connection, related-party limits and final entitlement require complete stated facts; domestic withholding applied"]
+    else [])
+
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
   (if true then ["companies not opting for s. 115BAA (30 %/25 % + 7/12 % surcharge), s. 115BAB, MAT (s. 115JB) not modelled"] else [])
@@ -175,6 +205,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   ++ chileArticle10MissingFacts g
   ++ chileArticle11MissingFacts g
   ++ chileArticle12MissingFacts g
+  ++ chileArticle12AMissingFacts g
 
 #guard inTax 1000000 == 251680
 #guard wht.amount { kind := .dividend, amount := 1000, toCompany := true } == 208

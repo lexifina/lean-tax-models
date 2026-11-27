@@ -326,9 +326,11 @@ def people (r : Rule) (h : Json) : List (Nat × Json) :=
 def runRule (m : GlobalModel) (args : List String) (h0 : Json) (st : St) (r : Rule) : St :=
   (people r h0).foldl (fun st (i, p) =>
     if !has p r.key then st else
-    -- Income-taxAct2025ss16(e),17(1)(a): core salary already includes the confirmed assessed value.
+    -- Act2025ss16(e),17(1)(a): "value ... computed in such manner as may be prescribed".
+    -- FY2026: core salary includes a valid final assessment unless facts are explicitly incomplete.
+    -- The same assessed accommodation is salary once; annual lease cost is not another benefit.
     let assessedHousing := st.g.year == 2026 && r.key == "employerHousingValue" &&
-      flag p "inAssessedHousingPerquisiteConfirmed" &&
+      boolField p "inAssessedHousingPerquisiteConfirmed" true &&
       (match p.getObjVal? "inAssessedHousingPerquisite" with
        | .ok (.num _) => num p "inAssessedHousingPerquisite" >= 0 | _ => false)
     let x := if assessedHousing then 0 else r.taxable p h0

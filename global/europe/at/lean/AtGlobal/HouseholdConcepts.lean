@@ -435,6 +435,9 @@ def pensionSplitYearOk (g : CanonGlobal) : Bool :=
   terminationYearOk g && AtTax.wholeNumberOrAbsent g.raw "year" &&
     AtTax.wholeNumberOrAbsent original "year"
 
+def rentalLossRouteOk (g : CanonGlobal) : Bool :=
+  g.entity == .household && pensionSplitYearOk g
+
 /-- EStG § 26 Z 7 lit. a; ASVG § 49 Abs. 3 Z 18 lit. b: the entire additional payment
 is by the employer to a qualifying domestic Pensionskasse under BPG § 2 Z 1, not from an existing wage entitlement. -/
 def additionalPensionEligible (args : List String) (g : CanonGlobal) (adult : Json) : Bool :=
@@ -514,7 +517,8 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
       (if (arr (hhJ g) "adults").length >= 2 && num (hhJ g) "rentalIncome" != 0 &&
           !(AtTax.rentalSoleRecipientValid (hhJ g) || AtTax.rentalEqualSharesValid (hhJ g)) then
         ["EStG §§ 2, 28; ABGB § 1237: rental income is allocated equally between the first two adults; individual entitlement is not confirmed"] else []) ++
-      (if flag (hhJ g) "atRentalLoanInterestConfirmed" && pos (num (hhJ g) "investmentLoanInterest") > pos (num (hhJ g) "rentalIncome") then
+      (if flag (hhJ g) "atRentalLoanInterestConfirmed" && pos (num (hhJ g) "investmentLoanInterest") > pos (num (hhJ g) "rentalIncome") &&
+          !(rentalLossRouteOk g && AtTax.rentalLossInterest g.year (hhJ g) > 0) then
         ["Rental borrowing interest exceeding rental income: expense and resulting loss are not computed"] else []) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
