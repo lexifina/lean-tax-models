@@ -135,7 +135,7 @@ def recurrentPropertyNotes (g : CanonGlobal) : List String :=
   (if g.assets.any (fun a => a.kind == .home && a.assessed < 0) then
     ["4100 fastighetsavgift: no taxeringsvärde given: the market value stands in (the taxeringsvärde is about 75 % of it)"] else [])
   ++ (if hasUncatRe then
-    ["4100 fastighetsavgift: hyreshus (1 027 kr per lägenhet indexed, at most 0,3 %) and the statlig fastighetsskatt on commercial property not modelled"] else [])
+    ["4100 fastighetsavgift: hyreshus (1 027 kr per lägenhet indexed, at most 0,3 %) and the statlig fastighetsskatt on commercial property not modelled (sePropertyCategory required: commercialPremises, hyreshusBostader, industrialUnit) (incomplete)"] else [])
   ++ (if hasUncatLand then
     ["4100 statlig fastighetsskatt: land lacks sePropertyCategory (undevelopedSmallHousePlot, undevelopedRentalHousingPlot; agricultural/forest land and separate-unit house plots under Lag 2007:1398 3 a § require statutory category) (incomplete)"] else [])
   ++ (if hasBadCat then

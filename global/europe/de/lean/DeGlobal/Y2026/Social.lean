@@ -40,12 +40,20 @@ def contribs : List (Contribution × Oecd × String) :=
 -- Y2026: SGB IV § 8 (1a) with MiLoV5 (13,90 € × 130 / 3, rounded up): 603 € a month
 def minijobAnnual : Int := 12 * 603
 
+/-- AAG § 7 (1)+(2), § 1 (1), § 3 (1): U1 rate 0,8 Prozent for 2026 (changed from 1,1 %).
+Minijob-Zentrale Abgabenentwicklung (fetched 2026-11-26, SHA256 e52aeda34043bfa1e3155feed8df5a513b3833a716881eda83be40dc7bd72768):
+"01.01.2026 ... U1 ... 0,8 Prozent". U2 unchanged at 0,22 %. -/
+def mU1_26 : Contribution := { name := "Umlage U1 (geringfügige Beschäftigung, 2026)", sched := Schedule.flat 80 }
+
 def minijob26 : List (Contribution × String) :=
   [(m0, "SGB VI § 168 (1) Nr. 1b, § 172 (3): 15 vom Hundert des Arbeitsentgelts (Minijob, SGB IV § 8 (1) Nr. 1; 603 Euro monatlich 2026)"),
    (m1, "SGB V § 249b Satz 1: 13 vom Hundert des Arbeitsentgelts (Minijob; 603 Euro monatlich 2026)"),
    -- f29 parity correction (2026-11-26): the levy is on the 2025 minijob list and was missing here. SGB III § 358 (2),
    -- § 360 "Der Umlagesatz beträgt 0,15 Prozent" (fetched 2026-11-21: no later Verordnung).
-   (c4, "SGB III § 358 (1), (2), § 360: Insolvenzgeldumlage 0,15 Prozent (Minijob: the RV Arbeitsentgelt, SGB VI § 168 (1) Nr. 1b)")]
+   (c4, "SGB III § 358 (1), (2), § 360: Insolvenzgeldumlage 0,15 Prozent (Minijob: the RV Arbeitsentgelt, SGB VI § 168 (1) Nr. 1b)"),
+   -- U1/U2 (2026): AAG § 7 (1)+(2); rates from Minijob-Zentrale Abgabenentwicklung (fetched 2026-11-26, SHA256 e52aeda3).
+   (mU1_26, "AAG § 7 (1)+(2), § 1 (1), § 3 (1): Umlage U1 0,8 Prozent (2026; Minijob-Zentrale Abgabenentwicklung)"),
+   (DeGlobal.Social.mU2, "AAG § 7 (1)+(2), § 1 (2): Umlage U2 0,22 Prozent (alle Arbeitgeber; Minijob-Zentrale Abgabenentwicklung)")]
 
 /-- f29 parity correction (2026-11-26): the transitional band (ot2's 2025 fix) on the 2026 key. SGB IV § 20 (2a)
 (gesetze-im-internet.de/sgb_4/__20.html, fetched 2026-11-26): "F der Faktor, der sich berechnet, indem der Wert 28

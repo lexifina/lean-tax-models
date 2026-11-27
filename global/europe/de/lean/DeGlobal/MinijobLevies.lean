@@ -61,7 +61,14 @@ def levy (g : CanonGlobal) (c : Contribution) (w : Int) (ev : String) (n : Int :
         "AAG §§ 1(1), 3, 7(1)-(2), 11; Minijob-Zentrale Abgabenentwicklung: U1 0,8 Prozent ab 1.1.2026; confirmed participation and regular-pay assessment base"
       else "AAG §§ 1(1), 3, 7(1)-(2), 11; Minijob-Zentrale Abgabenentwicklung: U1 1,1 Prozent ab 1.1.2025; confirmed participation and regular-pay assessment base")
 
+-- U1 and U2 are now in DeGlobal.Social.minijob (base, unconditional for household records) and
+-- DeGlobal.Y2026.Social.minijob26. The confirmed-participation flags formerly added them here as optional;
+-- they are retained as documentation and for the company payroll path where the base family uses
+-- per-employee averages that may fall outside the Minijob limit. For household records the flags
+-- are ignored to avoid double-counting with the base. AAG § 7 (1)+(2); rates: Social.mU1/mU2.
 def charges (g : CanonGlobal) (j : Lean.Json) (w : Int) (ev : String) (n : Int := 1) : List Charge :=
+  -- Household path: U1/U2 already in base family (DeGlobal.Social.minijob / Y2026.Social.minijob26).
+  if g.entity != .company then [] else
   (if boolField j "deCommercialMinijobU1Eligible" then [levy g (u1 g) w ev n] else []) ++
   (if boolField j "deCommercialMinijobU2Eligible" then [levy g u2 w ev n] else [])
 
