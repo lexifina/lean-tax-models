@@ -106,6 +106,28 @@ exceeds 1천만원, then in full; 사업소득 in full; 연금 at 100분의 50 (
 def nhiOtherIncome (biz pension fin : Int) : Int :=
   pos biz + pos pension / 2 + (if fin > 10000000 then fin else 0)
 
+/-- 국민건강보험법 시행령 제9조 제1호 (lsiSeq=289701, sha256 `28937f350331e061`, unchanged 2025 & 2026):
+    "1. 비상근 근로자 또는 1개월 동안의 소정(所定)근로시간이 60시간 미만인 단시간근로자" → 직장가입자 제외, 지역가입자 적용.
+    When explicit `monthlyHours` is supplied, test `< 60`; otherwise for 2025/2026 ordinary annual wages without `krMonthlyPay`,
+    annual wages below 60 h/mo × 12 mo × statutory hourly minimum wage (최저임금위원회 고시, held `minwage_commission_decision.html.gz`,
+    sha256 `ed6d0a8b77a9825c`: 2025: 10,030원 × 720 = 7,221,600원; 2026: 10,320원 × 720 = 7,430,400원) are under 60 hours/month. -/
+def isPartTimeUnder60 (y wages : Int) (monthlyHours : Option Int := none) (hasMonthlyPay : Bool := false) : Bool :=
+  if wages ≤ 0 || hasMonthlyPay then false
+  else match monthlyHours with
+    | some h => h < 60
+    | none => if y = 2025 then wages < 7221600 else if y = 2026 then wages < 7430400 else false
+
+/-- 지역가입자 연간 평가소득 (국민건강보험법 §71②, 시행령 §41①1-5, 시행규칙 §44①-③ [held `nhis_rule44_29.json`]):
+    이자·배당 1천만원 초과 시 전액, 사업소득 전액, 근로·연금소득 각 100분의 50 ("영 제41조제1항제4호 및 제5호의 소득: 해당 소득의 100분의 50"). -/
+def nhiRegionalIncome (wages biz pension fin : Int) : Int :=
+  pos biz + pos pension / 2 + pos wages / 2 + (if fin > 10000000 then fin else 0)
+
+/-- 고용보험법 제10조 제2항 (lsiSeq=286253, sha256 `692bbd76aa460fac`, unchanged 2025 & 2026):
+    "65세 이후에 고용(65세 전부터 피보험 자격을 유지하던 사람이 65세 이후에 계속하여 고용된 경우는 제외한다)되거나 자영업을 개시한 사람에게는 제4장 및 제5장을 적용하지 아니한다"
+    → 제4장 실업급여 (0.9% employee & employer) 면제; 제3장 고용안정·직업능력개발사업(0.25% employer)은 계속 적용. -/
+def eiExempt65 (y : Int) (age : Nat) (hiredBefore65 : Bool := false) : Bool :=
+  (y = 2025 || y = 2026) && age ≥ 65 && !hiredBefore65
+
 /-- 직장가입자 보수 외 소득의 연간 평가액 (국민건강보험법 §71① [법률 제19841호 lsiSeq=257207, 2025 / 법률 제21065호 lsiSeq=281417, 2026],
 시행령 §41④ [연간 2천만원], 시행규칙 §44①·② [보건복지부령 제1061호·제1135호·제1149호·제1202호]:
 먼저 연간 보수 외 소득 합계에서 2천만원을 차감한 뒤 소득별 비율로 배분하여 연금소득에 100분의 50을 적용). -/

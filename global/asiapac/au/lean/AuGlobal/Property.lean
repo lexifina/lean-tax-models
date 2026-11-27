@@ -78,6 +78,75 @@ def dutyHome25 : TransferDuty := { dutyHome with sched := Schedule.ofList [(0, 1
 def dutyHomeFH25 : TransferDuty := { dutyHome25 with firstHomeCap := 800000 }
 def dutyLandFH25 : TransferDuty := { duty25 with kinds := [.land], firstHomeCap := 350000 }
 def dutyReFH25 : TransferDuty := { duty25 with kinds := [.realEstate] }
+
+/-- NSW DutiesAct1997 s.33AD(3): "rounded to the nearest dollar (and an amount of
+50 cents is to be rounded down)". Book the actual published bases, not unrounded
+cumulative Schedule ticks. Official2024/25 and2025/26 annual publication held:
+SHA256a94ca170b23eb98c44533440dd158c859bcbff8cdebc8eeae0b31fef217a5810.
+Official2026/27 publication updated in2026, fetched2026-11-27:
+https://www.revenue.nsw.gov.au/taxes-duties-levies-royalties/transfer-duty/understanding-transfer-duty/calculate-transfer-duty
+SHA2563858b929c41f78bc659edb353c96dabe6515d23b3ebe7d1987b6d39af410a4a3. -/
+def published24 : List (Int × Int × Int) := [
+  -- FY2024/2025: "$1.25 for every $100 (minimum $20)".
+  (0, 0, 125),
+  -- FY2024/2025: "$212 plus $1.50 for every $100 over $17,000".
+  (17000, 212, 150),
+  -- FY2024/2025: "$497 plus $1.75 for every $100 over $36,000".
+  (36000, 497, 175),
+  -- FY2024/2025: "$1,564 plus $3.50 for every $100 over $97,000".
+  (97000, 1564, 350),
+  -- FY2024/2025: "$10,909 plus $4.50 for every $100 over $364,000".
+  (364000, 10909, 450),
+  -- FY2024/2025: "$49,069 plus $5.50 for every $100 over $1,212,000".
+  (1212000, 49069, 550)
+]
+-- FY2024/2025: "Over $3,636,000"; "$182,389 plus $7.00 for every $100 over $3,636,000".
+def publishedHome24 : List (Int × Int × Int) := published24 ++ [(3636000, 182389, 700)]
+def published25 : List (Int × Int × Int) := [
+  -- FY2025/2026: "$1.25 for every $100 (minimum $20)".
+  (0, 0, 125),
+  -- FY2025/2026: "$212 plus $1.50 for every $100 over $17,000".
+  (17000, 212, 150),
+  -- FY2025/2026: "$512 plus $1.75 for every $100 over $37,000".
+  (37000, 512, 175),
+  -- FY2025/2026: "$1,597 plus $3.50 for every $100 over $99,000".
+  (99000, 1597, 350),
+  -- FY2025/2026: "$11,152 plus $4.50 for every $100 over $372,000".
+  (372000, 11152, 450),
+  -- FY2025/2026: "$50,212 plus $5.50 for every $100 over $1,240,000".
+  (1240000, 50212, 550)
+]
+-- FY2025/2026: "Over $3,721,000"; "$186,667 plus $7.00 for every $100 over $3,721,000".
+def publishedHome25 : List (Int × Int × Int) := published25 ++ [(3721000, 186667, 700)]
+def published26 : List (Int × Int × Int) := [
+  -- FY2026/2027: "$1.25 for every $100 (minimum $20)".
+  (0, 0, 125),
+  -- FY2026/2027: "$225 plus $1.50 for every $100 over $18,000".
+  (18000, 225, 150),
+  -- FY2026/2027: "$525 plus $1.75 for every $100 over $38,000".
+  (38000, 525, 175),
+  -- FY2026/2027: "$1,662 plus $3.50 for every $100 over $103,000".
+  (103000, 1662, 350),
+  -- FY2026/2027: "$11,602 plus $4.50 for every $100 over $387,000".
+  (387000, 11602, 450),
+  -- FY2026/2027: "$52,237 plus $5.50 for every $100 over $1,290,000".
+  (1290000, 52237, 550)
+]
+-- FY2026/2027: "Over $3,870,000"; "$194,137 plus $7.00 for every $100 over $3,870,000".
+def publishedHome26 : List (Int × Int × Int) := published26 ++ [(3870000, 194137, 700)]
+
+def publishedAmount (d : TransferDuty) (bands : List (Int × Int × Int)) (p : Purchase) : Int :=
+  if d.amount p == 0 then 0 else
+  let v := d.base p
+  let (lo, fixed, rate) := bands.foldl (fun acc row => if row.1 ≤ v then row else acc) (0, 0, 0)
+  d.round.ofTicks (fixed * 10000 + rate * pos (v - lo))
+
+def publishedCharges (d : TransferDuty) (bands : List (Int × Int × Int))
+    (ps : List Purchase) (statute : String) (level : Level := .central) : List Charge :=
+  (ps.zipIdx.filter fun (p, _) => d.kinds.contains p.kind).map fun (p, i) =>
+    charge .transactions d.name p.price (fun _ => d.base p) (fun _ => publishedAmount d bands p)
+      (event := s!"purchase {i + 1}") (level := level) (statute := statute ++ "; s.33AD published base")
+
 /-- The date of purchase `i` (`"date"` on the input record), as yyyymmdd. -/
 def purDay (g : CanonGlobal) (i : Nat) : Option Nat :=
   AdvanceTax.dayOfRecord ((arrField g.raw "purchases").toList.getD i Lean.Json.null)
@@ -151,12 +220,12 @@ def dutyOn (ts : List (Purchase × Option Nat)) : List Charge :=
   let post := (ts.filter fun (_, d) => d.any (· ≥ 20250701)).map (·.1)
   let st24 := st ++ " (thresholds from 1 July 2024)"
   let st25 := st ++ " (thresholds from 1 July 2025)"
-  dutyHomeFH.charges (pre.filter fhEligible) st24 (level := .state) ++ dutyLandFH.charges (pre.filter fhEligible) st24 (level := .state)
-  ++ dutyReFH.charges (pre.filter fhEligible) st24 (level := .state)
-  ++ dutyHome.charges (pre.filter (!fhEligible ·)) st24 (level := .state) ++ duty.charges (pre.filter (!fhEligible ·)) st24 (level := .state)
-  ++ dutyHomeFH25.charges (post.filter fhEligible) st25 (level := .state) ++ dutyLandFH25.charges (post.filter fhEligible) st25 (level := .state)
-  ++ dutyReFH25.charges (post.filter fhEligible) st25 (level := .state)
-  ++ dutyHome25.charges (post.filter (!fhEligible ·)) st25 (level := .state) ++ duty25.charges (post.filter (!fhEligible ·)) st25 (level := .state)
+  publishedCharges dutyHomeFH publishedHome24 (pre.filter fhEligible) st24 (level := .state) ++ publishedCharges dutyLandFH published24 (pre.filter fhEligible) st24 (level := .state)
+  ++ publishedCharges dutyReFH published24 (pre.filter fhEligible) st24 (level := .state)
+  ++ publishedCharges dutyHome publishedHome24 (pre.filter (!fhEligible ·)) st24 (level := .state) ++ publishedCharges duty published24 (pre.filter (!fhEligible ·)) st24 (level := .state)
+  ++ publishedCharges dutyHomeFH25 publishedHome25 (post.filter fhEligible) st25 (level := .state) ++ publishedCharges dutyLandFH25 published25 (post.filter fhEligible) st25 (level := .state)
+  ++ publishedCharges dutyReFH25 published25 (post.filter fhEligible) st25 (level := .state)
+  ++ publishedCharges dutyHome25 publishedHome25 (post.filter (!fhEligible ·)) st25 (level := .state) ++ publishedCharges duty25 published25 (post.filter (!fhEligible ·)) st25 (level := .state)
 def dutyF : Family :=
   { name := "4400 transfer duty (NSW)", covers := [.transactions],
     -- f33 (2026-11-26): an undated transaction takes the line's event date (the kernel's: the line's `date`, else
@@ -175,7 +244,7 @@ def dutyF : Family :=
         regular.map (fun c => if 0 < c.due && c.due < 20 then { c with due := 20, gross := 20, statute := c.statute ++ "; s. 273 minimum $20" } else c)
         else regular
       ordinary ++ surcharge.charges (g.purchases.filter (·.nonResident)) "Duties Act 1997 (NSW) s. 104U (1) (9 %)" (level := .state) }
-/-- Key 2026's transactions: an undated one takes the line's event date. -/
+/-- Key2026 transactions: ordinary undated households use their declared income-year; premium defaults need an execution date. -/
 def txns26 (g : CanonGlobal) : List (Purchase × Nat) := (txns g).map fun (p, d) => (p, d.getD (ordinaryDay g p))
 /-- A kind NSW transfer duty charges (home, real estate, land). -/
 def dutiable (p : Purchase) : Bool := duty.kinds.contains p.kind || dutyHome.kinds.contains p.kind

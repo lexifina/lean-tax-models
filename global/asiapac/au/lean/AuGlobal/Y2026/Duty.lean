@@ -6,7 +6,7 @@ import TaxKernel.Global2
 Duties Act 1997 (NSW) s. 32 (rates unchanged) with the thresholds indexed from 1 July 2026 (Revenue NSW 2026/27):
 $18,000 / $38,000 / $103,000 / $387,000 / $1,290,000, bases $225 / $525 / $1,662 / $11,602 / $52,237, premium (s. 32A)
 above $3,870,000 ($194,137 + $7 per $100). A purchase dated before 1 July 2026 keeps the 2025-26 thresholds (`duty25`);
-an undated purchase takes the line's event date. Purchases in one arrangement are one dutiable transaction
+an undated ordinary household uses its declared income-year; premium date handling remains separate. Purchases in one arrangement are one dutiable transaction
 (Duties Act s. 25; `AuGlobal.Property.aggregate`, 22.11.2026). Surcharge purchaser duty on a foreign
 person's home acquisition (s. 104U) is 9%, as on the 2025 key. Non-home purchases require residential status
 before this surcharge is computed; they remain listed incomplete.
@@ -32,12 +32,12 @@ def dutyOn26 (ts : List (Purchase × Nat)) : List Charge :=
   let post := (ts.filter (·.2 ≥ 20260701)).map (·.1)
   let st25 := st ++ " (thresholds from 1 July 2025)"
   let st26 := st ++ " (thresholds from 1 July 2026, Revenue NSW 2026/27)"
-  dutyHomeFH25.charges (pre.filter fhEligible) st25 (level := .state) ++ dutyLandFH25.charges (pre.filter fhEligible) st25 (level := .state)
-  ++ dutyReFH25.charges (pre.filter fhEligible) st25 (level := .state)
-  ++ dutyHome25.charges (pre.filter (!fhEligible ·)) st25 (level := .state) ++ duty25.charges (pre.filter (!fhEligible ·)) st25 (level := .state)
-  ++ dutyHomeFH26.charges (post.filter fhEligible) st26 (level := .state) ++ dutyLandFH26.charges (post.filter fhEligible) st26 (level := .state)
-  ++ dutyReFH26.charges (post.filter fhEligible) st26 (level := .state)
-  ++ dutyHome26.charges (post.filter (!fhEligible ·)) st26 (level := .state) ++ duty26.charges (post.filter (!fhEligible ·)) st26 (level := .state)
+  publishedCharges dutyHomeFH25 publishedHome25 (pre.filter fhEligible) st25 (level := .state) ++ publishedCharges dutyLandFH25 published25 (pre.filter fhEligible) st25 (level := .state)
+  ++ publishedCharges dutyReFH25 published25 (pre.filter fhEligible) st25 (level := .state)
+  ++ publishedCharges dutyHome25 publishedHome25 (pre.filter (!fhEligible ·)) st25 (level := .state) ++ publishedCharges duty25 published25 (pre.filter (!fhEligible ·)) st25 (level := .state)
+  ++ publishedCharges dutyHomeFH26 publishedHome26 (post.filter fhEligible) st26 (level := .state) ++ publishedCharges dutyLandFH26 published26 (post.filter fhEligible) st26 (level := .state)
+  ++ publishedCharges dutyReFH26 published26 (post.filter fhEligible) st26 (level := .state)
+  ++ publishedCharges dutyHome26 publishedHome26 (post.filter (!fhEligible ·)) st26 (level := .state) ++ publishedCharges duty26 published26 (post.filter (!fhEligible ·)) st26 (level := .state)
 def dutyF26 : Family :=
   { name := "4400 transfer duty (NSW)", covers := [.transactions],
     run := fun _ g _ =>

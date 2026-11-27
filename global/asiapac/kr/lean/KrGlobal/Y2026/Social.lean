@@ -43,9 +43,10 @@ def hh (w : Int) : CanonGlobal := { id := "h", household := { id := "h", adults 
 def employer : Family :=
   { Other.social with
     run := fun x g p => Other.social.run x g p ++ (if g.entity == .company then [] else
-      (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+      let isOecd := g.household.str? "krConvention" == some "oecd"
+      (g.household.adults.zipIdx.filter fun (a, k) => a.wages > 0 && (isOecd || !KrTax.eiExempt65 2026 a.age (KrGlobal.Social.adultHiredBefore65 g k))).map fun (a, k) =>
         charge .sscEmployer "고용보험 실업급여 (employer 0.9 %)" a.wages pos (fun b => divR .down (90 * b) BP) (event := s!"adult {k + 1}")
-          (level := .social) (bearer := .employer) (statute := "고용보험료징수법 시행령 제12조①2 (1천분의 18, half each; version in force from 2025-12-23, unchanged for 2026)")) ++ (if g.entity == .company then [] else
+          (level := .social) (bearer := .employer) (statute := "고용보험법 제10조② (65세 이후 고용 실업급여 면제); 고용보험료징수법 시행령 제12조①2 (1천분의 18, half each; version in force from 2025-12-23, unchanged for 2026)")) ++ (if g.entity == .company then [] else
       (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
         charge .sscEmployer "고용안정·직업능력개발사업 보험료 (employer 0.25 %)" a.wages pos (fun b => divR .down (25 * b) BP)
           (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
