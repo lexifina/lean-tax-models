@@ -113,16 +113,22 @@ https://wetten.overheid.nl/BWBR0011353/2026-02-21
 SHA256 7dfc78ef5d2156d0043c46df7c7a55d7708298fcf8096d120c0059a15004f11f
 2026 index: Stcrt2025,40487 art.I(Z), effective1January2026,
 SHA256 550808eebf3a28cb91879d5b8a34121a161574bd712f05a9419246650b19248f.
-Ordinary recognised sales of one resident adult are additional to nlBox2.
+Ordinary recognised sales of one resident adult or a declared full-year married
+resident couple are additional to nlBox2. WetIB2.17(3),(5)(b), both2025/2026:
+"voor de helft ... voorzover zij daarvoor geen onderlinge verhouding hebben
+gekozen"; joint item "het inkomen uit aanmerkelijk belang". No allocation
+choice defaults to50/50; household nlBox2AllocationPct declares adult1's chosen
+integer percentage0..100. Original dated articles/hash: ownnlb/X7d4d7b48_law.json.
 The existing annual assessment supplies the tariff and eligible credits.
-Partner attribution, rollover/gift valuation and loss carry remain outside this
-routing; no donation-marked line is reclassified by it. -/
+Other partner profiles, rollover/gift valuation and loss carry remain outside
+this routing; no donation-marked line is reclassified by it. -/
 def annualShare (d : Disposal) : Bool :=
   (d.kind == .listedShares || d.kind == .unlistedShares) && decide (500 ≤ d.stakeBp)
 
 def annualScope (g : CanonGlobal) : Bool :=
   g.entity != .company && (g.year == 2025 || g.year == 2026) &&
-  g.household.adults.length == 1 && g.disposals.any annualShare &&
+  (g.household.adults.length == 1 ||
+    (g.household.adults.length == 2 && g.household.married)) && g.disposals.any annualShare &&
   !((arrField g.raw "disposals").toList.any (fun j => boolField j "donatedToCharity"))
 
 def annualHousehold (g : CanonGlobal) (c : Canon) : Canon :=
@@ -131,7 +137,11 @@ def annualHousehold (g : CanonGlobal) (c : Canon) : Canon :=
   let amount := match c.raw.getObjValD "nlBox2" with
     | .num n => Lean.Json.num ⟨max 0 (n.mantissa + gain * (10 : Int) ^ n.exponent), n.exponent⟩
     | _ => Lean.toJson (pos gain)
-  match parseCanon (c.raw.setObjVal! "nlBox2" amount) with
+  -- WetIB2.17(3): the declared full-year married profile defaults to halves.
+  let raw := if c.adults.length == 2 && c.married && (c.int? "nlBox2AllocationPct").isNone then
+      c.raw.setObjVal! "nlBox2AllocationPct" (Lean.toJson (50 : Int))
+    else c.raw
+  match parseCanon (raw.setObjVal! "nlBox2" amount) with
   | .ok c' => c'
   | .error _ => c
 

@@ -89,6 +89,16 @@ that ... exceeds five million Rupees" (it is then taxable income under the norma
 def profitOnDebtRate : Int := 2000
 def s7BLimit : Int := 5000000
 
+/-- Federal ITO7B(1)-(3),151(1)(a)-(c),FirstSchedulePartI DivisionIIIA(a),(c), TY2026/TY2027:
+"20% of the yield or profit paid by a banking company or financial institution on an account or deposit";
+"15% ... in cases other than those mentioned in clauses (a) and (b)". Individual government-security
+receipts do not fall under clause(b)'s "other than an individual". The gross5million ceiling is unchanged.
+NationalSavings/PostOffice and government-security source/status are declarations; other payer categories
+and exemption verification are not inferred. Held FBR31.07.2025/30.06.2026, URLs/hashes in attributedRentalIncome?. -/
+def profitOnDebtRateFor (category : String) : Int :=
+  if category == "nationalSavings" || category == "individualGovernmentSecurity" then 1500
+  else profitOnDebtRate
+
 /-- s. 15A (1)(a): "an allowance equal to one-fifth of the rent chargeable to tax". -/
 def repairsAllowance (rent : Int) : Int := rent / 5
 
@@ -114,7 +124,8 @@ structure PersonIn where
   speculationBusinessLoss : Bool := false  -- ITO s.58: classification declaration, default ordinary Business
   rent : Int
   netPropertyIncome : Option Int := none  -- ITO ss.15A/56: declared current net property head
-  pod : Int        -- profit on debt (bank deposit)
+  pod : Int        -- gross profit on debt
+  podCategory : String := "bankDeposit"  -- ITO7B/151/DivisionIIIA: declared eligible source, default bank deposit
   div : Int
   gains : Int := 0  -- ITO s. 4C(2)(i): capital gains in statutory super-tax income
   taxableGains : Int := 0  -- ITO ss.9-11: declared nonexempt gains for the s.4AB threshold
@@ -188,7 +199,7 @@ def person (minWage : Option Int) (p : PersonIn) : PersonOut :=
     p.div == 0 && p.gains == 0 && p.taxableGains == 0 && p.taxableGiftReceipts == 0 && p.zakat == 0
   let cVps := if p.salary + pos p.business + ordinaryPension > 0 || pensionOnlyVps then avgRateCredit divI ti (min p.vps (divR .down (pensionFundCap * ti) BP)) else 0
   let cred := min divI (cDon + cVps)
-  let s7B := if p.pod > s7BLimit then 0 else divR .halfUp (profitOnDebtRate * pos p.pod) BP
+  let s7B := if p.pod > s7BLimit then 0 else divR .halfUp (profitOnDebtRateFor p.podCategory * pos p.pod) BP
   let s5 := divR .halfUp (dividendRate * pos p.div) BP
   -- ITO s. 4C(2)(i): "profit on debt, dividend, capital gains, brokerage and commission".
   -- FBR consolidations 31.07.2025 (TY2026) and 30.06.2026 (TY2027), URLs/hashes in FIXES.md.
@@ -287,6 +298,18 @@ def rentalOwnershipNotes (c : Canon) : List String :=
     ["ITO s.66(1): actual ownership and definite ascertainable shares are not supplied. Existing aggregate rent allocation is a convention, not an ownership determination. Supply household.pkRentalOwner for a sole owner, or complete adult.pkRentalIncome amounts for all adults; adult.pkNetPropertyIncome declares the complete documented net head. Invalid owner indexes and incomplete gross allocations do not establish ownership."]
   else []
 
+/-- ITO151(1)(a)-(c)/DivisionIIIA: source category of this individual's debt return. -/
+def profitOnDebtCategoryFor (c : Canon) (i : Nat) : String :=
+  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let a := (rawAdults[i]?).getD Lean.Json.null
+  (a.getObjValAs? String "pkProfitOnDebtCategory").toOption.getD
+    ((rawHH.getObjValAs? String "pkProfitOnDebtCategory").toOption.getD "bankDeposit")
+
+def profitOnDebtNotes (c : Canon) : List String :=
+  if c.interest == 0 then [] else
+    ["ITO7B/151(1)(a)-(c)/DivisionIIIA, TY2026/TY2027: bankDeposit is the existing default20% gross source assumption. adult.pkProfitOnDebtCategory, or household.pkProfitOnDebtCategory, declares nationalSavings (NationalSavings/PostOffice) or individualGovernmentSecurity at15%. Individual receipt, eligible payer/account/security and absence of exemption are declared facts. Unknown categories retain the20% bank convention and do not prove eligibility. Mixed debt classes, other section151 payer categories and independent exemption/ownership verification are not computed. Gross debt return above5million remains ordinary taxable income before permitted current loss setoff."]
+
 def compute (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -295,6 +318,7 @@ def compute (c : Canon) : Out :=
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
     ({ age := a.age, salary := a.wages, pension := a.pension, business := a.selfEmployment,
        rent := (attributedRentalIncome? c i).getD (share c.rentalIncome i), pod := share c.interest i + childAttributedInterest c i, div := share c.dividends i,
+       podCategory := profitOnDebtCategoryFor c i,
        zakat := if i = 0 then zak else 0, donation := if i = 0 then c.charitable else 0,
        vps := if i = 0 then c.pensionContributions else 0,
        gains := share c.capitalGains i,
@@ -317,7 +341,7 @@ def compute (c : Canon) : Out :=
       Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeCredits" (s (·.divI)),
       Out.d "credits61_63" (s (·.credits)),
       Out.dStr "table" (String.intercalate "," (rs.map fun r => if r.salariedTable then "salaried(Div I (2))" else "general(Div I (1))"))])
-    (unsupported := rentalOwnershipNotes c ++ (if ps.any (fun p => p.business < 0 || p.rent < 0 || p.netPropertyIncome.getD 0 < 0) then ["ITO ss.56(1),(3),57,58: negative selfEmployment declares a current ordinary Business loss unless adult.pkSpeculationBusinessLoss declares speculation. Current property loss first offsets positive business and then ordinary Other Sources; ordinary business loss offsets remaining ordinary Other Sources last. Salary and property income are protected from business-loss setoff; separate final-tax bases are not reduced. Capital-head adjustments, speculation-only income offsets, business-loss carry-forward and automatic expense/classification verification are not computed."] else []) ++ (if ps.any (·.taxableGiftReceipts > 0) then ["ITO ss.39(1)(la),(3),85(5): adult.pkTaxableGiftReceipts is that adult's actual nonexempt received-gift amount, with receipt/valuation/relationship/payment and exemption conditions declared. It enters ordinary income, the Salary 75% test, section 4AB and section 4C. Loans, deposits, promised gifts, other-head income and automatically inferred relationship/payment eligibility are not computed. The generic gross/net cash convention does not automatically add this raw receipt; complete cash mapping remains unmodelled."] else []) ++ (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income and declares nonexempt gains for the section 4AB threshold; adult pkTaxableCapitalGains overrides the allocated nonexempt amount, including zero for exempt gains. Asset exemption eligibility is not calculated. Separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++
+    (unsupported := profitOnDebtNotes c ++ rentalOwnershipNotes c ++ (if ps.any (fun p => p.business < 0 || p.rent < 0 || p.netPropertyIncome.getD 0 < 0) then ["ITO ss.56(1),(3),57,58: negative selfEmployment declares a current ordinary Business loss unless adult.pkSpeculationBusinessLoss declares speculation. Current property loss first offsets positive business and then ordinary Other Sources; ordinary business loss offsets remaining ordinary Other Sources last. Salary and property income are protected from business-loss setoff; separate final-tax bases are not reduced. Capital-head adjustments, speculation-only income offsets, business-loss carry-forward and automatic expense/classification verification are not computed."] else []) ++ (if ps.any (·.taxableGiftReceipts > 0) then ["ITO ss.39(1)(la),(3),85(5): adult.pkTaxableGiftReceipts is that adult's actual nonexempt received-gift amount, with receipt/valuation/relationship/payment and exemption conditions declared. It enters ordinary income, the Salary 75% test, section 4AB and section 4C. Loans, deposits, promised gifts, other-head income and automatically inferred relationship/payment eligibility are not computed. The generic gross/net cash convention does not automatically add this raw receipt; complete cash mapping remains unmodelled."] else []) ++ (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income and declares nonexempt gains for the section 4AB threshold; adult pkTaxableCapitalGains overrides the allocated nonexempt amount, including zero for exempt gains. Asset exemption eligibility is not calculated. Separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++
       (if minWage.isNone && c.adults.any (·.wages > 0) then ["EOBI employee contribution (EOBI Act s. 9B: 1 % of the notified minimum wage) needs pkMinWageMonthly; employeeSocial 0"] else []) ++
       (if c.interest ≠ 0 then ["profit on debt read as bank-deposit profit (Division IIIA (a), 20 %)"] else []) ++
       (if c.pensionContributions > 0 then ["ITO ss.2(19A),63,149(1A): adult.pkPensionFundEligible declares an eligible Pakistani holding valid NTN/CNIC/NICOP, qualifying approved-fund contributions, combined scheme cap compliance and no excluded balance transfer. The new former-pension credit also requires a complete pension-only profile, with no other separately assessed income or allowances; missing or false declaration leaves it unclaimed. Mixed former-pension profiles are not computed under the new credit path because complete section 63 A/B amounts are not available. Existing wage/business/continued-employment qualification is declared through pensionContributions; eligibility and documents are not independently verified."] else []) ++

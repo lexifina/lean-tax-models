@@ -310,6 +310,15 @@ private def landBasedNoxCharge (year : Nat) (company : Lean.Json) : Option Charg
           "documented onshore source-factor NOx (mg NO2-equivalent)" "§ 3-19-2 (4)"
     else documentedNoxCharge year source "b" "documented NOx (g NO2-equivalent)"
 
+private def shelfCombustionNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
+  let source ← (company.getObjVal? "noNoxShelfCombustion").toOption
+  let verified ← (source.getObjValAs? Bool "verifiedNorwegianShelfCombustion").toOption
+  let capacity ← (source.getObjValAs? Nat "assessedNonElectricCombustionInputW").toOption
+  if verified && capacity > 10000000 then
+    documentedNoxCharge year source "b" "documented Norwegian shelf combustion NOx (g NO2-equivalent)"
+      "; § 3-19-2 (4), § 3-19-3 d, § 3-19-6 (1), § 3-19-10 (1) og § 5-1 g"
+  else none
+
 private def documentedFlareFactorNoxCharge (year : Nat) (source factor : Lean.Json) (standardLitres : Nat)
     (authority event registration : String) : Option Charge := do
   let documentation ← (factor.getObjValAs? String "documentation").toOption
@@ -428,7 +437,8 @@ private def domesticAirplaneNoxCharge (year : Nat) (company : Lean.Json) : Optio
 def documentedNoxCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
     let company := g.raw.getObjValD "company"
-    (landBasedNoxCharge g.year company).toList ++ (flareNoxCharge g.year company).toList ++
+    (landBasedNoxCharge g.year company).toList ++ (shelfCombustionNoxCharge g.year company).toList ++
+      (flareNoxCharge g.year company).toList ++
       (railNoxCharge g.year company).toList ++ (domesticVesselNoxCharge g.year company).toList ++
       (domesticHelicopterNoxCharge g.year company).toList ++ (domesticAirplaneNoxCharge g.year company).toList
 

@@ -101,6 +101,8 @@ def councilTaxCharges (g : CanonGlobal) : List Charge :=
       (event := s!"asset {i + 1}") (level := .local)
       (statute := if byScottishAuthority then
         "LGFA 1992 s.74(1)-(2); Scottish Government, Council Tax by Band 2025-26, CTAS 2025"
+        else if byAuthority && (a.region == "E09000001" || a.region == "E06000053") then
+          "LGFA 1992 ss. 1(2)(a), 5(1)-(2), 30(1)-(2),(10)-(11), 31A, 36(1), 40; MHCLG 2025-26 Table 9 / CTR1 Line 17 area Band D council tax (incl. local and major precepts)"
         else if byAuthority then
           "LGFA 1992 ss. 5(1)-(2), 30(1)-(2), 31A, 36(1); MHCLG 2025-26 Tables 8a/8c Band D authority amounts, excluding parish precepts"
         else "LGFA 1992 s. 5 (1), (2); Westminster Band D 2025-26 £1,019.00 (MHCLG Table 9 fallback)")
@@ -199,6 +201,9 @@ def unsupported (args : List String) (g : CanonGlobal) : List String :=
 #guard councilTax 88001 == 1245
 #guard councilTax 320000 == 1698
 #guard councilTax 320001 == 2038
+-- LGFA 1992 ss. 1(2)(a), 30(1)-(2),(10)-(11): MHCLG 2025-26 Table 9 area Band D (Common Council £1,274.07, Isles of Scilly £1,950.03)
+#guard councilTax 88000 "E09000001" 2025 == 1274
+#guard councilTax 88000 "E06000053" 2025 == 1950
 #guard councilTax 88000 "E09000007" 2025 == 1616
 #guard councilTax 88000 "E09000033" 2025 == 527
 #guard scottishBand 27000 == 0

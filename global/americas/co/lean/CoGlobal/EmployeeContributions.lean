@@ -115,14 +115,15 @@ def serviceContributionsPaid (adult : Adult) (record : Json) : Int :=
   if amount <= adult.selfEmployment then amount else 0
 
 /-- ET55/56 mandatory contributions are excluded before ET206(10), 336(3), 241. -/
-def revise (y : Nat) (a : Adult) (p : CoTax.Person) (w5 : Bool) (servicePaid : Int) : CoTax.Person :=
+def revise (y : Nat) (a : Adult) (p : CoTax.Person) (w5 : Bool) (servicePaid interestPaid : Int) : CoTax.Person :=
   let (pc, hc) := contributions y a.wages
   let payrollIncr := if w5 then pc + hc else p.incr
-  if payrollIncr == p.incr && servicePaid == 0 && p.depExtra == 0 then p else
-  let incr := payrollIncr + servicePaid
+  if payrollIncr == p.incr && servicePaid == 0 && interestPaid == 0 && p.depExtra == 0 then p else
+  let labourIncr := payrollIncr + servicePaid
+  let incr := labourIncr + interestPaid -- ET art. 336(2): «imputables a cada ingreso».
   let uvt := if y == 2026 then CoTax26.uvtFor y else CoTax.uvt
   let afterIncr := pos (p.grossGeneral - incr)
-  let labourNet := pos (pos a.wages + pos a.selfEmployment - incr - p.depDed - p.depExtra)
+  let labourNet := pos (pos a.wages + pos a.selfEmployment - labourIncr - p.depDed - p.depExtra)
   let exempt25 := min (divR .down (labourNet * CoTax.exempt25Rate) BP)
     (uvt * CoTax.exempt25CapUVT)
   let limit := min (divR .down (afterIncr * CoTax.limitRate) BP) (uvt * CoTax.limitCapUVT)
@@ -180,6 +181,30 @@ def applyCurrentRentalOffset (year : Nat) (p : CoTax.Person) (offset : Int) : Co
   let discount := min tariff (divR .halfUp (pos (p.dividends - uvt * CoTax.divDiscountFromUVT) * CoTax.divDiscountRate) BP)
   { p with general, tax := tariff - discount, divDiscount := discount }
 
+private def residentProfile (record : Json) : Bool :=
+  match (record.getObjVal? "resident").toOption with
+  | none | some .null => true
+  | some (.bool resident) => resident
+  | _ => false
+
+private def noItems (record : Json) (key : String) : Bool :=
+  match (record.getObjVal? key).toOption with
+  | none | some .null => true
+  | some (.arr items) => items.isEmpty
+  | _ => false
+
+private def interestPaidKey := "coBankInterestMandatoryContributionsPaid"
+
+/-- ET arts. 55, 56, 336(2): actual current-year mandatory SGSSS/SGP payments by
+the sole resident adult, documented, unreimbursed, attributable exclusively to
+the taxable bank interest and not claimed elsewhere. No liability is inferred. -/
+private def bankInterestPaid (original : Canon) (taxableInterest : Int) : Int :=
+  let amount := (PaidPensionHealth.integerField original.raw interestPaidKey).getD 0
+  if amount > 0 && amount <= taxableInterest && original.adults.length == 1 &&
+      (arrField original.raw "adults").size == 1 && (arrField original.raw "adults").all residentProfile &&
+      residentProfile original.raw && noItems original.raw "incomes" && noItems original.raw "disposals" &&
+      PaidPensionHealth.integerField original.raw "interest" == some original.interest then amount else 0
+
 def out (args : List String) (original : Canon) : Out :=
   let qualifiedInterest := qualifiedBankInterest2025 original
   let inflationExcluded := divR .down (qualifiedInterest * 5543) BP -- Decreto 898/2026 art. 2; año gravable 2025
@@ -214,9 +239,11 @@ def out (args : List String) (original : Canon) : Out :=
   let servicePaid := c.adults.zipIdx.map fun (adult, index) =>
     serviceContributionsPaid adult ((rawAdults[index]?).getD Json.null)
   let totalServicePaid := sumInts servicePaid
+  let interestPaid := bankInterestPaid original c.interest
+  let rentContext := { c with interest := c.interest - interestPaid }
   let ps := ((c.adults.zip originalPs).zip servicePaid).map fun ((a, p), paid) =>
-    let beforeRent := normalizeTax c.year (revise c.year a p w5 paid)
-    let assessed := applyCurrentRentalOffset c.year beforeRent (currentRentalOffset c beforeRent)
+    let beforeRent := normalizeTax c.year (revise c.year a p w5 paid interestPaid)
+    let assessed := applyCurrentRentalOffset c.year beforeRent (currentRentalOffset rentContext beforeRent)
     let revised := if !paidSelected then assessed else
       PaidPensionHealth.revise c minimumAnnual healthAssessment assessed
         (fun base => if c.year == 2026 then CoTax26.tax241Y c.year base else tax2412025 base)
@@ -224,8 +251,8 @@ def out (args : List String) (original : Canon) : Out :=
       pensionHealth c.year a.pension + pensionSolidarity c.year a.pension -
         divR .halfUp (pos a.pension * CoTax.healthRatePensioner) BP
     { revised with social := revised.social + pensionChange }
-  let rentalOffset := sumInts (ps.map (currentRentalOffset c))
-  if rentalOffset == 0 && !paidSelected && totalServicePaid == 0 && deps == legacyDeps && (ps.zip originalPs).all (fun (p, q) =>
+  let rentalOffset := sumInts (ps.map (currentRentalOffset rentContext))
+  if rentalOffset == 0 && !paidSelected && totalServicePaid == 0 && interestPaid == 0 && deps == legacyDeps && (ps.zip originalPs).all (fun (p, q) =>
     p.incr == q.incr && p.exempt25 == q.exempt25 && p.social == q.social && p.tax == q.tax && p.divDiscount == q.divDiscount) then old else
   let detail := (old.detail.map fun (k, v) =>
     let value : Option Int := match k with
@@ -241,6 +268,7 @@ def out (args : List String) (original : Canon) : Out :=
     (k, value.map toJson |>.getD v)) ++
       (if rentalOffset > 0 then [Out.d "currentRentalDeficitAppliedToCapitalIncome" rentalOffset] else []) ++
       (if totalServicePaid > 0 then [Out.d "serviceMandatoryContributionsPaidINCR" totalServicePaid] else []) ++
+      (if interestPaid > 0 then [Out.d "bankInterestMandatoryContributionsPaidINCR" interestPaid] else []) ++
       (if !paidSelected then [] else if paidQualified then
         [Out.d "pensionHealthPaidINCR" ((PaidPensionHealth.paid c).getD 0),
          Out.d "rentaLiquidaCedulaPensiones" (sumInts (ps.map (·.pension)))]
@@ -256,18 +284,6 @@ def out (args : List String) (original : Canon) : Out :=
       (if !paidSelected then [] else PaidPensionHealth.notes c minimumAnnual healthAssessment) }
 
 private def landKey := "coTaxableFixedLandGain"
-
-private def noItems (record : Json) (key : String) : Bool :=
-  match (record.getObjVal? key).toOption with
-  | none | some .null => true
-  | some (.arr items) => items.isEmpty
-  | _ => false
-
-private def residentProfile (record : Json) : Bool :=
-  match (record.getObjVal? "resident").toOption with
-  | none | some .null => true
-  | some (.bool resident) => resident
-  | _ => false
 
 private def declaredYearMatches (record : Json) (year : Nat) : Bool :=
   match record.getObjVal? "year" with
@@ -303,10 +319,11 @@ private def assessedOut (args : List String) (c : Canon) : Out :=
 
 private def landRoute (m : GlobalModel) (g : CanonGlobal) : Canon :=
   let routed := m.route g
-  if (routed.raw.getObjVal? landKey).isOk && (g.entity != .household || !residentProfile g.raw ||
+  if ((routed.raw.getObjVal? landKey).isOk || (routed.raw.getObjVal? interestPaidKey).isOk) &&
+      (g.entity != .household || !residentProfile g.raw ||
       !noItems g.raw "disposals" || !noItems g.raw "incomes" || !g.disposals.isEmpty || !g.incomes.isEmpty ||
       !declaredYearMatches (g.raw.getObjValD "household") g.year) then
-    { routed with raw := routed.raw.setObjVal! landKey Json.null }
+    { routed with raw := (routed.raw.setObjVal! landKey Json.null).setObjVal! interestPaidKey Json.null }
   else routed
 
 def country : Country :=

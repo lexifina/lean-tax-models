@@ -560,17 +560,29 @@ The ordinary non-regulated liberal micro-BNC route uses profession plus a
 true simplifiedRegime eligibility assertion; marriage does not remove its levy. -/
 def frBusinessIssues (g : CanonGlobal) : List String :=
   if g.entity == .company || ![2025, 2026].contains g.year then [] else
-  if (arr (hhJ g) "adults").any (fun a => 0 < num a "businessRevenue" &&
+  if (arr (hhJ g) "adults").any (fun a => (0 < num a "businessRevenue" || 0 < num a "selfEmployment") &&
       ((a.getObjValAs? Bool "simplifiedRegime").toOption.isNone ||
        !["goods", "services", "profession"].contains (str a "businessActivity"))) then
     ["FR business receipts: social assessment is incomplete because the statutory regime or activity category is missing or unrecognised. Supply simplifiedRegime and businessActivity (goods, services, or profession for ordinary non-regulated liberal activity). For an eligible ordinary micro-BNC activity, use simplifiedRegime=true and businessActivity=profession; actual receipts then bear the applicable year's micro-social rate. A zero or partial amount on unclassified receipts is not a finding of exemption, including for married households. Eligibility, no ACRE and no special regime remain declared route conditions."]
+  else []
+
+/-- CSSL136-3 I(2°) defines the activity base; L632-1/D621-3 distinguish
+L631-1 affiliation. These are supplied facts, not implied by a return-box value. -/
+def frRealProfessionIssues (g : CanonGlobal) : List String :=
+  if g.entity == .company || ![2025, 2026].contains g.year then [] else
+  if (arr (hhJ g) "adults").any (fun a => str a "businessActivity" == "profession" &&
+      has a "simplifiedRegime" && !flag a "simplifiedRegime" &&
+      (0 < num a "businessRevenue" || 0 < num a "selfEmployment") &&
+      (!flag a "frProfessionL6311" ||
+       (0 < num a "selfEmployment" && !flag a "frProfessionSelfEmploymentDistinct"))) then
+    ["FR real-regime professional activity: a positive selfEmployment amount enters the social base only with frProfessionSelfEmploymentDistinct=true (ordinary net profit before own contributions, additional to any supplied receipts less costs). CSG/CRDS use the declared activity base; this model's pension and sickness/disability tariff additionally requires frProfessionL6311=true. Other affiliations and unclassified amounts remain unassessed; a tax-return box alone does not establish these facts. Separate illness/family/training contributions, relief and part-year affiliation remain outside this route."]
   else []
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
   if rs.isEmpty && ds.isEmpty then m else
   { m with
     families := m.families ++ [family m rs ds],
-    unsupported := fun args g => (m.unsupported args g ++ frCarPeriodIssues g ++ frBusinessIssues g).eraseDups }
+    unsupported := fun args g => (m.unsupported args g ++ frCarPeriodIssues g ++ frBusinessIssues g ++ frRealProfessionIssues g).eraseDups }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
@@ -755,17 +767,19 @@ def frMicroSocial (pass bnc : Int) : Rule :=
     taxable := fun a _ => if frMicro a (frLim pass a) then bp (num a "businessRevenue") (frSocial bnc a) else 0,
     acts := [.levy .sscSelf .entity .social "Cotisations micro-sociales" 10000] }
 
-/-- CSSL136-3 I(1°): « activités relevant du premier alinéa de l'article34
-et de l'article35 », « produits ... diminué ... des charges ». Ordinary
-non-agricultural BIC trade and services share this statutory base.
+/-- CSSL136-3 I(1°)-(2°): BIC products less charges and ordinary BNC
+« recettes ... diminué du montant des dépenses ... pour l'acquisition de ces recettes ».
 A supplied selfEmployment amount is additional net profit before own contributions
-only with the activity's explicit nonoverlap flag. Official dated sources/hashes:
-jobs/ownfr/goods_real_sources.md. -/
-def frRealBicProfit (a : Json) : Int :=
+only with the activity's explicit nonoverlap flag; a taxable return-box amount
+alone does not establish that social base. Official dated sources/hashes:
+ownfr/goods_real_sources.md and ownfrb/SOURCES.md (2025 and2026). -/
+def frRealActivityProfit (a : Json) : Int :=
   let activity := str a "businessActivity"
   if has a "simplifiedRegime" && !flag a "simplifiedRegime" &&
-      (activity == "services" || activity == "goods") then
-    let netKey := if activity == "goods" then "frGoodsSelfEmploymentDistinct" else "frServiceSelfEmploymentDistinct"
+      (activity == "services" || activity == "goods" || activity == "profession") then
+    let netKey := if activity == "goods" then "frGoodsSelfEmploymentDistinct"
+                  else if activity == "profession" then "frProfessionSelfEmploymentDistinct"
+                  else "frServiceSelfEmploymentDistinct"
     let additional := if flag a netKey then pos (num a "selfEmployment") else 0
     -- CSSL136-3 I(1°): explicitly net BIC profit already includes necessary costs.
     -- Unmatched nonzero costs require receipts; missing classification is unassessed.
@@ -776,8 +790,19 @@ def frRealBicProfit (a : Json) : Int :=
     else 0
   else 0
 
-/-- Existing country-rule callers use this helper name for the ordinary BIC base. -/
-def frRealServiceProfit (a : Json) : Int := frRealBicProfit a
+/-- Preserve the BIC-only helper for existing callers. -/
+def frRealBicProfit (a : Json) : Int :=
+  if str a "businessActivity" == "profession" then 0 else frRealActivityProfit a
+
+/-- Common ordinary activity base; CSSL136-3 I(1°)-(2°),III. -/
+def frRealServiceProfit (a : Json) : Int := frRealActivityProfit a
+
+/-- L131-6/L632-1 and D621-3: this pension/insurance tariff requires L631-1
+coverage, expressly asserted for a professional activity. Affiliation to a
+professional section is not inferred from a BNC income-tax return box. -/
+def frRealL6311Profit (a : Json) : Int :=
+  if str a "businessActivity" == "profession" && !flag a "frProfessionL6311" then 0
+  else frRealActivityProfit a
 
 /-- CSS L. 136-3 I(1°) covers ordinary BIC products less necessary costs, excluding
 long-term gains and specified exceptional deductions; III: « abattement de 26 % ».
@@ -787,7 +812,7 @@ costs must describe ordinary non-agricultural activity before own contributions;
 unknown regime or missing costs are not assessed by this rule. -/
 def frRealServiceCsg (pass : Int) : Rule :=
   { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "CSG sur revenu d'activité indépendante",
-    statute := "CSS L. 136-3 I(1°), III; D. 136-5 I-II; L. 136-8 I(1°); L. 133-10; ordinary non-agricultural BIC trade/services, real regime, gross activity base before own contributions",
+    statute := "CSS L. 136-3 I(1°)-(2°), III; D. 136-5 I-II; L. 136-8 I(1°); L. 133-10; ordinary non-agricultural BIC or BNC activity, real regime, gross activity base before own contributions",
     taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityLevy pass 920] }
 
@@ -796,7 +821,7 @@ L. 136-1-1 to L. 136-4 conditions; art. 19: « 0,5 % ». The taxable
 base and explicit real-BIC input conditions match the CSG activity rule. -/
 def frRealServiceCrds (pass : Int) : Rule :=
   { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "CRDS sur revenu d’activité indépendante",
-    statute := "Ordonnance n° 96-50 arts. 14 I, 19; CSS L. 136-3 I(1°), III; D. 136-5 I-II; L. 133-10; ordinary non-agricultural BIC trade/services, real regime, gross activity base before own contributions",
+    statute := "Ordonnance n° 96-50 arts. 14 I, 19; CSS L. 136-3 I(1°)-(2°), III; D. 136-5 I-II; L. 133-10; ordinary non-agricultural BIC or BNC activity, real regime, gross activity base before own contributions",
     taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityLevy pass 50] }
 
@@ -807,12 +832,12 @@ The explicit real-regime/BIC contract covers receipts/costs or declared net prof
 family helpers, RSA/prime-activité exceptions and contribution relief are outside this path. -/
 def frRealServicePensions (pass minimumCents : Int) : List Rule := [
   { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "Retraite de base sur activité indépendante",
-    statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; D.633-2; D.633-3 I-II; L.133-10; decree 2024-688 art.6, periods from 2025; ordinary full-year active real-regime BIC trade/services, no contribution relief",
-    taxable := fun a _ => frRealServiceProfit a,
+    statute := "CSS L.131-6 I; L.136-3 I(1°)-(2°), III; D.136-5; D.633-2; D.633-3 I-II; L.133-10; decree 2024-688 art.6, periods from 2025; ordinary full-year active real-regime L631-1 activity, no contribution relief",
+    taxable := fun a _ => frRealL6311Profit a,
     acts := [.realActivityPension pass minimumCents false] },
   { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "Retraite complémentaire sur activité indépendante",
-    statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; D.635-7(1°)-(2°); L.133-10; decree 2024-688 art.6, periods from 2025; ordinary full-year real-regime BIC trade/services, no contribution relief",
-    taxable := fun a _ => frRealServiceProfit a,
+    statute := "CSS L.131-6 I; L.136-3 I(1°)-(2°), III; D.136-5; D.635-7(1°)-(2°); L.133-10; decree 2024-688 art.6, periods from 2025; ordinary full-year real-regime L631-1 activity, no contribution relief",
+    taxable := fun a _ => frRealL6311Profit a,
     acts := [.realActivityPension pass 0 true] } ]
 
 /-- CSS D.621-3 I (both versions spanning 2025/2026), D.632-1 and D.632-2.
@@ -821,12 +846,12 @@ as the pension rules. Rates/floors/caps verified from official DILA XML;
 SOURCES.md in ownfrb records dated URLs, hashes and operative French text. -/
 def frRealServiceInsurance (pass : Int) : List Rule := [
   { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "Indemnités journalières sur activité indépendante",
-    statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; L.621-2; D.621-3 I; L.133-10; ordinary full-year real-regime BIC trade/services, no contribution relief; 2025/2026",
-    taxable := fun a _ => frRealServiceProfit a,
+    statute := "CSS L.131-6 I; L.136-3 I(1°)-(2°), III; D.136-5; L.621-2; D.621-3 I; L.133-10; ordinary full-year real-regime L631-1 activity, no contribution relief; 2025/2026",
+    taxable := fun a _ => frRealL6311Profit a,
     acts := [.realActivityInsurance pass 4000 5 50] }, -- D.621-3 I: «40 %», «cinq fois», «0,50 %».
   { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "Invalidité-décès sur activité indépendante",
-    statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; L.632-1; D.632-1; D.632-2; L.133-10; ordinary full-year real-regime BIC trade/services, no contribution relief; 2025/2026",
-    taxable := fun a _ => frRealServiceProfit a,
+    statute := "CSS L.131-6 I; L.136-3 I(1°)-(2°), III; D.136-5; L.632-1; D.632-1; D.632-2; L.133-10; ordinary full-year real-regime L631-1 activity, no contribution relief; 2025/2026",
+    taxable := fun a _ => frRealL6311Profit a,
     acts := [.realActivityInsurance pass 1150 1 130] } ] -- D.632-1/2: «11,5 %», one PASS, «1,3 %».
 
 /-- CSS L. 136-8 II 2° « 8,3 % », III « 3,8 % », III bis « 6,6 % »;

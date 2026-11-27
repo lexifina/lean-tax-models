@@ -260,7 +260,7 @@ structure HouseCalc where
 /-- Assess the household under one unit ("joint", "separate", "single") and one englobamento choice. -/
 def houseCalc (persons : List Person) (ages : List Nat) (despGer : Int) (unit : String) (e : Englob)
     (bands : Bool := false) (y : YP := y2025) (despGer2 : Int := 0)
-    (separateInvoiceConvention : Bool := false) (homeLoanInterest : Int := 0) : HouseCalc :=
+    (separateInvoiceConvention : Bool := false) (homeLoanInterest : Int := 0) (unmarriedInterest : List Int := []) : HouseCalc :=
   let ps := persons.map (personCalc · e y)
   let ss := (ps.map (·.ss)).foldl (· + ·) 0
   let dep := dependentsDeduction ages y
@@ -282,7 +282,7 @@ def houseCalc (persons : List Person) (ages : List Nat) (despGer : Int) (unit : 
       -- art. 78-B invoices (0 unless a convention flag gives them, see Country.lean)
       ps.zipIdx.map fun (p, i) =>
         declCalc [p] 1 (if i = 0 then dep else 0) (despesasGeraisDed (if i = 0 then despGer else despGer2) 1 (i = 0 && !ages.isEmpty)) bands y
-          (if i = 0 then fam nk false else 0)
+          (if i = 0 then fam nk false else 0) (unmarriedInterest.getD i 0) -- CIRS art. 78.º-E(1)(b),(5): interest actually borne on this return.
   -- CIRS art. 78(14)(b), Lei 42/2016 wording, applies in both 2025 and 2026.
   -- An aggregate large enough for the joint cap still need not establish two
   -- separate credits: all invoices may belong to just one spouse.

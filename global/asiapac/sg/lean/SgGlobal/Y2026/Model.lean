@@ -42,6 +42,8 @@ def familyYear (n : String) : FamilyYear :=
       { f with run := fun a g p => (((f.run a g p).filter fun ch => !(["Excise duty"].any fun t => ch.tax.startsWith t)).map fun ch => { ch with statute := ch.statute ++ if ch.tax.startsWith "Road tax" then "; 2026: " ++ sgRoad26 else "; 2026: GST 9 % (IRAS 'Prevailing GST rate', Nov 2026: the rate since 1 Jan 2024; official secondary: B)" }) ++ SgGlobal.Y2026.excise26 g })
   | "5123 customs import duty (WTO IDB 2025)" =>
     .same "WTO IDB 2026 MFN applied rates equal to IDB 2025 on all 155 pack lines (research errata 2026-11-22, B; the 2025 tariff rules reused for 2026 events)"
+  | "2200 CPF employer contribution" =>
+    .same "CPF Act1953 FirstSchedule; employer charge computed by the 2026 PIT adapter using CPFBoardTable1 from1Jan2026, https://www.cpf.gov.sg/content/dam/web/employer/employer-obligations/documents/CPFcontributionratesfrom1Jan2026.pdf"
   | "3000 skills development levy" =>
     .same "Skills Development Levy Act version as at 6.1.2026 unchanged"
   | _ => .unknown

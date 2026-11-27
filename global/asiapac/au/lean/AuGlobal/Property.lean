@@ -70,8 +70,8 @@ land above "$350,000" through "$450,000". Its equation remains unread. -/
 def partialBuyerValue (p : Purchase) : Bool :=
   let v := declaredDutiableValue p
   p.firstHome && !p.nonResident &&
-    (if p.kind == .home then 800000 < v && v ≤ 1000000
-     else if p.kind == .land then 350000 < v && v ≤ 450000 else false)
+    (if p.kind == .home then 800000 < v && v < 1000000
+     else if p.kind == .land then 350000 < v && v < 450000 else false)
 
 /-- This valuation change covers ordinary assessments/full exemptions. The separate
 partial-first-home value/concession path remains unchanged and disclosed until read. -/
@@ -79,7 +79,14 @@ def assessmentValue (p : Purchase) : Int :=
   if partialBuyerValue p then p.price else declaredDutiableValue p
 
 /-- s.32(1) "for every $100 (or part)": ceil the selected dutiable value after s.21/s.25. -/
-def up100 (p : Purchase) : Purchase := { p with price := (assessmentValue p + 99) / 100 * 100 }
+def up100 (p : Purchase) : Purchase :=
+  -- Duties Act 1997 (NSW) s.74(3): dutiable value "must be less than"
+  -- "$1,000,000" for a dwelling / "$450,000" for vacant residential land.
+  -- Check s.21 value before s.32 rounding; fixed eligibility limits apply to both year keys.
+  let v := declaredDutiableValue p
+  let atLimit := (p.kind == .home && v ≥ 1000000) || (p.kind == .land && v ≥ 450000)
+  let q := { p with firstHome := p.firstHome && !atLimit }
+  { q with price := (assessmentValue q + 99) / 100 * 100 }
 
 /-- s.104Z(1) adopts Chapter2Part2 valuation;104Z(3) excludes s.25 aggregation.
 s.104U(1) charges9% on the acquired residential-related interest's dutiable value.
@@ -172,6 +179,8 @@ def publishedAmount (d : TransferDuty) (bands : List (Int × Int × Int)) (p : P
   -- s.78A(2)/(2A): approved home "$800,000" to "$1,000,000", land "$350,000" to "$450,000".
   -- That separate concession equation remains unread; preserve its flagged existing path.
   -- This published-base correction supports ordinary/premium assessments and full exemptions.
+  -- s.74(3) eligibility is checked before rounding in up100. A qualified value just
+  -- below the upper limit may round to it; preserve that unresolved concession path.
   if p.firstHome && d.firstHomeCap ≥ 0 && p.price > d.firstHomeCap &&
       p.price ≤ (if d.firstHomeCap == 800000 then 1000000 else 450000) then d.amount p else
   let v := d.base p

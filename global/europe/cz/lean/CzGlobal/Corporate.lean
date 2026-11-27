@@ -98,6 +98,51 @@ private def missingStateFacts (input : CanonGlobal) : Bool :=
   input.entity == .company && (paymentRows input).any fun (payment, _, raw) =>
     (parentDividendStatute? payment raw).isNone && !(whtPick payment (PaymentX.ofJson raw) p10czSw.rules).2.isEmpty
 
+private def consultingSource? (payment : Payment) (raw : Lean.Json) : Option Lean.Json :=
+  if payment.kind == .services then (raw.getObjVal? "czConsultingAmountProvidedInCZ").toOption else none
+
+private def consultingCharge (payment : Payment) (index : Nat) (raw declared : Lean.Json) : Except String Charge := do
+  unless optBoolField raw "toCompany" == some true && strField raw "serviceCategory" == "consulting" &&
+      optBoolField raw "serviceConnectedToSourcePE" == some false do
+    throw "requires a nonresident company's ordinary consulting fee not connected to a Czech permanent establishment"
+  let .ok crowns := declared.getNat? | throw "expected whole nonnegative CZK supplied in Czechia"
+  let source := Int.ofNat crowns
+  unless source <= payment.amount do throw "the Czech-supplied portion exceeds the whole fee"
+  let state := PaymentX.ofJson raw
+  let exchange := optBoolField raw "czEffectiveTaxInformationExchange"
+  -- ZDP §22(1)(c): “poskytovaných na území České republiky”; §36(1)(a)1,(c) and (3): “na celé koruny dolů”.
+  let (rate, statute) ← if source == 0 then pure (0, "ZDP §22(1)(c): no consulting income supplied in Czechia")
+    else if state.euEea == some true || state.treaty == some true || exchange == some true then
+      pure (15, "ZDP §22(1)(c), §36(1)(a)1,(3): 15 % z příjmů ze zdrojů na území České republiky")
+    else if state.euEea == some false && state.treaty == some false && exchange == some false then
+      pure (35, "ZDP §22(1)(c), §36(1)(c),(3): 35 % z příjmů uvedených v písmenech a) a b)")
+    else throw "residence and applicable implemented treaty or tax-information exchange are not established"
+  return charge .cit p10czSw2.name payment.amount (fun _ => source) (fun base => base * rate / 100)
+    (event := s!"payment {index + 1} ({payment.kind.name})") (bearer := .withheld) (statute := statute)
+
+private def serviceCharges (input : CanonGlobal) : List Charge :=
+  (paymentRows input).filterMap fun (payment, index, raw) =>
+    match consultingSource? payment raw with
+    | some declared => (consultingCharge payment index raw declared).toOption
+    | none => some (p10czSw2.chargeOf payment (PaymentX.ofJson raw) index)
+
+private def serviceNotes (input : CanonGlobal) : List String := Id.run do
+  if input.entity != .company then return []
+  let mut notes := []
+  let mut assumed := false
+  let mut unknownRate := false
+  for (payment, index, raw) in paymentRows input do
+    if payment.kind != .services then continue
+    match consultingSource? payment raw with
+    | some declared =>
+      if let .error why := consultingCharge payment index raw declared then
+        notes := notes ++ [s!"Withholding on payment {index + 1}: consulting source unsupported: {why}"]
+    | none =>
+      assumed := true
+      unknownRate := unknownRate || !(whtPick payment (PaymentX.ofJson raw) p10czSw2.rules).2.isEmpty
+  return (if assumed then ["1200 withholding: services are taken as provided in the Czech Republic (§ 22 (1) c))"] else []) ++ notes ++
+    (if unknownRate then ["1200 withholding: the 35 % of ZDP § 36 odst. 1 písm. c) on services was not tested because euEea or treaty is not given: 15 % is booked"] else [])
+
 def families : List Family :=
   [{ name := "1200 Daň z příjmů právnických osob", covers := [.cit],
      run := fun args g prev =>
@@ -105,7 +150,7 @@ def families : List Family :=
        ++ (if g.entity == .company then sourceCharges g else []) },
    { name := "1200 Srážková daň (služby) (8)", covers := [.cit],
      run := fun args g prev =>
-       (if g.entity == .company then p10czSw2.charges g else []) }]
+       (if g.entity == .company then serviceCharges g else []) }]
 
 def absent : List Absent :=
   []
@@ -116,9 +161,9 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
-  ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taken as provided in the Czech Republic (§ 22 (1) c))"] else [])
+  ++ (serviceNotes g).filter (·.startsWith "1200 withholding: services are taken")
   ++ (if missingStateFacts g then ["1200 withholding: the 35 % of ZDP § 36 odst. 1 písm. c) (recipient outside the EU/EEA and without a treaty) was not tested because euEea or treaty is not given: 15 % is booked"] else [])
-  ++ (if !(p10czSw2.notes g).isEmpty then ["1200 withholding: the 35 % of ZDP § 36 odst. 1 písm. c) on services was not tested because euEea or treaty is not given: 15 % is booked"] else [])
+  ++ (serviceNotes g).filter (!·.startsWith "1200 withholding: services are taken")
 
 #guard cit.citTax { profit := 100000, turnover := 10000000 } == 21000
 #guard cit.citTax { profit := 1000000, turnover := 10000000 } == 210000

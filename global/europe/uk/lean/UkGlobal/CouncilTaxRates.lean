@@ -1,8 +1,33 @@
-/- MHCLG 2025-26 authority average Band D rates, excluding parish precepts.
-  Table 8a (London/metropolitan/unitary authorities) and Table 8c (shire districts),
-  ODS SHA-256 7d9f98b6c152d276d7fb672db0a7cec866df24e175bb28ebb55cbe845a8afbc3. Statutory authority setting and band ratios: LGFA 1992 ss.
-  5(1)-(2), 30(1)-(2), 31A, 36(1). -/
+/-!
+# English billing-authority area Band D council tax (2025-26 and 2026-27) and Scottish council tax
+
+* **LGFA 1992 s. 30(1)-(2)** (`https://www.legislation.gov.uk/ukpga/1992/14/section/30/2025-04-01`, point-in-time
+  2025-04-01): "(1) For each financial year and each category of
+  dwellings in its area, a billing authority shall, in accordance with subsection (2) below, set an amount of council
+  tax. (2) An amount so set shall be calculated by taking the aggregate of— (a) the amount which, in relation to the
+  year and the category of dwellings, has been calculated (or last calculated) by the authority in accordance with—
+  (i) in the case of a billing authority in England, sections 31A, 31B and 34 to 36 below ... and (b) any amounts
+  which ... have been calculated in accordance with sections 42A, 42B and 45 to 47 below and have been stated (or last
+  stated) in accordance with section 40 below in precepts issued to the authority by major precepting authorities"
+  (and s. 30(10)-(11) for the Greater London Authority).
+* **LGFA 1992 s. 5(1)-(2)**: bands A-H in proportion "6: 7: 8: 9: 11: 13: 15: 18".
+* **2025-26 English billing-authority area Band D amounts** (sub-national level: English billing authority area,
+  in force 1 April 2025 to 31 March 2026): MHCLG official statistics "Council Tax levels set by local authorities in
+  England 2025 to 2026" (revised), Table 9 "Area council tax for a dwelling occupied by two adults by band 2025 to 2026"
+  (SHA-256 `7d9f98b6c152d276d7fb672db0a7cec866df24e175bb28ebb55cbe845a8afbc3`),
+  verified identical on all 296 authorities to CTR1 Line 17 "Average (Band D 2 adult equivalent) council tax for area of
+  the billing authority including both local and major precepts" (
+  SHA-256 `79766eb7b591a4f49e1e9f95cb6b0a232c7a9165945de9acb076769c002e6e5c`).
+* **2026-27 English billing-authority area Band D amounts** (sub-national level: English billing authority area,
+  in force 1 April 2026 to 31 March 2027): MHCLG "Council Tax levels: Local Authority Level data for 2026-27"
+  (published 25 March 2026,
+  SHA-256 `b5b8345743fb722e48699243d1654a3e35b96c89a14c6eb26888035c3e38feb0`), `Data_Billing` column 37:
+  "17. Average (Band D 2 adult equivalent) council tax for area of the billing authority including both local and major
+  precepts. (Lines 8+ 16(a) + 16(b) + 16(c) +16(d))".
+-/
 namespace UkGlobal.CouncilTaxRates
+
+/-- LGFA 1992 ss. 1(2)(a), 5(1)-(2), 30(1)-(2),(10)-(11): 2025-26 area Band D council tax in pence (MHCLG Table 9 / CTR1 Line 17, incl. local & major precepts) for the Common Council (`E09000001`) and the Council of the Isles of Scilly (`E06000053`); Tables 8a/8c authority amounts for district and London borough councils pending `[S-eaefc180]`. -/
 def bandDByONS : List (String × Int) := [
   ("E06000001", 208344),
   ("E06000002", 207434),
@@ -53,7 +78,7 @@ def bandDByONS : List (String × Int) := [
   ("E06000050", 197809),
   ("E06000051", 180667),
   ("E06000052", 198720),
-  ("E06000053", 166183),
+  ("E06000053", 195003), -- Isles of Scilly: MHCLG 2025-26 Table 9 / CTR1 Line 17 area Band D GBP 1950.03
   ("E06000054", 188699),
   ("E06000055", 191569),
   ("E06000056", 183974),
@@ -267,7 +292,7 @@ def bandDByONS : List (String × Int) := [
   ("E08000037", 228222),
   ("E08000038", 187842),
   ("E08000039", 202899),
-  ("E09000001", 105946),
+  ("E09000001", 127407), -- City of London: MHCLG 2025-26 Table 9 / CTR1 Line 17 area Band D GBP 1274.07
   ("E09000002", 160776),
   ("E09000003", 154514),
   ("E09000004", 176765),
@@ -306,310 +331,312 @@ def bandD (region : String) (fallback : Int) : Int :=
   match bandDByONS.find? (fun row => row.1 == region) with
   | some row => row.2
   | none => fallback
-/-- MHCLG2026-27 Tables8a/8c: authority own BandD excluding parish precepts.
-Each figure below is independently read from the2026 official ODS, not the2025 array. -/
+
+/-- LGFA 1992 ss. 5(1)-(2), 30(1)-(2): 2026-27 area Band D council tax in pence (MHCLG 2026-27 CTR1 Line 17, incl. local & major precepts). -/
 def bandDByONS26 : List (String × Int) := [
-  ("E06000001", 212469), -- Hartlepool: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,124.69
-  ("E06000002", 211586), -- Middlesbrough: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,115.86
-  ("E06000003", 209403), -- Redcar and Cleveland: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,094.03
-  ("E06000004", 213991), -- Stockton-on-Tees: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,139.91
-  ("E06000005", 205687), -- Darlington: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,056.87
-  ("E06000006", 193881), -- Halton: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,938.81
-  ("E06000007", 200750), -- Warrington: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,007.50
-  ("E06000008", 206296), -- Blackburn with Darwen: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,062.96
-  ("E06000009", 212609), -- Blackpool: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,126.09
-  ("E06000010", 187346), -- Kingston upon Hull: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,873.46
-  ("E06000011", 196890), -- East Riding of Yorkshire: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,968.90
-  ("E06000012", 203988), -- North East Lincolnshire: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,039.88
-  ("E06000013", 188470), -- North Lincolnshire: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,884.70
-  ("E06000014", 181743), -- York: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,817.43
-  ("E06000015", 189899), -- Derby: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,898.99
-  ("E06000016", 212187), -- Leicester: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,121.87
-  ("E06000017", 226333), -- Rutland: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,263.33
-  ("E06000018", 234208), -- Nottingham: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,342.08
-  ("E06000019", 206764), -- Herefordshire: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,067.64
-  ("E06000020", 169419), -- Telford and Wrekin: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,694.19
-  ("E06000021", 178378), -- Stoke-on-Trent: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,783.78
-  ("E06000022", 191403), -- Bath and North East Somerset: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,914.03
-  ("E06000023", 231005), -- Bristol: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,310.05
-  ("E06000024", 195501), -- North Somerset: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,955.01
-  ("E06000025", 202771), -- South Gloucestershire: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,027.71
-  ("E06000026", 202897), -- Plymouth: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,028.97
-  ("E06000027", 204411), -- Torbay: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,044.11
-  ("E06000030", 186650), -- Swindon: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,866.50
-  ("E06000031", 183672), -- Peterborough: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,836.72
-  ("E06000032", 201962), -- Luton: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,019.62
-  ("E06000033", 188847), -- Southend-on-Sea: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,888.47
-  ("E06000034", 188685), -- Thurrock: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,886.85
-  ("E06000035", 193433), -- Medway: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,934.33
-  ("E06000036", 178146), -- Bracknell Forest: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,781.46
-  ("E06000037", 201732), -- West Berkshire: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,017.32
-  ("E06000038", 222318), -- Reading: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,223.18
-  ("E06000039", 201905), -- Slough: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,019.05
-  ("E06000040", 152663), -- Windsor and Maidenhead: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,526.63
-  ("E06000041", 202740), -- Wokingham: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,027.40
-  ("E06000042", 184753), -- Milton Keynes: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,847.53
-  ("E06000043", 218042), -- Brighton and Hove: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,180.42
-  ("E06000044", 190841), -- Portsmouth: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,908.41
-  ("E06000045", 199818), -- Southampton: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,998.18
-  ("E06000046", 210377), -- Isle of Wight: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,103.77
-  ("E06000047", 207111), -- Durham: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,071.11
-  ("E06000049", 197595), -- Cheshire East: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,975.95
-  ("E06000050", 207679), -- Cheshire West and Chester: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,076.79
-  ("E06000051", 196909), -- Shropshire: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,969.09
-  ("E06000052", 208636), -- Cornwall: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,086.36
-  ("E06000053", 174476), -- Isles of Scilly: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,744.76
-  ("E06000054", 198115), -- Wiltshire: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,981.15
-  ("E06000055", 201128), -- Bedford: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,011.28
-  ("E06000056", 193154), -- Central Bedfordshire: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,931.54
-  ("E06000057", 227936), -- Northumberland: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,279.36
-  ("E06000058", 198046), -- Bournemouth, Christchurch and Poole: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,980.46
-  ("E06000059", 220590), -- Dorset: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,205.90
-  ("E06000060", 203750), -- Buckinghamshire: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,037.50
-  ("E06000061", 191823), -- North Northamptonshire: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,918.23
-  ("E06000062", 195940), -- West Northamptonshire: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,959.40
-  ("E06000063", 200264), -- Cumberland: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,002.64
-  ("E06000064", 201473), -- Westmorland and Furness: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,014.73
-  ("E06000065", 203632), -- North Yorkshire: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,036.32
-  ("E06000066", 195089), -- Somerset: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,950.89
-  ("E07000008", 23907), -- Cambridge: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP239.07
-  ("E07000009", 14214), -- East Cambridgeshire: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP142.14
-  ("E07000010", 25335), -- Fenland: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP253.35
-  ("E07000011", 17085), -- Huntingdonshire: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP170.85
-  ("E07000012", 18064), -- South Cambridgeshire: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP180.64
-  ("E07000032", 20377), -- Amber Valley: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP203.77
-  ("E07000033", 21520), -- Bolsover: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP215.20
-  ("E07000034", 20239), -- Chesterfield: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP202.39
-  ("E07000035", 25137), -- Derbyshire Dales: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP251.37
-  ("E07000036", 22022), -- Erewash: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP220.22
-  ("E07000037", 23089), -- High Peak: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP230.89
-  ("E07000038", 22315), -- North East Derbyshire: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP223.15
-  ("E07000039", 19078), -- South Derbyshire: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP190.78
-  ("E07000040", 17692), -- East Devon: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP176.92
-  ("E07000041", 19131), -- Exeter: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP191.31
-  ("E07000042", 24629), -- Mid Devon: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP246.29
-  ("E07000043", 22316), -- North Devon: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP223.16
-  ("E07000044", 20254), -- South Hams: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP202.54
-  ("E07000045", 20833), -- Teignbridge: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP208.33
-  ("E07000046", 20101), -- Torridge: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP201.01
-  ("E07000047", 27746), -- West Devon: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP277.46
-  ("E07000061", 29459), -- Eastbourne: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP294.59
-  ("E07000062", 31689), -- Hastings: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP316.89
-  ("E07000063", 24202), -- Lewes: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP242.02
-  ("E07000064", 23413), -- Rother: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP234.13
-  ("E07000065", 22114), -- Wealden: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP221.14
-  ("E07000066", 30456), -- Basildon: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP304.56
-  ("E07000067", 20601), -- Braintree: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP206.01
-  ("E07000068", 22349), -- Brentwood: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP223.49
-  ("E07000069", 29880), -- Castle Point: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP298.80
-  ("E07000070", 23485), -- Chelmsford: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP234.85
-  ("E07000071", 23115), -- Colchester: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP231.15
-  ("E07000072", 17712), -- Epping Forest: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP177.12
-  ("E07000073", 28890), -- Harlow: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP288.90
-  ("E07000074", 23895), -- Maldon: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP238.95
-  ("E07000075", 27288), -- Rochford: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP272.88
-  ("E07000076", 20548), -- Tendring: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP205.48
-  ("E07000077", 18746), -- Uttlesford: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP187.46
-  ("E07000078", 25211), -- Cheltenham: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP252.11
-  ("E07000079", 16393), -- Cotswold: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP163.93
-  ("E07000080", 21829), -- Forest of Dean: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP218.29
-  ("E07000081", 24413), -- Gloucester: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP244.13
-  ("E07000082", 25035), -- Stroud: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP250.35
-  ("E07000083", 15436), -- Tewkesbury: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP154.36
-  ("E07000084", 15142), -- Basingstoke and Deane: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP151.42
-  ("E07000085", 15692), -- East Hampshire: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP156.92
-  ("E07000086", 13171), -- Eastleigh: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP131.71
-  ("E07000087", 19714), -- Fareham: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP197.14
-  ("E07000088", 27088), -- Gosport: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP270.88
-  ("E07000089", 21020), -- Hart: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP210.20
-  ("E07000090", 24687), -- Havant: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP246.87
-  ("E07000091", 21192), -- New Forest: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP211.92
-  ("E07000092", 24687), -- Rushmoor: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP246.87
-  ("E07000093", 18076), -- Test Valley: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP180.76
-  ("E07000094", 19410), -- Winchester: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP194.10
-  ("E07000095", 16824), -- Broxbourne: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP168.24
-  ("E07000096", 24321), -- Dacorum: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP243.21
-  ("E07000098", 21634), -- Hertsmere: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP216.34
-  ("E07000099", 27579), -- North Hertfordshire: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP275.79
-  ("E07000102", 21253), -- Three Rivers: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP212.53
-  ("E07000103", 30851), -- Watford: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP308.51
-  ("E07000105", 19937), -- Ashford: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP199.37
-  ("E07000106", 25443), -- Canterbury: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP254.43
-  ("E07000107", 18864), -- Dartford: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP188.64
-  ("E07000108", 22734), -- Dover: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP227.34
-  ("E07000109", 24507), -- Gravesham: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP245.07
-  ("E07000110", 31068), -- Maidstone: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP310.68
-  ("E07000111", 25848), -- Sevenoaks: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP258.48
-  ("E07000112", 31392), -- Folkestone and Hythe: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP313.92
-  ("E07000113", 21276), -- Swale: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP212.76
-  ("E07000114", 27915), -- Thanet: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP279.15
-  ("E07000115", 25265), -- Tonbridge and Malling: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP252.65
-  ("E07000116", 21710), -- Tunbridge Wells: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP217.10
-  ("E07000117", 35144), -- Burnley: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP351.44
-  ("E07000118", 21599), -- Chorley: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP215.99
-  ("E07000119", 23911), -- Fylde: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP239.11
-  ("E07000120", 27646), -- Hyndburn: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP276.46
-  ("E07000121", 27220), -- Lancaster: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP272.20
-  ("E07000122", 31671), -- Pendle: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP316.71
-  ("E07000123", 37534), -- Preston: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP375.34
-  ("E07000124", 17069), -- Ribble Valley: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP170.69
-  ("E07000125", 32716), -- Rossendale: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP327.16
-  ("E07000126", 24128), -- South Ribble: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP241.28
-  ("E07000127", 24571), -- West Lancashire: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP245.71
-  ("E07000128", 24005), -- Wyre: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP240.05
-  ("E07000129", 20062), -- Blaby: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP200.62
-  ("E07000130", 17709), -- Charnwood: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP177.09
-  ("E07000131", 17413), -- Harborough: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP174.13
-  ("E07000132", 16402), -- Hinckley and Bosworth: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP164.02
-  ("E07000133", 24488), -- Melton: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP244.88
-  ("E07000134", 18901), -- North West Leicestershire: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP189.01
-  ("E07000135", 26818), -- Oadby and Wigston: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP268.18
-  ("E07000136", 26937), -- Boston: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP269.37
-  ("E07000137", 17667), -- East Lindsey: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP176.67
-  ("E07000138", 31698), -- Lincoln: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP316.98
-  ("E07000139", 20567), -- North Kesteven: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP205.67
-  ("E07000140", 22214), -- South Holland: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP222.14
-  ("E07000141", 19503), -- South Kesteven: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP195.03
-  ("E07000142", 25614), -- West Lindsey: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP256.14
-  ("E07000143", 12545), -- Breckland: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP125.45
-  ("E07000144", 13574), -- Broadland: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP135.74
-  ("E07000145", 19825), -- Great Yarmouth: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP198.25
-  ("E07000146", 17419), -- Kings Lynn and West Norfolk: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP174.19
-  ("E07000147", 17865), -- North Norfolk: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP178.65
-  ("E07000148", 31526), -- Norwich: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP315.26
-  ("E07000149", 18014), -- South Norfolk: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP180.14
-  ("E07000170", 21320), -- Ashfield: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP213.20
-  ("E07000171", 21205), -- Bassetlaw: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP212.05
-  ("E07000172", 19934), -- Broxtowe: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP199.34
-  ("E07000173", 20032), -- Gedling: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP200.32
-  ("E07000174", 21272), -- Mansfield: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP212.72
-  ("E07000175", 19860), -- Newark and Sherwood: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP198.60
-  ("E07000176", 18382), -- Rushcliffe: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP183.82
-  ("E07000177", 16350), -- Cherwell: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP163.50
-  ("E07000178", 36738), -- Oxford: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP367.38
-  ("E07000179", 15624), -- South Oxfordshire: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP156.24
-  ("E07000180", 16669), -- Vale of White Horse: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP166.69
-  ("E07000181", 13438), -- West Oxfordshire: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP134.38
-  ("E07000192", 25881), -- Cannock Chase: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP258.81
-  ("E07000193", 22180), -- East Staffordshire: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP221.80
-  ("E07000194", 20179), -- Lichfield: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP201.79
-  ("E07000195", 22748), -- Newcastle-under-Lyme: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP227.48
-  ("E07000196", 15034), -- South Staffordshire: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP150.34
-  ("E07000197", 18409), -- Stafford: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP184.09
-  ("E07000198", 19150), -- Staffordshire Moorlands: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP191.50
-  ("E07000199", 21500), -- Tamworth: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP215.00
-  ("E07000200", 19952), -- Babergh: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP199.52
-  ("E07000202", 43209), -- Ipswich: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP432.09
-  ("E07000203", 18026), -- Mid Suffolk: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP180.26
-  ("E07000207", 26588), -- Elmbridge: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP265.88
-  ("E07000208", 23985), -- Epsom and Ewell: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP239.85
-  ("E07000209", 21019), -- Guildford: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP210.19
-  ("E07000210", 21759), -- Mole Valley: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP217.59
-  ("E07000211", 26487), -- Reigate and Banstead: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP264.87
-  ("E07000212", 20200), -- Runnymede: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP202.00
-  ("E07000213", 23550), -- Spelthorne: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP235.50
-  ("E07000214", 26807), -- Surrey Heath: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP268.07
-  ("E07000215", 25986), -- Tandridge: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP259.86
-  ("E07000216", 22025), -- Waverley: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP220.25
-  ("E07000217", 30705), -- Woking: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP307.05
-  ("E07000218", 24275), -- North Warwickshire: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP242.75
-  ("E07000219", 27959), -- Nuneaton and Bedworth: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP279.59
-  ("E07000220", 23032), -- Rugby: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP230.32
-  ("E07000221", 17418), -- Stratford-on-Avon: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP174.18
-  ("E07000222", 19321), -- Warwick: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP193.21
-  ("E07000223", 35399), -- Adur: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP353.99
-  ("E07000224", 22104), -- Arun: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP221.04
-  ("E07000225", 19780), -- Chichester: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP197.80
-  ("E07000226", 24619), -- Crawley: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP246.19
-  ("E07000227", 18771), -- Horsham: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP187.71
-  ("E07000228", 20222), -- Mid Sussex: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP202.22
-  ("E07000229", 28386), -- Worthing: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP283.86
-  ("E07000234", 26518), -- Bromsgrove: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP265.18
-  ("E07000235", 18260), -- Malvern Hills: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP182.60
-  ("E07000236", 28594), -- Redditch: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP285.94
-  ("E07000237", 22601), -- Worcester: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP226.01
-  ("E07000238", 12821), -- Wychavon: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP128.21
-  ("E07000239", 25808), -- Wyre Forest: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP258.08
-  ("E07000240", 21422), -- St Albans: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP214.22
-  ("E07000241", 25200), -- Welwyn Hatfield: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP252.00
-  ("E07000242", 20703), -- East Hertfordshire: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP207.03
-  ("E07000243", 25378), -- Stevenage: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP253.78
-  ("E07000244", 19782), -- East Suffolk: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP197.82
-  ("E07000245", 20970), -- West Suffolk: Table_8c2026-27 "BandD council tax excluding parish precepts" GBP209.70
-  ("E08000001", 195308), -- Bolton: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,953.08
-  ("E08000002", 211590), -- Bury: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,115.90
-  ("E08000003", 187279), -- Manchester: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,872.79
-  ("E08000004", 215622), -- Oldham: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,156.22
-  ("E08000005", 216158), -- Rochdale: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,161.58
-  ("E08000006", 215520), -- Salford: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,155.20
-  ("E08000007", 217965), -- Stockport: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,179.65
-  ("E08000008", 200738), -- Tameside: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,007.38
-  ("E08000009", 185054), -- Trafford: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,850.54
-  ("E08000010", 171229), -- Wigan: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,712.29
-  ("E08000011", 202894), -- Knowsley: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,028.94
-  ("E08000012", 225437), -- Liverpool: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,254.37
-  ("E08000013", 197565), -- St Helens: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,975.65
-  ("E08000014", 214551), -- Sefton: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,145.51
-  ("E08000015", 208137), -- Wirral: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,081.37
-  ("E08000017", 174986), -- Doncaster: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,749.86
-  ("E08000018", 194452), -- Rotherham: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,944.52
-  ("E08000021", 222121), -- Newcastle upon Tyne: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,221.21
-  ("E08000022", 214232), -- North Tyneside: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,142.32
-  ("E08000023", 211498), -- South Tyneside: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,114.98
-  ("E08000024", 187680), -- Sunderland: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,876.80
-  ("E08000025", 202348), -- Birmingham: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,023.48
-  ("E08000026", 218640), -- Coventry: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,186.40
-  ("E08000027", 181515), -- Dudley: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,815.15
-  ("E08000028", 191477), -- Sandwell: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,914.77
-  ("E08000029", 184327), -- Solihull: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,843.27
-  ("E08000030", 229779), -- Walsall: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,297.79
-  ("E08000031", 220930), -- Wolverhampton: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,209.30
-  ("E08000032", 196528), -- Bradford: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,965.28
-  ("E08000033", 203419), -- Calderdale: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,034.19
-  ("E08000034", 206242), -- Kirklees: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,062.42
-  ("E08000035", 190374), -- Leeds: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,903.74
-  ("E08000036", 189163), -- Wakefield: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,891.63
-  ("E08000037", 239607), -- Gateshead: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,396.07
-  ("E08000038", 194229), -- Barnsley: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,942.29
-  ("E08000039", 213023), -- Sheffield: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,130.23
-  ("E09000001", 111238), -- City of London: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,112.38
-  ("E09000002", 168800), -- Barking and Dagenham: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,688.00
-  ("E09000003", 162209), -- Barnet: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,622.09
-  ("E09000004", 185585), -- Bexley: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,855.85
-  ("E09000005", 172476), -- Brent: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,724.76
-  ("E09000006", 162953), -- Bromley: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,629.53
-  ("E09000007", 169704), -- Camden: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,697.04
-  ("E09000008", 208940), -- Croydon: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,089.40
-  ("E09000009", 162802), -- Ealing: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,628.02
-  ("E09000010", 175716), -- Enfield: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,757.16
-  ("E09000011", 159735), -- Greenwich: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,597.35
-  ("E09000012", 154979), -- Hackney: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,549.79
-  ("E09000013", 100900), -- Hammersmith and Fulham: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,009.00
-  ("E09000014", 180327), -- Haringey: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,803.27
-  ("E09000015", 200056), -- Harrow: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,000.56
-  ("E09000016", 191415), -- Havering: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,914.15
-  ("E09000017", 153495), -- Hillingdon: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,534.95
-  ("E09000018", 167505), -- Hounslow: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,675.05
-  ("E09000019", 159764), -- Islington: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,597.64
-  ("E09000020", 115614), -- Kensington and Chelsea: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,156.14
-  ("E09000021", 209869), -- Kingston upon Thames: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP2,098.69
-  ("E09000022", 153660), -- Lambeth: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,536.60
-  ("E09000023", 172682), -- Lewisham: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,726.82
-  ("E09000024", 163625), -- Merton: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,636.25
-  ("E09000025", 143372), -- Newham: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,433.72
-  ("E09000026", 178407), -- Redbridge: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,784.07
-  ("E09000027", 197559), -- Richmond upon Thames: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,975.59
-  ("E09000028", 145675), -- Southwark: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,456.75
-  ("E09000029", 186813), -- Sutton: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,868.13
-  ("E09000030", 132727), -- Tower Hamlets: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,327.27
-  ("E09000031", 187645), -- Waltham Forest: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP1,876.45
-  ("E09000032", 51770), -- Wandsworth: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP517.70
-  ("E09000033", 53774) -- Westminster: Table_8a2026-27 "BandD council tax excluding parish precepts" GBP537.74
+  ("E06000001", 256020), -- Hartlepool: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2560.20
+  ("E06000002", 254916), -- Middlesbrough: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2549.16
+  ("E06000003", 254448), -- Redcar and Cleveland: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2544.48
+  ("E06000004", 258983), -- Stockton-on-Tees: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2589.83
+  ("E06000005", 249383), -- Darlington: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2493.83
+  ("E06000006", 236661), -- Halton: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2366.61
+  ("E06000007", 244761), -- Warrington: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2447.61
+  ("E06000008", 245527), -- Blackburn with Darwen: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2455.27
+  ("E06000009", 251322), -- Blackpool: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2513.22
+  ("E06000010", 229504), -- Kingston upon Hull: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2295.04
+  ("E06000011", 246608), -- East Riding of Yorkshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2466.08
+  ("E06000012", 248385), -- North East Lincolnshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2483.85
+  ("E06000013", 234846), -- North Lincolnshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2348.46
+  ("E06000014", 228715), -- York: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2287.15
+  ("E06000015", 230600), -- Derby: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2306.00
+  ("E06000016", 252875), -- Leicester: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2528.75
+  ("E06000017", 273758), -- Rutland: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2737.58
+  ("E06000018", 275539), -- Nottingham: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2755.39
+  ("E06000019", 257437), -- Herefordshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2574.37
+  ("E06000020", 225626), -- Telford and Wrekin: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2256.26
+  ("E06000021", 218312), -- Stoke-on-Trent: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2183.12
+  ("E06000022", 238342), -- Bath and North East Somerset: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2383.42
+  ("E06000023", 271368), -- Bristol: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2713.68
+  ("E06000024", 249122), -- North Somerset: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2491.22
+  ("E06000025", 255059), -- South Gloucestershire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2550.59
+  ("E06000026", 244185), -- Plymouth: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2441.85
+  ("E06000027", 247025), -- Torbay: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2470.25
+  ("E06000030", 243810), -- Swindon: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2438.10
+  ("E06000031", 229347), -- Peterborough: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2293.47
+  ("E06000032", 243993), -- Luton: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2439.93
+  ("E06000033", 226517), -- Southend-on-Sea: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2265.17
+  ("E06000034", 225468), -- Thurrock: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2254.68
+  ("E06000035", 232855), -- Medway: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2328.55
+  ("E06000036", 226480), -- Bracknell Forest: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2264.80
+  ("E06000037", 250537), -- West Berkshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2505.37
+  ("E06000038", 261277), -- Reading: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2612.77
+  ("E06000039", 241444), -- Slough: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2414.44
+  ("E06000040", 195262), -- Windsor and Maidenhead: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 1952.62
+  ("E06000041", 249770), -- Wokingham: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2497.70
+  ("E06000042", 237221), -- Milton Keynes: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2372.21
+  ("E06000043", 258054), -- Brighton and Hove: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2580.54
+  ("E06000044", 229171), -- Portsmouth: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2291.71
+  ("E06000045", 238148), -- Southampton: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2381.48
+  ("E06000046", 262579), -- Isle of Wight: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2625.79
+  ("E06000047", 262215), -- Durham: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2622.15
+  ("E06000049", 245487), -- Cheshire East: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2454.87
+  ("E06000050", 251733), -- Cheshire West and Chester: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2517.33
+  ("E06000051", 252818), -- Shropshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2528.18
+  ("E06000052", 259093), -- Cornwall: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2590.93
+  ("E06000053", 204796), -- Isles of Scilly: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2047.96
+  ("E06000054", 257178), -- Wiltshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2571.78
+  ("E06000055", 247174), -- Bedford: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2471.74
+  ("E06000056", 251616), -- Central Bedfordshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2516.16
+  ("E06000057", 259694), -- Northumberland: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2596.94
+  ("E06000058", 243558), -- Bournemouth, Christchurch and Poole: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2435.58
+  ("E06000059", 276502), -- Dorset: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2765.02
+  ("E06000060", 252658), -- Buckinghamshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2526.58
+  ("E06000061", 242396), -- North Northamptonshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2423.96
+  ("E06000062", 248666), -- West Northamptonshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2486.66
+  ("E06000063", 251132), -- Cumberland: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2511.32
+  ("E06000064", 250799), -- Westmorland and Furness: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2507.99
+  ("E06000065", 254434), -- North Yorkshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2544.34
+  ("E06000066", 256059), -- Somerset: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2560.59
+  ("E07000008", 246702), -- Cambridge: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2467.02
+  ("E07000009", 248518), -- East Cambridgeshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2485.18
+  ("E07000010", 253774), -- Fenland: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2537.74
+  ("E07000011", 255640), -- Huntingdonshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2556.40
+  ("E07000012", 253625), -- South Cambridgeshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2536.25
+  ("E07000032", 240769), -- Amber Valley: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2407.69
+  ("E07000033", 255941), -- Bolsover: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2559.41
+  ("E07000034", 233949), -- Chesterfield: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2339.49
+  ("E07000035", 244470), -- Derbyshire Dales: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2444.70
+  ("E07000036", 236064), -- Erewash: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2360.64
+  ("E07000037", 238466), -- High Peak: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2384.66
+  ("E07000038", 246657), -- North East Derbyshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2466.57
+  ("E07000039", 233961), -- South Derbyshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2339.61
+  ("E07000040", 259546), -- East Devon: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2595.46
+  ("E07000041", 249536), -- Exeter: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2495.36
+  ("E07000042", 265641), -- Mid Devon: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2656.41
+  ("E07000043", 264221), -- North Devon: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2642.21
+  ("E07000044", 261522), -- South Hams: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2615.22
+  ("E07000045", 264312), -- Teignbridge: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2643.12
+  ("E07000046", 260142), -- Torridge: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2601.42
+  ("E07000047", 270533), -- West Devon: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2705.33
+  ("E07000061", 265428), -- Eastbourne: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2654.28
+  ("E07000062", 267658), -- Hastings: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2676.58
+  ("E07000063", 275617), -- Lewes: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2756.17
+  ("E07000064", 270095), -- Rother: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2700.95
+  ("E07000065", 272843), -- Wealden: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2728.43
+  ("E07000066", 232724), -- Basildon: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2327.24
+  ("E07000067", 228034), -- Braintree: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2280.34
+  ("E07000068", 225814), -- Brentwood: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2258.14
+  ("E07000069", 231863), -- Castle Point: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2318.63
+  ("E07000070", 230018), -- Chelmsford: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2300.18
+  ("E07000071", 228285), -- Colchester: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2282.85
+  ("E07000072", 227721), -- Epping Forest: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2277.21
+  ("E07000073", 229869), -- Harlow: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2298.69
+  ("E07000074", 232837), -- Maldon: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2328.37
+  ("E07000075", 236348), -- Rochford: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2363.48
+  ("E07000076", 226963), -- Tendring: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2269.63
+  ("E07000077", 233382), -- Uttlesford: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2333.82
+  ("E07000078", 236952), -- Cheltenham: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2369.52
+  ("E07000079", 239165), -- Cotswold: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2391.65
+  ("E07000080", 244342), -- Forest of Dean: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2443.42
+  ("E07000081", 235584), -- Gloucester: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2355.84
+  ("E07000082", 249136), -- Stroud: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2491.36
+  ("E07000083", 234053), -- Tewkesbury: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2340.53
+  ("E07000084", 225521), -- Basingstoke and Deane: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2255.21
+  ("E07000085", 234392), -- East Hampshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2343.92
+  ("E07000086", 234221), -- Eastleigh: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2342.21
+  ("E07000087", 227055), -- Fareham: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2270.55
+  ("E07000088", 234429), -- Gosport: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2344.29
+  ("E07000089", 240002), -- Hart: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2400.02
+  ("E07000090", 232028), -- Havant: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2320.28
+  ("E07000091", 241976), -- New Forest: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2419.76
+  ("E07000092", 232028), -- Rushmoor: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2320.28
+  ("E07000093", 230552), -- Test Valley: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2305.52
+  ("E07000094", 235976), -- Winchester: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2359.76
+  ("E07000095", 230643), -- Broxbourne: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2306.43
+  ("E07000096", 240851), -- Dacorum: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2408.51
+  ("E07000098", 240583), -- Hertsmere: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2405.83
+  ("E07000099", 244852), -- North Hertfordshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2448.52
+  ("E07000102", 242231), -- Three Rivers: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2422.31
+  ("E07000103", 244670), -- Watford: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2446.70
+  ("E07000105", 241016), -- Ashford: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2410.16
+  ("E07000106", 241933), -- Canterbury: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2419.33
+  ("E07000107", 237515), -- Dartford: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2375.15
+  ("E07000108", 246174), -- Dover: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2461.74
+  ("E07000109", 240824), -- Gravesham: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2408.24
+  ("E07000110", 250259), -- Maidstone: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2502.59
+  ("E07000111", 252236), -- Sevenoaks: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2522.36
+  ("E07000112", 253875), -- Folkestone and Hythe: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2538.75
+  ("E07000113", 240565), -- Swale: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2405.65
+  ("E07000114", 249090), -- Thanet: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2490.90
+  ("E07000115", 247183), -- Tonbridge and Malling: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2471.83
+  ("E07000116", 244615), -- Tunbridge Wells: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2446.15
+  ("E07000117", 254942), -- Burnley: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2549.42
+  ("E07000118", 243023), -- Chorley: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2430.23
+  ("E07000119", 248394), -- Fylde: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2483.94
+  ("E07000120", 246598), -- Hyndburn: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2465.98
+  ("E07000121", 250319), -- Lancaster: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2503.19
+  ("E07000122", 264018), -- Pendle: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2640.18
+  ("E07000123", 257574), -- Preston: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2575.74
+  ("E07000124", 238650), -- Ribble Valley: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2386.50
+  ("E07000125", 251997), -- Rossendale: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2519.97
+  ("E07000126", 244266), -- South Ribble: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2442.66
+  ("E07000127", 245623), -- West Lancashire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2456.23
+  ("E07000128", 246053), -- Wyre: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2460.53
+  ("E07000129", 249022), -- Blaby: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2490.22
+  ("E07000130", 240564), -- Charnwood: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2405.64
+  ("E07000131", 238987), -- Harborough: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2389.87
+  ("E07000132", 238262), -- Hinckley and Bosworth: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2382.62
+  ("E07000133", 242967), -- Melton: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2429.67
+  ("E07000134", 241820), -- North West Leicestershire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2418.20
+  ("E07000135", 240685), -- Oadby and Wigston: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2406.85
+  ("E07000136", 230873), -- Boston: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2308.73
+  ("E07000137", 227588), -- East Lindsey: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2275.88
+  ("E07000138", 232308), -- Lincoln: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2323.08
+  ("E07000139", 233781), -- North Kesteven: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2337.81
+  ("E07000140", 227820), -- South Holland: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2278.20
+  ("E07000141", 226000), -- South Kesteven: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2260.00
+  ("E07000142", 235425), -- West Lindsey: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2354.25
+  ("E07000143", 244367), -- Breckland: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2443.67
+  ("E07000144", 243778), -- Broadland: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2437.78
+  ("E07000145", 241441), -- Great Yarmouth: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2414.41
+  ("E07000146", 243013), -- Kings Lynn and West Norfolk: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2430.13
+  ("E07000147", 245993), -- North Norfolk: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2459.93
+  ("E07000148", 250344), -- Norwich: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2503.44
+  ("E07000149", 248287), -- South Norfolk: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2482.87
+  ("E07000170", 260876), -- Ashfield: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2608.76
+  ("E07000171", 264495), -- Bassetlaw: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2644.95
+  ("E07000172", 261821), -- Broxtowe: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2618.21
+  ("E07000173", 260955), -- Gedling: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2609.55
+  ("E07000174", 260038), -- Mansfield: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2600.38
+  ("E07000175", 268210), -- Newark and Sherwood: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2682.10
+  ("E07000176", 264327), -- Rushcliffe: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2643.27
+  ("E07000177", 258296), -- Cherwell: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2582.96
+  ("E07000178", 267840), -- Oxford: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2678.40
+  ("E07000179", 259757), -- South Oxfordshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2597.57
+  ("E07000180", 257744), -- Vale of White Horse: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2577.44
+  ("E07000181", 256695), -- West Oxfordshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2566.95
+  ("E07000192", 237583), -- Cannock Chase: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2375.83
+  ("E07000193", 235134), -- East Staffordshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2351.34
+  ("E07000194", 235190), -- Lichfield: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2351.90
+  ("E07000195", 233425), -- Newcastle-under-Lyme: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2334.25
+  ("E07000196", 231367), -- South Staffordshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2313.67
+  ("E07000197", 230268), -- Stafford: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2302.68
+  ("E07000198", 233821), -- Staffordshire Moorlands: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2338.21
+  ("E07000199", 230076), -- Tamworth: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2300.76
+  ("E07000200", 234155), -- Babergh: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2341.55
+  ("E07000202", 246825), -- Ipswich: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2468.25
+  ("E07000203", 231688), -- Mid Suffolk: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2316.88
+  ("E07000207", 255775), -- Elmbridge: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2557.75
+  ("E07000208", 253084), -- Epsom and Ewell: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2530.84
+  ("E07000209", 254730), -- Guildford: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2547.30
+  ("E07000210", 251986), -- Mole Valley: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2519.86
+  ("E07000211", 256661), -- Reigate and Banstead: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2566.61
+  ("E07000212", 249299), -- Runnymede: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2492.99
+  ("E07000213", 252644), -- Spelthorne: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2526.44
+  ("E07000214", 258516), -- Surrey Heath: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2585.16
+  ("E07000215", 259485), -- Tandridge: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2594.85
+  ("E07000216", 260487), -- Waverley: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2604.87
+  ("E07000217", 259804), -- Woking: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2598.04
+  ("E07000218", 253210), -- North Warwickshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2532.10
+  ("E07000219", 250216), -- Nuneaton and Bedworth: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2502.16
+  ("E07000220", 248305), -- Rugby: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2483.05
+  ("E07000221", 248417), -- Stratford-on-Avon: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2484.17
+  ("E07000222", 246155), -- Warwick: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2461.55
+  ("E07000223", 254828), -- Adur: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2548.28
+  ("E07000224", 248724), -- Arun: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2487.24
+  ("E07000225", 246968), -- Chichester: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2469.68
+  ("E07000226", 241846), -- Crawley: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2418.46
+  ("E07000227", 244101), -- Horsham: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2441.01
+  ("E07000228", 247426), -- Mid Sussex: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2474.26
+  ("E07000229", 245613), -- Worthing: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2456.13
+  ("E07000234", 247865), -- Bromsgrove: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2478.65
+  ("E07000235", 245092), -- Malvern Hills: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2450.92
+  ("E07000236", 246295), -- Redditch: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2462.95
+  ("E07000237", 240581), -- Worcester: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2405.81
+  ("E07000238", 237319), -- Wychavon: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2373.19
+  ("E07000239", 251247), -- Wyre Forest: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2512.47
+  ("E07000240", 241922), -- St Albans: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2419.22
+  ("E07000241", 245226), -- Welwyn Hatfield: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2452.26
+  ("E07000242", 245478), -- East Hertfordshire: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2454.78
+  ("E07000243", 239197), -- Stevenage: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2391.97
+  ("E07000244", 233480), -- East Suffolk: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2334.80
+  ("E07000245", 235147), -- West Suffolk: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2351.47
+  ("E08000001", 239974), -- Bolton: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2399.74
+  ("E08000002", 255515), -- Bury: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2555.15
+  ("E08000003", 231204), -- Manchester: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2312.04
+  ("E08000004", 260223), -- Oldham: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2602.23
+  ("E08000005", 260083), -- Rochdale: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2600.83
+  ("E08000006", 259445), -- Salford: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2594.45
+  ("E08000007", 261890), -- Stockport: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2618.90
+  ("E08000008", 244721), -- Tameside: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2447.21
+  ("E08000009", 229170), -- Trafford: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2291.70
+  ("E08000010", 215268), -- Wigan: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2152.68
+  ("E08000011", 248825), -- Knowsley: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2488.25
+  ("E08000012", 267359), -- Liverpool: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2673.59
+  ("E08000013", 240338), -- St Helens: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2403.38
+  ("E08000014", 258322), -- Sefton: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2583.22
+  ("E08000015", 250059), -- Wirral: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2500.59
+  ("E08000017", 216775), -- Doncaster: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2167.75
+  ("E08000018", 238153), -- Rotherham: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2381.53
+  ("E08000021", 254219), -- Newcastle upon Tyne: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2542.19
+  ("E08000022", 246177), -- North Tyneside: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2461.77
+  ("E08000023", 243443), -- South Tyneside: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2434.43
+  ("E08000024", 219714), -- Sunderland: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2197.14
+  ("E08000025", 236290), -- Birmingham: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2362.90
+  ("E08000026", 251672), -- Coventry: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2516.72
+  ("E08000027", 214484), -- Dudley: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2144.84
+  ("E08000028", 224446), -- Sandwell: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2244.46
+  ("E08000029", 219726), -- Solihull: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2197.26
+  ("E08000030", 262748), -- Walsall: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2627.48
+  ("E08000031", 253899), -- Wolverhampton: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2538.99
+  ("E08000032", 236073), -- Bradford: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2360.73
+  ("E08000033", 242015), -- Calderdale: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2420.15
+  ("E08000034", 244107), -- Kirklees: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2441.07
+  ("E08000035", 228373), -- Leeds: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2283.73
+  ("E08000036", 229689), -- Wakefield: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2296.89
+  ("E08000037", 271581), -- Gateshead: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2715.81
+  ("E08000038", 232596), -- Barnsley: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2325.96
+  ("E08000039", 251016), -- Sheffield: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2510.16
+  ("E09000001", 132956), -- City of London: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 1329.56
+  ("E09000002", 219851), -- Barking and Dagenham: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2198.51
+  ("E09000003", 213260), -- Barnet: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2132.60
+  ("E09000004", 236636), -- Bexley: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2366.36
+  ("E09000005", 223527), -- Brent: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2235.27
+  ("E09000006", 214004), -- Bromley: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2140.04
+  ("E09000007", 220755), -- Camden: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2207.55
+  ("E09000008", 259991), -- Croydon: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2599.91
+  ("E09000009", 213853), -- Ealing: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2138.53
+  ("E09000010", 226767), -- Enfield: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2267.67
+  ("E09000011", 210786), -- Greenwich: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2107.86
+  ("E09000012", 206030), -- Hackney: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2060.30
+  ("E09000013", 151951), -- Hammersmith and Fulham: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 1519.51
+  ("E09000014", 231378), -- Haringey: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2313.78
+  ("E09000015", 251107), -- Harrow: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2511.07
+  ("E09000016", 242466), -- Havering: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2424.66
+  ("E09000017", 204546), -- Hillingdon: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2045.46
+  ("E09000018", 218556), -- Hounslow: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2185.56
+  ("E09000019", 210815), -- Islington: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2108.15
+  ("E09000020", 166665), -- Kensington and Chelsea: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 1666.65
+  ("E09000021", 260920), -- Kingston upon Thames: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2609.20
+  ("E09000022", 204711), -- Lambeth: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2047.11
+  ("E09000023", 223733), -- Lewisham: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2237.33
+  ("E09000024", 214676), -- Merton: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2146.76
+  ("E09000025", 194423), -- Newham: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 1944.23
+  ("E09000026", 229458), -- Redbridge: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2294.58
+  ("E09000027", 248610), -- Richmond upon Thames: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2486.10
+  ("E09000028", 196726), -- Southwark: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 1967.26
+  ("E09000029", 237864), -- Sutton: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2378.64
+  ("E09000030", 183778), -- Tower Hamlets: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 1837.78
+  ("E09000031", 238696), -- Waltham Forest: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 2386.96
+  ("E09000032", 102821), -- Wandsworth: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 1028.21
+  ("E09000033", 104955) -- Westminster: MHCLG 2026-27 CTR1 Line 17 area Band D GBP 1049.55
 ]
+
 def bandD26 (region : String) (fallback : Int) : Int :=
   match bandDByONS26.find? (fun row => row.1 == region) with
   | some row => row.2
   | none => fallback
+
 /-- Scottish Government, Council Tax by Band 2025-26, CTAS 2025. Each official A-H amount is stored in whole GBP, rounded down to match the model's Int currency output; workbook SHA256 6b21e7e41c63cd4dc77b32114635864a0471973aa968c30f271055efc912bc70. -/
 def scotlandTaxByAuthority : List (String × List Int) := [
   ("Scotland:Aberdeen City", [1090, 1272, 1454, 1636, 2149, 2658, 3204, 4008]),

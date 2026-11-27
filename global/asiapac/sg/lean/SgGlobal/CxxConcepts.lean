@@ -221,15 +221,15 @@ def nonResidentCharges (rs : Rules) (pit : List String → Canon → Json) (args
       -- s.40B(2)(a),(3): ordinary nonresident employment15% or resident tax if higher.
       -- Both2025/2026: heldSSO1-14Nov2024, https://sso.agc.gov.sg/Act/ITA1947,
       -- SHA2566551e0c0ef0d4c33ae4053693fa5b33d0088195dd3894d94c8062d262c017c98.
-      -- These values are employment income, while CPFAct2 excludes in-kind cash wages.
+      -- These values are employment income, while CPFAct2 excludes in-kind benefits from contribution wages.
       let w := cashWages + max 0 ((optInt a ["housingTaxableBenefit"]).getD 0)
         + max 0 ((optInt a ["employeeShareTaxableBenefit"]).getD 0)
       let cashRemoved := withWages c i (-cashWages)
       let as := arrField cashRemoved.raw "adults"
-      let withoutEmployment : Canon := { cashRemoved with raw :=
-        cashRemoved.raw.setObjVal! "adults" (Json.arr (as.modify i fun j =>
-          (j.setObjVal! "housingTaxableBenefit" (toJson (0 : Int))).setObjVal!
-            "employeeShareTaxableBenefit" (toJson (0 : Int)))) }
+      let clearedRaw := cashRemoved.raw.setObjVal! "adults" (Json.arr (as.modify i fun j =>
+        (j.setObjVal! "housingTaxableBenefit" (toJson (0 : Int))).setObjVal!
+          "employeeShareTaxableBenefit" (toJson (0 : Int))))
+      let withoutEmployment : Canon := { cashRemoved with raw := clearedRaw }
       let scale := jsonIncomeTax (pit args c) - jsonIncomeTax (pit args withoutEmployment)
       let alt := decide (n.altBp ≥ 0) && n.altStates.contains ((optStr a ["residenceCountry"]).getD "")
       let t := match n.kind with

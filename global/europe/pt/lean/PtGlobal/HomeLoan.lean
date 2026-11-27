@@ -9,4 +9,12 @@ def eligibleInterest (household : Json) : Int :=
     max 0 (intField household "homeLoanInterest")
   else 0
 
+def unmarriedPayments (household : Json) (total : Int) : List Int :=
+  let first := match household.getObjVal? "pt_homeLoanInterestPaidCents1" with
+    | .ok amount => amount.getInt?.toOption
+    | .error _ => some ((total + 1) / 2)
+  match first with
+  | some paid => if 0 ≤ paid ∧ paid ≤ total then [paid, total - paid] else []
+  | none => []
+
 end PtGlobal.HomeLoan

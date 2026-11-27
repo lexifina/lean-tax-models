@@ -36,7 +36,7 @@ def councilTaxCharges26 (g : CanonGlobal) : List Charge :=
       a.statutoryValue (fun v => v) (fun v => councilTax26 v a.region)
       (event := s!"asset {i + 1}") (level := .local)
       (statute := if scotlandMapped26 a.region then "LGFA1992 s.74(1)-(2); Scottish Government CTAS2026, Council Tax by Band2026-27, local-authority statutory returns; excludes water/sewerage and reductions; wholeGBP down; source https://www.gov.scot/publications/council-tax-datasets/"
-        else if byAuthority then "LGFA1992 ss5(1)-(2),30,31A,36; MHCLG2026-27 Tables8a/8c authority own BandD excluding parish precepts, independently read26Nov2026; other authority precepts not added"
+        else if byAuthority then "LGFA 1992 ss. 1(2)(a), 5(1)-(2), 30(1)-(2),(10)-(11), 31A, 36(1), 40; MHCLG 2026-27 CTR1 Line 17 area Band D council tax (incl. local and major precepts)"
         else "LGFA 1992 s. 5 (1), (2); Westminster Band D 2026-27 £1,049.55 (MHCLG Table 9 fallback)")
 def businessRateCharges26 (g : CanonGlobal) : List Charge :=
   if g.entity != .company then [] else
@@ -58,6 +58,9 @@ def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
 -- MHCLG Table 9 2026-27, Westminster: A 699.70, D 1,049.55, H 2,099.10 (pence dropped); 2025-26 D 1,019
 #guard councilTax26 40000 == 699
 #guard councilTax26 88000 == 1049 && councilTax 88000 == 1019
+-- LGFA 1992 ss. 1(2)(a), 5(1)-(2), 30(1)-(2),(10)-(11): MHCLG 2026-27 CTR1 Line 17 area Band D (City of London £1,329.56, Westminster £1,049.55)
+#guard councilTax26 88000 "E09000001" == 1329
+#guard councilTax26 88000 "E09000033" == 1049
 #guard councilTax26 320001 == 2099
 -- multipliers: small to £50,999, standard, high-value from £500,000 (2025-26: 49.9p / 55.5p)
 #guard businessRates26 50999 == 22031 && businessRates 50999 == 25448

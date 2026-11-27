@@ -334,11 +334,18 @@ def assess (o0 : Opts) (c : Canon) : HRes :=
           giftsOn1 := false, box3 := b3, giftDeduction := gd, kb, kgb := kgb kids true (rp.vi + rq.vi) b3.rg y,
           partner := true }
       else
-        let grid2 : List Int := if box2Total = 0 then [50] else (List.range 21).map (fun (i : Nat) => (5 * (i : Int)))
+        -- WetIB2.17(2),(3),(5)(b),2025/2026: declared Box2 allocation has
+        -- priority; the disposal route supplies50 when no choice was made.
+        -- Valid input nlBox2AllocationPct is adult1's integer share0..100.
+        let grid2 : List Int := match c.int? "nlBox2AllocationPct" with
+          | some pct => [max 0 (min 100 pct)]
+          | none => if box2Total = 0 then [50] else (List.range 21).map (fun (i : Nat) => (5 * (i : Int)))
         let grid3 : List Int := if b3.voordeel = 0 then [50] else (List.range 21).map (fun (i : Nat) => (5 * (i : Int)))
         let gridG : List Bool := if gd = 0 then [true] else [true, false]
         let cands := grid2.flatMap fun s2 => grid3.flatMap fun s3 => gridG.map fun g => try_ s2 s3 g
-        cands.foldl (fun best h => if h.levy < best.levy then h else best) (try_ 50 50 true)
+        -- WetIB2.17(2): the initial candidate must respect the declared choice too.
+        let start2 := max 0 (min 100 ((c.int? "nlBox2AllocationPct").getD 50))
+        cands.foldl (fun best h => if h.levy < best.levy then h else best) (try_ start2 50 true)
   | _ => { people := [], payouts := [], share2 := 0, share3 := 0, giftsOn1 := true, box3 := box3 0 0 0 1,
            giftDeduction := 0, kb := 0, kgb := 0, partner := false }
 

@@ -65,6 +65,8 @@ def toPersons (c : Canon) : List Person :=
   c.adults.zipIdx.map fun (a, i) =>
     let sfx := if i = 0 then "1" else "2"
     let pm := presumedMinimum c i
+    -- ΚΦΕ art.28Α(1): «το ετήσιο ελάχιστο εισόδημα ... τεκμαίρεται ότι δεν υπολείπεται»; a current per-adult counted business year also states activity with zero profit.
+    let currentBusinessYear := (c.int? ("gr_art28CCountedBusinessYear" ++ sfx)).getD 0
     { wages := eur a.wages, pension := eur a.pension, selfEmp := eur a.selfEmployment, age := a.age,
       kids := if n = 2 && !c.married && i ≠ childrenWith c then 0 else kids,
       interest := share (eur c.interest) i, dividends := share (eur c.dividends) i,
@@ -72,7 +74,7 @@ def toPersons (c : Canon) : List Person :=
       substantial := (c.bool? "gr_substantialHolding").getD false,
       art5G := (c.bool? ("gr_art5G" ++ sfx)).getD false,
       cardSpent := (c.int? ("gr_cardSpending" ++ sfx)).map eur,
-      presumedMin := if a.selfEmployment ≠ 0 && !art28AMotherException c i then pm else 0,
+      presumedMin := if (a.selfEmployment ≠ 0 || 0 < currentBusinessYear) && !art28AMotherException c i then pm else 0,
       publicSector := (c.bool? ("gr_publicSector" ++ sfx)).getD false }
 
 def sumBy (l : List Int) : Int := l.foldl (· + ·) 0

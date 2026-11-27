@@ -406,20 +406,48 @@ def householdCharges (args : List String) (g : CanonGlobal) : List Charge :=
     ++ [charge .sscEmployer cWBF.name a.wages (regularPayFor args g) (fun x => cWBF.amount x) (event := s!"adult {i + 1}") (level := .social)
           (bearer := .employer) (statute := "WBFBG § 3 (1) a, (2): 5 v. T. der allgemeinen Beitragsgrundlage (12 regular equal payments, at most 77 400 €)")]
 
-/-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
-def companyCharges (g : CanonGlobal) : List Charge :=
-  if g.entity != .company || g.company.payroll ≤ 0 then [] else
+/-- A stated sole-employee schedule denotes twelve full regular months of ordinary
+insured pay, with any further equal installments qualifying under ASVG § 54. -/
+def companyPays? (args : List String) (g : CanonGlobal) : Option Int := do
+  let raw := g.raw.getObjValD "company"
+  guard (g.year == 2025 || g.year == 2026)
+  guard ((raw.getObjValD "employees").getInt?.toOption == some 1)
+  guard ((raw.getObjValD "payroll").getInt?.toOption == some g.company.payroll)
+  let cli := (AtTax.parseOpts args).payments
+  let pay ← if let .ok field := raw.getObjVal? "atPayments" then do
+    let given ← field.getInt?.toOption
+    guard (cli.isNone || cli == some given)
+    pure given
+  else cli
+  guard (12 ≤ pay && pay ≤ 14)
+  return pay
+
+def companyContribution (args : List String) (g : CanonGlobal) (c : Contribution)
+    (o : Oecd) (st : String) (monthCap : Int) : Charge :=
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
-  contribs.map fun (c, o, st) =>
-    charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
-      (statute := st)
+  let schedule := if c.ceiling < 0 then none else companyPays? args g
+  match schedule with
+  | some pay =>
+    -- ASVG §§ 45(1), 54(1); AMPFG § 2(1–2), IESG § 12(1) Z 4: distinct regular and special bases.
+    charge o c.name g.company.payroll (fun wages =>
+      let regular := 12 * min wages (pay * monthCap)
+      let special := min ((pay - 12) * wages) (pay * (2 * monthCap))
+      divR .halfUp (regular + special) pay) (fun base => c.amount base)
+      (event := "payroll") (level := .social) (statute := st ++ "; ASVG §§ 45, 54: sole employee, separately capped equal regular and special payments")
+  | none => charge o c.name g.company.payroll id (fun _ => n * c.amount avg)
+      (event := "payroll") (level := .social) (statute := st)
+
+/-- On a company's payroll, spread evenly over its employees unless a sole schedule is stated. -/
+def companyCharges (args : List String) (g : CanonGlobal) : List Charge :=
+  if g.entity != .company || g.company.payroll ≤ 0 then [] else
+  contribs.map fun (c, o, st) => companyContribution args g c o st 6450
 
 set_option linter.unusedVariables false in
 def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.payroll, .sscEmployer],
      run := fun args g prev =>
-       householdCharges args g ++ companyCharges g }]
+       householdCharges args g ++ companyCharges args g }]
 
 def absent : List Absent :=
   []
