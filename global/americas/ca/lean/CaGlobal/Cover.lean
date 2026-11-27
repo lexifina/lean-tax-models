@@ -220,7 +220,7 @@ def fhsaDeduction (a : Json) : Int :=
 def ordinary (a : Json) : Int :=
   let (incl, ded) := stockOption a
   incl - fhsaDeduction a + pos (intField a "rrspWithdrawal") - pos (intField a "flowThroughCee")
-  + pos (intField a "oasPension")
+  + pos (intField a "oasPension") + pos (intField a "companyCarStandbyBenefit")
 
 /-- s. 127 (5), (9): 15 % of flow-through mining expenditure renounced to the investor, a federal credit (cents). -/
 def metc (a : Json) : Int := 15 * pos (intField a "flowThroughMiningExpenditure")
@@ -266,7 +266,7 @@ def spousalShift (c : Canon) : Int × Int :=
 def spouseIncome (c : Canon) : Int := 100 * pos (intField c.raw "nonResidentSpouseIncome")
 
 def keyedC (c : Canon) : Bool :=
-  (adultsOf c).any (fun a => ["stockOptionBenefit", "fhsaContribution", "rrspWithdrawal", "hbpWithdrawal", "flowThroughCee",
+  (adultsOf c).any (fun a => ["stockOptionBenefit", "companyCarStandbyBenefit", "fhsaContribution", "rrspWithdrawal", "hbpWithdrawal", "flowThroughCee",
     "oasPension", "gisEligible", "tfsaIncome", "tfsaAdvantage", "rrspNonQualifiedInvestment", "rrspAdvantage"].any (has a ·))
   || has c.raw "spousalLoan" || has c.raw "provinceDec31" || has c.raw "nonResidentSpouseIncome" || has c.raw "inclusionRateProposal2024"
 
@@ -287,13 +287,15 @@ def resOf (y : Nat) (c : Canon) (adj : Nat → Int → Int → Int) (spouseInc :
   if y ≥ 2026 then
     res26 { c with year := 2026 } (fun i p =>
       let so := if prop then stockOption ((adultsOf c).getD i Json.null) else (0, 0)
+      let cb := if prop then pos (intField ((adultsOf c).getD i Json.null) "companyCarStandbyBenefit") else 0
       { p with rent := adj i p.rent 0 + ex p.capitalGains, interest := adj i p.interest 1,
-               employmentBenefit := 100 * so.1, divisionCDeduction := 100 * so.2,
+               employmentBenefit := 100 * (so.1 + cb), divisionCDeduction := 100 * so.2,
                netIncomeDeduction := 100 * recovery.getD i 0 }) spouseInc
   else res25 c (fun i p =>
       let so := if prop then stockOption ((adultsOf c).getD i Json.null) else (0, 0)
+      let cb := if prop then pos (intField ((adultsOf c).getD i Json.null) "companyCarStandbyBenefit") else 0
       { p with rent := adj i p.rent 0 + ex p.capitalGains, interest := adj i p.interest 1,
-               employmentBenefit := 100 * so.1, divisionCDeduction := 100 * so.2,
+               employmentBenefit := 100 * (so.1 + cb), divisionCDeduction := 100 * so.2,
                netIncomeDeduction := 100 * recovery.getD i 0 }) spouseInc
 
 /-- The adjustment: field 0 (rent, ordinary income) and field 1 (interest), cents. -/
@@ -483,7 +485,8 @@ def benefitsDelta (y : Nat) (c : Canon) (dg : List Json) : Int :=
   let gisV := isum ((adultsOf c).zipIdx.map fun (a, i) =>
     if single && boolField a "gisEligible" then
       let p := c.adults.getD i default
-      let earnedCents := 100 * (pos p.wages + pos p.selfEmployment + (stockOption a).1)
+      let earnedCents := 100 * (pos p.wages + pos p.selfEmployment + (stockOption a).1
+        + pos (intField a "companyCarStandbyBenefit"))
       let combinedEarned := divR .down (pos (earnedCents - nthD r1.socialParts i)) 100
       -- OASA s. 2 income (a), (b): credit-base CPP/EI contributions are not already deducted in ITA net income.
       -- OASA s. 2 income (d): deduct "three times the amount" by which the ITA s. 121 credit exceeds

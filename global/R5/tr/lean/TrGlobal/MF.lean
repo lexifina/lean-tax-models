@@ -379,7 +379,8 @@ def domesticDividendCharges (m : GlobalModel) (args : List String) (g : CanonGlo
     (base := pos g.household.dividends)
     (statute := "GVK 193 md. 22(3), 75(1)-(3), 103: resident corporate dividends half taxable, assessed at the income tariff; withholding is creditable")]
 
-def personalInterestRecords (g : CanonGlobal) (allowLoss : Bool) (additionalKind : IncomeKind := .interest) : Option (List IncomeItem) :=
+def personalInterestRecords (g : CanonGlobal) (allowLoss : Bool) (additionalKind : IncomeKind := .interest)
+    (allowCertifiedPrivateGain : Bool := false) : Option (List IncomeItem) :=
   let h := g.household
   let items := incomeItems g .interest
   match h.adults, TrGlobal.Cover.adultsJ g with
@@ -388,7 +389,9 @@ def personalInterestRecords (g : CanonGlobal) (allowLoss : Bool) (additionalKind
         (adult.selfEmployment == 0 || (allowLoss && adult.selfEmployment < 0)) &&
         intField facts "employerHousingValue" == 0 && h.interest == 0 && h.dividends == 0 &&
         (h.rentalIncome == 0 || (allowLoss && h.rentalIncome < 0)) &&
-        h.capitalGains == 0 && h.charitable == 0 && h.pensionContributions == 0 &&
+        (h.capitalGains == 0 || (allowCertifiedPrivateGain && h.capitalGains > 0 && h.rentalIncome < 0 &&
+          adult.selfEmployment == 0 && boolField facts "provisional67PrivateListedShareDisposal")) &&
+        h.charitable == 0 && h.pensionContributions == 0 &&
         !items.isEmpty && g.incomes.all (fun item =>
           (item.kind == .interest || item.kind == additionalKind) && item.person == 0 &&
           decide (0 ≤ item.amount)) && items.all (fun item => !item.foreign &&
@@ -519,7 +522,7 @@ def documentedBankDepositItem (item : IncomeItem) : Bool :=
   boolField item.facts "provisional67BankDepositWithholding"
 
 def documentedBankDepositWithholding (g : CanonGlobal) : Option (Int × Int) := do
-  let items ← personalInterestRecords g true
+  let items ← personalInterestRecords g true (allowCertifiedPrivateGain := true)
   let gross := isum (items.map (·.amount))
   if gross > 0 && g.disposals.isEmpty && items.all documentedBankDepositItem &&
       g.incomes.all (fun item => if item.amount > 0 then decide (0 < item.withheld ∧ item.withheld ≤ item.amount)
@@ -536,6 +539,11 @@ def bankDepositInterestCharges (g : CanonGlobal) : List Charge :=
   match documentedBankDepositWithholding g with
   | none => []
   | some (gross, paid) => [recordedBankDepositCharge gross paid]
+
+def privateListedShareAndRentNotes (g : CanonGlobal) : List String :=
+  if !g.companyOnly && g.household.capitalGains > 0 && (documentedBankDepositWithholding g).isSome then
+    ["1100 share disposal and rental deficit: separate securities taxation and rental-loss eligibility are not assessed by the bank withholding rule"]
+  else []
 
 def separateDepositDividendAmounts (model : GlobalModel) (scenario : CanonGlobal) : Option (Int × Option (Int × Int)) := do
   let deposits ← personalInterestRecords scenario false .dividend
@@ -725,6 +733,7 @@ def withMF (m : GlobalModel) : GlobalModel :=
       TrGlobal.Y2026.manufacturingTreasuryNotes26 g (m.unsupported args g) ++
         interestUnsupported m g ++ mixedDividendLoanNotes m g ++ independentFloorNotes g ++ domesticDividendTradeLossNotes m g ++
         standaloneDomesticCashDividendNotes m g ++ domesticDividendRentalLossNotes m g ++
+        privateListedShareAndRentNotes g ++
         (if !g.companyOnly && (employerHousingValues g.household).any (· > 0) then
           ["Employer housing: supplied taxable rental value under GVK arts. 61 and 63, spread evenly; art. 23(9) eligibility is not assessed. In-kind value excluded from social premiums under Law 5510 art. 80(1)(b), unlike a cash allowance under (c)."] else []) }
 

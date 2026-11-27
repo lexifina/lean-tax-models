@@ -11,7 +11,11 @@ Canonical fields (`cmp/shared/CONTRACT.md`) and Hungary-only optional fields:
   30 September), `huU30Months` (§ 29/G months), `huDisabled` (§ 29/E), `huPensioner` (default: a pension at the old-age pension age of 65, Tny. § 18: an own-right old-age pensioner, Tbj. § 6 (1)),
   Explicit `huPensioner=true` asserts own-right supplemental status throughout claimed KATA months; inferred pensioner status does not assert that duration.
   `huSkilled` (guaranteed-minimum-wage bases), `huRegime` ("atalany" default, "ordinary" when `selfEmployment` is booked withdrawal, or "kata"),
-  `huSelfRevenue` (flat-rate revenue; ignored under ordinary treatment; explicit ordinary `selfEmployment` is booked withdrawal),
+  `huSelfRevenue` (flat-rate gross receipts; ignored under explicit ordinary treatment),
+  `huRetailPostOnly` (qualifying retail/postal exception), `huActiveDays` (active days, default full year),
+  `huLimitGrant` (qualifying grant that raises the receipt limit), `huBookedWithdrawal` (ordinary booked withdrawal
+  after the flat-rate receipt limit is exceeded; absent means the amount cannot be assessed),
+  explicit ordinary `selfEmployment` is booked withdrawal,
   `huCostRatio` (2026 general 45%, or 80%/90% when the activity qualifies), `huKataMonths`, `huFullTimeMonths` (months of employment of at least 36 hours a
   week, Tbj. § 42 (2) a); default: wages / the year's minimum wage, at most 12: `Model.notFullTimeShare`);
 * per household: `huStudents` (children 18+ still in education for whom családi pótlék is paid), `huExtraDependants`
@@ -36,16 +40,27 @@ def strField (j : Json) (k : String) (d : String := "") : String :=
   | .ok (.str s) => s
   | _ => d
 
+/-- Szja tv. §§ 50–53; NAV 100 (2026) § 2: “az éves minimálbér ... tízszeresét” / “ötvenszeresét”; active-period limits “időarányosan”, qualifying grants “megemeli”. -/
+def flatRateOverLimit (c : Canon) (j : Json) : Bool :=
+  let rev := intField j "huSelfRevenue" (-1)
+  let days : Int := max 0 (min 365 (intField j "huActiveDays" 365))
+  let annual := minWageFor c.year * (if boolField j "huRetailPostOnly" then 600 else 120)
+  let cap := annual * days / 365 + max 0 (intField j "huLimitGrant" 0)
+  c.year == 2026 && strField j "huRegime" "atalany" == "atalany" && rev >= 0 && rev > cap
+
 def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental : Int) : Person :=
   let j := rawAdult c i
   let regime := strField j "huRegime" "atalany"
-  let ordinary := regime == "ordinary"
+  let overLimit := flatRateOverLimit c j
+  let ordinary := regime == "ordinary" || overLimit
   -- Kata tv. § 7 (4)-(5): when the household KATA regime is selected, read the optional receipt field for the excess-tax base.
   let rev := intField j "huSelfRevenue" (if regime == "kata" then intField j "kataRevenue" (-1) else -1)
   -- Szja tv. § 53 (1)-(2), NAV 100 (2026-02-20) § 3: general activities have a 45% expense ratio.
   let cost := intField j "huCostRatio" atalanyCostDefault
   -- Szja tv. §§ 16 (4), 49/B: ordinary business income uses booked withdrawal, never flat-rate revenue.
-  let selfInc := if ordinary then a.selfEmployment
+  let selfInc := if regime == "ordinary" then a.selfEmployment
+    -- Szja tv. §§ 50–53, NAV 100 § 2: ineligible receipts cannot use the flat-rate exemption; only a separately booked withdrawal can enter ordinary PIT.
+    else if overLimit then intField j "huBookedWithdrawal" 0
     else if rev ≥ 0 then atalanyIncome rev cost else a.selfEmployment
   let kata := regime == "kata"
   { age := a.age, wages := a.wages,
@@ -127,6 +142,8 @@ def outWith (args : List String) (c : Canon) : Out :=
       "ordinary business profit and dividend beyond booked withdrawal not modelled; default selfEmployment is read as flat-rate income",
       "monthly withholding (adóelőleg) not modelled: annual liability only",
       "children 18+ in education only via huStudents"] ++
+      (if (List.range c.adults.length).any (fun i => flatRateOverLimit c (rawAdult c i)) then
+        ["flat-rate receipts exceed the statutory limit; ordinary PIT includes a withdrawal only if huBookedWithdrawal is supplied; business profit and dividend remain unmodelled"] else []) ++
       (if h.persons.any (fun p => p.kata && p.kataSupplemental) then
         ["KATA unavailable for explicitly asserted supplemental activity; ordinary business taxation needs separate income facts"] else []) ++
       -- Kata tv. § 2 point 2(a), § 3: a declared twelve months at 36+ hours/week excludes the fixed regime.

@@ -153,7 +153,7 @@ def deductFrom (a : Json) (x : Int) : Json :=
   let p := min (x - w - s) (pos (num a "pension"))
   addI (addI (addI a "wages" (-w)) "selfEmployment" (-s)) "pension" (-p)
 
-def adultFields : List String := ["wages", "selfEmployment", "pension", "age"]
+def adultFields : List String := ["wages", "selfEmployment", "pension", "companyCarStandbyBenefit", "age"]
 
 /-- Add to a field of adult `i` (an adult field) or of the household (any other field). -/
 def addTo (h : Json) (i : Nat) (field : String) (x : Int) : Json :=
@@ -502,9 +502,10 @@ def caRules (y26 : Bool) : List Rule := [
     taxable := fun a _ => num a "employerPensionContribution", acts := [] },
   -- ITA s. 6(2): "A/B × [2% × (C × D) + 2/3 × (E - F)]"; available months and personal-use distance are not input.
   -- ITA s. 122.7(1),(2): employment income is working income; an eligible claimant is "deemed to have paid" the refundable benefit on account of tax.
+  -- EI SOR/97-33 s. 2(3)(a): "any non-cash benefit, other than ... board or lodging" is excluded from insurable earnings.
   { key := "companyCarListPrice", who := .adult, name := "Standby charge for an employer-provided automobile",
-    statute := "ITA ss. 6(1)(e), 6(2) (standby charge); CPP Act s. 12; ITA s. 122.7(1),(2) (employment working income; refundable deemed payment may reduce net tax)",
-    taxable := fun a _ => bp (num a "companyCarListPrice") 2400, acts := [.add "wages" .income] },
+    statute := "ITA ss. 6(1)(e), 6(2) (standby charge); CPP Act s. 12 (pensionable employment income); EI SOR/97-33 s. 2(3)(a) (non-cash benefit excluded); ITA s. 122.7(1),(2) (working income; refundable deemed payment)",
+    taxable := fun a _ => bp (num a "companyCarListPrice") 2400, acts := [.add "companyCarStandbyBenefit" .income] },
   { key := "employeeShareBenefit", who := .adult, name := "Employee stock option benefit",
     statute := "ITA s. 7 (1) (a) (benefit on exercise), s. 110 (1) (d) (one-half deduction when the price was not below fair market value), s. 7 (1.1) (CCPC shares)",
     taxable := fun a _ => num a "employeeShareBenefit", acts := [.alias "stockOptionBenefit"] },

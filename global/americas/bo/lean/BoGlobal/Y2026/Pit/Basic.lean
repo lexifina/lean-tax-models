@@ -175,9 +175,12 @@ def out (c : Canon) : Out :=
       if (c.int? "boIndependentOwner").getD 0 = 1 then [0, x] else [x, 0]
     else [x]
   let independent : List (Int × Int × Int) := (c.adults.zipIdx).map fun (a, i) =>
-    let gross := pos a.selfEmployment + pos ((otherShare c.rentalIncome).getD i 0) +
-      (otherShare taxableInterest).getD i 0
-    let taxable := pos (gross - (otherShare independentVAT).getD i 0 -
+    let feeRent := pos a.selfEmployment + pos ((otherShare c.rentalIncome).getD i 0)
+    let gross := feeRent + (otherShare taxableInterest).getD i 0
+    -- D.S. 21531 art. 9 a): IVA "aplicable a las mismas"; ordinary bank
+    -- interest is not reduced by VAT paid on fee or rental receipts (2025/2026).
+    let vatReduction := min feeRent ((otherShare independentVAT).getD i 0)
+    let taxable := pos (gross - vatReduction -
       (otherShare independentContrib).getD i 0)
     let before := divR .halfUp (taxable * rcivaRate) BP
     let creditSMN := if gross > 0 then divR .halfUp (12 * 2 * smn * rcivaRate) BP else 0
