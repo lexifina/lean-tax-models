@@ -35,6 +35,8 @@ Art. 1(2): « les bénéfices nets ou les déficits qui sont imputables » aux �
 Loi n° 1.211 du 28 décembre 1998, art. 4 : « La fraction de franc ou d’euro égale à 0,50 est comptée pour un. Cette règle d’arrondissement est applicable également au résultat de la liquidation desdites impositions. » Assiette et liquidation de l’ISB à l’euro le plus proche (2025 et 2026).
 
 OS 3.152 art. 11(3): « pour la moitié de leur montant si la cession ou cessation intervient moins de cinq ans après la création ou l’achat du fonds ; pour le cinquième de leur montant si la cession ou cessation intervient après ce délai ». Cession effective de matériel immobilisé lors de la cession totale ou partielle ou de la cessation de l’entreprise (2025 et 2026). See for the per-company event and overlap contract.
+
+OS 3.152 art. 10(1), (3) : engagement de remploi annexé à la déclaration, matériel immobilisé en cours d’exploitation et reprise à l’expiration du délai. Exercices civils 2025 et 2026 ; voir
 -/
 
 namespace McGlobal.Corporate
@@ -233,10 +235,73 @@ private def mcOperatingAdjustment (entity : CanonGlobal) : Option Int := do
       total := total + (← amount)
   return total
 
+private def mcReinvestOrigin (record : Json) : Bool :=
+  mcText record "eventKind" == some "ordinary" && (mcField record "undertaking").isSome
+
+private def mcReinvestDate (record : Json) (key : String) : Option Nat := do
+  let (year, month, day) ← mcText record key >>= mcDate
+  return year * 10000 + month * 100 + day
+
+private def mcReinvestment20 (entity : CanonGlobal) : Option Int := do
+  let raw := mcRawCompany entity
+  let record := (mcField raw "businessDisposal").getD Json.null
+  let review := mcField raw "reinvestmentReview"
+  guard ((mcField record "undertaking").isNone || mcText record "eventKind" == some "ordinary")
+  if !mcReinvestOrigin record && review.isNone then return 0
+  guard ((mcInt raw "profit").isSome && ((mcField raw "attributableOperations").isNone ||
+    mcField raw "attributableOperations" == some (Json.arr #[])))
+  if let some history := review then
+    guard (record == Json.null && mcText history "assetKind" == some "machinery" &&
+      mcText history "operationCountry" == some "MC")
+    let close ← mcReinvestDate history "originClose"
+    guard (close % 10000 == 1231 && close / 10000 + 3 == entity.year)
+    guard (mcBoolField history "reviewComplete" == some true)
+    let gain ← mcInt history "gainPreviouslyDeferred"
+    let cost ← mcInt history "originalCost"
+    let spent ← mcInt history "qualifyingOutlayByDeadline"
+    let included ← mcInt history "recaptureAlreadyInBase"
+    guard (gain > 0 && cost ≥ 0 && spent ≥ 0 && included ≥ 0)
+    if spent ≥ cost + gain then
+      guard (included == 0)
+      return 0
+    guard (spent == 0 && included ≤ gain)
+    return -20 * (gain - included)
+  guard ((mcField record "otherRelief").isNone || mcText record "otherRelief" == some "reinvestment")
+  guard (mcText record "assetKind" == some "machinery" && mcText record "assetClassification" == some "fixedAsset" &&
+    mcText record "operationCountry" == some "MC")
+  let gain ← mcInt record "gainRealized"
+  let sale ← mcReinvestDate record "eventDate"
+  if (mcField record "assetAcquired").isSome then
+    guard ((← mcReinvestDate record "assetAcquired") ≤ sale)
+  let pledge ← mcField record "undertaking"
+  let close ← mcReinvestDate pledge "exerciseClose"
+  guard (gain > 0 && sale / 10000 == entity.year && close == entity.year * 10000 + 1231)
+  guard ((mcField raw "exemptIncome").isNone || (mcInt raw "exemptIncome").isSome)
+  let booked ← match mcField record "disposalAlreadyExcluded" with
+    | some value => value.getInt?.toOption
+    | none => if entity.company.exemptIncome == 0 then some 0 else none
+  let dividend := (mcField raw "participationFacts").getD Json.null
+  let overlap := (mcInt dividend "dividendsAlreadyDeducted").getD 0
+  guard (booked ≥ 0 && overlap ≥ 0 && booked + overlap ≤ entity.company.exemptIncome)
+  let attached ← mcBoolField pledge "annexedToReturn"
+  if !attached then
+    guard (booked == 0)
+    return 0
+  let cost ← mcInt pledge "originalCost"
+  let amount ← mcInt pledge "committedAmount"
+  let due ← mcReinvestDate pledge "promisedBy"
+  let same ← mcBoolField pledge "inSameEnterprise"
+  guard (cost ≥ 0 && amount ≥ 0 && due ≥ sale && due != close + 30000)
+  if !same || amount == 0 || due > close + 30000 then
+    guard (booked == 0)
+    return 0
+  guard (amount ≥ cost + gain && mcText pledge "replacementClass" == some "fixedMachinery" && booked ≤ gain)
+  return 20 * (gain - booked)
+
 private def mcDisposal20 (entity : CanonGlobal) : Option Int := do
   let raw := mcRawCompany entity
   let some record := mcField raw "businessDisposal" | return 0
-  if record == Json.null then return 0
+  if record == Json.null || mcReinvestOrigin record then return 0
   let event ← mcText record "eventKind"
   let booked ← match mcField record "disposalAlreadyExcluded" with
     | none => some 0
@@ -287,13 +352,17 @@ private def mcIsbResult (entity : CanonGlobal) : Except String (List Charge) := 
     return []
   let some territorial := mcOperatingAdjustment entity | throw "ISB art. 1(2): the signed result attributable to the stated foreign operations is not determined; no profits tax computed"
   let some deduction := mcParticipation20 entity | throw "ISB art. 15: the net distributions, eligible holdings, period expenses or foreign-credit treatment are not determined; no profits tax computed"
+  let some reinvestment := mcReinvestment20 entity | throw "ISB art. 10: the machinery undertaking, eligible outlay, period or prior tax-base adjustment is not established; no profits tax computed"
+  let claim := (mcField (mcRawCompany entity) "businessDisposal").getD Json.null
+  if mcText claim "eventKind" == some "ordinary" && mcText claim "otherRelief" == some "reinvestment" && (mcField claim "undertaking").isNone then
+    throw "ISB art. 10: the reinvestment undertaking is not supplied; ISB art. 11(3) is not a substitute for an ordinary-course disposal; no profits tax computed"
   let some disposal := mcDisposal20 entity | throw "ISB art. 11(3): realized gain, domestic machinery, business dates, competing relief or amount already excluded is not established; no profits tax computed"
   let limb := if ordinary then "art. 1 a)" else "art. 1(1)(b)"
   let statute := "Ordonnance Souveraine n° 3.152 du 19 mars 1964 " ++ limb ++ ", art. 21 (25 % from 1.1.2022)"
-  if territorial == 0 && deduction == 0 && disposal == 0 && company.lossesForward ≤ 0 then return [p9cit.citCharge company statute]
-  let income20 := 20 * (p9cit.beforeLosses company - territorial) - deduction - disposal
+  if territorial == 0 && deduction == 0 && disposal == 0 && reinvestment == 0 && company.lossesForward ≤ 0 then return [p9cit.citCharge company statute]
+  let income20 := 20 * (p9cit.beforeLosses company - territorial) - deduction - disposal - reinvestment
   let some remaining := mcLossBase entity income20 | throw "ISB art. 7(1): the amount of debt waived in a qualifying proceeding opened in the company's name is not determined; no profits tax computed"
-  let source := statute ++ (if disposal != 0 then "; art. 11(3) (cession d’immobilisation)" else "") ++ (if territorial != 0 then "; art. 1(2)(b,c) (résultats attribuables)" else "") ++ (if deduction > 0 then "; art. 15 (revenus de participations)" else "") ++
+  let source := statute ++ (if reinvestment != 0 then "; art. 10 (remploi de matériel)" else "") ++ (if disposal != 0 then "; art. 11(3) (cession d’immobilisation)" else "") ++ (if territorial != 0 then "; art. 1(2)(b,c) (résultats attribuables)" else "") ++ (if deduction > 0 then "; art. 15 (revenus de participations)" else "") ++
     (if company.lossesForward > 0 then "; art. 7(1) (déficits reportables)" else "")
   return [charge .cit p9cit.name (divR .halfUp income20 20) (fun _ => remaining) (p9cit.sched.tax p9cit.round) (statute := source)]
 
