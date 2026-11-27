@@ -106,11 +106,20 @@ def normalizeTax (y : Nat) (p : CoTax.Person) : CoTax.Person :=
     (pos (p.dividends - CoTax.uvt * CoTax.divDiscountFromUVT) * CoTax.divDiscountRate) BP
   { p with tax := pos (tax - min discount tax), divDiscount := min discount tax }
 
+/-- ET arts. 55, 56 and 336(2): this adult-level amount is actual mandatory
+pension and health paid by the adult in the tax year and attributable to the
+reported independent personal-service income. It excludes voluntary payments
+or any amount already attributed to payroll, pension or another income source. -/
+def serviceContributionsPaid (adult : Adult) (record : Json) : Int :=
+  let amount := (PaidPensionHealth.integerField record "coServiceMandatoryPensionAndHealthPaid").getD 0
+  if amount <= adult.selfEmployment then amount else 0
+
 /-- ET55/56 mandatory contributions are excluded before ET206(10), 336(3), 241. -/
-def revise (y : Nat) (a : Adult) (p : CoTax.Person) (w5 : Bool) : CoTax.Person :=
+def revise (y : Nat) (a : Adult) (p : CoTax.Person) (w5 : Bool) (servicePaid : Int) : CoTax.Person :=
   let (pc, hc) := contributions y a.wages
-  let incr := if w5 then pc + hc else p.incr
-  if incr == p.incr && p.depExtra == 0 then p else
+  let payrollIncr := if w5 then pc + hc else p.incr
+  if payrollIncr == p.incr && servicePaid == 0 && p.depExtra == 0 then p else
+  let incr := payrollIncr + servicePaid
   let uvt := if y == 2026 then CoTax26.uvtFor y else CoTax.uvt
   let afterIncr := pos (p.grossGeneral - incr)
   let labourNet := pos (pos a.wages + pos a.selfEmployment - incr - p.depDed - p.depExtra)
@@ -125,7 +134,7 @@ def revise (y : Nat) (a : Adult) (p : CoTax.Person) (w5 : Bool) : CoTax.Person :
     (pos (p.dividends - uvt * CoTax.divDiscountFromUVT) * CoTax.divDiscountRate) BP
   { p with
     incr, exempt25, limited, general, tax := pos (tax - min discount tax),
-    divDiscount := min discount tax, social := p.social - p.incr + incr }
+    divDiscount := min discount tax, social := p.social - p.incr + payrollIncr }
 
 /-- ET387 par2(1-3), Law2411/2024 art2, effective8August2024:
 "hasta 18 años"; "entre 18 y 25 años" requires parent-financed certified formal
@@ -181,8 +190,12 @@ def out (args : List String) (original : Canon) : Out :=
   let rows := (((c.adults.zip (sh c.interest)).zip (sh c.rentalIncome)).zip (sh c.dividends))
   let originalPs := (rows.zipIdx).map fun ((((a, i), r), d), k) =>
     originalPerson c.year a i r d (if k == claimant then deps else 0) pRate w5
-  let ps := (c.adults.zip originalPs).map fun (a, p) =>
-    let assessed := normalizeTax c.year (revise c.year a p w5)
+  let rawAdults := (c.raw.getObjValAs? (Array Json) "adults").toOption.getD #[]
+  let servicePaid := c.adults.zipIdx.map fun (adult, index) =>
+    serviceContributionsPaid adult ((rawAdults[index]?).getD Json.null)
+  let totalServicePaid := sumInts servicePaid
+  let ps := ((c.adults.zip originalPs).zip servicePaid).map fun ((a, p), paid) =>
+    let assessed := normalizeTax c.year (revise c.year a p w5 paid)
     let revised := if !paidSelected then assessed else
       PaidPensionHealth.revise c minimumAnnual healthAssessment assessed
         (fun base => if c.year == 2026 then CoTax26.tax241Y c.year base else tax2412025 base)
@@ -190,7 +203,7 @@ def out (args : List String) (original : Canon) : Out :=
       pensionHealth c.year a.pension + pensionSolidarity c.year a.pension -
         divR .halfUp (pos a.pension * CoTax.healthRatePensioner) BP
     { revised with social := revised.social + pensionChange }
-  if !paidSelected && deps == legacyDeps && (ps.zip originalPs).all (fun (p, q) =>
+  if !paidSelected && totalServicePaid == 0 && deps == legacyDeps && (ps.zip originalPs).all (fun (p, q) =>
     p.incr == q.incr && p.exempt25 == q.exempt25 && p.social == q.social && p.tax == q.tax && p.divDiscount == q.divDiscount) then old else
   let detail := (old.detail.map fun (k, v) =>
     let value : Option Int := match k with
@@ -204,6 +217,7 @@ def out (args : List String) (original : Canon) : Out :=
       | "dividendDiscount" => some (sumInts (ps.map (·.divDiscount)))
       | _ => none
     (k, value.map toJson |>.getD v)) ++
+      (if totalServicePaid > 0 then [Out.d "serviceMandatoryContributionsPaidINCR" totalServicePaid] else []) ++
       (if !paidSelected then [] else if paidQualified then
         [Out.d "pensionHealthPaidINCR" ((PaidPensionHealth.paid c).getD 0),
          Out.d "rentaLiquidaCedulaPensiones" (sumInts (ps.map (·.pension)))]

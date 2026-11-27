@@ -5,7 +5,7 @@ import CnGlobal.Pit
 
 The employer rates are supported by the official Beijing HRSS historical table: 养老缴费比例；2019.05-2019.06（单位缴纳）16%；失业缴费比例；2021.05-2021.06（单位缴纳）0.5%。 The merged rate cells extend through the 2026.07-2027.06 row, so these retained rates are in force in tax years 2025 and 2026. https://rsj.beijing.gov.cn/bm/ywml/202611/t20261106_4935571.html (published 2026-11-06; SHA-256 a68520f93208a11f6c7a432d1b8b66153a0761336f32890a2cecb389cb279c01). Beijing HRSS notices set the monthly base: 京人社发〔2024〕12号 一 says “自2024年7月起，本市2024年度企业职工基本养老保险、失业保险、工伤保险、职工基本医疗保险（含生育）月缴费基数上限确定为35283元，月缴费基数下限为6821元。” 京人社发〔2025〕11号 一 says “自2025年7月起，本市2025年度职工基本养老保险、失业保险、工伤保险、职工基本医疗保险（含生育）月缴费基数上限确定为35811元，月缴费基数下限为7162元。” Thus the 2024 limits apply January-June 2025 and the 2025 limits July-December 2025. The 2025 notice also applies retroactively from July, with differences settled by December.
 
-Annual adult wages are treated as paid evenly across twelve months; the base is calculated separately for each six-month period. The base floor/cap is modelled for employer pension and unemployment. Medical and work-injury contributions, the employee relationship, and injury-industry classification are not modelled here; housing provident fund is not a tax. The amount source dates, URLs, fetched-page hashes, operative text, and condition mapping are recorded in `othertax/wo7/FIXES.md`.
+Annual adult wages plus separately supplied annual employment bonuses are treated as a steady annual assessment-pay proxy, paid evenly across twelve months; the base is calculated separately for each six-month period. The base floor/cap is modelled for employer pension and unemployment. Medical and work-injury contributions, the employee relationship, and injury-industry classification are not modelled here; housing provident fund is not a tax. The amount source dates, URLs, fetched-page hashes, operative text, and condition mapping are recorded in `othertax/wo7/FIXES.md`.
 -/
 
 namespace CnGlobal.Social
@@ -24,13 +24,21 @@ def base25 (w : Int) : Int :=
     max (6 * 6821) (min first (6 * 35283)) + max (6 * 7162) (min second (6 * 35811))
 
 
+/-- NBS Order 1 (1990), arts. 3, 4(3), 7: "工资总额" includes "奖金".
+Beijing pension decree 183 arts. 12-13 uses assessed wages; this existing
+annual current-remuneration proxy represents steady continuing employment.
+The annualBonus field is additional employment remuneration, as in Cover.bonusCharges.
+Official text and conditions: owners/CN/EMPLOYER_BONUS_REVIEW.md, both 2025/2026. -/
+def employmentRemuneration (c : Canon) (w : Int) (k : Nat) : Int :=
+  pos w + pos (intField ((arrField c.raw "adults").getD k Lean.Json.null) "annualBonus")
+
 def legacyFam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ => if g.entity == .company || !inBeijing g then [] else
-      ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "基本养老保险 (employer 16 %)" a.wages base25 (fun b => divR .down (1600 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Insurance Law art. 12; State Council comprehensive rate-reduction notice; Beijing HRSS historical rates table 2026-11-06"))
-      ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
-        charge .sscEmployer "失业保险 (employer 0.5 %, Beijing)" a.wages base25 (fun b => divR .down (50 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Insurance Law art. 44; Beijing HRSS historical rates table 2026-11-06")) }
+      ((g.household.adults.zipIdx.filter fun (a, k) => employmentRemuneration g.household a.wages k > 0).map fun (a, k) =>
+        charge .sscEmployer "基本养老保险 (employer 16 %)" (employmentRemuneration g.household a.wages k) base25 (fun b => divR .down (1600 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Insurance Law art. 12; State Council comprehensive rate-reduction notice; Beijing HRSS historical rates table 2026-11-06"))
+      ++ ((g.household.adults.zipIdx.filter fun (a, k) => employmentRemuneration g.household a.wages k > 0).map fun (a, k) =>
+        charge .sscEmployer "失业保险 (employer 0.5 %, Beijing)" (employmentRemuneration g.household a.wages k) base25 (fun b => divR .down (50 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "Social Insurance Law art. 44; Beijing HRSS historical rates table 2026-11-06")) }
 
 /-- Guangdong2025 declared social-insurance profiles. Unemployment uses a final
 aggregate assessment base under clause1 of 粤人社规〔2024〕16号 (0.8% employer).
@@ -92,13 +100,15 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => a.wages > 0) then ["medical and work-injury contributions, including injury-industry classification, are not modelled; housing provident fund is not a tax"] else [])
+  (if inBeijing g && g.household.adults.zipIdx.any (fun (a, k) => employmentRemuneration g.household a.wages k > 0) then
+    ["Beijing employer pension/unemployment: regular wages plus annual employment bonus proxy prior-year assessed remuneration in steady continuing covered employment; prior-year wage history, new hires, interrupted coverage and special assessments are not reconstructed (decree183 arts12-13; NBS Order1 arts3,4,7)."] else []) ++
+  (if g.household.adults.zipIdx.any (fun (a, k) => employmentRemuneration g.household a.wages k > 0) then ["medical and work-injury contributions, including injury-industry classification, are not modelled; housing provident fund is not a tax"] else [])
   ++ (if gdUnemployment g then ["Guangdong unemployment2025: finalaggregatebase, eligibility, wagecomponents,localfloors/caps andperiods supplied. Beijing employer components require region CN-BJ; company pension/medical/injury remain unrepresented by this profile."] else [])
   ++ (if g.year == 2025 && (g.raw.getObjValAs? Bool "cnGdSelfPensionEnrolled").toOption.getD false then
     ["Guangdong voluntary own-account pension: one caller-qualified registeredperson under2021Measuresarts2-5, no simultaneousemployeeinsurance. Region groups and1..6months perhalfyear, chosenminimum/maximum/fixedbase; eligibility not inferred from age or income. Invalidprofile produces no selfcharge. Monthlypaymentrounding anddeductioncoordination unresolved; legacyPITcontributioninputs unchanged."] else [])
-  ++ (if g.entity != .company && g.household.adults.any (fun a => a.wages > 0) && strField g.raw "region" == ""
+  ++ (if g.entity != .company && g.household.adults.zipIdx.any (fun (a, k) => employmentRemuneration g.household a.wages k > 0) && strField g.raw "region" == ""
       then ["2200 incomplete: region is absent or invalid; Beijing employer pension and unemployment amounts are not computed"] else [])
-  ++ (if g.household.adults.any (fun a => a.wages > 0) && strField g.raw "region" != "" && strField g.raw "region" != "CN-BJ"
+  ++ (if g.household.adults.zipIdx.any (fun (a, k) => employmentRemuneration g.household a.wages k > 0) && strField g.raw "region" != "" && strField g.raw "region" != "CN-BJ"
       then ["2200 Beijing employer contribution parameters are not modelled for the supplied municipality (incomplete)"] else [])
 
 #guard base25 60000 == 83898

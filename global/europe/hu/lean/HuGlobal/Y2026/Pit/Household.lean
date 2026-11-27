@@ -11,7 +11,7 @@ Canonical fields (`cmp/shared/CONTRACT.md`) and Hungary-only optional fields:
   30 September), `huU30Months` (§ 29/G months), `huDisabled` (§ 29/E), `huPensioner` (default: a pension at the old-age pension age of 65, Tny. § 18: an own-right old-age pensioner, Tbj. § 6 (1)),
   `huSkilled` (guaranteed-minimum-wage bases), `huRegime` ("atalany" default for `selfEmployment`, or "kata"),
   `huSelfRevenue` (revenue; then `selfEmployment` is ignored and the átalány income is revenue × (1 − cost ratio)),
-  `huCostRatio` (40, 80 or 90 %), `huKataMonths`, `huFullTimeMonths` (months of employment of at least 36 hours a
+  `huCostRatio` (2026 general 45%, or 80%/90% when the activity qualifies), `huKataMonths`, `huFullTimeMonths` (months of employment of at least 36 hours a
   week, Tbj. § 42 (2) a); default: wages / the year's minimum wage, at most 12: `Model.notFullTimeShare`);
 * per household: `huStudents` (children 18+ still in education for whom családi pótlék is paid), `huExtraDependants`
   (dependants counted but not beneficiaries, § 29/A (5) b)), `huDisabledChildren` (§ 29/A (2a)),
@@ -39,7 +39,8 @@ def personOf (c : Canon) (i : Nat) (a : Adult) (interest dividends gains rental 
   let j := rawAdult c i
   let regime := strField j "huRegime" "atalany"
   let rev := intField j "huSelfRevenue" (-1)
-  let cost := intField j "huCostRatio" 40 * 100
+  -- Szja tv. § 53 (1)-(2), NAV 100 (2026-02-20) § 3: general activities have a 45% expense ratio.
+  let cost := intField j "huCostRatio" atalanyCostDefault
   let selfInc := if rev ≥ 0 then atalanyIncome rev cost else a.selfEmployment
   let kata := regime == "kata"
   { age := a.age, wages := a.wages,

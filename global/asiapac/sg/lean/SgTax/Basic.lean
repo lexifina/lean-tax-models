@@ -99,9 +99,13 @@ def out (c : Canon) : Out :=
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
   let idx := List.range c.adults.length
   let earned (a : Adult) : Int := pos a.wages + pos a.selfEmployment
-  let assess (i : Nat) (a : Adult) : Int := earned a + share c.rentalIncome i
+  -- ITA 1947 ss. 39(2)(o), 10G: optional SRS relief and taxable withdrawal are separate from wages;
+  -- IRAS, SRS contributions and tax relief, retrieved 27 Nov 2026, SHA-256 8488406f281ae8739fc642704fbf13ec3b3cdf2327a0f8f5b00faf7f6f5f8da6.
+  let srsField (i : Nat) (key : String) : Int :=
+    intField ((arrField c.raw "adults").getD i Lean.Json.null) key
+  let assess (i : Nat) (a : Adult) : Int := earned a + share c.rentalIncome i + pos (srsField i "srsTaxableWithdrawal")
   -- spouse's annual income for the spouse-relief test (all income incl. exempt interest/dividends)
-  let incomeOf (i : Nat) (a : Adult) : Int := earned a + a.pension + share c.rentalIncome i + share c.interest i + share c.dividends i
+  let incomeOf (i : Nat) (a : Adult) : Int := earned a + a.pension + share c.rentalIncome i + share c.interest i + share c.dividends i + pos (srsField i "srsTaxableWithdrawal")
   let rows := (c.adults.zip idx).map fun (a, i) => (a, i, assess i a, incomeOf i a)
   -- the adult who claims QCR: the higher assessable income (first on a tie)
   let top : Nat := match rows with
@@ -112,7 +116,7 @@ def out (c : Canon) : Out :=
     let eir := min (eirMax a.age) (earned a)
     let cpf := cpfAnnual a.age a.wages
     let sp := if c.isCouple ∧ c.married ∧ earned a > 0 ∧ (others i).all (· ≤ spouseIncomeLimit) ∧ i = top then spouseRelief else 0
-    eir + cpf + sp
+    eir + cpf + sp + pos (srsField i "srsRelief")
   -- QCR: "You may share the QCR ... on the same child with your spouse/ex-spouse based on an agreed apportionment ...
   -- the total claim amounts must not exceed $4,000 (QCR) ... for each child" (IRAS QCR page, sha256
   -- 7b04979…). An election: the two adults' split is the one with the lowest total tax (`bestQcrSplit`); a single

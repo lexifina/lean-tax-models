@@ -118,7 +118,8 @@ def employerAmount2025 (c : Contribution) (w : Int) (rvExempt : Bool := false)
       let totalCents := 2 * divR .halfUp (c.sched.topRate * totalBase) BP
       let employeeCents := divR .halfUp (c.sched.topRate * employeeBase) BP
       divR .down (max 0 (totalCents - employeeCents)) 100
-  else c.amount w
+  -- BVV § 1(1), (2), § 2(1): round each equal-pay month in cents.
+  else minijobAmount c w
 
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=

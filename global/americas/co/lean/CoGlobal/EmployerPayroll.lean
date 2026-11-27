@@ -70,9 +70,33 @@ def notes (g : CanonGlobal) : List String :=
   else
     ["Employer payroll: declared ordinary private ET114-1 eligible income-tax employer, complete ordinary salary base in twelve equal full months, uniform company workers; ten-current-year-SMMLV threshold applies per worker. Special/noneligible employers and actual qualification/payment rounding are not inferred."]
 
+/-- Ley 100 art. 17, as amended by Ley 797 art. 4. The adult flag confirms
+ordinary old-age pension eligibility throughout all reported wage periods and
+that no voluntary employer pension contribution is included. -/
+def oldAgePensionerEvents (g : CanonGlobal) : List String :=
+  if g.entity == .company || (g.year != 2025 && g.year != 2026) then [] else
+  let rawAdults := (g.household.raw.getObjValAs? (Array Json) "adults").toOption.getD #[]
+  g.household.adults.zipIdx.filterMap fun (adult, index) =>
+    let record := (rawAdults[index]?).getD Json.null
+    let confirmed := (record.getObjValAs? Bool "coEmployerOldAgePensionCessationConfirmed").toOption.getD false
+    if adult.wages > 0 && adult.pension > 0 && confirmed then some s!"adult {index + 1}" else none
+
+def pensionFamily (f : Family) : Family :=
+  { f with run := fun args g ts =>
+      let events := oldAgePensionerEvents g
+      (f.run args g ts).map fun assessment =>
+        if assessment.tax == "Pension contribution (employer)" && events.contains assessment.event then
+          { assessment with gross := 0, credit := 0, due := 0,
+            statute := "Ley 100 de 1993 art. 17; Ley 797 de 2003 art. 4 (cessation of mandatory employer pension)" }
+        else assessment }
+
 def wrap (m : GlobalModel) : GlobalModel :=
-  let families := m.families.map (fun f => if f.name == CoGlobal.Social.paraF.name then family f else f)
-  let unsupported := fun args g => m.unsupported args g ++ notes g
+  let families := m.families.map fun f =>
+    if f.name == CoGlobal.Social.paraF.name then family f else
+    if f.name == CoGlobal.Social.sscF.name then pensionFamily f else f
+  let unsupported := fun args g => m.unsupported args g ++ notes g ++
+    (if (oldAgePensionerEvents g).isEmpty then [] else
+      ["Ley 100 art. 17: mandatory employer pension ceased for the confirmed old-age pensioner. Employee contributions, voluntary pension payments and aggregate company payroll are outside this profile."])
   { m with families, unsupported }
 
 end CoGlobal.EmployerPayroll

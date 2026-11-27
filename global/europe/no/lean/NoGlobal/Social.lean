@@ -15,22 +15,51 @@ def c0 : Contribution := { name := "Arbeidsgiveravgift (sone I)", sched := Sched
 def contribs : List (Contribution × Oecd × String) :=
   [(c0, .sscEmployer, "Stortingets vedtak om arbeidsgiveravgift 2025 § 3: Sone I 14,1 pst.")]
 
+/-- The input declares the effective zone for ordinary reportable wages, after applying
+the location and employer eligibility conditions. The 2025 and 2026 decisions each say
+in § 3 (1): «Sone I: 14,1 pst.», «Sone II: 10,6 pst.», «Sone III: 6,4 pst.»,
+«Sone IV: 5,1 pst.», «Sone IVa: 7,9 pst.», «Sone V: 0 pst.»
+Zone Ia and special activity or aid regimes are outside this input. -/
+private def declaredEmployerZone (g : CanonGlobal) : Option (String × Int) := do
+  if g.year != 2025 && g.year != 2026 then none else
+  let zone ← (g.raw.getObjValAs? String "noOrdinaryEmployerZone").toOption
+  let rateBp ← match zone with
+    | "I" => some 1410
+    | "II" => some 1060
+    | "III" => some 640
+    | "IV" => some 510
+    | "IVa" => some 790
+    | "V" => some 0
+    | _ => none
+  some (zone, rateBp)
+
+private def contribsFor (g : CanonGlobal) : List (Contribution × Oecd × String) :=
+  match declaredEmployerZone g with
+  | none => contribs
+  | some (zone, rateBp) =>
+    let decision := if g.year == 2025 then "Stortingets vedtak 13. desember 2024 nr. 117"
+      else "FOR-2025-12-18-2748"
+    [({ c0 with name := s!"Arbeidsgiveravgift (sone {zone})", sched := Schedule.flat rateBp },
+      .sscEmployer, s!"Folketrygdloven § 23-2; {decision} §§ 1–3 (ordinær sats, sone {zone})")]
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    contribs.map fun (c, o, st) =>
+    (contribsFor g).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)
         (bearer := .employer) (statute := st)
 
-/-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
+/-- Charge an explicitly scoped company's reportable payroll at its declared flat rate.
+Preserve the previous per-employee approximation when no supported zone is declared. -/
 def companyCharges (g : CanonGlobal) : List Charge :=
   if g.entity != .company || g.company.payroll ≤ 0 then [] else
   let n : Int := max 1 (g.company.employees : Int)
   let avg := g.company.payroll / n
-  contribs.map fun (c, o, st) =>
-    charge o c.name g.company.payroll id (fun _ => n * c.amount avg) (event := "payroll") (level := .social)
-      (statute := st)
+  let declared := (declaredEmployerZone g).isSome
+  (contribsFor g).map fun (c, o, st) =>
+    charge o c.name g.company.payroll id (fun x => if declared then c.amount x else n * c.amount avg)
+      (event := "payroll") (level := .social) (statute := st)
 
 /-- Folketrygdloven23-2a, introduced2016 and unchanged in the official
 consolidation read26November2026, imports reportable remuneration and the
@@ -89,8 +118,13 @@ def notes : List String := ["NO 2200/3000: Stortingsvedtak 2025 (via the 1.x mod
 /- Annual AGA decision scope. For income year 2025, Storting decision no. 117 (official record 40033948, 2024-12-13; https://data.stortinget.no/eksport/stortingsvedtak?sesjonid=2024-2025; held record SHA-256 864451708668a505fdc7a45827f71000fed8f396039684215404db72c39f5d85) states in § 3 (1): “Satsene for arbeidsgiveravgift for inntektsåret 2025 er”, including “Sone I: 14,1 pst.” Its § 3 has no separate employee-benefit threshold charge at 5% of excess. Section 4 (4) applies “så lenge differansen mellom den avgift som ville følge av satsen i lokaliseringssonen, og satsen i sone I ikke overstiger 850 000 kroner for arbeidsgiveren i 2025”; § 4 (5) limits “den samlede fordelen av bagatellmessig støtte i form av redusert avgift og annen bagatellmessig støtte til arbeidsgiveren” so it shall “ikke overstige 850 000 kroner i 2025”. These limits concern zone-rate aid and de minimis aid, not employee remuneration. Compare the 2024 income-year decision no. 168 (record 40032732, 2023-12-14; https://data.stortinget.no/eksport/stortingsvedtak?sesjonid=2023-2024; held record SHA-256 d074c89d00495e11bac02804f3ad99a9013170a3c9d9c6b1513643b6d2458c3f): § 3 (5) said “Når arbeidstaker fra samme arbeidsgiver mottar ytelser på mer enn 850 000 kroner, skal det i tillegg til satsene nevnt over regnes en ekstra avgift etter en sats på 5 pst. av det overskytende.” For 2026, Stortingets vedtak FOR-2025-12-18-2748 applies to income year 2026. Section 1 (1) says “Arbeidsgiveravgift beregnes som hovedregel etter satsen som gjelder i den sonen hvor arbeidsgiver anses å drive virksomhet.” Section 3 (1) gives the 2026 zone schedule; the complete annual decision has no separate 5% wage-threshold clause. Official Lovdata https://lovdata.no/dokument/STV/forskrift/2025-12-18-2748, captured 2026-11-26, SHA-256 408e71ffc9e3adb9b1615cb1e6f8e36d63999e1a67a8a200bf34d0488751e75d. Zone I/Oslo remains the model default; employer locality and the statutory underunit/mobile-work and special-activity conditions are not household inputs. -/
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity == .household then ["zone I (Oslo) taken; other zones lower"] else [])
-  ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
+  (if (declaredEmployerZone g).isSome then
+    ["The declared ordinary employer zone must apply to all reportable wages supplied. Location, allocation across zones or employers, special activity and aid conditions, and periodic rounding are not inferred."]
+  else
+    (if (g.raw.getObjVal? "noOrdinaryEmployerZone").toOption.isSome then
+      ["The declared employer zone or year is not supported; the existing Zone I assumption is used."] else [])
+    ++ (if g.entity == .household then ["zone I (Oslo) taken; other zones lower"] else [])
+    ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else []))
   ++ (if g.year == 2025 then ["Financial payroll5% uses declared noFinancialPayrollShareBp (sectionK/total wages) and noFinancialVatPayrollShareBp (VAT-liable financial/all financial wages). Ratios refer to the elected prior-year/January/first-full-month period under2025decree2, not current annual wages. Defaults represent no declared financial activity. noFinancialAdditionalBase supplies positive reportable base beyond wages; noFinancialExcludedPayroll supplies the legally excluded amount, including clearly separated non-economic payroll. Ordinary insured employment only; special23-2exemptions need final base facts. Household wages share one employer/profile. Whole-NOK annual down-rounding is an interface approximation. Financial-sector25%CIT remains outside this payroll family."] else [])
   ++ (if g.year == 2026 && 0 < (g.raw.getObjValAs? Int "noFinancialPayrollShareBp").toOption.getD 0 then
     ["Financial payroll requires both declared statutory shares for the employer's § 2 reference period (preceding year, January 2026 or the first full reportable month). Classify the activity under section K before 19 June 2026 and section L from that date; the model does not classify or split activities by date. noFinancialAdditionalBase and noFinancialExcludedPayroll declare the reportable addition and lawful exclusions, including separately accounted non-economic payroll. Household wages use one employer profile; whole-NOK annual down-rounding is approximate."] else [])

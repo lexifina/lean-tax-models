@@ -42,7 +42,9 @@ def applicable2025 (g : CanonGlobal) (w birthYear : Int) : List (Contribution ×
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    let declaredYear := (g.raw.getObjValAs? Int "seEmployerBirthYear").toOption.getD 0
+    -- Socialavgiftslagen (2000:980) 2 kap. 27 §: use the declared birth year when present.
+    let declaredYear := (g.household.int? "seEmployerBirthYear").getD
+      ((g.raw.getObjValAs? Int "seEmployerBirthYear").toOption.getD 0)
     let birthYear := if declaredYear > 0 then declaredYear else 2025 - (a.age : Int)
     (applicable2025 g a.wages birthYear).map fun (c, o, st) =>
       charge o c.name a.wages id (fun x => c.amount x) (event := s!"adult {i + 1}") (level := .social)

@@ -31,14 +31,12 @@ def incomesOf (g : CanonGlobal) (k : String) : List Json := (jArr g.raw "incomes
 def sumI (l : List Json) (f : Json → Int) : Int := l.foldl (fun a x => a + f x) 0
 def mulBp (x bp : Int) : Int := (x * bp + 5000) / 10000
 def setProfit (g : CanonGlobal) (p : Int) : CanonGlobal := { g with company := { g.company with profit := p } }
-def withWages (c : Canon) (i : Nat) (d : Int) : Canon :=
-  { c with adults := c.adults.zipIdx.map (fun (a, k) => if k == i then { a with wages := a.wages + d } else a),
-           raw := let as := arrField c.raw "adults"
-                  if i < as.size then c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a => a.setObjVal! "wages" (toJson (intField a "wages" + d)))) else c.raw }
-def wageCharge (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) (adds : List (Nat × Int)) (name statute : String) : List Charge :=
-  if g.companyOnly || adds.all (·.2 == 0) then [] else
-  let c' := adds.foldl (fun c (i, d) => withWages c i d) g.household
-  [flatCharge .pit name (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args g.household)) (statute := statute)]
+def withSrsFacts (c : Canon) (i : Nat) (relief taxableWithdrawal : Int) : Canon :=
+  { c with raw := let as := arrField c.raw "adults"
+                  if i < as.size then
+                    c.raw.setObjVal! "adults" (Json.arr (as.modify i fun a =>
+                      (a.setObjVal! "srsRelief" (toJson relief)).setObjVal! "srsTaxableWithdrawal" (toJson taxableWithdrawal)))
+                  else c.raw }
 def adultsJ (g : CanonGlobal) : List Json := (arrField g.household.raw "adults").toList
 def isCit (f : Family) : Bool := f.covers.any (· == .cit)
 
@@ -60,13 +58,36 @@ def absdCharges (g : CanonGlobal) : List Charge :=
     let prof := if prof0 == "trust" && lawDate g < "2022-05-09" then strField j "beneficiaryProfile" "citizen1" else prof0
     some (flatCharge .transactions s!"Additional buyer's stamp duty (purchase {i + 1}, {prof})" (mulBp (max p.price p.assessed) (absdRate prof))
       (base := max p.price p.assessed) (statute := "Stamp Duties Act 1929 First Schedule Art. 3 (bi) (rates from 27 April 2023; trustees 65 % from 9 May 2022)"))
-def srsAdds (g : CanonGlobal) : List (Nat × Int) :=
+-- ITA 1947 s. 39(2)(o): "there is to be allowed a deduction of the amount of such contribution up to"
+-- the applicable cap; no relief for a suspended account or contributions withdrawn in the same year.
+-- IRAS SRS contributions and tax relief, current page retrieved 27 Nov 2026: "Yearly maximum SRS
+-- contributions ... $15,300 $35,700"; relief applies in the following YA, subject to the $80,000
+-- overall relief cap. SHA-256 8488406f281ae8739fc642704fbf13ec3b3cdf2327a0f8f5b00faf7f6f5f8da6.
+-- ITA 1947 s. 10G and IRAS Tax on SRS withdrawals: "50% of withdrawal sum" only for
+-- qualifying withdrawal types; all other early withdrawals are fully taxable. The optional
+-- srsConcessionEligible input must establish a qualifying type. Current IRAS page SHA-256
+-- befc8ec9d5752a7f18a87d648f96dd3d0f20d53d5dcc04f06a8cb1d21d603690.
+def srsFacts (g : CanonGlobal) : List (Nat × Int × Int) :=
   (adultsJ g).zipIdx.map fun (a, i) =>
-    let cap := if boolField a "foreigner" then 35700 else 15300
-    (i, pos (intField a "srsWithdrawal") / 2 - min (pos (intField a "srsContribution")) cap)
+    let ordinaryCap := if boolField a "foreigner" then 35700 else 15300
+    let cap := pos (intField a "srsContributionCap" ordinaryCap)
+    let returnedSameYear := pos (intField a "srsContributionWithdrawnSameYear")
+    let contribution := pos (intField a "srsContribution")
+    let relief0 := if boolField a "srsAccountSuspended" then 0 else min cap (pos (contribution - returnedSameYear))
+    let relief := if boolField a "srsNorElection" then min relief0 (pos (intField a "srsNorApportionedContribution")) else relief0
+    let withdrawal := pos (intField a "srsWithdrawal" - returnedSameYear)
+    let taxable := if boolField a "srsConcessionEligible" then withdrawal / 2 else withdrawal
+    (i, relief, taxable)
+def srsCharge (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
+  let facts := srsFacts g
+  if g.companyOnly || facts.all (fun (_, relief, taxable) => relief == 0 && taxable == 0) then [] else
+  let c' := facts.foldl (fun c (i, relief, taxable) => withSrsFacts c i relief taxable) g.household
+  [flatCharge .pit "Income tax: SRS contributions and withdrawals"
+    (jsonIncomeTax (pit args c') - jsonIncomeTax (pit args g.household))
+    (statute := "Income Tax Act 1947 ss. 39(2)(o), 10G; IRAS SRS contribution and withdrawal guidance, 2025 and 2026 income years")]
 def extra (pit : List String → Canon → Json) (args : List String) (g : CanonGlobal) : List Charge :=
   absdCharges g
-  ++ wageCharge pit args g (srsAdds g) "Income tax: SRS contributions and withdrawals" "Income Tax Act 1947 s. 39 (2) (o), s. 10L; rates: 1.x model"
+  ++ srsCharge pit args g
   ++ (if g.entity == .company && has (coRaw g) "picQualifyingSpend" && lawDate g < "2018-12-31" then
         [flatCharge .cit "Productivity and Innovation Credit cash payout" (-(mulBp (min (pos (ci g "picQualifyingSpend")) 100000) 4000))
           (statute := "Income Tax Act s. 37I (YA 2013-2018: 40 % of up to 100,000)")] else [])
