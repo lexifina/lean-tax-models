@@ -68,6 +68,10 @@ structure Adult where
   selfEmployment : Int := 0
   pension : Int := 0
   minijobPensionInsured : Bool := false -- SGB VI §6(1b): confirmed insured
+  voluntaryGkvNoSickPay : Bool := false -- confirmed voluntary coverage without sick pay
+  voluntaryGkvAssessedIncomeComplete : Bool := false -- all relevant receipts supplied
+  voluntaryGkvHealthBp : Int := 0 -- confirmed full health rate including fund supplement
+  voluntaryGkvCapitalExpenses : Int := 0 -- documented capital expenses above statutory amount
   progressionIncome : Int := 0 -- EStG §32b, outside taxable income
   tariffInterest : Int := 0 -- net capital income governed by EStG §32d(2)(1), euros
   disabilityDegree : Int := 0 -- EStG §33b(2),(3), Grad der Behinderung
@@ -88,6 +92,21 @@ structure Household where
   pensionContributions : Int := 0
   childDisabilityPauschC : Int := 0 -- EStG §33b(5) transferable child Pauschbetrag (cents)
   deriving Repr
+
+/-- SGB V §240; GKV Selbstzahler §§3(1b),5(2): confirmed full-year
+voluntary cover, with a confirmed total health rate and complete receipts.
+Separate-business-only or rent with optional interest; other mixes are unmodelled. -/
+def voluntaryGkvOther (h : Household) (a : Adult) : Option Int :=
+  if (h.year == 2025 || h.year == 2026) && h.adults.length == 1 &&
+      a.voluntaryGkvNoSickPay && a.voluntaryGkvAssessedIncomeComplete &&
+      0 < a.voluntaryGkvHealthBp && a.voluntaryGkvHealthBp ≤ 10000 &&
+      a.wages == 0 && a.pension == 0 && a.selfEmployment ≥ 0 &&
+      a.progressionIncome == 0 && a.tariffInterest == 0 &&
+      h.rentalIncome ≥ 0 && h.interest ≥ 0 && h.dividends == 0 && h.capitalGains == 0 &&
+      (a.selfEmployment == 0 || (h.rentalIncome == 0 && h.interest == 0)) &&
+      (h.interest == 0 || h.rentalIncome > 0) then
+    some (h.rentalIncome + max 0 (h.interest - max 51 a.voluntaryGkvCapitalExpenses))
+  else none
 
 structure Opts where
   /-- Kirchensteuer rate in basis points (800 Bavaria/Baden-Württemberg, 900 elsewhere); 0: not a member. -/
@@ -365,7 +384,9 @@ def units (o : Opts) (h : Household) : List VUnit :=
   let childless := h.children.isEmpty
   let under25 : Int := (h.children.filter (· < 25)).length
   let kgL : List Int := (List.range kids.toNat).map fun i => 12 * P.kgRank (i + 1) + P.kinderbonus
-  let svs := h.adults.map fun a => (a, svPerson a.age a.wages a.selfEmployment a.pension childless under25 (o.g || o.gSv) h.year a.minijobPensionInsured)
+  let svs := h.adults.map fun a =>
+    (a, svPerson a.age a.wages a.selfEmployment a.pension childless under25 (o.g || o.gSv)
+      h.year a.minijobPensionInsured (voluntaryGkvOther h a) a.voluntaryGkvHealthBp)
   let capital := h.interest + h.dividends + h.capitalGains
   let n : Int := h.adults.length
   if h.adults.length = 2 ∧ h.married ∧ o.joint then

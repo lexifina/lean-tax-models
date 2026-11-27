@@ -34,6 +34,10 @@ def parseAdult (j : Json) : Adult :=
   { age := field j "age", wages := field j "wages", selfEmployment := field j "selfEmployment",
     pension := field j "pension",
     minijobPensionInsured := j.getObjValD "minijobPensionInsured" == Json.bool true,
+    voluntaryGkvNoSickPay := j.getObjValD "voluntaryGkvNoSickPay" == Json.bool true,
+    voluntaryGkvAssessedIncomeComplete := j.getObjValD "voluntaryGkvAssessedIncomeComplete" == Json.bool true,
+    voluntaryGkvHealthBp := field j "voluntaryGkvHealthBp",
+    voluntaryGkvCapitalExpenses := field j "voluntaryGkvCapitalExpenses",
     -- EStG §32d(2)(1): no §20(9) allowance; actual earning expenses under §9 remain deductible.
     tariffInterest := field j "tariffInterest" - max 0 (field j "tariffInterestExpenses"),
     progressionIncome :=
@@ -69,9 +73,10 @@ def whole (e : Int) : Json := Json.num ⟨e, 0⟩
 def svJson (a : Adult) (s : Sv) (m : MemberResult := {}) : Json :=
   let kind := match s.kind with
     | 0 => "employee" | 1 => "minijob" | 2 => "uebergangsbereich" | 3 => "pensioner"
-    | 4 => "selfEmployedVoluntaryGKV" | _ => "none"
+    | 4 => "selfEmployedVoluntaryGKV" | 6 => "voluntaryGKV" | _ => "none"
   Json.mkObj [("age", whole a.age), ("status", .str kind), ("RV", eur s.rv), ("AV", eur s.av), ("KV", eur s.kv),
     ("onPension", eur s.onPension), ("onSelfEmployment", eur s.onSelfEmployment),
+    ("onVoluntaryOther", eur s.onVoluntaryOther),
     ("PV", eur s.pv), ("employerRV", eur s.rvEmployer),
     ("employerRV_total", eur s.erRv), ("employerAV", eur s.erAv),
     ("employerKV", eur s.erKv), ("employerPV", eur s.erPv),
@@ -104,6 +109,8 @@ def unsupportedFor (h : Household) (o : Opts) : List Json :=
           ["Minijob wages: employer's 2 % flat tax (§ 40a (2)) and flat contributions not shown"] else [])
     ++ (if h.adults.any (fun a => a.wages > 0 ∧ a.wages ≤ 12 * (ypFor h.year).minijobMonat ∧ !a.minijobPensionInsured) then
           ["Minijob employee pension not determined without confirmed minijobPensionInsured status"] else [])
+    ++ (if h.adults.any (fun a => a.voluntaryGkvNoSickPay && (voluntaryGkvOther h a).isNone) then
+          ["Voluntary GKV not determined for the supplied rate, coverage, year or income mix"] else [])
     ++ (if h.adults.any (·.pension > 0) then
           ["pension taken as statutory Leibrente begun at 65; later increases not tracked"] else [])
     ++ (if h.adults.any (·.selfEmployment ≠ 0) then
@@ -159,6 +166,7 @@ def runHousehold (o : Opts) (j : Json) : Json :=
         Json.arr cs.toArray),
       ("employeeSocialOnPensions", eur ((r.units.map fun (u, _) => (u.members.map fun (_, s) => s.onPension).foldl (· + ·) 0).foldl (· + ·) 0)),
       ("employeeSocialOnSelfEmployment", eur ((r.units.map fun (u, _) => (u.members.map fun (_, s) => s.onSelfEmployment).foldl (· + ·) 0).foldl (· + ·) 0)),
+      ("employeeSocialOnVoluntaryOther", eur ((r.units.map fun (u, _) => (u.members.map fun (_, s) => s.onVoluntaryOther).foldl (· + ·) 0).foldl (· + ·) 0)),
       ("units", Json.arr (r.units.map fun (u, x) => unitJson u x).toArray)] ++ separate)),
     ("unsupported", Json.arr (unsupportedFor h o).toArray)]
 
