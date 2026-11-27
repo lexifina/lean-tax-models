@@ -211,14 +211,38 @@ def surcharges (p : Params) (h : Household) (tis isps : List Int) : List Int :=
   if coupled h then
     let comb := sumBy isps id
     let r := mlsRate p comb (fam p.mlsT1) (fam p.mlsT2) (fam p.mlsT3)
-    let anyUncovered := h.persons.any (!·.privateCover)
-    (tis.zip isps).map fun (t, i) =>
-      if anyUncovered && i > aud p.mlsMarriedFloor then pct t r else 0
+    let anyUncovered := h.persons.any fun x => !x.privateCover && !(x.medicarePrescribedPerson && (h.year = 2025 || h.year = 2026))
+    (h.persons.zip (tis.zip isps)).map fun (x, t, i) =>
+      if anyUncovered && !(x.medicarePrescribedPerson && (h.year = 2025 || h.year = 2026)) && i > aud p.mlsMarriedFloor then pct t r else 0
   else
     ((List.range h.persons.length).zip (h.persons.zip (tis.zip isps))).map fun (k, x, t, i) =>
-      if x.privateCover then 0
+      if x.privateCover || (x.medicarePrescribedPerson && (h.year = 2025 || h.year = 2026)) then 0
       else if k = 0 && kids > 0 then pct t (mlsRate p i (fam p.mlsT1) (fam p.mlsT2) (fam p.mlsT3))
       else pct t (mlsRate p i p.mlsT1 p.mlsT2 p.mlsT3)
+
+/-- A New Tax System (Medicare Levy Surcharge—Fringe Benefits) Act1999 ss.12-15,
+FY2024-25 and FY2025-26: "1% of that total", plus "0.25"/"0.5 of a percentage point" for tiers2/3.
+`reportableFringeBenefitsTotal` is the already reported annual grossed-up statutory total, not net benefits.
+Annual indexed tier thresholds: ATO publication updated12June2025, both income-year tables.
+Section15(1)(c) own surcharge-income floor is27222 (2025) or28011 (2026), separately from the family tier.
+Full-year status/cover; prescribed person declaration excludes s.251VA treatment as non-prescribed. -/
+def fringeSurcharges (p : Params) (h : Household) (isps : List Int) : List Int :=
+  if h.year ≠ 2025 && h.year ≠ 2026 then h.persons.map fun _ => 0 else
+  let kids := levyChildren h
+  let step := p.mlsChildStep * pos (kids - 1)
+  let fam := fun t : Int => 2 * t + step
+  if coupled h then
+    let r := mlsRate p (sumBy isps id) (fam p.mlsT1) (fam p.mlsT2) (fam p.mlsT3)
+    let uncovered := h.persons.any fun x => !x.privateCover && !x.medicarePrescribedPerson
+    (h.persons.zip isps).map fun (x, i) =>
+      if uncovered && !x.medicarePrescribedPerson && i > aud p.mlsMarriedFloor then
+        pct (aud (pos x.reportableFringeBenefitsTotal)) r else 0
+  else
+    ((List.range h.persons.length).zip (h.persons.zip isps)).map fun (k, x, i) =>
+      if x.privateCover || x.medicarePrescribedPerson then 0 else
+      let r := if k = 0 && kids > 0 then mlsRate p i (fam p.mlsT1) (fam p.mlsT2) (fam p.mlsT3)
+        else mlsRate p i p.mlsT1 p.mlsT2 p.mlsT3
+      pct (aud (pos x.reportableFringeBenefitsTotal)) r
 
 /-! ## Everything -/
 
@@ -282,8 +306,14 @@ def compute (h : Household) : Result :=
   -- PP(S) income test on the parent's ordinary income (here: assessable income before deductions, in cents)
   let pps := ppsCalc p h (assessableC p (h.persons.headD default))
   let ftb := ftbCalc p h broad (pps.payment > 0)
-  let levies := familyLevies p h tis (ftb.partA + ftb.partB > 0)
-  let mls := surcharges p h tis broad
+  let ordinaryLevies := familyLevies p h tis (ftb.partA + ftb.partB > 0)
+  -- ITAA1936 s.251T(a): ordinary levy "is not payable" by a whole-year prescribed person;
+  -- apply after the pre-s.9 family calculation so the spouse reduction keeps its statutory allocation.
+  let levies := (h.persons.zip ordinaryLevies).map fun (x, l) => if x.medicarePrescribedPerson && (h.year = 2025 || h.year = 2026) then 0 else l
+  -- ITAA1997 s.995-1/ATO: income for MLS purposes includes reportable fringe benefits.
+  let isps := if h.year = 2025 || h.year = 2026 then
+    (h.persons.zip broad).map fun (x, b) => b + aud (pos x.reportableFringeBenefitsTotal) else broad
+  let mls := (surcharges p h tis isps).zipWith (· + ·) (fringeSurcharges p h isps)
   let senior := seniorOffsetsC p h
   let rs := (h.persons.zip (tis.zip (levies.zip (mls.zip (broad.zip senior))))).map fun (x, ti, lv, ms, bi, so) =>
     let bt := basicTaxC p ti

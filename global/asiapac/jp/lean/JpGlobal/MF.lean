@@ -153,7 +153,13 @@ Default full-year payments retain the prior model convention and published JPS a
 def pensionPayments (g : CanonGlobal) (c : Canon) : Canon :=
   if !pensionDeductionYear g then c else
   let hj := (g.raw.getObjVal? "household").toOption.getD g.raw
-  if (hj.getObjVal? "nationalInsurance").isOk then c else
+  -- 所得税法74条・地方税法34条/314条の2: route actual paid amounts, not assessed liabilities.
+  if (hj.getObjVal? "nationalInsurance").isOk then
+    if (c.raw.getObjVal? "jpNationalPensionPaidAmounts").isOk then c else
+    match g.raw.getObjVal? "jpNationalPensionPaidAmounts" with
+    | .ok (.arr paid) => { c with raw := c.raw.setObjVal! "jpNationalPensionPaidAmounts" (.arr paid) }
+    | _ => c
+  else
   let explicitPeriod := JpGlobal.Social.nationalPeriodEnabled g
   let paid := arrField g.raw "jpNationalPensionPaidAmounts"
   let annual := JpGlobal.Cover.npPremium g.year

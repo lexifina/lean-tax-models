@@ -401,7 +401,9 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
     families := m.families ++ [family m rs ds],
     unsupported := fun args g => m.unsupported args g ++
       (if (arr (hhJ g) "adults").any (fun a => num a "farmIncome" != 0) then
-        ["farmIncome: BSVG insurance, contributions and their deductibility depend on agricultural facts and are not computed"] else []) }
+        ["farmIncome: BSVG insurance, contributions and their deductibility depend on agricultural facts and are not computed"] else []) ++
+      (if (arr (hhJ g) "adults").any (fun a => flag a "atPensionWageConversionTaxable" && num a "employerPensionContribution" > 0) then
+        ["Pension wage conversion: equal payment timing is assumed; deductibility of employee contributions is not computed"] else []) }
 
 /-- The model of each year with its year's rules (2025 rules before 2026). -/
 def wrapDated (r25 r26 : List Rule) (d25 d26 : List DispRule) (d : DatedModel) : DatedModel :=
@@ -501,9 +503,11 @@ def atRules (hbgl : Int) : List Rule := [
   { key := "terminationPayment", who := .adult, name := "Lohnsteuer auf den Rest der freiwilligen Abfertigung (Tarif)",
     statute := "EStG 1988 § 67 (10), § 33",
     taxable := fun a _ => pos (num a "terminationPayment" - min (num a "wages" / 4) (9 * hbgl)), acts := [.add "wages" .pit] },
-  { key := "employerPensionContribution", who := .adult, name := "Beiträge des Arbeitgebers an Pensionskassen",
-    statute := "EStG 1988 § 26 Z 7 lit. a (Beiträge an Pensionskassen gehören nicht zu den Einkünften); ASVG § 49 (3) Z 18",
-    taxable := fun a _ => num a "employerPensionContribution", acts := [] },
+  { key := "employerPensionContribution", who := .adult, name := "Beiträge an Pensionskassen aus Arbeitslohn",
+    statute := "EStG 1988 § 26 Z 7 lit. a (bereits zustehender Arbeitslohn ohne Ausnahme nach § 68 Abs. 5 Z 1 bis 6); ASVG § 49 Abs. 1 und Abs. 3 Z 18",
+    -- Attests prior entitlement, no § 68 exception, and exclusion from the wages input.
+    taxable := fun a _ => if flag a "atPensionWageConversionTaxable" then pos (num a "employerPensionContribution") else 0,
+    acts := [.add "wages" .income] },
   { key := "companyCarListPrice", who := .adult, name := "Sachbezug Dienstwagen",
     statute := "EStG 1988 § 15 (2); Sachbezugswerteverordnung § 4 (1)-(1a) (2 % der Anschaffungskosten monatlich, höchstens 960 EUR; 1,5 % bis 126 g/km, höchstens 720 EUR; 0 für Fahrzeuge ohne CO2-Emission); ASVG § 49",
     taxable := fun a _ => atCar a, acts := [.add "wages" .income] },
