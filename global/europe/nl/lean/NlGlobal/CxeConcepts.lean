@@ -73,6 +73,8 @@ structure Ip where
 structure Ton where
   bands : List (Int × Int) := []
   perTons : Int := 100
+  supplementFrom : Int := 0
+  supplementRate : Int := 0
   exemptBp : Int := 10000
   statute : String
 /-- group loss relief: a group member's loss of the year set against this company's profit -/
@@ -224,10 +226,20 @@ def propOk (r : Part) (co : Json) : Bool := !(r.noPropertyRich && boolField co "
 def hybOf (r : Part) (co : Json) (x : Int) : Int :=
   if r.antiHybrid then pos (x - pos (num co "dividendsDeductibleAtSource")) else x
 
-def tonDeemed (t : Ton) (nt : Int) : Int :=
-  (t.bands.foldl (fun (acc : Int × Int) (b : Int × Int) =>
+/-- Wet IB3.23(1), 2025/2026: "vermeerderd met € 1,77 per dag per 1000 nettoton
+voor het meerdere boven 50 000 nettoton, tenzij het schepen betreft" with the
+specified first-flag/post-2008 or prior-five-year non-EU/EEA flag conditions.
+`tonnageSupplementExempt` declares one of those established exceptions; otherwise
+this ordinary supplement applies. Existing annual single-vessel, qualifying
+operation and approved-election classification is retained. Full official
+versions, originals and SHA256: ownnl/Xtonnage_law.json. -/
+def tonDeemed (t : Ton) (nt : Int) (supplementExempt : Bool := false) : Int :=
+  let ordinary := (t.bands.foldl (fun (acc : Int × Int) (b : Int × Int) =>
     let hi := if b.1 < 0 then nt else min nt b.1
-    (max acc.1 hi, acc.2 + pos (hi - acc.1) * b.2 * 365)) (0, 0)).2 / (t.perTons * 100)
+    (max acc.1 hi, acc.2 + pos (hi - acc.1) * b.2 * 365)) (0, 0)).2
+  let supplement := if supplementExempt then 0
+    else pos (nt - t.supplementFrom) * t.supplementRate * 365
+  (ordinary + supplement) / (t.perTons * 100)
 
 def tiers (ts : List (Int × Int)) (x : Int) : Int :=
   (ts.foldl (fun (acc : Int × Int) (b : Int × Int) =>
@@ -303,7 +315,7 @@ def deltas (p : P) (g : CanonGlobal) : Int × Int × Bool :=
     | some t => if has co "shippingProfit" || has co "netTonnage" then bpOf (num co "shippingProfit") t.exemptBp else 0
     | none => 0
   let aTon := match p.ton with
-    | some t => if has co "netTonnage" then tonDeemed t (pos (num co "netTonnage")) else 0
+    | some t => if has co "netTonnage" then tonDeemed t (pos (num co "netTonnage")) (boolField co "tonnageSupplementExempt" false) else 0
     | none => 0
   let eRd := match p.rd with
     | some r => if has co "rdSpend" then tiers r.extra (pos (num co "rdSpend")) else 0
@@ -474,7 +486,7 @@ def params : P :=
     -- remain the declared input classification; this repairs only the fraction.
     -- Dated official URLs, originals and full SHA256: ownnl/X74_innovation_law.json.
     ip := some { tiers := [], exactExempt := some (2580 - 900, 2580), statute := "Wet Vpb 1969 art. 12b (innovatiebox: voordelen slechts in aanmerking genomen tot 9/25,8 deel; tarief art. 22 lid 1 25,8 %); art. 12ba-12bb (nexus: kwalificerende voortbrengingskosten x 1,3 / totale voortbrengingskosten)" },
-    ton := some { bands := [(1000, 908), (10000, 681), (25000, 454), (50000, 227), ((-1), 50)], perTons := 1000, statute := "Wet Vpb 1969 art. 8 lid 1 with Wet IB 2001 art. 3.22-3.23 (winst uit zeescheepvaart per dag per 1000 nettoton: EUR 9,08 tot 1000; 6,81 tot 10 000; 4,54 tot 25 000; 2,27 tot 50 000; 0,50 daarboven)" },
+    ton := some { bands := [(1000, 908), (10000, 681), (25000, 454), (50000, 227), ((-1), 50)], perTons := 1000, supplementFrom := 50000, supplementRate := 177, statute := "Wet IB3.23(1), 2025/2026: ordinary supplement EUR1.77 per day per1000 net tons above50000 unless declared statutory flag-history exception; Wet Vpb 1969 art. 8 lid 1 with Wet IB 2001 art. 3.22-3.23 (winst uit zeescheepvaart per dag per 1000 nettoton: EUR 9,08 tot 1000; 6,81 tot 10 000; 4,54 tot 25 000; 2,27 tot 50 000; 0,50 daarboven)" },
     grp := some { minStakeBp := 9500, statute := "Wet Vpb 1969 art. 15 lid 1 (fiscale eenheid: ten minste 95 % van de aandelen)" },
     reit := some { minDistBp := 10000, statute := "Wet Vpb 1969 art. 28 (fiscale beleggingsinstelling: tarief 0 %; lid 2 onderdeel a: het lichaam belegt niet in in Nederland gelegen onroerende zaken (art. 17a onderdeel a), from 1 January 2025; onderdeel c: de voor uitdeling beschikbare winst binnen acht maanden uitgedeeld)", noDomesticProperty := true },
     don := some { capProfitBp := 5000, capAbs := 100000, statute := "Wet Vpb 1969 art. 16 (giften aan ANBI's: ten hoogste 50 % van de winst en EUR 100 000)" },
@@ -491,7 +503,7 @@ def params26 : P :=
     -- remain the declared input classification; this repairs only the fraction.
     -- Dated official URLs, originals and full SHA256: ownnl/X74_innovation_law.json.
     ip := some { tiers := [], exactExempt := some (2580 - 900, 2580), statute := "Wet Vpb 1969 art. 12b (innovatiebox: voordelen slechts in aanmerking genomen tot 9/25,8 deel; tarief art. 22 lid 1 25,8 %); art. 12ba-12bb (nexus: kwalificerende voortbrengingskosten x 1,3 / totale voortbrengingskosten)" },
-    ton := some { bands := [(1000, 908), (10000, 681), (25000, 454), (50000, 227), ((-1), 50)], perTons := 1000, statute := "Wet Vpb 1969 art. 8 lid 1 with Wet IB 2001 art. 3.22-3.23 (winst uit zeescheepvaart per dag per 1000 nettoton: EUR 9,08 tot 1000; 6,81 tot 10 000; 4,54 tot 25 000; 2,27 tot 50 000; 0,50 daarboven)" },
+    ton := some { bands := [(1000, 908), (10000, 681), (25000, 454), (50000, 227), ((-1), 50)], perTons := 1000, supplementFrom := 50000, supplementRate := 177, statute := "Wet IB3.23(1), 2025/2026: ordinary supplement EUR1.77 per day per1000 net tons above50000 unless declared statutory flag-history exception; Wet Vpb 1969 art. 8 lid 1 with Wet IB 2001 art. 3.22-3.23 (winst uit zeescheepvaart per dag per 1000 nettoton: EUR 9,08 tot 1000; 6,81 tot 10 000; 4,54 tot 25 000; 2,27 tot 50 000; 0,50 daarboven)" },
     grp := some { minStakeBp := 9500, statute := "Wet Vpb 1969 art. 15 lid 1 (fiscale eenheid: ten minste 95 % van de aandelen)" },
     reit := some { minDistBp := 10000, statute := "Wet Vpb 1969 art. 28 (fiscale beleggingsinstelling: tarief 0 %; lid 2 onderdeel a: het lichaam belegt niet in in Nederland gelegen onroerende zaken (art. 17a onderdeel a), from 1 January 2025; onderdeel c: de voor uitdeling beschikbare winst binnen acht maanden uitgedeeld)", noDomesticProperty := true },
     don := some { capProfitBp := 5000, capAbs := 100000, statute := "Wet Vpb 1969 art. 16 (giften aan ANBI's: ten hoogste 50 % van de winst en EUR 100 000)" },

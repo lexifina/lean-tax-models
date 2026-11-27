@@ -37,6 +37,18 @@ def baseRateEntity (co : Company) : Bool :=
 /-- s. 23 (2): 25 % for a base rate entity, otherwise 30 %. -/
 def rateOf (co : Company) : Int := if baseRateEntity co then 2500 else 3000
 
+/-- ITAA1997s.995-1: exempt entity means an entity "all of whose ordinary income
+and statutory income is exempt from income tax because of this Act or because
+of another Commonwealth law", or an untaxable Commonwealth entity. Declaration
+supplies that complete statutory status; legal form alone supplies no exemption.
+Both FY2024-25/FY2025-26 official volume10 versions2025-01-01/2026-07-01:
+https://www.legislation.gov.au/C2004A05138/2025-01-01/2025-01-01/text/original/epub/OEBPS/document_10/document_10.html
+SHA256 4ca9a956bf58895e5b302d5c1086917e0e7e7ebf2cef83b1efdf87d806b5a3f6;
+2026 same path/date2026-07-01 SHA25613ed6c3b55ea15db64a6bc62041bca215a394016be55f554d566f9c7d1b70323.
+This status concerns the entity's income, not withholding from another person's payments. -/
+def declaredExempt (g : CanonGlobal) : Bool :=
+  g.company.flags.contains "exemptEntity" || boolField (g.raw.getObjValD "company") "exemptEntity"
+
 def cit (co : Company) : CorpRegime :=
   { name := "Income tax on companies",
     sched := Schedule.flat (rateOf co) }
@@ -52,7 +64,7 @@ def wht : Wht :=
 def families : List Family :=
   [{ name := "1200 corporate income tax and withholding", covers := [.cit],
      run := fun _ g _ => if g.entity != .company then [] else
-       [(cit g.company).citCharge g.company citStatute]
+       (if declaredExempt g then [] else [(cit g.company).citCharge g.company citStatute])
        ++ wht.charges g.company }]
 
 def absent : List Absent :=

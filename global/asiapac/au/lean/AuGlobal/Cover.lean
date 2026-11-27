@@ -326,12 +326,13 @@ def coKeys : List String :=
 def coCharges (g : CanonGlobal) (prior : List Charge) : List Charge :=
   if g.entity != .company then [] else
   let c := coRaw g
-  let rate := AuGlobal.Corporate.rateOf g.company
+  -- ITAA1997s.995-1 declared complete income exemption; separately imposed PRRT retained.
+  let rate := if AuGlobal.Corporate.declaredExempt g then 0 else AuGlobal.Corporate.rateOf g.company
   let p := prrt c
   (if has c "rdExpenditure" && intField c "rdExpenditure" 0 != 0 then [flatCharge .cit "Research and development tax offset (net of the deduction it replaces)" (rdAdj g prior)
       (statute := "ITAA 1997 Div 355, s. 355-100 (1) (rate + 18.5 points under $20 m aggregated turnover, refundable; otherwise + 8.5 / 16.5 points by R&D intensity, non-refundable), s. 355-715")] else [])
-  ++ (if has c "contractProfitDeferred" || has c "contractProfitOnCompletion" then [flatCharge .cit "Company tax: additional contract income" (contractAdj g)
-      (statute := "ITAA 1997 ss. 6-5(2), 8-1(1); ITRA 1986 s. 23(2)")] else [])
+  ++ (if has c "contractProfitDeferred" || has c "contractProfitOnCompletion" then [flatCharge .cit "Company tax: additional contract income" (if AuGlobal.Corporate.declaredExempt g then 0 else contractAdj g)
+      (statute := "ITAA 1997 ss. 6-5(2), 8-1(1), 995-1; ITRA 1986 s. 23(2)")] else [])
   ++ (if has c "prrtReceipts" then [flatCharge .cit "Petroleum resource rent tax" p (statute := "Petroleum Resource Rent Tax Act 1987 s. 4 (40 %); PRRTAA 1987 (deductible and carried-forward expenditure with uplift; LNG deduction cap 90 % from 1 July 2023)"),
       flatCharge .cit "Company tax: PRRT deducted" (-(mulBp p rate)) (statute := "ITAA 1997 s. 40-750")] else [])
   ++ (if has c "wineWholesaleValue" then [flatCharge .excise "Wine equalisation tax (after the producer rebate)" (wet c) (statute := "A New Tax System (Wine Equalisation Tax) Act 1999: 29 % of the wholesale value; s. 19-15 producer rebate up to $350,000, s. 19-20 associated producers")] else [])
@@ -376,7 +377,8 @@ def entityCharges (g : CanonGlobal) : List Charge :=
 
 def mecCharges (g : CanonGlobal) : List Charge :=
   let c := coRaw g
-  if g.entity != .company || !(has c "assetSaleProceeds") then [] else
+  -- ITAA1997s.995-1: declared complete statutory-income exemption includes this gain.
+  if g.entity != .company || AuGlobal.Corporate.declaredExempt g || !(has c "assetSaleProceeds") then [] else
   let cost := if has c "taxCostSetting" then intField c "taxCostSetting" else intField c "assetCostBase"
   [flatCharge .cit "Company tax: gain on an asset sold" (mulBp (pos (intField c "assetSaleProceeds" - cost)) (AuGlobal.Corporate.rateOf g.company))
     (statute := "ITAA 1997 s. 102-5, Pt 3-90 (s. 705-35 tax cost setting amount); ITRA 1986 s. 23 (2); a capital loss is not deducted from other income: it reduces capital gains and is carried forward (s. 102-5 (1), s. 102-10, s. 102-15)")]
