@@ -84,22 +84,22 @@ def employeesCompensation2025 (g : CanonGlobal) : List Charge :=
         (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
         (statute := "SSS Circular2024-006 II.A employerECcolumn,II.B(1),IV:2025 computedmonthly10/30 bysalarycreditgrade")
 
-/-- RA 11199 s. 4 (a) (9) (2025: employer 10 % of the MSC, MSC 5,000-35,000) and s. 4 (a) (2) (the MSC above 20,000 goes to
-the Provident Fund: OECD guide §43, not a tax): 10 % of the yearly wages clamped to [60,000, 240,000]. -/
+/-- RA 11199 s. 4 (a) (9) (2025: employer 10 % of the MSC, MSC 5,000-35,000); SSS Circular 2024-006.
+Note: s. 4 (a) (2) WISP portion (MSC 20,001-35,000) is included in the OECD 2200 charge per the reference schedule. -/
 def sssF : Family :=
   { name := "2200 SSS employer contribution (social security part)", covers := [.sscEmployer],
     run := fun _ g _ =>
       let regular := if g.entity == .company then
         if g.year != 2025 || g.company.payroll <= 0 then [] else
         let n : Int := max 1 (g.company.employees : Int)
-        let basis := n * 12 * min 20000 (salaryCredit2025 (g.company.payroll / n))
+        let basis := n * 12 * salaryCredit2025 (g.company.payroll / n)
         [charge .sscEmployer "SSS (employer regular social security)" g.company.payroll (fun _ => basis)
           (fun b => divR .down (1000 * b) BP) (event := "payroll") (level := .social)
           (statute := "SSS Circular2024-006 II.A/II.B/IV:2025 monthlygrades andpooledMSCcap20000 percoveredemployee; equalpay; providentaccount excluded")]
         else
         (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
           charge .sscEmployer "SSS (employer 10 % of the MSC from 5,000 to 20,000 a month)" a.wages
-            (fun w => if g.year == 2025 then 12 * min 20000 (salaryCredit2025 w) else max 60000 (min w 240000))
+            (fun w => if g.year == 2025 then 12 * salaryCredit2025 w else max 60000 (min w 240000))
             (fun b => divR .down (1000 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
             (statute := if g.year == 2025 then "SSS Circular2024-006 II.A/II.B/IV:2025 monthlygrade schedule, employerRegularSS10% up to20000MSC, individualprovidentpart excluded" else "RA 11199 s. 4 (a) (9) (2025 row: employer 10 %, MSC 5,000-35,000) and s. 4 (a) (2) (MSC above 20,000: Provident Fund, not a tax)")
       regular ++ employeesCompensation2025 g }
@@ -126,12 +126,35 @@ def selfHealth2025 : Family :=
           (level := .social) (bearer := .entity)
           (statute := "RA11223s10;IRR8.2.c/8.4/10.1/10.2.a;Circular2020-0005V.A/E/H;Advisory2025-0002:2025selfpaid5%,monthlyfloor10000/cap100000;missingincomeproofusesceiling;governmentfinancedmembershipexcluded") }
 
-def families : List Family := [fam0, sssF, selfHealth2025]
+
+/-- RA 9679 s. 7; HDMF Circular No. 2024-001 (effective February 2024): maximum monthly fund salary
+raised to Php 10,000; employer contribution 2 % of monthly fund salary.
+https://www.pagibigfund.gov.ph/document/pdf/circulars/HDMF%20Circular%20No.%202024-001.pdf
+Annual fund salary base: min(annual wages, 120,000). Included in OECD 2200 employer_ssc. -/
+def pagibigF : Family :=
+  { name := "2200 Pag-IBIG (HDMF) employer contribution", covers := [.sscEmployer],
+    run := fun _ g _ =>
+      if g.entity == .company then
+        if g.company.payroll <= 0 then [] else
+        let n : Int := max 1 (g.company.employees : Int)
+        let w := g.company.payroll / n
+        let base := n * min w 120000
+        [charge .sscEmployer "Pag-IBIG HDMF (employer 2 %)" g.company.payroll (fun _ => base)
+          (fun _ => divR .down (200 * base) BP) (event := "payroll") (level := .social)
+          (statute := "RA9679s7;HDMFCircular2024-001:employer2%offundsalary,maxfundsalary10000/month")]
+      else
+        (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+          let base := min a.wages 120000
+          charge .sscEmployer "Pag-IBIG HDMF (employer 2 %)" a.wages (fun _ => base)
+            (fun _ => divR .down (200 * base) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
+            (statute := "RA9679s7;HDMFCircular2024-001:employer2%offundsalary,maxfundsalary10000/month120000/year") }
+
+def families : List Family := [fam0, sssF, selfHealth2025, pagibigF]
 
 def absent : List Absent :=
   [{ oecd := .payroll, why := "No payroll tax" }]
 
-def notes : List String := ["Pag-IBIG (HDMF; RA 9679 ss. 5, 7, 8: a mutual provident savings system, accumulated value withdrawable) and the SSS Provident Fund part of the contribution (RA 11199 s. 4 (a) (2): MSC above 20,000) are provident funds: not taxes (OECD Interpretative Guide §43)"]
+def notes : List String := ["Pag-IBIG HDMF employer 2 % (RA 9679 s. 7; Circular 2024-001) included in 2200; SSS full MSC 5,000-35,000 per Circular 2024-006"]
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   if g.year == 2025 then
@@ -139,7 +162,7 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   else []
 
 #guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 600000 }] } } []).map (·.due) == [15000]
-#guard (sssF.run [] { id := "t", household := { id := "t", adults := [{ wages := 600000 }] } } []).map (·.due) == [24000, 360]
+#guard (sssF.run [] { id := "t", household := { id := "t", adults := [{ wages := 600000 }] } } []).map (·.due) == [42000, 360]
 #guard (sssF.run [] { id := "t", household := { id := "t", adults := [{ wages := 30000 }] } } []).map (·.due) == [6000, 120]
 #guard (sssF.run [] { id := "t", household := { id := "t", adults := [{ wages := 150000 }] } } []).map (·.due) == [15000, 120]
 
