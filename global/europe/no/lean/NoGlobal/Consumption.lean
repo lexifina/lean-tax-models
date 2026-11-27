@@ -170,6 +170,7 @@ private def documentedLandSectorNoxFactorCharge (year : Nat) (source sourceFacto
   else none
 
 private def onshoreBoilerFallbackNoxCharge (year : Nat) (source : Lean.Json) : Option Charge := do
+  let heavyOil := (source.getObjValAs? Bool "verifiedOnshoreHeavyOilBoilerFallback").toOption.getD false
   let lightOil := (source.getObjValAs? Bool "verifiedOnshoreLightOilBoilerFallback").toOption.getD false
   let naturalGas := (source.getObjValAs? Bool "verifiedOnshoreNativeNaturalGasBoilerFallback").toOption.getD false
   let convertedGas := (source.getObjValAs? Bool "verifiedOnshoreConvertedNaturalGasBoilerFallback").toOption.getD false
@@ -177,7 +178,8 @@ private def onshoreBoilerFallbackNoxCharge (year : Nat) (source : Lean.Json) : O
   let convertedLpg := (source.getObjValAs? Bool "verifiedOnshoreConvertedLpgBoilerFallback").toOption.getD false
   let lpg := nativeLpg || convertedLpg
   if (lightOil && (naturalGas || convertedGas)) || (naturalGas && convertedGas) ||
-      (lpg && (lightOil || naturalGas || convertedGas)) || (nativeLpg && convertedLpg) then none
+      (lpg && (lightOil || naturalGas || convertedGas)) || (nativeLpg && convertedLpg) ||
+      (heavyOil && (lightOil || naturalGas || convertedGas || lpg)) then none
   else if lpg then
     let standardLitres ← (source.getObjValAs? Nat "onshoreLpgStandardLitres").toOption
     if convertedLpg then
@@ -197,6 +199,10 @@ private def onshoreBoilerFallbackNoxCharge (year : Nat) (source : Lean.Json) : O
     else
       noxChargeOnMass year source (standardLitres * 1700) 1000000000 "b" "onshore natural-gas boiler NOx factor (ug NO2-equivalent)"
         "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (2) h: 1,7 g NOx per Sm³ naturgass, gasskjeler; § 5-1 f"
+  else if heavyOil then
+    let fuelKg ← (source.getObjValAs? Nat "onshoreFuelKg").toOption
+    noxChargeOnMass year source (fuelKg * 9600) 1000000 "b" "onshore heavy-oil boiler NOx factor (mg NO2-equivalent)"
+      "; § 3-19-2 (4), § 3-19-6 (3), § 3-19-9 (2) a: 9,6 kg NOx per tonn tungolje; § 5-1 f"
   else if lightOil then
     let fuelKg ← (source.getObjValAs? Nat "onshoreFuelKg").toOption
     noxChargeOnMass year source (fuelKg * 3600) 1000000 "b" "onshore light-oil boiler NOx factor (mg NO2-equivalent)"

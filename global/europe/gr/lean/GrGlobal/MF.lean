@@ -10,7 +10,7 @@ import TaxKernel.Global2
 
 * Company `dividendsReceived`: ν. 4172/2013 art. 48: dividends received by a legal person holding at least 10 % for at least 24 months are exempt (holding period not an input).
 
-* Self-employed contributions (MF2): a self-employed person or freelancer (ελεύθερος επαγγελματίας, αυτοαπασχολούμενος) insured with e-EFKA pays a flat monthly contribution of the insurance category chosen, the first category being the minimum (ν. 4670/2020 άρθρα 31, 35, 36, 39; ν. 5255/2025 άρθρο 55), plus EUR 10 a month for the unemployment branch. First category: 2025 EUR 244.65 (κύρια σύνταξη 180.58, παροχές σε χρήμα 5.82, υγειονομική περίθαλψη 58.25; e-EFKA Εγκύκλιος 2/2025, +2.7 %), 2026 EUR 250.77 (185.09 + 65.68; e-EFKA, 2026 table); with the EUR 10: EUR 3,056 and 3,129 a year. The reduced category of the first five years of insurance needs the start date (no input) and is not applied; contributions paid alongside employment are owed as well (parallel insurance).
+* Self-employed contributions: ordinary fixed categories apply to signed trade activity (ν.4387/2016 art.39). Overlapping salaried cover requires separate pension and health deficits against category2 (art.36(1)(γ)(i)); ordinary employee unemployment cover displaces the non-salaried charge (art.36(4)(β)). Published2025/2026 monthly amounts are below; full-year uniform wages are the default.
 
 Every rule below reads the year's own model (`m.pit` is the PIT line of that tax year) and applies to the years listed
 with it. Lines without the heads named below compute exactly as before.
@@ -75,12 +75,54 @@ def viaRecord (m : GlobalModel) (args : List String) (g : CanonGlobal) (name : S
     let ev := s!"income {n + 1}"
     ((f.run args g' []).filter (fun c => c.event == ev || c.event.startsWith (ev ++ " "))).map fun c => { c with event := event }
 
+/-- Official national category tables: FEK B241/29.01.2025, Δ.15/Δ΄/1984 A.1/A.2,
+https://ia37rg02wpsa01.blob.core.windows.net/fek/02/2025/20250200241.pdf,
+SHA256 208b2bf0f623c477f7e0b00e128394557f4bb9cf00dfa88ff64fa52a2de29d97;
+e-EFKA Circular6/03.02.2026 Α.α, held owngr/efka_circular6_2026_official.pdf,
+SHA256 6b6de25099442db44d0e5077c8ad130f8abec6d813a79dd4bd548a87ddd80bce. Cents/month. -/
+def seCategories (year : String) : (Int × Int) × (Int × Int) :=
+  if year == "2026" then
+    -- «1η»: «185,09», «5,97», «59,71»; «2η»: «222,12», «7,16», «71,65» (σύνταξη, υγεία σε χρήμα/είδος).
+    ((18509, 597 + 5971), (22212, 716 + 7165))
+  else
+    -- «1η κατηγορία»: «180,58», «5,82», «58,25»; «2η κατηγορία»: «216,70», «6,99», «69,90» (2025).
+    ((18058, 582 + 5825), (21670, 699 + 6990))
+
+/-- ν.4387/2016 art.36(1)(γ)(i), replaced by ν.4670/2020 art.32:
+«καταβάλλεται η διαφορά από τον ασφαλισμένο», separately for pension and health.
+Annual input defaults to twelve uniform months. gr_regularWages excludes holiday/leave bonuses;
+gr_selfEmploymentMonths and gr_parallelMonths separate months outside overlapping cover.
+Higher elected categories, special startup categories and nonuniform monthly wages are not represented. -/
+def seAmount (year : String) (wages : Int) (raw : Json) : Int :=
+  let (first, second) := seCategories year
+  let months := max 0 (min 12 (intField raw "gr_selfEmploymentMonths" 12))
+  let parallel := if wages > 0 then max 0 (min months (intField raw "gr_parallelMonths" months)) else 0
+  let wageMonth := pos (intField raw "gr_regularWages" wages) * 100 / 12
+  -- ν.4387/2016 art.38(1), ν.4670/2020 art.34: «συνολικό ποσοστό ... 20%».
+  let paidPension := divR .halfUp (wageMonth * 2000) 10000
+  -- ν.5162/2024 art.12, from «1η.1.2025»: total wage-health contribution «6,10%» in both rule years.
+  let paidHealth := divR .halfUp (wageMonth * 610) 10000
+  let shortfall := pos (second.1 - paidPension) + pos (second.2 - paidHealth)
+  -- Art.36(4)(β): «καταβάλλονται υπέρ ΟΑΕΔ μόνο οι προβλεπόμενες για τους μισθωτούς εισφορές».
+  let wageUnemploymentExempt := (raw.getObjValAs? Bool "gr_wageUnemploymentExempt").toOption.getD false
+  let unemploymentMonths := if wageUnemploymentExempt then months else months - parallel
+  -- ν.3986/2011 art.44(2): «μηνιαία εισφορά ποσού ύψους δέκα (10,00) ευρώ»; unchanged non-indexed amount.
+  divR .halfUp ((months - parallel) * (first.1 + first.2) + parallel * shortfall + unemploymentMonths * 1000) 100
+
 set_option linter.unusedVariables false in
 def charges (m : GlobalModel) (args : List String) (g : CanonGlobal) : List Charge :=
   if g.companyOnly then [] else
   let h := g.household
   -- ν.4387/2016 art.39(1)-(2), replaced by ν.4670/2020 art.35: «Η κατάταξη σε μία από τις έξι είναι υποχρεωτική»; a signed trade loss still denotes activity.
-  (if true then (h.adults.zipIdx.filterMap fun (a, i) => if a.selfEmployment ≠ 0 then some (flatCharge .sscSelf "Εισφορές e-ΕΦΚΑ μη μισθωτών (1η ασφαλιστική κατηγορία) και Κλάδος Ανεργίας" (if m.year == "2026" then 3129 else 3056) (event := s!"adult {i + 1}") (level := .social) (statute := "ν. 4670/2020 άρθρα 35, 39 (1η κατηγορία: 244,65 ευρώ/μήνα το 2025, 250,77 το 2026) και 10 ευρώ/μήνα Κλάδος Ανεργίας; e-ΕΦΚΑ Εγκύκλιος 2/2025") (base := pos a.selfEmployment)) else none) else [])
+  let rawAdults := (h.raw.getObjValAs? (Array Json) "adults").toOption.getD #[]
+  h.adults.zipIdx.filterMap fun (a, i) =>
+    if a.selfEmployment ≠ 0 then
+      let raw := (rawAdults[i]?).getD Json.null
+      some (flatCharge .sscSelf "Εισφορές e-ΕΦΚΑ μη μισθωτών και Κλάδος Ανεργίας"
+        (seAmount m.year a.wages raw) (event := s!"adult {i + 1}") (level := .social)
+        (statute := "ν.4387/2016 arts.36(1)(γ)(i),36(4)(β),39; ν.3986/2011 art.44(2); FEK B241/2025 and e-EFKA Circular6/2026: ordinary categories, separate pension/health deficits during overlapping cover")
+        (base := pos a.selfEmployment))
+    else none
 
 /-- Dividends a company receives that the statute leaves out of its taxable profit (participation or intercorporate
 dividend rule; see the module doc). `company.foreignDividendsReceived`: the part of `dividendsReceived` paid by

@@ -107,6 +107,9 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
       rental := share (getI j "rentalIncome") n k + getI a "rentalIncome",
       gifts := share (getI j "charitable") n k + getI a "charitable",
       superContrib := share (getI j "pensionContributions") n k + getI a "superContrib",
+      -- ITAA1997s295-160 item1: declared ordinary employer amount additional to cash wages.
+      employerSuperContrib := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
+        pos (getI a "employerSuperContrib") else 0,
       sacrifice := getB a "salarySacrifice", privateCover := getB a "privateHospitalCover" true,
       privateCoverDeclared := match a.getObjVal? "privateHospitalCover" with
         | .ok (.bool _) => true
@@ -147,8 +150,8 @@ def unsupportedFor (h : Household) : List String :=
   (if coupled h && h.persons.any (·.seniorRebateEntitled) then
     ["senior rebate illness separation, changing marital status and exempt government pension treatment not modelled"] else []) ++
   (if h.children.any (fun a => a ≥ 16 && a ≤ 19) then ["children 16-19 assumed full-time secondary students"] else []) ++
-  (if h.persons.any (·.superContrib > (paramsFor h.year).concessionalCap) then
-    ["excess concessional contributions (Div 291) not modelled: contributions capped"] else []) ++
+  (if h.persons.any (fun x => pos x.superContrib + pos x.employerSuperContrib > (paramsFor h.year).concessionalCap) then
+    ["excess concessional contributions (Div 291) personal assessment not modelled; ordinary fund tax includes all declared qualifying contributions"] else []) ++
   (if h.persons.any (fun p => p.pension > 0 && !p.taxedAccountBasedPension) then
     ["pension assessed as ordinary income; a qualifying taxed-fund account-based pension can be declared with taxedAccountBasedPension"] else []) ++
   (if h.persons.any (fun p => p.reportableFringeBenefitsTotal > 0) then

@@ -1,0 +1,63 @@
+import PkGlobal.Pit
+
+/-!
+Pakistan, federal income tax, TY2026 and TY2027: ITO ss.39(1)(la),(3),(5),85(5).
+"any amount or fair market value of any property received without consideration or received as gift,
+other than gift received from ... relative as defined in sub-section (5) of section 85".
+FBR 31 July 2025: https://download1.fbr.gov.pk/Docs/2025881983148210Income-Tax-Ordinance,-2001-Amended-upto-31.07.2025.pdf
+SHA256 3eb83defefad0930b5d35dbbf6f3961f967a9330114f70058dac2f096a0b6812.
+FBR 30 June 2026: https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf
+SHA256 1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b.
+Global.Transfer describes completed receipts by the entity; explicit relation and recipient are used.
+An explicit adult.pkTaxableGiftReceipts is the adjudicated complete amount and overrides transfers.
+-/
+namespace PkGlobal.GiftReceipts
+open Lean TaxKernel TaxKernel.Global
+
+/-- The sole adult is the recipient unless a different index is supplied; multiple adults require an index. -/
+def recipient? (g : CanonGlobal) (t : Json) : Option Nat :=
+  let n := g.household.adults.length
+  let i := (t.getObjValAs? Nat "person").toOption
+  match i with
+  | some k => if k < n then some k else none
+  | none => if n == 1 then some 0 else none
+
+/-- Ordinary non-relative receipts; exemption and other-head duplication are declared exclusions. -/
+def eligible (g : CanonGlobal) (t : Json) : Bool :=
+  strField t "kind" == "gift" && strField t "relation" == "unrelated" &&
+  intField t "value" > 0 && (recipient? g t).isSome &&
+  !boolField t "pkGiftTaxExempt" && !boolField t "pkGiftIncludedInOtherIncome"
+
+/-- Multiple records need unique identifiers; duplicate identifiers or unidentified groups need adjudication. -/
+def identified (cs : List Json) (t : Json) : Bool :=
+  let key := strField t "id"
+  if key == "" then cs.length == 1
+  else (cs.filter fun u => strField u "id" == key).length == 1
+
+def receiptAmount (g : CanonGlobal) (i : Nat) : Int :=
+  let cs := ((arrField g.raw "transfers").toList).filter (eligible g)
+  let usable := cs.filter fun t => identified cs t && recipient? g t == some i
+  usable.foldl (fun total t => total + intField t "value") 0
+
+/-- ITO s.39(1)(la): route received gifts into the existing per-adult ordinary income declaration.
+Raw FMV, relationship, completed receipt, exemptions and no other-head duplication are input facts.
+Related gifts potentially charged by s.39(3), loans/deposits, unknown relations and ambiguous records
+require an explicit adjudicated adult total; they are not inferred here. -/
+def route (g : CanonGlobal) : Canon :=
+  if g.entity != .household || g.transfers.isEmpty then g.household else
+    let c := g.household
+    let adults := arrField c.raw "adults"
+    let routed := (List.range c.adults.length).map fun i =>
+      let a := (adults[i]?).getD Json.null
+      match (a.getObjValAs? Int "pkTaxableGiftReceipts").toOption with
+      | some _ => a
+      | none =>
+        let amount := receiptAmount g i
+        if amount == 0 then a else a.setObjVal! "pkTaxableGiftReceipts" (toJson amount)
+    { c with raw := c.raw.setObjVal! "adults" (Json.arr routed.toArray) }
+
+def notes (g : CanonGlobal) : List String :=
+  if g.entity != .household || g.transfers.isEmpty then [] else
+    ["ITO ss.39(1)(la),(3),(5),85(5): ordinary received gifts with explicit unrelated relation enter PIT at value (FMV). The sole adult or an explicit valid person index identifies the recipient. Multiple records need unique id values; ambiguous groups require adult.pkTaxableGiftReceipts as an adjudicated complete total. That total overrides transfer-derived income. pkGiftTaxExempt and pkGiftIncludedInOtherIncome declare exclusions. Related gifts potentially taxable under s.39(3), unidentified relationships, automatic exemption verification, duplicate cash-resource reconciliation and other-head duplication discovery are not calculated."]
+
+end PkGlobal.GiftReceipts

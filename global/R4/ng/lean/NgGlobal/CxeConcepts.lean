@@ -365,7 +365,8 @@ def adjCo (p : P) (g : CanonGlobal) : Json :=
   let d := deltas p g
   let e := d.1
   let a := d.2.1
-  let co1 := if d.2.2 then setI co "dividendsReceived" 0 else co
+  -- CITA Cap. C21 s. 33(2) (Finance Act 2019 s. 14(a); Finance Act 2021 s. 10): preserve pre-adjustment dividendsReceived for franked investment income deduction from 0.5 % minimum-tax turnover base.
+  let co1 := if d.2.2 then (setI co "dividendsReceived" 0).setObjVal! "_preCxeDividendsReceived" (toJson (pos (num co "dividendsReceived"))) else co
   if p.byProfit then (if e == 0 && a == 0 then co1 else setI co1 "profit" (num co "profit" - e + a))
   else
     let c := if e == 0 then co1 else setI co1 "exemptIncome" (num co "exemptIncome" + e)

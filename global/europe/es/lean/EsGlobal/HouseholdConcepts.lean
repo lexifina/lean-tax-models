@@ -398,7 +398,8 @@ def runPool (m : GlobalModel) (args : List String) (h0 : Json) (st : St) : St :=
 
 def runAll (m : GlobalModel) (rs : List Rule) (ds : List DispRule) (args : List String) (g : CanonGlobal) : List Charge :=
   let st := runDisp m args ds { g := g, sscBase := g }
-  let st := rs.foldl (runRule m args (hhJ g)) st
+  let facts := (hhJ g).setObjVal! "year" (toJson g.year)
+  let st := rs.foldl (runRule m args facts) st
   (if st.pool.isEmpty then st else runPool m args (hhJ g) st).out
 
 def familyName : String := "household concepts (optional inputs)"
@@ -513,14 +514,38 @@ def dismissalSscExcess? (adult : Json) : Option Int := do
     some (payment - exemptAmount)
   else none
 
-def withDismissalSscScope (model : GlobalModel) : GlobalModel :=
+private def annualCashMinimum? : Nat → Option Int
+  | 2025 => some 16576 -- RD 87/2025 arts. 1, 3.1: «únicamente la retribución en dinero»; «16 576 euros».
+  | 2026 => some 17094 -- RD 126/2026 arts. 1, 3.1: «únicamente la retribución en dinero»; «17 094 euros».
+  | _ => none
+
+/-- Complete annual cash pay under the applicable contract or collective agreement, before the SMI;
+`wages` is actual cash paid for the same ordinary full-time job, with uniform monthly settlements. -/
+private def cashPayShortfall? (year : Nat) (adult : Json) : Option Int := do
+  let minimum ← annualCashMinimum? year
+  let paid ← (adult.getObjValAs? Int "wages").toOption
+  let agreed ← (adult.getObjValAs? Int "esOrdinaryContractAnnualCashPay").toOption
+  let group ← (adult.getObjValAs? Nat "contributionGroup").toOption
+  if !flag adult "esFullYearFullTime" || group < 4 || group > 7 || paid < 0 || agreed < 0 ||
+      num adult "selfEmployment" != 0 || num adult "pension" != 0 then none
+  else some (pos (max agreed minimum - paid)) -- LGSS art. 147.1 and ET art. 26.1: the cash minimum is not replaced by remuneration in kind.
+
+def withEmploymentSscScope (model : GlobalModel) : GlobalModel :=
   { model with unsupported := fun args g => model.unsupported args g ++
       (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
           num adult "terminationPayment" > 0 && (dismissalSscExcess? adult).isNone) then
         ["2100/2200 LGSS art. 147.2(c): dismissal contribution adjustment not computed (incomplete); provide esDismissalSscExemptAmount and, for a positive excess, confirm compatible allocation and bases with esDismissalSscAnnualWageReplay"]
+      else []) ++
+      (if g.entity != .company && (arr (hhJ g) "adults").any (fun adult =>
+          has adult "esOrdinaryContractAnnualCashPay" && (cashPayShortfall? g.year adult).isNone) then
+        ["2100/2200 LGSS art. 147.1: contractual cash-pay adjustment not computed (incomplete); requires 2025/2026, an ordinary full-year full-time group 4–7 job, actual and contractual cash pay in whole euros, no self-employment or pension, and uniform monthly settlements"]
       else []) }
 
 def rules25 : List Rule := [
+  { key := "esOrdinaryContractAnnualCashPay", who := .adult, name := "Base de cotización: remuneración en dinero devengada",
+    statute := "LGSS art. 147.1, ET art. 26.1, RD 87/2025 y RD 126/2026 arts. 1 y 3.1: remuneración dineraria debida más retribución en especie",
+    taxable := fun adult household => (cashPayShortfall? (num household "year").toNat adult).getD 0,
+    acts := [.add "wages" .ssc] },
   { key := "investmentLoanInterest", who := .household, name := "Intereses de préstamos para invertir",
     statute := "LIRPF art. 26.1 a) (de los rendimientos del capital mobiliario solo son deducibles los gastos de administración y depósito)",
     taxable := fun h _ => num h "investmentLoanInterest", acts := [] },
@@ -598,8 +623,8 @@ def transfer26 : List TransferRule := transfer25
 
 def dated (d : DatedModel) : DatedModel :=
   let wrapped := wrapTransferDated transfer25 transfer26 (wrapDated rules25 rules26 disp25 disp26 d)
-  { base := withDismissalSscScope wrapped.base,
-    years := wrapped.years.map withDismissalSscScope }
-def model (m : GlobalModel) : GlobalModel := withDismissalSscScope (wrapTransfer transfer25 (wrap rules25 disp25 m))
+  { base := withEmploymentSscScope wrapped.base,
+    years := wrapped.years.map withEmploymentSscScope }
+def model (m : GlobalModel) : GlobalModel := withEmploymentSscScope (wrapTransfer transfer25 (wrap rules25 disp25 m))
 
 end EsGlobal.HouseholdConcepts

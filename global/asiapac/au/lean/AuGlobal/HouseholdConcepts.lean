@@ -94,6 +94,8 @@ inductive Act where
   | separate
   /-- a separate levy at a flat rate under heading `o`, borne by `bearer` -/
   | levy (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (rateBp : Int)
+  /-- FBTAA 1986 s.5B(1C): retain the exact statutory fraction through final tax rounding. -/
+  | levyFraction (o : Oecd) (bearer : Bearer) (level : Level) (name : String) (numerator denominator : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
   | sub (field : String) (heads : Heads)
   /-- taxed separately at the person's average income-tax rate on the year's other income -/
@@ -498,6 +500,10 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     let t := bp x rate
     if t == 0 then st else
     { st with out := st.out ++ [flatCharge o name t (level := lv) (bearer := br) (statute := r.statute) (base := x)] }
+  | .levyFraction o br lv name numerator denominator =>
+    let t := x * numerator / denominator
+    if t == 0 then st else
+    { st with out := st.out ++ [flatCharge o name t (level := lv) (bearer := br) (statute := r.statute) (base := x)] }
   | .average name =>
     let a0 := (arr h "adults").getD ai Json.null
     let inc := pos (num a0 "wages" + num a0 "selfEmployment" + num a0 "pension")
@@ -791,8 +797,11 @@ def auRules (lct grBase grPer etpCap : Int) : List Rule := [
     statute := "ITAA 1997 s. 8-1, s. 26-35 (payments to related entities deductible only to the extent reasonable)",
     taxable := fun c _ => if flag c "childEmployedByParent" then num c "childEarnings" else 0, acts := [.sub "selfEmployment" .pit] },
   { key := "employerHousingValue", who := .adult, name := "Fringe benefits tax: housing",
-    statute := "FBTAA 1986 ss. 25-26 (taxable value: market rent), s. 5B (type 2 gross-up 1.8868), s. 5 (47 %)",
-    taxable := fun a _ => num a "employerHousingValue", acts := [.levy .pit .employer .central "Fringe benefits tax (housing)" 8868] } ]
+    -- FBTAA s.5B(1C): type 2 aggregate / (1 - FBT rate); FBT Act s.6: "is 47%".
+    -- Both 2025 and 2026: 0.47 / (1 - 0.47) = 47/53, with no rounded intermediate rate.
+    -- Held official versions and hashes
+    statute := "FBTAA 1986 ss. 25-26 (non-remote residential taxable value), s. 5B(1C) (type 2 aggregate / (1 - FBT rate)), s. 66; FBT Act 1986 s. 6 (47 %)",
+    taxable := fun a _ => num a "employerHousingValue", acts := [.levyFraction .pit .employer .central "Fringe benefits tax (housing)" 47 53] } ]
 
 /-- genuine redundancy tax-free amounts and ETP cap: 2024-25 12,524 AUD + 6,264 AUD a year, ETP cap 245,000 AUD; 2025-26
 13,100 AUD + 6,552 AUD a year, ETP cap 260,000 AUD (indexed, ITAA 1997 s. 83-170 (3), s. 82-160) -/

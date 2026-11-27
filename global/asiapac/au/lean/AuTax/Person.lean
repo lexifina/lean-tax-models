@@ -91,6 +91,10 @@ structure Person where
   /-- Personal contributions to a complying super fund for which a deduction is claimed (ITAA 1997 s. 290-150),
   or salary-sacrificed (employer) contributions: either way concessional and reportable. -/
   superContrib : Int := 0
+  /-- ITAA1997s295-160 table item1: ordinary arm's-length employer contributions
+  actually accepted by a complying accumulation fund, paid in addition to cash wages.
+  Excludes rollovers and non-arm's-length components; no personal deduction or salary sacrifice. -/
+  employerSuperContrib : Int := 0
   /-- `true`: `superContrib` is salary-sacrificed out of `wages` (the package before the sacrifice). -/
   sacrifice : Bool := false
   /-- Appropriate hospital cover for taxpayer and relevant dependants throughout this income year. -/
@@ -302,7 +306,9 @@ def levyStatute (p : Params) (ti : Int) : Int :=
 /-- Division 293 tax (ITAA 1997 s. 293-20): 15 % of the lesser of the taxable contributions and the excess of
 (income for surcharge purposes, excluding reportable super contributions, + low tax contributions) over $250,000. -/
 def div293C (p : Params) (x : Person) : Int :=
-  let c := concessionalC p x
+  -- ITAA1997ss293-25/293-30: ordinary low-tax employer and personal contributions, less excess.
+  -- This annual-cap case has no carried-forward allowance or defined-benefit modification.
+  let c := aud (min (pos x.superContrib + pos x.employerSuperContrib) p.concessionalCap)
   let inc := taxableIncomeC p x + netInvestmentLossC x + c
   pct (min c (pos (inc - aud p.div293Threshold))) p.div293Rate
 
@@ -319,7 +325,10 @@ SHA256 1ce2a4c071ecb2bfa65df3b859ee9a7a1904442838c250682a2d409482cc171d;
 https://www.legislation.gov.au/C2004A03348/2025-01-01/2025-01-01/text/original/epub/OEBPS/document_1/document_1.html
 SHA256 d075b7cffe3b5e63fb4a7c1ff00811c06a59621a485f2fa424ac28e0a31880b4.
 2026 copies and hashes: ownau/law_fetches.md. -/
-def contribTaxC (p : Params) (x : Person) : Int := pct (aud (pos x.superContrib)) p.contribTaxRate
+-- ITAA1997s295-160 item1 and ITRA1986s26(1)(a), both year keys:
+-- "+ contributions for someone else" enter the ordinary low-tax fund component in full.
+def contribTaxC (p : Params) (x : Person) : Int :=
+  pct (aud (pos x.superContrib + pos x.employerSuperContrib)) p.contribTaxRate
 
 /-- HELP compulsory repayment (HESA s. 154-20; ATO tables): 2024-25 a rate on all repayment income; 2025-26
 marginal. In cents. -/

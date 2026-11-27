@@ -46,10 +46,11 @@ def Social.creditBase (s : Social) : Int := s.base + s.seCreditPart + s.ei
 /-- Contributions of a person aged 18 to 69 (CPP Act s. 12: contributory period; contributions stop at 70 and
 do not start before 18) with wages `w` and self-employed earnings `se` (cents). Wages fill the earnings ceilings
 first; self-employed earnings above them pay both shares (s. 10). -/
-def social (age : Nat) (w se : Int) (y : YP := y2025) : Social :=
+def social (age : Nat) (w se : Int) (y : YP := y2025) (cppElectionFullYear : Bool := false) : Social :=
   let w := pos w
   let se := pos se
-  let cppOn := 18 ≤ age ∧ age < 70
+  -- CPP Act 12(1)(c), (1.1), (1.2): only a valid pension election after age 65 excludes earnings.
+  let cppOn := 18 ≤ age ∧ age < 70 ∧ (age < 65 ∨ cppElectionFullYear = false)
   let baseE (x : Int) : Int := pos (min x y.cppYmpe - cppYbe)
   let cpp2E (x : Int) : Int := pos (min x y.cppYampe - y.cppYmpe)
   let bW := baseE w
@@ -68,6 +69,7 @@ def social (age : Nat) (w se : Int) (y : YP := y2025) : Social :=
 /-- What one adult has (cents). Dividends are eligible dividends from listed Canadian shares (contract). -/
 structure Person where
   age : Nat
+  cppElectionFullYear : Bool := false -- CPP Act 12; qualified whole-year facts from the household input.
   wages : Int
   se : Int
   pension : Int
@@ -94,9 +96,9 @@ structure Income where
 def Person.employment (p : Person) : Int := pos (p.wages + p.employmentBenefit)
 
 def income (p : Person) (y : YP := y2025) : Income :=
-  let cashSocial := social p.age p.wages p.se y
+  let cashSocial := social p.age p.wages p.se y p.cppElectionFullYear
   let s := if p.employmentBenefit == 0 then cashSocial else
-    { (social p.age (p.wages + p.employmentBenefit) p.se y) with ei := cashSocial.ei }
+    { (social p.age (p.wages + p.employmentBenefit) p.se y p.cppElectionFullYear) with ei := cashSocial.ei }
   let gu := pct eligibleGrossUp (pos p.dividends)
   let tg := divR .down (cgInclusionNum * pos p.capitalGains) cgInclusionDen
   let total := pos p.wages + p.se + pos p.pension + pos p.interest + pos p.dividends + gu + tg + p.rent

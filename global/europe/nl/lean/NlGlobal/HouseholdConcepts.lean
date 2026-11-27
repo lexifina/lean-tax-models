@@ -505,7 +505,8 @@ No other contributions consume this allowance. WetLB10(1): "al hetgeen uit een
 right becoming nonconforming under art19b(1), which concerns former pay.
 An already collectible wage classification takes precedence under art13a(1)(b).
 Both supported years require an explicit pensionableAnnualPay for the cash-split
-profile. Undeclared/default qualifying funding retains its existing treatment. -/
+profile. A declared fresh nonqualifying third-party right is valued separately
+below under WetLB10(2)/UR3.12. Unclassified funding retains its diagnostic. -/
 def pensionCashWagesCents (a h : Json) : Int :=
   -- Canonical household default is2025; dated later-year routes supply year.
   -- WetLB18a/18ga: apply that assessment year's ordinary premium ceiling.
@@ -518,6 +519,21 @@ def pensionCashWagesCents (a h : Json) : Int :=
     pos (cents "employerPensionContribution")
   else if flag a "pensionOrdinaryFullYearFullTimeCashSplit" && has a "pensionableAnnualPay" then
     pos (cents "employerPensionContribution" - ordinaryPensionAllowanceCents year (cents "pensionableAnnualPay"))
+  -- WetLB10(2),11(1)(c); UR LB2011 3.12(1), both2025/2026:
+  -- "wordt gesteld op de bedragen die bij een derde worden gestort".
+  -- This flag declares a NEW current-service nonqualifying funded right, no
+  -- pre-existing entitlement, employee cost, transition or separate risk/cost.
+  -- WetLB18(3), UR4.1: "De inspecteur beslist ... bij ... beschikking".
+  -- An ordinary full-time/full-year qualifying part requires that decision
+  -- and the separately administered funded amount; no automatic separation.
+  -- Official dated URLs, originals and SHA256: ownnlb/X90b5426e_law.json.
+  -- https://wetten.overheid.nl/BWBR0028236/2025-01-01 and /2026-01-01.
+  else if flag a "pensionFreshNonqualifyingThirdPartyRight" then
+    let qualified := if flag a "pensionInspectorSeparated" && has a "pensionableAnnualPay" then
+        min (pos (cents "pensionInspectorQualifiedContribution"))
+          (ordinaryPensionAllowanceCents year (cents "pensionableAnnualPay"))
+      else 0
+    pos (cents "employerPensionContribution" - qualified)
   else 0
 
 #guard ordinaryPensionAllowanceCents 2025 41416800 == 3579750
@@ -604,7 +620,7 @@ def rules25 : List Rule := [
   -- https://wetten.overheid.nl/BWBR0002471/2025-01-01 and /2026-01-01;
   -- held officialXML/handbook9.2, dated versions/full hashes: ownnl/X24c04da3_law.json.
   { key := "employerPensionContribution", who := .adult, name := "Werkgeverspensioenpremie",
-    statute := "WetLB10(1),13a(1)(b),18a(1)-(3),18ga(1): declared collectible current cash or contemporaneous full-time/full-year ordinary pension/cash allocation; qualifying funded allowance preserved; existing nonconforming pension rights under19b require separate valuation",
+    statute := "WetLB10(1)-(2),11(1)(c),13a(1)(b),18(3),18a(1)-(3),18ga(1); UR LB2011 3.12(1),4.1: declared current cash, ordinary pension/cash allocation, or fresh nonqualifying third-party funded right valued at deposit less explicitly inspector-separated ordinary qualifying funding; existing rights under19b require separate valuation",
     taxable := pensionCashWagesCents,
     acts := [.addWagesCents] },
   { key := "companyCarListPrice", who := .adult, name := "Bijtelling auto van de zaak",
@@ -704,6 +720,7 @@ def pensionFundingNeedsReview (year : Int) (a : Json) : Bool :=
     | .num n => n.mantissa * 100 / (10 : Int) ^ n.exponent
     | _ => (0 : Int)
   let classified := flag a "pensionFundingFromCollectibleWages" ||
+    flag a "pensionFreshNonqualifyingThirdPartyRight" ||
     (flag a "pensionOrdinaryFullYearFullTimeCashSplit" && has a "pensionableAnnualPay")
   -- WetLB18a(2),18ga(1): use declared pensionable pay before the statutory cap.
   let pay := if has a "pensionableAnnualPay" then
