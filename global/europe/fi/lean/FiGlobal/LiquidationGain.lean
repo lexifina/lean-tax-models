@@ -31,10 +31,10 @@ def eligible (g : CanonGlobal) : Bool :=
   ["fiLiquidationSeller6Verified", "fiLiquidationTaxFreeShares6bVerified",
    "fiLiquidationNoTaxableRecaptureVerified", "fiLiquidationOrdinaryFiscalGainVerified",
    "fiLiquidationGainIncludedInProfit", "fiLiquidationGainNotPreviouslyExempted"].all
-    (fun key => boolField co key false) &&
-  !boolField co "participationPropertyRich" false &&
-  -- EVL6b(2)(1),2025/2026: "vähintään kymmenen prosentin" =1000basis points.
-  ((co.getObjVal? "participationBp").toOption.isNone || intField co "participationBp" 0 >= 1000)
+    -- EVL 6 b §(2)(1)-(2), 2025/2026: "ajanjaksona, joka on päättynyt
+    -- enintään vuotta ennen luovutusta"; full entitlement includes that history
+    -- and the statutory issuer type/activity, not merely current stake or asset mix.
+    (fun key => boolField co key false)
 
 def exemption (g : CanonGlobal) : Int :=
   if eligible g then pos (intField (companyJ g) "liquidationGain" 0) else 0
