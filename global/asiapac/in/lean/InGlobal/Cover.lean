@@ -279,6 +279,17 @@ def wrap (pit : List String → Canon → Json) (f : Family) : Family :=
         f.run a (if included then { g0 with disposals := [] } else g0) p }
   else f
 
+/-- The FY2025 ordinary-interest allocation route takes final assessed interest only.
+An optional other-source recomputation can add PF/policy/REIT income to its legacy
+aggregate. Keep both its baseline and augmented call outside the narrow allocation
+route so that the delta cannot replace a named taxpayer's bank-interest assessment.
+CBDT AY2026-27 individual-interest guidance supports the narrow route; mixed-source
+allocation is not derived here. No tax rate or receipt eligibility is changed. -/
+def interestAllocationScope2025 (g : CanonGlobal) (c : Canon) : Canon :=
+  if g.year == 2025 && otherIncome g != 0 then
+    { c with raw := c.raw.setObjVal! "inInterestAllocationOtherSources" (toJson true) }
+  else c
+
 /-- Act2025s92(2)(m)(i), effective1April2026: "any sum of money without consideration,
 the total of which exceeds ₹50000, the whole of such sum"; s92(3) exclusions apply.
 Official Gazette21August2025 https://egazette.gov.in/WriteReadData/2025/265620.pdf,
@@ -287,6 +298,7 @@ Use the already assessed, annually aggregated recipient amounts in core PIT as w
 Eligibility, money/property classification, exclusions and recipient checks stay in cashGiftEligible2026.
 Mixed policy/PF/REIT/fund assessments retain the existing optional-income delta;2025 is unchanged. -/
 def withCashReceiptIncome2026 (g : CanonGlobal) (c : Canon) : Canon :=
+  let c := interestAllocationScope2025 g c
   let gift := cashGiftIncome2026 g
   if g.year != 2026 || gift <= 0 || otherIncome g != gift then c else
   let amounts := Json.arr (((cashGiftIncomeByAdult2026 g).map fun x =>
@@ -296,7 +308,7 @@ def withCashReceiptIncome2026 (g : CanonGlobal) (c : Canon) : Canon :=
 /-- 2026 ordinary-income records and assessed cash receipts share the routed PIT baseline.
 House-property annual value: Income-tax Act2025 ss20-22; receipt taxation: s92. -/
 def ordinaryCanon2026 (g : CanonGlobal) : Canon :=
-  let c := g.household
+  let c := interestAllocationScope2025 g g.household
   if g.year != 2026 then c else
   let s (k : IncomeKind) : Int := sumInts ((g.incomes.filter (·.kind == k)).map (·.amount))
   let i := s .interest

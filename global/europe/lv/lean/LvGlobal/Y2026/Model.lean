@@ -54,7 +54,7 @@ def familyYear (n : String) : FamilyYear :=
   | "1200 Iedzīvotāju ienākuma nodoklis, ko ietur no nerezidentiem (9)" =>
     .same "IIN likums 3. panta 3. daļa, 9. panta 1. daļa, 15. panta 2., 5., 8. daļa read in the likumi.lv versions of 2025-07-01 and 2026-11-22: the rules applied here unchanged; new 15. panta 5.1 daļa (law of 03.12.2025, from 1. 1. 2026): 6 % on dividends of a company that chose UIN 4.2, not applied (no input)"
   | "2200/3000 employer contributions" =>
-    .same "VSAOI likums 18. un 20. pants; MK noteikumi Nr. 786, 3. un 4. punkts: employer rates unchanged in the 2026-01-01 redaction."
+    .replace LvGlobal.Social.families -- MK Nr. 656, 2. punkts (2026): “ir 780 euro”; VSAOI 20⁴
   | "4400 Valsts nodeva (zemesgrāmata)" => .same LvGlobal.Property.registrationStatute
   | "5200 Transportlīdzekļa ekspluatācijas nodoklis (F2)" => .same "TEDB 1102 version of 1.1.2026: the same EUR amounts (text reworded only)"
   | _ => .unknown
@@ -76,7 +76,7 @@ def plan : YearPlan :=
                { oecd := .estate, why := "likums 'Par nodokļiem un nodevām' 8. pants (closed list of 16 state taxes) with 2. panta (4) and 3. panta (1) (system = state taxes, state and municipal fees, EU taxes): \"obligātus maksājumus, kuri atbilst šā likuma 1.pantā minētajiem terminiem \"nodoklis\" vai \"pašvaldības nodeva\", bet kuri nav paredzēti šajā likumā, ... piemērošana nav pieļaujama\" (likumi.lv 'Par nodokļiem un nodevām' versions 2025-07-01 and in force 2026-11-22 (lv_nn.html): art. 8 list identical; A, 2026)" }],
     notes := ["Latvia 2026: kernel 2.10.0 dated model; family statuses in LvGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => LvGlobal.VehicleOperation.notes g ++ LvGlobal.Y2026.Consumption.unsupported args g ++ LvGlobal.Property.unsupported args g ++ LvGlobal.Capital.unsupported args g ++ LvGlobal.Corporate.unsupported args g ++ opt42 g }
+    unsupported := fun args g => LvGlobal.VehicleOperation.notes g ++ LvGlobal.Y2026.Consumption.unsupported args g ++ LvGlobal.Property.unsupported args g ++ LvGlobal.Capital.unsupported args g ++ LvGlobal.Corporate.unsupported args g ++ LvGlobal.Social.minimumScope g ++ opt42 g }
 
 def model : GlobalModel := LvGlobal.model.forYear plan
 

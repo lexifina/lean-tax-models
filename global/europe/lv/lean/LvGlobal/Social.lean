@@ -31,14 +31,38 @@ def householdRule (input : Lean.Json) : Contribution × String :=
       "VSAOI likums 20. panta 3. daļas 1. punkts; MK noteikumi Nr. 786, 3. punkts")
   | _ => (c0, ordinaryStatute)
 
+def annualMinimum (year : Nat) : Int :=
+  if year == 2025 then 12 * 740 -- MK Nr. 656, 2. punkts (2025): “ir 740 euro”
+  else if year == 2026 then 12 * 780 else 0 -- MK Nr. 656, 2. punkts (2026): “ir 780 euro”
+
+def minimumShortfall (g : CanonGlobal) (adult : Adult) (input : Lean.Json) : Int :=
+  if g.entity != .household || adult.wages ≤ 0 || adult.selfEmployment != 0 || adult.pension != 0 ||
+     adult.age ≥ 65 || strField input "lvEmployerPensionClass" != "" || -- Pensiju likums 11(1): “sasnieguši 65 gadu vecumu”; VSAOI 20⁴(4)(2)
+     (g.household.bool? "lvPensioner").getD false || boolField input "lvMinimumContributionExempt" ||
+     !(boolField input "lvEmployerRegularFullYear" true) ||
+     (!g.household.children.isEmpty && (input.getObjVal? "lvMinimumContributionExempt" >>= Lean.Json.getBool?).toOption.isNone)
+  then 0 else max 0 (annualMinimum g.year - adult.wages) -- VSAOI 20⁴(1)–(6),(10): “minimālo obligāto iemaksu objektu gadam”
+
+def minimumScope (g : CanonGlobal) : List String :=
+  if g.entity == .household && g.household.adults.any (fun adult => 0 < adult.wages && adult.wages < annualMinimum g.year) then
+    ["VSAOI 20⁴: annual liability, not quarterly cash. Default: all year at one domestic employer, equal monthly wages, full insurance, no excluded days. Set adult.lvEmployerRegularFullYear=false for other employment patterns (supplement not estimated); adult.lvMinimumContributionExempt states a statutory exemption. With children, its status must be supplied. Mixed earnings and special insurance classes are not estimated."]
+  else []
+
 /-- On the household's wages: each adult, each contribution (borne by the employer). -/
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   let adultInputs := arrField g.household.raw "adults"
-  (g.household.adults.zipIdx.filter (fun (adult, _) => 0 < adult.wages)).map fun (adult, index) =>
-    let (contribution, statute) := householdRule (adultInputs[index]?.getD .null)
-    charge .sscEmployer contribution.name adult.wages id contribution.amount
-      (event := s!"adult {index + 1}") (level := .social) (bearer := .employer) (statute := statute)
+  (g.household.adults.zipIdx.filter (fun (adult, _) => 0 < adult.wages)).flatMap fun (adult, index) =>
+    let input := adultInputs[index]?.getD .null
+    let (contribution, statute) := householdRule input
+    let event := s!"adult {index + 1}"
+    let ordinary := charge .sscEmployer contribution.name adult.wages id contribution.amount
+      (event := event) (level := .social) (bearer := .employer) (statute := statute)
+    let gap := minimumShortfall g adult input
+    if gap ≤ 0 then [ordinary] else
+      [ordinary, charge .sscEmployer "Minimālās obligātās iemaksas" gap id
+        (fun base => contribution.round.ofTicks (contribution.ticks adult.wages + base * 3409) - ordinary.due) -- VSAOI 18(1): “34,09 procenti”; 20⁴(2): “no saviem līdzekļiem veic darba devējs”
+        (event := event) (level := .social) (bearer := .employer) (statute := "VSAOI 18. panta pirmā daļa, 20.⁴ panta pirmā–sestā un desmitā daļa; MK Nr. 656 2. punkts")]
 
 /-- On a company's payroll, spread evenly over its employees (ceilings per employee). -/
 def companyCharges (g : CanonGlobal) : List Charge :=
@@ -62,7 +86,7 @@ def notes : List String := ["LV 2200/3000: VSAOI likums (2025 redaction, via the
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 105300 < a.wages) then ["solidarity tax on wages above 105 300 euro (Solidaritātes nodokļa likums) not modelled"] else [])
+  minimumScope g ++ (if g.household.adults.any (fun a => 105300 < a.wages) then ["solidarity tax on wages above 105 300 euro (Solidaritātes nodokļa likums) not modelled"] else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
 
 #guard c0.amount 50000 == 11795
