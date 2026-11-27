@@ -150,13 +150,12 @@ pension, supplementary pension, ΔΥΠΑ) is not verified here from a primary te
 είδος 6,45%, σε χρήμα 0,50%)", but not the employee/employer split, so the employee shares stay unverified. -/
 def employeeRate (year : Nat) : Int := if year ≥ 2025 then 1337 else 1387
 
-/-- Monthly ceiling of insurable earnings, ν. 4387/2016 art. 38 par. 2: "από 01.01.2025, στο ποσό των 7.572,62
-ευρώ (€) μηνιαίως" (e-ΕΦΚΑ Εγκύκλιος 3/2025). Annual wages are taken as paid in 14 instalments (12 months, the
-Christmas bonus, the Easter bonus and the holiday allowance, which together equal two months), so the annual
-ceiling is 14 × 7,572.62 (modelling convention, FINDINGS M1). Earlier years: `monthlyCeilingFor` below (cited per
-year, round 3). -/
+/-- Monthly ceiling of insurable earnings, ν. 4387/2016 art. 38 par. 2: "Το ανώτατο όριο ασφαλιστέων αποδοχών για
+τον υπολογισμό της μηνιαίας ασφαλιστικής εισφοράς των μισθωτών και των εργοδοτών" (e-ΕΦΚΑ Εγκύκλιος 8/2024;
+from 01.01.2025 7.572,62 € μηνιαίως, e-ΕΦΚΑ Εγκύκλιος 3/2025). Annual wages are spread over 12 calendar months
+(matching `GrGlobal/Social.lean`), so the annual ceiling is 12 × `monthlyCeilingFor year` (ν. 4387/2016 art. 38 par. 2). -/
 def monthlyCeiling : Int := 757262
-def payments : Int := 14
+def payments : Int := 12 -- ν. 4387/2016 art. 38 par. 2: 12 monthly ceilings per calendar year
 
 /-- Earlier years (improvement round 3, copies in `improve-central/refs/gr/`): ν. 4387/2016 art. 38 par. 2 as
 quoted in e-ΕΦΚΑ Εγκύκλιος 8/13.02.2024 (ΑΔΑ 68Φ346ΜΑΠΣ-ΘΞ4, `egk8_2024.pdf`): "Το ανώτατο όριο ασφαλιστέων
@@ -182,11 +181,10 @@ taken at the 2023 total (`employeeRate 2023` = 13.87 %, whose evidence is stated
 13.87 % from June. -/
 def employeeRate2022H1 : Int := 1412
 
-/-- The share of a year's pay at the January-May rate: of the 14 instalments of `payments`, the January-May
-salaries (5) and the Easter bonus (half a month, due before Easter, 24 April 2022): 5.5 / 14 = 11 / 28 (the same
-14-instalment convention as `payments`; the Christmas bonus and the holiday allowance fall after June). -/
-def oldRateNum : Int := 11
-def oldRateDen : Int := 28
+/-- The share of a year's pay at the January-May rate: of the 12 calendar months of `payments`, January-May is
+5 / 12 (before 01.06.2022 under ν. 4387/2016 art. 97, e-ΕΦΚΑ Γενικό Έγγραφο 226245/17.05.2022). -/
+def oldRateNum : Int := 5 -- ν. 4387/2016 art. 97: Jan-May 2022 (5 of 12 months)
+def oldRateDen : Int := 12
 
 def efka2022H1 : Contribution :=
   { name := "EFKA 2022 Jan-May", sched := Schedule.flat employeeRate2022H1,

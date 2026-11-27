@@ -31,7 +31,7 @@ def contribs : List (String × (Int → Int) × Oecd × String) :=
 def householdCharges (g : CanonGlobal) : List Charge :=
   if g.entity == .company then [] else
   (g.household.adults.zipIdx.filter (fun (a, _) => 0 < a.wages)).flatMap fun (a, i) =>
-    if IeTax.prsiClassJEmployment g.household i then
+    if IeGlobal.Social.isHouseholdClassJ g.year g.household i a.wages then
       [charge .sscEmployer "Employer PRSI (Class J)" a.wages id
         (fun w => IeGlobal.Social.prsiEmployerJ g.year w) (event := s!"adult {i + 1}")
         (level := .social) (bearer := .employer) (statute := IeGlobal.Social.classJStatute)]
