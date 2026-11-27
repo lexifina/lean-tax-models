@@ -224,7 +224,8 @@ structure HouseCalc where
 
 /-- Assess the household under one unit ("joint", "separate", "single") and one englobamento choice. -/
 def houseCalc (persons : List Person) (ages : List Nat) (despGer : Int) (unit : String) (e : Englob)
-    (bands : Bool := false) (y : YP := y2025) (despGer2 : Int := 0) : HouseCalc :=
+    (bands : Bool := false) (y : YP := y2025) (despGer2 : Int := 0)
+    (separateInvoiceConvention : Bool := false) : HouseCalc :=
   let ps := persons.map (personCalc · e y)
   let ss := (ps.map (·.ss)).foldl (· + ·) 0
   let dep := dependentsDeduction ages y
@@ -237,7 +238,9 @@ def houseCalc (persons : List Person) (ages : List Nat) (despGer : Int) (unit : 
     if unit == "joint" then [declCalc ps 2 dep (despesasGeraisDed despGer 2 false) bands y (fam nk false)]
     else if persons.length == 1 then [declCalc ps 1 dep (despesasGeraisDed despGer 1 mono) bands y (fam nk false)]
     else if unit == "separate" then
-      -- married, separate: each spouse half of the dependants' deductions (art. 78 n.º 9) and expenses
+      -- CIRS art. 78(14)(b): each spouse's own invoices plus half of dependent invoices.
+      -- Equal invoice splitting below is a declared per-spouse convention only;
+      -- a positive aggregate without that convention is marked uncomputed below.
       ps.map fun p => declCalc [p] 1 (dep / 2) (despesasGeraisDed (despGer / 2) 1 false) bands y (fam nk true)
     else
       -- two unmarried adults: the children are in the first adult's agregado; `despGer2` is the second adult's own
@@ -245,11 +248,11 @@ def houseCalc (persons : List Person) (ages : List Nat) (despGer : Int) (unit : 
       ps.zipIdx.map fun (p, i) =>
         declCalc [p] 1 (if i = 0 then dep else 0) (despesasGeraisDed (if i = 0 then despGer else despGer2) 1 (i = 0 && !ages.isEmpty)) bands y
           (if i = 0 then fam nk false else 0)
-  -- In separate assessment a partial aggregate invoice amount does not establish either spouse's credit.
-  let jointCredit := despesasGeraisDed despGer 2 false
-  let partialSeparate := y.year == 2022 && unit == "separate" &&
-    decide (jointCredit > 0 ∧ jointCredit < 2 * limDespesasGerais)
-  let complete := decls.all (·.complete) && !partialSeparate
+  -- CIRS art. 78(14)(b), Lei 42/2016 wording, applies in both 2025 and 2026.
+  -- An aggregate large enough for the joint cap still need not establish two
+  -- separate credits: all invoices may belong to just one spouse.
+  let separateInvoiceUnknown := unit == "separate" && decide (despGer > 0) && !separateInvoiceConvention
+  let complete := decls.all (·.complete) && !separateInvoiceUnknown
   { unit, englob := e, decls, complete,
     irs := if complete then (decls.map (·.irs)).foldl (· + ·) 0 else (ps.map (·.autonomous)).foldl (· + ·) 0,
     solidarity := if complete then (decls.map (·.solidarity)).foldl (· + ·) 0 else 0, ss, ps }

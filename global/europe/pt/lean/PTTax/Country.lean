@@ -17,8 +17,10 @@ def toPersons (c : Canon) : List Person :=
 /-- The cheapest of the household's legal choices (units × englobamento options), first one on ties. -/
 def bestOf (l : List HouseCalc) : HouseCalc :=
   let known := l.filter (·.complete)
-  let choices := if known.isEmpty then l else known
-  choices.foldl (fun b h => if h.irs < b.irs then h else b) (choices.headD default)
+  -- An uncomputed regular tax cannot establish the cheapest election. Preserve
+  -- the first requested assessment/election and its known autonomous charges.
+  if known.isEmpty then l.headD default else
+    known.foldl (fun b h => if h.irs < b.irs then h else b) (known.headD default)
 
 def units (c : Canon) (args : List String) : List String :=
   let forced := (c.str? "pt_unit").orElse fun _ =>
@@ -46,8 +48,12 @@ def out (args : List String) (c : Canon) : Out :=
   let despGer := eur ((c.int? "pt_despesasGerais").getD
     (if gMax then 1000000 else if args.contains "--taxben-despesas-gerais" then 2000 else 0))
   let despGer2 := if gMax then eur 1000000 else 0
+  -- Existing invoice conventions establish per-spouse expenses. An explicit
+  -- aggregate overrides the convention default and supplies no attribution.
+  let separateInvoiceConvention := (gMax || args.contains "--taxben-despesas-gerais") &&
+    (c.int? "pt_despesasGerais").isNone
   let cands := (units c args).flatMap fun u => (englobFrom args).map fun e =>
-    houseCalc persons ages despGer u e (args.contains "--bandsum") y despGer2
+    houseCalc persons ages despGer u e (args.contains "--bandsum") y despGer2 separateInvoiceConvention
   let h := bestOf cands
   let bestOfUnit (u : String) : Option HouseCalc :=
     let l := cands.filter (·.unit == u); if l.isEmpty then none else some (bestOf l)
@@ -70,8 +76,11 @@ def out (args : List String) (c : Canon) : Out :=
      Out.d "taxYear" (y.year : Int), Out.dBool "abonoModelled" y.abono,
      Out.d "abonoEscalao" esc,
      Out.d "firstDeclColetavel_cents" d0.coletavel]
+    ++ (if h.complete then [] else [Out.dBool "irsModelled" false])
     ++ (match bestOfUnit "joint", bestOfUnit "separate" with
-        | some j, some s => [Out.d "irsJoint_cents" j.irs, Out.d "irsSeparate_cents" s.irs]
+        | some j, some s =>
+          (if j.complete then [Out.d "irsJoint_cents" j.irs] else [Out.dBool "irsJointModelled" false])
+          ++ (if s.complete then [Out.d "irsSeparate_cents" s.irs] else [Out.dBool "irsSeparateModelled" false])
         | _, _ => [])
   Out.make c "PT" "EUR" (h.irs - h.solidarity) (surtaxes := [("taxaAdicionalSolidariedade", h.solidarity)])
     (employeeSocial := h.ss) (benefits := ab) (detail := detail)
@@ -80,8 +89,8 @@ def out (args : List String) (c : Canon) : Out :=
       "municipal IRS participation (RFALEI art. 26: 0-5 % returned by the município)",
       "Azores/Madeira regional rates", "categoria B other than art. 151 professional services; organised accounts",
       "abono: garantia para a infância complement, bonificação por deficiência"]
-      ++ (if !h.complete then ["2022 regular IRS uncomputed: partial joint general-expense credit does not identify each holder; autonomous taxes and social contributions remain computed"] else [])
-      ++ (if cands.any (fun v => !v.complete) && h.complete then ["2022 separate-assessment comparison uncomputed for partial household invoice totals; the reported joint assessment is computed"] else [])
+      ++ (if !h.complete then ["regular IRS uncomputed: aggregate general expenses do not establish per-holder deductions for this assessment; autonomous taxes and social contributions remain computed"] else [])
+      ++ (if cands.any (fun v => !v.complete) && h.complete then ["separate-assessment comparison uncomputed for aggregate household invoice totals; the reported joint assessment is computed"] else [])
       ++ (if yearSupported c.year then [] else [s!"tax year {c.year} not implemented: 2025 rules applied"])
       ++ (if y.abono then [] else ["abono de família amounts for this year not modelled (benefits 0)"])
       ++ (if c.year = 2023 then ["2023 extraordinary family and child support (DL 21-A/2023 arts. 2-3) not modelled"] else [])
