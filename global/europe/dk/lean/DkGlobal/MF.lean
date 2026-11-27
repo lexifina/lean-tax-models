@@ -1,4 +1,5 @@
 import DkGlobal.Model
+import DkGlobal.AtpMonthly
 import DkGlobal.CxxConcepts
 import DkGlobal.Y2026.Model
 import DkGlobal.CxeConcepts
@@ -101,6 +102,7 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
+  let m := AtpMonthly.modern m
   { m with families := m.families ++ [family m], route := fun g => foldRecords [.dividend, .interest] g (m.route g) }
 
 -- base: DkGlobal.dated

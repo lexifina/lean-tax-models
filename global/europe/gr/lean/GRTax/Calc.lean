@@ -32,6 +32,7 @@ structure Person where
 
 structure Calc where
   efka : Int := 0
+  pensionTaxable : Int := 0 -- ΚΦΕ art. 14(1)(δ): pension after statutory insurance deductions
   wageTaxable : Int := 0     -- wages − EFKA (− the art. 5Γ half)
   exempt5G : Int := 0
   business : Int := 0        -- profit after the art. 28Α minimum
@@ -68,34 +69,36 @@ def personCalc (year : Nat) (p : Person) (oecd : Bool := false) (es : Bool := fa
   let e := efkaAmount year p.wages oecd es em
   -- ν. 4387/2016 art. 44(a): «συνταξιούχων καθορίζεται σε ποσοστό 6%, και υπολογίζεται επί του καταβαλλόμενου ποσού κύριας σύνταξης»; no pensioner solidarity amount is supplied.
   let pensionHealth := divR .halfUp (pos p.pension * 600) BP
+  -- ΚΦΕ art. 14(1)(δ): «οι κρατήσεις υπέρ των ασφαλιστικών ταμείων, οι οποίες επιβάλλονται με νόμο» are excluded from wage and pension income.
+  let pensionNet := pos (p.pension - pensionHealth)
   let wt0 := pos (p.wages - e)
   let ex := if p.art5G then divR .down wt0 2 else 0
   let wt := wt0 - ex
   -- art. 28Α applies from the tax year 2023 (ν. 5073/2023 art. 15)
   let bus := businessAfterMin p.selfEmp (if year ≥ 2023 then p.presumedMin else 0)
-  let base := pos (wt + p.pension) + pos bus  -- ΚΦΕ art. 27(1): «η ζημία αυτή μεταφέρεται για να συμψηφισθεί με τα επιχειρηματικά κέρδη διαδοχικά στα επόμενα πέντε (5) φορολογικά έτη».
+  let base := pos (wt + pensionNet) + pos bus  -- ΚΦΕ art. 27(1): «η ζημία αυτή μεταφέρεται για να συμψηφισθεί με τα επιχειρηματικά κέρδη διαδοχικά στα επόμενα πέντε (5) φορολογικά έτη».
   let sch := scaleFor year p.kids p.age
   let t := sch.tax Rule.unitHalfUp base
-  let wp := wt + p.pension
+  let wp := wt + pensionNet
   let ws := wageShare t base wp
   -- ν. 5045/2023 art. 43: credit2024 from fiscal year 2023 (statute); EUROMOD 30-June (em) uses credit2020 for 2023 (ν. 5045/2023 art. 51(5))
   let cr := if wp > 0 then (creditTaper year p.kids em).amount wp else 0
   let used := min t (min cr ws)  -- ΚΦΕ art. 16(1): «η μείωση του φόρου περιορίζεται στο ποσό του αναλογούντος φόρου».
-  let real := wt0 + p.pension + pos p.selfEmp
+  let real := wt0 + pensionNet + pos p.selfEmp
   let pen := match p.cardSpent with
     | none => 0
     | some s => divR .halfUp (cardPenaltyRate * pos (min cardCap (divR .down (real * cardShare) BP) - s)) BP
-  { efka := e + pensionHealth, wageTaxable := wt, exempt5G := ex, business := bus, scaleBase := base, taxScale := t,
+  { efka := e + pensionHealth, pensionTaxable := pensionNet, wageTaxable := wt, exempt5G := ex, business := bus, scaleBase := base, taxScale := t,
     wageShareTax := ws, creditFull := cr, creditUsed := used, mainTax := t - used, cardPenalty := pen,
     rentTax := (rentScale year).tax Rule.unitHalfUp (rentNet p.rent),
     divTax := divR .halfUp (p.dividends * dividendRate) BP,
     intTax := divR .halfUp (p.interest * interestRate) BP,
     gainTax := if p.substantial then divR .halfUp (p.gains * gainRate) BP else 0,
-    solidarity := solidarity year ((if p.publicSector then wt else 0) + p.pension) }
+    solidarity := solidarity year ((if p.publicSector then wt else 0) + pensionNet) }
 
 /-- Income counted for the child benefit: income before tax after contributions (art. 214 par. 3). -/
 def benefitIncome (p : Person) (k : Calc) : Int :=
-  pos (k.wageTaxable + p.pension + k.business) + k.exempt5G + p.interest + p.dividends + rentNet p.rent + p.gains
+  pos (k.wageTaxable + k.pensionTaxable + k.business) + k.exempt5G + p.interest + p.dividends + rentNet p.rent + p.gains
 
 /-- The household's child benefit: `parents` is 1 for a lone parent (or an unmarried parent claiming alone),
 2 for spouses / partners. -/

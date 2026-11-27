@@ -111,8 +111,14 @@ s. 139(a)'s express exception. Income records retain person ownership in UgTax.o
 def interestRoute (m : GlobalModel) (g : CanonGlobal) : Canon :=
   let c := m.route g
   let payers := match g.raw.getObjVal? "incomePayers" with | .ok j => j | _ => Lean.Json.null
-  let incomes := match g.raw.getObjVal? "incomes" with | .ok j => j | _ => Lean.Json.arr #[]
-  let raw := (c.raw.setObjVal! "incomePayers" payers).setObjVal! "incomes" incomes
+  let incomes := Lean.Json.arr ((g.incomes.zipIdx.map fun (x, i) =>
+    let source := (arrField g.raw "incomes").getD i (Lean.Json.mkObj [])
+    let source := match source with | .obj _ => source | _ => Lean.Json.mkObj []
+    let source := (source.setObjVal! "kind" (toJson x.kind.name)).setObjVal! "amount" (toJson x.amount)
+    let source := (source.setObjVal! "person" (toJson x.person)).setObjVal! "foreign" (toJson x.foreign)
+    source.setObjVal! "withheld" (toJson x.withheld)).toArray)
+  let raw := match c.raw with | .obj _ => c.raw | _ => Lean.Json.mkObj []
+  let raw := (raw.setObjVal! "incomePayers" payers).setObjVal! "incomes" incomes
   { c with raw := raw }
 
 def withMF (m : GlobalModel) : GlobalModel :=
@@ -122,5 +128,14 @@ def withMF (m : GlobalModel) : GlobalModel :=
   { routed with families := families, unsupported := unsupported } -- Sch. 4 Part IX: unresolved maturity is disclosed on both year keys.
 
 def dated : DatedModel := { UgGlobal.dated with base := withMF UgGlobal.dated.base, years := UgGlobal.dated.years.map withMF }
+
+/-- ITA ss. 17(1)(c), 20(1)(a), Schedule 4 Part I: ordinary interest UGX 10,000,000
+is "Ushs. 300,000 plus 30%" of the amount above 4,920,000 = 1,824,000.
+Typed canonical records remain assessable even when no auxiliary raw JSON is supplied. -/
+def canonicalInterest : CanonGlobal :=
+  { id := "i", household := { id := "i", adults := [{ age := 40, wages := 0 }] },
+    incomes := [{ kind := .interest, amount := 10000000 }] }
+#guard jsonIncomeTax ((withMF UgGlobal.model).computeGlobal [] canonicalInterest).pit == 1824000
+
 
 end UgGlobal.MF

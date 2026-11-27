@@ -33,7 +33,7 @@
 "currency": "XCD",
 "exe": "global/americas/ag/lean/.lake/build/bin/agglobal",
 "fx": 2.7,
-"mtime": 1795452968,
+"mtime": 1795814966,
 "years": [
 2025,
 2026
@@ -43,7 +43,7 @@
 "currency": "ALL",
 "exe": "global/europe/al/lean/.lake/build/bin/alglobal",
 "fx": 90.0,
-"mtime": 1795814362,
+"mtime": 1795814844,
 "years": [
 2025,
 2026
@@ -83,7 +83,7 @@
 "currency": "EUR",
 "exe": "global/europe/at/lean/.lake/build/bin/atglobal",
 "fx": 0.885,
-"mtime": 1795814360,
+"mtime": 1795814810,
 "years": [
 2025,
 2026
@@ -114,7 +114,7 @@
 "currency": "BAM",
 "exe": "global/europe/ba/lean/.lake/build/bin/baglobal",
 "fx": 1.73,
-"mtime": 1795746481,
+"mtime": 1795814800,
 "years": [
 2025,
 2026
@@ -144,7 +144,7 @@
 "currency": "EUR",
 "exe": "global/europe/be/lean/.lake/build/bin/beglobal",
 "fx": 0.885,
-"mtime": 1795814021,
+"mtime": 1795814883,
 "years": [
 2025,
 2026
@@ -457,7 +457,7 @@
 "currency": "EUR",
 "exe": "global/europe/de/lean/.lake/build/bin/deglobal",
 "fx": 0.885,
-"mtime": 1795814495,
+"mtime": 1795814946,
 "years": [
 2025,
 2026
@@ -477,7 +477,7 @@
 "currency": "DKK",
 "exe": "global/europe/dk/lean/.lake/build/bin/dkglobal",
 "fx": 6.6,
-"mtime": 1795814596,
+"mtime": 1795814963,
 "years": [
 2022,
 2023,
@@ -827,7 +827,7 @@
 "currency": "INR",
 "exe": "global/asiapac/in/lean/.lake/build/bin/inglobal",
 "fx": 86.5,
-"mtime": 1795814462,
+"mtime": 1795814956,
 "years": [
 2025,
 2026
@@ -907,7 +907,7 @@
 "currency": "JPY",
 "exe": "global/asiapac/jp/lean/.lake/build/bin/jpglobal",
 "fx": 150.0,
-"mtime": 1795814588,
+"mtime": 1795814861,
 "years": [
 2025,
 2026
@@ -1210,7 +1210,7 @@
 "currency": "MMK",
 "exe": "global/asiapac/mm/lean/.lake/build/bin/mmglobal",
 "fx": 2100.0,
-"mtime": 1795813479,
+"mtime": 1795814944,
 "years": [
 2025,
 2026
@@ -1350,7 +1350,7 @@
 "currency": "EUR",
 "exe": "global/europe/nl/lean/.lake/build/bin/nlglobal",
 "fx": 0.885,
-"mtime": 1795814750,
+"mtime": 1795814921,
 "years": [
 2025,
 2026
@@ -1360,7 +1360,7 @@
 "currency": "NOK",
 "exe": "global/europe/no/lean/.lake/build/bin/noglobal",
 "fx": 10.4,
-"mtime": 1795814713,
+"mtime": 1795814875,
 "years": [
 2025,
 2026
@@ -1891,7 +1891,7 @@
 "currency": "UGX",
 "exe": "global/R4/ug/lean/.lake/build/bin/ugglobal",
 "fx": 3650.0,
-"mtime": 1795814448,
+"mtime": 1795814918,
 "years": [
 2025,
 2026,

@@ -1,4 +1,5 @@
 import AtGlobal.Gratuitous
+import AtGlobal.EmployerDz
 
 namespace AtGlobal.GratuitousRun
 open Lean TaxKernel TaxKernel.Global
@@ -8,8 +9,10 @@ partial def loop (dm : DatedModel) (args : List String) (lawDate : Option String
   if line.isEmpty then return
   let t := line.trimAscii.toString
   if !t.isEmpty then
-    let selected := Gratuitous.select dm lawDate t
-    o.putStrLn (guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) t)
+    let parsed := (Json.parse t >>= parseGlobal).toOption
+    let selected := (parsed.map (Gratuitous.selectParsed dm lawDate)).getD dm
+    let result := guardLine lawDate (yearsLine selected.base selected.forYear args lawDate) t
+    o.putStrLn (match parsed with | some profile => EmployerDz.supplement args lawDate profile result | none => result)
   loop dm args lawDate h o
 def main (legacy : List String -> IO UInt32) (dm : DatedModel) (args : List String) : IO UInt32 := do
   if !args.contains "--global" then return <- datedMain legacy dm args

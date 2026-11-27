@@ -74,7 +74,33 @@ def inExcisePeriods : List (List ExciseRule) :=
 def inExciseCharges (g : CanonGlobal) : List Charge :=
   inExcisePeriods.flatMap fun rs => exciseRuleCharges rs g (firstOnly := true)
 
-def families : List Family := [inGst.family "GST (two periods)",
+/- CGSTAct2017s22(1), Gazette12April2017:
+https://gstcouncil.gov.in/sites/default/files/2024-04/annexure-3_cgst-act_2017.pdf
+SHA256f1d3fff5674d8ee255786608923c3ce46651f13993a72e89e01ef3f73aee479c.
+"aggregate turnover in a financial year exceeds twenty lakh rupees".
+Notification10/2019-CT(b), Table3, dated7March2019/effective1April2019:
+https://gstcouncil.gov.in/sites/default/files/2024-05/notfctn-10-central-tax-english-2019.pdf
+SHA256d82aa00bea946c34e39412fccc6ad9c2721ef58218a87a61d325cf10487149a0.
+The "forty lakh rupees" exemption excludes "All goods, i.e. Tobacco and manufactured tobacco substitutes".
+Notification3/2022-CT dated31March2022/effective1April2022 adds Table4-7 and preserves Table3.
+Fixed registration rule applies to2025 and2026; the period's tax rate is unchanged.
+Ordinary taxable domestic supplier; turnover is the assessed all-India aggregate input.
+Above20L is sufficient in every State (special-category thresholds can be lower).
+This does not determine registration below20L or composition/special-registration treatment. -/
+def gstSupplierFamily (d : DatedVat) (name : String) : Family :=
+  let f := d.family name
+  { f with run := fun args g priced =>
+      let mandatory := g.company.turnover > 2000000 &&
+        g.company.sales.any (fun s => s.good == .cigarettes || s.good == .tobaccoOther)
+      let periods := if mandatory then d.periods.map (fun p =>
+        let v := p.vat
+        { p with
+          vat := { v with threshold := 0 }
+          statute := p.statute ++ "; registration: CGSTAct2017s22(1); Notification10/2019-CT(b)Table3 excludes Chapter24 from forty-lakh exemption" })
+        else d.periods
+      (({ d with periods := periods } : DatedVat).family name).run args g priced }
+
+def families : List Family := [gstSupplierFamily inGst "GST (two periods)",
   { name := "5121 central excise on petrol and diesel", covers := [.excise], run := fun _ g _ => inExciseCharges g }]
 
 def absent : List Absent := []

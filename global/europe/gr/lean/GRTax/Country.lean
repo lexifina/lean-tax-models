@@ -126,7 +126,7 @@ def out (args : List String) (c : Canon) : Out :=
     (unsupported := ["self-employed EFKA contributions (fixed monthly categories, ν. 4387/2016 art. 39)",
       "presumptive living-expense income (τεκμήρια, arts. 31-34)", "art. 28Α minimum unless gr_minWageMonthly given",
       "deductions and credits needing receipts (art. 18 medical, art. 19 donations)", "ΕΝΦΙΑ and other property taxes",
-      "pensioners' health contribution (6 %)", "art. 5Α / 5Β foreign-income regimes (no foreign income in the contract)",
+      "pensioner solidarity deductions and supplementary-pension contribution base", "art. 5Α / 5Β foreign-income regimes (no foreign income in the contract)",
       "employee contribution split by branch (only the 13.37 % total is modelled)"] ++
       -- ν. 4387/2016 art. 97: 2022 EFKA statutory split Jan-May 14.12% / Jun-Dec 13.87%; EUROMOD 30-June convention uses Jun rate (13.87%) on full year
       (if year = 2022 then ["2022: EFKA statutory split Jan-May (14.12%, ν. 4387/2016 art. 97) / Jun-Dec (13.87%); EUROMOD convention uses 30-June rate (13.87%) on full year; art. 43Α on pensions and on wages flagged gr_publicSector1/2 only (art. 72 par. 74); 2022 ceiling 6,500 € a month (ν. 4387/2016 art. 38 par. 2)"] else []))

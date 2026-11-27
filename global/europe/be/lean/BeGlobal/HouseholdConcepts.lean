@@ -313,14 +313,18 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
           -- apply the certified vehicle charge to each car.
           (g.household.adults.length == 1 || g.household.adults.length == 2) &&
           num person "wages" > 0 &&
-          str person "carFuelType" == "petrol" && num person "carCo2" == 90 &&
+          -- ONSS DmfA 2025/1 and 2026/1: «Pour les véhicules électriques :
+          -- 20,83 EUR» per month before the post-30 June 2023 indexed minimum
+          -- «37,33 EUR» (2025) or «42,34 EUR» (2026) applies.
+          ((str person "carFuelType" == "petrol" && num person "carCo2" == 90) ||
+           (str person "carFuelType" == "electric" && num person "carCo2" == 0)) &&
           flag person "companyCarPrivateUseAllYearConfirmed" &&
           flag person "companyCarPostJune2023NoTransitionalContractConfirmed"
         let annualWhole := if g.year == 2025 then 448 else 508
         pit ++ (if carMinimum then
           [flatCharge .sscEmployer "Cotisation de solidarité pour véhicule de société"
             annualWhole (level := .social) (bearer := .employer)
-            (statute := "L29June1981art38§3quater;ONSS2025/1:minimumEUR37.33/month;ONSS2026/1:minimumEUR42.34/month;certifiedprivateuse12months,postJune2023acquisition,notransitionalcontract,petrol90g/km")]
+            (statute := "L29June1981art38§3quater;ONSS2025/1:minimumEUR37.33/month;ONSS2026/1:minimumEUR42.34/month;certifiedprivateuse12months,postJune2023acquisition,notransitionalcontract,petrol90g/km_or_electric0g/km")]
           else [])
       else if r.key == "terminationPayment" && hd == .ssc && flag person "terminationPaymentTimeBasedNotice" then
         -- AR 16.05.2003 art. 2: «Les périodes couvertes par une indemnité de rupture constituent des
