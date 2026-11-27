@@ -279,8 +279,14 @@ def principalIndependentAnnual2026 (income : Int) : Int :=
   divR .halfUp dueCents 100
 
 def principalIndependentCharges (g : CanonGlobal) : List Charge :=
-  let confirmed := (g.raw.getObjValAs? Bool
-    "bePrincipalIndependentContinuingFourQuartersConfirmed").toOption.getD false
+  -- The global input may declare status at the root (existing profile) or
+  -- within household, where the 2026 PIT art. 52(7°) profile reads it.
+  let key := "bePrincipalIndependentContinuingFourQuartersConfirmed"
+  let atRoot := (g.raw.getObjValAs? Bool key).toOption.getD false
+  let atHousehold := match g.raw.getObjVal? "household" with
+    | .ok j => (j.getObjValAs? Bool key).toOption.getD false
+    | .error _ => false
+  let confirmed := atRoot || atHousehold
   if g.year != 2026 || g.entity == .company || !confirmed then [] else
   match g.household.adults with
   | [a] =>

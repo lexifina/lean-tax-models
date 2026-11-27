@@ -65,6 +65,9 @@ def parseHousehold (j : Json) (es : Bool) (incomeSupportFlag : Bool := false) : 
       -- ITAA1997ss207-70/207-75: direct distribution residency at payment, years2025/2026.
       frankingResidentAtPayment := if getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026 then
         getB a "frankingResidentAtPayment" (getB a "taxResident" true) else true,
+      -- ITAA1997s207-75(2): qualified attributable Australian permanent-establishment distribution.
+      frankingAustralianPermanentEstablishment := (getI j "year" 2025 = 2025 || getI j "year" 2025 = 2026) &&
+        getB a "frankingAustralianPermanentEstablishment",
       netSmallBusinessIncome := match a.getObjVal? "netSmallBusinessIncome" with
         | .ok (.num _) => some (getI a "netSmallBusinessIncome")
         | _ => none,

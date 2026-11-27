@@ -99,6 +99,12 @@ def minijobAmount (c : Contribution) (w : Int) : Int :=
   let monthlyCents := divR .halfUp (c.ticks w) (12 * (BP / 100))
   divR .halfUp (12 * monthlyCents) 100
 
+/-- BVV §1(1),(2): add equal workers' monthly-cent contributions before
+projecting the company total to the integer ledger. Applied to regular wages. -/
+def employerCompanyRegular (c : Contribution) (w n : Int) : Int :=
+  let monthlyCents := divR .halfUp (c.ticks w) (12 * (BP / 100))
+  divR .halfUp (n * 12 * monthlyCents) 100
+
 def employerAmount2025 (c : Contribution) (w : Int) (rvExempt : Bool := false)
     (avExempt : Bool := false) : Int :=
   if minijobAnnual < w && w ≤ 24000 then
@@ -148,7 +154,8 @@ def companyCharges (g : CanonGlobal) : List Charge :=
       (fun (c, st) => (c, Oecd.sscEmployer, st)) else contribs
   cs.map fun (c, o, st) =>
     charge o c.name g.company.payroll id
-      (fun _ => n * (if avg ≤ minijobAnnual then minijobAmount c avg else employerAmount2025 c avg))
+      (fun _ => if avg > 24000 then employerCompanyRegular c avg n
+        else n * (if avg ≤ minijobAnnual then minijobAmount c avg else employerAmount2025 c avg))
       (event := "payroll") (level := .social) (statute := st)
 
 set_option linter.unusedVariables false in

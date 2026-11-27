@@ -596,7 +596,7 @@ def transfer26 : List TransferRule := transfer25
 
 def dated (d : DatedModel) : DatedModel :=
   let wrapped := wrapTransferDated transfer25 transfer26 (wrapDated rules25 rules26 disp25 disp26 d)
-  { wrapped with base := withDismissalSscScope wrapped.base,
+  { base := withDismissalSscScope wrapped.base,
     years := wrapped.years.map withDismissalSscScope }
 def model (m : GlobalModel) : GlobalModel := withDismissalSscScope (wrapTransfer transfer25 (wrap rules25 disp25 m))
 

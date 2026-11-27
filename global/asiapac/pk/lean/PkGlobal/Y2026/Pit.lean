@@ -79,8 +79,12 @@ def person26 (minWage : Option Int) (p : PersonIn)
   let sur := if surchargeTI > surchargeThreshold && !derivesSalary then divR .halfUp (surchargeRate false * divI) BP else 0
   let cDon := avgRateCredit divI ti (min p.donation (divR .down (donationCap * ti) BP))
   -- ITO s.63(1): eligible approved-fund contribution and income under Salary or Business.
-  -- ITO ss.2(19A),63(1),149(1A): an eligible former pensioner may claim the credit.
-  let cVps := if p.salary + p.business + ordinaryPension > 0 || (taxablePension > 0 && p.pensionFundEligible) then avgRateCredit divI ti (min p.vps (divR .down (pensionFundCap * ti) BP)) else 0
+  -- ITO s.63(2): A/B require complete assessed-tax and taxable-income amounts.
+  -- The new former-pension path supports a declared pension-only profile.
+  let pensionOnlyVps := p.pensionFundEligible && taxablePension > 0 &&
+    p.salary == 0 && p.business == 0 && p.rent == 0 && p.pod == 0 &&
+    p.div == 0 && p.gains == 0 && p.taxableGains == 0 && p.zakat == 0
+  let cVps := if p.salary + p.business + ordinaryPension > 0 || pensionOnlyVps then avgRateCredit divI ti (min p.vps (divR .down (pensionFundCap * ti) BP)) else 0
   let cred := min divI (cDon + cVps)
   let s7B := if p.pod > s7BLimit then 0 else divR .halfUp (profitOnDebtRate * pos p.pod) BP
   let s5 := divR .halfUp (dividendRate * pos p.div) BP
@@ -125,7 +129,7 @@ def compute26 (c : Canon) : Out :=
     (unsupported := (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income and declares nonexempt gains for the section 4AB threshold; adult pkTaxableCapitalGains overrides the allocated nonexempt amount, including zero for exempt gains. Asset exemption eligibility is not calculated. Separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++
       (if minWage.isNone && c.adults.any (·.wages > 0) then ["EOBI employee contribution (EOBI Act s. 9B: 1 % of the notified minimum wage) needs pkMinWageMonthly; employeeSocial 0"] else []) ++
       (if c.interest ≠ 0 then ["profit on debt read as bank-deposit profit (Division IIIA (a), 20 %)"] else []) ++
-      (if c.pensionContributions > 0 then ["ITO ss.2(19A),63,149(1A): adult.pkPensionFundEligible declares an eligible Pakistani holding valid NTN/CNIC/NICOP, qualifying approved-fund contributions, combined scheme cap compliance and no excluded balance transfer. A pension-only credit requires this declaration; missing or false leaves it unclaimed. Existing wage/business qualification is declared through pensionContributions; eligibility and documents are not independently verified."] else []) ++
+      (if c.pensionContributions > 0 then ["ITO ss.2(19A),63,149(1A): adult.pkPensionFundEligible declares an eligible Pakistani holding valid NTN/CNIC/NICOP, qualifying approved-fund contributions, combined scheme cap compliance and no excluded balance transfer. The new former-pension credit also requires a complete pension-only profile, with no other separately assessed income or allowances; missing or false declaration leaves it unclaimed. Mixed former-pension profiles are not computed under the new credit path because complete section 63 A/B amounts are not available. Existing wage/business/continued-employment qualification is declared through pensionContributions; eligibility and documents are not independently verified."] else []) ++
       (if c.adults.any (·.pension > 0) then ["ITO s. 12(2A)(ii): adult.pkContinuesFormerEmployer declares that the supplied pension is from an employer or associate for whom the adult continues to work; true uses ordinary Division I rates. The default false treats it as a former-employer pension. Mixed pension employment statuses and independent eligibility verification are not computed"] else []) ++
       ["2026 (tax year 2027): salaried table, s. 4AB and s. 4C Division IIB rates were read (Finance Act 2026); Division I (1) general table, s. 5, s. 7B and EOBI carried forward from tax year 2026 and not re-read", "Section 4C(2): per-adult s4CIncome supplies the complete statutory income; otherwise salary/business/property/debt/dividend/capital-gain proxy is used, without brokerage/commission, imputable or Schedule income, or brought-forward adjustments. Per-adult fertilizerIncome and fifthSchedulePartIWithinRule4 declare the full sector conditions; rule 4 eligibility is not calculated", "provincial social security and workers' funds are employer-side; Workers' Welfare/Participation Funds not modelled"])
 

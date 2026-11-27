@@ -117,7 +117,8 @@ def companyCharges (g : CanonGlobal) : List Charge :=
       (fun (c, st) => (c, Oecd.sscEmployer, st)) else contribs
   cs.map fun (c, o, st) =>
     charge o c.name g.company.payroll id
-      (fun _ => n * (if avg ≤ minijobAnnual then minijobAmount c avg else employerAmount2026 c avg))
+      (fun _ => if avg > 24000 then employerCompanyRegular c avg n
+        else n * (if avg ≤ minijobAnnual then minijobAmount c avg else employerAmount2026 c avg))
       (event := "payroll") (level := .social) (statute := st)
 
 def families : List Family :=

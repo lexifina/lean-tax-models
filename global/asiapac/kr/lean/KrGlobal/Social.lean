@@ -45,10 +45,21 @@ def isWorkplaceHealth (g : CanonGlobal) (a : Adult) (k : Nat) : Bool :=
   let hasMp := intField g.raw "krMonthlyPay" > 0 || intField g.household.raw "krMonthlyPay" > 0
   a.wages > 0 && (isOecd || !KrTax.isPartTimeUnder60 (g.year : Int) a.wages (adultMonthlyHours g k) hasMp)
 
+/-- 산재보험료율 (basis points): 고용보험 및 산업재해보상보험의 보험료징수 등에 관한 법률 §§13①2·13⑤, 14③·14⑦
+    (lsiSeq=285369, sha256 `fdf19682...`).
+    고용노동부고시 제2024-77호 (2025, admRulSeq=2100000251996, sha256 `87c35ade...`) & 제2025-91호 (2026, admRulSeq=2100000271450, sha256 `f59311da...`):
+    사업종류별 평균 1.41 % (`141` bp, overridable via `krIacIndustryRateBp`) + 출퇴근재해 전 업종 0.06 % (`6` bp) = 1.47 % (`147` bp). -/
+def iacRateBp (g : CanonGlobal) : Int :=
+  let ov := intField g.raw "krIacIndustryRateBp"
+  let ovH := intField g.household.raw "krIacIndustryRateBp"
+  let ind := if ov > 0 then ov else if ovH > 0 then ovH else 141
+  ind + 6
+
 def fam0 : Family :=
   { name := "2200 employer social contributions", covers := [.sscEmployer],
     run := fun _ g _ => if g.entity == .company then [] else
       let isOecd := g.household.str? "krConvention" == some "oecd"
+      let iacBp := iacRateBp g
       ((g.household.adults.zipIdx.filter fun (a, k) => isWorkplaceHealth g a k).map fun (a, k) =>
         charge .sscEmployer "건강보험 (employer 3.545 %)" a.wages pos healthEmployer2025 (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "국민건강보험법 §§69⑥, 76①; 시행령 §§9①, 32, 44① (7.09 %, 60시간 미만 제외); 보건복지부고시 제2024-289호 제2조 제1호 (상한 9,008,340원/월)"))
       ++ ((g.household.adults.zipIdx.filter fun (a, k) => isWorkplaceHealth g a k).map fun (a, k) =>
@@ -57,7 +68,9 @@ def fam0 : Family :=
         if !isOecd && KrTax.eiExempt65 (g.year : Int) a.age (adultHiredBefore65 g k) then
           charge .sscEmployer "고용보험 고용안정·직업능력개발사업 (employer 0.25 %)" a.wages pos (fun b => divR .down (25 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "고용보험법 §10② (65세 이후 고용 실업급여 면제); 고용보험료징수법 시행령 §12①1가 (0.25 %)")
         else
-          charge .sscEmployer "고용보험 (employer 1.15 %)" a.wages pos (fun b => divR .down (115 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "고용보험료징수법 art. 14 (0.9 % + 0.25 %)")) }
+          charge .sscEmployer "고용보험 (employer 1.15 %)" a.wages pos (fun b => divR .down (115 * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "고용보험료징수법 art. 14 (0.9 % + 0.25 %)"))
+      ++ ((g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, k) =>
+        charge .sscEmployer "산재보험 (employer 1.47 % average: 1.41 % + 0.06 % commuting)" a.wages pos (fun b => divR .down (iacBp * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := "고용보험 및 산업재해보상보험의 보험료징수 등에 관한 법률 §§13①2, 13⑤, 14③, 14⑦; 고용노동부고시 제2024-77호 (2025 사업종류별 평균 1.41 % + 출퇴근재해 전 업종 0.06 %)")) }
 
 /-- 지방세법 art. 84-3 (1), 84-4: 0.5 % of the payroll when the monthly average exceeds 1.8억 (threshold, not allowance). -/
 def jumin (bill : Int) : Int := if bill ≤ 12 * 180000000 then 0 else divR .down (50 * bill) BP
@@ -102,13 +115,13 @@ def absent : List Absent :=
 def notes : List String := []
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => a.wages > 0) then [if g.year == 2025 then "산재보험 (by industry) not modelled; pension uses steady annual wages as monthly standard earnings, statutory floors and1000won base truncation; under18 workplace membership presumed, opt-outs and voluntary continuing contributions not represented" else "산재보험 (by industry) and the lower pension income floor not modelled"] else [])
+  (if g.household.adults.any (fun a => a.wages > 0) then [if g.year == 2025 then "산재보험 uses MOEL overall average 1.41 % + 0.06 % commuting (industry rate via krIacIndustryRateBp; merit rating §15② not modelled); pension uses steady annual wages as monthly standard earnings, statutory floors and1000won base truncation; under18 workplace membership presumed, opt-outs and voluntary continuing contributions not represented" else "산재보험 uses MOEL overall average 1.41 % + 0.06 % commuting (industry rate via krIacIndustryRateBp; merit rating §15② not modelled); lower pension income floor not modelled"] else [])
 
   ++ (if g.year == 2025 && g.entity == .company && g.company.payroll > 0 then ["company pension: equal full-year employee earnings, all ordinarily insured aged18-59; health, care, employment and accident contributions on company payroll remain uncomputed; zero headcount is not expressible"] else [])
 
 #guard jumin 2000000000 == 0
 #guard jumin 3000000000 == 15000000
-#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 50000000 }] } } []).map (·.due) == [1772500, 229550, 575000]
+#guard (fam0.run [] { id := "t", household := { id := "t", adults := [{ wages := 50000000 }] } } []).map (·.due) == [1772500, 229550, 575000, 735000]
 #guard (npF.run [] { id := "t", household := { id := "t", adults := [{ wages := 50000000 }] } } []).map (·.due) == [2249640]
 #guard (npF.run [] { id := "t", household := { id := "t", adults := [{ wages := 100000000 }] } } []).map (·.due) == [3385800]
 #guard npBase 80000000 == 75240000
