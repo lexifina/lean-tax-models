@@ -1,4 +1,5 @@
 import R4Common
+import MlTax.Params
 
 /-! # ML 2025: Capital (P3-P7; generated from specs/pkgs/ml.json)
 
@@ -30,7 +31,7 @@ def irfT : CanonGlobal := { id := "h", household := { id := "h" }, incomes := [{
 #guard ((irf.run [] irfT []).map (·.due)) == [120000]
 
 def tpvShares : Family :=
-  R4.gainsFamily "Taxe sur les plus-values de cession réalisées par les particuliers, shares (7 %)" 700 [.listedShares, .unlistedShares] "CGI art. 121-124, 129 (loi n° 11-078, L.F. 2013, L.F.R. 2017; consolidation 2017, flagged)"
+  R4.gainsFamily "Taxe sur les plus-values de cession réalisées par les particuliers, shares (7 %)" MlTax.shareGainRate [.listedShares, .unlistedShares] "CGI art. 121-124, 129 (loi n° 11-078, L.F. 2013, L.F.R. 2017; consolidation 2017, flagged)"
 
 def tpvSharesT : CanonGlobal := { id := "h", household := { id := "h" }, disposals := [{ kind := .listedShares, proceeds := 5000000, cost := 3000000 }] }
 #guard ((tpvShares.run [] tpvSharesT []).map (·.due)) == [140000]

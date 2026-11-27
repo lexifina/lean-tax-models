@@ -185,12 +185,22 @@ private def railNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := 
     if !actualUnavailable then
       documentedNoxCharge year source "a" "documented rail NOx (g NO2-equivalent)" "; § 3-19-3 a og § 5-1 f"
     else
-      let verifiedFallback ← (source.getObjValAs? Bool "verifiedRailFuelFactorFallback").toOption
       let fuelKg ← (source.getObjValAs? Nat "domesticRailFuelKg").toOption
-      if verifiedFallback then
-        noxChargeOnMass year source (fuelKg * 47) 1000 "a" "domestic rail NOx factor (g NO2-equivalent)"
-          "; § 3-19-6 (3), § 3-19-9 (6): 47 kg NOx per tonn forbrukt energivare; § 3-19-3 a og § 5-1 f"
-      else none
+      match source.getObjVal? "documentedRailNoxSourceFactor" with
+      | .error _ | .ok .null => do
+        let verifiedFallback ← (source.getObjValAs? Bool "verifiedRailFuelFactorFallback").toOption
+        if verifiedFallback then
+          noxChargeOnMass year source (fuelKg * 47) 1000 "a" "domestic rail NOx factor (g NO2-equivalent)"
+            "; § 3-19-6 (3), § 3-19-9 (6): 47 kg NOx per tonn forbrukt energivare; § 3-19-3 a og § 5-1 f"
+        else none
+      | .ok sourceFactor => do
+        let documentation ← (sourceFactor.getObjValAs? String "documentation").toOption
+        let milligramsPerKg ← (sourceFactor.getObjValAs? Nat "noxMilligramsPerKgFuel").toOption
+        if documentation == "norwegianOrEquivalentStandard" || documentation == "miljodirektoratet" then
+          noxChargeOnMass year source (fuelKg * milligramsPerKg) 1000000 "a"
+            "documented rail source-factor NOx (mg NO2-equivalent)"
+            "; § 3-19-3 a, § 3-19-6 (2), § 3-19-7, § 3-19-10 (2) og (4), § 5-1 f"
+        else none
 
 private def domesticVesselNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
   let source ← (company.getObjVal? "noNoxDomesticVessel").toOption

@@ -602,7 +602,20 @@ def compute (o : Opts) (c : Canon) : Out :=
   -- CIR 92 art. 147 al. 1, 2°: «une quotité des montants visés au 1°,
   -- proportionnelle au rapport ... montant net des pensions ... revenu net».
   -- An already assessed immovable amount enters that denominator.
-  let mixedAssessedImmovable := assessedImmovable && pensionBase > 0
+  -- CIR92 art. 147 al. 1, 2°: «proportionnelle au rapport ... montant
+  -- net des pensions ... revenu net». CIR92 art. 36 §2 taxable company-car
+  -- remuneration does not remove the pension share of that reduction.
+  -- This narrow profile covers one pension recipient with a taxable car,
+  -- ordinary wage income (including the car's PIT comparison input), and
+  -- either no rent or a confirmed already-assessed immovable net amount.
+  let mixedPensionCar := ads.length == 1 && pensionBase > 0 &&
+    (arrField c.raw "adults").toList.any (fun j =>
+      intField j "companyCarListPrice" > 0) &&
+    ads.any (fun a => a.pension > 0 && a.wages > 0 && a.selfEmployment == 0) &&
+    nK == 0 && c.interest == 0 && c.dividends == 0 && c.capitalGains == 0 &&
+    c.charitable == 0 && c.pensionContributions == 0 &&
+    (c.rentalIncome == 0 || assessedImmovable)
+  let mixedAssessedImmovable := (assessedImmovable || mixedPensionCar) && pensionBase > 0
   let pensionArt147Zero := purePension && pensionBase > 0 &&
     pensionTaxable <= pensionFullBaseLimit && etat <= pensionBase
   let additionAtIncome := if pensionTaxable <= pensionAdditionFullLimit then pensionAddition else

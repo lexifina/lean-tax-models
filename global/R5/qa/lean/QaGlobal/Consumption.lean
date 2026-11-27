@@ -73,6 +73,18 @@ def consumptionUnsupported (g : CanonGlobal) : List String :=
   ++ (if (consumptionX g).any (fun (s, x) => s.good == .nonAlcoholic && x.sub == "") then
     ["nonAlcoholic lines without sub (softDrinks/energyDrinks): no excise applied"] else [])
 
+/-- Qatar 2026: Law25/2018 arts.4,28 before7July and Law2/2026 art.1
+thereafter retain the higher-value rule: "أيهما أعلى". Schedule1 retains
+"التبغ ومشتقاته 100%". These notes do not determine the reference minimum,
+taxable release, taxpayer or exemption facts. Original Arabic, dated versions,
+hashes and conditions: Y26D/sources/qa_article4_20261127.json. -/
+def article4Value2026Notes (g : CanonGlobal) : List String :=
+  if g.year != 2026 then [] else
+  (if (consumptionX g).any (fun (s,x) => x.sub == "article4TaxableValue" && !article4Ready g s) then
+    ["5121 Qatar 2026 established value uncomputed: this route requires a nonnegative established statutory value and a tobacco class. Other classes require their applicable schedule and conditions. A missing charge is not an exemption or a zero liability (Law25/2018 arts2-4; Law2/2026 arts1-2)."] else []) ++
+  (if (consumptionX g).any (fun (s,x) => (s.good == .cigarettes || s.good == .tobaccoOther) && x.sub != "article4TaxableValue") then
+    ["5121 Qatar 2026 tobacco valuation incomplete: the standard price list or interim authority/customs minimum is not applied. Law25/2018 arts4,28 and, from7July2026, Law2/2026 art1 require the higher applicable value. The ordinary price calculation does not establish the statutory value."] else [])
+
 -- 50 % on the price before excise: 150 paid = 100 + 50; 100 % energy drinks: 200 = 100 + 100
 #guard (excise.getD 2 default).dutyOn { good := .nonAlcoholic, amount := 150 } { sub := "softDrinks" } == 50
 #guard (excise.getD 3 default).dutyOn { good := .nonAlcoholic, amount := 200 } { sub := "energyDrinks" } == 100

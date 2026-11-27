@@ -46,7 +46,16 @@ def receipts (g : CanonGlobal) : List Receipt :=
   g.assets.zipIdx.filterMap fun (asset, index) => receipt? g asset index
 
 def otherRent (g : CanonGlobal) : Bool :=
-  g.household.rentalIncome != 0 || g.incomes.any (fun item => item.kind == .rent && !item.foreign && item.amount != 0)
+  -- Law 048/2023 arts. 39, 42–43, OG Special 14/09/2023, both year keys:
+  -- « bukode bw’umutungo utimukanwa uri mu Rwanda »; art. 43 uses « inyungu mbumbe ».
+  -- Official copy: https://www.rra.gov.rw/fileadmin/user_upload/LAW_about_sources_of_revenues_for_decentralized_entities.pdf
+  -- Held, SHA256 f231d166635543ff4d36d4d157fd19d0fc942ebe47793364b129c3e1eb51ad45.
+  -- A matching positive gross aggregate summarizes the same complete property receipts.
+  let items := receipts g
+  let matched := g.household.rentalIncome > 0 && !items.isEmpty && items.all (·.complete) &&
+    g.household.rentalIncome == Int.ofNat ((items.map (·.gross)).sum)
+  (g.household.rentalIncome != 0 && !matched) ||
+    g.incomes.any (fun item => item.kind == .rent && !item.foreign && item.amount != 0)
 
 def rentalDue (baseTwice : Nat) : Nat :=
   ((min baseTwice 2000000 - 360000) * 20 + (baseTwice - 2000000) * 30) / 200

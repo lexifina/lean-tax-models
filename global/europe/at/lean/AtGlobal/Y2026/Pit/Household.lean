@@ -92,6 +92,21 @@ def fbpAllocations : List Int → List (Int × Int)
     (fbpAllocations rest).flatMap fun (x, y) =>
       [(x + a, y), (x, y + a), (x + a / 2, y + (a - a / 2))]
 
+def viennaWbfYearOk (household : Lean.Json) : Bool :=
+  match household.getObjVal? "year" with
+  | .error _ => true
+  | .ok _ => AtTax.wholeNumberOrAbsent household "year" && intField household "year" == 2026
+
+/-- WBFG 2018 §§ 1–2 and Wiener Tarif § 1(1): the dated fact confirms a covered, non-excluded
+ordinary ÖGK employment at the sole fixed Vienna workplace, with pay equal to its final health base. -/
+def viennaWbfEligible (household adult : Lean.Json) (payments : Int) : Bool :=
+  viennaWbfYearOk household && payments == 12 && intField household "atPayments" == 12 &&
+    AtTax.wholeNumberOrAbsent household "atPayments" &&
+    adult.getObjValD "atViennaSoleEmployeeFullYear" == Lean.Json.bool true &&
+    intField adult "atWbfViennaOegkCoveredYear" == 2026 &&
+    ["atWbfViennaOegkCoveredYear", "wages"].all (AtTax.wholeNumberOrAbsent adult) &&
+    divR .halfUp (100 * intField adult "wages") 12 > yp2026.geringfuegig && AtTax.deferralUnmixed adult
+
 def personsOf (c : Canon) (o : Opts) : List PersonIn :=
   let pay := (o.payments.getD ((c.int? "atPayments").getD 14))
   let pay := clamp 12 14 pay
@@ -101,6 +116,8 @@ def personsOf (c : Canon) (o : Opts) : List PersonIn :=
   c.adults.zipIdx.map fun (a, i) =>
     let sel := fun (x : Int) => if i = 0 then inv1 x else if i = 1 then inv2 x else 0
     { age := a.age, wagePay := divR .halfUp (100 * a.wages) pay, payments := pay,
+      viennaWbf := c.year == 2026 && viennaWbfEligible c.raw
+        (((arrField c.raw "adults").toList).getD i Lean.Json.null) (o.payments.getD pay),
       avAge63FullYear := (c.year == 2025 || c.year == 2026) && a.age == 63 &&
         boolField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63FullYearExempt" &&
         intField (((arrField c.raw "adults").toList).getD i Lean.Json.null) "atAvAge63BirthdayMonth" == 0, -- AlVG Art. I § 1(2)(e)

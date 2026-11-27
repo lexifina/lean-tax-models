@@ -45,12 +45,12 @@ def EmpSV.add (s t : EmpSV) : EmpSV :=
 
 /-- One month of laufende Bezüge `m` (cents): ASVG § 51 Abs. 3, § 45 Abs. 1; AMPFG § 2, § 2a; AKG § 61;
 WBFG 2018 § 2. -/
-def svMonth (m : Int) (y : YP := yp2025) (avExempt : Bool := false) : EmpSV :=
+def svMonth (m : Int) (y : YP := yp2025) (avExempt : Bool := false) (housingRate : Int := wbfRate) : EmpSV :=
   if m ≤ y.geringfuegig then {} else
   let b := min m y.hbglMonth
   let r := if avExempt then 0 else avRate b y
   { kv := r2 (kvRate * b), pv := r2 (pvRate * b), av := r2 (r * b), ak := r2 (akRate * b),
-    wbf := r2 (wbfRate * b), tot := r2 ((kvRate + pvRate + r + akRate + wbfRate) * b) }
+    wbf := r2 (housingRate * b), tot := r2 ((kvRate + pvRate + r + akRate + housingRate) * b) }
 
 /-- The year's Sonderzahlungen: `k` instalments of `m` (each one monthly pay). ASVG § 54 Abs. 1 ("bis zum
 60fachen Betrag der … Höchstbeitragsgrundlage"), AMPFG § 2 Abs. 2 (same ceiling for the AV). The AV rate of § 2a is

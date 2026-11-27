@@ -124,6 +124,8 @@ def otherIncome (g : CanonGlobal) : Int :=
 def withInterest (c : Canon) (d : Int) : Canon := addToRaw c { interest := d }
 
 def agriCharge (g : CanonGlobal) : List Charge :=
+  -- FinanceAct2026s3(2): ordinary-income integration is in the core PIT for both regimes.
+  if g.year == 2026 && g.household.capitalGains == 0 then [] else
   (jArr g.household.raw "adults").zipIdx.filterMap fun (a, i) =>
     if !(has a "agriculturalIncome") then none else
     let ag := pos (intField a "agriculturalIncome")

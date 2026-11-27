@@ -27,4 +27,4 @@ def datedBusinessDisposalCoverage (d : TaxKernel.Global.DatedModel) : TaxKernel.
   { d with base := businessDisposalCoverage d.base, years := d.years.map businessDisposalCoverage }
 
 def main (args : List String) : IO UInt32 :=
-  NlGlobal.CashReliefsRun.main legacyMain (NlGlobal.AssetTreatmentConcepts.dated (NlGlobal.IncomeCharacterConcepts.dated (datedBusinessDisposalCoverage (NlGlobal.HouseholdConcepts.dated (NlGlobal.PurchaseValue.dated (NlGlobal.DividendTreatment.dated (NlGlobal.CxxConcepts.wrap (NlGlobal.CxeConcepts.wrapD NlGlobal.MF.dated)))))))) args
+  NlGlobal.CashReliefsRun.main legacyMain (NlGlobal.F2Gains0.annualDated <| NlGlobal.AssetTreatmentConcepts.dated (NlGlobal.IncomeCharacterConcepts.dated (datedBusinessDisposalCoverage (NlGlobal.HouseholdConcepts.dated (NlGlobal.PurchaseValue.dated (NlGlobal.DividendTreatment.dated (NlGlobal.CxxConcepts.wrap (NlGlobal.CxeConcepts.wrapD NlGlobal.MF.dated)))))))) args

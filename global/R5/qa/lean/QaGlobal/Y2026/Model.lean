@@ -50,7 +50,7 @@ def plan : YearPlan :=
     absent := [] ++ [{ oecd := .transactions, why := "4400: not levied in 2025 and 2026: Not levied in 2025 and 2026: Deloitte Qatar Highlights 2025 and 2026 (identical wording): \"Transfer tax: There is no transfer tax. Stamp duty: There is no stamp duty. Real property tax: There is no real property tax.\"; PwC Qatar 17.9.2026 agrees. Only registration fees (MoJ Decisions 70/2025 and 72/2025, fee schedule not read) are charged, which are fees, not a tax." }],
     notes := ["Qatar 2026: kernel 2.10.0 dated model; family statuses in QaGlobal/Y2026/Model.lean"],
     keepUnsupported := false,
-    unsupported := fun args g => [] }
+    unsupported := fun args g => QaGlobal.article4Value2026Notes g }
 
 def model : GlobalModel := QaGlobal.model.forYear plan
 

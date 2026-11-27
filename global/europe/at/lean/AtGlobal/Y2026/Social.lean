@@ -1,4 +1,5 @@
 import AtGlobal.Social
+import AtGlobal.Y2026.Pit.Household
 
 /-! # Austria 2026: 2200 employer KV and PV on the 2026 Höchstbeitragsgrundlage (FLAF, AV, IESG, UV and WBF added, 2026-11-23)
 
@@ -148,6 +149,33 @@ def stUV : String := "ASVG § 51 (1) Z 2, (3): 1,1% (Dienstgeber zur Gänze); (6
 def stUVg : String := "ASVG § 5 (2), § 53a (1): Unfallversicherung 1,1% (geringfügig Beschäftigte)"
 def stWBF : String := "WBFBG § 3 (1) a, (2): 5 v. T. der allgemeinen Beitragsgrundlage (12 regular equal payments, at most 83 160 € in 2026: 12 x 6 930)"
 
+/-- WBFG 2018 §§ 1–2: compare the original filing years before using the dated employment facts. -/
+def wbfYearsMatch (g : CanonGlobal) : Bool :=
+  let original := (g.raw.getObjVal? "household").toOption.getD g.raw
+  g.year == 2026 && AtTax26.viennaWbfYearOk g.raw && AtTax26.viennaWbfYearOk original
+
+def wbfRoute (previous : CanonGlobal → Canon) (g : CanonGlobal) : Canon :=
+  let household := previous g
+  if wbfYearsMatch g then household else
+    let adults := arrField household.raw "adults"
+    if !adults.any (fun adult => (adult.getObjVal? "atWbfViennaOegkCoveredYear").isOk) then household else
+      { household with raw := household.raw.setObjVal! "adults" (Lean.Json.arr (adults.map fun adult =>
+        if (adult.getObjVal? "atWbfViennaOegkCoveredYear").isOk then adult.setObjVal! "atWbfViennaOegkCoveredYear" Lean.Json.null else adult)) }
+
+def wbfCovered (args : List String) (g : CanonGlobal) (adult : Lean.Json) : Bool :=
+  wbfYearsMatch g && AtTax26.viennaWbfEligible g.household.raw adult
+    ((AtTax26.parseOpts args).payments.getD (AtGlobal.Social.equalPayments args g))
+
+/-- WBFG 2018 § 2(1),(3),(4), Wiener Tarif § 1(1): same monthly general base and rate as the employee. -/
+def employerWbf (args : List String) (g : CanonGlobal) (adult : Lean.Json) (wages : Int) (event : String) : Charge :=
+  if wbfCovered args g adult then
+    charge .sscEmployer cWBF.name wages (fun annual => min annual (12 * AtTax26.yp2026.hbglMonth / 100))
+      (fun annual => divR .halfUp (12 * AtTax26.r2 (AtTax26.viennaWbfRate * divR .halfUp (100 * annual) 12)) 100)
+      (event := event) (level := .social) (bearer := .employer)
+      (statute := "WBFG 2018 §§ 1–2; Wiener Wohnbauförderungsbeitragstarif 2018 § 1 Abs. 1: jeweils 0,75 % (2026)")
+  else charge .sscEmployer cWBF.name wages (AtGlobal.Social.regularPayFor args g) (fun base => cWBF.amount base)
+    (event := event) (level := .social) (bearer := .employer) (statute := stWBF)
+
 /-- FLAF, AV, IESG on a household adult's wages (not geringfügig), UV, WBF as in 2025. -/
 def moreCharges (args : List String) (g : CanonGlobal) : List Charge :=
   if g.entity == .company then
@@ -176,7 +204,7 @@ def moreCharges (args : List String) (g : CanonGlobal) : List Charge :=
         flaf ++ (if a.age > 63 || AtGlobal.Social.avAge63Exempt g a i then [] else [charge .sscEmployer c3.name a.wages (fun x => if avBirthday > 0 then AtGlobal.Social.avAge63BirthdayBase args g raw x 6930 avBirthday else AtGlobal.Social.cappedEqualBase args g raw x 6930) (fun x => c3.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st3)])
         ++ (if a.age > 63 || AtGlobal.Social.avAge63Exempt g a i then [] else [charge .sscEmployer c4.name a.wages (fun x => if avBirthday > 0 then AtGlobal.Social.avAge63BirthdayBase args g raw x 6930 avBirthday else AtGlobal.Social.cappedEqualBase args g raw x 6930) (fun x => c4.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := st4)])
         ++ (if a.age < 60 then [charge .sscEmployer cUV.name a.wages (fun x => AtGlobal.Social.cappedEqualBase args g raw x 6930) (fun x => cUV.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stUV)] else [])
-        ++ [charge .sscEmployer cWBF.name a.wages (AtGlobal.Social.regularPayFor args g) (fun x => cWBF.amount x) (event := ev_) (level := .social) (bearer := .employer) (statute := stWBF)]
+        ++ [employerWbf args g raw a.wages ev_]
 
 #guard AtGlobal.Social.c5.amount 50000 == 1500
 #guard AtGlobal.Social.c5.name == "Kommunalsteuer"
@@ -185,6 +213,10 @@ def families : List Family :=
   [{ name := "2200/3000 employer contributions", covers := [.payroll, .sscEmployer], run := fun args g _ => charges args g ++ moreCharges args g ++ kommCharges args g }]
 
 def unsupported26 (args : List String) (g : CanonGlobal) : List String :=
+  (if (arrField g.household.raw "adults").any (fun adult =>
+      ((adult.getObjVal? "atWbfViennaOegkCoveredYear").isOk || adult.getObjValD "atViennaSoleEmployeeFullYear" == Lean.Json.bool true) &&
+      !(wbfCovered args g adult)) then
+    ["WBFG 2018 §§ 1–2: the Vienna tariff is not applied without the confirmed year, covered employment, fixed workplace and twelve regular wage payments"] else []) ++
   (if (g.entity == .company && g.company.payroll > 0) || g.household.adults.any (fun a => 0 < a.wages) then
     ["2026 employer contributions: KV, PV, AV, IESG-Zuschlag, Unfallversicherung on the 2026 ceiling 97 020 €, Dienstgeberbeitrag zum FLAF, Wohnbauförderungsbeitrag (83 160 €), Kommunalsteuer (added FLAF, AV, IESG, UV, WBF); IESG-ZuschlagsVO § 1: 0,1 vH read for 2026; IESG § 12 (2): full-year age 64+ exempt, age 63 requires monthly birthday facts; apprentices' AV 2,3 % and pension-entitlement/within-year AV age exemptions not applied; household full-year age 64+ exempt from employer AV; geringfügige Beschäftigung (up to 14 x 551,10 €): FLAF and UV only"]
   else []) ++ (if g.entity == .household && AtGlobal.Social.equalPayments args g != 14 && g.household.adults.zipIdx.any (fun (a, i) => divR .halfUp (100 * a.wages) (AtGlobal.Social.equalPayments args g) > 693000 && !(AtGlobal.Social.separateCeilingsApply args g (((arrField g.household.raw "adults").toList).getD i Lean.Json.null))) then ["ASVG §§ 45, 54: separate ceilings with additional wage concepts are not computed"] else []) ++ AtGlobal.Social.unsupportedSmallPayroll args g ++ AtGlobal.Social.unsupportedFlafBirthday args g ++ AtGlobal.Social.unsupportedAvAge63 args g ++ AtGlobal.Social.unsupportedCombinedSocial args g ++ AtGlobal.Social.unsupportedDeferral args g 6930

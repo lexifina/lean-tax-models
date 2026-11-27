@@ -63,7 +63,9 @@ def plan : YearPlan :=
     keepUnsupported := false,
     unsupported := fun args g => ((AtGlobal.Y2026.Consumption.unsupported args g).filter (fun s => !s.startsWith "5121 Tabaksteuer: 2026 not modelled")) ++ AtGlobal.Y2026.Tobacco.notes26 g ++ (if g.vehicles.any (fun v => v.newReg && !(AtGlobal.Other.p10atNova.any (·.selects g.year v))) then ["5200 Normverbrauchsabgabe: a vehicle no rule reaches: cars without CO2 (§ 6 (6) cylinder-capacity rule not modelled), motorcycles, vans (incomplete)"] else []) ++ AtGlobal.Corporate.unsupported args g ++ droppedNotes args g ++ AtGlobal.Y2026.Social.unsupported26 args g ++ AtGlobal.Y2026.Other.unsupported26 g }
 
-def model : GlobalModel := AtGlobal.Cover.wrapModel 2026 (AtGlobal.model0.forYear plan)
+def model : GlobalModel :=
+  let prior := AtGlobal.Cover.wrapModel 2026 (AtGlobal.model0.forYear plan)
+  { prior with route := Social.wbfRoute prior.route }
 
 #guard (AtGlobal.model0.families.filter plan.isUnknown).map (·.name) == []
 #guard model.year == "2026"

@@ -360,12 +360,39 @@ def erbstWithStatedPrior25 (t : Transfer) (raw : Lean.Json) : Int :=
     let combined := it.taxOn t (it.priorWithin t + t.statutoryValue)
     min (max (pos (combined - paid)) current) (pos t.statutoryValue / 2)
 
+/-- ErbStG §14(1): "von derselben Person" and "dem letzten Erwerb die früheren
+Erwerbe ... zugerechnet". Link ordinary cash gifts within the input year only
+when both party identifiers and valid acquisition dates are supplied. The
+existing explicit prior history remains authoritative; never add it twice.
+Current official §14 and §37(18) (the 2020 amendment affects paragraph 2),
+read 2026-11-27; existing 2025/2026 tariffs and allowances are unchanged.
+Sources/hashes: jobs/owndeb/X-1b0c5fbf-law.json. -/
+def ordinaryDatedCashGift (g : CanonGlobal) (t : Transfer) (r : Lean.Json) : Bool :=
+  (g.year == 2025 || g.year == 2026) && t.kind == .gift && t.prior.isEmpty &&
+  t.homeValue == 0 && t.businessValue == 0 && t.statutoryValue > 0 &&
+  strField r "assetKind" "cash" == "cash" &&
+  strField r "donorId" != "" && strField r "recipientId" != "" &&
+  (dateKey? (strField r "date")).isSome && dateYear? (strField r "date") == some g.year &&
+  !boolField r "deTaxPaidByOther" && !boolField r "deCompleteAcquisitionFacts"
+
+def sameYearGiftPrior (g : CanonGlobal) (t : Transfer) (r : Lean.Json) : Transfer :=
+  if !ordinaryDatedCashGift g t r then t else
+  let earlier := g.transfers.zipIdx.filterMap fun (p, i) =>
+    let q := (arrField g.raw "transfers").getD i Lean.Json.null
+    if ordinaryDatedCashGift g p q && p.relation == t.relation &&
+        p.person == t.person && strField q "donorId" == strField r "donorId" &&
+        strField q "recipientId" == strField r "recipientId" &&
+        decide (strField q "date" < strField r "date") then
+      some (p.statutoryValue, (0 : Nat)) else none
+  { t with prior := earlier }
+
 def ordinaryErbschaft : Family :=
   { name := "4300 ErbSt", covers := [.estate],
     run := fun _ g _ =>
       let indexed := g.transfers.zipIdx.filter (fun (t, _) => t.relation != .charity)
       indexed.zipIdx.map fun ((t, rawIndex), i) =>
         let raw := (arrField g.raw "transfers").getD rawIndex Lean.Json.null
+        let t := sameYearGiftPrior g t raw -- ErbStG §14(1), same donor and recipient
         -- f29 parity correction (2026-11-26): these stated-fact rules (ot3) were on the 2025 key only. ErbStG § 14 (1)
         -- ("Mehrere innerhalb von zehn Jahren von derselben Person anfallende Vermögensvorteile werden in der Weise
         -- zusammengerechnet ...") and § 17 (1) ("ein besonderer Versorgungsfreibetrag von 256 000 Euro") as on
@@ -408,6 +435,10 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if g.company.lossesForward ≠ 0 then ["Gewerbesteuer: loss carry-forward (GewStG § 10a) not read; trade tax computed without it"] else [])
   ++ (if g.entity == .company && (intField g.raw "deHebesatz" 0) == 0 then ["Gewerbesteuer at the 2025 statutory minimum Hebesatz (200 %): give deHebesatz for the municipality"] else [])
 
+  ++ (if g.transfers.length > 1 && g.transfers.zipIdx.any (fun (t, i) =>
+        let r := (arrField g.raw "transfers").getD i Lean.Json.null
+        t.kind == .gift && t.prior.isEmpty && !ordinaryDatedCashGift g t r) then
+      ["ErbStG §14: multiple gifts require donorId, recipientId and dated ordinary cash acquisitions, or explicit same-donor prior history; unlinked transfers assessed separately"] else [])
   ++ (if g.transfers.any (·.relation == .charity) then ["ErbStG § 13 exemptions for charities not modelled"] else [])
   ++ (if g.transfers.any (fun t => t.homeValue ≠ 0 || t.businessValue ≠ 0) then ["ErbStG § 13 (1) Nr. 4b/4c family home and §§ 13a-13c business reliefs not modelled"] else [])
   ++ (if g.assets.any (·.kind.isRealEstate) then ["Grundsteuer (GrStG 2025 Messzahlen, municipal Hebesatz) not modelled in the pilot"] else [])

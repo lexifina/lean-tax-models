@@ -54,7 +54,7 @@ structure PersonResult where
 
 /-- One adult. `kap` = this adult's capital surplus (negative: underskott); `gifts` = this adult's gifts. -/
 def person (p : Params) (stateFirst : Bool) (age : Nat) (wages selfEmp pension kap gifts : Int)
-    (pensionOnlyContribution : Bool := false) : PersonResult :=
+    (pensionOnlyContribution : Bool := false) (employeePensionWages : Option Int := none) : PersonResult :=
   let old := age ≥ p.oldAge
   -- SAL (2000:980) transition 6; Lag (1994:1744), transition 1998:680 point 3.
   -- SKV 433 2025/2026 section 7.4: "födda 1937 eller tidigare" pay no pension fee.
@@ -76,7 +76,9 @@ def person (p : Params) (stateFirst : Bool) (age : Nat) (wages selfEmp pension k
   let ct := (dual p).capitalTicks kap / BP
   -- SFB 59:22 point 2 and Lag (1994:1744) 3 § exclude that business component;
   -- pension fees on wages and ordinary income taxes are retained.
-  let fee := if exemptCohort then 0 else pensionFeeOn p wages (if smallBusinessBase then 0 else naring)
+  -- Lag (1994:1744) 2–3 §§ and SFB 59 kap. 8 §: the internal base can differ from taxable wages.
+  let feeWages := min (pos wages) (pos (employeePensionWages.getD wages))
+  let fee := if exemptCohort then 0 else pensionFeeOn p feeWages (if smallBusinessBase then 0 else naring)
   -- 67 kap. 6 §: arbetsinkomster are wages (SFB 59 kap. 8-12 §§) and self-employment income, not pensions
   let j := jsa p old (pos wages + naring) g
   let fi := fiCredit b
@@ -123,6 +125,14 @@ def perAdult (c : Canon) (k : String) (i : Nat) : Option Int :=
     | _ => none
   | _ => none
 
+/-- Internal covered-employment base used by the foreign-work layer; absent means the ordinary wage. -/
+def employeePensionWagesAt (c : Canon) (i : Nat) : Option Int :=
+  match c.raw.getObjVal? "adults" with
+  | .ok (.arr a) => match a[i]? with
+    | some j => (j.getObjValAs? Int "__seEmployeePensionWages").toOption
+    | none => none
+  | _ => none
+
 /-- Per-adult receipt of full general pension under SFB for the entire income year.
 The explicit boolean fact is separate from the amount/type of generic pension income.
 See owners/SE/sources/FULL_YEAR_PENSION.md for SAL 3:16 and both year pages. -/
@@ -157,6 +167,7 @@ def household (p : Params) (stateFirst : Bool) (c : Canon) : HouseResult :=
     let fullCompensation := (p.year == 2025 || p.year == 2026)
       && fullSicknessOrActivityCompensationAt c i
     person p stateFirst a.age a.wages a.selfEmployment a.pension k g (fullPension || fullCompensation)
+      (employeePensionWagesAt c i)
   { persons := (c.adults.zipIdx).map fun (a, i) => one i a,
     barnbidrag := barnbidragYear (c.childrenUnder 16) }
 

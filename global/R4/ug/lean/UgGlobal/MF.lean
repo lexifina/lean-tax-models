@@ -114,7 +114,9 @@ def interestRoute (m : GlobalModel) (g : CanonGlobal) : Canon :=
 
 def withMF (m : GlobalModel) : GlobalModel :=
   let routed := { m with route := interestRoute m }
-  { routed with families := routed.families.map (wrapCit routed) ++ [family routed] }
+  let families := routed.families.map (wrapCit routed) ++ [family routed]
+  let unsupported := fun args g => routed.unsupported args g ++ interestNotes g
+  { routed with families := families, unsupported := unsupported } -- Sch. 4 Part IX: unresolved maturity is disclosed on both year keys.
 
 def dated : DatedModel := { UgGlobal.dated with base := withMF UgGlobal.dated.base, years := UgGlobal.dated.years.map withMF }
 
