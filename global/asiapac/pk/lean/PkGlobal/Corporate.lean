@@ -31,9 +31,20 @@ open TaxKernel TaxKernel.Global
 /-- The rate by the company's flags (sector), else the general rate. -/
 def rateOf (co : Company) : Int := if co.flags.contains "bank" then 4300 else if co.flags.contains "smallCompany" then 2000 else 2900
 
+/-- ITO 2001 Second Schedule Part I clause (103A) read with s. 59AA(1),(3):
+"Any income derived from inter-corporate dividend within the group companies entitled to group taxation under section
+59AA subject to the condition that return of the group has been filed for the tax year."
+s. 59AA(1): "Holding companies and subsidiary companies of 100% owned group may opt to be taxed as one fiscal unit."
+s. 59AA(3): "The group taxation shall be restricted to companies locally incorporated under the Companies Act, 2017."
+FBR ITO 2001 amended upto 31.07.2025 (TY 2026, key 2025), SHA-256 87e66ffa..., pp. 113-114 & 587;
+amended upto 30.06.2026 (TY 2027, key 2026), SHA-256 1b611d31..., pp. 114 & 604.
+Condition status: 100% ownership modelled (participationMinBp := 10000); domestic payer modelled for composer domestic
+flows; irrevocable option s. 59AA(2), SECP designation s. 59AA(5), and group return filing not modelled (flagged). -/
 def cit (co : Company) : CorpRegime :=
   { name := "Income tax on companies",
-    sched := Schedule.flat (rateOf co) }
+    sched := Schedule.flat (rateOf co),
+    participationBp := 10000,
+    participationMinBp := 10000 }
 
 def citStatute : String := "Income Tax Ordinance 2001 First Schedule Part I Division II (Income Tax (Amendment) Act 2025: banking company tax year 2025 44 % (difference charged separately for 1 Jan - 30 Jun 2025), tax year 2026 43 %; small company 20 %, any other company 29 % in both tax years)"
 
@@ -93,8 +104,11 @@ def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if true then ["minimum tax on turnover (s. 113, 1.25 %) and the alternative corporate tax (s. 113C) are not modelled"] else [])
   ++ (if true then ["calendar 2025 split by days between tax year 2025 (181/365) and tax year 2026 (184/365) for the bank rate and the s. 4C super tax; a special tax year (s. 74 (3)) is not modelled"] else [])
   ++ (if !g.company.paymentsAbroad.isEmpty then ["Non-resident debt interest assumes no Pakistan permanent establishment and no exempt account under Second Schedule Part I clauses (78)/(79); account-specific exemptions, tax-status adjustments and sukuk returns are not separately computed" ] else [])
+  ++ (if g.company.dividendsReceived > 0 && g.company.participationBp ≥ 10000 then ["Inter-corporate dividend exemption (ITO 2001 Second Schedule Part I clause (103A), s. 59AA) assumes locally incorporated companies in a 100% owned group that irrevocably opted for group taxation, hold SECP group designation, and filed the group return"] else [])
 
 #guard (cit { profit := 1000000 }).citTax { profit := 1000000 } == 290000
+#guard (cit { profit := 5000000, dividendsReceived := 1000000, participationBp := 10000 }).citTax { profit := 5000000, dividendsReceived := 1000000, participationBp := 10000 } == 1160000
+#guard (cit { profit := 5000000, dividendsReceived := 1000000, participationBp := 9999 }).citTax { profit := 5000000, dividendsReceived := 1000000, participationBp := 9999 } == 1450000
 #guard (cit { profit := 1000000, flags := ["bank"] }).citTax { profit := 1000000 } == 430000
 #guard wht.amount { kind := .dividend, amount := 1000 } == 150
 #guard wht.amount { kind := .royalty, amount := 1000 } == 150
