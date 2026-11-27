@@ -54,16 +54,24 @@ private def wholeTurnover? (value : Lean.Json) : Option Int := do
 Art. 70: « moins de 50.000.000 FCFA de chiffre d’affaires annuel hors taxe, y compris celles disposant de
 plusieurs établissements »; art. 71: « exonérées, pour la première année civile d’activité »; art. 74:
 « le taux de l’impôt synthétique est fixé à 3 % ». Art. 73 keeps other income under its own rules.
-Per adult, ordinary continuing sole trade is the baseline. `businessTurnover` is the annual declared total
+Per adult, ordinary continuing trade or commercial services are the baseline. Art. 70(2)(b) excludes
+« les conseils fiscaux, [...] les comptables agréés et experts-comptables agréés » and investment-code approvals.
+`businessProfession` can identify a separate professional classification. `businessTurnover` is the annual declared total
 excluding tax for all establishments when different from `selfEmployment`. A net income without turnover
 does not establish the base. `realProfitRequired` also covers mandatory real status during art. 72 re-entry. -/
 private def soleTradeTax (selfIncome : Int) (facts : Lean.Json) : Except String Int := do
   let field := fun (key : String) => (facts.getObjVal? key).toOption
-  let text := fun (key fallback : String) => ((field key).bind fun value => value.getStr?.toOption).getD fallback
+  let text := fun (key fallback : String) => match field key with
+    | none => fallback
+    | some value => value.getStr?.toOption.getD ""
   let declared := field "businessTurnover"
   if selfIncome == 0 && declared.isNone then return 0
-  if text "businessActivity" "ordinaryTrade" != "ordinaryTrade" then
-    throw "business income: non-ordinary trade or professional activity requires its own assessment"
+  let activity := text "businessActivity" "ordinaryTrade"
+  let profession := text "businessProfession" "ordinary"
+  if ["taxAdviser", "accreditedAccountant", "accreditedExpertAccountant"].any (fun kind => kind == activity || kind == profession) then
+    throw "CGI art. 70(2)(b): excluded profession; real-profit assessment not computed"
+  if !["ordinaryTrade", "services", "ordinaryServices"].contains activity || profession != "ordinary" then
+    throw "business income: unclassified or non-ordinary activity requires its own assessment"
   let turnover ← match declared with
     | some value => match wholeTurnover? value with
       | some amount => pure amount
@@ -127,7 +135,7 @@ def out (c : Canon) : Out :=
   let hasBusiness := c.adults.any (·.selfEmployment != 0) ||
     adultFacts.any (fun facts => (facts.getObjVal? "businessTurnover").toOption.isSome)
   let businessDetail := if hasBusiness then
-    [Out.d "syntheticTax" businessTax, Out.dStr "businessTaxNote" "CGI arts. 70-74 (DGI 2017 consolidation): per ordinary continuing sole trade, annual declared turnover excluding tax across all establishments; other income assessed separately. selfEmployment denotes receipts unless businessTurnover is separately supplied or selfEmploymentBasis identifies net income."] else []
+    [Out.d "syntheticTax" businessTax, Out.dStr "businessTaxNote" "CGI arts. 70-74 (DGI 2017 consolidation): per ordinary continuing trade or service business, annual declared turnover excluding tax across all establishments; other income assessed separately. selfEmployment denotes receipts unless businessTurnover is separately supplied or selfEmploymentBasis identifies net income."] else []
   let unsup :=
     ["CGI consolidation of 2017 (DGI online code): lois de finances 2018-2025 not reached; amounts may be stale",
      (if w5 then "employeeSocial: INPS 3,6 % + AMO 3,06 % from the INPS guide (2013, official secondary); 3,6 % deducted (art. 7 a))" else "employeeSocial: INPS and AMO employee contributions not modelled (rates not read); the art. 7 a) pension deduction not taken"),

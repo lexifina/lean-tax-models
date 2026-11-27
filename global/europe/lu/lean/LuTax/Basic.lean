@@ -568,6 +568,7 @@ def outWith (args : List String) (c : Canon) : Out :=
   let indiv := args.contains "--individual"
   let eurostat := args.contains "--eurostat"
   let euromod := args.contains "--euromod"
+  let euromodFamily := euromod || args.contains "--euromod-family" -- CSS art. 272 statutory mode remains monthly.
   let us := (units c indiv).map fun u => { u with startYear := eurostat, june := euromod }
   let both := c.adults.length = 2 ∧ (c.adults.map Person.ofAdult).all Person.professional
   let as := us.map fun u =>
@@ -594,14 +595,14 @@ def outWith (args : List String) (c : Canon) : Out :=
   -- 1 August 2016 or the families arrived at Luxembourg before 1 August 2016" the transitional (group) amounts; with
   -- age only, a child aged `a` at the end of year `y` with y − a ≤ 2015 was born before 1 August 2016. Statute mode
   -- keeps the default false (entitlement on 31 July 2016 is not a fact of the canonical household).
-  let emBornBefore (i : Nat) : Bool := euromod && (c.children.getD i default).age + 2015 ≥ (c.year : Int)
+  let emBornBefore (i : Nat) : Bool := euromodFamily && (c.children.getD i default).age + 2015 ≥ (c.year : Int)
   let flag (i : Nat) : Bool := match (kidsRaw.getD i Json.null).getObjVal? "luEntitled2016" with
     | .ok (.bool b) => b | _ => emBornBefore i
   let nFlag := ((List.range c.children.length).filter flag).length
   let group := match c.raw.getObjVal? "luGroup2016" with
     | .ok (.num n) => (numToInt n).toNat | _ => nFlag
   let afC := sumInts ((c.children.zipIdx).map fun (k, i) =>
-    if euromod then afYearCJB (afBaseFor (flag i) group) c.year k.age else afYearCYB (afBaseFor (flag i) group) c.year k.age)
+    if euromodFamily then afYearCJB (afBaseFor (flag i) group) c.year k.age else afYearCYB (afBaseFor (flag i) group) c.year k.age)
   let rsC := if oecd then 0 else sumInts (c.children.map fun k => rentreeC k.age)
   -- incomeTax = cote − crédits (the crédits are imputed on the cote + majoration and refunded beyond it)
   let itC := taxFEC - feC - creditsC
@@ -619,6 +620,7 @@ def outWith (args : List String) (c : Canon) : Out :=
       "RELIBI 250 EUR per-agent de minimis not applied", "bonification d'impôt pour enfant (art. 123bis) not modelled",
       "frais de déplacement (art. 105bis/107bis) not modelled", "self-employed social base simplified"] ++ LuTax.MonthlyWageCredit.notes c ++
       LuTax.PropertyDependence.notes c propertyDep ++
+      (if euromodFamily && !euromod then ["--euromod-family (EUROMOD J2.0+ Luxembourg, §2.5.1.4): comparison convention for the family allowance only; tax and social contributions unchanged"] else []) ++
       (if euromod then ["--euromod (EUROMOD J2.0+ convention, not statute): maximum cotisable, SSM and the allocation-familiale index of June for all twelve months (EUROMOD reference date 30 June: Nowcasting prices note Feb 2025, 1.3-1.4; CR LU General remark 'as of June 30th, when relevant'); in 2022 the wage energy credit uses August through December (LU_2022 tintengee_lu; L.I.R. art. 154septies timing unchanged in statutory mode); children born before 1 August 2016 (y - age <= 2015) on the transitional group amounts (CR LU 2.5.1.4, Table 15)"] else []) ++
       (if eurostat then ["--eurostat (Eurostat earn_net ESMS 3.4): contribution ceiling and SSM of January for all twelve months; allocations familiales: the art. 272 amounts are the same for every age 6-11 (majoration 6-11), so the most-generous-within-6-11 rule changes nothing" ++ (if (yearP? c.year).isSome then "; for tax years before 2025 the tax credits introduced or ended within the year (CIE 2022, CIC 2023) are not re-timed to 1 January" else "")] else []) ++
       (if (yearP? c.year).isSome then ["tax year " ++ toString c.year ++ ": tarif, class 1a, CIS/CIP/CII, CI-CO2, CIM, CISSM, CIE, CIC (2023), contribution ceilings and allocations familiales by year (Years.lean); the 2022 CIE start month and the EMAF allocation months (July 2022, February 2023) follow from loi du 25.3.2015 art. 3 (2)-(4) and STATEC semestrial averages (Years.lean Index); allocation de rentrée scolaire and the other amounts as in 2025"] else []))

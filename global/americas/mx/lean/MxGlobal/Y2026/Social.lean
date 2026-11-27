@@ -25,12 +25,7 @@ release1/26 (8Jan2026): "a partir del 1 de febrero de 2026", diario117.31.
 Official held sources, hashes and scope
 The annual uniform wage and final whole-peso floor retain the existing scope. -/
 def employerImssRate26 (w rate : Int) : Int :=
-  if w ≤ 0 then 0 else
-  let period (days u : Int) : Int :=
-    let base := min (pos w * 100) (25 * u * 365)
-    let excess := pos (base - 3 * u * 365)
-    days * (2040000 * u * 365 + 110000 * excess + rate * base)
-  divR .down (period 31 11314 + period 334 11731) (365 * 1000000000)
+  if w ≤ 0 then 0 else employerImssDaily (w * 100) 365 rate 11314 11731
 
 def employerImss26 (w : Int) : Int := employerImssRate26 w rateSbc
 
@@ -49,9 +44,7 @@ def runImss26 (g : CanonGlobal) : List Charge :=
           (event := "payroll") (level := .social) (bearer := .entity)
           (statute := st26 ++ (if actual.isSome then "; arts. 28, 29, 37: declared days subject to employer quotas" else ""))]
       else
-        (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0).map fun (a, i) =>
-          charge .sscEmployer "IMSS cuotas patronales" a.wages id (employerImssFor26 g) (event := s!"adult {i + 1}") (level := .social)
-            (bearer := .employer) (statute := st26)
+        householdEmployerImss g (employerImssFor26 g) 31504 11314 11731 st26
 
 def sscF26 : Family := { sscF with run := fun _ g _ => runImss26 g }
 

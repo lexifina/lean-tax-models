@@ -21,7 +21,7 @@ def out26 (c : Canon) : Out :=
   let excluded := ThTax.section4Excluded c
   let ssOf (a : Adult) : Int := if w5 && !excluded then socialSecurity26 a else 0
   let idx := List.range c.adults.length
-  let assess (a : Adult) (i : Nat) : Int := pos a.wages + pos a.selfEmployment + pension40_1 c a i
+  let assess (a : Adult) (i : Nat) : Int := pos a.wages + pos a.selfEmployment + pension40_1 c a i + dividendAnnualIncomeFor c i
   let top : Nat := match c.adults with
     | [a0, a1] => if assess a1 1 > assess a0 0 then 1 else 0
     | _ => 0
@@ -34,19 +34,19 @@ def out26 (c : Canon) : Out :=
     let ch := if i = top then childrenAllowance (c.children.map (·.age)) 2026 (childDeductionExclusions c 2026) (childHigherEducation c) (childCourtCapacity c) else 0
     let employmentIncome := pos a.wages + pension40_1 c a i
     let base := employmentIncome - expenseDeduction employmentIncome + pos a.selfEmployment + ownedBuildingRentNet c
-    let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterestFor c i + dividendAnnualIncome c -- Code47(1)(ซ), MR126(53), Code47bis gross-up, Code48(1).
+    let net := base - personal - sp - ch - ssOf a - qualifiedHomeLoanInterestFor c i + dividendAnnualIncomeFor c i -- Code47(1)(ซ), MR126(53), Code47bis gross-up, Code48(1).
     let intr := interestShare c i
     -- Code48(2): rental gross stays in the non-employment minimum-tax basis.
-    let t := incomeTaxWithInterest net (pos a.selfEmployment + ownedBuildingRentGross c + dividendAnnualIncome c) intr
+    let t := incomeTaxWithInterest net (pos a.selfEmployment + ownedBuildingRentGross c + dividendAnnualIncomeFor c i) intr
       (c.bool? "thInterestSeparateElection")
     -- Code48(1),48(3)(a): inclusion reports interest unless the separate tax is elected.
-    (t - dividendAssessmentCredit c, pos (if (c.bool? "thInterestSeparateElection") == some true then net else net + intr))
+    (t - dividendAssessmentCreditFor c i, pos (if (c.bool? "thInterestSeparateElection") == some true then net else net + intr))
   let rs := (c.adults.zip idx).map fun (a, i) => person a i
   Out.make c "TH" "THB" (sumInts (rs.map (·.1))) (employeeSocial := sumInts (c.adults.map ssOf))
     (detail := [Out.d "taxableIncome" (sumInts (rs.map (·.2))),
       Out.dStr "note" "interest: included under section48(1) unless an eligible section48(3)(a) separate-tax election is confirmed. Confirmed single-taxpayer owned-building standard rental expenses are included; self-employment is net of section40(8) expenses."])
     (unsupported := pensionContributionReliefUnsupported c ++
-      (if ["thInterestOwnerIndex", "thHomeLoanInterestOwnerIndex"].any (fun key => adultOwnerDeclared c key && !(declaredAdultOwner c key).isSome) then ["income or mortgage owner: declared adult index is invalid; recipient/claimant attribution unresolved"] else []) ++
+      (if ["thInterestOwnerIndex", "thHomeLoanInterestOwnerIndex", "thDividendOwnerIndex"].any (fun key => adultOwnerDeclared c key && !(declaredAdultOwner c key).isSome) then ["income or mortgage owner: declared adult index is invalid; recipient/claimant attribution unresolved"] else []) ++
       (if c.adults.any (fun a => a.wages > 0) ∧ !w5 ∧ !excluded then ["employee social security contributions and their s. 47 (1) (ฌ) deduction: ministerial regulations on rate and wage base not reached"] else []) ++
       (if c.dividends ≠ 0 && !dividendCreditAssessmentSupported c then ["dividends: annual credit requires confirmed eligible Thai-company income, recipient status and actual single company tax rate; other dividend classes and allocation are unresolved"] else []) ++
       (if c.rentalIncome ≠ 0 ∧ ownedBuildingRentSupported c = false then ["rent: owned-building standard expenses require confirmation and one taxpayer; other assets, subletting, proved actual expenses and allocation between taxpayers are not computed (Decree11s5)"] else []) ++

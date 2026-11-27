@@ -356,7 +356,16 @@ The supplied confirmation covers an ordinary, non-needy natural-person recipient
 full cantonal liability, final net statutory valuation under109-112, and absence
 of exemptions107b/113 or special business treatment114a. Only exact whole-franc
 liabilities are represented; fractional settlement remains uncomputed.
-The2026 indexed allowance is unread; a confirmed request does not import2025.
+2026: GR StG4/114, edition3686 inforce1January2026;
+Art4: "ändern sich ... Artikel114Absatz1 ..." and "auf100Franken ... aufzurunden".
+Official ESTV annual request TaxYear2026 publishes "Deduction":7700 for
+ordinary recipients; this separately verifies the figure for2026. Public source:
+https://swisstaxcalculator.estv.admin.ch/delegate/ost-integration/v1/lg-proxy/operation/c3b67379_ESTV/API_calculateManyInheritanceTaxes
+Raw SHA256e08c69201db2f5cec4331f687757f668ee108d2fef643e85c8867ea2061ad969.
+The response tax amount still uses a different deduction; compute the liability
+from StG114(3), not that response amount. Annual publication/provision/conditions:
+ownch/GR_CONFIRMED_2026_LAW.md. Bothyears retain the same confirmed full-liability
+ordinary non-needy assessment conditions; no inferred partial/special treatment.
 Official URL, version, quotes, hash and conditions: Y26D/sources/gr_assessment_source.json. -/
 def grAssessedRequested (g : CanonGlobal) : Bool :=
   if (g.year != 2025 && g.year != 2026) ||
@@ -369,7 +378,7 @@ def grAssessedRate (t : Transfer) : Int :=
   if t.relation == .sibling || t.relation == .nieceNephew then 500 else 1500
 
 def grAssessedQualified25 (g : CanonGlobal) : Bool :=
-  if !grAssessedRequested g || g.year != 2025 || g.entity != .household ||
+  if !grAssessedRequested g || g.entity != .household ||
       !statedGrEstate25 g ||
       (g.raw.getObjValAs? Bool "grEstateOrdinaryAssessmentConfirmed").toOption != some true then false else
   match g.transfers, (g.raw.getObjValAs? (Array Lean.Json) "transfers").toOption with
@@ -393,16 +402,14 @@ def grAssessedCharges25 (g : CanonGlobal) : List Charge :=
       (fun _ => pos (t.statutoryValue - 7700))
       (fun _ => divR .down (pos (t.statutoryValue - 7700) * grAssessedRate t) BP)
       (event := s!"{if t.kind == .gift then "gift" else "inheritance"} {i + 1}") (level := .state)
-      (statute := "GR StG BR720.000 arts106-114, indexed official edition1January2025 art114(1)(c): CHF7700; art114(3): parental stem5percent, other15percent; confirmed ordinary full cantonal assessment, exact whole-CHF liability; municipal tax separate")
+      (statute := "GR StG BR720.000 arts4,106-114; indexed2025officialPDF and2026officialESTVannualdeduction publication: CHF7700; art114(3): parental stem5percent, other15percent; confirmed ordinary full cantonal assessment, exact whole-CHF liability; municipal tax separate")
 
 def grAssessedNotes (g : CanonGlobal) : List String :=
   if !grAssessedRequested g then [] else
-  if g.year == 2026 then
-    ["4300 Graubünden assessed ordinary transfer uncomputed: applicable 2026 indexed allowance is unverified. The published 2025 amount is not applied to this explicit 2026 request. Municipal tax remains separate."]
-  else if !grAssessedQualified25 g then
+  if !grAssessedQualified25 g then
     ["4300 Graubünden assessed ordinary transfer uncomputed: requires true grEstateOrdinaryAssessmentConfirmed, one explicit gift/inheritance to a sibling, niece/nephew or unrelated natural person, full cantonal liability, explicit nonnegative net assessed value, no special exemption/need/business treatment or prior gifts, and an exact whole-CHF tax result. Fractional settlement is not verified."]
   else
-    ["4300 Graubünden 2025: confirmed ordinary non-needy natural-person assessment with full cantonal liability and final net statutory value; published CHF7700 deduction. Exemptions107b/113, special business treatment114a, partial liability, special kinship and municipal tax are outside this profile. Exact whole-CHF statutory liability; no final payment-rounding assumption."]
+    ["4300 Graubünden2025/2026: confirmed ordinary non-needy natural-person assessment with full cantonal liability and final net statutory value; separately published annualCHF7700 deduction. Exemptions107b/113, special business treatment114a, partial liability, special kinship and municipal tax are outside this profile. Exact whole-CHF statutory liability; no final payment-rounding assumption."]
 
 /- Canton Appenzell Innerrhoden: StG640.000 arts.95-101, current version2302,
 in force since1January2024; official publication read26November2026 for both years.

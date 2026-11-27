@@ -281,6 +281,9 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
     | none =>
       let g' := if r.against == deductDefault then withHh g (mapIdx h "adults" ai (fun a => deductFrom a x))
         else deductOn g ai r.against x
+      -- EStG § 16 Abs. 1 Z 1: this interest has already reduced the positive rent in the repriced household.
+      let g' := if r.key == "investmentLoanInterest" && r.against == ["rentalIncome"] && flag h "atRentalCurrentLossOffsetConfirmed" then
+        withHh g' ((hhJ g').setObjVal! "atRentalCurrentLossOffsetConfirmed" (.bool false)) else g'
       { st with g := g', out := st.out ++ delta m args g g' .pit r.name r.statute x }
   | .flat name rate =>
     let t := bp x rate

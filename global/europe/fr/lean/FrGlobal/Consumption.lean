@@ -86,16 +86,36 @@ def energyProductsReady (g : CanonGlobal) : Bool :=
   g.year == 2025 && (consumptionC g).all (fun (_,_,c) => c.origin == "")
     && (energyProductRates g).all (·.isSome)
 
+/-- CGI art.1724: "arrondie à l'euro le plus proche", "0,50 ... comptée pour 1",
+"au niveau du décompte de chaque impôt ou taxe". Official DGFiP CA3 notices,
+millesimes2025/2026: "La base imposable et le montant de l'impôt sont arrondis
+à l'euro le plus proche"; notices3310-ca3-sd_5047.pdf (2025) and_5426.pdf (2026).
+National mainland basket: retain exact embedded TVA fractions through the tax
+sum, then round once. These annual basket totals do not model individual invoices
+or CA3 return boxes. Rate classification and dated-product conditions are unchanged. -/
+def roundedVatBasketDue (xs : List (Spend × Int)) : Int :=
+  let rates := (xs.map (·.2)).eraseDups
+  let fractions := rates.map fun bp =>
+    let gross := isum ((xs.filter (fun x => x.2 == bp)).map (fun x => pos x.1.amount))
+    (gross * bp, BP + bp)
+  let total := fractions.foldl (fun (n, d) (a, b) => (n * b + a * d, d * b)) (0, 1)
+  divR .halfUp total.1 total.2
+
 def qualifiedEnergyBasket (g : CanonGlobal) : List Charge :=
   if g.consumption.isEmpty then [] else
-  if !energyProductRoute g then [vat.basketCharge g.consumption (vatStatute ++ (if g.consumption.any (fun s => s.good == .newspapers) then "; CGI art. 298 septies (qualifying press, mainland 2,1 %)" else ""))]
+  if !energyProductRoute g then
+    let due := roundedVatBasketDue (g.consumption.map fun s => (s, vat.rateOf s.good))
+    [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
+      (event := "basket") (bearer := .consumer)
+      (statute := vatStatute ++ "; CGI art.1724 (2025/2026 DGFiP CA3 notices): tax total rounded once, nearest euro, 0.50 up" ++ (if g.consumption.any (fun s => s.good == .newspapers) then "; CGI art.298 septies (qualifying press, mainland 2,1 %)" else ""))]
   else if !energyProductsReady g then [] else
-  let due := isum ((g.consumption.zip (energyProductRates g)).map fun (s,r) =>
-    let bp := r.getD 0
-    divR .down (s.amount * bp) (BP+bp))
+  let due := roundedVatBasketDue ((g.consumption.zip (energyProductRates g)).map fun (s,r) => (s,r.getD 0))
   [charge .vat vat.name (isum (g.consumption.map (·.amount))) id (fun _ => due)
     (event := "basket") (bearer := .consumer)
-    (statute := "CGI278,278-0bisB; Loi2025-127art20XI(A/B): qualifying network subscription5.5% for periods starting before1August2025,20% thereafter; usage20%; https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000051168007")]
+    (statute := "CGI278,278-0bisB; Loi2025-127art20XI(A/B): qualifying network subscription5.5% for periods starting before1August2025,20% thereafter; usage20%; CGI art.1724: total rounded once, nearest euro, 0.50 up; https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000051168007")]
+
+#guard roundedVatBasketDue [({good := .clothing, amount := 3}, 2000)] == 1
+#guard roundedVatBasketDue [({good := .clothing, amount := 3}, 2000), ({good := .clothing, amount := 3}, 2000)] == 1
 
 def excise : Excise :=
   { rates := [

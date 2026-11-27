@@ -2,6 +2,7 @@ import TaxKernel.Global
 import TaxKernel.Global2.MultiYear
 import MxTax.Household
 import MxGlobal.Y2026.Pit.Household
+import MxGlobal.Social
 
 /-!
 # Household concepts (`concept-1`): optional statutory inputs shared by the models
@@ -407,7 +408,10 @@ def imssEquityFamily (m : GlobalModel) : Family :=
         if addition ≤ 0 || num adult "wages" * 100 ≤ minimum * 365 || num adult "pension" != 0 ||
             flag adult "mxAsimilado" then [] else
         let adjusted := withHh g (addTo household idx "wages" addition)
-        delta m args g adjusted .imss "IMSS remuneración integrada en especie" "LSS arts. 27–30, 36, 107 y 211" addition }
+        let charges := delta m args g adjusted .imss "IMSS remuneración integrada en especie" "LSS arts. 27–30, 36, 107 y 211" addition
+        if MxGlobal.Social.declaredMonthlyImssCdmx g.year adult then
+          charges.filter (fun charge => charge.oecd == .sscEmployee)
+        else charges }
 
 def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :=
   if rs.isEmpty && ds.isEmpty then m else { m with families := m.families ++ [family m rs ds, imssEquityFamily m] }

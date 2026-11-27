@@ -291,7 +291,12 @@ def ordinaryTerminationSupported (args : List String) (g : CanonGlobal) (person 
      flag person "voluntaryGkvEvenMonthlyIncome" && flag person "voluntaryGkvFundSupplementKnown")) &&
   -- EStG §§19,24 Nr.1(a),32a: retain car pay and compensation in the
   -- ordinary assessment; §32d(6) does not remove employment income.
-  simpleTermination (args.filter (· != "--32d6")) g
+  let home := hhJ g
+  -- EStG §§19,24 Nr.1(a),32a,32d(1): a separate annual private gain does not remove ordinary employment income.
+  let scope := if num home "capitalGains" > 0 && !(args.contains "--32d6") &&
+      (flag person "terminationPaymentNoRelief" || person.getObjValD "terminationPaymentQualifiesForRelief" == Json.bool false)
+    then withHh g (setI home "capitalGains" 0) else g
+  simpleTermination (args.filter (· != "--32d6")) scope
     (setI (setI ((person.setObjVal! "selfEmployment" (toJson (0 : Int))).setObjVal!
       "voluntaryGkvNoSickPay" (Json.bool false)) "carListPrice" 0) "companyCarListPrice" 0)
 
