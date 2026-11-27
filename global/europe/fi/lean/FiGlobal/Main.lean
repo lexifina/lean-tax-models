@@ -1,6 +1,7 @@
 import FiGlobal.EmployerProfile
 import FiGlobal.SecuritiesCost
 import FiGlobal.CapitalBands
+import FiGlobal.CapitalLosses
 import FiGlobal.Model
 import FiGlobal.SupplyTaxConcepts
 import FiGlobal.ConsumptionTaxConcepts
@@ -17,4 +18,4 @@ import FiGlobal.IncomeCharacterConcepts
 /-- `figlobal`: without `--global` exactly the 1.x exe; with `--global` kernel 2.0. -/
 -- 2025 model (compat probes): TaxKernel.Global.globalMain legacyMain FiGlobal.model args
 def main (args : List String) : IO UInt32 :=
-  TaxKernel.Global.datedMain FiGlobal.EmployerProfile.legacy (FiGlobal.EmployerProfile.dated (FiGlobal.IncomeCharacterConcepts.dated (FiGlobal.ExciseConcepts.dated (FiGlobal.SupplyTaxConcepts.dated (FiGlobal.ConsumptionTaxConcepts.dated 20000 true (FiGlobal.HouseholdConcepts.dated (FiGlobal.CxxConcepts.wrap (FiGlobal.CxeConcepts.wrapD (FiGlobal.CapitalBands.dated (FiGlobal.SecuritiesCost.dated FiGlobal.MF.dated)))))))))) args
+  TaxKernel.Global.datedMain FiGlobal.EmployerProfile.legacy (FiGlobal.EmployerProfile.dated (FiGlobal.IncomeCharacterConcepts.dated (FiGlobal.ExciseConcepts.dated (FiGlobal.SupplyTaxConcepts.dated (FiGlobal.ConsumptionTaxConcepts.dated 20000 true (FiGlobal.HouseholdConcepts.dated (FiGlobal.CxxConcepts.wrap (FiGlobal.CxeConcepts.wrapD (FiGlobal.CapitalLosses.dated (FiGlobal.CapitalBands.dated (FiGlobal.SecuritiesCost.dated FiGlobal.MF.dated))))))))))) args
