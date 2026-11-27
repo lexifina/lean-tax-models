@@ -174,21 +174,77 @@ def fundExemptAmt (privateFundFullExempt : Bool) (g : CanonGlobal) (zmProfit : I
          "; ITA Cap. 323 Second Schedule Part III para 5 (1) (l) (Act No. 22 of 2024 s. 13 & Act No. 17 of 2025 s. 15 (a)): approved collective investment scheme / fund income exempt to the extent distributed to participants")
     | .error _ => (0, "")
 
+/-- Exempt organisations under ITA Cap. 323 s. 15 & Second Schedule Part III (2025 & 2026):
+* Held primary Acts:
+  - (sha256 `ee9fc06fdd8bf7f88c345fbb26cb6cf7439731ae65114fe8af18d71aa0d950c2`,
+    Second Schedule Part III para 5 (1)): `"5. (1) The income is exempt from tax of any- (a) local authority; ...
+    (c) registered trade unions; ... (f) approved fund or medical aid society; ... (j) political party registered as a
+    statutory society under the Societies Act."`
+  - Income Tax (Amendment) Act No. 1 of 2009 s. 14 (a) (ii) (sha256
+    `2564a498f774c20a2466c103ee8c03c4ed2540d7eafc00445fe75440ed0652d0`): inserts `"(k) statutory body;"` (note: rental
+    income of a statutory body remains taxable under para 6B per Act No. 43 of 2021 s. 11 (b)).
+  - Income Tax (Amendment) Act No. 43 of 2021 s. 11 (a) (sha256
+    `63634f4422d67e262fb6bbc2e1861f15386759536ed223634394ad0bb42cf33d`): inserts `"(m) income real estate investment trust
+    approved by the Securities and Exchange Commission;"` (renumbered as `(n)` from 1 Jan 2026 by Income Tax (Amendment)
+    (No. 2) Act No. 17 of 2025 s. 15 (c), sha256
+    `e8f7f240fb849438829eaf5495c86d758691e5877eb4eae02553a89d497d4d64`).
+  - Income Tax (Amendment) Act No. 17 of 2018 s. 13 (a)-(b) (sha256
+    `cb11fb104992954ca0d74a9b029c2fedea3b944218ab4885536c9ee228f72f73`, p. 324), substituting para 6 (1)-(2):
+    `"(1) There is exempt from tax the income of a public benefit organisation established for the promotion of religion or
+    education, or for the relief of poverty or other distress, if— (a) in relation to the people of the Republic, the income
+    may not be expended for any other purpose; and (b) the Minister has approved the exemption from tax the income of that
+    public benefit organisation."` Under para 6 (2), profit from an unrelated/commercial business (`"unrelatedBusiness"` /
+    `"commercialBusiness"` flag) is not exempt and remains subject to ordinary CIT.
+* Non-resident WHT (`whtR.charges g.company`) still applies on cross-border payments made by an exempt organisation. -/
+def citEntityTags (g : CanonGlobal) : List String :=
+  let ek := strField g.raw "entityKind" ""
+  (if ek.isEmpty then [] else [ek]) ++ g.company.flags ++ companySectorList g
+
+def citExemptOrgStatute (is2026 : Bool) (g : CanonGlobal) : Option String :=
+  let tags := citEntityTags g
+  let has (xs : List String) : Bool := tags.any (xs.contains ·)
+  if has ["localAuthority"] then
+    some "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (a): local authority exempt from income tax"
+  else if has ["tradeUnion"] then
+    some "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (c): registered trade union exempt from income tax"
+  else if has ["approvedFund", "medicalAidSociety"] then
+    some "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (f): approved fund or medical aid society exempt from income tax"
+  else if has ["politicalParty"] then
+    some "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (j): registered political party exempt from income tax"
+  else if has ["statutoryBody"] then
+    some "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (k) (Act No. 1 of 2009 s. 14 (a) (ii)): statutory body exempt from income tax (rent remains taxable under para 6B)"
+  else if has ["reit", "incomeReit"] then
+    some (if is2026 then
+      "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (n) (Act No. 43 of 2021 s. 11 (a); renumbered by Act No. 17 of 2025 s. 15 (c)): SEC-approved income REIT exempt from income tax"
+    else
+      "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (m) (Act No. 43 of 2021 s. 11 (a)): SEC-approved income REIT exempt from income tax")
+  else if has ["pbo", "publicBenefitOrganisation", "approvedPbo", "charity"] &&
+          !has ["unrelatedBusiness", "commercialBusiness"] then
+    some "Income Tax Act Cap. 323 s. 15 & Second Schedule Part III para 6 (1)-(2) (Act No. 17 of 2018 s. 13): Minister-approved Public Benefit Organisation exempt from income tax (excluding unrelated commercial business)"
+  else
+    none
+
 def corporateFor (exemptThr : Int) (totStatute : String) (privateFundFullExempt : Bool := false) : Family :=
   { name := "1200 Corporate income tax", covers := [.cit],
     run := fun _ g _ =>
       if g.entity != .company then [] else
       let mainCh :=
-        if isTurnoverEligible g then turnoverTaxCharge exemptThr totStatute g
-        else
-          let fsp := foreignProfitExcl g
-          let p1 := g.company.profit - fsp
-          let (fundEx, fundSt) := fundExemptAmt privateFundFullExempt g p1
-          let p2 := p1 - fundEx
-          let cd := charitableDed g p2
-          let co' := if fsp > 0 || fundEx > 0 || cd > 0 then { g.company with profit := p2 - cd } else g.company
-          let (reg, st) := pickCorpRegime g
-          R4.citCharge reg minT co' (st ++ fundSt) (step := 1)
+        match citExemptOrgStatute privateFundFullExempt g with
+        | some exSt =>
+          -- ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) / para 6 (1)-(2): exempt organisation 0 % CIT
+          flatCharge .cit "Corporate income tax (exempt organisation, Second Schedule Part III)" 0
+            (base := pos g.company.profit) (bearer := .entity) (statute := exSt)
+        | none =>
+          if isTurnoverEligible g then turnoverTaxCharge exemptThr totStatute g
+          else
+            let fsp := foreignProfitExcl g
+            let p1 := g.company.profit - fsp
+            let (fundEx, fundSt) := fundExemptAmt privateFundFullExempt g p1
+            let p2 := p1 - fundEx
+            let cd := charitableDed g p2
+            let co' := if fsp > 0 || fundEx > 0 || cd > 0 then { g.company with profit := p2 - cd } else g.company
+            let (reg, st) := pickCorpRegime g
+            R4.citCharge reg minT co' (st ++ fundSt) (step := 1)
       [mainCh] ++ whtR.charges g.company }
 
 def corporate : Family :=
@@ -228,6 +284,16 @@ def corporate26 : Family :=
 #guard ((corporate26.run [] { id := "pfind26_ret", entity := .company, household := default, raw := Lean.Json.mkObj [("entityKind", Lean.Json.str "fund"), ("company", Lean.Json.mkObj [("distributedBp", Lean.Json.num 0)])], company := { profit := 1000000, flags := ["privateFund"] } } []).map (·.due)) == [0]
 #guard ((corporate26.run [] { id := "fund26_dist75", entity := .company, household := default, raw := Lean.Json.mkObj [("entityKind", Lean.Json.str "fund"), ("company", Lean.Json.mkObj [("distributedBp", Lean.Json.num 7500)])], company := { profit := 1000000 } } []).map (·.due)) == [75000]
 #guard ((corporate26.run [] { id := "co26_dist100", entity := .company, household := default, raw := Lean.Json.mkObj [("entityKind", Lean.Json.str "company"), ("company", Lean.Json.mkObj [("distributedBp", Lean.Json.num 10000)])], company := { profit := 1000000 } } []).map (·.due)) == [300000]
+#guard ((corporate.run [] { id := "ex_la25", entity := .company, household := default, company := { profit := 1000000, flags := ["localAuthority"], paymentsAbroad := [{ kind := .dividend, amount := 1000000 }] } } []).map (·.due)) == [0, 200000]
+#guard ((corporate26.run [] { id := "ex_la26", entity := .company, household := default, company := { profit := 1000000, flags := ["localAuthority"] } } []).map (·.due)) == [0]
+#guard ((corporate.run [] { id := "ex_tu25", entity := .company, household := default, company := { profit := 1000000, flags := ["tradeUnion"] } } []).map (·.due)) == [0]
+#guard ((corporate26.run [] { id := "ex_af26", entity := .company, household := default, company := { profit := 1000000, flags := ["approvedFund"] } } []).map (·.due)) == [0]
+#guard ((corporate.run [] { id := "ex_sb25", entity := .company, household := default, company := { profit := 1000000, flags := ["statutoryBody"] } } []).map (·.due)) == [0]
+#guard ((corporate.run [] { id := "ex_reit25", entity := .company, household := default, company := { profit := 1000000, flags := ["reit"] } } []).map (·.due)) == [0]
+#guard ((corporate26.run [] { id := "ex_reit26", entity := .company, household := default, company := { profit := 1000000, flags := ["incomeReit"] } } []).map (·.due)) == [0]
+#guard ((corporate.run [] { id := "ex_pbo25", entity := .company, household := default, company := { profit := 1000000, flags := ["pbo"] } } []).map (·.due)) == [0]
+#guard ((corporate26.run [] { id := "ex_pbo26", entity := .company, household := default, raw := Lean.Json.mkObj [("entityKind", Lean.Json.str "charity")], company := { profit := 1000000 } } []).map (·.due)) == [0]
+#guard ((corporate26.run [] { id := "ex_pbo_bus26", entity := .company, household := default, company := { profit := 1000000, flags := ["pbo", "unrelatedBusiness"] } } []).map (·.due)) == [300000]
 
 def corporateNotes (g : CanonGlobal) : List String :=
   if g.entity != .company then [] else
@@ -235,7 +301,7 @@ def corporateNotes (g : CanonGlobal) : List String :=
    "Income Tax (Amendment) Act No. 10 of 2025 (published 19 Aug 2025) adds s. 14A, a minimum alternative tax of 1 % of turnover (Charging Schedule para 8) credited against income tax for five years; not modelled (regulations under s. 14A (6), application to the 2025 charge year not established)",
    "30 % tax EBITDA interest limitation (ITA Cap. 323 s. 29 (1) (a), Act 17/2018 s. 2, Act 43/2021 s. 5, Act 17/2025 s. 3): bank, insurer, and pension scheme exclusions (s. 29 (6)) modelled via company.sector (2025 & 2026); non-bank BFSA institutions, 2026 railway PPP SPV 70 % cap (s. 29 (1C)), and disallowed-interest carry-forward (s. 29 (4)) not modelled",
    "50 % loss carry-forward cap (ITA Cap. 323 s. 30 (1)-(2), Act 22/2024 s. 3; unchanged for general companies in 2026): same-source restriction, 5/10-year horizon, and 2026 railway PPP SPV 70 % cap (s. 30 (1A)) not modelled",
-   "approved collective investment scheme & private fund exemption (ITA Cap. 323 Second Schedule Part III para 5 (1) (l)-(m), Act 22/2024 s. 13 & Act 17/2025 s. 15): entityKind = 'fund' exempt to the extent distributed (company.distributedBp) in 2025 & 2026; privateFund flag fully exempt on retained income from 2026 (para 5 (1) (m))",
+   "exempt organisations (ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (a), (c), (f), (j), (k), (l)-(n) & para 6 (1)-(2); Acts 1/2009, 17/2018, 43/2021, 22/2024, 17/2025): localAuthority, tradeUnion, approvedFund/medicalAidSociety, politicalParty, statutoryBody, SEC-approved income REIT, approved PBO/charity (unrelatedBusiness/commercialBusiness taxable under para 6 (2)), and collective investment scheme / private fund (2025 distributedBp, 2026 privateFund fully exempt) modelled for 2025 & 2026; statutory-body rent (para 6B), co-operative K800/member (para 5 (3)), non-profit clubs/societies (para 5 (1) (d)-(e)), reciprocal shipping/air (para 5 (4)), and Ministerial development orders (para 5 (5)) not separately modelled",
    "royalties (para 7 (v)) and management/consultancy fees (para 7 (iv)) to non-residents 20 % final (Act No. 10 of 2012 p. 7); non-resident contractors 20 % (para 6 (1) (b) (ii), Act 17/2018)"]
 
 end ZmGlobal
