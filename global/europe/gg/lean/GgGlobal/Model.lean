@@ -6,8 +6,7 @@ Income Tax (Guernsey) Law 1975: individuals pay 20 % of income above the persona
 GBP 15,200: gov.gg rates and allowances, Budget 2026), withdrawn by GBP 1 for every GBP 5 of income above GBP 82,500
 (2025) / GBP 85,000 (2026); the tax on worldwide income is capped at GBP 320,000 (Budget 2026). Companies: 0 % company
 standard rate; 10 % company intermediate rate (banking, insurance, fiduciary, fund administration and investment
-management); 20 % company higher rate (Guernsey land and property income, regulated utilities, large retailers). No
-capital gains tax.
+management); 20 % company higher rate (Guernsey land and property income, regulated utilities, large retailers). Capital gains are excluded from this simplified computation; their full treatment is not verified.
 -/
 
 namespace GgGlobal
@@ -16,7 +15,7 @@ open TaxKernel TaxKernel.Global Lean
 def bp (x r : Int) : Int := divR .down (x * r) BP
 
 /-- Income of an adult: own earnings and pension, and a share of the household's interest, dividends and rent (equal
-halves for two adults). Capital gains are not income: there is no capital gains tax. -/
+halves for two adults). Capital gains are excluded from this calculation; their legal treatment is not fully verified. -/
 def incomeOf (c : Canon) (i : Nat) (a : Adult) : Int :=
   let sh (x : Int) : Int := if c.adults.length == 2 then (if i == 0 then half1 x else half2 x) else x
   pos (a.wages + a.selfEmployment + a.pension + sh c.interest + sh c.dividends + sh c.rentalIncome)
@@ -32,7 +31,7 @@ def taxOf (y : Nat) (c : Canon) : Int := isum (c.adults.zipIdx.map fun (a, i) =>
 def out (y : Nat) (c : Canon) : Out :=
   let t := taxOf y c
   Out.make c "GG" "GBP" t (detail := [Out.d "taxYear" (y : Int), Out.d "income" (isum ((c.adults.zipIdx.map fun (a, i) => incomeOf c i a)))])
-    (unsupported := ["social security contributions not modelled (incomplete)", "capital gains: no capital gains tax (not income)"]
+    (unsupported := ["social security contributions not modelled (incomplete)", "capital gains excluded; tax treatment not fully verified"]
       ++ (if c.children.isEmpty then [] else ["child and other personal reliefs not modelled"]))
 
 def country : Country := { code := "GG", name := "Guernsey", currency := "GBP", year := "2025", compute := out 2025 }
@@ -66,13 +65,16 @@ Income Tax (Guernsey) Law 1975 s. 42A, inserted by the Income Tax (Independent T
 Ordinance 2020 s. 5, commenced 1 January 2023; grandfathered cap and allowance transfers remain unmodelled. -/
 def routeRecordOwners (g : CanonGlobal) : Canon :=
   let c := base.route g
-  if g.entity == .company || c.adults.length != 2 then c else
+  if g.entity == .company then c else
   let rs := g.incomes.filter fun x =>
-    (x.kind == .interest || x.kind == .dividend || x.kind == .rent) && decide (x.person < 2)
-  let sum (k : IncomeKind) := isum ((rs.filter (·.kind == k)).map (·.amount))
+    x.kind == .interest || x.kind == .dividend || x.kind == .rent
+  let omitted := if c.adults.length == 2 then rs else rs.filter fun x => decide (x.person ≥ c.adults.length)
+  let sum (k : IncomeKind) := isum ((omitted.filter (·.kind == k)).map (·.amount))
   let c := { c with interest := c.interest - sum .interest, dividends := c.dividends - sum .dividend,
                      rentalIncome := c.rentalIncome - sum .rent }
-  rs.foldl (fun c r =>
+  if c.adults.length != 2 then c else
+  let valid := rs.filter fun x => decide (x.person < c.adults.length)
+  valid.foldl (fun c r =>
     { c with adults := c.adults.zipIdx.map (fun (a, i) => if i == r.person then { a with wages := a.wages + r.amount } else a),
              raw := let as := arrField c.raw "adults"
                     if r.person < as.size then c.raw.setObjVal! "adults"
@@ -85,14 +87,31 @@ def unreadIncomeRecords (g : CanonGlobal) : List String :=
   g.incomes.zipIdx.flatMap fun (r, i) =>
     if r.amount != 0 && [IncomeKind.wages, .selfEmployment, .pension, .royalty, .services, .other].contains r.kind then
       [s!"income {i + 1}: {r.kind.name} record not modelled in individual income tax"]
+    else if r.amount != 0 && [IncomeKind.interest, .dividend, .rent].contains r.kind &&
+        decide (r.person ≥ g.household.adults.length) then
+      [s!"income {i + 1}: recipient is not a household adult; record not modelled"]
     else []
+
+/-- Report supplied employer benefits whose individual tax treatment is not modelled. -/
+def unreadEmployerBenefits (g : CanonGlobal) : List String :=
+  if g.entity == .company then [] else
+  ((arrField g.household.raw "adults").toList.zipIdx).flatMap fun (a, i) =>
+    (match a.getObjVal? "employerHousingValue" with
+     | .ok _ => [s!"adult {i + 1}: employer-provided housing tax treatment not modelled"]
+     | .error _ => []) ++
+    (if intField a "employerPensionContribution" != 0 then
+      [s!"adult {i + 1}: employer pension contribution tax treatment not modelled"] else []) ++
+    (if intField a "benefitsInKind" != 0 then
+      [s!"adult {i + 1}: ordinary employer benefits tax treatment not modelled"] else [])
 
 def model : GlobalModel :=
   { base with
     route := routeRecordOwners,
     families := [citF 2025],
-    notes := ["Guernsey: no capital gains tax; company rate 0 % unless the company's flags or propertyIncome bring it in the 10 % or 20 % bands"],
-    unsupported := fun _ g => unreadIncomeRecords g }
+    notes := ["Guernsey: company rate 0 % unless the company's flags or propertyIncome bring it in the 10 % or 20 % bands"],
+    unsupported := fun _ g => unreadIncomeRecords g ++ unreadEmployerBenefits g ++
+      (if g.entity != .company && g.household.pensionContributions != 0 then ["member pension contribution relief not modelled"] else []) ++
+      (if g.entity != .company && intField g.household.raw "mortgageInterest" != 0 then ["principal-residence mortgage interest relief not modelled"] else []) }
 
 def plan : YearPlan :=
   { year := 2026, pit := .line (fun args c => (country26.computeWith args c).toJson) "gov.gg Budget 2026: personal allowance GBP 15,200, withdrawal above GBP 85,000 at GBP 1 per GBP 5, worldwide cap GBP 320,000; rate 20 %; company rates unchanged",
