@@ -306,18 +306,22 @@ def prsiS (p : Person) (y : YP := yp2025) : Int :=
     max prsiClassSMin amount
 
 /-- Ordinary child benefit for a continuously eligible standard-rate child.
-SWCA2005 s.221(1): monthly EUR140 from1January2016 (SWPA2015 s.7).
-SI325/2023 art.2: June2023 payment "shall be increased by €100.00 per child";
-SI572/2023 art.2: December2023 payment "shall be increased by 100%".
-SI602/2024 art.2(2)/(3): payments for5November and3December2024
+SWCA2005 s.221(1): monthly EUR140 from 1 January 2016 (SWPA2015 s.7).
+2022: once-off double payment on 1 November 2022 (+EUR140 per child, 13 payments total),
+funded under Appropriation Act 2022 (No. 45 of 2022) s.1(1) & Sch.1 Vote 37 (Subhead A.32),
+audited in C&AG Appropriation Account 2022 Vote 37 Subhead A.32 ("The cost of the double
+payment in November 2022 was €175 million") and Citizens Information Board Budget 2023.
+SI325/2023 art.2: June 2023 payment "shall be increased by €100.00 per child";
+SI572/2023 art.2: December 2023 payment "shall be increased by 100%".
+SI602/2024 art.2(2)/(3): payments for 5 November and 3 December 2024
 "shall be increased by 100%"; art.2(4) excludes the separate s.221B entitlement.
-These temporary increases do not extend to2025/2026. The existing full-year
+These temporary increases do not extend to 2025/2026. The existing full-year
 monthly-entitlement convention is used; partial-year eligibility, multiple-birth
-rates and the separate s.221B payment require further inputs. The2022 extra
-payment has not been sourced and its existing ordinary amount is retained. -/
+rates and the separate s.221B payment require further inputs. -/
 def childBenefitPerYear (year : Nat) : Int :=
   if year == 2024 then 14 * childBenefitMonthly
   else if year == 2023 then 13 * childBenefitMonthly + eur 100
+  else if year == 2022 then 13 * childBenefitMonthly
   else 12 * childBenefitMonthly
 
 /-! ## The household -/
