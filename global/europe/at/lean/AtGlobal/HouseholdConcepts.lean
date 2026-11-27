@@ -450,8 +450,8 @@ def wrap (rs : List Rule) (ds : List DispRule) (m : GlobalModel) : GlobalModel :
       (if (arr (hhJ g) "adults").any (fun a => !(flag a "atPensionWageConversionTaxable") && num a "employerPensionContribution" > 0) then
         ["EStG § 26 Z 7 lit. a: employer pension contribution classification is not provided; tax and contributions on any converted wages are not computed"] else []) ++
       (if (arr (hhJ g) "adults").length >= 2 && num (hhJ g) "rentalIncome" != 0 &&
-          !(AtTax.rentalSoleRecipientValid (hhJ g)) then
-        ["EStG §§ 2, 28; ABGB § 1237: rental income is allocated equally; individual entitlement is not confirmed"] else []) ++
+          !(AtTax.rentalSoleRecipientValid (hhJ g) || AtTax.rentalEqualSharesValid (hhJ g)) then
+        ["EStG §§ 2, 28; ABGB § 1237: rental income is allocated equally between the first two adults; individual entitlement is not confirmed"] else []) ++
       (if flag (hhJ g) "atRentalLoanInterestConfirmed" && pos (num (hhJ g) "investmentLoanInterest") > pos (num (hhJ g) "rentalIncome") then
         ["Rental borrowing interest exceeding rental income: expense and resulting loss are not computed"] else []) }
 

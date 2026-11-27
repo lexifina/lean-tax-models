@@ -259,16 +259,153 @@ def bik (Y : Yr) (a : Json) : Int := carBenefit Y a + vanBenefit Y a
 
 def bikKeys : List String := ["carListPrice", "vanProvided"]
 
+/-- ITEPA 2003 ss. 120, 149, 154(1), 155(1B)(b), 160(1), 161(b): car, van and fuel cash equivalents are treated as
+earnings from the employment for the tax year ("the cash equivalent of the benefit of the van is to be treated as
+earnings from the employment for that year", s. 154(1); s. 160(1)) and therefore enter total income, net income and
+ITA 2007 ss. 10, 12A-12B, 23, 35(2)-(3), 58 adjusted net income in the annual progressive income tax computation. -/
+def hAfterBik (Y : Yr) (h : Json) : Json :=
+  let xs := (arr h "adults").zipIdx.filter (fun (a, _) => anyKey a bikKeys)
+  xs.foldl (fun acc (a, i) => addPension acc i (bik Y a)) h
+
 def bikCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   let h := hh g
   let xs := (adults g).zipIdx.filter (fun (a, _) => anyKey a bikKeys)
   if xs.isEmpty then [] else
-  let h' := xs.foldl (fun acc (a, i) => addPension acc i (bik Y a)) h
+  let h' := hAfterBik Y h
   let tot := isum (xs.map (fun (a, _) => bik Y a))
   [flatCharge .pit "Income tax on car, van and fuel benefits" (dIt Y.pit args h h') (base := tot)
      (statute := "ITEPA 2003 ss. 114-164 (cash equivalents added to employment income; no Class 1 contributions)"),
    flatCharge .sscEmployer "Class 1A contributions on benefits" (bp tot 1500) (base := tot) (level := .social)
      (bearer := .employer) (statute := "SSCBA 1992 s. 10 (15 % of the cash equivalents)")]
+
+/-! ## Foreign income and gains (FA 2025 Sch. 9; ITTOIA 2005 Parts 4-5; ITA 2007 ss. 10, 12A-12B, 23, 35(2)-(3), 58) -/
+def figKeys : List String := ["foreignInterest", "foreignDividends", "foreignGains", "figClaim"]
+
+def figQualifies (a : Json) : Bool :=
+  flag a "figClaim" && 1 ≤ num a "ukResidenceYear" && num a "ukResidenceYear" ≤ 4 && num a "yearsNonResidentBefore" ≥ 10
+
+/-- Stack foreign income and gains (or loss of personal allowance / annual exempt amount on a FIG claim) on top of
+`h0` (which already includes BIK earnings under ITEPA 2003 ss. 120-164), so arising foreign savings/dividends and
+employment benefits combine in net income and ITA 2007 s. 58 adjusted net income (ITA 2007 ss. 10, 12A-12B, 35(2)-(3)). -/
+def figStep (Y : Yr) (args : List String) (h0 : Json) : Json × List Charge :=
+  let xs := (arr h0 "adults").zipIdx.filter (fun (a, _) => anyKey a figKeys)
+  xs.foldl (fun (accH, accCs) (a, i) =>
+    if figQualifies a then
+      let pj := Y.pit args accH
+      let pa := num (person pj i) "personalAllowance"
+      let hPa := if pa > 0 then addPension accH i pa else accH
+      let lostPa := if pa > 0 then dIt Y.pit args accH hPa else 0
+      let cg := num hPa "capitalGains"
+      let hNext := if cg > 0 then addI hPa "capitalGains" (min 3000 cg) else hPa
+      let lostAea := if cg > 0 then dIt Y.pit args hPa hNext else 0
+      (hNext, accCs ++ [flatCharge .pit "Foreign income and gains of a new resident (claim)" (lostPa + lostAea)
+         (base := num a "foreignInterest" + num a "foreignDividends" + num a "foreignGains") (event := s!"adult {i + 1}")
+         (statute := "ITTOIA 2005 ss. 845A-845F, TCGA 1992 ss. 16ZA-16ZD (FA 2025 Sch. 9): foreign income and gains not taxable; no personal allowance, no annual exempt amount")])
+    else
+      let hNext := addI (addI (addI accH "interest" (num a "foreignInterest")) "dividends" (num a "foreignDividends"))
+        "capitalGains" (num a "foreignGains")
+      let t := dIt Y.pit args accH hNext
+      let cr := min (pos t) (pos (num a "foreignTaxPaid"))
+      (hNext, accCs ++ [charge .pit "Income tax on foreign income and gains (arising basis)"
+         (num a "foreignInterest" + num a "foreignDividends" + num a "foreignGains") id (fun _ => t) (credit := cr)
+         (event := s!"adult {i + 1}")
+         (statute := "ITTOIA 2005 Parts 4-5, TCGA 1992 s. 2 (arising basis); TIOPA 2010 s. 18 (credit up to the UK tax)")]))
+    (h0, [])
+
+def figCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
+  let xs := (adults g).zipIdx.filter (fun (a, _) => anyKey a figKeys)
+  if xs.isEmpty then [] else (figStep Y args (hAfterBik Y (hh g))).2
+
+def hAfterBikFig (Y : Yr) (args : List String) (h : Json) : Json :=
+  let h1 := hAfterBik Y h
+  if ((arr h "adults").zipIdx.filter (fun (a, _) => anyKey a figKeys)).isEmpty then h1
+  else (figStep Y args h1).1
+
+/-! ## Carer's Allowance (taxable, ITEPA 2003 ss. 660-661) -/
+def carerPaid (Y : Yr) (pj : Json) (h : Json) (a : Json) (i : Nat) : Int :=
+  if !flag a "carersAllowanceClaim" then 0 else
+  let p := person pj i
+  let gross := (num a "wages" + num a "selfEmployment") * 100
+  let ded := (num p "liability" + pence p "class1" / 100 + pence p "class4" / 100) * 100
+    + (if i == 0 then num h "pensionContributions" * 50 else 0)
+  let weekly := pos (gross - ded) / 52
+  if weekly ≤ Y.carerLimit then Y.carerWeek * 52 / 100 else 0
+
+def hAfterCarer (Y : Yr) (args : List String) (h : Json) : Json :=
+  let h2 := hAfterBikFig Y args h
+  let xs := (arr h "adults").zipIdx.filter (fun (a, _) => flag a "carersAllowanceClaim")
+  if xs.isEmpty then h2 else
+  let pj := Y.pit args h
+  xs.foldl (fun acc (a, i) => addPension acc i (carerPaid Y pj h a i)) h2
+
+def carerCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
+  let h := hh g
+  let xs := (adults g).zipIdx.filter (fun (a, _) => flag a "carersAllowanceClaim")
+  if xs.isEmpty then [] else
+  let pj := Y.pit args h
+  let hBase := hAfterBikFig Y args h
+  let h' := xs.foldl (fun acc (a, i) => addPension acc i (carerPaid Y pj h a i)) hBase
+  [flatCharge .pit "Income tax on Carer's Allowance" (dIt Y.pit args hBase h')
+     (base := isum (xs.map (fun (a, i) => carerPaid Y pj h a i))) (statute := "ITEPA 2003 ss. 660-661 (taxable)")]
+
+/-! ## Pensions (FA 2004 Part 4) -/
+def penKeys : List String :=
+  ["employerPlanContributions", "unusedAnnualAllowance", "pensionLumpSum", "moneyPurchaseAccessed"]
+
+def pclsTaxable (a : Json) : Int :=
+  let lump := pos (num a "pensionLumpSum")
+  let recyc := pos (num a "pensionLumpSumRecycled")
+  let unauth := lump > 7500 && recyc * 10 > lump * 3
+  if lump == 0 || unauth then 0 else pos (lump - 268275)
+
+def hAfterOptionalIncome (Y : Yr) (args : List String) (h : Json) : Json :=
+  let h3 := hAfterCarer Y args h
+  let xs := (arr h "adults").zipIdx.filter (fun (a, _) => pclsTaxable a > 0)
+  xs.foldl (fun acc (a, i) => addPension acc i (pclsTaxable a)) h3
+
+def penCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
+  let h := hh g
+  let xs := (adults g).zipIdx.filter (fun (a, _) => anyKey a penKeys)
+  if xs.isEmpty then [] else
+  let h3 := hAfterCarer Y args h
+  let h4 := hAfterOptionalIncome Y args h
+  let pj := Y.pit args h4
+  let (_, pclsMap) := (xs.filter (fun (a, _) => pclsTaxable a > 0)).foldl (fun (accH, accM) (a, i) =>
+    let over := pclsTaxable a
+    let hNext := addPension accH i over
+    (hNext, accM ++ [(i, dIt Y.pit args accH hNext)])) (h3, ([] : List (Nat × Int)))
+  xs.flatMap fun (a, i) =>
+    let emp := pos (num a "employerPlanContributions")
+    let own := if i == 0 then pos (num h "pensionContributions") else 0
+    let input := emp + own
+    let net := num (person pj i) "netIncome"
+    let adj := net + emp
+    let aa0 : Int := if net > 200000 && adj > 260000 then max 10000 (60000 - (adj - 260000) / 2) else 60000
+    let mpaa := flag a "moneyPurchaseAccessed"
+    let aa := if mpaa then min aa0 10000 else aa0 + pos (num a "unusedAnnualAllowance")
+    let excess := pos (input - aa)
+    let aaCh := if excess > 0 then
+        [flatCharge .pit "Annual allowance charge" (Y.aaCharge args h4 i excess) (base := excess)
+          (event := s!"adult {i + 1}")
+          (statute := "FA 2004 s. 227(4)-(5) (stacked on Step 3 reduced net income, s. 227(4B), with s. 192(4)/s. 414(2) extended limits, s. 227(4C); chargeable amount not treated as income, s. 227(5)), ss. 227ZA, 227B, 228, 228ZA, 228A")]
+      else [flatCharge .pit "Annual allowance charge" 0 (base := input) (event := s!"adult {i + 1}")
+          (statute := "FA 2004 ss. 227-228A (input within the annual allowance and carried-forward allowance)")]
+    let lump := pos (num a "pensionLumpSum")
+    let recyc := pos (num a "pensionLumpSumRecycled")
+    let unauth := lump > 7500 && recyc * 10 > lump * 3
+    let fund := num a "pensionFundValue"
+    let lumpCh := if lump = 0 then [] else
+      if unauth then
+        [flatCharge .pit "Unauthorised payments charge (recycled lump sum)"
+           (bp lump 4000 + (if fund > 0 && lump * 4 ≥ fund then bp lump 1500 else 0)) (base := lump)
+           (event := s!"adult {i + 1}")
+           (statute := "FA 2004 Sch. 29 para. 3A, s. 208 (40 %), s. 209 (15 % surcharge at 25 % of the fund)")]
+      else
+        let overTax := match pclsMap.find? (fun (k, _) => k == i) with | some (_, t) => t | none => 0
+        [flatCharge .pit "Income tax on pension commencement lump sum" overTax
+           (base := lump) (event := s!"adult {i + 1}")
+           (statute := "FA 2004 Sch. 29 para. 1 (tax-free up to the lump sum allowance, £268,275); excess taxed as pension income")]
+    aaCh ++ lumpCh
 
 /-! ## Income tax reductions for investment (ITA 2007 Parts 5, 5A, 6) -/
 def invKeys : List String := ["vctSubscription", "eisSubscription", "seisSubscription", "vctDividends"]
@@ -285,7 +422,7 @@ def invRelief (Y : Yr) (a : Json) : Int :=
 def invCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
   let xs := (adults g).zipIdx.filter (fun (a, _) => anyKey a invKeys)
   if xs.isEmpty then [] else
-  let pj := Y.pit args (hh g)
+  let pj := Y.pit args (hAfterOptionalIncome Y args (hh g))
   xs.flatMap fun (a, i) =>
     let liab := pos (num (person pj i) "liability")
     let r := min liab (invRelief Y a)
@@ -296,97 +433,6 @@ def invCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
     ++ (if num a "vctDividends" > 0 then
           [flatCharge .pit "Income tax on VCT dividends" 0 (base := num a "vctDividends") (event := s!"adult {i + 1}")
             (statute := "ITTOIA 2005 s. 709 (exempt)")] else [])
-
-/-! ## Pensions (FA 2004 Part 4) -/
-def penKeys : List String :=
-  ["employerPlanContributions", "unusedAnnualAllowance", "pensionLumpSum", "moneyPurchaseAccessed"]
-
-def penCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
-  let h := hh g
-  let xs := (adults g).zipIdx.filter (fun (a, _) => anyKey a penKeys)
-  if xs.isEmpty then [] else
-  let pj := Y.pit args h
-  xs.flatMap fun (a, i) =>
-    let emp := pos (num a "employerPlanContributions")
-    let own := if i == 0 then pos (num h "pensionContributions") else 0
-    let input := emp + own
-    let net := num (person pj i) "netIncome"
-    let adj := net + emp
-    let aa0 : Int := if net > 200000 && adj > 260000 then max 10000 (60000 - (adj - 260000) / 2) else 60000
-    let mpaa := flag a "moneyPurchaseAccessed"
-    let aa := if mpaa then min aa0 10000 else aa0 + pos (num a "unusedAnnualAllowance")
-    let excess := pos (input - aa)
-    let aaCh := if excess > 0 then
-        [flatCharge .pit "Annual allowance charge" (Y.aaCharge args h i excess) (base := excess)
-          (event := s!"adult {i + 1}")
-          (statute := "FA 2004 s. 227(4)-(5) (stacked on Step 3 reduced net income, s. 227(4B), with s. 192(4)/s. 414(2) extended limits, s. 227(4C); chargeable amount not treated as income, s. 227(5)), ss. 227ZA, 227B, 228, 228ZA, 228A")]
-      else [flatCharge .pit "Annual allowance charge" 0 (base := input) (event := s!"adult {i + 1}")
-          (statute := "FA 2004 ss. 227-228A (input within the annual allowance and carried-forward allowance)")]
-    let lump := pos (num a "pensionLumpSum")
-    let recyc := pos (num a "pensionLumpSumRecycled")
-    let unauth := lump > 7500 && recyc * 10 > lump * 3
-    let fund := num a "pensionFundValue"
-    let lumpCh := if lump = 0 then [] else
-      if unauth then
-        [flatCharge .pit "Unauthorised payments charge (recycled lump sum)"
-           (bp lump 4000 + (if fund > 0 && lump * 4 ≥ fund then bp lump 1500 else 0)) (base := lump)
-           (event := s!"adult {i + 1}")
-           (statute := "FA 2004 Sch. 29 para. 3A, s. 208 (40 %), s. 209 (15 % surcharge at 25 % of the fund)")]
-      else
-        let over := pos (lump - 268275)
-        [flatCharge .pit "Income tax on pension commencement lump sum" (if over > 0 then dIt Y.pit args h (addPension h i over) else 0)
-           (base := lump) (event := s!"adult {i + 1}")
-           (statute := "FA 2004 Sch. 29 para. 1 (tax-free up to the lump sum allowance, £268,275); excess taxed as pension income")]
-    aaCh ++ lumpCh
-
-/-! ## Foreign income and gains (FA 2025 Sch. 9) -/
-def figKeys : List String := ["foreignInterest", "foreignDividends", "foreignGains", "figClaim"]
-
-def figQualifies (a : Json) : Bool :=
-  flag a "figClaim" && 1 ≤ num a "ukResidenceYear" && num a "ukResidenceYear" ≤ 4 && num a "yearsNonResidentBefore" ≥ 10
-
-def figCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
-  let h := hh g
-  let xs := (adults g).zipIdx.filter (fun (a, _) => anyKey a figKeys)
-  if xs.isEmpty then [] else
-  xs.flatMap fun (a, i) =>
-    if figQualifies a then
-      let pj := Y.pit args h
-      let pa := num (person pj i) "personalAllowance"
-      let lostPa := if pa > 0 then dIt Y.pit args h (addPension h i pa) else 0
-      let cg := num h "capitalGains"
-      let lostAea := if cg > 0 then dIt Y.pit args h (addI h "capitalGains" (min 3000 cg)) else 0
-      [flatCharge .pit "Foreign income and gains of a new resident (claim)" (lostPa + lostAea)
-         (base := num a "foreignInterest" + num a "foreignDividends" + num a "foreignGains") (event := s!"adult {i + 1}")
-         (statute := "ITTOIA 2005 ss. 845A-845F, TCGA 1992 ss. 16ZA-16ZD (FA 2025 Sch. 9): foreign income and gains not taxable; no personal allowance, no annual exempt amount")]
-    else
-      let h' := addI (addI (addI h "interest" (num a "foreignInterest")) "dividends" (num a "foreignDividends"))
-        "capitalGains" (num a "foreignGains")
-      let t := dIt Y.pit args h h'
-      let cr := min (pos t) (pos (num a "foreignTaxPaid"))
-      [charge .pit "Income tax on foreign income and gains (arising basis)"
-         (num a "foreignInterest" + num a "foreignDividends" + num a "foreignGains") id (fun _ => t) (credit := cr)
-         (event := s!"adult {i + 1}")
-         (statute := "ITTOIA 2005 Parts 4-5, TCGA 1992 s. 2 (arising basis); TIOPA 2010 s. 18 (credit up to the UK tax)")]
-
-/-! ## Carer's Allowance (taxable) -/
-def carerPaid (Y : Yr) (pj : Json) (h : Json) (a : Json) (i : Nat) : Int :=
-  if !flag a "carersAllowanceClaim" then 0 else
-  let p := person pj i
-  let gross := (num a "wages" + num a "selfEmployment") * 100
-  let ded := (num p "liability" + pence p "class1" / 100 + pence p "class4" / 100) * 100
-    + (if i == 0 then num h "pensionContributions" * 50 else 0)
-  let weekly := pos (gross - ded) / 52
-  if weekly ≤ Y.carerLimit then Y.carerWeek * 52 / 100 else 0
-
-def carerCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
-  let h := hh g
-  let xs := (adults g).zipIdx.filter (fun (a, _) => flag a "carersAllowanceClaim")
-  if xs.isEmpty then [] else
-  let pj := Y.pit args h
-  let h' := xs.foldl (fun acc (a, i) => addPension acc i (carerPaid Y pj h a i)) h
-  [flatCharge .pit "Income tax on Carer's Allowance" (dIt Y.pit args h h')
-     (base := isum (xs.map (fun (a, i) => carerPaid Y pj h a i))) (statute := "ITEPA 2003 ss. 660-661 (taxable)")]
 
 /-! ## Universal Credit, Tax-Free Childcare and funded hours (added to the PIT line's `benefits`) -/
 
@@ -519,5 +565,14 @@ def cgtCharges (Y : Yr) (args : List String) (g : CanonGlobal) : List Charge :=
 -- chargeable £209,960 stacked on Step 3 £43,412 with limits £93,682 / £181,122 -> £77,542.50 (£77,543 half-up).
 #guard aaCharge25 [] (Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int))]]), ("pensionContributions", toJson (219960 : Int)), ("year", toJson (2025 : Int))]) 0 209960 == 77543
 #guard aaCharge26 [] (Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int))]]), ("pensionContributions", toJson (219960 : Int)), ("year", toJson (2026 : Int))]) 0 209960 == 77543
+-- ITEPA 2003 ss. 154(1), 155(1B)(b), 160(1), 161(b) & ITA 2007 ss. 10, 12A-12B, 23, 35(2)-(3), 58:
+-- wages £55,982 + van/fuel (£4,020+£769=£4,789 in 2025-26; £4,170+£798=£4,968 in 2026-27) + foreign interest £43,798
+-- -> ANI £104,569 (PA £10,286, IT £29,973) in 2025-26 and ANI £104,748 (PA £10,196, IT £30,081) in 2026-27.
+#guard
+  let h25 := Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int)), ("vanProvided", Json.bool true), ("vanFuelProvided", Json.bool true), ("foreignInterest", toJson (43798 : Int))]]), ("year", toJson (2025 : Int))]
+  jsonIncomeTax (y25.pit [] (hAfterBikFig y25 [] h25)) == 29973
+#guard
+  let h26 := Json.mkObj [("adults", Json.arr #[Json.mkObj [("age", toJson (45 : Int)), ("wages", toJson (55982 : Int)), ("vanProvided", Json.bool true), ("vanFuelProvided", Json.bool true), ("foreignInterest", toJson (43798 : Int))]]), ("year", toJson (2026 : Int))]
+  jsonIncomeTax (y26.pit [] (hAfterBikFig y26 [] h26)) == 30081
 
 end UkGlobal.Cover

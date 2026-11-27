@@ -6,7 +6,7 @@ The flags attest the classification, net annual basis and separate-assessment co
 the module does not derive those facts from an undifferentiated capitalGains amount.
 -/
 namespace BeGlobal.Y2026
-open TaxKernel Lean
+open TaxKernel TaxKernel.Global Lean
 
 def ordinaryFinancialGainReady (c : Canon) : Bool :=
   c.year == 2026 && c.adults.length == 1 && c.children.isEmpty &&
@@ -53,5 +53,53 @@ def fixOrdinaryFinancialGain26 (c : Canon) (o : Out) : Out :=
           ["Income2026 ordinary financial securities gains: single resident taxpayer without children; caller confirms CIR90(9)(c)/92(1)(a) securities class, article102 net annual EUR basis and article171 separate-assessment comparison, and excludes other article96/2 exemptions. Insurance/crypto/currency/gold and other profiles are not computed. Basis/valuation/loss and assessment facts are inputs. CIR466 excludes the article90(9)(c) tax from municipal additions."] }
     | _ =>
       { o with unsupported := notes ++ ["capitalGains: federal cents unavailable; amount not computed"] }
+
+/-- CIR92 arts. 90 al.1 9° c), 92 §1 a), 96/2 al.1 2°, 102 §1,
+171 2° e), 466; income year 2026 only. Art. 90: «c) d'actifs financiers,
+en dehors des cessions visées aux a) et b)»; art. 102: «la différence
+positive entre le prix ou la valeur reçu ... et la valeur d'acquisition»;
+art. 171: «2° au taux de 10 % ... e) les plus-values visées à l'article
+90, alinéa 1er, 9°, c)». SPF AI2027 publishes the indexed art. 96/2
+«Première tranche exonérée ... 10.000». Art. 466 excludes this charge
+from the ordinary communal surcharge base. Official held sources, version
+2026-04-06 (CIR92) and 2026-08-03 (SPF AI2027), URLs and SHA256 in
+The narrow profile fixes the
+separate-versus-progressive comparison by requiring no other income.
+2025 has no corresponding general listed-share gain tax. -/
+def ordinaryListedGainReady (g : CanonGlobal) : Bool :=
+  if g.year != 2026 || g.entity != .household ||
+      g.household.adults.length != 1 || !g.household.children.isEmpty ||
+      g.household.gross != 0 || g.household.interest != 0 ||
+      g.household.dividends != 0 || g.household.capitalGains != 0 ||
+      g.household.rentalIncome != 0 || !g.incomes.isEmpty || !g.assets.isEmpty ||
+      (g.household.bool? "nonResident").getD false then false
+  else
+    match g.disposals with
+    | [d] =>
+      let j := (arrField g.raw "disposals").getD 0 Json.null
+      d.kind == .listedShares && d.person == 0 &&
+        0 <= d.stakeBp && d.stakeBp < 2000 &&
+        0 <= d.cost && d.costs == 0 && 0 <= d.proceeds &&
+        (d.acquiredYear == 2026 ||
+          dateYear? (strField j "acquiredDate") == some 2026 ||
+          dateYear? (strField j "purchaseDate") == some 2026) &&
+        dateYear? (strField j "date") == some 2026 &&
+        !boolField j "professional" && !boolField j "speculative" &&
+        !boolField j "buyerRelated"
+    | _ => false
+
+def ordinaryListedGainFamily : Family :=
+  { name := "1100 2026 ordinary listed-share financial gain",
+    covers := [.pit],
+    run := fun _ g _ =>
+      if !ordinaryListedGainReady g then [] else
+        match g.disposals with
+        | [d] =>
+          let taxable := max 0 (d.gain - 10000)
+          [charge .pit "Impôt fédéral sur plus-value d'actions cotées"
+            taxable id (fun b => (b + 5) / 10)
+            (event := "disposal 1")
+            (statute := "CIR92arts90al1(9c),92§1a,96/2al1(2),102§1,171(2e),466;income2026;listed shares acquired and sold in2026;indexedAI2027allowanceEUR10000;separate10percent;nootherincome;Fisconet/AI2027 official sources")]
+        | _ => [] }
 
 end BeGlobal.Y2026
