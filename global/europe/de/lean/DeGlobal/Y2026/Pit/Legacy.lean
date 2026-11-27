@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import DeTax.MinijobStatus
 import DeGlobal.Y2026.Pit.Assess
 import DeGlobal.Y2026.Pit.Pap
 
@@ -73,9 +74,10 @@ def parseAdult (j : Json) : Adult :=
 def parseHousehold (j : Json) : Household :=
   let arr (k : String) : Array Json := match j.getObjVal? k with
     | .ok (.arr a) => a | _ => #[]
+  let year := match j.getObjVal? "year" with | .ok v => numInt v | _ => 2025
   { id := (match j.getObjVal? "id" with | .ok (.str s) => s | .ok v => v.compress | _ => ""),
-    year := (match j.getObjVal? "year" with | .ok v => numInt v | _ => 2025),
-    adults := (arr "adults").toList.map parseAdult,
+    year := year,
+    adults := (arr "adults").toList.map (fun person => parseAdult (GermanMinijob.normalize year person)),
     married := (match j.getObjVal? "married" with | .ok (.bool b) => b | _ => false),
     children := (arr "children").toList.map (fun c => field c "age"),
     interest := field j "interest", dividends := field j "dividends", capitalGains := field j "capitalGains",
@@ -124,7 +126,7 @@ def unitJson (u : VUnit) (r : UnitResult) : Json :=
     ("soliBase_SolZG3_2", whole r.soliBase), ("soli", eur r.soli), ("kirchensteuer", eur r.kist),
     ("members", Json.arr (u.members.zipIdx.map fun ((a, s), idx) => svJson a s (r.memberResults.getD idx {})).toArray)]
 
-def unsupportedFor (h : Household) (o : Opts) : List Json :=
+def unsupportedFor (h : Household) (o : Opts) (raw : Json) : List Json :=
   let l : List String :=
     (if h.children.any (· ≥ 25) then ["children aged 25+ not counted for Kindergeld/Freibeträge (§ 32 (4))"] else [])
     ++ (if h.adults.any (fun a => a.wages > 0 && a.wages ≤ 12 * (ypFor h.year).minijobMonat &&
@@ -133,8 +135,8 @@ def unsupportedFor (h : Household) (o : Opts) : List Json :=
     ++ (if (h.year == 2025 || h.year == 2026) && h.adults.any (fun a => a.wages > 0 &&
           a.wages ≤ 12 * (ypFor h.year).minijobMonat && a.minijobFlatTax && a.minijobIndividuallyTaxed) then
           ["Minijob wages: conflicting individual and flat taxation; the explicit employer flat election is used (§§40,40a EStG)"] else [])
-    ++ (if h.adults.any (fun a => a.wages > 0 ∧ a.wages ≤ 12 * (ypFor h.year).minijobMonat ∧ !a.minijobPensionInsured) then
-          ["Minijob employee pension not determined without confirmed minijobPensionInsured status"] else [])
+    ++ GermanMinijob.notes h.year (((raw.getObjValD "adults").getArr?.toOption.getD #[]).toList.filter (fun person =>
+          field person "wages" > 0 && field person "wages" ≤ 12 * (ypFor h.year).minijobMonat))
     -- SGB V §§10(1),240(4); GKV Selbstzahler §§2(1),3(3): income alone
     -- does not establish family insurance or voluntary membership (2025/2026).
     ++ (if (h.year == 2025 || h.year == 2026) && h.adults.length == 1 && !h.married &&
@@ -209,7 +211,7 @@ def runHousehold (o : Opts) (j : Json) : Json :=
       ("employeeSocialOnVoluntaryOther", eur ((r.units.map fun (u, _) => (u.members.map fun (_, s) => s.onVoluntaryOther).foldl (· + ·) 0).foldl (· + ·) 0)),
       ("employeeSocialOnAgriculturalPension", eur ((r.units.map fun (u, _) => (u.members.map fun (_, s) => s.onAgriculturalPension).foldl (· + ·) 0).foldl (· + ·) 0)),
       ("units", Json.arr (r.units.map fun (u, x) => unitJson u x).toArray)] ++ separate)),
-    ("unsupported", Json.arr (unsupportedFor h o).toArray)]
+    ("unsupported", Json.arr (unsupportedFor h o j).toArray)]
 
 partial def loop (o : Opts) (h : IO.FS.Stream) (out : IO.FS.Stream) : IO Unit := do
   let line ← h.getLine

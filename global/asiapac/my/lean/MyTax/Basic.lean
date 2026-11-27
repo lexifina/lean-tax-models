@@ -109,7 +109,9 @@ def contributions (a : Adult) : Int × Int :=
   -- 4c032e1749ea5a73c2fcb2441d9ff4746cfda0ca89b86206d4d62a9da6c7483c.
   -- RM100/month corresponds to annual RM1200 under the equal-month allocation.
   -- Exact upper-bound comparison for the scheduled bands through RM100/month.
-  let wEpf := if a.wages ≤ 1200 then wSe else w
+  -- Act 452 Third Schedule Part A: "From 1,140.01 to 1,160.00" employee "128.00".
+  -- Monthly RM1140/1160 correspond to annual RM13680/13920 under the allocation above.
+  let wEpf := if a.wages ≤ 1200 || (13680 < a.wages && a.wages ≤ 13920) then wSe else w
   (12 * epfMonthly wEpf a.age, divR .halfUp (12 * (socsoSen wSe a.age + eisSen wSe a.age)) 100)
 
 #guard contributions { age := 52, wages := 124 } = (36, 2)
@@ -120,6 +122,10 @@ def contributions (a : Adult) : Int × Int :=
 #guard (contributions { age := 47, wages := 970 }).1 = 132
 #guard (contributions { age := 47, wages := 1200 }).1 = 132
 #guard (contributions { age := 60, wages := 970 }).1 = 0
+-- Act 452 Third Schedule Part A: employee RM126 through RM1140, RM128 above it through RM1160.
+#guard (contributions { age := 52, wages := 13680 }).1 = 1512
+#guard (contributions { age := 52, wages := 13686 }).1 = 1536
+#guard (contributions { age := 52, wages := 13920 }).1 = 1536
 
 /-- One resident: (exact tax in BP ticks after s. 6A rebate(s), chargeable income). `relief`: items 17 and 20 (W5).
 ITA 1967 Sch. 1 Part I para. 1 ("For every ringgit of the first 5,000 ... 0 per cent; For every ringgit of the next

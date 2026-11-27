@@ -238,7 +238,8 @@ def socialAssessmentWarnings (c : Canon) : List String :=
     let supplied := socialAssessment adult 0 > 0 || ps.any (fun p =>
       socialAssessment ((arrField p "adultAssessments").getD i Lean.Json.null) 0 > 0)
     if !supplied then none else
-    if a.wages <= 0 then
+    -- Beijing decree183 art12 / NBS Order1 arts4(3),7: assessed employment bonuses qualify.
+    if a.wages <= 0 && !(beijingEmployeePensionDefault c && intField adult "annualBonus" > 0) then
       some s!"2100/1100 incomplete: social assessment supplied for adult {i + 1} without positive annual wages; insured payment periods and non-wage deductions not computed"
     else
       some s!"CN social assessment, adult {i + 1}: supplied statutory wage before local bounds for the selected employee components; fund basis separate; wage history, insured-status changes, special assessment categories and component rounding not reconstructed"

@@ -81,11 +81,12 @@ Held 2025 §168 archive (2025-02-19) and joint Geringfügigkeits-Richtlinien
 def carPensionUnsupported (Y : Yr) (args : List String) (g : CanonGlobal) : List String :=
   if g.entity == .company then [] else
   let xs := (adults g).zipIdx.filter (fun (a, _) => has a "carListPrice")
-  if xs.isEmpty then [] else
+  if xs.isEmpty && !(adults g).any (fun a => num a "wages" > 0 &&
+      num a "wages" ≤ 12 * (if g.year == 2026 then (DeTax26.ypFor 2026).minijobMonat else (DeTax.ypFor g.year).minijobMonat)) then [] else
   let h' := xs.foldl (fun acc (a, i) => addAdult acc i "wages" (carBenefit a)) (hh g)
   (arr (Y.pit args h') "unsupported").filterMap fun j =>
     match j with
-    | .str s => if s == "Minijob employee pension not determined without confirmed minijobPensionInsured status" then some s else none
+    | .str s => if s == GermanMinijob.missingNote || s == GermanMinijob.conflictNote then some s else none
     | _ => none
 
 def carCharges (Y : Yr) (soc : List Family) (args : List String) (g : CanonGlobal) : List Charge :=

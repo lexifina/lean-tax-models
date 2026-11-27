@@ -769,12 +769,13 @@ def depositOpeningKey (value : String) : Option Nat := do
 2026 publication 598 section 16 p.19: CK 9487 "1.2.2025 ... genel ... %15"; CK 10041
 "9.7.2025 ... vadesiz ve 6 aya kadar ... %17,5". ordinaryTryDeposit confirms an ordinary
 TRY account, excluding converted/protected and special inflation-linked products. Rates depend on
-opening/renewal, not the payment's year alone. Longer terms and earlier openings need another profile. -/
+opening/renewal, not the payment's year alone. Only stated one-to-six-month terms are projected;
+demand accounts, longer terms and earlier openings need another profile. -/
 def ordinaryShortTryDepositRate (g : CanonGlobal) (item : IncomeItem) : Option Int := do
   let facts := item.facts
   let term := intField facts "depositTermMonths" (-1)
   if !privateDomesticBankDepositItem item || !boolField facts "ordinaryTryDeposit" ||
-      strField facts "depositCurrency" != "TRY" || term < 0 || term > 6 ||
+      strField facts "depositCurrency" != "TRY" || term < 1 || term > 6 ||
       TrGlobal.Cover.has facts "withheld" || (g.year != 2025 && g.year != 2026) then none else
   let opened ← depositOpeningKey (strField facts "depositOpenedOrRenewedOn")
   if opened < 20250201 || (g.year == 2025 && opened ≥ 20260000) then none
@@ -804,7 +805,7 @@ def bankDepositInterestCharges (g : CanonGlobal) : List Charge :=
     | some (gross, tax) =>
       [flatCharge .pit "Gelir vergisi: mevduat faizi tevkifatı (hesaplanan)" tax
         (event := "bank deposit withholding") (base := gross)
-        (statute := "GVK temporary art. 67(4),(7),(17); GIB section 16: CK 9487 from 2025-02-01, CK 10041 from 2025-07-09; ordinary TRY demand/up-to-six-month deposit, stated opening/renewal; final withholding, no annual assessment")]
+        (statute := "GVK temporary art. 67(4),(7),(17); GIB section 16: CK 9487 from 2025-02-01, CK 10041 from 2025-07-09; ordinary TRY one-to-six-month deposit, stated opening/renewal; final withholding, no annual assessment")]
 
 def privateListedShareAndRentNotes (g : CanonGlobal) : List String :=
   if (g.household.capitalGains > 0 || !g.disposals.isEmpty) && (documentedBankDepositWithholding g).isSome then

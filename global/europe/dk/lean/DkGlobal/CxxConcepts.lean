@@ -27,7 +27,8 @@ private employment, no Danish-work pay included and no treaty assigning the taxi
 fully liable resident whose only income is this salary, the latter gives full attribution, including when
 two expressly unmarried residents have only separate wages and no shared income or deductions. A single
 resident's ordinary pension and explicitly taxable cash gifts retain their share of progressive tax on combined personal income
-when there are no ATP contributions or other income or deductions to allocate. The annual
+when there are no ATP contributions or other deductions to allocate. With Danish wages as well, the
+ordinary working-age calculation is available while the wage deduction is linear and no job deduction arises. The annual
 day-count fallback is an estimate, not a determination of eligibility or mixed-income proportional relief.
 -/
 
@@ -279,20 +280,26 @@ private def foreignPersonalCharge (args : List String) (g : CanonGlobal) (name :
   let [adult] := adultsJ g | none
   let pension ← ((adult.getObjVal? "pension").toOption.getD (toJson (0 : Int))).getInt?.toOption
   let gift ← ((adult.getObjVal? "taxableCashGifts").toOption.getD (toJson (0 : Int))).getInt?.toOption
-  guard (person.age ≥ 18 && pension == person.pension && pension ≥ 0 && gift ≥ 0 && pension + gift > 0)
+  let wages ← ((adult.getObjVal? "wages").toOption.getD (toJson (0 : Int))).getInt?.toOption
+  guard (person.age ≥ 18 && pension == person.pension && wages == person.wages &&
+    pension ≥ 0 && gift ≥ 0 && wages ≥ 0 && pension + gift + wages > 0)
   guard (optInt adult ["atpOwn"] == some 0 && optInt adult ["atpEmployer"] == some 0)
   let events := (arrField g.raw "transfers").toList
   guard (g.transfers.length == events.length && (g.transfers.zip events).all fun (transfer, raw) =>
     Wealth.declaredCashGift g transfer raw && onlyFields raw ["kind", "person", "relation", "taxableCashGift", "value"])
-  let salaryAdult := (adult.setObjVal! "pension" (toJson (0 : Int))).setObjVal! "taxableCashGifts" (toJson (0 : Int))
+  let salaryAdult := ["pension", "taxableCashGifts", "wages"].foldl
+    (fun record key => record.setObjVal! key (toJson (0 : Int))) adult
   let salary := { household with
-    adults := [{ person with pension := 0 }]
+    adults := [{ person with pension := 0, wages := 0 }]
     raw := household.raw.setObjVal! "adults" (.arr #[salaryAdult]) }
   let salaryRaw := if events.isEmpty then g.raw else g.raw.setObjVal! "transfers" (.arr #[])
   let pay ← solePrivateForeignPay { g with household := salary, transfers := [], raw := salaryRaw }
   let combined := DKTax.ofCanon (withWages household 0 pay)
   let stacked ← combined.results.head?
   let domestic ← (DKTax.ofCanon household).results.head?
+  -- LL §§ 9 J(1), 9 K(1), 33 A(1): each salary earns its own linear deduction; do not assign a shared threshold or cap.
+  guard (wages == 0 || ((!DKTax.highPensionRate household.year person.age || household.year < 2026) &&
+    stacked.b.bfBase ≤ combined.P.jobStart && combined.P.bfRate * stacked.b.bfBase ≤ combined.P.bfCap * BP))
   guard (stacked.taxable ≥ domestic.taxable && stacked.b.personal > 0)
   -- LL § 33 A, stk. 1; SL § 4(1)(c); PSL § 3: allocate progression before personfradrag, retaining the non-salary share.
   let domesticTop := divR .halfUp (stacked.topPersonal * domestic.b.personal) stacked.b.personal
@@ -302,9 +309,10 @@ private def foreignPersonalCharge (args : List String) (g : CanonGlobal) (name :
   let due := payable remaining - payable domestic.final
   let stateCredit := stacked.bundGross - domestic.bundGross + stacked.topPersonal - domesticTop
   let localCredit := stacked.gross.mun + stacked.gross.ch - domestic.gross.mun - domestic.gross.ch
-  let credit := DKTax.kroner stateCredit + DKTax.kroner localCredit + stacked.b.am
+  let credit := DKTax.kroner stateCredit + DKTax.kroner localCredit + (stacked.b.am - domestic.b.am)
   let entry := flatCharge .pit s!"{name}: remuneration for work abroad (taxable part)" due (base := pay)
-    (statute := if gift > 0 then "Ligningsloven § 33 A, stk. 1; SL § 4(1)(c), PSL § 3: proportional salary relief, retaining progression on other personal income"
+    (statute := if wages > 0 then "Ligningsloven §§ 33 A(1), 9 J(1), 9 K(1): proportional relief only on foreign salary, retaining Danish wage tax and contributions"
+      else if gift > 0 then "Ligningsloven § 33 A, stk. 1; SL § 4(1)(c), PSL § 3: proportional salary relief, retaining progression on other personal income"
       else "Ligningsloven § 33 A, stk. 1; C.F.4.3.1–2: qualifying private foreign salary, retaining progression on the pension")
   return { entry with gross := credit + due, credit }
 
