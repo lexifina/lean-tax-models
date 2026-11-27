@@ -28,10 +28,13 @@ def cit : CorpRegime :=
 
 def citStatute : String := "TUIR (DPR 917/1986) art. 77 (24 %), art. 84 c. 1 (perdite: 80 % del reddito), art. 89 c. 2 (utili esclusi per il 95 %)"
 
-/-- DPR 600/1973 art. 25 c. 1 -/
+/-- DPR 600/1973 art. 25 c. 2; TUIR (DPR 917/1986) art. 23 c. 1 d)-e) & art. 151 c. 1-2 (both 2025 & 2026):
+30 % final WHT applies to non-resident individuals' lavoro autonomo performed in Italy (`toCompany := some false`).
+Ordinary commercial/technical services paid to a non-resident company without an Italian PE are business profits
+(TUIR art. 23 c. 1 e): taxable only via a PE), so domestic WHT is 0 %. -/
 def p8wht : Wht :=
   { name := "Ritenuta (lavoro autonomo)", rules := [
-    { kind := .services, toCompany := none, minStakeBp := 0, rateBp := 3000, statute := "DPR 600/1973 art. 25 c. 1: ritenuta a titolo d'imposta del 30 % on compensi for lavoro autonomo paid to non-residents, also for services rendered in a business" }] }
+    { kind := .services, toCompany := some false, minStakeBp := 0, rateBp := 3000, statute := "DPR 600/1973 art. 25 c. 2; TUIR art. 23 c. 1 d)-e), art. 151 c. 1-2 (vigenti 2025/2026): 30 % ritenuta a titolo d'imposta on lavoro autonomo performed in Italy by non-resident individuals; 0 % on B2B services paid to non-resident companies without an Italian PE" }] }
 
 /-- DPR 600/1973 art. 25 c. 4, 26 c. 5, 27 c. 3 (rate 26 %: D.L. 66/2014 art. 3) -/
 def p8wht2 : Wht :=
@@ -59,13 +62,13 @@ set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
   (if g.entity == .company && g.company.interestExpense > 0 then ["interest limitation (ATAD art. 4 transposition) not modelled"] else [])
   ++ (if g.entity == .company then ["group regimes, CFC, transfer pricing and treaties out of scope"] else [])
-  ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding: services are taken as professional services performed in Italy (art. 25: none on work performed abroad)"] else [])
+  ++ (if g.entity == .company && g.company.paymentsAbroad.any (·.kind == .services) then ["1200 withholding on services (DPR 600/1973 art. 25 c. 2; TUIR art. 23 c. 1 d)-e), c. 2 d)): B2B service payments to non-resident companies without an Italian PE carry 0 % domestic WHT (TUIR art. 23 c. 2 d) artistic/professional performances physically rendered in Italy via a foreign company not distinguished); payments to non-resident individuals assume lavoro autonomo performed in Italy (services performed abroad are excluded under art. 25 c. 2)"] else [])
 
 #guard cit.citTax { profit := 100000, turnover := 10000000 } == 24000
 #guard cit.citTax { profit := 1000000, turnover := 10000000 } == 240000
 #guard cit.citTax { profit := 3000000, lossesForward := 5000000, turnover := 10000000 } == 144000
 #guard cit.taxableProfit { profit := 1000000, dividendsReceived := 400000, participationBp := 0 } == 620000
-#guard p8wht.amount { kind := .services, amount := 100000, toCompany := true, stakeBp := 0 } == 30000
+#guard p8wht.amount { kind := .services, amount := 100000, toCompany := true, stakeBp := 0 } == 0
 #guard p8wht.amount { kind := .services, amount := 100000, toCompany := false, stakeBp := 0 } == 30000
 #guard p8wht2.amount { kind := .dividend, amount := 100000, toCompany := true, stakeBp := 0 } == 26000
 #guard p8wht2.amount { kind := .dividend, amount := 100000, toCompany := false, stakeBp := 0 } == 26000

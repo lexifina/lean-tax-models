@@ -44,12 +44,12 @@ open TaxKernel TaxKernel.Global
 def vat : Vat :=
   { name := "Imposta sul valore aggiunto", standard := 2200, reduced := 1000, reduced2 := 500, superReduced := 400, threshold := 0,
     classOf := fun gd => match gd with
-      | .food | .water | .medicines | .hotels | .restaurants | .transport | .electricity => .reduced
+      | .food | .water | .medicines | .hotels | .restaurants | .transport | .electricity | .gas => .reduced
       | .books | .newspapers => .superReduced
       | .health | .education | .financial | .insurance | .rent => .exempt
       | _ => .standard }
 
-def vatStatute : String := "DPR 633/1972 art. 16 (22 %; 4, 5, 10 % per tabella A parti II, II-bis, III); art. 10 (esenzioni)"
+def vatStatute : String := "DPR 633/1972 art. 16 (22 %; 4, 5, 10 % per tabella A parti II, II-bis, III, incl. n. 103 energia elettrica uso domestico e n. 127-bis gas metano usi civili fino a 480 mc/anno); art. 10 (esenzioni)"
 
 def excise : Excise :=
   { rates := [
