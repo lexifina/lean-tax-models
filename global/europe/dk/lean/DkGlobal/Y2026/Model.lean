@@ -47,7 +47,7 @@ def familyYear (n : String) : FamilyYear :=
     .same "None touches § 2 stk. 1 nr. 6-8, § 65 stk. 1 (27 %) or the 22 % of § 65 C stk. 1."
   | "3000 Lønsumsafgift financial sector" => .replace []
   | "2200/3000 employer contributions" =>
-    .same "BEK 1621/2023 § 3 and bilag 1; borger.dk ATP-satser for 2026, Arbejdsgiverens andel: Under 39 timer 0,00 kr., at least 39/78/117 hours 66,00/132,00/198,00 kr. per month. Declared A-rate hours constant across 12 months; other cases retain the full-time A-rate assumption."
+    .same "ATP-loven § 15 and borger.dk ATP-satser for 2026: employer contribution for declared monthly A/C/E/F by 39/78/117 credited hours, constant for 12 months. C/E/F require final public-sector classification; otherwise full-time A remains the default."
   | "4100 Grundskyld (Københavns Kommune)" =>
     .same "No amendment of par. 17 or par. 28 was located (the 2024-26 amending acts L 562/2025 and others were not read in full), hence B."
   | "5200 Brændstofforbrugsafgift (grøn ejerafgift) (11)" => .same "carried forward, 2026 unverified (Y26, 2026-11-26): the 2025 rule is applied on the 2026 key; no 2026 source was read"

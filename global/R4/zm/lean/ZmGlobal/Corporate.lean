@@ -694,7 +694,7 @@ def disabledEmpDed (is2026 : Bool) (g : CanonGlobal) (zmProfit : Int) : Int × S
     if is2026 then
       "; ITA Cap. 323 s. 43D (1)-(2) (Act No. 17 of 2025 s. 5, in operation 1 Jan 2026): K2 500 deduction per full-time employee with a disability"
     else
-      "; ITA Cap. 323 s. 43D (1)-(2) (ZRA 2026 Budget Highlights §1.1.7): K2 000 deduction per full-time employee with a disability"
+      "; ITA Cap. 323 s. 43D (1)-(2) (Act No. 20 of 2020 s. 43D (2), ZRA Practice Note No. 1/2021 p. 11 & ZRA 2026 Budget Highlights §1.1.7): K2 000 deduction per full-time employee with a disability"
   (ded, st)
 
 /-- Corporate deduction for Skills Development Levy payable or paid (2025 & 2026):
@@ -766,6 +766,63 @@ def employerApprovedFundDed (g : CanonGlobal) (zmProfit : Int) : Int × String :
       else min zmProfit (min amt ((emol * 20) / 100))
   if ded ≤ 0 then (0, "") else
   (ded, "; ITA Cap. 323 s. 37 (1)-(3) (Act No. 16 of 2017 s. 5 & Act No. 22 of 2024 s. 4, unchanged 2026): employer approved-fund contribution deduction (20 % emoluments cap on current contributions)")
+
+/-- Local Content Allowance (2 % deduction on prescribed locally grown agricultural inputs, 2025 & 2026):
+* Primary statutory provision — ITA Cap. 323 s. 34B (1)-(3), inserted by Income Tax (Amendment) Act No. 20 of 2020
+  (in operation 1 Jan 2021) and implemented by The Income Tax (Local Content Allowance) Regulations, S.I. No. 120 of 2020
+  reg. 2 (verbatim statutory text reproduced in official ZRA Practice Note No. 1/2021, pp. 10 & 25, held
+  sha256 `e445f5da9d0e715dbb5641023b446cf6ac365831dd13c7fc645550d633282892`):
+  `"34B (1) Despite Section 29, where a person carrying on agro-processing or manufacturing incurs in a charge year,
+  expenditure, other than expenditure of a capital nature on the growing or purchase of a prescribed agriculture product,
+  a local content allowance of two per cent of the expenditure shall be deducted in ascertaining the gains or profits of
+  that business for the charge year."`
+  `"(2) The prescribed agriculture product referred to in subsection (1) shall be grown within the Republic."`
+  `"(3) For purposes of this section, the local content allowance shall be claimed in each year that the expenditure is
+  incurred but not exceeding three charge years."`
+* Prescribed agricultural products in force for 2025 (and unchanged in 2026 pending a gazetted S.I. amending the Schedule
+  to S.I. No. 120 of 2020): cassava, pineapple, mango (S.I. No. 120 of 2020), extended to tomatoes, sorghum, and millet
+  (confirmed in official ZRA 2026 Budget Highlights §1.1.2, sha256
+  `d921802bd4ce207a11b069df742152718f649539b7e137f2eba92bfeb45e2bd1`, p. 3: `"Currently, there is a 2 percent local
+  content allowance on income earned from value addition to tomatoes, pineapples, cassava, mango, sorghum, and millet."`).
+  Proposed 2026 extension to milk, raw hides and skins is not wired pending the gazetted S.I.
+* Conditions strictly enforced:
+  1. Agro-processing or manufacturing business (`sector`/`businessActivity`/`flags`).
+  2. Revenue (non-capital) expenditure (`company.localContentExpenditure` / `prescribedAgroExpenditure`, default 0;
+     `localContentCapitalExpenditure = true` excluded).
+  3. Prescribed product (`localContentProduct`, if supplied, must be in cassava/pineapple/mango/tomatoes/sorghum/millet)
+     and grown within Zambia (`localContentGrownInZambia` / `grownInZambia`, default true; `false` excluded).
+  4. Maximum 3 charge years (`localContentClaimYear` / `localContentYearsClaimed`, default 0 = year 1; `> 3` excluded). -/
+def isLocalContentSector (g : CanonGlobal) : Bool :=
+  let tags := companySectorList g ++ g.company.flags ++ [companyActivity g]
+  let okTags := ["agroProcessing", "agro-processing", "agro_processing", "manufacturing", "manufacture", "agroManufacturing"]
+  tags.any (fun t => okTags.contains t)
+
+def localContentDed (g : CanonGlobal) (zmProfit : Int) : Int × String :=
+  if zmProfit ≤ 0 || !isLocalContentSector g then (0, "") else
+  let coRaw := g.raw.getObjValD "company"
+  let e1 := pos (intField coRaw "localContentExpenditure" 0)
+  let e2 := pos (intField coRaw "prescribedAgroExpenditure" 0)
+  let exp := if e1 > 0 then e1 else e2
+  if exp ≤ 0 then (0, "") else
+  if boolField coRaw "localContentCapitalExpenditure" false then (0, "") else
+  let grownZm : Bool :=
+    match coRaw.getObjVal? "localContentGrownInZambia" with
+    | .ok (.bool b) => b
+    | _ =>
+      match coRaw.getObjVal? "grownInZambia" with
+      | .ok (.bool b) => b
+      | _ => true
+  if !grownZm then (0, "") else
+  let yr1 := pos (intField coRaw "localContentClaimYear" 0)
+  let yr2 := pos (intField coRaw "localContentYearsClaimed" 0)
+  let yr := if yr1 > 0 then yr1 else yr2
+  if yr > 3 then (0, "") else
+  let prod := (strField coRaw "localContentProduct" "").trim.toLower
+  let prescribed := ["cassava", "pineapple", "pineapples", "mango", "mangoes", "tomato", "tomatoes", "sorghum", "millet"]
+  if prod != "" && !prescribed.contains prod then (0, "") else
+  let ded := min zmProfit (divR .down (200 * exp) 10000)
+  if ded ≤ 0 then (0, "") else
+  (ded, "; ITA Cap. 323 s. 34B (1)-(3) (Act No. 20 of 2020 & S.I. No. 120 of 2020 reg. 2, unchanged 2025/2026): 2 % local content allowance on prescribed locally grown agricultural inputs (max 3 charge years)")
 
 /-- Disallowed interest carry-forward under ITA Cap. 323 s. 29 (4) & (4A) (2025 vs 2026):
 * 2025: Income Tax (Amendment) Act No. 43 of 2021 s. 5 (a)-(b) (sha256
@@ -997,19 +1054,20 @@ def corporateFor (exemptThr : Int) (totStatute : String) (is2026 : Bool := false
             let (sdlD, sdlSt) := sdlDed g (p2 - disDed)
             let (mrD, mrSt) := mineralRoyaltyDed g (p2 - disDed - sdlD)
             let (afD, afSt) := employerApprovedFundDed g (p2 - disDed - sdlD - mrD)
-            let p3 := p2 - disDed - sdlD - mrD - afD
-            let coPreCf := if fsp > 0 || fundEx > 0 || disDed > 0 || sdlD > 0 || mrD > 0 || afD > 0 then { g.company with profit := p3 } else g.company
+            let (lcD, lcSt) := localContentDed g (p2 - disDed - sdlD - mrD - afD)
+            let p3 := p2 - disDed - sdlD - mrD - afD - lcD
+            let coPreCf := if fsp > 0 || fundEx > 0 || disDed > 0 || sdlD > 0 || mrD > 0 || afD > 0 || lcD > 0 then { g.company with profit := p3 } else g.company
             let (cfDed, ebitdaFix, cfSt) := disallowedInterestCfDed is2026 g reg coPreCf
             let p4 := p3 - cfDed
             let cd := charitableDed g p4
             let (effLoss, lossSt) := effectiveLossesForward is2026 g
             let co' :=
-              if fsp > 0 || fundEx > 0 || disDed > 0 || sdlD > 0 || mrD > 0 || afD > 0 || cfDed > 0 || cd > 0 || effLoss != g.company.lossesForward then
+              if fsp > 0 || fundEx > 0 || disDed > 0 || sdlD > 0 || mrD > 0 || afD > 0 || lcD > 0 || cfDed > 0 || cd > 0 || effLoss != g.company.lossesForward then
                 { g.company with profit := p4 - cd, ebitda := if cfDed > 0 then ebitdaFix else g.company.ebitda,
                                  lossesForward := effLoss }
               else g.company
             let (ftc, ftcSt) := coForeignTaxCredit g reg co'
-            (R4.citCharge reg minT co' (st ++ fundSt ++ disSt ++ sdlSt ++ mrSt ++ afSt ++ cfSt ++ lossSt ++ ftcSt) (credit := ftc) (step := 1), false)
+            (R4.citCharge reg minT co' (st ++ fundSt ++ disSt ++ sdlSt ++ mrSt ++ afSt ++ lcSt ++ cfSt ++ lossSt ++ ftcSt) (credit := ftc) (step := 1), false)
       let whtActive :=
         if isCornStarchMfez g then whtCornStarchMfez
         else if isMfezExportWhtExempt g then whtMfezExport
@@ -1128,7 +1186,7 @@ def corporateNotes (g : CanonGlobal) : List String :=
    "30 % tax EBITDA interest limitation (ITA Cap. 323 s. 29 (1) (a), Act 17/2018 s. 2, Act 43/2021 s. 5, Act 17/2025 s. 3): bank, insurer, and pension scheme exclusions (s. 29 (6)) modelled via company.sector (2025 & 2026), 2026 railway PPP SPV 70 % cap (s. 29 (1C)) modelled via railwayPppSpv, and disallowed-interest carry-forward (s. 29 (4) & (4A): 2025 5-yr general / 10-yr mining & electricity vs 2026 unlimited within EBITDA headroom) modelled via company.disallowedInterestForward; non-bank BFSA institutions not modelled",
    "50 % loss carry-forward cap (ITA Cap. 323 s. 30 (1)-(2), Act 22/2024 s. 3; 2026 railway PPP SPV 70 % cap s. 30 (1A) modelled via railwayPppSpv) & carry-forward time-limits (s. 30 (2) proviso (i) 5-yr general, proviso (ii) Act 1/2009 s. 4 (b) 10-yr hydro/thermal power generation, 2026 s. 30 (3A) Act 17/2025 s. 4 (c) 12-yr railway PPP SPV) modelled via company.lossAgeYears; same-source restriction and mining 10-yr carry-forward not separately modelled",
    "exempt organisations (ITA Cap. 323 s. 15 & Second Schedule Part III para 5 (1) (a), (c), (d), (e), (f), (h), (j), (k), (l)-(o), para 5 (4), para 6 (1)-(2) & para 6B; Acts 1/2009, 17/2018, 43/2021, 24/2022, 22/2024, 17/2025): localAuthority, tradeUnion, non-profit agricultural/mining/commercial society (para 5 (1) (d)), non-distributing social/recreation club (para 5 (1) (e)), approvedFund/medicalAidSociety, approved employees' savings scheme (para 5 (1) (h)), politicalParty, statutoryBody (with para 6B rental income carve-out), SEC-approved income REIT, approved pension scheme (para 5 (1) (n)/(o)), approved PBO/charity (unrelatedBusiness/commercialBusiness taxable under para 6 (2)), collective investment scheme / private fund (2025 distributedBp, 2026 privateFund fully exempt), and non-resident reciprocal shipping/air transport (para 5 (4)) modelled for 2025 & 2026; co-operative society per-member gross-income threshold (para 5 (3)) and Ministerial development orders (para 5 (5)) not separately modelled",
-   "corporate & statutory-body Rental Income Tax (ITA Cap. 323 Charging Schedule para 5 (e) & Second Schedule Part III para 6B; Act 43/2021 s. 11 (b), Act 22/2024 s. 15 (a) (ii) [2025: 0 % <= K12 000, 4 % to K800 000, 16 % above], Act 17/2025 s. 17 (a) [2026: 0 % <= K30 000]) modelled on domestic company.rentalIncome & incomes[] rent; ordinary CIT deductions modelled for 2025 & 2026: s. 43D disability employment (K2 000 / K2 500 per full-time employee, Act 17/2025 s. 5), s. 43E SDL (Act 22/2024 s. 5), s. 43B mineral royalty payable and paid (Act 43/2021 s. 6), and s. 37 (1)-(3) employer approved-fund contributions (Act 16/2017 s. 5 & Act 22/2024 s. 4; 20 % emoluments cap modelled in aggregate against company.taxableEmoluments / payroll, per-employee split not modelled)",
+   "corporate & statutory-body Rental Income Tax (ITA Cap. 323 Charging Schedule para 5 (e) & Second Schedule Part III para 6B; Act 43/2021 s. 11 (b), Act 22/2024 s. 15 (a) (ii) [2025: 0 % <= K12 000, 4 % to K800 000, 16 % above], Act 17/2025 s. 17 (a) [2026: 0 % <= K30 000]) modelled on domestic company.rentalIncome & incomes[] rent; ordinary CIT deductions modelled for 2025 & 2026: s. 43D disability employment (K2 000 / K2 500 per full-time employee, Act 17/2025 s. 5), s. 43E SDL (Act 22/2024 s. 5), s. 43B mineral royalty payable and paid (Act 43/2021 s. 6), and s. 37 (1)-(3) employer approved-fund contributions (Act 16/2017 s. 5 & Act 22/2024 s. 4; 20 % emoluments cap modelled in aggregate against company.taxableEmoluments / payroll, per-employee split not modelled), and s. 34B (1)-(3) 2 % Local Content Allowance on locally grown prescribed agricultural products (Act 20/2020 & S.I. 120/2020; cassava/pineapple/mango/tomatoes/sorghum/millet, max 3 yrs; proposed 2026 extension to milk & raw hides/skins not wired pending gazetted S.I.)",
    "ordinary foreign tax credit for resident companies (ITA Cap. 323 ss. 75 (2) & 76 (1), (3)): modelled on foreign-source dividends/interest (company.foreignDividendsReceived / company.foreignInterestReceived + company.foreignTaxPaid, or foreign incomes[] with withheld > 0) for 2025 & 2026, capped at foreignInc * (CIT + s. 81 domDivWht) / (assessable + s. 63 (1) (i) domDivs) and non-refundable",
    "Advance Income Tax without Tax Clearance Certificate (ITA Cap. 323 s. 81C (1), (1A) & Charging Schedule para 6 (2); Act No. 22 of 2024 ss. 10, 15 (b) [2025] & Act No. 17 of 2025 s. 11 [2026]): 15 % on commercial import/export duty value and on remittances > USD 2 000 or Kwacha equivalent (2025 commercial banks only; 2026 all channels/platforms) modelled when hasTaxClearanceCertificate = false / noTaxClearanceCertificate = true (s. 81C (3) exemption via aitExempt = true)",
    "royalties (para 7 (v)) and management/consultancy fees (para 7 (iv)) to non-residents 20 % final (Act No. 10 of 2012 p. 7); non-resident contractors 20 % (para 6 (1) (b) (ii), Act 17/2018)"]
@@ -1215,5 +1273,15 @@ def corporateNotes (g : CanonGlobal) : List String :=
 #guard ((corporate.run [] { id := "ex5h", entity := .company, household := default, company := { profit := 500000, flags := ["employeesSavingsScheme"] } } []).map (·.due)) == [0]
 #guard ((corporate.run [] { id := "ex5n25", entity := .company, household := default, company := { profit := 500000, flags := ["approvedPensionScheme"] } } []).map (·.due)) == [0]
 #guard ((corporate26.run [] { id := "ex5o26", entity := .company, household := default, company := { profit := 500000, flags := ["approvedPensionScheme"] } } []).map (·.due)) == [0]
+
+-- ITA Cap. 323 s. 34B (1)-(3) & S.I. No. 120 of 2020 reg. 2: 2 % Local Content Allowance (2025 & 2026)
+#guard ((corporate.run [] { id := "lc25_ok", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agroProcessing"), ("localContentExpenditure", Lean.Json.num 500000), ("localContentProduct", Lean.Json.str "cassava")])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [297000]
+#guard ((corporate26.run [] { id := "lc26_y3", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "manufacturing"), ("localContentExpenditure", Lean.Json.num 1000000), ("localContentProduct", Lean.Json.str "sorghum"), ("localContentClaimYear", Lean.Json.num 3)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [294000]
+#guard ((corporate.run [] { id := "lc25_y4", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agroProcessing"), ("localContentExpenditure", Lean.Json.num 1000000), ("localContentProduct", Lean.Json.str "mango"), ("localContentClaimYear", Lean.Json.num 4)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "lc26_maize", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agroProcessing"), ("localContentExpenditure", Lean.Json.num 1000000), ("localContentProduct", Lean.Json.str "maize")])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "lc26_milk_unwired", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "agroProcessing"), ("localContentExpenditure", Lean.Json.num 1000000), ("localContentProduct", Lean.Json.str "milk")])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [300000]
+#guard ((corporate.run [] { id := "lc25_imp", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "manufacturing"), ("localContentExpenditure", Lean.Json.num 1000000), ("localContentProduct", Lean.Json.str "pineapples"), ("grownInZambia", Lean.Json.bool false)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [300000]
+#guard ((corporate26.run [] { id := "lc26_cap", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "manufacturing"), ("localContentExpenditure", Lean.Json.num 1000000), ("localContentProduct", Lean.Json.str "tomatoes"), ("localContentCapitalExpenditure", Lean.Json.bool true)])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [300000]
+#guard ((corporate.run [] { id := "lc25_ret", entity := .company, household := default, raw := Lean.Json.mkObj [("company", Lean.Json.mkObj [("sector", Lean.Json.str "retail"), ("localContentExpenditure", Lean.Json.num 1000000), ("localContentProduct", Lean.Json.str "millet")])], company := { profit := 1000000, turnover := 10000000 } } []).map (·.due)) == [300000]
 
 end ZmGlobal

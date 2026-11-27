@@ -26,13 +26,13 @@ def atpHours (g : CanonGlobal) : Option Int :=
   (g.raw.getObjValAs? Int "dkAtpMonthlyHours").toOption
 
 def usesMonthlyAtp (g : CanonGlobal) : Bool :=
-  g.year == 2025 || (g.year == 2026 && atpRateClass g == "A" && atpHoursKnown g &&
+  g.year == 2025 || (g.year == 2026 && ["A", "C", "E", "F"].contains (atpRateClass g) && atpHoursKnown g && -- ATP-loven § 15; ATP's published 2026 monthly tables
     (atpHours g).any (fun hours => 0 ≤ hours))
 
-/-- BEK nr 1621/2023 §§ 2–5 and bilag 1–6 (2025); ATP's 2026 table for
-monthly A-rate employees: "Under 39 timer" — "0,00" employer contribution. Monthly
-employer amounts in hundredths of DKK, for covered employees. B-F require
-final public-sector rate classification and are only implemented for 2025.
+/-- BEK nr 1621/2023 §§ 2–5 and bilag 1–6 (2025); ATP-loven § 15 and ATP's
+2026 monthly A/C/E/F tables: "Under 39 timer" — "0,00" employer contribution.
+Monthly employer amounts in hundredths of DKK, for covered employees. B-F
+require final public-sector rate classification; B and D are only implemented for 2025.
 Hours include paid/credited absences.
 https://www.retsinformation.dk/eli/lta/2023/1621
 Annual12-month constant hours/class only; round the final aggregate once. -/
@@ -50,7 +50,7 @@ def atpMonthly (g : CanonGlobal) : Int :=
 
 def atpStatute (g : CanonGlobal) (legacy : String) : String :=
   if g.year == 2025 then "BEK1621/2023 sections2-5,annexes1-6;monthly employer ATP A-F by39/78/117hours;constant12months"
-  else if usesMonthlyAtp g then "BEK 1621/2023 §§ 2–5, bilag 1; borger.dk 2026 monthly employer A-rate by 39/78/117 hours; constant 12 months"
+  else if usesMonthlyAtp g then s!"ATP-loven § 15; borger.dk 2026 monthly employer {atpRateClass g}-rate by 39/78/117 hours; constant 12 months"
   else legacy
 
 def contribs : List (String × (Int → Int) × Oecd × String) :=
@@ -109,8 +109,8 @@ def notes : List String := ["DK 2200/3000: BEK nr 1621 af 12/12/2023 (A-sats for
 
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.household.adults.any (fun a => 0 < a.wages) then [(if g.year == 2025 then "ATP defaults to full-time monthly A-sats. dkAtpMonthlyHoursKnown=true activates declared paid/credited monthlyhours; dkAtpRateClass B-F requires final public-sector classification. Constant hours/class for12months and covered employees assumed; company workers share these facts. Weekly,fortnightly,casual,multiple-employer,age/foreign exemptions and partial-year rules remain unrepresented. Employee ATP inside PIT remains unchanged. AUB,AES,Barsel.dk,finansieringsbidrag and other payroll-tax methods remain unrepresented; financialmethod2 requires an explicitcompanyprofile." else "every wage earner taken as full-time monthly paid (A-sats); hours are not in the input. AUB, AES, Barsel.dk, the finansieringsbidrag and the lønsumsafgift (exempt sectors) not modelled")] else [])
-  ++ (if g.entity == .company && g.company.payroll > 0 then [(if g.year == 2025 then "Company ATP assumes all declared workers covered for12months, sharing dkAtpMonthlyHoursKnown/hours and final dkAtpRateClass; full-time A bydefault. Headcount missing/zero retains one-worker default; mixedclasses, partialyears and exemptions unrepresented." else "company payroll spread evenly over its employees")] else [])
+  (if g.household.adults.any (fun a => 0 < a.wages) then [(if g.year == 2025 then "ATP defaults to full-time monthly A-sats. dkAtpMonthlyHoursKnown=true activates declared paid/credited monthlyhours; dkAtpRateClass B-F requires final public-sector classification. Constant hours/class for12months and covered employees assumed; company workers share these facts. Weekly,fortnightly,casual,multiple-employer,age/foreign exemptions and partial-year rules remain unrepresented. Employee ATP inside PIT remains unchanged. AUB,AES,Barsel.dk,finansieringsbidrag and other payroll-tax methods remain unrepresented; financialmethod2 requires an explicitcompanyprofile." else "Employer ATP uses declared monthly A/C/E/F class and known credited hours for 12 months in 2026; C/E/F require final public-sector classification. Other cases retain the full-time A assumption. Employee ATP is unchanged. AUB, AES, Barsel.dk, finansieringsbidrag and lønsumsafgift are not modelled.")] else [])
+  ++ (if g.entity == .company && g.company.payroll > 0 then [(if g.year == 2025 then "Company ATP assumes all declared workers covered for12months, sharing dkAtpMonthlyHoursKnown/hours and final dkAtpRateClass; full-time A bydefault. Headcount missing/zero retains one-worker default; mixedclasses, partialyears and exemptions unrepresented." else "Company payroll is spread evenly across employees. The 2026 monthly ATP route assumes all employees are covered and share the declared class and credited hours for 12 months.")] else [])
   ++ (if g.year == 2025 && g.entity == .company then ["Financialmethod2payrolltax requires dkFinancialPayrollLiable=true, declaring paidemployment in nonexemptfinancialactivities underLAL4(2)(1). company.payroll must be the complete liablewagebase including applicablepensions/noncash and netoflawfulexclusions/refunds. No automaticmixedsectorallocation, othermethods, monthlyrounding or income-taxdeduction interaction. Annualbase<=80000DKK is exempt; above it,15.3%onfullbase."] else [])
 
 #guard atpEmployer 0 == 0
