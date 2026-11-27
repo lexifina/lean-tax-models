@@ -77,9 +77,13 @@ def absent : List Absent :=
 
 def notes : List String := ["NO 2200/3000: Stortingsvedtak 2025 (via the 1.x model)"]
 
+/- 2026 AGA scope: Stortingets vedtak FOR-2025-12-18-2748 applies to income year 2026. Sections 1–5 govern employer contribution; § 1 (1) says “Arbeidsgiveravgift beregnes som hovedregel etter satsen som gjelder i den sonen hvor arbeidsgiver anses å drive virksomhet.” Section 3 (1) begins “Satsene for arbeidsgiveravgift for inntektsåret 2026 er” and gives the zone schedule; this complete 2026 decision has no separate 5% wage-threshold clause. Official Lovdata https://lovdata.no/dokument/STV/forskrift/2025-12-18-2748, captured 2026-11-26, SHA-256 408e71ffc9e3adb9b1615cb1e6f8e36d63999e1a67a8a200bf34d0488751e75d. The corresponding 2025 annual AGA decision has not been read; keep that year explicitly unread. -/
 set_option linter.unusedVariables false in
 def unsupported (args : List String) (g : CanonGlobal) : List String :=
-  (if g.entity == .household then ["zone I (Oslo) taken; other zones lower; the 5 pst. extra on wages above 850 000 kr (§ 3a) not modelled"] else [])
+  (if g.entity == .household then
+    ["zone I (Oslo) taken; other zones lower"] ++
+      (if g.year == 2025 then ["2025 additional employer-contribution status remains unread; no separate additional amount is computed"] else [])
+  else [])
   ++ (if g.entity == .company && g.company.payroll > 0 then ["company payroll spread evenly over its employees (per-employee ceilings applied to the average wage)"] else [])
   ++ (if g.year == 2025 then ["Financial payroll5% uses declared noFinancialPayrollShareBp (sectionK/total wages) and noFinancialVatPayrollShareBp (VAT-liable financial/all financial wages). Ratios refer to the elected prior-year/January/first-full-month period under2025decree2, not current annual wages. Defaults represent no declared financial activity. noFinancialAdditionalBase supplies positive reportable base beyond wages; noFinancialExcludedPayroll supplies the legally excluded amount, including clearly separated non-economic payroll. Ordinary insured employment only; special23-2exemptions need final base facts. Household wages share one employer/profile. Whole-NOK annual down-rounding is an interface approximation. Financial-sector25%CIT remains outside this payroll family."] else [])
 
