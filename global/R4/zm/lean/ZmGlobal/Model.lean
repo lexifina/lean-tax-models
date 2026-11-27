@@ -75,8 +75,14 @@ def routeIncomes (g : CanonGlobal) : Canon :=
           match x.kind with
           | .dividend | .interest => addAdultIncome c x.person x.kind x.amount
           | _ => c
-        else match x.kind with
-          | .wages | .selfEmployment | .services | .royalty | .pension => addAdultIncome c x.person x.kind x.amount
+        else
+          let idx := if x.person < nAdults then x.person else 0
+          match x.kind with
+          | .wages | .selfEmployment | .pension => addAdultIncome c x.person x.kind x.amount
+          | .services | .royalty =>
+            -- ITA Cap. 323 ss. 63 (1) proviso (iv), 81A, 82A (1) (a), (b), (e) & Charging Schedule para 6 (1) (b) (ii), para 7 (iv)-(v):
+            -- residents: 15 % WHT is non-final, included in progressive PIT; non-residents (taxResident = false): 20 % final WHT in `nonResIncomeWht`
+            if adultIsResident g idx then addAdultIncome c x.person x.kind x.amount else c
           | _ => c) g.household
 
 /-- Route 1.x household aggregate `dividends` / `interest` with `incomePayers.<k>.payerResident = false` (kernel 2.17.0)
@@ -169,7 +175,7 @@ def foreignTaxCredit : Family :=
 def model : GlobalModel :=
   ({ (GlobalModel.ofCountry ZmTax.country) with
     route := routeIncomes,
-    families := [vat, insuranceLevy, insuranceDocLevy, tourismLevy, excise, telecomFlows, mobileMoneyLevy25, corporate, roadTax, carbon, vehicleExcise, usedVehicleSurtax, exportDuty, mineralRoyalty, psvPresumptive, napsa, sdl, nhima, ptt, pttShares, pttPropTransfer, pttGratuitous, divWht, foreignTaxCredit, gamblingWht25, gamblingOperator, bettingExcise25], unsupported, absent := absentList,
+    families := [vat, insuranceLevy, insuranceDocLevy, tourismLevy, excise, telecomFlows, mobileMoneyLevy25, corporate, roadTax, carbon, vehicleExcise, usedVehicleSurtax, exportDuty, mineralRoyalty, psvPresumptive, napsa, sdl, nhima, ptt, pttShares, pttPropTransfer, pttGratuitous, divWht, nonResIncomeWht, foreignTaxCredit, gamblingWht25, gamblingOperator, bettingExcise25], unsupported, absent := absentList,
     notes := ["Zambia 2025 (R4): ZRA tax information pages (official secondary: live 2026-11-21 and copy of 2025-05-16); Income Tax (Amendment) Acts 2023-2025 held"] } : GlobalModel).withCustoms [tariff]
 
 -- Guard checks: domestic wages/selfEmployment/services/royalty routed to adult; foreign excluded per ITA s. 14 (1) (a)
@@ -182,6 +188,7 @@ def model : GlobalModel :=
 #guard (routeIncomes { id := "r7", household := { id := "r7", adults := [{ age := 40 }] }, incomes := [{ kind := .interest, amount := 95000, foreign := true }] }).adults.head!.selfEmployment == 95000
 #guard (routeIncomes { id := "r8", household := { id := "r8", adults := [{ age := 40 }] }, incomes := [{ kind := .dividend, amount := 120000, foreign := false }] }).adults.head!.selfEmployment == 0
 #guard (routeIncomes { id := "r9", household := { id := "r9", adults := [{ age := 40 }] }, incomes := [{ kind := .rent, amount := 200000, foreign := true }] }).adults.head!.selfEmployment == 0
+#guard (routeIncomes { id := "r10", household := { id := "r10", adults := [{ age := 40 }], raw := Lean.Json.mkObj [("adults", Lean.Json.arr #[Lean.Json.mkObj [("age", Lean.Json.num 40), ("taxResident", Lean.Json.bool false)]])] }, incomes := [{ kind := .royalty, amount := 100000 }, { kind := .services, amount := 80000 }] }).adults.head!.selfEmployment == 0
 
 -- Guard checks: ITA Cap. 323 ss. 75 (2) & 76 (1) foreign tax credit on foreign dividends & interest
 #guard ((foreignTaxCredit.run [] { id := "ftc1", household := { id := "ftc1", adults := [{ age := 40 }] }, incomes := [{ kind := .dividend, amount := 200000, foreign := true, withheld := 30000 }] } []).map (·.due)) == [-30000]

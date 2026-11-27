@@ -462,7 +462,8 @@ def withMF (m : GlobalModel) : GlobalModel :=
     families := m.families ++ [family assessed]
     route := fun g => foldRecords [.rent] g (m.route g)
     unsupported := fun args g =>
-      m.unsupported args g ++ interestUnsupported g ++ independentFloorNotes g ++ domesticDividendTradeLossNotes m g ++
+      TrGlobal.Y2026.manufacturingTreasuryNotes26 g (m.unsupported args g) ++
+        interestUnsupported g ++ independentFloorNotes g ++ domesticDividendTradeLossNotes m g ++
         standaloneDomesticCashDividendNotes m g ++
         (if !g.companyOnly && (employerHousingValues g.household).any (· > 0) then
           ["Employer housing: supplied taxable rental value under GVK arts. 61 and 63, spread evenly; art. 23(9) eligibility is not assessed. In-kind value excluded from social premiums under Law 5510 art. 80(1)(b), unlike a cash allowance under (c)."] else []) }

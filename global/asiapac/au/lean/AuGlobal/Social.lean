@@ -29,8 +29,8 @@ final statutory exemptions; IW is interstate taxable wages. Regional share
 uses qualifying regional employees under3A, supplied as an annual fact.
 The900000deduction phases out at45% above3000000Australian wages.
 Both surcharges use0.5% above10million plus0.5% above100million,
-apportioned by TW/(TW+IW). WholeAUD down-rounding only at final charge. -/
-/-- PayrollTaxAct2007(Vic)Sch1cl1, authorised041 asat1May2026:
+apportioned by TW/(TW+IW). WholeAUD down-rounding only at final charge.
+PayrollTaxAct2007(Vic)Sch1cl1, authorised041 asat1May2026:
 TA: "financial year commencing on 1 July 2024—$900 000"; from1July2025
 "$1 000 000". PR: firstyear "45%"; from1July2025 "50%".
 FY2024-25 is key2025;FY2025-26 is key2026. Otherconditions/rates retained.

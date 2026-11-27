@@ -30,8 +30,10 @@ def units (c : Canon) (args : List String) : List String :=
   if c.isCouple && c.married then (match forced with | some u => [u] | none => ["joint", "separate"])
   else if c.isCouple then ["unmarried"] else ["single"]
 
-def englobFrom (args : List String) : List Englob :=
-  if args.contains "--no-englobamento" then [{}] else englobOptions
+def englobFrom (args : List String) (c : Canon) : List Englob :=
+  if args.contains "--no-englobamento" then [{}] else
+    let capital := boolField c.raw "pt_englobCapital"  -- CIRS art. 71.º n.º 9: “por opção dos respetivos titulares”.
+    englobOptions.filter fun election => election.capital == capital
 
 def out (args : List String) (c : Canon) : Out :=
   -- `--start-of-year` (Eurostat earn_net ESMS 3.4): the tax parameters in force on 1 January; for 2025 the art. 68
@@ -54,7 +56,7 @@ def out (args : List String) (c : Canon) : Out :=
   -- aggregate overrides the convention default and supplies no attribution.
   let separateInvoiceConvention := (gMax || args.contains "--taxben-despesas-gerais") &&
     (c.int? "pt_despesasGerais").isNone
-  let cands := (units c args).flatMap fun u => (englobFrom args).map fun e =>
+  let cands := (units c args).flatMap fun u => (englobFrom args c).map fun e =>
     houseCalc persons ages despGer u e (args.contains "--bandsum") y despGer2 separateInvoiceConvention
   let h := bestOf cands
   let bestOfUnit (u : String) : Option HouseCalc :=

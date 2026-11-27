@@ -5,7 +5,8 @@ import TrGlobal.Social
 5510 s. 81 (1) (a) as amended by Kanun 7566 md. 23 (RG 19.12.2025, in force at the start of January 2026): MYÖ premium
 21 %, employer share 12 % ("“%11’i” ibaresi “%12’si”"); GSS 12,5 % with the employer's 7,5 % not amended by 7566 (other
 acts not checked). Ceiling 5510 s. 82 (1) as amended by 7566 md. 24: 9 x the 2026 minimum wage 33 030 TL = 297 270 TL a
-month. The ordinary company/household branches are implemented below from read2026 statutory rates and wage/base provisions. Treasury incentives and special-sector eligibility exceptions remain uncomputed; sgkFullYear declares360insured days. -/
+month. The ordinary company/household branches use `sgkFullYear` for 360 insured days. Law 5510 provisional art. 108
+retains five points of Treasury support through 31 December 2026 for confirmed eligible manufacturing months. -/
 
 namespace TrGlobal.Y2026
 open TaxKernel TaxKernel.Global R5Common
@@ -13,7 +14,21 @@ open TaxKernel TaxKernel.Global R5Common
 def annualCeiling26 : Int := 12 * (3303000 * 18 / 2) / 100
 #guard annualCeiling26 = 3567240
 
-def sgkPart26 (name statute : String) (bp : Int) (g : CanonGlobal) (gapOnly : Bool := false) : List Charge :=
+def manufacturingTreasuryMonths26 (g : CanonGlobal) : Int :=
+  let months := (g.raw.getObjValAs? Int "sgkManufacturingTreasuryEligibleMonths2026").toOption.getD 0
+  if g.year != 2026 || g.entity != .household || !(boolField g.raw "sgkFullYear") ||
+      !(boolField g.raw "sgkManufacturingSector") || months < 1 || months > 12 then 0
+  else match g.household.adults with
+    | [adult] => if 396360 ≤ adult.wages && adult.wages ≤ annualCeiling26 then months else 0
+    | _ => 0
+
+def manufacturingTreasuryNotes26 (g : CanonGlobal) (notes : List String) : List String :=
+  if manufacturingTreasuryMonths26 g == 0 then notes else
+    (notes.filter fun note => !note.startsWith "SGK employer: Treasury incentives,") ++
+      ["SGK employer: Treasury support uses declared eligible manufacturing months and constant assessed earnings (Law 5510 art. 81(ı), provisional art. 108). Eligibility, other incentives and the income or corporation tax cost treatment are not assessed."]
+
+def sgkPart26 (name statute : String) (bp : Int) (g : CanonGlobal) (gapOnly : Bool := false)
+    (treasuryMonths : Int := 0) : List Charge :=
   let full := (g.raw.getObjValAs? Bool "sgkFullYear").toOption.getD false
   let amountBase := fun (w n : Int) =>
     if gapOnly then (if full then pos (396360 * n - w) else 0) else
@@ -25,12 +40,16 @@ def sgkPart26 (name statute : String) (bp : Int) (g : CanonGlobal) (gapOnly : Bo
       (fun b => divR .down (bp * b) BP) (level := .social) (bearer := .entity) (statute := statute)]
   else (g.household.adults.zipIdx.filter fun (a, _) => a.wages > 0 || full).map fun (a, k) =>
     charge .sscEmployer name a.wages (fun w => amountBase w 1)
-      (fun b => divR .down (bp * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer) (statute := statute)
+      (fun b => divR .down (bp * b) BP) (event := s!"adult {k + 1}") (level := .social) (bearer := .employer)
+      (credit := divR .down (500 * amountBase a.wages 1 * treasuryMonths) (12 * BP)) (statute := statute)
 
 def social26 : Family :=
   { TrGlobal.social with
     run := fun _ g _ =>
-      sgkPart26 "MYÖ primi (işveren)" "5510art81(a),7566art23/38(c), read:12% employer fromJan2026; art82/7566art24/38(b):9times minimum; wageCommission2025/1 daily1101TL all2026" 1200 g
+      let months := manufacturingTreasuryMonths26 g
+      let statute := "5510art81(a),7566art23/38(c), read:12% employer fromJan2026; art82/7566art24/38(b):9times minimum; wageCommission2025/1 daily1101TL all2026"
+      let statute := if months > 0 then statute ++ "; art. 81(ı), provisional art. 108: five points for confirmed eligible manufacturing months" else statute
+      sgkPart26 "MYÖ primi (işveren)" statute 1200 g (treasuryMonths := months)
       ++ sgkPart26 "GSS primi (işveren)" "5510art81(f)/82, officialconsolidated2026 text read:7.5% employer, assessed contribution base" 750 g
       ++ sgkPart26 "Kısa vadeli sigorta kolları (işveren)" "5510art81(c)/82, officialconsolidated2026 text read:employer2.25%; special adjustments and incentives uncomputed" 225 g
       ++ sgkPart26 "İşsizlik sigortası (işveren)" "4447art49, officialconsolidated2026 text read:2% employer on5510art80/82 contribution base; 2026 change affects State share" 200 g
