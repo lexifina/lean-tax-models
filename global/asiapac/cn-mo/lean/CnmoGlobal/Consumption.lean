@@ -28,14 +28,21 @@ https://bo.dsaj.gov.mo/bo/i/99/50/lei04.asp
 For imported non-rice spirit beverages, cifValue certifies the complete legal
 CIF/Macao import value; quantity is millilitres. cigarsKg and manufacturedTobaccoKg
 certify the table's tobacco class and quantity in thousandths of kilogram.
-The tobacco table remains in force in 2026 (official annotated act read
-26 November 2026); Law 15/2026 art. 7 commences 1 September 2027. -/
+The Group II and III tables remain in force in 2026 (official annotated act read
+26 November 2026); Law 15/2026 art. 7: "A presente lei entra em vigor no dia 1 de Setembro de 2027."
+Table II: "Bebidas com teor alcoólico, em volume superior ou igual a 30% (a 20.º), excepto vinho de arroz";
+"Imposto «ad-valorem» sobre o valor de importação CIF/MACAU": "10%";
+"Imposto específico (Patacas/litro)": "20.00". Source hashes/year/conditions:
+Y26D/sources/mo_cif2026_source.json. New2026calculation represents integral
+assessed MOP only, before collection/refund rules; fractional settlement is unread. -/
 def qualifiedExcise2025 (g : CanonGlobal) : List Charge :=
   (consumptionX g).flatMap fun (s,x) =>
-    if (g.year == 2025 || (g.year == 2026 && s.good == .tobaccoOther)) &&
+    if (g.year == 2025 || g.year == 2026) &&
        s.amount >= 0 && s.quantity >= 0 && x.imported &&
        ((s.good == .spirits && x.sub == "cifValue" && s.abvBp >= 0 && s.abvBp <= 10000) ||
         (s.good == .tobaccoOther && (x.sub == "cigarsKg" || x.sub == "manufacturedTobaccoKg"))) then
+      if g.year == 2026 && s.good == .spirits && s.abvBp >= 3000 &&
+          (s.amount * 100 + s.quantity * 20) % 1000 != 0 then [] else
       let due := if s.good == .spirits then
           if s.abvBp < 3000 then 0 else divR .down (s.amount * 100 + s.quantity * 20) 1000
         else divR .down (s.quantity * (if x.sub == "cigarsKg" then 4326 else 600)) 1000
@@ -54,7 +61,22 @@ def notes : List String := ["CN-MO 5121: imposto de consumo on cigarettes and on
 
 def unsupported (_ : List String) (g : CanonGlobal) : List String :=
   (if (consumptionX g).any (fun (s,x) => s.good == .tobaccoOther && !((g.year == 2025 || g.year == 2026) && x.imported && (x.sub == "cigarsKg" || x.sub == "manufacturedTobaccoKg"))) then ["imposto de consumo: cigars (MOP 4 326/kg) and other manufactured tobacco (MOP 600/kg) not computed (incomplete)"] else [])
-  ++ (if (consumptionX g).any (fun (s,x) => s.good == .spirits && !(g.year == 2025 && x.imported && x.sub == "cifValue")) then ["imposto de consumo: the 10 % on the CIF value of drinks of 30 % vol or more not computed (no CIF value in the input); MOP 20 per litre charged"] else [])
+  ++ (if (consumptionX g).any (fun (s,x) => s.good == .spirits && !((g.year == 2025 || g.year == 2026) && x.imported && x.sub == "cifValue")) then ["imposto de consumo: the 10 % on the CIF value of drinks of 30 % vol or more not computed (no CIF value in the input); MOP 20 per litre charged"] else [])
+
+
+/-- Only the consumption diagnostics needed by the separate2026plan. -/
+def spirits2026Notes (g : CanonGlobal) : List String :=
+  if g.year != 2026 then [] else
+  let ss := (consumptionX g).filter fun (s,_) => s.good == .spirits
+  if ss.isEmpty then [] else
+  ["5121 Macao 2026 spirits: ordinary taxable import release; cifValue certifies non-rice Table II classification and complete CIF/Macao value. Transit, duty-free, temporary/traveller/reimport treatment, aircraft/diplomatic exemptions and valuation disputes are not modelled. Assessed liability is before collection/refund and payment procedures, including RIC article28."] ++
+  (if ss.any (fun (s,x) => x.imported && x.sub == "cifValue" &&
+      s.amount >= 0 && s.quantity >= 0 && s.abvBp >= 3000 && s.abvBp <= 10000 &&
+      (s.amount * 100 + s.quantity * 20) % 1000 != 0) then
+    ["5121 Macao 2026 spirits uncomputed: the combined 10percent CIF plus20MOP/litre liability contains fractional MOP. The integer output cannot represent it and no settlement-rounding rule is verified. This is not a tax exemption."] else []) ++
+  (if ss.any (fun (s,x) => !(x.imported && x.sub == "cifValue" &&
+      s.amount >= 0 && s.quantity >= 0 && s.abvBp >= 0 && s.abvBp <= 10000)) then
+    ["5121 Macao 2026 spirits: complete import/CIF/classification facts are absent or invalid; the CIF component is uncomputed and only the existing volume component may be shown. A complete tax liability is not established."] else [])
 
 #guard absent.length == 1
 def d (y : Nat) (s : Spend) (x : SpendX) : List Int := (rules.filter (·.appliesTo y s x)).map (·.duty y s x)

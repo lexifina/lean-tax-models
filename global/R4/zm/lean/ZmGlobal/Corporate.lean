@@ -817,7 +817,7 @@ def localContentDed (g : CanonGlobal) (zmProfit : Int) : Int × String :=
   let yr2 := pos (intField coRaw "localContentYearsClaimed" 0)
   let yr := if yr1 > 0 then yr1 else yr2
   if yr > 3 then (0, "") else
-  let prod := (strField coRaw "localContentProduct" "").trim.toLower
+  let prod := (strField coRaw "localContentProduct" "").toLower
   let prescribed := ["cassava", "pineapple", "pineapples", "mango", "mangoes", "tomato", "tomatoes", "sorghum", "millet"]
   if prod != "" && !prescribed.contains prod then (0, "") else
   let ded := min zmProfit (divR .down (200 * exp) 10000)
