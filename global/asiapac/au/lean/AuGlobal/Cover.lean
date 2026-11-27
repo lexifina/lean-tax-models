@@ -118,7 +118,14 @@ def prepaidDed (j : Json) : Int :=
   else if !(boolField j "taxShelter") && n ≤ 12 then a
   else a * m / n
 
-def interestDed (j : Json) : Int := if strField j "purpose" "investment" == "private" then 0 else pos (intField j "amount")
+/-- ITAA1997s8-1(1)(a): "incurred in gaining or producing your assessable income";
+(2)(b): no outgoing "of a private or domestic nature". Both2025/2026.
+Investment/rental declares the qualifying portion and other s8-1 exclusions;
+an explicit unsupported purpose supplies no income-producing classification.
+An absent purpose retains the existing investment-record convention. -/
+def interestDed (j : Json) : Int :=
+  let purpose := if has j "purpose" then strField j "purpose" else "investment"
+  if purpose == "investment" || purpose == "rental" then pos (intField j "amount") else 0
 
 /-- s. 26-31 and s. 40-27 apply from 1 July 2017, s. 26-102 from 1 July 2019 (line key `lawDate`: an earlier date applies
 the rule in force then, under which these outgoings were deductible under s. 8-1 and Div 40). -/

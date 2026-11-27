@@ -73,6 +73,8 @@ def Heads.sel : Heads → Charge → Bool
 
 inductive Act where
   | add (field : String) (heads : Heads)
+  /-- Supplementary current wages in cents; preserves wagesExact for income tax. -/
+  | addWagesCents
   | deduct
   | flat (name : String) (rateBp : Int)
   | scale (name : String) (bands : List (Int × Int)) (multBp : Int)
@@ -254,6 +256,17 @@ def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person :
   | .add field hd =>
     let g' := withHh g (if r.who == .child && adultFields.contains field then addTo h 0 field x else addTo h ai field x)
     { st with g := g', out := st.out ++ delta m args g g' hd r.name r.statute x }
+  | .addWagesCents =>
+    let h' := mapIdx h "adults" ai (fun p =>
+      let previous := match p.getObjValD "wagesExact" with
+        | .num n => n.mantissa * 100 / (10 : Int) ^ n.exponent
+        | _ => num p "wages" * 100
+      let total := previous + x
+      (setI p "wages" (numToInt ⟨total, 2⟩)).setObjVal! "wagesExact" (.num ⟨total, 2⟩))
+    let g' := withHh g h'
+    -- Global charge bases/social tables use whole euros; the PIT wage base
+    -- retains the exact cents rather than rounding the statutory allowance.
+    { st with g := g', out := st.out ++ delta m args g g' .income r.name r.statute (numToInt ⟨x, 2⟩) }
   | .deduct =>
     match r.std with
     | some _ => { st with pool := st.pool ++ [(ai, x, r)] }
@@ -472,6 +485,42 @@ def ownCompanyBox2Total (a : Json) : Int :=
   else pos (pos (num a "ownCompanyDividends") + num a "ownCompanyShareGain" +
     num a "ownCompanyLiquidationGain")
 
+/-- Full-time/full-year ordinary current old-age and post-retirement partner
+premium allowance, cents. WetLB18a(1): "ten hoogste 30% van de pensioengrondslag".
+2025 art18a(3): "De franchise ... bedraagt € 18.475";
+2026 Stcrt2025,40487 artII(C): "‘€ 18.475’ vervangen door ‘€ 19.172’".
+2025/2026 art18ga(1): "ten hoogste een bedrag van € 137.800".
+2026 indexed-publication explanation: "Het bedrag blijft dan ook € 137.800 in 2026".
+Official datedXML/publication URLs, hashes and original words: ownnl/X2f4f604d_law.json.
+Part-time factors, catch-up/transitional accrual and separately permitted costs
+require a different profile and are not calculated by this allowance. -/
+def ordinaryPensionAllowanceCents (year pay : Int) : Int :=
+  let franchise := if year == 2026 then 1917200 else 1847500
+  30 * pos (min (pos pay) 13780000 - franchise) / 100
+
+/-- Explicit contemporaneous allocation: only the allowable part is funded as
+qualifying pension; the balance is separately recognised current cash pay.
+No other contributions consume this allowance. WetLB10(1): "al hetgeen uit een
+ dienstbetrekking ... wordt genoten". This does not value an existing pension
+right becoming nonconforming under art19b(1), which concerns former pay.
+An already collectible wage classification takes precedence under art13a(1)(b).
+Both supported years require an explicit pensionableAnnualPay for the cash-split
+profile. Undeclared/default qualifying funding retains its existing treatment. -/
+def pensionCashWagesCents (a h : Json) : Int :=
+  let year := num h "year"
+  let cents := fun k => match a.getObjValD k with
+    | .num n => n.mantissa * 100 / (10 : Int) ^ n.exponent
+    | _ => (0 : Int)
+  if !(year == 2025 || year == 2026) then 0
+  else if flag a "pensionFundingFromCollectibleWages" then
+    pos (cents "employerPensionContribution")
+  else if flag a "pensionOrdinaryFullYearFullTimeCashSplit" && has a "pensionableAnnualPay" then
+    pos (cents "employerPensionContribution" - ordinaryPensionAllowanceCents year (cents "pensionableAnnualPay"))
+  else 0
+
+#guard ordinaryPensionAllowanceCents 2025 41416800 == 3579750
+#guard ordinaryPensionAllowanceCents 2026 4206300 == 686730
+
 def rules25 : List Rule := [
   -- Ordinary recognised operating profit, 2025/2026: preserve the existing
   -- business-profit base, entrepreneur conditions and exemptions. Wfsv8(1)
@@ -553,10 +602,9 @@ def rules25 : List Rule := [
   -- https://wetten.overheid.nl/BWBR0002471/2025-01-01 and /2026-01-01;
   -- held officialXML/handbook9.2, dated versions/full hashes: ownnl/X24c04da3_law.json.
   { key := "employerPensionContribution", who := .adult, name := "Werkgeverspensioenpremie",
-    statute := "Wet LB1964 art.13a(1)(b): separately declared collectible current cash wages; qualifying prospective plan funding under art.11(1)(c),18-18g retains existing treatment",
-    taxable := fun a g => if (num g "year" == 2025 || num g "year" == 2026) &&
-      flag a "pensionFundingFromCollectibleWages" then pos (num a "employerPensionContribution") else 0,
-    acts := [.add "wages" .income] },
+    statute := "WetLB10(1),13a(1)(b),18a(1)-(3),18ga(1): declared collectible current cash or contemporaneous full-time/full-year ordinary pension/cash allocation; qualifying funded allowance preserved; existing nonconforming pension rights under19b require separate valuation",
+    taxable := pensionCashWagesCents,
+    acts := [.addWagesCents] },
   { key := "companyCarListPrice", who := .adult, name := "Bijtelling auto van de zaak",
     statute := "Wet LB 1964 art. 13bis, Wet IB 2001 art. 3.81 (22 % van de cataloguswaarde; 17 % in 2025, 18 % in 2026 voor emissievrije auto's tot 30 000 EUR)",
     taxable := fun a _ => num a "companyCarListPrice", acts := [.alias "carListPrice"] },
