@@ -244,8 +244,10 @@ theorem minijob_2023_ok : y2023.minijobMonat = cdiv (1200 * 130) 300 := by decid
 * Two periods (pay spread evenly; each period's rules applied as an annual rate and weighted 9 : 3 months): January-
   September Geringfügigkeitsgrenze 450 Euro and Übergangsbereich to 1 300 Euro; from 1 October 2022 (Gesetz zur
   Erhöhung des Schutzes durch den gesetzlichen Mindestlohn, BGBl. I 2022 S. 969) 520 Euro and 1 600 Euro.
-  Stated approximation: the employee base in the Übergangsbereich uses the October 2022 formula for both periods,
-  with F = 0,7509 (January-September) and 0,7009 (October-December, = 28 / 39,95).
+  Before October the employee pays the rounded total on the reduced base less the employer share on actual
+  wages (BVV§2(2), SGBVI§168(1)Nr1d; official2019circular§5.3.3.1 and DRV GRA§163/168 historical2022 passages).
+  Social.lean uses that monthly method in the first period; F remains0,7509 (January-September) and0,7009
+  (October-December, =28/39,95). Sources/conditions
 * Energiepreispauschale 2022 (§§ 112-122 EStG): 300 Euro for each employee with a (non-Minijob) wage, paid with the
   wage, taxable as Arbeitslohn (not a contribution base) and reported in `benefits` (cash) and detail. Not modelled:
   the EPP of the self-employed and the pensioners' EPP of December 2022 (flagged in `unsupported`).
