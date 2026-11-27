@@ -750,18 +750,43 @@ def pensionFundingNeedsReview (_year : Int) (a : Json) : Bool :=
     (flag a "pensionOrdinaryFullYearFullTimeCashSplit" && has a "pensionableAnnualPay")
   !classified && decide (0 < contribution)
 
-/-- Pension input coverage under WetLB11/18a/18ga/19b and the uncommenced
-Pensioenwet69a election; supported years retain their respective annual limits. -/
+/-- Wet IB2001 5.2(1): "aan het begin van het kalenderjaar (peildatum)";
+5.3(1): "De rendementsgrondslag is de waarde van de bezittingen verminderd met
+ de waarde van de schulden". Nonzero receipts do not establish those values.
+Each passive flow is checked separately, including negative/cancelling flows
+and sub-euro amounts. Explicit numeric zero balances count as supplied inputs.
+Existing balance/actual-return formulas are unchanged; no balance is inferred.
+National Netherlands, both2025/2026; official dated URLs, operative words,
+hashes and coverage conditions: ownnl/Xf2d274c3_law.json. -/
+def box3StockInputsMissing (h : Json) : List String :=
+  let numeric := fun k => match h.getObjValD k with
+    | .num _ => true
+    | _ => false
+  let flow := (["interest", "dividends", "capitalGains", "rentalIncome"] : List String).any
+    (fun k => match h.getObjValD k with
+      | .num n => n.mantissa != 0
+      | _ => false)
+  if !flow || numeric "nlBank" || numeric "nlOtherAssets" then []
+  else ["nlBank", "nlOtherAssets"] ++ (if numeric "nlDebts" then [] else ["nlDebts"])
+
+/-- Pension and Box3 input coverage under WetLB11/18a/18ga/19b and WetIB5.2/5.3;
+merge missing facts. The uncommenced Pensioenwet69a election remains separate.
+Supported years retain their respective annual limits and numerical formulas. -/
 def pensionRequestStatus (m : GlobalModel) : GlobalModel :=
   { m with
       pit := fun args c =>
         let prior := m.pit args c
         if !["2025", "2026"].contains m.year then prior else
         let year := if m.year == "2026" then 2026 else 2025
-        if (arr c.raw "adults").any (pensionFundingNeedsReview year) then
+        let missing := box3StockInputsMissing c.raw ++
+          (if (arr c.raw "adults").any (pensionFundingNeedsReview year) then
+            ["employerPensionContribution"] else [])
+        if missing.isEmpty then prior else
+          let priorInputs := (arr prior "uncomputedInputs").filterMap (fun j => (j.getStr?).toOption)
+          let inputs := (priorInputs ++ missing).foldl
+            (fun acc k => if acc.contains k then acc else acc ++ [k]) ([] : List String)
           (prior.setObjVal! "assessmentStatus" (Json.str "incomplete")).setObjVal!
-            "uncomputedInputs" (toJson (["employerPensionContribution"] : List String))
-        else prior,
+            "uncomputedInputs" (toJson inputs),
       unsupported := fun args g =>
       let prior := m.unsupported args g
       if !["2025", "2026"].contains m.year then prior else
@@ -769,6 +794,9 @@ def pensionRequestStatus (m : GlobalModel) : GlobalModel :=
       let funding := "1100/2100/2200 incomplete: positive employer pension funding is unclassified. Pension qualification, applicable annual limits or special entitlement and taxable valuation are not computed; displayed charges exclude this uncomputed funding. The PIT result marks assessmentStatus=incomplete. WetLB10(2),11(1)(c),18(3),18a/18ga/19b require the legal facts; an amount below an ordinary ceiling does not establish exemption."
       let prior := if (arr (hhJ g) "adults").any (pensionFundingNeedsReview year) &&
           !prior.contains funding then prior ++ [funding] else prior
+      let stock := "1100 incomplete: passive financial/property flows lack Box3 balance-sheet inputs. January1 asset/debt values and complete liability are uncomputed; receipts alone do not establish them. PIT and global result mark assessmentStatus=incomplete and list missing inputs. WetIB5.2/5.3; proved lower actual return requires the existing whole-portfolio declaration under5.25."
+      let prior := if !(box3StockInputsMissing (hhJ g)).isEmpty && !prior.contains stock then
+          prior ++ [stock] else prior
       let note := "Pensioenwet69a: the requested partial pension payment is unavailable for2025/2026; no cash receipt is recognized. Actually received taxable pension cash remains subject to the ordinary assessment."
       if (arr (hhJ g) "adults").any (fun a => num a "retirementLumpSum" > 0) &&
           !prior.contains note then prior ++ [note]

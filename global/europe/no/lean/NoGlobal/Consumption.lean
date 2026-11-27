@@ -310,6 +310,15 @@ private def landBasedNoxCharge (year : Nat) (company : Lean.Json) : Option Charg
           "documented onshore source-factor NOx (mg NO2-equivalent)" "§ 3-19-2 (4)"
     else documentedNoxCharge year source "b" "documented NOx (g NO2-equivalent)"
 
+private def documentedFlareFactorNoxCharge (year : Nat) (source factor : Lean.Json) (standardLitres : Nat)
+    (authority event registration : String) : Option Charge := do
+  let documentation ← (factor.getObjValAs? String "documentation").toOption
+  let microgramsPerLitre ← (factor.getObjValAs? Nat "noxMicrogramsPerGasStandardLitre").toOption
+  if documentation == "norwegianOrEquivalentStandard" || documentation == authority then
+    noxChargeOnMass year source (standardLitres * microgramsPerLitre) 1000000000 "c" event
+      ("; § 3-19-6 (2), § 3-19-7, § 3-19-10 (2) og (4)" ++ registration)
+  else none
+
 private def flareNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do
   let source ← (company.getObjVal? "noNoxFlare").toOption
   let verified ← (source.getObjValAs? Bool "verifiedOrdinaryGasFlare").toOption
@@ -339,14 +348,14 @@ private def flareNoxCharge (year : Nat) (company : Lean.Json) : Option Charge :=
             "other onshore flare NOx factor (mg NO2-equivalent)"
             ("; § 3-19-6 (3), § 3-19-9 (4) c: 12 g NOx pr. Sm³ gass" ++ registration)
         else none
-      | .ok factor => do
-        let documentation ← (factor.getObjValAs? String "documentation").toOption
-        let microgramsPerLitre ← (factor.getObjValAs? Nat "noxMicrogramsPerGasStandardLitre").toOption
-        if documentation == "norwegianOrEquivalentStandard" || documentation == "miljodirektoratet" then
-          noxChargeOnMass year source (standardLitres * microgramsPerLitre) 1000000000 "c"
-            "documented onshore flare source-factor NOx (ug NO2-equivalent)"
-            ("; § 3-19-6 (2), § 3-19-7, § 3-19-10 (2) og (4)" ++ registration)
-        else none
+      | .ok factor =>
+        documentedFlareFactorNoxCharge year source factor standardLitres "miljodirektoratet"
+          "documented onshore flare source-factor NOx (ug NO2-equivalent)" registration
+    else if location == "norwegianContinentalShelf" then
+      let standardLitres ← (source.getObjValAs? Nat "offshoreFlareGasStandardLitres").toOption
+      let factor ← (source.getObjVal? "documentedOffshoreFlareNoxSourceFactor").toOption
+      documentedFlareFactorNoxCharge year source factor standardLitres "sokkeldirektoratet"
+        "documented Norwegian shelf flare source-factor NOx (ug NO2-equivalent)" registration
     else none
 
 private def railNoxCharge (year : Nat) (company : Lean.Json) : Option Charge := do

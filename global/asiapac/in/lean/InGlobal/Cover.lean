@@ -207,7 +207,21 @@ def wrap (f : Family) : Family :=
     { f with run := fun a g p => f.run a (withoutFunds g) p }
   else f
 
-/-- 2026 ordinary-income records must share the same baseline as the routed PIT.
+/-- Act2025s92(2)(m)(i), effective1April2026: "any sum of money without consideration,
+the total of which exceeds ₹50000, the whole of such sum"; s92(3) exclusions apply.
+Official Gazette21August2025 https://egazette.gov.in/WriteReadData/2025/265620.pdf,
+SHA2567acfb16fd7f3db8b4f85fc532b6d6924478ef86fa2e5b7683d282f8825f8017c.
+Use the already assessed, annually aggregated recipient amounts in core PIT as well as the final total.
+Eligibility, money/property classification, exclusions and recipient checks stay in cashGiftEligible2026.
+Mixed policy/PF/REIT/fund assessments retain the existing optional-income delta;2025 is unchanged. -/
+def withCashReceiptIncome2026 (g : CanonGlobal) (c : Canon) : Canon :=
+  let gift := cashGiftIncome2026 g
+  if g.year != 2026 || gift <= 0 || otherIncome g != gift then c else
+  { c with raw := c.raw.setObjVal! "inReceiptIncomeByAdult"
+      (Json.arr (((cashGiftIncomeByAdult2026 g).map fun x =>
+        Json.mkObj [("amount", toJson x)]).toArray)) }
+
+/-- 2026 ordinary-income records and assessed cash receipts share the routed PIT baseline.
 House-property annual value: Income-tax Act2025 ss20-22; receipt taxation: s92. -/
 def ordinaryCanon2026 (g : CanonGlobal) : Canon :=
   let c := g.household
@@ -216,7 +230,7 @@ def ordinaryCanon2026 (g : CanonGlobal) : Canon :=
   let i := s .interest
   let d := s .dividend
   let r := s .rent
-  { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
+  withCashReceiptIncome2026 g { c with interest := c.interest + i, dividends := c.dividends + d, rentalIncome := c.rentalIncome + r,
            raw := ((c.raw.setObjVal! "interest" (toJson (c.interest + i))).setObjVal! "dividends"
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
@@ -251,6 +265,8 @@ def family (pit : List String → Canon → Json) : Family :=
 
 def withCover (m : GlobalModel) : GlobalModel :=
   { m with
+    -- Act2025s92: ordinary cash receipts belong in the recipient's personal tax result.
+    route := fun g => withCashReceiptIncome2026 g (m.route g)
     families := m.families.map wrap ++ [family m.pit]
     unsupported := fun args g => m.unsupported args g ++
       (if cashGiftNeedsFacts2026 g then

@@ -52,9 +52,43 @@ def businessCharges (g : CanonGlobal) : List Charge :=
       else
         (vat26With 0).businessCharges { g with company := { g.company with turnover := max 1 g.company.turnover } }
 
+/-- VATCA 2010 ss. 37(1), 46(1)-(2): retain fractional inclusive VAT and
+fractional shares of undated spending across the applicable 2026 rate periods.
+Only the aggregate output is rounded to whole euros, with each period receiving
+its increment in the cumulative total. Dates and existing rate classes remain
+inputs; the existing uniform-day assumption applies to undated spending. -/
+def basketCharges (dv : DatedVat) (g : CanonGlobal) : List Charge :=
+  let xs := consumptionX g
+  if xs.isEmpty then [] else
+  let n := daysInYear g.year
+  let undated := xs.any fun (_, x) => (DatedVat.lineDay g.year x).isNone
+  let initial : (Int × Int) × List Charge := ((0, 1), [])
+  let (_, out) := dv.periods.zipIdx.foldl (fun st (p, i) =>
+    let d := dv.daysOf g.year i
+    let dated := xs.any fun (_, x) => match DatedVat.lineDay g.year x with
+      | some day => dv.periodAt g.year day == i
+      | none => false
+    if !dated && (!undated || d == 0) then st else
+    let exact := xs.foldl (fun acc (s, x) =>
+      let weight : Int × Int := match DatedVat.lineDay g.year x with
+        | some day => (if dv.periodAt g.year day == i then 1 else 0, 1)
+        | none => (d, n)
+      let r := p.vat.rateOf s.good
+      IeGlobal.Consumption.addVatFractions acc
+        (pos s.amount * r * weight.1, (BP + r) * weight.2)) (0, 1)
+    let total := IeGlobal.Consumption.addVatFractions st.1 exact
+    let due := divR .down total.1 total.2 - divR .down st.1.1 st.1.2
+    let note := if undated && d != n then dv.splitNote d n else ""
+    let base := isum ((dv.linesIn g.year xs i).map (·.amount))
+    let ch := charge .vat p.vat.name base id (fun _ => due)
+      (event := "basket") (bearer := .consumer)
+      (statute := p.statute ++ note ++ "; VATCA 2010 s. 37(1): fractional VAT retained until basket output")
+    (total, st.2 ++ [ch])) initial
+  out
+
 def families : List Family :=
   [{ (vat26.family "5111 VAT (two periods)") with
-      run := fun _ g _ => vat26.basketCharges g ++ businessCharges g }]
+      run := fun _ g _ => basketCharges vat26 g ++ businessCharges g }]
 
 #guard (vat26.vatOn 2026 "2026-06-30").map (fun v => v.name) == some "Value-added tax"
 #guard (vat26.vatOn 2026 "2026-07-01").map (fun v => v.name) == some "Value-added tax (from 1 July 2026)"

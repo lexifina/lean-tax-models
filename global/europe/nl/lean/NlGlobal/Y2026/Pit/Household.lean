@@ -398,7 +398,10 @@ def outJson (o : Opts) (c : Canon) : Json :=
       ("zvwBijdrage", jc (h.people.foldl (fun a r => a + r.zvw) 0)),
       ("kinderbijslag", jc h.kb), ("kindgebondenBudget", jc h.kgb),
       ("box3", Json.mkObj [("rendementsgrondslag", jc h.box3.rg), ("grondslag", jc h.box3.grondslag),
-         ("voordeel", jc h.box3.voordeel)]),
+         ("voordeel", jc h.box3.voordeel),
+         -- WetIB5.2/10.6ter; official2026 provisional publication, cited in Years.y2026.
+         ("rateBasis", Json.str (if c.year == 2026 then "provisional annual projection" else "year parameters")),
+         ("finalBankDebtRatesKnown", Json.bool (c.year != 2026))]),
       ("giftenaftrek", jc h.giftDeduction),
       ("shareBox2Adult1Pct", Json.num ⟨h.share2, 0⟩), ("shareBox3Adult1Pct", Json.num ⟨h.share3, 0⟩),
       ("giftsOnAdult1", Json.bool h.giftsOn1),

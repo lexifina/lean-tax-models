@@ -23,7 +23,7 @@ def c := "{\"id\":\"c\",\"year\":2025,\"adults\":[{\"age\":35,\"wages\":30000}],
 def d := "{\"id\":\"d\",\"year\":2025,\"adults\":[{\"age\":70,\"pension\":30000}],\"children\":[]}"
 /-- no income: nothing to pay in either year -/
 def e := "{\"id\":\"e\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":0}],\"children\":[]}"
-/-- box 3: bank 200 000 (hvv 59 357, 1,37 % as the 2026 text reads) -/
+/-- WetIB5.2/5.5/10.6ter: bank200000 less59357 exemption; published2026 provisional "Banktegoeden: 1,28%". Source/hash in Years.y2026. -/
 def f := "{\"id\":\"f\",\"year\":2025,\"adults\":[{\"age\":40,\"wages\":40000}],\"children\":[],\"nlBank\":200000}"
 /-- self-employed, winst 60 000: zelfstandigenaftrek 1 200 (2025: 2 470) -/
 def g := "{\"id\":\"g\",\"year\":2025,\"adults\":[{\"age\":40,\"selfEmployment\":60000}],\"children\":[]}"
@@ -32,7 +32,11 @@ def g := "{\"id\":\"g\",\"year\":2025,\"adults\":[{\"age\":40,\"selfEmployment\"
 #guard (it25 b, it26 b) == (23468, 23097)
 #guard (it25 d, it26 d) == (604, 545)
 #guard (it25 e, it26 e) == (0, 0)
-#guard (it25 f, it26 f) == (2661, 2470)
+-- WetIB2.10/8.3/8.10/8.11 plus published2026 provisional bank yield:
+-- Box3 income1800.2304, tax648.082944; Box1 tax3568.5452;
+-- AHK2343.130539008, AK5576.0225; PIT2422.358504 ->2422.
+-- Independent arithmetic ownnlb/Xc709eb44_guard_calculation.json.
+#guard (it25 f, it26 f) == (2661, 2422)
 -- Wet IB art.8.1(1)(e): "winst uit een of meer ondernemingen" before entrepreneur/MKB deductions.
 -- Independently read 2025/2026 arts.2.7,2.10,3.76,3.79a,8.3,8.10,8.11 give EUR6146.06/EUR6356.73
 -- under the component-cent convention; jsonIncomeTax uses half-up whole euros.

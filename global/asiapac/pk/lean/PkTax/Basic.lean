@@ -258,6 +258,35 @@ def speculationBusinessLossFor (c : Canon) (i : Nat) : Bool :=
   let a := (rawAdults[i]?).getD Lean.Json.null
   (a.getObjValAs? Bool "pkSpeculationBusinessLoss").toOption.getD false
 
+/-- ITO s.66(1): "the share of each person in the income from the property".
+Federal Pakistan, TY2026/TY2027; held FBR 31.07.2025 / 30.06.2026 PDFs:
+https://download1.fbr.gov.pk/Docs/2025881983148210Income-Tax-Ordinance,-2001-Amended-upto-31.07.2025.pdf
+SHA256 3eb83defefad0930b5d35dbbf6f3961f967a9330114f70058dac2f096a0b6812
+https://download1.fbr.gov.pk/Docs/2026724177725705IncomeTaxOrdinanace2001.pdf
+SHA256 1b611d31c667107a65d3d47a97e163df2ee8ba403952930f527db11d40b32c8b.
+Complete adult.pkRentalIncome amounts declare each owner's actual gross rental income;
+otherwise household.pkRentalOwner declares the sole owner's zero-based adult index.
+Ownership and ascertainable shares are input facts, not inferred from marital status.
+An explicit adult.pkNetPropertyIncome remains the complete net property head. -/
+def attributedRentalIncome? (c : Canon) (i : Nat) : Option Int :=
+  let rawHH := (c.raw.getObjVal? "household").toOption.getD c.raw
+  let rawAdults := ((rawHH.getObjVal? "adults").bind Lean.Json.getArr?).toOption.getD #[]
+  let amounts := (List.range c.adults.length).map fun k =>
+    ((rawAdults[k]?).getD Lean.Json.null).getObjValAs? Int "pkRentalIncome"
+  if c.adults.length > 0 && rawAdults.size == c.adults.length && amounts.all (·.isOk) then
+    (amounts[i]?).bind (fun x => x.toOption)
+  else
+    match (rawHH.getObjValAs? Int "pkRentalOwner").toOption with
+    | some owner => if owner >= 0 && owner < Int.ofNat c.adults.length then
+        some (if owner == Int.ofNat i then c.rentalIncome else 0)
+      else none
+    | none => none
+
+def rentalOwnershipNotes (c : Canon) : List String :=
+  if c.adults.length > 1 && c.rentalIncome != 0 && (attributedRentalIncome? c 0).isNone then
+    ["ITO s.66(1): actual ownership and definite ascertainable shares are not supplied. Existing aggregate rent allocation is a convention, not an ownership determination. Supply household.pkRentalOwner for a sole owner, or complete adult.pkRentalIncome amounts for all adults; adult.pkNetPropertyIncome declares the complete documented net head. Invalid owner indexes and incomplete gross allocations do not establish ownership."]
+  else []
+
 def compute (c : Canon) : Out :=
   let n := c.adults.length
   let share (x : Int) (i : Nat) : Int := if n = 1 then x else if i = 0 then half1 x else half2 x
@@ -265,7 +294,7 @@ def compute (c : Canon) : Out :=
   let zak := (c.int? "zakat").getD 0
   let ps := (c.adults.zip (List.range n)).map fun (a, i) =>
     ({ age := a.age, salary := a.wages, pension := a.pension, business := a.selfEmployment,
-       rent := share c.rentalIncome i, pod := share c.interest i + childAttributedInterest c i, div := share c.dividends i,
+       rent := (attributedRentalIncome? c i).getD (share c.rentalIncome i), pod := share c.interest i + childAttributedInterest c i, div := share c.dividends i,
        zakat := if i = 0 then zak else 0, donation := if i = 0 then c.charitable else 0,
        vps := if i = 0 then c.pensionContributions else 0,
        gains := share c.capitalGains i,
@@ -288,7 +317,7 @@ def compute (c : Canon) : Out :=
       Out.d "taxableIncome" (s (·.ti)), Out.d "taxBeforeCredits" (s (·.divI)),
       Out.d "credits61_63" (s (·.credits)),
       Out.dStr "table" (String.intercalate "," (rs.map fun r => if r.salariedTable then "salaried(Div I (2))" else "general(Div I (1))"))])
-    (unsupported := (if ps.any (fun p => p.business < 0 || p.rent < 0 || p.netPropertyIncome.getD 0 < 0) then ["ITO ss.56(1),(3),57,58: negative selfEmployment declares a current ordinary Business loss unless adult.pkSpeculationBusinessLoss declares speculation. Current property loss first offsets positive business and then ordinary Other Sources; ordinary business loss offsets remaining ordinary Other Sources last. Salary and property income are protected from business-loss setoff; separate final-tax bases are not reduced. Capital-head adjustments, speculation-only income offsets, business-loss carry-forward and automatic expense/classification verification are not computed."] else []) ++ (if ps.any (·.taxableGiftReceipts > 0) then ["ITO ss.39(1)(la),(3),85(5): adult.pkTaxableGiftReceipts is that adult's actual nonexempt received-gift amount, with receipt/valuation/relationship/payment and exemption conditions declared. It enters ordinary income, the Salary 75% test, section 4AB and section 4C. Loans, deposits, promised gifts, other-head income and automatically inferred relationship/payment eligibility are not computed. The generic gross/net cash convention does not automatically add this raw receipt; complete cash mapping remains unmodelled."] else []) ++ (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income and declares nonexempt gains for the section 4AB threshold; adult pkTaxableCapitalGains overrides the allocated nonexempt amount, including zero for exempt gains. Asset exemption eligibility is not calculated. Separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++
+    (unsupported := rentalOwnershipNotes c ++ (if ps.any (fun p => p.business < 0 || p.rent < 0 || p.netPropertyIncome.getD 0 < 0) then ["ITO ss.56(1),(3),57,58: negative selfEmployment declares a current ordinary Business loss unless adult.pkSpeculationBusinessLoss declares speculation. Current property loss first offsets positive business and then ordinary Other Sources; ordinary business loss offsets remaining ordinary Other Sources last. Salary and property income are protected from business-loss setoff; separate final-tax bases are not reduced. Capital-head adjustments, speculation-only income offsets, business-loss carry-forward and automatic expense/classification verification are not computed."] else []) ++ (if ps.any (·.taxableGiftReceipts > 0) then ["ITO ss.39(1)(la),(3),85(5): adult.pkTaxableGiftReceipts is that adult's actual nonexempt received-gift amount, with receipt/valuation/relationship/payment and exemption conditions declared. It enters ordinary income, the Salary 75% test, section 4AB and section 4C. Loans, deposits, promised gifts, other-head income and automatically inferred relationship/payment eligibility are not computed. The generic gross/net cash convention does not automatically add this raw receipt; complete cash mapping remains unmodelled."] else []) ++ (if c.capitalGains ≠ 0 then ["aggregate capitalGains is included in section 4C income and declares nonexempt gains for the section 4AB threshold; adult pkTaxableCapitalGains overrides the allocated nonexempt amount, including zero for exempt gains. Asset exemption eligibility is not calculated. Separate sections 37/37A tax needs asset, acquisition and disposal facts (global listedShares disposals are handled separately)"] else []) ++
       (if minWage.isNone && c.adults.any (·.wages > 0) then ["EOBI employee contribution (EOBI Act s. 9B: 1 % of the notified minimum wage) needs pkMinWageMonthly; employeeSocial 0"] else []) ++
       (if c.interest ≠ 0 then ["profit on debt read as bank-deposit profit (Division IIIA (a), 20 %)"] else []) ++
       (if c.pensionContributions > 0 then ["ITO ss.2(19A),63,149(1A): adult.pkPensionFundEligible declares an eligible Pakistani holding valid NTN/CNIC/NICOP, qualifying approved-fund contributions, combined scheme cap compliance and no excluded balance transfer. The new former-pension credit also requires a complete pension-only profile, with no other separately assessed income or allowances; missing or false declaration leaves it unclaimed. Mixed former-pension profiles are not computed under the new credit path because complete section 63 A/B amounts are not available. Existing wage/business/continued-employment qualification is declared through pensionContributions; eligibility and documents are not independently verified."] else []) ++

@@ -121,7 +121,12 @@ def zhInsPerKid : Int := 1300
 /-- StG ZH § 31 Abs. 2: "vom Erwerbseinkommen, das ein Ehegatte unabhängig von Beruf, Geschäft oder Gewerbe des
 anderen Ehegatten erzielt, Fr. 6100 abgezogen". -/
 def zhTwoEarner : Int := 6100
-/-- StG ZH § 20 Abs. 1bis: qualifying dividends "sind im Umfang von 50 Prozent steuerbar". -/
+/-- StG ZH § 20 Abs. 2, 2025 (Nachtrag 127, 1 January 2025):
+"sind im Umfang von 50 Prozent steuerbar, wenn diese Beteiligungsrechte"
+"mindestens 10 Prozent des Grund- oder Stammkapitals".
+The `qualifying` input flag supplies the statutory participation conditions.
+Official PDF: https://www.notes.zh.ch/appl/zhlex_r.nsf/WebView/B51FEC97C47FE954C1258BBF004304B6/$File/631.1_8.6.97_127.pdf
+SHA256 bb07dc6cb57e8f6d16a5a9da53a72c374e8bb7c700b7e090a66f875a6cc9eca7. -/
 def zhQualDivBp : Int := 5000
 /-- StG ZH § 37 Abs. 1: capital benefits at the rate of "einem Zwanzigstel der Kapitalleistung"; "die einfache
 Staatssteuer beträgt jedoch mindestens 2 Prozent". -/

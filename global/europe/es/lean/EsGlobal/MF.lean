@@ -38,7 +38,7 @@ def stackedFrom (m : GlobalModel) (args : List String) (g : CanonGlobal) (fld : 
   if adds.all (·.2 == 0) then 0 else
   let add := fun (c : Canon) (p : Nat × Int) => if fld == "selfEmployment" then addSE c p.1 p.2 else addWages c p.1 p.2
   let c0 := prev.foldl add (m.route g)
-  jsonIncomeTax (m.pit args (adds.foldl add c0)) - jsonIncomeTax (m.pit args c0)
+  jsonIncomeTax (bookedPit m args (adds.foldl add c0)) - jsonIncomeTax (bookedPit m args c0)
 
 /-- A household total split between the adults as the kernel splits investment income (half each for a couple). -/
 def split (g : CanonGlobal) (x : Int) : List (Nat × Int) :=
@@ -165,7 +165,8 @@ def foldRecords (ks : List IncomeKind) (g : CanonGlobal) (c : Canon) : Canon :=
              (toJson (c.dividends + d))).setObjVal! "rentalIncome" (toJson (c.rentalIncome + r)) }
 
 def withMF (m : GlobalModel) : GlobalModel :=
-  { m with families := m.families ++ [family m], route := fun g => foldRecords [.dividend, .interest, .rent] g (m.route g) }
+  { m with pitCharges := fun result => m.pitCharges (bookedReturn m.year result),
+           families := m.families ++ [family m], route := fun g => foldRecords [.dividend, .interest, .rent] g (m.route g) }
 
 -- base: EsGlobal.dated
 def before : DatedModel := EsGlobal.dated

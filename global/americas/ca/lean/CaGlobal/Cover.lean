@@ -721,6 +721,21 @@ def unsupported (g : CanonGlobal) : List String :=
       (!has a "stockOptionDeductionConditionsMet" ||
        (!has a "stockOptionPriceAtFmv" && !(boolField a "stockOptionCcpc" && has a "stockOptionHeldMonths")))) )
     "Stock option deduction unpriced without explicit s. 110(1)(d)/(d.1) conditions and grant-price or CCPC holding facts; taxable benefit included, deduction not inferred (incomplete)"
+  -- OASA ss. 7, 7.1; ESDC OAS quarterly maximum, 2025 Q4: "age 75 and over ... $814.10";
+  -- 2026 Q4: "age 75 and over ... $838.75"; both footnotes: "increased by 0.6% for
+  -- every month it is delayed, up to 36% at age 70". A conservative ordinary
+  -- 12-month ceiling is ceil(12 * Q4 monthly maximum * 1.36): $13,287 in 2025,
+  -- $13,689 in 2026. Earlier quarters are lower. Arrears and corrections need
+  -- separate facts; this flag does not cap taxable amounts supplied by the user.
+  -- Official Canada.ca pages modified 2025-09-29 / 2026-09-29, respectively:
+  -- https://www.canada.ca/en/employment-social-development/programs/pensions/pension/statistics/2025-quarterly-october-december.html
+  -- SHA256 ac15a4359e7c8f2448990b1da1dfe57eb02e77e374f107b95855fee917cfe11e
+  -- https://www.canada.ca/en/employment-social-development/programs/pensions/pension/statistics/2026-quarterly-october-december.html
+  -- SHA256 502586b6e22e729f4f2042deae29a422ca5c9e952a1d48e2767276143f8cf598
+  ++ when ((g.household.year == 2025 || g.household.year == 2026) &&
+      (adultsOf g.household).any (fun a =>
+        intField a "oasPension" > (if g.household.year == 2026 then 13689 else 13287)))
+    "Reported annual OAS pension exceeds the published ordinary-payment upper bound including full 36% deferral; arrears or corrections require separate facts (OASA ss. 7, 7.1; incomplete)"
   ++ when (g.household.adults.length != 1 && (adultsOf g.household).any (fun a => boolField a "gisEligible")) "GIS for couples not modelled (incomplete)"
   ++ when ((g.household.year == 2025 || g.household.year == 2026) &&
       (adultsOf g.household).any (fun a => boolField a "gisEligible" && (gisPaymentYear g.household.year a).isNone))

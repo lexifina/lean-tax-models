@@ -93,9 +93,9 @@ inductive Act where
   | realActivityPension (pass minimumCents : Int) (complementary : Bool)
   | realActivityInsurance (pass minimumBp capPass rateBp : Int)
   | pensionSocial (rateBp : Int)
-  /-- Keep the cash salary before the CGI83(2°) income-tax inclusion. -/
+  /-- Keep ordinary remuneration, including declared housing, before the CGI83(2°) income-tax inclusion. -/
   | capturePensionWages
-  /-- Calculate supplementary-pension payroll on the cash salary and social inclusion. -/
+  /-- Calculate supplementary-pension payroll on ordinary remuneration and the social inclusion. -/
   | pensionPayroll
   | termination (pass : Int)
   /-- subtract the part from adult 1's `field` (an expense of the parent's business), headings `heads` -/
@@ -259,10 +259,12 @@ def deltaCs (a b : List Charge) (name statute : String) (base : Int) : List Char
 
 /-- CGI83(2°), all 2025/2026 official versions: « En cas d'excédent,
 celui-ci est ajouté à la rémunération » concerns taxable income. The pension
-contribution is not a second cash payment for CSSL242-1 payroll.
+contribution is not a second cash payment for CSSL242-1 payroll. CGI82 includes
+housing benefits in ordinary remuneration; housing is booked before pension.
 Official version IDs/hashes are in ownfr/pension_payroll_sources.md. -/
 def pensionCashWages (a : Json) : Int :=
-  if has a "_frPensionCashWages" then num a "_frPensionCashWages" else num a "wages"
+  if has a "_frPensionCashWages" then num a "_frPensionCashWages"
+  else num a "wages" + pos (num a "employerHousingValue") -- CGI82: « avantages ... en nature ».
 
 def runAct (m : GlobalModel) (args : List String) (r : Rule) (i : Nat) (person : Json) (x : Int) (st : St) (a : Act) : St :=
   let g := st.g
@@ -687,9 +689,14 @@ def frRules (pass bnc : Int) : List Rule := [
     statute := "CGI art. 80 duodecies 1 3°; CSS L.242-1 II 7°, L.136-1-1 III 5°, L.136-8 I 1°; ordonnance 96-50 arts.14/19; CT R.1234-2/4; DILA F987 verified 2026-11-20 (ordinary dismissal, excluding notice/pay for leave and PSE)",
     taxable := fun a _ => pos (num a "terminationPayment"),
     acts := [.termination pass] },
+  -- CGI82 / CSSL242-1 / L241-13III: housing is actual remuneration before
+  -- the pension's separate PIT and payroll inclusions; assess it once.
+  { key := "employerHousingValue", who := .adult, name := "Avantage en nature logement",
+    statute := "CGI art. 82; arrêté du 10 décembre 2002 art. 1-2 (logement: valeur locative ou forfait), CSS art. L242-1",
+    taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
   { key := "employerPensionContribution", who := .adult, name := "Impôt sur le revenu: cotisations patronales de retraite supplémentaire au-delà de 8 %",
     statute := "CGI art. 83 2° (déductibles dans la limite de 8 % de la rémunération annuelle brute, plafonnée à huit PASS)",
-    taxable := fun a _ => pos (num a "employerPensionContribution" - bp (min (num a "wages") (8 * pass)) 800), acts := [.capturePensionWages, .add "wages" .pit] },
+    taxable := fun a _ => pos (num a "employerPensionContribution" - bp (min (pensionCashWages a) (8 * pass)) 800), acts := [.capturePensionWages, .add "wages" .pit] },
   { key := "employerPensionContribution", who := .adult, name := "Cotisations sociales au-delà de 5 %",
     statute := "CSS art. L242-1 al. 6 (exclues de l'assiette dans la limite de la plus élevée de 5 % du PASS et de 5 % de la rémunération plafonnée à cinq PASS, D242-1)",
     taxable := fun a _ => pos (num a "employerPensionContribution" - max (bp pass 500) (bp (min (pensionCashWages a) (5 * pass)) 500)), acts := [.pensionPayroll] },
@@ -722,9 +729,6 @@ def frRules (pass bnc : Int) : List Rule := [
   { key := "childInvestmentIncome", who := .child, name := "Revenus d'un enfant mineur imposés au foyer",
     statute := "CGI art. 6 1 (le foyer fiscal comprend les enfants mineurs et leurs revenus)",
     taxable := fun c _ => if num c "age" < 18 then num c "childInvestmentIncome" else 0, acts := [.add "interest" .pit] },
-  { key := "employerHousingValue", who := .adult, name := "Avantage en nature logement",
-    statute := "CGI art. 82; arrêté du 10 décembre 2002 art. 1-2 (logement: valeur locative ou forfait), CSS art. L242-1",
-    taxable := fun a _ => num a "employerHousingValue", acts := [.add "wages" .income] },
   { key := "taxFavouredAccountIncome", who := .household, name := "Dividends retained in a share savings plan",
     statute := "CGI art. 157, 5° bis; art. 163 quinquies D (income and gains in a PEA are exempt from income tax if no withdrawal occurs in the first five years); art. 157, 5° bis, BOI-RPPM-RCM-40-50-30 §§ 30, 140-190: income of unlisted securities (taxFavouredAccountUnlistedIncome) is exempt only up to 10 % of their value in the plan (taxFavouredAccountUnlistedValue), the excess is taxable",
     -- f29 correction (2026-11-26): the cap on income of unlisted securities. BOI-RPPM-RCM-40-50-30 (version of
@@ -751,16 +755,19 @@ def frMicroSocial (pass bnc : Int) : Rule :=
     taxable := fun a _ => if frMicro a (frLim pass a) then bp (num a "businessRevenue") (frSocial bnc a) else 0,
     acts := [.levy .sscSelf .entity .social "Cotisations micro-sociales" 10000] }
 
-/-- CSS L. 136-3 I(1°): « des produits tirés de ces mêmes activités, diminué
- du montant des charges que l'acquisition de ces produits nécessitent ».
-`selfEmployment` is included only when the adult expressly declares it is
-additional ordinary net service profit, distinct from `businessRevenue` and
-before own social contributions; otherwise the two input fields may overlap. -/
-def frRealServiceProfit (a : Json) : Int :=
+/-- CSSL136-3 I(1°): « activités relevant du premier alinéa de l'article34
+et de l'article35 », « produits ... diminué ... des charges ». Ordinary
+non-agricultural BIC trade and services share this statutory base.
+A supplied selfEmployment amount is additional net profit before own contributions
+only with the activity's explicit nonoverlap flag. Official dated sources/hashes:
+jobs/ownfr/goods_real_sources.md. -/
+def frRealBicProfit (a : Json) : Int :=
+  let activity := str a "businessActivity"
   if has a "simplifiedRegime" && !flag a "simplifiedRegime" &&
-      str a "businessActivity" == "services" then
-    let additional := if flag a "frServiceSelfEmploymentDistinct" then pos (num a "selfEmployment") else 0
-    -- CSSL136-3 I(1°): explicitly net service profit already includes necessary costs.
+      (activity == "services" || activity == "goods") then
+    let netKey := if activity == "goods" then "frGoodsSelfEmploymentDistinct" else "frServiceSelfEmploymentDistinct"
+    let additional := if flag a netKey then pos (num a "selfEmployment") else 0
+    -- CSSL136-3 I(1°): explicitly net BIC profit already includes necessary costs.
     -- Unmatched nonzero costs require receipts; missing classification is unassessed.
     if !has a "businessRevenue" then
       if !has a "businessCosts" || num a "businessCosts" == 0 then additional else 0
@@ -769,53 +776,56 @@ def frRealServiceProfit (a : Json) : Int :=
     else 0
   else 0
 
+/-- Existing country-rule callers use this helper name for the ordinary BIC base. -/
+def frRealServiceProfit (a : Json) : Int := frRealBicProfit a
+
 /-- CSS L. 136-3 I(1°) covers ordinary BIC products less necessary costs, excluding
 long-term gains and specified exceptional deductions; III: « abattement de 26 % ».
 CSS D. 136-5 I-II sets « 1,76 % » and « 130 % » of PASS as the abatement bounds.
-CSS L. 136-8 I(1°): « 9,2 % » activity CSG. The supplied services receipts and
+CSS L. 136-8 I(1°): « 9,2 % » activity CSG. The supplied BIC trade/service receipts and
 costs must describe ordinary non-agricultural activity before own contributions;
 unknown regime or missing costs are not assessed by this rule. -/
 def frRealServiceCsg (pass : Int) : Rule :=
   { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "CSG sur revenu d'activité indépendante",
-    statute := "CSS L. 136-3 I(1°), III; D. 136-5 I-II; L. 136-8 I(1°); L. 133-10; ordinary non-agricultural services, real regime, gross activity base before own contributions",
+    statute := "CSS L. 136-3 I(1°), III; D. 136-5 I-II; L. 136-8 I(1°); L. 133-10; ordinary non-agricultural BIC trade/services, real regime, gross activity base before own contributions",
     taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityLevy pass 920] }
 
 /-- Ordonnance n° 96-50 art. 14 I places the activity contribution under CSS
 L. 136-1-1 to L. 136-4 conditions; art. 19: « 0,5 % ». The taxable
-base and explicit real-service input conditions match the CSG activity rule. -/
+base and explicit real-BIC input conditions match the CSG activity rule. -/
 def frRealServiceCrds (pass : Int) : Rule :=
   { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "CRDS sur revenu d’activité indépendante",
-    statute := "Ordonnance n° 96-50 arts. 14 I, 19; CSS L. 136-3 I(1°), III; D. 136-5 I-II; L. 133-10; ordinary non-agricultural services, real regime, gross activity base before own contributions",
+    statute := "Ordonnance n° 96-50 arts. 14 I, 19; CSS L. 136-3 I(1°), III; D. 136-5 I-II; L. 133-10; ordinary non-agricultural BIC trade/services, real regime, gross activity base before own contributions",
     taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityLevy pass 50] }
 
-/-- Ordinary full-year active BIC services, real regime, positive profit before own contributions.
+/-- Ordinary full-year active BIC trade/services, real regime, positive profit before own contributions.
 CSS D.633-2/3 and D.635-7; decree 2024-688 art.6: « à compter du 1er janvier 2025 ».
 Official DILA versions/hashes are in jobs/ownfrb/SOURCES.md.
-The explicit real-regime/service contract covers receipts/costs or declared net profit; part-year affiliation,
+The explicit real-regime/BIC contract covers receipts/costs or declared net profit; part-year affiliation,
 family helpers, RSA/prime-activité exceptions and contribution relief are outside this path. -/
 def frRealServicePensions (pass minimumCents : Int) : List Rule := [
   { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "Retraite de base sur activité indépendante",
-    statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; D.633-2; D.633-3 I-II; L.133-10; decree 2024-688 art.6, periods from 2025; ordinary full-year active real-regime BIC services, no contribution relief",
+    statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; D.633-2; D.633-3 I-II; L.133-10; decree 2024-688 art.6, periods from 2025; ordinary full-year active real-regime BIC trade/services, no contribution relief",
     taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityPension pass minimumCents false] },
   { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "Retraite complémentaire sur activité indépendante",
-    statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; D.635-7(1°)-(2°); L.133-10; decree 2024-688 art.6, periods from 2025; ordinary full-year real-regime BIC services, no contribution relief",
+    statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; D.635-7(1°)-(2°); L.133-10; decree 2024-688 art.6, periods from 2025; ordinary full-year real-regime BIC trade/services, no contribution relief",
     taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityPension pass 0 true] } ]
 
 /-- CSS D.621-3 I (both versions spanning 2025/2026), D.632-1 and D.632-2.
-Ordinary full-year active BIC services use the same express real-regime base contract
+Ordinary full-year active BIC trade/services use the same express real-regime base contract
 as the pension rules. Rates/floors/caps verified from official DILA XML;
 SOURCES.md in ownfrb records dated URLs, hashes and operative French text. -/
 def frRealServiceInsurance (pass : Int) : List Rule := [
   { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "Indemnités journalières sur activité indépendante",
-    statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; L.621-2; D.621-3 I; L.133-10; ordinary full-year real-regime BIC services, no contribution relief; 2025/2026",
+    statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; L.621-2; D.621-3 I; L.133-10; ordinary full-year real-regime BIC trade/services, no contribution relief; 2025/2026",
     taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityInsurance pass 4000 5 50] }, -- D.621-3 I: «40 %», «cinq fois», «0,50 %».
   { key := "businessRevenue", otherKeys := ["selfEmployment"], who := .adult, name := "Invalidité-décès sur activité indépendante",
-    statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; L.632-1; D.632-1; D.632-2; L.133-10; ordinary full-year real-regime BIC services, no contribution relief; 2025/2026",
+    statute := "CSS L.131-6 I; L.136-3 I(1°), III; D.136-5; L.632-1; D.632-1; D.632-2; L.133-10; ordinary full-year real-regime BIC trade/services, no contribution relief; 2025/2026",
     taxable := fun a _ => frRealServiceProfit a,
     acts := [.realActivityInsurance pass 1150 1 130] } ] -- D.632-1/2: «11,5 %», one PASS, «1,3 %».
 

@@ -47,6 +47,35 @@ def pitLine (args : List String) (j : Json) : Json :=
         | _ => none
     ESTax.compute f c
 
+def bookedQuotas (stateCents madridCents : Int) : Int × Int :=
+  let stateFloor := stateCents / 100
+  let madridFloor := madridCents / 100
+  let total := numToInt ⟨stateCents + madridCents, 2⟩ -- LIRPF art. 79: «la suma de las cuotas líquidas, estatal y autonómica».
+  let extra := total - stateFloor - madridFloor
+  let state := stateFloor + (if extra == 2 || (extra == 1 && stateCents % 100 >= madridCents % 100) then 1 else 0)
+  (state, total - state)
+
+#guard bookedQuotas 1282843 1170748 == (12828, 11708)
+#guard bookedQuotas 1288154 1176059 == (12881, 11761)
+#guard bookedQuotas (-51) 49 == (0, 0)
+#guard bookedQuotas (-50) 0 == (0, 0)
+#guard bookedQuotas 80 81 == (1, 1)
+
+def bookedReturn (year : String) (result : Json) : Json :=
+  if year != "2025" && year != "2026" then result else
+  match (result.getObjValD "detail").getObjValD "returns" with
+  | .arr returns =>
+    if returns.size != 1 then result else
+    match ESTax.optionalCentsField result "incomeTax", ESTax.optionalCentsField result "localIncomeTax" with
+    | some state, some madrid =>
+      let (central, regional) := bookedQuotas state madrid
+      (result.setObjVal! "incomeTax" (toJson central)).setObjVal! "localIncomeTax" (toJson regional)
+    | _, _ => result
+  | _ => result
+
+def bookedPit (m : GlobalModel) (args : List String) (household : Canon) : Json :=
+  bookedReturn m.year (m.pit args household)
+
 def base : GlobalModel := GlobalModel.ofLine "ES" "Spain" "EUR" "2025" pitLine
 
 /-- The 1.x income tax of a household (for stacking). -/
